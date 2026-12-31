@@ -45,7 +45,9 @@ type Service struct {
 }
 
 // New is the membership of a new connection to a launch root.
-func New(d Dependencies) *Service { return &Service{deps: d} }
+func New(d Dependencies) *Service {
+	return &Service{deps: d}
+}
 
 // watch is how often a waiting read and a search look for a Stop that another
 // owner of this launch root marked.

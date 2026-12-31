@@ -60,9 +60,13 @@ func (before Task) Prepare(intent Intent, selected AdmissionBinding) (Operation,
 
 // Pending is an operation that the journal still holds open. It was
 // prepared when it was recorded.
-func Pending(recorded Task, intent Intent) Operation { return Operation{recorded, intent} }
+func Pending(recorded Task, intent Intent) Operation {
+	return Operation{recorded, intent}
+}
 
-func (t Operation) Prepared() (Task, Intent) { return t.prepared, t.intent }
+func (t Operation) Prepared() (Task, Intent) {
+	return t.prepared, t.intent
+}
 
 // CheckReceipt runs while the progress recorder is sealed. A receipt cannot
 // contradict a reference that the journal has already recorded.
@@ -127,7 +131,11 @@ func (t Operation) Apply(r Receipt) (Task, error) {
 	}
 	return next.closed(), nil
 }
-func validResult(text string) bool { return text == "" || Text(text, 65536) }
+
+func validResult(text string) bool {
+	return text == "" || Text(text, 65536)
+}
+
 func (next Task) closed() Task {
 	if next.Admission.Binding == (AdmissionBinding{}) {
 		return next

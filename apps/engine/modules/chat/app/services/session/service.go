@@ -31,4 +31,6 @@ type Service struct {
 // the original once.
 type attempt struct{ attempted bool }
 
-func New(deps Dependencies) *Service { return &Service{deps: deps, attempt: &attempt{}} }
+func New(deps Dependencies) *Service {
+	return &Service{deps: deps, attempt: &attempt{}}
+}

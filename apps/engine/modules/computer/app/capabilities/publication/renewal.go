@@ -32,7 +32,9 @@ type renewing struct {
 }
 
 // For binds renewal to s. A nil renewal names none.
-func For(s *Capability, renewal *Renewal) renewing { return renewing{s: s, renewal: renewal} }
+func For(s *Capability, renewal *Renewal) renewing {
+	return renewing{s: s, renewal: renewal}
+}
 
 // BeforeAdmission refreshes the exact renewal bound to the connector slot.
 func (r renewing) BeforeAdmission(ctx context.Context) error {

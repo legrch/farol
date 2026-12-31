@@ -19,7 +19,9 @@ type saver interface {
 
 type Contract struct{ owner saver }
 
-func New(owner saver) *Contract { return &Contract{owner: owner} }
+func New(owner saver) *Contract {
+	return &Contract{owner: owner}
+}
 
 func (c *Contract) Save(ctx context.Context, in Request) (*Response, error) {
 	if err := c.owner.SaveObservation(ctx, in.State, in.Code, in.Partition, in.Updated); err != nil {

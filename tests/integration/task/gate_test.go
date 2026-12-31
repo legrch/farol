@@ -54,7 +54,6 @@ func TestRootEffectsGateMembership(t *testing.T) {
 		},
 		func() error { _, _ = root.currentCodexAuthority(ctx, p.input.HostID, p.input.ScratchRoot); return nil },
 		func() error { _, _ = root.route.Selected(); return nil },
-		func() error { _ = root.withRenewalCurrent(ctx, nil, func() error { return nil }); return nil },
 		func() error { return guard.WithConnectorCurrent(ctx, host, func(bool) error { return nil }) },
 		func() error { return root.claim("gate-claim") },
 	}
@@ -84,7 +83,9 @@ func TestRootEffectsGateMembership(t *testing.T) {
 		t.Fatal("entry crossed a held effects gate", name)
 	case <-time.After(20 * time.Millisecond):
 	}
-	if operationClaims(root) != claims {
+	// The admission claims through the set itself, so it is asked by name; it
+	// claims nothing after the release either way.
+	if operationClaims(root) != claims || operationClaimed(root, "gate-admit") {
 		root.effects.Unlock()
 		t.Fatal("a waiting entry claimed")
 	}

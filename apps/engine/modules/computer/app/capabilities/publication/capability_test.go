@@ -408,3 +408,34 @@ func TestWithRenewalCurrentChecksTheAttachedSlot(t *testing.T) {
 		})
 	}
 }
+
+// The owner's own renewal checks currentness under F, then R, and takes no
+// effects gate for it: the post-commit check runs inside the held effects.
+func TestRenewalCurrentnessTakesTheFenceBeforeTheRootState(t *testing.T) {
+	h := newLeasing(t)
+	inspect := func() error { return nil }
+	h.effects.Lock()
+	defer h.effects.Unlock()
+	h.state.Lock()
+	done := make(chan error, 1)
+	go func() { done <- h.svc.withRenewalCurrent(t.Context(), nil, inspect) }()
+	for deadline := time.Now().Add(10 * time.Second); !mutexHeld(&h.fence); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			h.state.Unlock()
+			t.Fatal("the fence was not taken before the root state")
+		}
+	}
+	h.state.Unlock()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The owner's own renewal is not current beside a withdrawal under way.
+func TestRenewalCurrentnessRefusesBesideAWithdrawalUnderWay(t *testing.T) {
+	h := newLeasing(t)
+	h.svc.bar()
+	if err := h.svc.withRenewalCurrent(t.Context(), nil, func() error { t.Fatal("inspected"); return nil }); err != errUnavailable {
+		t.Fatal("current", err)
+	}
+}

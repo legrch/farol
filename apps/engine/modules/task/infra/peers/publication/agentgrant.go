@@ -266,4 +266,6 @@ func (journalOnly) Resolve(context.Context, task.Selection) (task.Binding, error
 	return task.Binding{}, task.ErrUnavailable
 }
 
-func (journalOnly) Recheck(context.Context, task.Binding) error { return task.ErrUnavailable }
+func (journalOnly) Recheck(context.Context, task.Binding) error {
+	return task.ErrUnavailable
+}

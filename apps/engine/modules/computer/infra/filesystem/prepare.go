@@ -24,7 +24,9 @@ func (m *Mutable) metadata(parent int, leaf string, previous fileVersion) (keptM
 
 const codeMetadataNotKept = "WORKSPACE_METADATA_NOT_KEPT"
 
-func notKept() error { return refusal(codeMetadataNotKept) }
+func notKept() error {
+	return refusal(codeMetadataNotKept)
+}
 
 func isNotKept(err error) bool {
 	var failure *authority.Failure

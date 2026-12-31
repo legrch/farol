@@ -21,7 +21,9 @@ var stopJournal = witnessed{stopLedgerName, stopWitnessName, stopWitnessPayload,
 
 // first is the private name of a journal's first write, which no other write
 // uses: it stands only while the journal never had its name.
-func (w witnessed) first() string { return w.prefix + "first.tmp" }
+func (w witnessed) first() string {
+	return w.prefix + "first.tmp"
+}
 
 // stage writes raw whole and synced under a private name. It takes no name a
 // reader knows, so whatever fails here has published nothing.

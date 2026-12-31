@@ -84,8 +84,13 @@ type PolicyError struct {
 	Detail string
 }
 
-func (e *PolicyError) Error() string           { return string(e.Code) + ": " + e.Detail }
-func deny(code ErrorCode, detail string) error { return &PolicyError{code, detail} }
+func (e *PolicyError) Error() string {
+	return string(e.Code) + ": " + e.Detail
+}
+
+func deny(code ErrorCode, detail string) error {
+	return &PolicyError{code, detail}
+}
 
 func validString(s string, max int) bool {
 	return len(s) > 0 && len(s) <= max && utf8.ValidString(s) && strings.TrimSpace(s) == s && !strings.ContainsFunc(s, unicode.IsControl)

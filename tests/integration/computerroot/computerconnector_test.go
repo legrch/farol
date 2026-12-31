@@ -20,7 +20,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
@@ -557,7 +556,7 @@ func TestComputerConnectorOpenTailDoesNotRaceUnadmittedMutationReads(t *testing.
 	access.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Write}
 	access.approval.Workspaces[0].Access = authority.WriteAccess
 	access.PutApproval(access.approval)
-	s.root.known().Approval = access.approval.Clone()
+	in.Publication = s.root.approve(access.approval)
 	deps, _, _ := chatMutationDependencies()
 	var err error
 	if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {
@@ -657,13 +656,24 @@ func newConnectorFixture(t *testing.T) (*computerConnector, *connectorJournalFix
 // with the clock that clocked returns for the store's.
 func newClockedConnectorFixture(t *testing.T, clocked func(port.Clock) port.Clock) (*computerConnector, *connectorJournalFixture, *workspacefixture.Settings, *connectorEndpointFixture, wire.ComputerConnectorOpen) {
 	t.Helper()
+	return composeConnectorFixture(t, clocked, systemclock.System{})
+}
+
+// newTimedConnectorFixture is newConnectorFixture whose renewal runs on timers.
+func newTimedConnectorFixture(t *testing.T, timers computerclient.Timers) (*computerConnector, *connectorJournalFixture, *workspacefixture.Settings, *connectorEndpointFixture, wire.ComputerConnectorOpen) {
+	t.Helper()
+	return composeConnectorFixture(t, func(clock port.Clock) port.Clock { return clock }, timers)
+}
+
+func composeConnectorFixture(t *testing.T, clocked func(port.Clock) port.Clock, timers computerclient.Timers) (*computerConnector, *connectorJournalFixture, *workspacefixture.Settings, *connectorEndpointFixture, wire.ComputerConnectorOpen) {
+	t.Helper()
 	root, store, native, request := settingsFixture(t)
 	store.PutApproval(store.approval)
 	j := &connectorJournalFixture{settingsStoreFixture: store}
 	e := &connectorEndpointFixture{t: t}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	s, err := composeConnector(ctx, root, j, clocked(store.clock), func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]envelope.Method) (connectorEndpoint, error) {
+	s, err := composeTimedConnector(ctx, root, j, clocked(store.clock), timers, func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]envelope.Method) (connectorEndpoint, error) {
 		e.starts.Add(1)
 		e.value = wire.ComputerConnectorEndpoint{Binding: b, SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)}
 		e.methods = methods
@@ -919,7 +929,7 @@ func TestComputerConnectorOpenBoundsRecentAttemptsNotLifetime(t *testing.T) {
 		}
 	}
 	publications := j.publications
-	if _, err := s.Open(context.Background(), "storm", in); err == nil || j.publications != publications || s.root.claims().State("storm") != fence.Absent || connectorSlotUsable(s) {
+	if _, err := s.Open(context.Background(), "storm", in); err == nil || j.publications != publications || operationClaimed(s.root, "storm") || connectorSlotUsable(s) {
 		t.Fatal("burst beyond the window allowance admitted an Open", err)
 	}
 	clock.now = clock.now.Add(connectorOpenWindow)
@@ -1232,7 +1242,7 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 	access.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Write}
 	access.approval.Workspaces[0].Access = authority.WriteAccess
 	access.PutApproval(access.approval)
-	s.root.known().Approval = access.approval.Clone()
+	in.Publication = s.root.approve(access.approval)
 	deps, journal, native := chatMutationDependencies()
 	// The shared doubles are single-threaded; the start window queues several
 	// mutations that run concurrently once Open releases the gate.
@@ -1327,9 +1337,7 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 		if connectorAdmissionHeld(s) != 1 {
 			t.Error("gate released while start-window requests were queued")
 		}
-		s.mutations().fixture().Gate().Lock()
-		operations := len(s.mutations().fixture().Records())
-		s.mutations().fixture().Gate().Unlock()
+		operations := ledgerSize(s.mutations())
 		if operations != 0 || native.calls != 0 || journal.admits != 0 || journal.saves != 0 || selections.Load() != 0 || len(asynchronous) != 0 {
 			t.Errorf("an effect happened while the slot was incomplete: operations=%d native=%d admits=%d saves=%d selections=%d answered=%d",
 				operations, native.calls, journal.admits, journal.saves, selections.Load(), len(asynchronous))
@@ -1386,9 +1394,7 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 			t.Fatal("a start-window handler never finished")
 		}
 	}
-	s.mutations().fixture().Gate().Lock()
-	operations := len(s.mutations().fixture().Records())
-	s.mutations().fixture().Gate().Unlock()
+	operations := ledgerSize(s.mutations())
 	if operations != 4 || native.calls != 3 || journal.admits != 3 || journal.saves != 3 || selections.Load() != 0 {
 		t.Fatalf("after Open: operations=%d native=%d admits=%d saves=%d selections=%d", operations, native.calls, journal.admits, journal.saves, selections.Load())
 	}
@@ -1784,7 +1790,7 @@ func TestComputerConnectorProductionAdmissionSerializesCloseBehindOpen(t *testin
 	if connectorSlotUsable(s) || j.publications != 1 || starts.Load() != 1 || endpoint.closes != 1 || j.withdrawals != 0 {
 		t.Fatalf("effects: publications=%d starts=%d closes=%d withdrawals=%d", j.publications, starts.Load(), endpoint.closes, j.withdrawals)
 	}
-	if s.root.claims().State("cancelled-close") != fence.Absent {
+	if operationClaimed(s.root, "cancelled-close") {
 		t.Fatal("the cancelled waiter claimed its operation")
 	}
 }
@@ -1834,14 +1840,12 @@ func TestComputerConnectorProductionShutdownIsBoundedWhileOpenHoldsTheAdmission(
 func TestComputerConnectorProductionCloseJoinsRenewalWithoutRootPublicationLock(t *testing.T) {
 	for _, path := range []string{"close", "shutdown"} {
 		t.Run(path, func(t *testing.T) {
-			s, j, _, endpoint, in := newConnectorFixture(t)
+			timers := &stoppedPollTimers{}
+			s, j, _, endpoint, in := newTimedConnectorFixture(t, timers)
 			out := connectorOpen(t, s, "open", in)
 			// The renewal is attached right before it starts; the session test
 			// TestCloseJoinsTheRenewal pins the start and the join.
-			s.root.mu.Lock()
-			attached := s.root.attachedRenewal() != nil
-			s.root.mu.Unlock()
-			if !attached {
+			if timers.polls.Load() != 1 {
 				t.Fatal("open started no renewal")
 			}
 			s.root.effects.Lock()
@@ -1964,33 +1968,6 @@ func TestComputerConnectorOpenHoldsRootPublicationLockFromRefreshToReturn(t *tes
 	s.root.effects.Unlock()
 }
 
-// P10b pin. The root renewal scope is one pointer. Attach makes the started
-// slot's built scope the root's and the slot's; Detach clears it only when
-// the closing slot's own scope is still the root's, so a stale slot never
-// clears a newer one, and a nil slot changes nothing.
-func TestConnectorRenewalAttachAndDetachKeepOneRootScope(t *testing.T) {
-	root, _, _, _ := settingsFixture(t)
-	s := publication.Session[*container.ConnectorParts]{Publications: root.root, Slot: func(p *container.ConnectorParts) *publication.Renewals { return &p.Renewals }}
-	older, newer := &container.ConnectorParts{Renewals: publication.Renewals{Built: &publication.Renewal{}}}, &container.ConnectorParts{Renewals: publication.Renewals{Built: &publication.Renewal{}}}
-	s.AttachRenewal(older)
-	if root.attachedRenewal() != older.Built || older.Renewal != older.Built {
-		t.Fatal("attach")
-	}
-	s.AttachRenewal(newer)
-	if root.attachedRenewal() != newer.Built || newer.Renewal != newer.Built || older.Renewal != older.Built {
-		t.Fatal("second attach")
-	}
-	s.DetachRenewal(older)
-	s.DetachRenewal(nil)
-	if root.attachedRenewal() != newer.Built {
-		t.Fatal("a stale or nil slot detached the current scope")
-	}
-	s.DetachRenewal(newer)
-	if root.attachedRenewal() != nil {
-		t.Fatal("the current slot did not detach its scope")
-	}
-}
-
 // routeRefusals lists each method with its Concurrent flag and what it answers
 // a request that is not JSON and an empty object without an operation.
 func routeRefusals(set string, methods map[string]envelope.Method) []string {
@@ -2067,7 +2044,7 @@ func TestConnectorVerificationWithoutFoldersUnderFullCommands(t *testing.T) {
 			a.Workspaces, a.ExcludedPaths = nil, nil
 			a.Commands, a.Network, a.Capabilities = authority.FullCommands, authority.ApprovedNetwork, []authority.Capability{authority.Shell}
 			access.PutApproval(*a)
-			s.root.known().Approval = a.Clone()
+			input.Publication = s.root.approve(*a)
 			deps, _, _ := chatMutationDependencies()
 			var err error
 			if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {

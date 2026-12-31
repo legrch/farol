@@ -40,7 +40,9 @@ var outcomes = func() map[string]string {
 }()
 
 // Known says that a word is one of the closed vocabulary.
-func Known(word string) bool { return outcomes[word] != "" }
+func Known(word string) bool {
+	return outcomes[word] != ""
+}
 
 // verdict is how one operation ended and the code that says so, "" for none.
 type verdict struct{ outcome, code string }
@@ -60,7 +62,9 @@ func child(in object, key string) object {
 	return value
 }
 
-func present(raw json.RawMessage) bool { return len(raw) > 0 && !null(raw) }
+func present(raw json.RawMessage) bool {
+	return len(raw) > 0 && !null(raw)
+}
 
 // textIs reports that raw is the string value.
 func textIs(raw json.RawMessage, value string) bool {
@@ -227,7 +231,9 @@ func with(in object, key, value string) object {
 }
 
 // coded is the verdict of an answer that holds a code alone.
-func coded(code string) verdict { return result(object{"code": Marshal(code)}) }
+func coded(code string) verdict {
+	return result(object{"code": Marshal(code)})
+}
 
 // observed classifies a completed tool request without promoting the process it
 // observes.

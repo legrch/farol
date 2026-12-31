@@ -422,6 +422,18 @@ rules report everywhere and block only where a scope is migrated:
 | `GO_TRANSPORT_ROOT`       | A file in a folder of transports at the root.                                                                                                              |
 | `GO_KERNEL_COPY`          | A production Go file outside the kernel spells an expression that a kernel predicate replaces.                                                             |
 | `GO_ROLE_FILE`            | No `capability.go` with `Capability` and `New`; no `server.go` with `Server`, `New` and `Register`; two public methods of one role in one file (ADR-0004). |
+| `GO_ONE_LINE`             | A function or method with a statement whose body stands on the line of its `func`, but a simple getter.                                                    |
+
+No function is written on one line (`GO_ONE_LINE`): put its body on lines of its
+own. Two forms stay on one line: an empty body `{}`, and a simple getter, which
+has no parameters and one `return` of one value that is a field path of the
+receiver, a constant, a literal or a package-level name. A call, a conversion, an
+operator, a composite literal, an index or an address is no simple getter. The
+rule reads the declarations of the production Go of `apps/engine`, `cmd` and
+`pkg`; function literals are not declarations, and generated files are not
+judged. The files that `compilerInputs` of `tooling/shell-platform.json` pins are
+left out, by that list itself: their bytes change only with a native
+qualification.
 
 The rules of a service folder (decision 4) report everywhere and block what is
 new: every offender of the day they landed has its exact baseline row.

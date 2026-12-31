@@ -14,7 +14,9 @@ import (
 
 type Code string
 
-func (c Code) Error() string { return string(c) }
+func (c Code) Error() string {
+	return string(c)
+}
 
 const (
 	Invalid     Code = "CHAT_JOURNAL_INVALID"
@@ -32,9 +34,15 @@ type Failure struct {
 	OutcomeUnknown bool
 }
 
-func (f *Failure) Error() string         { return string(f.Code) }
-func (f *Failure) Unwrap() error         { return f.Code }
-func failure(c Code, unknown bool) error { return &Failure{Code: c, OutcomeUnknown: unknown} }
+func (f *Failure) Error() string {
+	return string(f.Code)
+}
+
+func (f *Failure) Unwrap() error { return f.Code }
+
+func failure(c Code, unknown bool) error {
+	return &Failure{Code: c, OutcomeUnknown: unknown}
+}
 
 // Root is a trusted boot qualification, not a body-selected path or profile.
 // Physical identity remains stable across backend incarnations. Boot must retain
@@ -95,7 +103,10 @@ func New(ctx context.Context, root Root, limits Limits) (*Repository, error) {
 func newOwner(profile string, limits Limits, d storage, root journal.Root) *Repository {
 	return &Repository{owner: &owner{profile: profile, limits: limits, disk: d, root: root}}
 }
-func validLimits(l Limits) bool { return l.Bytes > 0 && l.Bytes < math.MaxInt && l.Records > 0 }
+
+func validLimits(l Limits) bool {
+	return l.Bytes > 0 && l.Bytes < math.MaxInt && l.Records > 0
+}
 
 func (r *Repository) OpenFresh(ctx context.Context, scope journal.Scope) (*repo.JournalHead, error) {
 	if r == nil || r.owner == nil || ctx == nil {

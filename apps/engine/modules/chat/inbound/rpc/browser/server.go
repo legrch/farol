@@ -15,7 +15,9 @@ import (
 type Server struct{ page client.Mailbox }
 
 // New returns the server over page.
-func New(page client.Mailbox) *Server { return &Server{page} }
+func New(page client.Mailbox) *Server {
+	return &Server{page}
+}
 
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.

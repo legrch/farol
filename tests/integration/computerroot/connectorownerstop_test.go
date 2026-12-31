@@ -2,11 +2,14 @@ package computerroot_test
 
 import (
 	"context"
+	"reflect"
 	"testing"
 	"time"
 
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/tests/support/mapping"
@@ -75,9 +78,9 @@ func TestOwnerStoppedHealthRefusesMissingCrossedOrObsoleteOrigin(t *testing.T) {
 			case "backend-dead":
 				s.Cancel()
 			case "pending-operation":
-				s.mutations().fixture().Put("pending", &settingsMutationOperation{Pending: true})
+				pendEdit(s.mutations(), "pending")
 			case "unknown-operation":
-				s.mutations().fixture().Put("unknown", &settingsMutationOperation{})
+				endEdit(s.mutations(), "unknown", ledgerdomain.Outcome{})
 			case "missing-ledger":
 				s.root.mutations = nil
 			case "cancelled":
@@ -156,9 +159,10 @@ func TestOwnerStopRenewalReadAfterGuardClosureKeepsKnownAcknowledgement(t *testi
 	}
 	checked := false
 	connectorEndpointOf(t, s).afterClose = func() {
-		called := false
-		err := s.root.withRenewalCurrent(context.Background(), slot.Attachment().Renewal, func() error { called = true; return nil })
-		if err == nil || called {
+		// A renewal checks that it is current before anything else it does.
+		publications, approval := j.publications, j.approval.Clone()
+		err := publication.For(s.root.root, slot.Attachment().Renewal).BeforeAdmission(context.Background())
+		if err == nil || j.publications != publications || !reflect.DeepEqual(j.approval, approval) {
 			t.Fatal("closed guard allowed renewal currentness")
 		}
 		checked = true

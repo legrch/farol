@@ -31,7 +31,9 @@ func (a Admission) Acquire(ctx context.Context) (peer.DocumentLease, error) {
 
 type admitted struct{ held *promotion.Held }
 
-func (a admitted) Verify(context.Context) bool { return a.held.Verify() == nil }
+func (a admitted) Verify(context.Context) bool {
+	return a.held.Verify() == nil
+}
 
 // Release ends the hold. The kernel releases it with the descriptor whatever
 // the close answers.

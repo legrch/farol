@@ -199,7 +199,9 @@ func (c *Connector) AdmitVerification(ctx context.Context, p *ConnectorParts) (c
 }
 
 // Claim consumes one ingress operation ID for this backend lifetime.
-func (c *Connector) Claim(operation string) error { return c.claims(operation) }
+func (c *Connector) Claim(operation string) error {
+	return c.claims(operation)
+}
 
 // WithdrawConnector revokes one durable participant.
 func (c *Connector) WithdrawConnector(ctx context.Context, participantID string) error {
@@ -265,7 +267,9 @@ func (c *Connector) Settle(ctx context.Context) error {
 
 // Stopped records, after every other owner closed, how the core's stop ended:
 // closed is what the close of those owners answered.
-func (c *Connector) Stopped(closed error) { c.Log.Retired(closed) }
+func (c *Connector) Stopped(closed error) {
+	c.Log.Retired(closed)
+}
 
 // Methods are the host-pipe methods of the operations log.
 func (c *Connector) Methods() map[string]envelope.Method {

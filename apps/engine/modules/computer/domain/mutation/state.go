@@ -44,7 +44,10 @@ type Receipt struct {
 	AfterSHA256  string
 }
 
-func (r Receipt) Clone() Receipt { r.BeforeSHA256 = cloneHash(r.BeforeSHA256); return r }
+func (r Receipt) Clone() Receipt {
+	r.BeforeSHA256 = cloneHash(r.BeforeSHA256)
+	return r
+}
 
 type Failure struct {
 	Code, Source string
@@ -83,7 +86,12 @@ func (r State) Failure() *Failure {
 	copy := *r.failure
 	return &copy
 }
-func (r State) Clone() State { r.receipt = r.Receipt(); r.failure = r.Failure(); return r }
+
+func (r State) Clone() State {
+	r.receipt = r.Receipt()
+	r.failure = r.Failure()
+	return r
+}
 
 // ValidIdentity distinguishes the unchanged zero-scope task identity from
 // stable Settings and connector identities. None grants execution authority.
@@ -130,7 +138,10 @@ func ValidNativeReceipt(r Receipt, op Operation) bool {
 	}
 	return r.Operation == RemoveKind || r.Operation == WriteKind && r.Replacements == 0 || r.Operation == EditKind && r.Replacements >= 1
 }
-func NewPrepared(b Binding) (*State, error) { return Restore(b, Prepared, nil, nil) }
+
+func NewPrepared(b Binding) (*State, error) {
+	return Restore(b, Prepared, nil, nil)
+}
 
 // Restore validates the existing content-free journal shape, not authority.
 func Restore(b Binding, phase Phase, receipt *Receipt, failure *Failure) (*State, error) {
@@ -250,4 +261,7 @@ func (r State) Recover(expected Binding) (Recovery, error) {
 type StateError struct{ Code string }
 
 func (e *StateError) Error() string { return e.Code }
-func stateError(code string) error  { return &StateError{Code: code} }
+
+func stateError(code string) error {
+	return &StateError{Code: code}
+}

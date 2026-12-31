@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -19,7 +20,6 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
@@ -72,11 +72,10 @@ func newTaskPublicationFixture(t *testing.T) *taskPublicationFixture {
 	f := taskProfileTestSetup(t, false)
 	f.task.Pipe.Selection.ApprovalPolicy = "on-request"
 	x := f.task.Pipe.Selection
-	i, store, _, _ := f.chat.computer(t)
+	i, store, _, _ := f.chat.unpublished(t)
 	store.clock.now = x.GrantedAt.Add(time.Minute)
 	p := &taskPublicationFixture{f: f, ingress: i, store: &taskPublicationStore{chatComputerStore: store}}
 	i.store = p.store
-	i.setKnown(nil)
 	root := func(r task.Root) sourcect.Root {
 		return sourcect.Root{Path: r.Path, Device: r.Device, Inode: r.Inode, GitCommonDirectory: r.GitCommonDirectory}
 	}
@@ -248,10 +247,9 @@ func TestTaskPublicationRejectsMissingChangedRestrictedAndUnknownSource(t *testi
 					t.Fatal("unsupported restriction published", e)
 				}
 			case "crossed":
-				next := p.ingress.rootState().Revision() + 1
-				p.ingress.guard.mu.Lock()
-				p.ingress.rootState().SetRevision(next)
-				p.ingress.guard.mu.Unlock()
+				if _, err := p.ingress.rootState().Withdraw(); err != nil {
+					t.Error(err)
+				}
 			case "same-fence":
 				_, e := p.ingress.Publish(context.Background(), "second-publish", publishing{withdrawn: withdrawn{Fence: receipt.Fence, StoreRevision: receipt.StoreRevision}, SettingsRevision: "2", Approval: p.approval, Facts: p.sourceFacts(t, &p.metadata)})
 				if e == nil || p.store.updates != 1 {
@@ -344,13 +342,21 @@ func TestRootPublicationReceiptAndRefusalsBeforeTheClaim(t *testing.T) {
 		}
 	}
 	refusedBeforeClaim("stale fence", "publish-stale", request("1"))
-	p.ingress.guard.mu.Lock()
-	p.ingress.rootState().SetActive(true)
-	p.ingress.guard.mu.Unlock()
-	refusedBeforeClaim("active fence", "publish-active", request(d.Fence))
-	p.ingress.guard.mu.Lock()
-	p.ingress.rootState().SetActive(false)
-	p.ingress.guard.mu.Unlock()
+	// An active fence refuses too, on a root of its own: only a further
+	// withdrawal ends its admission, and that moves the fence.
+	active := newTaskPublicationFixture(t)
+	w, err := active.ingress.Deactivate(ctx, "withdraw-active")
+	if err != nil || w.Fence != d.Fence {
+		t.Fatal("withdrawal", w, err)
+	}
+	if err := active.ingress.rootState().Activate(active.ingress.rootState().Revision()); err != nil {
+		t.Fatal(err)
+	}
+	activeClaims := operationClaims(active.ingress)
+	if out, err := active.ingress.Publish(ctx, "publish-active", publishing{withdrawn: *w, SettingsRevision: "5", Approval: active.approval, Renewable: true}); out != nil ||
+		!reflect.DeepEqual(err, workspacedomain.Unavailable()) || operationClaims(active.ingress) != activeClaims || active.store.updates != 0 {
+		t.Fatal("active fence", out, err)
+	}
 	claims := operationClaims(p.ingress)
 	out, err := p.ingress.Publish(ctx, "publish-receipt", request(d.Fence))
 	if err != nil || out == nil {
@@ -377,7 +383,7 @@ func TestRootPublicationReceiptAndRefusalsBeforeTheClaim(t *testing.T) {
 	in := request(next.Fence)
 	in.StoreRevision = next.StoreRevision
 	if out, err := p.ingress.Publish(ctx, "publish-receipt", in); out != nil || !reflect.DeepEqual(err, workspacedomain.Unavailable()) ||
-		operationClaims(p.ingress) != claims || p.store.updates != 1 || p.ingress.known() != published {
+		operationClaims(p.ingress) != claims || p.store.updates != 1 || !reflect.DeepEqual(p.ingress.known(), published) {
 		t.Fatal("reused publication ID", out, err)
 	}
 }
@@ -441,7 +447,7 @@ func TestRootPublicationPoisonAfterUnknownCommit(t *testing.T) {
 	if out != nil || !accessrepo.OutcomeUnknown(err) {
 		t.Fatal("unknown commit", out, err)
 	}
-	if !p.ingress.rootState().Unknown() || p.ingress.rootState().Revision() != 4 || p.ingress.rootState().Active() || p.ingress.known() != retained || p.store.updates != 2 {
+	if !p.ingress.rootState().Unknown() || p.ingress.rootState().Revision() != 4 || p.ingress.rootState().Active() || !reflect.DeepEqual(p.ingress.known(), retained) || p.store.updates != 2 {
 		t.Fatal("poison state", p.ingress.rootState().Unknown(), p.ingress.rootState().Revision(), p.ingress.known())
 	}
 	claims := operationClaims(p.ingress)
@@ -454,7 +460,7 @@ func TestRootPublicationPoisonAfterUnknownCommit(t *testing.T) {
 	if route, err := p.ingress.route.Selected(); route != nil || err == nil {
 		t.Fatal("poisoned route selected")
 	}
-	if err := p.ingress.withRenewalCurrent(ctx, nil, func() error { return nil }); err == nil {
+	if err := p.ingress.root.Refresh(ctx); err == nil {
 		t.Fatal("poisoned renewal currentness")
 	}
 	if _, err := p.read(); !errors.Is(err, task.ErrUnknown) {
@@ -579,13 +585,13 @@ func TestWithdrawalBarsAnAdmissionBetweenCheckAndClaim(t *testing.T) {
 	if withdrawal := <-done; withdrawal != nil || !operationClaimed(p.ingress, "document-change") {
 		t.Fatal("document withdrawal", withdrawal)
 	}
-	if out != nil || failure.Of(err) != failure.Refused || operationClaimed(p.ingress, "pending") {
-		t.Fatal("barred admission", out, err, operationClaimed(p.ingress, "pending"))
+	if out != nil || failure.Of(err) != failure.Refused {
+		t.Fatal("barred admission", out, err)
 	}
 	if len(p.f.chat.journal.entries) != entries || p.store.admits != 0 {
 		t.Fatal("barred admission wrote a journal", len(p.f.chat.journal.entries)-entries, p.store.admits)
 	}
-	// A fresh publication can use all three untouched IDs.
+	// The barred admission claimed nothing: a fresh publication admits its ID.
 	in.Publication = *p.publish(t, nil)
 	if out, err := p.ingress.Admit(ctx, "pending", in); err != nil || out == nil {
 		t.Fatal("fresh admission", out, err)
@@ -697,16 +703,6 @@ func (g *rootClaimProbe) take() []rootClaimSite {
 	return sites
 }
 
-// heldRoute is the route a root holds even while the root is unknown, when
-// Selected refuses it. The root is as unknown afterwards as before.
-func heldRoute(s *ComputerIngress) *execution.Capability {
-	unknown := s.rootState().Unknown()
-	s.rootState().SetUnknown(false)
-	defer s.rootState().SetUnknown(unknown)
-	route, _ := s.route.Selected()
-	return route
-}
-
 // A withdrawal that lands after the Store inserted the participant crosses
 // the admission's commit boundary. The admission is unknown: no receipt, no
 // installed route and no usable captured admission. The root stays unknown,
@@ -720,7 +716,6 @@ func TestRootAdmissionCrossedAfterTheParticipantIsUnknown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	route := heldRoute(p.ingress)
 	withdrawals := 0
 	p.store.afterAdmit = func() {
 		withdrawals++
@@ -735,10 +730,6 @@ func TestRootAdmissionCrossedAfterTheParticipantIsUnknown(t *testing.T) {
 	if err == nil || err.Error() != "COMPUTER_ADMISSION_UNKNOWN" || out != nil || withdrawals != 1 || p.store.admits != 1 {
 		t.Fatal("crossed admission", out, err, withdrawals, p.store.admits)
 	}
-	installed := heldRoute(p.ingress)
-	if installed != route {
-		t.Fatal("crossed admission installed a route")
-	}
 	if selected, err := p.ingress.route.Selected(); err == nil || selected != nil {
 		t.Fatal("unknown root selected a route", selected)
 	}
@@ -746,10 +737,10 @@ func TestRootAdmissionCrossedAfterTheParticipantIsUnknown(t *testing.T) {
 		t.Fatal("fence after the crossed admission", p.ingress.rootState().Revision(), fence)
 	}
 	p.store.afterAdmit = nil
-	if out, err := p.ingress.Admit(ctx, "admit-replacement", request("replacement")); err == nil || out != nil || operationClaimed(p.ingress, "admit-replacement") {
+	if out, err := p.ingress.Admit(ctx, "admit-replacement", request("replacement")); err == nil || out != nil {
 		t.Fatal("replacement admission", out, err)
 	}
-	if out, err := p.ingress.Deactivate(ctx, "withdraw-replacement"); err == nil || out != nil || operationClaimed(p.ingress, "withdraw-replacement") {
+	if out, err := p.ingress.Deactivate(ctx, "withdraw-replacement"); err == nil || out != nil || slices.Contains(p.ingress.claimLog.all(), "withdraw-replacement") {
 		t.Fatal("replacement withdrawal", out, err)
 	}
 	if !p.ingress.rootState().Unknown() || p.ingress.rootState().Revision() != fence+1 || p.store.admits != 1 {

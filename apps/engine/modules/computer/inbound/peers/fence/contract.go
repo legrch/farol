@@ -26,7 +26,9 @@ type owner interface {
 type Contract struct{ owner owner }
 
 // New publishes the fence of the capability that also admits its connector calls.
-func New(service owner) *Contract { return &Contract{owner: service} }
+func New(service owner) *Contract {
+	return &Contract{owner: service}
+}
 
 type RaiseRequest struct{ Phase Phase }
 

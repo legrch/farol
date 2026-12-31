@@ -23,4 +23,6 @@ func Expired(until, at time.Time) bool {
 	return passed(until.Sub(at), until.Round(0).Sub(at.Round(0)))
 }
 
-func passed(monotonic, wall time.Duration) bool { return monotonic <= 0 || wall <= 0 }
+func passed(monotonic, wall time.Duration) bool {
+	return monotonic <= 0 || wall <= 0
+}

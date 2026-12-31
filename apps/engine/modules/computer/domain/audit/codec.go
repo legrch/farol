@@ -59,7 +59,9 @@ func (o object) closed(required []string, optional ...string) bool {
 	return found == len(o)
 }
 
-func null(raw json.RawMessage) bool { return string(raw) == "null" }
+func null(raw json.RawMessage) bool {
+	return string(raw) == "null"
+}
 
 func text(raw json.RawMessage) (string, bool) {
 	var value string
@@ -88,7 +90,9 @@ func integer(raw json.RawMessage, low, high int64) (int64, bool) {
 	return int64(value), true
 }
 
-func count(raw json.RawMessage) (int64, bool) { return integer(raw, 0, safeInteger) }
+func count(raw json.RawMessage) (int64, bool) {
+	return integer(raw, 0, safeInteger)
+}
 
 func one(raw json.RawMessage, values ...string) (string, bool) {
 	value, ok := text(raw)

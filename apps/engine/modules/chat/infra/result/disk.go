@@ -62,7 +62,11 @@ func resultStat(fd int) (unix.Stat_t, error) {
 func resultPhysical(s unix.Stat_t, kind, mode, uid uint32) bool {
 	return uint32(s.Mode)&unix.S_IFMT == kind && uint32(s.Mode)&07777 == mode && s.Uid == uid && (kind == unix.S_IFDIR || s.Nlink == 1)
 }
-func resultSame(a, b unix.Stat_t) bool { return a.Dev == b.Dev && a.Ino == b.Ino }
+
+func resultSame(a, b unix.Stat_t) bool {
+	return a.Dev == b.Dev && a.Ino == b.Ino
+}
+
 func resultStable(a, b unix.Stat_t) bool {
 	return resultSame(a, b) && a.Mode == b.Mode && a.Uid == b.Uid && a.Nlink == b.Nlink && a.Size == b.Size && a.Mtim == b.Mtim && a.Ctim == b.Ctim
 }

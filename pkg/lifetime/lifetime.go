@@ -61,7 +61,9 @@ func (l *Lifetime) Close(steps ...Step) error {
 }
 
 // Closed reports that Close has begun.
-func (l *Lifetime) Closed() bool { return l.closed.Load() }
+func (l *Lifetime) Closed() bool {
+	return l.closed.Load()
+}
 
 // Owned is the step that releases an owner. A composition that failed part way
 // never built the later ones, and there is nothing to release for them.

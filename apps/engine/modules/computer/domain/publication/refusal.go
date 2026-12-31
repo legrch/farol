@@ -7,7 +7,9 @@ import "errors"
 // and classification.
 type Refusal struct{ Cause error }
 
-func (r *Refusal) Error() string { return r.Cause.Error() }
+func (r *Refusal) Error() string {
+	return r.Cause.Error()
+}
 
 // Unwrap exposes the cause.
 func (r *Refusal) Unwrap() error { return r.Cause }
@@ -20,7 +22,9 @@ type Uncertain struct {
 	Claimed bool
 }
 
-func (u *Uncertain) Error() string { return u.Cause.Error() }
+func (u *Uncertain) Error() string {
+	return u.Cause.Error()
+}
 
 // Unwrap exposes the cause.
 func (u *Uncertain) Unwrap() error { return u.Cause }

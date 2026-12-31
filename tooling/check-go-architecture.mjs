@@ -298,6 +298,8 @@ const migrationCodes = [
   "GO_USECASE_ORDER",
   "GO_SERVICE_EXTRA",
   "GO_INTERNAL_EXPORT",
+  // ADR-0002: a function is not written on one line.
+  "GO_ONE_LINE",
 ];
 const scopes = [
   "boot",
@@ -2169,6 +2171,110 @@ function splitList(tokens, [start, end]) {
   return groups.filter((group) => group.length);
 }
 
+// The bytes of a pinned compiler input change only with a native qualification,
+// so a rule that asks for new bytes reads the list and leaves them out.
+function pinnedInputs(root) {
+  const file = path.join(root, "tooling/shell-platform.json");
+  if (!fs.existsSync(file)) return new Set();
+  const { compilerInputs } = JSON.parse(fs.readFileSync(file, "utf8"));
+  return new Set(compilerInputs.map((input) => input.path));
+}
+
+// The engine's own Go: the program, its launcher of development and the kits.
+const writtenGo = (file, source) =>
+  [`${engineRoot}/`, "cmd/", "pkg/"].some((root) => file.startsWith(root)) &&
+  !/^\/\/ Code generated .* DO NOT EDIT\.$/mu.test(
+    source.slice(0, source.search(/^package\b/mu)),
+  );
+
+// One Go number of any base, without a sign. A sign inside it belongs to its
+// exponent, which a hexadecimal number writes after `p` alone.
+const goNumber = new RegExp(
+  `^(?:${[
+    String.raw`0[xX][\da-fA-F_]*(?:\.[\da-fA-F_]*)?[pP][+-]?\d[\d_]*`,
+    String.raw`0[xX][\da-fA-F_]+`,
+    String.raw`0[bB][01_]+`,
+    String.raw`0[oO][0-7_]+`,
+    String.raw`\d[\d_]*(?:\.[\d_]*)?(?:[eE][+-]?\d[\d_]*)?`,
+    String.raw`\.\d[\d_]*(?:[eE][+-]?\d[\d_]*)?`,
+  ].join("|")})i?$`,
+  "u",
+);
+
+// The names a signature gives its results; `(int, pkg.T, C[int])` gives none.
+function resultNames(tokens, [start, end]) {
+  if (tokens[start]?.value !== "(") return new Set();
+  const groups = splitList(tokens, [start + 1, closing(tokens, start)]);
+  const named = groups.some(
+    ([first, next, inner, ...rest]) =>
+      /^[\p{L}_]/u.test(first) &&
+      !goKeywords.has(first) &&
+      next !== undefined &&
+      next !== "." &&
+      (next !== "[" || inner === "]" || rest.at(-1) !== "]"),
+  );
+  return new Set(named ? groups.map(([first]) => first) : []);
+}
+
+// What one `return` of a getter may give: a literal, a package-level name or a
+// field path of the receiver; a named result is a local name. It is read from
+// the tokens, so a conversion, a call, an operator, an index and a composite
+// literal are all something else.
+function simpleValue(value, receiver, results, aliases) {
+  if (value.length === 1 && ["string", "rune"].includes(value[0].kind))
+    return true;
+  const text = value.map((token) => token.value).join("");
+  if (goNumber.test(text)) return true;
+  const name = (token, at) =>
+    at % 2
+      ? token.value === "."
+      : token.kind === "identifier" && !goKeywords.has(token.value);
+  if (!(value.length % 2) || !value.every(name)) return false;
+  const [first] = value;
+  if (results.has(first.value)) return false;
+  if (value.length === 1) return first.value !== receiver;
+  return (
+    first.value === receiver || (value.length === 3 && aliases.has(first.value))
+  );
+}
+
+// ADR-0002: no function is written on one line. An empty body and a simple
+// getter stay. Function literals are no declarations.
+function oneLineReports(file, tokens, functions, dependencies, report) {
+  const aliases = new Set(dependencies.map(({ alias }) => alias));
+  for (const fn of functions) {
+    if (!fn.body) continue;
+    const [start, end] = fn.body;
+    if (tokens[end].line !== tokens[fn.at].line) continue;
+    const body = tokens.slice(start, end).filter(({ value }) => value !== ";");
+    if (!body.length) continue;
+    // `(c Code)` and `(c *Code)` name their receiver, `(Code)` does not.
+    const [from, to] = fn.receiver ?? [0, 0];
+    const named =
+      to - from > 1 &&
+      (tokens[from + 1].kind === "identifier" ||
+        tokens[from + 1].value === "*");
+    const getter =
+      fn.params[0] === fn.params[1] &&
+      body[0].value === "return" &&
+      simpleValue(
+        body.slice(1),
+        named ? tokens[from].value : null,
+        resultNames(tokens, fn.results),
+        aliases,
+      );
+    if (getter) continue;
+    const owner = fn.receiver
+      ? `${receiverType(tokens, fn.receiver)}.${fn.name}`
+      : fn.name;
+    report(
+      "GO_ONE_LINE",
+      file,
+      `Function ${owner} stands on one line: put its body on lines of its own (only an empty body and a getter that returns a field, a constant, a literal or a package name stay on one)`,
+    );
+  }
+}
+
 // ADR-0002 operation shape: application services take Command or Query and
 // return Result; contracts and the wire keep Request and Response.
 function operationReports(file, zone, tokens, parsed, report) {
@@ -3191,6 +3297,7 @@ export function checkGoArchitecture(root, options = {}) {
   const clauses = new Map();
   const sources = [];
   const parsedFiles = [];
+  const pinned = pinnedInputs(root);
   for (const file of files) {
     const directory = path.posix.dirname(file);
     const zone = classify(directory);
@@ -3270,6 +3377,14 @@ export function checkGoArchitecture(root, options = {}) {
       aliasReports(file, parsed.tokens, dependencies, report);
       const shape = declarations(parsed.tokens);
       behavior.set(file, hasBehavior(parsed.tokens, shape));
+      if (!pinned.has(file) && writtenGo(file, source))
+        oneLineReports(
+          file,
+          parsed.tokens,
+          shape.functions,
+          dependencies,
+          report,
+        );
       operationReports(file, zone, parsed.tokens, shape, report);
       if (zone.kind === "module") {
         sources.push({ name: file, tokens: parsed.tokens, dependencies });

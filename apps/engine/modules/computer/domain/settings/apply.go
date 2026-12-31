@@ -91,7 +91,9 @@ func Inherited(before *document.Object, change Change) (candidate *document.Obje
 
 // Held is the connector record of a document with the Computer facts it is
 // judged against.
-func Held(d *document.Object) (connector.Settings, error) { return record(d) }
+func Held(d *document.Object) (connector.Settings, error) {
+	return record(d)
+}
 
 // Recorded is the change one connector rule makes of the document.
 func Recorded(rule func(connector.Settings) (connector.Delta, error)) Change {

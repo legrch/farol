@@ -55,7 +55,9 @@ func (f *Failure) Error() string {
 type Witness struct{ Code, BaseSchemaSHA256, SchemaSHA256 string }
 
 // Supported reports a proof.
-func (w Witness) Supported() bool { return w.Code == "" && w.SchemaSHA256 != "" }
+func (w Witness) Supported() bool {
+	return w.Code == "" && w.SchemaSHA256 != ""
+}
 
 // Expected is the file that a search offered and the digest it read there. A pick
 // that leads to anything else is stale.

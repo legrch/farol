@@ -23,4 +23,6 @@ func undescribed(error) (*envelope.Outcome, error) {
 
 // ended is a call that ended before the owner was asked. It is refused as every
 // other failure of its method is.
-func ended[Body any](*Body) error { return context.Canceled }
+func ended[Body any](*Body) error {
+	return context.Canceled
+}

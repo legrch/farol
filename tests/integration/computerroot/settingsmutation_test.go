@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -13,14 +14,12 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/edit"
 	ledgercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	repo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -38,10 +37,6 @@ import (
 	"github.com/legrch/farol/tests/support/mapping"
 	rootstate "github.com/legrch/farol/tests/support/publication"
 )
-
-// settingsMutationOperation is the data of one ledger record, which only the
-// test seam reaches.
-type settingsMutationOperation = ledgercap.Fields[*writecap.Attempt, *commandcap.Attempt]
 
 // taskSelection is the Task selection a publication record carries.
 type taskSelection = publicationpeer.Selection
@@ -109,7 +104,7 @@ func settingsEditFixture(t *testing.T) (*SettingsMutationIngress, *settingsStore
 	root, store, _, list := settingsFixture(t)
 	store.approval.Capabilities = []authority.Capability{authority.Write}
 	store.approval.Workspaces[0].Access = authority.WriteAccess
-	root.known().Approval = store.approval.Clone()
+	list.Publication = root.approve(store.approval)
 	deps, journal, native := chatMutationDependencies()
 	joined, err := settingsMutations(root, deps)
 	if err != nil {
@@ -171,29 +166,27 @@ func TestSettingsMutationExactOwnerOneAttemptAndReadOnlyRejoin(t *testing.T) {
 
 // The initial exclusion check is only a fast refusal. Model a competing
 // reservation after that check, during the approval read and before insertion.
-// The fixture injects ledger state, not a recovery Open.
+// The test takes the reservation itself, not a recovery Open.
 func TestSettingsMutationRechecksExclusionBeforeClaim(t *testing.T) {
 	s, store, journal, native, in := settingsEditFixture(t)
-	claims := s.computer.claims().Len()
+	claims := operationClaims(s.computer)
 	reserved := false
 	store.after = func() {
 		store.after = nil
-		if !tryLedger(s) {
+		if !ledgerFree(s) {
 			t.Fatal("approval read held the ledger lock")
 		}
-		records := len(s.fixture().Records())
-		s.fixture().Gate().Unlock()
-		if records != 0 || s.computer.claims().Len() != claims {
+		if ledgerSize(s) != 0 || operationClaims(s.computer) != claims {
 			t.Fatal("operation already admitted before approval refresh")
 		}
-		editLedgerState(s, func(v *ledgerdomain.State) { v.Reserved = true })
-		reserved = true
+		taken, err := s.ReserveRecovery(context.Background())
+		reserved = taken && err == nil
 	}
 	out, err := s.edit(context.Background(), "raced-edit", in)
 	if !reserved || out != nil || err == nil || err.Error() != "settings_mutation_attempt_consumed" {
 		t.Fatal("late exclusion did not refuse the edit", reserved, out, err)
 	}
-	if len(s.fixture().Records()) != 0 || s.computer.claims().Len() != claims || journal.admits != 0 || journal.saves != 0 || native.calls != 0 {
+	if ledgerSize(s) != 0 || operationClaims(s.computer) != claims || operationClaimed(s.computer, "raced-edit") || journal.admits != 0 || journal.saves != 0 || native.calls != 0 {
 		t.Fatal("refused edit recorded a claim or dispatched an effect")
 	}
 	if !ledgerState(s).Reserved {
@@ -407,17 +400,9 @@ func TestSettingsMutationPureRefusalDoesNotBlockRetirement(t *testing.T) {
 	}
 }
 
-// Ledger and claim-set reads and writes for the operation pins below. Each
-// takes the lock that guards its state today; a move of that state changes
-// these helpers, not the pins.
-// fixture reads the operation ledger without its lock, as tests read its
-// fields before the ledger moved.
-func (s *SettingsMutationIngress) fixture() ledgercap.Fixture[*writecap.Attempt, *commandcap.Attempt] {
-	return ledgercap.FixtureOf(s.Capability)
-}
-
-// claims reads the root's claim set without its lock.
-func (s *ComputerIngress) claims() claimcap.Fixture { return claimcap.FixtureOf(s.operations) }
+// Ledger and claim-set reads and writes for the operation pins below, each
+// through an operation of the ledger or of the claim set, which takes its own
+// lock. A move of that state changes these helpers, not the pins.
 
 // withClaims gives a literal root its publication service and claim set, as
 // its constructor does.
@@ -439,11 +424,6 @@ func withClaims(root *ComputerIngress) *ComputerIngress {
 // tests read its fields before it moved to the publication service.
 func (s *ComputerIngress) rootState() rootstate.State { return rootstate.Of(s.root) }
 
-// withRenewalCurrent runs inspect while scope is current, as a refresh does.
-func (s *ComputerIngress) withRenewalCurrent(ctx context.Context, scope *publication.Renewal, inspect func() error) error {
-	return s.rootState().WithRenewalCurrent(ctx, scope, inspect)
-}
-
 // poison marks the root unknown, as a Store effect of unknown outcome does.
 func (s *ComputerIngress) poison() {
 	s.root.Poison()
@@ -455,27 +435,53 @@ func (s *ComputerIngress) revoked() bool { return s.rootState().Unknown() }
 // known is the root's live publication record, nil without one.
 func (s *ComputerIngress) known() *publicationrules.Known { return s.rootState().Known() }
 
-// setKnown replaces the root's publication record.
-func (s *ComputerIngress) setKnown(known *publicationrules.Known) { s.rootState().SetKnown(known) }
-
 // receipt is the live record's wire receipt.
 func (s *ComputerIngress) receipt() wire.ComputerAuthorityPublication {
 	return mapping.PublicationToWire(s.known().Publication)
 }
 
-// attachedRenewal is the root's attached renewal.
-func (s *ComputerIngress) attachedRenewal() *publication.Renewal { return s.rootState().Renewal() }
-
-// withKnown installs a publication record on a literal root, as Publish
-// does.
-func withKnown(root *ComputerIngress, receipt wire.ComputerAuthorityPublication, approval authority.Approval) *ComputerIngress {
-	root.setKnown(&publicationrules.Known{Publication: mapping.PublicationFromWire(receipt), Approval: approval, Task: &taskSelection{}})
-	return root
+// publish publishes approval at a fresh fence of the root, with the Store and
+// Settings revisions and the operation of receipt, and answers the
+// acknowledged receipt.
+func (s *ComputerIngress) publish(receipt wire.ComputerAuthorityPublication, approval authority.Approval, renewable bool) wire.ComputerAuthorityPublication {
+	var selected any = &taskSelection{}
+	if known := s.known(); known != nil {
+		selected = known.Task
+	}
+	out, err := s.rootState().Publish(&s.store, publicationrules.Known{Publication: mapping.PublicationFromWire(receipt),
+		Approval: approval, Task: selected, Renewable: renewable})
+	if err != nil {
+		panic(err)
+	}
+	return mapping.PublicationToWire(out)
 }
 
-// withLedger gives a literal ledger owner its ledger, as its constructor does,
-// holding records. Without a root it claims through a root of its own.
-func withLedger(s *SettingsMutationIngress, records map[string]*settingsMutationOperation) *SettingsMutationIngress {
+// republish publishes a new record that differs from the live one as change
+// makes its receipt and approval differ, under an operation of its own.
+func (s *ComputerIngress) republish(change func(*wire.ComputerAuthorityPublication, *authority.Approval)) wire.ComputerAuthorityPublication {
+	known := s.known()
+	receipt, approval := mapping.PublicationToWire(known.Publication), known.Approval.Clone()
+	receipt.PublishOperationId += "-next"
+	change(&receipt, &approval)
+	return s.publish(receipt, approval, known.Renewable)
+}
+
+// approve publishes approval in place of the live record's.
+func (s *ComputerIngress) approve(approval authority.Approval) wire.ComputerAuthorityPublication {
+	return s.republish(func(_ *wire.ComputerAuthorityPublication, a *authority.Approval) { *a = approval.Clone() })
+}
+
+// renewable publishes the live record's approval anew with consent to renew it,
+// or without.
+func (s *ComputerIngress) renewable(approval authority.Approval, renewable bool) wire.ComputerAuthorityPublication {
+	receipt := mapping.PublicationToWire(s.known().Publication)
+	receipt.PublishOperationId += "-next"
+	return s.publish(receipt, approval.Clone(), renewable)
+}
+
+// withLedger gives a literal ledger owner its ledger, as its constructor does.
+// Without a root it claims through a root of its own.
+func withLedger(s *SettingsMutationIngress) *SettingsMutationIngress {
 	// A literal owner is composed as any other, then loses its root, identity
 	// and write owners: its ledger keeps only the claim set.
 	root := withClaims(&ComputerIngress{peer: wire.Context{ProfileId: "profile"}, ownerID: "owner", computerID: "computer"})
@@ -487,20 +493,13 @@ func withLedger(s *SettingsMutationIngress, records map[string]*settingsMutation
 	*owner.held = mutationcap.Dependencies{Fallback: accessrepo.Clock{}}
 	owner.computer = nil
 	*s = *owner
-	for id, record := range records {
-		s.fixture().Put(id, record)
-	}
 	return s
 }
 
 // heldLedger runs fn once with the ledger Gate held, through a view of the
 // ledger's own.
 func heldLedger(s *SettingsMutationIngress, fn func(repo.LedgerHeld[*commandcap.Attempt])) {
-	view, err := s.Capability.Processes()
-	if err != nil {
-		panic(err)
-	}
-	view.With(fn)
+	commandsLedger(s).With(fn)
 }
 
 func editLedgerState(s *SettingsMutationIngress, change func(*ledgerdomain.State)) {
@@ -521,59 +520,169 @@ func ledgerDisposition(s *SettingsMutationIngress) ledgerdomain.Disposition {
 	return out
 }
 
-// tryLedger takes the ledger Gate when it is free and reports whether it did.
-func tryLedger(s *SettingsMutationIngress) bool {
-	return s.fixture().Gate().(interface{ TryLock() bool }).TryLock()
-}
-
-func ledgerSize(s *SettingsMutationIngress) int {
-	s.fixture().Gate().Lock()
-	defer s.fixture().Gate().Unlock()
-	return len(s.fixture().Records())
-}
-
-func ledgerRecord(s *SettingsMutationIngress, operation string) (settingsMutationOperation, bool) {
-	s.fixture().Gate().Lock()
-	defer s.fixture().Gate().Unlock()
-	record := s.fixture().Records()[operation]
-	if record == nil {
-		return settingsMutationOperation{}, false
+// ledgerFree reports whether the caller runs outside the ledger gate: a
+// reading of the ledger which another goroutine makes ends. A gate that another
+// holder has for a moment is waited for; one that the caller itself holds never
+// comes free.
+func ledgerFree(s *SettingsMutationIngress) bool {
+	read := make(chan struct{})
+	go func() {
+		defer close(read)
+		heldLedger(s, func(repo.LedgerHeld[*commandcap.Attempt]) {})
+	}()
+	select {
+	case <-read:
+		return true
+	case <-time.After(time.Second):
+		return false
 	}
-	return *record, true
+}
+
+func ledgerSize(s *SettingsMutationIngress) (size int) {
+	heldLedger(s, func(held repo.LedgerHeld[*commandcap.Attempt]) { size = held.Len() })
+	return size
+}
+
+// ledgerOperation is what the record of one operation shows: its phase, the
+// identity of a Settings edit, the error it keeps and its attempt of either
+// kind. Facts is a command's attempt as the ledger's rules read it.
+type ledgerOperation struct {
+	Pending, Settled bool
+	Edit             *ledgerdomain.Edit
+	Failure          error
+	Mutation         *writecap.Attempt
+	Process          *commandcap.Attempt
+	Facts            ledgerdomain.Process
+}
+
+// readOperation reads the record of operation in memory while the ledger gate
+// is held.
+func readOperation(held repo.LedgerHeld[*commandcap.Attempt], operation string) (ledgerOperation, bool) {
+	entry := held.Entry(operation)
+	if entry.Missing || entry.Rested {
+		return ledgerOperation{}, false
+	}
+	out := ledgerOperation{Pending: entry.Phase == ledgerdomain.Pending, Settled: entry.Phase == ledgerdomain.Settled,
+		Edit: entry.Edit, Failure: held.Failure(operation)}
+	out.Process, _ = held.Attempt(operation)
+	if entry.Process != nil {
+		out.Facts = *entry.Process
+	}
+	return out, true
+}
+
+func ledgerRecord(s *SettingsMutationIngress, operation string) (record ledgerOperation, ok bool) {
+	heldLedger(s, func(held repo.LedgerHeld[*commandcap.Attempt]) { record, ok = readOperation(held, operation) })
+	writesLedger(s).With(func(held repo.LedgerHeld[*writecap.Attempt]) { record.Mutation, _ = held.Attempt(operation) })
+	return record, ok
+}
+
+// ledgerSettled reports whether the record of operation, which must be there,
+// is settled.
+func ledgerSettled(s *SettingsMutationIngress, operation string) bool {
+	record, ok := ledgerRecord(s, operation)
+	if !ok {
+		panic("no record of " + operation)
+	}
+	return record.Settled
 }
 
 func ledgerRecoveryReserved(s *SettingsMutationIngress) bool {
 	return ledgerState(s).Reserved
 }
 
-// fillSettledLedger inserts n settled records with no owner, the state a
-// known pure refusal leaves. They block nothing but the ledger ceiling.
-func fillSettledLedger(t *testing.T, s *SettingsMutationIngress, n int) {
-	t.Helper()
-	s.fixture().Gate().Lock()
-	defer s.fixture().Gate().Unlock()
-	for i := range n {
-		s.fixture().Put(fmt.Sprint("settled-filler-", i), &settingsMutationOperation{Settled: true})
+// settled is the outcome of an attempt which ended as known.
+var settled = ledgerdomain.Outcome{Settled: true}
+
+// pendEdit admits a Settings edit of operation, which is pending until its
+// admission finishes.
+func pendEdit(s *SettingsMutationIngress, operation string) repo.SettingsAdmission {
+	refusal, admission, err := s.AdmitEdit(context.Background(), operation, ledgerdomain.Edit{Workspace: "work", Path: "note.md"})
+	if err != nil || refusal != ledgerdomain.Admitted {
+		panic(fmt.Sprint("edit not admitted: ", operation, refusal, err))
+	}
+	return admission
+}
+
+// endEdit admits a Settings edit of operation and ends it with outcome.
+func endEdit(s *SettingsMutationIngress, operation string, outcome ledgerdomain.Outcome) {
+	pendEdit(s, operation).Finish(context.Background(), outcome, nil)
+}
+
+// admitAttempt admits attempt under operation through the view of its kind,
+// which leaves it pending. A record of the operation which is there already
+// stays.
+func admitAttempt[A comparable](view repo.Ledger[A], operation string, attempt A) {
+	refusal, err := view.Admit(context.Background(), repo.LedgerAdmission[A]{OperationID: operation, Attempt: attempt,
+		Decide: func(repo.LedgerHeld[A]) ledgerdomain.Refusal { return ledgerdomain.Admitted }})
+	if err != nil || refusal != ledgerdomain.Admitted && refusal != ledgerdomain.Exists {
+		panic(fmt.Sprint("attempt not admitted: ", operation, refusal, err))
 	}
 }
 
-func dropLedgerRecord(s *SettingsMutationIngress, operation string) {
-	s.fixture().Gate().Lock()
-	defer s.fixture().Gate().Unlock()
-	s.fixture().Delete(operation)
+// endAttempt admits attempt under operation and ends it with outcome.
+func endAttempt[A comparable](view repo.Ledger[A], operation string, attempt A, outcome ledgerdomain.Outcome) {
+	admitAttempt(view, operation, attempt)
+	view.With(func(held repo.LedgerHeld[A]) { held.Finish(operation, outcome) })
 }
 
+func commandsLedger(s *SettingsMutationIngress) repo.Ledger[*commandcap.Attempt] {
+	view, err := s.Processes()
+	if err != nil {
+		panic(err)
+	}
+	return view
+}
+
+func writesLedger(s *SettingsMutationIngress) repo.Ledger[*writecap.Attempt] {
+	view, err := s.Mutations()
+	if err != nil {
+		panic(err)
+	}
+	return view
+}
+
+// fillSettledLedger admits and ends n Settings edits, which never leave the
+// ledger. They block nothing but its ceiling.
+func fillSettledLedger(t *testing.T, s *SettingsMutationIngress, n int) {
+	t.Helper()
+	for i := range n {
+		endEdit(s, fmt.Sprint("settled-filler-", i), settled)
+	}
+}
+
+// claimLog is what the root's claim function claimed. The admission and the
+// ledger claim through the set itself: a test names those IDs.
+type claimLog struct {
+	mu  sync.Mutex
+	ids []string
+}
+
+func (l *claimLog) add(operation string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.ids = append(l.ids, operation)
+}
+
+func (l *claimLog) all() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.Clone(l.ids)
+}
+
+// operationClaimed claims operation on the root's claim set and reports the
+// refusal, which an ID claimed before gets. A fresh ID is spent by the
+// question, so a test asks when it is done with the ID.
 func operationClaimed(root *ComputerIngress, operation string) bool {
-	root.mu.Lock()
-	defer root.mu.Unlock()
-	return root.claims().State(operation) != fence.Absent
+	_, err := root.operations.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
+	if err != nil && root.revoked() {
+		panic("a revoked root refuses every claim, so " + operation + " cannot be asked")
+	}
+	return err != nil
 }
 
-func operationClaims(root *ComputerIngress) int {
-	root.mu.Lock()
-	defer root.mu.Unlock()
-	return root.claims().Len()
-}
+// operationClaims is how many IDs the root's claim function claimed.
+func operationClaims(root *ComputerIngress) int { return len(root.claimLog.all()) }
 
 // NF-1512-CAP (a). The ledger keeps at most 4,096 records in memory, and a
 // Settings edit never leaves it. The edit that fills it succeeds; the next
@@ -601,7 +710,7 @@ func TestSettingsMutationLedgerCeilingRefusesBeforeClaim(t *testing.T) {
 	if out != nil || err == nil || err.Error() != "settings_mutation_attempt_consumed" || errors.As(err, &classified) {
 		t.Fatal("full ledger did not return the Settings ceiling refusal", out, err)
 	}
-	if ledgerSize(s) != 4096 || operationClaimed(s.computer, "over-ceiling") || operationClaims(s.computer) != claims ||
+	if ledgerSize(s) != 4096 || operationClaims(s.computer) != claims ||
 		journal.admits != admits || journal.saves != saves || native.calls != calls {
 		t.Fatal("ceiling refusal recorded, claimed or reached an effect")
 	}
@@ -634,9 +743,12 @@ func TestSettingsMutationPreclaimedOperationLeavesSettledFailure(t *testing.T) {
 		t.Fatal("preclaimed edit did not return the claim refusal", out, err)
 	}
 	record, ok := ledgerRecord(s, "preclaimed")
-	if !ok || record.Pending || !record.Settled || record.Failure != err || record.Observer != nil || record.ConnectorScope ||
-		record.Workspace != in.WorkspaceId || record.Path != in.RelativePath || record.Generation != 3 {
+	edit := ledgerdomain.Edit{Workspace: in.WorkspaceId, Path: in.RelativePath, Generation: 3}
+	if !ok || record.Pending || !record.Settled || record.Failure != err || record.Edit == nil || *record.Edit != edit {
 		t.Fatalf("preclaimed edit left the wrong record %#v", record)
+	}
+	if kept, readErr := s.ReadEdit(context.Background(), "preclaimed", edit); readErr != nil || kept.Observer != nil {
+		t.Fatalf("preclaimed edit kept an observer %#v %v", kept, readErr)
 	}
 	if journal.admits != 0 || journal.saves != 0 || native.calls != 0 {
 		t.Fatal("preclaimed edit reached an effect")
@@ -648,7 +760,7 @@ func TestSettingsMutationPreclaimedOperationLeavesSettledFailure(t *testing.T) {
 	if out, err = s.edit(context.Background(), "preclaimed", in); out != nil || err == nil || err.Error() != "settings_mutation_attempt_consumed" {
 		t.Fatal("preclaimed operation ID regained an attempt", out, err)
 	}
-	if again, ok := ledgerRecord(s, "preclaimed"); !ok || again != record || ledgerSize(s) != 1 || native.calls != 0 {
+	if again, ok := ledgerRecord(s, "preclaimed"); !ok || again.Failure != record.Failure || !reflect.DeepEqual(again, record) || ledgerSize(s) != 1 || native.calls != 0 {
 		t.Fatal("repeat changed the settled record")
 	}
 	if err := s.freezeForRetirement(); err != nil {
@@ -662,13 +774,15 @@ func TestSettingsMutationEarlyRefusalPrecedesRenewal(t *testing.T) {
 	s, store, journal, native, in := settingsEditFixture(t)
 	reads := 0
 	store.after = func() { reads++ }
-	claims := s.computer.claims().Len()
-	editLedgerState(s, func(v *ledgerdomain.State) { v.Reserved = true })
+	claims := operationClaims(s.computer)
+	if taken, err := s.ReserveRecovery(context.Background()); !taken || err != nil {
+		t.Fatal("the empty ledger refused the reservation", err)
+	}
 	out, err := s.edit(context.Background(), "early", in)
 	if out != nil || err == nil || err.Error() != "settings_mutation_attempt_consumed" {
 		t.Fatal("reserved ledger did not refuse", out, err)
 	}
-	if reads != 0 || ledgerSize(s) != 0 || s.computer.claims().Len() != claims || journal.admits != 0 || native.calls != 0 {
+	if reads != 0 || ledgerSize(s) != 0 || operationClaims(s.computer) != claims || operationClaimed(s.computer, "early") || journal.admits != 0 || native.calls != 0 {
 		t.Fatal("early refusal renewed, recorded or claimed", reads)
 	}
 }
@@ -698,14 +812,15 @@ func TestSettingsMutationBoundsKeepTheirSideOfRenewal(t *testing.T) {
 			s, store, journal, native, in := settingsEditFixture(t)
 			reads := 0
 			store.after = func() { reads++ }
-			claims := s.computer.claims().Len()
+			claims := operationClaims(s.computer)
 			test.change(&in)
 			out, err := s.edit(context.Background(), "bounded", in)
 			var failure *authority.Failure
 			if out != nil || !errors.As(err, &failure) || failure.Code != "COMPUTER_INVALID_REQUEST" {
 				t.Fatal("bound not classified", out, err)
 			}
-			if (reads != 0) != test.renewed || ledgerSize(s) != 0 || s.computer.claims().Len() != claims || journal.admits != 0 || native.calls != 0 {
+			if (reads != 0) != test.renewed || ledgerSize(s) != 0 || operationClaims(s.computer) != claims || operationClaimed(s.computer, "bounded") ||
+				journal.admits != 0 || native.calls != 0 {
 				t.Fatal("bound judged on the wrong side", reads)
 			}
 		})

@@ -24,4 +24,6 @@ func BoundaryKey(source session.Source, boundary string) string {
 }
 
 // CheckpointKey names a record by a checkpoint or operation id.
-func CheckpointKey(id string) string { return Digest([]any{id}) }
+func CheckpointKey(id string) string {
+	return Digest([]any{id})
+}

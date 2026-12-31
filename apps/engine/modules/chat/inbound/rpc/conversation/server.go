@@ -27,7 +27,9 @@ import (
 type Server struct{ saved *saved.Service }
 
 // New returns the server over owner.
-func New(owner *saved.Service) *Server { return &Server{owner} }
+func New(owner *saved.Service) *Server {
+	return &Server{owner}
+}
 
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.
@@ -58,7 +60,9 @@ func optional(text string) *string {
 
 // ended is the refusal of a call that ended before the owner was asked: nothing
 // was written.
-func ended[Body any](*Body) error { return saved.ErrUnavailable }
+func ended[Body any](*Body) error {
+	return saved.ErrUnavailable
+}
 
 // refusal is the closed answer to a change that was not done. The code is the
 // failure's own; its kind says whether something may have been written. Any

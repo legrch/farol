@@ -26,8 +26,13 @@ type field struct {
 	value    schema
 }
 
-func required(name string, value schema) field { return field{name, false, value} }
-func optional(name string, value schema) field { return field{name, true, value} }
+func required(name string, value schema) field {
+	return field{name, false, value}
+}
+
+func optional(name string, value schema) field {
+	return field{name, true, value}
+}
 
 func kindOf(raw json.RawMessage) string {
 	if len(raw) == 0 {

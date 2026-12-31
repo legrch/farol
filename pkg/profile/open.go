@@ -187,7 +187,9 @@ func (p pinned) unchanged() error {
 	return nil
 }
 
-func (p pinned) close() { _ = unix.Close(p.fd) }
+func (p pinned) close() {
+	_ = unix.Close(p.fd)
+}
 
 // Admit qualifies the whole chain of an opened profile's root before anything
 // is composed over it.

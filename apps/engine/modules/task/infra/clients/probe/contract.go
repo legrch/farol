@@ -42,7 +42,9 @@ type file struct {
 // source reads one file of a generated schema. Its errors are closed codes.
 type source func(name string) (file, error)
 
-func refuse(code string) error { return &codex.Failure{Code: code} }
+func refuse(code string) error {
+	return &codex.Failure{Code: code}
+}
 
 func (read source) all(names []string) ([]file, schemas, error) {
 	files, by := make([]file, 0, len(names)), schemas{}

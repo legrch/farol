@@ -32,4 +32,6 @@ type Service struct {
 	publication *domainhandoff.Publication
 }
 
-func New(deps Dependencies) *Service { return &Service{deps: deps} }
+func New(deps Dependencies) *Service {
+	return &Service{deps: deps}
+}

@@ -30,6 +30,8 @@ func (c OpenCommand) Shaped() bool {
 // nothing of an earlier Open, whose slot may be what refused this one.
 type Unpublished struct{ Cause error }
 
-func (e *Unpublished) Error() string { return e.Cause.Error() }
+func (e *Unpublished) Error() string {
+	return e.Cause.Error()
+}
 
 func (e *Unpublished) Unwrap() error { return e.Cause }

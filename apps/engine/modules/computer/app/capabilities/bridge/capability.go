@@ -88,10 +88,14 @@ type Capability struct {
 }
 
 // New composes the bridge. Nothing is asked.
-func New(d Dependencies) *Capability { return &Capability{Dependencies: d} }
+func New(d Dependencies) *Capability {
+	return &Capability{Dependencies: d}
+}
 
 var _ capability.StartSession = (*Capability)(nil)
 
 // unsent is an open that never reached the session: nothing was published, and
 // there is no attempt to name.
-func unsent(code string) error { return &connector.OpenError{Code: code} }
+func unsent(code string) error {
+	return &connector.OpenError{Code: code}
+}

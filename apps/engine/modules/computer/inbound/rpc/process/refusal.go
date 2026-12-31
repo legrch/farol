@@ -18,7 +18,9 @@ var errRequest = errors.New("invalid request of a connector command")
 var errEnded = fmt.Errorf("connector command ended before it began: %w", context.Canceled)
 
 // ended answers such a call: nothing was done.
-func ended[Body any](*Body) error { return errEnded }
+func ended[Body any](*Body) error {
+	return errEnded
+}
 
 func refusal(err error) (*envelope.Outcome, error) {
 	switch {

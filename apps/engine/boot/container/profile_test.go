@@ -165,11 +165,10 @@ func newTaskPublicationFixture(t *testing.T) *taskPublicationFixture {
 	f := taskProfileTestSetup(t, false)
 	f.task.Pipe.Selection.ApprovalPolicy = "on-request"
 	x := f.task.Pipe.Selection
-	i, store, _, _ := f.chat.computer(t)
+	i, store, _, _ := f.chat.unpublished(t)
 	store.clock.now = x.GrantedAt.Add(time.Minute)
 	p := &taskPublicationFixture{f: f, ingress: i, store: &taskPublicationStore{chatComputerStore: store}}
 	i.store = p.store
-	i.setKnown(nil)
 	root := func(r task.Root) sourcect.Root {
 		return sourcect.Root{Path: r.Path, Device: r.Device, Inode: r.Inode, GitCommonDirectory: r.GitCommonDirectory}
 	}

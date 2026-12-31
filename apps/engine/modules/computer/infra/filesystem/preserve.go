@@ -93,7 +93,9 @@ func (nativeMutation) keep(fd int, kept keptMetadata) error {
 	return nil
 }
 
-func (nativeMutation) seal(fd int, kept keptMetadata) error { return sealPlatform(fd, kept) }
+func (nativeMutation) seal(fd int, kept keptMetadata) error {
+	return sealPlatform(fd, kept)
+}
 
 func groupDecides(kept keptMetadata) bool {
 	return kept.mode&unix.S_ISGID != 0 || kept.mode>>3&7 != kept.mode&7 || groupNamed(kept)

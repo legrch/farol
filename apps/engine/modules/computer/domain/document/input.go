@@ -36,7 +36,9 @@ func integer() check {
 	})
 }
 
-func anyText() check { return text(func(string) bool { return true }) }
+func anyText() check {
+	return text(func(string) bool { return true })
+}
 
 var commandsChoice = text(func(s string) bool { return authority.Commands(s).Valid() })
 

@@ -251,4 +251,6 @@ func (q *historyQualifier) finish() (bool, error) {
 	return len(q.unsettledWrites) != 0, nil
 }
 
-func preservedRefusal() error { return failure("COMPUTER_MUTATION_STORE_NOT_PRESERVED") }
+func preservedRefusal() error {
+	return failure("COMPUTER_MUTATION_STORE_NOT_PRESERVED")
+}

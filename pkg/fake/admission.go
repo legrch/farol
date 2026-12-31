@@ -64,10 +64,14 @@ func (a *Admission) Leave() {
 
 // Hold takes the slot for the test, blocking until it is free. It is not
 // counted as an Enter.
-func (a *Admission) Hold() { a.slot <- struct{}{} }
+func (a *Admission) Hold() {
+	a.slot <- struct{}{}
+}
 
 // Release frees the slot Hold took. It is not counted as a Leave.
-func (a *Admission) Release() { <-a.slot }
+func (a *Admission) Release() {
+	<-a.slot
+}
 
 // Counts reports the admitted Enters and the Leaves so far.
 func (a *Admission) Counts() (enters, leaves int) {

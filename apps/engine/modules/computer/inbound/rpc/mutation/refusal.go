@@ -35,7 +35,9 @@ func refusal(err error) (*envelope.Outcome, error) {
 }
 
 // ended answers a call that ended before its method began: nothing was done.
-func ended[Body any](*Body) error { return context.Canceled }
+func ended[Body any](*Body) error {
+	return context.Canceled
+}
 
 // mutationOutcome is the outcome of a failed write. An attempt that did not
 // settle is unknown whatever its cause says.
@@ -82,12 +84,16 @@ func (e *unsettledError) Unwrap() error { return e.Cause }
 // An unmarked cause carries text alone. Its effect remains unknown.
 type unknownCause string
 
-func (e unknownCause) Error() string { return string(e) }
+func (e unknownCause) Error() string {
+	return string(e)
+}
 
 // mutationFailure is a refused or unknown mutation as the adapter hands it on.
 type mutationFailure struct{ Code, Source, Retry string }
 
-func (f *mutationFailure) Error() string { return f.Code + " (" + f.Source + ")" }
+func (f *mutationFailure) Error() string {
+	return f.Code + " (" + f.Source + ")"
+}
 
 // boundary is an engine's error as the adapter hands it on.
 func boundary(err error) error {
@@ -97,7 +103,9 @@ func boundary(err error) error {
 
 // ProcessRetirement reports a failed process drain on the shared operation
 // ledger. A missing terminal record cannot authorize a second attempt.
-func ProcessRetirement() error { return boundary(nil) }
+func ProcessRetirement() error {
+	return boundary(nil)
+}
 
 // connectorFailure translates marked causes and strips private error types. An
 // attempt that may have taken effect is told whatever else the error carries.

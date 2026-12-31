@@ -92,7 +92,9 @@ func New(owner reader, admits changes) *Contract {
 	return &Contract{settings: owner, authority: admits}
 }
 
-func (c *Contract) absent() bool { return c == nil || c.settings == nil }
+func (c *Contract) absent() bool {
+	return c == nil || c.settings == nil
+}
 
 // Facts are the settings as they are saved and served now. Settings that may not
 // be the saved ones, or that grant what the owner took away, are none.

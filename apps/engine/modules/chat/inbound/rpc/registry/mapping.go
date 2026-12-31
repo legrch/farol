@@ -27,7 +27,9 @@ func altered[Body any](request string) invocation.Call[Body, *chatv1.RegistryCha
 // may hold half of a surrogate pair, which no frame may, and it is shown as a
 // replacement character. Identities and the address are never changed; the owner
 // holds none that would need it.
-func text(value string) string { return strings.ToValidUTF8(value, "\uFFFD") }
+func text(value string) string {
+	return strings.ToValidUTF8(value, "\uFFFD")
+}
 
 // optional leaves out what the state does not have.
 func optional(value string) *string {

@@ -180,7 +180,9 @@ type OpenError struct {
 	Unknown bool
 }
 
-func (e *OpenError) Error() string { return "connector open: " + e.Code }
+func (e *OpenError) Error() string {
+	return "connector open: " + e.Code
+}
 
 // Fault is the open's end as the start rule classifies it.
 func (e *OpenError) Fault() StartFault {

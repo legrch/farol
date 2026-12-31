@@ -9,4 +9,6 @@ type Service struct {
 	busy chan struct{}
 }
 
-func New(file repo.Config) *Service { return &Service{file: file, busy: make(chan struct{}, 1)} }
+func New(file repo.Config) *Service {
+	return &Service{file: file, busy: make(chan struct{}, 1)}
+}

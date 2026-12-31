@@ -54,7 +54,9 @@ func Open(root string) (*File, error) {
 	return &File{root: filepath.Clean(root), commit: func() error { return nil }, rename: os.Rename, synced: durable.Directory, looked: func() {}}, nil
 }
 
-func (f *File) path() string { return filepath.Join(f.root, name) }
+func (f *File) path() string {
+	return filepath.Join(f.root, name)
+}
 
 // prepare makes the folder private.
 func (f *File) prepare() error {

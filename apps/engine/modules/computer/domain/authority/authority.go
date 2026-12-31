@@ -199,14 +199,23 @@ func SafeWorkspaceReadDiagnostic(stage, reason string) bool {
 	return false
 }
 
-func (f *Failure) Error() string        { return f.Code + " (" + f.Source + ")" }
-func Fail(code, source string) *Failure { return &Failure{Code: code, Source: source, Retry: "never"} }
+func (f *Failure) Error() string {
+	return f.Code + " (" + f.Source + ")"
+}
+
+func Fail(code, source string) *Failure {
+	return &Failure{Code: code, Source: source, Retry: "never"}
+}
+
 func excluded(source string) *Failure {
 	refusal := Fail("AUTHORITY_PATH_DENIED", source)
 	refusal.Excluded = true
 	return refusal
 }
-func fail(code string, source Source) *Failure { return Fail(code, string(source)) }
+
+func fail(code string, source Source) *Failure {
+	return Fail(code, string(source))
+}
 
 // Kind classifies the failure as a clean refusal, except for the closed set of
 // codes whose meaning is an unknown or unconfirmed effect; a nil receiver is
@@ -240,7 +249,11 @@ func (f *Failure) FailureCode() string {
 }
 
 // Clone returns an independent snapshot suitable for retaining across a yield.
-func (g Grant) Clone() Grant { g.Policy = clonePolicy(g.Policy); return g }
+func (g Grant) Clone() Grant {
+	g.Policy = clonePolicy(g.Policy)
+	return g
+}
+
 func cloneScopes(scopes []Scope) []Scope {
 	out := append([]Scope(nil), scopes...)
 	for i := range out {

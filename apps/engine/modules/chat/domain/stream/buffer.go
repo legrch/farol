@@ -12,7 +12,9 @@ import (
 
 type Code string
 
-func (c Code) Error() string { return string(c) }
+func (c Code) Error() string {
+	return string(c)
+}
 
 const (
 	Invalid     Code = "CHAT_STREAM_INVALID"
@@ -67,7 +69,10 @@ type Limits struct {
 	Bytes      int
 }
 
-func DefaultLimits() Limits { return Limits{Frames: 128, FrameBytes: 64 * 1024, Bytes: 256 * 1024} }
+func DefaultLimits() Limits {
+	return Limits{Frames: 128, FrameBytes: 64 * 1024, Bytes: 256 * 1024}
+}
+
 func (l Limits) valid() bool {
 	max := DefaultLimits()
 	return l.Frames > 0 && l.Frames <= max.Frames && l.FrameBytes > 0 && l.FrameBytes <= max.FrameBytes && l.Bytes >= l.FrameBytes && l.Bytes <= max.Bytes
@@ -111,7 +116,11 @@ func New(scope Scope, limits Limits) (*Buffer, error) {
 func (b *Buffer) Snapshot() Snapshot {
 	return Snapshot{Scope: b.scope, LastSequence: b.sequence, RetainedFrames: len(b.frames), RetainedBytes: b.bytes, Failed: b.failed, Terminal: b.terminal}
 }
-func clone(f Frame) Frame { f.Data = append([]byte(nil), f.Data...); return f }
+
+func clone(f Frame) Frame {
+	f.Data = append([]byte(nil), f.Data...)
+	return f
+}
 
 // Append evicts only acknowledged frames. Overflow is sticky; it does not
 // reinterpret lost client delivery as provider failure or authorize another Send.

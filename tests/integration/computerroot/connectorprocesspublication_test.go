@@ -29,7 +29,7 @@ func TestConnectorProcessPublicationReconnectAndColdLifetimeKeepOriginal(t *test
 	close(child.completed)
 	awaitProcessCollectionDone(t, collectionDone)
 	if publisher.publishes != 1 || publisher.result == nil || publisher.result.Scope != scope || publisher.result.Intent != intent ||
-		s.mutations().fixture().Records()[start.OperationID].Settled || connectorEndpointOf(t, s).current(t).Endpoint.Binding.RuntimeId != "publication-successor" {
+		ledgerSettled(s.mutations(), start.OperationID) || connectorEndpointOf(t, s).current(t).Endpoint.Binding.RuntimeId != "publication-successor" {
 		t.Fatal("connector replacement lost original publication or provenance")
 	}
 	// The successor reads the published output back from the journal.
@@ -67,7 +67,7 @@ func TestConnectorProcessPublicationReconnectAndColdLifetimeKeepOriginal(t *test
 	if out, err := readStoredFixture(cold, current, physical, coldRequest); out != nil || err == nil {
 		t.Fatal("cold saved bytes bypassed a changed physical root", out, err)
 	}
-	if store.loads != 2 || store.reserves != 0 || physical.spawns != 0 || physical.reads != 0 || len(cold.mutations().fixture().Records()) != 0 {
+	if store.loads != 2 || store.reserves != 0 || physical.spawns != 0 || physical.reads != 0 || ledgerSize(cold.mutations()) != 0 {
 		t.Fatal("cold read recreated execution or settlement")
 	}
 }
@@ -97,7 +97,7 @@ func TestConnectorProcessPublicationAuthorityChangesDoNotLosePrivateResult(t *te
 			close(child.completed)
 			awaitProcessCollectionDone(t, collectionDone)
 			if publisher.result == nil || publisher.result.Scope != scope || publisher.result.Intent != intent ||
-				string(publisher.result.Observation.Stdout) != "saved" || s.mutations().fixture().Records()[start.OperationID].Settled {
+				string(publisher.result.Observation.Stdout) != "saved" || ledgerSettled(s.mutations(), start.OperationID) {
 				t.Fatal("late READ fence discarded private original output")
 			}
 			if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processWindow{Handle: start.Handle}); out != nil || err == nil {

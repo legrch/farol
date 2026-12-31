@@ -84,7 +84,9 @@ func within(root, path string) bool {
 	return path == root || strings.HasPrefix(path, strings.TrimSuffix(root, "/")+"/")
 }
 
-func overlap(a, b string) bool { return within(a, b) || within(b, a) }
+func overlap(a, b string) bool {
+	return within(a, b) || within(b, a)
+}
 
 // home is the approved root that holds the working directory.
 func (p Plan) home() (Tree, bool) {

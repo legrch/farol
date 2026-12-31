@@ -37,7 +37,9 @@ type Server struct {
 }
 
 // New returns the server over tasks.
-func New(tasks *service.Service, mapping Mapping) *Server { return &Server{tasks, mapping} }
+func New(tasks *service.Service, mapping Mapping) *Server {
+	return &Server{tasks, mapping}
+}
 
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.
@@ -62,4 +64,6 @@ func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 
 // left is the refusal of a call that ended before the owner was asked: the
 // owner's own answer to a caller that left, and nothing was done.
-func left[Body any](*Body) error { return service.ErrUnavailable }
+func left[Body any](*Body) error {
+	return service.ErrUnavailable
+}

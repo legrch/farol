@@ -68,7 +68,9 @@ func verifyExecutable(selected tunnel.Executable) error {
 	return nil
 }
 
-func permittedOwner(uid uint32) bool { return uid == 0 || uid == uint32(os.Geteuid()) }
+func permittedOwner(uid uint32) bool {
+	return uid == 0 || uid == uint32(os.Geteuid())
+}
 
 func safeExecutable(info unix.Stat_t) bool {
 	return info.Mode&unix.S_IFMT == unix.S_IFREG && info.Size >= 1 && info.Size <= maximumExecutableBytes &&

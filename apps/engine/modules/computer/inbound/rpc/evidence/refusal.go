@@ -29,4 +29,6 @@ func refusal(err error) (*envelope.Outcome, error) {
 
 // ended answers a call that ended before the publisher was asked. Its operation
 // ID is already spent, so what became of that operation is not known by it.
-func ended[Body any](*Body) error { return context.Canceled }
+func ended[Body any](*Body) error {
+	return context.Canceled
+}

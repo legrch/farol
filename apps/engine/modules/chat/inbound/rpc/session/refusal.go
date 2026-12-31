@@ -17,7 +17,9 @@ func refusal(err error) (*envelope.Outcome, error) {
 }
 
 // unread keeps a failed read unknown.
-func unread(err error) (*envelope.Outcome, error) { return nil, err }
+func unread(err error) (*envelope.Outcome, error) {
+	return nil, err
+}
 
 // Unconfirmed answers every method of a fresh session whose claim is no longer
 // confirmed, before and after its handler.

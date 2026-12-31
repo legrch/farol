@@ -32,4 +32,6 @@ func (b TurnBinding) Named() bool {
 }
 
 // Valid checks the complete admission used for account consent and delivery.
-func (b TurnBinding) Valid() bool { return b.Named() && b.TaskEpoch > 0 }
+func (b TurnBinding) Valid() bool {
+	return b.Named() && b.TaskEpoch > 0
+}

@@ -13,11 +13,17 @@ const leaseKeyInvalid = Code("CONTEXT_ADMISSION_LEASE_KEY_INVALID")
 type Layout struct{ Root string }
 
 // Tasks holds one directory for each binding key.
-func (l Layout) Tasks() string { return filepath.Join(l.Root, "tasks") }
+func (l Layout) Tasks() string {
+	return filepath.Join(l.Root, "tasks")
+}
 
-func (l Layout) Task(b session.Binding) string { return filepath.Join(l.Tasks(), BindingKey(b)) }
+func (l Layout) Task(b session.Binding) string {
+	return filepath.Join(l.Tasks(), BindingKey(b))
+}
 
-func (l Layout) Session(b session.Binding) string { return filepath.Join(l.Task(b), "session.json") }
+func (l Layout) Session(b session.Binding) string {
+	return filepath.Join(l.Task(b), "session.json")
+}
 
 func (l Layout) Retirement(b session.Binding) string {
 	return filepath.Join(l.Task(b), "retirement.json")
@@ -39,14 +45,22 @@ func (l Layout) Checkpoints(b session.Binding) string {
 	return filepath.Join(l.Task(b), "checkpoints")
 }
 
-func (l Layout) Originals(b session.Binding) string { return filepath.Join(l.Task(b), "sources") }
+func (l Layout) Originals(b session.Binding) string {
+	return filepath.Join(l.Task(b), "sources")
+}
 
-func (l Layout) Summaries(b session.Binding) string { return filepath.Join(l.Task(b), "summaries") }
+func (l Layout) Summaries(b session.Binding) string {
+	return filepath.Join(l.Task(b), "summaries")
+}
 
-func (l Layout) Attempts(b session.Binding) string { return attemptsIn(l.Task(b)) }
+func (l Layout) Attempts(b session.Binding) string {
+	return attemptsIn(l.Task(b))
+}
 
 // attemptsIn is where a task directory keeps its summary requests.
-func attemptsIn(task string) string { return filepath.Join(task, "summary-attempts") }
+func attemptsIn(task string) string {
+	return filepath.Join(task, "summary-attempts")
+}
 
 // Keyed is a checkpoint, original, summary or attempt in its directory.
 func Keyed(directory, id string) string {

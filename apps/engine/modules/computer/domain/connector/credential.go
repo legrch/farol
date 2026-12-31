@@ -16,7 +16,9 @@ type Secret struct{ value *string }
 const redacted = "[redacted]"
 
 // NewSecret holds one key.
-func NewSecret(value string) Secret { return Secret{value: &value} }
+func NewSecret(value string) Secret {
+	return Secret{value: &value}
+}
 
 // Reveal is the value.
 func (s Secret) Reveal() string {
@@ -55,15 +57,21 @@ func (s Secret) Digest() string {
 func (Secret) String() string { return redacted }
 
 // Format answers every verb with the placeholder.
-func (Secret) Format(state fmt.State, _ rune) { _, _ = state.Write([]byte(redacted)) }
+func (Secret) Format(state fmt.State, _ rune) {
+	_, _ = state.Write([]byte(redacted))
+}
 
 // MarshalText keeps the value out of every encoding and structured log.
-func (Secret) MarshalText() ([]byte, error) { return []byte(redacted), nil }
+func (Secret) MarshalText() ([]byte, error) {
+	return []byte(redacted), nil
+}
 
 var tunnelID = regexp.MustCompile(`^[0-9A-Za-z._:-]{1,160}$`)
 
 // ValidTunnelID reports a tunnel ID the desktop accepts.
-func ValidTunnelID(value string) bool { return tunnelID.MatchString(value) }
+func ValidTunnelID(value string) bool {
+	return tunnelID.MatchString(value)
+}
 
 // The key file is a separate durable writer. Connector use is fenced as
 // outcome-unknown before it is replaced, and only the step that proves what

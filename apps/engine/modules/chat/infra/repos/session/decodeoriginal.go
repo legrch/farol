@@ -63,4 +63,6 @@ func DecodeOriginal(value any, binding session.Binding) (session.Original, error
 
 // SourceDigest is what a publication expects of the original history it was
 // made from.
-func SourceDigest(original session.Original) string { return Digest(originalValue(original)) }
+func SourceDigest(original session.Original) string {
+	return Digest(originalValue(original))
+}

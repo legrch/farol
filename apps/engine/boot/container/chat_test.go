@@ -397,12 +397,21 @@ func (s *chatComputerStore) Admit(ctx context.Context, revision uint64, in autho
 
 func (f *chatComputerFixture) computer(t *testing.T) (*ComputerIngress, *chatComputerStore, *workspacefixture.Workspace, *computerClockFixture) {
 	t.Helper()
+	ingress, store, native, clock := f.unpublished(t)
+	ingress.publish(wire.ComputerAuthorityPublication{StoreRevision: "1", SettingsRevision: "1", PublishOperationId: "publication"}, store.approval, false)
+	return ingress, store, native, clock
+}
+
+// unpublished is computer before its first publication, its fence withdrawn
+// once.
+func (f *chatComputerFixture) unpublished(t *testing.T) (*ComputerIngress, *chatComputerStore, *workspacefixture.Workspace, *computerClockFixture) {
+	t.Helper()
 	clock := &computerClockFixture{now: time.UnixMilli(1900000000000)}
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.List, authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: clock.Now().Add(time.Hour)}
 	store := &chatComputerStore{Repository: accessrepo.New(), approval: approval, clock: clock, revision: 1}
 	store.PutApproval(approval)
 	native := &workspacefixture.Workspace{}
-	ingress := withKnown(withClaims(&ComputerIngress{store: store, native: native, approvals: systemclock.System{}, peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, ownerID: "owner", computerID: "computer"}), wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "1", Generation: "3"}, approval)
+	ingress := withClaims(&ComputerIngress{store: store, native: native, approvals: systemclock.System{}, peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, ownerID: "owner", computerID: "computer"})
 	ingress.attachChat(t, f.service)
 	if _, err := ingress.rootState().Withdraw(); err != nil {
 		t.Fatal(err)
@@ -500,9 +509,6 @@ func newReadOnlyPeer(t *testing.T) *readOnlyPeer {
 	t.Helper()
 	f := newChatComputerFixture(t)
 	computer, store, native, _ := f.computer(t)
-	computer.known().Publication.SettingsRevision = "1"
-	computer.known().Publication.PublishOperationID = "publication"
-	computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
 	computer.setAccountClock(&readintent.Clock{Now: 1})
 	f.physical.account = readintent.Snapshot()
 	directory := t.TempDir()
@@ -647,9 +653,6 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 	}
 	f := &chatComputerFixture{ingress: ingress, service: service, journal: journal, physical: &chatComputerPhysical{}}
 	computer, _, _, _ := f.computer(t)
-	computer.known().Publication.SettingsRevision = "1"
-	computer.known().Publication.PublishOperationID = "publication"
-	computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
 	computer.setAccountClock(&readintent.Clock{Now: 1})
 	// The composed runtime shares Chat before the first admission.
 	if err := ShareChat(f.ingress, computer.held, computer.intents); err != nil {

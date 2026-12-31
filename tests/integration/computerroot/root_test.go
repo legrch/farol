@@ -61,12 +61,16 @@ type ComputerIngress struct {
 	peer                wire.Context
 	ownerID, computerID string
 	operations          *claimcap.Capability // claim set of this lifetime over mu
+	claimLog            claimLog
 	route               *execution.Holder
 	typed               workspacerpc.Typed // the calls of the typed contract
 	// The late parts: trusted composition assigns them after the connector is
 	// built, and the connector reads them when it calls.
 	mutations *SettingsMutationIngress
 	processes computercapability.ShellSelection
+	// records, when set, is the ledger the connector's writer names in place of
+	// the mutation owner's own.
+	records writecap.Records
 }
 
 // shared is this root as its owners share it.
@@ -76,8 +80,13 @@ func (s *ComputerIngress) shared() rootinfra.Root {
 		Clock: s.publicationClock, Approvals: s.approvalClock, Identity: s.publicationIdentity, Claim: s.claim}
 }
 
+// claim is the claim function composition hands to the root's owners; it keeps
+// what it claimed.
 func (s *ComputerIngress) claim(operation string) error {
 	_, err := s.operations.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
+	if err == nil {
+		s.claimLog.add(operation)
+	}
 	return err
 }
 
@@ -117,7 +126,11 @@ func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
 // lateEdits and lateCommands ask the mutation owner the root has when they are
 // called.
 func (s *ComputerIngress) lateEdits() writecap.Writer {
-	return s.mutations.owned().EditWriter(mutationcap.RootOf(s.root))
+	writer := s.mutations.owned().EditWriter(mutationcap.RootOf(s.root))
+	if s.records != nil {
+		writer.Records = s.records
+	}
+	return writer
 }
 
 func (s *ComputerIngress) lateCommands() commandcap.Writer {

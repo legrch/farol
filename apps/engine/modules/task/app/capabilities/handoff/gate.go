@@ -9,8 +9,13 @@ import (
 // gate is a lock held by filling it.
 type gate chan struct{}
 
-func (g gate) lock()   { g <- struct{}{} }
-func (g gate) unlock() { <-g }
+func (g gate) lock() {
+	g <- struct{}{}
+}
+
+func (g gate) unlock() {
+	<-g
+}
 
 // once runs the first of its callers. Every other waits for that one.
 type once struct {

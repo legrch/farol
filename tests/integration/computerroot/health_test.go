@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
@@ -230,9 +231,7 @@ func TestHealthCannotBypassClosedUncertainWithdrawnOrFencedOwner(t *testing.T) {
 			case "authority fence":
 				s.root.rootState().Withdraw()
 			case "unknown effect":
-				s.root.mu.Lock()
-				s.root.rootState().SetUnknown(true)
-				s.root.mu.Unlock()
+				s.root.rootState().Cross()
 			case "cancelled lifetime":
 				s.Cancel()
 			case "nil context":
@@ -517,7 +516,7 @@ func observeMutationFixture(t *testing.T) (*computerConnector, *connectorJournal
 	access.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Write}
 	access.approval.Workspaces[0].Access = authority.WriteAccess
 	access.PutApproval(access.approval)
-	s.root.known().Approval = access.approval.Clone()
+	in.Publication = s.root.approve(access.approval)
 	deps, _, _ := chatMutationDependencies()
 	var err error
 	if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {
@@ -576,9 +575,7 @@ func TestHealthRefusalsKeepTheirLayerAndCode(t *testing.T) {
 			s.root.rootState().Withdraw()
 		}},
 		{"unknown effect", observeOwnerRefused, func(_ *testing.T, s *computerConnector, _ *wire.ComputerConnectorHealthRequest, _ *context.Context) {
-			s.root.mu.Lock()
-			s.root.rootState().SetUnknown(true)
-			s.root.mu.Unlock()
+			s.root.rootState().Cross()
 		}},
 		{"ended backend lifetime", observeOwnerRefused, func(_ *testing.T, s *computerConnector, _ *wire.ComputerConnectorHealthRequest, _ *context.Context) {
 			s.Cancel()
@@ -795,9 +792,10 @@ func TestOwnerStoppedHealthIsRecheckedAfterTheOwnerObserved(t *testing.T) {
 					if read != 2 { // the owner's own clock read, between the two recovery checks
 						return
 					}
-					s.mutations().fixture().Gate().Lock()
-					defer s.mutations().fixture().Gate().Unlock()
-					s.mutations().fixture().Put("late", &settingsMutationOperation{Pending: mode == "operation pending after the observation"})
+					admission := pendEdit(s.mutations(), "late")
+					if mode != "operation pending after the observation" {
+						admission.Finish(context.Background(), ledgerdomain.Outcome{}, nil)
+					}
 				}
 			case "expected instance of another runtime":
 				query.ExpectedInstanceId = "another-runtime"

@@ -75,7 +75,9 @@ func (o *writeOwner) compose(claim func(string) error, claims *claimcap.Capabili
 
 // own is this owner, and for a runtime without one an owner of nothing, whose
 // every surface refuses.
-func (o *writeOwner) own() *writeOwner { return assembly.Optional(o) }
+func (o *writeOwner) own() *writeOwner {
+	return assembly.Optional(o)
+}
 
 // Edits is the owner of the edits over this owner's ledger, approval and engine.
 // A nil owner has one that refuses.
@@ -95,7 +97,9 @@ func (o *writeOwner) EditWriter(root mutationcap.RootID) writecap.Writer {
 }
 
 // engine is the engine of one edit over this owner's root as it is now.
-func (o *writeOwner) engine() *mutationcap.Capability { return mutationcap.New(o.Dependencies) }
+func (o *writeOwner) engine() *mutationcap.Capability {
+	return mutationcap.New(o.Dependencies)
+}
 
 // CommandWriter is this owner as the commands of a connector write through it
 // now. A nil owner has none.
@@ -105,7 +109,9 @@ func (o *writeOwner) CommandWriter() commandcap.Writer {
 }
 
 // Joined reports that this owner serves exactly root.
-func (o *writeOwner) Joined(root mutationcap.RootID) bool { return o.own().Serves(root) }
+func (o *writeOwner) Joined(root mutationcap.RootID) bool {
+	return o.own().Serves(root)
+}
 
 // Retire freezes this owner for retirement; a runtime without one has nothing
 // to retire.

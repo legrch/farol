@@ -215,7 +215,9 @@ type Supervision struct {
 type Epoch struct{ revision, cancellation uint64 }
 
 // Epoch is the present one.
-func (s *Supervision) Epoch() Epoch { return Epoch{s.revision, s.cancellation} }
+func (s *Supervision) Epoch() Epoch {
+	return Epoch{s.revision, s.cancellation}
+}
 
 // Current reports that nothing expired the observation made under epoch.
 func (s *Supervision) Current(epoch Epoch) bool {
@@ -296,7 +298,9 @@ func (s *Supervision) Suspend() {
 }
 
 // Resume observes again.
-func (s *Supervision) Resume() { s.suspended = false }
+func (s *Supervision) Resume() {
+	s.suspended = false
+}
 
 // Close ends the supervision.
 func (s *Supervision) Close() {

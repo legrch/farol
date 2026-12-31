@@ -5,7 +5,9 @@ package connector
 type Refusal string
 
 // Error returns the code.
-func (r Refusal) Error() string { return string(r) }
+func (r Refusal) Error() string {
+	return string(r)
+}
 
 const (
 	// RefusedInput: the value does not fit the saved connector any more.

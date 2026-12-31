@@ -103,7 +103,9 @@ func (m markers) find(text string) (*region, error) {
 	return found, nil
 }
 
-func lineStart(text string, at int) bool { return at == 0 || text[at-1] == '\n' }
+func lineStart(text string, at int) bool {
+	return at == 0 || text[at-1] == '\n'
+}
 
 func lineBreak(s string) int {
 	switch {

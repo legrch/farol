@@ -107,7 +107,9 @@ func (r Result) Valid() bool {
 		counted(r.Attachments, maxAttachments) && counted(r.Bytes, maxBytes)
 }
 
-func counted(n, maximum int64) bool { return n >= 0 && n <= maximum }
+func counted(n, maximum int64) bool {
+	return n >= 0 && n <= maximum
+}
 
 func code(value string) bool {
 	return len(value) <= maxCode && value[0] >= 'A' && value[0] <= 'Z' &&
@@ -149,7 +151,9 @@ func (r Record) Valid() bool {
 
 // Identifier reports that id names an operation: a UUID of version 4 in lower
 // case.
-func Identifier(id string) bool { return uuid.V4(id) }
+func Identifier(id string) bool {
+	return uuid.V4(id)
+}
 
 // RecordBytes is what a reader of the stored record reads at most.
 const RecordBytes = 64 << 10

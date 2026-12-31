@@ -33,7 +33,9 @@ type Tasks interface {
 type Server struct{ tasks Tasks }
 
 // New returns the server over tasks.
-func New(tasks Tasks) *Server { return &Server{tasks} }
+func New(tasks Tasks) *Server {
+	return &Server{tasks}
+}
 
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.
@@ -71,4 +73,6 @@ func Changes(opened map[string]rpc.Method) map[string]envelope.Method {
 
 // ended answers a call that ended before the operation was asked: nothing was
 // done.
-func ended[Body any](*Body) error { return task.ErrUnavailable }
+func ended[Body any](*Body) error {
+	return task.ErrUnavailable
+}

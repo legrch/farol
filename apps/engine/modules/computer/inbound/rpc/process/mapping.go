@@ -28,7 +28,11 @@ func offset(value string) (uint64, bool) {
 	n, err := strconv.ParseUint(value, 10, 64)
 	return n, err == nil && strconv.FormatUint(n, 10) == value && n <= domain.MaximumPosition
 }
-func mustOffset(value string) uint64 { n, _ := offset(value); return n }
+
+func mustOffset(value string) uint64 {
+	n, _ := offset(value)
+	return n
+}
 
 // ProcessResult is one read's answer under the slot's current execution. The
 // wire's offsets and totals count the bytes the output dropped too. A

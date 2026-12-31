@@ -39,18 +39,24 @@ func connectorMutationWireResult(slot *connectorSlot, call, operation, workspace
 
 func connectorMutationFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, *chatMutationJournal, *chatMutationNative, wire.ComputerConnectorOpen) {
 	t.Helper()
-	s, access, _, endpoint, in := newConnectorFixture(t)
+	s, access, journal, native, in := unopenedConnectorMutationFixture(t)
+	connectorEndpointOf(t, s).open(t, s, "open", in)
+	return s, access, journal, native, in
+}
+
+func unopenedConnectorMutationFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, *chatMutationJournal, *chatMutationNative, wire.ComputerConnectorOpen) {
+	t.Helper()
+	s, access, _, _, in := newConnectorFixture(t)
 	access.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Write}
 	access.approval.Workspaces[0].Access = authority.WriteAccess
 	access.PutApproval(access.approval)
-	s.root.known().Approval = access.approval.Clone()
+	in.Publication = s.root.approve(access.approval)
 	deps, journal, native := chatMutationDependencies()
 	var err error
 	s.root.mutations, err = settingsMutations(s.root, deps)
 	if err != nil {
 		t.Fatal(err)
 	}
-	endpoint.open(t, s, "open", in)
 	return s, access, journal, native, in
 }
 
@@ -77,7 +83,8 @@ func TestConnectorMutationRootRetainsOneOriginalAcrossReconnect(t *testing.T) {
 	if err != nil || first == nil || first.Phase != "completed" || first.Publication != "durable" || first.Origin.ConnectorGeneration != 9007199254740993 || first.Origin.CallID != "original-call" {
 		t.Fatal("original mutation failed", first, err)
 	}
-	if len(s.mutations().fixture().Records()) != 1 || s.mutations().fixture().Records()["original"].Mutation.Unran() || journal.admits != 1 || journal.saves != 1 || native.calls != 1 {
+	original, _ := ledgerRecord(s.mutations(), "original")
+	if ledgerSize(s.mutations()) != 1 || original.Mutation.Unran() || journal.admits != 1 || journal.saves != 1 || native.calls != 1 {
 		t.Fatal("not one shared attempt")
 	}
 	for i := 0; i < 2; i++ {
@@ -125,7 +132,7 @@ func TestConnectorMutationRootPreservesUncertaintyAfterClose(t *testing.T) {
 			}
 			_, _ = s.mutate(context.Background(), connectorSlotHandle(t, s), "original", "call", connectorWriteFixture())
 			reconnectMutationFixture(t, s, in)
-			if len(s.mutations().fixture().Records()) != 1 {
+			if ledgerSize(s.mutations()) != 1 {
 				t.Fatal("connector close discarded mutation owner")
 			}
 			out, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationsvc.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
@@ -150,7 +157,7 @@ func TestConnectorMutationRootLateDisclosureCanObserveWithoutRenewal(t *testing.
 	s, access, journal, native, in := connectorMutationFixture(t)
 	native.after = func() { access.clock.now = access.clock.now.Add(16 * time.Second) }
 	out, err := s.mutate(context.Background(), connectorSlotHandle(t, s), "original", "call", connectorWriteFixture())
-	if err == nil || out != nil || journal.saves != 1 || native.calls != 1 || s.mutations().fixture().Records()["original"].Settled {
+	if err == nil || out != nil || journal.saves != 1 || native.calls != 1 || ledgerSettled(s.mutations(), "original") {
 		t.Fatal("late disclosure treated as completed delivery", out, err)
 	}
 	reconnectMutationFixture(t, s, in)
@@ -184,7 +191,7 @@ func TestConnectorMutationRootSharesSettingsKeyAndRetirement(t *testing.T) {
 	if out, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "settings", mutationsvc.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"}); err == nil || out != nil || journal.loads != 0 {
 		t.Fatal("connector observed Settings as its own operation", out, err)
 	}
-	if len(s.mutations().fixture().Records()) != 2 || len(journal.records) != 2 || s.mutations().freezeForRetirement() != nil {
+	if ledgerSize(s.mutations()) != 2 || len(journal.records) != 2 || s.mutations().freezeForRetirement() != nil {
 		t.Fatal("shared ledger did not retain both settled operations")
 	}
 }
@@ -345,11 +352,12 @@ func TestConnectorMutationLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
 	if err != nil || seen.Phase != "completed" || seen.Publication != "durable" {
 		t.Fatal("the mutation which left was not read from the journal", seen, err)
 	}
-	// Fillers never leave: with one in its place the ledger is full for good.
-	dropLedgerRecord(s.mutations(), "next-mutation")
-	s.mutations().fixture().Gate().Lock()
-	s.mutations().fixture().Put("settled-filler-last", &settingsMutationOperation{Settled: true})
-	s.mutations().fixture().Gate().Unlock()
+	// Fillers never leave: with one more in the place of the settled mutation
+	// the ledger is full for good.
+	endEdit(s.mutations(), "settled-filler-last", settled)
+	if _, kept := ledgerRecord(s.mutations(), "next-mutation"); kept {
+		t.Fatal("the last mutation did not leave for the filler")
+	}
 	claims, admits, calls := operationClaims(s.root), journal.admits, native.calls
 	out, err := s.mutate(context.Background(), connectorSlotHandle(t, s), "over-ceiling", "over-call", connectorWriteFixture())
 	var failure *authority.Failure
@@ -358,7 +366,7 @@ func TestConnectorMutationLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
 		*failure != (authority.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}) {
 		t.Fatal("full ledger did not return the connector mutation ceiling result", out, err)
 	}
-	if ledgerSize(s.mutations()) != 4096 || operationClaimed(s.root, "over-ceiling") || operationClaims(s.root) != claims || journal.admits != admits || native.calls != calls {
+	if ledgerSize(s.mutations()) != 4096 || operationClaims(s.root) != claims || journal.admits != admits || native.calls != calls {
 		t.Fatal("ceiling refusal recorded, claimed or reached an effect")
 	}
 	if err := s.root.claim("over-ceiling"); err != nil {

@@ -49,11 +49,17 @@ func (s *Capability) shown() *Shown {
 	return &Shown{Document: doc, Steps: settings.Assess(doc, s.deps.BuildID), Folders: folders, Held: s.holding, Withheld: s.withheld, Stays: s.stays, Unread: s.unread, Sequence: s.sequence, Served: s.served}
 }
 
-func (s *Capability) done() Outcome { return s.outcome(Done, "") }
+func (s *Capability) done() Outcome {
+	return s.outcome(Done, "")
+}
 
-func (s *Capability) refused(code string) Outcome { return s.outcome(Refused, code) }
+func (s *Capability) refused(code string) Outcome {
+	return s.outcome(Refused, code)
+}
 
-func (s *Capability) unknown(code string) Outcome { return s.outcome(Unknown, code) }
+func (s *Capability) unknown(code string) Outcome {
+	return s.outcome(Unknown, code)
+}
 
 func (s *Capability) outcome(status Status, code string) Outcome {
 	s.mu.lock()

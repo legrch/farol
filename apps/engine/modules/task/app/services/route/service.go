@@ -53,7 +53,9 @@ type Service struct {
 }
 
 // New is inert.
-func New(d Dependencies) *Service { return &Service{d: d, lane: make(chan struct{}, 1)} }
+func New(d Dependencies) *Service {
+	return &Service{d: d, lane: make(chan struct{}, 1)}
+}
 
 // Outcome is what became of one change. Detail names the failed check or explains
 // the excluded folder to the owner. Unknown is never retried here: the route may be saved.
@@ -62,7 +64,9 @@ type Outcome struct {
 	Code, Detail string
 }
 
-func refused(code string) Outcome { return Outcome{Status: Refused, Code: code} }
+func refused(code string) Outcome {
+	return Outcome{Status: Refused, Code: code}
+}
 
 // answered is what the owner of the settings said. No answer, or one that says
 // nothing, says nothing about the file.

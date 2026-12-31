@@ -33,4 +33,6 @@ func refusal(err error) (*envelope.Outcome, error) {
 
 // ended answers a call that ended before the owner was asked. Nothing was done,
 // and the desktop reads it as unknown.
-func ended[Body any](*Body) error { return context.Canceled }
+func ended[Body any](*Body) error {
+	return context.Canceled
+}

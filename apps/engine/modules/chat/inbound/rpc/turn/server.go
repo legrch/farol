@@ -15,7 +15,9 @@ import (
 type Server struct{ turns *turnsvc.Service }
 
 // New returns the server over turns.
-func New(turns *turnsvc.Service) *Server { return &Server{turns} }
+func New(turns *turnsvc.Service) *Server {
+	return &Server{turns}
+}
 
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.

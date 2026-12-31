@@ -5,8 +5,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
@@ -20,13 +18,13 @@ func TestAdmitSettingsEditInsertsThenClaimsOutsideLedgerGate(t *testing.T) {
 		if h.gate.held.Load() {
 			t.Error("claim under the ledger gate")
 		}
-		seen = LedgerFixtureOf(h.ledger).Records()["op"] == r && r.pending
+		under(h.ledger, func() { seen = h.ledger.records["op"] == r && r.pending })
 	}
 	refusal, admission, err := h.ledger.admitSettingsEdit(context.Background(), "op", r)
 	if err != nil || refusal != ledger.Admitted || admission == nil || !seen {
 		t.Fatal("claim ran before the pending record was inserted", admission, err, seen)
 	}
-	if claim.FixtureOf(h.claims).State("op") != fence.Pending {
+	if !h.spent("op") {
 		t.Fatal("admission did not claim")
 	}
 	if err := admission.finish(ledger.Outcome{Settled: true}, nil); err != nil || r.pending || !r.settled {
@@ -76,7 +74,9 @@ func TestAdmitSettingsEditNeverRetriesUnsettledOutcome(t *testing.T) {
 	if err != nil || again != ledger.Exists || retry != nil {
 		t.Fatal("unknown outcome was retried", again, err)
 	}
-	if LedgerFixtureOf(h.ledger).Records()["op"] != r || r.pending || r.settled || r.failure != lost || claim.FixtureOf(h.claims).Len() != 1 {
+	var kept *record
+	under(h.ledger, func() { kept = h.ledger.records["op"] })
+	if kept != r || r.pending || r.settled || r.failure != lost || len(h.asked) != 1 {
 		t.Fatal("repeat changed the unknown record", r)
 	}
 }

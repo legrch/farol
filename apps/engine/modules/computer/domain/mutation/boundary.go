@@ -64,10 +64,16 @@ func (e *Boundary) Error() string {
 func (e *Boundary) Unwrap() error { return e.Err }
 
 // Bounded is a refusal of the mutation contract, marked for its boundary.
-func Bounded(code, source string) error { return &Boundary{Err: authority.Fail(code, source)} }
+func Bounded(code, source string) error {
+	return &Boundary{Err: authority.Fail(code, source)}
+}
 
 // InvalidRequest refuses a request the mutation contract does not admit.
-func InvalidRequest() error { return Bounded("COMPUTER_INVALID_REQUEST", "contract") }
+func InvalidRequest() error {
+	return Bounded("COMPUTER_INVALID_REQUEST", "contract")
+}
 
 // UnknownOutcome says that whether the edit took effect is not known.
-func UnknownOutcome() error { return Bounded("WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "operation-store") }
+func UnknownOutcome() error {
+	return Bounded("WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "operation-store")
+}

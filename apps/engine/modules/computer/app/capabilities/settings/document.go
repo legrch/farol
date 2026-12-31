@@ -7,7 +7,9 @@ import (
 )
 
 // stamp is a moment as the saved settings spell it.
-func stamp(at time.Time) string { return at.UTC().Format("2006-01-02T15:04:05.000Z") }
+func stamp(at time.Time) string {
+	return at.UTC().Format("2006-01-02T15:04:05.000Z")
+}
 
 var statuses = map[Status]connector.RecordStatus{
 	Done: connector.RecordDone, Refused: connector.RecordRefused, Unknown: connector.RecordUnknown,

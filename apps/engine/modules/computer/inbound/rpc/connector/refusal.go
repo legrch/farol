@@ -36,4 +36,6 @@ func observationRefusal(err error) (*envelope.Outcome, error) {
 
 // ended answers a call that ended before the session was asked as the session
 // answers one that ended before it had its turn: nothing was done.
-func ended[Body any](*Body) error { return workspacedomain.Unavailable() }
+func ended[Body any](*Body) error {
+	return workspacedomain.Unavailable()
+}

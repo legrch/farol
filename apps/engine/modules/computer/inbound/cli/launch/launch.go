@@ -92,11 +92,15 @@ func (l Launch[R, S]) Check(ctx context.Context, generation string, valid func(s
 }
 
 // Fresh selects the launch that must claim a new session.
-func (l Launch[R, S]) Fresh() bool { return l.StartupMode == "fresh" }
+func (l Launch[R, S]) Fresh() bool {
+	return l.StartupMode == "fresh"
+}
 
 // Mutations says whether this launch's profile takes mutations; a serve without
 // a launch has no profile that could.
-func (l *Launch[R, S]) Mutations() bool { return l != nil && l.SettingsMutations }
+func (l *Launch[R, S]) Mutations() bool {
+	return l != nil && l.SettingsMutations
+}
 
 // Settings composes the Settings mutation route of this launch. A launch whose
 // profile was not qualified for mutation storage composes none.

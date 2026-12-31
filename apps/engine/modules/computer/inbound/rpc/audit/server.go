@@ -40,7 +40,9 @@ type Server struct {
 }
 
 // New returns the server over log, for the desktop or for an attached process.
-func New(log Log, desktop bool) *Server { return &Server{log: log, desktop: desktop} }
+func New(log Log, desktop bool) *Server {
+	return &Server{log: log, desktop: desktop}
+}
 
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.

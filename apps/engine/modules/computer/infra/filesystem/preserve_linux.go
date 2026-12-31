@@ -55,7 +55,9 @@ func keepPlatform(fd int, kept keptMetadata) error {
 	return nil
 }
 
-func sealPlatform(int, keptMetadata) error { return nil }
+func sealPlatform(int, keptMetadata) error {
+	return nil
+}
 
 // private takes off a stage directory the default list its parent passed down.
 // A file made under one takes the list's rights for its owner, not its own mode:

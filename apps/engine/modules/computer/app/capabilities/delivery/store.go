@@ -96,4 +96,6 @@ func (s *owner) fenced(snapshot delivery.Snapshot, folder string) error {
 	return nil
 }
 
-func (s *owner) owns(p delivery.Pending) bool { return p.ProfileID == s.identity.ProfileID }
+func (s *owner) owns(p delivery.Pending) bool {
+	return p.ProfileID == s.identity.ProfileID
+}

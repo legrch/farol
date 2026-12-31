@@ -29,7 +29,9 @@ func (s Settings) Facts(ctx context.Context) (peer.RouteFacts, error) {
 	return peer.RouteFacts{Revision: facts.Revision, Settings: facts.Settings}, err
 }
 
-func (s Settings) Admits(ctx context.Context) (string, error) { return s.Contract.Admits(ctx) }
+func (s Settings) Admits(ctx context.Context) (string, error) {
+	return s.Contract.Admits(ctx)
+}
 
 func (s Settings) Record(ctx context.Context, route peer.Route, revision uint64) (peer.RouteAnswer, error) {
 	defer s.commanded(ctx)()

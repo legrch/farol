@@ -111,7 +111,9 @@ func (s *Slot) Claimed() bool {
 }
 
 // busy is asked with mu held.
-func (s *Slot) busy() bool { return s.alone || s.steps > 0 || len(s.holds) > 0 }
+func (s *Slot) busy() bool {
+	return s.alone || s.steps > 0 || len(s.holds) > 0
+}
 
 // once is a release under mu that acts the first time alone.
 func (s *Slot) once(free func()) func() {

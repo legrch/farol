@@ -50,7 +50,9 @@ func (l Limits) Check() error {
 // Policy is the budgets a publication is bound to.
 type Policy struct{ Limits Limits }
 
-func (l Limits) Policy() Policy { return Policy{l} }
+func (l Limits) Policy() Policy {
+	return Policy{l}
+}
 
 var policyFields = []string{
 	"maximumSessionBytes", "maximumCheckpointContentBytes", "maximumCheckpointRecordBytes",

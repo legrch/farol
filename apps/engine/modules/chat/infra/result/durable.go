@@ -15,7 +15,9 @@ import (
 
 type Code string
 
-func (c Code) Error() string { return string(c) }
+func (c Code) Error() string {
+	return string(c)
+}
 
 const (
 	Invalid     Code = "CHAT_RESULT_RETENTION_INVALID"
@@ -46,9 +48,15 @@ type Failure struct {
 	OutcomeUnknown bool
 }
 
-func (e *Failure) Error() string               { return string(e.Code) }
-func (e *Failure) Unwrap() error               { return e.Code }
-func resultFailure(c Code, unknown bool) error { return &Failure{Code: c, OutcomeUnknown: unknown} }
+func (e *Failure) Error() string {
+	return string(e.Code)
+}
+
+func (e *Failure) Unwrap() error { return e.Code }
+
+func resultFailure(c Code, unknown bool) error {
+	return &Failure{Code: c, OutcomeUnknown: unknown}
+}
 
 // Root is trusted boot input. Path names the already qualified Chat root.
 // The adapter owns only its fixed chat-results child.

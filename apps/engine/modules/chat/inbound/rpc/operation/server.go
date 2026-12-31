@@ -23,7 +23,9 @@ import (
 type Server struct{ ledger *ledger.Service }
 
 // New returns the server over owner.
-func New(owner *ledger.Service) *Server { return &Server{owner} }
+func New(owner *ledger.Service) *Server {
+	return &Server{owner}
+}
 
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.
@@ -42,4 +44,6 @@ func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 
 // ended is the refusal of a call that ended before the ledger was asked: the
 // ledger's own answer to a caller that left, and nothing was written.
-func ended[Body any](*Body) error { return ledger.ErrUnavailable }
+func ended[Body any](*Body) error {
+	return ledger.ErrUnavailable
+}

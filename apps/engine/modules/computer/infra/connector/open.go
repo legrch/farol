@@ -59,7 +59,9 @@ type Entry struct{ Timers client.Timers }
 type IDs struct{}
 
 // NewID is one random UUID.
-func (IDs) NewID() (string, error) { return newID() }
+func (IDs) NewID() (string, error) {
+	return newID()
+}
 
 var (
 	_ client.MemberEntry = Entry{}

@@ -48,7 +48,9 @@ func encode(r operation.Record) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-func quoted(value string) string { return `"` + value + `"` }
+func quoted(value string) string {
+	return `"` + value + `"`
+}
 
 func nullable(value string) string {
 	if value == "" {

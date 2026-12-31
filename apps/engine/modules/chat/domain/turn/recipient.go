@@ -9,8 +9,13 @@ type Recipient struct {
 	run     Identity
 }
 
-func Human(preview string) Recipient  { return Recipient{preview: preview} }
-func Run(identity Identity) Recipient { return Recipient{run: identity} }
+func Human(preview string) Recipient {
+	return Recipient{preview: preview}
+}
+
+func Run(identity Identity) Recipient {
+	return Recipient{run: identity}
+}
 
 // Question is the one send shared by a preview and a scheduled turn. The
 // recipient is fixed before the caller can request a durable send intent.

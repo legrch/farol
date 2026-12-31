@@ -25,4 +25,6 @@ func refusal(err error) (*envelope.Outcome, error) {
 
 // ended answers a read whose caller left before the log was asked: nothing was
 // done. A write is begun all the same.
-func ended[Body any](*Body) error { return context.Canceled }
+func ended[Body any](*Body) error {
+	return context.Canceled
+}

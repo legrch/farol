@@ -13,7 +13,9 @@ const (
 type Ticket struct{ TaskID, TurnID string }
 
 // Valid reports whether the page gave a recognized cancellation answer.
-func (r CancelResult) Valid() bool { return r == CancelConfirmed || r == CancelUnknown }
+func (r CancelResult) Valid() bool {
+	return r == CancelConfirmed || r == CancelUnknown
+}
 
 // Cancellation is the answer a surviving page could not deliver to its engine.
 type Cancellation struct {

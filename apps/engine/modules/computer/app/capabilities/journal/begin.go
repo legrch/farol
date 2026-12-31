@@ -199,7 +199,9 @@ func state(value any) (any, bool) {
 	return closed(value), true
 }
 
-func proven(value any) (any, bool) { return value == true, true }
+func proven(value any) (any, bool) {
+	return value == true, true
+}
 
 func number(value any) (any, bool) {
 	if _, ok := value.(float64); ok {
@@ -208,7 +210,9 @@ func number(value any) (any, bool) {
 	return other, true
 }
 
-func aborted(value any) (any, bool) { return value, value == "AbortError" }
+func aborted(value any) (any, bool) {
+	return value, value == "AbortError"
+}
 
 func flag(value any) (any, bool) {
 	_, ok := value.(bool)

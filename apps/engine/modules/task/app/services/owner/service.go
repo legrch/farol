@@ -54,4 +54,6 @@ func owns(parts *capability.HandoffParts, t task.Task) bool {
 }
 
 // owner is the desktop's own call: there is no slot or lease that could end.
-func owner(context.Context) error { return nil }
+func owner(context.Context) error {
+	return nil
+}

@@ -14,7 +14,9 @@ import (
 )
 
 // text is a string of a file or a process as a message holds it.
-func text(held string) string { return strings.ToValidUTF8(held, "\uFFFD") }
+func text(held string) string {
+	return strings.ToValidUTF8(held, "\uFFFD")
+}
 
 // optional is a text that is left out where it is empty.
 func optional(held string) *string {

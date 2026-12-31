@@ -3,30 +3,20 @@
 package handoff
 
 import (
-	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
-	"strconv"
-	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/native/fresh"
 	"github.com/legrch/farol/pkg/descriptor"
-	"github.com/legrch/farol/pkg/limit"
 	"golang.org/x/sys/unix"
 )
 
 const claimName = "chat-handoff.claim"
 const unknownName = "chat-handoff.unknown"
-
-// scanBatch bounds the memory of a directory scan, not its length.
-const scanBatch = 256
 
 type disk struct {
 	roots                          Roots
@@ -172,216 +162,11 @@ func (d *disk) check() error {
 	}
 	return nil
 }
-func stepName(index int, kind string) string { return fmt.Sprintf("chat-handoff-%04d.%s", index, kind) }
-func (d *disk) readFile(name string, maximum int) ([]byte, bool, error) {
-	fd, err := unix.Openat(d.dir, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
-	if errors.Is(err, unix.ENOENT) {
-		return nil, false, nil
-	}
-	if err != nil {
-		return nil, false, fail(Refused, false)
-	}
-	f := os.NewFile(uintptr(fd), name)
-	before, err := descriptor.Stat(fd)
-	if err != nil || !descriptor.Private(before, unix.S_IFREG, 0600, d.roots.Chat.Identity.OwnerUID) || before.Size < 1 || before.Size > int64(maximum) {
-		f.Close()
-		return nil, false, fail(Unknown, true)
-	}
-	raw, err := limit.Read(f, int64(maximum))
-	after, se := descriptor.Stat(fd)
-	var named unix.Stat_t
-	ok := err == nil && se == nil && descriptor.Stable(before, after) && unix.Fstatat(d.dir, name, &named, unix.AT_SYMLINK_NOFOLLOW) == nil && descriptor.Stable(named, after)
-	closed := f.Close()
-	if !ok || closed != nil {
-		return nil, false, fail(Unknown, true)
-	}
-	return raw, true, nil
-}
-func (d *disk) read(ctx context.Context, index int) ([]byte, bool, error) {
-	if ctx.Err() != nil || d.check() != nil {
-		return nil, false, fail(Unknown, true)
-	}
-	raw, attempt, err := d.readFile(stepName(index, "attempt"), maxBytes)
-	if err != nil {
-		return nil, false, err
-	}
-	committed, commit, err := d.readFile(stepName(index, "commit"), 64)
-	if err != nil {
-		return nil, false, err
-	}
-	if !attempt && !commit {
-		if d.inventory(ctx, index) != nil {
-			return nil, false, fail(Unknown, true)
-		}
-		return nil, false, nil
-	}
-	if !attempt || !commit {
-		return nil, false, fail(Unknown, true)
-	}
-	sum := sha256.Sum256(raw)
-	if !bytes.Equal(committed, []byte(hex.EncodeToString(sum[:]))) {
-		return nil, false, fail(Unknown, true)
-	}
-	if d.check() != nil || ctx.Err() != nil {
-		return nil, false, fail(Unknown, true)
-	}
-	return raw, true, nil
+
+func stepName(index int, kind string) string {
+	return fmt.Sprintf("chat-handoff-%04d.%s", index, kind)
 }
 
-// exclusive creates name, private and new, and returns it open.
-func (d *disk) exclusive(ctx context.Context, name string, mode int) (*os.File, error) {
-	if ctx.Err() != nil || d.check() != nil {
-		return nil, fail(Unknown, true)
-	}
-	fd, err := unix.Openat(d.dir, name, mode|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
-	if err != nil {
-		return nil, fail(Unknown, true)
-	}
-	f := os.NewFile(uintptr(fd), name)
-	meta, err := descriptor.Stat(fd)
-	if err != nil || !descriptor.Private(meta, unix.S_IFREG, 0600, d.roots.Chat.Identity.OwnerUID) {
-		f.Close()
-		return nil, fail(Unknown, true)
-	}
-	return f, nil
-}
-
-// settle syncs the directory entry of a written and synced name and reads it
-// back.
-func (d *disk) settle(ctx context.Context, name string, raw []byte) error {
-	if unix.Fsync(d.dir) != nil || d.check() != nil || ctx.Err() != nil {
-		return fail(Unknown, true)
-	}
-	visible, present, e := d.readFile(name, len(raw))
-	if e != nil || !present || !bytes.Equal(visible, raw) {
-		return fail(Unknown, true)
-	}
-	return nil
-}
-func (d *disk) write(ctx context.Context, name string, raw []byte) error {
-	f, err := d.exclusive(ctx, name, unix.O_WRONLY)
-	if err != nil {
-		return err
-	}
-	n, e := f.Write(raw)
-	ok := e == nil && n == len(raw) && f.Sync() == nil
-	closed := f.Close()
-	if !ok || closed != nil {
-		return fail(Unknown, true)
-	}
-	return d.settle(ctx, name, raw)
-}
-
-// attempt is a durable attempt without its commit. Its original descriptor
-// stays open, so no replacement can take its identity.
-type attempt struct {
-	disk  *disk
-	index int
-	raw   []byte
-	file  *os.File
-	meta  unix.Stat_t
-}
-
-func (d *disk) prepare(ctx context.Context, index int, raw []byte) (staged, error) {
-	if index < 1 || index > maxSteps || len(raw) > maxBytes {
-		return nil, fail(Invalid, false)
-	}
-	name := stepName(index, "attempt")
-	f, err := d.exclusive(ctx, name, unix.O_RDWR)
-	if err != nil {
-		return nil, err
-	}
-	a := &attempt{disk: d, index: index, raw: bytes.Clone(raw), file: f}
-	n, e := f.Write(raw)
-	ok := e == nil && n == len(raw) && f.Sync() == nil
-	a.meta, err = descriptor.Stat(int(f.Fd()))
-	if !ok || err != nil || d.settle(ctx, name, raw) != nil || a.verify(ctx) != nil {
-		f.Close()
-		return nil, fail(Unknown, true)
-	}
-	return a, nil
-}
-
-// verify requires the name to be still the held file, private and unchanged
-// since it was synced, with exactly the prepared bytes; no commit; and no
-// handoff artifact after this step.
-func (a *attempt) verify(ctx context.Context) error {
-	d := a.disk
-	if a.file == nil || d.check() != nil || d.inventory(ctx, a.index+1) != nil {
-		return fail(Unknown, true)
-	}
-	var named unix.Stat_t
-	if err := unix.Fstatat(d.dir, stepName(a.index, "commit"), &named, unix.AT_SYMLINK_NOFOLLOW); !errors.Is(err, unix.ENOENT) {
-		return fail(Unknown, true)
-	}
-	held, err := descriptor.Stat(int(a.file.Fd()))
-	if err != nil || !descriptor.Stable(held, a.meta) || !descriptor.Private(held, unix.S_IFREG, 0600, d.roots.Chat.Identity.OwnerUID) || unix.Fstatat(d.dir, stepName(a.index, "attempt"), &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !descriptor.Stable(named, held) || held.Size != int64(len(a.raw)) {
-		return fail(Unknown, true)
-	}
-	visible := make([]byte, len(a.raw))
-	if _, err := a.file.ReadAt(visible, 0); err != nil || !bytes.Equal(visible, a.raw) {
-		return fail(Unknown, true)
-	}
-	return nil
-}
-func (a *attempt) commit(ctx context.Context) error {
-	sum := sha256.Sum256(a.raw)
-	return a.disk.write(ctx, stepName(a.index, "commit"), []byte(hex.EncodeToString(sum[:])))
-}
-func (a *attempt) release() error {
-	if a.file == nil {
-		return nil
-	}
-	f := a.file
-	a.file = nil
-	return f.Close()
-}
-
-// poison is a one-shot best-effort additional durable fence. Partial attempt or
-// commit files already block reopening. No failed operation is retried/cleaned.
-func (d *disk) poison() error {
-	if d.poisonAttempted {
-		return d.poisonErr
-	}
-	d.poisonAttempted = true
-	current, err := descriptor.Stat(d.dir)
-	if err != nil || !descriptor.Same(current, d.dirMeta) || !qualified(current, d.roots.Chat.Identity) {
-		d.poisonErr = fail(Unknown, true)
-		return d.poisonErr
-	}
-	fd, err := unix.Openat(d.dir, unknownName, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
-	if errors.Is(err, unix.EEXIST) {
-		return nil
-	}
-	if err != nil {
-		d.poisonErr = fail(Unknown, true)
-		return d.poisonErr
-	}
-	f := os.NewFile(uintptr(fd), unknownName)
-	meta, e := descriptor.Stat(fd)
-	if e != nil || !descriptor.Private(meta, unix.S_IFREG, 0600, d.roots.Chat.Identity.OwnerUID) {
-		f.Close()
-		d.poisonErr = fail(Unknown, true)
-		return d.poisonErr
-	}
-	n, e := f.Write([]byte("UNKNOWN"))
-	ok := e == nil && n == 7 && f.Sync() == nil
-	closed := f.Close()
-	if !ok || closed != nil || unix.Fsync(d.dir) != nil {
-		d.poisonErr = fail(Unknown, true)
-	}
-	return d.poisonErr
-}
-func (d *disk) append(ctx context.Context, index int, raw []byte) (err error) {
-	if index < 1 || index > maxSteps || len(raw) > maxBytes {
-		return fail(Invalid, false)
-	}
-	if err = d.write(ctx, stepName(index, "attempt"), raw); err != nil {
-		return err
-	}
-	sum := sha256.Sum256(raw)
-	return d.write(ctx, stepName(index, "commit"), []byte(hex.EncodeToString(sum[:])))
-}
 func (d *disk) close() error {
 	if d.closed {
 		return d.closeErr
@@ -394,83 +179,4 @@ func (d *disk) close() error {
 	}
 	d.claim, d.dir, d.parent = -1, -1, -1
 	return d.closeErr
-}
-
-// unresolved reports positive evidence of an unresolved publication in the
-// held Chat directory: the unknown fence, or a step with only one of its files.
-// It means nothing while another owner holds the claim and may be writing.
-func (d *disk) unresolved() bool {
-	if d.fenced() {
-		return true
-	}
-	for index := 1; index <= maxSteps; index++ {
-		if d.named(stepName(index, "attempt")) != d.named(stepName(index, "commit")) {
-			return true
-		}
-	}
-	return false
-}
-
-// fenced reports the durable unknown fence, which no owner ever removes.
-func (d *disk) fenced() bool { return d.named(unknownName) }
-func (d *disk) named(name string) bool {
-	var meta unix.Stat_t
-	return unix.Fstatat(d.dir, name, &meta, unix.AT_SYMLINK_NOFOLLOW) == nil
-}
-
-// each visits every name of the open directory, in batches and to its end. The
-// total has no limit: Chat keeps unrelated files, and a limit that counts them
-// fences a healthy store. A finished context stops it between batches.
-func (d *disk) each(ctx context.Context, f *os.File, visit func(string) error) error {
-	for {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		names, err := d.batch(f, scanBatch)
-		for _, name := range names {
-			if err := visit(name); err != nil {
-				return err
-			}
-		}
-		if errors.Is(err, io.EOF) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-	}
-}
-
-// inventory refuses gaps, orphan commits, unexpected handoff artifacts, or a
-// removed claim followed by retained evidence. Unrelated Chat files are not
-// decoded, modified, counted or treated as retirement evidence.
-func (d *disk) inventory(ctx context.Context, firstMissing int) error {
-	fd, err := unix.Openat(d.dir, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-	if err != nil {
-		return fail(Unknown, true)
-	}
-	f := os.NewFile(uintptr(fd), "chat-handoff-directory")
-	err = d.each(ctx, f, func(name string) error {
-		if !strings.HasPrefix(name, "chat-handoff") || name == claimName {
-			return nil
-		}
-		if name == unknownName {
-			return fail(Unknown, true)
-		}
-		suffix := strings.TrimPrefix(name, "chat-handoff-")
-		parts := strings.Split(suffix, ".")
-		if len(parts) != 2 || (parts[1] != "attempt" && parts[1] != "commit") {
-			return fail(Unknown, true)
-		}
-		index, err := strconv.Atoi(parts[0])
-		if err != nil || index < 1 || index > maxSteps || name != stepName(index, parts[1]) || index >= firstMissing {
-			return fail(Unknown, true)
-		}
-		return nil
-	})
-	closed := f.Close()
-	if err != nil || closed != nil {
-		return fail(Unknown, true)
-	}
-	return nil
 }

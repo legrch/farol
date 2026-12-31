@@ -22,10 +22,15 @@ type ProfileSelection struct {
 }
 
 func (s ProfileSelection) Binding() task.Binding { return s.Selection.Binding }
-func (s ProfileSelection) Follows() bool         { return s.Followup != (FollowupQualification{}) }
+
+func (s ProfileSelection) Follows() bool {
+	return s.Followup != (FollowupQualification{})
+}
 
 // Interrupts reports whether stop was independently qualified.
-func (s ProfileSelection) Interrupts() bool { return s.Interrupt != (InterruptQualification{}) }
+func (s ProfileSelection) Interrupts() bool {
+	return s.Interrupt != (InterruptQualification{})
+}
 
 // SelectedProfile returns the concrete selection behind a retained one.
 func SelectedProfile(selection clientport.ProfileSelection) ProfileSelection {
@@ -87,9 +92,4 @@ func ProfileAuthority(o SelectionAuthorityOptions) func() (peer.Authority, error
 // construction of that authority, so the two cannot name different grants.
 func ProfileCurrent(o SelectionAuthorityOptions) (clientport.ProfileSelection, func() (peer.Authority, error)) {
 	return o.Selected.Profile(), ProfileAuthority(o)
-}
-
-// Profile seals the selection and proofs of this snapshot.
-func (s AuthoritySnapshot) Profile() ProfileSelection {
-	return ProfileSelection{Selection: s.Selection, Followup: s.Followup, Interrupt: s.Interrupt, Message: s.Message, Measured: s.Measured}
 }

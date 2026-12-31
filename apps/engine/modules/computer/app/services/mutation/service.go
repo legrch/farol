@@ -40,7 +40,9 @@ type Dependencies struct {
 type Service struct{ d Dependencies }
 
 // New returns the operations over d.
-func New(d Dependencies) *Service { return &Service{d: d} }
+func New(d Dependencies) *Service {
+	return &Service{d: d}
+}
 
 // Slotted is the operations on one live slot. It is made for one request and
 // never stored: the slot is what composition serves, never what a caller names.
@@ -50,7 +52,9 @@ type Slotted struct {
 }
 
 // For binds the slot the operations of one request run on.
-func For(c *Service, slot capability.Slot) Slotted { return Slotted{c: c, slot: slot} }
+func For(c *Service, slot capability.Slot) Slotted {
+	return Slotted{c: c, slot: slot}
+}
 
 // ready is the engine of one call, where the operations have everything they
 // need.

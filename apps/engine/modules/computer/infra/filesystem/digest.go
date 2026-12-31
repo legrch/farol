@@ -110,7 +110,13 @@ func (Digester) Digest(input client.MutationDigestInput) (string, error) {
 	b.WriteByte(']')
 	return payloadHash([]byte(b.String())), nil
 }
-func payloadHash(data []byte) string { sum := sha256.Sum256(data); return hex.EncodeToString(sum[:]) }
+
+func payloadHash(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
 
 // quoteJS is JSON.stringify of a string.
-func quoteJS(b *strings.Builder, text string) { b.Write(codec.Quote(nil, text)) }
+func quoteJS(b *strings.Builder, text string) {
+	b.Write(codec.Quote(nil, text))
+}

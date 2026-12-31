@@ -29,7 +29,9 @@ type disk struct {
 	closeErr                   error
 }
 
-func openDisk(ctx context.Context, root Root) (*disk, error) { return openClaim(ctx, root, false) }
+func openDisk(ctx context.Context, root Root) (*disk, error) {
+	return openClaim(ctx, root, false)
+}
 
 // Only the origin-qualified retirement constructor selects this path. It takes
 // the existing claim lock without creating/replacing a claim or stealing a lock.

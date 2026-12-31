@@ -19,4 +19,6 @@ var (
 )
 
 // New serves captures from the given account-scoped model policy.
-func New(models client.BrowserModels) *Capability { return &Capability{models: models} }
+func New(models client.BrowserModels) *Capability {
+	return &Capability{models: models}
+}

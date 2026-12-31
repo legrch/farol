@@ -8,4 +8,6 @@ func openFilesystemStorage(FilesystemRoot) (filesystemStorage, error) {
 	return nil, task.ErrUnavailable
 }
 
-func peekImage(FilesystemRoot) ([]byte, error) { return nil, task.ErrUnavailable }
+func peekImage(FilesystemRoot) ([]byte, error) {
+	return nil, task.ErrUnavailable
+}

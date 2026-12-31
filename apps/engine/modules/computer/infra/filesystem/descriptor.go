@@ -29,7 +29,12 @@ func directory(parent int, name string) (int, error) {
 	}
 	return fd, nil
 }
-func stat(fd int) (unix.Stat_t, error) { var s unix.Stat_t; err := unix.Fstat(fd, &s); return s, err }
+
+func stat(fd int) (unix.Stat_t, error) {
+	var s unix.Stat_t
+	err := unix.Fstat(fd, &s)
+	return s, err
+}
 
 func walk(root int, parts []string) (int, error) {
 	fd, err := unix.Dup(root)

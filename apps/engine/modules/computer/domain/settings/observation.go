@@ -10,7 +10,9 @@ type Sighting struct {
 }
 
 // SightingOf reads one observation as the desktop states it.
-func SightingOf(stated *document.Object) (Sighting, error) { return as[Sighting](stated) }
+func SightingOf(stated *document.Object) (Sighting, error) {
+	return as[Sighting](stated)
+}
 
 // Observe saves an observation. preserve keeps the step's unknown flag: a
 // sign-in window returning cannot settle an unrelated task or write.

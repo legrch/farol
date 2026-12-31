@@ -89,7 +89,9 @@ func (h Holds) Marked(announced *Reduction) HeldAccess {
 }
 
 // None reports that there is no reduction.
-func (h Holds) None() bool { return len(h.reductions) == 0 }
+func (h Holds) None() bool {
+	return len(h.reductions) == 0
+}
 
 // Covered reports that publishing saved gives back nothing that a refused write
 // was to take away.

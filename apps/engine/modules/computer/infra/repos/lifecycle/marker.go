@@ -13,9 +13,13 @@ import (
 	"github.com/legrch/farol/pkg/limit"
 )
 
-func (r *Repo) Marker(name string) (bool, error) { return r.present(name, standing(name)) }
+func (r *Repo) Marker(name string) (bool, error) {
+	return r.present(name, standing(name))
+}
 
-func (r *Repo) Revocable(name string) (bool, error) { return r.present(name, domain.Revocable) }
+func (r *Repo) Revocable(name string) (bool, error) {
+	return r.present(name, domain.Revocable)
+}
 
 // standing judges what the marker of that name holds.
 func standing(name string) func(string) bool {

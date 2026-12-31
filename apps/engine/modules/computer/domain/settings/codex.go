@@ -32,7 +32,9 @@ type CodexFailure struct {
 	Version string
 }
 
-func (f *CodexFailure) Error() string { return string(f.Code) }
+func (f *CodexFailure) Error() string {
+	return string(f.Code)
+}
 
 // FailureOf is the closed failure of a check that ended with err.
 func FailureOf(err error) CodexFailure {
@@ -57,7 +59,9 @@ func (f CodexFailure) Recorded() Change {
 type Proof struct{ Code, BaseSchemaSHA256, SchemaSHA256 string }
 
 // Supported reports a proof.
-func (p Proof) Supported() bool { return p.Code == "" && p.SchemaSHA256 != "" }
+func (p Proof) Supported() bool {
+	return p.Code == "" && p.SchemaSHA256 != ""
+}
 
 // Capabilities are what every Codex that passes the check has.
 type Capabilities struct {

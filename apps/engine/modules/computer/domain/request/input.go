@@ -60,7 +60,9 @@ var ruled = map[string]func(*Change){
 	"observeRuntime": shown,
 }
 
-func unchanged(c *Change) { c.SkipUnchanged = true }
+func unchanged(c *Change) {
+	c.SkipUnchanged = true
+}
 
 // The key is replaced only behind a fence this answer really raised.
 func fenced(c *Change) {
@@ -70,10 +72,14 @@ func fenced(c *Change) {
 	}
 }
 
-func settlement(c *Change) { c.Settle = true }
+func settlement(c *Change) {
+	c.Settle = true
+}
 
 // shown refuses the input where the settings cannot be shown.
-func shown(c *Change) { c.Require = func(*document.Object) bool { return true } }
+func shown(c *Change) {
+	c.Require = func(*document.Object) bool { return true }
+}
 
 // edits are the kinds the write makes itself, from the parsed input.
 var edits = map[string]func(input *document.Object, asked Asked, buildID string) (Change, error){

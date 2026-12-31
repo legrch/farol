@@ -63,7 +63,9 @@ func list[T any](items []T, spell func(T) any) []any {
 	return out
 }
 
-func plain(s string) any { return s }
+func plain(s string) any {
+	return s
+}
 
 func (e Evidence) value() any {
 	return codec.Object{{Name: "description", Value: e.Description}, {Name: "evidenceRefs", Value: list(e.EvidenceRefs, plain)}}

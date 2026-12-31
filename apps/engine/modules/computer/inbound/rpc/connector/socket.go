@@ -67,7 +67,9 @@ func (l Listener) Close(ctx context.Context) error {
 }
 
 // Retire removes a closed listener's private files.
-func (l Listener) Retire() { l.listener.Retire() }
+func (l Listener) Retire() {
+	l.listener.Retire()
+}
 
 // PublishLaunch hands the one original launch publication to the wrapped
 // listener. A failed start has no listener and refuses it.
@@ -82,7 +84,9 @@ func (l Listener) PublishLaunch(ctx context.Context, data []byte) (string, strin
 type IDs struct{}
 
 // NewID is one host-protocol identifier.
-func (IDs) NewID() (string, error) { return envelope.NewID() }
+func (IDs) NewID() (string, error) {
+	return envelope.NewID()
+}
 
 // MethodGroup answers one group of a slot's socket methods when it is asked.
 type MethodGroup func() (map[string]envelope.Method, error)

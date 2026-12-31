@@ -18,6 +18,8 @@ type Capability struct {
 }
 
 // New holds no preview. The gate is dedicated to it.
-func New(gate domainowner.Gate) *Capability { return &Capability{gate: gate} }
+func New(gate domainowner.Gate) *Capability {
+	return &Capability{gate: gate}
+}
 
 var _ capability.Previews = (*Capability)(nil)

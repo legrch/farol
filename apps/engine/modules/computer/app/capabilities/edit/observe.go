@@ -50,4 +50,6 @@ func (e *Capability) Observe(ctx context.Context, selected capability.EditSelect
 	return out, nil
 }
 
-func inProgress() error { return authority.Fail("COMPUTER_MUTATION_IN_PROGRESS", "operation-store") }
+func inProgress() error {
+	return authority.Fail("COMPUTER_MUTATION_IN_PROGRESS", "operation-store")
+}

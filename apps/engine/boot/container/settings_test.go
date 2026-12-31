@@ -21,14 +21,11 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	chatinspection "github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
-	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
-	ledgercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -86,10 +83,8 @@ func settingsFixture(t *testing.T) (*ComputerIngress, *settingsStoreFixture, *wo
 	store := &settingsStoreFixture{chatComputerStore: &chatComputerStore{Repository: accessrepo.New(), approval: a.Clone(), clock: clock, revision: 4}}
 	native := &workspacefixture.Settings{}
 	publication := wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3", ApprovalDigest: strings.Repeat("a", 64), PublishOperationId: "publication"}
-	root := withKnown(withClaims(&ComputerIngress{store: store, native: native, ownerID: "owner", computerID: "computer", peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}}), publication, a.Clone())
-	if _, err := root.rootState().Withdraw(); err != nil {
-		t.Fatal(err)
-	}
+	root := withClaims(&ComputerIngress{store: store, native: native, ownerID: "owner", computerID: "computer", peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}})
+	publication = root.publish(publication, a, false)
 	return root, store, native, wire.ComputerSettingsListRequest{Publication: publication, WorkspaceId: "work", RelativePath: "."}
 }
 
@@ -427,10 +422,6 @@ func withDeliveryStore(t *testing.T, runtime *container, store repo.DeliveryStor
 	runtime.computer().settingsDelivery = owner
 }
 
-// settingsMutationOperation is the data of one ledger record, which only the
-// test seam reaches.
-type settingsMutationOperation = ledgercap.Fields[*writecap.Attempt, *commandcap.Attempt]
-
 // taskSelection is the Task selection a publication record carries.
 type taskSelection = publicationpeer.Selection
 
@@ -473,17 +464,9 @@ func newSettingsDelivery(mutations *SettingsMutationIngress, store repo.Delivery
 	return mutations.owned().Delivery(store, publication)
 }
 
-// Ledger and claim-set reads and writes for the operation pins below. Each
-// takes the lock that guards its state today; a move of that state changes
-// these helpers, not the pins.
-// fixture reads the operation ledger without its lock, as tests read its
-// fields before the ledger moved.
-func (s *SettingsMutationIngress) fixture() ledgercap.Fixture[*writecap.Attempt, *commandcap.Attempt] {
-	return ledgercap.FixtureOf(s.Capability)
-}
-
-// claims reads the root's claim set without its lock.
-func (s *ComputerIngress) claims() claimcap.Fixture { return claimcap.FixtureOf(s.operations) }
+// Ledger and claim-set reads and writes for the operation pins below, each
+// through an operation of the ledger or of the claim set, which takes its own
+// lock. A move of that state changes these helpers, not the pins.
 
 // withClaims gives a literal root its publication service and claim set, as
 // its constructor does.
@@ -502,9 +485,6 @@ func (s *ComputerIngress) rootState() rootstate.State { return rootstate.Of(s.ro
 // known is the root's live publication record, nil without one.
 func (s *ComputerIngress) known() *publicationrules.Known { return s.rootState().Known() }
 
-// setKnown replaces the root's publication record.
-func (s *ComputerIngress) setKnown(known *publicationrules.Known) { s.rootState().SetKnown(known) }
-
 // receipt is the live record's wire receipt.
 func (s *ComputerIngress) receipt() wire.ComputerAuthorityPublication {
 	return mapping.PublicationToWire(s.known().Publication)
@@ -513,28 +493,72 @@ func (s *ComputerIngress) receipt() wire.ComputerAuthorityPublication {
 // task is the live record's Task selection, which tests may mutate.
 func (s *ComputerIngress) task() *taskSelection { return s.known().Task.(*taskSelection) }
 
-// withKnown installs a publication record on a literal root, as Publish
-// does.
-func withKnown(root *ComputerIngress, receipt wire.ComputerAuthorityPublication, approval authority.Approval) *ComputerIngress {
-	root.setKnown(&publicationrules.Known{Publication: mapping.PublicationFromWire(receipt), Approval: approval, Task: &taskSelection{}})
-	return root
+// publish publishes approval at a fresh fence of the root, with the Store and
+// Settings revisions and the operation of receipt, and answers the
+// acknowledged receipt.
+func (s *ComputerIngress) publish(receipt wire.ComputerAuthorityPublication, approval authority.Approval, renewable bool) wire.ComputerAuthorityPublication {
+	var selected any = &taskSelection{}
+	if known := s.known(); known != nil {
+		selected = known.Task
+	}
+	out, err := s.rootState().Publish(&s.store, publicationrules.Known{Publication: mapping.PublicationFromWire(receipt),
+		Approval: approval, Task: selected, Renewable: renewable})
+	if err != nil {
+		panic(err)
+	}
+	return mapping.PublicationToWire(out)
+}
+
+// republish publishes a new record that differs from the live one as change
+// makes its receipt and approval differ, under an operation of its own.
+func (s *ComputerIngress) republish(change func(*wire.ComputerAuthorityPublication, *authority.Approval)) wire.ComputerAuthorityPublication {
+	known := s.known()
+	receipt, approval := mapping.PublicationToWire(known.Publication), known.Approval.Clone()
+	receipt.PublishOperationId += "-next"
+	change(&receipt, &approval)
+	return s.publish(receipt, approval, known.Renewable)
+}
+
+// approve publishes approval in place of the live record's.
+func (s *ComputerIngress) approve(approval authority.Approval) wire.ComputerAuthorityPublication {
+	return s.republish(func(_ *wire.ComputerAuthorityPublication, a *authority.Approval) { *a = approval.Clone() })
 }
 
 // editLedgerState changes the ledger's admission state with its Gate held,
 // through a view of the ledger's own.
 func editLedgerState(s *SettingsMutationIngress, change func(*ledgerdomain.State)) {
+	commandsLedger(s).With(func(held repo.LedgerHeld[*commandcap.Attempt]) { change(held.State()) })
+}
+
+// commandsLedger is the view of the commands' records.
+func commandsLedger(s *SettingsMutationIngress) repo.Ledger[*commandcap.Attempt] {
 	view, err := s.Processes()
 	if err != nil {
 		panic(err)
 	}
-	view.With(func(held repo.LedgerHeld[*commandcap.Attempt]) { change(held.State()) })
+	return view
 }
 
-// underLedgerGate runs change with the ledger's own lock held.
-func underLedgerGate(s *SettingsMutationIngress, change func()) {
-	s.fixture().Gate().Lock()
-	defer s.fixture().Gate().Unlock()
-	change()
+// endCommand admits attempt under operation and ends it as unknown.
+func endCommand(t *testing.T, s *SettingsMutationIngress, operation string, attempt *commandcap.Attempt) {
+	t.Helper()
+	refusal, err := commandsLedger(s).Admit(context.Background(), repo.LedgerAdmission[*commandcap.Attempt]{OperationID: operation, Attempt: attempt,
+		Decide: func(repo.LedgerHeld[*commandcap.Attempt]) ledgerdomain.Refusal { return ledgerdomain.Admitted }})
+	if err != nil || refusal != ledgerdomain.Admitted {
+		t.Fatal("attempt not admitted", refusal, err)
+	}
+	commandsLedger(s).With(func(held repo.LedgerHeld[*commandcap.Attempt]) { held.Finish(operation, ledgerdomain.Outcome{}) })
+}
+
+// admitEdit admits a Settings edit of operation, which is pending until its
+// admission finishes.
+func admitEdit(t *testing.T, s *SettingsMutationIngress, operation string) repo.SettingsAdmission {
+	t.Helper()
+	refusal, admission, err := s.AdmitEdit(context.Background(), operation, ledgerdomain.Edit{Workspace: "work", Path: "note.md"})
+	if err != nil || refusal != ledgerdomain.Admitted {
+		t.Fatal("edit not admitted", refusal, err)
+	}
+	return admission
 }
 
 // Actual normal NativeRuntime, native private journal and native exact-hash edit.
@@ -682,7 +706,10 @@ func TestNativeSettingsMutationUnknownBlocksRetirement(t *testing.T) {
 	for _, stage := range []string{"pending", "unknown", "memory_only"} {
 		t.Run(stage, func(t *testing.T) {
 			_, runtime := retirementStorageFixture(t, true)
-			viewMutations(runtime.computer().mutations).fixture().Put("uncertain", &settingsMutationOperation{Pending: stage == "pending", Settled: false})
+			admission := admitEdit(t, viewMutations(runtime.computer().mutations), "uncertain")
+			if stage != "pending" {
+				admission.Finish(context.Background(), ledgerdomain.Outcome{}, nil)
+			}
 			out := retirementCall(t, runtime, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-uncertain"})
 			ack := retirementCall(t, runtime, "core.retirement.ack", wire.CoreRetirementACK{HandoffId: "handoff-uncertain", ReceiptDigest: strings.Repeat("a", 64)})
 			if out.Status != "unknown" || ack.Status != "refused" {

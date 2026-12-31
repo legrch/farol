@@ -39,8 +39,13 @@ var authorityCodes = []string{
 	"AUTHORITY_MUTATION_OWNERSHIP_DENIED",
 }
 
-func NativeCode(code string) bool    { return slices.Contains(nativeCodes, code) }
-func authorityCode(code string) bool { return slices.Contains(authorityCodes, code) }
+func NativeCode(code string) bool {
+	return slices.Contains(nativeCodes, code)
+}
+
+func authorityCode(code string) bool {
+	return slices.Contains(authorityCodes, code)
+}
 
 func validFailure(f Failure, unknown bool) bool {
 	if unknown {

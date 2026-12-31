@@ -19,7 +19,9 @@ type stamp struct {
 	size, modified int64
 }
 
-func stampOf(info fs.FileInfo) stamp { return stamp{info.Size(), info.ModTime().UnixNano()} }
+func stampOf(info fs.FileInfo) stamp {
+	return stamp{info.Size(), info.ModTime().UnixNano()}
+}
 
 type indexed struct {
 	stamp stamp
@@ -52,7 +54,9 @@ func lines(data []byte) [][]byte {
 }
 
 // ownPrivate reports the judgement of open on a file found without opening it.
-func ownPrivate(info fs.FileInfo) bool { return owned(info) && info.Mode().Perm() == 0o600 }
+func ownPrivate(info fs.FileInfo) bool {
+	return owned(info) && info.Mode().Perm() == 0o600
+}
 
 // settled reports that the side file of a segment is still the one known to be
 // equal to its index.

@@ -41,12 +41,16 @@ type Verdict struct {
 	Refusal             *document.Object
 }
 
-func unknown(code string) Verdict { return Verdict{Status: "unknown", Code: code} }
+func unknown(code string) Verdict {
+	return Verdict{Status: "unknown", Code: code}
+}
 
 var code = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,127}$`)
 
 // Code says that a code is a plain word, which an answer may repeat.
-func Code(text string) bool { return code.MatchString(text) }
+func Code(text string) bool {
+	return code.MatchString(text)
+}
 
 // within says that every member of the first is in the second and equal.
 func within(expected, actual *document.Object) bool {
@@ -76,4 +80,6 @@ func has(object *document.Object, name string) bool {
 }
 
 // number is a count in an object that the wire's form has already admitted.
-func number(object *document.Object, name string) uint64 { return object.Count(name) }
+func number(object *document.Object, name string) uint64 {
+	return object.Count(name)
+}

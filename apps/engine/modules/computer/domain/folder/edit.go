@@ -21,10 +21,19 @@ func NewEdit(workspace string, op mutation.Operation) (Edit, error) {
 	return Edit{workspace: workspace, operation: op.Clone()}, nil
 }
 
-func (e Edit) Workspace() string             { return e.workspace }
-func (e Edit) Path() string                  { return e.operation.Path() }
-func (e Edit) Kind() mutation.Kind           { return e.operation.Kind() }
-func (e Edit) Operation() mutation.Operation { return e.operation.Clone() }
+func (e Edit) Workspace() string { return e.workspace }
+
+func (e Edit) Path() string {
+	return e.operation.Path()
+}
+
+func (e Edit) Kind() mutation.Kind {
+	return e.operation.Kind()
+}
+
+func (e Edit) Operation() mutation.Operation {
+	return e.operation.Clone()
+}
 
 // Binding records the original owner or connector selection. Changing the
 // workspace, path, generation or request does not create another operation ID.

@@ -15,7 +15,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
@@ -23,8 +22,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
 // Root is the root-owned state the Capability calls at fixed points of Close
@@ -223,93 +220,6 @@ func (s *Capability[A]) closeSlot(ctx context.Context, originalStopParent string
 		}
 	}
 	return slot.closeErr
-}
-
-// recoveryAuthority inspects current consent for one closed slot and never
-// refreshes it or freezes retirement: normal Open's own renewal and authority
-// guards still own Settings revocation and publication. The approval is
-// judged under its hold, which is released before any ledger is taken.
-func (s *Capability[A]) recoveryAuthority(ctx context.Context, origin client.ConnectorRecoveryOrigin) bool {
-	id := s.home.Identity()
-	if s.lifetime.Err() != nil || origin.OwnerID != id.OwnerID || origin.ComputerID != id.ComputerID ||
-		origin.Binding.ProfileID != id.ProfileID || origin.Binding.BackendGeneration != id.BackendGeneration || origin.Binding.BuildID != id.BuildID {
-		return false
-	}
-	return s.settings.WithApproval(ctx, origin.Publication, func(approval *authority.Approval) error {
-		if approval == nil || strconv.FormatUint(approval.Generation, 10) != origin.Publication.Generation || !s.clock.Now().Before(approval.ExpiresAt) {
-			return s.unavailable()
-		}
-		return nil
-	}) == nil
-}
-
-// originalLedger is the ledger the composition selects now, and whether it is
-// the very one the origin's Close named. A replacement never stands in.
-func (s *Capability[A]) originalLedger(origin client.ConnectorRecoveryOrigin) (repo.ConnectorLedger, bool) {
-	current := s.home.Ledger()
-	return current, current != nil && origin.Ledger == current
-}
-
-// recoveryDisposition classifies the recovery of one closed slot: current
-// consent first, then the original ledger. reserved asks for the view of the
-// Open that holds the reservation.
-func (s *Capability[A]) recoveryDisposition(ctx context.Context, origin client.ConnectorRecoveryOrigin, reserved bool) string {
-	if !s.recoveryAuthority(ctx, origin) {
-		return "authority_unknown"
-	}
-	current, original := s.originalLedger(origin)
-	if !original {
-		return string(ledger.Unavailable)
-	}
-	disposition, err := current.RecoveryDisposition(ctx, reserved)
-	if err != nil {
-		return string(ledger.Unavailable)
-	}
-	return string(disposition)
-}
-
-// participant is the known live durable participant of one slot. A clean
-// ordinary Close keeps it for the next Open of the SAME connector generation in
-// this backend lifetime, so reconnects do not admit one participant each. The
-// generation is the exact Settings connector generation and consent receipt
-// plus a participant seal derived from current approval that equals the
-// retained one; time is not part of it. Anything else, owner stop, a failed
-// slot and shutdown revoke instead. Volatile liveness is never retained: a
-// later owner must Resume through its own host guard. A restart starts a new
-// backend lifetime and a new participant.
-type participant struct {
-	background  *background
-	Generation  string
-	Publication wire.Publication
-	Admission   authority.Admission
-	Identity    authority.ParticipantAdmission
-	Seal        authority.Participant
-	revokeErr   error // a revocation was not acknowledged; only a later Open that reads the participant live asks one more
-}
-
-// Closed is the correlation for one successful Close in this backend
-// lifetime, not a replacement operation journal. Only the inherited host can
-// present it. Go cannot prove delivery of the Close reply or client-side
-// UNKNOWN state; runtime/broker closure and client acknowledgement remain host
-// admission gates. Attachment is the closed slot's; Ledger is the mutation
-// ledger the Close named; Retired is set with OwnerStopped by an acknowledged
-// owner stop.
-type Closed[A any] struct {
-	Binding      wire.Binding
-	Publication  wire.Publication
-	OwnerID      string
-	ComputerID   string
-	Ledger       repo.ConnectorLedger
-	Attachment   A
-	Consumed     bool
-	OwnerStopped bool
-	Retired      bool
-	sequence     uint64
-}
-
-// Recovery is what a recovery Open of this closed slot checks.
-func (c Closed[A]) Recovery() client.ConnectorRecoveryOrigin {
-	return client.ConnectorRecoveryOrigin{Binding: c.Binding, Publication: c.Publication, OwnerID: c.OwnerID, ComputerID: c.ComputerID, Ledger: c.Ledger}
 }
 
 // install makes a new slot current before its first possible publication.

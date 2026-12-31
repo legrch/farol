@@ -17,13 +17,19 @@ var (
 const diagnosticsBudget = 65536
 
 // Segment reports that name is a segment of the log.
-func Segment(name string) bool { return segmentName.MatchString(name) }
+func Segment(name string) bool {
+	return segmentName.MatchString(name)
+}
 
 // DiagnosticsFile reports that name holds one writer's counters.
-func DiagnosticsFile(name string) bool { return diagnosticsName.MatchString(name) }
+func DiagnosticsFile(name string) bool {
+	return diagnosticsName.MatchString(name)
+}
 
 // Writer reports that name may be a writer's.
-func Writer(name string) bool { return writerName.MatchString(name) }
+func Writer(name string) bool {
+	return writerName.MatchString(name)
+}
 
 // Index is what a segment's side file records: the time of its oldest and newest
 // readable entry and the number of its lines. A segment nothing of which can be
@@ -94,7 +100,11 @@ func Expired(name string, bytes, now int64, limits Limits) bool {
 }
 
 // Stale reports that a diagnostics file is too old to be read.
-func Stale(name string, now int64, limits Limits) bool { return written(name) < limits.Cutoff(now) }
+func Stale(name string, now int64, limits Limits) bool {
+	return written(name) < limits.Cutoff(now)
+}
 
 // StaleFrom is the first time at which a diagnostics file is Stale.
-func StaleFrom(name string, limits Limits) int64 { return limits.Leaves(written(name)) }
+func StaleFrom(name string, limits Limits) int64 {
+	return limits.Leaves(written(name))
+}

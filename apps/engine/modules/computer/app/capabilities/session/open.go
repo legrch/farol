@@ -5,14 +5,11 @@ import (
 	"errors"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -47,7 +44,9 @@ type limited struct {
 	cause error
 }
 
-func (e *limited) Error() string { return e.cause.Error() }
+func (e *limited) Error() string {
+	return e.cause.Error()
+}
 
 func (e *limited) Unwrap() error { return e.cause }
 
@@ -103,30 +102,6 @@ func (s *Capability[A]) open(ctx context.Context, cmd connector.OpenCommand, pub
 		return connector.Opened{}, err
 	}
 	return result, nil
-}
-
-// consumeRecovery consumes the closed origin for one recovery Open. A
-// missing or consumed origin, or one that is not exactly this Open's, is
-// refused; a mismatch or a later refusal does not restore it. The Settings
-// connector generation is preserved across recovery; the runtime must
-// change.
-func (s *Capability[A]) consumeRecovery(cmd connector.OpenCommand) (*Closed[A], error) {
-	if cmd.RecoveryFrom == nil {
-		return nil, nil
-	}
-	if s.closed == nil || s.closed.Consumed {
-		return nil, s.unavailable()
-	}
-	s.closed.Consumed = true
-	origin := *s.closed
-	id := s.home.Identity()
-	if *cmd.RecoveryFrom != origin.Binding || cmd.Publication != origin.Publication ||
-		origin.Binding.ProfileID != id.ProfileID || origin.Binding.BackendGeneration != id.BackendGeneration ||
-		origin.Binding.BuildID != id.BuildID || origin.OwnerID != id.OwnerID || origin.ComputerID != id.ComputerID ||
-		cmd.ConnectorGeneration != origin.Binding.ConnectorGeneration || cmd.RuntimeID == origin.Binding.RuntimeID {
-		return nil, s.unavailable()
-	}
-	return &origin, nil
 }
 
 // currentApproval copies the approval behind the publication under its hold.
@@ -302,145 +277,4 @@ func (s *Capability[A]) start(ctx context.Context, cmd connector.OpenCommand, or
 	s.parts.AttachRenewal(slot.attachment)
 	s.startRenewal(slot)
 	return slot.opened, nil
-}
-
-// checkRecovery rechecks a recovery Open's reserved ledger; an ordinary Open
-// has nothing to check.
-func (s *Capability[A]) checkRecovery(ctx context.Context, origin *Closed[A]) error {
-	if origin == nil {
-		return nil
-	}
-	return s.recheckRecovery(ctx, origin.Recovery())
-}
-
-// selectRetained decides, before the owner is constructed, whether this Open
-// resumes the retained participant. On a match it rewrites launch to the
-// retained identity; the turn correlation stays fresh. A retained participant
-// that is no longer live is forgotten. A live one of another generation is
-// revoked once before a new admission. An unacknowledged revocation is kept and
-// refuses this Open; the participant is not resumed again. A later Open reads
-// the journal: it forgets a participant which is no longer live, and asks one
-// revocation more for one which still is, since that read proves that nothing
-// has revoked it. A failed liveness read refuses this Open and keeps the
-// participant.
-func (s *Capability[A]) selectRetained(ctx context.Context, cmd connector.OpenCommand, launch *repo.ConnectorLaunch) (bool, error) {
-	if s.retained == nil {
-		return false, nil
-	}
-	r := *s.retained
-	live := false
-	if err := s.journal.WithSnapshot(ctx, r.Seal.ParticipantID, func(v port.AccessSnapshot) error {
-		live = v.Participant != nil && authority.SameParticipantCeiling(*v.Participant, r.Seal)
-		return nil
-	}); err != nil {
-		return false, err
-	}
-	if !live {
-		r.background.close()
-		s.retained = nil
-		return false, nil
-	}
-	candidate := *launch
-	candidate.Admission.Identity, candidate.Admission.AuthorityID = r.Admission.Identity, r.Admission.AuthorityID
-	candidate.Participant.ParticipantID = r.Identity.ParticipantID
-	if r.revokeErr == nil && cmd.ConnectorGeneration == r.Generation && cmd.Publication == r.Publication {
-		if g, err := authority.Derive(candidate.Approval, candidate.Admission, s.clock.Now()); err == nil {
-			if p, err := authority.Create(*g, candidate.Participant); err == nil && authority.SameParticipantCeiling(*p, r.Seal) {
-				*launch = candidate
-				return true, nil
-			}
-		}
-	}
-	r.background.close()
-	if err := s.root.WithdrawConnector(ctx, r.Seal.ParticipantID); err != nil {
-		s.retained.revokeErr = err
-		return false, err
-	}
-	s.retained = nil
-	return false, nil
-}
-
-// renewalPeriod paces the proactive approval renewal of a started slot.
-// Wall-clock expiry is rechecked on every new request after wake; the poll is
-// only proactive coverage.
-const renewalPeriod = time.Minute
-
-// startRenewal runs the slot's proactive renewal: one bounded attempt per
-// renewalPeriod tick until the slot's Close or the backend lifetime ends it.
-// A failed attempt ends the renewal; it never retries an effect.
-func (s *Capability[A]) startRenewal(slot *Slot[A]) {
-	ticks, stop := s.timers.Ticker(renewalPeriod)
-	s.runRenewal(slot, func(ctx context.Context) {
-		defer stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case _, open := <-ticks:
-				if !open || s.parts.Renew(ctx, slot.attachment) != nil {
-					return
-				}
-			}
-		}
-	})
-}
-
-// runRenewal runs a slot's renewal in its own goroutine under a context of
-// the backend lifetime. The slot's Close cancels it and waits for it to
-// return; Shutdown does through that Close.
-func (s *Capability[A]) runRenewal(slot *Slot[A], run func(context.Context)) {
-	ctx, cancel := context.WithCancel(s.lifetime)
-	done := make(chan struct{})
-	slot.renewalCancel, slot.renewalDone = cancel, done
-	go func() {
-		defer close(done)
-		run(ctx)
-	}()
-}
-
-// join runs after Reconnect and the final recovery checks. A resumed slot
-// must match both the original configuration and the entire policy.
-func (s *Capability[A]) join(slot *Slot[A], ceiling connector.ExecutionCeiling, prior *background) (*background, error) {
-	if prior != nil {
-		if prior.host.ConnectionID() != slot.host.ConnectionID() || !authority.SameParticipantCeiling(prior.seal, ceiling.Participant) || !authority.SameApprovalPolicy(prior.approval, ceiling.Approval) {
-			return nil, s.unavailable()
-		}
-		return prior, nil
-	}
-	if ceiling.Participant.Grant.Commands != authority.FullCommands {
-		return nil, nil
-	}
-	_, revoke := s.parts.Guard(slot.host, slot.publication, connector.PublicationFence(slot.publication))
-	guard, ok := revoke.(capability.CurrentConnectorGuard)
-	if !ok {
-		if revoke != nil {
-			revoke.Close()
-		}
-		return nil, s.unavailable()
-	}
-	return &background{host: slot.host, seal: ceiling.Participant.Clone(), approval: ceiling.Approval.Clone(), journal: s.journal, guard: guard, revoke: revoke, clock: s.clock}, nil
-}
-
-// reserveRecovery reserves the closed slot's ledger for one recovery Open
-// while consent is current and the ledger is settled.
-func (s *Capability[A]) reserveRecovery(ctx context.Context, origin client.ConnectorRecoveryOrigin) error {
-	if !s.recoveryAuthority(ctx, origin) {
-		return s.unavailable()
-	}
-	current, original := s.originalLedger(origin)
-	if !original {
-		return s.unavailable()
-	}
-	if reserved, err := current.ReserveRecovery(ctx); err != nil || !reserved {
-		return s.unavailable()
-	}
-	return nil
-}
-
-// recheckRecovery rechecks that the reserved ledger is still settled.
-func (s *Capability[A]) recheckRecovery(ctx context.Context, origin client.ConnectorRecoveryOrigin) error {
-	if s.recoveryDisposition(ctx, origin, true) != string(ledger.SettledLedger) {
-		return s.unavailable()
-	}
-	return nil
 }

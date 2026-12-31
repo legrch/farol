@@ -125,7 +125,9 @@ func next[T any](a, b *T, same func(T, T) bool) *Next[T] {
 	return &Next[T]{Value: b}
 }
 
-func equal[T comparable](a, b T) bool { return a == b }
+func equal[T comparable](a, b T) bool {
+	return a == b
+}
 
 func sameVerification(a, b snapshot.Verification) bool {
 	folders := a.WorkspaceID == nil && b.WorkspaceID == nil ||

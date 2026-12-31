@@ -12,22 +12,32 @@ import (
 const Supported = false
 
 // Run refuses: this platform has no fence and no unfenced mode.
-func Run([]string) int { return 2 }
+func Run([]string) int {
+	return 2
+}
 
 // Survey refuses on a platform without a fence.
-func Survey(context.Context) (System, error) { return System{}, refuse(Confined) }
+func Survey(context.Context) (System, error) {
+	return System{}, refuse(Confined)
+}
 
 // Tools refuses on a platform without a fence.
-func Tools(context.Context) ([]Pin, error) { return nil, refuse(Confined) }
+func Tools(context.Context) ([]Pin, error) {
+	return nil, refuse(Confined)
+}
 
 // Process is never made here.
 type Process struct{}
 
 // Start refuses before anything ran.
-func Start(context.Context, Launch) (*Process, error) { return nil, refuse(Confined) }
+func Start(context.Context, Launch) (*Process, error) {
+	return nil, refuse(Confined)
+}
 
 // Kill has no process to end.
 func (*Process) Kill() error { return os.ErrProcessDone }
 
 // Wait observed nothing.
-func (*Process) Wait() (Result, error) { return Result{}, ErrUnknown }
+func (*Process) Wait() (Result, error) {
+	return Result{}, ErrUnknown
+}

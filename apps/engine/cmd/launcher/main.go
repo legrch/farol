@@ -14,7 +14,9 @@ import (
 
 const packaged = "ELECTRON_FORCE_IS_PACKAGED="
 
-func main() { os.Exit(become(os.Executable, os.Args[1:], os.Environ())) }
+func main() {
+	os.Exit(become(os.Executable, os.Args[1:], os.Environ()))
+}
 
 // become replaces this process with the engine of the bundle that holds the
 // executable: the process ID, the open files and the exit code stay one. It

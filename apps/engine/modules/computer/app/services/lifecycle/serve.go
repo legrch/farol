@@ -51,7 +51,9 @@ type serving struct {
 }
 
 // For is the serving of one call, which run dispatches.
-func For(s *Service, run func(context.Context, Under)) serving { return serving{s, run} }
+func For(s *Service, run func(context.Context, Under)) serving {
+	return serving{s, run}
+}
 
 // Class is what a call of a member is to the fence, and to a Stop.
 type Class uint8

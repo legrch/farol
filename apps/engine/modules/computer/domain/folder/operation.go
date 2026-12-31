@@ -17,7 +17,9 @@ type Attempt struct {
 	blocked     error
 }
 
-func (a *Attempt) Pending() bool { return a.binding != nil && a.record == nil && a.blocked == nil }
+func (a *Attempt) Pending() bool {
+	return a.binding != nil && a.record == nil && a.blocked == nil
+}
 
 // Begin reserves the only attempt. Only the first call returns no record
 // and no error. It still needs a fresh durable claim before execution.

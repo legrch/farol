@@ -36,9 +36,8 @@ type supervised interface {
 	Earlier() bool
 }
 
-// Fields is the data of one record, guarded by the ledger Gate. Production
-// code never holds a Fields: only the test seam of Capability exposes it.
-type Fields[M mutating, P supervised] struct {
+// row is one ledger record, guarded by the ledger Gate.
+type row[M mutating, P supervised] struct {
 	Workspace, Path  string
 	Generation       uint64
 	Pending, Settled bool
@@ -52,9 +51,9 @@ type Fields[M mutating, P supervised] struct {
 	Rested bool
 }
 
-// Entry reads the record for the ledger's rules, which run with the Gate
-// held.
-func (f *Fields[M, P]) Entry() ledger.Entry {
+// Entry implements recorded. It reads the record for the ledger's rules, which
+// run with the Gate held.
+func (f *row[M, P]) Entry() ledger.Entry {
 	if f == nil {
 		return ledger.Entry{Missing: true}
 	}
@@ -85,12 +84,6 @@ func (r *row[M, P]) Rest() (*row[M, P], bool) {
 	}
 	return kept, true
 }
-
-// row is one ledger record.
-type row[M mutating, P supervised] Fields[M, P]
-
-// Entry implements recorded.
-func (r *row[M, P]) Entry() ledger.Entry { return (*Fields[M, P])(r).Entry() }
 
 // Finish implements recorded.
 func (r *row[M, P]) Finish(o ledger.Outcome) {

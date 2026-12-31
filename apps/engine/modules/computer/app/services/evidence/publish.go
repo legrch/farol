@@ -143,4 +143,6 @@ func (Unread) Retained(context.Context, string, []audit.Label) (audit.Read, erro
 }
 
 // Shown reads no settings.
-func (Unread) Shown(context.Context) (*document.Object, string, error) { return nil, "", errUnread }
+func (Unread) Shown(context.Context) (*document.Object, string, error) {
+	return nil, "", errUnread
+}

@@ -273,7 +273,19 @@
     "GO_SERVICE_FILE": [],
     "GO_USECASE_ORDER": [],
     "GO_SERVICE_EXTRA": [],
-    "GO_INTERNAL_EXPORT": []
+    "GO_INTERNAL_EXPORT": [],
+    "GO_ONE_LINE": [
+      "boot",
+      "chat",
+      "cmd",
+      "command",
+      "computer",
+      "gen",
+      "pkg",
+      "release",
+      "task",
+      "transport"
+    ]
   },
   "exceptions": [],
   "baseline": [
@@ -284,16 +296,6 @@
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/claim",
-      "detail": "No other production package uses Fixture"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/claim",
-      "detail": "No other production package uses FixtureOf"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/capabilities/command",
       "detail": "No other production package uses Attempt.CollectionDone"
     },
@@ -301,31 +303,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/capabilities/command",
       "detail": "No other production package uses Attempt.CollectionErr"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/command",
-      "detail": "No other production package uses Fixture"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/command",
-      "detail": "No other production package uses Inspect"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/ledger",
-      "detail": "No other production package uses Fixture"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/ledger",
-      "detail": "No other production package uses Fixture.Put"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/ledger",
-      "detail": "No other production package uses FixtureOf"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -345,37 +322,7 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/capabilities/publication",
-      "detail": "No other production package uses Fixture.Renewal"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/publication",
-      "detail": "No other production package uses Fixture.SetActive"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/publication",
-      "detail": "No other production package uses Fixture.SetExhausted"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/publication",
-      "detail": "No other production package uses Fixture.SetKnown"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/publication",
       "detail": "No other production package uses Fixture.SetRevision"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/publication",
-      "detail": "No other production package uses Fixture.SetUnknown"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/publication",
-      "detail": "No other production package uses Fixture.WithRenewalCurrent"
     },
     {
       "code": "GO_INTERNAL_EXPORT",

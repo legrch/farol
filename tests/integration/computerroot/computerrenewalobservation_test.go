@@ -15,11 +15,12 @@ import (
 func TestComputerRenewalRetainedMutationFirstAfterExpiry(t *testing.T) {
 	for _, mode := range []string{"current", "bounded", "withdrawn", "policy-changed", "already-unknown", "renewal-lost-ack"} {
 		t.Run(mode, func(t *testing.T) {
-			s, access, journal, native, _ := connectorMutationFixture(t)
+			s, access, journal, native, open := unopenedConnectorMutationFixture(t)
 			t.Cleanup(func() { _ = s.Shutdown() })
 			store := &renewalStoreFixture{settingsStoreFixture: access.settingsStoreFixture}
 			s.root.store = store
-			s.root.known().Renewable = mode != "bounded"
+			open.Publication = s.root.renewable(s.root.known().Approval, mode != "bounded")
+			connectorEndpointOf(t, s).open(t, s, "open", open)
 			in := connectorWireWrite(t, s)
 			original := connectorWireResult(t, connectorMutationInvoke(t, s, "computer.workspace.write", "original-write", in))
 			publication, binding := s.root.receipt(), connectorEndpointOf(t, s).opened(t).Endpoint.Binding
@@ -31,7 +32,7 @@ func TestComputerRenewalRetainedMutationFirstAfterExpiry(t *testing.T) {
 			case "policy-changed":
 				store.approval.Workspaces[0].RootIdentity.Inode = "changed"
 			case "already-unknown":
-				s.root.rootState().SetUnknown(true)
+				s.root.rootState().Cross()
 			case "renewal-lost-ack":
 				store.commitFailure = &accessrepo.CommitFailure{Unknown: true}
 			}

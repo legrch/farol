@@ -18,7 +18,9 @@ const Command = "process-fence"
 // closed reasons below; it carries no path, argument or system message.
 type Refusal struct{ Reason string }
 
-func (r *Refusal) Error() string { return "fence: refused: " + r.Reason }
+func (r *Refusal) Error() string {
+	return "fence: refused: " + r.Reason
+}
 
 // The reasons, spelled as the process service's native refusal reasons.
 const (
@@ -39,7 +41,9 @@ var reasons = []string{Admission, Confined, Executable, Workspace, Cwd, Director
 // may have run; nothing may repeat it.
 var ErrUnknown = errors.New("fence: outcome unknown")
 
-func refuse(reason string) error { return &Refusal{Reason: reason} }
+func refuse(reason string) error {
+	return &Refusal{Reason: reason}
+}
 
 // Result is what the supervisor observed of one command.
 type Result struct {

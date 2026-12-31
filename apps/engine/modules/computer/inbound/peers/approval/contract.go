@@ -54,7 +54,9 @@ type reader interface {
 // Contract is bound to the connector participant by composition.
 type Contract struct{ reader reader }
 
-func New(r reader) Contract { return Contract{reader: r} }
+func New(r reader) Contract {
+	return Contract{reader: r}
+}
 
 type Request struct{ OwnerID, WorkspaceID, Root string }
 type Decision struct {

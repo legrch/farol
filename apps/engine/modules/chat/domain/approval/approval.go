@@ -6,7 +6,9 @@ package approval
 
 type Code string
 
-func (c Code) Error() string { return string(c) }
+func (c Code) Error() string {
+	return string(c)
+}
 
 const (
 	Invalid     Code = "CHAT_ACCOUNT_APPROVAL_INVALID"

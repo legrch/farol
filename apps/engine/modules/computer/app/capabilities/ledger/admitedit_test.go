@@ -25,23 +25,27 @@ func TestAdmitSettingsEditRefusesWithoutRecordOrClaim(t *testing.T) {
 		arrange func(*harness)
 		want    ledger.Refusal
 	}{
-		"frozen":   {func(h *harness) { LedgerFixtureOf(h.ledger).State().Frozen = true }, ledger.Frozen},
-		"reserved": {func(h *harness) { LedgerFixtureOf(h.ledger).State().Reserved = true }, ledger.Reserved},
-		"exists":   {func(h *harness) { LedgerFixtureOf(h.ledger).Records()["op"] = &record{settled: true} }, ledger.Exists},
+		"frozen":   {func(h *harness) { under(h.ledger, func() { h.ledger.state.Frozen = true }) }, ledger.Frozen},
+		"reserved": {func(h *harness) { under(h.ledger, func() { h.ledger.state.Reserved = true }) }, ledger.Reserved},
+		"exists":   {func(h *harness) { under(h.ledger, func() { h.ledger.records["op"] = &record{settled: true} }) }, ledger.Exists},
 		"exhausted": {func(h *harness) {
-			for i := range ledger.Capacity {
-				LedgerFixtureOf(h.ledger).Records()[strconv.Itoa(i)] = &record{settled: true}
-			}
+			under(h.ledger, func() {
+				for i := range ledger.Capacity {
+					h.ledger.records[strconv.Itoa(i)] = &record{settled: true}
+				}
+			})
 		}, ledger.Exhausted},
 	} {
 		h := newHarness(t)
 		test.arrange(h)
-		before := len(LedgerFixtureOf(h.ledger).Records())
+		var before, after int
+		under(h.ledger, func() { before = len(h.ledger.records) })
 		refusal, admission, err := h.ledger.admitSettingsEdit(context.Background(), "op", &record{pending: true})
 		if err != nil || refusal != test.want || admission != nil {
 			t.Fatal(name, admission, err)
 		}
-		if len(LedgerFixtureOf(h.ledger).Records()) != before || claim.FixtureOf(h.claims).Len() != 0 {
+		under(h.ledger, func() { after = len(h.ledger.records) })
+		if after != before || len(h.asked) != 0 {
 			t.Fatal(name, "refusal changed the ledger or claimed")
 		}
 	}
@@ -49,7 +53,7 @@ func TestAdmitSettingsEditRefusesWithoutRecordOrClaim(t *testing.T) {
 
 func TestAdmitSettingsEditRequiresRecord(t *testing.T) {
 	h := newHarness(t)
-	if _, admission, err := h.ledger.admitSettingsEdit(context.Background(), "op", nil); !errors.Is(err, errNoRecord) || admission != nil || claim.FixtureOf(h.claims).Len() != 0 {
+	if _, admission, err := h.ledger.admitSettingsEdit(context.Background(), "op", nil); !errors.Is(err, errNoRecord) || admission != nil || len(h.asked) != 0 {
 		t.Fatal(admission, err)
 	}
 }
@@ -74,15 +78,17 @@ func TestAdmitSettingsEditSharesTheRootClaimSet(t *testing.T) {
 		if !errors.Is(err, errUnavailable) || admission != nil {
 			t.Fatal(id, "claimed again through a second claim set", admission, err)
 		}
-		if LedgerFixtureOf(h.ledger).Records()[id] != r || r.pending || !r.settled || r.failure != err {
+		var kept *record
+		under(h.ledger, func() { kept = h.ledger.records[id] })
+		if kept != r || r.pending || !r.settled || r.failure != err {
 			t.Fatal(id, "refused claim left no settled failure", r)
 		}
 		if again, retry, err := h.ledger.admitSettingsEdit(context.Background(), id, &record{pending: true}); err != nil || again != ledger.Exists || retry != nil {
 			t.Fatal(id, "refused attempt was retried", again, err)
 		}
 	}
-	if claim.FixtureOf(h.claims).Len() != 2 {
-		t.Fatal("claim set", claim.FixtureOf(h.claims).Len())
+	if !h.spent("chat") || !h.spent("other") {
+		t.Fatal("claim set", h.asked)
 	}
 }
 

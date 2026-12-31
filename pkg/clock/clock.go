@@ -15,11 +15,15 @@ import (
 type System struct{}
 
 // Now returns the current local time.
-func (System) Now() time.Time { return time.Now() }
+func (System) Now() time.Time {
+	return time.Now()
+}
 
 // NowMillis returns the current time as Unix milliseconds, the form the closed
 // wire shapes carry. The wall clock is never before the epoch.
-func (System) NowMillis() uint64 { return uint64(time.Now().UnixMilli()) }
+func (System) NowMillis() uint64 {
+	return uint64(time.Now().UnixMilli())
+}
 
 // Timer starts a timer that fires once after d. The returned func stops it and
 // reports whether it stopped before its event was read. Go 1.23+ timers

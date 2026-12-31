@@ -72,11 +72,15 @@ type Session struct {
 }
 
 // Tools is the result of tools/list as JSON.
-func (s *Session) Tools() []byte { return s.tools.List() }
+func (s *Session) Tools() []byte {
+	return s.tools.List()
+}
 
 // Over is closed when the session serves no longer: a Stop arrived, the
 // connection ended or the engine stopped answering.
-func (s *Session) Over() <-chan struct{} { return s.serving.Done() }
+func (s *Session) Over() <-chan struct{} {
+	return s.serving.Done()
+}
 
 // Answer refuses every new call and waits until every call under way can be
 // answered, each with its outcome or, after a second, without it.
@@ -214,8 +218,14 @@ func (s *Session) doubt() {
 // lock guards state: the one value in it is the right to use that state.
 type lock chan struct{}
 
-func newLock() lock { return make(lock, 1) }
+func newLock() lock {
+	return make(lock, 1)
+}
 
-func (l lock) Lock() { l <- struct{}{} }
+func (l lock) Lock() {
+	l <- struct{}{}
+}
 
-func (l lock) Unlock() { <-l }
+func (l lock) Unlock() {
+	<-l
+}

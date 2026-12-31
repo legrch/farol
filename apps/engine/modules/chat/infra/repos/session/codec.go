@@ -12,7 +12,9 @@ import (
 // Code is why a record was not read or not accepted.
 type Code string
 
-func (c Code) Error() string { return string(c) }
+func (c Code) Error() string {
+	return string(c)
+}
 
 // The bounds of record fields, in code points.
 const (

@@ -46,7 +46,9 @@ func step(d *document.Object, id string, members ...document.Pair) *document.Obj
 	return d
 }
 
-func kv(key string, value any) document.Pair { return document.Pair{Key: key, Value: value} }
+func kv(key string, value any) document.Pair {
+	return document.Pair{Key: key, Value: value}
+}
 
 // optional is a saved null for an empty text.
 func optional(text string) any {
@@ -56,7 +58,9 @@ func optional(text string) any {
 	return text
 }
 
-func bumped(d *document.Object) *document.Object { return d.With("revision", d.Count("revision")+1) }
+func bumped(d *document.Object) *document.Object {
+	return d.With("revision", d.Count("revision")+1)
+}
 
 // relying reports a Task route of the current host generation, which alone can
 // be used. A route of an earlier one is set aside: the owner's choice is kept
@@ -284,4 +288,6 @@ func ClearRoute(d *document.Object) (*document.Object, error) {
 }
 
 // Moment is a time as the settings file spells it.
-func Moment(at time.Time) string { return at.UTC().Format(instant) }
+func Moment(at time.Time) string {
+	return at.UTC().Format(instant)
+}

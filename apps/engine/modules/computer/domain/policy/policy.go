@@ -24,7 +24,9 @@ type change struct {
 }
 
 // Known reports a kind that a rule here decides.
-func Known(kind string) bool { return records[kind] != nil || choices[kind] != nil }
+func Known(kind string) bool {
+	return records[kind] != nil || choices[kind] != nil
+}
 
 // Change reads one command of the closed set as a change of the settings. An
 // answer that changes nothing is the given document.

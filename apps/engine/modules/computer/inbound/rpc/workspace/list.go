@@ -64,7 +64,9 @@ func listed(entries []string) bool {
 	return true
 }
 
-func control(r rune) bool { return r < 32 || r == 127 }
+func control(r rune) bool {
+	return r < 32 || r == 127
+}
 
 // unshown is what an answer passed over, and nothing where it passed over
 // nothing: such an answer carries no counts.

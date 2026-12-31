@@ -64,7 +64,9 @@ func (c *Call) Run() (result []byte, err error) {
 // is unknown, and the engine is not told: it finishes what it does. The owner
 // also cancels each call that it has answered, which lets the one whose
 // outcome came next be answered.
-func (c *Call) Cancel() { c.cancel() }
+func (c *Call) Cancel() {
+	c.cancel()
+}
 
 // Undelivered is told of a call that has run and whose answer the client did
 // not get: nobody then knows the outcome of an effect that may have happened.
@@ -75,7 +77,9 @@ func (c *Call) Undelivered() {
 }
 
 // Cancelled reports whether nobody waits for the answer.
-func (c *Call) Cancelled() bool { return c.ctx.Err() != nil }
+func (c *Call) Cancelled() bool {
+	return c.ctx.Err() != nil
+}
 
 // place lets the calls behind this one go on.
 func (c *Call) place() {

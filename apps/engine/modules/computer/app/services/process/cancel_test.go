@@ -40,7 +40,7 @@ func TestCancelControlsOnlyTheOriginalSlot(t *testing.T) {
 		t.Fatal("a replacement slot adopted the control handle")
 	}
 	out, err := For(h.c, h.slot, nil).Cancel(context.Background(), cmd)
-	if err != nil || out.Status != processdomain.CancelStatusRequested || len(h.l.Claims) != 1 || p.Process().Busy || h.inspect(p).CancelUnknown || !h.l.Records["operation"].Settled {
+	if err != nil || out.Status != processdomain.CancelStatusRequested || len(h.l.Claims) != 1 || h.facts(p).Busy || h.facts(p).Unknown || !h.l.Records["operation"].Settled {
 		t.Fatal("current cancel", out, err)
 	}
 }
@@ -48,7 +48,7 @@ func TestCancelControlsOnlyTheOriginalSlot(t *testing.T) {
 func TestCancelRefusalsConsumeNoControl(t *testing.T) {
 	h, p, cmd := cancelFixture(t)
 	h.l.Claim = errors.New("claimed")
-	if _, err := For(h.c, h.slot, nil).Cancel(context.Background(), cmd); err == nil || p.Process().Busy || h.inspect(p).CancelUnknown || !h.l.Records["operation"].Settled {
+	if _, err := For(h.c, h.slot, nil).Cancel(context.Background(), cmd); err == nil || h.facts(p).Busy || h.facts(p).Unknown || !h.l.Records["operation"].Settled {
 		t.Fatal("refused claim consumed control", err)
 	}
 	stale := true
@@ -64,19 +64,18 @@ func TestCancelRefusalsConsumeNoControl(t *testing.T) {
 
 func TestFullCancelLosesSlotBeforeStop(t *testing.T) {
 	h, p, pipe := liveFull(t)
-	stale := false
+	stale, withdraw := false, true
 	h.slot.Stale = &stale
-	h.d.Claim = func(string) error { stale = true; return nil }
+	h.d.Claim = func(string) error { stale = withdraw; return nil }
 	on := For(New(h.d), h.slot, nil)
 	_, err := on.Cancel(t.Context(), CancelCommand{OperationID: "operation", CancelOperationID: "stop", Handle: pipe.Handle()})
-	claim := h.inspect(p)
-	released := false
-	select {
-	case <-claim.CancelDone:
-		released = true
-	default:
-	}
-	if err == nil || pipe.Cancels != 0 || !released || claim.CancelUnknown {
+	if err == nil || pipe.Cancels != 0 || h.facts(p).Unknown {
 		t.Fatal("withdrawn slot reached stop", err, pipe.Cancels)
+	}
+	// The claim was released: the next cancel of the current slot reaches the
+	// child.
+	stale, withdraw = false, false
+	if _, err := on.Cancel(t.Context(), CancelCommand{OperationID: "operation", CancelOperationID: "stop-again", Handle: pipe.Handle()}); err != nil || pipe.Cancels != 1 {
+		t.Fatal("the withdrawn cancel kept its claim", err, pipe.Cancels)
 	}
 }

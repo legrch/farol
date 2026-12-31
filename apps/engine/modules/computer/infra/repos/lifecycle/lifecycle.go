@@ -43,7 +43,9 @@ func owned(info unix.Stat_t) bool {
 	return int(info.Uid) == os.Geteuid() && uint32(info.Mode)&0o077 == 0
 }
 
-func kind(info unix.Stat_t) uint32 { return uint32(info.Mode) & unix.S_IFMT }
+func kind(info unix.Stat_t) uint32 {
+	return uint32(info.Mode) & unix.S_IFMT
+}
 
 // canonical reports whether a path is reached through no link.
 func canonical(path string) bool {
@@ -106,7 +108,9 @@ func list(path string) ([]string, error) {
 	return names, nil
 }
 
-func (r *Repo) Entries() ([]string, error) { return list(r.directory) }
+func (r *Repo) Entries() ([]string, error) {
+	return list(r.directory)
+}
 
 func (r *Repo) Fenced() ([]string, error) {
 	names, err := list(filepath.Join(r.root, fence.Directory))

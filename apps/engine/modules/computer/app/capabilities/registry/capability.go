@@ -23,4 +23,6 @@ type Dependencies struct {
 type Capability struct{ dependencies Dependencies }
 
 // New returns the entry over its dependencies.
-func New(dependencies Dependencies) *Capability { return &Capability{dependencies: dependencies} }
+func New(dependencies Dependencies) *Capability {
+	return &Capability{dependencies: dependencies}
+}

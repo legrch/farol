@@ -106,7 +106,9 @@ type Dependencies struct {
 type Capability struct{ deps Dependencies }
 
 // New composes the owner. Nothing is read or written.
-func New(deps Dependencies) *Capability { return &Capability{deps: deps} }
+func New(deps Dependencies) *Capability {
+	return &Capability{deps: deps}
+}
 
 func (s *Capability) answer(ctx context.Context, status Status, code string) Outcome {
 	var shown *document.Object

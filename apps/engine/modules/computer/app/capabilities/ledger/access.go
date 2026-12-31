@@ -153,8 +153,13 @@ func (h *held[P, A]) Settle(id string, settled bool) {
 	}
 }
 
-func (h *held[P, A]) State() *ledger.State { return &h.live().l.state }
-func (h *held[P, A]) Len() int             { return len(h.live().l.records) }
+func (h *held[P, A]) State() *ledger.State {
+	return &h.live().l.state
+}
+
+func (h *held[P, A]) Len() int {
+	return len(h.live().l.records)
+}
 
 func (h *held[P, A]) Entries() ledger.Entries {
 	l := h.live().l

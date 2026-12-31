@@ -150,7 +150,9 @@ const (
 
 // Applies reports a change of the settings of that kind as the change of the
 // command. No other command is one change of the settings.
-func Applies(command Command, change string) bool { return slices.Contains(applied[command], change) }
+func Applies(command Command, change string) bool {
+	return slices.Contains(applied[command], change)
+}
 
 // Applied reports a change of the settings that some command of the authority
 // makes: its owner admits it.

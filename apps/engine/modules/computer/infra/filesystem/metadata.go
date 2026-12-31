@@ -334,7 +334,9 @@ func pointed(base, text string) (string, bool) {
 
 // The blanks that the TypeScript owner of this rule trims: Go counts U+0085
 // among them and not U+FEFF.
-func scriptSpace(r rune) bool { return r == '\ufeff' || r != '\u0085' && unicode.IsSpace(r) }
+func scriptSpace(r rune) bool {
+	return r == '\ufeff' || r != '\u0085' && unicode.IsSpace(r)
+}
 
 // A path that a metadata grant may name. The length is in UTF-16 units, as the
 // grant is read by TypeScript.

@@ -101,7 +101,9 @@ func (s *Service) stayed() {
 
 // preparing reports a preparation that is still waiting for its files. The gate
 // is held.
-func (s *Service) preparing() bool { return s.pending != nil && !s.pending.overdue }
+func (s *Service) preparing() bool {
+	return s.pending != nil && !s.pending.overdue
+}
 
 // cancel gives up the task of one valid operation ID. The gate is held.
 func (s *Service) cancel(ctx context.Context, cmd CancelCommand) *CancelResult {

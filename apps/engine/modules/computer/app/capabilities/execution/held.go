@@ -32,7 +32,9 @@ func NewHolder(state Gate, unknown func() bool) *Holder {
 
 // Install replaces the held route. It takes no gate: the caller holds the state
 // gate, inside the commit of the admission that selected the route.
-func (h *Holder) Install(route *Capability) { h.route = route }
+func (h *Holder) Install(route *Capability) {
+	h.route = route
+}
 
 // Selected is the installed route of a known root, read under the state gate. An
 // unknown root serves none.

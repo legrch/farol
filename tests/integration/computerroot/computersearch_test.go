@@ -68,7 +68,7 @@ func testComputerConnectorSearchUsesFileOwners(t *testing.T, policy authority.Fi
 	j.approval.FilePolicy = policy
 	j.approval.Capabilities = append(j.approval.Capabilities, authority.Search)
 	j.PutApproval(j.approval)
-	s.root.known().Approval = j.approval.Clone()
+	in.Publication = s.root.approve(j.approval)
 	var methods map[string]envelope.Method
 	original := s.Dial
 	s.Dial = func(ctx context.Context, b wire.ComputerConnectorBinding, m map[string]envelope.Method) (connectorEndpoint, error) {

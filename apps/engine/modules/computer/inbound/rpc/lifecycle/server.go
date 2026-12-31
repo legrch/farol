@@ -32,7 +32,9 @@ var _ Membership = (*app.Service)(nil)
 type Server struct{ membership Membership }
 
 // New returns the server of the connection that has membership.
-func New(membership Membership) *Server { return &Server{membership: membership} }
+func New(membership Membership) *Server {
+	return &Server{membership: membership}
+}
 
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.

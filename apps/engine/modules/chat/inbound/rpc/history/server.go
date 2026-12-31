@@ -29,7 +29,9 @@ type Server struct {
 }
 
 // New returns the server over history.
-func New(history History, mapping Mapping) *Server { return &Server{history, mapping} }
+func New(history History, mapping Mapping) *Server {
+	return &Server{history, mapping}
+}
 
 // Register puts the two reads on server. That publishes none: boot lists the
 // procedures it opens.
@@ -46,4 +48,6 @@ func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 }
 
 // ended answers a call whose caller left before the history was asked.
-func ended[Body any](*Body) error { return context.Canceled }
+func ended[Body any](*Body) error {
+	return context.Canceled
+}

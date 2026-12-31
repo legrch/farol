@@ -27,7 +27,11 @@ const (
 )
 
 // Cutoff is the oldest time, in milliseconds, that is still kept at now.
-func (l Limits) Cutoff(now int64) int64 { return now - int64(l.Days)*Day.Milliseconds() }
+func (l Limits) Cutoff(now int64) int64 {
+	return now - int64(l.Days)*Day.Milliseconds()
+}
 
 // Leaves is the first time at which what is dated at is no longer kept.
-func (l Limits) Leaves(at int64) int64 { return at + int64(l.Days)*Day.Milliseconds() + 1 }
+func (l Limits) Leaves(at int64) int64 {
+	return at + int64(l.Days)*Day.Milliseconds() + 1
+}

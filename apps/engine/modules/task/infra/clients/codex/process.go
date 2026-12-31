@@ -345,8 +345,15 @@ func (b *nativeBoundary) Launch(ctx context.Context, s Selection) (Process, erro
 	}()
 	return p, nil
 }
-func (p *nativeProcess) Read(b []byte) (int, error)  { return p.stdout.Read(b) }
-func (p *nativeProcess) Write(b []byte) (int, error) { return p.stdin.Write(b) }
+
+func (p *nativeProcess) Read(b []byte) (int, error) {
+	return p.stdout.Read(b)
+}
+
+func (p *nativeProcess) Write(b []byte) (int, error) {
+	return p.stdin.Write(b)
+}
+
 func (p *nativeProcess) Close() error {
 	p.once.Do(func() {
 		_ = p.stdin.Close()

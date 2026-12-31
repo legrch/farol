@@ -62,4 +62,6 @@ func space(r rune) bool {
 	return r >= 0x2000 && r <= 0x200A
 }
 
-func trim(s string) string { return strings.TrimFunc(s, space) }
+func trim(s string) string {
+	return strings.TrimFunc(s, space)
+}

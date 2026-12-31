@@ -17,7 +17,9 @@ type turns interface {
 type Turns struct{ service turns }
 
 // NewTurns reaches the registry of the turns of the Facade's Chat owner.
-func NewTurns(service turns) *Turns { return &Turns{service: service} }
+func NewTurns(service turns) *Turns {
+	return &Turns{service: service}
+}
 
 // Retain registers a turn that was admitted through the Facade and not by the
 // registry's owner. beforeSend, if any, runs ahead of its every Send there. The

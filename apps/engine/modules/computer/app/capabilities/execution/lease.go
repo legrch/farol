@@ -20,9 +20,16 @@ type Lease struct {
 
 var _ repo.AccessRepository = (*Lease)(nil)
 
-func (l *Lease) Deadline() time.Time                { return l.fixed.Deadline() }
-func (l *Lease) Binding() authority.Binding         { return l.binding }
-func (l *Lease) Participant() authority.Participant { return l.fixed.Participant() }
+func (l *Lease) Deadline() time.Time {
+	return l.fixed.Deadline()
+}
+
+func (l *Lease) Binding() authority.Binding { return l.binding }
+
+func (l *Lease) Participant() authority.Participant {
+	return l.fixed.Participant()
+}
+
 func (l *Lease) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
 	if l == nil || l.issuer == nil || inspect == nil {
 		return unavailable()

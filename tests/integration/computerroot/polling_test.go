@@ -190,9 +190,7 @@ func TestPollingRefusalsKeepTheirLayerAndCode(t *testing.T) {
 			s.root.rootState().Withdraw()
 		}},
 		{"unknown effect", observeOwnerRefused, func(_ *testing.T, s *computerConnector, _ *wire.ComputerConnectorPollingRequest, _ *context.Context) {
-			s.root.mu.Lock()
-			s.root.rootState().SetUnknown(true)
-			s.root.mu.Unlock()
+			s.root.rootState().Cross()
 		}},
 		{"ended backend lifetime", observeOwnerRefused, func(_ *testing.T, s *computerConnector, _ *wire.ComputerConnectorPollingRequest, _ *context.Context) {
 			s.Cancel()

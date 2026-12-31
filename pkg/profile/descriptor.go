@@ -22,7 +22,9 @@ func qualifyNative(binding Binding) (*Qualified, error) {
 	return qualify(binding, Native{})
 }
 
-func (Native) Uid() uint32 { return uint32(os.Geteuid()) }
+func (Native) Uid() uint32 {
+	return uint32(os.Geteuid())
+}
 
 func (Native) OpenRoot() (int, error) {
 	fd, err := unix.Open("/", OpenFlags, 0)

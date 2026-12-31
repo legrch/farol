@@ -38,7 +38,9 @@ type Server struct {
 }
 
 // New returns the server over owner and checker.
-func New(owner Owner, checker Checker) *Server { return &Server{owner: owner, checker: checker} }
+func New(owner Owner, checker Checker) *Server {
+	return &Server{owner: owner, checker: checker}
+}
 
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.

@@ -49,6 +49,17 @@ func (*retainedObserver) Observe(context.Context, repo.SettingsObservation) (*mu
 
 type testRecords = Capability[*fileAttempt, *processAttempt]
 
+// recordOf is a copy of the record of id, nil for none.
+func recordOf(r *testRecords, id string) (out *row[*fileAttempt, *processAttempt]) {
+	under(r.ledger, func() {
+		if found := r.ledger.records[id]; found != nil {
+			kept := *found
+			out = &kept
+		}
+	})
+	return out
+}
+
 // newRecords is one Records over the harness's gates and claim set; viewed
 // lists the operation IDs its views claimed.
 func newRecords(t *testing.T) (*harness, *testRecords, *[]string) {
@@ -106,11 +117,10 @@ func TestRecordsKeepEveryAttemptKindInOneLedger(t *testing.T) {
 	if len(*viewed) != 2 {
 		t.Fatal("views did not claim through the given claim", *viewed)
 	}
-	got := FixtureOf(records).Records()
-	if m := got["mutation"]; m == nil || !m.Pending || !m.ConnectorScope || m.Mutation != mutation || m.Workspace != "work" || m.Path != "a" || m.Generation != 3 || m.Entry().Edit != nil {
+	if m := recordOf(records, "mutation"); m == nil || !m.Pending || !m.ConnectorScope || m.Mutation != mutation || m.Workspace != "work" || m.Path != "a" || m.Generation != 3 || m.Entry().Edit != nil {
 		t.Fatalf("mutation record %#v", m)
 	}
-	if p := got["process"]; p == nil || !p.Pending || !p.ConnectorScope || p.Process != process || p.Generation != 4 || p.Entry().Process == nil {
+	if p := recordOf(records, "process"); p == nil || !p.Pending || !p.ConnectorScope || p.Process != process || p.Generation != 4 || p.Entry().Process == nil {
 		t.Fatalf("process record %#v", p)
 	}
 }
@@ -139,8 +149,7 @@ func TestRecordsSettingsEditKeepsItsObserverAndSettlesOnlyItsIdentity(t *testing
 	if err != nil || record.Read != ledger.SettingsReadable || record.Observer != observer || record.Failure != failure {
 		t.Fatal("finished edit", record, err)
 	}
-	stored := FixtureOf(records).Records()["edit"]
-	if stored.Settled || stored.Pending {
+	if stored := recordOf(records, "edit"); stored.Settled || stored.Pending {
 		t.Fatal("a failed execution settled, or a second finish changed it")
 	}
 	other := settingsEdit
@@ -148,10 +157,10 @@ func TestRecordsSettingsEditKeepsItsObserverAndSettlesOnlyItsIdentity(t *testing
 	if record, err := records.ReadEdit(ctx, "edit", other); err != nil || record.Read != ledger.SettingsCrossed || record.Observer != nil || record.Failure != nil {
 		t.Fatal("crossed identity disclosed the record", record, err)
 	}
-	if err := records.SettleEdit(ctx, "edit", other); err != nil || stored.Settled {
+	if err := records.SettleEdit(ctx, "edit", other); err != nil || recordOf(records, "edit").Settled {
 		t.Fatal("another identity settled the edit", err)
 	}
-	if err := records.SettleEdit(ctx, "edit", settingsEdit); err != nil || !stored.Settled {
+	if err := records.SettleEdit(ctx, "edit", settingsEdit); err != nil || !recordOf(records, "edit").Settled {
 		t.Fatal("exact identity did not settle", err)
 	}
 	if refusal, admission, err := records.AdmitEdit(ctx, "edit", settingsEdit); refusal == ledger.Admitted || admission != nil || err != nil {
@@ -169,7 +178,7 @@ func TestRecordsRefusedEditClaimStaysSettled(t *testing.T) {
 	if err == nil || admission != nil || refusal == ledger.Admitted {
 		t.Fatal("refused claim admitted", refusal, admission, err)
 	}
-	stored := FixtureOf(records).Records()["edit"]
+	stored := recordOf(records, "edit")
 	if stored == nil || !stored.Settled || stored.Failure != err {
 		t.Fatalf("refused claim record %#v", stored)
 	}
@@ -303,7 +312,7 @@ func TestARestedRecordKeepsNoTarget(t *testing.T) {
 func TestARestedRecordKeepsOnlyTheRefusalOfAMutationThatNeverRan(t *testing.T) {
 	refused := errors.New("refused")
 	unstarted := ledger.Process{}
-	type fields = Fields[*fileAttempt, *processAttempt]
+	type fields = row[*fileAttempt, *processAttempt]
 	for name, test := range map[string]struct {
 		record        fields
 		earlier, kept bool
@@ -321,7 +330,7 @@ func TestARestedRecordKeepsOnlyTheRefusalOfAMutationThatNeverRan(t *testing.T) {
 			if got := record.Entry().Earlier; got != test.earlier {
 				t.Fatal("earlier", got)
 			}
-			kept, ok := (*row[*fileAttempt, *processAttempt])(&record).Rest()
+			kept, ok := record.Rest()
 			if !ok || !kept.Rested || (kept.Failure == refused) != test.kept || kept.Failure != nil && !test.kept {
 				t.Fatal(kept, ok)
 			}

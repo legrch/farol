@@ -11,11 +11,17 @@ import (
 // a sample of the runtime found it.
 type declined struct{ status, code string }
 
-func (d declined) Error() string { return d.status + ": " + d.code }
+func (d declined) Error() string {
+	return d.status + ": " + d.code
+}
 
-func refused(code string) error { return declined{"refused", code} }
+func refused(code string) error {
+	return declined{"refused", code}
+}
 
-func unavailable(code string) error { return declined{"unavailable", code} }
+func unavailable(code string) error {
+	return declined{"unavailable", code}
+}
 
 // refusal passes every other failure on: what the call did is then not known.
 func refusal(err error) (*envelope.Outcome, error) {
@@ -28,4 +34,6 @@ func refusal(err error) (*envelope.Outcome, error) {
 
 // ended answers a call that ended before the owner was asked. Nothing was done;
 // the desktop reads it as unknown.
-func ended[Body any](*Body) error { return context.Canceled }
+func ended[Body any](*Body) error {
+	return context.Canceled
+}

@@ -67,9 +67,13 @@ var (
 // gate is a lock held by filling it.
 type gate chan struct{}
 
-func (g gate) lock() { g <- struct{}{} }
+func (g gate) lock() {
+	g <- struct{}{}
+}
 
-func (g gate) unlock() { <-g }
+func (g gate) unlock() {
+	<-g
+}
 
 // Outcome is the answer to one change, with the document as it now stands.
 // Document is nil where the settings cannot be shown.

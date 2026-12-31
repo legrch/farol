@@ -15,7 +15,9 @@ import (
 type Server struct{}
 
 // New returns the server.
-func New() *Server { return &Server{} }
+func New() *Server {
+	return &Server{}
+}
 
 // Register puts the service on server. That publishes no method: boot lists the
 // procedures it opens.
@@ -25,4 +27,6 @@ func (s *Server) Register(server *connect.Server) {
 
 // OuterName is the name the contract gives method for the desktop, or "" when
 // it gives none.
-func OuterName(method protoreflect.MethodDescriptor) string { return invocation.Name(method) }
+func OuterName(method protoreflect.MethodDescriptor) string {
+	return invocation.Name(method)
+}

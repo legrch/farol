@@ -15,7 +15,9 @@ type contract interface {
 
 type Peer struct{ computer contract }
 
-func New(owner *computer.Contract) *Peer { return &Peer{computer: owner} }
+func New(owner *computer.Contract) *Peer {
+	return &Peer{computer: owner}
+}
 
 func (p *Peer) Save(ctx context.Context, seen peer.Observation) error {
 	answer, err := p.computer.Save(ctx, computer.Request{

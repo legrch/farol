@@ -111,9 +111,13 @@ func look(held folder, name string) (entry, bool, error) {
 	return found, err == nil, err
 }
 
-func unsaved(cause error) error { return errors.Join(repo.ErrRegistryUnsaved, cause) }
+func unsaved(cause error) error {
+	return errors.Join(repo.ErrRegistryUnsaved, cause)
+}
 
-func unknown(cause error) error { return errors.Join(repo.ErrRegistryUnknown, cause) }
+func unknown(cause error) error {
+	return errors.Join(repo.ErrRegistryUnknown, cause)
+}
 
 // temporaryName spells a random UUID, as the TypeScript store does.
 func temporaryName() (string, error) {

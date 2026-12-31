@@ -57,7 +57,9 @@ func journalFailure(resume bool, result repo.ConnectorPublication, err error) er
 
 // unconfirmed marks a failure that follows an acknowledged or possibly
 // committed publication as unknown, whatever class its cause has.
-func unconfirmed(cause error) error { return connectordomain.Unconfirmed(cause) }
+func unconfirmed(cause error) error {
+	return connectordomain.Unconfirmed(cause)
+}
 
 func (c *Capability) publish(ctx context.Context, resume bool) error {
 	if c == nil {

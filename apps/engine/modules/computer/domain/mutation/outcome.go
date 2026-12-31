@@ -103,4 +103,6 @@ func (o *Outcome) Settled() bool {
 }
 
 // word reports one line of at most 256 bytes.
-func word(v string) bool { return v != "" && len(v) <= 256 && !strings.ContainsAny(v, "\x00\r\n") }
+func word(v string) bool {
+	return v != "" && len(v) <= 256 && !strings.ContainsAny(v, "\x00\r\n")
+}

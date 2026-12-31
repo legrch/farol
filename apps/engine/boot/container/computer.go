@@ -79,7 +79,9 @@ type computerOwners struct {
 }
 
 // computer is Computer's owners.
-func (r *container) computer() *computerOwners { return &r.computers }
+func (r *container) computer() *computerOwners {
+	return &r.computers
+}
 
 // connectionOwners are the owners of the connection's life and of the
 // authority, with their desktop routes. A launch without a state directory has
@@ -154,7 +156,9 @@ func (a *computerArea) settings() *settingsArea {
 
 // The owners below the connection are composed before it and tell it what moved,
 // so each word finds it when it is spoken.
-func (r *container) connectionMoved() { r.computer().connection.Moved() }
+func (r *container) connectionMoved() {
+	r.computer().connection.Moved()
+}
 
 func (r *container) connectionCommanded(ctx context.Context, answered bool) {
 	r.computer().connection.Commanded(ctx, answered)

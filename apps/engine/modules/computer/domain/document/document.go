@@ -31,7 +31,9 @@ func Read(raw []byte) (*Object, error) {
 }
 
 // File is the bytes config.json holds for a document.
-func File(document *Object) []byte { return append(Indented(document), '\n') }
+func File(document *Object) []byte {
+	return append(Indented(document), '\n')
+}
 
 func readiness(needsAction string) *Object {
 	return New(
@@ -51,7 +53,9 @@ func emptyConnector() *Object {
 	)
 }
 
-func firstStep() any { return New(Pair{"currentStep", "chatgpt"}, Pair{"dismissed", false}) }
+func firstStep() any {
+	return New(Pair{"currentStep", "chatgpt"}, Pair{"dismissed", false})
+}
 
 // Default is the document of a first run.
 func Default(computerID string) (*Object, error) {

@@ -16,7 +16,9 @@ type RetiredArchive struct{ profile Root }
 
 // NewRetiredArchive performs no IO; archive availability cannot gate startup.
 // Root identifies the Go profile directory, rather than its active Chat child.
-func NewRetiredArchive(profile Root) *RetiredArchive { return &RetiredArchive{profile: profile} }
+func NewRetiredArchive(profile Root) *RetiredArchive {
+	return &RetiredArchive{profile: profile}
+}
 
 func retiredKey(name, key string) string {
 	digest := sha256.Sum256([]byte("farol.retired-reply/1\x00" + name + "\x00" + key))

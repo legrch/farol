@@ -25,4 +25,6 @@ type Dependencies struct {
 type Service struct{ deps Dependencies }
 
 // New returns the inspection service over its ports.
-func New(deps Dependencies) *Service { return &Service{deps: deps} }
+func New(deps Dependencies) *Service {
+	return &Service{deps: deps}
+}

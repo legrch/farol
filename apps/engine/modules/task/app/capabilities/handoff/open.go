@@ -8,7 +8,9 @@ import (
 
 // Open answers what the lifetime serves the handoff with. The first call opens
 // it, every call hears the same.
-func (c *Capability) Open() (*capability.HandoffParts, error) { return c.parts() }
+func (c *Capability) Open() (*capability.HandoffParts, error) {
+	return c.parts()
+}
 
 // build opens the lifetime and starts its reader.
 func (c *Capability) build(open func(launched func()) (capability.HandoffParts, error)) (*capability.HandoffParts, error) {

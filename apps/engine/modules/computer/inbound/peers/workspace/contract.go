@@ -15,7 +15,9 @@ type workspaces interface {
 
 type Contract struct{ service workspaces }
 
-func New(service workspaces) *Contract { return &Contract{service: service} }
+func New(service workspaces) *Contract {
+	return &Contract{service: service}
+}
 
 // Failure is safe to cross the module boundary. No raw native error is exposed.
 type Failure struct {
@@ -24,4 +26,6 @@ type Failure struct {
 	Excluded bool
 }
 
-func (f *Failure) Error() string { return f.Code + " (" + f.Source + ")" }
+func (f *Failure) Error() string {
+	return f.Code + " (" + f.Source + ")"
+}

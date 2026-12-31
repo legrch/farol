@@ -22,19 +22,22 @@ func TestRecoveryReservationRefusesUnsettledLedger(t *testing.T) {
 		arrange func(*harness)
 		want    ledger.Disposition
 	}{
-		"pending":   {func(h *harness) { LedgerFixtureOf(h.ledger).Records()["op"] = &record{pending: true} }, ledger.PendingOperation},
-		"unsettled": {func(h *harness) { LedgerFixtureOf(h.ledger).Records()["op"] = &record{} }, ledger.OperationUnknown},
-		"missing":   {func(h *harness) { LedgerFixtureOf(h.ledger).Records()["op"] = nil }, ledger.OperationUnknown},
+		"pending":   {func(h *harness) { under(h.ledger, func() { h.ledger.records["op"] = &record{pending: true} }) }, ledger.PendingOperation},
+		"unsettled": {func(h *harness) { under(h.ledger, func() { h.ledger.records["op"] = &record{} }) }, ledger.OperationUnknown},
+		"missing":   {func(h *harness) { under(h.ledger, func() { h.ledger.records["op"] = nil }) }, ledger.OperationUnknown},
 		"not ready": {func(h *harness) { h.probe.ready = false }, ledger.Unavailable},
-		"frozen":    {func(h *harness) { LedgerFixtureOf(h.ledger).State().Frozen = true }, ledger.Unavailable},
-		"draining":  {func(h *harness) { LedgerFixtureOf(h.ledger).State().Draining = true }, ledger.Unavailable},
+		"frozen":    {func(h *harness) { under(h.ledger, func() { h.ledger.state.Frozen = true }) }, ledger.Unavailable},
+		"draining":  {func(h *harness) { under(h.ledger, func() { h.ledger.state.Draining = true }) }, ledger.Unavailable},
 	} {
 		h := newHarness(t)
 		test.arrange(h)
 		if got := disposition(t, h, false); got != test.want {
 			t.Fatal(name, got)
 		}
-		if reserve(t, h) || LedgerFixtureOf(h.ledger).State().Reserved {
+		var reserved bool
+		taken := reserve(t, h)
+		under(h.ledger, func() { reserved = h.ledger.state.Reserved })
+		if taken || reserved {
 			t.Fatal(name, "unsettled ledger was reserved")
 		}
 	}

@@ -96,13 +96,22 @@ func Eligible(capabilities []string, opened connector.Opened) (Offer, error) {
 }
 
 // Serves says whether the engine offers one method.
-func (o Offer) Serves(method string) bool { return o.served[method] }
+func (o Offer) Serves(method string) bool {
+	return o.served[method]
+}
 
-func (o Offer) mutates() bool { return o.Serves(mutations[0]) }
+func (o Offer) mutates() bool {
+	return o.Serves(mutations[0])
+}
+
 func (o Offer) full() bool {
 	return o.Commands == authority.FullCommands && o.runs() && o.Serves(jobs[0]) && o.Serves(jobs[1])
 }
-func (o Offer) runs() bool { return o.Serves(processes[0]) }
+
+func (o Offer) runs() bool {
+	return o.Serves(processes[0])
+}
+
 func (o Offer) tasks() bool {
 	return slices.ContainsFunc(taskReads, o.Serves)
 }

@@ -152,4 +152,6 @@ func unchanged(before, after unix.Stat_t) bool {
 		before.Uid == after.Uid && before.Gid == after.Gid
 }
 
-func changed(context.Context, string, string) error { return errBundle }
+func changed(context.Context, string, string) error {
+	return errBundle
+}

@@ -18,7 +18,9 @@ import (
 
 type failureCode string
 
-func (c failureCode) Error() string { return string(c) }
+func (c failureCode) Error() string {
+	return string(c)
+}
 
 // errNoStore: the launch has no state directory, so no context store.
 var errNoStore = failure.New(failure.Unavailable, "TASK_STATE_UNAVAILABLE")

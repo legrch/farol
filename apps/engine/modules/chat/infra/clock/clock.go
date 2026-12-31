@@ -13,6 +13,10 @@ type System struct{}
 
 var _ client.Clock = System{}
 
-func (System) Now() time.Time { return time.Now() }
+func (System) Now() time.Time {
+	return time.Now()
+}
 
-func (System) After(d time.Duration, run func()) client.Alarm { return time.AfterFunc(d, run) }
+func (System) After(d time.Duration, run func()) client.Alarm {
+	return time.AfterFunc(d, run)
+}

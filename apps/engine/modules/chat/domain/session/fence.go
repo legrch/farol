@@ -24,4 +24,6 @@ type Fence struct {
 // fence as it was may not have raised every missing record. Without the
 // sentinel, those that stand are then all that sends the next launch into the
 // store.
-func (f Fence) Lowers() bool { return f.Status != FenceKept || f.Held }
+func (f Fence) Lowers() bool {
+	return f.Status != FenceKept || f.Held
+}

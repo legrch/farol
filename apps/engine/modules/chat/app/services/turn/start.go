@@ -127,4 +127,6 @@ func (s *Service) approve(ctx context.Context, cmd StartCommand, capture domains
 	return out, nil
 }
 
-func unanswered() error { return &Refusal{Code: errUnanswered.Error(), Err: errUnanswered} }
+func unanswered() error {
+	return &Refusal{Code: errUnanswered.Error(), Err: errUnanswered}
+}

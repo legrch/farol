@@ -7,7 +7,9 @@ package handoff
 // Code is a handoff failure code; its text is the code itself.
 type Code string
 
-func (c Code) Error() string { return string(c) }
+func (c Code) Error() string {
+	return string(c)
+}
 
 const (
 	Invalid   Code = "CHAT_HANDOFF_INVALID"

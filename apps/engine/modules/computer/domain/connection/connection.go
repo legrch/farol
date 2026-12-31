@@ -142,7 +142,9 @@ type Observation struct {
 	LocalReady                 bool
 }
 
-func millis(value uint64) *uint64 { return &value }
+func millis(value uint64) *uint64 {
+	return &value
+}
 
 func bare(state State, reason Reason) Observation {
 	return Observation{State: state, Reason: reason}

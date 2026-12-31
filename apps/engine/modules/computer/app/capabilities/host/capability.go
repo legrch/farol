@@ -29,9 +29,13 @@ var (
 // gate is a lock held by filling it.
 type gate chan struct{}
 
-func (g gate) lock() { g <- struct{}{} }
+func (g gate) lock() {
+	g <- struct{}{}
+}
 
-func (g gate) unlock() { <-g }
+func (g gate) unlock() {
+	<-g
+}
 
 // Capability is the one owner of the desktop's facts.
 type Capability struct {
@@ -58,7 +62,9 @@ func New(recheck func(context.Context, string, string) error) *Capability {
 }
 
 // closed reports that nothing is admitted. The caller holds mu.
-func (c *Capability) closed() bool { return !c.pushed || c.quit }
+func (c *Capability) closed() bool {
+	return !c.pushed || c.quit
+}
 
 // once is a release that counts at its first call only.
 func (c *Capability) once(release func()) func() {

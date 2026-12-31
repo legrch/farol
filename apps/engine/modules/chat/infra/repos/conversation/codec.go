@@ -30,7 +30,9 @@ func encode(record conversation.Record) []byte {
 }
 
 // quote is JSON.stringify of a string.
-func quote(text string) string { return string(codec.Quote(nil, text)) }
+func quote(text string) string {
+	return string(codec.Quote(nil, text))
+}
 
 // decode reads a file as the TypeScript store does: exactly the six keys, in
 // their own case, the last of repeated ones, and the address as it would have

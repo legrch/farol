@@ -18,7 +18,9 @@ import (
 type Server struct{ archive *app.Service }
 
 // New returns the server over archive.
-func New(archive *app.Service) *Server { return &Server{archive} }
+func New(archive *app.Service) *Server {
+	return &Server{archive}
+}
 
 // Register puts the two reads on server. That publishes no method: boot lists
 // the procedures it opens.

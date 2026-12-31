@@ -44,7 +44,9 @@ func (r *Repository) prepare() error {
 	return r.validate()
 }
 
-func (r *Repository) path(name string) string { return filepath.Join(r.directory, name) }
+func (r *Repository) path(name string) string {
+	return filepath.Join(r.directory, name)
+}
 
 // open judges the opened file, never the name it was opened by. It does not
 // block, so that a pipe in a file's place is refused and not waited for.

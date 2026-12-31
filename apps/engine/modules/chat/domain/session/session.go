@@ -43,12 +43,16 @@ const (
 	ResultReceived Dispatch = "result_received"
 )
 
-func (d Dispatch) Valid() bool { return d == NotObserved || d == Observed || d == ResultReceived }
+func (d Dispatch) Valid() bool {
+	return d == NotObserved || d == Observed || d == ResultReceived
+}
 
 // Code is why the session or a checkpoint refused.
 type Code string
 
-func (c Code) Error() string { return string(c) }
+func (c Code) Error() string {
+	return string(c)
+}
 
 const (
 	InvalidTransition Code = "CONTEXT_INVALID_TRANSITION"
@@ -226,7 +230,9 @@ func readOperation(value any) (*Operation, bool) {
 }
 
 // in reports whether the session holds an operation in the given phase.
-func (s Session) in(phase Phase) bool { return s.Phase == phase && s.Operation != nil }
+func (s Session) in(phase Phase) bool {
+	return s.Phase == phase && s.Operation != nil
+}
 
 func (s Session) move(from, to Phase) (Session, error) {
 	if !s.in(from) {

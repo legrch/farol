@@ -30,8 +30,17 @@ func object(v any, required, optional string) (map[string]any, bool) {
 	}
 	return o, true
 }
-func text(v any) bool    { _, ok := v.(string); return ok }
-func boolean(v any) bool { _, ok := v.(bool); return ok }
+
+func text(v any) bool {
+	_, ok := v.(string)
+	return ok
+}
+
+func boolean(v any) bool {
+	_, ok := v.(bool)
+	return ok
+}
+
 func oneOf(v any, options ...string) bool {
 	for _, option := range options {
 		if v == option {

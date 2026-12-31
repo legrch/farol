@@ -51,12 +51,21 @@ func (j *journal) ask(ctx context.Context, method string, body *document.Object)
 	return data, err == nil && ok
 }
 
-func pair(key string, value any) document.Pair { return document.Pair{Key: key, Value: value} }
+func pair(key string, value any) document.Pair {
+	return document.Pair{Key: key, Value: value}
+}
 
 // lock guards state: the one value in it is the right to use that state.
 type lock chan struct{}
 
-func newLock() lock { return make(lock, 1) }
+func newLock() lock {
+	return make(lock, 1)
+}
 
-func (l lock) Lock()   { l <- struct{}{} }
-func (l lock) Unlock() { <-l }
+func (l lock) Lock() {
+	l <- struct{}{}
+}
+
+func (l lock) Unlock() {
+	<-l
+}

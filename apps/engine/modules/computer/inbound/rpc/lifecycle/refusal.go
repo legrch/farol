@@ -28,4 +28,6 @@ func refusal(err error) (*envelope.Outcome, error) {
 
 // ended answers a call that ended before the membership was asked as the
 // membership answers a waiting read that ended: nothing was done.
-func ended[Body any](*Body) error { return domain.Refused(context.Canceled) }
+func ended[Body any](*Body) error {
+	return domain.Refused(context.Canceled)
+}

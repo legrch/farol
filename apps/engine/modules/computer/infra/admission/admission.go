@@ -15,7 +15,9 @@ var ErrNilContext = errors.New("admission: nil context")
 type Semaphore struct{ slot chan struct{} }
 
 // New returns a Semaphore with capacity one.
-func New() *Semaphore { return &Semaphore{slot: make(chan struct{}, 1)} }
+func New() *Semaphore {
+	return &Semaphore{slot: make(chan struct{}, 1)}
+}
 
 // Enter blocks until the caller holds the slot or ctx ends. A nil or
 // already-ended context is refused without taking the slot. A caller whose
@@ -43,4 +45,6 @@ func (s *Semaphore) Enter(ctx context.Context) error {
 // Leave releases the slot taken by one successful Enter. The caller must call
 // it exactly once for each successful Enter; an unmatched Leave would release
 // another caller's slot or block while the slot is free.
-func (s *Semaphore) Leave() { <-s.slot }
+func (s *Semaphore) Leave() {
+	<-s.slot
+}

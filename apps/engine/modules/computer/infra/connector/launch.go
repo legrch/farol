@@ -125,7 +125,9 @@ func (h *heldLaunch) admit(data []byte) (client.MemberLaunch, bool) {
 	return launch, true
 }
 
-func (h *heldLaunch) close() { h.file.Close() }
+func (h *heldLaunch) close() {
+	h.file.Close()
+}
 
 // parse admits the closed shape of a launch file: exactly these three fields,
 // no key twice, and an endpoint of a root the engine makes.

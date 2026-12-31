@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -48,9 +49,6 @@ func admitReadIntent(t *testing.T, install func(*container.ChatIngress, *Compute
 	t.Helper()
 	f := newChatComputerFixture(t)
 	computer, _, native, _ := f.computer(t)
-	computer.known().Publication.SettingsRevision = "1"
-	computer.known().Publication.PublishOperationID = "publication"
-	computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
 	if err := install(f.ingress, computer); err != nil {
 		t.Fatal(err)
 	}
@@ -115,13 +113,13 @@ func TestReadIntentSameOwnerPromotionAndFollow(t *testing.T) {
 		t.Fatal("promotion replaced owner or sent", h)
 	}
 	entries := len(f.journal.entries)
-	claims := computer.claims().Len()
+	claims := operationClaims(computer)
 	exactAgain, err := computer.promoteRead(ctx, "explicit-send", in)
-	if err != nil || !reflect.DeepEqual(h, exactAgain) || len(f.journal.entries) != entries || computer.claims().Len() != claims {
+	if err != nil || !reflect.DeepEqual(h, exactAgain) || len(f.journal.entries) != entries || operationClaims(computer) != claims {
 		t.Fatal("same-command known replay changed ownership", exactAgain, err)
 	}
 	again, err := computer.promoteRead(ctx, "duplicate-ui-command", in)
-	if err != nil || !reflect.DeepEqual(h, again) || len(f.journal.entries) != entries || computer.claims().Len() != claims {
+	if err != nil || !reflect.DeepEqual(h, again) || len(f.journal.entries) != entries || operationClaims(computer) != claims {
 		t.Fatal("known replay created another owner or write", again, err)
 	}
 	f.prepare(t, h.HandleId)
@@ -204,10 +202,10 @@ func TestReadIntentExplicitWithdrawalClosesCapturedAdmission(t *testing.T) {
 	if err != nil || r == nil || r.Admission != a || f.physical.sends != 0 || f.count("cancel") != 1 || f.count("acknowledge") != 1 {
 		t.Fatal("withdraw", r, err)
 	}
-	claims, entries := computer.claims().Len(), len(f.journal.entries)
+	claims, entries := operationClaims(computer), len(f.journal.entries)
 	for _, command := range []string{"explicit-discard", "duplicate-discard"} {
 		v, err := computer.withdrawRead(ctx, command, readWithdrawal{Admission: a})
-		if err != nil || v == nil || *v != *r || computer.claims().Len() != claims || len(f.journal.entries) != entries {
+		if err != nil || v == nil || *v != *r || operationClaims(computer) != claims || len(f.journal.entries) != entries {
 			t.Fatal("known withdrawal replay mutated claims or owner", v, err)
 		}
 	}
@@ -226,10 +224,10 @@ func TestReadIntentLatePromotionPreservesKnownWithdrawal(t *testing.T) {
 	if err != nil || first == nil {
 		t.Fatal("withdraw", first, err)
 	}
-	claims, entries := computer.claims().Len(), len(f.journal.entries)
+	claims, entries := operationClaims(computer), len(f.journal.entries)
 	handle, promoteErr := computer.promoteRead(ctx, "late-send", readIntentPromotion(a))
-	if handle != nil || promoteErr == nil || computer.claims().Len() != claims || len(f.journal.entries) != entries || f.physical.sends != 0 {
-		t.Fatal("late promotion had an effect", handle, promoteErr, computer.claims().Len()-claims, len(f.journal.entries)-entries, f.physical.sends)
+	if handle != nil || promoteErr == nil || operationClaims(computer) != claims || len(f.journal.entries) != entries || f.physical.sends != 0 {
+		t.Fatal("late promotion had an effect", handle, promoteErr, operationClaims(computer)-claims, len(f.journal.entries)-entries, f.physical.sends)
 	}
 	outcome, err := readAccountOutcome(promoteErr)
 	if err != nil || outcome == nil || outcome.Status != "refused" || outcome.Code != "read_intent_withdrawn" {
@@ -381,8 +379,8 @@ func TestReadIntentUnknownPromotionCannotDispatchOrWithdraw(t *testing.T) {
 		t.Fatal("uncertain promotion became known", out)
 	}
 	// The Computer root itself is fenced, not only the Chat owner.
-	claims := computer.claims().Len()
-	if computer.claim("unrelated-operation") == nil || computer.claims().Len() != claims {
+	claims := operationClaims(computer)
+	if computer.claim("unrelated-operation") == nil || operationClaims(computer) != claims {
 		t.Fatal("uncertain promotion left the root open")
 	}
 	before := len(f.journal.entries)
@@ -563,6 +561,23 @@ func readIntentAfterClaim(t *testing.T, computer *ComputerIngress) *readIntentCl
 	return gate
 }
 
+// readIntentAskedClaims gives computer a claim set of its own whose ID check
+// keeps every ID it was asked to claim, which a test reads once the root is
+// revoked and the set can no longer be asked.
+func readIntentAskedClaims(t *testing.T, computer *ComputerIngress) *[]string {
+	t.Helper()
+	asked := &[]string{}
+	claims, err := claimcap.New(claimcap.Dependencies{Gate: &computer.mu, Revoked: computer.revoked, Valid: func(id string) bool {
+		*asked = append(*asked, id)
+		return envelope.ValidID(id)
+	}, Unavailable: workspacedomain.Unavailable})
+	if err != nil {
+		t.Fatal(err)
+	}
+	computer.operations = claims
+	return asked
+}
+
 // The order in which each operation refuses a captured preview, and whether the
 // refusal is known or unknown, is part of the protocol. A refusal or an exact
 // replay claims nothing and leaves the root usable.
@@ -671,11 +686,11 @@ func TestReadIntentRefusalOrderAndClasses(t *testing.T) {
 			for _, step := range test.setup {
 				step(t, o)
 			}
-			claims := computer.claims().Len()
+			claims := operationClaims(computer)
 			if got := test.act(o); got != test.want {
 				t.Fatal("outcome", got, "want", test.want)
 			}
-			if claimed := computer.claims().Len() != claims; claimed != test.claim || f.physical.sends != 0 {
+			if claimed := operationClaims(computer) != claims; claimed != test.claim || f.physical.sends != 0 {
 				t.Fatal("claim or send", claimed, f.physical.sends)
 			}
 			if err := computer.claim("unrelated-operation"); err != nil {
@@ -749,7 +764,7 @@ func TestReadIntentLateOutcomesAfterTheClaim(t *testing.T) {
 			if got := test.act(l); got != test.want {
 				t.Fatal("outcome", got, "want", test.want)
 			}
-			if !operationClaimed(computer, "probe") || computer.rootState().Unknown() != test.poisoned || f.physical.sends != 0 {
+			if !slices.Contains(computer.claimLog.all(), "probe") || computer.rootState().Unknown() != test.poisoned || f.physical.sends != 0 {
 				t.Fatal("claim, poison or send", computer.rootState().Unknown(), f.physical.sends)
 			}
 		})
@@ -768,15 +783,14 @@ func TestReadIntentAdmissionConsumesBeforeChatAndCapturesBeforeStore(t *testing.
 	unadmitted := func(t *testing.T) (*chatComputerFixture, *ComputerIngress, *chatComputerStore) {
 		f := newChatComputerFixture(t)
 		computer, store, _, _ := f.computer(t)
-		computer.known().Publication.SettingsRevision = "1"
-		computer.known().Publication.PublishOperationID = "publication"
-		computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
 		return f, computer, store
 	}
 	t.Run("repeated task or turn", func(t *testing.T) {
 		for _, ids := range [][2]string{{"original-read-task", "fresh-turn"}, {"fresh-task", "original-read-turn"}} {
 			_, computer, _ := readIntentUnapprovedFixture(t)
-			computer.rootState().SetActive(false)
+			// A later publication of the same approval: the admission before it
+			// no longer holds the fence.
+			computer.approve(computer.known().Approval)
 			computer.store.(*chatComputerStore).revision = 1
 			if out, err := admit(computer, "repeated", ids[0], ids[1]); err == nil || out != nil || operationClaimed(computer, "repeated") {
 				t.Fatal("consumed identity admitted", ids, out, err)
@@ -789,8 +803,9 @@ func TestReadIntentAdmissionConsumesBeforeChatAndCapturesBeforeStore(t *testing.
 	t.Run("Chat failure", func(t *testing.T) {
 		f, computer, store := unadmitted(t)
 		f.journal.fail = "admit"
+		asked := readIntentAskedClaims(t, computer)
 		out, err := admit(computer, "lost-chat", "task", "turn")
-		if out != nil || err == nil || err.Error() != "CHAT_ADMISSION_UNKNOWN" || !operationClaimed(computer, "lost-chat") || store.admits != 0 {
+		if out != nil || err == nil || err.Error() != "CHAT_ADMISSION_UNKNOWN" || !slices.Contains(*asked, "lost-chat") || store.admits != 0 {
 			t.Fatal("Chat failure", out, err, store.admits)
 		}
 		if !computer.rootState().Unknown() {
@@ -804,7 +819,7 @@ func TestReadIntentAdmissionConsumesBeforeChatAndCapturesBeforeStore(t *testing.
 		if out != nil || err == nil || err.Error() != "COMPUTER_ADMISSION_UNKNOWN" || store.admits != 1 {
 			t.Fatal("Store failure", out, err, store.admits)
 		}
-		if heldRoute(computer) != nil || !computer.rootState().Unknown() {
+		if route, err := computer.route.Selected(); route != nil || err == nil || !computer.rootState().Unknown() {
 			t.Fatal("a route was installed or the root left open")
 		}
 	})
@@ -819,9 +834,6 @@ func sharedReadIntent(t *testing.T, registered func(string), asked func(func() b
 	f := newChatComputerFixture(t)
 	f.physical.distinctViews = true
 	computer, _, _, _ := f.computer(t)
-	computer.known().Publication.SettingsRevision = "1"
-	computer.known().Publication.PublishOperationID = "publication"
-	computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
 	// No check ahead of a Send, so that a Send asks the conversation itself.
 	shared := container.IntentChat(f.ingress.Facade, func(ctx context.Context, id string, binding conversation.Binding, live *conversation.Handle, _ func(context.Context) error) error {
 		err := f.ingress.Retain(ctx, id, binding, live, nil)

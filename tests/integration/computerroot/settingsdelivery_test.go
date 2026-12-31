@@ -120,7 +120,7 @@ func deliveryFixture(t *testing.T) (deliveryRoot, *deliveryStoreFixture, *chatMu
 	a.approval.Workspaces[0].WorkspaceID = in.WorkspaceId
 	m.computer.clock.(*computerClockFixture).now = time.Now().Truncate(time.Millisecond)
 	a.approval.ExpiresAt = m.computer.clock.Now().Add(time.Hour)
-	m.computer.known().Approval = a.approval.Clone()
+	in.Publication = m.computer.approve(a.approval)
 	store := &deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 8, Current: deliverydomain.Identity{ProfileID: m.computer.peer.ProfileId, OwnerID: m.computer.ownerID, ComputerID: m.computer.computerID, Generation: 3}}}
 	root, err := composeDelivery(m, store)
 	if err != nil {
@@ -139,7 +139,7 @@ func TestSettingsDeliveryRootApplyThenExactACK(t *testing.T) {
 	}
 	out, err := s.apply(ctx, deliveryOperation, in)
 	if err != nil || !offered(out) || out.Phase != "completed" || out.Retention != "durable" {
-		t.Fatalf("apply %+v result=%+v err=%v native=%d engine=%+v", out, out.Written, err, n.calls, s.mutations.fixture().Records()[deliveryOperation])
+		t.Fatalf("apply %+v result=%+v err=%v native=%d engine=%+v", out, out.Written, err, n.calls, deliveryRecord(s.mutations))
 	}
 	if store.saves != 1 || store.value.Pending == nil || n.calls != 1 || j.admits != 1 || j.saves != 1 {
 		t.Fatal("wrong effect/publication count")
@@ -237,7 +237,7 @@ func TestSettingsDeliveryRootPublicationAndEffectUnknownStayFenced(t *testing.T)
 				}
 			} else {
 				if err != nil || !offered(out) {
-					t.Fatalf("apply %+v err=%v native=%d engine=%+v", out, err, n.calls, s.mutations.fixture().Records()[deliveryOperation])
+					t.Fatalf("apply %+v err=%v native=%d engine=%+v", out, err, n.calls, deliveryRecord(s.mutations))
 				}
 				if stage == "result" && (!store.value.VerificationInvalidated || out.Retention != "memory_only") {
 					t.Fatal("unknown offered without invalidation")
@@ -279,13 +279,19 @@ func TestSettingsDeliveryRootRestoredMissingRecordNeverExecutes(t *testing.T) {
 	}
 }
 
+// deliveryRecord is what the ledger shows of the delivery's edit.
+func deliveryRecord(s *SettingsMutationIngress) ledgerOperation {
+	record, _ := ledgerRecord(s, deliveryOperation)
+	return record
+}
+
 func deliveryPendingFixture(store *deliveryStoreFixture, in wire.ComputerSettingsEditRequest) deliverydomain.Pending {
 	return deliverydomain.Pending{Backend: "go-owner-v2", OperationID: deliveryOperation, ProfileID: store.value.Current.ProfileID, WorkspaceID: in.WorkspaceId, RelativePath: in.RelativePath, ComputerGeneration: 3, BeforeSHA256: in.ExpectedSHA256, SubmittedAt: "2026-10-04T00:00:00.123456789Z"}
 }
 
 func TestSettingsDeliveryRootRefusesIncompleteComposition(t *testing.T) {
 	s, store, j, n, _ := deliveryFixture(t)
-	rootless := withLedger(&SettingsMutationIngress{}, nil)
+	rootless := withLedger(&SettingsMutationIngress{})
 	*rootless.held = mutationcap.Dependencies{}
 	for name, attempt := range map[string]struct {
 		mutations   *SettingsMutationIngress

@@ -56,4 +56,6 @@ func (g *Guard) Close() {
 }
 
 // Joins reports that the guard is bound to root.
-func (g *Guard) Joins(root *Capability) bool { return g.root == root }
+func (g *Guard) Joins(root *Capability) bool {
+	return g.root == root
+}

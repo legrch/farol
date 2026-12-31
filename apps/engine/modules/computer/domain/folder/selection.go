@@ -102,10 +102,14 @@ func Measured(identity authority.RootIdentity) bool {
 }
 
 // Identifier reports a version 4 UUID in its lower case form.
-func Identifier(id string) bool { return uuid.V4(id) }
+func Identifier(id string) bool {
+	return uuid.V4(id)
+}
 
 // Digest reports a SHA-256 written as hex.
-func Digest(text string) bool { return hexdigest.Valid(text) }
+func Digest(text string) bool {
+	return hexdigest.Valid(text)
+}
 
 // Relative is the path of a chosen file inside its folder. The folder itself
 // and anything outside it are no choice. Both paths are canonical, as the

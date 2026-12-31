@@ -13,9 +13,13 @@ import (
 // gate is a lock held by filling it.
 type gate chan struct{}
 
-func (g gate) lock() { g <- struct{}{} }
+func (g gate) lock() {
+	g <- struct{}{}
+}
 
-func (g gate) unlock() { <-g }
+func (g gate) unlock() {
+	<-g
+}
 
 // Capability is the one Task lifetime of an engine run and the scratch it works in.
 // The handoff opens each on first use and every later call is answered the same

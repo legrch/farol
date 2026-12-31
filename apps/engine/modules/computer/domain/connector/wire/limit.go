@@ -55,7 +55,9 @@ var (
 const textLimit = 256
 
 // ValidID reports an identifier of the wire.
-func ValidID(value string) bool { return wireID.MatchString(value) }
+func ValidID(value string) bool {
+	return wireID.MatchString(value)
+}
 
 // ValidDecimal reports the canonical decimal of a 64-bit number.
 func ValidDecimal(value string) bool {

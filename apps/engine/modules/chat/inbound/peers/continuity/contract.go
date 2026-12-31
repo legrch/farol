@@ -16,7 +16,9 @@ type owner interface {
 type Contract struct{ owner owner }
 
 // New publishes the recovery of one launch.
-func New(recovery owner) *Contract { return &Contract{owner: recovery} }
+func New(recovery owner) *Contract {
+	return &Contract{owner: recovery}
+}
 
 type ConclusionRequest struct{}
 

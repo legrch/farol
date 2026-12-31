@@ -57,15 +57,15 @@ func completeProcess(t *testing.T, s *computerConnector, child *connectorProcess
 // processSnapshot takes operation's record and one snapshot of its process
 // attempt under the ledger gate. A live collector writes the attempt under
 // that gate, so a helper reads it only here and uses the copies after.
-func processSnapshot(s *computerConnector, operation string) (*settingsMutationOperation, processState) {
-	s.mutations().fixture().Gate().Lock()
-	defer s.mutations().fixture().Gate().Unlock()
-	record := s.mutations().fixture().Records()[operation]
-	if record == nil || record.Process == nil {
-		return record, processState{}
-	}
-	p, facts := record.Process, record.Process.Process()
-	return record, processState{Service: facts.Service, Released: facts.Released, Publication: p.Publication(), CollectionErr: p.CollectionErr(), Result: p.Result()}
+func processSnapshot(s *computerConnector, operation string) (record ledgerOperation, snapshot processState) {
+	heldLedger(s.mutations(), func(held repo.LedgerHeld[*commandcap.Attempt]) {
+		record, _ = readOperation(held, operation)
+		if p := record.Process; p != nil {
+			snapshot = processState{Service: record.Facts.Service, Released: record.Facts.Released, Publication: p.Publication(),
+				CollectionErr: p.CollectionErr(), Result: p.Result()}
+		}
+	})
+	return record, snapshot
 }
 
 func (p *connectorProcessPublisherDouble) PublishProcessTerminal(_ context.Context, result processdomain.Completion) (string, error) {
@@ -254,23 +254,37 @@ func connectorProcessStoreFixture(t *testing.T) (*computerConnector, *connectorP
 	return s, store, child
 }
 
+// processAttempt is the attempt of one command of a connector of its own,
+// which bring leaves in the state a test asks for.
+func processAttempt(t *testing.T, bring func(*computerConnector, *processWireNative, *connectorProcessPublisherDouble)) *commandcap.Attempt {
+	t.Helper()
+	s, journal, n, _ := processWireFixture(t)
+	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+	s.mutations().dependencies.Repository = publisher
+	processWireStarted(t, s)
+	bring(s, n, publisher)
+	record, _ := processSnapshot(s, "wire-process")
+	return record.Process
+}
+
+// lostPublicationAttempt is the attempt of a command whose result was stored
+// without an acknowledgement.
+func lostPublicationAttempt(t *testing.T) *commandcap.Attempt {
+	t.Helper()
+	return processAttempt(t, func(s *computerConnector, n *processWireNative, publisher *connectorProcessPublisherDouble) {
+		publisher.err = errors.New("saved bytes with lost ACK")
+		n.terminal = true
+		completeProcess(t, s, n.connectorProcessNativeDouble, "wire-process")
+	})
+}
+
 // awaitProcessReleased waits for the attempt to leave its output to the store.
 func awaitProcessReleased(t *testing.T, s *computerConnector, operation string) processState {
 	t.Helper()
 	// The release waits for the audit details to be projected from the output,
 	// which takes as long as the machine needs: seconds under -race with other
-	// packages beside it. So the test waits for that event, and only what is
-	// left after it, the chunk digests and one turn at the ledger, has a bound.
-	s.mutations().fixture().Gate().Lock()
-	var projected chan struct{}
-	if p := s.mutations().fixture().Records()[operation].Process; !p.Process().Released {
-		projected = commandcap.Inspect(p).AuditDone
-	}
-	s.mutations().fixture().Gate().Unlock()
-	if projected != nil {
-		<-projected
-	}
-	for deadline := time.Now().Add(2 * time.Second); ; time.Sleep(time.Millisecond) {
+	// packages beside it. So it has the bound of a held owner.
+	for deadline := time.Now().Add(ownerBound); ; time.Sleep(time.Millisecond) {
 		if _, snapshot := processSnapshot(s, operation); snapshot.Released {
 			return snapshot
 		}

@@ -12,7 +12,10 @@ import (
 // outcome unknown under its own code, and the ledger freezes either way.
 func TestRetireKeepsAnUnknownOutcomeUnderItsCode(t *testing.T) {
 	_, settled, _ := newRecords(t)
-	if err := settled.Retire(context.Background()); err != nil || !FixtureOf(settled).r.ledger.state.Frozen {
+	err := settled.Retire(context.Background())
+	var frozen bool
+	under(settled.ledger, func() { frozen = settled.ledger.state.Frozen })
+	if err != nil || !frozen {
 		t.Fatal(err)
 	}
 	_, open, _ := newRecords(t)

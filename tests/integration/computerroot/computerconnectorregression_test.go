@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
+	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
@@ -58,7 +58,7 @@ func TestComputerConnectorConstructorRefusalDoesNotPoisonRetirement(t *testing.T
 	if opened, err := s.Open(context.Background(), "expired-open", in); opened != nil || !errors.As(err, &unpublished) {
 		t.Fatal("pure constructor refusal lost exact phase", opened, err)
 	}
-	if journal.publications != 0 || endpoint.methods != nil || connectorSlotUsable(s) || s.root.claims().State("expired-open") == fence.Absent {
+	if journal.publications != 0 || endpoint.methods != nil || connectorSlotUsable(s) || !operationClaimed(s.root, "expired-open") {
 		t.Fatal("constructor refusal published or discarded its consumed operation")
 	}
 	if duplicate, err := s.Open(context.Background(), "expired-open", in); err == nil || duplicate != nil {
@@ -266,7 +266,7 @@ func TestComputerConnectorWithdrawnReadKeepsWireRefusal(t *testing.T) {
 	s.root.native = spy
 	access.approval.Capabilities = []authority.Capability{authority.List, authority.Read}
 	access.PutApproval(access.approval)
-	s.root.known().Approval = access.approval.Clone()
+	in.Publication = s.root.approve(access.approval)
 	out, err := s.Open(context.Background(), "open", in)
 	if err != nil {
 		t.Fatal(err)
@@ -373,11 +373,10 @@ func (t connectorProbedTransport) Close(ctx context.Context) error {
 }
 
 // connectorPendLedger leaves one pending operation in the recovery ledger, so
-// the next recovery checkpoint finds it unsettled.
+// the next recovery checkpoint finds it unsettled. It is admitted past the
+// reservation, which the admissions of the owners respect.
 func connectorPendLedger(s *computerConnector) {
-	s.mutations().fixture().Gate().Lock()
-	s.mutations().fixture().Put("raced-pending", &settingsMutationOperation{Pending: true})
-	s.mutations().fixture().Gate().Unlock()
+	admitAttempt(writesLedger(s.mutations()), "raced-pending", new(writecap.Attempt))
 }
 
 func connectorRecoveryReserved(s *computerConnector) bool {
@@ -504,14 +503,14 @@ func TestComputerConnectorEveryFailureAfterPublicationIsUnknownAndNeverRepublish
 			// (startup uncertain, closed guard, transport) and the attempt
 			// window; TestOpenRecoveryConsumesTheOriginBeforeAnyRefusal pins
 			// the consumed origin of a failed recovery.
-			if j.publications != publications+1 || j.withdrawals != withdrawals || s.root.claims().State("failed-open") == fence.Absent {
+			if j.publications != publications+1 || j.withdrawals != withdrawals || !operationClaimed(s.root, "failed-open") {
 				t.Fatal("failed Open published, withdrew or consumed the wrong amount", j.publications-publications, j.withdrawals-withdrawals)
 			}
 			if test.recovery && connectorRecoveryReserved(s) {
 				t.Fatal("failed recovery Open leaked its reservation")
 			}
 			if again, err := s.Open(context.Background(), "after-failed-open", in); again != nil || err == nil || j.publications != publications+1 ||
-				s.root.claims().State("after-failed-open") != fence.Absent || len(p.take()) != 0 {
+				operationClaimed(s.root, "after-failed-open") || len(p.take()) != 0 {
 				t.Fatal("an Open after the unknown one republished or consumed anything", again, err)
 			}
 			first, second := s.Shutdown(), s.Shutdown()
@@ -581,7 +580,7 @@ func TestComputerConnectorRefusalsBeforePublicationPublishNothing(t *testing.T) 
 			return context.Background()
 		}, outcome{claimed: true, class: storeUnavailable}},
 		{"unknown root", func(_ *testing.T, s *computerConnector, _ *connectorJournalFixture, _ *connectorOpenProbe, _ *wire.ComputerConnectorOpen) context.Context {
-			s.root.rootState().SetUnknown(true)
+			s.root.rootState().Cross()
 			return context.Background()
 		}, top},
 		{"foreign publication", func(_ *testing.T, _ *computerConnector, _ *connectorJournalFixture, _ *connectorOpenProbe, in *wire.ComputerConnectorOpen) context.Context {
@@ -595,9 +594,7 @@ func TestComputerConnectorRefusalsBeforePublicationPublishNothing(t *testing.T) 
 		{"settings authority after refresh", func(_ *testing.T, s *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, _ *wire.ComputerConnectorOpen) context.Context {
 			p.onApproval = func() {
 				p.onApproval = nil
-				s.root.mu.Lock()
-				s.root.rootState().SetUnknown(true)
-				s.root.mu.Unlock()
+				s.root.rootState().Cross()
 			}
 			return context.Background()
 		}, outcome{claimed: true, log: []string{"approval"}, class: storeUnavailable}},
@@ -637,7 +634,7 @@ func TestComputerConnectorRefusalsBeforePublicationPublishNothing(t *testing.T) 
 			if log := p.take(); !slices.Equal(log, test.want.log) {
 				t.Fatalf("effects %v, want %v", log, test.want.log)
 			}
-			claimed := s.root.claims().State("refused-open") != fence.Absent
+			claimed := slices.Contains(s.root.claimLog.all(), "refused-open")
 			// No slot is installed: Shutdown below has nothing to settle. The
 			// attempt window follows the claim; the session tests
 			// TestOpenRefusalsBeforeTheClaimConsumeNothing and

@@ -6,11 +6,20 @@ import (
 	"unicode/utf8"
 )
 
-func text(v any) string { s, _ := v.(string); return s }
+func text(v any) string {
+	s, _ := v.(string)
+	return s
+}
 
-func obj(v any) map[string]any { o, _ := v.(map[string]any); return o }
+func obj(v any) map[string]any {
+	o, _ := v.(map[string]any)
+	return o
+}
 
-func yes(v any) bool { b, _ := v.(bool); return b }
+func yes(v any) bool {
+	b, _ := v.(bool)
+	return b
+}
 
 func closed(o map[string]any, required, optional string) bool {
 	if o == nil {

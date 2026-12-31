@@ -80,7 +80,9 @@ func state(shown settingscap.Shown) *computerv1.SettingsState {
 }
 
 // text is a text that a message may hold.
-func text(value string) string { return strings.ToValidUTF8(value, "\uFFFD") }
+func text(value string) string {
+	return strings.ToValidUTF8(value, "\uFFFD")
+}
 
 func optional(value string) *string {
 	if value == "" {

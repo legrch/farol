@@ -161,13 +161,19 @@ type Reverify struct {
 
 // Over reports that nothing more is tried for this mark: its checks failed, or
 // a stop whose end is unknown stands before them.
-func (r Reverify) Over() bool { return r.Check == FailedFolder || r.Check == StopUnconfirmed }
+func (r Reverify) Over() bool {
+	return r.Check == FailedFolder || r.Check == StopUnconfirmed
+}
 
 // Spent reports that the folder check is not sent again.
-func (r Reverify) Spent() bool { return r.Attempts >= attemptsPerMark }
+func (r Reverify) Spent() bool {
+	return r.Attempts >= attemptsPerMark
+}
 
 // Spend ends the attempts, whatever is left of them.
-func (r *Reverify) Spend() { r.Attempts = attemptsPerMark }
+func (r *Reverify) Spend() {
+	r.Attempts = attemptsPerMark
+}
 
 // Failed counts one failed check. One that another write of the settings beat,
 // as its refusal and the moved revision say, costs nothing a few times.

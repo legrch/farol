@@ -27,4 +27,6 @@ func (c *Capability) Reject(ctx context.Context, before repo.Snapshot) error {
 }
 
 // owner claims the operation for the lifetime itself: there is no caller to ask.
-func owner(context.Context) error { return nil }
+func owner(context.Context) error {
+	return nil
+}

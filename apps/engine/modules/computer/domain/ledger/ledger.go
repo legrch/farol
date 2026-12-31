@@ -12,7 +12,9 @@ package ledger
 const Capacity = 4096
 
 // Full reports that a ledger holding size records admits no other.
-func Full(size int) bool { return size >= Capacity }
+func Full(size int) bool {
+	return size >= Capacity
+}
 
 // Phase is where one recorded attempt stands.
 type Phase uint8

@@ -38,5 +38,10 @@ func New(deps Dependencies) *Service {
 	return &Service{deps: deps, gate: make(chan struct{}, 1), results: make(map[string]*run)}
 }
 
-func (s *Service) lock()   { s.gate <- struct{}{} }
-func (s *Service) unlock() { <-s.gate }
+func (s *Service) lock() {
+	s.gate <- struct{}{}
+}
+
+func (s *Service) unlock() {
+	<-s.gate
+}

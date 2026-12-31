@@ -50,7 +50,9 @@ func (s *started) Originate(selected process.ConnectorScope) (repo.ProcessReserv
 }
 
 // Refuse finishes the attempt before the start with err.
-func (s *started) Refuse(err error) { s.finish(err, true) }
+func (s *started) Refuse(err error) {
+	s.finish(err, true)
+}
 
 // Run takes the attempt's engine, makes ONE Dispatch and hands the child to its
 // collector.

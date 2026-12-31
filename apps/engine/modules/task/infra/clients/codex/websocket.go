@@ -27,7 +27,10 @@ type oversize struct{ head []byte }
 
 const headBytes = 256
 
-func (oversize) Error() string { return errOversize.Error() }
+func (oversize) Error() string {
+	return errOversize.Error()
+}
+
 func (oversize) Unwrap() error { return errOversize }
 
 // This is the existing RFC 6455 transport over proxy stdin/stdout, with the

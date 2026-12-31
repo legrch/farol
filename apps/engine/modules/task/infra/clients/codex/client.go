@@ -4,9 +4,6 @@ package codex
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/json"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -158,28 +155,6 @@ func (c *Client) ensure(ctx context.Context) error {
 	return c.guard(ctx)
 }
 
-func (c *Client) Supports(parent context.Context, b task.Binding) (task.Capabilities, error) {
-	ctx, leave, err := c.enter(parent)
-	if err != nil {
-		return task.Capabilities{}, err
-	}
-	defer leave()
-	if b != c.selection.Binding {
-		return task.Capabilities{}, task.ErrIdentity
-	}
-	if c.blocked {
-		return task.Capabilities{}, task.ErrUnknown
-	}
-	if c.dispatchRecheck == nil || !c.selection.FullShell && !c.selection.StopOnly {
-		return task.Capabilities{}, task.ErrUnsupported
-	}
-	if _, err := c.qualify(ctx); err != nil {
-		return task.Capabilities{}, err
-	}
-	starts := !c.selection.StopOnly
-	return task.Capabilities{Create: starts, Continue: c.followup.valid(c.selection), Message: starts, Cancel: c.interrupt.valid(c.selection)}, nil
-}
-
 // refused names no lifecycle: nothing ran, and the journal settles a rejected
 // receipt only without one.
 func refused(code string) task.Receipt {
@@ -187,94 +162,6 @@ func refused(code string) task.Receipt {
 }
 func unknown(ref task.Reference) task.Receipt {
 	return task.Receipt{State: task.Uncertain, Code: "CODEX_TASK_OUTCOME_UNKNOWN", Reference: ref, Lifecycle: task.Unknown}
-}
-
-func (c *Client) Create(parent context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
-	ctx, leave, err := c.enter(parent)
-	if err != nil {
-		return refused("CODEX_TASK_UNAVAILABLE"), nil
-	}
-	defer leave()
-	i := d.Intent
-	if i.Action != task.Create || !task.ID(i.OperationID) || !task.ID(i.TaskID) || !task.ID(i.Digest) || i.Binding != c.selection.Binding || i.Expected != (task.Reference{}) || !i.Parent.Valid() || !task.Text(d.Message, 8192) || strings.TrimSpace(d.Message) == "" || progress == nil {
-		return refused("CODEX_TASK_INVALID"), nil
-	}
-	// A delegation of a Chat turn needs no proof to be sent, so this one is
-	// refused by name.
-	if !c.selection.FullShell || c.selection.StopOnly || !c.sendable(i) {
-		return refused("TASK_CONTROL_NOT_QUALIFIED"), nil
-	}
-	raw, err := json.Marshal(d)
-	if err != nil {
-		return refused("CODEX_TASK_INVALID"), nil
-	}
-	fingerprint := sha256.Sum256(raw)
-	if old, ok := c.used[i.OperationID]; ok {
-		if old != fingerprint {
-			return refused("CODEX_OPERATION_CONFLICT"), nil
-		}
-		return unknown(task.Reference{}), nil
-	}
-	if c.blocked {
-		return unknown(task.Reference{}), nil
-	}
-	if len(c.used) >= maxOperations {
-		return refused("CODEX_OPERATION_CAPACITY"), nil
-	}
-	// Durable ownership is the outer Task journal. This bounded local fence is
-	// additional protection, never persistent admission or permission to replay.
-	c.used[i.OperationID] = fingerprint
-	if c.dispatchRecheck == nil {
-		c.blocked = true
-		return unknown(task.Reference{}), nil
-	}
-	qualified, err := c.qualify(ctx)
-	if err != nil {
-		return refused("CODEX_SELECTION_UNAVAILABLE"), nil
-	}
-	if err := c.current(ctx, qualified.epoch); err != nil {
-		return refused("CODEX_SELECTION_CHANGED"), nil
-	}
-	ref := task.Reference{}
-	uncertain := func() (task.Receipt, error) { c.blocked = true; return unknown(ref), nil }
-	// From a first byte even a malformed/error/lost reply cannot attest no effect.
-	m, err := c.mutationRPC(ctx, "thread/start", map[string]any{
-		"projectId": i.Binding.ProjectID, "cwd": i.Binding.Writer.Path, "ephemeral": false, "model": i.Binding.Model,
-		"sandbox": c.selection.Sandbox, "approvalPolicy": c.selection.ApprovalPolicy, "allowProviderModelFallback": false,
-	}, i, qualified)
-	if err != nil {
-		return c.unanswered(err, i, ref)
-	}
-	thread, ok := object(m, "thread")
-	id, haveID := str(thread, "id")
-	sandbox, haveSandbox := object(m, "sandbox")
-	if !ok || !haveID || !providerID(id) || !equals(thread, "projectId", i.Binding.ProjectID) || !equals(m, "cwd", i.Binding.Writer.Path) || !equals(m, "model", i.Binding.Model) || !equals(m, "approvalPolicy", c.selection.ApprovalPolicy) || !haveSandbox || !equals(sandbox, "type", c.selection.sandboxKind()) {
-		return uncertain()
-	}
-	ref.ThreadID = id
-	// No turn was asked for yet: whatever changed leaves only an empty thread. A
-	// thread that could not be stored binds the journal's owner, not this answer.
-	if publish(progress, ref) != nil || c.current(ctx, qualified.epoch) != nil {
-		return c.unanswered(errNotWritten, i, ref)
-	}
-	params := c.selection.turnParams(ref.ThreadID, d)
-	m, err = c.mutationRPC(ctx, "turn/start", params, i, qualified)
-	if err != nil {
-		return c.unanswered(err, i, ref)
-	}
-	turn, ok := object(m, "turn")
-	turnID, haveID := str(turn, "id")
-	if !ok || !haveID || !providerID(turnID) {
-		return uncertain()
-	}
-	ref.TurnID = turnID
-	if err := publish(progress, ref); err != nil {
-		return uncertain()
-	}
-	if err := c.current(ctx, qualified.epoch); err != nil {
-		return uncertain()
-	}
-	return task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}, nil
 }
 
 func (s Selection) sandboxKind() string {
@@ -305,21 +192,6 @@ func (s Selection) turnParams(thread string, d client.Dispatch) map[string]any {
 	return params
 }
 
-// The same producer can be injected into the Task Provider port without a
-// second dispatch/journal owner.
-func (c *Client) Dispatch(ctx context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
-	switch d.Intent.Action {
-	case task.Create:
-		return c.Create(ctx, d, progress)
-	case task.Continue:
-		return c.Continue(ctx, d, progress)
-	case task.Message:
-		return c.Message(ctx, d, progress)
-	case task.Cancel:
-		return c.Cancel(ctx, d, progress)
-	}
-	return refused("TASK_CONTROL_NOT_QUALIFIED"), task.ErrUnsupported
-}
 func publish(callback func(task.Reference) error, ref task.Reference) (err error) {
 	defer func() {
 		if recover() != nil {

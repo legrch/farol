@@ -132,7 +132,9 @@ func (a *attempt) started() client.JournalTarget {
 var word = regexp.MustCompile(`^[A-Za-z0-9._-]{1,80}$`)
 
 // blank is what JavaScript takes for white space.
-func blank(r rune) bool { return r == '\ufeff' || r != '\u0085' && unicode.IsSpace(r) }
+func blank(r rune) bool {
+	return r == '\ufeff' || r != '\u0085' && unicode.IsSpace(r)
+}
 
 var label = regexp.MustCompile(`^\P{Cc}{1,120}$`)
 

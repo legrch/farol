@@ -16,9 +16,17 @@ import (
 
 type pipes struct{ in, out *os.File }
 
-func (p *pipes) Read(b []byte) (int, error)  { return p.out.Read(b) }
-func (p *pipes) Write(b []byte) (int, error) { return p.in.Write(b) }
-func (p *pipes) Close() error                { return errors.Join(p.in.Close(), p.out.Close()) }
+func (p *pipes) Read(b []byte) (int, error) {
+	return p.out.Read(b)
+}
+
+func (p *pipes) Write(b []byte) (int, error) {
+	return p.in.Write(b)
+}
+
+func (p *pipes) Close() error {
+	return errors.Join(p.in.Close(), p.out.Close())
+}
 
 // start runs the proxy in a process group of its own, because the npm entry of
 // Codex is a wrapper around the native program.

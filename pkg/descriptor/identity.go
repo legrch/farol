@@ -13,7 +13,9 @@ func Stat(fd int) (unix.Stat_t, error) {
 }
 
 // Same reports whether two stats name the same object (device and inode).
-func Same(a, b unix.Stat_t) bool { return a.Dev == b.Dev && a.Ino == b.Ino }
+func Same(a, b unix.Stat_t) bool {
+	return a.Dev == b.Dev && a.Ino == b.Ino
+}
 
 // Stable reports whether two stats of the same object show no change: mode,
 // owner, link count, size, modification and status-change time all match.
