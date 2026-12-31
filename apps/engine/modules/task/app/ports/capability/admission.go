@@ -33,7 +33,7 @@ type CurrentTaskAdmission interface {
 // An effect turn uses this SAME object for Task state and current admission;
 // boot must not substitute a cache, request-selected owner or another journal.
 type SelectedJournal interface {
-	repo.TurnJournal
+	repo.Journal
 	CurrentTaskAdmission
 	// Selection is the route's trusted selection; request IDs cannot select
 	// another admission or turn.

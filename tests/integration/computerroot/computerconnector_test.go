@@ -911,7 +911,7 @@ func TestComputerConnectorShutdownBoundsBusyStart(t *testing.T) {
 	<-entered
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
-	if err := s.Settle(ctx); err == nil {
+	if err := s.Capability.Settle(ctx, s.Log.Close); err == nil {
 		t.Fatal("busy startup reported settled")
 	}
 	close(release)
@@ -1228,7 +1228,7 @@ func TestComputerConnectorShutdownCancelsLifetimeThenWaitsForAdmission(t *testin
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		done := connectorGateQueue(t, "shutdown "+mode, func() <-chan connectorGateResult {
 			result := make(chan connectorGateResult, 1)
-			go func() { result <- connectorGateErr(s.Settle(ctx)) }()
+			go func() { result <- connectorGateErr(s.Capability.Settle(ctx, s.Log.Close)) }()
 			return result
 		})
 		// Blocked in the admission, yet the lifetime is already cancelled and
@@ -1837,7 +1837,7 @@ func TestComputerConnectorProductionShutdownIsBoundedWhileOpenHoldsTheAdmission(
 	began := time.Now()
 	done := connectorGateQueue(t, "shutdown behind open", func() <-chan connectorGateResult {
 		result := make(chan connectorGateResult, 1)
-		go func() { result <- connectorGateErr(s.Settle(ctx)) }()
+		go func() { result <- connectorGateErr(s.Capability.Settle(ctx, s.Log.Close)) }()
 		return result
 	})
 	if s.Lifetime.Err() == nil {

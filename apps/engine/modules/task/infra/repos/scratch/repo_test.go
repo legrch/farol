@@ -161,8 +161,8 @@ func requireCode(t *testing.T, err error, code Code) {
 		t.Fatalf("expected %s, got %v", code, err)
 	}
 	var f *Failure
-	if !errors.As(err, &f) || f.Retry() != "never" {
-		t.Fatalf("missing nonretryable classification: %v", err)
+	if !errors.As(err, &f) {
+		t.Fatalf("missing classification: %v", err)
 	}
 }
 

@@ -199,11 +199,6 @@ func (c *Connector) Shutdown() error {
 	return c.Capability.Shutdown(c.Log.Close)
 }
 
-// Settle is Shutdown under the caller's bound.
-func (c *Connector) Settle(ctx context.Context) error {
-	return c.Capability.Settle(ctx, c.Log.Close)
-}
-
 // Stopped records, after every other owner closed, how the core's stop ended:
 // closed is what the close of those owners answered.
 func (c *Connector) Stopped(closed error) {

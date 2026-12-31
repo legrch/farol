@@ -37,9 +37,6 @@ type Turns interface {
 	// Start admits the turn of an owner-confirmed account. A *domain.TurnRefusal of
 	// the domain is known to have admitted nothing.
 	Start(ctx context.Context, asked TurnStart) (*StartedTurn, error)
-	// Retain binds an externally admitted conversation and its guard to one
-	// handle.
-	Retain(handle string, binding turn.TurnBinding, live LiveConversation, beforeSend func(context.Context) error) error
 	// Observe takes the one next step of the turn. deadlineMillis bounds the
 	// look at its page, and is zero where there is no time for one.
 	Observe(ctx context.Context, handle string, deadlineMillis uint64) error

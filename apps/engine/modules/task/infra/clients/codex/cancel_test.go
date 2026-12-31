@@ -515,7 +515,8 @@ func TestSourceOnlyCancelRecordsTheEndThatFollowsTheReply(t *testing.T) {
 		}
 		return nil
 	}
-	service, route := journaledTask(t, c)(1, "farol-turn")
+	open, journal := journaledTask(t, c)
+	service, route := open(1, "farol-turn")
 	ctx := context.Background()
 	if created, err := service.Apply(ctx, journaledCreate(c)); err != nil || created.State != task.Known {
 		t.Fatal(created, err)
@@ -523,7 +524,7 @@ func TestSourceOnlyCancelRecordsTheEndThatFollowsTheReply(t *testing.T) {
 	ended := false
 	c.boundary = verifyHook{c.boundary, func() {
 		// The acknowledgement is published: only its verification remains.
-		op, err := route.LookupRetained(ctx, "stop")
+		op, err := journal.Lookup(ctx, "stop")
 		if ended || err != nil || op == nil || op.Lineage != completeRef() || op.Settled {
 			return
 		}
@@ -541,7 +542,7 @@ func TestSourceOnlyCancelRecordsTheEndThatFollowsTheReply(t *testing.T) {
 	if c.connection.lost.Load() {
 		t.Fatal("end of the stopped turn ended the connection")
 	}
-	op, err := route.LookupRetained(ctx, "create")
+	op, err := journal.Lookup(ctx, "create")
 	if err != nil || len(op.Events.Events) != 1 || op.Events.Events[0].ReportedLifecycle != task.Interrupted {
 		t.Fatal("end of the stopped turn not recorded", op, err)
 	}
@@ -563,7 +564,8 @@ func TestSourceOnlyCancelThroughTaskServiceAndJournal(t *testing.T) {
 		}
 		return v, drop
 	}
-	service, route := journaledTask(t, c)(1, "farol-turn")
+	open, _ := journaledTask(t, c)
+	service, route := open(1, "farol-turn")
 	ctx := context.Background()
 	created, err := service.Apply(ctx, journaledCreate(c))
 	if err != nil || created.State != task.Known {

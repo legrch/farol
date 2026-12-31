@@ -36,10 +36,6 @@ func (f *Failure) Error() string {
 }
 
 func (f *Failure) Unwrap() error { return f.Code }
-func (f *Failure) Retry() string { return "never" }
-func (f *Failure) OutcomeUnknown() bool {
-	return f.Code == CleanupUnknown
-}
 
 // Fail returns the classified failure for code.
 func Fail(code Code) error {

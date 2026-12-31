@@ -470,6 +470,13 @@ new: every offender of the day they landed has its exact baseline row.
 | `GO_SERVICE_EXTRA`   | A use case in `service.go`. Another file of a service without a use case, or not named after one of its use cases; `For` with the method the file is named after counts as one.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `GO_INTERNAL_EXPORT` | An exported function, type, constant, variable or method of a service or capability without a user in another production package. What the standard itself demands is not judged: `Service` and `New` in `service.go`, `Capability` and `New` in `capability.go`, where `New` answers the pointer to that type, alone or with an error.                                                                                                                                                                                                                                                                                                                                         |
 
+Production code has a production caller. The test
+[`tests/tooling/unused`](../../tests/tooling/unused/unused_test.go) walks from
+the engine's programs down their calls, as they are built for darwin and for
+linux, and fails on a function that it does not reach. Its list of exceptions
+carries a reason for each. It does not see an interface method that nobody calls:
+the interface counts as its user.
+
 Two more are notes (`NOTE` lines and `notes` in `--json`). They have no baseline
 and never change the exit status:
 

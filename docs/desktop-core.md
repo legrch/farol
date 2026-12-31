@@ -769,9 +769,9 @@ desktop caller and are gone.
 
 What Chat still shares with Computer is its running owner: `ShareChat` in
 `apps/engine/boot/container` gives the read intents of a started root the Chat host
-of the same root, and refuses any other. `Handle.Admission()` is the live
-projection of one running turn; it is absent once the turn has ended. The
-lifecycle keeps the durable `request-computer` and `resolve-computer` journal
+of the same root, and refuses any other. `ReadIntent.Current()` is the live
+projection of the turn promoted from that intent; it is absent once the turn has
+ended. The lifecycle keeps the durable `request-computer` and `resolve-computer` journal
 entries, because an older journal can hold them.
 
 ## Controlled normal desktop Chat

@@ -21,12 +21,6 @@ type Failure struct{ Code string }
 
 func (e *Failure) Error() string { return e.Code }
 
-func (e *Failure) Retry() string { return "never" }
-
-func (e *Failure) OutcomeUnknown() bool {
-	return e.Code == "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"
-}
-
 func failure(code string) error {
 	return &Failure{Code: code}
 }

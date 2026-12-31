@@ -70,13 +70,25 @@ func runningFacade(t *testing.T) (*lifecycle.Capability, *runningBrowser, *trail
 	return s, b, j, memory, input
 }
 
-// runningHandle is a turn that has been sent and has its first delta.
-func runningHandle(t *testing.T) (*conversationapi.Handle, *served, *runningBrowser, *trail, *memoryresults.Store, conversationapi.Binding) {
+// runningTurn is a turn that has been sent and has its first delta, with the
+// admission guard of the read intent it was promoted from.
+func runningTurn(t *testing.T) (*admission.Server, *served, *runningBrowser, *trail, *memoryresults.Store, conversationapi.Binding) {
 	t.Helper()
 	s, b, j, m, i := runningFacade(t)
 	f, service, turns := turnsOver(t, s)
 	ctx := context.Background()
-	h := mustPromote(t, f, i)
+	admitted, err := f.AdmitReadIntent(ctx, i.Binding, strings.Repeat("a", 64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := admitted.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := promote(ctx, f, admitted, i)
+	if err != nil {
+		t.Fatal(err)
+	}
 	mustRetain(t, turns, "handle", i.Binding, h, nil)
 	if _, err := service.live.Send(ctx, "handle"); err != nil {
 		t.Fatal(err)
@@ -84,7 +96,7 @@ func runningHandle(t *testing.T) (*conversationapi.Handle, *served, *runningBrow
 	for n := 0; n < 2; n++ {
 		observeTurn(t, service)
 	}
-	return h, service, b, j, m, i.Binding
+	return current, service, b, j, m, i.Binding
 }
 func observeTurn(t *testing.T, service *served) {
 	t.Helper()
@@ -93,7 +105,7 @@ func observeTurn(t *testing.T, service *served) {
 	}
 }
 func TestARunningTurnAdmitsItsTaskAndRetainsItsExactAnswer(t *testing.T) {
-	h, service, b, j, m, bound := runningHandle(t)
+	current, service, b, j, m, bound := runningTurn(t)
 	ctx := context.Background()
 	events := func() ([]stream.Frame, error) {
 		out, err := service.ReadEvents(ctx, turnsvc.ReadEventsQuery{Handle: "handle"})
@@ -108,10 +120,6 @@ func TestARunningTurnAdmitsItsTaskAndRetainsItsExactAnswer(t *testing.T) {
 	}
 	if !strings.Contains(string(frames[3].Data), "Inspecting fixture") {
 		t.Fatal("missing useful delta")
-	}
-	current, err := h.Admission()
-	if err != nil {
-		t.Fatal(err)
 	}
 	effects := 0
 	if err := current.WithCurrent(ctx, func(binding *admission.TaskBinding) error {
@@ -171,11 +179,6 @@ func TestARunningTurnAdmitsItsTaskAndRetainsItsExactAnswer(t *testing.T) {
 	}
 	if effects != 1 || b.sends != 1 || j.revision == 0 {
 		t.Fatal("duplicate effects")
-	}
-}
-func TestAHandleWithoutATurnOwnsNoAdmission(t *testing.T) {
-	if _, err := (&conversationapi.Handle{}).Admission(); err == nil {
-		t.Fatal("forged admission")
 	}
 }
 func toRetainBinding(b conversationapi.Binding) turn.TurnBinding {
