@@ -5,11 +5,8 @@ package socket
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"io"
-	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -18,7 +15,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/pkg/descriptor"
-	"github.com/legrch/farol/pkg/envelope"
 	"golang.org/x/sys/unix"
 )
 
@@ -46,9 +42,6 @@ type Listener struct {
 	closeDone            chan struct{}
 	closeErr             error
 }
-
-// fileIdentity is one file's device and inode. No file has the zero value.
-type fileIdentity struct{ device, inode uint64 }
 
 // PublishLaunch writes once relative to the captured private root descriptor.
 // Pathname substitution can refuse publication but cannot redirect secret bytes.
@@ -135,186 +128,11 @@ func (s *Listener) PublishLaunch(ctx context.Context, data []byte) (publishedPat
 	return filepath.Join(s.root, name), digest.Of(data), nil
 }
 
-// Listen creates a fresh private socket for the exact existing backend and owner.
-// A startup failure preserves any partially created path, with no replacement
-// listener, stale-path unlink, fallback port or retry.
-func Listen(ctx context.Context, endpoint Endpoint, published Published, methods map[string]envelope.Method, sessions Sessions) (*Listener, error) {
-	listener, _, err := listen(ctx, endpoint, published, methods, sessions)
-	return listener, err
-}
-
-type listenStage uint8
-
-const (
-	listenReady listenStage = iota
-	listenContext
-	listenEntropy
-	listenConfigPreflight
-	listenRootCreate
-	listenRootQualify
-	listenEndpointConfig
-	listenSocketListen
-	listenSocketQualify
-	listenSocketPermission
-	listenSocketPathTooLong
-	listenSocketAddressInUse
-)
-
-// Retain only fixed diagnostic categories. Never expose the host error or
-// socket pathname, and never turn a failed listen into a retry authorization.
-func socketFailure(err error) listenStage {
-	switch {
-	case errors.Is(err, syscall.EPERM), errors.Is(err, syscall.EACCES):
-		return listenSocketPermission
-	case errors.Is(err, syscall.ENAMETOOLONG):
-		return listenSocketPathTooLong
-	case errors.Is(err, syscall.EADDRINUSE):
-		return listenSocketAddressInUse
-	default:
-		return listenSocketListen
-	}
-}
-
-// listen preserves the public error while identifying the failing stage
-// for package-local diagnostics. A stage never proves endpoint creation or cleanup.
-func listen(ctx context.Context, endpoint Endpoint, published Published, methods map[string]envelope.Method, sessions Sessions) (*Listener, listenStage, error) {
-	refused := endpoint.refusal()
-	if ctx == nil || ctx.Err() != nil {
-		return nil, listenContext, refused
-	}
-	var secret [32]byte
-	if _, err := rand.Read(secret[:]); err != nil {
-		return nil, listenEntropy, refused
-	}
-	selected := make(map[string]envelope.Method, len(methods))
-	for name, method := range methods {
-		selected[name] = method
-	}
-	config := listenerConfig{endpoint: endpoint, path: socketParent + "/pending.sock", token: hex.EncodeToString(secret[:]), published: maps.Clone(published), methods: selected, sessions: sessions}
-	if validateListener(config) != nil {
-		return nil, listenConfigPreflight, refused
-	}
-	if !qualifiedSocketParent() {
-		return nil, listenRootQualify, refused
-	}
-	root, err := os.MkdirTemp(socketParent, endpoint.Root)
-	if err != nil {
-		return nil, listenRootCreate, refused
-	}
-	info, err := os.Lstat(root)
-	if err != nil || !safeRoot(root, info) {
-		return nil, listenRootQualify, refused
-	}
-	config.path = filepath.Join(root, endpoint.Socket)
-	if validateListener(config) != nil {
-		return nil, listenEndpointConfig, refused
-	}
-	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: config.path, Net: "unix"})
-	if err != nil {
-		return nil, socketFailure(err), refused
-	}
-	listener.SetUnlinkOnClose(false)
-	// The private 0700 directory controls endpoint access. Preserve the socket's
-	// creation mode instead of chmod by pathname (which could follow a replacement).
-	socketInfo, err := os.Lstat(config.path)
-	if err != nil || !safeSocket(socketInfo) {
-		_ = listener.Close()
-		return nil, listenSocketQualify, refused
-	}
-	selectedCtx, cancel := context.WithCancel(ctx)
-	owned := &Listener{config: config, root: root, rootInfo: info, socketInfo: socketInfo, listener: listener, ctx: selectedCtx, cancel: cancel, connections: make(map[*net.UnixConn]bool), acceptDone: make(chan struct{}), closeDone: make(chan struct{})}
-	go owned.accept()
-	go func() { <-selectedCtx.Done(); owned.beginClose() }()
-	return owned, listenReady, nil
-}
-
 // Address is where the listener serves, and the token it asks for.
 func (s *Listener) Address() (path, token string) {
 	return s.config.path, s.config.token
 }
 
-func safeRoot(path string, info os.FileInfo) bool {
-	if info == nil || !info.IsDir() || info.Mode().Perm() != 0700 {
-		return false
-	}
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || stat.Uid != uint32(os.Getuid()) {
-		return false
-	}
-	real, err := filepath.EvalSymlinks(path)
-	return err == nil && real == path
-}
-func safeSocket(info os.FileInfo) bool {
-	if info == nil || info.Mode()&os.ModeSocket == 0 || info.Mode()&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky) != 0 {
-		return false
-	}
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	return ok && stat.Uid == uint32(os.Getuid()) && stat.Nlink == 1
-}
-func (s *Listener) pathsCurrent() bool {
-	root, err := os.Lstat(s.root)
-	if err != nil || !safeRoot(s.root, root) || !os.SameFile(s.rootInfo, root) {
-		return false
-	}
-	socket, err := os.Lstat(s.config.path)
-	return err == nil && safeSocket(socket) && os.SameFile(s.socketInfo, socket)
-}
-
-// stickyRoot reports a shared directory only root may replace entries of: a
-// real directory, owned by root, with the sticky bit.
-func stickyRoot(info os.FileInfo) bool {
-	if info == nil || !info.IsDir() || info.Mode()&os.ModeSticky == 0 {
-		return false
-	}
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	return ok && stat.Uid == 0
-}
-
-func sameUser(connection *net.UnixConn) bool {
-	return admittedPeer(connection, systemPeer)
-}
-
-// admittedPeer admits only a peer that peer names as the current user; a peer it
-// cannot name is refused.
-func admittedPeer(connection *net.UnixConn, peer func(fd int) (uint32, bool)) bool {
-	raw, err := connection.SyscallConn()
-	if err != nil {
-		return false
-	}
-	accepted := false
-	err = raw.Control(func(fd uintptr) {
-		uid, ok := peer(int(fd))
-		accepted = ok && uid == uint32(os.Getuid())
-	})
-	return err == nil && accepted
-}
-func (s *Listener) accept() {
-	defer close(s.acceptDone)
-	for {
-		connection, err := s.listener.AcceptUnix()
-		if err != nil {
-			s.beginClose()
-			return
-		}
-		s.mu.Lock()
-		if s.closing || len(s.connections) >= 32 {
-			s.mu.Unlock()
-			_ = connection.Close()
-			continue
-		}
-		s.connections[connection] = true
-		s.workers.Add(1)
-		s.mu.Unlock()
-		go func() {
-			defer s.workers.Done()
-			defer func() { _ = connection.Close(); s.mu.Lock(); delete(s.connections, connection); s.mu.Unlock() }()
-			if !s.pathsCurrent() || !sameUser(connection) {
-				return
-			}
-			_ = serveConnection(s.ctx, connection, s.config)
-		}()
-	}
-}
 func (s *Listener) beginClose() {
 	s.closeOnce.Do(func() {
 		s.mu.Lock()
