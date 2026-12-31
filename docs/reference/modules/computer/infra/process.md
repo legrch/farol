@@ -933,8 +933,9 @@ go test -count=1 -v -tags farol_native_process ./apps/engine/boot/container -run
 
 The first two judge the program and the Seatbelt rules, the third a confined Bash
 under the watchdog with its output and its cancellation, the fourth two engines in
-turn with a real Shell command each. Without `-ingress-native` the fourth skips and
-still ends with `ok`. `TestNativeSeatbeltCredentialAliases` stays excluded and
+turn with a real Shell command each. The fourth was removed on 31 December 2026
+with the tests of the container: a new qualification runs the first three and
+`task dev:test:tools`, which starts Shell through the built engine. `TestNativeSeatbeltCredentialAliases` stays excluded and
 unqualified. Not covered: a real sleep of the Mac, a package and an installed
 application.
 

@@ -119,9 +119,8 @@ create, collision, exact-hash edit, stale preimage refusal, reconnect
 observation, duplicate suppression and current authority withdrawal. Workspace
 consent, the browser page and the MCP adapter are the test's own. No Electron,
 MCP process, provider or real host retirement is exercised. It needs no flag and
-no exclusive native lane. The `TestNativeSettingsMutation*` suites in
-`apps/engine/boot/container` protect the shared owner's Settings and retirement
-behavior, with explicit fixture terminal/host facts; they need `-ingress-native`.
+no exclusive native lane. `tests/integration/computerroot` proves the shared
+owner's Settings and retirement behavior over the same public runtime.
 
 The gated tests skip in a plain `go test`. The core gate runs them in the
 `ingress-native` step (`node tooling/check-ingress-native.mjs`): every package

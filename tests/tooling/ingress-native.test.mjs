@@ -11,7 +11,7 @@ import {
   ingressNativePackages,
 } from "../../tooling/check-ingress-native.mjs";
 
-const [container, ...others] = ingressNativePackages;
+const [first, ...others] = ingressNativePackages;
 const lines = (events) =>
   events.map((event) => JSON.stringify(event)).join("\n") + "\n";
 const test = (Package, Test, Action, Output) => [
@@ -25,13 +25,13 @@ const passed = (name) => [
 ];
 const passing = () => [
   ...others.flatMap(passed),
-  ...test(container, "TestNativeStart", "pass"),
+  ...test(first, "TestNativeStart", "pass"),
 ];
 
 describe("the gated tests", () => {
   it("runs the whole packages with the flag, one at a time", () => {
     expect(ingressNativeArgs.join(" ")).toBe(
-      "test -json -count=1 -p=1 ./apps/engine/boot/container ./tests/integration/chat ./tests/integration/computerroot ./tests/integration/retirement ./tests/integration/startup ./tests/integration/task -ingress-native",
+      "test -json -count=1 -p=1 ./tests/integration/chat ./tests/integration/computerroot ./tests/integration/retirement ./tests/integration/startup ./tests/integration/task -ingress-native",
     );
   });
 
@@ -53,12 +53,12 @@ describe("the gated tests", () => {
     const output = lines([
       ...passing(),
       ...test(
-        container,
+        first,
         "TestShell",
         "skip",
         "a_test.go:1: macOS: the Shell support\n",
       ),
-      ...finished(container),
+      ...finished(first),
     ]);
     expect(ingressNativeCounts(output)).toMatchObject({
       passed: ingressNativePackages.length,
@@ -71,12 +71,12 @@ describe("the gated tests", () => {
     const output = lines([
       ...passing(),
       ...test(
-        container,
+        first,
         "TestGated",
         "skip",
         "a_test.go:1: Requires exclusive native lane and -ingress-native\n",
       ),
-      ...finished(container),
+      ...finished(first),
     ]);
     expect(() => ingressNativeCounts(output)).toThrow(
       "INGRESS_NATIVE_SKIPPED:TestGated",
@@ -98,20 +98,18 @@ describe("the gated tests", () => {
       ),
     ).toThrow("TEST_ZERO_EXECUTED");
     expect(() =>
-      ingressNativeCounts(
-        lines([...passing(), ...finished(container, "fail")]),
-      ),
+      ingressNativeCounts(lines([...passing(), ...finished(first, "fail")])),
     ).toThrow("INGRESS_NATIVE_FAILED");
   });
 
   it("does not let one package hide another that only skipped", () => {
     const output = lines([
       ...others.flatMap(passed),
-      ...test(container, "TestShell", "skip", "a_test.go:1: macOS only\n"),
-      ...finished(container),
+      ...test(first, "TestShell", "skip", "a_test.go:1: macOS only\n"),
+      ...finished(first),
     ]);
     expect(() => ingressNativeCounts(output)).toThrow(
-      "INGRESS_NATIVE_NOTHING_PASSED:" + container,
+      "INGRESS_NATIVE_NOTHING_PASSED:" + first,
     );
   });
 
@@ -137,7 +135,7 @@ describe("the gated tests", () => {
       ...test(others[0], "TestBad", "fail", "a_test.go:9: broke\n"),
       {
         Action: "build-output",
-        ImportPath: container,
+        ImportPath: first,
         Output: "undefined: x\n",
       },
     ]);
