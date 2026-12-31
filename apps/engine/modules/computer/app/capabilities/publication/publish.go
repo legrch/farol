@@ -5,9 +5,12 @@ import (
 	"math"
 	"strconv"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
+
+var _ capability.DocumentPublication = (*Capability)(nil)
 
 // Publish writes one approval to the Store, installs its record at the fence
 // revision it started from and answers the acknowledged receipt identity. It

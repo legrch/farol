@@ -6,7 +6,7 @@ package document
 import (
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -23,7 +23,7 @@ type Gate interface {
 // carries for the owner of the tasks, and Published, where it is given, is told
 // of each acknowledged one.
 type Dependencies struct {
-	Root      *publication.Capability
+	Root      capability.DocumentPublication
 	Gate      Gate
 	Tasks     peer.DocumentCarrier
 	Published func()
