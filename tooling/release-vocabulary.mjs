@@ -52,7 +52,7 @@ export const stores = {
       "src/pkg/product-settings",
       "src/apps/desktop/workspace-continuity-writer.ts",
     ],
-    current: ["document", "validator", "json"].map(
+    current: ["document", "validator", "json", "output", "parser"].map(
       (name) => `${now.computer}/domain/document/${name}.go`,
     ),
   },

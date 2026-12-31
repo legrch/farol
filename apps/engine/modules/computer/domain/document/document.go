@@ -1,3 +1,7 @@
+// Package document is the owner's settings document, config.json, as a value:
+// read, checked and written exactly as the desktop has always done it, so that
+// the same document is the same bytes. A value is nil, bool, float64, string,
+// []any or *Object. It holds no rule about what a change means.
 package document
 
 import (
