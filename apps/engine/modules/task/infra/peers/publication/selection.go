@@ -45,14 +45,14 @@ type Carrier struct {
 
 // Carry joins the publication's facts under the grant of the approval published
 // with them. A refusal carries nothing; nil facts carry an empty selection.
-func (c Carrier) Carry(ctx context.Context, facts *sourcect.Facts, approval approvalct.Response) (any, error) {
-	joined, err := c.Join.Joined(ctx, said(facts), approvalpeer.Grant(approval))
+func (c Carrier) Carry(ctx context.Context, facts *sourcect.Facts, granted approvalct.Response) (any, error) {
+	joined, err := c.Join.Joined(ctx, said(facts), approvalpeer.Grant(granted))
 	if err != nil {
 		return nil, err
 	}
 	var agent *agentSaved
 	if facts != nil {
-		agent = &agentSaved{settings: slices.Clone(facts.Settings), grant: approvalpeer.Grant(approval)}
+		agent = &agentSaved{settings: slices.Clone(facts.Settings), grant: approvalpeer.Grant(granted)}
 	}
 	if joined != nil && joined.JournalOnly {
 		return &Selection{Journal: codexclient.Published(joined), Agent: agent}, nil

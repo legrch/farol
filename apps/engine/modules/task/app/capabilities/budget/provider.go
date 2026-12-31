@@ -10,15 +10,15 @@ import (
 // Provider runs the selected provider's qualification and dispatch inside the
 // execution deadline.
 func (b *Capability) Provider(selected client.Provider) client.Provider {
-	return &provider{selected, b}
+	return &p{selected, b}
 }
 
-type provider struct {
+type p struct {
 	client.Provider
 	budget *Capability
 }
 
-func (p *provider) Supports(ctx context.Context, binding task.Binding) (task.Capabilities, error) {
+func (p *p) Supports(ctx context.Context, binding task.Binding) (task.Capabilities, error) {
 	execution, cancel := p.budget.Execution(ctx)
 	defer cancel()
 	if err := p.budget.expired(execution); err != nil {

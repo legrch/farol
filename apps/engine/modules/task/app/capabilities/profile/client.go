@@ -13,9 +13,9 @@ import (
 // A bound client belongs to one run. A later publication may refresh its
 // authority only for the same scope and the same provider selection.
 type bound struct {
-	scope  task.CurrentBinding
-	grant  *capability.HandoffGrant
-	client clientport.ProfileClient
+	scope task.CurrentBinding
+	grant *capability.HandoffGrant
+	c     clientport.ProfileClient
 }
 
 func (b *bound) matches(in capability.HandoffScope) bool {
@@ -53,9 +53,9 @@ func (c *Capability) prepare(ctx context.Context, in capability.HandoffScope, sl
 		if err := selected.open(ctx, c, effects); err != nil {
 			return nil, err
 		}
-		defer c.closeUnregistered(ctx, selected.client)
+		defer c.closeUnregistered(ctx, selected.c)
 	}
-	turn, err := c.d.Turns.Build(route, selected.client, auth, effects)
+	turn, err := c.d.Turns.Build(route, selected.c, auth, effects)
 	if err != nil {
 		return nil, err
 	}
@@ -64,7 +64,7 @@ func (c *Capability) prepare(ctx context.Context, in capability.HandoffScope, sl
 		if effects {
 			purpose = in.Turn.TaskID
 		}
-		c.clients[selected.client] = registration{purpose: purpose}
+		c.clients[selected.c] = registration{purpose: purpose}
 		*slot = selected
 	}
 	selected.grant = in.Grant
@@ -73,7 +73,7 @@ func (c *Capability) prepare(ctx context.Context, in capability.HandoffScope, sl
 
 // open constructs an inert client. The caller registers it after composition.
 func (b *bound) open(ctx context.Context, c *Capability, effects bool) error {
-	client, err := c.d.Clients.Open(b.grant.Selection, func(ctx context.Context, binding task.Binding) error {
+	opened, err := c.d.Clients.Open(b.grant.Selection, func(ctx context.Context, binding task.Binding) error {
 		c.d.Gate.Lock()
 		grant := b.grant
 		c.d.Gate.Unlock()
@@ -84,23 +84,23 @@ func (b *bound) open(ctx context.Context, c *Capability, effects bool) error {
 		}
 		return c.recheckDispatch(ctx, intent, b)
 	})
-	if err != nil || client == nil || c.clients[client].purpose != "" {
-		c.closeUnregistered(ctx, client)
+	if err != nil || opened == nil || c.clients[opened].purpose != "" {
+		c.closeUnregistered(ctx, opened)
 		if errors.Is(err, task.ErrUnknown) {
 			return task.ErrUnknown
 		}
 		return task.ErrUnavailable
 	}
-	b.client = client
+	b.c = opened
 	return nil
 }
 
-func (c *Capability) release(ctx context.Context, client clientport.ProfileClient) error {
-	if client == nil {
+func (c *Capability) release(ctx context.Context, attached clientport.ProfileClient) error {
+	if attached == nil {
 		return nil
 	}
 	c.d.Gate.Lock()
-	entry, registered := c.clients[client]
+	entry, registered := c.clients[attached]
 	if !registered {
 		c.d.Gate.Unlock()
 		return nil
@@ -116,13 +116,13 @@ func (c *Capability) release(ctx context.Context, client clientport.ProfileClien
 	}
 	end := &retirement{done: make(chan struct{})}
 	entry.retiring = end
-	c.clients[client] = entry
+	c.clients[attached] = entry
 	c.d.Gate.Unlock()
 
-	end.err = client.Close(ctx)
+	end.err = attached.Close(ctx)
 	c.d.Gate.Lock()
 	if end.err == nil {
-		delete(c.clients, client)
+		delete(c.clients, attached)
 	}
 	close(end.done)
 	c.d.Gate.Unlock()
@@ -131,11 +131,11 @@ func (c *Capability) release(ctx context.Context, client clientport.ProfileClien
 
 // Only inert clients can be unregistered. Close them under the gate so the
 // lifetime cannot finish before their cleanup, even on a failed Open.
-func (c *Capability) closeUnregistered(ctx context.Context, client clientport.ProfileClient) {
-	if client == nil || c.clients[client].purpose != "" {
+func (c *Capability) closeUnregistered(ctx context.Context, attached clientport.ProfileClient) {
+	if attached == nil || c.clients[attached].purpose != "" {
 		return
 	}
-	if err := client.Close(context.WithoutCancel(ctx)); err != nil {
+	if err := attached.Close(context.WithoutCancel(ctx)); err != nil {
 		c.unclosed = append(c.unclosed, err)
 	}
 }

@@ -67,12 +67,12 @@ func scripting() *server {
 }
 
 // end completes a running turn.
-func (s *server) end(turn, result string) {
+func (s *server) end(turnID, result string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	ended := s.turns[turn]
+	ended := s.turns[turnID]
 	ended.Lifecycle, ended.Result = task.Completed, result
-	s.turns[turn] = ended
+	s.turns[turnID] = ended
 }
 
 type providerStub struct {
@@ -139,9 +139,9 @@ func (c *providerStub) NewTurn(ctx context.Context, _ task.Binding, _ task.Refer
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.until["new turn"], _ = ctx.Deadline()
-	for turn, id := range c.named {
-		if id == messageID {
-			return turn, true, nil
+	for turnID, identity := range c.named {
+		if identity == messageID {
+			return turnID, true, nil
 		}
 	}
 	return "", false, nil
@@ -198,9 +198,9 @@ func (a *approved) Head(context.Context, task.Root) (string, error) {
 }
 func (a *approved) Now() time.Time { return time.Now() }
 func (a *approved) Open(_ clientport.ProfileSelection, _ func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (clientport.ProfileClient, error) {
-	client := &providerStub{server: a.server, dispatch: dispatch}
-	a.clients = append(a.clients, client)
-	return client, nil
+	c := &providerStub{server: a.server, dispatch: dispatch}
+	a.clients = append(a.clients, c)
+	return c, nil
 }
 
 func journal(t *testing.T) *taskrepo.Profile {
@@ -226,7 +226,7 @@ func journal(t *testing.T) *taskrepo.Profile {
 
 // engine is one run over the real journal, lifetime, services and server.
 type engine struct {
-	codex       *server
+	known       *server
 	publication *approved
 	shared      capability.Lifetime
 	run         *handoffcap.Capability
@@ -255,8 +255,8 @@ func turns(t *testing.T) *turn.Capability {
 func running(t *testing.T) *engine {
 	t.Helper()
 	root := task.Root{Path: "/fixture/project", Device: "1", Inode: "2", GitCommonDirectory: "/fixture/project/.git"}
-	e := &engine{codex: scripting()}
-	e.publication = &approved{server: e.codex, grant: capability.HandoffGrant{
+	e := &engine{known: scripting()}
+	e.publication = &approved{server: e.known, grant: capability.HandoffGrant{
 		Origin:    codex.ProfileOrigin{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner"},
 		Selection: selection{task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "codex", ProjectID: "project", WorkspaceID: "workspace", Project: root, Writer: root, ModelAlias: "alias", Model: "model", Effort: "high", ConfigDigest: strings.Repeat("a", 64)}},
 		Sandbox:   "workspace-write", ApprovalPolicy: "on-request", ExpiresAt: time.Now().Add(time.Hour), See: true, Control: true,
@@ -336,13 +336,13 @@ func TestATaskIsSteeredStoppedAndFollowedUpThroughTheServer(t *testing.T) {
 	}
 	var steered wire.TaskHandoffMutation
 	call(t, e.methods, "task.handoff.message", "operation-message", follow("operation-one", "also the tests"), &steered)
-	if steered.Receipt.State != "known" || steered.DispatchId == nil || *steered.DispatchId != "operation-one" || len(e.codex.steered) != 1 {
-		t.Fatal(steered, e.codex.steered)
+	if steered.Receipt.State != "known" || steered.DispatchId == nil || *steered.DispatchId != "operation-one" || len(e.known.steered) != 1 {
+		t.Fatal(steered, e.known.steered)
 	}
 	// A repeat answers from the journal and steers nothing again.
 	call(t, e.methods, "task.handoff.message", "operation-message", follow("operation-one", "also the tests"), &steered)
-	if steered.Receipt.State != "known" || len(e.codex.steered) != 1 || e.codex.sent != 2 {
-		t.Fatal("a second steer", steered, e.codex.steered, e.codex.sent)
+	if steered.Receipt.State != "known" || len(e.known.steered) != 1 || e.known.sent != 2 {
+		t.Fatal("a second steer", steered, e.known.steered, e.known.sent)
 	}
 	if out := call(t, e.methods, "task.handoff.message", "operation-other", follow("operation-past", "late"), nil); out.Status != "refused" || out.Code != "TASK_DISPATCH_CHANGED" {
 		t.Fatal(out.Status, out.Code)
@@ -351,13 +351,13 @@ func TestATaskIsSteeredStoppedAndFollowedUpThroughTheServer(t *testing.T) {
 	var stopped wire.TaskHandoffStopped
 	stop := wire.TaskHandoffStop{DeadlineMillis: deadline(), TaskId: made.TaskId, DispatchId: "operation-one"}
 	call(t, e.methods, "task.handoff.stop", "operation-stop", stop, &stopped)
-	if !stopped.Requested || !stopped.Ended || stopped.Receipt.State != "known" || e.codex.sent != 3 {
-		t.Fatal(stopped, e.codex.sent)
+	if !stopped.Requested || !stopped.Ended || stopped.Receipt.State != "known" || e.known.sent != 3 {
+		t.Fatal(stopped, e.known.sent)
 	}
 	stop.DeadlineMillis = deadline()
 	call(t, e.methods, "task.handoff.stop", "operation-stop", stop, &stopped)
-	if !stopped.Requested || e.codex.sent != 3 {
-		t.Fatal("a second stop", stopped, e.codex.sent)
+	if !stopped.Requested || e.known.sent != 3 {
+		t.Fatal("a second stop", stopped, e.known.sent)
 	}
 	if status := e.status(t, made.TaskId); status.Row.Lifecycle != "interrupted" || !status.Capabilities.Continue || status.Capabilities.Message || status.Capabilities.Cancel {
 		t.Fatal(status)
@@ -365,37 +365,37 @@ func TestATaskIsSteeredStoppedAndFollowedUpThroughTheServer(t *testing.T) {
 
 	var next wire.TaskHandoffMutation
 	call(t, e.methods, "task.handoff.continue", "operation-next", follow("operation-one", "once more"), &next)
-	if next.Receipt.State != "known" || next.DispatchId == nil || *next.DispatchId != "operation-next" || e.codex.sent != 4 {
-		t.Fatal(next, e.codex.sent)
+	if next.Receipt.State != "known" || next.DispatchId == nil || *next.DispatchId != "operation-next" || e.known.sent != 4 {
+		t.Fatal(next, e.known.sent)
 	}
 	call(t, e.methods, "task.handoff.continue", "operation-next", follow("operation-one", "once more"), &next)
-	if e.codex.sent != 4 {
-		t.Fatal("a second turn", e.codex.sent)
+	if e.known.sent != 4 {
+		t.Fatal("a second turn", e.known.sent)
 	}
 }
 
 // Each look at Codex leaves the call the time to tell what it already knows.
 func TestALookTakesOnlyTheExecutionPartOfACall(t *testing.T) {
 	e := running(t)
-	e.codex.lost = true
+	e.known.lost = true
 	made := e.start(t)
 	if made.Receipt.State != "outcome_unknown" {
 		t.Fatal(made)
 	}
 	status := e.status(t, made.TaskId)
-	if status.Row.Pending != nil || status.Row.Lifecycle != "running" || status.Row.DispatchId == nil || *status.Row.DispatchId != "operation-one" || e.codex.sent != 1 {
-		t.Fatal("the lost turn was not found", status, e.codex.sent)
+	if status.Row.Pending != nil || status.Row.Lifecycle != "running" || status.Row.DispatchId == nil || *status.Row.DispatchId != "operation-one" || e.known.sent != 1 {
+		t.Fatal("the lost turn was not found", status, e.known.sent)
 	}
 	bounded := func(look string) {
 		t.Helper()
-		if until := e.codex.until[look]; until.IsZero() || e.lease.Sub(until) < 2*time.Second {
+		if until := e.known.until[look]; until.IsZero() || e.lease.Sub(until) < 2*time.Second {
 			t.Fatal(look, "may use the whole call", e.lease.Sub(until))
 		}
 	}
 	bounded("new turn")
 	bounded("observe")
 
-	e.codex.end("turn-operation-one", "done")
+	e.known.end("turn-operation-one", "done")
 	asked := true
 	var evidenced wire.TaskHandoffStatus
 	call(t, e.methods, "task.handoff.status", "", wire.TaskHandoffStatusRequest{TaskId: made.TaskId, IncludeEvidence: &asked}, &evidenced)
@@ -409,7 +409,7 @@ func TestALookTakesOnlyTheExecutionPartOfACall(t *testing.T) {
 		t.Fatal("evidence that was not asked for", plain)
 	}
 	// A turn whose work cannot be read is still a turn that ended.
-	e.codex.unread = true
+	e.known.unread = true
 	var unread wire.TaskHandoffStatus
 	call(t, e.methods, "task.handoff.status", "", wire.TaskHandoffStatusRequest{TaskId: made.TaskId, IncludeEvidence: &asked}, &unread)
 	if unread.Evidence != nil || !unread.Observed || unread.Row.Lifecycle != "completed" ||
@@ -422,15 +422,15 @@ func TestALookTakesOnlyTheExecutionPartOfACall(t *testing.T) {
 // once ending is closed or the other change gives its turn back.
 func (e *engine) waited(t *testing.T, ctx context.Context, ending <-chan struct{}) (release func(), answered <-chan *envelope.Outcome) {
 	t.Helper()
-	lifetime, err := e.shared.Open()
+	span, err := e.shared.Open()
 	if err != nil {
 		t.Fatal(err)
 	}
-	turn, err := lifetime.Hold(context.Background())
+	turnID, err := span.Hold(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	release = sync.OnceFunc(turn)
+	release = sync.OnceFunc(turnID)
 	t.Cleanup(release)
 	raw, err := json.Marshal(wire.TaskHandoffCreate{DeadlineMillis: deadline(), ProjectId: e.project(), ExpectedRevision: head, Message: "do the work"})
 	if err != nil {
@@ -454,8 +454,8 @@ func (e *engine) unsent(t *testing.T, answered <-chan *envelope.Outcome) {
 	t.Helper()
 	select {
 	case out := <-answered:
-		if out.Status != "unavailable" || out.Code != "TASK_UNAVAILABLE" || out.Data != nil || e.codex.sent != 0 {
-			t.Fatal(out.Status, out.Code, e.codex.sent)
+		if out.Status != "unavailable" || out.Code != "TASK_UNAVAILABLE" || out.Data != nil || e.known.sent != 0 {
+			t.Fatal(out.Status, out.Code, e.known.sent)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the change outlived the Stop")
@@ -484,7 +484,7 @@ func TestAChangeSendsNothingWhileAStopStandsAgainstItsConnection(t *testing.T) {
 
 func TestATaskIsCreatedAndReadThroughTheSharedLifetime(t *testing.T) {
 	e := running(t)
-	codex, publication, shared, run, methods := e.codex, e.publication, e.shared, e.run, e.methods
+	known, publication, shared, run, methods := e.known, e.publication, e.shared, e.run, e.methods
 
 	var catalogued wire.TaskHandoffCatalogue
 	call(t, methods, "task.handoff.catalogue", "", struct{}{}, &catalogued)
@@ -503,13 +503,13 @@ func TestATaskIsCreatedAndReadThroughTheSharedLifetime(t *testing.T) {
 	var made, again wire.TaskHandoffMutation
 	e.writes = nil
 	call(t, methods, "task.handoff.create", "operation-one", create, &made)
-	if !made.Accepted || made.Receipt.State != "known" || made.DispatchId == nil || *made.DispatchId != "operation-one" || codex.sent != 1 || len(e.writes) != 1 || !e.writes[0] {
-		t.Fatal(made, codex.sent, e.writes)
+	if !made.Accepted || made.Receipt.State != "known" || made.DispatchId == nil || *made.DispatchId != "operation-one" || known.sent != 1 || len(e.writes) != 1 || !e.writes[0] {
+		t.Fatal(made, known.sent, e.writes)
 	}
 	create.DeadlineMillis = deadline()
 	call(t, methods, "task.handoff.create", "operation-one", create, &again)
-	if again.TaskId != made.TaskId || codex.sent != 1 {
-		t.Fatal("a repeat sent a second turn", again, codex.sent)
+	if again.TaskId != made.TaskId || known.sent != 1 {
+		t.Fatal("a repeat sent a second turn", again, known.sent)
 	}
 	second := create
 	second.DeadlineMillis = deadline()
@@ -523,11 +523,11 @@ func TestATaskIsCreatedAndReadThroughTheSharedLifetime(t *testing.T) {
 	if len(listed.Rows) != 1 || listed.Rows[0].TaskId != made.TaskId || listed.Rows[0].Lifecycle != "running" || len(e.writes) != 1 || e.writes[0] {
 		t.Fatal(listed, e.writes)
 	}
-	turn := "turn-operation-one"
-	codex.end(turn, "done")
+	turnID := "turn-operation-one"
+	known.end(turnID, "done")
 	var status wire.TaskHandoffStatus
 	call(t, methods, "task.handoff.status", "", wire.TaskHandoffStatusRequest{TaskId: made.TaskId}, &status)
-	if status.Row.Lifecycle != "completed" || status.Reference.TurnId == nil || *status.Reference.TurnId != turn || status.Capabilities.Create {
+	if status.Row.Lifecycle != "completed" || status.Reference.TurnId == nil || *status.Reference.TurnId != turnID || status.Capabilities.Create {
 		t.Fatal(status)
 	}
 	var result wire.TaskHandoffResult
@@ -548,8 +548,8 @@ func TestATaskIsCreatedAndReadThroughTheSharedLifetime(t *testing.T) {
 	if err := run.Retire(context.Background()); err != nil || e.opens != 1 {
 		t.Fatal(err, e.opens)
 	}
-	for _, client := range publication.clients {
-		if client.closed.Load() == 0 {
+	for _, c := range publication.clients {
+		if c.closed.Load() == 0 {
 			t.Fatal("a client outlived the run")
 		}
 	}

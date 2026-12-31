@@ -27,8 +27,8 @@ func (c *Capability) borrow(ctx context.Context, in capability.HandoffScope) (ob
 		return observation{}, err
 	}
 	if c.observer != nil && !c.observer.matches(in) {
-		if c.clients[c.observer.client].borrowers == 0 {
-			stale = c.observer.client
+		if c.clients[c.observer.c].borrowers == 0 {
+			stale = c.observer.c
 		}
 		c.observer = nil
 	}
@@ -36,9 +36,9 @@ func (c *Capability) borrow(ctx context.Context, in capability.HandoffScope) (ob
 	held.turn, err = c.prepare(ctx, in, &c.observer, held.route, c.asking(in.Grant, in.Turn.TaskID, ""), false)
 	if err == nil {
 		held.selected = c.observer
-		entry := c.clients[held.selected.client]
+		entry := c.clients[held.selected.c]
 		entry.borrowers++
-		c.clients[held.selected.client] = entry
+		c.clients[held.selected.c] = entry
 	}
 	return held, err
 }
@@ -61,12 +61,12 @@ func (c *Capability) giveBack(ctx context.Context, selected *bound, lost bool) {
 	if lost && c.observer == selected {
 		c.observer = nil
 	}
-	entry := c.clients[selected.client]
+	entry := c.clients[selected.c]
 	entry.borrowers--
-	c.clients[selected.client] = entry
+	c.clients[selected.c] = entry
 	retire := entry.borrowers == 0 && c.observer != selected
 	c.d.Gate.Unlock()
 	if retire {
-		_ = c.release(ctx, selected.client)
+		_ = c.release(ctx, selected.c)
 	}
 }

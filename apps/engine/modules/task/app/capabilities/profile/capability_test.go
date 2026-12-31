@@ -209,12 +209,12 @@ func (f *fixture) Close() error {
 func (f *fixture) Open(_ clientport.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (clientport.ProfileClient, error) {
 	f.held()
 	f.grant, f.dispatch = grant, dispatch
-	client := &fixtureClient{f: f}
-	f.opened = append(f.opened, client)
+	c := &fixtureClient{f: f}
+	f.opened = append(f.opened, c)
 	if f.open != nil {
-		return f.open(client)
+		return f.open(c)
 	}
-	return client, nil
+	return c, nil
 }
 
 type fixtureAuthority struct {

@@ -207,10 +207,10 @@ func (p *fakeProvider) Observe(context.Context, task.Binding, task.Reference) (c
 
 func setup(p task.Provider) (driven, *fakeJournal, *fakeAuthority, *fakeProvider) {
 	ref := reference(p, "turn-1")
-	provider := &fakeProvider{caps: task.Capabilities{Create: true, Continue: p == task.Codex, Resume: p == task.Claude, Message: p == task.Codex, Cancel: p == task.Codex}, receipt: task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}, observation: client.Observation{Reference: ref, Lifecycle: task.Completed, Result: "final"}}
+	vendor := &fakeProvider{caps: task.Capabilities{Create: true, Continue: p == task.Codex, Resume: p == task.Claude, Message: p == task.Codex, Cancel: p == task.Codex}, receipt: task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}, observation: client.Observation{Reference: ref, Lifecycle: task.Completed, Result: "final"}}
 	j := journal()
 	a := &fakeAuthority{binding: binding(p)}
-	return newService(j, a, provider), j, a, provider
+	return newService(j, a, vendor), j, a, vendor
 }
 
 func reference(p task.Provider, turn string) task.Reference {
@@ -387,19 +387,19 @@ func (s driven) unguarded(ctx context.Context, c command) error {
 // else of it.
 type asClient struct {
 	client.ProfileClient
-	provider client.Provider
+	vendor client.Provider
 }
 
 func (c asClient) Supports(ctx context.Context, b task.Binding) (task.Capabilities, error) {
-	return c.provider.Supports(ctx, b)
+	return c.vendor.Supports(ctx, b)
 }
 
 func (c asClient) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
-	return c.provider.DispatchObserved(ctx, d, progress, record)
+	return c.vendor.DispatchObserved(ctx, d, progress, record)
 }
 
 func (c asClient) Observe(ctx context.Context, b task.Binding, at task.Reference) (client.Observation, error) {
-	return c.provider.Observe(ctx, b, at)
+	return c.vendor.Observe(ctx, b, at)
 }
 
 func shared() *Capability {
@@ -411,7 +411,7 @@ func shared() *Capability {
 }
 
 func build(r repo.SelectedJournal, a peer.Authority, p client.Provider, effects bool) (driven, error) {
-	built, err := shared().Build(r, asClient{provider: p}, a, effects)
+	built, err := shared().Build(r, asClient{vendor: p}, a, effects)
 	if err != nil {
 		return driven{}, err
 	}
@@ -452,7 +452,7 @@ func (s driven) following(t *testing.T, epoch uint64) driven {
 	if err != nil {
 		t.Fatal(err)
 	}
-	next, err := build(route, s.authority, s.client.(asClient).provider, true)
+	next, err := build(route, s.authority, s.client.(asClient).vendor, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -533,7 +533,7 @@ type windowFixture struct {
 	service   driven
 	journal   *windowJournal
 	authority *fakeAuthority
-	provider  *fakeProvider
+	vendor    *fakeProvider
 	route     *taskrepo.Route
 	kind      task.Provider
 	action    task.Action
@@ -544,12 +544,12 @@ func windowSetup(t *testing.T, kind task.Provider, action task.Action) *windowFi
 	_, _, baseAuthority, baseProvider := setup(kind)
 	f := &windowFixture{journal: &windowJournal{fakeJournal: journal()},
 		authority: baseAuthority,
-		provider:  baseProvider, kind: kind, action: action}
+		vendor:    baseProvider, kind: kind, action: action}
 	owner, route := ownerRoute(t, f.journal)
 	f.route = route
 	selectService := func() {
 		var err error
-		f.service, err = build(f.route, f.authority, f.provider, true)
+		f.service, err = build(f.route, f.authority, f.vendor, true)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -564,7 +564,7 @@ func windowSetup(t *testing.T, kind task.Provider, action task.Action) *windowFi
 			t.Fatal(err)
 		}
 		selectService()
-		f.provider.receipt.Reference = reference(kind, "turn-2")
+		f.vendor.receipt.Reference = reference(kind, "turn-2")
 	}
 	return f
 }

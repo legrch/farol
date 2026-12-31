@@ -25,17 +25,17 @@ const agentHost = `{"executablePath":"/opt/codex","executableSha256":"digest","v
 
 // carriedFor is a publication of what Carry makes of the settings and the
 // approval, with no route joined.
-func carriedFor(t *testing.T, snapshot []byte, approval approvalct.Response) *scripted {
+func carriedFor(t *testing.T, snapshot []byte, granted approvalct.Response) *scripted {
 	t.Helper()
 	carrier := Carrier{Join: joinFunc(func(context.Context, *publication.Facts, publication.Grant) (*publication.Publication, error) {
 		return nil, nil
 	})}
-	carried, err := carrier.Carry(context.Background(), &sourcect.Facts{Settings: snapshot}, approval)
+	carried, err := carrier.Carry(context.Background(), &sourcect.Facts{Settings: snapshot}, granted)
 	if err != nil {
 		t.Fatal(err)
 	}
 	source, _ := selected()
-	source.current.Carried, source.current.ExpiresAt = carried, approval.ExpiresAt
+	source.current.Carried, source.current.ExpiresAt = carried, granted.ExpiresAt
 	return source
 }
 
@@ -73,9 +73,9 @@ func TestFactsWithoutAHostOrAPolicyAreZero(t *testing.T) {
 }
 
 func TestFactsAreTheCallersOwnCopies(t *testing.T) {
-	approval := agentApproval()
+	granted := agentApproval()
 	snapshot := agentSettings(`{"a":1}`, agentHost)
-	reader := agents(carriedFor(t, snapshot, approval))
+	reader := agents(carriedFor(t, snapshot, granted))
 	first, err := reader.Facts(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +85,7 @@ func TestFactsAreTheCallersOwnCopies(t *testing.T) {
 		t.Fatal(err)
 	}
 	first.Grant.Workspaces[0].Access, first.Grant.Excluded[0], first.Policy[0] = "read", "changed", '['
-	approval.Workspaces[0].Access, approval.Excluded[0], snapshot[0] = "read", "changed", '['
+	granted.Workspaces[0].Access, granted.Excluded[0], snapshot[0] = "read", "changed", '['
 	if got, err := reader.Facts(context.Background()); err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatal(got, err)
 	}
@@ -124,9 +124,9 @@ func TestFactsRefuseAnExpiredApprovalUntilItIsRenewed(t *testing.T) {
 }
 
 func TestFactsOfAJournalOnlyPublicationRefuse(t *testing.T) {
-	approval := agentApproval()
-	approval.FullShell, approval.JournalOnly = false, true
-	got, err := agents(carriedFor(t, agentSettings("null", "null"), approval)).Facts(context.Background())
+	granted := agentApproval()
+	granted.FullShell, granted.JournalOnly = false, true
+	got, err := agents(carriedFor(t, agentSettings("null", "null"), granted)).Facts(context.Background())
 	if err != nil || got.Refusal() != "TASK_FULL_ACCESS_REQUIRED" {
 		t.Fatal(got, err)
 	}
@@ -158,23 +158,23 @@ func TestFactsRefuseEachUnreadableVisit(t *testing.T) {
 func TestFactsRefuseBeforeAVisitAndOnUnreadableSettings(t *testing.T) {
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
-	source := carriedFor(t, agentSettings("null", "null"), agentApproval())
+	src := carriedFor(t, agentSettings("null", "null"), agentApproval())
 	for name, c := range map[string]struct {
 		reader Agents
 		ctx    context.Context
 	}{
-		"cancelled":  {agents(source), cancelled},
-		"no context": {agents(source), nil},
-		"no decoder": {Agents{Publication: New(source, admitted), Now: time.Now}, context.Background()},
+		"cancelled":  {agents(src), cancelled},
+		"no context": {agents(src), nil},
+		"no decoder": {Agents{Publication: New(src, admitted), Now: time.Now}, context.Background()},
 		"no root":    {Agents{Settings: settings.JSONDecoder{}, Now: time.Now}, context.Background()},
-		"no clock":   {Agents{Publication: New(source, admitted), Settings: settings.JSONDecoder{}}, context.Background()},
+		"no clock":   {Agents{Publication: New(src, admitted), Settings: settings.JSONDecoder{}}, context.Background()},
 	} {
 		if _, err := c.reader.Facts(c.ctx); err != task.ErrUnavailable {
 			t.Error(name, err)
 		}
 	}
-	if source.visits != 0 {
-		t.Fatal("a refused caller visited the publication", source.visits)
+	if src.visits != 0 {
+		t.Fatal("a refused caller visited the publication", src.visits)
 	}
 	if _, err := agents(carriedFor(t, []byte("{}"), agentApproval())).Facts(context.Background()); err != task.ErrUnavailable {
 		t.Fatal(err)

@@ -43,13 +43,13 @@ func TestEffectiveTakesTheDefaultOnlyWithoutASavedPolicy(t *testing.T) {
 }
 
 func TestEffectiveLetsASavedPolicyDecide(t *testing.T) {
-	policy := modelPolicy()
-	want, err := modelapp.Models{Policy: policy}.ResolveTaskSourceModel(context.Background(), []byte(savedPolicy))
+	rules := modelPolicy()
+	want, err := modelapp.Models{Policy: rules}.ResolveTaskSourceModel(context.Background(), []byte(savedPolicy))
 	if err != nil || want.Selection == nil {
 		t.Fatal(want, err)
 	}
 	// The saved model is not in the list, and the list has no say.
-	got, err := policy.Effective(context.Background(), modelapp.EffectiveQuery{Config: []byte(savedPolicy), Models: runtimeModels()})
+	got, err := rules.Effective(context.Background(), modelapp.EffectiveQuery{Config: []byte(savedPolicy), Models: runtimeModels()})
 	if err != nil || got.Selection != *want.Selection || got.Selection.Model != "saved-model" || got.Selection.ModelAlias != "small" {
 		t.Fatal(got, err)
 	}

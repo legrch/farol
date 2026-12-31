@@ -41,7 +41,7 @@ func TestSourceMapsEveryFieldOfTheOwnersAnswer(t *testing.T) {
 		asked = in
 		return response, nil
 	})}
-	source, err := sources.Source(t.Context(), []byte("snapshot"), -9007199254740991, false)
+	src, err := sources.Source(t.Context(), []byte("snapshot"), -9007199254740991, false)
 	if err != nil || string(asked.Settings) != "snapshot" || asked.NowMillis != -9007199254740991 {
 		t.Fatal("owner was not asked with the given facts", asked, err)
 	}
@@ -58,17 +58,17 @@ func TestSourceMapsEveryFieldOfTheOwnersAnswer(t *testing.T) {
 		GrantHostGeneration: "7", GrantComputerGeneration: "8", VerifiedWorkspaceID: "verified", VerifiedComputerGeneration: "9",
 		Access: "access", ProjectBoundCreateStatus: true,
 	}
-	if !reflect.DeepEqual(source, want) {
-		t.Fatalf("source = %+v", source)
+	if !reflect.DeepEqual(src, want) {
+		t.Fatalf("source = %+v", src)
 	}
 	*response.Source.Effort, response.Source.Followup.Kind = "changed", "changed"
-	if source.Effort != "effort" || source.Followup.Kind != "kind" {
+	if src.Effort != "effort" || src.Followup.Kind != "kind" {
 		t.Fatal("the source aliases the owner's response")
 	}
 	response.Source.Effort, response.Source.Followup = nil, nil
-	source, err = sources.Source(t.Context(), nil, 0, false)
-	if err != nil || source.Effort != "" || source.Followup != nil {
-		t.Fatal("absent optional values were invented", source, err)
+	src, err = sources.Source(t.Context(), nil, 0, false)
+	if err != nil || src.Effort != "" || src.Followup != nil {
+		t.Fatal("absent optional values were invented", src, err)
 	}
 }
 
@@ -87,12 +87,12 @@ func TestSourceRefusesAnIncoherentOwnerAnswer(t *testing.T) {
 			return derivedResponse(), errors.New("owner")
 		}),
 	} {
-		source, err := Sources{Owner: owner}.Source(t.Context(), nil, 0, false)
-		if !errors.Is(err, task.ErrUnavailable) || source != nil {
-			t.Fatal(name, "incoherent answer derived metadata", source, err)
+		src, err := Sources{Owner: owner}.Source(t.Context(), nil, 0, false)
+		if !errors.Is(err, task.ErrUnavailable) || src != nil {
+			t.Fatal(name, "incoherent answer derived metadata", src, err)
 		}
 	}
-	if source, err := (Sources{Owner: answer(&sourcect.Response{Status: "absent"})}).Source(t.Context(), nil, 0, false); err != nil || source != nil {
-		t.Fatal("absence was not empty", source, err)
+	if src, err := (Sources{Owner: answer(&sourcect.Response{Status: "absent"})}).Source(t.Context(), nil, 0, false); err != nil || src != nil {
+		t.Fatal("absence was not empty", src, err)
 	}
 }

@@ -43,7 +43,7 @@ func ownerMethods(owned Owned) map[string]envelope.Method {
 	return served(NewOwner(owned).Register, OwnerMethods, taskv1connect.OwnerServiceListProcedure, taskv1connect.OwnerServiceReleaseProcedure, taskv1connect.OwnerServiceStopProcedure)
 }
 
-func owner(t *testing.T, owned Owned, name, operation string, body any) *envelope.Outcome {
+func callOwner(t *testing.T, owned Owned, name, operation string, body any) *envelope.Outcome {
 	t.Helper()
 	return call(t, ownerMethods(owned), name, operation, body, nil)
 }
@@ -79,9 +79,9 @@ func TestOwnerMethodsAreOfTheHostPipeAlone(t *testing.T) {
 func TestOwnerCallsThatDoNotReadReachNothing(t *testing.T) {
 	owned := &ownerScript{}
 	for name, out := range map[string]*envelope.Outcome{
-		"a list with an operation": owner(t, owned, "task.owner.list", "operation", struct{}{}),
-		"a stop without one":       owner(t, owned, "task.owner.stop", "", press()),
-		"a stop of nothing":        owner(t, owned, "task.owner.stop", "press", struct{}{}),
+		"a list with an operation": callOwner(t, owned, "task.owner.list", "operation", struct{}{}),
+		"a stop without one":       callOwner(t, owned, "task.owner.stop", "", press()),
+		"a stop of nothing":        callOwner(t, owned, "task.owner.stop", "press", struct{}{}),
 	} {
 		if out.Status != "refused" || out.Code != "invalid_ingress_request" || len(owned.stops) != 0 {
 			t.Fatal(name, out.Status, out.Code)

@@ -79,8 +79,8 @@ func TestCloseEndsAReadThatStillRuns(t *testing.T) {
 	f := newHandoffFixture(t)
 	ctx := context.Background()
 	reading, closed := make(chan struct{}), make(chan struct{})
-	client := &observedClient{close: func() error { close(closed); return nil }}
-	f.open = func(clientport.ProfileClient) (clientport.ProfileClient, error) { return client, nil }
+	c := &observedClient{close: func() error { close(closed); return nil }}
+	f.open = func(clientport.ProfileClient) (clientport.ProfileClient, error) { return c, nil }
 	result := make(chan error, 1)
 	go func() {
 		result <- f.profile.Read(ctx, f.scope("task"), func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error {
@@ -93,8 +93,8 @@ func TestCloseEndsAReadThatStillRuns(t *testing.T) {
 	if err := f.profile.Close(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := <-result; err != task.ErrUnknown || client.closes.Load() != 1 {
-		t.Fatal(err, client.closes.Load())
+	if err := <-result; err != task.ErrUnknown || c.closes.Load() != 1 {
+		t.Fatal(err, c.closes.Load())
 	}
 }
 
@@ -116,7 +116,7 @@ func TestOnlyTheLastBorrowerRetiresADetachedObserver(t *testing.T) {
 		}
 		return task.ErrUnknown
 	})
-	if err != task.ErrUnknown || f.opened[0].closes != 1 || f.opened[1].closes != 0 || f.profile.observer == nil || f.profile.observer.client != f.opened[1] {
+	if err != task.ErrUnknown || f.opened[0].closes != 1 || f.opened[1].closes != 0 || f.profile.observer == nil || f.profile.observer.c != f.opened[1] {
 		t.Fatal("late failure retired the wrong observer", err, f.events)
 	}
 	if err := f.profile.release(ctx, f.opened[0]); err != nil || f.opened[0].closes != 1 {

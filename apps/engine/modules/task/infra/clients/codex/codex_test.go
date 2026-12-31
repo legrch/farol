@@ -77,8 +77,8 @@ func (f *pipeFixture) Launch(ctx context.Context, s Selection) (Process, error) 
 	if f.launchError {
 		return nil, task.ErrUnavailable
 	}
-	client, server := net.Pipe()
-	p := &pipeProcess{Conn: client, fixture: f, done: make(chan struct{})}
+	c, server := net.Pipe()
+	p := &pipeProcess{Conn: c, fixture: f, done: make(chan struct{})}
 	go func() {
 		defer close(p.done)
 		defer server.Close()

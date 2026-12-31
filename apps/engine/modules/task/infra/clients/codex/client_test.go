@@ -42,7 +42,7 @@ func TestSourceOnlyUnsupportedControlsDoNotLaunch(t *testing.T) {
 
 // journaledTask opens one task journal for the client and returns each new turn
 // over it.
-func journaledTask(t *testing.T, c *Client) func(epoch uint64, turn string) (capability.HandoffTurn, *taskrepo.Route) {
+func journaledTask(t *testing.T, c *Client) func(epoch uint64, codexTurn string) (capability.HandoffTurn, *taskrepo.Route) {
 	t.Helper()
 	// Its tasks have no Chat parent: they are handed off ones.
 	c.message = messageQualification(c.selection)
@@ -69,9 +69,9 @@ func journaledTask(t *testing.T, c *Client) func(epoch uint64, turn string) (cap
 	}
 	authority := &eventAuthority{binding: c.selection.Binding}
 	c.recheck = authority.Recheck
-	return func(epoch uint64, turn string) (capability.HandoffTurn, *taskrepo.Route) {
+	return func(epoch uint64, codexTurn string) (capability.HandoffTurn, *taskrepo.Route) {
 		t.Helper()
-		route, err := owner.Select(task.CurrentBinding{OwnerID: "owner", SessionID: "session", TaskID: "task-exact", TaskEpoch: epoch, ParticipantID: "participant", TurnID: turn})
+		route, err := owner.Select(task.CurrentBinding{OwnerID: "owner", SessionID: "session", TaskID: "task-exact", TaskEpoch: epoch, ParticipantID: "participant", TurnID: codexTurn})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -102,7 +102,7 @@ func turns(t *testing.T) *turn.Capability {
 func observed(ctx context.Context, journal interface {
 	Read(context.Context, string) (*repo.Snapshot, error)
 	Observe(context.Context, repo.Snapshot, task.Task) error
-}, provider interface {
+}, p interface {
 	Observe(context.Context, task.Binding, task.Reference) (client.Observation, error)
 }, id string) (task.Task, error) {
 	before, err := journal.Read(ctx, id)
@@ -113,7 +113,7 @@ func observed(ctx context.Context, journal interface {
 	if !current.CanObserve(before.Pending) {
 		return current, nil
 	}
-	seen, err := provider.Observe(ctx, current.Binding, current.Reference)
+	seen, err := p.Observe(ctx, current.Binding, current.Reference)
 	if err != nil {
 		return task.Task{}, err
 	}

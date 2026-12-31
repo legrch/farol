@@ -39,13 +39,13 @@ func (c *Capability) Evidence(ctx context.Context, in capability.HandoffScope, a
 	}
 	err := selected.open(lasting, c, false)
 	if err == nil {
-		c.clients[selected.client] = registration{purpose: handoffEvidence}
+		c.clients[selected.c] = registration{purpose: handoffEvidence}
 	}
 	c.d.Gate.Unlock()
 	if err != nil {
 		return task.TurnEvidence{}, err
 	}
-	client := selected.client
+	client := selected.c
 	// One that does not close stays registered for Close to report. What it read
 	// is no less read.
 	defer func() { free = c.release(lasting, client) == nil }()

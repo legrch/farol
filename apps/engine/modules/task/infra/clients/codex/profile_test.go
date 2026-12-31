@@ -35,17 +35,17 @@ func TestProfileClientsHandOutTheOriginalClientOrNone(t *testing.T) {
 	sealed := ProfileSelection{Selection: s, Followup: authorityFollowup(s), Interrupt: authorityInterrupt(s)}
 	uncertain := errors.New("construction uncertain")
 	for name, c := range map[string]struct {
-		client *Client
-		err    error
+		c   *Client
+		err error
 	}{"client": {original, nil}, "client-with-error": {original, uncertain}, "refused": {nil, uncertain}, "absent": {nil, nil}} {
 		clients := &ProfileClients{New: func(got ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*Client, error) {
 			if got != sealed || grant == nil || dispatch == nil {
 				t.Fatal(name, "sealed selection or grants replaced")
 			}
-			return c.client, c.err
+			return c.c, c.err
 		}}
 		handle, err := clients.Open(sealed, func(context.Context, task.Binding) error { return nil }, fixtureDispatchCheck)
-		if original, _ := handle.(*Client); err != c.err || (handle == nil) != (c.client == nil) || original != c.client {
+		if original, _ := handle.(*Client); err != c.err || (handle == nil) != (c.c == nil) || original != c.c {
 			t.Fatal(name, handle, err)
 		}
 	}
@@ -103,9 +103,9 @@ func TestPublishedCompositionOffersNoStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer handle.Close(context.Background())
-	client := handle.(*Client)
-	r, err := client.Cancel(context.Background(), cancelDispatch(client.selection, "published-stop"), func(task.Reference) error { return nil })
-	if !errors.Is(err, task.ErrUnsupported) || r.Code != "TASK_CONTROL_NOT_QUALIFIED" || client.interrupt != (InterruptQualification{}) {
+	c := handle.(*Client)
+	r, err := c.Cancel(context.Background(), cancelDispatch(c.selection, "published-stop"), func(task.Reference) error { return nil })
+	if !errors.Is(err, task.ErrUnsupported) || r.Code != "TASK_CONTROL_NOT_QUALIFIED" || c.interrupt != (InterruptQualification{}) {
 		t.Fatal("production composition offers stop", r, err)
 	}
 }

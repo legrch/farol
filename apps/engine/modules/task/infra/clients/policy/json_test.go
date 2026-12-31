@@ -19,7 +19,7 @@ var _ client.TaskModelPolicyDigester = infra.SHA256Digester{}
 
 // Static fixtures derive from apps/desktop/bridge/task/settings.ts and the independent Chat
 // golden vector. They prove local policy compatibility, not live execution.
-const policy = `{"defaultHarness":"browser","harnesses":{"future":{"defaultModel":"small","models":{"small":{"model":"fixture/future"}}},"browser":{"defaultModel":"small","models":{"wide":{"model":"fixture/wide","defaultEffort":"high"},"small":{"model":"fixture/small","defaultEffort":"medium"},"plain":{"model":"fixture/no-effort"}}}}}`
+const defaultPolicy = `{"defaultHarness":"browser","harnesses":{"future":{"defaultModel":"small","models":{"small":{"model":"fixture/future"}}},"browser":{"defaultModel":"small","models":{"wide":{"model":"fixture/wide","defaultEffort":"high"},"small":{"model":"fixture/small","defaultEffort":"medium"},"plain":{"model":"fixture/no-effort"}}}}}`
 const reordered = ` { "harnesses": { "browser": { "models": { "plain": {"model":"fixture/no-effort"}, "small":{"defaultEffort":"medium","model":"fixture/small"},"wide":{"defaultEffort":"high","model":"fixture/wide"}}, "defaultModel":"small"}, "future":{"models":{"small":{"model":"fixture/future"}},"defaultModel":"small"}}, "defaultHarness":"browser"} `
 const canonical = `["farol-task-policy/1","browser",[["browser","small",[["plain","fixture/no-effort",null],["small","fixture/small","medium"],["wide","fixture/wide","high"]]],["future","small",[["small","fixture/future",null]]]]]`
 const goldenSHA256 = "5d867c69e7c53e6d7990743608cf091b905492879ff70b818c6c055fa32784be"
@@ -86,7 +86,7 @@ func TestOwnerConfigSourceVectors(t *testing.T) {
 }
 
 func TestCanonicalIdentityGolden(t *testing.T) {
-	for _, raw := range []string{policy, reordered} {
+	for _, raw := range []string{defaultPolicy, reordered} {
 		s := app.New(infra.JSONDecoder{}, infra.SHA256Digester{}, []string{"browser"})
 		for _, request := range []string{`{}`, `{"model":"wide","effort":"max"}`, `{"model":"plain"}`} {
 			r := resolved(s, []byte(raw), []byte(request))
@@ -102,7 +102,7 @@ func TestCanonicalIdentityGolden(t *testing.T) {
 		{`"wide":{"model":"fixture/wide","defaultEffort":"high"}`, `"wide":{"model":"fixture/wide","defaultEffort":"high"},"extra":{"model":"fixture/extra"}`},
 		{`"defaultModel":"small","models":{"wide"`, `"defaultModel":"plain","models":{"wide"`},
 	} {
-		r := resolved(service(), []byte(strings.Replace(policy, replacement.from, replacement.to, 1)), []byte(`{"harness":"browser"}`))
+		r := resolved(service(), []byte(strings.Replace(defaultPolicy, replacement.from, replacement.to, 1)), []byte(`{"harness":"browser"}`))
 		if r.Status != app.Ready || r.ConfigSHA256 == goldenSHA256 {
 			t.Fatalf("policy edit lost: %+v", r)
 		}
@@ -142,7 +142,7 @@ func TestStrictSelectionJSON(t *testing.T) {
 			if _, err := (infra.JSONDecoder{}).DecodeSelection([]byte(raw)); err == nil {
 				t.Fatal("invalid request decoded")
 			}
-			if r := resolved(service(), []byte(policy), []byte(raw)); r.Status != app.SelectionInvalid {
+			if r := resolved(service(), []byte(defaultPolicy), []byte(raw)); r.Status != app.SelectionInvalid {
 				t.Fatal(r)
 			}
 		})
@@ -152,7 +152,7 @@ func TestStrictSelectionJSON(t *testing.T) {
 	if err != nil || request.Effort == nil || *request.Effort != "😀" {
 		t.Fatalf("paired Unicode: %+v, %v", request, err)
 	}
-	if r := resolved(service(), []byte(policy), []byte(`{"effort":"\ud83d\ude00"}`)); r.Status != app.SelectionInvalid {
+	if r := resolved(service(), []byte(defaultPolicy), []byte(`{"effort":"\ud83d\ude00"}`)); r.Status != app.SelectionInvalid {
 		t.Fatal(r)
 	}
 	// Escaped backslashes are literal characters, not malformed Unicode escapes.
@@ -164,20 +164,20 @@ func TestStrictSelectionJSON(t *testing.T) {
 func TestStrictPolicyJSON(t *testing.T) {
 	for _, raw := range []string{
 		`{}`, `[]`, `0`, `false`, `"policy"`, `{`, `null {}`,
-		strings.Replace(policy, `"defaultHarness":"browser"`, `"defaultHarness":"browser","extra":"x"`, 1),
-		strings.Replace(policy, `"defaultModel":"small"`, `"defaultModel":"small","extra":"x"`, 1),
-		strings.Replace(policy, `"model":"fixture/future"`, `"model":"fixture/future","extra":"x"`, 1),
-		strings.Replace(policy, `"defaultHarness":"browser"`, `"DefaultHarness":"browser"`, 1),
-		strings.Replace(policy, `"defaultHarness":"browser"`, `"defaultHarness":"browser","defaultHarness":"browser"`, 1),
-		strings.Replace(policy, `"models":{"small":{"model":"fixture/future"}}`, `"models":{"small":{"model":"fixture/future"},"small":{"model":"fixture/other"}}`, 1),
-		strings.Replace(policy, `"defaultModel":"small"`, `"defaultModel":"small","defaultModel":"small"`, 1),
-		strings.Replace(policy, `"model":"fixture/future"`, `"model":"fixture/future","model":"fixture/other"`, 1),
-		strings.Replace(policy, `"model":"fixture/future"`, `"model":null`, 1),
-		strings.Replace(policy, `"model":"fixture/future"`, `"model":42`, 1),
-		strings.Replace(policy, `"model":"fixture/future"`, `"model":"\ud800"`, 1),
-		strings.Replace(policy, `"defaultEffort":"high"`, `"defaultEffort":null`, 1),
-		strings.Replace(policy, `"defaultEffort":"high"`, `"defaultEffort":false`, 1),
-		strings.Replace(policy, `"harnesses":{`, `"harnesses":null,"extra":{`, 1),
+		strings.Replace(defaultPolicy, `"defaultHarness":"browser"`, `"defaultHarness":"browser","extra":"x"`, 1),
+		strings.Replace(defaultPolicy, `"defaultModel":"small"`, `"defaultModel":"small","extra":"x"`, 1),
+		strings.Replace(defaultPolicy, `"model":"fixture/future"`, `"model":"fixture/future","extra":"x"`, 1),
+		strings.Replace(defaultPolicy, `"defaultHarness":"browser"`, `"DefaultHarness":"browser"`, 1),
+		strings.Replace(defaultPolicy, `"defaultHarness":"browser"`, `"defaultHarness":"browser","defaultHarness":"browser"`, 1),
+		strings.Replace(defaultPolicy, `"models":{"small":{"model":"fixture/future"}}`, `"models":{"small":{"model":"fixture/future"},"small":{"model":"fixture/other"}}`, 1),
+		strings.Replace(defaultPolicy, `"defaultModel":"small"`, `"defaultModel":"small","defaultModel":"small"`, 1),
+		strings.Replace(defaultPolicy, `"model":"fixture/future"`, `"model":"fixture/future","model":"fixture/other"`, 1),
+		strings.Replace(defaultPolicy, `"model":"fixture/future"`, `"model":null`, 1),
+		strings.Replace(defaultPolicy, `"model":"fixture/future"`, `"model":42`, 1),
+		strings.Replace(defaultPolicy, `"model":"fixture/future"`, `"model":"\ud800"`, 1),
+		strings.Replace(defaultPolicy, `"defaultEffort":"high"`, `"defaultEffort":null`, 1),
+		strings.Replace(defaultPolicy, `"defaultEffort":"high"`, `"defaultEffort":false`, 1),
+		strings.Replace(defaultPolicy, `"harnesses":{`, `"harnesses":null,"extra":{`, 1),
 		`{"defaultHarness":"browser","harnesses":{"browser":{"defaultModel":"small","models":{"small":{"model":{"deep":{"too":{"far":"x"}}}}}}}}`,
 	} {
 		t.Run(fmt.Sprintf("%q", raw), func(t *testing.T) {
@@ -193,19 +193,19 @@ func TestStrictPolicyJSON(t *testing.T) {
 
 func TestWireSemanticRefusals(t *testing.T) {
 	for _, raw := range []string{
-		strings.Replace(policy, `"defaultHarness":"browser"`, `"defaultHarness":"missing"`, 1),
-		strings.Replace(policy, `"defaultEffort":"high"`, `"defaultEffort":""`, 1),
-		strings.Replace(policy, `"model":"fixture/future"`, `"model":""`, 1),
-		strings.Replace(policy, `"defaultModel":"small"`, `"defaultModel":"missing"`, 1),
-		strings.Replace(policy, `"future":{`, `"Bad":{`, 1),
-		strings.Replace(policy, `"small":{"model":"fixture/future"}`, `"__proto__":{"model":"fixture/future"}`, 1),
+		strings.Replace(defaultPolicy, `"defaultHarness":"browser"`, `"defaultHarness":"missing"`, 1),
+		strings.Replace(defaultPolicy, `"defaultEffort":"high"`, `"defaultEffort":""`, 1),
+		strings.Replace(defaultPolicy, `"model":"fixture/future"`, `"model":""`, 1),
+		strings.Replace(defaultPolicy, `"defaultModel":"small"`, `"defaultModel":"missing"`, 1),
+		strings.Replace(defaultPolicy, `"future":{`, `"Bad":{`, 1),
+		strings.Replace(defaultPolicy, `"small":{"model":"fixture/future"}`, `"__proto__":{"model":"fixture/future"}`, 1),
 	} {
 		if r := resolved(service(), []byte(raw), []byte(`{}`)); r.Status != app.ConfigInvalid {
 			t.Fatalf("accepted %s: %+v", raw, r)
 		}
 	}
 	for _, raw := range []string{`{"harness":""}`, `{"model":""}`, `{"effort":""}`, `{"model":"toString"}`, `{"model":"__proto__"}`} {
-		if r := resolved(service(), []byte(policy), []byte(raw)); r.Status != app.SelectionInvalid {
+		if r := resolved(service(), []byte(defaultPolicy), []byte(raw)); r.Status != app.SelectionInvalid {
 			t.Fatal(r)
 		}
 	}
@@ -215,7 +215,7 @@ func TestWireSemanticRefusals(t *testing.T) {
 		if r := resolved(s, []byte(own), []byte(`{}`)); r.Status != app.Ready || r.Selection.Harness != name || r.Selection.ModelAlias != name {
 			t.Fatal(r)
 		}
-		if r := resolved(service(), []byte(policy), []byte(fmt.Sprintf(`{"harness":%q}`, name))); r.Status != app.HarnessMissing {
+		if r := resolved(service(), []byte(defaultPolicy), []byte(fmt.Sprintf(`{"harness":%q}`, name))); r.Status != app.HarnessMissing {
 			t.Fatal(r)
 		}
 	}
@@ -248,7 +248,7 @@ func TestWirePolicyCounts(t *testing.T) {
 
 func TestRawWhitespaceBounds(t *testing.T) {
 	s := service()
-	exactPolicy := policy + strings.Repeat(" ", app.MaxPolicyBytes-len(policy))
+	exactPolicy := defaultPolicy + strings.Repeat(" ", app.MaxPolicyBytes-len(defaultPolicy))
 	exactRequest := `{}` + strings.Repeat(" ", app.MaxSelectionBytes-2)
 	if r := resolved(s, []byte(exactPolicy), []byte(exactRequest)); r.Status != app.Ready {
 		t.Fatal(r)
@@ -256,7 +256,7 @@ func TestRawWhitespaceBounds(t *testing.T) {
 	if r := resolved(s, []byte(exactPolicy+" "), []byte(`{}`)); r.Status != app.ConfigInvalid {
 		t.Fatal(r)
 	}
-	if r := resolved(s, []byte(policy), []byte(exactRequest+" ")); r.Status != app.SelectionInvalid {
+	if r := resolved(s, []byte(defaultPolicy), []byte(exactRequest+" ")); r.Status != app.SelectionInvalid {
 		t.Fatal(r)
 	}
 	if _, err := (infra.JSONDecoder{}).DecodePolicy([]byte(exactPolicy + " ")); err == nil {
@@ -269,7 +269,7 @@ func TestRawWhitespaceBounds(t *testing.T) {
 
 func TestNativeAdaptersConcurrentAndIndependent(t *testing.T) {
 	s := service()
-	config := []byte(policy)
+	config := []byte(defaultPolicy)
 	request := []byte(`{"effort":"future"}`)
 	first := resolved(s, config, request)
 	for i := range config {
@@ -285,7 +285,7 @@ func TestNativeAdaptersConcurrentAndIndependent(t *testing.T) {
 	for range 32 {
 		wg.Go(func() {
 			for range 20 {
-				r := resolved(s, []byte(policy), []byte(`{}`))
+				r := resolved(s, []byte(defaultPolicy), []byte(`{}`))
 				if r.Status != app.Ready || r.ConfigSHA256 != goldenSHA256 || *r.Selection.Effort != "medium" {
 					t.Error(r)
 					return

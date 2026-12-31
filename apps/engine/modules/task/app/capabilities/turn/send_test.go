@@ -77,17 +77,17 @@ func TestAuthorityWithdrawalAfterEffectWithholdsTheReceiptAsUnknown(t *testing.T
 			for _, window := range []string{"dispatch", "finish"} {
 				t.Run(window, func(t *testing.T) {
 					f := windowSetup(t, c.kind, c.action)
-					sends := f.provider.calls
-					f.provider.receipt.Lifecycle, f.provider.receipt.Result = task.Completed, "known child result"
+					sends := f.vendor.calls
+					f.vendor.receipt.Lifecycle, f.vendor.receipt.Result = task.Completed, "known child result"
 					withdraw := func() { f.authority.denied = true }
 					if window == "dispatch" {
-						f.provider.dispatch = func(func(task.Reference) error) { withdraw() }
+						f.vendor.dispatch = func(func(task.Reference) error) { withdraw() }
 					} else {
 						f.journal.afterFinish = withdraw
 					}
 					out, err := f.mutate()
-					if err != nil || out == nil || out.Receipt != (task.Receipt{State: task.Uncertain}) || f.provider.calls != sends+1 {
-						t.Fatalf("completed effect refused or disclosed: out=%+v err=%v sends=%d", out, err, f.provider.calls)
+					if err != nil || out == nil || out.Receipt != (task.Receipt{State: task.Uncertain}) || f.vendor.calls != sends+1 {
+						t.Fatalf("completed effect refused or disclosed: out=%+v err=%v sends=%d", out, err, f.vendor.calls)
 					}
 					requireAbsent(t, f.route, true)
 					op, err := f.journal.Lookup(ctx, f.operationID())
@@ -95,7 +95,7 @@ func TestAuthorityWithdrawalAfterEffectWithholdsTheReceiptAsUnknown(t *testing.T
 						t.Fatal("discarded known durable receipt", op, err)
 					}
 					_, _ = f.mutate()
-					if f.provider.calls != sends+1 {
+					if f.vendor.calls != sends+1 {
 						t.Fatal("disclosure refusal became retry")
 					}
 				})
@@ -862,8 +862,8 @@ func TestTheFourAnswersOfARefusalAfterAdmission(t *testing.T) {
 			f := windowSetup(t, task.Codex, task.Create)
 			c.arm(f)
 			out, err := f.mutate()
-			if err != nil || out.Receipt != c.want || f.provider.calls != c.sends {
-				t.Fatal(out, err, f.provider.calls)
+			if err != nil || out.Receipt != c.want || f.vendor.calls != c.sends {
+				t.Fatal(out, err, f.vendor.calls)
 			}
 			op, _ := f.journal.Lookup(ctx, "create-1")
 			if op.Settled != c.settled || op.Receipt.State != c.stored {

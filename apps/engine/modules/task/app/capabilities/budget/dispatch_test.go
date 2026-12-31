@@ -17,11 +17,11 @@ import (
 )
 
 func TestTaskRequestBudgetOnlyRefusesBeforeDelegation(t *testing.T) {
-	provider := &taskBudgetProviderTest{support: func(context.Context) error { return nil }, dispatch: func(context.Context, client.Dispatch, func(task.Reference) error) (task.Receipt, error) {
+	p := &taskBudgetProviderTest{support: func(context.Context) error { return nil }, dispatch: func(context.Context, client.Dispatch, func(task.Reference) error) (task.Receipt, error) {
 		t.Fatal("expired dispatch called provider")
 		return task.Receipt{}, nil
 	}}
-	wrapped := taskBudgetTest().Provider(provider)
+	wrapped := taskBudgetTest().Provider(p)
 	total, cancel := context.WithCancel(context.Background())
 	ctx := context.WithValue(total, executionKey{}, time.Now().Add(-time.Second))
 	receipt, err := wrapped.DispatchObserved(ctx, client.Dispatch{}, nil, nil)
@@ -36,14 +36,14 @@ func TestTaskRequestBudgetOnlyRefusesBeforeDelegation(t *testing.T) {
 }
 
 func TestTaskRequestBudgetExpiredSettlementIsNeverAKnownRefusal(t *testing.T) {
-	provider := &taskBudgetProviderTest{dispatch: func(context.Context, client.Dispatch, func(task.Reference) error) (task.Receipt, error) {
+	p := &taskBudgetProviderTest{dispatch: func(context.Context, client.Dispatch, func(task.Reference) error) (task.Receipt, error) {
 		t.Fatal("expired dispatch called provider")
 		return task.Receipt{}, nil
 	}}
 	total, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	ctx := context.WithValue(total, executionKey{}, time.Now().Add(-3*time.Second))
-	receipt, err := taskBudgetTest().Provider(provider).DispatchObserved(ctx, client.Dispatch{}, nil, nil)
+	receipt, err := taskBudgetTest().Provider(p).DispatchObserved(ctx, client.Dispatch{}, nil, nil)
 	if !errors.Is(err, context.DeadlineExceeded) || receipt != (task.Receipt{}) {
 		t.Fatal("spent settlement budget attested a refusal", receipt, err)
 	}
@@ -140,7 +140,7 @@ func TestTaskRequestBudgetAdmissionWaitSettlesKnownPreEffectRefusal(t *testing.T
 		t.Fatal(err)
 	}
 	calls := 0
-	provider := &taskBudgetProviderTest{support: func(context.Context) error { return nil }, dispatch: func(context.Context, client.Dispatch, func(task.Reference) error) (task.Receipt, error) {
+	p := &taskBudgetProviderTest{support: func(context.Context) error { return nil }, dispatch: func(context.Context, client.Dispatch, func(task.Reference) error) (task.Receipt, error) {
 		calls++
 		return task.Receipt{}, errors.New("unexpected provider call")
 	}}
@@ -148,7 +148,7 @@ func TestTaskRequestBudgetAdmissionWaitSettlesKnownPreEffectRefusal(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	service, err := turns.Build(route, taskBudgetClientTest{provider: provider}, taskBudgetAuthorityTest{binding}, true)
+	service, err := turns.Build(route, taskBudgetClientTest{p: p}, taskBudgetAuthorityTest{binding}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,13 +171,13 @@ func TestTaskRequestBudgetAdmissionWaitSettlesKnownPreEffectRefusal(t *testing.T
 // taskBudgetClientTest is the provider as the client of a lifetime.
 type taskBudgetClientTest struct {
 	client.ProfileClient
-	provider *taskBudgetProviderTest
+	p *taskBudgetProviderTest
 }
 
 func (c taskBudgetClientTest) Supports(ctx context.Context, b task.Binding) (task.Capabilities, error) {
-	return c.provider.Supports(ctx, b)
+	return c.p.Supports(ctx, b)
 }
 
 func (c taskBudgetClientTest) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
-	return c.provider.DispatchObserved(ctx, d, progress, record)
+	return c.p.DispatchObserved(ctx, d, progress, record)
 }

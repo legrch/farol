@@ -148,8 +148,8 @@ func openFilesystemStorage(root FilesystemRoot) (filesystemStorage, error) {
 	}
 	return n, nil
 }
-func (n *filesystemNative) privateFile(s unix.Stat_t, limit int64) bool {
-	return s.Mode&(unix.S_IFMT|07777) == unix.S_IFREG|0600 && s.Uid == n.uid && s.Nlink == 1 && s.Size >= 0 && s.Size <= limit
+func (n *filesystemNative) privateFile(s unix.Stat_t, taskLimit int64) bool {
+	return s.Mode&(unix.S_IFMT|07777) == unix.S_IFREG|0600 && s.Uid == n.uid && s.Nlink == 1 && s.Size >= 0 && s.Size <= taskLimit
 }
 func (n *filesystemNative) checkDirectory() error {
 	if n.closed || uint32(os.Geteuid()) != n.uid {

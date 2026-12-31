@@ -16,13 +16,13 @@ import (
 )
 
 func TestSelectedReadsOnlyItsOwnSelection(t *testing.T) {
-	codex := &codexclient.AuthoritySnapshot{}
-	held := &Selection{Codex: codex}
-	if got := Selected(held); got.Codex != codex {
+	known := &codexclient.AuthoritySnapshot{}
+	held := &Selection{Codex: known}
+	if got := Selected(held); got.Codex != known {
 		t.Fatal("selection", got)
 	}
 	var none *Selection
-	for name, carried := range map[string]any{"no publication": nil, "nil selection": none, "another value": codex, "value": *held} {
+	for name, carried := range map[string]any{"no publication": nil, "nil selection": none, "another value": known, "value": *held} {
 		if got := Selected(carried); got != (Selection{}) {
 			t.Fatal(name, got)
 		}
@@ -40,7 +40,7 @@ func (f joinFunc) Joined(ctx context.Context, facts *publication.Facts, grant pu
 // approval, and the publication carries exactly what it answered.
 func TestCarryJoinsUnderTheApprovalsGrant(t *testing.T) {
 	ctx := context.Background()
-	approval := approvalct.Response{Generation: 9, ExpiresAt: time.Unix(1900000000, 0),
+	grant := approvalct.Response{Generation: 9, ExpiresAt: time.Unix(1900000000, 0),
 		Workspaces: []approvalct.Workspace{{WorkspaceID: "work", Root: "/work", Access: "write", GitCommonDirectory: "/git", HistoryApproved: true}},
 		Excluded:   []string{"other"}}
 	joined := &publication.Publication{Binding: task.Binding{Model: "joined"}, HostGeneration: 4}
@@ -51,15 +51,15 @@ func TestCarryJoinsUnderTheApprovalsGrant(t *testing.T) {
 		return joined, nil
 	})}
 	out, err := carrier.Carry(ctx, &sourcect.Facts{Settings: []byte("facts"), NowMillis: 5, Controls: &sourcect.Controls{ExecutableSHA256: "executable", MessageLacking: true,
-		Message: &sourcect.Control{Kind: "message", Protocol: "p", BaseSchemaSHA256: "b", SchemaSHA256: "s"}}}, approval)
+		Message: &sourcect.Control{Kind: "message", Protocol: "p", BaseSchemaSHA256: "b", SchemaSHA256: "s"}}}, grant)
 	carried := Selected(out)
 	want := &publication.Facts{Snapshot: []byte("facts"), NowMillis: 5, Controls: &publication.Controls{ExecutableSHA256: "executable", MessageLacking: true,
 		Message: &publication.Control{Kind: "message", Protocol: "p", BaseSchemaSHA256: "b", SchemaSHA256: "s"}}}
-	if err != nil || !reflect.DeepEqual(seen, want) || !reflect.DeepEqual(given, approvalpeer.Grant(approval)) || given.Generation != 9 ||
+	if err != nil || !reflect.DeepEqual(seen, want) || !reflect.DeepEqual(given, approvalpeer.Grant(grant)) || given.Generation != 9 ||
 		carried.Codex == nil || *carried.Codex != *codexclient.Published(joined) {
 		t.Fatal(out, err, seen, given)
 	}
-	if _, err := carrier.Carry(ctx, &sourcect.Facts{}, approval); err != nil || seen.Controls != nil {
+	if _, err := carrier.Carry(ctx, &sourcect.Facts{}, grant); err != nil || seen.Controls != nil {
 		t.Fatal("a measurement was invented", seen, err)
 	}
 	// A publication without Task metadata still carries its empty selection.
@@ -69,14 +69,14 @@ func TestCarryJoinsUnderTheApprovalsGrant(t *testing.T) {
 		}
 		return nil, nil
 	})}
-	out, err = none.Carry(ctx, nil, approval)
+	out, err = none.Carry(ctx, nil, grant)
 	if held, ok := out.(*Selection); err != nil || !ok || *held != (Selection{}) {
 		t.Fatal(out, err)
 	}
 	refused := errors.New("refused")
 	out, err = Carrier{Join: joinFunc(func(context.Context, *publication.Facts, publication.Grant) (*publication.Publication, error) {
 		return joined, refused
-	})}.Carry(ctx, nil, approval)
+	})}.Carry(ctx, nil, grant)
 	if out != nil || err != refused {
 		t.Fatal("a refused join was carried", out, err)
 	}

@@ -30,7 +30,7 @@ type FilesystemRoot struct {
 // Native durability/locking needs separate host acceptance; logic fakes are not
 // evidence of fsync, physical ownership, crash persistence or process isolation.
 type Filesystem struct {
-	profile string
+	chosen  string
 	mu      sync.Mutex
 	storage filesystemStorage
 	closed  bool
@@ -91,11 +91,11 @@ type filesystemStorage interface {
 	Close() error
 }
 
-func newFilesystem(storage filesystemStorage, profile string) (*Filesystem, error) {
-	if storage == nil || !task.ID(profile) {
+func newFilesystem(storage filesystemStorage, chosen string) (*Filesystem, error) {
+	if storage == nil || !task.ID(chosen) {
 		return nil, task.ErrUnavailable
 	}
-	j := &Filesystem{storage: storage, profile: profile}
+	j := &Filesystem{storage: storage, chosen: chosen}
 	_, err := j.load(context.Background())
 	if err != nil {
 		return nil, err
@@ -117,7 +117,7 @@ func (j *Filesystem) load(ctx context.Context) (*filesystemImage, error) {
 		return j.damaged()
 	}
 	image, err := filesystemDecode(bytes)
-	if err != nil || image.ProfileID != j.profile {
+	if err != nil || image.ProfileID != j.chosen {
 		return j.damaged()
 	}
 	if err := ctx.Err(); err != nil {

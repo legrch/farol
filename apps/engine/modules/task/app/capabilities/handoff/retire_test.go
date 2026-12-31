@@ -153,8 +153,8 @@ func (s *shutting) Close(context.Context) error { close(s.shut); return nil }
 // A call that Retire could not join may still use the scratch, which is then not
 // released as joined.
 func TestTheScratchOfACallThatWasNotJoinedIsNotCalledJoined(t *testing.T) {
-	directory, lifetime := &working{}, &shutting{shut: make(chan struct{})}
-	shared := lifetimecap.New(directory, func() (capability.Profile, error) { return lifetime, nil }, context.WithTimeout, time.Now)
+	directory, span := &working{}, &shutting{shut: make(chan struct{})}
+	shared := lifetimecap.New(directory, func() (capability.Profile, error) { return span, nil }, context.WithTimeout, time.Now)
 	s := served(task.HandoffRights{See: true})
 	s.parts = func() (*capability.HandoffParts, error) {
 		if _, err := shared.Open(); err != nil {
@@ -174,7 +174,7 @@ func TestTheScratchOfACallThatWasNotJoinedIsNotCalledJoined(t *testing.T) {
 		t.Fatal("a call that was not joined was not told", err)
 	}
 	select {
-	case <-lifetime.shut:
+	case <-span.shut:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the lifetime did not end under it")
 	}
@@ -213,7 +213,7 @@ func ordering() *ordered {
 		}
 	}
 	o.Agents, o.Daemon, o.Discovery = step("agents"), step("daemon"), step("discovery")
-	lifetime := step("lifetime")
+	span := step("lifetime")
 	o.Lifetime = func(ctx context.Context, join func(context.Context) bool) error {
 		if ctx.Value(drained{}) == nil {
 			ctx = context.WithValue(ctx, drained{}, true)
@@ -221,7 +221,7 @@ func ordering() *ordered {
 			o.seen = append(o.seen, "lifetime under the drain")
 		}
 		join(ctx)
-		return lifetime(ctx)
+		return span(ctx)
 	}
 	return o
 }

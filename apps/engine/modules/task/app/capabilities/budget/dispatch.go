@@ -28,7 +28,7 @@ func (b *Capability) beforeDispatch(ctx, execution context.Context) (task.Receip
 	return task.Receipt{}, nil
 }
 
-func (p *provider) DispatchObserved(ctx context.Context, dispatch client.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (p *p) DispatchObserved(ctx context.Context, dispatch client.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	execution, cancel := p.budget.Execution(ctx)
 	defer cancel()
 	if receipt, err := p.budget.beforeDispatch(ctx, execution); err != nil || receipt.State == task.Rejected {

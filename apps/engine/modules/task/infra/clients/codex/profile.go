@@ -86,11 +86,11 @@ func NewNative() *Native {
 // Open hands out the original client itself as the handle, and no handle at all
 // rather than a typed nil one.
 func (c *ProfileClients) Open(selection clientport.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (clientport.ProfileClient, error) {
-	client, err := c.New(SelectedProfile(selection), grant, dispatch)
-	if client == nil {
+	cl, err := c.New(SelectedProfile(selection), grant, dispatch)
+	if cl == nil {
 		return nil, err
 	}
-	return client, err
+	return cl, err
 }
 
 // ProfileAuthority defers the construction of an immutable selection authority

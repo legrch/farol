@@ -113,14 +113,14 @@ func (c *Capability) drop(ctx context.Context, record *owned) {
 	record.served.active = nil
 	c.d.Gate.Unlock()
 	if selected != nil {
-		c.part(ctx, record, selected.client)
+		c.part(ctx, record, selected.c)
 	}
 }
 
 // part closes a client its task has given up, and keeps what it was told of an end.
-func (c *Capability) part(ctx context.Context, record *owned, client clientport.ProfileClient) {
-	_ = c.release(ctx, client)
-	if at := client.Ended(); at != (task.Reference{}) {
+func (c *Capability) part(ctx context.Context, record *owned, attached clientport.ProfileClient) {
+	_ = c.release(ctx, attached)
+	if at := attached.Ended(); at != (task.Reference{}) {
 		c.d.Gate.Lock()
 		record.served.ended = at
 		c.d.Gate.Unlock()
@@ -133,7 +133,7 @@ func (c *Capability) over(record *owned, turn task.Reference) bool {
 	c.d.Gate.Lock()
 	selected, before := record.served.active, record.served.ended
 	c.d.Gate.Unlock()
-	return turn != (task.Reference{}) && (before == turn || selected != nil && selected.client.Ended() == turn)
+	return turn != (task.Reference{}) && (before == turn || selected != nil && selected.c.Ended() == turn)
 }
 
 // retire closes, before an effect, this task's client when the grant was renewed
@@ -148,12 +148,12 @@ func (c *Capability) retire(ctx context.Context, in capability.HandoffScope, rec
 			continue
 		}
 		if other == record && !other.served.active.matches(in) || other != record && other.served.operation == "" {
-			idle[other] = other.served.active.client
+			idle[other] = other.served.active.c
 			other.served.active = nil
 		}
 	}
 	c.d.Gate.Unlock()
-	for other, client := range idle {
-		c.part(ctx, other, client)
+	for other, attached := range idle {
+		c.part(ctx, other, attached)
 	}
 }

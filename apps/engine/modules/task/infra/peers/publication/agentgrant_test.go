@@ -33,7 +33,7 @@ func (s *scratchAt) Open(context.Context) (taskrepo.Scratch, error) {
 // it and the socket its Codex listens on.
 type agentCase struct {
 	t         *testing.T
-	source    *scripted
+	src       *scripted
 	settings  []byte
 	approval  approvalct.Response
 	grants    *AgentGrants
@@ -55,9 +55,9 @@ func agentGrants(t *testing.T) *agentCase {
 		settings: agentSettings(`{"a":1}`, agentHost), approval: agentApproval()}
 	c.approval.Excluded = nil
 	c.approval.Workspaces[0].Root = "/work"
-	c.source, _ = selected()
+	c.src, _ = selected()
 	c.publish()
-	reader := agents(c.source)
+	reader := agents(c.src)
 	reader.Now = func() time.Time { return c.now }
 	c.grants = &AgentGrants{Agents: reader, HostID: "host", Home: home, Scratch: c.scratch.Open,
 		Verifier: func() codexclient.SelectionVerifier { c.made++; return c.verifier }, Now: func() time.Time { return c.now }}
@@ -82,7 +82,7 @@ func (c *agentCase) publish() {
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	c.source.current = publicationct.Current{Published: true, Fence: "3", Revision: 3, Carried: carried, ExpiresAt: c.approval.ExpiresAt}
+	c.src.current = publicationct.Current{Published: true, Fence: "3", Revision: 3, Carried: carried, ExpiresAt: c.approval.ExpiresAt}
 }
 
 func (c *agentCase) execute() (*capability.HandoffGrant, error) {
@@ -140,8 +140,8 @@ func TestNeverIsNotGrantedToASavedRoute(t *testing.T) {
 	if grant := agentGrants(t).granted(); grant.ApprovalPolicy != "never" {
 		t.Fatal(grant)
 	}
-	source, _ := granting("never")
-	g, _, _ := grants(source)
+	src, _ := granting("never")
+	g, _, _ := grants(src)
 	if grant, err := g.Current(context.Background()); err != task.ErrUnavailable || grant != nil {
 		t.Fatal(grant, err)
 	}
@@ -173,7 +173,7 @@ func TestAgentGrantRefusesWhatTheCandidateDoesNotName(t *testing.T) {
 		"read only":       {func(c *agentCase) { c.approval.Workspaces[0].Access = "read"; c.publish() }, task.ErrAgentWorkspace},
 		"excluded":        {func(c *agentCase) { c.approval.Excluded = []string{"other"}; c.publish() }, task.ErrAgentWorkspace},
 		"journal only":    {func(c *agentCase) { c.approval.FullShell, c.approval.JournalOnly = false, true; c.publish() }, task.ErrFullAccess},
-		"no publication":  {func(c *agentCase) { c.source.absent = true }, task.ErrUnavailable},
+		"no publication":  {func(c *agentCase) { c.src.absent = true }, task.ErrUnavailable},
 		"no scratch":      {func(c *agentCase) { c.scratch.inode = 0 }, task.ErrUnavailable},
 		"no verifier":     {func(c *agentCase) { c.grants.Verifier = nil }, task.ErrUnavailable},
 		"no clock":        {func(c *agentCase) { c.grants.Now = nil }, task.ErrUnavailable},
@@ -202,8 +202,8 @@ func TestEachChangedFactEndsALiveAgentGrant(t *testing.T) {
 		"policy":              func(c *agentCase) { c.settings = agentSettings(`{"a":2}`, agentHost); c.publish() },
 		"workspace gone":      func(c *agentCase) { c.approval.Workspaces = nil; c.publish() },
 		"workspace read only": func(c *agentCase) { c.approval.Workspaces[0].Access = "read"; c.publish() },
-		"origin":              func(c *agentCase) { c.source.identity.OwnerID = "other" },
-		"withdrawn":           func(c *agentCase) { c.source.current = publicationct.Current{Revision: 4} },
+		"origin":              func(c *agentCase) { c.src.identity.OwnerID = "other" },
+		"withdrawn":           func(c *agentCase) { c.src.current = publicationct.Current{Revision: 4} },
 		"server replaced":     func(c *agentCase) { c.server(true) },
 		"server stopped":      func(c *agentCase) { c.server(false) },
 		"scratch replaced":    func(c *agentCase) { c.scratch.inode++ },
@@ -243,7 +243,7 @@ func TestAgentGrantsShareOneWindow(t *testing.T) {
 func TestAgentGrantStandsWhileTheApprovalLives(t *testing.T) {
 	ctx := context.Background()
 	c := agentGrants(t)
-	c.source.current.ExpiresAt = c.now.Add(time.Hour)
+	c.src.current.ExpiresAt = c.now.Add(time.Hour)
 	grant := c.granted()
 	binding := grant.Selection.Binding()
 	if err := grant.Authority.Recheck(ctx, binding); err != nil {
@@ -256,7 +256,7 @@ func TestAgentGrantStandsWhileTheApprovalLives(t *testing.T) {
 	if made, err := c.execute(); err != task.ErrUnavailable || made != nil {
 		t.Fatal("a grant of an expired approval", made, err)
 	}
-	c.source.current.ExpiresAt = c.now.Add(time.Hour)
+	c.src.current.ExpiresAt = c.now.Add(time.Hour)
 	if err := grant.Authority.Recheck(ctx, binding); err != nil {
 		t.Fatal("a renewal ended the grant", err)
 	}
@@ -344,7 +344,7 @@ func TestJournalGrantRefusesAnotherBinding(t *testing.T) {
 		"workspace":      {func(_ *agentCase, b *task.Binding) { b.WorkspaceID = "other" }, task.ErrIdentity},
 		"folder":         {func(_ *agentCase, b *task.Binding) { b.Writer.Path = "/elsewhere" }, task.ErrAgentWorkspace},
 		"excluded":       {func(c *agentCase, _ *task.Binding) { c.approval.Excluded = []string{"work"}; c.publish() }, task.ErrAgentWorkspace},
-		"no publication": {func(c *agentCase, _ *task.Binding) { c.source.absent = true }, task.ErrUnavailable},
+		"no publication": {func(c *agentCase, _ *task.Binding) { c.src.absent = true }, task.ErrUnavailable},
 		"no clock":       {func(c *agentCase, _ *task.Binding) { c.grants.Now = nil }, task.ErrUnavailable},
 	} {
 		subject, binding := stored(t)
@@ -360,8 +360,8 @@ func TestEachChangedFactEndsAJournalGrant(t *testing.T) {
 	for name, change := range map[string]func(*agentCase, task.Binding){
 		"computer generation": func(c *agentCase, _ task.Binding) { c.approval.Generation++; c.publish() },
 		"workspace gone":      func(c *agentCase, _ task.Binding) { c.approval.Workspaces = nil; c.publish() },
-		"origin":              func(c *agentCase, _ task.Binding) { c.source.identity.OwnerID = "other" },
-		"withdrawn":           func(c *agentCase, _ task.Binding) { c.source.current = publicationct.Current{Revision: 4} },
+		"origin":              func(c *agentCase, _ task.Binding) { c.src.identity.OwnerID = "other" },
+		"withdrawn":           func(c *agentCase, _ task.Binding) { c.src.current = publicationct.Current{Revision: 4} },
 		"window over":         func(c *agentCase, _ task.Binding) { c.now = c.now.Add(stopWindow) },
 		"folder replaced": func(_ *agentCase, b task.Binding) {
 			if err := os.Rename(b.Writer.Path, b.Writer.Path+"-was"); err != nil {

@@ -143,21 +143,21 @@ func TestReleaseJoinsTheOriginalRetirement(t *testing.T) {
 	ctx := context.Background()
 	started, resume := make(chan struct{}), make(chan struct{})
 	failure := errors.New("cleanup failed")
-	client := &observedClient{close: func() error {
+	c := &observedClient{close: func() error {
 		close(started)
 		<-resume
 		return failure
 	}}
-	f.profile.clients[client] = registration{purpose: handoffRead}
+	f.profile.clients[c] = registration{purpose: handoffRead}
 	done := make(chan error, 2)
-	go func() { done <- f.profile.release(ctx, client) }()
+	go func() { done <- f.profile.release(ctx, c) }()
 	<-started
-	go func() { done <- f.profile.release(ctx, client) }()
+	go func() { done <- f.profile.release(ctx, c) }()
 	close(resume)
 	if <-done != failure || <-done != failure {
 		t.Fatal("a release lost the cleanup failure")
 	}
-	if err := f.profile.Close(ctx); !errors.Is(err, failure) || client.closes.Load() != 1 {
-		t.Fatal("Close lost the original retirement", err, client.closes.Load())
+	if err := f.profile.Close(ctx); !errors.Is(err, failure) || c.closes.Load() != 1 {
+		t.Fatal("Close lost the original retirement", err, c.closes.Load())
 	}
 }

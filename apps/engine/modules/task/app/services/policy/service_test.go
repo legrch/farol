@@ -31,10 +31,10 @@ func (c *lateCancel) Err() error {
 }
 
 func TestModelsMapsTheCodexSelection(t *testing.T) {
-	policy := modelPolicy()
-	resolver := modelapp.Models{Policy: policy}
+	rules := modelPolicy()
+	resolver := modelapp.Models{Policy: rules}
 	config := []byte(`{"defaultHarness":"codex","harnesses":{"codex":{"defaultModel":"small","models":{"small":{"model":"fixture-model","defaultEffort":"high"}}}}}`)
-	identity, err := policy.Identity(context.Background(), modelapp.IdentityQuery{Config: config})
+	identity, err := rules.Identity(context.Background(), modelapp.IdentityQuery{Config: config})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,10 +68,10 @@ func TestModelsRefusesWithoutALiveOwner(t *testing.T) {
 }
 
 func TestTaskSourceModelResolverMapsTheCodexSelection(t *testing.T) {
-	policy := modelPolicy()
-	resolver := modelapp.Models{Policy: policy}
+	rules := modelPolicy()
+	resolver := modelapp.Models{Policy: rules}
 	config := []byte(`{"defaultHarness":"codex","harnesses":{"codex":{"defaultModel":"small","models":{"small":{"model":"fixture-model","defaultEffort":"high"}}}}}`)
-	identity, err := policy.Identity(context.Background(), modelapp.IdentityQuery{Config: config})
+	identity, err := rules.Identity(context.Background(), modelapp.IdentityQuery{Config: config})
 	if err != nil {
 		t.Fatal(err)
 	}
