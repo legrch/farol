@@ -10,9 +10,9 @@ import (
 )
 
 func TestRemovalsThatPartlyHappenedAreUnknown(t *testing.T) {
-	for _, run := range []func(*Service) error{
-		func(s *Service) error { _, err := s.Release(ctx, ReleaseCommand{TaskID: "t"}); return err },
-		func(s *Service) error { _, err := s.Reconcile(ctx, ReconcileCommand{}); return err },
+	for _, run := range []func(*Capability) error{
+		func(s *Capability) error { err := s.Release(ctx, "t"); return err },
+		func(s *Capability) error { err := s.Reconcile(ctx, nil); return err },
 	} {
 		for removals, kind := range map[int]failure.Kind{0: failure.Refused, 1: failure.Unknown} {
 			s, repo, _ := fixture(t)

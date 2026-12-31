@@ -11,8 +11,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	sessionrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/session"
 	fencepeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/fence"
+	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	fencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
 	fencect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/fence"
@@ -48,16 +48,16 @@ func computerAuthority(directory string) string {
 // context owner raises and every member's call is admitted by, and the one
 // lifetime.
 type launchOwners struct {
-	fence    *fencesvc.Service
+	fence    *fencecap.Capability
 	lifetime *lifecyclesvc.Service
 }
 
-func newExecutionFence(directory string) (*fencesvc.Service, error) {
+func newExecutionFence(directory string) (*fencecap.Capability, error) {
 	files, err := fencerepo.New(computerAuthority(directory))
 	if err != nil {
 		return nil, err
 	}
-	return fencesvc.New(files, time.Now), nil
+	return fencecap.New(files, time.Now), nil
 }
 
 func newLaunchOwners(directory string) (launchOwners, error) {
@@ -69,7 +69,7 @@ func newLaunchOwners(directory string) (launchOwners, error) {
 	if err != nil {
 		return launchOwners{}, err
 	}
-	lifetime, err := lifecyclesvc.New(markers, fencesvc.Borrow(fence))
+	lifetime, err := lifecyclesvc.New(markers, fence)
 	if err != nil {
 		return launchOwners{}, err
 	}
@@ -92,7 +92,7 @@ func (l launchOwners) fences(string) (client.ContextFences, error) {
 func (l launchOwners) members() socket.Sessions {
 	return memberrpc.Sessions(func() *lifecyclesvc.Connection {
 		return lifecyclesvc.Connect(l.lifetime, lifecyclesvc.ConnectionDependencies{
-			Gate: &sync.Mutex{}, Fence: fencesvc.Borrow(l.fence), Timers: systemclock.System{}})
+			Gate: &sync.Mutex{}, Fence: l.fence, Timers: systemclock.System{}})
 	}, bind.Member)
 }
 

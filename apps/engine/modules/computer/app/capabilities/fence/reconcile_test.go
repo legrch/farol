@@ -17,7 +17,7 @@ func TestAReconcileRaisesBeforeItRemoves(t *testing.T) {
 	wanted := []domain.Operation{{ID: "1", Task: "t"}, {ID: "2", Task: "t"}}
 	for writes, kind := range []failure.Kind{failure.Refused, failure.Unknown} {
 		repo.write, repo.writes = errDisk, writes
-		if _, err := s.Reconcile(ctx, ReconcileCommand{Unresolved: wanted}); failure.Of(err) != kind {
+		if err := s.Reconcile(ctx, wanted); failure.Of(err) != kind {
 			t.Fatal(writes, err)
 		}
 		if _, entry := repo.Inspect(domain.Name("stale")); entry != domain.Raised {
@@ -26,7 +26,7 @@ func TestAReconcileRaisesBeforeItRemoves(t *testing.T) {
 	}
 	repo.write = nil
 	twice := append(wanted, domain.Operation{ID: "1", Task: "other"})
-	if _, err := s.Reconcile(ctx, ReconcileCommand{Unresolved: twice}); err != nil {
+	if err := s.Reconcile(ctx, twice); err != nil {
 		t.Fatal(err)
 	}
 	if record, _ := repo.Inspect(domain.Name("1")); record.Task != "other" {

@@ -27,11 +27,11 @@ func TestOnlyARecordStands(t *testing.T) {
 	s, _, root := fixture(t)
 	standing := func() bool {
 		t.Helper()
-		result, err := s.Standing(ctx, StandingQuery{})
+		recorded, err := s.Standing(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return result.Recorded
+		return recorded
 	}
 	if standing() {
 		t.Fatal("a root without a fence")
@@ -48,7 +48,7 @@ func TestOnlyARecordStands(t *testing.T) {
 	if !standing() {
 		t.Fatal("a record that cannot be read")
 	}
-	if _, err := s.Lower(ctx, LowerCommand{OperationID: "1"}); err != nil {
+	if err := s.Lower(ctx, "1"); err != nil {
 		t.Fatal(err)
 	}
 	if standing() {
@@ -63,7 +63,7 @@ func TestOnlyARecordStands(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, domain.Directory), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Standing(ctx, StandingQuery{}); !errors.Is(err, domain.ErrUnread) {
+	if _, err := s.Standing(ctx); !errors.Is(err, domain.ErrUnread) {
 		t.Fatal(err)
 	}
 }

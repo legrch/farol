@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	execution "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
@@ -122,7 +122,7 @@ func TestOnlyTheRecordsOfAMembersWorkPassTheFence(t *testing.T) {
 	if answered["operation.log.lookup"] != 0 {
 		t.Fatal("a lookup ran under a raised fence")
 	}
-	if _, err := p.fence.Lower(ctx, fence.LowerCommand{OperationID: "summary"}); err != nil {
+	if err := p.fence.Lower(ctx, "summary"); err != nil {
 		t.Fatal(err)
 	}
 	expect(t, c.call(t, "operation.log.lookup", "", struct{}{}), "ok")
@@ -268,7 +268,7 @@ func TestAStopOfAnotherOwnerEndsASearchUnderWay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := app.New(repo, fence.Borrow(p.fence))
+	other, err := app.New(repo, p.fence)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -309,11 +309,11 @@ func TestAMarkerThatCannotBeReadCountsAsAStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	lost := false
-	lifetime, err := app.New(unread{repo, &lost}, fence.Borrow(p.fence))
+	lifetime, err := app.New(unread{repo, &lost}, p.fence)
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := over(t, owners{lifetime: lifetime, fence: fence.Borrow(p.fence)})
+	c := over(t, owners{lifetime: lifetime, fence: p.fence})
 	expect(t, c.join(t, a), "ok")
 	lost = true
 	expect(t, c.write(t), "refused COMPUTER_MCP_STOPPING")
@@ -325,20 +325,20 @@ func TestAMarkerThatCannotBeReadCountsAsAStop(t *testing.T) {
 
 // waited admits only once it is let, so that something happens meanwhile.
 type waited struct {
-	fence.Borrowed
+	*fence.Capability
 	asked, let chan struct{}
 }
 
 func (w waited) Admit(c context.Context, giveWay func(error)) (repo.FenceLock, error) {
 	close(w.asked)
 	<-w.let
-	return w.Borrowed.Admit(c, giveWay)
+	return w.Capability.Admit(c, giveWay)
 }
 
 func TestAStopDuringTheWaitForTheFenceDispatchesNothing(t *testing.T) {
 	p := compose(t)
 	p.prepare(t, a)
-	admission := waited{fence.Borrow(p.fence), make(chan struct{}), make(chan struct{})}
+	admission := waited{p.fence, make(chan struct{}), make(chan struct{})}
 	c := over(t, owners{lifetime: p.lifetime, fence: admission})
 	expect(t, c.join(t, a), "ok")
 	answered := make(chan string, 1)

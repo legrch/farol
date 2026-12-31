@@ -16,8 +16,8 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	execution "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
@@ -68,7 +68,7 @@ func (o owners) Session(t *testing.T, shared map[string]envelope.Method) (map[st
 type product struct {
 	root     string
 	lifetime *app.Service
-	fence    *fence.Service
+	fence    *fence.Capability
 }
 
 func compose(t *testing.T) *product {
@@ -89,7 +89,7 @@ func compose(t *testing.T) *product {
 		t.Fatal(err)
 	}
 	raised := fence.New(store, time.Now)
-	lifetime, err := app.New(repo, fence.Borrow(raised))
+	lifetime, err := app.New(repo, raised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func (p *product) confirm() error {
 }
 
 func (p *product) raise() error {
-	_, err := p.fence.Raise(ctx, fence.RaiseCommand{Operation: execution.Operation{ID: "summary", Task: "task"}})
+	err := p.fence.Raise(ctx, execution.Operation{ID: "summary", Task: "task"})
 	return err
 }
 
@@ -178,7 +178,7 @@ func over(t *testing.T, from owners) *connection {
 }
 
 func (p *product) owners() owners {
-	return owners{lifetime: p.lifetime, fence: fence.Borrow(p.fence)}
+	return owners{lifetime: p.lifetime, fence: p.fence}
 }
 
 func (p *product) connect(t *testing.T) *connection {

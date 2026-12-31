@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
+	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
 	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
@@ -12,7 +13,6 @@ import (
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	connectionapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	custodyapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
-	fencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
@@ -184,7 +184,7 @@ func Host(facts *hostcap.Capability) invocation.Group {
 }
 
 // Launch is what the desktop asks of the launch root, where this launch has one.
-func Launch(lifetime *lifecyclesvc.Service, fence *fencesvc.Service) invocation.Group {
+func Launch(lifetime *lifecyclesvc.Service, fence *fencecap.Capability) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { launchrpc.New(lifetime, fence).Register(server) },
 		Procedures: []string{

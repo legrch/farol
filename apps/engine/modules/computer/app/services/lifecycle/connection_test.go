@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
+	fence "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	fence "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
 	"github.com/legrch/farol/pkg/fake"
@@ -113,7 +113,7 @@ func (m membership) other(t *testing.T) *Service {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := New(m.files, fence.Borrow(fence.New(store, time.Now)))
+	s, err := New(m.files, fence.New(store, time.Now))
 	if err != nil {
 		t.Fatal(err)
 	}

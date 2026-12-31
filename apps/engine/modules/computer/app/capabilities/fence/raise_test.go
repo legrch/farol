@@ -46,7 +46,7 @@ func TestARaiseThatMayHaveLandedIsUnknownAndOneThatDidNotIsRefused(t *testing.T)
 
 func TestRaiseExcludesAnAdmittedEffect(t *testing.T) {
 	s, _, _ := fixture(t)
-	held, err := Borrow(s).Admit(ctx, nil)
+	held, err := s.Admit(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,9 +85,9 @@ func TestACallerThatGivesUpEndsTheWaitAndNotTheRaise(t *testing.T) {
 	s := New(repo, time.Now)
 	waiting, cancel := context.WithTimeout(ctx, 30*time.Millisecond)
 	defer cancel()
-	command := RaiseCommand{Operation: domain.Operation{ID: "1", Task: "t"}}
+	command := domain.Operation{ID: "1", Task: "t"}
 	started := time.Now()
-	if _, err := s.Raise(waiting, command); !errors.Is(err, context.DeadlineExceeded) || failure.Of(err) != failure.Refused || time.Since(started) > 5*time.Second {
+	if err := s.Raise(waiting, command); !errors.Is(err, context.DeadlineExceeded) || failure.Of(err) != failure.Refused || time.Since(started) > 5*time.Second {
 		t.Fatal(err)
 	}
 	if names, _, err := repo.Entries(); err != nil || len(names) != 0 {
@@ -96,13 +96,13 @@ func TestACallerThatGivesUpEndsTheWaitAndNotTheRaise(t *testing.T) {
 	if err := os.Remove(left); err != nil {
 		t.Fatal(err)
 	}
-	tool, err := Borrow(s).Admit(ctx, nil)
+	tool, err := s.Admit(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	time.AfterFunc(30*time.Millisecond, func() { _ = tool.Release() })
 	giving, give := context.WithCancel(ctx)
-	if _, err := New(cancelled{repo, give}, time.Now).Raise(giving, command); err != nil {
+	if err := New(cancelled{repo, give}, time.Now).Raise(giving, command); err != nil {
 		t.Fatal("a held raise was given up", err)
 	}
 }
@@ -144,7 +144,7 @@ func TestWhatTheNextStartFindsAfterAHolderDied(t *testing.T) {
 	if err := raise(s, "1", "t"); !errors.Is(err, domain.ErrHeld) {
 		t.Fatal(err)
 	}
-	if _, err := s.Archive(ctx, ArchiveCommand{}); err != nil {
+	if _, err := s.Preserve(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if err := raise(s, "1", "t"); err != nil {

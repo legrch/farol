@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	execution "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
@@ -63,7 +62,7 @@ func TestTheDesktopObservesTheLaunch(t *testing.T) {
 // A desktop that would leave the context store alone asks this first.
 func TestTheDesktopSeesARecordInTheFence(t *testing.T) {
 	p := compose(t)
-	if _, err := p.fence.Raise(ctx, fence.RaiseCommand{Operation: execution.Operation{ID: "summary", Task: "task"}}); err != nil {
+	if err := p.fence.Raise(ctx, execution.Operation{ID: "summary", Task: "task"}); err != nil {
 		t.Fatal(err)
 	}
 	if got, said := ask(t, p.methods(t), "computer.launch.observe"); got != "ok" || !strings.Contains(said, `"fenced":true`) {

@@ -17,8 +17,8 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	fences "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	fences "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -94,7 +94,7 @@ func compose(t *testing.T) *product {
 		t.Fatal(err)
 	}
 	raised := fences.New(store, time.Now)
-	lifetime, err := app.New(repository, fences.Borrow(raised))
+	lifetime, err := app.New(repository, raised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func compose(t *testing.T) *product {
 	}
 	binding := wire.ComputerConnectorBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "1"}
 	sessions := members.Sessions(func() *app.Connection {
-		return app.Connect(lifetime, app.ConnectionDependencies{Gate: &sync.Mutex{}, Fence: fences.Borrow(raised), Timers: clock.System{}, Patience: 20 * time.Millisecond})
+		return app.Connect(lifetime, app.ConnectionDependencies{Gate: &sync.Mutex{}, Fence: raised, Timers: clock.System{}, Patience: 20 * time.Millisecond})
 	}, member)
 	serving, cancel := context.WithCancel(context.Background())
 	started, err := server.Listen(server.Published(), sessions)(serving, binding, methods)

@@ -25,11 +25,11 @@ func TestAFreshStartReclaimsAnEmptyMutationDirectory(t *testing.T) {
 		}
 	}
 	archive := func() error {
-		_, err := s.Archive(ctx, ArchiveCommand{})
+		_, err := s.Preserve(ctx)
 		return err
 	}
 	// Beside an effect nothing is proven about who made it.
-	effect, err := Borrow(s).Admit(ctx, nil)
+	effect, err := s.Admit(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,5 +67,25 @@ func TestAFreshStartReclaimsAnEmptyMutationDirectory(t *testing.T) {
 	}
 	if err := raise(s, "2", "t"); !errors.Is(err, domain.ErrHeld) {
 		t.Fatal(err)
+	}
+}
+
+func TestTheBorrowedHistoryIsTheArchive(t *testing.T) {
+	s, _, root := fixture(t)
+	if interrupted, err := s.Preserve(ctx); interrupted || err != nil {
+		t.Fatal(interrupted, err)
+	}
+	directory := filepath.Join(root, domain.Directory)
+	if err := errors.Join(os.Mkdir(directory, 0o700), os.WriteFile(filepath.Join(directory, domain.Shell("c")), nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	if interrupted, err := s.Preserve(ctx); !interrupted || err != nil {
+		t.Fatal(interrupted, err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, "shell-old"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if interrupted, err := s.Preserve(ctx); interrupted || !errors.Is(err, domain.ErrShell) {
+		t.Fatal(interrupted, err)
 	}
 }

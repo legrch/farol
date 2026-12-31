@@ -27,8 +27,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	lifetimes "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
@@ -216,7 +216,7 @@ func said(err error, value string) string {
 
 func fence(t *testing.T, root string) owner {
 	ctx := context.Background()
-	open := func() *service.Service {
+	open := func() *service.Capability {
 		repo, err := files.New(root)
 		if err != nil {
 			t.Fatal(err)
@@ -229,7 +229,7 @@ func fence(t *testing.T, root string) owner {
 		first := argument(args, 0)
 		switch method {
 		case "admit", "hold":
-			result, err := service.Borrow(current).Admit(ctx, nil)
+			result, err := current.Admit(ctx, nil)
 			if err == nil {
 				if method == "hold" {
 					held = result
@@ -241,31 +241,21 @@ func fence(t *testing.T, root string) owner {
 		case "drop":
 			return said(held.Release(), "done")
 		case "raise":
-			_, err := current.Raise(ctx, service.RaiseCommand{Operation: domain.Operation{ID: first, Task: argument(args, 1)}})
-			return said(err, "done")
+			return said(current.Raise(ctx, domain.Operation{ID: first, Task: argument(args, 1)}), "done")
 		case "lower":
-			_, err := current.Lower(ctx, service.LowerCommand{OperationID: first})
-			return said(err, "done")
+			return said(current.Lower(ctx, first), "done")
 		case "release":
-			_, err := current.Release(ctx, service.ReleaseCommand{TaskID: first})
-			return said(err, "done")
+			return said(current.Release(ctx, first), "done")
 		case "reconcile":
 			var unresolved []domain.Operation
 			for _, pair := range args {
 				id, task, _ := strings.Cut(pair, "/")
 				unresolved = append(unresolved, domain.Operation{ID: id, Task: task})
 			}
-			_, err := current.Reconcile(ctx, service.ReconcileCommand{Unresolved: unresolved})
-			return said(err, "done")
-		case "reserve":
-			_, err := current.Reserve(ctx, service.ReserveCommand{OperationID: first})
-			return said(err, "done")
-		case "clear":
-			_, err := current.Clear(ctx, service.ClearCommand{OperationID: first})
-			return said(err, "done")
+			return said(current.Reconcile(ctx, unresolved), "done")
 		case "archive":
-			result, err := current.Archive(ctx, service.ArchiveCommand{})
-			return said(err, strconv.FormatBool(err == nil && result.Interrupted))
+			interrupted, err := current.Preserve(ctx)
+			return said(err, strconv.FormatBool(err == nil && interrupted))
 		case "restart":
 			current = open()
 			return "done"
@@ -288,7 +278,7 @@ func lifecycle(t *testing.T, root string) owner {
 		if err != nil {
 			t.Fatal(err)
 		}
-		current, err := lifetimes.New(repo, service.Borrow(service.New(history, time.Now)))
+		current, err := lifetimes.New(repo, service.New(history, time.Now))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -399,7 +389,8 @@ func TestGoOwnersAnswerAsTheTypeScriptRecorded(t *testing.T) {
 					t.Fatal(err)
 				}
 				for _, want := range each.Scripts {
-					if slices.ContainsFunc(want.Calls, func(call []string) bool { return call[0] == "drain" }) {
+					// Go offers no drain, and no reservation of a shell marker.
+					if slices.ContainsFunc(want.Calls, func(call []string) bool { return slices.Contains([]string{"drain", "reserve", "clear"}, call[0]) }) {
 						continue
 					}
 					key := fmt.Sprintf("%s %q", each.Name, want.Calls)

@@ -12,7 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	fencepeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/fence"
-	fencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
+	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	fencect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/fence"
 	memberrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/lifecycle"
@@ -29,12 +29,12 @@ func authority(directory string) string {
 	return filepath.Join(directory, "secure-mcp-connector", "computer-authority")
 }
 
-func fence(directory string) (*fencesvc.Service, error) {
+func fence(directory string) (*fencecap.Capability, error) {
 	files, err := fencerepo.New(authority(directory))
 	if err != nil {
 		return nil, err
 	}
-	return fencesvc.New(files, time.Now), nil
+	return fencecap.New(files, time.Now), nil
 }
 
 // Fences is the execution fence of one state directory as the context owner
@@ -62,13 +62,13 @@ func Open(directory string) (lifecyclesvc.Launch, socket.Sessions, map[string]en
 	if err != nil {
 		return refused(err)
 	}
-	lifetime, err := lifecyclesvc.New(markers, fencesvc.Borrow(held))
+	lifetime, err := lifecyclesvc.New(markers, held)
 	if err != nil {
 		return refused(err)
 	}
 	members := memberrpc.Sessions(func() *lifecyclesvc.Connection {
 		return lifecyclesvc.Connect(lifetime, lifecyclesvc.ConnectionDependencies{
-			Gate: &sync.Mutex{}, Fence: fencesvc.Borrow(held), Timers: systemclock.System{}})
+			Gate: &sync.Mutex{}, Fence: held, Timers: systemclock.System{}})
 	}, bind.Member)
 	asked, err := invocation.Open(bind.Launch(lifetime, held))
 	return lifecyclesvc.Launch{Owner: lifetime}, members, asked, err

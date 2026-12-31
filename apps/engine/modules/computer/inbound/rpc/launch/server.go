@@ -6,7 +6,7 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -21,12 +21,12 @@ type Lifetime interface {
 
 // Fence says whether a record of a summary phase stands.
 type Fence interface {
-	Standing(context.Context, fence.StandingQuery) (*fence.StandingResult, error)
+	Standing(context.Context) (bool, error)
 }
 
 var (
 	_ Lifetime = (*app.Service)(nil)
-	_ Fence    = (*fence.Service)(nil)
+	_ Fence    = (*fence.Capability)(nil)
 )
 
 // Server holds the owners of one launch root.

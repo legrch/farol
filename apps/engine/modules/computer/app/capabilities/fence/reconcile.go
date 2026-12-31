@@ -6,17 +6,13 @@ import (
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
-type ReconcileCommand struct{ Unresolved []domain.Operation }
-
-type ReconcileResult struct{}
-
 // Reconcile brings the fence in line with what the context store still holds as
 // possibly running. Missing records are raised before anything stale goes, so a
 // raise that fails never leaves fewer records than were there.
-func (s *Service) Reconcile(ctx context.Context, cmd ReconcileCommand) (*ReconcileResult, error) {
+func (s *Capability) Reconcile(ctx context.Context, unresolved []domain.Operation) error {
 	keep := map[string]domain.Operation{}
 	var order []string
-	for _, operation := range cmd.Unresolved {
+	for _, operation := range unresolved {
 		name := domain.Name(operation.ID)
 		if _, ok := keep[name]; !ok {
 			order = append(order, name)
@@ -25,7 +21,7 @@ func (s *Service) Reconcile(ctx context.Context, cmd ReconcileCommand) (*Reconci
 	}
 	names, _, err := s.files.Entries()
 	if err != nil {
-		return nil, domain.Refused(err)
+		return domain.Refused(err)
 	}
 	present := map[string]bool{}
 	for _, name := range names {
@@ -39,7 +35,7 @@ func (s *Service) Reconcile(ctx context.Context, cmd ReconcileCommand) (*Reconci
 			}
 		}
 		if err := s.raise(ctx, keep[name]); err != nil {
-			return nil, changed(err, raised)
+			return changed(err, raised)
 		}
 		raised = true
 	}
@@ -50,7 +46,7 @@ func (s *Service) Reconcile(ctx context.Context, cmd ReconcileCommand) (*Reconci
 		}
 	}
 	if err := s.remove(stale); err != nil {
-		return nil, changed(err, raised)
+		return changed(err, raised)
 	}
-	return &ReconcileResult{}, nil
+	return nil
 }

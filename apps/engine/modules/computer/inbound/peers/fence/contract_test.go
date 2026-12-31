@@ -6,42 +6,38 @@ import (
 	"reflect"
 	"testing"
 
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
-// recorded is a labelled double of the fence service.
+// recorded is a labelled double of the fence capability.
 type recorded struct {
 	said []any
 	err  error
 }
 
-func (r *recorded) Raise(_ context.Context, cmd app.RaiseCommand) (*app.RaiseResult, error) {
-	r.said = append(r.said, cmd)
-	return &app.RaiseResult{}, r.err
+func (r *recorded) Raise(_ context.Context, operation domain.Operation) error {
+	r.said = append(r.said, []any{"raise", operation})
+	return r.err
 }
 
-func (r *recorded) Lower(_ context.Context, cmd app.LowerCommand) (*app.LowerResult, error) {
-	r.said = append(r.said, cmd)
-	return &app.LowerResult{}, r.err
+func (r *recorded) Lower(_ context.Context, operationID string) error {
+	r.said = append(r.said, []any{"lower", operationID})
+	return r.err
 }
 
-func (r *recorded) Release(_ context.Context, cmd app.ReleaseCommand) (*app.ReleaseResult, error) {
-	r.said = append(r.said, cmd)
-	return &app.ReleaseResult{}, r.err
+func (r *recorded) Release(_ context.Context, taskID string) error {
+	r.said = append(r.said, []any{"release", taskID})
+	return r.err
 }
 
-func (r *recorded) Reconcile(_ context.Context, cmd app.ReconcileCommand) (*app.ReconcileResult, error) {
-	r.said = append(r.said, cmd)
-	return &app.ReconcileResult{}, r.err
+func (r *recorded) Reconcile(_ context.Context, unresolved []domain.Operation) error {
+	r.said = append(r.said, []any{"reconcile", unresolved})
+	return r.err
 }
 
-func (r *recorded) Standing(_ context.Context, query app.StandingQuery) (*app.StandingResult, error) {
-	r.said = append(r.said, query)
-	if r.err != nil {
-		return nil, r.err
-	}
-	return &app.StandingResult{Recorded: true}, nil
+func (r *recorded) Standing(context.Context) (bool, error) {
+	r.said = append(r.said, []any{"standing"})
+	return r.err == nil, r.err
 }
 
 func TestEveryCallReachesTheOwnerAndKeepsItsError(t *testing.T) {
@@ -64,8 +60,8 @@ func TestEveryCallReachesTheOwnerAndKeepsItsError(t *testing.T) {
 			}
 		}
 		operation := domain.Operation{ID: "op", Task: "task"}
-		want := []any{app.RaiseCommand{Operation: operation}, app.LowerCommand{OperationID: "op"},
-			app.ReleaseCommand{TaskID: "task"}, app.ReconcileCommand{Unresolved: []domain.Operation{operation}}, app.StandingQuery{}}
+		want := []any{[]any{"raise", operation}, []any{"lower", "op"}, []any{"release", "task"},
+			[]any{"reconcile", []domain.Operation{operation}}, []any{"standing"}}
 		if !reflect.DeepEqual(owner.said, want) {
 			t.Fatal(owner.said)
 		}

@@ -18,8 +18,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	fence "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	fence "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
 	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
@@ -144,7 +144,7 @@ func at(t *testing.T, root string) (*Service, *faults, string) {
 		t.Fatal(err)
 	}
 	repo := &faults{Repo: real}
-	s, err := New(repo, fence.Borrow(fence.New(history, time.Now)))
+	s, err := New(repo, fence.New(history, time.Now))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +228,7 @@ func serve(root string, leave bool) int {
 		return 2
 	}
 	faulty := &faults{Repo: repo}
-	s, err := New(faulty, fence.Borrow(fence.New(history, time.Now)))
+	s, err := New(faulty, fence.New(history, time.Now))
 	if err != nil {
 		return 3
 	}

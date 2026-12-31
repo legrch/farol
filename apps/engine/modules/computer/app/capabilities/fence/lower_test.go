@@ -18,20 +18,20 @@ func TestAFenceIsLoweredOnlyByItsOwnOperation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := s.Lower(ctx, LowerCommand{OperationID: "1"}); err != nil {
+	if err := s.Lower(ctx, "1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Lower(ctx, LowerCommand{OperationID: "1"}); err != nil {
+	if err := s.Lower(ctx, "1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Release(ctx, ReleaseCommand{TaskID: "task1"}); err != nil {
+	if err := s.Release(ctx, "task1"); err != nil {
 		t.Fatal(err)
 	}
 	if err := admitted(t, s); !errors.Is(err, domain.ErrActive) {
 		t.Fatal("the other fence fell", err)
 	}
 	repo.sync = errDisk
-	if _, err := s.Lower(ctx, LowerCommand{OperationID: "2"}); failure.Of(err) != failure.Unknown {
+	if err := s.Lower(ctx, "2"); failure.Of(err) != failure.Unknown {
 		t.Fatal(err)
 	}
 }

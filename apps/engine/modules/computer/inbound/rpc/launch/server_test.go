@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
 	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
@@ -43,7 +43,7 @@ func methodsOf(t *testing.T, lifetime Lifetime, raised Fence) map[string]envelop
 // product is the owners of one launch root as the core composes them.
 type product struct {
 	lifetime *app.Service
-	fence    *fence.Service
+	fence    *fence.Capability
 }
 
 func compose(t *testing.T) *product {
@@ -64,7 +64,7 @@ func compose(t *testing.T) *product {
 		t.Fatal(err)
 	}
 	raised := fence.New(store, time.Now)
-	lifetime, err := app.New(repo, fence.Borrow(raised))
+	lifetime, err := app.New(repo, raised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,12 +108,12 @@ func (o *owners) Observe(context.Context, app.ObserveQuery) (*app.ObserveResult,
 	return &o.now, o.observe
 }
 
-func (o *owners) Standing(context.Context, fence.StandingQuery) (*fence.StandingResult, error) {
+func (o *owners) Standing(context.Context) (bool, error) {
 	o.calls++
 	if o.standing != nil {
-		return nil, o.standing
+		return false, o.standing
 	}
-	return &fence.StandingResult{Recorded: o.recorded}, nil
+	return o.recorded, nil
 }
 
 // faked are the desktop methods over o.

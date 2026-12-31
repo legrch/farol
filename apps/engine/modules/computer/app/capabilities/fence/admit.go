@@ -8,14 +8,38 @@ import (
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
-func (s *Service) owns(name string) bool {
-	s.turn <- struct{}{}
-	defer func() { <-s.turn }()
-	return s.owned[name]
+// Admit lends the lock until the member finishes its call. A reader must
+// stay registered until it gives the lock back, even if release fails.
+func (s *Capability) Admit(ctx context.Context, giveWay func(why error)) (repo.FenceLock, error) {
+	if giveWay == nil {
+		return s.acquire(ctx)
+	}
+	joined, err := s.join(ctx, giveWay)
+	if err != nil {
+		return nil, err
+	}
+	lock, err := s.acquire(ctx)
+	if err != nil {
+		s.leave(joined)
+		return nil, err
+	}
+	return read{lock, func() { s.leave(joined) }}, nil
+}
+
+// read is the lock of one reader's admission.
+type read struct {
+	repo.FenceLock
+	leave func()
+}
+
+func (l read) Release() error {
+	err := l.FenceLock.Release()
+	l.leave()
+	return err
 }
 
 // admit judges the directory. A directory that cannot be listed fences.
-func (s *Service) admit() error {
+func (s *Capability) admit() error {
 	names, _, err := s.files.Entries()
 	if err != nil {
 		return domain.ErrUnread
@@ -26,7 +50,7 @@ func (s *Service) admit() error {
 	})
 }
 
-func (s *Service) acquire(ctx context.Context) (repo.FenceLock, error) {
+func (s *Capability) acquire(ctx context.Context) (repo.FenceLock, error) {
 	lock, busy, err := s.files.Admission(ctx, false)
 	switch {
 	case err != nil:
