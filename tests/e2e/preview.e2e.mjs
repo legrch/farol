@@ -658,7 +658,7 @@ async function isolatedProfileEnvironment(isolatedHome) {
   };
 }
 
-async function launch(mode = "ordinary", options = {}) {
+async function launch(mode = "ordinary") {
   const windowMode = "hidden";
   const isolatedHome = await fs.realpath(
     await fs.mkdtemp(path.join(temporaryRoot, "farol-e2e-home-")),
@@ -666,25 +666,6 @@ async function launch(mode = "ordinary", options = {}) {
   const profile = await isolatedProfileEnvironment(isolatedHome);
   const isolatedAppData = profile.isolatedAppData;
   const userData = path.join(isolatedHome, testUserDataLeaf);
-  if (options.seedUnheldExecutionFence === true) {
-    // The execution fence directory as a regular file: `reconcile()`'s
-    // `readdir` rejects with ENOTDIR (not ENOENT, so recovery does not treat
-    // it as an absent, admitting fence) and the sentinel `raise()`'s
-    // `mkdir(..., { recursive: true })` cannot create a directory where a
-    // file already exists. Both fail, so recovery holds no record at all.
-    const launchRoot = path.join(
-      userData,
-      "farol-state",
-      "secure-mcp-connector",
-      "computer-authority",
-    );
-    await fs.mkdir(launchRoot, { recursive: true, mode: 0o700 });
-    await fs.writeFile(
-      path.join(launchRoot, "execution-fence"),
-      "not-a-directory\n",
-      { mode: 0o600 },
-    );
-  }
   const launchArgs = [
     ...launchPrefix,
     ...(mode === "demo" ? ["--demo"] : []),
@@ -1314,7 +1295,7 @@ async function stopOwnedTestGroup(instance, label, knownPid = null) {
   }
 }
 
-async function requestProductQuit(instance, expectedUnconfirmed = null) {
+async function requestProductQuit(instance) {
   const owned = instance.application.process();
   if (owned.exitCode !== null || owned.signalCode !== null) {
     throw new Error("E2E_PRODUCT_EXITED_BEFORE_QUIT_REQUEST");
@@ -1375,19 +1356,6 @@ async function requestProductQuit(instance, expectedUnconfirmed = null) {
   ) {
     throw new Error("E2E_PRODUCT_QUIT_DRAIN_UNVERIFIED");
   }
-  if (expectedUnconfirmed !== null) {
-    assert.equal(receipt.drained, false, "E2E_EXPECTED_UNDRAINED_QUIT");
-    assert.deepEqual(
-      receipt.unconfirmed,
-      expectedUnconfirmed,
-      "E2E_UNCONFIRMED_CHILD_MISMATCH",
-    );
-    const marker = JSON.parse(
-      await fs.readFile(path.join(stateRoot, "running.json"), "utf8"),
-    );
-    assert.equal(marker.pid, owned.pid, "E2E_UNDRAINED_MARKER_NOT_CURRENT");
-    return;
-  }
   if (receipt.drained !== true || receipt.unconfirmed.length !== 0) {
     throw new Error("E2E_PRODUCT_QUIT_DRAIN_UNVERIFIED");
   }
@@ -1399,8 +1367,7 @@ async function requestProductQuit(instance, expectedUnconfirmed = null) {
     throw new Error(`E2E_PRODUCT_QUIT_MARKER_${marker.toUpperCase()}`);
 }
 
-async function close(instance, options = {}) {
-  const expectedUnconfirmed = options.expectedUnconfirmed ?? null;
+async function close(instance) {
   const label = `close[${instance.windowMode ?? "unknown"}]`;
   let provedQuit = true;
   let inspected;
@@ -1454,14 +1421,13 @@ async function close(instance, options = {}) {
         CLOSE_PHASE_BUDGET_MS,
         () =>
           ifApplicationLive(instance, "application-close", () =>
-            requestProductQuit(instance, expectedUnconfirmed),
+            requestProductQuit(instance),
           ),
       );
       if (closed === null) {
         provedQuit = false;
         closeReturnedAfterEarlyExit = true;
       }
-      if (expectedUnconfirmed !== null) provedQuit = false;
     } catch (error) {
       evidenceAttempt.recordFailure(
         "close",
@@ -1805,13 +1771,6 @@ legacyStartOrderSegment: try {
   await stopLegacyFixture(legacyFirst);
 }
 
-// The "held:false desktop witness": at startup the engine's recovery (which
-// reconciles and records the summary execution fence) runs before
-// `installIpc()` installs the `connector.start` handler, so no request can reach the
-// connector before recovery has already settled. A recovery that could hold
-// no record at all — reconciliation failed and the sentinel could not be
-// raised either — must refuse the real connector start before any connector
-// effect; a healthy recovery must not be refused for that same reason.
 async function readSummaryFenceRecovery(userData) {
   return JSON.parse(
     await fs.readFile(
@@ -1821,100 +1780,63 @@ async function readSummaryFenceRecovery(userData) {
   );
 }
 
-function secureMcpLaunchRootEntries(userData) {
-  return fs.readdir(
-    path.join(
-      userData,
-      "farol-state",
-      "secure-mcp-connector",
-      "computer-authority",
-    ),
+// A start revokes what an earlier run left before it opens a window. An
+// execution fence that cannot be listed may hide a shell command that still
+// runs, so the engine leaves the start unconfirmed: no window opens, and the
+// record stays as it was. A request before a healthy recovery is refused by the
+// engine itself (tests/engine/recover_test.go).
+async function proveUnreadableFenceHoldsTheStart() {
+  const isolatedHome = await fs.realpath(
+    await fs.mkdtemp(path.join(temporaryRoot, "farol-e2e-home-")),
   );
+  const profile = await isolatedProfileEnvironment(isolatedHome);
+  const userData = path.join(isolatedHome, testUserDataLeaf);
+  const launchRoot = path.join(
+    userData,
+    "farol-state",
+    "secure-mcp-connector",
+    "computer-authority",
+  );
+  const fence = path.join(launchRoot, "execution-fence");
+  await fs.mkdir(launchRoot, { recursive: true, mode: 0o700 });
+  await fs.writeFile(fence, "not-a-directory\n", { mode: 0o600 });
+  const refused = spawnSync(
+    executable,
+    [
+      ...launchPrefix,
+      `--user-data-dir=${userData}`,
+      "--preview-window-mode=hidden",
+    ],
+    {
+      encoding: "utf8",
+      timeout: 30_000,
+      maxBuffer: 8 * 1024 * 1024,
+      env: {
+        ...profile.environment,
+        HOME: isolatedHome,
+        LANG: "en_US.UTF-8",
+        PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
+        TMPDIR: temporaryRoot,
+      },
+    },
+  );
+  assert.equal(refused.error, undefined, "E2E_UNREADABLE_FENCE_START_HUNG");
+  assert.equal(refused.status, 1);
+  assert.equal(
+    /^FAROL_STARTUP_FAILURE:([A-Z0-9_]+)$/mu.exec(refused.stderr)?.[1],
+    "GO_CORE_STARTUP_UNCONFIRMED",
+  );
+  assert.match(
+    refused.stderr,
+    /^FAROL_E2E_WINDOW_LIFETIME:.*"createdWindows":0,.*"event":"app-quit"/mu,
+  );
+  assert.equal(await fs.readFile(fence, "utf8"), "not-a-directory\n");
+  await fs.rm(isolatedHome, { recursive: true, force: true });
 }
 
-async function ownedProcessFingerprint(application) {
-  const electronProcesses = await application.evaluate(({ app }) =>
-    app
-      .getAppMetrics()
-      .map((metric) => `${metric.type}:${metric.name ?? ""}:${metric.pid}`),
-  );
-  const runtimes = await runtimeProcessSnapshots(application);
-  return [
-    ...electronProcesses,
-    ...runtimes.map((row) => `${row.kind}:${row.pid}:${row.processStart}`),
-  ].sort();
-}
-
-const heldFalseFence = await launch("ordinary", {
-  seedUnheldExecutionFence: true,
-});
-let unheldFenceFailure = null;
-fenceUnheldSegment: try {
-  if (!segmentSelected("fence-unheld")) break fenceUnheldSegment;
-  const recovery = await readSummaryFenceRecovery(heldFalseFence.userData);
-  assert.equal(recovery.status, "kept");
-  assert.equal(recovery.code, "EXECUTION_FENCE_UNRECONCILED");
-  assert.equal(recovery.held, false);
-
-  const processesBeforeStart = await ownedProcessFingerprint(
-    heldFalseFence.application,
-  );
-  const refusal = await heldFalseFence.window.evaluate(() =>
-    window.farol.configure({ kind: "connector.start" }),
-  );
-  assert.equal(refusal.ok, false);
-  assert.equal(refusal.error, "COMPUTER_FENCE_UNHELD");
-  assert.equal(refusal.snapshot.status, "ready");
-  assert.equal(
-    refusal.snapshot.settings.connectors.secureMcp.runtime,
-    null,
-    "connector.start must never record a runtime when the fence refuses it",
-  );
-  assert.equal(
-    refusal.snapshot.settings.connectors.secureMcp.credential,
-    "missing",
-    "connector.start must never touch the credential store when the fence refuses it",
-  );
-
-  const processesAfterStart = await ownedProcessFingerprint(
-    heldFalseFence.application,
-  );
-  assert.deepEqual(
-    processesAfterStart,
-    processesBeforeStart,
-    "a refused connector.start must not start or stop any owned process",
-  );
-
-  const launchRootEntries = await secureMcpLaunchRootEntries(
-    heldFalseFence.userData,
-  );
-  assert.deepEqual(
-    launchRootEntries.sort(),
-    ["execution-fence"],
-    "connector.start must not write a launch contract when the fence refuses it",
-  );
-
-  cases.push("connector-refuses-unheld-summary-fence");
-} catch (error) {
-  unheldFenceFailure = error;
-  throw error;
-} finally {
-  try {
-    await close(heldFalseFence, {
-      // The fixture seeds a malformed execution fence even when a selected
-      // lane skips its assertions. Teardown still expects the fail-closed
-      // connector result and preserves any earlier assertion failure.
-      expectedUnconfirmed: ["connector"],
-    });
-  } catch (cleanupError) {
-    if (unheldFenceFailure) {
-      throw new AggregateError(
-        [unheldFenceFailure, cleanupError],
-        `E2E_UNHELD_FENCE_AND_CLEANUP_FAILED:${String(unheldFenceFailure.message ?? unheldFenceFailure)}`,
-      );
-    }
-    throw cleanupError;
-  }
+if (segmentSelected("fence-unreadable")) {
+  await proveUnreadableFenceHoldsTheStart();
+  cases.push("start-held-by-unreadable-execution-fence");
 }
 
 const reconciledFence = await launch();
@@ -1942,7 +1864,6 @@ fenceReconciledSegment: try {
 
 if (segmentSelected("legacy-start-order")) {
   // Startup, ordinary launch, both start orders and the healthy fence must drain.
-  // The unheld fence requires an unconfirmed connector and cannot count.
   assert.ok(quitProofs >= 5, `E2E_QUIT_PROOF_INCOMPLETE:${quitProofs}`);
   cases.push("quit-terminates-exact-owned-processes");
 }

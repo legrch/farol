@@ -25,8 +25,8 @@ export const SELECTABLE_SEGMENTS = Object.freeze([
     ],
   }),
   Object.freeze({
-    name: "fence-unheld",
-    cases: ["connector-refuses-unheld-summary-fence"],
+    name: "fence-unreadable",
+    cases: ["start-held-by-unreadable-execution-fence"],
   }),
   Object.freeze({
     name: "fence-reconciled",

@@ -528,7 +528,7 @@ describe("EV-03/EV-08 evidence eligibility", () => {
           witnesses: [
             {
               lane: "sealed-package",
-              cases: ["connector-refuses-unheld-summary-fence"],
+              cases: ["start-held-by-unreadable-execution-fence"],
             },
           ],
         },

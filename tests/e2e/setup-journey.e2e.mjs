@@ -739,7 +739,6 @@ async function runScenario(scenario) {
       assert.equal(preserved.visibleWindows, 0, "CHECK_WINDOW_BECAME_VISIBLE");
       assert.equal(preserved.focusedWindows, 0, "CHECK_WINDOW_STOLE_FOCUS");
       assert.equal(preserved.windows, 1, "CHECK_CREATED_SECOND_WINDOW");
-      await page.getByRole("button", { name: "Back", exact: true }).click();
       report.connectionCheckUsesRetainedBrowser = true;
     }
     if (scenario !== "late-call")

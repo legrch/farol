@@ -9,7 +9,9 @@ export async function waitForReactShell(page) {
     return Boolean(
       main &&
       !main.textContent.includes("Connecting to Farol…") &&
-      (document.querySelector('nav[aria-label="Sections"]') ||
+      (document.querySelector(
+        'nav[aria-label="Sections"],nav[aria-label="Settings navigation"]',
+      ) ||
         main.querySelector(".setup-page")),
     );
   });

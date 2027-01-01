@@ -139,7 +139,10 @@ describe("EV-04 immutable evidence attempts", () => {
       lane,
       'await Promise.resolve(); throw new Error("E2E_SELECTED_RUN_CRASHED");',
       {
-        selection: { requested: ["fence-unheld"], segments: ["fence-unheld"] },
+        selection: {
+          requested: ["fence-unreadable"],
+          segments: ["fence-unreadable"],
+        },
       },
     );
     expect(thrown.status).toBe(1);
@@ -147,8 +150,8 @@ describe("EV-04 immutable evidence attempts", () => {
     const [crashed] = await listEvidenceAttempts(lane);
     expect(crashed.status).toBe("FAIL");
     expect(crashed.started.input.selection).toEqual({
-      requested: ["fence-unheld"],
-      segments: ["fence-unheld"],
+      requested: ["fence-unreadable"],
+      segments: ["fence-unreadable"],
     });
   });
 

@@ -24,7 +24,7 @@ describe("an interrupted ordinary lane", () => {
 describe("closing an application that is already gone", () => {
   it("routes every application read in close() through the guard", () => {
     const close = e2eSource.slice(
-      e2eSource.indexOf("async function close(instance, options = {}) {"),
+      e2eSource.indexOf("async function close(instance) {"),
     );
     const body = close.slice(
       0,
@@ -100,10 +100,6 @@ describe("closing an application that is already gone", () => {
   it("does not count a quit it could not prove", () => {
     expect(e2eSource).toMatch(/if \(provedQuit\) quitProofs \+= 1;/u);
     expect(e2eSource).not.toMatch(/^\s*quitProofs \+= 1;\s*$/mu);
-    // The malformed fence requires an unconfirmed connector on Quit.
-    expect(e2eSource).toContain(
-      "if (expectedUnconfirmed !== null) provedQuit = false;",
-    );
     expect(e2eSource).toContain("quitProofs >= 5");
   });
 
