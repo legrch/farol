@@ -179,6 +179,10 @@
     {
       "why": "The answer about one edit (the phase, how it was published and its receipt) uses the receipt and the failure of the record itself, so the reader of the source follows it from the record. It is told to the caller and never stored: the codec writes the record alone, under the keys it always had.",
       "added": ["Publication", "durable", "memory_only"]
+    },
+    {
+      "why": "Only a command or an edit of a local Claude stores client, with the value claude-local. No release can start one. ChatGPT records omit the member and keep their exact bytes, and a missing member reads as ChatGPT. Client is the in-memory field.",
+      "added": ["Client", "claude-local", "client"]
     }
   ],
   "computer-access": [
