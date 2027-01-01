@@ -281,8 +281,6 @@ export function updateKeys(updates) {
     SUVerifyUpdateBeforeExtraction: true,
     SURequireSignedFeed: true,
     SURequireFeedBundleIdentifier: true,
-    SURequireInstallApproval: true,
-    SURequireAtomicInstall: true,
     SUEnableAutomaticChecks: false,
     SUAutomaticallyUpdate: false,
     SUAllowsAutomaticUpdates: false,

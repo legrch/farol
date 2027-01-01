@@ -89,7 +89,8 @@ export async function writeReceipt(out, treeSha256 = source.treeSha256) {
   const { files, digest } = await measureFramework(
     path.join(out, "Sparkle.framework"),
   );
-  if (digest !== treeSha256) throw new Error("SPARKLE_BUILD_MISMATCH");
+  if (digest !== treeSha256)
+    throw new Error("SPARKLE_BUILD_MISMATCH:" + digest);
   await fs.writeFile(
     path.join(out, "sparkle.json"),
     JSON.stringify({ ...source, treeSha256, files }, null, 2) + "\n",

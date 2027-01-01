@@ -12,7 +12,13 @@ node tooling/sparkle.mjs --source=/absolute/Sparkle --out=/absolute/patched
 The build accepts only the unsigned framework whose v2 tree digest matches
 `treeSha256` in the reviewed source pin. A new Xcode build or Sparkle tag
 requires a new reviewed `treeSha256`. Compare two clean builds from different
-directories after removing headers, modules and UI resources.
+directories after removing headers, modules and UI resources. A refused build
+prints the digest it measured.
+
+Two rules of the patch hold for every app that uses this framework. They read no
+setting, because a plist on disk can change before the installer looks. The
+installer replaces the app only after an install request from the updater, never
+because the app ended. It replaces the app only by an atomic swap.
 
 Check that `sparkle.json` lists the arm64 Release framework, Autoupdate and
 Updater.app. Keep the receipt next to `Sparkle.framework`. Supply the directory

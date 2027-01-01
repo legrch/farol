@@ -220,10 +220,10 @@ and the native launcher. Packaging and signing independently measure the unsigne
 framework against the reviewed v2 `treeSha256` in `tooling/sparkle/source.json`.
 A new Xcode build or Sparkle tag requires a new reviewed `treeSha256`.
 The outer plist binds the HTTPS feed and Ed25519 public key to the update
-policy. Manual checks require a signed feed for this bundle, verification before
-extraction, approval
-and an atomic replacement. Automatic checks, automatic installation, pre-extraction
-key rotation and profiling are disabled. A failed signed feed expires immediately.
+policy. Manual checks require a signed feed for this bundle and verification before
+extraction. Automatic checks, automatic installation, pre-extraction key rotation
+and the profiling prompt are disabled. A failed signed feed expires immediately.
+The patched framework itself demands an install request and an atomic replacement.
 
 The unsigned build manifest stores the feed, key, pins and file inventory under
 `updates`. Signing checks those bytes before invoking Apple tools. It keeps
