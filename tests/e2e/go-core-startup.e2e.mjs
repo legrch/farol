@@ -1,3 +1,4 @@
+import { devImage, qualifyDevImage } from "../support/dev-image.mjs";
 import { confirmedGuide, folderGuide } from "./lib/folder-guide.ts";
 import { productBundleName } from "../../tooling/harness-identity.ts";
 import { desktopIdentity as harnessDesktopIdentity } from "../../tooling/harness-identity.ts";
@@ -749,10 +750,15 @@ async function native(selected, inputs, report, save) {
         selected.packaged,
         `Contents/MacOS/${harnessDesktopIdentity("preview", "/").applicationName}`,
       )
-    : path.join(
-        selected.dependencyRoot,
-        "electron/dist/Electron.app/Contents/MacOS/Electron",
-      );
+    : devImage(root).executable;
+  if (!selected.packaged) {
+    assert.equal(
+      selected.candidateRoot,
+      devImage(root).buildRoot,
+      "CANDIDATE_IS_NOT_THE_DEV_IMAGE",
+    );
+    report.image = await qualifyDevImage(root, selected.buildId);
+  }
   if (!selected.packaged)
     assertRuntimeObservation(
       await observeElectronRuntime(

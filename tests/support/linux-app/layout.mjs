@@ -11,7 +11,7 @@ import {
 } from "../../../tooling/build-contract.mjs";
 import { assertBuildIdentity } from "../../../tooling/build-identity-contract.mjs";
 import { qualifyGoBuild } from "../../e2e/qualified-go-build.mjs";
-import { devImage } from "../dev-image.mjs";
+import { devImage, qualifyDevImage } from "../dev-image.mjs";
 
 export const LINUX_APP = "_output/linux-app";
 
@@ -89,9 +89,10 @@ export async function testedApp(root, source) {
         executable: createRequire(import.meta.url)("electron"),
       }
     : devImage(root);
-  return {
+  const build = await (linux ? qualifyLinuxApp : qualifyGoBuild)(
     buildRoot,
-    executable,
-    ...(await (linux ? qualifyLinuxApp : qualifyGoBuild)(buildRoot, source)),
-  };
+    source,
+  );
+  if (!linux) await qualifyDevImage(root, build.identity.buildId);
+  return { buildRoot, executable, ...build };
 }

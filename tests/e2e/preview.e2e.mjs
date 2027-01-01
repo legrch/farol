@@ -1,4 +1,4 @@
-import { devImage } from "../support/dev-image.mjs";
+import { devImage, qualifyDevImage } from "../support/dev-image.mjs";
 import {
   testUserDataLeaf,
   desktopIdentity as harnessDesktopIdentity,
@@ -95,12 +95,20 @@ let buildIdentity;
 let appPath;
 let executable;
 let launchPrefix = [];
+// What a package's launcher runs as its child; Dev is started without one.
+const packagedMain = development
+  ? null
+  : path.join(
+      canonicalPackagePath,
+      "Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron",
+    );
 if (development) {
   const image = devImage(root);
   const { buildRoot } = image;
   const qualified = await qualifyGoBuild(buildRoot, expectedSource);
   const build = qualified.manifest;
   buildIdentity = qualified.identity;
+  await qualifyDevImage(root, buildIdentity.buildId);
   artifact = {
     artifactSha256: await treeDigest(buildRoot),
     sourceCommit: build.sourceCommit,
@@ -1393,8 +1401,8 @@ async function close(instance) {
     CLOSE_PHASE_BUDGET_MS,
     () =>
       ifApplicationLive(instance, "runtime-processes", () =>
-        runtimeProcessSnapshots(instance.application).then((rows) =>
-          rows.map((row) => row.pid),
+        runtimeProcessSnapshots(instance.application, packagedMain).then(
+          (rows) => rows.map((row) => row.pid),
         ),
       ),
   );
@@ -1649,7 +1657,7 @@ async function taskSurfaces(application) {
 
 async function assertNoRuntimeChild(application) {
   assert.deepEqual(
-    await runtimeProcessSnapshots(application),
+    await runtimeProcessSnapshots(application, packagedMain),
     [],
     "E2E_RUNTIME_CHILD_PRESENT",
   );

@@ -1,6 +1,6 @@
 // Exact built Electron/Go + disposable local browser fixture. No Google,
 // ChatGPT account, Send, tunnel, installed app or owner profile participates.
-import { devImage } from "../support/dev-image.mjs";
+import { devImage, qualifyDevImage } from "../support/dev-image.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -37,6 +37,7 @@ const root = process.cwd();
 const source = sourceIdentity(root);
 const { buildRoot, executable: executablePath } = devImage(root);
 const build = await qualifyGoBuild(buildRoot, source);
+const image = await qualifyDevImage(root, build.identity.buildId);
 const declaredRuntime = process.env.FAROL_RENDERER_TEST_ELECTRON_ROOT;
 assert.ok(
   declaredRuntime && path.isAbsolute(declaredRuntime),
@@ -72,6 +73,7 @@ const report = {
   source,
   buildId: build.identity.buildId,
   runtime,
+  image,
   profile,
   mode: "hidden",
   status: "running",

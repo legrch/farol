@@ -5,6 +5,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {
+  assertRuntimePrimary,
   selectRuntimeProcesses,
   readRuntimeProcessSnapshots,
   readOwnedChildProcesses,
@@ -22,6 +23,31 @@ const absent = () =>
     stdout: "",
     stderr: "",
   });
+
+describe("the process a scenario started", () => {
+  const changed = "E2E_RUNTIME_PRIMARY_CHANGED";
+  const electron = "/Farol.app/Electron";
+  it("is the desktop itself without a launcher", () => {
+    assertRuntimePrimary(100, 100);
+    // Not even its own child stands in for it.
+    expect(() => assertRuntimePrimary(101, 100)).toThrow(changed);
+  });
+  it("is the launcher above the desktop of a package", () => {
+    const witness = (parentPid, executable) => () => ({
+      parentPid,
+      executable,
+    });
+    assertRuntimePrimary(101, 100, electron, witness(100, electron));
+    for (const [pid, seen] of [
+      [100, witness(100, electron)],
+      [101, witness(99, electron)],
+      [101, witness(100, "/other/Electron")],
+    ])
+      expect(() => assertRuntimePrimary(pid, 100, electron, seen)).toThrow(
+        changed,
+      );
+  });
+});
 
 describe("E2E owned local runtime identity", () => {
   it("finds a direct Node IPC child outside Electron metrics, including spaced private paths", () => {

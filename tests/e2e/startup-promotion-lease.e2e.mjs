@@ -1,4 +1,4 @@
-import { devImage } from "../support/dev-image.mjs";
+import { devImage, qualifyDevImage } from "../support/dev-image.mjs";
 import { desktopIdentity as harnessDesktopIdentity } from "../../tooling/harness-identity.ts";
 // Exact built Electron startup against a held, real macOS promotion lease.
 // Disposable native HOME/profile only. No swap, updater open, account, connector
@@ -36,6 +36,7 @@ assert.equal(
 assert.equal(build.dirty, false);
 assert.equal(build.inputExact, true);
 await verifyInputManifest(buildRoot, build);
+await qualifyDevImage(root, identity.buildId);
 const attemptId = randomUUID();
 const evidence = path.join(
   root,

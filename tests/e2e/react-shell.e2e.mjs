@@ -1,6 +1,6 @@
 // Hidden built Electron, disposable profile, synthetic provider document.
 // No installed app, connector, provider Send, or dependency installation.
-import { devImage } from "../support/dev-image.mjs";
+import { devImage, qualifyDevImage } from "../support/dev-image.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -42,6 +42,7 @@ async function qualifiedBuild() {
     manifestSha256,
   } = await qualifyGoBuild(buildRoot, source);
   return {
+    image: await qualifyDevImage(root, identity.buildId),
     sourceCommit: source.commit,
     sourceTreeDigest: source.treeDigest,
     buildId: identity.buildId,
@@ -669,16 +670,7 @@ await fs.writeFile(
   JSON.stringify(
     {
       scope: "built-hidden-disposable-fixture",
-      cases: [
-        "R04",
-        "R25",
-        "R26",
-        "R29-chromium-composition-fixture",
-        "R32",
-        "R33",
-        "R34",
-        "R37-resize-compact",
-      ],
+      cases: ["R04", "R25", "R26", "R32", "R33", "R34", "R37-resize-compact"],
       status: passed ? "PASS" : "FAILED",
       attemptId,
       environment: "dev",
@@ -702,7 +694,7 @@ await fs.writeFile(
       limits: [
         "No visible focus/fullscreen/compositor claim",
         "No real folder dialog",
-        "CDP composition and synthetic task projection, not OS input method, backend task execution or keyboard layout",
+        "No text composition, input method or keyboard layout",
         "No live provider or production connector",
         "Ordinary Dev application route with proof-bound fresh app-data and a synthetic loopback document, not task/backend or installed Dev acceptance",
         "Hidden-window snapshots do not prove native focus, absence of transient presentation, OS dialogs or Tray popup",

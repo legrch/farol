@@ -1,4 +1,4 @@
-import { devImage } from "../support/dev-image.mjs";
+import { devImage, qualifyDevImage } from "../support/dev-image.mjs";
 import { confirmedGuide, folderGuide } from "./lib/folder-guide.ts";
 import { desktopIdentity as harnessDesktopIdentity } from "../../tooling/harness-identity.ts";
 /**
@@ -332,6 +332,7 @@ async function main(pins) {
   const source = sourceIdentity(root);
   assert.equal(source.commit, pins["--source-sha"], "SOURCE_PIN_MISMATCH");
   const build = await qualifyGoBuild(buildRoot, source);
+  await qualifyDevImage(root, build.identity.buildId);
   assert.equal(
     build.identity.buildId,
     pins["--build-id"],

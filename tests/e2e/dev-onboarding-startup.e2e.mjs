@@ -1,4 +1,4 @@
-import { devImage } from "../support/dev-image.mjs";
+import { devImage, qualifyDevImage } from "../support/dev-image.mjs";
 import { desktopIdentity as harnessDesktopIdentity } from "../../tooling/harness-identity.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -55,6 +55,7 @@ const identity = JSON.parse(
   await fs.readFile(path.join(buildRoot, "build-identity.json"), "utf8"),
 );
 await verifyGoCoreArtifact(buildRoot, build.core, identity);
+await qualifyDevImage(root, identity.buildId);
 const attemptId = randomUUID();
 const evidenceRoot = path.join(root, "_output/evidence/react-setup", attemptId);
 await fs.mkdir(evidenceRoot, { recursive: true, mode: 0o700 });

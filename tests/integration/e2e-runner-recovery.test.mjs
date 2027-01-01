@@ -37,7 +37,7 @@ describe("closing an application that is already gone", () => {
       /ifApplicationLive\(\s*instance,\s*"window-presentation"/u,
     );
     expect(body).toMatch(
-      /ifApplicationLive\(\s*instance,\s*"[^"\n]+",\s*\(\) =>\s*runtimeProcessSnapshots\(instance\.application\)/u,
+      /ifApplicationLive\(\s*instance,\s*"[^"\n]+",\s*\(\) =>\s*runtimeProcessSnapshots\(instance\.application, packagedMain\)/u,
     );
     expect(body).toMatch(
       /ifApplicationLive\(\s*instance,\s*"application-close"/u,
