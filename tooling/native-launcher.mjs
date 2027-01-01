@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
+import { updateArgument } from "./sparkle-package.mjs";
 import path from "node:path";
 
 // The packaged app's executable, apps/engine/cmd/launcher. The build compiles it
@@ -88,8 +89,14 @@ export async function readLauncher(buildRoot, declaration) {
  * The build manifest as a package carries it. The compiled launcher is a fact of
  * the build; a package names it only when it has it.
  */
-export function packagedManifest(manifest, native) {
+export function packagedManifest(manifest, native, updates) {
   const { launcher, ...rest } = manifest;
+  if (Object.hasOwn(rest, "updates") || Object.hasOwn(rest, "rawUpdates"))
+    throw new Error("BUILD_UPDATES_UNEXPECTED");
+  if (updates !== undefined) {
+    if (!native) throw new Error("UPDATES_NATIVE_LAUNCHER_REQUIRED");
+    rest.updates = updates;
+  }
   return native ? { ...rest, launcher } : rest;
 }
 
@@ -101,8 +108,12 @@ export function launcherChoice(arguments_) {
     choices.some((value) => value !== "--launcher=native")
   )
     throw new Error("LAUNCHER_ARGUMENT_INVALID");
+  const updates = updateArgument(arguments_, choices.length === 1);
   return {
     native: choices.length === 1,
-    rest: arguments_.filter((value) => !choices.includes(value)),
+    ...(updates ? { updates } : {}),
+    rest: arguments_.filter(
+      (value) => !choices.includes(value) && !value.startsWith("--updates="),
+    ),
   };
 }

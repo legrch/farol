@@ -1,0 +1,45 @@
+# Build Sparkle for Farol
+
+Use a local clone of the [upstream repository](https://github.com/sparkle-project/Sparkle)
+with the tag and Xcode build in [source.json](../../tooling/sparkle/source.json).
+Choose a new output directory outside tracked source. The build reads the Git
+archive of the pinned commit, so local edits in the clone have no effect.
+
+```sh
+node tooling/sparkle.mjs --source=/absolute/Sparkle --out=/absolute/patched
+```
+
+Check that `sparkle.json` lists the arm64 Release framework, Autoupdate and
+Updater.app. Keep the receipt next to `Sparkle.framework`. Supply the directory
+in an absolute JSON file with exactly these fields. Replace the illustrative
+key with the canonical base64 encoding of the feed's 32-byte public Ed25519 key.
+
+```json
+{
+  "feedUrl": "https://example.org/farol/appcast.xml",
+  "publicEdKey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+  "framework": "/absolute/patched"
+}
+```
+
+```sh
+task package -- --launcher=native --updates=/absolute/updates.json
+```
+
+This uses the authenticated Go inputs at `_output/go-build-inputs.json`.
+Use `--go-inputs=/absolute/inputs.json` to select another approved file.
+Check the feed, key, typed settings and embedded file digests before
+[signing](../reference/modules/release/signed-package.md). Omitting
+`--updates` produces an ordinary unsigned app.
+
+## Before upgrading Sparkle
+
+Verify the upstream tag, commit, archive SHA-256, license and Xcode build.
+Review each hunk of the approval patch against the new installer and driver.
+Check that a crash or exit without approval leaves Farol in place and that
+a failed atomic swap stops installation. Review the build switches, offline
+project edits, framework version directory, bundle IDs, links and Mach-O
+inventory. Repeat the refusal tests, then verify the signed app, the ticket,
+and an approved update on a disposable Mac.
+
+[Development](README.md)

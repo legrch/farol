@@ -450,6 +450,10 @@ verify_signed() {
   verify_component "$frameworks/Electron Helper (Renderer).app" com.github.Electron.helper
   verify_component "$frameworks/Electron Helper (GPU).app" com.github.Electron.helper
   verify_component "$frameworks/Electron Helper (Plugin).app" com.github.Electron.helper
+  sparkle="$1/Contents/Frameworks/Sparkle.framework"
+  verify_component "$sparkle/Versions/B/Autoupdate" Autoupdate
+  verify_component "$sparkle/Versions/B/Updater.app" org.sparkle-project.Sparkle.Updater
+  verify_component "$sparkle" org.sparkle-project.Sparkle
   /usr/bin/codesign --verify --check-notarization -R="notarized" "$1" || fail 'Could not confirm Apple notarization. Check your connection and try again.'
 }
 if [ "$schema" = farol.github-release/2 ]; then

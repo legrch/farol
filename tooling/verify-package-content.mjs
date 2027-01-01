@@ -1,3 +1,4 @@
+import { verifyUpdates, frameworkName } from "./sparkle-package.mjs";
 import { SIGNING_TEAM_ID } from "./signing-policy.mjs";
 import {
   SIGNED_PACKAGE_SCHEMA,
@@ -197,9 +198,15 @@ export async function verifyPackageContent({
     (await fs.readdir(path.join(contents, "MacOS"))).join("\0") === "Farol",
     "PACKAGE_EXECUTABLE_SET_INVALID",
   );
+  const frameworks = (
+    await fs.readdir(path.join(contents, "Frameworks"))
+  ).sort();
+  const hasSparkle = frameworks.includes(frameworkName);
   requireValue(
-    (await fs.readdir(path.join(contents, "Frameworks"))).join("\0") ===
-      "Electron Runtime.app",
+    frameworks.join("\0") ===
+      ["Electron Runtime.app", ...(hasSparkle ? [frameworkName] : [])].join(
+        "\0",
+      ),
     "PACKAGE_FRAMEWORK_SET_INVALID",
   );
   requireValue(
@@ -367,6 +374,7 @@ export async function verifyPackageContent({
     expectedChannel,
   );
 
+  if (!signed) await verifyUpdates(appPath, embedded, false);
   const mainPlist = path.join(appPath, "Contents/Info.plist");
   requireValue(
     plistValue(mainPlist, "CFBundleDisplayName") === layout.displayName &&

@@ -18,7 +18,7 @@ it("refuses a core-less 0.2 candidate before changing the retained package", asy
     const fixtureTooling = path.join(root, "tooling");
     const builtRoot = path.join(root, "_output/build/app");
     const packageRoot = path.join(root, "_output/package");
-    await fs.mkdir(fixtureTooling);
+    await fs.mkdir(path.join(fixtureTooling, "sparkle"), { recursive: true });
     await fs.mkdir(builtRoot, { recursive: true });
     await fs.mkdir(packageRoot, { recursive: true });
     // Complete static .mjs import closure for package.mjs, copied unchanged.
@@ -26,6 +26,11 @@ it("refuses a core-less 0.2 candidate before changing the retained package", asy
       "package.mjs",
       "package-file-modes.mjs",
       "package-platform.mjs",
+      "sparkle-package.mjs",
+      "sparkle/source.json",
+      "signing-tree.mjs",
+      "signing-policy.mjs",
+      "last-unsigned-release.json",
       "go-core-artifact.mjs",
       "native-launcher.mjs",
       "release-identity.mjs",

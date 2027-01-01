@@ -1,3 +1,8 @@
+import {
+  verifyUpdates,
+  frameworkInventory,
+  frameworkPath,
+} from "./sparkle-package.mjs";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
@@ -149,6 +154,8 @@ async function readUnsigned(directory, candidate, vendor) {
       isDeclaredLauncher(bytes.get(LAUNCHER), manifest.launcher),
     "SIGNING_NATIVE_LAUNCHER_REQUIRED",
   );
+  requireValue(manifest.updates, "SIGNING_UPDATES_REQUIRED");
+  await verifyUpdates(app, manifest, false);
   await verifyGoCoreArtifact(
     path.join(app, RESOURCES),
     manifest.core,
@@ -248,7 +255,16 @@ async function writeInnerManifests(app, source, signed) {
   }
   // The launcher is signed after this file, which can only name it as built.
   const { launcher: rawLauncher, ...rest } = manifest;
-  await write(MANIFEST, json({ ...rest, core, entrySha256, rawLauncher }));
+  const rawUpdates = manifest.updates;
+  const files = await frameworkInventory(path.join(app, frameworkPath));
+  const updates = {
+    ...rawUpdates,
+    framework: { ...rawUpdates.framework, files },
+  };
+  await write(
+    MANIFEST,
+    json({ ...rest, core, entrySha256, rawLauncher, updates, rawUpdates }),
+  );
 }
 
 /** Signs one component and notes the bytes that it got in `signed`. */

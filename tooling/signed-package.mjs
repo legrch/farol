@@ -1,3 +1,4 @@
+import { verifyUpdates } from "./sparkle-package.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -140,9 +141,10 @@ async function observe({ run, app, team, stapled }, tree) {
     HOST,
   ]);
   requireValue(digest === tree, "SIGNED_APP_CHANGED");
-  await assertInventory(app);
   const manifest = JSON.parse(bytes.get(MANIFEST).toString("utf8"));
   assertManifestTrue(manifest, entries);
+  await verifyUpdates(app, manifest, true);
+  await assertInventory(app);
   const identity = assertBuildIdentity(
     JSON.parse(bytes.get(IDENTITY).toString("utf8")),
   );
@@ -277,7 +279,22 @@ function rawExpectations(
   rawSource,
 ) {
   const rawComponents = rawSource?.components;
-  const { rawLauncher, ...rest } = manifest;
+  const { rawLauncher, rawUpdates, updates, ...rest } = manifest;
+  requireValue(
+    rawUpdates?.framework?.files &&
+      updates &&
+      isDeepStrictEqual(
+        {
+          ...updates,
+          framework: {
+            ...updates.framework,
+            files: rawUpdates.framework.files,
+          },
+        },
+        rawUpdates,
+      ),
+    "SIGNED_UPDATES_MISMATCH",
+  );
   assertLauncherDeclaration(rawLauncher);
   // Only the backend needs a proposed raw digest. It must recover both
   // compiled declarations and the original build manifest. Nested Electron
@@ -326,6 +343,7 @@ function rawExpectations(
   const original = packagedManifest(
     { ...rest, core, entrySha256, launcher: rawLauncher },
     true,
+    rawUpdates,
   );
   const manifestBytes = Buffer.from(json(original));
   const components = COMPONENTS.map(({ path, role }) => {
