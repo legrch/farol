@@ -22,6 +22,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	taskport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
@@ -181,7 +182,7 @@ func (l *carriedLog) Stopped(confirmed bool) { l.stopped = append(l.stopped, con
 func TestConnectorCarriesTheOperationsLog(t *testing.T) {
 	c := connectorComposition(t).composed(t)
 	// The methods are those boot opens; the test only watches how the log ends.
-	pipes, err := container.OperationsLog(operations.New(t.Context(), operations.Deps{Log: auditcap.New(auditcap.Deps{}), Timers: systemclock.System{}, Gate: &sync.Mutex{}}))
+	pipes, err := auditrpc.Open(operations.New(t.Context(), operations.Deps{Log: auditcap.New(auditcap.Deps{}), Timers: systemclock.System{}, Gate: &sync.Mutex{}}))
 	if err != nil {
 		t.Fatal(err)
 	}

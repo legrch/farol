@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect/v2"
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -18,7 +17,6 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	system "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
-	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/netgex/rpc"
 )
 
@@ -108,9 +106,7 @@ type opened struct {
 // bound opens the listed procedures of one server.
 func bound(t *testing.T, served *Server, procedures ...string) map[string]rpc.Method {
 	t.Helper()
-	server := connect.NewServer()
-	served.Register(server)
-	methods, err := rpc.Bind(server, invocation.Name, procedures...)
+	methods, err := open(served, procedures...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,11 +118,11 @@ func openedWith(t *testing.T, log *auditcap.Capability) opened {
 	t.Helper()
 	timers := &hurried{ticks: make(chan time.Time)}
 	lifetime := operations.New(t.Context(), operations.Deps{Log: log, Timers: timers, Gate: &sync.Mutex{}, Now: clock{}.Now, Stored: true})
-	return opened{Pipes: Pipes{Owner: lifetime,
-		Desktop: bound(t, New(lifetime, true), computerv1connect.AuditServiceAppendProcedure, computerv1connect.AuditServiceLabelProcedure,
-			computerv1connect.AuditServiceSnapshotProcedure, computerv1connect.AuditServiceNoticeProcedure, computerv1connect.AuditServiceFlushProcedure),
-		Attached: bound(t, New(lifetime, false), computerv1connect.AuditServiceAppendProcedure, computerv1connect.AuditServiceLabelProcedure,
-			computerv1connect.AuditServiceLookupProcedure, computerv1connect.AuditServiceFlushProcedure)}, hurried: timers}
+	pipes, err := Open(lifetime)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return opened{Pipes: pipes, hurried: timers}
 }
 
 func call(t *testing.T, methods map[string]envelope.Method, method, body string) (string, string, map[string]any) {

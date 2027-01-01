@@ -39,6 +39,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	computerlaunch "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
 	publicationapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/evidence"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/boot"
@@ -220,7 +221,7 @@ func (a *computerArea) connector() (*Connector, error) {
 		}
 		a.owned.computer().log = a.stores.operationsLog(a.lifetime, link.Commands())
 		a.owned.computer().support = a.owned.computer().supportOver(a.owned.computer().log.Log)
-		link.Log, err = OperationsLog(a.owned.computer().log)
+		link.Log, err = audit.Open(a.owned.computer().log)
 		return link, err
 	})
 }
