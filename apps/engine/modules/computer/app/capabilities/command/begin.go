@@ -19,6 +19,9 @@ func (r *Capability) Begin(ctx context.Context, cmd capability.CommandAttempt) (
 	operation := cmd.OperationID
 	attempt := newAttempt(cmd.Owner, cmd.Generation, cmd.Participant, cmd.Excerpt)
 	attempt.full = cmd.Full
+	if cmd.Full {
+		attempt.shown = cmd.Shown
+	}
 	attempt.endStart = cmd.End
 	decision, err := c.d.Ledger.Admit(ctx, repo.LedgerAdmission[*Attempt]{OperationID: operation, Attempt: attempt,
 		Decide: func(held repo.LedgerHeld[*Attempt]) ledger.Refusal {

@@ -62,6 +62,8 @@
     "computer.member.leave": "read",
     "computer.member.observe": "read",
     "computer.launch.observe": "read",
+    "computer.owner.list": "read",
+    "computer.owner.stop": "effect",
     "task.model.resolve": "read",
     "task.models.describe": "read",
     "computer.connector.polling": "read",
@@ -4296,6 +4298,40 @@
       "fields": {
         "execution": { "type": "ComputerConnectorExecution" },
         "callId": { "type": "id" }
+      }
+    },
+    "ComputerOwnedCommand": {
+      "type": "object",
+      "fields": {
+        "commandId": { "type": "id" },
+        "text": { "type": "string", "optional": true, "maxBytes": 1600 },
+        "folder": { "type": "string", "optional": true, "maxBytes": 4096 },
+        "startedAt": { "type": "decimal" },
+        "state": {
+          "type": "text",
+          "values": ["running", "stopping", "requested", "exited", "unknown"]
+        },
+        "canStop": { "type": "boolean" }
+      }
+    },
+    "ComputerOwnedCommands": {
+      "type": "object",
+      "fields": {
+        "commands": { "type": "ComputerOwnedCommand[]", "maxItems": 50 },
+        "more": { "type": "boolean" }
+      }
+    },
+    "ComputerOwnedCommandStop": {
+      "type": "object",
+      "fields": {
+        "commandId": { "type": "id" }
+      }
+    },
+    "ComputerOwnedCommandStopped": {
+      "type": "object",
+      "fields": {
+        "commandId": { "type": "id" },
+        "ended": { "type": "boolean" }
       }
     },
     "ComputerConnectorProcessJob": {

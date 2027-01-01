@@ -37,8 +37,16 @@ type CommandAttempt struct {
 	Full                     bool
 	Owner                    Slot
 	Excerpt                  output.CommandExcerpt
+	Shown                    string
 	// End is what a drain calls while the start prepares.
 	End context.CancelFunc
+}
+
+type CommandRun struct {
+	Process   Process
+	Workspace client.ObservationWorkspace
+	Folder    string
+	KeepOpen  bool
 }
 
 // StartedCommand is the live attempt while it starts.
@@ -50,7 +58,7 @@ type StartedCommand interface {
 	Refuse(error)
 	// Run dispatches the child once and starts its collector. It finishes the
 	// attempt itself on every path.
-	Run(ctx context.Context, service Process, workspace client.ObservationWorkspace, keepOpen bool) (handle string, err error)
+	Run(ctx context.Context, run CommandRun) (handle string, err error)
 }
 
 // FoundCommand is one operation as a read finds it.
@@ -103,4 +111,10 @@ type CommandWrite struct {
 type CommandInput interface {
 	Input(ctx context.Context, handle string) (client.ChildInput, error)
 	End(sent, known, closed bool)
+}
+
+// OwnedCommands is the desktop owner's access to the live command ledger.
+type OwnedCommands interface {
+	Owned() ([]process.OwnedCommand, error)
+	StopOwned(ctx context.Context, operation string) (bool, error)
 }

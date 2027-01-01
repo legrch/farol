@@ -33,6 +33,8 @@ type Attempt struct {
 	publicationDone         chan struct{}
 	cancelling              bool
 	cancelUnknown           bool
+	stopRequested           bool
+	shown, folder           string
 	cancelDone              chan struct{}
 	collectionDone          chan struct{}
 	collectionErr           error

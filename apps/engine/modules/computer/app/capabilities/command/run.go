@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -56,13 +55,17 @@ func (s *started) Refuse(err error) {
 
 // Run takes the attempt's engine, makes ONE Dispatch and hands the child to its
 // collector.
-func (s *started) Run(ctx context.Context, service capability.Process, workspace client.ObservationWorkspace, keepOpen bool) (string, error) {
+func (s *started) Run(ctx context.Context, run capability.CommandRun) (string, error) {
 	c, attempt, operation := s.c, s.attempt, s.operation
+	service := run.Process
 	var err error
 	blocked := false
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
-		attempt.service, attempt.workspace = service, workspace
-		attempt.inputOpen = attempt.full && keepOpen
+		attempt.service, attempt.workspace = service, run.Workspace
+		attempt.inputOpen = attempt.full && run.KeepOpen
+		if attempt.full {
+			attempt.folder = run.Folder
+		}
 		attempt.startedAt = c.d.Clock.Now().UnixMilli()
 		// Retirement or recovery may have begun during preparation.
 		blocked = ledger.StartBlocked(*held.State())

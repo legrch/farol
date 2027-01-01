@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package farol.computer.v1;
+
+import "method/v1/name.proto";
+
+option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
+
+// Full commands of this engine, served only on the owner's desktop pipe.
+service OwnerService {
+  rpc List(OwnedCommandsRequest) returns (OwnedCommands) {
+    option (farol.method.v1.outer_name) = "computer.owner.list";
+  }
+  rpc Stop(OwnedCommandStop) returns (OwnedCommandStopped) {
+    option (farol.method.v1.outer_name) = "computer.owner.stop";
+  }
+}
+
+message OwnedCommandsRequest {}
+
+message OwnedCommand {
+  string command_id = 1;
+  optional string text = 2;
+  optional string folder = 3;
+  string started_at = 4;
+  string state = 5;
+  bool can_stop = 6;
+}
+
+message OwnedCommands {
+  repeated OwnedCommand commands = 1;
+  bool more = 2;
+}
+
+message OwnedCommandStop {
+  string command_id = 1;
+}
+
+message OwnedCommandStopped {
+  string command_id = 1;
+  bool ended = 2;
+}

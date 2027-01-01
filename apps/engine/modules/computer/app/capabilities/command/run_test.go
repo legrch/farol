@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/tests/support/commandfixture"
 )
@@ -39,7 +40,7 @@ func TestAStartedAttemptIsFinishedOnEveryPath(t *testing.T) {
 
 	command, _ = begin("blocked")
 	h.l.State.Reserved = true
-	_, err = command.Run(ctx, h.owned.S, nil, false)
+	_, err = command.Run(ctx, capability.CommandRun{Process: h.owned.S})
 	if commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" || h.owned.R.Calls != 0 {
 		t.Fatal("dispatched over a blocked ledger", err)
 	}
@@ -47,7 +48,7 @@ func TestAStartedAttemptIsFinishedOnEveryPath(t *testing.T) {
 	h.l.State.Reserved = false
 
 	command, p = begin("operation")
-	handle, err := command.Run(ctx, h.owned.S, nil, true)
+	handle, err := command.Run(ctx, capability.CommandRun{Process: h.owned.S, KeepOpen: true})
 	if err != nil || handle != "owned-child" || h.owned.Launch.Calls != 1 {
 		t.Fatal(handle, err)
 	}

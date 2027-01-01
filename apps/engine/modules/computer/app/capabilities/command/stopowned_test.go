@@ -1,0 +1,159 @@
+package command
+
+import (
+	"context"
+	"testing"
+	"testing/synctest"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/tests/support/commandfixture"
+)
+
+type stopChild struct {
+	capability.Process
+	calls   int
+	answer  process.CancelStatus
+	failure error
+	before  func()
+}
+
+func (s *stopChild) Handle() string { return "original" }
+
+func (s *stopChild) Stop(_ context.Context, handle string) (process.CancelStatus, error) {
+	if handle != "original" {
+		panic("wrong child")
+	}
+	s.calls++
+	if s.before != nil {
+		s.before()
+	}
+	return s.answer, s.failure
+}
+
+func stopFixture(t *testing.T) (*harness, *Attempt, *stopChild) {
+	h := newHarness(t)
+	p := ownerAttempt(h)
+	child := &stopChild{answer: process.CancelStatusRequested}
+	p.service = child
+	h.stage("operation", p, true)
+	return h, p, child
+}
+
+func TestStopOwnedWaitsForOneSignal(t *testing.T) {
+	for _, first := range []string{"owner", "connector", "drain"} {
+		t.Run(first, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h, p, child := stopFixture(t)
+				service := h.capability()
+				release := make(chan struct{})
+				child.before = func() { <-release }
+				go func() {
+					switch first {
+					case "owner":
+						if _, err := service.StopOwned(t.Context(), "operation"); err != nil {
+							t.Error(err)
+						}
+					case "connector":
+						claim, err := service.Control("operation", child.Handle(), h.slot)
+						if err != nil {
+							t.Error(err)
+							return
+						}
+						_, err = claim.Stop(t.Context(), child.Handle())
+						claim.End(err != nil)
+					case "drain":
+						h.c.stopForDrain(t.Context(), p)
+					}
+				}()
+				synctest.Wait()
+				if !p.cancelling || child.calls != 1 || first != "drain" && h.l.Records["operation"].Settled {
+					t.Fatal("stop was not claimed")
+				}
+				done := make(chan struct{})
+				go func() {
+					defer close(done)
+					if ended, err := service.StopOwned(t.Context(), "operation"); err != nil || ended {
+						t.Error(ended, err)
+					}
+				}()
+				synctest.Wait()
+				select {
+				case <-done:
+					t.Fatal("second press bypassed the claim")
+				default:
+				}
+				close(release)
+				synctest.Wait()
+				<-done
+				if ended, err := service.StopOwned(t.Context(), "operation"); ended || err != nil || child.calls != 1 || !p.stopRequested || !h.l.Records["operation"].Settled {
+					t.Fatal("repeated stop", ended, err, child.calls)
+				}
+			})
+		})
+	}
+}
+
+func TestStopOwnedKeepsUnknownAndReleasesARefusal(t *testing.T) {
+	for _, mode := range []string{"lost", "unknown", "timeout", "refused"} {
+		t.Run(mode, func(t *testing.T) {
+			h, p, child := stopFixture(t)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			switch mode {
+			case "lost":
+				child.failure = uncertain()
+			case "unknown":
+				child.answer = process.CancelStatusUnknown
+			case "timeout":
+				child.before = cancel
+			case "refused":
+				child.failure = refuse("PROCESS_HANDLE_MISMATCH")
+			}
+			service := h.capability()
+			_, err := service.StopOwned(ctx, "operation")
+			if mode == "refused" {
+				if commandfixture.FailureOf(t, err).Code != "PROCESS_HANDLE_MISMATCH" || p.stopRequested || p.cancelUnknown {
+					t.Fatal(err)
+				}
+				child.failure = nil
+				if _, err = service.StopOwned(t.Context(), "operation"); err != nil || child.calls != 2 {
+					t.Fatal("refusal consumed a stop", err)
+				}
+				return
+			}
+			commandfixture.Unknown(t, err)
+			_, err = service.StopOwned(t.Context(), "operation")
+			commandfixture.Unknown(t, err)
+			if child.calls != 1 || !p.cancelUnknown || h.l.Records["operation"].Settled {
+				t.Fatal("unknown was retried or settled")
+			}
+		})
+	}
+}
+
+func TestStopOwnedSendsNothingDuringCompletionOrRetirement(t *testing.T) {
+	h, p, child := stopFixture(t)
+	service := h.capability()
+	p.capturing = true
+	if ended, err := service.StopOwned(t.Context(), "operation"); !ended || err != nil {
+		t.Fatal(ended, err)
+	}
+	p.capturing = false
+	p.execution.Attempted = true
+	if ended, err := service.StopOwned(t.Context(), "operation"); !ended || err != nil {
+		t.Fatal(ended, err)
+	}
+	p.execution.Attempted = false
+	h.l.State.Reserved = true
+	rows, err := service.Owned()
+	if err != nil || len(rows) != 1 || rows[0].CanStop {
+		t.Fatal(rows, err)
+	}
+	for _, id := range []string{"operation", "absent"} {
+		_, err := service.StopOwned(t.Context(), id)
+		if commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" || child.calls != 0 {
+			t.Fatal(id, err)
+		}
+	}
+}

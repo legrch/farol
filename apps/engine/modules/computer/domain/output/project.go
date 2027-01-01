@@ -3,7 +3,11 @@
 
 package output
 
-import "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+import (
+	"strings"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+)
 
 // Filter masks one complete scalar of audit text.
 type Filter func(string) (string, error)
@@ -76,4 +80,14 @@ func fits(details process.AuditDetails, size Size) bool {
 	}
 	n, err := size(details)
 	return err == nil && Fits(n)
+}
+
+// Line is a bounded single line of the projected command for its owner.
+func (e CommandExcerpt) Line() string {
+	line := strings.Join(strings.Fields(e.excerpt.Text), " ")
+	chars := []rune(line)
+	if len(chars) > 400 {
+		return string(chars[:399]) + "…"
+	}
+	return line
 }

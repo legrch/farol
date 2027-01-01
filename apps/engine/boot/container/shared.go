@@ -143,6 +143,7 @@ func (r *container) typed() (map[string]envelope.Method, error) {
 		ModelCalls(r.task().modelRollback, claim),
 		RegistryCalls(r.chat().tabs),
 		HandoffOwnerCalls(r.task().owner),
+		OwnedCommandCalls(r.computer().connector),
 		LaunchCalls(r.launch.lifetime, r.launch.fence),
 		BrowseCalls(SettingsReads(r.computer().ingress.root, r.computer().ingress.browsing)),
 		HostCalls(r.computer().desktopFacts),
