@@ -740,6 +740,16 @@ async function runScenario(scenario) {
       assert.equal(preserved.focusedWindows, 0, "CHECK_WINDOW_STOLE_FOCUS");
       assert.equal(preserved.windows, 1, "CHECK_CREATED_SECOND_WINDOW");
       await page.getByRole("button", { name: "Back", exact: true }).click();
+      report.browserHistory = await application.evaluate(
+        ({ webContents }, id) => {
+          const history = webContents.fromId(id).navigationHistory;
+          return {
+            active: history.getActiveIndex(),
+            urls: history.getAllEntries().map((entry) => entry.url),
+          };
+        },
+        preservedOwner.id,
+      );
       const ownerUrl = () =>
         application.evaluate(
           ({ webContents }, id) => webContents.fromId(id)?.getURL(),

@@ -801,7 +801,8 @@ async function proveSecondLaunchDuringStartup() {
     "--demo",
     `--user-data-dir=${userData}`,
     `--preview-window-mode=${windowMode}`,
-    "--preview-startup-delay-ms=5000",
+    // Under the five seconds after which a start answers "starting".
+    "--preview-startup-delay-ms=3000",
   ];
   const launchEnvironment = {
     ...profile.environment,
