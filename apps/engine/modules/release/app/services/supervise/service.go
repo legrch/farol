@@ -1,7 +1,6 @@
 package supervise
 
 import (
-	"context"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
@@ -14,7 +13,7 @@ type Deps struct {
 	Updater   client.Updater
 	Installed update.Release
 	Clock     clock.Clock
-	Wait      func(context.Context, time.Duration) error
+	Timer     func(time.Duration) (<-chan time.Time, func() bool)
 }
 
 type Service struct {

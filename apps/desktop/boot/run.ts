@@ -28,7 +28,8 @@ const host = composeDesktopHost({
   declarations,
   environment,
   parts: {
-    announceQuit: (drained) => announceQuit(drained),
+    announceQuit: (drained, restart) =>
+      announceQuit(drained, undefined, restart),
   },
 });
 

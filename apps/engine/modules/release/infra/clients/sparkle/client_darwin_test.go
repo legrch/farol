@@ -22,7 +22,7 @@ func TestIncompletePackageStaysPassive(t *testing.T) {
 		t.Fatal("missing policy permitted updates")
 	}
 	staged, err := c.Check(t.Context(), nil)
-	if staged || err != nil || c.Install(t.Context()) != nil {
+	if staged || err != nil || c.Install(t.Context(), false) != nil {
 		t.Fatal("passive client staged an update")
 	}
 	c.Discard()

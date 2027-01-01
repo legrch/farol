@@ -56,13 +56,46 @@ type Place struct {
 	Framework, Feed, Key, Writable, Translocated bool
 }
 
+func Enabled(place Place) bool {
+	return place.Framework && place.Feed && place.Key
+}
+
 func Possible(place Place) bool {
-	return place.Framework && place.Feed && place.Key && place.Writable && !place.Translocated
+	return Enabled(place) && place.Writable && !place.Translocated
+}
+
+type State string
+
+const (
+	Idle     State = "idle"
+	Checking State = "checking"
+	Current  State = "current"
+	Ready    State = "ready"
+	Failed   State = "failed"
+	Blocked  State = "blocked"
+)
+
+type Status struct {
+	State   State
+	Version string
+}
+
+func (s Status) Valid() bool {
+	switch s.State {
+	case Ready:
+		_, valid := triple(s.Version)
+		return valid
+	case Idle, Checking, Current, Failed, Blocked:
+		return s.Version == ""
+	default:
+		return false
+	}
 }
 
 type Ended struct {
 	Code    int
 	Drained bool
+	Restart bool
 }
 
 // Install uses the launcher's result after it reaps the desktop. The desktop
@@ -70,4 +103,8 @@ type Ended struct {
 // deliberately sends itself SIGKILL. The launcher reports zero for that exit.
 func Install(ended Ended, staged bool) bool {
 	return staged && ended.Drained && ended.Code == 0
+}
+
+func Reopen(ended Ended, staged bool) bool {
+	return Install(ended, staged) && ended.Restart
 }

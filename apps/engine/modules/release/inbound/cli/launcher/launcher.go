@@ -17,7 +17,7 @@ import (
 const Name = "run-desktop-launcher"
 
 // Launch runs the packaged desktop with the original streams.
-type Launch func(executable string, args []string, input, output *os.File, diagnostics io.Writer) update.Ended
+type Launch func(executable string, args []string, input, output *os.File, diagnostics io.Writer, asked func()) update.Ended
 
 // Deps are what the command needs from its caller.
 type Deps struct {
@@ -25,6 +25,7 @@ type Deps struct {
 	Executable func() (string, error)
 	// Launch runs the desktop launcher.
 	Launch      Launch
+	Tell        func(update.Status)
 	Supervision supervise.Deps
 	Loop        func(func() int) int
 }
@@ -42,8 +43,8 @@ func New(dependencies Deps) command.Command {
 		}
 		run := func() int {
 			deps := dependencies.Supervision
-			deps.Desktop = packaged{start: func() update.Ended {
-				return dependencies.Launch(executable, args, input, output, diagnostics)
+			deps.Desktop = packaged{tell: dependencies.Tell, start: func(asked func()) update.Ended {
+				return dependencies.Launch(executable, args, input, output, diagnostics, asked)
 			}}
 			result, err := supervise.New(deps).Run(context.Background(), supervise.RunCommand{})
 			if err != nil {
@@ -59,9 +60,14 @@ func New(dependencies Deps) command.Command {
 }
 
 type packaged struct {
-	start func() update.Ended
+	start func(func()) update.Ended
+	tell  func(update.Status)
 }
 
-func (p packaged) Run() update.Ended {
-	return p.start()
+func (p packaged) Run(asked func()) update.Ended {
+	return p.start(asked)
+}
+
+func (p packaged) Tell(status update.Status) {
+	p.tell(status)
 }

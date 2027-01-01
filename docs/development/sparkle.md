@@ -46,7 +46,7 @@ Check the feed, key, typed settings and embedded file digests before
 On a disposable Mac, run `node tests/native/update/journey.mjs --framework=/absolute/patched`
 from the repository root with the output directory from the build above. Allow
 five minutes for the real launcher to check local signed feeds and quit in
-fourteen scenarios. The journey uses ad hoc signatures, a stand-in for Electron
+sixteen scenarios. The journey uses ad hoc signatures, a stand-in for Electron
 and a stub backend. It prints each verdict and removes the disposable apps and
 the test identifier’s caches and preferences on exit.
 

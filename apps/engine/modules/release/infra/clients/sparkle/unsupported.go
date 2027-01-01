@@ -20,7 +20,7 @@ func (c *client) Check(context.Context, func(update.Release) bool) (bool, error)
 	return false, nil
 }
 
-func (c *client) Install(context.Context) error {
+func (c *client) Install(context.Context, bool) error {
 	return nil
 }
 

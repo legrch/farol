@@ -1,5 +1,5 @@
 import { app, dialog } from "electron";
-import { watchLauncher } from "../host/quit/lifetime";
+import { watchLauncher as watchLifetime } from "../host/quit/lifetime";
 import { terminateNow } from "../host/quit/quit";
 import { createGracefulQuitSignals } from "../host/quit/signal";
 import { runPrimaryStartup } from "../host/startup/primary";
@@ -105,6 +105,8 @@ function runDesktop(
   primaryInstanceLock: boolean,
 ): void {
   const { cells } = base;
+  const watchLauncher = (gone: () => void) =>
+    watchLifetime(gone, base.update.receive);
   const { runtimeEnvironment } = base.environment;
   runPrimaryStartup({
     primaryInstanceLock,

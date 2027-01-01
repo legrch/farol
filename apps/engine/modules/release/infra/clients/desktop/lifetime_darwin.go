@@ -26,7 +26,7 @@ var (
 	errObservationUnavailable = errors.New("desktop_launcher_observation_unavailable")
 )
 
-const frameLimit = 4096
+const frameLimit = 256
 
 // quitFrame is the desktop's exact announcement, written after its drained
 // Quit receipt and just before app.exit. Only these bytes are recognized.
@@ -76,11 +76,13 @@ func arm(queue, pid int) error {
 
 // New registers before AppKit starts. Keep both signals caught until process
 // exit, even while the launcher decides whether to install after Wait.
-func New() func(string, []string, *os.File, *os.File, io.Writer) update.Ended {
+func New() *connection {
+	c := &connection{}
 	signals := notify()
-	return func(executable string, args []string, input, output *os.File, diagnostics io.Writer) update.Ended {
-		return run(executable, args, input, output, diagnostics, signals)
+	c.Launch = func(executable string, args []string, input, output *os.File, diagnostics io.Writer, asked func()) update.Ended {
+		return run(executable, args, input, output, diagnostics, signals, c, asked)
 	}
+	return c
 }
 
 func notify() chan os.Signal {
@@ -90,11 +92,11 @@ func notify() chan os.Signal {
 }
 
 // Run starts the already packaged runtime for the backend command.
-func Run(executable string, args []string, input, output *os.File, diagnostics io.Writer) update.Ended {
-	return run(executable, args, input, output, diagnostics, nil)
+func Run(executable string, args []string, input, output *os.File, diagnostics io.Writer, asked func()) update.Ended {
+	return run(executable, args, input, output, diagnostics, nil, &connection{}, asked)
 }
 
-func run(executable string, args []string, input, output *os.File, diagnostics io.Writer, signals <-chan os.Signal) update.Ended {
+func run(executable string, args []string, input, output *os.File, diagnostics io.Writer, signals <-chan os.Signal, c *connection, asked func()) update.Ended {
 	diagnostics, releaseDiagnostics := nonFatalDiagnostics(diagnostics)
 	defer releaseDiagnostics()
 	contents := filepath.Dir(filepath.Dir(filepath.Dir(executable)))
@@ -115,7 +117,7 @@ func run(executable string, args []string, input, output *os.File, diagnostics i
 	defer metadata.Close()
 	defer childMetadata.Close()
 	// os.Pipe creates close-on-exec descriptors. Only the launcher keeps the
-	// silent writer, so even SIGKILL delivers EOF to the desktop.
+	// status writer, so even SIGKILL delivers EOF to the desktop.
 	childLifeline, lifeline, err := os.Pipe()
 	if err != nil {
 		return update.Ended{Code: 78}
@@ -146,7 +148,21 @@ func run(executable string, args []string, input, output *os.File, diagnostics i
 		_ = command.Wait()
 		return update.Ended{Code: 78}
 	}
-	return hold(command, desktop, queue, metadata, signals, diagnostics)
+	detach := c.attach(lifeline)
+	defer detach()
+	return hold(command, desktop, queue, metadata, signals, diagnostics, asked)
+}
+
+// One non-blocking write below PIPE_BUF either sends the whole line or drops
+// it. os.File.Write would wait for the pipe to become writable again.
+func (c *connection) attach(pipe *os.File) func() {
+	fd := int(pipe.Fd())
+	if fd < 3 || unix.SetNonblock(fd, true) != nil {
+		return func() {}
+	}
+	return c.connect(func(line []byte) {
+		_, _ = unix.Write(fd, line)
+	})
 }
 
 func withoutLifetimeEnvironment(env []string) []string {
@@ -180,7 +196,7 @@ func nonFatalDiagnostics(writer io.Writer) (io.Writer, func()) {
 	return owned, func() { _ = owned.Close() }
 }
 
-func hold(command *exec.Cmd, desktop identity, queue int, metadata *os.File, signals <-chan os.Signal, diagnostics io.Writer) update.Ended {
+func hold(command *exec.Cmd, desktop identity, queue int, metadata *os.File, signals <-chan os.Signal, diagnostics io.Writer, asked func()) update.Ended {
 	diagnostics, releaseDiagnostics := nonFatalDiagnostics(diagnostics)
 	defer releaseDiagnostics()
 	// The lifetime loop never blocks on stderr: a full pipe with a live but
@@ -194,29 +210,17 @@ func hold(command *exec.Cmd, desktop identity, queue int, metadata *os.File, sig
 	defer func() { metadata.Close(); close(done); <-readerDone }()
 	go func() {
 		defer close(readerDone)
-		defer close(frames)
-		s := bufio.NewScanner(metadata)
-		s.Buffer(make([]byte, frameLimit+1), frameLimit+1)
-		s.Split(exactLines)
-		for s.Scan() {
-			line := append([]byte(nil), s.Bytes()...)
-			select {
-			case frames <- line:
-			case <-done:
-				return
-			}
-		}
+		readFrames(metadata, frames, done)
 	}()
 	exited, status := false, 0
 	// The retained child is not reaped until its exit event, so its PID cannot
 	// be reused: this owner alone may signal it, until Wait.
 	var quitAt time.Time
 	killed := false
-	// announced: the desktop sent the exact drained-Quit frame. A desktop that
-	// then ends itself by SIGKILL, to skip a teardown that can hang, finished
-	// the same drained Quit as the watchdog's kill would have. The unconfirmed
-	// frame arms the same watchdog but never sets this.
-	announced := false
+	// A desktop that sends a drained Quit and ends itself by SIGKILL has
+	// finished the same Quit as the watchdog's kill would have. An unconfirmed
+	// frame arms the same watchdog without confirming the drain.
+	receipt := announcement{asked: asked}
 	for {
 		select {
 		case sig := <-signals:
@@ -226,17 +230,14 @@ func hold(command *exec.Cmd, desktop identity, queue int, metadata *os.File, sig
 				frames = nil
 				break
 			}
-			if drained := bytes.Equal(line, quitFrame); drained || bytes.Equal(line, unconfirmedQuitFrame) {
-				// No diagnostic write here: a blocked stderr must never delay
-				// the watchdog on this sole event loop.
-				if !exited && quitAt.IsZero() {
-					quitAt = time.Now()
-				}
-				announced = announced || drained
+			if !receipt.accept(line) {
+				frames = nil
+				metadata.Close()
 				break
 			}
-			frames = nil
-			metadata.Close()
+			if !bytes.Equal(line, checkFrame) && !exited && quitAt.IsZero() {
+				quitAt = time.Now()
+			}
 		default:
 		}
 		var events [8]unix.Kevent_t
@@ -261,9 +262,8 @@ func hold(command *exec.Cmd, desktop identity, queue int, metadata *os.File, sig
 				// A frame written just before the desktop ended itself may still be
 				// in flight to this loop. Read what is already there, bounded, so a
 				// drained Quit is not mistaken for a crash.
-				if frames != nil && !announced {
-					accepted, refused := readExitFrames(frames, 250*time.Millisecond)
-					announced = accepted
+				if frames != nil && !receipt.drained {
+					refused := receipt.readExitFrames(frames, 250*time.Millisecond)
 					if refused {
 						_, _ = io.WriteString(diagnostics, "desktop_launcher_frame_refused\n")
 						frames = nil
@@ -280,7 +280,7 @@ func hold(command *exec.Cmd, desktop identity, queue int, metadata *os.File, sig
 					// desktop's own hard exit) is a clean desktop exit: report code 0
 					// so the packaged teardown contract sees the same receipt. A kill
 					// after the unconfirmed frame alone is not clean.
-					if announced && killedByWatchdog(command) {
+					if receipt.drained && killedByWatchdog(command) {
 						status = 0
 					}
 				}
@@ -297,7 +297,7 @@ func hold(command *exec.Cmd, desktop identity, queue int, metadata *os.File, sig
 			quitAt = time.Time{}
 		}
 		if exited {
-			return update.Ended{Code: status, Drained: announced}
+			return update.Ended{Code: status, Drained: receipt.drained, Restart: receipt.restart}
 		}
 	}
 }
@@ -336,6 +336,27 @@ func (a *asyncDiagnostics) close(limit time.Duration) {
 	}
 }
 
+// readFrames hands over complete lines. An oversized line ends admission, and the
+// closed pipe makes the desktop's next write fail, so it does not count on the
+// watchdog.
+func readFrames(metadata io.ReadCloser, frames chan<- []byte, done <-chan struct{}) {
+	defer close(frames)
+	s := bufio.NewScanner(metadata)
+	s.Buffer(make([]byte, frameLimit), frameLimit)
+	s.Split(exactLines)
+	for s.Scan() {
+		line := append([]byte(nil), s.Bytes()...)
+		select {
+		case frames <- line:
+		case <-done:
+			return
+		}
+	}
+	if s.Err() != nil {
+		metadata.Close()
+	}
+}
+
 // exactLines yields only complete newline-terminated lines, byte for byte: no
 // carriage-return stripping and no unterminated final token at EOF, so a
 // truncated or noncanonical frame never matches.
@@ -349,26 +370,45 @@ func exactLines(data []byte, atEOF bool) (int, []byte, error) {
 	return 0, nil, nil
 }
 
-// readExitFrames reads the frames already in flight when the desktop's exit is
-// observed, bounded by limit. Like the live path, the first line that is neither
-// exact Quit frame closes admission: a quit frame after it is never honored.
-// accepted is true only for the drained frame read before any such line.
-func readExitFrames(frames <-chan []byte, limit time.Duration) (accepted, refused bool) {
+var checkFrame = []byte(`{"schema":"farol.desktop-update/1","order":"check"}`)
+var restartFrame = []byte(`{"schema":"farol.desktop-quit/1","drained":true,"restart":true}`)
+
+type announcement struct {
+	asked            func()
+	drained, restart bool
+}
+
+// Both paths stop at the first unrecognized line. An order never arms the
+// watchdog. Only the first drained announcement decides about restarting.
+func (a *announcement) accept(line []byte) bool {
+	switch {
+	case bytes.Equal(line, checkFrame):
+		a.asked()
+	case bytes.Equal(line, unconfirmedQuitFrame):
+	case bytes.Equal(line, quitFrame), bytes.Equal(line, restartFrame):
+		if !a.drained {
+			a.drained = true
+			a.restart = bytes.Equal(line, restartFrame)
+		}
+	default:
+		return false
+	}
+	return true
+}
+
+func (a *announcement) readExitFrames(frames <-chan []byte, limit time.Duration) bool {
 	grace := time.After(limit)
 	for {
 		select {
 		case line, ok := <-frames:
 			if !ok {
-				return accepted, refused
+				return false
 			}
-			switch {
-			case bytes.Equal(line, quitFrame):
-				accepted = true
-			case !bytes.Equal(line, unconfirmedQuitFrame):
-				return accepted, true
+			if !a.accept(line) {
+				return true
 			}
 		case <-grace:
-			return accepted, refused
+			return false
 		}
 	}
 }

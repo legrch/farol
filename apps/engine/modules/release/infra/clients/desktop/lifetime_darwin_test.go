@@ -17,6 +17,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/release/domain/update"
 )
 
 func TestLifetimeObservationFailureHoldsUntilExplicitTermination(t *testing.T) {
@@ -57,12 +59,12 @@ func TestLifetimeActor(t *testing.T) {
 		return c
 	}
 	if role == "native" {
-		launch := New()
+		launch := New().Launch
 		if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
 			t.Fatal(err)
 		}
 		backend := filepath.Join(root, "Contents", "Resources", "app", "farol-backend")
-		ended := launch(backend, nil, os.Stdin, os.Stdout, os.Stderr)
+		ended := launch(backend, nil, os.Stdin, os.Stdout, os.Stderr, func() {})
 		if ended.Code != 79 {
 			t.Fatalf("queued termination was not forwarded: %+v", ended)
 		}
@@ -75,7 +77,7 @@ func TestLifetimeActor(t *testing.T) {
 	if role == "lifeline" {
 		if os.Getenv("FAROL_DESKTOP_LIFETIME") != "1" {
 			backend := filepath.Join(root, "Contents", "Resources", "app", "farol-backend")
-			os.Exit(Run(backend, []string{executable}, os.Stdin, os.Stdout, os.Stderr).Code)
+			os.Exit(Run(backend, []string{executable}, os.Stdin, os.Stdout, os.Stderr, func() {}).Code)
 		}
 		if os.Getenv("FAROL_DESKTOP_LIFELINE") != "1" {
 			t.Fatal("launcher did not advertise its lifeline")
@@ -127,6 +129,11 @@ func TestLifetimeActor(t *testing.T) {
 		metadata := os.NewFile(7, "metadata")
 		switch role {
 		case "quit-desktop-silent":
+		case "quit-desktop-restart-exit":
+			both := append(append([]byte(nil), checkFrame...), '\n')
+			if _, err := metadata.Write(append(append(both, restartFrame...), '\n')); err != nil {
+				os.Exit(85)
+			}
 		case "quit-desktop-truncated":
 			// Body without its newline, then the channel closes: never a frame.
 			_, _ = metadata.Write(quitFrame)
@@ -202,7 +209,12 @@ func TestLifetimeActor(t *testing.T) {
 			c.Wait()
 			os.Exit(82)
 		}
-		ended := hold(c, desktop, q, r, make(chan os.Signal), os.Stderr)
+		orders := 0
+		ended := hold(c, desktop, q, r, make(chan os.Signal), os.Stderr, func() { orders++ })
+		restarting := role == "quit-guardian-restart-exit"
+		if ended.Restart != restarting || (orders == 1) != restarting {
+			t.Fatalf("role %s, restart %v, orders %d", role, ended.Restart, orders)
+		}
 		wantDrained := !strings.Contains(role, "unconfirmed") && role != "quit-guardian-badframe"
 		if ended.Drained != wantDrained {
 			t.Fatalf("role %s, drained %v", role, ended.Drained)
@@ -403,6 +415,7 @@ func TestLifetimeNativeQuitExitWatchdog(t *testing.T) {
 	}{
 		{"quit-guardian-unconfirmed-hang", "79", true},
 		{"quit-guardian-unconfirmed-exit", "0", false},
+		{"quit-guardian-restart-exit", "0", false},
 		{"quit-guardian-upgraded-hang", "0", true},
 	} {
 		out, err, _ = run(c.role, 10*time.Second)
@@ -450,9 +463,94 @@ func TestReadExitFramesRefusesAtTheFirstInvalidLine(t *testing.T) {
 		{"nothing", nil, false, false},
 	}
 	for _, c := range cases {
-		accepted, refused := readExitFrames(feed(c.lines...), time.Second)
+		a := announcement{}
+		refused := a.readExitFrames(feed(c.lines...), time.Second)
+		accepted := a.drained
 		if accepted != c.accepted || refused != c.refused {
 			t.Fatalf("%s: accepted=%v refused=%v, want %v %v", c.name, accepted, refused, c.accepted, c.refused)
 		}
 	}
+}
+
+func TestReadFramesClosesThePipeAfterAnOversizedLine(t *testing.T) {
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer read.Close()
+	defer write.Close()
+	frames := make(chan []byte, 2)
+	go readFrames(read, frames, nil)
+	sent := append(append(bytes.Clone(checkFrame), '\n'), bytes.Repeat([]byte("x"), frameLimit+1)...)
+	if _, err := write.Write(sent); err != nil {
+		t.Fatal(err)
+	}
+	var got [][]byte
+	for line := range frames {
+		got = append(got, line)
+	}
+	if len(got) != 1 || !bytes.Equal(got[0], checkFrame) {
+		t.Fatalf("frames %q", got)
+	}
+	// The reader closes the pipe before it reports the end of the frames.
+	if _, err := write.Write(append(bytes.Clone(quitFrame), '\n')); !errors.Is(err, syscall.EPIPE) {
+		t.Fatalf("a Quit frame was accepted after the end: %v", err)
+	}
+}
+
+func TestUpdateFramesAtExit(t *testing.T) {
+	const order = `{"schema":"farol.desktop-update/1","order":"check"}`
+	const restart = `{"schema":"farol.desktop-quit/1","drained":true,"restart":true}`
+	for _, tc := range []struct {
+		lines                      []string
+		asked                      int
+		accepted, restart, refused bool
+	}{
+		{[]string{order, order, restart}, 2, true, true, false},
+		{[]string{order, string(quitFrame)}, 1, true, false, false},
+		{[]string{order}, 1, false, false, false},
+		{[]string{order, "unknown", restart}, 1, false, false, true},
+		{[]string{restart + "\r"}, 0, false, false, true},
+		{[]string{string(unconfirmedQuitFrame), restart}, 0, true, true, false},
+	} {
+		frames := make(chan []byte, len(tc.lines))
+		for _, line := range tc.lines {
+			frames <- []byte(line)
+		}
+		close(frames)
+		asked := 0
+		a := announcement{asked: func() { asked++ }}
+		refused := a.readExitFrames(frames, time.Second)
+		if refused != tc.refused || a.drained != tc.accepted || a.restart != tc.restart || asked != tc.asked {
+			t.Fatalf("lines %q, refused %v, drained %v, restart %v, orders %d", tc.lines, refused, a.drained, a.restart, asked)
+		}
+	}
+}
+
+func TestStalledAndClosedLifeline(t *testing.T) {
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer read.Close()
+	defer write.Close()
+	c := &connection{}
+	detach := c.attach(write)
+	defer detach()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range 10000 {
+			c.Tell(update.Status{State: update.Checking})
+		}
+	}()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		read.Close()
+		<-done
+		t.Fatal("a stalled lifeline blocked Tell")
+	}
+	read.Close()
+	c.Tell(update.Status{State: update.Current})
 }

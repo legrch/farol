@@ -44,7 +44,7 @@ func TestPossible(t *testing.T) {
 		{true, true, true, false, false}: false,
 		{true, true, true, true, true}:   false,
 	} {
-		if Possible(place) != want {
+		if Enabled(place) != (place.Framework && place.Feed && place.Key) || Possible(place) != want {
 			t.Errorf("place %+v, want %v", place, want)
 		}
 	}
@@ -55,13 +55,33 @@ func TestInstall(t *testing.T) {
 		ended        Ended
 		staged, want bool
 	}{
-		{Ended{0, true}, true, true},
-		{Ended{0, false}, true, false},
-		{Ended{3, true}, true, false},
-		{Ended{0, true}, false, false},
+		{Ended{Code: 0, Drained: true}, true, true},
+		{Ended{}, true, false},
+		{Ended{Code: 3, Drained: true}, true, false},
+		{Ended{Code: 0, Drained: true}, false, false},
 	} {
-		if Install(tc.ended, tc.staged) != tc.want {
+		if Reopen(tc.ended, tc.staged) {
+			t.Fatal("ordinary Quit requested a restart")
+		}
+		tc.ended.Restart = true
+		if Install(tc.ended, tc.staged) != tc.want || Reopen(tc.ended, tc.staged) != tc.want {
 			t.Errorf("exit %+v, staged %v, want %v", tc.ended, tc.staged, tc.want)
+		}
+	}
+}
+
+func TestStatus(t *testing.T) {
+	for status, want := range map[Status]bool{
+		{}:                                false,
+		{State: "unknown"}:                false,
+		{State: Ready}:                    false,
+		{State: Ready, Version: "1.01.0"}: false,
+		{State: Ready, Version: "1.0.1"}:  true,
+		{State: Idle, Version: "1.0.1"}:   false,
+		{State: Blocked}:                  true,
+	} {
+		if status.Valid() != want {
+			t.Errorf("status %+v, want valid %v", status, want)
 		}
 	}
 }

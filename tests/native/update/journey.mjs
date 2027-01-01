@@ -21,6 +21,7 @@ import { LAUNCHER, RUNTIME } from "../../../tooling/signing-policy.mjs";
 import {
   bundleId,
   cases,
+  desktopCases,
   identifier,
   offer,
   immediate,
@@ -213,6 +214,8 @@ async function exercise(session) {
   const { name, dir, app } = session;
   const events = join(dir, "events");
   const failures = [];
+  if (name === "ask") writeFileSync(join(dir, "ask"), "check");
+  const started = Date.now();
   launch(session);
   try {
     await waitFor("Electron startup", 10000, () => {
@@ -220,7 +223,14 @@ async function exercise(session) {
         throw session.error ?? new Error("Launcher exited before Electron");
       return read(events).includes("start 1.0.0 ");
     });
-    await waitFor("check or staged installer", 170000, () => ready(session));
+    await waitFor(
+      "check or staged installer",
+      name === "ask" ? 35000 : 170000,
+      () =>
+        ready(session) &&
+        (!desktopCases.includes(name) ||
+          read(events).includes("ready 1.0.1\n")),
+    );
     // Let AppKit finish dispatching the ready callback or enter its run loop.
     await sleep(500, undefined, { signal });
     if (version(app) !== "1.0.0/100")
@@ -248,9 +258,24 @@ async function exercise(session) {
       () => version(app) === "1.0.1/101",
     ).catch((error) => failures.push(error.message));
   } else await sleep(remaining(), undefined, { signal });
+  const duration = Date.now() - started;
+  if (name === "restart") {
+    await waitFor(
+      "one relaunch and exit",
+      remaining(),
+      () =>
+        read(events).includes("start 1.0.1 ") && processes(dir).length === 0,
+    ).catch((error) => failures.push(error.message));
+  }
+  // An unwanted start can follow the swap a little later.
+  if (installs) await sleep(5000, undefined, { signal });
   const log = read(events);
   const evidence = {
     ...session.exit,
+    duration,
+    asked: log.includes("asked\n"),
+    ready: log.includes("ready 1.0.1\n"),
+    restart: log.includes("restart\n"),
     elapsed: session.elapsed,
     starts: [...log.matchAll(/^start (\S+)/gmu)].map((match) => match[1]),
     eof: log.includes("eof\n"),

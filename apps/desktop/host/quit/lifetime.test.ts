@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   announceQuit,
   DRAINED_QUIT_FRAME,
+  RESTART_QUIT_FRAME,
   LAUNCHER_LIFELINE,
   LAUNCHER_PIPE,
   launcherListens,
@@ -33,6 +34,36 @@ describe("Quit announcement", () => {
     )?.[1];
     expect(literal).toBe('{"schema":"farol.desktop-quit/1","drained":false}');
     expect(UNCONFIRMED_QUIT_FRAME).toBe(`${literal}\n`);
+  });
+
+  it("matches the exact restart frame", () => {
+    expect(RESTART_QUIT_FRAME).toBe(
+      '{"schema":"farol.desktop-quit/1","drained":true,"restart":true}\n',
+    );
+  });
+
+  it.runIf(process.platform === "darwin").each([
+    [true, RESTART_QUIT_FRAME],
+    [false, UNCONFIRMED_QUIT_FRAME],
+  ])("writes the restart wish only on drained=%s", (drained, expected) => {
+    const module = fileURLToPath(new URL("./lifetime.ts", import.meta.url));
+    const output = execFileSync(
+      "/bin/sh",
+      [
+        "-c",
+        'exec 9>&1; { "$1" -e "$2" 7>&1 >/dev/null 9>&-; } | /bin/cat >&9',
+        "sh",
+        process.execPath,
+        `import(${JSON.stringify(module)}).then((m) =>
+          process.exit(m.announceQuit(${drained}, undefined, true) ? 0 : 1)
+        )`,
+      ],
+      {
+        encoding: "utf8",
+        env: { ...process.env, FAROL_DESKTOP_LIFETIME: "1" },
+      },
+    );
+    expect(output).toBe(expected);
   });
 
   it("keeps the announcement and lifetime pipes in their Go slots", () => {
@@ -115,14 +146,14 @@ describe.runIf(process.platform === "darwin")("launcher lifeline", () => {
       },
     );
 
-  it("ignores bytes until the writer closes and reports EOF once", () => {
+  it("passes bytes on and reports EOF once", () => {
     const output = run(
       'printf bytes | "$1" -e "$2" 8<&0 </dev/null',
       `const keepAlive = setInterval(() => {}, 1000);
-       m.watchLauncher(() => { console.log("gone"); clearInterval(keepAlive); });
+       m.watchLauncher(() => { console.log("gone"); clearInterval(keepAlive); }, data => process.stdout.write(data));
        if ("FAROL_DESKTOP_LIFELINE" in process.env) throw new Error("word leaked");`,
     );
-    expect(output).toBe("gone\n");
+    expect(output).toBe("bytesgone\n");
   });
 
   it("reports a read failure once and releases the pipe", () => {
