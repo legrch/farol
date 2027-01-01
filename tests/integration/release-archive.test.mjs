@@ -147,6 +147,7 @@ export function sourceIdentity(root, scope) {
     path.join(tooling, "verify-package-standalone.mjs"),
     `import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 const root = path.dirname(import.meta.dirname);
 const a = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 ${rejected ? "throw new Error('fixture restored-package refusal');" : ""}
@@ -158,7 +159,15 @@ while (true) fs.writeSync(${verifierFlood === "stdout" ? 1 : 2}, Buffer.alloc(40
 }
 const actual = Object.fromEntries(['product', 'bundleId', 'version', 'buildVersion', 'sourceCommit', 'sourceTreeDigest', 'buildId', 'artifactSha256'].map(k => [k, a[k]]));
 if(a.schema===8){
- if(!fs.existsSync(process.argv[7]))throw Error("missing private declaration");
+ // Model the standalone verifier's raw input checks on both archive reads.
+ const raw = path.join(root, '_output/package/Farol.app');
+ if(process.argv[8] !== raw) throw Error("missing raw app argument");
+ const facts = JSON.parse(fs.readFileSync(process.argv[7]));
+ const hash = name => createHash('sha256').update(fs.readFileSync(path.join(raw, name))).digest('hex');
+ if(hash("Contents/Resources/app/build-manifest.json") !== facts.manifest)
+   throw Error("raw manifest mismatch");
+ if(hash(facts.helper.path) !== facts.helper.sha256) throw Error("raw helper mismatch");
+ fs.appendFileSync(path.join(root, '_output/signed-reads'), process.argv[3] + '\\n');
  actual.teamId="TESTTEAM01";
 }
 Object.assign(actual, {updateChannel: a.updateChannel, signing: a.signing.kind, notarized: a.notarized});
@@ -316,48 +325,148 @@ afterEach(async () => {
     await fs.rm(root, { recursive: true, force: true });
 });
 
+async function signedFixture(options) {
+  const f = await fixture(options);
+  const raw = f.artifact;
+  Object.assign(raw, {
+    version: "0.6.0",
+    buildVersion: "90",
+    updateChannel: "github-stable",
+    signing: { ...raw.signing, reason: "stable-distribution" },
+  });
+  const manifest = path.join(f.resource, "build-manifest.json");
+  f.embedded.version = raw.version;
+  await fs.writeFile(manifest, JSON.stringify(f.embedded));
+  await fs.writeFile(f.artifactFile, JSON.stringify(raw));
+  const directory = path.join(f.root, "_output/signed");
+  const signedApp = path.join(directory, appName);
+  await fs.cp(f.app, signedApp, { recursive: true });
+  const a = {
+    ...structuredClone(raw),
+    artifactPath: signedApp,
+    artifactSha256: "f".repeat(64),
+    schema: 8,
+    notarized: true,
+    rawArtifactSha256: raw.artifactSha256,
+    rawElectronTreeSha256: raw.electronSourceSha256,
+    signing: {
+      kind: "developer-id",
+      identifier: raw.bundleId,
+      teamId: "TESTTEAM01",
+      runtimeBytes: "signed-vendor-derivative",
+      notarySubmissionId: "12345678-1234-1234-1234-123456789abc",
+    },
+  };
+  delete a.electronSourceSha256;
+  a.runtime.rawDistribution = a.runtime.distribution;
+  delete a.runtime.distribution;
+  a.runtime.layout = "nested-signed-vendor-derivative";
+  const helper =
+    "Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron";
+  const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
+  const facts = {
+    manifest: hash(await fs.readFile(manifest)),
+    helper: {
+      path: helper,
+      sha256: hash(await fs.readFile(path.join(f.app, helper))),
+    },
+  };
+  const declaration = path.join(directory, "signed-derivative.json");
+  const signedFile = path.join(directory, "artifact.json");
+  await fs.writeFile(declaration, JSON.stringify(facts));
+  a.signing.derivativeSha256 = hash(await fs.readFile(declaration));
+  await fs.writeFile(signedFile, JSON.stringify(a));
+  return {
+    ...f,
+    signedApp,
+    signedFile,
+    declaration,
+    manifest,
+    facts,
+    signed: a,
+  };
+}
+
 describe("release archive CLI fixture contract", () => {
-  it("uses the verified team for format 2 and keeps the declaration private", async () => {
-    const f = await fixture();
-    const a = f.artifact;
-    Object.assign(a, {
-      schema: 8,
-      version: "0.6.0",
-      buildVersion: "90",
-      updateChannel: "github-stable",
-      notarized: true,
-      rawArtifactSha256: "f".repeat(64),
-      rawElectronTreeSha256: a.electronSourceSha256,
-      signing: {
-        kind: "developer-id",
-        identifier: a.bundleId,
-        teamId: "TESTTEAM01",
-        runtimeBytes: "signed-vendor-derivative",
-        derivativeSha256: "c".repeat(64),
-        notarySubmissionId: "12345678-1234-1234-1234-123456789abc",
-      },
-    });
-    delete a.electronSourceSha256;
-    a.runtime.rawDistribution = a.runtime.distribution;
-    delete a.runtime.distribution;
-    a.runtime.layout = "nested-signed-vendor-derivative";
-    await fs.writeFile(f.artifactFile, JSON.stringify(a));
-    const directory = path.dirname(f.artifactFile);
+  it.each(["pending", "refused", "unknown", "unreadable"])(
+    "refuses unsigned fallback when the notary record is %s",
+    async (state) => {
+      const f = await fixture();
+      await fs.writeFile(
+        path.join(f.root, "_output/signing.notary.json"),
+        state === "unreadable"
+          ? "{"
+          : JSON.stringify({
+              state,
+              sourceArtifactSha256: f.artifact.artifactSha256,
+            }),
+      );
+      expect(prepare(f).stderr).toContain("NOTARY_RECORD_EXISTS");
+    },
+  );
+
+  it("verifies the unsigned source before reading the signed app", async () => {
+    const f = await signedFixture({ sourceRejected: true });
+    expect(prepare(f).stderr).toContain("SOURCE_PACKAGE_REJECTED");
+    await expect(
+      fs.stat(path.join(f.root, "_output/signed-reads")),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("requires the raw package beside a signed candidate", async () => {
+    const f = await signedFixture();
+    await fs.rm(path.dirname(f.artifactFile), { recursive: true });
+    expect(prepare(f).stderr).toContain("RAW_PACKAGE_MISSING");
+  });
+
+  it("refuses a replaced raw manifest", async () => {
+    const f = await signedFixture();
+    await fs.appendFile(f.manifest, " ");
+    expect(prepare(f).stderr).toContain("raw manifest mismatch");
+  });
+
+  it("refuses a rehashed declaration of another raw helper", async () => {
+    const f = await signedFixture();
+    f.facts.helper.sha256 = "0".repeat(64);
+    const bytes = JSON.stringify(f.facts);
+    await fs.writeFile(f.declaration, bytes);
+    f.signed.signing.derivativeSha256 = createHash("sha256")
+      .update(bytes)
+      .digest("hex");
+    await fs.writeFile(f.signedFile, JSON.stringify(f.signed));
+    expect(prepare(f).stderr).toContain("raw helper mismatch");
+  });
+
+  it("refuses a signed artifact in the raw directory", async () => {
+    const f = await signedFixture();
+    await fs.rm(path.dirname(f.signedFile), { recursive: true });
     await fs.writeFile(
-      path.join(directory, "signed-derivative.json"),
-      "fixture declaration",
+      f.artifactFile,
+      JSON.stringify({ ...f.signed, artifactPath: f.app }),
     );
-    const embeddedFile = path.join(
-      directory,
-      "Farol.app/Contents/Resources/app/build-manifest.json",
+    expect(prepare(f).stderr).toContain("ARTIFACT_SCHEMA_INVALID");
+  });
+
+  it("refuses an unsigned artifact in the signed directory", async () => {
+    const f = await signedFixture();
+    await fs.writeFile(
+      f.signedFile,
+      JSON.stringify({ ...f.artifact, artifactPath: f.signedApp }),
     );
-    const embedded = JSON.parse(await fs.readFile(embeddedFile, "utf8"));
-    embedded.version = a.version;
-    await fs.writeFile(embeddedFile, JSON.stringify(embedded));
+    expect(prepare(f).stderr).toContain("ARTIFACT_SCHEMA_INVALID");
+  });
+
+  it("uses the verified team for format 2 and keeps the declaration private", async () => {
+    const f = await signedFixture();
     const result = prepare(f);
     expect(result.stderr).toBe("");
     expect(result.status).toBe(0);
     const { manifest } = JSON.parse(result.stdout);
+    expect(
+      (await fs.readFile(path.join(f.root, "_output/signed-reads"), "utf8"))
+        .trim()
+        .split("\n"),
+    ).toEqual([f.signedApp, path.join(f.output, "private/restore", appName)]);
     expect(manifest).toMatchObject({
       schema: "farol.github-release/2",
       signing: "developer-id",
@@ -616,16 +725,21 @@ print(json.dumps(sorted({n.split("/")[0] for n in z.namelist()})))
     ["an equal build", "0.6.0", "89", "SIGNED_VERSION_NOT_ABOVE_UNSIGNED"],
     ["a lower version", "0.5.9", "90", "SIGNED_VERSION_NOT_ABOVE_UNSIGNED"],
     ["a beta", "0.6.0-owner.beta.1", "90", "SIGNED_VERSION_NOT_ABOVE_UNSIGNED"],
-    // Above in both: only the signed format itself is not admitted yet.
+    // Above in both: the signing fields still have to match schema 8.
     ["both higher", "0.5.100", "90", "ARTIFACT_SCHEMA_INVALID"],
   ])(
     "holds a signed release with %s against the last unsigned one",
     async (_name, signedVersion, buildVersion, code) => {
       const f = await fixture();
+      const directory = path.join(f.root, "_output/signed");
+      await fs.mkdir(directory);
       f.artifact.schema = 8;
       f.artifact.version = signedVersion;
       f.artifact.buildVersion = buildVersion;
-      await fs.writeFile(f.artifactFile, JSON.stringify(f.artifact));
+      await fs.writeFile(
+        path.join(directory, "artifact.json"),
+        JSON.stringify(f.artifact),
+      );
       const result = prepare(f);
       expect(result.status).toBe(1);
       expect(result.stderr).toContain(`RELEASE_ARCHIVE_REFUSED:${code}`);

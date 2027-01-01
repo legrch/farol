@@ -12,15 +12,15 @@ acceptance.
 A new release changes four values in one commit: `version` in `package.json`,
 the root `version` (twice) in `package-lock.json`, `product.version` in
 `resources.json`, **and `farolRelease.buildVersion` in `package.json`**. The
-build number must be strictly greater than every earlier release of the same
-channel, so that two releases never share one (0.5.27 shipped with 0.5.26's build
+build number must be strictly greater than every earlier release across both
+channels, so that two releases never share one (0.5.27 shipped with 0.5.26's build
 82). A published tag is never moved, so a release with a
 wrong build number is fixed only by the next version.
 
-`task release:preflight` enforces this: it reads every reachable `v*` release tag
-of the channel and refuses a new version whose build number does not exceed the
-highest of them (`RELEASE_BUILD_VERSION_NOT_ADVANCED`), and it refuses a shallow
-checkout instead of skipping the comparison.
+`task release:preflight` reads reachable `v*` release tags across both channels,
+including `-owner.beta.0`. It excludes the current version's own tag and refuses
+a build number at or below the highest remaining value
+(`RELEASE_BUILD_VERSION_NOT_ADVANCED`). A shallow checkout fails the history check.
 
 ## Fast candidate loop
 
@@ -48,14 +48,20 @@ PATH=/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin \
   <full-clean-HEAD-SHA-1> <new-output-directory>
 ```
 
-The producer derives its root from its own location. Its only package inputs are
-`_output/package/artifact.json` and `_output/package/Farol.app`. Current production
-requires schema 7 and the embedded Go core; schema 5 and schema 6 remain historical
-verification/recovery boundaries, not alternative producer inputs. The owning
-`package-layout.mjs` contract must also confirm the schema-7 core and `Farol.app`
-layout. Product and bundle identity remain `Farol` and
-`io.github.legrch.farol` for compatibility. This command does not change package
-versions, build versions, or retained historical releases.
+The producer derives its root from its own location. It always requires the
+unsigned schema 7 candidate in `_output/package`, with `artifact.json` and
+`Farol.app`. If `_output/signed` exists, the producer requires its schema 8
+Developer ID package and private `signed-derivative.json` alongside the app.
+A failed signed check stops preparation. An unsigned release requires both
+`_output/signed` and `_output/signing.notary.json` to be absent. Any submission
+record blocks unsigned publication, even if its contents are unreadable.
+
+Both schemas use the branded Go core layout from `package-layout.mjs`.
+The product is `Farol` and the bundle identifier is `io.github.legrch.farol`.
+Schemas 5 and 6 remain historical verification and recovery boundaries.
+The [signed package policy](reference/modules/release/signed-package.md) requires
+a stable version and build number above the last unsigned release. The Team ID
+pin is empty, so production currently refuses all signed packages.
 
 The preparation gates are:
 
@@ -65,9 +71,14 @@ The preparation gates are:
    Git blob identities, and check executable modes even when Git ignores modes.
    Then call current `sourceIdentity(root, ".")` and
    `assertExactSourceIdentity`; repeat these source gates after the roundtrip.
-2. Invoke the checkout's `tooling/verify-package.mjs` before writing the
-   archive. This verifier owns the complete package, build/input ledger,
-   runtime, resource, signing, and embedded Go checks. The producer also binds the
+2. Verify the unsigned candidate first with the checkout's
+   `tooling/verify-package.mjs`. For schema 8, check the signed app before
+   archiving and again after extraction against the same raw app and private
+   declaration. Both reads compare the reconstructed manifest bytes, build
+   identity, input ledger and component measurements with the raw package.
+   The ZIP carries the declaration digest. The declaration stays private.
+   The verifiers check the package, build inputs, runtime, resources,
+   signatures and embedded Go core. The producer also binds the
    schema-4 embedded manifest and core declaration to this release's source/build
    identity and exact `darwin/arm64` target, verifies the declaration hash and the
    physical executable's size, SHA-256 and Mach-O header, and repeats that bounded
@@ -99,7 +110,9 @@ The preparation gates are:
    hashes establish internal consistency, not permission to execute its JavaScript.
    Neither the packaged verifier nor Electron nor the restored app is executed.
    Require every measured source/build/package identity,
-   build version, channel and unsigned claim to match the canonical candidate.
+   build version, channel, signing and notarization claims to match the candidate.
+   For schema 8, the verified team and the complete verifier result must also
+   agree across the roundtrip.
    Verifier stdout/stderr are capped while the original child writes, with a
    180-second deadline; an oversized or timed-out invocation is terminated once
    and its original terminal is awaited. No temporary capture file can grow
@@ -114,7 +127,9 @@ Exactly these three output-root files are intended for deliberate publication:
 - `farol-release.json`
 - `SHA256SUMS`
 
-The manifest uses strict `farol.github-release/1`, `repository: "legrch/farol"`,
+The manifest uses `farol.github-release/1` for unsigned packages and
+`farol.github-release/2` for signed, notarized packages with a verified `teamId`.
+Both formats use `repository: "legrch/farol"`,
 `channel: "stable"` for ordinary semantic versions or `"owner-beta"` for the
 retained beta format, the exact ZIP size and digest, and the measured package
 identity. `artifactSha256` is the extracted app tree digest, distinct from the ZIP

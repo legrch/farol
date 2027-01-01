@@ -87,6 +87,10 @@ it("reads release tags from Git and fails closed without full history", () => {
       version: "0.5.27",
       farolRelease: { buildVersion: "82", updateChannel: "github-stable" },
     },
+    "v0.6.0-owner.beta.0": {
+      version: "0.6.0-owner.beta.0",
+      farolRelease: { buildVersion: "83", updateChannel: "github-owner-beta" },
+    },
   };
   const git =
     (shallow, tagPackages = packages) =>
@@ -99,6 +103,11 @@ it("reads release tags from Git and fails closed without full history", () => {
   expect(reachableReleases(git("false"))).toEqual([
     { version: "0.5.26", buildVersion: "82", updateChannel: "github-stable" },
     { version: "0.5.27", buildVersion: "82", updateChannel: "github-stable" },
+    {
+      version: "0.6.0-owner.beta.0",
+      buildVersion: "83",
+      updateChannel: "github-owner-beta",
+    },
   ]);
   expect(() => reachableReleases(git("true"))).toThrow(
     "RELEASE_HISTORY_UNAVAILABLE",

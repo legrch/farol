@@ -9,7 +9,10 @@ import { treeDigest } from "../../tooling/artifact-digest.mjs";
 import { createBuildIdentity } from "../../tooling/build-identity-contract.mjs";
 import { toolRunner } from "../../tooling/apple-tools.mjs";
 import { holdFileLock } from "../../tooling/file-lock.mjs";
-import { SCRIPT_LAUNCHER } from "../../tooling/native-launcher.mjs";
+import {
+  SCRIPT_LAUNCHER,
+  packagedManifest,
+} from "../../tooling/native-launcher.mjs";
 import {
   ELECTRON_RUNTIME,
   runtimeClosure,
@@ -159,26 +162,27 @@ var REVIEWED = ["${tunnel.sha256}"];
     "tunnel-client",
   ];
   const launcher = await fs.readFile(path.join(app, LAUNCHER));
-  await put(
-    at("build-manifest.json"),
-    json({
+  const manifest = packagedManifest(
+    {
       schema: 4,
-      buildId: identity.buildId,
-      inputLedgerSha256: "c".repeat(64),
       core,
       launcher: {
         path: LAUNCHER,
         size: launcher.length,
         sha256: sha256(launcher),
       },
+      buildId: identity.buildId,
+      inputLedgerSha256: "c".repeat(64),
       entries,
       entrySha256: Object.fromEntries(
         await Promise.all(
           entries.map(async (name) => [name, sha256(await read(name))]),
         ),
       ),
-    }),
+    },
+    true,
   );
+  await put(at("build-manifest.json"), json(manifest));
   vendor ??= {
     runtimeTree: await treeDigest(path.join(app, RUNTIME)),
     "tunnel-client": tunnel.sha256,
@@ -284,6 +288,26 @@ describe("reading a whole signed app with scripted Apple tools", () => {
       expectedChannel: "github-stable",
     };
   }
+  it("recovers the exact manifest bytes in package order", async () => {
+    const original = await fs.readFile(
+      path.join(app, RESOURCES, "build-manifest.json"),
+    );
+    expect(Object.keys(JSON.parse(original)).at(-1)).toBe("launcher");
+    const input = await signedFixture();
+    const declaration = await readJSON(
+      path.join(output, "signed-derivative.json"),
+    );
+    expect(declaration.raw.buildManifestSha256).toBe(sha256(original));
+    await expect(verifySignedPackage(input)).resolves.toBeTruthy();
+  });
+  it("refuses a replacement raw manifest even when the artifact names the new tree", async () => {
+    const input = await signedFixture();
+    await fs.appendFile(path.join(app, RESOURCES, "build-manifest.json"), " ");
+    input.artifact.rawArtifactSha256 = await treeDigest(app);
+    await expect(
+      verifySignedPackage({ ...input, rawAppPath: app }),
+    ).rejects.toThrow("SIGNED_DERIVATIVE_RAW_MISMATCH");
+  });
   it("binds the whole stapled app to its declaration and the pinned team", async () => {
     const input = await signedFixture();
     const digest = await treeDigest(path.join(input.appPath, RUNTIME));

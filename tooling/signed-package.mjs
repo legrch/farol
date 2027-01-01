@@ -6,7 +6,10 @@ import { TREE_DIGEST_VERSION, treeDigest } from "./artifact-digest.mjs";
 import { assertBuildIdentity } from "./build-identity-contract.mjs";
 import { verifiedSignature } from "./code-signature.mjs";
 import { verifyGoCoreArtifact } from "./go-core-artifact.mjs";
-import { assertLauncherDeclaration } from "./native-launcher.mjs";
+import {
+  assertLauncherDeclaration,
+  packagedManifest,
+} from "./native-launcher.mjs";
 import { ELECTRON_RUNTIME, signedRuntimeClosure } from "./runtime-contract.mjs";
 import {
   TUNNEL_CLIENT,
@@ -227,7 +230,7 @@ export async function bind(
     source,
     team = SIGNING_TEAM_ID,
     stapled = false,
-    rawComponents,
+    rawSource,
   },
   tree,
   declaration,
@@ -236,7 +239,7 @@ export async function bind(
   const observation = await observe({ run, app, team, stapled }, tree);
   const observed = observation.signed;
   const trustedRaw =
-    source?.raw ?? rawExpectations(declaration.raw, observation, rawComponents);
+    source?.raw ?? rawExpectations(declaration.raw, observation, rawSource);
   return assertSignedDerivativeBinding(
     declaration ?? {
       schema: SIGNED_DERIVATIVE_SCHEMA,
@@ -271,17 +274,11 @@ export async function bind(
 function rawExpectations(
   raw,
   { manifest, identity, entries, bytes },
-  rawComponents,
+  rawSource,
 ) {
+  const rawComponents = rawSource?.components;
   const { rawLauncher, ...rest } = manifest;
   assertLauncherDeclaration(rawLauncher);
-  if (rawComponents) {
-    requireValue(
-      rawComponents.find((part) => part.path === LAUNCHER).raw.sha256 ===
-        rawLauncher.sha256,
-      "SIGNED_DERIVATIVE_RAW_MISMATCH",
-    );
-  }
   // Only the backend needs a proposed raw digest. It must recover both
   // compiled declarations and the original build manifest. Nested Electron
   // digests have no separate pin outside the reviewed distribution tree.
@@ -326,18 +323,11 @@ function rawExpectations(
     "SIGNING_HOST_DECLARATION_IRREVERSIBLE",
   );
   entrySha256["main.cjs"] = sha256(host);
-  // The build writes launcher immediately after core. The digest includes
-  // property order, even though signing moves rawLauncher to the end.
-  const original = Object.fromEntries(
-    Object.entries({ ...rest, core, entrySha256 }).flatMap(([key, value]) =>
-      key === "core"
-        ? [
-            [key, value],
-            ["launcher", rawLauncher],
-          ]
-        : [[key, value]],
-    ),
+  const original = packagedManifest(
+    { ...rest, core, entrySha256, launcher: rawLauncher },
+    true,
   );
+  const manifestBytes = Buffer.from(json(original));
   const components = COMPONENTS.map(({ path, role }) => {
     let digest;
     if (path === LAUNCHER)
@@ -358,9 +348,18 @@ function rawExpectations(
     return { path, role, raw: digest };
   }).sort(byPath);
 
+  if (rawSource) {
+    requireValue(
+      manifestBytes.equals(rawSource.manifestBytes) &&
+        isDeepStrictEqual(components, rawSource.components) &&
+        isDeepStrictEqual(identity, rawSource.buildIdentity) &&
+        manifest.inputLedgerSha256 === rawSource.inputLedgerSha256,
+      "SIGNED_DERIVATIVE_RAW_MISMATCH",
+    );
+  }
   return {
     buildIdentity: identity,
-    buildManifestSha256: sha256(json(original)),
+    buildManifestSha256: sha256(manifestBytes),
     inputLedgerSha256: manifest.inputLedgerSha256,
     runtime: rawRuntime(components),
     components,
@@ -407,6 +406,34 @@ export function assertSignedIdentity(artifact, team = SIGNING_TEAM_ID) {
   );
 }
 
+// Read the manifest and identity from the same tree that the unsigned
+// verifier accepted. Fence the separate component measurements with that digest.
+async function measureRawSource(app, expectedDigest) {
+  const { digest, bytes } = await snapshotTree(app, [MANIFEST, IDENTITY]);
+  requireValue(digest === expectedDigest, "PACKAGE_RAW_DIGEST_MISMATCH");
+  const manifestBytes = bytes.get(MANIFEST);
+  const manifest = JSON.parse(manifestBytes.toString("utf8"));
+  await assertInventory(app);
+  const components = await measureRawComponents(app);
+  requireValue(
+    rawRuntime(components).extractedTree.sha256 ===
+      ELECTRON_RUNTIME.extractedTreeDigest,
+    "PACKAGE_ELECTRON_SOURCE_MISMATCH",
+  );
+  requireValue(
+    (await measureTree(app)).sha256 === digest,
+    "PACKAGE_RAW_DIGEST_MISMATCH",
+  );
+  return {
+    manifestBytes,
+    buildIdentity: assertBuildIdentity(
+      JSON.parse(bytes.get(IDENTITY).toString("utf8")),
+    ),
+    inputLedgerSha256: manifest.inputLedgerSha256,
+    components,
+  };
+}
+
 export async function verifySignedPackage({
   artifact,
   appPath,
@@ -432,24 +459,11 @@ export async function verifySignedPackage({
   const declaration = parseSignedDerivativeProvenance(
     JSON.parse(bytes.toString("utf8")),
   );
-  // The archive job still has the raw build. Measure every nested vendor
-  // component there too, including the ones with no individual source pin.
-  let rawComponents;
-  if (rawAppPath) {
-    await assertInventory(rawAppPath);
-    rawComponents = await measureRawComponents(rawAppPath);
-    requireValue(
-      rawRuntime(rawComponents).extractedTree.sha256 ===
-        ELECTRON_RUNTIME.extractedTreeDigest,
-      "PACKAGE_ELECTRON_SOURCE_MISMATCH",
-    );
-    requireValue(
-      (await measureTree(rawAppPath)).sha256 === artifact.rawArtifactSha256,
-      "PACKAGE_RAW_DIGEST_MISMATCH",
-    );
-  }
+  const rawSource = rawAppPath
+    ? await measureRawSource(rawAppPath, artifact.rawArtifactSha256)
+    : undefined;
   const bound = await bind(
-    { run, app: appPath, team, stapled: true, rawComponents },
+    { run, app: appPath, team, stapled: true, rawSource },
     artifact.artifactSha256,
     declaration,
   );

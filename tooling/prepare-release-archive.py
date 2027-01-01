@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 APP_NAME = "Farol.app"
 RAW_PACKAGE = ROOT / "_output/package"
 SIGNED_PACKAGE = ROOT / "_output/signed"
+NOTARY_RECORD = ROOT / "_output/signing.notary.json"
 # The signer publishes its result atomically beside its raw input. A refused
 # signed candidate must never fall back to publishing the unsigned original.
 PACKAGE = SIGNED_PACKAGE if os.path.lexists(SIGNED_PACKAGE) else RAW_PACKAGE
@@ -181,13 +182,29 @@ def require_above_last_unsigned(artifact):
             "SIGNED_VERSION_NOT_ABOVE_UNSIGNED")
 
 
-def read_artifact():
-    for directory in (ROOT / "_output", PACKAGE):
+def require_unsigned_candidate():
+    # Only the signer can retire a submission, after publishing its signed app.
+    for path, code in ((NOTARY_RECORD, "NOTARY_RECORD_EXISTS"),
+                       (SIGNED_PACKAGE, "SIGNED_PACKAGE_EXISTS")):
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            continue
+        raise ValueError(code)
+
+
+def read_artifact(package=None):
+    if package is None:
+        package = PACKAGE
+    artifact_file = package / "artifact.json"
+    for directory in (ROOT / "_output", package):
         require(stat.S_ISDIR(directory.lstat().st_mode), "PACKAGE_DIRECTORY_INVALID")
-    info = regular_file(ARTIFACT, 16 * 1024)
-    artifact = json.loads(b"".join(regular_chunks(ARTIFACT, 16 * 1024, info)))
+    info = regular_file(artifact_file, 16 * 1024)
+    artifact = json.loads(b"".join(regular_chunks(artifact_file, 16 * 1024, info)))
     require(type(artifact) is dict, "ARTIFACT_FIELDS_INVALID")
-    signed = type(artifact.get("schema")) is int and artifact["schema"] == 8
+    signed = package == SIGNED_PACKAGE
+    require(type(artifact.get("schema")) is int and artifact["schema"] == (8 if signed else 7),
+            "ARTIFACT_SCHEMA_INVALID")
     fields = ARTIFACT_FIELDS
     if signed:
         require_above_last_unsigned(artifact)
@@ -195,10 +212,7 @@ def read_artifact():
                 and artifact["signing"].get("kind") == "developer-id", "ARTIFACT_SCHEMA_INVALID")
         fields = fields - {"electronSourceSha256"} | {"rawArtifactSha256", "rawElectronTreeSha256"}
     require(set(artifact) == fields, "ARTIFACT_FIELDS_INVALID")
-    require(type(artifact["schema"]) is int and artifact["schema"] in (7, 8),
-            "ARTIFACT_SCHEMA_INVALID")
-    require(PACKAGE != SIGNED_PACKAGE or signed, "ARTIFACT_SCHEMA_INVALID")
-    require(artifact["artifactPath"] == str(APP), "ARTIFACT_PATH_INVALID")
+    require(artifact["artifactPath"] == str(package / APP_NAME), "ARTIFACT_PATH_INVALID")
     stable = artifact["updateChannel"] == "github-stable"
     version_pattern = r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)" + ("" if stable else r"-owner\.beta\.(0|[1-9][0-9]*)")
     require(re.fullmatch(version_pattern, artifact["version"]) is not None, "VERSION_INVALID")
@@ -471,25 +485,39 @@ def verify_physical_package(artifact_file, app, artifact, declaration):
                  str(artifact_file), str(app), artifact["version"], artifact["buildVersion"],
                  artifact["updateChannel"]]
     if declaration is not None:
-        arguments.append(str(declaration))
-        if PACKAGE == SIGNED_PACKAGE:
-            arguments.append(str(RAW_PACKAGE / APP_NAME))
+        arguments.extend([str(declaration), str(RAW_PACKAGE / APP_NAME)])
     return trusted_run(arguments)
 
 
 def prepare(expected, destination):
+    if PACKAGE == RAW_PACKAGE:
+        require_unsigned_candidate()
     artifact, public, artifact_info = read_artifact()
     signed = artifact["schema"] == 8
     declaration = PACKAGE / "signed-derivative.json"
     declaration_info = regular_file(declaration, 1024 * 1024) if signed else None
     source_before = clean_source(expected, artifact)
+    if signed:
+        require(os.path.lexists(RAW_PACKAGE), "RAW_PACKAGE_MISSING")
+        raw, _, raw_info = read_artifact(RAW_PACKAGE)
+        require(raw["artifactSha256"] == artifact["rawArtifactSha256"]
+                and raw["electronSourceSha256"] == artifact["rawElectronTreeSha256"]
+                and all(raw[key] == artifact[key] for key in FIELDS if key != "artifactSha256")
+                and raw["builtAt"] == artifact["builtAt"]
+                and raw["updateChannel"] == artifact["updateChannel"], "RAW_PACKAGE_MISMATCH")
     entries = members()
     parents = [(directory, directory.lstat()) for directory in (ROOT / "_output", PACKAGE)]
+
+    if signed:
+        parents.append((RAW_PACKAGE, RAW_PACKAGE.lstat()))
 
     def unchanged_package():
         unchanged(ARTIFACT, artifact_info)
         if signed:
             unchanged(declaration, declaration_info)
+            unchanged(RAW_PACKAGE / "artifact.json", raw_info)
+        else:
+            require_unsigned_candidate()
         for path, _, info in entries:
             unchanged(path, info)
         for directory, before in parents:
@@ -503,16 +531,10 @@ def prepare(expected, destination):
                 "PACKAGE_DIRECTORY_CHANGED",
             )
 
+    source_verification = verify_source_package()
     if signed:
-        if PACKAGE == SIGNED_PACKAGE:
-            require(stat.S_ISDIR(RAW_PACKAGE.lstat().st_mode), "PACKAGE_DIRECTORY_INVALID")
-            raw = json.loads(b"".join(regular_chunks(RAW_PACKAGE / "artifact.json", 16 * 1024)))
-            require(type(raw) is dict and raw["artifactSha256"] == artifact["rawArtifactSha256"]
-                    and raw["buildId"] == artifact["buildId"], "RAW_PACKAGE_MISMATCH")
-            verify_source_package()
+        unchanged_package()
         source_verification = verify_physical_package(ARTIFACT, APP, artifact, declaration)
-    else:
-        source_verification = verify_source_package()
     core_before = verify_core(APP, artifact)
     require(not destination.exists() and not destination.is_symlink(), "OUTPUT_EXISTS")
     require(not destination.resolve().is_relative_to(APP), "OUTPUT_INSIDE_APP")
