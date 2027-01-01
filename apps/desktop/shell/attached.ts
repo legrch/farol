@@ -1,8 +1,5 @@
 import type { ConnectionStatusView } from "../ipc/computer/status";
 import type { ConnectionStatusCapture } from "../connector/capture";
-import { connectorRuntimeUncertain } from "../ipc/configuration/uncertainty";
-import { liveRuntime } from "../ipc/computer/live";
-import { onboardingFacts } from "../ipc/computer/onboarding";
 import type { ProductConfigurationService } from "../configuration/product";
 
 // Whether the menu bar may show the connector as attached: only while a recent
@@ -15,7 +12,6 @@ export type MenuBarAttachedPorts = Readonly<{
   connectionStatusCurrent: (capture: ConnectionStatusCapture) => boolean;
   configuration: () => Pick<ProductConfigurationService, "snapshot"> | null;
   workspaceMutationOccupied: () => boolean;
-  buildId: string;
 }>;
 
 export function menuBarAttached(
@@ -24,23 +20,20 @@ export function menuBarAttached(
   return (state) => {
     const capture = ports.captureConnectionStatus();
     const snapshot = ports.configuration()?.snapshot();
-    const facts =
-      snapshot?.status === "ready"
-        ? onboardingFacts(snapshot.settings, ports.buildId)
-        : null;
+    const assessment =
+      snapshot?.status === "ready" ? snapshot.assessment : undefined;
     return (
       state === "recent_transport" &&
       capture?.kind === "running" &&
       ports.connectionStatusCurrent(capture) &&
       snapshot?.status === "ready" &&
       !ports.workspaceMutationOccupied() &&
-      !connectorRuntimeUncertain(snapshot.settings) &&
+      assessment !== undefined &&
+      !assessment.connectorUncertain &&
       snapshot.settings.computer.pendingEdit === null &&
       !snapshot.settings.setup.computer.outcomeUnknown &&
-      // The capture above is of a running connector.
-      liveRuntime(snapshot, ports.buildId, true) &&
-      facts?.runtimeCurrent === true &&
-      facts.confirmed
+      assessment.runtimeCurrent &&
+      assessment.confirmed
     );
   };
 }

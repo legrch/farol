@@ -1,6 +1,6 @@
+import { connectorAssessment } from "../../../ipc/configuration/selected";
 import { liveRuntime } from "../../../ipc/computer/live";
 import { savedSignIn } from "../../../ipc/computer/readiness";
-import { connectorConfirmed } from "../../../ipc/configuration/selected";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { dependencyFences } from "../../command/admission/fences";
 import { connectionRefused, windowSteps } from "../../checkpoint/completion";
@@ -11,22 +11,15 @@ export function computerSetup(snapshot: WindowSnapshot) {
   const settings = savedSettings(snapshot);
   const { current, running, checks } = windowSteps(snapshot);
   const buildId = snapshot.buildId ?? "";
-  const runtimeCurrent =
-    current &&
-    snapshot.configuration?.status === "ready" &&
-    liveRuntime(snapshot.configuration, buildId, running);
+  const assessment = connectorAssessment(snapshot.configuration);
+  const runtimeCurrent = current && liveRuntime(assessment, running);
   const { pending, unknown } = dependencyFences(snapshot, "computer");
   // The engine checks every saved folder. An empty catalogue needs no access.
   const folderCurrent =
     settings?.computer.workspaces.length === 0 || checks.folders;
-  const localConnectionCurrent =
-    checks.connection &&
-    !pending &&
-    !unknown &&
-    !settings?.computer.pendingEdit;
+  const localConnectionCurrent = checks.connection && !pending && !unknown;
   // Confirmation survives a stopped runtime and does not require an app label.
-  const confirmed =
-    current && settings !== null && connectorConfirmed(settings);
+  const confirmed = current && assessment?.confirmed === true;
   return {
     runtimeCurrent,
     ready:

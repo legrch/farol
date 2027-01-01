@@ -3,6 +3,7 @@ import {
   openAdmission,
   openFacts,
 } from "../../../tests/support/desktop-admission";
+import { published } from "../../../tests/fixtures/steps";
 import { guidedSettingsFixture } from "../../../tests/fixtures/guided-onboarding";
 import type { ProductConfigurationResult } from "../ipc/configuration/contract";
 import { createConnectorPing, PING_PROMPT } from "./ping";
@@ -15,8 +16,10 @@ function build() {
     tunnelId: connector.tunnelId!,
     connectorGeneration: connector.generation,
   };
+  const snapshot = published(settings);
   const state = {
     status: "ready" as "ready" | "error",
+    selectedApp: snapshot.assessment?.selectedApp,
     embedded: true,
     route: true,
   };
@@ -46,7 +49,13 @@ function build() {
       ({
         snapshot: () =>
           state.status === "ready"
-            ? { status: "ready", settings }
+            ? {
+                ...snapshot,
+                assessment: {
+                  ...snapshot.assessment,
+                  selectedApp: state.selectedApp,
+                },
+              }
             : { status: "error", error: "SETTINGS_READ_FAILED" },
       }) as never,
     chatGptRoute: () => (state.route ? (route as never) : null),
@@ -168,7 +177,7 @@ describe("Ping", () => {
     [
       "no chosen app",
       "CONNECTOR_APP_TARGET_REQUIRED",
-      (f) => (f.settings.connectors.secureMcp.chatgptApp = null),
+      (f) => (f.state.selectedApp = undefined),
     ],
     [
       "a draft in the composer",

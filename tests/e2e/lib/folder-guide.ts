@@ -3,9 +3,8 @@ import { randomUUID } from "node:crypto";
 import type {
   ProductConfigurationCommand,
   ProductConfigurationResult,
-  ProductSettings,
+  ProductConfigurationSnapshot,
 } from "../../../apps/desktop/ipc/configuration/contract";
-import { selectedConnectorApp } from "../../../apps/desktop/ipc/configuration/selected.ts";
 
 type Guide = Extract<
   ProductConfigurationCommand,
@@ -14,7 +13,7 @@ type Guide = Extract<
 
 /** Bind one request to the last settings returned by the public bridge. */
 export function folderGuide(
-  { computer, connectors }: ProductSettings,
+  snapshot: ProductConfigurationSnapshot,
   buildId: string,
   workspaceId: string,
   plan: Pick<
@@ -22,8 +21,10 @@ export function folderGuide(
     "access" | "commands" | "filePolicy" | "gitHistoryApproved"
   > = {},
 ): Guide {
+  assert.equal(snapshot.status, "ready");
+  const { computer, connectors } = snapshot.settings;
   const connector = connectors.secureMcp;
-  const selectedApp = selectedConnectorApp(connector);
+  const selectedApp = snapshot.assessment?.selectedApp;
   return {
     kind: "computer.guide-folder",
     operationId: randomUUID(),

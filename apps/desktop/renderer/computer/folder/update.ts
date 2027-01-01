@@ -1,5 +1,4 @@
 import type { ProductConfigurationCommand } from "../../../ipc/configuration/contract";
-import { selectedConnectorApp } from "../../../ipc/configuration/selected";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import type { FolderPort } from "./change";
 import { connected, hold, settleGuide, observeGuides, stillOwed } from "./flow";
@@ -27,6 +26,7 @@ export function guideFolder(
   if (
     snapshot.status !== "current" ||
     snapshot.configuration?.status !== "ready" ||
+    !snapshot.configuration.assessment ||
     !snapshot.buildId
   )
     return null;
@@ -34,7 +34,7 @@ export function guideFolder(
   if (!computer.workspaces.some((item) => item.workspaceId === workspaceId))
     return null;
   const connector = connectors.secureMcp;
-  const selectedApp = selectedConnectorApp(connector);
+  const selectedApp = snapshot.configuration.assessment.selectedApp;
   return {
     kind: "computer.guide-folder",
     operationId: crypto.randomUUID(),

@@ -149,31 +149,32 @@ export async function mount({
   accessStays?: { allowed: "folder" | "writing"; folder: string };
 } = {}) {
   const f = fixture();
-  let saved = value;
+  let shown = published(value);
   // What main last published about its retained credential recovery.
   let recovery = credentialRecovery;
   // What a test took from a real main, which then stands for the scripted one.
   let noticed: ReturnType<typeof published> | undefined;
   const configuration = () =>
     noticed ?? {
-      ...published(saved),
+      ...shown,
       ...(folderCheck ? { folderCheck } : {}),
       ...(accessHeld ? { accessHeld } : {}),
       ...(accessHeld && accessStays ? { accessStays } : {}),
     };
   const configure = async (command: ProductConfigurationCommand) => {
     if (command.kind === "setup.progress") {
-      saved = ProductSettingsSchema.parse({
-        ...saved,
-        revision: saved.revision + 1,
+      const saved = ProductSettingsSchema.parse({
+        ...shown.settings,
+        revision: shown.settings.revision + 1,
         setup: {
-          ...saved.setup,
+          ...shown.settings.setup,
           journey: {
             currentStep: command.currentStep,
             dismissed: command.dismissed,
           },
         },
       });
+      shown = published(saved);
       return { ok: true, snapshot: configuration() };
     }
     return command.kind === "chatgpt.observe-sign-in"
@@ -259,7 +260,7 @@ export async function mount({
     value: ProductSettings,
     next?: WindowSnapshot["credentialRecovery"],
   ) {
-    saved = ProductSettingsSchema.parse(value);
+    shown = published(ProductSettingsSchema.parse(value));
     if (next !== undefined) recovery = next;
     await act(async () => f.emit("configuration", configuration()));
   }
@@ -273,11 +274,13 @@ export async function mount({
       command: ProductConfigurationCommand,
     ) => unknown | Promise<unknown>,
   ) {
-    vi.mocked(f.api.configure).mockImplementation(async (command) =>
-      command.kind === "chatgpt.observe-sign-in"
-        ? signInReply(command, signIn, configuration())
-        : handler(command),
-    );
+    vi.mocked(f.api.configure).mockImplementation(async (command) => {
+      if (command.kind === "chatgpt.observe-sign-in")
+        return signInReply(command, signIn, configuration());
+      // A command may publish a new client state at the same saved revision.
+      shown = published(shown.settings);
+      return handler(command);
+    });
   }
   async function remount(snapshot?: WindowSnapshot, facade?: RendererFacade) {
     await act(async () => root.render(null));

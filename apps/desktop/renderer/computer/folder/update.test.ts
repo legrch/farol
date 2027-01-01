@@ -42,6 +42,31 @@ describe("updating a folder", () => {
     expect(w.flow).toMatchObject({ busy: false, stopped: false });
   });
 
+  it("binds the guide to the app Go selected", () => {
+    const w = folderWindow();
+    const snapshot = w.port.snapshot();
+    const configuration = snapshot.configuration;
+    if (configuration?.status !== "ready" || !configuration.assessment)
+      throw new Error("Missing assessment");
+    const shown = {
+      ...snapshot,
+      configuration: {
+        ...configuration,
+        assessment: { ...configuration.assessment, selectedApp: "Chosen" },
+      },
+    };
+    expect(guideFolder(shown, fixtureWorkspaceId)?.selectedApp).toBe("Chosen");
+    expect(
+      guideFolder(
+        {
+          ...snapshot,
+          configuration: { ...configuration, assessment: undefined },
+        },
+        fixtureWorkspaceId,
+      ),
+    ).toBeNull();
+  });
+
   it("sends no command for an absent folder or unavailable scope", () => {
     const w = folderWindow();
     expect(guideFolder(w.port.snapshot(), "gone")).toBeNull();

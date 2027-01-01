@@ -182,11 +182,13 @@ const states: readonly State[] = [
     seen: running,
     transport: "recent_transport",
     step,
-    home: "Setup complete · connection needs attention",
-    rail: "attention",
-    connect: ["Connect", "Your next step"],
-    line: "Not connected",
-    icon: "attention",
+    ...connected,
+    home:
+      step === "missing"
+        ? "Connected · workspace needs attention"
+        : connected.home,
+    connect: idle.connect,
+    icon: "filled",
     overview: unset,
   })),
   {
@@ -526,7 +528,6 @@ async function places(state: State) {
       ...main,
       status: () => connectionStatus,
       configuration: () => configured(settings),
-      buildId,
     }),
     // Attachment is main's own check; here it holds whenever a poll is recent.
     attached: (value) => value === "recent_transport",

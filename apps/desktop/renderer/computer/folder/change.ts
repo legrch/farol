@@ -4,7 +4,7 @@ import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import type { ActionDispatch } from "../../command/dispatch/actions";
 import type { FolderFlow } from "./flow";
-import { onboardingFacts } from "../../../ipc/computer/onboarding";
+import { connectionIdentity } from "../../../ipc/computer/onboarding";
 
 export type FolderPort = Readonly<{
   flow: FolderFlow;
@@ -33,15 +33,17 @@ export function sameScope(
     rendered.buildId !== current.buildId ||
     rendered.destination !== current.destination ||
     rendered.configuration?.status !== "ready" ||
-    current.configuration?.status !== "ready"
+    current.configuration?.status !== "ready" ||
+    !rendered.configuration.assessment ||
+    !current.configuration.assessment
   )
     return false;
   const before = rendered.configuration.settings;
   const after = current.configuration.settings;
   const runtime = after.connectors.secureMcp.runtime;
   if (
-    onboardingFacts(before, rendered.buildId).connectionIdentity !==
-      onboardingFacts(after, rendered.buildId).connectionIdentity ||
+    connectionIdentity(rendered.configuration) !==
+      connectionIdentity(current.configuration) ||
     ((!change || runtime) &&
       runtime?.runtimeGeneration !==
         before.connectors.secureMcp.runtime?.runtimeGeneration)

@@ -665,7 +665,7 @@ async function setup(run) {
     access: "read",
   });
   const guide = folderGuide(
-    added.snapshot.settings,
+    added.snapshot,
     build.buildId,
     added.evidence.workspaceId,
   );

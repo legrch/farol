@@ -1,21 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { ConnectionStatusCapture } from "../connector/capture";
 import { menuBarAttached, type MenuBarAttachedPorts } from "./attached";
 
-const gates = vi.hoisted(() => ({
-  uncertain: false,
-  runtime: true,
+const assessment = {
+  runtimeCurrent: true,
   confirmed: true,
-}));
-vi.mock("../ipc/configuration/uncertainty", () => ({
-  connectorRuntimeUncertain: () => gates.uncertain,
-}));
-vi.mock("../ipc/computer/onboarding", () => ({
-  onboardingFacts: () => ({
-    runtimeCurrent: gates.runtime,
-    confirmed: gates.confirmed,
-  }),
-}));
+  connectorUncertain: false,
+};
 
 // The attached predicate over recording owners: every condition must hold, and
 // each owner is read in the order the menu bar always read them.
@@ -37,7 +28,7 @@ function ports(
   snapshot: unknown = {
     status: "ready",
     settings: settings(),
-    steps: { connection: true },
+    assessment,
   },
 ) {
   const owners: MenuBarAttachedPorts = {
@@ -48,7 +39,6 @@ function ports(
     connectionStatusCurrent: () => true,
     configuration: () => ({ snapshot: () => snapshot }) as never,
     workspaceMutationOccupied: () => false,
-    buildId: "build-1",
     ...overrides,
   };
   return owners;
@@ -56,8 +46,6 @@ function ports(
 
 describe("menuBarAttached", () => {
   it("is attached only for a recent transport with every condition met", () => {
-    gates.uncertain = false;
-    gates.runtime = gates.confirmed = true;
     const attached = menuBarAttached(ports([]));
     expect(attached("recent_transport")).toBe(true);
     expect(attached("offline" as never)).toBe(false);
@@ -80,54 +68,44 @@ describe("menuBarAttached", () => {
     ],
     ["no configuration", { configuration: () => null }],
   ])("is not attached with %s", (_name, overrides) => {
-    gates.uncertain = false;
-    gates.runtime = gates.confirmed = true;
     expect(menuBarAttached(ports([], overrides))("recent_transport")).toBe(
       false,
     );
   });
 
-  it("is not attached without the published connection step", () => {
-    gates.uncertain = false;
-    gates.runtime = gates.confirmed = true;
-    for (const steps of [undefined, { connection: false }]) {
+  it("requires a current, certain runtime and confirmation even with a selected app", () => {
+    for (const answer of [
+      undefined,
+      { ...assessment, connectorUncertain: true },
+      { ...assessment, runtimeCurrent: false },
+      { ...assessment, confirmed: false, selectedApp: "Saved" },
+    ]) {
       const held = ports(
         [],
         {},
-        { status: "ready", settings: settings(), steps },
+        {
+          status: "ready",
+          settings: settings(),
+          assessment: answer,
+          steps: { connection: true },
+        },
       );
       expect(menuBarAttached(held)("recent_transport")).toBe(false);
     }
   });
 
-  it("is not attached for a pending edit, unknown outcome, uncertain or old runtime, or unconfirmed app", () => {
-    gates.uncertain = false;
-    gates.runtime = gates.confirmed = true;
-    const pending = ports(
-      [],
-      {},
-      {
-        status: "ready",
-        settings: settings({ pendingEdit: {} }),
-      },
-    );
-    expect(menuBarAttached(pending)("recent_transport")).toBe(false);
-    const unknown = ports(
-      [],
-      {},
-      {
-        status: "ready",
-        settings: settings({ outcomeUnknown: true }),
-      },
-    );
-    expect(menuBarAttached(unknown)("recent_transport")).toBe(false);
-    gates.uncertain = true;
-    expect(menuBarAttached(ports([]))("recent_transport")).toBe(false);
-    gates.uncertain = false;
-    gates.confirmed = false;
-    expect(menuBarAttached(ports([]))("recent_transport")).toBe(false);
-    gates.confirmed = true;
-    gates.runtime = false;
-    expect(menuBarAttached(ports([]))("recent_transport")).toBe(false);
+  it("holds the icon during a pending edit or an unknown file outcome", () => {
+    for (const change of [{ pendingEdit: {} }, { outcomeUnknown: true }]) {
+      const held = ports(
+        [],
+        {},
+        {
+          status: "ready",
+          settings: settings(change),
+          assessment,
+        },
+      );
+      expect(menuBarAttached(held)("recent_transport")).toBe(false);
+    }
   });
 });

@@ -9,7 +9,6 @@ import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
 } from "../ipc/configuration/contract";
-import { selectedConnectorApp } from "../ipc/configuration/selected";
 
 // Ping is a plain send, as if the owner typed it by hand: a new ordinary chat,
 // the Farol app, one text and one click. It ends at the click. It reads no
@@ -62,11 +61,8 @@ export function createConnectorPing(ports: ConnectorPingPorts) {
     const route = embeddedBrowserEnabled() ? chatGptRoute() : null;
     if (!route || (await route.open()).status !== "opened")
       return configurationFailure("CHATGPT_ROUTE_UNAVAILABLE");
-    const appName = selectedConnectorApp(
-      snapshot.settings.connectors.secureMcp,
-    );
-    if (appName === null)
-      return configurationFailure("CONNECTOR_APP_TARGET_REQUIRED");
+    const appName = snapshot.assessment?.selectedApp;
+    if (!appName) return configurationFailure("CONNECTOR_APP_TARGET_REQUIRED");
     // The owner's draft is never left behind, typed over or sent.
     if (await route.composerHoldsContent(appName))
       return configurationFailure("CHATGPT_COMPOSER_DRAFT_PRESENT");

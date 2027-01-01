@@ -46,6 +46,8 @@ export function unchecked<T>(
   };
 }
 
+let sequence = 0;
+
 // Script the engine's Assess reply for the records used by window tests.
 export function published(
   settings: ProductSettings,
@@ -60,7 +62,6 @@ export function published(
     computer.pendingEdit ||
     setup.connect.outcomeUnknown ||
     runtime?.state === "outcome_unknown";
-  if (held) return unchecked(settings);
   const connection = Boolean(
     connector.tunnelClient &&
     connector.tunnelId &&
@@ -73,10 +74,43 @@ export function published(
   const matches = (record: typeof confirmed | typeof chatgptApp) =>
     record?.tunnelId === connector.tunnelId &&
     record?.connectorGeneration === connector.generation;
+  const connectorUncertain = Boolean(
+    setup.connect.outcomeUnknown || runtime?.state === "outcome_unknown",
+  );
+  const ordinary = Boolean(
+    computer.pendingEdit ||
+    connectorUncertain ||
+    setup.computer.outcomeUnknown ||
+    setup.hosts.outcomeUnknown ||
+    setup.verify.outcomeUnknown,
+  );
+  const reply = {
+    ...unchecked(settings),
+    sequence: String(++sequence),
+    engineGeneration: 1,
+    assessment: {
+      buildId: currentBuild,
+      runtimeCurrent: connection,
+      confirmed: matches(confirmed),
+      ...(matches(chatgptApp) && { selectedApp: chatgptApp!.name }),
+      connectorUncertain,
+      folders: computer.workspaces.map(({ workspaceId }) => ({
+        workspaceId,
+        checked: false,
+        readCandidate: false,
+      })),
+      taskReady: false,
+      holds: {
+        ordinary,
+        recovering: ordinary,
+        checking: ordinary,
+        chat: setup.chatgpt.outcomeUnknown,
+      },
+    },
+  };
+  if (held) return reply;
   return {
-    status: "ready",
-    settings,
-    folderSet: folderSet(settings.computer),
+    ...reply,
     steps: {
       signin:
         !setup.chatgpt.outcomeUnknown &&

@@ -496,7 +496,7 @@ describe("Setup Connect this Mac page", () => {
   it("connects at the second press once the earlier client closed", async () => {
     const h = await connection({ value: stored("none") });
     const told = (earlierClient: "closing" | "closed") => ({
-      ...h.configuration(),
+      ...published(h.configuration().settings),
       earlierClient,
     });
     h.reply(async (command) => ({

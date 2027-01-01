@@ -55,6 +55,11 @@ describe("keeping the shown name before a test", () => {
       saving: vi.fn(),
       snapshot: () => latest,
       run: vi.fn(async () => {
+        if (state === "applied") {
+          const saved = readySettings(true);
+          saved.connectors.secureMcp.chatgptApp!.name = "Another";
+          latest = { ...latest, configuration: published(saved) };
+        }
         if (moved)
           latest = { ...latest, destination: { ...destination } } as never;
         return { id: "i", state, code: null };
@@ -69,12 +74,23 @@ describe("keeping the shown name before a test", () => {
     expect(p.run).not.toHaveBeenCalled();
   });
 
+  it("never saves over a missing assessment", async () => {
+    const p = window_("applied");
+    const configuration = p.snapshot().configuration;
+    if (configuration?.status !== "ready")
+      throw new Error("Missing configuration");
+    delete configuration.assessment;
+    expect(await keepChoice(p, chosen)).toBe(false);
+    expect(p.run).not.toHaveBeenCalled();
+  });
+
   it("does not reuse a matching label from a different key", async () => {
     const p = window_("refused");
     const configuration = p.snapshot().configuration;
     if (configuration?.status !== "ready")
       throw new Error("Missing configuration");
-    configuration.settings.connectors.secureMcp.generation++;
+    if (!configuration.assessment) throw new Error("Missing assessment");
+    delete configuration.assessment.selectedApp;
     expect(await keepChoice(p, chosen)).toBe(false);
     expect(p.run).toHaveBeenCalledOnce();
   });
