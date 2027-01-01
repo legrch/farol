@@ -47,12 +47,12 @@ func (s *Server) previewed(ctx context.Context, outcome connector.Outcome, found
 	return out, nil
 }
 
-func (s *Server) mutated(ctx context.Context, outcome connector.Outcome, mutation *folder.Mutation) (*computerv1.FolderMutationAnswer, error) {
+func (s *Server) mutated(ctx context.Context, outcome connector.Outcome, mutation *folder.Mutation, offered string) (*computerv1.FolderMutationAnswer, error) {
 	state, err := s.shown(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := &computerv1.FolderMutationAnswer{Status: statuses[outcome.Status], Code: optional(outcome.Code), State: state}
+	out := &computerv1.FolderMutationAnswer{Status: statuses[outcome.Status], Code: optional(outcome.Code), State: state, Offered: optional(offered)}
 	if mutation != nil {
 		out.Mutation = &computerv1.FolderMutation{OperationId: mutation.OperationID, WorkspaceId: mutation.WorkspaceID,
 			RelativePath: mutation.RelativePath, Operation: string(mutation.Operation), Bytes: mutation.Bytes,

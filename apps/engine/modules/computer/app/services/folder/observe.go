@@ -11,8 +11,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
-// ObserveQuery asks what became of the undelivered edit.
-type ObserveQuery struct {
+// ObserveCommand asks what became of the undelivered edit.
+type ObserveCommand struct {
 	OperationID string
 }
 
@@ -20,13 +20,15 @@ type ObserveQuery struct {
 type ObserveResult struct {
 	connector.Outcome
 	Mutation *folder.Mutation
+	// Offered is as in ApplyResult.
+	Offered string
 	// Historical says the answer is from the desktop's own journal.
 	Historical bool
 }
 
-// Observe asks the owner of the original edit and sends nothing.
-func (s *Service) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, error) {
-	held, code := s.undelivered(ctx, s.deps.Facts(), q.OperationID)
+// Observe reads the original edit and may mark an uncertain historical write.
+func (s *Service) Observe(ctx context.Context, cmd ObserveCommand) (*ObserveResult, error) {
+	held, code := s.undelivered(ctx, s.deps.Facts(), cmd.OperationID)
 	if code != "" {
 		return &ObserveResult{Outcome: connector.Declined(code)}, nil
 	}
@@ -40,8 +42,8 @@ func (s *Service) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, 
 	case err != nil || offer == nil:
 		return &ObserveResult{Outcome: connector.Uncertain(folder.CodeMutationUnknown)}, nil
 	}
-	outcome, mutation := s.delivered(*offer, true)
-	return &ObserveResult{Outcome: outcome, Mutation: mutation}, nil
+	outcome, mutation, offered := s.delivered(*offer, true)
+	return &ObserveResult{Outcome: outcome, Mutation: mutation, Offered: offered}, nil
 }
 
 // historical answers from the desktop's own journal. A record that is only
@@ -49,7 +51,11 @@ func (s *Service) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, 
 // that may have taken effect.
 func (s *Service) historical(ctx context.Context, held delivery.Pending) *ObserveResult {
 	answer := func(outcome connector.Outcome) *ObserveResult {
-		return &ObserveResult{Outcome: outcome, Historical: true}
+		result := &ObserveResult{Outcome: outcome, Historical: true}
+		if ctx.Err() == nil && outcome.Code != folder.CodeResultPending {
+			result.Offered = held.OperationID
+		}
+		return result
 	}
 	// A request that has ended reads and marks nothing.
 	if ctx.Err() != nil {

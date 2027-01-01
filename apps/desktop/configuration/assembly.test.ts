@@ -163,6 +163,7 @@ describe("configuration assembly", () => {
             state,
             reconnected: false,
             leftStopped: false,
+            saved: false,
           },
         };
       });

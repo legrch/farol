@@ -158,7 +158,7 @@ func TestAnEndedRequestNeitherObservesNorAcknowledges(t *testing.T) {
 	port.out = &mutation.Outcome{OperationID: saved, WorkspaceID: folderA, ComputerGeneration: port.snapshot.Current.Generation,
 		Phase: "failed", Publication: "durable", Failure: &mutation.Failure{Code: "WORKSPACE_MUTATION_CONFLICT", Source: "operation-store"}}
 	observe := func(c context.Context) connector.Outcome {
-		result, err := owner.Observe(c, foldersvc.ObserveQuery{OperationID: saved})
+		result, err := owner.Observe(c, foldersvc.ObserveCommand{OperationID: saved})
 		if err != nil {
 			t.Fatal(err)
 		}

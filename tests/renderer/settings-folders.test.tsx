@@ -1599,6 +1599,7 @@ describe("Setup Folders page after an edit of unknown outcome", () => {
     const answer = async () => ({
       ok: false,
       error: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+      offered: operationId,
       snapshot: snapshot(pending),
     });
     h.reply(async () => {

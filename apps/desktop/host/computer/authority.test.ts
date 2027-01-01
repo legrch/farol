@@ -322,6 +322,7 @@ describe("a guided withdrawal", () => {
     operationId: request.operationId,
     reconnected: false,
     leftStopped: false,
+    saved: false,
   } as const;
   it.each(["count", "bytes"])(
     "keeps a pending withdrawal across %s pressure, a concurrent keep and a late answer",

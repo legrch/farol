@@ -19,6 +19,9 @@ type ApplyCommand struct {
 type ApplyResult struct {
 	connector.Outcome
 	Mutation *folder.Mutation
+	// Offered is the operation whose outcome Acknowledge would take, empty where
+	// there is none.
+	Offered string
 }
 
 // Apply makes the previewed edit, entered beside the desktop's tasks. Where it
@@ -68,8 +71,8 @@ func (s *Service) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult, er
 	case err != nil || offer == nil:
 		return &ApplyResult{Outcome: connector.Uncertain(folder.CodeMutationUnknown)}, nil
 	}
-	outcome, mutation := s.delivered(*offer, false)
-	return &ApplyResult{Outcome: outcome, Mutation: mutation}, nil
+	outcome, mutation, offered := s.delivered(*offer, false)
+	return &ApplyResult{Outcome: outcome, Mutation: mutation, Offered: offered}, nil
 }
 
 // claim takes the place of the one edit that may be entered, false where it is

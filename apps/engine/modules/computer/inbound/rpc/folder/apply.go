@@ -25,5 +25,5 @@ func (s *Server) Apply(ctx context.Context, in *computerv1.FolderApplyRequest) (
 	if err != nil {
 		return nil, err
 	}
-	return s.mutated(ctx, result.Outcome, result.Mutation)
+	return s.mutated(ctx, result.Outcome, result.Mutation, result.Offered)
 }

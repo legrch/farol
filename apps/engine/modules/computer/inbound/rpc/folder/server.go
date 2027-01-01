@@ -34,7 +34,7 @@ type Commands interface {
 	Preview(context.Context, folder.PreviewCommand) (*folder.PreviewResult, error)
 	Cancel(context.Context, folder.CancelCommand) (*folder.CancelResult, error)
 	Apply(context.Context, folder.ApplyCommand) (*folder.ApplyResult, error)
-	Observe(context.Context, folder.ObserveQuery) (*folder.ObserveResult, error)
+	Observe(context.Context, folder.ObserveCommand) (*folder.ObserveResult, error)
 	Acknowledge(context.Context, folder.AcknowledgeCommand) (*folder.AcknowledgeResult, error)
 }
 

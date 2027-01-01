@@ -31,6 +31,7 @@ type recorder struct {
 	bounded  bool
 	outcome  connector.Outcome
 	mutation *folder.Mutation
+	offered  string
 	preview  *folder.Preview
 	entries  []string
 	matches  []workspace.Match
@@ -74,10 +75,10 @@ func (a *recorder) Cancel(ctx context.Context, c foldersvc.CancelCommand) (*fold
 	return &foldersvc.CancelResult{Outcome: a.outcome}, a.note(ctx, c)
 }
 func (a *recorder) Apply(ctx context.Context, c foldersvc.ApplyCommand) (*foldersvc.ApplyResult, error) {
-	return &foldersvc.ApplyResult{Outcome: a.outcome, Mutation: a.mutation}, a.note(ctx, c)
+	return &foldersvc.ApplyResult{Outcome: a.outcome, Mutation: a.mutation, Offered: a.offered}, a.note(ctx, c)
 }
-func (a *recorder) Observe(ctx context.Context, q foldersvc.ObserveQuery) (*foldersvc.ObserveResult, error) {
-	return &foldersvc.ObserveResult{Outcome: a.outcome, Mutation: a.mutation}, a.note(ctx, q)
+func (a *recorder) Observe(ctx context.Context, cmd foldersvc.ObserveCommand) (*foldersvc.ObserveResult, error) {
+	return &foldersvc.ObserveResult{Outcome: a.outcome, Mutation: a.mutation, Offered: a.offered}, a.note(ctx, cmd)
 }
 func (a *recorder) Acknowledge(ctx context.Context, c foldersvc.AcknowledgeCommand) (*foldersvc.AcknowledgeResult, error) {
 	return &foldersvc.AcknowledgeResult{Outcome: a.outcome}, a.note(ctx, c)
@@ -298,7 +299,7 @@ func TestEveryMethodAsksItsOwnCommand(t *testing.T) {
 			asked = append(asked, "cancel")
 		case foldersvc.ApplyCommand:
 			asked = append(asked, "apply")
-		case foldersvc.ObserveQuery:
+		case foldersvc.ObserveCommand:
 			asked = append(asked, "observe")
 		case foldersvc.AcknowledgeCommand:
 			asked = append(asked, "acknowledge")

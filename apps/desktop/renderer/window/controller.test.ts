@@ -2716,6 +2716,7 @@ it("R20 exact delivered result acknowledges only once by explicit owner action",
   vi.mocked(f.api.configure).mockResolvedValueOnce({
     ok: true,
     snapshot: published(value),
+    offered: id,
     evidence: {
       kind: "computer.workspace-mutation",
       operationId: id,
@@ -3129,6 +3130,7 @@ async function unknownGuardedEdit(
   const observation = {
     ok: true as const,
     snapshot: structuredClone(pending),
+    offered: operationId,
     evidence: {
       kind: "computer.workspace-mutation" as const,
       operationId,
@@ -3196,6 +3198,7 @@ it("settles an exact observed known refusal only after ACK", async () => {
   await h.observe({
     ok: false,
     error: "WORKSPACE_EDIT_NO_MATCH",
+    offered: h.operationId,
     snapshot: h.pending,
   });
   expect(h.c.getSnapshot().intents[h.intention]).toBe(h.original);

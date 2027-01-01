@@ -3296,7 +3296,8 @@
         "code": { "type": "text", "optional": true },
         "workspaceId": { "type": "id", "optional": true },
         "reconnected": { "type": "boolean" },
-        "leftStopped": { "type": "boolean" }
+        "leftStopped": { "type": "boolean" },
+        "saved": { "type": "boolean" }
       }
     },
     "FolderAnswer": {
@@ -3389,7 +3390,8 @@
         "status": { "type": "text", "values": ["done", "refused", "unknown"] },
         "code": { "type": "text", "optional": true },
         "state": { "type": "SettingsDocumentState" },
-        "mutation": { "type": "FolderMutation", "optional": true }
+        "mutation": { "type": "FolderMutation", "optional": true },
+        "offered": { "type": "id", "optional": true }
       }
     },
     "ChatConfiguredModel": {

@@ -43,7 +43,7 @@ func TestUnsettledGuideAdmissionIsAnAnswer(t *testing.T) {
 	methods := served(t, owner)
 	call(t, methods, publishing, "grant", `{"operations":[{"operationId":"operation","engine":1,"sent":1,
 		"guide":{"operationId":"operation","workspaceId":"folder","generation":"1","connectorGeneration":"1","folderIds":["folder"],"buildId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","credential":"missing","previousCommands":"none","commands":"workspace","commandGeneration":"7"},
-		"receipt":{"answered":2,"status":"done","guide":{"status":"done","operationId":"operation","state":"unknown","code":"SETTINGS_WRITE_FAILED","workspaceId":"folder","reconnected":false,"leftStopped":false}}}]}`)
+		"receipt":{"answered":2,"status":"done","guide":{"status":"done","operationId":"operation","state":"unknown","code":"SETTINGS_WRITE_FAILED","workspaceId":"folder","reconnected":false,"leftStopped":false,"saved":false}}}]}`)
 	cmd := owner.asked[0].(settingscap.Left)
 	if g := cmd.Operations[0].Guide; g == nil || g.CommandGeneration == nil || *g.CommandGeneration != 7 {
 		t.Fatal(g)

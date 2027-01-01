@@ -86,6 +86,7 @@ type world struct {
 	found   workspace.Root
 	// timeout is the context function of both owners.
 	timeout   func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+	unsent    bool
 	offered   *capability.FolderOffer
 	notReady  error
 	ackFailed error
@@ -329,6 +330,9 @@ func (w *world) Ready(context.Context) error { return w.notReady }
 
 func (w *world) offer(kind string) (*capability.FolderOffer, error) {
 	w.note(kind)
+	if w.unsent {
+		return nil, capability.EditUnsent
+	}
 	if w.offered == nil {
 		return nil, errors.New("SYNTHETIC_LOST_ANSWER")
 	}
@@ -411,7 +415,7 @@ func TestEveryRecordWriteIsDetachedAndBounded(t *testing.T) {
 	}
 	w, s := over("legacy")
 	w.journal = &capability.FolderRecorded{Phase: "prepared"}
-	_, _ = s.Observe(context.Background(), ObserveQuery{OperationID: pendedA})
+	_, _ = s.Observe(context.Background(), ObserveCommand{OperationID: pendedA})
 	_, _ = s.Acknowledge(context.Background(), AcknowledgeCommand{OperationID: pendedA})
 	w, s = over("write")
 	w.offered = completed

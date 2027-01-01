@@ -82,10 +82,6 @@ func reason(state string) string {
 
 func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state string, pending []access.Step, owed bool) {
 	ctx := context.Background()
-	// Full is saved: what follows only restores what that write withdrew. From
-	// then on every end that is not done names a step of the restoration, verify,
-	// check or start, which tells the caller that the write holds.
-	saved := false
 	// restored notes what a saved Full has still to restore, and ends it where
 	// nothing is left.
 	restored := func(d *document.Object) bool {
@@ -125,7 +121,7 @@ func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state strin
 		}
 		a.Step, a.WorkspaceID = step.Kind, step.WorkspaceID
 		if !s.begin(r, step) {
-			if saved {
+			if a.Saved {
 				a.State, a.Step = "done", ""
 				return
 			}
@@ -148,6 +144,11 @@ func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state strin
 			a.State, a.Code = outcome.Status, outcome.Code
 			switch a.State {
 			case "done":
+				a.Saved = true
+				// Observe can run while the folders are being checked.
+				s.lock()
+				r.answer.Saved = true
+				s.unlock()
 				a.Step = ""
 			case "refused":
 				return
@@ -164,7 +165,7 @@ func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state strin
 			if plan.Accept(step, before, after) != "" {
 				return
 			}
-			saved, a.Step = true, "verify"
+			a.Step = "verify"
 			if restored(after) {
 				return
 			}
@@ -210,7 +211,7 @@ func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state strin
 		if step.Kind == "start" {
 			a.Reconnected = true
 		}
-		if !saved {
+		if !a.Saved {
 			a.Step = ""
 		} else if restored(after) {
 			return
