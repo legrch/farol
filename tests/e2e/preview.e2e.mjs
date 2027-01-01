@@ -1,3 +1,4 @@
+import { devImage } from "../support/dev-image.mjs";
 import {
   testUserDataLeaf,
   desktopIdentity as harnessDesktopIdentity,
@@ -95,7 +96,8 @@ let appPath;
 let executable;
 let launchPrefix = [];
 if (development) {
-  const buildRoot = path.join(root, "_output/build/app");
+  const image = devImage(root);
+  const { buildRoot } = image;
   const qualified = await qualifyGoBuild(buildRoot, expectedSource);
   const build = qualified.manifest;
   buildIdentity = qualified.identity;
@@ -107,8 +109,8 @@ if (development) {
     buildId: buildIdentity.buildId,
     builtAt: buildIdentity.builtAt,
   };
-  appPath = path.join(root, "node_modules/electron/dist/Electron.app");
-  executable = path.join(appPath, "Contents/MacOS/Electron");
+  executable = image.executable;
+  appPath = path.resolve(executable, "../../..");
   launchPrefix = [path.join(buildRoot, "main.cjs")];
 } else {
   artifact = JSON.parse(await fs.readFile(metadataPath, "utf8"));

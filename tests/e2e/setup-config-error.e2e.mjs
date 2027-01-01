@@ -1,3 +1,4 @@
+import { devImage } from "../support/dev-image.mjs";
 import { desktopIdentity as harnessDesktopIdentity } from "../../tooling/harness-identity.ts";
 // Hidden owned windows and disposable profiles only. No account, connector,
 // model or owner-state acceptance is claimed by these configuration faults.
@@ -23,7 +24,6 @@ import {
   openSetup,
   setupStep,
 } from "./current-react-setup.mjs";
-import { createRequire } from "node:module";
 
 const packaged = process.argv.includes("--packaged");
 const devOnly = process.argv.includes("--dev-only");
@@ -41,10 +41,10 @@ const executable = packaged
       appRoot,
       "Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron",
     )
-  : createRequire(import.meta.url)("electron");
+  : devImage(root).executable;
 const entry = packaged
   ? path.join(appRoot, "Contents/Resources/app/main.cjs")
-  : path.join(root, "_output/build/app/main.cjs");
+  : path.join(devImage(root).buildRoot, "main.cjs");
 const ownerState = path.join(
   harnessDesktopIdentity(
     "preview",

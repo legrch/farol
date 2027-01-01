@@ -1,5 +1,6 @@
 // Hidden built Electron, disposable profile, synthetic provider document.
 // No installed app, connector, provider Send, or dependency installation.
+import { devImage } from "../support/dev-image.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -26,7 +27,7 @@ import {
 } from "../../apps/desktop/ipc/shell/geometry.ts";
 
 const root = await fs.realpath(process.cwd());
-const buildRoot = path.join(root, "_output/build/app");
+const { buildRoot, executable } = devImage(root);
 const shellURL = pathToFileURL(path.join(buildRoot, "shell.html")).href;
 const attemptId = randomUUID();
 const output = path.join(root, "_output/evidence/react-shell", attemptId);
@@ -58,10 +59,6 @@ assert.ok(
 const runtimeRoot = await fs.realpath(declaredRuntimeRoot);
 const runtime = await observeElectronRuntime(runtimeRoot);
 assertRuntimeObservation(runtime);
-const executable = path.join(
-  runtimeRoot,
-  "dist/Electron.app/Contents/MacOS/Electron",
-);
 const directory = await fs.realpath(
   await fs.mkdtemp(path.join(os.tmpdir(), "farol-e2e-home-")),
 );
@@ -185,10 +182,7 @@ try {
   launchUnresolved = true;
   app = await electron.launch({
     executablePath: executable,
-    args: [
-      path.join(root, "_output/build/app/main.cjs"),
-      "--preview-window-mode=hidden",
-    ],
+    args: [path.join(buildRoot, "main.cjs"), "--preview-window-mode=hidden"],
     env: {
       HOME: directory,
       TMPDIR: os.tmpdir(),

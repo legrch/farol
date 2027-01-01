@@ -18,13 +18,12 @@ import {
   beginQuitObservation,
   assertFreshQuit,
 } from "./lib/native-quit-observation.mjs";
-import { createRequire } from "node:module";
 const root = process.cwd(),
   output = path.join(root, "_output/shell-screens");
 await fs.mkdir(output, { recursive: true });
 const source = sourceIdentity(root);
 const build = await testedApp(root, source),
-  { buildRoot } = build;
+  { buildRoot, executable } = build;
 const profile = await fs.realpath(
   await fs.mkdtemp(path.join(os.tmpdir(), "farol-e2e-home-")),
 );
@@ -72,7 +71,7 @@ const env = {
 let application, page, activeInstance;
 async function launch() {
   application = await _electron.launch({
-    executablePath: createRequire(import.meta.url)("electron"),
+    executablePath: executable,
     args: [path.join(buildRoot, "main.cjs"), "--preview-window-mode=hidden"],
     env,
     chromiumSandbox: true,

@@ -1,4 +1,5 @@
 // Built React/Electron/Go with disposable fixtures. No real account or tunnel.
+import { devImage } from "../support/dev-image.mjs";
 import assert from "node:assert/strict";
 import { parseOwnerLaunchResult } from "../../tooling/owner-launch-result.mjs";
 import { automaticHomeWitness } from "./lib/dev-dual-launch-witness.mjs";
@@ -60,7 +61,7 @@ assert.deepEqual(
 );
 const root = process.cwd();
 const source = sourceIdentity(root);
-const buildRoot = path.join(root, "_output/build/app");
+const { buildRoot, executable: executablePath } = devImage(root);
 let build = await qualifyGoBuild(buildRoot, source);
 const runtimeRoot = await fs.realpath(
   process.env.FAROL_RENDERER_TEST_ELECTRON_ROOT ??
@@ -68,10 +69,6 @@ const runtimeRoot = await fs.realpath(
 );
 const runtime = await observeElectronRuntime(runtimeRoot);
 assertRuntimeObservation(runtime);
-const executablePath = path.join(
-  runtimeRoot,
-  "dist/Electron.app/Contents/MacOS/Electron",
-);
 async function runScenario(scenario) {
   const expectedFinalSends = repeatAfterFinish ? 2 : 1;
   const trackQuits = finishReopen || repeatAfterFinish;

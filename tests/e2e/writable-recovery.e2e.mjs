@@ -1,3 +1,4 @@
+import { devImage } from "../support/dev-image.mjs";
 import { confirmedGuide, folderGuide } from "./lib/folder-guide.ts";
 import { desktopIdentity as harnessDesktopIdentity } from "../../tooling/harness-identity.ts";
 /**
@@ -45,13 +46,12 @@ import {
   custodyAfterStart,
   journalSaysNothing,
 } from "./fixtures/fresh-startup-witness.ts";
-import { createRequire } from "node:module";
 
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../..",
 );
-const buildRoot = path.join(root, "_output/build/app");
+const { buildRoot, executable } = devImage(root);
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const contract = {
   schema: "farol-writable-recovery-native/2",
@@ -562,7 +562,7 @@ async function scenario({
     launch.namespacesBefore = await freshChatNamespaces(stateRoot);
     app = child = ended = page = undefined;
     app = await electron.launch({
-      executablePath: createRequire(import.meta.url)("electron"),
+      executablePath: executable,
       args: [path.join(buildRoot, "main.cjs"), "--preview-window-mode=hidden"],
       timeout: 15000,
       env: {

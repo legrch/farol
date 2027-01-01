@@ -57,7 +57,7 @@ assert.ok(!linux || normalHostCrash, "STARTUP_RECOVERY_JOURNEY_IS_MACOS");
 const root = process.cwd(),
   source = sourceIdentity(root);
 const build = await testedApp(root, source),
-  { buildRoot } = build;
+  { buildRoot, executable } = build;
 // On Linux the binary is held to its archive's digest where it is unpacked.
 if (!linux)
   assertRuntimeObservation(
@@ -593,7 +593,7 @@ async function waitForObservedChildrenExit(observed) {
 
 function launchHost(extra = {}) {
   return _electron.launch({
-    executablePath: createRequire(import.meta.url)("electron"),
+    executablePath: executable,
     args: [path.join(buildRoot, "main.cjs"), "--preview-window-mode=hidden"],
     env: {
       ...extra,
