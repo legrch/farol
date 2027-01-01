@@ -40,6 +40,7 @@ function fixture(overrides: Partial<ShellChromePorts> = {}) {
         state.hooks.push([event, listener]);
       }) as never,
     },
+    update: { status: () => null, check: () => false },
     menu: {
       buildFromTemplate: (template: MenuItemConstructorOptions[]) => {
         state.menu = template;
@@ -96,6 +97,30 @@ function fixture(overrides: Partial<ShellChromePorts> = {}) {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("shell chrome", () => {
+  it("offers a check directly below About only with launcher status", async () => {
+    const check = vi.fn(() => true);
+    let known = false;
+    const { chrome, state, click, log } = fixture({
+      update: {
+        status: () => (known ? { state: "idle", version: "" } : null),
+        check,
+      },
+    });
+    chrome.installApplicationMenu();
+    expect(JSON.stringify(state.menu)).not.toContain("Check for Updates");
+    known = true;
+    chrome.installApplicationMenu();
+    const items = state.menu[0]!.submenu as MenuItemConstructorOptions[];
+    expect(items.slice(0, 2)).toMatchObject([
+      { id: "app.about" },
+      { id: "app.updates", label: "Check for Updates…" },
+    ]);
+    click("app.updates");
+    await settle();
+    expect(check).toHaveBeenCalledOnce();
+    expect(log).toContain("publish:open-settings:settings-command");
+  });
+
   it("reads no owner while building", () => {
     const read = vi.fn(() => {
       throw new Error("EARLY_READ");

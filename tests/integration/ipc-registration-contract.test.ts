@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { createIpc, type IpcPorts } from "../../apps/desktop/shell/ipc";
+import { createUpdateChannel } from "../../apps/desktop/host/update/channel";
 import { channels } from "../../apps/desktop/ipc/channels";
 import { defaultNavigationShortcuts } from "../../apps/desktop/ipc/shell/shortcuts";
 
@@ -85,6 +86,13 @@ function event(sender: unknown, senderFrame: unknown): never {
 /** The table built against a recording ipcMain, in registration order. */
 function table(): ReadonlyArray<Registered> {
   const recorded: Registered[] = [];
+  // With an update staged, a restart that is not refused reaches Quit.
+  const update = createUpdateChannel(unused);
+  update.receive(
+    Buffer.from(
+      '{"schema":"farol.desktop-update/1","state":"ready","version":"2.0.0"}\n',
+    ),
+  );
   const ports: IpcPorts = {
     ipcMain: {
       on: (channel, listener) =>
@@ -93,7 +101,8 @@ function table(): ReadonlyArray<Registered> {
         recorded.push({ channel, kind: "handle", listener }),
     },
     window: () => owned as never,
-    desktopAdmission: { closed: () => false },
+    desktopAdmission: { closed: () => false, quitInProgress: false },
+    update,
     configuration: () => null,
     operationsStore: () => ({
       setWorkspaceLabels: unused,
@@ -130,6 +139,7 @@ function table(): ReadonlyArray<Registered> {
 // A request that carries each channel past its own validation to its sender
 // check, and, were that check ignored, on to a port that throws.
 const requests: Readonly<Record<string, readonly unknown[]>> = {
+  [channels.update]: ["restart"],
   [channels.engine]: ["quit"],
   [channels.navigationShortcuts]: [defaultNavigationShortcuts],
   [channels.browserHistory]: [{ taskId: "task-1", direction: 1 }],
@@ -156,6 +166,7 @@ describe("privileged IPC registration contract", () => {
     expect(found.map((entry) => entry.channel)).toEqual([
       channels.operations,
       channels.bootstrap,
+      channels.update,
       channels.engine,
       channels.configuration,
       channels.chatHistory,
@@ -171,7 +182,7 @@ describe("privileged IPC registration contract", () => {
     // The kind each registration has always had: only the layout report is a
     // one-way send; every other channel answers its caller.
     expect(found.map((entry) => entry.kind)).toEqual([
-      ...Array<Kind>(12).fill("handle"),
+      ...Array<Kind>(13).fill("handle"),
       "on",
     ]);
 

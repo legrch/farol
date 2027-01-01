@@ -34,6 +34,7 @@ describe("bootstrapPatch", () => {
     state: snap({ runtime: "starting" }),
     browserHistoryMoved: false,
     browserRouteMoved: false,
+    updateAtStart: initial.updateState,
     windowAtStart: initial.window,
   };
   it("adopts bootstrap values nothing newer has superseded", () => {
@@ -134,6 +135,7 @@ describe("the start of the window", () => {
       "PageNotice",
       "Layout",
       "ShellAction",
+      "UpdateState",
       "WindowState",
     ];
     const told = done.filter((name) => !name.endsWith("Revision"));

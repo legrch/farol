@@ -109,6 +109,7 @@ export function composeStatus(
         ),
       chatGptConversationState: done.chatGptConversationState,
       currentWindowState: done.currentWindowState,
+      updateState: base.update.status,
     }));
   }
   let runtimeStatusCache: ReturnType<typeof createRuntimeStatus> | null = null;
@@ -226,6 +227,7 @@ export function composeStatus(
         connectorHost.connectionAdmissionInProgress,
       desktopGoCore: cells.desk.goCore.get,
       engine,
+      update: base.update,
       quit: () => app.quit(),
       bootstrap,
       configureProduct: later.configureProduct,

@@ -18,7 +18,7 @@ import type { NavigationShortcuts } from "../../ipc/shell/shortcuts";
 import type { ReadConversationState } from "../chat/conversation/state";
 import type { ChatHistoryContext } from "../../ipc/chat/history";
 import type { Sheet } from "../navigation/destinations";
-import type { WindowState } from "../../ipc/shell/state";
+import type { UpdateState, WindowState } from "../../ipc/shell/state";
 
 export type Appearance = Readonly<{
   theme: "light" | "graphite" | "system";
@@ -126,6 +126,8 @@ export type WindowSnapshot = Readonly<{
   }>;
   sidebar: "full" | "rail" | "overlay";
   overlay: "none" | Sheet;
+  updateState: UpdateState;
+  restarting: boolean;
   window: WindowState;
   appearance: Appearance;
   /** Legacy has no authenticated generation/sequence or general operation query. */

@@ -12,7 +12,7 @@ import {
   ConnectionRuntimeSchema,
 } from "../../ipc/computer/status";
 import { ProductTasksStateSchema } from "../../ipc/task/task";
-import { WindowStateSchema } from "../../ipc/shell/state";
+import { UpdateStateSchema, WindowStateSchema } from "../../ipc/shell/state";
 import { ChatHistoryContextSchema } from "../../ipc/chat/history";
 import type { WindowSnapshot } from "../contract/snapshot";
 import { defaultNavigationShortcuts } from "../../ipc/shell/shortcuts";
@@ -36,6 +36,7 @@ export const BootstrapProjectionSchema = z.object({
   selectedTaskId: z.string().default(""),
   taskRevision: z.number().int().nonnegative(),
   tasks: ProductTasksStateSchema.shape.tasks,
+  updateState: UpdateStateSchema.default(null),
   windowState: WindowStateSchema,
   chatHistoryContext: ChatHistoryContextSchema.nullable().optional(),
   settled: z.boolean().optional(),
@@ -66,6 +67,8 @@ export const initial: WindowSnapshot = {
   forward: false,
   sidebar: defaultSidebarPreference,
   overlay: "none",
+  updateState: null,
+  restarting: false,
   window: { focused: false, fullScreen: false, trafficLightPosition: null },
   appearance: { theme: "system", accent: "iris", font: "geist" },
   capabilities: {

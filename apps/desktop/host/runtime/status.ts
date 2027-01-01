@@ -12,7 +12,7 @@ import type { DesktopIdentity } from "../settings";
 import type { ProductTasksState } from "../../ipc/task/task";
 import type { ProductConfigurationService } from "../../settings/product";
 import type { EngineState, RuntimeState } from "../../ipc/shell/runtime";
-import type { WindowState } from "../../ipc/shell/state";
+import type { UpdateState, WindowState } from "../../ipc/shell/state";
 import type { DesktopGoCore } from "../../engine/host";
 import type { RuntimeReady } from "./start";
 import { withGoSays } from "../../computer/connector/launch";
@@ -80,6 +80,7 @@ export type RuntimeStatusPorts = Readonly<{
   connectionRuntime: () => ConnectionRuntime;
   chatGptConversationState: () => unknown;
   currentWindowState: () => WindowState;
+  updateState: () => UpdateState;
 }>;
 
 export function createRuntimeStatus(ports: RuntimeStatusPorts) {
@@ -114,6 +115,7 @@ export function createRuntimeStatus(ports: RuntimeStatusPorts) {
     connectionRuntime,
     chatGptConversationState,
     currentWindowState,
+    updateState,
   } = ports;
 
   function bootstrap() {
@@ -184,6 +186,7 @@ export function createRuntimeStatus(ports: RuntimeStatusPorts) {
       gitVerificationAvailable: compiledGoCore === null,
       liveProvider: false,
       windowState: currentWindowState(),
+      updateState: updateState(),
       chatgptSignInBlocked: chatGptSignInBlocked.current(),
       chatgptSignInOutcome: chatGptSignInOutcome(),
       // The renderer cannot read this process's environment, and one E2E

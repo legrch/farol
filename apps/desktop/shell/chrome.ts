@@ -5,6 +5,7 @@ import type {
   NativeImage,
   Rectangle,
 } from "electron";
+import type { createUpdateChannel } from "../host/update/channel";
 import type { WindowOpenOutcome } from "../window/policy";
 import type { StartupSplash, StartupSplashOptions } from "../window/splash";
 import type { NavigationShortcuts } from "../ipc/shell/shortcuts";
@@ -17,6 +18,7 @@ type Size = Readonly<{ width: number; height: number }>;
 
 export type ShellChromePorts = Readonly<{
   app: Pick<App, "once">;
+  update: Pick<ReturnType<typeof createUpdateChannel>, "status" | "check">;
   menu: Pick<typeof Menu, "buildFromTemplate" | "setApplicationMenu">;
   env: Readonly<Record<string, string | undefined>>;
   platform: NodeJS.Platform;
@@ -89,7 +91,14 @@ export function createShellChrome(ports: ShellChromePorts) {
     shellRequests().inWindow(() => ports.requestSidebarToggle(action));
   }
 
+  function checkForUpdates(): void {
+    if (ports.closed()) return;
+    ports.update.check();
+    requestSettings();
+  }
+
   function installApplicationMenu(): void {
+    const updates = ports.update.status() ? checkForUpdates : null;
     ports.menu.setApplicationMenu(
       ports.menu.buildFromTemplate(
         applicationMenu({
@@ -98,6 +107,7 @@ export function createShellChrome(ports: ShellChromePorts) {
           sidebarShortcut: ports.navigationShortcuts().sidebar,
           actions: {
             about: requestAbout,
+            checkForUpdates: updates,
             settings: requestSettings,
             toggleSidebar: requestSidebar,
             quickSwitcher: () =>

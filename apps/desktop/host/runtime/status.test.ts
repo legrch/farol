@@ -156,6 +156,7 @@ function build(options: Build = {}) {
     currentConnectionStatus: () => ({ connection: "status" }),
     connectionRuntime: () => "restoring",
     chatGptConversationState: () => "retained",
+    updateState: () => ({ state: "ready", version: "1.0.1" }),
     currentWindowState: () =>
       fake<ReturnType<RuntimeStatusPorts["currentWindowState"]>>({
         window: "state",
@@ -207,6 +208,7 @@ const payloadKeys = [
   "gitVerificationAvailable",
   "liveProvider",
   "windowState",
+  "updateState",
   "chatgptSignInBlocked",
   "chatgptSignInOutcome",
   "e2eWorkspaceEditAckHold",
@@ -272,6 +274,7 @@ describe("bootstrap payload", () => {
       gitVerificationAvailable: false,
       liveProvider: false,
       windowState: { window: "state" },
+      updateState: { state: "ready", version: "1.0.1" },
       chatgptSignInBlocked: "blocked-now",
       chatgptSignInOutcome: { outcome: "diag" },
       e2eWorkspaceEditAckHold: null,

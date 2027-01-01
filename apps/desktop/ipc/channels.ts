@@ -1,6 +1,8 @@
 export const channels = Object.freeze({
   operations: "farol:operations",
   bootstrap: "farol:bootstrap",
+  update: "farol:update",
+  updateState: "farol:update-state",
   engine: "farol:engine",
   configuration: "farol:configuration",
   chatHistory: "farol:chat-history",

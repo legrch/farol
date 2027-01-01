@@ -1,6 +1,7 @@
 // The window as its views know it. A method forwards to the owner of what it
 // asks; none decides anything.
 import type { ProductTaskCommand } from "../../ipc/task/task";
+import type { UpdateAction } from "../../ipc/shell/state";
 import type { EngineAction } from "../../ipc/shell/runtime";
 import type { NavigationShortcuts } from "../../ipc/shell/shortcuts";
 import type { ProductConfigurationCommand } from "../../ipc/configuration/contract";
@@ -86,6 +87,21 @@ export class WindowController implements RendererFacade {
         return;
       read = this.latestRead;
     }
+  }
+  async update(action: UpdateAction): Promise<void> {
+    if (this.getSnapshot().restarting || !this.api.update) return;
+    if (action === "restart") this.store.patch({ restarting: true });
+    const answer = await this.api.update(action).catch(() => null);
+    if (
+      action === "restart" &&
+      !(
+        answer &&
+        typeof answer === "object" &&
+        "ok" in answer &&
+        answer.ok === true
+      )
+    )
+      this.store.patch({ restarting: false });
   }
   async engine(action: EngineAction): Promise<void> {
     // What came of it is what the next bootstrap says.

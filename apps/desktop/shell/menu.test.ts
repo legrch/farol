@@ -21,6 +21,7 @@ function template(
   };
   const actions: ApplicationMenuActions = {
     about: action("about"),
+    checkForUpdates: null,
     settings: action("settings"),
     toggleSidebar: action("toggleSidebar"),
     quickSwitcher: action("quickSwitcher"),

@@ -11,6 +11,8 @@ import type { AboutPanelOptions } from "./about";
  * own whether Quit refuses it. */
 export type ApplicationMenuActions = Readonly<{
   about: () => void;
+  /** Null in a copy that cannot update: then the menu does not offer it. */
+  checkForUpdates: (() => void) | null;
   settings: () => void;
   toggleSidebar: () => void;
   quickSwitcher: () => void;
@@ -43,6 +45,15 @@ export function applicationMenu(
                 label: `About ${productName}`,
                 click: actions.about,
               },
+              ...(actions.checkForUpdates
+                ? [
+                    {
+                      id: "app.updates",
+                      label: "Check for Updates…",
+                      click: actions.checkForUpdates,
+                    },
+                  ]
+                : []),
               { type: "separator" },
               {
                 id: "app.settings",

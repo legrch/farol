@@ -29,6 +29,7 @@ describe("application menu wiring", () => {
     );
     expect(wiring).toEqual({
       about: "requestAbout",
+      checkForUpdates: "updates",
       settings: "requestSettings",
       toggleSidebar: "requestSidebar",
     });
@@ -40,6 +41,9 @@ describe("application menu wiring", () => {
       "shellRequests().inWindow(() => ports.requestSidebarToggle(action));",
     );
     expect(body).toContain("ports.menu.setApplicationMenu(");
+    expect(body).toContain(
+      "const updates = ports.update.status() ? checkForUpdates : null;",
+    );
     expect(source).toMatch(/const requestAbout = aboutCommand\(/);
   });
 
@@ -53,6 +57,7 @@ describe("application menu wiring", () => {
     for (const port of [
       "app,",
       "menu: Menu,",
+      "update: base.update,",
       "env: process.env,",
       "platform: process.platform,",
       "buildEnvironment,",

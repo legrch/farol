@@ -244,9 +244,9 @@ contextBridge.exposeInMainWorld('farol',{
  bootstrap:async()=>snapshot,snapshot:async()=>snapshot,
  ...(localStorage.getItem('notification-fixture')==='on'?{operations:async()=>({entries:[{id:'55555555-5555-4555-8555-555555555555',at:1,source:'Setup',kind:'hub.stop',target:{workspace:'Fixture'},outcome:'unknown',code:null,durationMs:1}],corruptLines:0,writeFailures:0,unmappedCodes:0})}:{}),
  configure:async(command)=>{calls.push(command.kind);if(command.kind==='setup.progress'){snapshot=structuredClone(snapshot);snapshot.configuration.settings.revision++;snapshot.configuration.sequence=String(BigInt(snapshot.configuration.sequence)+1n);Object.assign(snapshot.configuration.settings.setup.journey,{currentStep:command.currentStep,dismissed:command.dismissed});return {ok:true,snapshot:snapshot.configuration};}if(command.kind==='chatgpt.observe-sign-in')return {ok:true,snapshot:snapshot.configuration,evidence:{kind:'chatgpt.sign-in-status',observationId:command.observationId,buildId:command.buildId,state:'authenticated',binding:{documentGeneration:0,sequence:1}}};if(command.kind==='chatgpt.verify')return {ok:true,snapshot:snapshot.configuration,evidence:{kind:'chatgpt.readiness',state:'authenticated',code:null}};return {ok:true,snapshot:snapshot.configuration};},
- installedUpdate:async()=>({ok:true,view:{phase:'idle',checkedAt:null}}),
+ update:async(action)=>{calls.push('update.'+action);return {ok:true};},
  task:async()=>{throw Error('NO_TASK_EFFECT_ALLOWED')},setNavigationShortcuts:async()=>({ok:true}),
- layout:(...args)=>{lastLayout=args},onConfigurationChanged:listen('configuration'),onTasksState:listen('tasks'),onRuntimeEvent:listen('event'),onInstalledUpdateState:listen('update'),onBrowserRouteState:listen('route'),onTaskSurfaceState:listen('surface'),onLayout:listen('layout'),onShellAction:listen('action'),onWindowState:listen('window'),onConnectionStatus:listen('connection'),
+ layout:(...args)=>{lastLayout=args},onConfigurationChanged:listen('configuration'),onTasksState:listen('tasks'),onRuntimeEvent:listen('event'),onUpdateState:listen('update'),onBrowserRouteState:listen('route'),onTaskSurfaceState:listen('surface'),onLayout:listen('layout'),onShellAction:listen('action'),onWindowState:listen('window'),onConnectionStatus:listen('connection'),
 });
 contextBridge.exposeInMainWorld('shellRailTest',{
  emit:(name,value)=>listeners.get(name)?.(value),calls:()=>[...calls],layout:()=>lastLayout,
@@ -581,6 +581,39 @@ app.whenReady().then(async()=>{const w=new BrowserWindow({width:1100,height:760,
     await page.locator('.rail [aria-current="page"]').innerText(),
     "Appearance",
   );
+  await page.getByRole("button", { name: "General", exact: true }).click();
+  assert.equal(await page.locator(".settings-update").count(), 0);
+  for (const [state, version, text, button] of [
+    [
+      "idle",
+      "",
+      `${productName} checks for updates every day.`,
+      "Check for Updates",
+    ],
+    ["blocked", "", `${productName} can't update from this folder.`, null],
+    ["ready", "9.9.9", `${productName} 9.9.9 is ready.`, "Restart and Update"],
+  ]) {
+    await page.evaluate((value) => window.shellRailTest.emit("update", value), {
+      state,
+      version,
+    });
+    const row = page.locator(".settings-update");
+    await row.getByText(text).waitFor();
+    assert.equal(await row.locator("button").count(), button ? 1 : 0);
+    if (button) await row.getByRole("button", { name: button }).waitFor();
+    await capture(page, "settings-update-" + state);
+  }
+  await page.getByRole("button", { name: "Restart and Update" }).click();
+  assert.ok(
+    (await page.evaluate(() => window.shellRailTest.calls())).includes(
+      "update.restart",
+    ),
+  );
+  assert.ok(
+    await page.getByRole("button", { name: "Restart and Update" }).isDisabled(),
+  );
+  await page.getByRole("button", { name: "Appearance", exact: true }).click();
+  report.checks.push("Settings shows an update and asks for one restart");
   await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0].setContentSize(760, 760),
   );

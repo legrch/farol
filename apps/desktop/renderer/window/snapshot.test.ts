@@ -101,6 +101,18 @@ describe("BootstrapProjectionSchema", () => {
     ["fractional task revision", { taskRevision: 1.5 }],
     ["non-string selected task", { selectedTaskId: 7 }],
     ["missing build identity", { build: undefined }],
+    [
+      "unknown update state",
+      { updateState: { state: "surprise", version: "" } },
+    ],
+    [
+      "missing staged version",
+      { updateState: { state: "ready", version: "" } },
+    ],
+    [
+      "extra update field",
+      { updateState: { state: "idle", version: "", extra: true } },
+    ],
     ["missing window state", { windowState: undefined }],
   ])("rejects %s", (_name, change) => {
     expect(
