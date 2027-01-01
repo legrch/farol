@@ -83,7 +83,6 @@ export type PhysicalFailure = Readonly<{
 // It covers exact original lease/profile/operation, deadline and the permitted
 // binding transition for this operation, before and after each awaited effect.
 // Prepare permits one navigation on the assigned view with a new document epoch.
-// Disposal post-check validates the logical original lease after native teardown.
 export type PhysicalGuard = (binding: PhysicalBinding) => boolean;
 type BoundOperation = Readonly<{
   operationId: string;
@@ -104,12 +103,6 @@ export type PhysicalCorrelation = Readonly<{
   userTurnId: string | null;
   replyId: string | null;
 }>;
-type PhysicalTerminalProof = Readonly<{
-  binding: PhysicalBinding;
-  correlation: Readonly<{ userTurnId: string; replyId: string }>;
-  frame: PhysicalFrame;
-}>;
-
 export interface ChatGptPhysicalApi {
   // Existing dedicated route only: one controlled navigation, no Send,
   // prompt insertion, allocation, default partition or model/account mutation.
@@ -184,40 +177,6 @@ export interface ChatGptPhysicalApi {
         selection: PhysicalSelectionEvidence;
         frame: PhysicalFrame | null;
       }>
-    | PhysicalFailure
-  >;
-
-  // One scoped stop attempt. Missing Stop is not terminal evidence. The two
-  // terminal states require a correlated full-reply proof for this exact view.
-  cancel(
-    input: BoundOperation,
-    stillBound: PhysicalGuard,
-  ): Promise<
-    | Readonly<{
-        state: "requested" | "unknown";
-        binding: PhysicalBinding;
-        code: string;
-      }>
-    | Readonly<{
-        state: "confirmed-terminal" | "already-terminal";
-        proof: PhysicalTerminalProof;
-      }>
-    | PhysicalFailure
-  >;
-
-  // Capture the exact assigned view before destroying it. Confirmation requires
-  // that same owned WebContents to be observed destroyed; null binding/void
-  // disposal never suffice. No changed view or repeated destruction fallback.
-  dispose(
-    input: BoundOperation,
-    stillBound: PhysicalGuard,
-  ): Promise<
-    | Readonly<{
-        state: "destroyed";
-        view: PhysicalView;
-        destroyedWebContentsId: string;
-      }>
-    | Readonly<{ state: "unconfirmed"; view: PhysicalView; code: string }>
     | PhysicalFailure
   >;
 }

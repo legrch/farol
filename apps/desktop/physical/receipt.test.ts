@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cancelSchema, failureSchema, sendResultSchema } from "./receipt";
+import { failureSchema, sendResultSchema } from "./receipt";
 
 const binding = {
   viewId: "1",
@@ -36,16 +36,5 @@ describe("receipt", () => {
     expect(sendResultSchema.safeParse({ ...ok, state: "sent" }).success).toBe(
       false,
     );
-  });
-
-  it("requires proof for terminal cancel states", () => {
-    expect(
-      cancelSchema.safeParse({ state: "confirmed-terminal", code: "X" })
-        .success,
-    ).toBe(false);
-    expect(
-      cancelSchema.safeParse({ state: "requested", binding, code: "X" })
-        .success,
-    ).toBe(true);
   });
 });

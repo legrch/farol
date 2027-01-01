@@ -29,7 +29,7 @@ func TestLateLostAndMalformedSendRepliesAreUnknownWithoutRetry(t *testing.T) {
 				case "nil":
 					return nil, nil
 				case "type":
-					return browser.DisposedReply{}, nil
+					return browser.PreparedReply{}, nil
 				case "pointer":
 					return &reply, nil
 				case "binding":

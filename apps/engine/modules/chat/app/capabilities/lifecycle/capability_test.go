@@ -156,12 +156,6 @@ func (b *browserFixture) Send(r browser.SendCommand) (*client.SendResponse, erro
 func (*browserFixture) Observe(browser.ObserveCommand) (*browser.ObserveResponse, error) {
 	panic("unused fixture capability")
 }
-func (*browserFixture) Cancel(browser.CancelCommand) (*client.CancelResponse, error) {
-	panic("unused fixture capability")
-}
-func (*browserFixture) Dispose(browser.DisposeCommand) (*browser.DisposedReply, error) {
-	panic("unused fixture capability")
-}
 func (b *browserFixture) counts() (int, int) {
 	b.mu.Lock()
 	defer b.mu.Unlock()

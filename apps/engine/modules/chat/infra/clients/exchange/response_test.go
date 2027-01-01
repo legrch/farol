@@ -21,8 +21,6 @@ func TestBrowserExchangeReplyValues(t *testing.T) {
 		{"verify-send", browser.VerifiedReply{Verification: verification}},
 		{"send", browser.SentReply{Binding: binding, VerificationID: "evidence", Status: "not-sent", Code: "NOT_SENT"}},
 		{"observe", browser.ObserveResponse{Events: []browser.Observation{{ProviderConversationID: "provider", Binding: binding, Sequence: 18, ObservedAtMillis: 19, Kind: "accepted", Text: "text", Code: "CODE", UserTurnID: "user", ReplyID: "reply", SegmentID: "segment"}}, Gap: true}},
-		{"cancel", browser.CancelledReply{Binding: binding, Status: "requested", Code: "REQUESTED"}},
-		{"dispose", browser.DisposedReply{Lease: binding.Reservation, Confirmed: true, Code: "DISPOSED"}},
 	}
 	for i, reply := range replies {
 		body := pinnedReplyBytes[i]
@@ -38,8 +36,8 @@ func TestBrowserExchangeReplyValues(t *testing.T) {
 			t.Fatal(reply.kind, "empty reply decoded")
 		}
 	}
-	duplicate := strings.Replace(pinnedReplyBytes[5], `"confirmed":true`, `"confirmed":false,"confirmed":true`, 1)
-	if _, err := decode("dispose", json.RawMessage(duplicate)); err == nil || err.Error() != "browser_reply_invalid" {
+	duplicate := strings.Replace(pinnedReplyBytes[0], `"saved":true`, `"saved":false,"saved":true`, 1)
+	if _, err := decode("prepare", json.RawMessage(duplicate)); err == nil || err.Error() != "browser_reply_invalid" {
 		t.Fatal("duplicate key", err)
 	}
 	if _, err := decode("other", json.RawMessage(`{}`)); err == nil || err.Error() != "browser_reply_invalid" {
@@ -52,6 +50,4 @@ var pinnedReplyBytes = []string{
 	`{"verification":` + pinnedVerificationJSON + `}`,
 	`{"binding":` + pinnedBindingJSON + `,"verificationId":"evidence","status":"not-sent","code":"NOT_SENT"}`,
 	`{"events":[{"binding":` + pinnedBindingJSON + `,"sequence":"18","observedAtMillis":"19","kind":"accepted","text":"text","code":"CODE","userTurnId":"user","replyId":"reply","segmentId":"segment","providerConversationId":"provider"}],"gap":true}`,
-	`{"binding":` + pinnedBindingJSON + `,"status":"requested","code":"REQUESTED"}`,
-	`{"lease":` + pinnedLeaseJSON + `,"confirmed":true,"code":"DISPOSED"}`,
 }

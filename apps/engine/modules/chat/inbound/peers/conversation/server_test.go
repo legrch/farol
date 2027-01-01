@@ -94,8 +94,6 @@ func (b *tab) Observe(r browser.ObserveCommand) (*browser.ObserveResponse, error
 	}
 	return &browser.ObserveResponse{Events: []browser.Observation{event}}, nil
 }
-func (*tab) Cancel(browser.CancelCommand) (*client.CancelResponse, error)   { panic("unused") }
-func (*tab) Dispose(browser.DisposeCommand) (*browser.DisposedReply, error) { panic("unused") }
 func fixture(t *testing.T) (*conversation.Server, *tab, conversation.Input) {
 	t.Helper()
 	b := &tab{}

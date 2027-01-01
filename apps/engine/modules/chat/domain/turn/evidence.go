@@ -12,7 +12,7 @@ type QuiescenceEvidence struct {
 	Confirmed bool
 }
 
-// DisposalEvidence is mapped only from a confirmed Dispose response for the
+// DisposalEvidence is a confirmation that the page let go of the view of the
 // exact reservation. It covers cleanup when Prepare never bound a document.
 // No program makes that step now; stored journals and retirements hold the value.
 type DisposalEvidence struct {

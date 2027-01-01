@@ -122,8 +122,6 @@ function command(
       deadlineMillis,
     },
     observe: { binding, afterSequence: "0", limit: 128, deadlineMillis },
-    cancel: { binding, deadlineMillis },
-    dispose: { lease: binding.lease, deadlineMillis },
   };
   return { commandId: id, kind, body: bodies[kind] as unknown as Json };
 }
@@ -207,16 +205,6 @@ async function fixture(
       code: "",
     })),
     observe: vi.fn(async () => ({ events: [], gap: false })),
-    cancel: vi.fn(async () => ({
-      binding,
-      status: "confirmed-terminal" as const,
-      code: "",
-    })),
-    dispose: vi.fn(async () => ({
-      lease: binding.lease,
-      confirmed: true,
-      code: "",
-    })),
   } satisfies BrowserDriver;
   const client = new Client(child as unknown as ChildProcessWithoutNullStreams);
   await client.handshake(
@@ -369,16 +357,9 @@ describe("one-shot typed browser pump", () => {
       expect(f.replies).toHaveLength(0);
     },
   );
-  it("dispatches six closed operations through correlated framed replies", async () => {
+  it("dispatches four closed operations through correlated framed replies", async () => {
     const f = await fixture();
-    for (const kind of [
-      "prepare",
-      "verify-send",
-      "send",
-      "observe",
-      "cancel",
-      "dispose",
-    ] as const) {
+    for (const kind of ["prepare", "verify-send", "send", "observe"] as const) {
       await f.deliver(command(kind));
       await vi.waitFor(() =>
         expect(
@@ -388,7 +369,7 @@ describe("one-shot typed browser pump", () => {
         ).toBe(true),
       );
     }
-    expect(f.replies).toHaveLength(6);
+    expect(f.replies).toHaveLength(4);
     expect(f.driver.send).toHaveBeenCalledTimes(1);
     expect(f.pump.state).toBe("running");
     expect(f.calls.filter((r) => r.method === "core.handshake")).toHaveLength(

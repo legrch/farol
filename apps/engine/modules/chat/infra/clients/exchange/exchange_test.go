@@ -217,7 +217,7 @@ func TestACommandThatCannotBeSpelledIsNeverHandedOut(t *testing.T) {
 		"no command": nil, "oversized": oversized, "misshapen": misshapen,
 		"observe nothing":  browser.ObserveCommand{Binding: command.Binding, DeadlineMillis: command.DeadlineMillis},
 		"observe too much": browser.ObserveCommand{Binding: command.Binding, Limit: 129, DeadlineMillis: command.DeadlineMillis},
-		"no deadline":      browser.DisposeCommand{Lease: command.Binding.Reservation},
+		"no deadline":      browser.ObserveCommand{Binding: command.Binding, Limit: 1},
 	} {
 		if reply, err := b.Exchange(context.Background(), refused); reply != nil || !errors.Is(err, client.ErrNotHandedOut) {
 			t.Error(name, reply, err)

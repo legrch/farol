@@ -5,6 +5,7 @@ import type {
   BrowserBinding,
   BrowserLease,
   BrowserPrepare,
+  BrowserSend,
   BrowserObservation,
 } from "../bridge/wire.ts";
 import type { ChatGptPhysicalApi } from "../physical/api.ts";
@@ -96,16 +97,6 @@ function fixture() {
     observe: vi.fn<BrowserDriver["observe"]>(async () => ({
       events,
       gap: false,
-    })),
-    cancel: vi.fn<BrowserDriver["cancel"]>(async (input) => ({
-      binding: input.binding,
-      status: "requested",
-      code: "",
-    })),
-    dispose: vi.fn<BrowserDriver["dispose"]>(async (input) => ({
-      lease: input.lease,
-      confirmed: true,
-      code: "",
     })),
   };
   const host = createDesktopChatBrowser({
@@ -201,38 +192,38 @@ describe("normal host Go browser assignments", () => {
       expect(f.delegate.observe).not.toHaveBeenCalled();
     },
   );
-  it("creates a new view only after exact confirmed destruction and a newer Go lease", async () => {
-    const f = fixture(),
-      first = prepared(),
-      next = prepared(1, "2");
-    await f.host.driver.prepare(first);
-    const api = f.lookup(first.lease)!.api;
-    await f.host.driver.dispose({
-      lease: first.lease,
-      deadlineMillis: "15000",
-    });
-    await f.host.driver.prepare(next);
-    expect(f.lookup(next.lease)!.api).not.toBe(api);
-    expect(f.create).toHaveBeenCalledTimes(2);
-  });
-  it("keeps an unconfirmed destruction fenced even if the Go ordinal advances", async () => {
-    const f = fixture(),
-      first = prepared();
-    await f.host.driver.prepare(first);
-    vi.mocked(f.delegate.dispose).mockResolvedValue({
-      lease: first.lease,
-      confirmed: false,
-      code: "unknown",
-    });
-    await f.host.driver.dispose({
-      lease: first.lease,
-      deadlineMillis: "15000",
-    });
-    await expect(f.host.driver.prepare(prepared(1, "2"))).rejects.toMatchObject(
-      { code: "host_browser_slot_unsettled" },
-    );
-    expect(f.create).toHaveBeenCalledTimes(1);
-  });
+  it.each(["unknown Send", "failed call"])(
+    "keeps a slot with an %s fenced even if the Go generation advances",
+    async (how) => {
+      const f = fixture(),
+        first = prepared();
+      await f.host.driver.prepare(first);
+      const send = {
+        binding: binding(first.lease),
+        prompt: "Synthetic prompt",
+        intentDigest: "a".repeat(64),
+        deadlineMillis: "15000",
+      } as BrowserSend;
+      if (how === "unknown Send") {
+        vi.mocked(f.delegate.send).mockResolvedValue({
+          binding: send.binding,
+          verificationId: "evidence",
+          status: "unknown",
+          code: "",
+        });
+        await f.host.driver.send(send);
+      } else {
+        vi.mocked(f.delegate.send).mockRejectedValue(new Error("lost"));
+        await expect(f.host.driver.send(send)).rejects.toThrow("lost");
+      }
+      // A late quiescent observation settles the slot, not its uncertainty.
+      await f.settle(first);
+      await expect(
+        f.host.driver.prepare(prepared(1, "2")),
+      ).rejects.toMatchObject({ code: "host_browser_slot_unsettled" });
+      expect(f.create).toHaveBeenCalledTimes(1);
+    },
+  );
   it("withdraws all exact assignments and prevents post-await creation from dispatching prepare", async () => {
     const f = fixture(),
       first = prepared();

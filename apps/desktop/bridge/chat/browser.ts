@@ -14,10 +14,6 @@ import {
   type BrowserSent,
   type BrowserObserve,
   type BrowserObserved,
-  type BrowserCancel,
-  type BrowserCancelled,
-  type BrowserDispose,
-  type BrowserDisposed,
 } from "../wire.ts";
 
 // Only the trusted host implements these physical capabilities. There is no
@@ -27,30 +23,16 @@ export interface BrowserDriver {
   verifySend(input: BrowserVerifySend): Promise<BrowserVerified>;
   send(input: BrowserSend): Promise<BrowserSent>;
   observe(input: BrowserObserve): Promise<BrowserObserved>;
-  cancel(input: BrowserCancel): Promise<BrowserCancelled>;
-  dispose(input: BrowserDispose): Promise<BrowserDisposed>;
 }
 type BrowserBody =
-  | BrowserPrepare
-  | BrowserVerifySend
-  | BrowserSend
-  | BrowserObserve
-  | BrowserCancel
-  | BrowserDispose;
+  BrowserPrepare | BrowserVerifySend | BrowserSend | BrowserObserve;
 type BrowserAnswer =
-  | BrowserPrepared
-  | BrowserVerified
-  | BrowserSent
-  | BrowserObserved
-  | BrowserCancelled
-  | BrowserDisposed;
+  BrowserPrepared | BrowserVerified | BrowserSent | BrowserObserved;
 const shapes = {
   prepare: ["BrowserPrepare", "BrowserPrepared"],
   "verify-send": ["BrowserVerifySend", "BrowserVerified"],
   send: ["BrowserSend", "BrowserSent"],
   observe: ["BrowserObserve", "BrowserObserved"],
-  cancel: ["BrowserCancel", "BrowserCancelled"],
-  dispose: ["BrowserDispose", "BrowserDisposed"],
 } as const;
 export type BrowserPumpFailure = Readonly<{
   stage: "poll" | "execute";
@@ -260,10 +242,6 @@ export class BrowserPump {
         return this.driver.send(body as BrowserSend);
       case "observe":
         return this.driver.observe(body as BrowserObserve);
-      case "cancel":
-        return this.driver.cancel(body as BrowserCancel);
-      case "dispose":
-        return this.driver.dispose(body as BrowserDispose);
     }
   }
 }

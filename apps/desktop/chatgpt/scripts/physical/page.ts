@@ -29,7 +29,6 @@ import { physicalPage } from "../../../physical/page";
 export { physicalComposerDraft };
 
 export type {
-  PhysicalPageCancelResponse,
   PhysicalPageContentProfile,
   PhysicalPageObservation,
   PhysicalPageObservedSelection,
@@ -173,29 +172,6 @@ export function physicalObserveScript(
       )
     : invalid;
 }
-export function physicalCancelScript(
-  input: PhysicalPageObservation,
-  contentProfile: PhysicalPageContentProfile | undefined = undefined,
-  policy: PhysicalPagePolicy = productionPolicy,
-): string {
-  const selectedProfile =
-    contentProfile ?? policy.contentProfile ?? "message-anchors-v1";
-  const parsed = observationSchema.safeParse(projectObservation(input));
-  return parsed.success &&
-    ["message-anchors-v1", "farol-controlled-settled-segments-v1"].includes(
-      selectedProfile,
-    )
-    ? script(
-        {
-          action: "cancel",
-          input: parsed.data,
-          contentProfile: selectedProfile,
-        },
-        policy,
-      )
-    : invalid;
-}
-
 function projectObservation(input: PhysicalPageObservation): PageObservation {
   const submission = input.submission;
   return {

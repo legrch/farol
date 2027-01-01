@@ -5,13 +5,13 @@ import (
 	"testing"
 )
 
-func TestReplySetHoldsSixValueVariants(t *testing.T) {
+func TestReplySetHoldsFourValueVariants(t *testing.T) {
 	seen := map[string]bool{}
-	for _, value := range []Reply{PreparedReply{}, VerifiedReply{}, SentReply{}, ObserveResponse{}, CancelledReply{}, DisposedReply{}} {
+	for _, value := range []Reply{PreparedReply{}, VerifiedReply{}, SentReply{}, ObserveResponse{}} {
 		value.browserReply()
 		seen[fmt.Sprintf("%T", value)] = true
 	}
-	if len(seen) != 6 {
+	if len(seen) != 4 {
 		t.Fatal(seen)
 	}
 }

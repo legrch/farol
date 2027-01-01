@@ -406,8 +406,6 @@ async function dispatch(command: Command): Promise<unknown> {
               },
               verifySend: (input) => physical.verifySend(input),
               send: (input) => physical.send(input),
-              cancel: (input) => physical.cancel(input),
-              dispose: (input) => physical.dispose(input),
               observe: async (input) => {
                 const result = await physical.observe(input);
                 for (const event of result.events)

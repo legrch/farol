@@ -252,13 +252,6 @@ func TestCheapConstructorValidationPerformsNoNativeIO(t *testing.T) {
 // Browser/retention fixtures provide exact values only; no DOM/native IO occurs.
 type exactBrowser struct{}
 
-func (exactBrowser) Cancel(browser.CancelCommand) (*client.CancelResponse, error) {
-	panic("unused fixture")
-}
-func (exactBrowser) Dispose(browser.DisposeCommand) (*browser.DisposedReply, error) {
-	panic("unused fixture")
-}
-
 type exactResults struct {
 	held map[string]repo.RetainRequest
 }

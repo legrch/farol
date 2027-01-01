@@ -301,8 +301,6 @@ export async function run(input: {
       verifySend: forbidden,
       send: forbidden,
       observe: forbidden,
-      cancel: forbidden,
-      dispose: forbidden,
     };
     diagnostics.step("HOST_START");
     go.start = "requested-outcome-unknown";

@@ -128,11 +128,10 @@ const turnMetadata = {
   target: {},
 } as const;
 
-export function finishTurn(
+function finishTurn(
   leases: BrowserLeases,
   s: PreparedSession,
-  outcome:
-    BrowserObservation["kind"] | "confirmed-terminal" | "already-terminal",
+  outcome: BrowserObservation["kind"],
   code?: string,
 ): void {
   const report = answered({
@@ -161,10 +160,7 @@ function append(
 ): void {
   if (kind === "accepted")
     s.turnObservation = leases.operations?.begin?.(turnMetadata);
-  if (
-    !s.endRecorded &&
-    ["completed", "refused", "unknown", "awaiting-owner"].includes(kind)
-  ) {
+  if (["completed", "refused", "unknown", "awaiting-owner"].includes(kind)) {
     finishTurn(leases, s, kind, fields.code);
   }
   if (s.events.length >= 1024) fail("chat_browser_page_overflow", "unknown");

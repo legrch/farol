@@ -52,11 +52,7 @@ export type Session = {
   sentAt?: number;
   turnObservation?:
     ReturnType<NonNullable<OperationsRecorder["begin"]>> | undefined;
-  /** Cancel recorded the end of the turn; a later frame adds no second one. */
-  endRecorded?: boolean;
   sendOutcome?: "submitted" | "not-sent" | "unknown";
-  cancelAttempted: boolean;
-  disposeAttempted: boolean;
   busy: boolean;
   failed: boolean;
   userId?: string;

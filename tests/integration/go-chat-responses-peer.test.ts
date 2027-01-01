@@ -81,8 +81,6 @@ describe("controlled real-Go Chat peer", () => {
         verifySend: forbidden,
         send: forbidden,
         observe: forbidden,
-        cancel: forbidden,
-        dispose: forbidden,
       };
       const driver = new GoChatBrowserDriver({
         lookup: (lease) => ({ lease, api, partition: home.partition }),

@@ -7,7 +7,6 @@ import type { PhysicalSurface } from "../../physical/port";
 import type { LiveRoute } from "./live";
 import { routePartition } from "../options";
 import {
-  physicalCancelScript,
   physicalObserveScript,
   physicalPrepareProbeScript,
   physicalSendScript,
@@ -20,7 +19,6 @@ export type PhysicalPorts = Readonly<{
   live: LiveRoute;
   // The session the route opened its window in, or null.
   session: () => Session | null;
-  dispose: () => void;
 }>;
 
 /**
@@ -176,35 +174,5 @@ function createApi(
         physicalObserveScript(input, contentProfile, pagePolicy),
         false,
       ),
-    cancel: (surface, input) =>
-      owned(surface).webContents.executeJavaScript(
-        physicalCancelScript(input, contentProfile, pagePolicy),
-        true,
-      ),
-    destroy: async (surface, deadline) => {
-      const candidate = owned(surface);
-      const contents = candidate.webContents;
-      // Install the exact native receipt listener before the one disposal.
-      await new Promise<void>((resolve, reject) => {
-        const finished = () => {
-          clearTimeout(timer);
-          contents.removeListener("destroyed", finished);
-          resolve();
-        };
-        const timer = setTimeout(
-          finished,
-          Math.max(1, Math.min(15_000, deadline - Date.now())),
-        );
-        contents.once("destroyed", finished);
-        try {
-          ports.dispose();
-          if (contents.isDestroyed()) finished();
-        } catch (error) {
-          clearTimeout(timer);
-          contents.removeListener("destroyed", finished);
-          reject(error);
-        }
-      });
-    },
   });
 }

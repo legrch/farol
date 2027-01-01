@@ -37,12 +37,6 @@ func encode(command browser.Command) (string, []byte, error) {
 		}
 		kind, name = "observe", "BrowserObserve"
 		value = wire.BrowserObserve{Binding: toBinding(c.Binding), AfterSequence: strconv.FormatUint(c.AfterSequence, 10), Limit: uint32(c.Limit), DeadlineMillis: strconv.FormatUint(c.DeadlineMillis, 10)}
-	case browser.CancelCommand:
-		kind, name = "cancel", "BrowserCancel"
-		value = wire.BrowserCancel{Binding: toBinding(c.Binding), DeadlineMillis: strconv.FormatUint(c.DeadlineMillis, 10)}
-	case browser.DisposeCommand:
-		kind, name = "dispose", "BrowserDispose"
-		value = wire.BrowserDispose{Lease: toLease(c.Lease), DeadlineMillis: strconv.FormatUint(c.DeadlineMillis, 10)}
 	default:
 		return "", nil, errCommandInvalid
 	}
@@ -71,10 +65,6 @@ func bounds(command browser.Command) (lease turn.Reservation, deadlineMillis uin
 		return c.Binding.Reservation, c.DeadlineMillis, true
 	case browser.ObserveCommand:
 		return c.Binding.Reservation, c.DeadlineMillis, true
-	case browser.CancelCommand:
-		return c.Binding.Reservation, c.DeadlineMillis, true
-	case browser.DisposeCommand:
-		return c.Lease, c.DeadlineMillis, true
 	}
 	return turn.Reservation{}, 0, false
 }

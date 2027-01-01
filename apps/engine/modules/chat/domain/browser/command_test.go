@@ -5,13 +5,13 @@ import (
 	"testing"
 )
 
-func TestCommandSetHoldsSixValueVariants(t *testing.T) {
+func TestCommandSetHoldsFourValueVariants(t *testing.T) {
 	seen := map[string]bool{}
-	for _, value := range []Command{PrepareCommand{}, VerifySendCommand{}, SendCommand{}, ObserveCommand{}, CancelCommand{}, DisposeCommand{}} {
+	for _, value := range []Command{PrepareCommand{}, VerifySendCommand{}, SendCommand{}, ObserveCommand{}} {
 		value.browserCommand()
 		seen[fmt.Sprintf("%T", value)] = true
 	}
-	if len(seen) != 6 {
+	if len(seen) != 4 {
 		t.Fatal(seen)
 	}
 }

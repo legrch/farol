@@ -85,10 +85,6 @@ func (e *exchangeFixture) answer(c browser.Command) (browser.Reply, error) {
 			return browser.ObserveResponse{}, nil
 		}
 		return browser.ObserveResponse{Events: []browser.Observation{event}}, nil
-	case browser.CancelCommand:
-		return browser.CancelledReply{Binding: r.Binding, Status: "requested"}, nil
-	case browser.DisposeCommand:
-		return browser.DisposedReply{Lease: r.Lease, Confirmed: true}, nil
 	}
 	panic("unexpected command variant")
 }
@@ -121,7 +117,7 @@ func sendFixture() browser.SendCommand {
 	r := verifyFixture()
 	return browser.SendCommand{Binding: r.Binding, IntentDigest: digest, Prompt: "fixture\ninput", DeadlineMillis: deadline, Verification: browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: portFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: digest, EvidenceID: "proof-operation"}}
 }
-func TestSixIndependentValueMappingsPreserveExactGenerationAndIntent(t *testing.T) {
+func TestFourIndependentValueMappingsPreserveExactGenerationAndIntent(t *testing.T) {
 	a, e, _ := adapterFixture(t)
 	chosen := selectionFixture()
 	prepare := browser.PrepareCommand{Lease: leaseFixture(), Target: conversation.Target{Required: selection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Mode: conversation.OwnedSaved, ConversationID: "conversation", PreviousUserTurnID: "previous-user", PreviousReplyID: "previous-reply", Selection: chosen, Resolution: selection.ModelResolution{RequestedAlias: "configured", RequestedExecutor: "farol", RequestedEffort: "", RequestedMode: "standard", Resolved: chosen, ConfigSHA256: digest, TranslationID: "default-to-low"}}, DeadlineMillis: deadline}
@@ -153,15 +149,7 @@ func TestSixIndependentValueMappingsPreserveExactGenerationAndIntent(t *testing.
 	if o.Limit != browser.MaxObserveEvents || o.AfterSequence != 0 || o.DeadlineMillis != deadline {
 		t.Fatal("observe bound/default mapping lost")
 	}
-	cancelled, err := a.Cancel(browser.CancelCommand{Binding: bindingFixture(), DeadlineMillis: deadline})
-	if err != nil || cancelled.Status != client.CancelRequested {
-		t.Fatal(err)
-	}
-	disposed, err := a.Dispose(browser.DisposeCommand{Lease: leaseFixture(), DeadlineMillis: deadline})
-	if err != nil || !disposed.Confirmed || disposed.Lease != leaseFixture() {
-		t.Fatal(err)
-	}
-	if len(e.calls) != 6 {
+	if len(e.calls) != 4 {
 		t.Fatal("unexpected exchange calls")
 	}
 }
@@ -174,21 +162,21 @@ func TestInvalidInputRefusesBeforeExchange(t *testing.T) {
 			return err
 		},
 		"backend": func(a *Client) error {
-			r := browser.DisposeCommand{Lease: leaseFixture(), DeadlineMillis: deadline}
-			r.Lease.BackendGeneration = "other"
-			_, err := a.Dispose(r)
+			r := sendFixture()
+			r.Binding.Reservation.BackendGeneration = "other"
+			_, err := a.Send(r)
 			return err
 		},
 		"ordinal": func(a *Client) error {
-			r := browser.DisposeCommand{Lease: leaseFixture(), DeadlineMillis: deadline}
-			r.Lease.Ordinal = 6
-			_, err := a.Dispose(r)
+			r := sendFixture()
+			r.Binding.Reservation.Ordinal = 6
+			_, err := a.Send(r)
 			return err
 		},
 		"generation": func(a *Client) error {
-			r := browser.CancelCommand{Binding: bindingFixture(), DeadlineMillis: deadline}
+			r := browser.ObserveCommand{Binding: bindingFixture(), DeadlineMillis: deadline}
 			r.Binding.Document.DocumentGeneration = 0
-			_, err := a.Cancel(r)
+			_, err := a.Observe(r)
 			return err
 		},
 		"target": func(a *Client) error {

@@ -7,7 +7,7 @@ Exchange interface in `apps/engine/modules/chat/app/ports/client`:
 
     Exchange(context.Context, browser.Command) (browser.Reply, error)
 
-Command and Reply are sealed interfaces with exactly six value variants;
+Command and Reply are sealed interfaces with exactly four value variants;
 they carry the values of the domain, which are the complete field contract. `apps/engine/modules/chat/infra/clients/exchange`
 implements the interface: it keeps at most eight live one-shot calls and maps fields
 explicitly to/from canonical generated DTOs behind a type switch, so what cannot be
@@ -31,9 +31,8 @@ model intent/proof and semantic size are checked at this seam. Root owns request
 encoded-frame bounds before decode, transport outcomes and physical one-shot witness
 consumption. The existing lifecycle owner still owns queue/intent/result/ACK rules.
 
-The six value pairs are PrepareCommand/PreparedReply, VerifySendCommand/VerifiedReply,
-SendCommand/SentReply, ObserveCommand/ObserveResponse, CancelCommand/CancelledReply and
-DisposeCommand/DisposedReply. All IDs/generations/selection/provenance fields are
+The four value pairs are PrepareCommand/PreparedReply, VerifySendCommand/VerifiedReply,
+SendCommand/SentReply and ObserveCommand/ObserveResponse. All IDs/generations/selection/provenance fields are
 mapped without coercion. Observe sequence and limits retain the existing port bounds;
 returned events are copied. Scope comes from trusted Root composition, never DOM.
 
