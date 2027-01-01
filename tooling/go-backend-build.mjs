@@ -914,7 +914,7 @@ function assertBinaryInfo(info, platform, entry = ENTRY) {
     info.Main?.Replace ||
     settings.get("GOOS") !== platform.goos ||
     settings.get("GOARCH") !== platform.goarch ||
-    settings.get("CGO_ENABLED") !== "0" ||
+    settings.get("CGO_ENABLED") !== (entry === LAUNCHER ? "1" : "0") ||
     settings.get("-trimpath") !== "true" ||
     settings.get("-compiler") !== "gc" ||
     settings.get("-buildmode") !== "exe" ||
@@ -992,7 +992,7 @@ function assertEmbeddedBuildId(bytes, symbols, platform, expected) {
  * clean whole-HEAD buildIdentity. No CLI, manifest, packaging or runtime hook.
  * toolchain = { root: canonical SDK, treeSha256: APPROVED full-SDK digest,
  *   version: 'go1.27.3', goos: 'darwin', goarch: 'arm64' | 'amd64' }.
- * platform must match that declaration. This is a CGO-free production build.
+ * platform must match that declaration. Only the launcher uses cgo for Cocoa.
  * moduleInputs must explicitly name every pinned module (see REQUIRED_MODULES):
  * [{ modulePath, version, zipPath, modPath, contentRoot, zipHashPath? }]. Paths
  * must be canonical absolute regular inputs. contentRoot holds the exact ZIP
@@ -1128,7 +1128,7 @@ export async function buildGoBackend({
         LAUNCHER,
       ],
       source,
-      env,
+      { ...env, CGO_ENABLED: "1", CC: "/usr/bin/clang" },
     );
     const compiledLauncher = await regularFile(launcher);
     if (!compiledLauncher.executable || compiledLauncher.bytes.length === 0)

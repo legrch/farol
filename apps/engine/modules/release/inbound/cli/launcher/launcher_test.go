@@ -7,6 +7,8 @@ import (
 	"os"
 	"testing"
 	"unsafe"
+
+	"github.com/legrch/farol/apps/engine/modules/release/domain/update"
 )
 
 type launch struct {
@@ -19,10 +21,10 @@ type launch struct {
 }
 
 func (l *launch) run(code int) Launch {
-	return func(executable string, args []string, input, output *os.File, diagnostics io.Writer) int {
+	return func(executable string, args []string, input, output *os.File, diagnostics io.Writer) update.Ended {
 		l.calls++
 		l.executable, l.args, l.input, l.output, l.diagnostics = executable, args, input, output, diagnostics
-		return code
+		return update.Ended{Code: code}
 	}
 }
 

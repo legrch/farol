@@ -9,7 +9,9 @@ import path from "node:path";
 // docs/reference/modules/release/signed-package.md.
 export const LAUNCHER_ENTRY = "./apps/engine/cmd/launcher";
 export const LAUNCHER_PATH = "Contents/MacOS/Farol";
-const maximum = 16 * 1024 * 1024;
+// The macOS launcher links Cocoa. It loads Sparkle from the outer bundle at
+// runtime. Leave room for the Objective-C bridge and the Go runtime.
+const maximum = 32 * 1024 * 1024;
 
 // Released copies up to 0.5.34 verify the next package with their own verifier,
 // which knows exactly these bytes.
