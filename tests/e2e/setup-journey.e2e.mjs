@@ -632,7 +632,7 @@ async function runScenario(scenario) {
           }, new URL(fixture.url).origin)
         : null;
     if (preservedOwner) {
-      // Farol never leaves, sends or clears what the owner has typed.
+      // What the owner has typed is never left, sent or cleared.
       heldPresses = 1;
       await testAction.click();
       held = await poll(
