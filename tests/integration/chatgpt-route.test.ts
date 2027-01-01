@@ -789,7 +789,10 @@ describe("readiness ordering and document identity (local surface fixtures)", ()
       pending[1]!(ready);
       await Promise.resolve();
       await Promise.resolve();
-      expect(latestReadinessOf(candidate)).toBeNull();
+      // The older read ended at its own deadline. Neither late answer counts.
+      expect(latestReadinessOf(candidate)).toMatchObject({
+        observation: { state: "unsupported" },
+      });
     });
 
     it("rejects an answer at the deadline even before the timer callback runs", async () => {
