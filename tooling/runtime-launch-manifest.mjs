@@ -261,8 +261,8 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
   commands: [
     {
       id: "computer.folder.search",
-      file: "apps/desktop/configuration/computer/folder.ts",
-      symbol: "createFolderCommands.configureAdmittedFolder",
+      file: "apps/desktop/configuration/computer/folder/find.ts",
+      symbol: "createFind.find",
       command: "computer.search-workspace",
       classification: "selected-go",
       requiredCall: "ask",

@@ -7,7 +7,7 @@ import {
   type ProductConfigurationResult,
 } from "../../ipc/configuration/contract";
 import type { AuthorityCommands } from "./authority";
-import type { createFolderCommands } from "./folder";
+import type { createFolderCommands } from "./folder/commands";
 
 export type ComputerConfigurationCommand = Extract<
   ProductConfigurationCommand,

@@ -25,7 +25,7 @@ import type {
   SurfaceSection,
 } from "../ipc/shell/state";
 import { NativeViewVisibility } from "../window/visibility";
-import type { PreviewedEdit } from "../configuration/computer/folder";
+import type { PreviewedEdit } from "../configuration/computer/folder/edit";
 import type { DesktopGoCore } from "../core/host";
 import type { captureChatStartupProfile } from "../chat/startup/startup";
 import { createCell, type Cell } from "./cell";

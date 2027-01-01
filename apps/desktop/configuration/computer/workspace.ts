@@ -17,7 +17,7 @@ import {
   type ConfirmUntrustedCandidate,
 } from "./reverify";
 import type { WorkspaceRootIdentity } from "../../ipc/configuration/contract";
-import type { SelectedWorkspace } from "./folder";
+import type { SelectedWorkspace } from "./folder/choose";
 
 // The workspace folder the owner chooses and its measured identity. Main keeps
 // every owner; each `let` there is a late getter here, so a value is read at the

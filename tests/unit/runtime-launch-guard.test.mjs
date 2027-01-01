@@ -412,7 +412,7 @@ describe("selected Settings Go route", () => {
 });
 
 describe("actual computer settings search Go route", () => {
-  const actualFile = "apps/desktop/configuration/computer/folder.ts";
+  const actualFile = "apps/desktop/configuration/computer/folder/find.ts";
   const actualSource = readFileSync(
     new URL("../../" + actualFile, import.meta.url),
     "utf8",
@@ -460,7 +460,7 @@ describe("actual computer settings search Go route", () => {
 
   it("rejects wrong owner", () => {
     for (const changes of [
-      { symbol: "createFolderCommands.ask" },
+      { symbol: "createFind.ask" },
       { file: "apps/desktop/configuration/computer/commands.ts" },
     ])
       expect(
