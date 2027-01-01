@@ -133,7 +133,7 @@ var causes = words([][2]string{
 	{"TASK_FULL_ACCESS_REQUIRED", "An agent needs Full access to commands: ask the owner to set Commands to Full access in Setup → Workspaces."},
 	{"TASK_AGENT_WORKSPACE_UNAVAILABLE", "No approved workspace lets an agent write: ask the owner to set the Access of one to Read & write in Setup → Workspaces."},
 	{"CODEX_SELECTION_CHANGED", "The selected Codex or folder changed, so no task was sent. Check the current selection before asking again."},
-	{"CODEX_CONNECTION_LOST", "Farol lost the connection to Codex, so no task was sent. Check the current selection before asking again."},
+	{"CODEX_CONNECTION_UNAVAILABLE", "Farol lost the connection to Codex, so no task was sent. Check the current selection before asking again."},
 	{"CODEX_MODELS_UNREADABLE", "Farol could not read the Codex model list, so no task was sent. Check the current selection before asking again."},
 	{"CODEX_PROJECTS_UNREADABLE", "Farol could not read the Codex project list, so no task was sent. Check the current selection before asking again."},
 	{"CODEX_ACCOUNT_CHANGED", "The Codex account changed, so no task was sent. Check the current selection before asking again."},

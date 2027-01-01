@@ -235,7 +235,7 @@
     [
       "coding_task_create",
       "Farol lost the connection to Codex",
-      "CODEX_CONNECTION_LOST"
+      "CODEX_CONNECTION_UNAVAILABLE"
     ],
     [
       "coding_task_create",

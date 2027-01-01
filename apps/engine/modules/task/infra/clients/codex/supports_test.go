@@ -37,11 +37,11 @@ func TestRestrictedSelectionDoesNotLaunch(t *testing.T) {
 func TestSupportsNamesEachFailedCheck(t *testing.T) {
 	for _, tc := range []struct{ stage, code string }{
 		{"identity", "CODEX_SELECTION_CHANGED"},
-		{"connection", "CODEX_CONNECTION_LOST"},
+		{"connection", "CODEX_CONNECTION_UNAVAILABLE"},
 		{"model/list", "CODEX_MODELS_UNREADABLE"},
 		{"project/list", "CODEX_PROJECTS_UNREADABLE"},
 		{"account", "CODEX_ACCOUNT_CHANGED"},
-		{"lost", "CODEX_CONNECTION_LOST"},
+		{"lost", "CODEX_CONNECTION_UNAVAILABLE"},
 		{"selection", "CODEX_SELECTION_CHANGED"},
 	} {
 		t.Run(tc.stage, func(t *testing.T) {

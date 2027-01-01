@@ -139,7 +139,7 @@ func (c *Client) qualifyFor(ctx context.Context, listed bool) (qualification, er
 		return qualification{}, unavailableCheck(codex.SelectionChanged)
 	}
 	if err := c.ensure(ctx); err != nil {
-		return qualification{}, unavailableCheck(codex.ConnectionLost)
+		return qualification{}, unavailableCheck(codex.ConnectionUnavailable)
 	}
 	qualified := qualification{connection: c.connection, epoch: c.connection.epoch.Load()}
 	if listed {
@@ -161,7 +161,7 @@ func (c *Client) qualifyFor(ctx context.Context, listed bool) (qualification, er
 		case qualified.connection.epoch.Load() != qualified.epoch:
 			return qualification{}, unavailableCheck(codex.AccountChanged)
 		case qualified.connection.lost.Load():
-			return qualification{}, unavailableCheck(codex.ConnectionLost)
+			return qualification{}, unavailableCheck(codex.ConnectionUnavailable)
 		default:
 			return qualification{}, unavailableCheck(codex.SelectionChanged)
 		}

@@ -78,7 +78,7 @@ answer `unavailable`. So do the `CODEX_DAEMON_*` codes, `CODEX_AGENT_PREPARING`,
 check of a Codex executable, each under its own code, also where
 `TASK_UNAVAILABLE` wraps it. `CODEX_DAEMON_START_UNKNOWN` is about the shared
 server, not about a task. The checks before a send can also report
-`CODEX_SELECTION_CHANGED`, `CODEX_CONNECTION_LOST`, `CODEX_MODELS_UNREADABLE`,
+`CODEX_SELECTION_CHANGED`, `CODEX_CONNECTION_UNAVAILABLE`, `CODEX_MODELS_UNREADABLE`,
 `CODEX_PROJECTS_UNREADABLE` or `CODEX_ACCOUNT_CHANGED` as unavailable.
 Only the code is told. Every other Codex code
 (task source, socket, proxy, route, observation) can come after a native effect

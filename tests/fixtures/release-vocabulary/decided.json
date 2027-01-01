@@ -364,7 +364,7 @@
       "why": "These codes describe read-only checks before a task is sent. An earlier release skips and counts a row with an unknown code. The log cannot start or repeat a task.",
       "added": [
         "CODEX_ACCOUNT_CHANGED",
-        "CODEX_CONNECTION_LOST",
+        "CODEX_CONNECTION_UNAVAILABLE",
         "CODEX_MODELS_UNREADABLE",
         "CODEX_PROJECTS_UNREADABLE"
       ]
