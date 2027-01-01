@@ -308,7 +308,11 @@ it("keeps what main adds to an equal publication current and rejects a crossed b
       confirmed: false,
       connectorUncertain: true,
       taskReady: true,
-      recovery: { generation: "3", revision: "3", tunnelId: "demo" },
+      recovery: {
+        generation: String(saved.connectors.secureMcp.generation),
+        revision: String(saved.revision),
+        tunnelId: "demo",
+      },
       holds: {
         ordinary: true,
         recovering: false,
@@ -374,4 +378,13 @@ it("keeps what main adds to an equal publication current and rejects a crossed b
     world.state.configuration?.status === "ready" &&
       world.state.configuration.assessment?.recovery,
   ).toBeUndefined();
+  // Settings that the engine did not assess allow nothing new.
+  const shown = world.state.configuration;
+  expect(world.state.status).toBe("current");
+  world.answers.push(
+    reply({ configuration: { status: "ready", settings: saved } }),
+  );
+  await readback.refresh();
+  expect(world.state.status).toBe("stale");
+  expect(world.state.configuration).toBe(shown);
 });

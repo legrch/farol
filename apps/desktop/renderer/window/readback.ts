@@ -209,6 +209,8 @@ export function createReadback(ports: ReadbackPorts): Readback {
       const engine = parsed.data.engine;
       const status =
         parsed.data.configuration.status === "ready" &&
+        // Without the engine's assessment nobody says what may be asked now.
+        parsed.data.configuration.assessment &&
         tasksAccepted &&
         staleRevision === counters.stale() &&
         runtime === "ready" &&

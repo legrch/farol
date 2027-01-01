@@ -188,7 +188,11 @@ describe("the Chat of an engine that is gone", () => {
     expect(f.discard).toHaveBeenCalledTimes(2);
     f.lostChat.engineReplaced();
     expect(f.chatTask.readonlyTask.get()).toBeNull();
-    await expect(f.ask(cancel)).resolves.toEqual({ ok: true, snapshot });
+    await expect(f.ask(cancel)).resolves.toEqual({
+      ok: true,
+      snapshot,
+      discarded: cancel.operationId,
+    });
     expect(f.passed).not.toHaveBeenCalled();
     // It was not sent, and is not offered again.
     await expect(f.ask(submit)).resolves.toMatchObject({

@@ -263,7 +263,7 @@ describe("Discard receipts", () => {
     "i",
     held,
   );
-  const applied = answeredResult({});
+  const applied = answeredResult({ discarded: op });
   const refused = {
     id: "i",
     state: "refused" as const,
@@ -286,6 +286,11 @@ describe("Discard receipts", () => {
     });
     expect(steps.confirm?.(stale)).toBeNull();
     expect(steps.adopt?.(stale)).toEqual({ change: { readPreview: null } });
+    for (const discarded of [undefined, otherOp])
+      expect(
+        steps.confirm?.({ ...stale, outcome: answeredResult({ discarded }) })
+          ?.state,
+      ).toBe("unknown");
     for (const operationId of [op, otherOp]) {
       const replacement = snapshot({
         readPreview: {

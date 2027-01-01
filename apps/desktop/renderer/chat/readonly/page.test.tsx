@@ -103,6 +103,9 @@ async function mount(configuration = configured(), metadata = preview()) {
     ...(command.kind === "chatgpt.prepare-readonly-task"
       ? { evidence: metadata }
       : {}),
+    ...(command.kind === "chatgpt.cancel-readonly-task"
+      ? { discarded: command.operationId }
+      : {}),
   }));
   const c = new WindowController(f.api);
   await c.start();
@@ -585,6 +588,8 @@ describe("ChatReadonly bounded component", () => {
         discard: { operationId: otherOperationId, next: "again" },
       },
     ],
+    ["nameless success", { ok: true }],
+    ["foreign success", { ok: true, discarded: otherOperationId }],
     ["bare busy", { error: "CHATGPT_TASK_IN_PROGRESS" }],
   ] as const)("holds a %s reply across remount", async (_reason, refusal) => {
     const h = await approvedPreview();
@@ -754,7 +759,11 @@ describe("ChatReadonly bounded component", () => {
     });
     expect(h.calls()).toHaveLength(2);
     await act(async () =>
-      discard.resolve({ ok: true, snapshot: h.configuration }),
+      discard.resolve({
+        ok: true,
+        discarded: operationId,
+        snapshot: h.configuration,
+      }),
     );
   });
   it("retires exactly a confirmed Discard even when a newer refresh retains its old evidence", async () => {
@@ -774,7 +783,11 @@ describe("ChatReadonly bounded component", () => {
       refresh = h.c.refresh();
     });
     await act(async () =>
-      discard.resolve({ ok: true, snapshot: h.configuration }),
+      discard.resolve({
+        ok: true,
+        discarded: operationId,
+        snapshot: h.configuration,
+      }),
     );
     expect(h.c.getSnapshot().evidence).toBe(retainedEvidence);
     expect(h.button("Choose file…").disabled).toBe(false);
@@ -825,7 +838,11 @@ describe("ChatReadonly bounded component", () => {
       ),
     );
     await act(async () =>
-      discard.resolve({ ok: true, snapshot: h.configuration }),
+      discard.resolve({
+        ok: true,
+        discarded: operationId,
+        snapshot: h.configuration,
+      }),
     );
     expect(h.c.getSnapshot().evidence?.value).toMatchObject({
       operationId: otherOperationId,
@@ -1193,7 +1210,11 @@ describe("ChatReadonly bounded component", () => {
     await h.click("Discard preview");
     expect(h.calls()).toHaveLength(2);
     await act(async () =>
-      reply.resolve({ ok: true, snapshot: h.configuration }),
+      reply.resolve({
+        ok: true,
+        discarded: operationId,
+        snapshot: h.configuration,
+      }),
     );
     expect(h.host.textContent).not.toContain(operationId);
     await h.select();

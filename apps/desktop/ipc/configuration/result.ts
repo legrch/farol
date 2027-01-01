@@ -250,6 +250,8 @@ export const ProductConfigurationResultSchema = z
       caveat: z
         .enum(["CONNECTOR_STOP_UNCONFIRMED", "SETTINGS_SAVED_ACCESS_HELD"])
         .optional(),
+      // The read-only preview this answer gave up.
+      discarded: IdentifierSchema.optional(),
     }),
     z.strictObject({
       ok: z.literal(false),
@@ -269,6 +271,16 @@ export const ProductConfigurationResultSchema = z
     }),
   ])
   .superRefine((result, context) => {
+    if (
+      result.ok &&
+      result.discarded &&
+      (result.evidence || result.guide || result.connectorSetup)
+    )
+      context.addIssue({
+        code: "custom",
+        path: ["discarded"],
+        message: "A discarded preview has no other evidence.",
+      });
     if (
       !result.ok &&
       result.discard &&

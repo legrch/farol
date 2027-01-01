@@ -133,8 +133,10 @@ export const cancelTask: Begin<Command<"chatgpt.cancel-readonly-task">> = (
     confirm: (answer) => {
       const { result } = answer.outcome;
       if (!matches(answer)) return outcomeUnknown(intention);
-      if (result.ok) return null;
-      return result.discard?.operationId === command.operationId
+      const answered = result.ok
+        ? result.discarded
+        : result.discard?.operationId;
+      return answered === command.operationId
         ? null
         : outcomeUnknown(intention);
     },

@@ -63,14 +63,22 @@ describe("BootstrapProjectionSchema", () => {
           },
         },
       });
-    const bare = { generation: "3", revision: "5" };
+    const bare = {
+      generation: String(saved.connectors.secureMcp.generation),
+      revision: String(saved.revision),
+    };
     for (const recovery of [bare, { ...bare, tunnelId: "replacement-7" }]) {
       expect(parse(recovery).data?.configuration).toMatchObject({
         assessment: { recovery },
       });
     }
     for (const invalid of [
-      { revision: "5" },
+      { revision: bare.revision },
+      { ...bare, revision: String(saved.revision + 1) },
+      {
+        ...bare,
+        generation: String(saved.connectors.secureMcp.generation + 1),
+      },
       { ...bare, tunnelId: "a b" },
       { ...bare, revision: "00" },
       { ...bare, key: "x" },

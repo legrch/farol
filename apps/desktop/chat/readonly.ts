@@ -12,7 +12,8 @@ import type { DesktopGoCore } from "../core/host";
 // at the next read. The confirmations and the discard attempts are main's own
 // WeakMaps, lent by reference: each is keyed by the pending task's identity, so
 // a copy would never find the task. A request that meets a discard under way
-// shares its answer; only a known busy refusal permits another attempt.
+// shares its answer; a blocked answer stays with the preview,
+// and after "again" the next request asks Go once more.
 
 export type { ReadonlyDiscard };
 

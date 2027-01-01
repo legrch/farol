@@ -136,3 +136,24 @@ it("keeps Discard separate from Send and rejects an uncertain or inconsistent re
     false,
   );
 });
+
+it("takes a discarded preview without other evidence", () => {
+  const discarded = "11111111-1111-4111-8111-111111111111";
+  const parse = (over: object) =>
+    ProductConfigurationReceiptSchema.safeParse({
+      ok: true,
+      snapshot: failure.snapshot,
+      discarded,
+      ...over,
+    }).success;
+  expect(parse({})).toBe(true);
+  expect(parse({ discarded: "other" })).toBe(false);
+  expect(
+    parse({
+      evidence: {
+        kind: "chatgpt.readonly-task-preview",
+        operationId: discarded,
+      },
+    }),
+  ).toBe(false);
+});

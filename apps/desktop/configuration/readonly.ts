@@ -1,3 +1,4 @@
+import { refusedDiscard } from "./discard";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -510,15 +511,8 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
         const refusal = (
           code: Parameters<typeof configurationFailure>[0],
           next: DiscardDecision["next"],
-        ): ProductConfigurationResult => {
-          const result = configurationFailure(code);
-          return result.ok
-            ? result
-            : {
-                ...result,
-                discard: { operationId: command.operationId, next },
-              };
-        };
+        ): ProductConfigurationResult =>
+          refusedDiscard(command.operationId, configurationFailure(code), next);
         const pending = pendingChatGptReadonlyTask();
         if (desktopAdmission.occupied("chatgpt-task")) {
           if (conversation?.pending?.operationId === command.operationId)
@@ -547,6 +541,7 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
         }
         return ProductConfigurationResultSchema.parse({
           ok: true,
+          discarded: command.operationId,
           snapshot: configuration()!.snapshot(),
         });
       }
