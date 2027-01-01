@@ -20,7 +20,7 @@ For current source ownership, follow [Go authority](../../../../apps/engine/modu
 Current [file-policy meanings](../../../../apps/engine/modules/computer/domain/authority/policy.go) distinguish
 trusted root-scoped `approved-roots-v1` from legacy protected-file policy.
 [Native policy](../../../../apps/engine/modules/computer/infra/clients/filesystem/client.go) and
-[policy selection](../../../../apps/engine/modules/computer/infra/clients/filesystem/policy.go) must match the approved mode.
+[policy selection](../../../../apps/engine/modules/computer/infra/clients/policy/client.go) must match the approved mode.
 Root-scoped policy removes implicit filename bans while retaining explicit
 exclusions, exact scope, physical-root/no-follow guards, byte bounds and race
 checks. The mandatory-name description below records the historical policy.

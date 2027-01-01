@@ -297,6 +297,8 @@ const migrationCodes = [
   "GO_ROLE_FILE",
   // ADR-0002: a rule of the kernel is written once.
   "GO_KERNEL_COPY",
+  // ADR-0002 decision 4: one file per client or peer operation.
+  "GO_CLIENT_FILE",
   // ADR-0002 decision 4: the shape of a service folder and of its use cases.
   "GO_SERVICE_FILE",
   "GO_USECASE_ORDER",
@@ -624,6 +626,7 @@ function nameReports(file, zone, tokens, report) {
     );
   const stem = goFileName(path.posix.basename(file))?.stem;
   if (!stem) return;
+  if (stem === "record" && recordsOperation(file, tokens)) return;
   if (catchAllNames.has(stem))
     report(
       "GO_CATCH_ALL_NAME",
@@ -2970,6 +2973,80 @@ function operationTypes(files, operations, refuse) {
     }
 }
 
+// A file list is also the list of operations of a client or peer.
+const clientSource = (file) =>
+  /^modules\/[^/]+\/infra\/(clients|peers)\/[^/]+\/[^/]+$/u.test(
+    inEngine(file),
+  );
+
+// Record is the verb of a route change. Its operation file and paired test
+// may carry that name even though a catch-all record is otherwise refused.
+function recordsOperation(file, tokens) {
+  return (
+    clientSource(file) &&
+    declarations(tokens).functions.some(
+      (fn) =>
+        fn.receiver &&
+        fn.name === "Record" &&
+        exported(receiverType(tokens, fn.receiver)),
+    )
+  );
+}
+
+// Names used by error, fmt, encoding/json and io. Read and Write are also
+// workspace operations, so their byte slice parameter matters.
+const clientProtocols = new Set(
+  `Error Unwrap Is As String Close MarshalJSON UnmarshalJSON
+  ReadAt WriteAt ReadFrom WriteTo Seek ReadByte UnreadByte WriteByte
+  ReadRune UnreadRune WriteString`.split(/\s+/u),
+);
+
+function clientFileReports(file, source, tokens, functions, report) {
+  if (!clientSource(file) || fallback(file, source)) return;
+  const methods = functions.filter((fn) => {
+    if (!fn.receiver || !exported(fn.name) || clientProtocols.has(fn.name))
+      return false;
+    if (fn.name === "Read" || fn.name === "Write") {
+      const parameters = listed(tokens, ...fn.params, true);
+      if (
+        parameters.length === 1 &&
+        tokens
+          .slice(...parameters[0])
+          .map((t) => t.value)
+          .join("") === "[]byte"
+      )
+        return false;
+    }
+    return exported(receiverType(tokens, fn.receiver));
+  });
+  if (!methods.length) return;
+  const stem = goFileName(path.posix.basename(file))?.stem;
+  if (methods.length === 1) {
+    const method = methods[0];
+    if (method.name.toLowerCase() === stem) return;
+    // The one operation that gives the client its purpose can stand with New.
+    const owner = receiverType(tokens, method.receiver);
+    if (
+      typeSpecs(tokens).some(({ name }) => name === owner) &&
+      functions.some(
+        (fn) =>
+          !fn.receiver &&
+          /^New(?:[A-Z]|$)/u.test(fn.name) &&
+          answered(tokens, ...fn.results, true).some(([start, end]) => {
+            const at = tokens[start].value === "*" ? start + 1 : start;
+            return end === at + 1 && tokens[at].value === owner;
+          }),
+      )
+    )
+      return;
+  }
+  report(
+    "GO_CLIENT_FILE",
+    file,
+    `One file named after each operation: ${methods.map((fn) => fn.name).join(", ")}`,
+  );
+}
+
 // ADR-0004: a capability and a typed server are found by one path. The package
 // app/capabilities/<name> declares Capability and New in capability.go, the
 // package inbound/rpc/<service> declares Server, New and Server.Register in server.go.
@@ -3926,9 +4003,15 @@ export function checkGoArchitecture(root, options = {}) {
         file,
         "Use one lowercase stem with only the _test suffix and Go toolchain _GOOS/_GOARCH suffixes",
       );
-    if (["utils", "helpers", "manager", "info", "record"].includes(name?.stem))
-      add("GO_GENERIC_NAME", file, "Name the concrete responsibility");
     const { tokens } = lex(source);
+    if (
+      ["utils", "helpers", "manager", "info", "record"].includes(name?.stem) &&
+      !(
+        name.stem === "record" &&
+        (name.test ? clientSource(file) : recordsOperation(file, tokens))
+      )
+    )
+      add("GO_GENERIC_NAME", file, "Name the concrete responsibility");
     if (
       typeSpecs(tokens).some(
         ({ name, at }) =>
@@ -4041,6 +4124,7 @@ export function checkGoArchitecture(root, options = {}) {
       }
       operationReports(file, zone, parsed.tokens, shape, report);
       if (zone.kind === "module") {
+        clientFileReports(file, source, parsed.tokens, shape.functions, report);
         sources.push({ name: file, tokens: parsed.tokens, dependencies });
         moduleReports(
           file,

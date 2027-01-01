@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"golang.org/x/sys/unix"
@@ -475,17 +474,5 @@ func TestGitMetadataRefusesAChangeAfterTheReads(t *testing.T) {
 			got, err := s.discover(context.Background(), root, true)
 			refused(t, got, err, "WORKSPACE_RACE_DETECTED")
 		})
-	}
-}
-
-// The inspection asks whichever producer the Computer composes.
-func TestProducersDiscoverGitAlike(t *testing.T) {
-	base, measured := row(t, "primary checkout with history approval")
-	want := authority.GitMetadata{GitDirectory: filepath.Join(base, "work", ".git"), CommonDirectory: filepath.Join(base, "work", ".git")}
-	for name, folders := range map[string]client.Folders{"one policy": &Client{}, "both policies": &Policies{}} {
-		got, err := folders.GitMetadata(context.Background(), measured, true)
-		if err != nil || got == nil || *got != want {
-			t.Fatal(name, got, err)
-		}
 	}
 }

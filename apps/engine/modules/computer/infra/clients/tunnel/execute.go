@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // The two one-shot commands of the client: writing its profile and checking it.
@@ -27,79 +26,6 @@ var (
 	errDoctorFailed     = failure.New(failure.Failed, "CONNECTOR_DOCTOR_FAILED")
 	errOutput           = errors.New("tunnel: command output exceeds its limit")
 )
-
-// Configure writes the profile with --force, once. A launch refused by the
-// system changed nothing. Any other failure may follow a partial write, and no
-// second configuration or start is run by this supervisor. It is refused while
-// a tunnel is owned.
-func (s *Client) Configure(ctx context.Context, configuration client.TunnelConfiguration) error {
-	held, err := s.claimConfiguration()
-	if err != nil {
-		return err
-	}
-	// The gate opens only after an unknown outcome is recorded.
-	defer s.release(held)
-	if s.State().Running {
-		return errAlreadyRunning
-	}
-	if !admitted(ctx, configuration.Check) {
-		return errWithdrawn
-	}
-	if !absolute(configuration.Executable.Path) {
-		return errExecutableInvalid
-	}
-	if err := validateProfile(configuration.TunnelID, configuration.CredentialReference); err != nil {
-		return err
-	}
-	if err := ensureRoots(s.config.Root); err != nil {
-		return err
-	}
-	arguments, err := configureArguments(profileRoot(s.config.Root), configuration.TunnelID, configuration.CredentialReference, configuration.MCP)
-	if err != nil {
-		return err
-	}
-	if err := verifyExecutable(configuration.Executable); err != nil {
-		return err
-	}
-	if !admitted(ctx, configuration.Check) || !admitted(ctx, configuration.Confirm) {
-		return errWithdrawn
-	}
-	launched, err := s.system.run(ctx, s.command(configuration.Executable.Path, arguments, s.limits.configure))
-	switch {
-	case err == nil:
-		return nil
-	case !launched && (errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.EACCES)):
-		return errConfigureFailed
-	}
-	s.mutex.Lock()
-	s.unconfigured = true
-	s.mutex.Unlock()
-	return errConfigureUnknown
-}
-
-// Doctor asks the client to check its profile. It changes nothing Farol owns.
-func (s *Client) Doctor(ctx context.Context, doctor client.TunnelDoctor) error {
-	if !admitted(ctx, doctor.Check) {
-		return errWithdrawn
-	}
-	if !absolute(doctor.Executable.Path) {
-		return errExecutableInvalid
-	}
-	if err := ensureRoots(s.config.Root); err != nil {
-		return err
-	}
-	if err := verifyExecutable(doctor.Executable); err != nil {
-		return err
-	}
-	if !admitted(ctx, doctor.Check) {
-		return errWithdrawn
-	}
-	arguments := doctorArguments(profileRoot(s.config.Root))
-	if _, err := s.system.run(ctx, s.command(doctor.Executable.Path, arguments, s.limits.doctor)); err != nil {
-		return errDoctorFailed
-	}
-	return nil
-}
 
 // capped ends the command once a stream says too much. It keeps the stream
 // only where one is given.

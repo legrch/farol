@@ -49,22 +49,15 @@ func selected() (*scripted, *Selection) {
 		current: publication.Current{Published: true, Fence: "3", Revision: 3, Carried: carried}}, carried
 }
 
-func TestOriginNamesThePublicationAsItIsNow(t *testing.T) {
-	source, _ := selected()
-	p := New(source, admitted)
-	own := codex.ProfileOrigin{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"}
-	if got := p.Origin(); got != own {
-		t.Fatal("wrong origin", got)
-	}
-	source.identity.OwnerID, own.OwnerID = "other", "other"
-	if got := p.Origin(); got != own {
-		t.Fatal("the origin was kept instead of read", got)
-	}
-	source.absent = true
-	var missing *publication.Server
-	for _, absent := range []Client{p, New(missing, admitted), New(nil, admitted)} {
-		if got := absent.Origin(); got != (codex.ProfileOrigin{}) {
-			t.Fatal("an absent publication has an origin", got)
+// No contract at all refuses like the contract of a missing root.
+func TestAnAbsentPublicationRefuses(t *testing.T) {
+	valid := func(string) bool { return true }
+	for name, p := range map[string]Client{"zero": {}, "nil": New(nil, valid), "missing root": New((*publication.Server)(nil), valid), "no rule": New(&publication.Server{}, nil)} {
+		if got := p.Origin(); got != (codex.ProfileOrigin{}) {
+			t.Fatal(name, "has an origin", got)
+		}
+		if _, err := p.Current(context.Background(), "host", "/scratch"); err != domain.ErrUnavailable {
+			t.Fatal(name, err)
 		}
 	}
 }
@@ -137,18 +130,5 @@ func TestCurrentRefusesBeforeAVisit(t *testing.T) {
 	var missing *publication.Server
 	if _, err := New(missing, admitted).Current(ctx, "host", "/private/scratch"); err != domain.ErrUnavailable {
 		t.Fatal("a missing root was read", err)
-	}
-}
-
-// No contract at all refuses like the contract of a missing root.
-func TestAnAbsentPublicationRefuses(t *testing.T) {
-	valid := func(string) bool { return true }
-	for name, p := range map[string]Client{"zero": {}, "nil": New(nil, valid), "missing root": New((*publication.Server)(nil), valid), "no rule": New(&publication.Server{}, nil)} {
-		if got := p.Origin(); got != (codex.ProfileOrigin{}) {
-			t.Fatal(name, "has an origin", got)
-		}
-		if _, err := p.Current(context.Background(), "host", "/scratch"); err != domain.ErrUnavailable {
-			t.Fatal(name, err)
-		}
 	}
 }

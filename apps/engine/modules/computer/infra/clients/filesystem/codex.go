@@ -2,7 +2,6 @@ package filesystem
 
 import (
 	"context"
-	"errors"
 	"path/filepath"
 	"syscall"
 
@@ -16,21 +15,6 @@ type Codex struct {
 }
 
 var _ client.CodexFiles = Codex{}
-
-// Missing counts only the two errors that say there is no such file.
-func (c Codex) Missing(ctx context.Context, path string) bool {
-	_, err := c.look(ctx, path)
-	return errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ENOTDIR)
-}
-
-// Canonical answers nothing for a path that does not resolve.
-func (c Codex) Canonical(ctx context.Context, path string) string {
-	canonical, err := c.look(ctx, path)
-	if err != nil {
-		return ""
-	}
-	return canonical
-}
 
 // look resolves path beside its caller: nothing ends a call to a volume that hangs.
 func (c Codex) look(ctx context.Context, path string) (string, error) {

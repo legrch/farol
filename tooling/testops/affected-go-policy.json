@@ -41,7 +41,10 @@
       "module": "go.mod",
       "files": [
         "apps/engine/modules/chat/infra/clients/model/capture_test.go",
-        "apps/engine/modules/chat/infra/clients/model/client_test.go"
+        "apps/engine/modules/chat/infra/clients/model/client_test.go",
+        "apps/engine/modules/chat/infra/clients/model/correlate_test.go",
+        "apps/engine/modules/chat/infra/clients/model/recheck_test.go",
+        "apps/engine/modules/chat/infra/clients/model/resolved_test.go"
       ],
       "topLevelTests": [
         "TestBrowserCaptureConsumesExistingResolverAndOriginalAccountOwner",
@@ -51,7 +54,8 @@
         "TestNoSourceDefaultsOrAuthorityFabrication",
         "TestOriginalBrowserResolverRefusesAbsentEffortInsteadOfManufacturingDefault",
         "TestOriginalObservationCannotRefreshCapturedModelLifetime",
-        "TestParallelRechecksDoNotRetargetCapture"
+        "TestParallelRechecksDoNotRetargetCapture",
+        "TestRecheckRefusesAnEmptyCapture"
       ]
     }
   ],

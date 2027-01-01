@@ -21,29 +21,27 @@ type requestRecord struct {
 	WorkspaceID string `json:"WorkspaceID"`
 	Operation   any    `json:"Operation"`
 }
+
 type writeRecord struct {
 	RelativePath   string  `json:"RelativePath"`
 	Content        string  `json:"Content"`
 	ExpectedSHA256 *string `json:"ExpectedSHA256"`
 }
+
 type editRecord struct {
 	RelativePath   string           `json:"RelativePath"`
 	Edits          []textEditRecord `json:"Edits"`
 	ExpectedSHA256 string           `json:"ExpectedSHA256"`
 }
+
 type textEditRecord struct {
 	OldText string `json:"OldText"`
 	NewText string `json:"NewText"`
 }
+
 type removeRecord struct {
 	RelativePath   string `json:"RelativePath"`
 	ExpectedSHA256 string `json:"ExpectedSHA256"`
-}
-
-// RequestSize is the encoded length of one write, edit or remove request.
-func (Digester) RequestSize(input client.MutationDigestInput) (int, error) {
-	raw, err := requestBytes(input)
-	return len(raw), err
 }
 
 func requestBytes(input client.MutationDigestInput) ([]byte, error) {

@@ -18,13 +18,13 @@ type Listening interface {
 	PublishLaunch(context.Context, []byte) (string, string, error)
 }
 
-// Transport presents a listener as the endpoint of its binding.
-type Transport struct {
+// transport presents a listener as the endpoint of its binding.
+type transport struct {
 	binding identity.Binding
 	Listening
 }
 
-var _ client.ConnectorTransport = Transport{}
+var _ client.ConnectorTransport = transport{}
 
 // Transports starts each binding's listener through listen and answers it as
 // that binding's transport. The transport of a failed start is answered beside
@@ -38,12 +38,12 @@ func Transports[L Listening, M any](listen func(context.Context, wire.ComputerCo
 
 // transportOf is the transport of the listener started for binding, also of one
 // whose start failed.
-func transportOf(binding wire.ComputerConnectorBinding, listening Listening) Transport {
-	return Transport{binding: bindingFromWire(binding), Listening: listening}
+func transportOf(binding wire.ComputerConnectorBinding, listening Listening) transport {
+	return transport{binding: bindingFromWire(binding), Listening: listening}
 }
 
 // Endpoint of a failed start is the zero endpoint, which no Open accepts.
-func (t Transport) Endpoint() connector.Endpoint {
+func (t transport) Endpoint() connector.Endpoint {
 	path, token := t.Address()
 	if path == "" {
 		return connector.Endpoint{}

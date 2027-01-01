@@ -12,7 +12,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
@@ -34,23 +33,6 @@ var (
 // selected digest. It runs nothing.
 func (s *Client) Verify(_ context.Context, selected tunnel.Executable) error {
 	return verifyExecutable(selected)
-}
-
-// Programs names the tunnel clients that a host is given.
-type Programs struct{}
-
-var _ client.TunnelPrograms = Programs{}
-
-// Named is the canonical path and the digest of the file at an absolute path.
-func (Programs) Named(path string) (*tunnel.Executable, error) {
-	if !absolute(path) {
-		return nil, errSelectionInvalid
-	}
-	canonical, fingerprint, err := pin(path)
-	if err != nil {
-		return nil, err
-	}
-	return &tunnel.Executable{Path: canonical, SHA256: fingerprint}, nil
 }
 
 func verifyExecutable(selected tunnel.Executable) error {

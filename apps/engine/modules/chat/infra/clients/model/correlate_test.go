@@ -1,0 +1,29 @@
+package model_test
+
+import (
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
+)
+
+func TestBrowserPortKeepsTheCaptureAndItsOriginalDeadline(t *testing.T) {
+	f := existingOwners(t)
+	var models client.BrowserModels = model.Client{}
+	assistant, err := models.Correlate(f.capture, f.source.Approval, f.source.Observation, 100)
+	if err != nil || assistant.Resolved() != prepare(t, f).Resolved() {
+		t.Fatal(assistant, err)
+	}
+	if err := assistant.Recheck(101); err != nil {
+		t.Fatal(err)
+	}
+	if err := assistant.Recheck(f.source.Observation.ExpiresAtMillis); err != domain.ErrApprovalStale {
+		t.Fatal("recheck renewed the observation", err)
+	}
+	refused, err := models.Correlate(selection.Capture{}, f.source.Approval, f.source.Observation, 100)
+	if refused != nil || err != model.Invalid {
+		t.Fatal("refused correlation returned a model", refused, err)
+	}
+}

@@ -123,9 +123,6 @@ func at(directory string) func(context.Context) (repo.Scratch, error) {
 func TestAStopReachesCodexOnceWhereNothingIsRemembered(t *testing.T) {
 	ctx := context.Background()
 	s, f := restarted(t)
-	if !s.way.Reaches() || (Owners{}).Reaches() {
-		t.Fatal("reaches")
-	}
 	candidate, _ := onDisk(t, s)
 	f.candidate = candidate
 	// The list's ask looks for nothing.

@@ -41,12 +41,4 @@ func TestCanonicalFormRefusesAnUnencodableValueOnEitherSide(t *testing.T) {
 			t.Fatal(equal, err)
 		}
 	}
-	if key, err := compare.WorkspaceKey(source.Workspace{RootIdentity: task.SettingsNumber("x")}); key != "" || err == nil {
-		t.Fatal(key, err)
-	}
-	first, err := compare.WorkspaceKey(source.Workspace{WorkspaceID: "a"})
-	second, otherErr := compare.WorkspaceKey(source.Workspace{WorkspaceID: "b"})
-	if err != nil || otherErr != nil || first >= second {
-		t.Fatal(first, second, err, otherErr)
-	}
 }

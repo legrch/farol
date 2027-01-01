@@ -54,14 +54,6 @@ const maxHello = 8192
 // Entry is the member side of the socket.
 type Entry struct{ Timers client.Timers }
 
-// IDs makes the identifiers that a connection shows to a client.
-type IDs struct{}
-
-// NewID is one random UUID.
-func (IDs) NewID() (string, error) {
-	return id.Random{}.New()
-}
-
 var (
 	_ client.MemberEntry = Entry{}
 	_ client.IDs         = IDs{}
