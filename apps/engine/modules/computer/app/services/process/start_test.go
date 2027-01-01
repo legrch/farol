@@ -275,6 +275,9 @@ func TestFullStartConsumesOneAttemptEvenWhenAnswerIsLost(t *testing.T) {
 				if f.Launch.Calls != 0 {
 					t.Fatal("disallowed launch")
 				}
+				if rows, listErr := h.commands.Owned(); listErr != nil || len(rows) != 0 {
+					t.Fatal("a command that never ran is listed", rows, listErr)
+				}
 				return
 			}
 			rows, listErr := h.commands.Owned()

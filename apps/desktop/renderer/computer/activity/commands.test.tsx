@@ -99,7 +99,9 @@ it("shows every state and offers a named stop for a hidden command", async () =>
   ]);
   expect(host.querySelector("code")?.textContent).toBe("Command hidden");
   expect(host.querySelectorAll("button")).toHaveLength(1);
-  expect(button()?.getAttribute("aria-label")).toBe("Stop the command");
+  expect(button()?.getAttribute("aria-label")).toBe(
+    "Stop Command hidden, running",
+  );
 });
 
 it("keeps the stop closed through a stale read and queues a fresh read after the answer", async () => {
@@ -252,4 +254,52 @@ it("keeps one command section above both Activity views while the runtime is rea
   expect(host.firstElementChild?.className).toBe("activity-commands");
   expect(host.querySelector(".operations-activity")).toBeTruthy();
   expect(commands).toHaveBeenCalledTimes(1);
+});
+
+it("tells commands with the same text apart and stops the one that was pressed", async () => {
+  const twin = { ...row, text: undefined };
+  const ask = vi
+    .fn()
+    .mockResolvedValueOnce({
+      commands: [
+        { ...twin, commandId: "first" },
+        { ...twin, commandId: "second" },
+        { ...row, commandId: "third" },
+      ],
+      more: false,
+    })
+    .mockResolvedValue({ ended: false });
+  await act(async () => root.render(<Commands ask={ask} />));
+  const buttons = [...host.querySelectorAll("button")];
+  expect(buttons.map((item) => item.getAttribute("aria-label"))).toEqual([
+    "Stop Command hidden, first",
+    "Stop Command hidden, second",
+    `Stop ${row.text}`,
+  ]);
+  expect(host.textContent).toContain("second");
+  expect(host.textContent).not.toContain("third");
+  await act(async () => buttons[1]!.click());
+  expect(ask).toHaveBeenNthCalledWith(2, {
+    kind: "stop",
+    commandId: "second",
+  });
+});
+
+it("says that the commands cannot be read, even with no command to show", async () => {
+  const empty = { commands: [], more: false };
+  const ask = vi
+    .fn()
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(empty)
+    .mockRejectedValueOnce(new Error("gone"))
+    .mockResolvedValue(empty);
+  const warning = "Farol cannot read the running commands right now.";
+  await act(async () => root.render(<Commands ask={ask} />));
+  expect(host.textContent).toContain(warning);
+  await advance(2000);
+  expect(host.childElementCount).toBe(0);
+  await advance(2000);
+  expect(host.textContent).toContain(warning);
+  await advance(2000);
+  expect(host.childElementCount).toBe(0);
 });

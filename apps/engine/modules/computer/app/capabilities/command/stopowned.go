@@ -9,7 +9,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-// StopOwned uses the original child even if its connector has closed.
+// StopOwned uses the original child even if its connector has closed. It reports
+// that the command ended only from a terminal result that was validated. An end
+// that is still being read is waited for, and no signal is sent meanwhile.
 func (r *Capability) StopOwned(ctx context.Context, operation string) (bool, error) {
 	c, err := r.read()
 	if err != nil {
@@ -19,11 +21,19 @@ func (r *Capability) StopOwned(ctx context.Context, operation string) (bool, err
 		return false, refuse("PROCESS_UNAVAILABLE")
 	}
 	id := c.d.Identity()
+	var ending *Attempt
 	for {
 		var wait <-chan struct{}
 		var claim *control
 		var ended bool
 		c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+			if ending != nil {
+				// A finished attempt may have left the ledger by now.
+				if ended = ending.execution.Result != nil && ending.collectionErr == nil; !ended {
+					err = uncertain()
+				}
+				return
+			}
 			p, _ := held.Attempt(operation)
 			switch {
 			case ledger.StartBlocked(*held.State()) || !p.belongs(id, held.Entry(operation)) || p.cleaned():
@@ -32,8 +42,10 @@ func (r *Capability) StopOwned(ctx context.Context, operation string) (bool, err
 				wait = p.cancelDone
 			case p.cancelUnknown || p.collectionErr != nil:
 				err = uncertain()
-			case p.capturing || p.execution.Attempted || p.execution.Result != nil:
+			case p.execution.Result != nil:
 				ended = true
+			case p.capturing:
+				ending, wait = p, p.collectionDone
 			case p.stopRequested:
 				return
 			case ctx.Err() != nil:
@@ -65,6 +77,7 @@ func (r *Capability) StopOwned(ctx context.Context, operation string) (bool, err
 		if unknown {
 			return false, uncertain()
 		}
-		return status == process.CancelStatusAlreadyTerminal, nil
+		// An already terminal answer is no proof yet: the collector reads the end.
+		return false, nil
 	}
 }

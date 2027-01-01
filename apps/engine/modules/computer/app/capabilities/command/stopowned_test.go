@@ -135,16 +135,11 @@ func TestStopOwnedKeepsUnknownAndReleasesARefusal(t *testing.T) {
 func TestStopOwnedSendsNothingDuringCompletionOrRetirement(t *testing.T) {
 	h, p, child := stopFixture(t)
 	service := h.capability()
-	p.capturing = true
+	p.execution.Result = &process.Completion{}
 	if ended, err := service.StopOwned(t.Context(), "operation"); !ended || err != nil {
 		t.Fatal(ended, err)
 	}
-	p.capturing = false
-	p.execution.Attempted = true
-	if ended, err := service.StopOwned(t.Context(), "operation"); !ended || err != nil {
-		t.Fatal(ended, err)
-	}
-	p.execution.Attempted = false
+	p.execution.Result = nil
 	h.l.State.Reserved = true
 	rows, err := service.Owned()
 	if err != nil || len(rows) != 1 || rows[0].CanStop {
@@ -155,5 +150,77 @@ func TestStopOwnedSendsNothingDuringCompletionOrRetirement(t *testing.T) {
 		if commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" || child.calls != 0 {
 			t.Fatal(id, err)
 		}
+	}
+}
+
+// An end that is still being read is no proof. The press waits for it, sends
+// nothing and answers what the reading found.
+func TestStopOwnedWaitsForTheEndBeingRead(t *testing.T) {
+	for _, mode := range []string{"validated", "released", "refused", "timeout"} {
+		t.Run(mode, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h, p, child := stopFixture(t)
+				service := h.capability()
+				p.capturing, p.collectionDone = true, make(chan struct{})
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				var ended bool
+				var err error
+				done := make(chan struct{})
+				go func() {
+					defer close(done)
+					ended, err = service.StopOwned(ctx, "operation")
+				}()
+				synctest.Wait()
+				select {
+				case <-done:
+					t.Fatal("answered before the end was read", ended, err)
+				default:
+				}
+				switch mode {
+				case "validated":
+					p.execution.Result = &process.Completion{}
+				case "released":
+					p.execution.Result = &process.Completion{}
+					delete(h.l.Records, "operation")
+				case "refused":
+					p.collectionErr = uncertain()
+				case "timeout":
+					cancel()
+				}
+				if mode != "timeout" {
+					p.capturing = false
+					close(p.collectionDone)
+				}
+				<-done
+				if child.calls != 0 {
+					t.Fatal("a signal was sent")
+				}
+				if mode == "validated" || mode == "released" {
+					if !ended || err != nil {
+						t.Fatal(ended, err)
+					}
+					return
+				}
+				if ended {
+					t.Fatal("an unproven end was reported")
+				}
+				commandfixture.Unknown(t, err)
+			})
+		})
+	}
+}
+
+// The child's own answer that it has already ended is the same for every press.
+func TestStopOwnedLeavesAnAlreadyTerminalAnswerToTheCollector(t *testing.T) {
+	h, _, child := stopFixture(t)
+	child.answer = process.CancelStatusAlreadyTerminal
+	for range 2 {
+		if ended, err := h.capability().StopOwned(t.Context(), "operation"); ended || err != nil {
+			t.Fatal(ended, err)
+		}
+	}
+	if child.calls != 1 {
+		t.Fatal(child.calls)
 	}
 }

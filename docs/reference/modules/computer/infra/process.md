@@ -62,7 +62,9 @@ The desktop owner can list Full commands with `computer.owner.list` and stop
 one by its original operation ID with `computer.owner.stop`. Both calls use
 the host pipe across connector sessions. The engine keeps a filtered command
 line of up to 400 characters and the prepared working directory in memory
-for the owner. Neither display field goes to the audit, log or journal.
+for the owner. The command line goes to neither the audit, the log nor the
+journal. The list adds nothing to the journal, whose reservation already keeps
+the prepared directory of every command.
 Confirmed group cleanup clears them when the engine releases the output.
 A stop request alone leaves the command visible until publication and cleanup
 are confirmed.

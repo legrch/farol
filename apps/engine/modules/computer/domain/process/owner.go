@@ -29,19 +29,34 @@ type OwnedCommand struct {
 	CanStop                   bool
 }
 
-// OwnedCommands puts the oldest live commands first and breaks ties by operation.
+// OwnedCommands keeps the 50 rows of the answer, those that can be stopped before
+// any other, and puts the oldest live commands first, with ties by operation.
 func OwnedCommands(all []OwnedCommand) (shown []OwnedCommand, more bool) {
-	slices.SortFunc(all, func(a, b OwnedCommand) int {
-		if (a.State == OwnedExited) != (b.State == OwnedExited) {
-			if a.State == OwnedExited {
-				return 1
-			}
+	slices.SortFunc(all, byAge)
+	slices.SortStableFunc(all, func(a, b OwnedCommand) int {
+		switch {
+		case a.CanStop == b.CanStop:
+			return 0
+		case a.CanStop:
 			return -1
+		default:
+			return 1
 		}
-		if a.StartedAt != b.StartedAt {
-			return cmp.Compare(a.StartedAt, b.StartedAt)
-		}
-		return cmp.Compare(a.OperationID, b.OperationID)
 	})
-	return all[:min(50, len(all))], len(all) > 50
+	shown = all[:min(50, len(all))]
+	slices.SortFunc(shown, byAge)
+	return shown, len(all) > 50
+}
+
+func byAge(a, b OwnedCommand) int {
+	if (a.State == OwnedExited) != (b.State == OwnedExited) {
+		if a.State == OwnedExited {
+			return 1
+		}
+		return -1
+	}
+	if a.StartedAt != b.StartedAt {
+		return cmp.Compare(a.StartedAt, b.StartedAt)
+	}
+	return cmp.Compare(a.OperationID, b.OperationID)
 }

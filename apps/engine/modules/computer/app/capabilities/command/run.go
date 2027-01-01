@@ -2,9 +2,11 @@ package command
 
 import (
 	"context"
+	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -91,6 +93,9 @@ func (s *started) Run(ctx context.Context, run capability.CommandRun) (string, e
 		s.finish(err, true)
 		return "", err
 	}
+	if !service.Started() && neverSpawned(err) {
+		c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) { attempt.unstarted = true })
+	}
 	// Once Dispatch was entered, errors can follow durable reservation or
 	// dispatch. Even terminal memory observation is not a durable result
 	// publication. Keep retirement fenced until the existing repository owns
@@ -106,4 +111,11 @@ func (s *started) Run(ctx context.Context, run capability.CommandRun) (string, e
 	// fails. Its backend-lifetime collector never renews execution or READ.
 	go c.collect(attempt, service, operation)
 	return handle, err
+}
+
+// neverSpawned reports that Dispatch ended with err before it asked for a child.
+// An unconfirmed reservation is unknown to the journal, but nothing ran.
+func neverSpawned(err error) bool {
+	var failure *domain.ProcessFailure
+	return errors.As(err, &failure) && (!failure.Unknown || failure.Code == "PROCESS_RESERVATION_UNKNOWN")
 }

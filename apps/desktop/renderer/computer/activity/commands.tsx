@@ -30,6 +30,7 @@ function Command({
   latestPoll,
   refresh,
   now,
+  named,
 }: {
   row: CommandRow;
   ask: AskCommands;
@@ -38,6 +39,8 @@ function Command({
   latestPoll: () => number;
   refresh: () => void;
   now: number;
+  // Its text alone does not tell this command from the others.
+  named: boolean;
 }) {
   const sending = useRef(false);
   const [outcome, setOutcome] = useState<{
@@ -49,6 +52,7 @@ function Command({
       ? outcome.message
       : "";
   const { commandId, text, folder } = row;
+  const label = text || "Command hidden";
   const at = Number(row.startedAt);
   const seconds = Math.max(0, Math.floor((now - at) / 1000));
   async function stop() {
@@ -71,7 +75,8 @@ function Command({
   return (
     <div className="activity-command">
       <div>
-        <code title={text}>{text || "Command hidden"}</code>
+        <code title={text}>{label}</code>
+        {named && <small>{commandId}</small>}
         {folder && <small>{folder}</small>}
         <small>
           Started <ActivityTime at={at} compact /> · {elapsed(seconds)}
@@ -81,7 +86,7 @@ function Command({
       {available && !result && row.canStop && (
         <button
           type="button"
-          aria-label={text ? `Stop ${text}` : "Stop the command"}
+          aria-label={`Stop ${label}${named ? `, ${commandId}` : ""}`}
           onClick={() => void stop()}
         >
           Stop
@@ -98,12 +103,12 @@ export function Commands({ ask }: { ask: AskCommands }) {
   const [list, setList] = useState<{
     commands: CommandRow[];
     more: boolean;
-    available: boolean;
+    // Nothing was read yet while it is undefined.
+    available?: boolean;
     poll: number;
   }>({
     commands: [],
     more: false,
-    available: false,
     poll: 0,
   });
 
@@ -152,11 +157,11 @@ export function Commands({ ask }: { ask: AskCommands }) {
     return () => clearInterval(timer);
   }, [list.commands.length]);
 
-  if (!list.commands.length) return null;
+  if (!list.commands.length && list.available !== false) return null;
   return (
     <section className="activity-commands" aria-label="Running commands">
       <h2>Running commands</h2>
-      {!list.available && (
+      {list.available === false && (
         <p role="status">Farol cannot read the running commands right now.</p>
       )}
       {list.commands.map((row) => (
@@ -165,7 +170,13 @@ export function Commands({ ask }: { ask: AskCommands }) {
           row={row}
           ask={ask}
           now={now}
-          available={list.available}
+          named={
+            !row.text ||
+            list.commands.some(
+              (other) => other !== row && other.text === row.text,
+            )
+          }
+          available={list.available === true}
           poll={list.poll}
           latestPoll={() => latestPoll.current}
           refresh={() => refresh.current()}

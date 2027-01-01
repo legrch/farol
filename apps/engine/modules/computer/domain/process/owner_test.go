@@ -19,3 +19,15 @@ func TestOwnedCommandsOrderAndLimit(t *testing.T) {
 		t.Fatal(page, more)
 	}
 }
+
+// Rows nobody can act on must not hide the one command that can be stopped.
+func TestOwnedCommandsKeepsEveryStop(t *testing.T) {
+	var all []OwnedCommand
+	for i := range 50 {
+		all = append(all, OwnedCommand{StartedAt: int64(i), State: OwnedUnknown})
+	}
+	shown, more := OwnedCommands(append(all, OwnedCommand{OperationID: "live", StartedAt: 100, State: OwnedRunning, CanStop: true}))
+	if !more || len(shown) != 50 || shown[49].OperationID != "live" || shown[0].StartedAt != 0 || shown[48].StartedAt != 48 {
+		t.Fatal(shown, more)
+	}
+}

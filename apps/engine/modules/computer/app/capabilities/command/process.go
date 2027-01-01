@@ -45,6 +45,8 @@ type Attempt struct {
 	// earlier: the operation was recorded before this attempt, which therefore
 	// owns no child.
 	earlier bool
+	// unstarted: the start was refused before a child was spawned.
+	unstarted bool
 	// auditOnce and auditLock are one-slot locks: the first projects the
 	// audit details once, the second guards the four fields after it.
 	auditOnce      chan struct{}

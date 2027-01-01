@@ -33,7 +33,7 @@ func (r *Capability) Owned() ([]process.OwnedCommand, error) {
 }
 
 func (p *Attempt) belongs(id client.ConnectorIdentity, entry ledger.Entry) bool {
-	if p == nil || !p.full || p.earlier || entry.Missing || entry.Phase == ledger.Pending || !p.hasService() {
+	if p == nil || !p.full || p.earlier || p.unstarted || entry.Missing || entry.Phase == ledger.Pending || !p.hasService() {
 		return false
 	}
 	origin := p.execution.Origin
