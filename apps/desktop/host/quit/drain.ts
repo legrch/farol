@@ -64,6 +64,7 @@ export type QuitStage =
       closer: number;
       name: string;
       result: "confirmed" | "failed" | "timed-out";
+      code?: string;
     }>
   // A closer or recorder that finished after its terminal result was emitted.
   | Readonly<{ stage: "closer-late"; closer: number; name: string }>
@@ -79,6 +80,37 @@ export type QuitStage =
 
 /** Must not throw or block; every call is isolated anyway. */
 type QuitStageObserver = (stage: QuitStage) => void;
+
+// Bridge and core failures carry a code. Local closers also throw fixed
+// identifiers as messages. Never search inside a sentence for an identifier.
+// Only the first members of a joined error are read, and none inside them, so
+// no error can hold up the Quit that reports it.
+function closerCode(error: unknown, joined = false): string | undefined {
+  const identifier =
+    /^(?:[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*|[a-z][a-z0-9]*(?:_[a-z0-9]+)*)$/u;
+  const valid = (value: unknown): value is string =>
+    typeof value === "string" && value.length <= 64 && identifier.test(value);
+  try {
+    if (!error || typeof error !== "object") return;
+    const code = "code" in error ? error.code : undefined;
+    if (valid(code)) return code;
+    if (error instanceof AggregateError) {
+      if (joined) return;
+      for (const member of error.errors.slice(0, 16)) {
+        const found = closerCode(member, true);
+        if (found) return found;
+      }
+      return;
+    }
+    if (error instanceof Error) {
+      const message = error.message;
+      if (valid(message)) return message;
+    }
+  } catch {
+    // An unreadable rejection must still leave a failed stage.
+  }
+  return undefined;
+}
 
 function emit(observer: QuitStageObserver | undefined, stage: QuitStage) {
   if (!observer) return;
@@ -102,19 +134,19 @@ function emit(observer: QuitStageObserver | undefined, stage: QuitStage) {
  * is reported once more, as a separate late event, and changes nothing.
  */
 function phaseTerminal<R extends string>(ports: {
-  end(result: R | "timed-out"): void;
+  end(result: R | "timed-out", error?: unknown): void;
   late(): void;
   expired(): boolean;
 }) {
   let final: R | "timed-out" | null = null;
   return {
-    settle(result: R): R | "timed-out" {
+    settle(result: R, error?: unknown): R | "timed-out" {
       if (final !== null) {
         ports.late();
         return final;
       }
       final = ports.expired() ? "timed-out" : result;
-      ports.end(final);
+      ports.end(final, error);
       if (final === "timed-out") ports.late();
       return final;
     },
@@ -146,12 +178,15 @@ export async function drainOwnedChildren(
   const confirmed = new Set<number>();
   const terminals = closers.map((closer, index) =>
     phaseTerminal<"confirmed" | "failed">({
-      end: (result) =>
+      end: (result, error) =>
         emit(observer, {
           stage: "closer-end",
           closer: index,
           name: closer.name,
           result,
+          ...(result === "failed" && {
+            code: closerCode(error) ?? "unclassified",
+          }),
         }),
       late: () =>
         emit(observer, {
@@ -173,7 +208,7 @@ export async function drainOwnedChildren(
       try {
         await closer.close();
       } catch (error) {
-        terminals[index]!.settle("failed");
+        terminals[index]!.settle("failed", error);
         throw error;
       }
       if (terminals[index]!.settle("confirmed") === "confirmed")

@@ -142,6 +142,46 @@ func TestALostContinueIsFoundAndNeverRepeated(t *testing.T) {
 	}
 }
 
+// Close before any observation can settle a lost continue. Both cases leave
+// the second turn running on the scripted server.
+func TestFreshCloseAfterContinue(t *testing.T) {
+	for _, test := range []struct {
+		name, status, state string
+	}{
+		{"reply lost", "unknown", "outcome_unknown"},
+		{"reply received", "ok", "known"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			m := ready(t, control)
+			// Only a fresh launch serves core.fresh.close.
+			m.replace("killed")
+			made := m.create("create-1", "goal")
+			m.codex.finish(t, threadOf(made), "first answer")
+			m.is(made, "create-1", "completed")
+			if test.status == "unknown" {
+				m.codex.drop("turn/start")
+			}
+			next := m.mutation("task.handoff.continue", following(made, "create-1", "next"), "continue-1", test.status)
+			if !next.Accepted || next.Receipt.State != test.state {
+				t.Fatalf("continue %+v", next)
+			}
+			m.reached(1, 2, 0, 0, 1)
+			m.chat.ask("computer.member.leave", wire.ComputerMemberLeave{}, "")
+			deadline := soon()
+			stopped := ok[wire.ComputerConnectorStopped](m.engine.line, "computer.connector.stop", "ComputerConnectorStopped",
+				wire.ComputerConnectorStop{Kind: "quit", DeadlineMillis: &deadline}, m.next("stop"))
+			if stopped.Status != "done" {
+				t.Fatal("connector stop ", stopped.Status, " ", text(stopped.Code))
+			}
+			closed := ok[wire.CoreFreshClosed](m.engine.line, "core.fresh.close", "CoreFreshClosed", wire.CoreFreshClose{}, m.next("close"))
+			t.Logf("continue %s, core.fresh.close ok %+v", next.Receipt.State, closed)
+			if !closed.Drained {
+				t.Fatal("the engine did not drain")
+			}
+		})
+	}
+}
+
 // The answer to a stop is lost. While the turn runs it stays unknown; the way the
 // turn ends says what can be said, and Codex is asked to stop once.
 func TestALostStopIsToldByHowItsTurnEnds(t *testing.T) {
