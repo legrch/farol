@@ -62,10 +62,10 @@ const appInstructions: readonly (readonly string[])[] = [
     "Set App authentication to None, then create the app. This is the connector setting, separate from your ChatGPT account sign-in.",
   ],
   [
-    "Return to Farol. If Test in ChatGPT is available, run it once.",
-    "If an earlier test is unconfirmed, Farol checks the saved confirmation automatically. Refresh status reads it again without sending a new message.",
-    "Farol opens a separate ordinary Instant chat, selects your app and sends one test message.",
-    "Wait for the result. If it cannot be confirmed, inspect the saved result before trying another action.",
+    "Return to Farol and choose Test in ChatGPT once.",
+    "Farol opens a new ordinary chat, selects your app and sends one short message.",
+    "The connection is confirmed here when ChatGPT calls Farol. The answer itself stays in the chat; Farol does not read or save it.",
+    "If nothing is confirmed, read the answer in the chat and check the app and its tunnel ID before you test again.",
   ],
 ];
 
