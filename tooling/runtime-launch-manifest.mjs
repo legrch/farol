@@ -64,7 +64,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     launch(
       "release.desktop-lifetime-runtime",
       "apps/engine/modules/release/infra/clients/desktop/lifetime_darwin.go",
-      "Run",
+      "run",
       "go.Command",
       "runtime",
       "app-bundled-electron",
