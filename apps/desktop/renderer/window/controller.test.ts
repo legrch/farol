@@ -4923,6 +4923,38 @@ describe("updates in the window", () => {
     expect(unsubscribe).toHaveBeenCalledOnce();
   });
 
+  it("learns of a staged update when only a later refresh succeeds", async () => {
+    const f = fixture();
+    const ready = { state: "ready", version: "2.0.0" };
+    const answer = () => ({ ...bootstrap(), updateState: ready });
+    const held = deferred<unknown>();
+    const read = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("unread"))
+      .mockImplementationOnce(async () => answer())
+      .mockReturnValueOnce(held.promise);
+    let tell!: (value: unknown) => void;
+    const c = new WindowController({
+      ...f.api,
+      onUpdateState: (listener) => {
+        tell = listener;
+        return () => {};
+      },
+      bootstrap: read,
+    });
+    onTestFinished(() => c.dispose());
+    await c.start();
+    expect(c.getSnapshot().updateState).toBeNull();
+    await c.refresh();
+    expect(c.getSnapshot().updateState).toEqual(ready);
+    // A state told while the next answer is on its way is newer than it.
+    const refreshing = c.refresh();
+    tell({ state: "ready", version: "2.0.1" });
+    held.resolve(answer());
+    await refreshing;
+    expect(c.getSnapshot().updateState?.version).toBe("2.0.1");
+  });
+
   it("disables restart through admission and releases it on refusal", async () => {
     const f = fixture();
     const request = deferred<unknown>();

@@ -86,6 +86,13 @@ function event(sender: unknown, senderFrame: unknown): never {
 /** The table built against a recording ipcMain, in registration order. */
 function table(): ReadonlyArray<Registered> {
   const recorded: Registered[] = [];
+  // With an update staged, a restart that is not refused reaches Quit.
+  const update = createUpdateChannel(unused);
+  update.receive(
+    Buffer.from(
+      '{"schema":"farol.desktop-update/1","state":"ready","version":"2.0.0"}\n',
+    ),
+  );
   const ports: IpcPorts = {
     ipcMain: {
       on: (channel, listener) =>
@@ -95,7 +102,7 @@ function table(): ReadonlyArray<Registered> {
     },
     window: () => owned as never,
     desktopAdmission: { closed: () => false, quitInProgress: false },
-    update: createUpdateChannel(unused),
+    update,
     configuration: () => null,
     operationsStore: () => ({
       setWorkspaceLabels: unused,

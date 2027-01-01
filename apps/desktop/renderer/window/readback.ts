@@ -159,6 +159,7 @@ export function createReadback(ports: ReadbackPorts): Readback {
   async function refresh(settle = false): Promise<NativeRefreshResult> {
     if (ports.disposed()) return { status: "unqualified", reason: "disposed" };
     const order = counters.order.begin();
+    const updateAtStart = ports.snapshot().updateState;
     const browserRouteRevision = counters.browserRoute();
     const staleRevision = counters.stale();
     try {
@@ -224,6 +225,10 @@ export function createReadback(ports: ReadbackPorts): Readback {
         status,
         runtime,
         connectionRuntime: parsed.data.connectionRuntime,
+        // What the launcher said meanwhile is newer than this answer.
+        ...(ports.snapshot().updateState === updateAtStart
+          ? { updateState: parsed.data.updateState }
+          : {}),
         ...(engine
           ? { engine, engineRestarts: parsed.data.engineRestarts ?? 0 }
           : {}),
