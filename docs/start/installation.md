@@ -47,7 +47,7 @@ The archive should report `OK`. This checks agreement with the published checksu
 curl -fsSL https://raw.githubusercontent.com/legrch/farol/main/scripts/install.sh | sh -s -- latest
 ```
 
-The installer downloads and verifies the selected release, checks that no Farol process is running, copies the app into `/Applications/Farol.app` without overwriting another app and opens it. It does not touch your profile. If `/Applications/Farol.app` already exists it refuses: quit Farol, delete it from Applications and run the command again.
+The installer downloads and verifies the selected release, checks that no Farol process is running, copies the app into `/Applications/Farol.app` without overwriting another app and asks macOS to open it. It waits up to 30 seconds for Farol to start and checks again three seconds later. If Farol did not start, open it from Applications. If it still does not open, delete Farol from Applications and run the download command again. The installer leaves your profile alone. If `/Applications/Farol.app` already exists it refuses: quit Farol, delete it from Applications and run the command again.
 
 The [first-install readiness checklist](../reference/install-readiness.md) tracks the remaining work. The [capability status reference](../reference/status.md) contains dated build-specific evidence; its older release inventory is historical, not the current download catalogue.
 

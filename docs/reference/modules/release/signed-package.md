@@ -185,15 +185,16 @@ package or of a copy is trusted, the check therefore goes to all nested code:
 `codesign --verify --deep --strict` for the app, and the explicit requirement of every
 component in the table above. `--deep` is only for checking.
 
-The release tools check both formats. The VM reader and installer still need **[part 2]**.
+The release tools and the installer check both formats. The VM reader refuses a signed
+release until the guest can be told a team and a notarization **[part 2]**.
 
 | Consumer                                                        | Unsigned checks                                                 | Signed checks                                                                                             | Answers otherwise                  |
 | --------------------------------------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ---------------------------------- |
 | `tooling/verify-package-content.mjs`                            | `signing.kind` unsigned, no signature on the app, vendor digest | schema 8: policy check, declaration, stapled ticket, `_CodeSignature` and `CodeResources` in the contents | `PACKAGE_SIGNING_IDENTITY_INVALID` |
 | `tooling/prepare-release-archive.py` `read_artifact`, `prepare` | unsigned, `notarized: false`                                    | schema 8, the verifier's answer, format 2                                                                 | `RELEASE_IDENTITY_INVALID`         |
 | `tooling/verify-release-assets.mjs`                             | `signing: unsigned`                                             | format 2 with the pinned team                                                                             | `RELEASE_ASSET_IDENTITY_INVALID`   |
-| `tooling/vm_app_service.py` `farol_release_policy`              | exact script launcher, explicitly unsigned app                  | policy check                                                                                              | `APP_PAYLOAD_INCOMPATIBLE`         |
-| `scripts/install-release.sh`                                    | backend and Electron valid, app unsigned                        | policy check with the team in the script, stapled ticket                                                  | stops, `/Applications` untouched   |
+| `tooling/vm_app_service.py` `farol_release_policy`              | exact script launcher, explicitly unsigned app                  | refused **[part 2]**                                                                                      | `APP_PAYLOAD_INCOMPATIBLE`         |
+| `scripts/install-release.sh`                                    | backend and Electron valid, app unsigned                        | policy check with the team in the script, notarization asked from Apple, on the download and on the copy  | stops, `/Applications` untouched   |
 
 ## What a new signing identity changes in an existing profile
 

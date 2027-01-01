@@ -13,6 +13,12 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { test } from "vitest";
 
+import {
+  SIGNING_TEAM_ID,
+  designatedRequirement,
+} from "../../tooling/signing-policy.mjs";
+
+const testTeam = "ABCDE12345";
 const script = fileURLToPath(
   new URL("../../scripts/install.sh", import.meta.url),
 );
@@ -64,7 +70,10 @@ for name, content, mode in [
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content)
     target.chmod(mode)
-if scenario.startswith('native'):
+if scenario.startswith('signed'):
+    (app / 'Contents/Resources/app/tunnel-client').write_text('tunnel')
+    (app / 'Contents/Resources/app/tunnel-client').chmod(0o755)
+if scenario.startswith(('native', 'signed')) and scenario != 'signed-script':
     program = bytes.fromhex('cffaedfe0c00000100000000') + b'\x02' + bytes(115)
     (app / 'Contents/MacOS/Farol').write_bytes(program)
     declared = {'path': 'Contents/MacOS/Farol', 'size': len(program),
@@ -75,7 +84,11 @@ if scenario.startswith('native'):
         (app / 'Contents/MacOS/Farol').write_bytes(prefix + b'more')
         declared.update(size=len(prefix), sha256=hashlib.sha256(prefix).hexdigest())
     if scenario == 'native-undeclared': declared['sha256'] = '0' * 64
-    (app / 'Contents/Resources/app/build-manifest.json').write_text(json.dumps({'launcher': declared}))
+    build = {'launcher': declared}
+    if scenario.startswith('signed'):
+        declared['sha256'] = 'b' * 64
+        build = {'rawLauncher': declared}
+    (app / 'Contents/Resources/app/build-manifest.json').write_text(json.dumps(build))
 os.symlink('A', app / 'Contents/Frameworks/Versions/Current')
 version = '1.2.3'
 name = 'Farol-' + version + '-darwin-arm64.zip'
@@ -148,6 +161,32 @@ function prepare(root, scenario) {
   if (scenario !== "missing-artifact")
     manifest.artifactSha256 =
       scenario === "wrong-artifact" ? "0".repeat(64) : digest.stdout.trim();
+  if (scenario === "claims-signed")
+    Object.assign(manifest, {
+      signing: "developer-id",
+      notarized: true,
+      teamId: testTeam,
+    });
+  if (scenario.startsWith("signed")) {
+    Object.assign(manifest, {
+      schema: "farol.github-release/2",
+      signing: "developer-id",
+      notarized: true,
+      teamId: testTeam,
+      sourceCommit: "a".repeat(40),
+      sourceDirty: false,
+      product: "Farol",
+      bundleId: "io.github.legrch.farol",
+      channel: "stable",
+      buildVersion: "123",
+      sourceTreeDigest: "b".repeat(64),
+    });
+    if (scenario === "signed-team") manifest.teamId = "OTHER12345";
+    if (scenario === "signed-commit") delete manifest.sourceCommit;
+    if (scenario === "signed-dirty") manifest.sourceDirty = true;
+    if (scenario === "signed-unsigned") manifest.signing = "unsigned";
+    if (scenario === "signed-false") manifest.notarized = false;
+  }
   writeFileSync(manifestPath, JSON.stringify(manifest));
 }
 function run(args, options = {}) {
@@ -360,7 +399,7 @@ test("does not overwrite a caller-selected extraction directory", () => {
 test("isolated installation orders checks, placement and launch without GUI scripting", () => {
   isolatedInstall("success", (result, root, log) => {
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /Installed: Farol 1\.2\.3/);
+    assert.match(result.stdout, /Installed and opened: Farol 1\.2\.3/);
     assert.match(
       result.stdout,
       /Outer app: unsigned; executable signatures and release tree verified/,
@@ -373,6 +412,7 @@ test("isolated installation orders checks, placement and launch without GUI scri
       "open",
     ]);
     assert.match(log, /^open-placed$/m);
+    assert.match(log, /^sleep 3$/m);
     assert.ok(!readdirSync(root).some((name) => name.startsWith("release.")));
     assert.match(log, /^open \S*Farol\.app$/m);
     assert.deepEqual(readdirSync(path.join(root, "Applications")), [
@@ -457,7 +497,7 @@ test("isolated failed copy leaves nothing in Applications", () => {
 test("isolated failed launch keeps the installed app", () => {
   isolatedInstall("bad-launch", (result, root) => {
     assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /Farol is installed but did not open/);
+    assert.match(result.stderr, /Farol is installed but did not start/);
     assert.deepEqual(readdirSync(path.join(root, "Applications")), [
       "Farol.app",
     ]);
@@ -538,7 +578,7 @@ test("isolated installation takes the native launcher that the build declares", 
   isolatedInstall("native", (result) => {
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /Outer app: unsigned, native launcher;/);
-    assert.match(result.stdout, /Installed: Farol 1\.2\.3/);
+    assert.match(result.stdout, /Installed and opened: Farol 1\.2\.3/);
   });
 });
 
@@ -569,6 +609,105 @@ test("isolated occupied slot is refused before download or replacement", () => {
   });
 });
 
+test("the installer pins the release team's identity", () => {
+  assert.equal(
+    readFileSync(script, "utf8").match(/^SIGNING_TEAM_ID='([^']*)'$/m)?.[1],
+    SIGNING_TEAM_ID,
+  );
+});
+
+test(
+  "signed releases check both copies against the pinned requirements",
+  { timeout: 15000 },
+  () => {
+    isolatedInstall("signed", (result, _root, log) => {
+      assert.equal(result.status, 0, result.stderr);
+      const calls = log
+        .split("\n")
+        .filter((line) => line.startsWith("verify "))
+        .map((line) => JSON.parse(line.slice(7)));
+      for (const [suffix, identifier] of [
+        ["/Farol.app", "io.github.legrch.farol"],
+        ["/app/farol-backend", "io.github.legrch.farol.backend"],
+        ["/app/tunnel-client", "io.github.legrch.farol.tunnel"],
+        ["/Electron Runtime.app", "com.github.Electron"],
+      ]) {
+        const checks = calls.filter(
+          (args) =>
+            args.at(-1).endsWith(suffix) &&
+            args.includes("-R=" + designatedRequirement(identifier, testTeam)),
+        );
+        assert.equal(checks.length, 2, log);
+        assert.ok(
+          checks.every(
+            (args) => args.includes("--strict") && args.includes("--deep"),
+          ),
+        );
+        assert.match(checks[0].at(-1), /extracted/);
+        assert.match(checks[1].at(-1), /\.farol-install\./);
+      }
+      const tickets = calls.filter((args) =>
+        args.includes("--check-notarization"),
+      );
+      assert.equal(tickets.length, 2);
+      assert.ok(tickets.every((args) => args.includes("-R=notarized")));
+      assert.match(tickets[0].at(-1), /extracted/);
+      assert.match(tickets[1].at(-1), /\.farol-install\./);
+      assert.match(result.stdout, /Installed and opened/);
+    });
+  },
+);
+
+for (const scenario of [
+  "claims-signed",
+  "signed-empty",
+  "signed-team",
+  "signed-commit",
+  "signed-dirty",
+  "signed-unsigned",
+  "signed-false",
+  "signed-script",
+  "signed-adhoc",
+  "signed-unticketed",
+  "signed-copy",
+  "signed-altered",
+]) {
+  test(`refuses ${scenario} before placement`, () => {
+    isolatedInstall(scenario, (result, root, log) => {
+      assert.notEqual(result.status, 0);
+      if (scenario === "claims-signed")
+        assert.match(result.stderr, /unsigned release manifest mismatch/);
+      if (scenario === "signed-empty") assert.match(result.stderr, /team/i);
+      if (scenario === "signed-copy" || scenario === "signed-altered")
+        assert.match(log, /ditto-stage/);
+      assert.deepEqual(readdirSync(path.join(root, "Applications")), []);
+      assert.doesNotMatch(log, /^open /m);
+    });
+  });
+}
+
+for (const scenario of ["never-starts", "dies", "replaced", "backend-only"]) {
+  test(
+    `reports the installed app when Farol ${scenario}`,
+    { timeout: 15000 },
+    () => {
+      isolatedInstall(scenario, (result, root, log) => {
+        assert.notEqual(result.status, 0);
+        assert.doesNotMatch(result.stdout, /Installed and opened/);
+        assert.match(
+          result.stderr,
+          /installed but did not start.*Applications.*delete.*again.*data/i,
+        );
+        assert.equal(log.match(/^open /gm)?.length, 1);
+        if (scenario === "never-starts" || scenario === "backend-only")
+          assert.equal(log.match(/^sleep 1$/gm)?.length, 30);
+        else assert.match(log, /^sleep 3$/m);
+        assert.ok(existsSync(path.join(root, "Applications/Farol.app")));
+      });
+    },
+  );
+}
+
 function isolatedInstall(scenario, callback) {
   const root = mkdtempSync(path.join(os.tmpdir(), "farol-install-flow-"));
   try {
@@ -576,7 +715,9 @@ function isolatedInstall(scenario, callback) {
       root,
       scenario === "bad-tree"
         ? "extra-file"
-        : scenario.startsWith("native")
+        : scenario.startsWith("native") ||
+            scenario.startsWith("signed") ||
+            scenario === "claims-signed"
           ? scenario
           : "valid",
     );
@@ -616,11 +757,30 @@ const log = x => fs.appendFileSync(path.join(root, 'log'), x + '\n');
 if (cmd === 'uname') { console.log(args[0] === '-s' ? 'Darwin' : 'arm64'); }
 else if (cmd === 'curl') { const dest = args[args.indexOf('--output')+1]; fs.copyFileSync(path.join(root, path.basename(dest)), dest); }
 else if (cmd === 'PlistBuddy') { const key = args[1]; console.log(key.includes('Identifier') ? 'io.github.legrch.farol' : key.includes('Executable') ? 'Farol' : '1.2.3'); }
+else if (cmd === 'codesign' && process.env.SCENARIO.startsWith('signed')) {
+  const scenario = process.env.SCENARIO;
+  if (args[0] === '-d') {
+    if (scenario === 'signed-adhoc') process.exit(1);
+    console.error('CodeDirectory v=20500 flags=0x10000(runtime)');
+  } else {
+    log('verify ' + JSON.stringify(args));
+    if (scenario === 'signed-adhoc' || (scenario === 'signed-unticketed' && args.includes('--check-notarization')) ||
+        (scenario === 'signed-copy' && args.at(-1).includes('.farol-install.') && args.at(-1).endsWith('tunnel-client'))) process.exit(1);
+  }
+}
 else if (cmd === 'codesign') { log('codesign'); if (args[0] === '-d' && process.env.SCENARIO.startsWith('native')) { console.error(process.env.SCENARIO === 'native-signed' ? 'CodeDirectory v=20500 flags=0x10000(runtime)\nTeamIdentifier=ABCDE12345\nSealed Resources version=2' : 'CodeDirectory v=20400 size=1 flags=0x20002(adhoc,linker-signed) hashes=1\nSignature=adhoc\nTeamIdentifier=not set\nSealed Resources=none'); process.exit(0); } if (args[0] === '-d') { console.error('code object is not signed at all'); process.exit(1); } if (process.env.SCENARIO === 'bad-signature' || (process.env.SCENARIO === 'bad-copy' && args.at(-1).includes('.farol-install.'))) process.exit(1); }
 else if (cmd === 'ps') {
   if (process.env.SCENARIO === 'ps-failure') process.exit(1);
   if (['process-title', 'short-launcher', 'private-only', 'snapshot', 'public-with-private-sidecars', 'helper'].includes(process.env.SCENARIO)) log('preinstall-process-' + process.env.SCENARIO);
   console.log('1 0 /sbin/launchd');
+  if (fs.existsSync(path.join(root, 'opened'))) {
+    const first = !fs.existsSync(path.join(root, 'observed'));
+    fs.writeFileSync(path.join(root, 'observed'), 'yes');
+    const base = path.join(root, 'Applications/Farol.app');
+    if (process.env.SCENARIO === 'backend-only') console.log('41 1 ' + base + '/Contents/Resources/app/farol-backend');
+    else if (process.env.SCENARIO !== 'never-starts' && (first || process.env.SCENARIO !== 'dies'))
+      console.log((!first && process.env.SCENARIO === 'replaced' ? '51' : '42') + ' 1 ' + base + '/Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron');
+  }
   if (fs.existsSync(path.join(root, 'running'))) {
     const app = path.join(root, 'Applications/Farol.app');
     const profile = path.join(root, 'Library/Application Support/io.github.legrch.farol/installed-updates');
@@ -653,12 +813,13 @@ else if (cmd === 'ditto') {
   if (process.env.SCENARIO === 'copy-failed') process.exit(1);
   if (require('child_process').spawnSync('/bin/cp', ['-RPp', args[0], args[1]]).status !== 0) process.exit(1);
   const copied = path.join(args[1], 'Contents/Resources/app/farol-backend');
-  if (process.env.SCENARIO === 'copy-altered') { const bytes = fs.readFileSync(copied); bytes[0] ^= 1; fs.writeFileSync(copied, bytes); }
+  if (['copy-altered', 'signed-altered'].includes(process.env.SCENARIO)) { const bytes = fs.readFileSync(copied); bytes[0] ^= 1; fs.writeFileSync(copied, bytes); }
   if (process.env.SCENARIO === 'copy-short') fs.rmSync(copied);
   if (process.env.SCENARIO === 'copy-extra') fs.writeFileSync(copied + '-extra', '');
   if (process.env.SCENARIO === 'slot-taken') fs.mkdirSync(path.join(root, 'Applications/Farol.app'));
 }
 else if (cmd === 'open') {
+  fs.writeFileSync(path.join(root, 'opened'), 'yes');
   log('open ' + args.join(' '));
   if (fs.existsSync(path.join(args[0], 'Contents/MacOS/Farol'))) log('open-placed');
   if (process.env.SCENARIO === 'bad-launch') process.exit(1);
@@ -688,6 +849,25 @@ else process.exit(2);
       assert.equal(link.status, 0);
     }
     let copy = readFileSync(script, "utf8");
+    if (scenario.startsWith("signed"))
+      copy = copy.replace(
+        /^SIGNING_TEAM_ID='.*'$/m,
+        `SIGNING_TEAM_ID='${scenario === "signed-empty" ? "" : testTeam}'`,
+      );
+    // Advance a fixture clock without making a failed launch take 30 seconds.
+    copy = copy.replace(
+      "def confirm_launch(rows):",
+      `class Clock:
+    elapsed = 0
+    def monotonic(self):
+        return self.elapsed
+    def sleep(self, seconds):
+        self.elapsed += seconds
+        with open(os.environ['FIXTURE_ROOT'] + '/log', 'a') as log:
+            log.write('sleep ' + str(seconds) + '\\n')
+time = Clock()
+def confirm_launch(rows):`,
+    );
     for (const command of ["uname", "curl", "codesign", "ditto", "open"])
       copy = copy.replaceAll(
         `/usr/bin/${command}`,
@@ -780,7 +960,7 @@ try:`,
     copy = placed;
     if (scenario === "answer-lost")
       copy = copy.replace(
-        /(    print\(os\.strerror.*\n    sys\.exit\(1\)\n)(PY\nprintf 'Installed)/,
+        /(    print\(os\.strerror.*\n    sys\.exit\(1\)\n)(PY\nlaunch_failed)/,
         "$1os.kill(os.getpid(), 9)\n$2",
       );
     const copyPath = path.join(root, "isolated-installer.sh");

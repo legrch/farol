@@ -87,6 +87,17 @@ class AdmissionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             self.assertEqual(vm.verify(self.asset(Path(d)))['version'], '1.2.3')
 
+    def test_signed_release_needs_a_guest_policy_that_can_check_the_team(self):
+        with tempfile.TemporaryDirectory() as d:
+            archive = self.asset(Path(d))
+            path = Path(d) / 'farol-release.json'
+            manifest = json.loads(path.read_text())
+            manifest.update(schema='farol.github-release/2', signing='developer-id',
+                            notarized=True, teamId='ABCDE12345')
+            path.write_text(json.dumps(manifest))
+            with self.assertRaisesRegex(vm.Refused, 'APP_PAYLOAD_INCOMPATIBLE'):
+                vm.verify(archive)
+
     def test_altered_archive_refused(self):
         with tempfile.TemporaryDirectory() as d:
             archive = self.asset(Path(d))

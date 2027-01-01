@@ -3,6 +3,7 @@ set -eu
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 export PATH
 umask 077
+SIGNING_TEAM_ID=''
 
 usage='Usage: scripts/install.sh <version|latest>'
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
@@ -67,9 +68,9 @@ PY
 # Explicit, non-installing test interface: validates and extracts only to a new
 # caller-specified directory. It does not invoke any production operations.
 validate_archive() {
-  /usr/bin/python3 -I - "$@" <<'PY'
+  /usr/bin/python3 -I - "$SIGNING_TEAM_ID" "$@" <<'PY'
 import hashlib, json, os, pathlib, re, stat, struct, sys, zipfile
-version, archive, manifest_path, sums_path, output = sys.argv[1:]
+team, version, archive, manifest_path, sums_path, output = sys.argv[1:]
 name = f'Farol-{version}-darwin-arm64.zip'
 MAX_ARCHIVE = 2_147_483_648
 MAX_EXPANDED = 1_073_741_824
@@ -81,10 +82,35 @@ try:
         reject('invalid version')
     with open(manifest_path, encoding='utf-8') as f:
         manifest = json.load(f)
-    expected = {'schema': 'farol.github-release/1', 'repository': 'legrch/farol',
+    expected = {'repository': 'legrch/farol',
                 'version': version, 'platform': 'darwin', 'arch': 'arm64', 'archiveName': name}
     if not isinstance(manifest, dict) or any(manifest.get(k) != v for k, v in expected.items()):
         reject('release manifest identity mismatch')
+    schema = manifest.get('schema')
+    if schema == 'farol.github-release/2':
+        if not re.fullmatch('[A-Z0-9]{10}', team):
+            reject('This installer has no signing team. Download the latest installer and try again.')
+        if (manifest.get('signing') != 'developer-id'
+                or manifest.get('notarized') is not True or manifest.get('teamId') != team
+                or manifest.get('sourceDirty') is not False
+                or not isinstance(manifest.get('sourceCommit'), str)
+                or not re.fullmatch('[a-f0-9]{40}', manifest['sourceCommit'])
+                or manifest.get('product') != 'Farol' or manifest.get('bundleId') != 'io.github.legrch.farol'
+                or manifest.get('channel') not in ('stable', 'owner-beta')
+                or not isinstance(manifest.get('buildVersion'), str)
+                or not re.fullmatch('[1-9][0-9]{0,8}', manifest['buildVersion'])
+                or any(not isinstance(manifest.get(key), str) or not re.fullmatch('[a-f0-9]{64}', manifest[key])
+                       for key in ('sourceTreeDigest', 'buildId'))):
+            reject('signed release manifest mismatch')
+        for asset, limit in ((manifest_path, 16384), (sums_path, 1024), (archive, MAX_ARCHIVE)):
+            info = os.lstat(asset)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= limit:
+                reject('invalid signed release file')
+    elif schema != 'farol.github-release/1':
+        reject('unknown release format')
+    elif ('teamId' in manifest or manifest.get('signing', 'unsigned') != 'unsigned'
+          or manifest.get('notarized', False) is not False):
+        reject('unsigned release manifest mismatch')
     size = manifest.get('archiveSize')
     digest = manifest.get('archiveSha256')
     artifact_digest = manifest.get('artifactSha256')
@@ -102,6 +128,8 @@ try:
         reject('archive digest mismatch')
     with open(sums_path, encoding='utf-8') as f:
         lines = f.read().splitlines()
+    if schema == 'farol.github-release/2' and pathlib.Path(sums_path).read_bytes() != f'{digest}  {name}\n'.encode():
+        reject('signed release checksum mismatch')
     matches = [line for line in lines if re.fullmatch(r'[0-9a-fA-F]{64} [ *]' + re.escape(name), line)]
     if len(matches) != 1 or matches[0][:64].lower() != digest:
         reject('SHA256SUMS mismatch or duplicate')
@@ -215,6 +243,7 @@ try:
         walk(app)
         if tree.hexdigest() != artifact_digest:
             reject('artifact tree digest mismatch')
+        print(schema)
 except (OSError, ValueError, RuntimeError, UnicodeError, zipfile.BadZipFile, json.JSONDecodeError) as error:
     print('Release validation failed:', error, file=sys.stderr)
     sys.exit(1)
@@ -276,7 +305,7 @@ for asset in "$name" farol-release.json SHA256SUMS; do
   fi
 done
 printf '%s\n' 'Verifying the release...'
-validate_archive "$version" "$tmp/$name" "$tmp/farol-release.json" "$tmp/SHA256SUMS" "$tmp/extracted" || fail 'release validation failed'
+schema=$(validate_archive "$version" "$tmp/$name" "$tmp/farol-release.json" "$tmp/SHA256SUMS" "$tmp/extracted") || fail 'release validation failed'
 app="$tmp/extracted/Farol.app"
 plist="$app/Contents/Info.plist"
 plist_value() { /usr/libexec/PlistBuddy -c "Print :$2" "$1" 2>/dev/null; }
@@ -303,57 +332,86 @@ LAUNCHER
 launcher="$app/Contents/MacOS/Farol"
 [ -f "$launcher" ] && [ ! -L "$launcher" ] && [ -x "$launcher" ] || fail 'launcher does not match package contract'
 native_launcher=no
-if ! /usr/bin/cmp -s "$launcher" "$tmp/expected-launcher"; then
-  /usr/bin/python3 -I - "$launcher" "$app/Contents/Resources/app/build-manifest.json" <<'PY' || fail 'launcher does not match package contract'
-import hashlib, json, sys
+if [ "$schema" = farol.github-release/2 ] || ! /usr/bin/cmp -s "$launcher" "$tmp/expected-launcher"; then
+  /usr/bin/python3 -I - "$launcher" "$app/Contents/Resources/app/build-manifest.json" "$schema" <<'PY' || fail 'launcher does not match package contract'
+import hashlib, json, re, sys
 with open(sys.argv[1], 'rb') as stream:
     data = stream.read(16 * 1024 * 1024 + 1)
 if not 64 <= len(data) <= 16 * 1024 * 1024:
     sys.exit(1)
 with open(sys.argv[2], encoding='utf-8') as stream:
-    declared = json.load(stream).get('launcher')
+    build = json.load(stream)
+if data[:8] != bytes.fromhex('cffaedfe0c000001') or data[12:16] != bytes.fromhex('02000000'):
+    sys.exit(1)
+if sys.argv[3] == 'farol.github-release/2':
+    # The outer signature seals the signed launcher and this pre-signing record.
+    raw = build.get('rawLauncher')
+    sys.exit(0 if 'launcher' not in build and type(raw) is dict
+             and set(raw) == {'path', 'size', 'sha256'} and raw['path'] == 'Contents/MacOS/Farol'
+             and type(raw['size']) is int and 64 <= raw['size'] <= 16 * 1024 * 1024
+             and isinstance(raw['sha256'], str) and re.fullmatch('[a-f0-9]{64}', raw['sha256']) else 1)
+declared = build.get('launcher')
 # A 64-bit arm64 Mach-O executable, byte for byte the declared one.
 sys.exit(0 if type(declared) is dict and type(declared.get('size')) is int
-         and data[:8] == bytes.fromhex('cffaedfe0c000001')
-         and data[12:16] == b'\x02\x00\x00\x00'
          and declared == {'path': 'Contents/MacOS/Farol', 'size': len(data),
                           'sha256': hashlib.sha256(data).hexdigest()} else 1)
 PY
   native_launcher=yes
-  # codesign answers for the whole bundle, which has no seal to verify.
-  /usr/bin/codesign --verify --strict --ignore-resources "$launcher" || fail 'launcher signature verification failed'
+  if [ "$schema" = farol.github-release/1 ]; then
+    # codesign answers for the whole bundle, which has no seal to verify.
+    /usr/bin/codesign --verify --strict --ignore-resources "$launcher" || fail 'launcher signature verification failed'
+  fi
 fi
 backend="$app/Contents/Resources/app/farol-backend"
 electron="$app/Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron"
 for binary in "$backend" "$electron"; do
   [ -f "$binary" ] && [ ! -L "$binary" ] && [ -x "$binary" ] || fail 'packaged executable missing or invalid'
 done
-/usr/bin/codesign --verify --strict "$backend" || fail 'backend signature verification failed'
-# Electron ships with a linker ad-hoc signature and no resource seal. Verify
-# its executable signature; validate_archive already checked the entire tree.
-/usr/bin/codesign --verify --strict --ignore-resources "$electron" || fail 'Electron signature verification failed'
-if signature=$(/usr/bin/codesign -d --verbose=2 "$app" 2>&1); then
-  # The linker gives a Go program an ad hoc signature that names no team and
-  # seals nothing. That is not a signed app; any other signature is.
-  linker_only=$native_launcher
-  for mark in 'flags=0x20002(adhoc,linker-signed)' 'Signature=adhoc' 'TeamIdentifier=not set' 'Sealed Resources=none'; do
-    case "$signature" in *"$mark"*) ;; *) linker_only=no ;; esac
-  done
-  [ "$linker_only" = yes ] || fail 'outer app is signed; release package contract expects an unsigned outer app'
-  printf '%s\n' 'Outer app: unsigned, native launcher; executable signatures and release tree verified (Electron has no resource seal)'
+verify_component() {
+  requirement="identifier \"$2\" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = \"$SIGNING_TEAM_ID\""
+  /usr/bin/codesign --verify --deep --strict "-R=$requirement" "$1" || fail 'Farol failed its signature check. Download it again.'
+  details=$(/usr/bin/codesign -d --verbose=4 "$1" 2>&1) || fail 'Could not read the signature.'
+  printf '%s\n' "$details" | /usr/bin/grep -Eq '^CodeDirectory .*flags=0x[0-9a-f]+\(([^,]+,)*runtime(,|\))' || fail 'Farol requires the hardened runtime.'
+}
+verify_signed() {
+  tunnel="$1/Contents/Resources/app/tunnel-client"
+  [ -f "$tunnel" ] && [ ! -L "$tunnel" ] && [ -x "$tunnel" ] || fail 'The tunnel client is missing or damaged.'
+  verify_component "$1" io.github.legrch.farol
+  verify_component "$1/Contents/Resources/app/farol-backend" io.github.legrch.farol.backend
+  verify_component "$tunnel" io.github.legrch.farol.tunnel
+  verify_component "$1/Contents/Frameworks/Electron Runtime.app" com.github.Electron
+  /usr/bin/codesign --verify --check-notarization -R="notarized" "$1" || fail 'Could not confirm Apple notarization. Check your connection and try again.'
+}
+if [ "$schema" = farol.github-release/2 ]; then
+  verify_signed "$app"
 else
-  case "$signature" in
-    *'code object is not signed at all'*) printf '%s\n' 'Outer app: unsigned; executable signatures and release tree verified (Electron has no resource seal)' ;;
-    *) fail 'cannot determine outer app signing status' ;;
-  esac
+  /usr/bin/codesign --verify --strict "$backend" || fail 'backend signature verification failed'
+  # Electron ships with a linker ad-hoc signature and no resource seal. Verify
+  # its executable signature; validate_archive already checked the entire tree.
+  /usr/bin/codesign --verify --strict --ignore-resources "$electron" || fail 'Electron signature verification failed'
+  if signature=$(/usr/bin/codesign -d --verbose=2 "$app" 2>&1); then
+    # The linker gives a Go program an ad hoc signature that names no team and
+    # seals nothing. That is not a signed app; any other signature is.
+    linker_only=$native_launcher
+    for mark in 'flags=0x20002(adhoc,linker-signed)' 'Signature=adhoc' 'TeamIdentifier=not set' 'Sealed Resources=none'; do
+      case "$signature" in *"$mark"*) ;; *) linker_only=no ;; esac
+    done
+    [ "$linker_only" = yes ] || fail 'outer app is signed; release package contract expects an unsigned outer app'
+    printf '%s\n' 'Outer app: unsigned, native launcher; executable signatures and release tree verified (Electron has no resource seal)'
+  else
+    case "$signature" in
+      *'code object is not signed at all'*) printf '%s\n' 'Outer app: unsigned; executable signatures and release tree verified (Electron has no resource seal)' ;;
+      *) fail 'cannot determine outer app signing status' ;;
+    esac
+  fi
 fi
 # Old releases ran copies of the app from this folder of the profile.
 profile="$HOME/Library/Application Support/io.github.legrch.farol/installed-updates"
 running() {
   /bin/ps -ww -axo pid=,ppid=,comm= > "$tmp/processes" || return 2
-  /usr/bin/python3 -I - "$tmp/processes" "$installed" "$profile" <<'PY'
-import ctypes, os, re, sys
-table, installed, profile = sys.argv[1:]
+  /usr/bin/python3 -I - "$tmp/processes" "$installed" "$profile" "${1-stopped}" <<'PY'
+import ctypes, os, re, subprocess, sys, time
+table, installed, profile, mode = sys.argv[1:]
 def resolve_executable(pid):
     # macOS can replace the displayed process title with a short name or a
     # project title. Resolve such candidates to the kernel's executable path.
@@ -373,18 +431,48 @@ def resolve_executable(pid):
         return os.fsdecode(buf.value)
     except OSError as error:
         raise ValueError('cannot resolve Farol process executable') from error
-found = False
-try:
-    with open(table, encoding='utf-8') as stream:
-        lines = stream.read().splitlines()
+def process_rows(lines):
     if not lines:
         raise ValueError('empty process table')
-    rows = []
     for line in lines:
         match = re.fullmatch(r'\s*([0-9]+)\s+([0-9]+)\s+(.+?)\s*', line)
         if not match:
             raise ValueError('unparseable process table')
-        rows.append((int(match.group(1)), match.group(3)))
+        yield int(match.group(1)), match.group(3)
+
+def confirm_launch(rows):
+    runtime = installed + '/Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron'
+    deadline = time.monotonic() + 30
+    first = None
+    while True:
+        for pid, executable in rows:
+            if first is not None and pid != first:
+                continue
+            if not executable.startswith('/') and ('farol' in executable.lower() or executable.lower() == 'electron'):
+                executable = resolve_executable(pid)
+            if executable == runtime:
+                if first is not None:
+                    return True
+                first = pid
+                break
+        else:
+            if first is not None or time.monotonic() >= deadline:
+                return False
+        if first is not None:
+            time.sleep(3)
+        else:
+            time.sleep(min(1, max(0, deadline - time.monotonic())))
+        snapshot = subprocess.check_output(['/bin/ps', '-ww', '-axo', 'pid=,ppid=,comm='], text=True)
+        if first is None and time.monotonic() > deadline:
+            return False
+        rows = list(process_rows(snapshot.splitlines()))
+
+found = False
+try:
+    with open(table, encoding='utf-8') as stream:
+        rows = list(process_rows(stream.read().splitlines()))
+    if mode == 'started':
+        sys.exit(0 if confirm_launch(rows) else 1)
     for pid, executable in rows:
         if not executable.startswith('/') and 'farol' in executable.lower():
             executable = resolve_executable(pid)
@@ -454,8 +542,12 @@ for path, (mode, _, _) in released.items():
 PY
 actual=$(plist_value "$stage/Farol.app/Contents/Info.plist" CFBundleShortVersionString) || fail 'cannot read the copied version'
 [ "$actual" = "$version" ] || fail 'copied version mismatch'
-/usr/bin/codesign --verify --strict "$stage/Farol.app/Contents/Resources/app/farol-backend" || fail 'copied backend signature verification failed'
-/usr/bin/codesign --verify --strict --ignore-resources "$stage/Farol.app/Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron" || fail 'copied Electron signature verification failed'
+if [ "$schema" = farol.github-release/2 ]; then
+  verify_signed "$stage/Farol.app"
+else
+  /usr/bin/codesign --verify --strict "$stage/Farol.app/Contents/Resources/app/farol-backend" || fail 'copied backend signature verification failed'
+  /usr/bin/codesign --verify --strict --ignore-resources "$stage/Farol.app/Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron" || fail 'copied Electron signature verification failed'
+fi
 # The rename moves the whole copy or nothing, so where the copy lies now tells
 # what happened, also when the helper ended without an answer.
 not_placed() {
@@ -471,5 +563,9 @@ if library.renamex_np(os.fsencode(sys.argv[1]), os.fsencode(sys.argv[2]), 0x4) !
     print(os.strerror(ctypes.get_errno()), file=sys.stderr)
     sys.exit(1)
 PY
-printf 'Installed: Farol %s\n' "$actual"
-/usr/bin/open "$installed" || fail "Farol is installed but did not open; open it from Applications"
+launch_failed() {
+  fail 'Farol is installed but did not start. Open it from Applications. If it does not open, delete Farol from Applications and run the download command again. Your data was not touched.'
+}
+/usr/bin/open "$installed" || launch_failed
+running started || launch_failed
+printf 'Installed and opened: Farol %s\n' "$actual"
