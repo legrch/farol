@@ -8,7 +8,9 @@ Marks: **[today]** is in the code now, **[part 2]** is still to be written in th
 VM reader, **[certificate]** can be proven only
 with a real certificate, Apple's notary service and a Mac.
 
-How an installed copy accepts a newer signed one is decided with the new update.
+With `--replace`, the installer refuses an unsigned release when the installed app
+has a Team Identifier. It checks that both the version and the build number are
+at least as high as those in the installed copy.
 
 ## Identity
 

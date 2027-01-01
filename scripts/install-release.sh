@@ -5,7 +5,7 @@ export PATH
 umask 077
 SIGNING_TEAM_ID=''
 
-usage='Usage: scripts/install.sh <version|latest>'
+usage='Usage: scripts/install.sh [--replace] <version|latest>'
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 valid_version() { printf '%s\n' "$1" | /usr/bin/grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; }
 
@@ -321,6 +321,12 @@ if [ "${1-}" = '--check-latest-version' ]; then
   check_latest_version "$2" "$3"
   exit $?
 fi
+replace=no
+if [ "${1-}" = --replace ]; then
+  [ "$#" -eq 2 ] && [ "$2" != --help ] || { printf '%s\n' "$usage" >&2; exit 2; }
+  replace=yes
+  shift
+fi
 [ "$#" -eq 1 ] || { printf '%s\n' "$usage" >&2; exit 2; }
 [ "$1" != '--help' ] || { printf '%s\n' "$usage"; exit 0; }
 { [ "$1" = latest ] || valid_version "$1"; } || { printf '%s\n' "$usage" >&2; exit 2; }
@@ -329,16 +335,151 @@ version=$1
 [ "$(/usr/bin/uname -m)" = arm64 ] || fail 'Apple silicon is required'
 installed=/Applications/Farol.app
 if [ -e "$installed" ] || [ -L "$installed" ]; then
-  fail 'Farol is already installed. Quit it, delete it from Applications and run this command again; your data stays.'
+  [ "$replace" = yes ] || fail 'Farol is already installed. To replace it, quit Farol and run this command with --replace before the version; your data stays.'
+elif [ "$replace" = yes ]; then
+  fail 'Farol is not in Applications. Run this command without --replace.'
 fi
 tmp=$(/usr/bin/mktemp -d "/tmp/farol-release.XXXXXXXX") || fail 'cannot create private temporary directory'
 stage=
+keep_stage=no
 cleanup() {
+  if [ "$keep_stage" = yes ]; then
+    printf 'Both copies have been kept. Check Applications and %s\n' "$stage" >&2
+    stage=
+  fi
   /bin/rm -rf "$tmp"
   [ -z "$stage" ] || /bin/rm -rf "$stage"
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
+# Old releases ran copies of the app from this folder of the profile.
+profile="$HOME/Library/Application Support/io.github.legrch.farol/installed-updates"
+running() {
+  /bin/ps -ww -axo pid=,ppid=,comm= > "$tmp/processes" || return 2
+  /usr/bin/python3 -I - "$tmp/processes" "$installed" "$profile" "${1-stopped}" <<'PY'
+import ctypes, os, re, subprocess, sys, time
+table, installed, profile, mode = sys.argv[1:]
+def resolve_executable(pid):
+    # macOS can replace the displayed process title with a short name or a
+    # project title. Resolve such candidates to the kernel's executable path.
+    try:
+        proc = ctypes.CDLL('/usr/lib/libproc.dylib', use_errno=True)
+        proc.proc_pidpath.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
+        proc.proc_pidpath.restype = ctypes.c_int
+        buf = ctypes.create_string_buffer(4096)
+        if proc.proc_pidpath(pid, buf, len(buf)) <= 0:
+            # A process can exit after the ps snapshot. Skip only a confirmed
+            # vanished PID; a live but unreadable process remains a refusal.
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return None
+            raise ValueError('cannot resolve live Farol process executable')
+        return os.fsdecode(buf.value)
+    except OSError as error:
+        raise ValueError('cannot resolve Farol process executable') from error
+def process_rows(lines):
+    if not lines:
+        raise ValueError('empty process table')
+    for line in lines:
+        match = re.fullmatch(r'\s*([0-9]+)\s+([0-9]+)\s+(.+?)\s*', line)
+        if not match:
+            raise ValueError('unparseable process table')
+        yield int(match.group(1)), match.group(3)
+
+def confirm_launch(rows):
+    runtime = installed + '/Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron'
+    deadline = time.monotonic() + 30
+    first = None
+    while True:
+        for pid, executable in rows:
+            if first is not None and pid != first:
+                continue
+            if not executable.startswith('/') and ('farol' in executable.lower() or executable.lower() == 'electron'):
+                executable = resolve_executable(pid)
+            if executable == runtime:
+                if first is not None:
+                    return True
+                first = pid
+                break
+        else:
+            if first is not None or time.monotonic() >= deadline:
+                return False
+        if first is not None:
+            time.sleep(3)
+        else:
+            time.sleep(min(1, max(0, deadline - time.monotonic())))
+        snapshot = subprocess.check_output(['/bin/ps', '-ww', '-axo', 'pid=,ppid=,comm='], text=True)
+        rows = list(process_rows(snapshot.splitlines()))
+
+found = False
+try:
+    with open(table, encoding='utf-8') as stream:
+        rows = list(process_rows(stream.read().splitlines()))
+    if mode == 'started':
+        sys.exit(0 if confirm_launch(rows) else 1)
+    for pid, executable in rows:
+        if not executable.startswith('/') and 'farol' in executable.lower():
+            executable = resolve_executable(pid)
+            if executable is None:
+                continue
+        owned = executable.startswith(installed + '/') or executable.startswith(profile + '/')
+        # Explicitly identified Dev and Owner Preview bundles are distinct.
+        other = any('/' + name + '.app/' in executable for name in ('Farol Dev', 'Farol Owner Preview'))
+        if owned:
+            found = True
+        elif not other and (
+            os.path.basename(executable).lower() in ('farol', 'farol-backend')
+            or '/farol.app/' in executable.lower()
+            or '/launch-farol.app/' in executable.lower()
+        ):
+            raise ValueError('unclassified Farol process')
+    sys.exit(0 if found else 1)
+except Exception as error:
+    print('Process inspection failed:', error, file=sys.stderr)
+    sys.exit(2)
+PY
+}
+check_stopped() {
+  if running; then return 1; else status=$?; fi
+  [ "$status" -eq 1 ] || fail 'cannot inspect process table'
+  return 0
+}
+
+# Keep the original directory identity together with the numbers read from it.
+if [ "$replace" = yes ]; then
+  unrecognized='The Farol in Applications could not be recognized. No app files were changed.'
+  /usr/bin/python3 -I - "$installed" "$tmp/original" <<'PY' || fail "$unrecognized"
+import json, os, plistlib, re, stat, sys
+app, record = sys.argv[1:]
+try:
+    flags = os.O_DIRECTORY | os.O_NOFOLLOW
+    directory = os.open(app, flags)
+    info = os.fstat(directory)
+    contents = os.open('Contents', flags, dir_fd=directory)
+    fd = os.open('Info.plist', os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=contents)
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        sys.exit(1)
+    with os.fdopen(fd, 'rb') as stream:
+        plist = plistlib.load(stream)
+    version = plist['CFBundleShortVersionString']
+    build = plist['CFBundleVersion']
+    if (plist['CFBundleIdentifier'] != 'io.github.legrch.farol'
+            or not re.fullmatch(r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)', version)
+            or not re.fullmatch('[0-9]+', build)):
+        sys.exit(1)
+    with open(record, 'x') as stream:
+        json.dump([info.st_dev, info.st_ino, info.st_ctime_ns, version, build], stream)
+except Exception:
+    sys.exit(1)
+PY
+  check_stopped || fail 'Quit Farol with Command+Q, then run this installer again. No app files were changed.'
+  signed=no
+  if details=$(/usr/bin/codesign -d --verbose=2 "$installed" 2>&1) &&
+     printf '%s\n' "$details" | /usr/bin/grep -Eq '^TeamIdentifier=[A-Za-z0-9]+$'; then
+    signed=yes
+  fi
+fi
 if [ "$version" = latest ]; then
   printf '%s\n' 'Finding the newest published stable release...'
   /usr/bin/curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 30 --max-filesize 2097152 --output "$tmp/releases.json" 'https://api.github.com/repos/legrch/farol/releases?per_page=100' || fail 'latest release lookup failed; specify a version explicitly'
@@ -366,6 +507,25 @@ plist="$app/Contents/Info.plist"
 plist_value() { /usr/libexec/PlistBuddy -c "Print :$2" "$1" 2>/dev/null; }
 [ "$(plist_value "$plist" CFBundleIdentifier)" = io.github.legrch.farol ] || fail 'bundle identifier mismatch'
 [ "$(plist_value "$plist" CFBundleShortVersionString)" = "$version" ] || fail 'bundle version mismatch'
+if [ "$replace" = yes ]; then
+  if [ "$signed" = yes ] && [ "$schema" = farol.github-release/1 ]; then
+    fail 'The Farol in Applications is signed and this release is not. No app files were changed.'
+  fi
+  build=$(plist_value "$plist" CFBundleVersion) || fail 'cannot read the release build number'
+  /usr/bin/python3 -I - "$tmp/original" "$version" "$build" <<'PY' || fail 'The Farol in Applications is newer than this release. No app files were changed.'
+import json, re, sys
+record, version, build = sys.argv[1:]
+with open(record) as stream:
+    _, _, _, previous, number = json.load(stream)
+def numeric(value):
+    digits = value.lstrip('0')
+    return len(digits), digits
+def parts(value):
+    return tuple(map(numeric, value.split('.')))
+if not re.fullmatch('[0-9]+', build) or parts(version) < parts(previous) or numeric(build) < numeric(number):
+    sys.exit(1)
+PY
+fi
 executable=$(plist_value "$plist" CFBundleExecutable) || fail 'missing bundle executable'
 [ "$executable" = Farol ] || fail 'unexpected bundle executable'
 # The launcher is the exact shell script, or the exact program that the build
@@ -479,106 +639,12 @@ else
     esac
   fi
 fi
-# Old releases ran copies of the app from this folder of the profile.
-profile="$HOME/Library/Application Support/io.github.legrch.farol/installed-updates"
-running() {
-  /bin/ps -ww -axo pid=,ppid=,comm= > "$tmp/processes" || return 2
-  /usr/bin/python3 -I - "$tmp/processes" "$installed" "$profile" "${1-stopped}" <<'PY'
-import ctypes, os, re, subprocess, sys, time
-table, installed, profile, mode = sys.argv[1:]
-def resolve_executable(pid):
-    # macOS can replace the displayed process title with a short name or a
-    # project title. Resolve such candidates to the kernel's executable path.
-    try:
-        proc = ctypes.CDLL('/usr/lib/libproc.dylib', use_errno=True)
-        proc.proc_pidpath.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
-        proc.proc_pidpath.restype = ctypes.c_int
-        buf = ctypes.create_string_buffer(4096)
-        if proc.proc_pidpath(pid, buf, len(buf)) <= 0:
-            # A process can exit after the ps snapshot. Skip only a confirmed
-            # vanished PID; a live but unreadable process remains a refusal.
-            try:
-                os.kill(pid, 0)
-            except ProcessLookupError:
-                return None
-            raise ValueError('cannot resolve live Farol process executable')
-        return os.fsdecode(buf.value)
-    except OSError as error:
-        raise ValueError('cannot resolve Farol process executable') from error
-def process_rows(lines):
-    if not lines:
-        raise ValueError('empty process table')
-    for line in lines:
-        match = re.fullmatch(r'\s*([0-9]+)\s+([0-9]+)\s+(.+?)\s*', line)
-        if not match:
-            raise ValueError('unparseable process table')
-        yield int(match.group(1)), match.group(3)
-
-def confirm_launch(rows):
-    runtime = installed + '/Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron'
-    deadline = time.monotonic() + 30
-    first = None
-    while True:
-        for pid, executable in rows:
-            if first is not None and pid != first:
-                continue
-            if not executable.startswith('/') and ('farol' in executable.lower() or executable.lower() == 'electron'):
-                executable = resolve_executable(pid)
-            if executable == runtime:
-                if first is not None:
-                    return True
-                first = pid
-                break
-        else:
-            if first is not None or time.monotonic() >= deadline:
-                return False
-        if first is not None:
-            time.sleep(3)
-        else:
-            time.sleep(min(1, max(0, deadline - time.monotonic())))
-        snapshot = subprocess.check_output(['/bin/ps', '-ww', '-axo', 'pid=,ppid=,comm='], text=True)
-        rows = list(process_rows(snapshot.splitlines()))
-
-found = False
-try:
-    with open(table, encoding='utf-8') as stream:
-        rows = list(process_rows(stream.read().splitlines()))
-    if mode == 'started':
-        sys.exit(0 if confirm_launch(rows) else 1)
-    for pid, executable in rows:
-        if not executable.startswith('/') and 'farol' in executable.lower():
-            executable = resolve_executable(pid)
-            if executable is None:
-                continue
-        owned = executable.startswith(installed + '/') or executable.startswith(profile + '/')
-        # Explicitly identified Dev and Owner Preview bundles are distinct.
-        other = any('/' + name + '.app/' in executable for name in ('Farol Dev', 'Farol Owner Preview'))
-        if owned:
-            found = True
-        elif not other and (
-            os.path.basename(executable).lower() in ('farol', 'farol-backend')
-            or '/farol.app/' in executable.lower()
-            or '/launch-farol.app/' in executable.lower()
-        ):
-            raise ValueError('unclassified Farol process')
-    sys.exit(0 if found else 1)
-except Exception as error:
-    print('Process inspection failed:', error, file=sys.stderr)
-    sys.exit(2)
-PY
-}
-check_stopped() {
-  if running; then return 1; else status=$?; fi
-  [ "$status" -eq 1 ] || fail 'cannot inspect process table'
-  return 0
-}
-if [ -e "$installed" ] || [ -L "$installed" ]; then
+if [ "$replace" = no ] && { [ -e "$installed" ] || [ -L "$installed" ]; }; then
   fail 'Farol appeared in Applications during download. No app files were changed.'
 fi
 check_stopped || fail 'Quit Farol with Command+Q, then run this installer again. No app files were changed.'
 printf '%s\n' 'Writing Farol to disk and placing it in Applications; a slow disk can take several minutes...'
-# Write beside the slot first: the last step is one rename that never replaces
-# anything, so the slot holds the whole app or nothing.
+# Write beside the slot so the whole bundle can move in one rename.
 stage=$(/usr/bin/mktemp -d "${installed%/*}/.farol-install.XXXXXXXX") || fail 'cannot write to Applications'
 /usr/bin/ditto "$app" "$stage/Farol.app" || fail 'could not write the application; no app files were changed'
 # The verified tree and its copy hold the same names, bytes and links.
@@ -626,8 +692,8 @@ not_placed() {
   [ -d "$stage/Farol.app" ] && fail 'could not place Farol in Applications; no app files were changed'
   fail 'Farol was placed in Applications, but the installer lost the answer; open it from Applications'
 }
-check_stopped || fail 'Farol started during the installation; no app files were changed'
-/usr/bin/python3 -I - "$stage/Farol.app" "$installed" <<'PY' || not_placed
+place() {
+  /usr/bin/python3 -I - "$stage/Farol.app" "$installed" <<'PY' || not_placed
 import ctypes, os, sys
 library = ctypes.CDLL(None, use_errno=True)
 # RENAME_EXCL: refuse, rather than replace, whatever holds the name by now.
@@ -635,9 +701,85 @@ if library.renamex_np(os.fsencode(sys.argv[1]), os.fsencode(sys.argv[2]), 0x4) !
     print(os.strerror(ctypes.get_errno()), file=sys.stderr)
     sys.exit(1)
 PY
+}
 launch_failed() {
+  if [ "$replace" = yes ]; then
+    if running; then
+      fail 'Could not confirm the start of the new Farol. Farol is running.'
+    else
+      [ "$?" -eq 1 ] || fail 'Could not confirm that Farol is stopped.'
+    fi
+    exchange restore
+  fi
   fail "Farol is installed, but $1. If Farol is not open, open it from Applications. If it still does not open, quit Farol if it is running, delete it from Applications and run the command again."
 }
+# The helper can lose its answer. Only the two directory identities tell us
+# whether the exchange took effect. Protect the stage even across signals.
+exchange() {
+  keep_stage=yes
+  /usr/bin/python3 -I - "$installed" "$stage/Farol.app" "$tmp/original" "$1" <<'PY' || :
+import ctypes, json, os, stat, sys
+slot, staged, record, direction = sys.argv[1:]
+library = ctypes.CDLL(None, use_errno=True)
+with open(record) as stream:
+    device, inode, changed, _, _ = json.load(stream)
+current = os.lstat(slot)
+copy = os.lstat(staged)
+if not stat.S_ISDIR(current.st_mode) or not stat.S_ISDIR(copy.st_mode):
+    sys.exit(1)
+if direction == 'replace':
+    with open(record + '.copy', 'x') as stream:
+        json.dump([copy.st_dev, copy.st_ino], stream)
+    if (current.st_dev, current.st_ino, current.st_ctime_ns) != (device, inode, changed):
+        sys.exit(1)
+else:
+    with open(record + '.copy') as stream:
+        new = json.load(stream)
+    if [current.st_dev, current.st_ino] != new or (copy.st_dev, copy.st_ino) != (device, inode):
+        sys.exit(1)
+# RENAME_SWAP exchanges both names atomically.
+if library.renamex_np(os.fsencode(staged), os.fsencode(slot), 0x2) != 0:
+    sys.exit(1)
+PY
+  position=$(/usr/bin/python3 -I - "$installed" "$stage/Farol.app" "$tmp/original" <<'PY'
+import json, os, stat, sys
+slot, staged, record = sys.argv[1:]
+def identity(path):
+    info = os.lstat(path)
+    if not stat.S_ISDIR(info.st_mode):
+        sys.exit(1)
+    return [info.st_dev, info.st_ino]
+with open(record) as stream:
+    old = json.load(stream)[:2]
+with open(record + '.copy') as stream:
+    new = json.load(stream)
+pair = identity(slot), identity(staged)
+if pair == (old, new):
+    print('original')
+elif pair == (new, old):
+    print('replacement')
+else:
+    sys.exit(1)
+PY
+  ) || fail 'Could not confirm the location of both copies of Farol.'
+  if [ "$position" = original ]; then
+    keep_stage=no
+    [ "$1" = restore ] || fail 'Could not replace Farol in Applications. No app files were changed.'
+    fail 'The new Farol did not open. The earlier Farol is back in Applications.'
+  fi
+  [ "$1" = replace ] || fail 'The earlier Farol could not be restored.'
+}
+check_stopped || fail 'Farol started during the installation; no app files were changed'
+if [ "$replace" = yes ]; then
+  exchange replace
+else
+  place
+fi
 /usr/bin/open "$installed" || launch_failed 'it did not open'
 running started || launch_failed 'the start could not be confirmed'
-printf 'Installed and opened: Farol %s\n' "$actual"
+if [ "$replace" = yes ]; then
+  keep_stage=no
+  printf 'Replaced and opened: Farol %s\n' "$actual"
+else
+  printf 'Installed and opened: Farol %s\n' "$actual"
+fi

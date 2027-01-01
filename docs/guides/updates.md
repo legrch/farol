@@ -5,9 +5,15 @@ The public build does not update itself yet. To move to a newer release, replace
 A copy that can update itself shows a row about updates under **Version** in **Settings → General**. Where you do not see that row, follow these steps.
 
 1. Finish active work, then quit Farol completely with **Command+Q**. Closing the window leaves it running.
-2. In Finder, delete **Farol** from **Applications**.
-3. Put the new **Farol.app** there. Download it from the [latest release](https://github.com/legrch/farol/releases/latest), or run the [install command](../start/installation.md), which checks the published checksum first.
-4. Open Farol and check **Version** in **Settings → General**.
+2. Run this command in Terminal. It verifies the release, replaces Farol in Applications and opens it.
+
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/legrch/farol/main/scripts/install.sh | sh -s -- --replace latest
+   ```
+
+3. Check **Version** in **Settings → General**.
+
+To update by hand, quit Farol, delete **Farol** from **Applications** in Finder and put the new **Farol.app** from the [latest release](https://github.com/legrch/farol/releases/latest) there. Open it and check **Version**.
 
 Do not delete the profile folder or the files in it. The public build is unsigned and not notarized; see [macOS security status](../start/installation.md#4-understand-the-macos-security-status).
 
