@@ -497,22 +497,6 @@ func (*fakeJournal) Fenced() bool { return false }
 
 func (*fakeJournal) Unreadable() bool { return false }
 
-func (j *fakeJournal) Invalidate(_ context.Context, before repo.Snapshot) error {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	current, ok := j.tasks[before.Task.ID()]
-	if !ok || current.Revision != before.Revision || current.Task.Admission().Binding != before.Task.Admission().Binding {
-		return domain.ErrConflict
-	}
-	current.Task = current.Task.Revoked()
-	current.Revision++
-	j.tasks[before.Task.ID()] = current
-	if j.failFinish {
-		return errors.New("lost revoke acknowledgement")
-	}
-	return nil
-}
-
 type windowJournal struct {
 	*fakeJournal
 	afterAdmit, afterFinish func()
@@ -701,9 +685,8 @@ func awaitError(t *testing.T, result <-chan error) error {
 
 type blockedJournal struct {
 	*fakeJournal
-	admit, finish, invalidate    bool
-	entered, release             chan struct{}
-	revokeEntered, revokeRelease chan struct{}
+	admit, finish    bool
+	entered, release chan struct{}
 }
 
 func (j *blockedJournal) Admit(c context.Context, p repo.AdmitParams) (*repo.Admission, error) {
@@ -720,14 +703,6 @@ func (j *blockedJournal) Finish(c context.Context, p repo.FinishParams) error {
 		<-j.release
 	}
 	return j.fakeJournal.Finish(c, p)
-}
-
-func (j *blockedJournal) Invalidate(c context.Context, before repo.Snapshot) error {
-	if j.invalidate {
-		close(j.revokeEntered)
-		<-j.revokeRelease
-	}
-	return j.fakeJournal.Invalidate(c, before)
 }
 
 func restored(t *testing.T, s task.Stored) task.Task {

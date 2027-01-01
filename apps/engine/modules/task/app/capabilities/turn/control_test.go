@@ -31,6 +31,32 @@ func TestCancelClosesAdmissionWithoutClaimingProviderTermination(t *testing.T) {
 	}
 }
 
+// A stop that was not sent leaves the run going without a request to cancel it.
+// Its admission is withdrawn all the same: nothing more is sent to that turn.
+func TestAStoppedTurnIsNotSentAnotherMessage(t *testing.T) {
+	_, j, a, f := setup(task.Codex)
+	_, r := ownerRoute(t, j)
+	s := ownedService(t, r, a, f)
+	create(t, s, task.Codex)
+	known := f.receipt
+	f.receipt = task.Receipt{State: task.Rejected, Code: task.NotSent}
+	if _, err := s.change(ctx, command{OperationID: "cancel", TaskID: "task-1", Action: task.Cancel}); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := j.Read(ctx, "task-1")
+	if err != nil || snap.Pending != "" || snap.Task.Lifecycle() != task.Running || snap.Task.CancelRequested() || snap.Task.Admission().State != task.AdmissionRevoked {
+		t.Fatalf("stop that was not sent: %+v %v", snap, err)
+	}
+	f.receipt = known
+	calls := f.calls
+	if _, err := s.change(ctx, command{"steer", "task-1", "steer", task.Message}); !errors.Is(err, domain.ErrState) {
+		t.Fatal("stopped turn admitted a message", err)
+	}
+	if op, err := j.Lookup(ctx, "steer"); err != nil || op != nil || f.calls != calls {
+		t.Fatal("message left a trace", op, err, f.calls)
+	}
+}
+
 func TestOwnedContinueExactRequiresFreshEpochAndKeepsProviderLineage(t *testing.T) {
 	_, j, a, f := setup(task.Codex)
 	o, old := ownerRoute(t, j)

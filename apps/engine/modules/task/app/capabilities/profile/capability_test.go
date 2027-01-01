@@ -70,8 +70,6 @@ func (r *fixtureRoute) Fence() {
 	r.f.events = append(r.f.events, "fence")
 }
 
-func (r *fixtureRoute) Revoke(context.Context) error { return nil }
-
 func (r *fixtureRoute) Sendable(action task.Action) error {
 	r.f.log("sendable")
 	r.f.asked = action

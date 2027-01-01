@@ -331,8 +331,8 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 		if admitted, err := held.Admit(ctx, repo.AdmitParams{Intent: task.Intent{}, Revision: 0, Prepared: task.Task{}}); admitted != nil || !errors.Is(err, domain.ErrUnavailable) {
 			t.Fatal("original closed journal accepted admission", err)
 		}
-		if err := held.Invalidate(ctx, repo.Snapshot{}); !errors.Is(err, domain.ErrUnavailable) {
-			t.Fatal("original closed journal accepted invalidation", err)
+		if err := held.Observe(ctx, repo.ObserveParams{}); !errors.Is(err, domain.ErrUnavailable) {
+			t.Fatal("original closed journal accepted an observation", err)
 		}
 		if current, err := f.qualified.TaskRoot(); err != nil || current != root {
 			t.Fatal("the lifetime Close consumed/changed outer qualified owner", err)

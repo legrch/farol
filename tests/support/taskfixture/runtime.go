@@ -130,17 +130,6 @@ func (j *TaskRuntimeTestMemory) Fenced() bool { return j.Broken.Load() }
 
 func (j *TaskRuntimeTestMemory) Unreadable() bool { return j.Broken.Load() }
 
-func (j *TaskRuntimeTestMemory) Invalidate(_ context.Context, before repo.Snapshot) error {
-	j.Mu.Lock()
-	defer j.Mu.Unlock()
-	if *j.Snapshot != before {
-		return domain.ErrConflict
-	}
-	j.Snapshot.Task = j.Snapshot.Task.Revoked()
-	j.Snapshot.Revision++
-	return nil
-}
-
 type TaskRuntimeTestAuthority struct {
 	Binding               task.Binding
 	Resolves              int

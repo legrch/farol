@@ -112,10 +112,6 @@ var _ client.PolicyBound = (*prepared)(nil)
 
 func (p *prepared) Seal() process.Seal { return p.seal }
 
-func (p *prepared) Invocation() process.Invocation {
-	return p.invocation.Clone()
-}
-
 // MatchesPolicy recompiles the plan from the current snapshot without IO.
 func (p *prepared) MatchesPolicy(snapshot authority.Snapshot) bool {
 	return p.policy.matches(p.command, snapshot)

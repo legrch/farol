@@ -228,9 +228,6 @@ func TestFreshFollowupSelectionCannotResurrectOrAffectOldTurn(t *testing.T) {
 				t.Fatal("old observation accepted")
 			}
 			old.Fence()
-			if err := old.Revoke(ctx); err == nil {
-				t.Fatal("old route revoked new turn")
-			}
 			requireActive(t, r)
 			persisted, _ := j.Read(ctx, "task-1")
 			if persisted.Task.Admission().Binding.TaskEpoch != 2 || persisted.Task.Reference() != f.receipt.Reference {
@@ -240,85 +237,26 @@ func TestFreshFollowupSelectionCannotResurrectOrAffectOldTurn(t *testing.T) {
 	}
 }
 
-func TestRevokeInvalidatesBeforeIOAndPreservesProviderEvidence(t *testing.T) {
+func TestInFlightCompletionCannotPublishAfterFence(t *testing.T) {
 	_, j, a, f := setup(task.Codex)
-	store := &blockedJournal{fakeJournal: j, invalidate: true, revokeEntered: make(chan struct{}), revokeRelease: make(chan struct{})}
-	_, r := ownerRoute(t, store)
-	s := ownedService(t, r, a, f)
-	create(t, s, task.Codex)
-	before, _ := j.Read(ctx, "task-1")
-	done := make(chan error, 1)
-	go func() { done <- r.Revoke(ctx) }()
-	await(t, store.revokeEntered)
-	requireAbsent(t, r, true) // Gate is free while persistence is blocked.
-	close(store.revokeRelease)
-	if err := awaitError(t, done); err != nil {
-		t.Fatal(err)
-	}
-	requireAbsent(t, r, false)
-	after, _ := j.Read(ctx, "task-1")
-	if after.Task.Admission().State != task.AdmissionRevoked || after.Task.Reference() != before.Task.Reference() || after.Task.Lifecycle() != task.Running || after.Pending != before.Pending {
-		t.Fatalf("revoke changed provider evidence: %+v", after)
-	}
-	f.observation.Lifecycle, f.observation.Result = task.Running, ""
-	_, _ = observed(s)
-	requireAbsent(t, r, false)
-	if _, err := s.change(ctx, command{"steer", "task-1", "steer", task.Message}); err == nil {
-		t.Fatal("revoked task admitted steering")
-	}
-}
-
-func TestInFlightCompletionCannotPublishAfterFenceOrOverwriteRevoke(t *testing.T) {
-	_, j, a, f := setup(task.Codex)
-	store := &blockedJournal{fakeJournal: j, finish: true, entered: make(chan struct{}), release: make(chan struct{}), invalidate: true, revokeEntered: make(chan struct{}), revokeRelease: make(chan struct{})}
+	store := &blockedJournal{fakeJournal: j, finish: true, entered: make(chan struct{}), release: make(chan struct{})}
 	_, r := ownerRoute(t, store)
 	s := ownedService(t, r, a, f)
 	done := make(chan error, 1)
 	go func() { _, err := s.Create(ctx, request(task.Codex)); done <- err }()
 	await(t, store.entered)
 	r.Fence() // Invalidate the publication token before releasing the writer.
-	revoked := make(chan error, 1)
-	go func() { revoked <- r.Revoke(ctx) }()
 	close(store.release)
 	if err := awaitError(t, done); err != nil {
 		t.Fatal(err)
 	}
-	await(t, store.revokeEntered)
 	if b, _ := current(r); b != nil {
 		t.Fatal("late settled running receipt restored positive admission")
 	}
-	close(store.revokeRelease)
-	if err := awaitError(t, revoked); err != nil {
-		t.Fatal(err)
-	}
-	requireAbsent(t, r, false)
-	persisted, _ := j.Read(ctx, "task-1")
-	if persisted.Task.Admission().State != task.AdmissionRevoked {
-		t.Fatalf("revoke lost: %+v", persisted)
-	}
+	requireAbsent(t, r, true)
 }
 
-func TestPendingCompletionRetainsAlreadyDurableRevoke(t *testing.T) {
-	_, j, a, f := setup(task.Codex)
-	_, r := ownerRoute(t, j)
-	s := ownedService(t, r, a, f)
-	// Revoke within the sole provider effect, after its launch intention was
-	// settled but before the known running receipt reaches Finish.
-	f.dispatch = func(func(task.Reference) error) {
-		if err := r.Revoke(ctx); err != nil {
-			t.Error(err)
-		}
-	}
-	create(t, s, task.Codex)
-	requireAbsent(t, r, false)
-	snap, _ := j.Read(ctx, "task-1")
-	op, _ := j.Lookup(ctx, "create-1")
-	if snap.Task.Admission().State != task.AdmissionRevoked || snap.Pending != "" || !op.Settled || op.Receipt.State != task.Known {
-		t.Fatalf("late finish: %+v %+v", snap, op)
-	}
-}
-
-func TestRevokeDuringUnsettledAdmissionPreventsProviderCall(t *testing.T) {
+func TestFenceDuringUnsettledAdmissionPreventsProviderCall(t *testing.T) {
 	_, j, a, f := setup(task.Codex)
 	store := &blockedJournal{fakeJournal: j, admit: true, entered: make(chan struct{}), release: make(chan struct{})}
 	_, r := ownerRoute(t, store)
@@ -341,43 +279,27 @@ func TestRevokeDuringUnsettledAdmissionPreventsProviderCall(t *testing.T) {
 	if b, _ := current(r); b != nil {
 		t.Fatal("stale admission completion restored positive")
 	}
-	if err := r.Revoke(ctx); err != nil {
-		t.Fatal(err)
-	}
 }
 
-func TestAuthorityDenialAndLostRevokeACKRemainFenced(t *testing.T) {
-	for _, window := range []string{"authority", "revoke"} {
-		t.Run(window, func(t *testing.T) {
-			_, j, a, f := setup(task.Codex)
-			_, r := ownerRoute(t, j)
-			s := ownedService(t, r, a, f)
-			create(t, s, task.Codex)
-			if window == "authority" {
-				a.denied = true
-				if _, err := s.Create(ctx, request(task.Codex)); err == nil {
-					t.Fatal("authority denial ignored")
-				}
-			} else {
-				j.failFinish = true
-				if err := r.Revoke(ctx); err == nil {
-					t.Fatal("lost revoke ACK ignored")
-				}
-			}
-			requireAbsent(t, r, true)
-			_, _ = r.Read(ctx, "task-1")
-			_, _ = r.Lookup(ctx, "create-1")
-			requireAbsent(t, r, true)
-		})
-	}
-}
-
-func TestPrelaunchRevokeAndUnownedConstructorCannotIssueAdmission(t *testing.T) {
+func TestAuthorityDenialRemainsFenced(t *testing.T) {
 	_, j, a, f := setup(task.Codex)
 	_, r := ownerRoute(t, j)
-	if err := r.Revoke(ctx); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatal(err)
+	s := ownedService(t, r, a, f)
+	create(t, s, task.Codex)
+	a.denied = true
+	if _, err := s.Create(ctx, request(task.Codex)); err == nil {
+		t.Fatal("authority denial ignored")
 	}
+	requireAbsent(t, r, true)
+	_, _ = r.Read(ctx, "task-1")
+	_, _ = r.Lookup(ctx, "create-1")
+	requireAbsent(t, r, true)
+}
+
+func TestPrelaunchFenceAndUnownedConstructorCannotIssueAdmission(t *testing.T) {
+	_, j, a, f := setup(task.Codex)
+	_, r := ownerRoute(t, j)
+	r.Fence()
 	_, _ = ownedService(t, r, a, f).Create(ctx, request(task.Codex))
 	if f.calls != 0 {
 		t.Fatal("closed prelaunch epoch reused")
@@ -462,7 +384,7 @@ func (j *inspectionJournal) Lookup(c context.Context, id string) (*repo.Operatio
 	return j.fakeJournal.Lookup(c, id)
 }
 
-func TestCurrentInspectionDoesNotUseJournalAndSerializesRevoke(t *testing.T) {
+func TestCurrentInspectionDoesNotUseJournalAndSerializesFence(t *testing.T) {
 	_, j, a, f := setup(task.Codex)
 	store := &inspectionJournal{fakeJournal: j}
 	_, r := ownerRoute(t, store)
@@ -486,18 +408,17 @@ func TestCurrentInspectionDoesNotUseJournalAndSerializesRevoke(t *testing.T) {
 		})
 	}()
 	await(t, entered)
-	revoked := make(chan error, 1)
-	go func() { revoked <- r.Revoke(ctx) }()
-	// Revoke may wait only on this no-IO callback before persistence. Once the
-	// callback returns, the caller can perform a separate Computer update.
+	fenced := make(chan error, 1)
+	go func() { r.Fence(); fenced <- nil }()
+	// Fence may wait only on this no-IO callback.
 	close(release)
 	if err := awaitError(t, done); err != nil {
 		t.Fatal(err)
 	}
-	if err := awaitError(t, revoked); err != nil {
+	if err := awaitError(t, fenced); err != nil {
 		t.Fatal(err)
 	}
-	requireAbsent(t, r, false)
+	requireAbsent(t, r, true)
 }
 
 func TestLostTerminalPublicationClosesCurrentAdmission(t *testing.T) {

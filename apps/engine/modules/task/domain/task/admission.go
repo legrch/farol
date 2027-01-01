@@ -55,8 +55,9 @@ func (t Task) CanAdvance(next AdmissionBinding, pending string) bool {
 
 // Following is the task as it may follow the current one.
 func (t Task) Following(current Task) Task {
-	// A completion after durable revoke must retain the revoked admission even
-	// when its known provider receipt still reports a running task.
+	// A completion after a durable stop must retain the revoked admission even
+	// when its known provider receipt still reports a running task. The journal
+	// refuses one that does not: this keeps its receipt from being lost for that.
 	if current.admission.State == AdmissionRevoked || (current.admission.State == AdmissionClosed && t.admission.State == AdmissionActive) {
 		t.admission.State = current.admission.State
 	}

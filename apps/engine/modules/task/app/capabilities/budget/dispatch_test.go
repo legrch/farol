@@ -119,10 +119,6 @@ func (*taskBudgetJournalTest) Fenced() bool { return false }
 
 func (*taskBudgetJournalTest) Unreadable() bool { return false }
 
-func (*taskBudgetJournalTest) Invalidate(context.Context, repo.Snapshot) error {
-	return domain.ErrState
-}
-
 type taskBudgetAuthorityTest struct{ binding task.Binding }
 
 func (a taskBudgetAuthorityTest) Resolve(context.Context, task.Selection) (task.Binding, error) {
