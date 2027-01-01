@@ -299,7 +299,7 @@ describe("current Computer setup projection", () => {
     );
     expect(commandAllowed(current, "connector.stop")).toBe(true);
     expect(
-      commandAllowed(current, "computer.list-workspace", workspaceId),
+      commandAllowed(current, "computer.choose-workspace", workspaceId),
     ).toBe(false);
     expect(commandAllowed(current, "connector.repair")).toBe(false);
     value.setup.connect.outcomeUnknown = true;

@@ -27,11 +27,7 @@ async function read(): Promise<{ source: string; flat: string; body: string }> {
   return { source, flat: flat(source), body };
 }
 
-const wrapped = [
-  "pickedWorkspaceFile",
-  "selectedWorkspaceFile",
-  "workspaceReadFailure",
-] as const;
+const wrapped = ["selectedWorkspaceFile", "workspaceReadFailure"] as const;
 
 describe("workspace commands wiring in main", () => {
   it("lends each cell as a late getter", async () => {
@@ -93,7 +89,7 @@ describe("workspace commands wiring in main", () => {
     const lent = flat(composition("configuration"));
     for (const name of [
       "selectedWorkspace",
-      "pickedWorkspaceFile",
+
       "workspaceReadFailure",
       "selectedWorkspaceFile",
     ]) {
@@ -102,7 +98,7 @@ describe("workspace commands wiring in main", () => {
     }
     expect(lent).toContain(lends("desktopGoCore"));
     expect(configuration).toContain(
-      " selectedWorkspace: ports.selectedWorkspace, pickedWorkspaceFile: ports.pickedWorkspaceFile,",
+      " selectedWorkspace: ports.selectedWorkspace,",
     );
   });
 });

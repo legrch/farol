@@ -3,7 +3,6 @@ package folder
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
 // Edit fixes the workspace, file version and requested change before any
@@ -39,26 +38,6 @@ func (e Edit) Operation() mutation.Operation {
 func (e Edit) Binding(id mutation.Identity, generation uint64, origin mutation.ConnectorOrigin, digest string) mutation.Binding {
 	return mutation.Binding{Identity: id, WorkspaceID: e.workspace, RelativePath: e.Path(),
 		ComputerGeneration: generation, Connector: origin, RequestDigest: digest}
-}
-
-// Choice is the folder a file is being chosen in, as it was when the choice was
-// asked for.
-type Choice struct {
-	WorkspaceID, Root string
-	Generation        uint64
-}
-
-// Holds reports w, the folder as it now stands under generation, still approved
-// at the path and generation the file was asked for.
-func (c Choice) Holds(w *snapshot.Workspace, generation uint64) bool {
-	return w != nil && generation == c.Generation && w.Root == c.Root
-}
-
-// Preview is what the owner reviews before an edit.
-type Preview struct {
-	OperationID, WorkspaceID, RelativePath string
-	Bytes                                  uint64
-	BeforeSHA256, ExpiresAt                string
 }
 
 // Mutation is the outcome of an edit as the owner is shown it.

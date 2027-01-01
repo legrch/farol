@@ -11,9 +11,8 @@ import (
 func TestAnUncomposedOwnerTakesNoEdit(t *testing.T) {
 	ctx := context.Background()
 	var e *Capability
-	_, applied := e.Apply(ctx, capability.FolderEdit{})
 	_, observed := e.Observe(ctx, delivery.Pending{})
-	if e.Ready(ctx) == nil || applied == nil || observed == nil || e.Acknowledge(ctx, capability.FolderReceipt{}) == nil {
+	if e.Ready(ctx) == nil || observed == nil || e.Acknowledge(ctx, capability.FolderReceipt{}) == nil {
 		t.Fatal("an absent owner was used")
 	}
 }

@@ -14,11 +14,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -167,12 +165,12 @@ func TestAFolderIsReadUnderThePublicationOfItsGeneration(t *testing.T) {
 	ctx := context.Background()
 	p := publisher(t)
 	browsed := p.browser()
-	if _, err := browsed.List(ctx, listing); code(err) != unavailable {
+	if _, err := browsed.Inspect(ctx, listing); code(err) != unavailable {
 		t.Fatal("nothing published", err)
 	}
 	p.publish(t, 7, time.Hour)
-	found, err := browsed.List(ctx, listing)
-	if err != nil || len(found.Entries) == 0 {
+	found, err := browsed.Inspect(ctx, listing)
+	if err != nil || found == nil {
 		t.Fatal(found, err)
 	}
 	receipt, err := p.Acknowledged(ctx, 7)
@@ -181,16 +179,16 @@ func TestAFolderIsReadUnderThePublicationOfItsGeneration(t *testing.T) {
 	}
 	other := listing
 	other.Generation = 6
-	if _, err := browsed.List(ctx, other); code(err) != unavailable {
+	if _, err := browsed.Inspect(ctx, other); code(err) != unavailable {
 		t.Fatal("another generation", err)
 	}
 	p.publish(t, 8, time.Hour)
-	if _, err := browsed.List(ctx, listing); code(err) != unavailable {
+	if _, err := browsed.Inspect(ctx, listing); code(err) != unavailable {
 		t.Fatal("replaced", err)
 	}
 	p.withdraw(t)
 	other.Generation = 8
-	if _, err := browsed.List(ctx, other); code(err) != unavailable {
+	if _, err := browsed.Inspect(ctx, other); code(err) != unavailable {
 		t.Fatal("withdrawn", err)
 	}
 	if receipt, err := p.Acknowledged(ctx, 8); !refusal(folder.Unpublished(err)) {
@@ -225,7 +223,7 @@ func TestAPublicationWithdrawnAfterTheOpenReadsNothing(t *testing.T) {
 		}
 		change(p)
 		if found, err := p.browser().Listing(ctx, lease, folderA, "."); err == nil {
-			t.Error(name, found.Entries)
+			t.Error(name, found.Root)
 		}
 	}
 }
@@ -241,10 +239,10 @@ func TestAnExpiringApprovalIsRenewedBeforeTheRead(t *testing.T) {
 	}
 	other := listing
 	other.Generation = 6
-	if _, err := p.browser().List(ctx, other); code(err) != unavailable || p.revision(t) != before {
+	if _, err := p.browser().Inspect(ctx, other); code(err) != unavailable || p.revision(t) != before {
 		t.Fatal("renewed for a generation nobody published", err, p.revision(t))
 	}
-	if _, err := p.browser().List(ctx, listing); err != nil || p.revision(t) != before+1 {
+	if _, err := p.browser().Inspect(ctx, listing); err != nil || p.revision(t) != before+1 {
 		t.Fatal(err, p.revision(t))
 	}
 }
@@ -254,23 +252,8 @@ func TestWhatTheOwnerCannotSayStaysUnknown(t *testing.T) {
 	ctx := context.Background()
 	p := publisher(t)
 	p.publish(t, 7, time.Hour)
-	// No edit of this test reaches the other ports.
-	dispatched, err := delivery.New(delivery.DeliveryDeps{Gate: &sync.Mutex{}, Store: struct{ repo.DeliveryStore }{},
-		Outcomes: struct{ capability.SettingsEdits }{}, Publication: p.Capability, Clock: struct{ clock.Clock }{},
-		NewID: func() (string, error) { return "", nil }})
-	if err != nil {
-		t.Fatal(err)
-	}
-	edit := capability.FolderEdit{OperationID: edited, Generation: 6, WorkspaceID: folderA}
-	if _, err := dispatched.Apply(ctx, edit); !errors.Is(err, capability.EditUnsent) {
-		t.Fatal("refused before anything was saved", err)
-	}
 	p.Poison()
-	edit.Generation = 7
-	if _, err := dispatched.Apply(ctx, edit); err == nil || errors.Is(err, capability.EditUnsent) {
-		t.Fatal("an unknown root", err)
-	}
-	if _, err := p.browser().List(ctx, listing); code(err) != "unknown "+folder.CodeReadFailed {
+	if _, err := p.browser().Inspect(ctx, listing); code(err) != "unknown "+folder.CodeReadFailed {
 		t.Fatal(err)
 	}
 }
@@ -284,17 +267,14 @@ func TestAnExcludedPathIsToldAsOne(t *testing.T) {
 	browsed := p.browser()
 	read := func(at capability.FolderScope) map[string]error {
 		_, inspected := browsed.Inspect(ctx, at)
-		_, listed := browsed.List(ctx, at)
-		_, searched := browsed.Search(ctx, at)
-		_, identified := browsed.Snapshot(ctx, at)
-		return map[string]error{"inspect": inspected, "list": listed, "search": searched, "snapshot": identified}
+		return map[string]error{"inspect": inspected}
 	}
 	for _, row := range []struct {
 		at             capability.FolderScope
 		refused, shown string
 	}{
-		{capability.FolderScope{Generation: 7, WorkspaceID: folderA, RelativePath: "private/note.txt", Pattern: "x"}, folder.CodePathExcluded, folder.CodePathExcluded},
-		{capability.FolderScope{Generation: 7, WorkspaceID: "other", RelativePath: "note.txt", Pattern: "x"}, "AUTHORITY_PATH_DENIED", folder.CodeUnavailable},
+		{capability.FolderScope{Generation: 7, WorkspaceID: folderA, RelativePath: "private/note.txt"}, folder.CodePathExcluded, folder.CodePathExcluded},
+		{capability.FolderScope{Generation: 7, WorkspaceID: "other", RelativePath: "note.txt"}, "AUTHORITY_PATH_DENIED", folder.CodeUnavailable},
 	} {
 		for name, err := range read(row.at) {
 			if code(err) != row.refused || folder.Reads.Code(code(err)) != row.shown || folder.Withdraws(code(err)) {

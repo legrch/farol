@@ -13,7 +13,6 @@ import type { WindowSnapshot } from "../../contract/snapshot";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const edit = "settings:computer.apply-workspace-edit:op1";
 const intent = (
   id: string,
   state: Intent["state"],
@@ -37,7 +36,7 @@ describe("retainedSetupIntents", () => {
   it("is empty without a window feedback store", () => {
     expect(retainedSetupIntents(facade(), snap({}))).toEqual([]);
   });
-  it("returns retained intents, settled edits and an unretained marker", () => {
+  it("returns retained intents, and an unretained marker", () => {
     const f = facade();
     let store!: ReturnType<typeof useSettingsFeedback>;
     const host = document.createElement("div");
@@ -49,12 +48,9 @@ describe("retainedSetupIntents", () => {
     act(() => root.render(createElement(Probe)));
     store.intents = {
       plain: intent("plain", "unknown"),
-      [edit]: intent(edit, "unknown"),
     };
-    const settled = intent(edit, "applied");
-    expect(retainedSetupIntents(f, snap({ [edit]: settled }))).toEqual([
+    expect(retainedSetupIntents(f, snap({}))).toEqual([
       intent("plain", "unknown"),
-      settled,
     ]);
     store.unretained = true;
     expect(retainedSetupIntents(f, snap({})).at(-1)).toEqual({

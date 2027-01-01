@@ -25,14 +25,11 @@ it makes no claim about a release, a saved profile or a live provider.
 
 ## Commands no control sends that are kept
 
-| Command                      | What holds it                                                                            |
-| ---------------------------- | ---------------------------------------------------------------------------------------- |
-| `chatgpt.reset-conversation` | a stored `dispatch_intent` without a result: only its Dismiss opens the shared journal   |
-| `computer.search-workspace`  | the launch manifest `tooling/runtime-launch-manifest.mjs` pins its route to Go           |
-| `computer.list-workspace`    | the disclosure journey in `tests/e2e/go-core-startup.e2e.mjs`: Go lists no excluded name |
+| Command                      | What holds it                                                                          |
+| ---------------------------- | -------------------------------------------------------------------------------------- |
+| `chatgpt.reset-conversation` | a stored `dispatch_intent` without a result: only its Dismiss opens the shared journal |
 
-The workspace rename, `computer.update-exclusions`, `general.update`, the guarded
-edit of a file, `model.rollback` and `host.*` are abilities with no control in this
+The workspace rename, `computer.update-exclusions`, `general.update`, `model.rollback` and `host.*` are abilities with no control in this
 window; keeping or removing them is the owner's decision.
 
 Sheet names live in `apps/desktop/renderer/navigation/destinations.ts`.

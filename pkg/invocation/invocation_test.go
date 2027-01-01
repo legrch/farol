@@ -169,7 +169,7 @@ type folders struct {
 	computerv1connect.FolderServiceHandler
 }
 
-func (folders) List(context.Context, *computerv1.FolderListRequest) (*computerv1.FolderListAnswer, error) {
+func (folders) Check(context.Context, *computerv1.FolderCheckRequest) (*computerv1.FolderAnswer, error) {
 	return nil, errBroken
 }
 

@@ -649,9 +649,9 @@ describe("a call over the settings document that outlives its time", () => {
     try {
       const documents = new SettingsDocuments(f.client, () => {});
       const search = documents.ask(
-        "computer.folder.search",
-        { workspaceId: "folder", relativePath: ".", pattern: "a" },
-        { body: "FolderSearchRequest", answer: "FolderSearchAnswer" },
+        "computer.folder.guide.observe",
+        { operationId: "00000000-0000-4000-8000-000000000001" },
+        { body: "FolderObserveGuideRequest", answer: "FolderGuideAnswer" },
         { effect: false, timeoutMs: 16000 },
       );
       const original = f.sent.at(-1)!;

@@ -213,28 +213,3 @@ func replace(state State, updated snapshot.Workspace) State {
 	*state.Folder(updated.WorkspaceID) = updated
 	return state
 }
-
-// Usable is a folder usable now: the Computer step verified it at this
-// generation and it carries the identity that verification bound. The code is
-// empty where it is.
-func (s State) Usable(workspaceID string) (snapshot.Workspace, string) {
-	w := s.Folder(workspaceID)
-	if w == nil {
-		return snapshot.Workspace{}, folder.CodeNotFound
-	}
-	if !s.Verified(workspaceID) || w.RootIdentity == nil {
-		return snapshot.Workspace{}, folder.CodeUnverified
-	}
-	return *w, ""
-}
-
-// Unready is why an edit previewed under generation may no longer be sent into
-// the folder, empty where the saved state still allows it.
-func (s State) Unready(workspaceID string, generation uint64) string {
-	w := s.Folder(workspaceID)
-	if w == nil || w.Access != authority.WriteAccess || s.Computer.Generation != generation ||
-		!s.Verified(workspaceID) {
-		return folder.CodeUnverified
-	}
-	return ""
-}

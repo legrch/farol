@@ -133,22 +133,20 @@ it("Quit reserves Go-core budget while the startup check is still awaiting works
   expect(f.start).not.toHaveBeenCalled();
 });
 
-it("releases configuration admission after settled Setup work even when its IPC reply is dropped", async () => {
+it("releases configuration admission after settled Setup work", async () => {
   const work = deferred<{ ok: true }>();
-  const deliverConfigurationReply = vi.fn(() => new Promise(() => {}));
   const context = admissionFixture({
     buildIdentity: () => ({ buildId: "a".repeat(64) }),
     configuration: () => ({}),
     connectorCommands: () => ({ saveAndConnect: () => work.promise }),
     e2eTunnelClientExecutable: () => undefined,
-    deliverConfigurationReply,
   });
-  // This fixture scripts only the settled command and reply port; the
+  // This fixture scripts only the settled command; the
   // imported wrapper still owns the real configuration request counter.
   const configure = createConfigurationConnector(
     context as unknown as ConfigurationConnectorPorts,
   ).configureSaveAndConnect;
-  void configure({
+  const reply = configure({
     kind: "connector.save-and-connect",
     revision: 1,
     computerId: "00000000-0000-4000-8000-000000000001",
@@ -159,7 +157,6 @@ it("releases configuration admission after settled Setup work even when its IPC 
   } satisfies ConnectorSetupCommand);
   expect(context.desktopAdmission.configurationRequests).toBe(1);
   work.resolve({ ok: true });
-  for (let n = 0; n < 10; n += 1) await Promise.resolve();
-  expect(deliverConfigurationReply).toHaveBeenCalledOnce();
+  await expect(reply).resolves.toEqual({ ok: true });
   expect(context.desktopAdmission.configurationRequests).toBe(0);
 });

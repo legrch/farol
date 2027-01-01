@@ -65,7 +65,7 @@ type authorityArea struct {
 	// home is the account's, where its Codex keeps a profile.
 	home     string
 	settings *settings.Capability
-	// folders holds what is picked and added, commands the guarded edit.
+	// folders holds what is picked and added, commands the retained edit results.
 	folders  *foldercap.Capability
 	commands *foldersvc.Service
 
@@ -244,12 +244,6 @@ func FoldersCalls(approved *foldercap.Capability, folders *foldersvc.Service, st
 			computerv1connect.FolderServiceCheckProcedure,
 			computerv1connect.FolderServiceGuideProcedure,
 			computerv1connect.FolderServiceObserveGuideProcedure,
-			computerv1connect.FolderServiceListProcedure,
-			computerv1connect.FolderServiceSearchProcedure,
-			computerv1connect.FolderServicePrepareProcedure,
-			computerv1connect.FolderServicePreviewProcedure,
-			computerv1connect.FolderServiceCancelProcedure,
-			computerv1connect.FolderServiceApplyProcedure,
 			computerv1connect.FolderServiceObserveProcedure,
 			computerv1connect.FolderServiceAcknowledgeProcedure,
 		},

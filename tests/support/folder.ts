@@ -47,21 +47,9 @@ export const mutation = {
   redelivered: false,
 };
 
-export const preview = {
-  operationId,
-  workspaceId,
-  relativePath: "note.md",
-  bytes: "7",
-  beforeSHA256: "a".repeat(64),
-  expiresAt: "2026-12-01T00:00:00.000Z",
-};
-
 export function fixture(replies: Record<string, Reply | Reply[]> = {}) {
   const state = {
     served: true,
-    editing: false,
-    fence: null as "AUTHORITY_CHANGE_IN_PROGRESS" | null,
-    previewed: null as { operationId: string } | null,
     selected: "cancelled" as
       | "cancelled"
       | "invalid"
@@ -70,8 +58,6 @@ export function fixture(replies: Record<string, Reply | Reply[]> = {}) {
           label: string;
           rootIdentity: { device: string; inode: string };
         },
-    file: { path: "/approved/note.md" } as
-      { path: string } | "cancelled" | "invalid",
   };
   const asked: { name: string; body: Record<string, unknown> }[] = [];
   const log: string[] = [];
@@ -103,7 +89,6 @@ export function fixture(replies: Record<string, Reply | Reply[]> = {}) {
       },
     ),
   };
-  const pickedWorkspaceFile = vi.fn(async () => state.file);
   const selectedWorkspace = vi.fn(async () => state.selected);
   const authority = createDesktopAuthority({
     link: () => (state.served ? (link as never) : null),
@@ -126,26 +111,7 @@ export function fixture(replies: Record<string, Reply | Reply[]> = {}) {
         return (replies.change ?? { status: "done", answer: {} }) as never;
       },
     },
-    desktopAdmission: {
-      occupied: (kind) => kind === "workspace-mutation" && state.editing,
-      reserveAdmitted: (kind) => {
-        log.push(`reserve:${kind}`);
-        state.editing = true;
-        return {
-          refusal: async () => state.fence,
-          release: () => {
-            log.push("release");
-            state.editing = false;
-          },
-        };
-      },
-    },
     selectedWorkspace,
-    pickedWorkspaceFile,
-    getPreviewedEdit: () => state.previewed,
-    setPreviewedEdit: (value) => {
-      state.previewed = value;
-    },
   });
   return {
     state,
@@ -157,32 +123,12 @@ export function fixture(replies: Record<string, Reply | Reply[]> = {}) {
     shapes,
     waits,
     selectedWorkspace,
-    pickedWorkspaceFile,
     commands,
     run: (command: FolderCommand) => commands.configureAdmittedFolder(command),
   };
 }
 
-export const apply: FolderCommand = {
-  kind: "computer.apply-workspace-edit",
-  operationId,
-  oldText: "before",
-  newText: "after",
-};
-
-const everyName = [
-  "change",
-  "discard",
-  "pick",
-  "list",
-  "search",
-  "prepare",
-  "preview",
-  "apply",
-  "observe",
-  "acknowledge",
-  "cancel",
-];
+const everyName = ["change", "discard", "pick", "observe", "acknowledge"];
 
 export const every = (reply: Reply) =>
   Object.fromEntries(everyName.map((name) => [name, reply]));

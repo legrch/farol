@@ -32,7 +32,7 @@ func TestEmptyApprovalCannotAuthorizeEffects(t *testing.T) {
 			t.Fatalf("empty approval authorized %s", kind)
 		}
 	}
-	for _, authorize := range []func(Approval, string, string, time.Time) error{AuthorizeOwnerList, AuthorizeOwnerRead, AuthorizeOwnerWrite} {
+	for _, authorize := range []func(Approval, string, string, time.Time) error{AuthorizeOwnerList, AuthorizeOwnerWrite} {
 		if err := authorize(a, "invented", "/invented", now); err == nil {
 			t.Fatal("empty approval authorized owner file access")
 		}

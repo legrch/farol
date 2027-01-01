@@ -156,16 +156,6 @@ func Cause(err error) string {
 	return CodeReadFailed
 }
 
-// Disclosed is the code of a failed search or snapshot: only a refusal names
-// its own.
-func Disclosed(err error) string {
-	var failure *domain.FolderFailure
-	if errors.As(err, &failure) && !failure.Unknown {
-		return failure.Code
-	}
-	return CodeReadFailed
-}
-
 // Unpublished is a failure of the publication owner in the folder commands'
 // form. Only its PublicationRefusal proves that nothing happened; anything else stays as it
 // is, which leaves the read or the edit unknown.

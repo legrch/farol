@@ -344,30 +344,24 @@ describe("semantic runtime launch ratchet", () => {
 
 describe("selected Settings Go route", () => {
   const command = {
-    id: "settings.search",
+    id: "fixture.lookup",
     file,
     symbol: "configure",
-    command: "computer.search-workspace",
+    command: "fixture.lookup",
     classification: "selected-go",
-    requiredCall: "desktopGoCore.searchSettingsWorkspace",
-    allowedCalls: [
-      "desktopGoCore.searchSettingsWorkspace",
-      "workspaceReadFailure",
-    ],
+    requiredCall: "desktopGoCore.lookup",
+    allowedCalls: ["desktopGoCore.lookup", "lookupFailure"],
   };
   const m = manifest({ commands: [command] });
   const source =
-    'async function configure(command){switch(command.kind){case "computer.search-workspace": {try{return await desktopGoCore.searchSettingsWorkspace(command.pattern);}catch(error){return workspaceReadFailure(error);}}}}';
+    'async function configure(command){switch(command.kind){case "fixture.lookup": {try{return await desktopGoCore.lookup(command.pattern);}catch(error){return lookupFailure(error);}}}}';
   it("accepts the Go edge with terminal error handling", () =>
     expect(inspect(source, m).ok).toBe(true));
   it("truthfully refuses old main's legacy route and any direct catch fallback", () => {
     expect(
       issue(
         inspect(
-          source.replace(
-            "desktopGoCore.searchSettingsWorkspace",
-            "nativeWorkspace.execute",
-          ),
+          source.replace("desktopGoCore.lookup", "nativeWorkspace.execute"),
           m,
         ),
         "SELECTED_ROUTE_CHANGED",
@@ -377,7 +371,7 @@ describe("selected Settings Go route", () => {
       issue(
         inspect(
           source.replace(
-            "return workspaceReadFailure(error);",
+            "return lookupFailure(error);",
             "return fallback(error);",
           ),
           m,
@@ -391,8 +385,8 @@ describe("selected Settings Go route", () => {
       issue(
         inspect(
           source.replace(
-            "return workspaceReadFailure(error);",
-            "workspaceReadFailure(error);",
+            "return lookupFailure(error);",
+            "lookupFailure(error);",
           ),
           m,
         ),
@@ -408,91 +402,6 @@ describe("selected Settings Go route", () => {
         "SELECTED_ROUTE_NOT_TERMINAL",
       ),
     ).toBe(true);
-  });
-});
-
-describe("actual computer settings search Go route", () => {
-  const actualFile = "apps/desktop/configuration/computer/folder/find.ts";
-  const actualSource = readFileSync(
-    new URL("../../" + actualFile, import.meta.url),
-    "utf8",
-  );
-  const [row] = RUNTIME_LAUNCH_MANIFEST.commands;
-  const commandManifest = (changes = {}) =>
-    manifest({ commands: [{ ...row, ...changes }] });
-  const changed = (from, to) => {
-    expect(actualSource).toContain(from);
-    return inspect(
-      actualSource.replace(from, to),
-      commandManifest(),
-      actualFile,
-    );
-  };
-  const caught =
-    "          // An answer the window cannot show is a failed read.\n";
-
-  it("accepts the actual owner", () => {
-    const result = inspect(actualSource, commandManifest(), actualFile);
-    expect(result.ok).toBe(true);
-    expect(result.issues).toEqual([]);
-  });
-
-  it("rejects missing dispatch", () => {
-    const result = changed(
-      "await ask<FolderSearchAnswer>(",
-      "await askElsewhere<FolderSearchAnswer>(",
-    );
-    expect(issue(result, "SELECTED_ROUTE_CHANGED")).toBe(true);
-  });
-
-  it("rejects another method on the route", () => {
-    const result = changed('            "search",\n', '            "list",\n');
-    expect(issue(result, "SELECTED_ROUTE_CHANGED")).toBe(true);
-  });
-
-  it("rejects duplicate dispatch", () => {
-    const result = changed(
-      "          if (found.failure) return found.failure;",
-      '          await ask("search", {}, lost.read);\n          if (found.failure) return found.failure;',
-    );
-    expect(issue(result, "SELECTED_ROUTE_CHANGED")).toBe(true);
-  });
-
-  it("rejects wrong owner", () => {
-    for (const changes of [
-      { symbol: "createFind.ask" },
-      { file: "apps/desktop/configuration/computer/commands.ts" },
-    ])
-      expect(
-        issue(
-          inspect(actualSource, commandManifest(changes), actualFile),
-          "SELECTED_ROUTE_CHANGED",
-        ),
-      ).toBe(true);
-  });
-
-  it("rejects fallback in catch", () => {
-    const result = changed(
-      caught + "          return ports.configurationFailure(",
-      caught + "          return fallback(",
-    );
-    expect(issue(result, "SELECTED_ROUTE_CHANGED")).toBe(true);
-  });
-
-  it("rejects nonterminal catch", () => {
-    const result = changed(
-      caught + "          return ports.configurationFailure(",
-      caught + "          ports.configurationFailure(",
-    );
-    expect(issue(result, "SELECTED_ROUTE_NOT_TERMINAL")).toBe(true);
-  });
-
-  it("rejects missing await", () => {
-    const result = changed(
-      "const found = await ask<FolderSearchAnswer>(",
-      "const found = ask<FolderSearchAnswer>(",
-    );
-    expect(issue(result, "SELECTED_ROUTE_NOT_TERMINAL")).toBe(true);
   });
 });
 

@@ -14,7 +14,6 @@ import type { RendererFacade } from "../contract/facade";
 import { retainedSetupIntents } from "../command/feedback/feedback";
 import { createSignIn, type SignIn } from "../chat/session/observation";
 import { createRecord } from "../computer/activity/record";
-import { createEditRegistry } from "../computer/folder/edits";
 import { createBrowser, type Browser } from "../navigation/browser";
 import { createHost } from "../navigation/host";
 import {
@@ -63,7 +62,6 @@ export function createOwners(ports: OwnerPorts) {
   const { snapshot, patch, disposed } = store;
   const order = new ConfigurationRequestOrder();
   // Window-local provenance and permanent consumption, never backend authority.
-  const edits = createEditRegistry(store);
   const refresh = () => facade.refresh();
   /** What every owner is given: the bridge, the snapshot and its one patch. */
   const window = {
@@ -163,7 +161,6 @@ export function createOwners(ports: OwnerPorts) {
     kinds: createKinds({
       ...window,
       signin,
-      edits,
       presentBrowser: browser.present,
       local: retained,
     }),

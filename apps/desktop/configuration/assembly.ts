@@ -7,7 +7,6 @@ import { changesComputerAuthority, readsGuide } from "./computer/authority";
 import { ConnectorSetupReplies } from "../connector/setup";
 import { answeredCommands } from "../connector/launch";
 import { createConnectorStops } from "../connector/stops";
-import { createConfigurationReplyFault } from "./fault";
 import type {
   ProductConfigurationCommand,
   ProductConfigurationResult,
@@ -20,8 +19,8 @@ import { createConfigurationRequest } from "./request";
 import { createConfigurationSupport } from "./support/commands";
 
 // The configuration host: the product command pipeline and every command
-// family behind it. Each part is built once, on first use; only the E2E reply
-// fault and the setup replies exist from the start. Main keeps every owner and
+// family behind it. Each part is built once, on first use; only the setup
+// replies exist from the start. Main keeps every owner and
 // lends its `let`s as getters and setters, and the concrete module classes,
 // which application code does not import.
 
@@ -33,9 +32,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
   const connectorStartInFlight = connectorState.startInFlight.get;
   const buildIdentity = () => ports.buildIdentity;
 
-  // The E2E reply fault: one process-wide budget of dropped replies, built once
-  // from the environment and lent to the dispatch by reference.
-  const configurationReplyFault = createConfigurationReplyFault(ports.env);
   const connectorSetupReplies = new ConnectorSetupReplies();
 
   // Once a command was answered Go looks again, and over an unknown file mark
@@ -64,7 +60,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       desktopAdmission,
       configurationFailure,
       configureAdmittedProduct,
-      deliverConfigurationReply,
     }));
   }
   let configurationRequestCache: ReturnType<
@@ -75,7 +70,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
     return (configurationConnectorCache ??= createConfigurationConnector({
       authority: ports.desktopAuthority,
       connectorCommands: connector.commands,
-      deliverConfigurationReply,
       configuration,
       secureMcpConnectorRuntime,
       desktopGoCore,
@@ -188,16 +182,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
     return configurationRequest().configureNewProductRequest(value);
   }
 
-  function deliverConfigurationReply(
-    commandKind: string,
-    result: ProductConfigurationResult,
-  ): ProductConfigurationResult | Promise<ProductConfigurationResult> {
-    return configurationDispatch().deliverConfigurationReply(
-      commandKind,
-      result,
-    );
-  }
-
   async function configureAdmittedProduct(
     command: ProductConfigurationCommand,
   ): Promise<ProductConfigurationResult> {
@@ -211,7 +195,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       configureProductObserved: (value) =>
         configurationObserved().configureProductObserved(value),
       operationsStore,
-      configurationReplyFault,
       connectorPing: () => connector.ping(),
       configurationComputer: () => configurationComputer(),
       configurationChatgpt: () => configurationChatgpt(),

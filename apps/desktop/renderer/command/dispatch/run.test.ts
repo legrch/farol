@@ -56,7 +56,7 @@ describe("runClassified", () => {
     const current = w.facade.getSnapshot();
     const settings = guidedSettingsFixture();
     settings.setup.computer.outcomeUnknown = true;
-    const edit = "settings:computer.apply-workspace-edit:op";
+    const edit = "observe:op";
     Object.assign(current, {
       buildId: fixtureBuildId,
       configuration: {

@@ -34,19 +34,6 @@ func (s *Server) answered(ctx context.Context, outcome connector.Outcome) (*comp
 	return &computerv1.FolderAnswer{Status: statuses[outcome.Status], Code: optional(outcome.Code), State: state}, nil
 }
 
-func (s *Server) previewed(ctx context.Context, outcome connector.Outcome, found *folder.Preview) (*computerv1.FolderPreviewAnswer, error) {
-	state, err := s.shown(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := &computerv1.FolderPreviewAnswer{Status: statuses[outcome.Status], Code: optional(outcome.Code), State: state}
-	if found != nil {
-		out.Preview = &computerv1.FolderPreview{OperationId: found.OperationID, WorkspaceId: found.WorkspaceID, RelativePath: found.RelativePath,
-			Bytes: found.Bytes, BeforeSha256: found.BeforeSHA256, ExpiresAt: found.ExpiresAt}
-	}
-	return out, nil
-}
-
 func (s *Server) mutated(ctx context.Context, outcome connector.Outcome, mutation *folder.Mutation, offered string) (*computerv1.FolderMutationAnswer, error) {
 	state, err := s.shown(ctx)
 	if err != nil {

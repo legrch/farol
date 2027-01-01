@@ -61,20 +61,20 @@ const contract = {
     "--run-native --source-sha SHA --build-id ID [--scenario normal|crash]",
   ],
   coverage: {
-    nativeFileLifecycle:
-      "Guarded File edit/read/result ACK across fresh generations",
+    folderAccess:
+      "Write approval and retained journal custody across generations",
     setupFinish:
       "Synthetic historical completion only; no current attachment or owner Finish proof",
     shell: "NOT_RUN: writable launch claims are not Shell execution evidence",
   },
   normal:
-    "Normal Home/Go -> approved disposable folder -> Go-owned guarded File edit/read/result ACK -> confirmed Quit -> same-profile fresh Home/writable generation -> original disk custody -> second File edit/read/result ACK -> confirmed Quit",
+    "Normal Home/Go -> approved disposable folder -> write access verification -> confirmed Quit -> same-profile fresh Home/writable generation -> original disk custody -> folder approval check -> confirmed Quit",
   crash:
-    "Normal Home/Go -> guarded File work -> exact observed Electron host SIGKILL -> observe original direct Go child absent -> one same-profile fresh Home/writable startup -> original journals/UNKNOWN unchanged in place and failed-run marker copied -> new File result/read/ACK -> confirmed Quit",
+    "Normal Home/Go -> write access verification -> exact observed Electron host SIGKILL -> observe original direct Go child absent -> one same-profile fresh Home/writable startup -> stored journals preserved and failed-run marker copied -> folder approval check -> confirmed Quit",
   limits: [
     "Synthetic loopback account/connection fixture and disposable workspace, no Chat Send or live-provider verification",
     "Historical Setup dismissed=true is disposable fixture input, not proof that Finish is admitted or persisted by the current UI",
-    "Go owns Settings edit admission/pending/result; existing typed host storage performs conditional filesystem writes, not an autonomous model tool call",
+    "Startup checks access and preserves stored journals.",
     "Hidden windows; no focus, real picker, provider/control plane, installed profile, reboot, interrupted-effect or Shell qualification",
     "Exact observed direct child absence is not arbitrary descendant settlement or an original Go terminal/ACK receipt after host SIGKILL",
     "Historical Desktop prepared/readonly/null metadata is seeded only after the disposable original host/direct Go child are absent; it is not production or original historical state",
@@ -298,7 +298,7 @@ async function absent(observed) {
   } while (performance.now() < deadline);
   throw new Error("ORIGINAL_OBSERVED_CHILD_EXIT_UNKNOWN_NO_RELAUNCH");
 }
-// expected contents from a post-transition filesystem or manufacture records.
+// Compare the original entries with the bytes after Quit or a crash.
 async function custody(stateRoot, workspace) {
   const result = {};
   async function walk(file, label) {
@@ -390,7 +390,6 @@ async function main(pins) {
         status: "running",
         launches: [],
         commands: [],
-        writes: [],
       };
       report.scenarios.push(row);
       await save();
@@ -580,7 +579,6 @@ async function scenario({
         FAROL_E2E_CHATGPT_URL: site.url,
 
         FAROL_E2E_WORKSPACE_ROOT: workspace,
-        FAROL_E2E_WORKSPACE_FILE: path.join(workspace, readCanary.relativePath),
       },
     });
     child = app.process();
@@ -655,6 +653,13 @@ async function scenario({
       bootstrap.applicationId,
       harnessDesktopIdentity("dev", "/").applicationId,
     );
+    if (row.workspaceId) {
+      const retained =
+        bootstrap.configuration.settings.computer.workspaces.find(
+          (folder) => folder.workspaceId === row.workspaceId,
+        );
+      assert.equal(retained?.access, "write", "FOLDER_APPROVAL_LOST");
+    }
     launch.startupSelection = {
       completed: bootstrap.configuration.settings.setup.journey.dismissed,
       openAtLaunch: bootstrap.configuration.settings.general.openAtLaunch,
@@ -742,103 +747,7 @@ async function scenario({
     launch.status = "confirmed-quit";
     await save();
   };
-  const edit = async (oldText, newText) => {
-    const original = (
-      await regular(path.join(workspace, readCanary.relativePath))
-    ).bytes;
-    const prepared = (
-      await configure({
-        kind: "computer.prepare-workspace-edit",
-        workspaceId: row.workspaceId,
-      })
-    ).evidence;
-    assert.equal(
-      prepared.beforeSha256,
-      hash(original),
-      "GO_READ_HASH_MISMATCH",
-    );
-    const observation = {
-      prepared,
-      beforeSha256: hash(original),
-      status: "apply-not-issued",
-    };
-    row.writes.push(observation);
-    await save();
-    observation.status = "apply-issued";
-    await save();
-    const applied = await configure({
-      kind: "computer.apply-workspace-edit",
-      operationId: prepared.operationId,
-      oldText,
-      newText,
-    });
-    const pending = applied.snapshot.settings.computer.pendingEdit;
-    assert.equal(pending.backend, "go-owner-v2");
-    assert.equal(pending.operationId, prepared.operationId);
-    const expected = Buffer.from(
-      original.toString("utf8").replace(oldText, newText),
-    );
-    assert.notDeepEqual(expected, original);
-    const changed = await regular(
-      path.join(workspace, readCanary.relativePath),
-    );
-    assert.deepEqual(changed.bytes, expected);
-    const records = path.join(stateRoot, "go-core/computer/mutations");
-    const names = (await fs.readdir(records)).sort();
-    assert.equal(names.length, row.writes.length, "UNEXPECTED_GO_EFFECT_COUNT");
-    observation.journals = [];
-    for (const file of names)
-      observation.journals.push({
-        file,
-        value: await json(path.join(records, file)),
-      });
-    assert.ok(
-      observation.journals.some(
-        ({ value }) =>
-          value.record?.identity?.operationId === pending.operationId,
-      ),
-      "GO_MUTATION_ID_NOT_RETAINED",
-    );
-    const retained = observation.journals.find(
-      ({ value }) => value.record.identity.operationId === pending.operationId,
-    ).value;
-    assert.equal(retained.schemaVersion, 2);
-    assert.equal(retained.kind, "workspace_owner_mutation");
-    assert.equal(retained.record.phase, "completed");
-    assert.equal(
-      retained.record.computerGeneration,
-      pending.computerGeneration,
-    );
-    assert.equal(retained.record.outcome.receipt.beforeSha256, hash(original));
-    assert.equal(retained.record.outcome.receipt.afterSha256, changed.sha256);
-    observation.pending = pending;
-    observation.result = await configure({
-      kind: "computer.observe-workspace-edit",
-      operationId: pending.operationId,
-    });
-    assert.equal(observation.result.evidence.resultRetention, "durable");
-    assert.equal(observation.result.evidence.afterSha256, changed.sha256);
-    const acknowledged = await configure({
-      kind: "computer.ack-workspace-edit",
-      operationId: pending.operationId,
-    });
-    assert.equal(acknowledged.snapshot.settings.computer.pendingEdit, null);
-    // Fresh app-owned Go snapshot after the effect; never acknowledge or replay
-    // an unknown effect. Cancel only this new read/preview, without Apply.
-    const read = await configure({
-      kind: "computer.prepare-workspace-edit",
-      workspaceId: row.workspaceId,
-    });
-    assert.equal(read.evidence.beforeSha256, changed.sha256);
-    await configure({
-      kind: "computer.cancel-workspace-edit",
-      operationId: read.evidence.operationId,
-    });
-    observation.read = read.evidence;
-    observation.afterSha256 = changed.sha256;
-    observation.status = "confirmed-applied-read-acknowledged";
-    await save();
-  };
+
   try {
     site = await startChatGptFixture({
       controlledScenario: {
@@ -889,10 +798,7 @@ async function scenario({
     );
     const writable = confirmedGuide(write, await configure(write));
     assert.equal(writable.computer.workspaces[0].access, "write");
-    await edit(
-      "Farol disposable read canary",
-      "Farol disposable first edited canary",
-    );
+
     await assert.rejects(
       fs.lstat(
         path.join(
@@ -903,7 +809,7 @@ async function scenario({
       ),
       { code: "ENOENT" },
     );
-    row.legacyGoMirror = "PASS-no-active-legacy-journal-after-native-File-ACK";
+    row.legacyGoMirror = "PASS-no-active-legacy-journal-after-approval";
     row.beforeTransition = await custody(stateRoot, workspace);
     row.ledger = site.driver.snapshot();
     await save();
@@ -924,10 +830,7 @@ async function scenario({
       );
       row.afterReopen = await custody(stateRoot, workspace);
       assertPreservedAcrossStart(row.afterQuit, row.afterReopen);
-      await edit(
-        "Farol disposable first edited canary",
-        "Farol disposable second edited canary",
-      );
+
       row.writable = "PASS-two-normal-generations";
       await quit();
     } else {
@@ -1039,23 +942,10 @@ async function scenario({
         "FRESH_START_PROVIDER_ACTIVITY",
       );
       row.preservation =
-        "PASS-original-Chat-and-UNKNOWN-in-place; failed-run-bytes-copied";
+        "PASS-retained-Chat-and-UNKNOWN-in-place; failed-run-bytes-copied";
       await save();
-      await edit(
-        "Farol disposable first edited canary",
-        "Farol disposable second edited canary",
-      );
+
       row.writable = "PASS-fresh-writable-generation-after-exact-host-crash";
-      assert.deepEqual(
-        await regular(legacyFile),
-        legacyOriginal,
-        "LEGACY_UNKNOWN_CHANGED_AFTER_NEW_WRITE",
-      );
-      assert.deepEqual(
-        site.driver.snapshot(),
-        row.ledger,
-        "NEW_WRITE_SENT_PROVIDER_MESSAGE",
-      );
       await quit();
       row.afterRecoveryQuit = await custody(stateRoot, workspace);
       for (const [key, value] of Object.entries(

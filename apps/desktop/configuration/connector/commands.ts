@@ -42,10 +42,6 @@ export type ConfigurationConnectorPorts = Pick<
     >;
     authority: Pick<DesktopAuthority, "hold">;
     connectorCommands: () => ConnectorCommands;
-    deliverConfigurationReply: (
-      kind: string,
-      result: ProductConfigurationResult,
-    ) => ProductConfigurationResult | Promise<ProductConfigurationResult>;
     configurationFailure: (
       code: Extract<ProductConfigurationResult, { ok: false }>["error"],
     ) => ProductConfigurationResult;
@@ -64,7 +60,6 @@ export function createConfigurationConnector(
   const {
     authority,
     connectorCommands,
-    deliverConfigurationReply,
     configuration,
     secureMcpConnectorRuntime,
     desktopGoCore,
@@ -251,29 +246,20 @@ export function createConfigurationConnector(
   async function configureSaveAndConnect(
     command: ConnectorSetupCommand,
   ): Promise<ProductConfigurationResult> {
-    const { reply } = await desktopAdmission.withConfigurationRequest(
-      async () => {
-        const save = async (): Promise<ProductConfigurationResult> => {
-          // Go cannot see which build the window entered this in.
-          if (command.buildId !== buildIdentity().buildId)
-            return connectorSetupRefusal(
-              command,
-              "CONNECTOR_SETUP_BINDING_CHANGED",
-            );
-          if (!configuration())
-            return connectorSetupRefusal(command, "SETTINGS_UNAVAILABLE");
-          return connectorCommands().saveAndConnect(
-            command,
-            e2eTunnelClientExecutable(),
-          );
-        };
-        const saved = await save();
-        // A deliberately dropped IPC reply must not retain configuration admission.
-        // Return a value wrapper so the counter follows work, not reply delivery.
-        return { reply: deliverConfigurationReply(command.kind, saved) };
-      },
-    );
-    return reply;
+    return desktopAdmission.withConfigurationRequest(async () => {
+      // Go cannot see which build the window entered this in.
+      if (command.buildId !== buildIdentity().buildId)
+        return connectorSetupRefusal(
+          command,
+          "CONNECTOR_SETUP_BINDING_CHANGED",
+        );
+      if (!configuration())
+        return connectorSetupRefusal(command, "SETTINGS_UNAVAILABLE");
+      return connectorCommands().saveAndConnect(
+        command,
+        e2eTunnelClientExecutable(),
+      );
+    });
   }
 
   return Object.freeze({

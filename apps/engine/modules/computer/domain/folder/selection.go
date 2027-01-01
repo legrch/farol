@@ -108,19 +108,3 @@ func Identifier(id string) bool {
 func Digest(text string) bool {
 	return digest.Valid(text)
 }
-
-// Relative is the path of a chosen file inside its folder. The folder itself
-// and anything outside it are no choice. Both paths are canonical, as the
-// desktop measured them: one with a "." or ".." element is refused.
-func Relative(root, selected string) (string, bool) {
-	relative, inside := strings.CutPrefix(selected, strings.TrimSuffix(root, "/")+"/")
-	if !inside || relative == "" {
-		return "", false
-	}
-	for element := range strings.SplitSeq(relative, "/") {
-		if element == "" || element == "." || element == ".." {
-			return "", false
-		}
-	}
-	return relative, true
-}

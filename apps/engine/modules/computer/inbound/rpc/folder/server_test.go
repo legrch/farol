@@ -16,7 +16,6 @@ import (
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -32,9 +31,6 @@ type recorder struct {
 	outcome  connector.Outcome
 	mutation *folder.Mutation
 	offered  string
-	preview  *folder.Preview
-	entries  []string
-	matches  []workspace.Match
 	// fails is what every command fails with, lost what a read of the state does.
 	fails, lost error
 	reads       int
@@ -58,24 +54,6 @@ func (a *recorder) Pick(ctx context.Context, c foldercap.PickCommand) (*folderca
 }
 func (a *recorder) Check(ctx context.Context, c capability.FolderCheckCommand) (*capability.FolderCheckResult, error) {
 	return &capability.FolderCheckResult{Outcome: a.outcome}, a.note(ctx, c)
-}
-func (a *recorder) List(ctx context.Context, q foldersvc.ListQuery) (*foldersvc.ListResult, error) {
-	return &foldersvc.ListResult{Outcome: a.outcome, Entries: a.entries, Truncated: a.entries != nil}, a.note(ctx, q)
-}
-func (a *recorder) Search(ctx context.Context, q foldersvc.SearchQuery) (*foldersvc.SearchResult, error) {
-	return &foldersvc.SearchResult{Outcome: a.outcome, Matches: a.matches, ScanLimited: a.matches != nil}, a.note(ctx, q)
-}
-func (a *recorder) Prepare(ctx context.Context, c foldersvc.PrepareCommand) (*foldersvc.PrepareResult, error) {
-	return &foldersvc.PrepareResult{Outcome: a.outcome, Preview: a.preview, Root: "/root"}, a.note(ctx, c)
-}
-func (a *recorder) Preview(ctx context.Context, c foldersvc.PreviewCommand) (*foldersvc.PreviewResult, error) {
-	return &foldersvc.PreviewResult{Outcome: a.outcome, Preview: a.preview}, a.note(ctx, c)
-}
-func (a *recorder) Cancel(ctx context.Context, c foldersvc.CancelCommand) (*foldersvc.CancelResult, error) {
-	return &foldersvc.CancelResult{Outcome: a.outcome}, a.note(ctx, c)
-}
-func (a *recorder) Apply(ctx context.Context, c foldersvc.ApplyCommand) (*foldersvc.ApplyResult, error) {
-	return &foldersvc.ApplyResult{Outcome: a.outcome, Mutation: a.mutation, Offered: a.offered}, a.note(ctx, c)
 }
 func (a *recorder) Observe(ctx context.Context, cmd foldersvc.ObserveCommand) (*foldersvc.ObserveResult, error) {
 	return &foldersvc.ObserveResult{Outcome: a.outcome, Mutation: a.mutation, Offered: a.offered}, a.note(ctx, cmd)
@@ -105,9 +83,6 @@ func served(t *testing.T, owner *recorder) map[string]envelope.Method {
 	opened, err := rpc.Bind(server, invocation.Name,
 		computerv1connect.FolderServiceDiscardProcedure, computerv1connect.FolderServicePickProcedure,
 		computerv1connect.FolderServiceCheckProcedure,
-		computerv1connect.FolderServiceListProcedure, computerv1connect.FolderServiceSearchProcedure,
-		computerv1connect.FolderServicePrepareProcedure, computerv1connect.FolderServicePreviewProcedure,
-		computerv1connect.FolderServiceCancelProcedure, computerv1connect.FolderServiceApplyProcedure,
 		computerv1connect.FolderServiceObserveProcedure, computerv1connect.FolderServiceAcknowledgeProcedure)
 	if err != nil {
 		t.Fatal(err)
@@ -141,19 +116,9 @@ func bodies() map[string]string {
 		"computer.folder.discard":     `{}`,
 		"computer.folder.pick":        `{"picked":{"answer":"cancelled"}}`,
 		"computer.folder.check":       `{"workspaceId":"w"}`,
-		"computer.folder.list":        `{"workspaceId":"w","relativePath":"."}`,
-		"computer.folder.search":      `{"workspaceId":"w","relativePath":".","pattern":"x"}`,
-		"computer.folder.prepare":     `{"workspaceId":"w"}`,
-		"computer.folder.preview":     `{"workspaceId":"w","answer":"cancelled"}`,
-		"computer.folder.cancel":      `{"operationId":"operation"}`,
-		"computer.folder.apply":       `{"operationId":"operation","oldText":"a","newText":"b","deadlineMillis":"` + soon() + `"}`,
 		"computer.folder.observe":     result,
 		"computer.folder.acknowledge": result,
 	}
-}
-
-func effect(method string) bool {
-	return method != "computer.folder.list" && method != "computer.folder.search"
 }
 
 func untouched(a *recorder) bool { return len(a.calls) == 0 && a.reads == 0 }
@@ -164,34 +129,28 @@ func TestEveryMethodIsServedBesideTheOthers(t *testing.T) {
 		t.Fatal(methods)
 	}
 	for name := range bodies() {
-		if method := methods[name]; !method.Concurrent || wire.RequiresOperationID(name) != effect(name) {
+		if method := methods[name]; !method.Concurrent || !wire.RequiresOperationID(name) {
 			t.Error(name)
 		}
 	}
 }
 
 // An effect consumes its operation ID before the command and a repeated one runs
-// nothing; a query takes none.
+// nothing.
 func TestEffectsAreConsumedOnce(t *testing.T) {
 	owner := &recorder{outcome: connector.Outcome{Status: connector.RecordDone}}
 	methods := served(t, owner)
 	call(t, methods, "computer.folder.discard", "one", `{}`)
 	// The same ID on any effect is unknown to its caller, and nothing runs.
 	for name, body := range bodies() {
-		if !effect(name) {
-			continue
-		}
+
 		if out := call(t, methods, name, "one", body); out.Status != "unknown" || out.Code != codeRepeated || out.Data != nil {
 			t.Fatal(name, out.Status, out.Code)
 		}
 	}
-	// No ID, a malformed body or an ID on a query never reaches the owner.
+	// No ID, a malformed body never reaches the owner.
 	for name, body := range bodies() {
-		wrong := "two-" + name
-		if effect(name) {
-			wrong = ""
-		}
-		for _, request := range [][2]string{{wrong, body}, {"three-" + name, `{"extra":1}`}} {
+		for _, request := range [][2]string{{"", body}, {"three-" + name, `{"extra":1}`}} {
 			if out := call(t, methods, name, request[0], request[1]); out.Status != "refused" || out.Code != "invalid_ingress_request" {
 				t.Fatal(name, out.Status, out.Code)
 			}
@@ -209,16 +168,12 @@ func TestACallerThatLeftReachesNoOwner(t *testing.T) {
 	leave()
 	for name, body := range bodies() {
 		request := envelope.Request{Body: []byte(body)}
-		if effect(name) {
-			request.OperationID = "left-" + name
-		}
+		request.OperationID = "left-" + name
 		out, err := methods[name].Handle(gone, request)
 		if out != nil || !errors.Is(err, context.Canceled) || !untouched(owner) {
 			t.Fatal(name, out, err)
 		}
-		if request.OperationID == "" {
-			continue
-		}
+
 		// Its operation ID is spent all the same.
 		if out := call(t, methods, name, request.OperationID, body); out.Status != "unknown" || out.Code != codeRepeated || !untouched(owner) {
 			t.Fatal(name, out.Status, out.Code)
@@ -230,14 +185,9 @@ func TestACallerThatLeftReachesNoOwner(t *testing.T) {
 func TestAFailedCommandIsNoRefusal(t *testing.T) {
 	lost := errors.New("lost")
 	for name, body := range bodies() {
-		operation := ""
-		if effect(name) {
-			operation = "operation"
-		}
+		operation := "operation"
 		failing := []*recorder{{fails: lost}}
-		if effect(name) {
-			failing = append(failing, &recorder{lost: lost})
-		}
+		failing = append(failing, &recorder{lost: lost})
 		for _, owner := range failing {
 			out, err := served(t, owner)[name].Handle(t.Context(), envelope.Request{OperationID: operation, Body: []byte(body)})
 			if out != nil || !errors.Is(err, lost) || len(owner.calls) != 1 {
@@ -255,7 +205,7 @@ func TestAnEditWithoutADeadlineIsRefused(t *testing.T) {
 	owner := &recorder{}
 	methods := served(t, owner)
 	for i, deadline := range []time.Time{time.Now().Add(-time.Second), time.Now().Add(20 * time.Second)} {
-		for _, method := range []string{"computer.folder.apply", "computer.folder.observe", "computer.folder.acknowledge"} {
+		for _, method := range []string{"computer.folder.observe", "computer.folder.acknowledge"} {
 			body := passed.ReplaceAllString(bodies()[method], `"deadlineMillis":"`+strconv.FormatInt(deadline.UnixMilli(), 10)+`"`)
 			if out := call(t, methods, method, method+strconv.Itoa(i), body); out.Status != "refused" || out.Code != "invalid_ingress_request" {
 				t.Fatal(method, out.Status, out.Code)
@@ -270,12 +220,10 @@ func TestAnEditWithoutADeadlineIsRefused(t *testing.T) {
 func TestEveryMethodAsksItsOwnCommand(t *testing.T) {
 	owner := &recorder{}
 	methods := served(t, owner)
-	names := []string{"discard", "pick", "check", "list", "search", "prepare", "preview", "cancel", "apply", "observe", "acknowledge"}
+	names := []string{"discard", "pick", "check", "observe", "acknowledge"}
 	for _, name := range names {
 		method, operation := "computer.folder."+name, name
-		if !effect(method) {
-			operation = ""
-		}
+
 		call(t, methods, method, operation, bodies()[method])
 	}
 	var asked []string
@@ -287,18 +235,6 @@ func TestEveryMethodAsksItsOwnCommand(t *testing.T) {
 			asked = append(asked, "pick")
 		case capability.FolderCheckCommand:
 			asked = append(asked, "check")
-		case foldersvc.ListQuery:
-			asked = append(asked, "list")
-		case foldersvc.SearchQuery:
-			asked = append(asked, "search")
-		case foldersvc.PrepareCommand:
-			asked = append(asked, "prepare")
-		case foldersvc.PreviewCommand:
-			asked = append(asked, "preview")
-		case foldersvc.CancelCommand:
-			asked = append(asked, "cancel")
-		case foldersvc.ApplyCommand:
-			asked = append(asked, "apply")
 		case foldersvc.ObserveCommand:
 			asked = append(asked, "observe")
 		case foldersvc.AcknowledgeCommand:

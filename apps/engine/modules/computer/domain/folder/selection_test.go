@@ -38,26 +38,6 @@ func TestSavedValuesAreRecognised(t *testing.T) {
 	}
 }
 
-func TestOnlyAFileInsideIsAChoice(t *testing.T) {
-	for selected, want := range map[string]string{
-		"/root/a/b.txt":  "a/b.txt",
-		"/root/a//b":     "",
-		"/root/a/./b":    "",
-		"/root/..b":      "..b",
-		"/root":          "",
-		"/root/":         "",
-		"/":              "",
-		"/rootless/b":    "",
-		"/root/../other": "",
-		"a/b.txt":        "",
-	} {
-		got, ok := Relative("/root", selected)
-		if got != want || ok != (want != "") {
-			t.Error(selected, got, ok)
-		}
-	}
-}
-
 func TestWhatAPickNames(t *testing.T) {
 	identity := authority.RootIdentity{Device: "1", Inode: "2"}
 	for name, one := range map[string]struct {

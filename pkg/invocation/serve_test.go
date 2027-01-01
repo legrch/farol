@@ -42,21 +42,21 @@ func TestAMethodIsToldThatThePeerHasGone(t *testing.T) {
 func TestAMethodHasALaneOfItsOwn(t *testing.T) {
 	server := connect.NewServer()
 	computerv1connect.RegisterFolderServiceHandler(server, folders{})
-	methods, err := rpc.Bind(server, Name, computerv1connect.FolderServiceListProcedure)
+	methods, err := rpc.Bind(server, Name, computerv1connect.FolderServiceCheckProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}
-	listing := Call[wire.FolderListRequest, *computerv1.FolderListAnswer]{
-		Request: "FolderListRequest", Response: "FolderListAnswer",
-		Ended:  func(*wire.FolderListRequest) error { return errEnded },
-		Result: func(*computerv1.FolderListAnswer) (any, error) { return nil, errBroken },
+	checking := Call[wire.FolderCheckRequest, *computerv1.FolderAnswer]{
+		Request: "FolderCheckRequest", Response: "FolderAnswer",
+		Ended:  func(*wire.FolderCheckRequest) error { return errEnded },
+		Result: func(*computerv1.FolderAnswer) (any, error) { return nil, errBroken },
 	}
-	served := listing.Read(passed).Beside()
-	method := served.Lane("folders")(methods["computer.folder.list"])
-	if method.Lane != (envelope.Lane{Name: "folders", Body: "FolderListRequest"}) || !method.Concurrent || method.Handle == nil {
+	served := checking.Effect(passed).Beside()
+	method := served.Lane("folders")(methods["computer.folder.check"])
+	if method.Lane != (envelope.Lane{Name: "folders", Body: "FolderCheckRequest"}) || !method.Concurrent || method.Handle == nil {
 		t.Fatal(method.Lane, method.Concurrent)
 	}
-	if lane := served(methods["computer.folder.list"]).Lane; lane != (envelope.Lane{}) {
+	if lane := served(methods["computer.folder.check"]).Lane; lane != (envelope.Lane{}) {
 		t.Fatal("a lane that nobody asked for", lane)
 	}
 	defer func() {

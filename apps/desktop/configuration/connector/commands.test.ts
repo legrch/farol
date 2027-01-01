@@ -147,16 +147,12 @@ function setupFixture() {
   const setupRefusal = vi.fn((_identity: unknown, error: string) =>
     ProductConfigurationResultSchema.parse({ ok: false, error, snapshot }),
   );
-  const delivered = vi.fn(
-    (_kind: string, value: ProductConfigurationResult) => value,
-  );
   const boundary = {
     desktopAdmission,
     configuration: () => ({ snapshot: () => snapshot }),
     buildIdentity: () => ({ buildId: fixtureBuildId }),
     e2eTunnelClientExecutable: () => undefined,
     connectorCommands: () => ({ saveAndConnect, setupRefusal }),
-    deliverConfigurationReply: delivered,
   };
   // Identity-bearing owner objects are partial scripted doubles at this one
   // test-only boundary.
@@ -170,7 +166,6 @@ function setupFixture() {
     result,
     saveAndConnect,
     setupRefusal,
-    delivered,
   };
 }
 
@@ -179,10 +174,7 @@ describe("connector Setup composition", () => {
     const f = setupFixture();
     expect(await f.handler.configureSaveAndConnect(f.command)).toBe(f.result);
     expect(f.saveAndConnect).toHaveBeenCalledOnce();
-    expect(f.delivered).toHaveBeenCalledExactlyOnceWith(
-      "connector.save-and-connect",
-      f.result,
-    );
+
     expect(f.desktopAdmission.configurationRequests).toBe(0);
   });
 
@@ -323,10 +315,6 @@ async function harness({ recovered = false } = {}) {
     buildIdentity: () => ({ buildId }),
     e2eTunnelClientExecutable: () => undefined,
     connectorCommands: () => commands,
-    deliverConfigurationReply: (
-      _kind: string,
-      value: ProductConfigurationResult,
-    ) => value,
     // One test-only cast admits the partial owner: each case drives only the
     // credential routes, and any other port would fail loudly.
   } as unknown as ConfigurationConnectorPorts);

@@ -80,23 +80,6 @@ func (s *owner) note(snapshot delivery.Snapshot) {
 	}
 }
 
-// fenced refuses while the effect of an attempt is uncertain. That ends for the
-// attempts after it, never for itself: once its receipt is acknowledged, which
-// takes the recorded invalidation, only a later check can name a folder as
-// checked, and what a new edit then replaces is read anew. The check has to be
-// of the folder asked about: that of another says nothing about it.
-func (s *owner) fenced(snapshot delivery.Snapshot, folder string) error {
-	for _, a := range s.attempts {
-		if !a.uncertain {
-			continue
-		}
-		if a.receipt == nil || !a.receipt.acknowledged || snapshot.Checked != folder {
-			return errEffectUnsettled
-		}
-	}
-	return nil
-}
-
 func (s *owner) owns(p delivery.Pending) bool {
 	return p.ProfileID == s.identity.ProfileID
 }

@@ -2,13 +2,6 @@ import assert from "node:assert/strict";
 
 // Observations of retained production roots only. These values are never used
 // to issue approval, manufacture an admission or invoke a backend directly.
-export const settingsExcludedCanaries = Object.freeze({
-  directory: ".ssh",
-  child: "omitted-settings-canary.txt",
-  file: ".env",
-  text: "Synthetic Settings exclusion canary; no credentials.\n",
-});
-
 function decimal(value) {
   assert.match(value, /^(0|[1-9][0-9]*)$/u, "SETTINGS_COUNTER_UNKNOWN");
   const parsed = BigInt(value);
@@ -156,46 +149,7 @@ export function settingsAuthorityWitness(observed, baseline) {
   };
 }
 
-export function settingsListWitness(
-  evidence,
-  workspaceId,
-  relativePath,
-  canary,
-) {
-  assert.deepEqual(Object.keys(evidence).sort(), [
-    "entries",
-    "kind",
-    "relativePath",
-    "truncated",
-    "workspaceId",
-  ]);
-  assert.equal(evidence.kind, "computer.workspace-list");
-  assert.equal(evidence.workspaceId, workspaceId);
-  assert.equal(evidence.relativePath, relativePath);
-  assert.equal(evidence.truncated, false, "SETTINGS_LIST_TRUNCATED");
-  for (const name of [
-    settingsExcludedCanaries.directory,
-    settingsExcludedCanaries.file,
-  ])
-    assert.ok(
-      !evidence.entries.includes(name) &&
-        !evidence.entries.includes(`${name}/`),
-      "SETTINGS_EXCLUDED_NAME_DISCLOSED",
-    );
-  assert.deepEqual(evidence.entries, [canary], "SETTINGS_LIST_CANARY_CHANGED");
-  return {
-    entries: [...evidence.entries],
-    canaryIncluded: canary,
-    excludedNamesOmitted: [
-      settingsExcludedCanaries.directory,
-      settingsExcludedCanaries.file,
-    ],
-    exclusionPolicy:
-      "Built-in denied paths; no custom owner exclusion mutation",
-  };
-}
-
-export function settingsWitnessSelfTest(pass, reject, canary) {
+export function settingsWitnessSelfTest(pass, reject) {
   // Pure synthetic documents only: no filesystem, app, process or provider.
   const workspaceRoot = {
     path: "/fixture/read-workspace",
@@ -340,25 +294,4 @@ export function settingsWitnessSelfTest(pass, reject, canary) {
     mutate(changed);
     reject(() => settingsAuthorityWitness(changed, observed));
   }
-  const evidence = {
-    kind: "computer.workspace-list",
-    workspaceId: "fixture-workspace",
-    relativePath: ".",
-    entries: [canary],
-    truncated: false,
-  };
-  const checkList = (value) =>
-    settingsListWitness(value, "fixture-workspace", ".", canary);
-  pass(() => checkList(evidence));
-  for (const change of [
-    { entries: [] },
-    { entries: [canary, ".env"] },
-    { entries: [canary, ".ssh/"] },
-    { truncated: true },
-    { workspaceId: "other" },
-    { relativePath: "other" },
-    { entries: [canary, canary] },
-    { unexpected: true },
-  ])
-    reject(() => checkList({ ...evidence, ...change }));
 }

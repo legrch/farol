@@ -23,6 +23,7 @@ const intent = (id: string, state: Intent["state"], code: string | null) =>
 function render(
   options: {
     pendingEdit?: boolean;
+    backend?: "legacy" | "go";
     folderRemoved?: boolean;
     delivery?: boolean;
     intents?: object;
@@ -46,6 +47,13 @@ function render(
       relativePath: "notes.md",
       computerGeneration: 1,
       submittedAt: "2026-09-18T09:00:00.000Z",
+      ...(options.backend === "go"
+        ? {
+            backend: "go-owner-v2" as const,
+            profileId: "33333333-3333-4333-8333-333333333333",
+            beforeSha256: "a".repeat(64),
+          }
+        : {}),
     };
   const snapshot = {
     status: "current",
@@ -74,7 +82,7 @@ function render(
 
 describe("WorkspaceEditResults", () => {
   it("says why an edit that would lose metadata was refused", () => {
-    const id = `settings:computer.apply-workspace-edit:${operationId}`;
+    const id = `observe:${operationId}`;
     const r = render({
       delivery: true,
       intents: {
@@ -96,16 +104,17 @@ describe("WorkspaceEditResults", () => {
   it("renders nothing without an operation", () => {
     expect(render().host.textContent).toBe("");
   });
-  it("observes a pending edit and labels an unobserved submission", () => {
-    const r = render({ pendingEdit: true });
-    expect(r.host.textContent).toContain(
-      "Edit submission: Not observed in this window.",
-    );
-    act(() => r.button("Observe existing edit")!.click());
-    expect(r.facade.observeWorkspaceEdit).toHaveBeenCalledExactlyOnceWith(
-      operationId,
-    );
-  });
+  it.each(["legacy", "go"] as const)(
+    "shows and observes a saved %s edit",
+    (backend) => {
+      const r = render({ pendingEdit: true, backend });
+      expect(r.host.textContent).toContain(operationId);
+      act(() => r.button("Observe existing edit")!.click());
+      expect(r.facade.observeWorkspaceEdit).toHaveBeenCalledExactlyOnceWith(
+        operationId,
+      );
+    },
+  );
   it("asks to observe an edit whose folder was removed, and claims nothing of it", () => {
     const r = render({ pendingEdit: true, folderRemoved: true });
     expect(r.host.textContent).toContain(

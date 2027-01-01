@@ -244,11 +244,6 @@ func (r records) Clear(ctx context.Context, id string) connector.Recorded {
 	defer r.d.note("release")
 	return r.FolderRecords.Clear(ctx, id)
 }
-func (r records) Release(ctx context.Context, id string) {
-	r.arm("release")
-	r.FolderRecords.Release(ctx, id)
-}
-
 func (d *desktop) Identity(root string) (authority.RootIdentity, error) {
 	d.note("measure:" + root)
 	found := d.disk[root]
@@ -333,49 +328,6 @@ func (d *desktop) Inspect(_ context.Context, scope capability.FolderScope) (*cap
 	return &capability.FolderInspection{Root: found.Root, WritableByOthers: found.WritableByOthers, Git: found.GitMetadata}, nil
 }
 
-func (d *desktop) List(_ context.Context, scope capability.FolderScope) (*capability.FolderListing, error) {
-	var found reply
-	if err := d.answer(scoped("list", scope)+":"+scope.RelativePath, "list", &found); err != nil {
-		return nil, err
-	}
-	return &capability.FolderListing{Root: found.Root, Entries: found.Entries, Truncated: found.Truncated}, nil
-}
-
-func (d *desktop) Search(_ context.Context, scope capability.FolderScope) (*capability.FolderMatches, error) {
-	var found reply
-	if err := d.answer(scoped("search", scope)+":"+scope.RelativePath+":"+scope.Pattern, "search", &found); err != nil {
-		return nil, err
-	}
-	out := &capability.FolderMatches{Root: found.Root, ResultLimited: found.ResultLimited, ScanLimited: found.ScanLimited}
-	for _, match := range found.Matches {
-		line, err := strconv.ParseUint(match.Line, 10, 64)
-		must(d.t, err)
-		out.Matches = append(out.Matches, workspace.Match{Path: match.Path, Line: line, Text: match.Text, Truncated: match.Truncated})
-	}
-	return out, nil
-}
-
-func (d *desktop) Snapshot(_ context.Context, scope capability.FolderScope) (*capability.FolderContent, error) {
-	var found reply
-	if err := d.answer(scoped("snapshot", scope)+":"+scope.RelativePath, "snapshot", &found); err != nil {
-		return nil, err
-	}
-	return &capability.FolderContent{Root: found.Root, WorkspaceID: found.WorkspaceID, RelativePath: found.RelativePath,
-		Bytes: found.Bytes, SHA256: found.SHA256}, nil
-}
-
-func (d *desktop) Ready(context.Context) error {
-	d.note("profile")
-	var word string
-	if raw, ok := d.step.Core["profile"]; ok {
-		must(d.t, json.Unmarshal(raw, &word))
-	}
-	if word == "unavailable" {
-		return errSynthetic
-	}
-	return nil
-}
-
 type offered struct {
 	State, Retention, ReceiptID string
 	Result                      struct {
@@ -412,11 +364,6 @@ func (d *desktop) offer(event, name string, held delivery.Pending) (*capability.
 			Replacements: r.Replacements, BeforeSHA256: r.BeforeSHA256, AfterSHA256: r.AfterSHA256}
 	}
 	return out, nil
-}
-
-func (d *desktop) Apply(_ context.Context, e capability.FolderEdit) (*capability.FolderOffer, error) {
-	event := fmt.Sprintf("edit:%s|%d|%s|%s|%s|%s|%s", e.OperationID, e.Generation, e.WorkspaceID, e.RelativePath, e.BeforeSHA256, e.OldText, e.NewText)
-	return d.offer(event, "edit", delivery.Pending{OperationID: e.OperationID, WorkspaceID: e.WorkspaceID})
 }
 
 func (d *desktop) Observe(_ context.Context, held delivery.Pending) (*capability.FolderOffer, error) {
@@ -474,11 +421,10 @@ func open(t *testing.T, text string) *desktop {
 		BuildID: buildID, Home: home, WithTimeout: context.WithTimeout, Now: now, NewID: newID,
 	})
 	d.service = foldersvc.New(foldersvc.Deps{
-		Records: kept, Browser: d, Edits: d, Folders: d.approved,
-		Facts: func() folder.Facts { return d.facts }, Enter: func(string) (func(), bool) { return func() {}, true },
+		Records: kept, Edits: d,
+		Facts:       func() folder.Facts { return d.facts },
 		Journal:     folderrepo.Repo{Root: filepath.Join(root, "mutations")},
-		WithTimeout: context.WithTimeout, Now: now, NewID: newID,
-	})
+		WithTimeout: context.WithTimeout})
 	return d
 }
 
@@ -508,16 +454,6 @@ func mutated(outcome connector.Outcome, m *folder.Mutation) answered {
 		"operationId": m.OperationID, "workspaceId": m.WorkspaceID, "relativePath": m.RelativePath, "operation": m.Operation,
 		"bytes": m.Bytes, "replacements": m.Replacements, "beforeSha256": m.BeforeSHA256, "afterSha256": m.AfterSHA256,
 		"resultRetention": m.ResultRetention, "redelivered": m.Redelivered,
-	})}
-}
-
-func previewed(outcome connector.Outcome, p *folder.Preview) answered {
-	if p == nil {
-		return answered{outcome: outcome}
-	}
-	return answered{outcome, evidence("workspace-edit-preview", map[string]any{
-		"operationId": p.OperationID, "workspaceId": p.WorkspaceID, "relativePath": p.RelativePath, "bytes": p.Bytes,
-		"beforeSha256": p.BeforeSHA256, "expiresAt": p.ExpiresAt,
 	})}
 }
 
@@ -570,52 +506,6 @@ func (d *desktop) run(ctx context.Context) answered {
 			fields["writableByOthers"] = true
 		}
 		return answered{result.Outcome(), evidence("workspace-inspection", fields)}
-	case "list":
-		result, err := s.List(ctx, foldersvc.ListQuery{WorkspaceID: a.WorkspaceID, RelativePath: a.RelativePath})
-		must(d.t, err)
-		if result.Status != connector.RecordDone {
-			return answered{outcome: result.Outcome}
-		}
-		return answered{result.Outcome, evidence("workspace-list", map[string]any{"workspaceId": a.WorkspaceID,
-			"relativePath": a.RelativePath, "entries": result.Entries, "truncated": result.Truncated})}
-	case "search":
-		result, err := s.Search(ctx, foldersvc.SearchQuery{WorkspaceID: a.WorkspaceID, RelativePath: a.RelativePath, Pattern: a.Pattern})
-		must(d.t, err)
-		if result.Status != connector.RecordDone {
-			return answered{outcome: result.Outcome}
-		}
-		matches := []map[string]any{}
-		for _, m := range result.Matches {
-			matches = append(matches, map[string]any{"path": m.Path, "line": m.Line, "text": m.Text, "truncated": m.Truncated})
-		}
-		return answered{result.Outcome, evidence("workspace-search", map[string]any{"workspaceId": a.WorkspaceID,
-			"relativePath": a.RelativePath, "pattern": a.Pattern, "matches": matches,
-			"resultLimited": result.ResultLimited, "scanLimited": result.ScanLimited})}
-	case "prepare":
-		admitted, err := s.Prepare(ctx, foldersvc.PrepareCommand{WorkspaceID: a.WorkspaceID})
-		must(d.t, err)
-		if admitted.Status != connector.RecordDone || admitted.Preview != nil {
-			return previewed(admitted.Outcome, admitted.Preview)
-		}
-		d.note("picker")
-		command := foldersvc.PreviewCommand{WorkspaceID: a.WorkspaceID, Answer: folder.PickCancelled}
-		if a.File != nil {
-			command.Answer, command.Path = folder.PickChosen, *a.File
-		}
-		if d.during != nil && !d.during.Write {
-			d.meanwhile()
-		}
-		result, err := s.Preview(ctx, command)
-		must(d.t, err)
-		return previewed(result.Outcome, result.Preview)
-	case "apply":
-		result, err := s.Apply(ctx, foldersvc.ApplyCommand{OperationID: a.OperationID, OldText: a.OldText, NewText: a.NewText})
-		must(d.t, err)
-		return mutated(result.Outcome, result.Mutation)
-	case "cancel":
-		result, err := s.Cancel(ctx, foldersvc.CancelCommand{OperationID: a.OperationID})
-		must(d.t, err)
-		return answered{outcome: result.Outcome}
 	case "observe":
 		result, err := s.Observe(ctx, foldersvc.ObserveCommand{OperationID: a.OperationID})
 		must(d.t, err)
@@ -665,19 +555,6 @@ var reserved = map[string]bool{
 	"connecting starts during the inspection": true,
 }
 
-// Folders are bound by path: device and inode are diagnostic only. The desktop
-// still compared the saved pair in a search and in an edit preview, a defect Go
-// does not copy. Each of these recorded refusals is answered with its evidence.
-var pathBound = map[string]string{
-	"reads of a renumbered folder/search": `{"kind":"computer.workspace-search",
-"workspaceId":"00000000-0000-4000-8000-000000000001","relativePath":".","pattern":"needle",
-"matches":[{"path":"a.txt","line":3,"text":"needle","truncated":false}],"resultLimited":false,"scanLimited":true}`,
-	`a snapshot answering {"root":{"path":"/farol-folders/a","device":"9","inode":"2"}/prepare`: `{"kind":"computer.workspace-edit-preview",
-"operationId":"00000000-0000-4000-9000-ffffffffffff","workspaceId":"00000000-0000-4000-8000-000000000001",
-"relativePath":"notes/a.txt","bytes":12,"beforeSha256":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-"expiresAt":"2026-10-04T09:10:00.000Z"}`,
-}
-
 // unrecorded is the row where the desktop recorded a failed check over a read
 // that may not have ended, and so may have renewed the approval. Go answers
 // unknown and records nothing.
@@ -686,11 +563,8 @@ const unrecorded = "a check whose inspection is unknown"
 // unapproved are the rows whose read the approval refuses. The desktop told them
 // as a folder that could not be read; Go says that its settings were not usable.
 var unapproved = map[string]bool{
-	"a check refused with COMPUTER_APPROVAL_NOT_FOUND/check":           true,
-	"a verification refused with AUTHORITY_EXPIRED/verify":             true,
-	"a read that is refused AUTHORITY_PATH_DENIED/list":                true,
-	"a read that is refused AUTHORITY_PATH_DENIED/search":              true,
-	`a snapshot answering {"refused":"AUTHORITY_PATH_DENIED"}/prepare`: true,
+	"a check refused with COMPUTER_APPROVAL_NOT_FOUND/check": true,
+	"a verification refused with AUTHORITY_EXPIRED/verify":   true,
 }
 
 // unkept is the row where the desktop recorded a failed check over a read that
@@ -713,13 +587,6 @@ var remeasured = map[string]bool{
 // that are decided.
 func expected(t *testing.T, name string, steps []row, step row) (string, []string, map[string]any) {
 	word, events, shown := step.R, step.E, step.Ev
-	if answer, differs := pathBound[name+"/"+step.Op]; differs {
-		if word != folder.CodeRootChanged {
-			t.Fatal("the desktop no longer refuses here", name, word)
-		}
-		word, shown = "ok", nil
-		must(t, json.Unmarshal([]byte(answer), &shown))
-	}
 	if unapproved[name+"/"+step.Op] {
 		if word != folder.CodeReadFailed {
 			t.Fatal("the desktop no longer reads here", name, word)

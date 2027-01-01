@@ -1559,7 +1559,6 @@ describe("a core that is lost", () => {
     await f.connects();
     const from = host.state.log.length;
     f.cells.chatTask.readonlyTask.set({} as never);
-    f.cells.work.edit.set({} as never);
     f.cells.chat.directStart.set({} as never);
     f.cells.chat.readonlyConversation.set({ operationId: "sent" } as never);
     f.lose();
@@ -1591,7 +1590,6 @@ describe("a core that is lost", () => {
     // Once for each engine.
     expect(ledger.recover).toHaveBeenCalledTimes(2);
     expect(f.cells.chatTask.readonlyTask.get()).toBeNull();
-    expect(f.cells.work.edit.get()).toBeNull();
     expect(f.cells.chat.directStart.get()).toBeNull();
     expect(f.cells.chat.readonlyConversation.get()).toBeNull();
     // It may have been sent: its commands are answered as unknown, not refused.

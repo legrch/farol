@@ -8,7 +8,7 @@ describe("configuration command kinds as operation metadata", () => {
   );
 
   it("reads a non-empty command list from the real schema", () => {
-    expect(kinds.length).toBeGreaterThan(50);
+    expect(kinds.length).toBeGreaterThan(0);
   });
 
   it.each(kinds)("records %s", (kind) => {

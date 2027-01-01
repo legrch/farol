@@ -1,22 +1,10 @@
 import type { ProductConfigurationResult } from "../../../ipc/configuration/contract";
-import type { FolderPreview, FolderMutation } from "../../../bridge/wire";
+import type { FolderMutation } from "../../../bridge/wire";
 
 export type Evidence = Extract<
   ProductConfigurationResult,
   { ok: true }
 >["evidence"];
-
-export function preview(found: FolderPreview): Evidence {
-  return {
-    kind: "computer.workspace-edit-preview",
-    operationId: found.operationId,
-    workspaceId: found.workspaceId,
-    relativePath: found.relativePath,
-    bytes: Number(found.bytes),
-    beforeSha256: found.beforeSHA256,
-    expiresAt: found.expiresAt,
-  };
-}
 
 export function mutation(found: FolderMutation): Evidence {
   return {

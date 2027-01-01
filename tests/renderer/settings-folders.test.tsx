@@ -1564,18 +1564,9 @@ describe("Setup Folders page after a failed check of a connected Mac", () => {
 
 describe("Setup Folders page after an edit of unknown outcome", () => {
   const operationId = "55555555-5555-4555-8555-555555555555";
-  const intention = `settings:computer.apply-workspace-edit:${operationId}`;
-  const apply = {
-    kind: "computer.apply-workspace-edit",
-    operationId,
-    oldText: "old",
-    newText: "new",
-  } as const;
   const fenced = "The last action could not be confirmed.";
 
-  // The owner's window through Apply and Observe: the edit is unconfirmed,
-  // Farol has marked the folder and the result is not delivered yet.
-  async function unconfirmed(check: "checking" | "failed", reply?: "lost") {
+  async function unconfirmed(check: "checking" | "failed") {
     const value = quiet();
     const h = await folders(value, check);
     const workspaceId = value.computer.workspaces[0]!.workspaceId;
@@ -1602,11 +1593,7 @@ describe("Setup Folders page after an edit of unknown outcome", () => {
       offered: operationId,
       snapshot: snapshot(pending),
     });
-    h.reply(async () => {
-      if (reply === "lost") throw Error("scripted lost reply");
-      return answer();
-    });
-    await act(async () => void (await h.c.configure(apply, intention)));
+    await h.publish(pending);
     h.reply(answer);
     await act(async () => void (await h.c.observeWorkspaceEdit(operationId)));
     const delivered = structuredClone(pending);
@@ -1638,8 +1625,6 @@ describe("Setup Folders page after an edit of unknown outcome", () => {
   it("asks nothing once it is delivered, and nothing after a passed check", async () => {
     const e = await unconfirmed("checking");
     await e.acknowledge();
-    // The edit itself stays unknown and is not offered again.
-    expect(e.h.c.getSnapshot().intents[intention]?.state).toBe("unknown");
     expect(e.h.host.textContent).toContain("Farol is checking folder access.");
     // Neither the rows nor the step's own summary asks the owner anything.
     expect(e.h.host.textContent).not.toContain("could not be confirmed");
@@ -1656,8 +1641,6 @@ describe("Setup Folders page after an edit of unknown outcome", () => {
       "Farol is checking folder access.",
     );
     expect(e.allowed("computer.guide-folder", e.workspaceId)).toBe(true);
-    const again = await e.h.c.configure(apply, "another-apply-intention");
-    expect(again.code).toBe("WORKSPACE_EDIT_ALREADY_CONSUMED");
   });
 
   it("offers the ordinary check once Farol's own is exhausted", async () => {
@@ -1710,12 +1693,6 @@ describe("Setup Folders page after an edit of unknown outcome", () => {
     await act(async () => {
       await e.h.c.observeWorkspaceEdit("66666666-6666-4666-8666-666666666666");
     });
-    expect(e.allowed("computer.guide-folder", e.workspaceId)).toBe(false);
-  });
-
-  it("keeps the fence over an Apply whose reply was lost", async () => {
-    const e = await unconfirmed("checking", "lost");
-    await e.acknowledge();
     expect(e.allowed("computer.guide-folder", e.workspaceId)).toBe(false);
   });
 });

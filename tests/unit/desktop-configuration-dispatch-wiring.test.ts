@@ -71,28 +71,12 @@ describe("configuration dispatch wiring in main", () => {
     );
   });
 
-  it("lends the helpers and the one reply fault by reference, never a copy", async () => {
-    const { source, body } = await factoryBody();
-    for (const name of [
-      "configurationFailure",
-      "operationsStore",
-      "configurationReplyFault",
-    ])
+  it("lends the helpers by reference, never a copy", async () => {
+    const { body } = await factoryBody();
+    for (const name of ["configurationFailure", "operationsStore"])
       expect(body).toContain(` ${name},`);
-    // The fault's dropped-reply count is one budget for the whole process:
-    // main builds one host, and the host one fault from main's environment.
-    expect(
-      source.match(
-        /\n {2}const configurationReplyFault = createConfigurationReplyFault\(ports\.env\);/g,
-      ),
-    ).toHaveLength(1);
-    expect(source.match(/createConfigurationReplyFault\(/g)).toHaveLength(1);
     const main = everyStep();
     expect(main.match(/assembleConfiguration\(\{/g)).toHaveLength(1);
-    expect(main).not.toContain("createConfigurationReplyFault(");
-    expect(await lentTo("assembleConfiguration")).toContain(
-      " env: process.env,",
-    );
   });
 
   it("keeps thin wrappers under the old names for every remaining caller", async () => {
@@ -100,7 +84,6 @@ describe("configuration dispatch wiring in main", () => {
     for (const wrapper of [
       // Go looks again after every command's reply.
       "function configureProduct( value: unknown, ): Promise<ProductConfigurationResult> { // Reading a receipt must not register a stop or wake the connector. if (readsGuide(value)) return configurationDispatch().configureProduct(value); return around(() => connectorStops.around(value, () => configurationDispatch().configureProduct(value), ), ); }",
-      "function deliverConfigurationReply( commandKind: string, result: ProductConfigurationResult, ): ProductConfigurationResult | Promise<ProductConfigurationResult> { return configurationDispatch().deliverConfigurationReply( commandKind, result, ); }",
       "async function configureAdmittedProduct( command: ProductConfigurationCommand, ): Promise<ProductConfigurationResult> { return configurationDispatch().configureAdmittedProduct(command); }",
     ])
       expect(flat(source)).toContain(wrapper);
@@ -113,7 +96,6 @@ describe("configuration dispatch wiring in main", () => {
       "configureProduct: later.configureProduct,",
     );
     expect(source.match(/\n {6}configureAdmittedProduct,\n/g)).toHaveLength(1);
-    expect(source.match(/\n {6}deliverConfigurationReply,\n/g)).toHaveLength(2);
   });
 
   it("no longer holds the dispatch's own bodies", async () => {

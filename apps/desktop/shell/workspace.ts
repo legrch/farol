@@ -71,9 +71,6 @@ export function createShellWorkspace(ports: ShellWorkspacePorts) {
     reverifyDiscoveredCandidate: (
       ...args: Parameters<Host["reverifyDiscoveredCandidate"]>
     ) => host().reverifyDiscoveredCandidate(...args),
-    pickedWorkspaceFile: (
-      ...args: Parameters<Commands["pickedWorkspaceFile"]>
-    ) => commands().pickedWorkspaceFile(...args),
     selectedWorkspaceFile: (
       ...args: Parameters<Commands["selectedWorkspaceFile"]>
     ) => commands().selectedWorkspaceFile(...args),

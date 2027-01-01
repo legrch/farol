@@ -321,9 +321,9 @@ describe("the settings document bridge", () => {
   it("asks a query once, without an operation", async () => {
     const h = harness();
     const reply = h.documents.ask(
-      "computer.folder.cancel",
-      { operationId: "held" },
-      { body: "FolderCancelRequest", answer: "FolderAnswer" },
+      "computer.folder.guide.observe",
+      { operationId: "00000000-0000-4000-8000-000000000001" },
+      { body: "FolderObserveGuideRequest", answer: "FolderGuideAnswer" },
       { effect: false, timeoutMs: 1_000 },
     );
     expect(h.calls[0]!.operationId).toBeUndefined();
@@ -608,9 +608,9 @@ describe("a call of another owner over the document", () => {
 
   const cancel = (h: ReturnType<typeof harness>) =>
     h.documents.ask(
-      "computer.folder.cancel",
-      { operationId },
-      { body: "FolderCancelRequest", answer: "FolderAnswer" },
+      "computer.folder.discard",
+      {},
+      { body: "Empty", answer: "FolderAnswer" },
       { effect: true, timeoutMs: 1000 },
     );
 

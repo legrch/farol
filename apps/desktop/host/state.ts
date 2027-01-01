@@ -25,7 +25,6 @@ import type {
   SurfaceSection,
 } from "../ipc/shell/state";
 import { NativeViewVisibility } from "../window/visibility";
-import type { PreviewedEdit } from "../configuration/computer/folder/edit";
 import type { DesktopGoCore } from "../core/host";
 import type { captureChatStartupProfile } from "../chat/startup/startup";
 import { createCell, type Cell } from "./cell";
@@ -211,13 +210,6 @@ function desktopCells() {
   };
 }
 
-/** The owner's pending workspace choice and edit. */
-function workspaceCells() {
-  return {
-    edit: createCell<PreviewedEdit | null>(null),
-  };
-}
-
 /** Every group, built once by the host composition. */
 export function hostCells(selectedTaskId: string) {
   return {
@@ -227,7 +219,6 @@ export function hostCells(selectedTaskId: string) {
     views: viewCollections(),
     chat: chatHostCells(),
     desk: desktopCells(),
-    work: workspaceCells(),
     chatTask: chatTaskCells(),
     connector: connectorCells(),
     recovery: recoveryCells(),

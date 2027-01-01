@@ -100,7 +100,6 @@ export function createWorkspaceCommands(ports: WorkspaceCommandPorts) {
   }
 
   return {
-    pickedWorkspaceFile,
     selectedWorkspaceFile,
     workspaceReadFailure,
   };

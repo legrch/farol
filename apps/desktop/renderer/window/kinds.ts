@@ -17,11 +17,8 @@ import { saveAndConnect, stop } from "../computer/connection/adopt";
 import {
   acknowledgeEdit,
   addFolder,
-  applyEdit,
   observeEdit,
-  prepareEdit,
 } from "../computer/folder/adopt";
-import type { EditRegistry } from "../computer/folder/edits";
 import type { Begin, Command } from "../kit/steps";
 import { finishSteps } from "../pages/setup/completion";
 
@@ -34,7 +31,6 @@ export type KindPorts = Omit<SurfacePorts, "signin"> &
     signin: SurfacePorts["signin"] &
       Pick<SignIn, "capture" | "startVerification" | "settleVerification">;
     presentBrowser: () => Promise<Intent>;
-    edits: EditRegistry;
     /** The receipts the pages still hold. */
     local: (snapshot: WindowSnapshot) => readonly Intent[];
   }>;
@@ -64,10 +60,8 @@ export function createKinds(ports: KindPorts): Kinds {
     "connector.save-and-connect": saveAndConnect,
     "connector.stop": stop,
     "computer.add-workspace": addFolder,
-    "computer.prepare-workspace-edit": prepareEdit(ports.edits),
-    "computer.apply-workspace-edit": applyEdit(ports.edits),
-    "computer.observe-workspace-edit": observeEdit(ports.edits),
-    "computer.ack-workspace-edit": acknowledgeEdit(ports.edits),
+    "computer.observe-workspace-edit": observeEdit,
+    "computer.ack-workspace-edit": acknowledgeEdit,
     "chatgpt.submit-readonly-task": converse,
     "chatgpt.start-conversation": converse,
     "chatgpt.observe-readonly-conversation": converse,

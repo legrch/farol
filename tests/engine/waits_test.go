@@ -98,53 +98,6 @@ func TestAPipeClosedUnderTheDesktopsOpenReadsEndsTheEngine(t *testing.T) {
 	}
 }
 
-// The owner is asked which file to edit, or to confirm the edit: no request is
-// held open for it, the file is as it was and the question does not survive.
-func TestAPipeClosedWhileTheOwnerIsAskedAboutAFileEndsTheEngine(t *testing.T) {
-	t.Parallel()
-	for name, confirming := range map[string]bool{"which file": false, "to confirm the edit": true} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			fx := newFixture(t)
-			file := fx.write(t, "workspace/status.txt", before)
-			e := fx.start(t)
-			e.approve(fx.workspace, "write")
-			e.authority("verify-folder", wire.ComputerAuthorityChange{Command: `{"kind":"computer.verify-workspace","workspaceId":"` + fx.folder + `"}`,
-				Verify: &wire.ComputerAuthorityVerify{WorkspaceId: fx.folder}})
-			asked := wire.FolderPrepareRequest{WorkspaceId: fx.folder}
-			if got := data[wire.FolderPreviewAnswer](t, "FolderPreviewAnswer", e.ok("computer.folder.prepare", asked, "prepare")); got.Status != "done" {
-				t.Fatalf("prepare: %s %s", got.Status, value(got.Code))
-			}
-			chosen := wire.FolderPreviewRequest{WorkspaceId: fx.folder, Answer: "chosen", Path: &file}
-			preview := ""
-			if confirming {
-				got := data[wire.FolderPreviewAnswer](t, "FolderPreviewAnswer", e.ok("computer.folder.preview", chosen, "preview"))
-				if got.Preview == nil {
-					t.Fatalf("preview: %s %s", got.Status, value(got.Code))
-				}
-				preview = got.Preview.OperationId
-			}
-			e.goes(false, leavingBound)
-			content(t, file, before)
-
-			next := fx.start(t)
-			next.publish("publish-next")
-			next.push(fx.standIn(t), false)
-			if confirming {
-				got := data[wire.FolderMutationAnswer](t, "FolderMutationAnswer", next.ok("computer.folder.apply",
-					wire.FolderApplyRequest{OperationId: preview, OldText: "draft", NewText: "published", DeadlineMillis: soon(10 * time.Second)}, "apply"))
-				if got.Status != "refused" {
-					t.Fatalf("the edit that was not confirmed: %s %s", got.Status, value(got.Code))
-				}
-			} else if got := data[wire.FolderPreviewAnswer](t, "FolderPreviewAnswer", next.ok("computer.folder.preview", chosen, "preview-next")); got.Status != "refused" {
-				t.Fatalf("the choice of a question that was not asked: %s %s", got.Status, value(got.Code))
-			}
-			content(t, file, before)
-			next.end(t)
-		})
-	}
-}
-
 // A start waits for its client to be ready, or for a command of it that only
 // reads: what it is, asked of a shipped client that differs from the saved one,
 // or its doctor. The pipe's end ends the wait: the client is stopped and the next engine

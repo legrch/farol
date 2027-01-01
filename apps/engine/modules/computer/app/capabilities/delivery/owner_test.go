@@ -10,20 +10,14 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // These ports are pure policy fixtures, not native, filesystem or provider proof.
-type fixedClock struct{}
-
-func (fixedClock) Now() time.Time { return time.UnixMilli(1791100800123) }
-
 type memoryStore struct {
 	snapshot     delivery.Snapshot
 	saves, loads int
@@ -76,23 +70,15 @@ func (m *memoryStore) commit(c delivery.Change) delivery.Saved {
 }
 
 type outcomePort struct {
-	executes, observes int
-	selected           mutation.SettingsSelection
-	request            capability.EditInput
-	observation        capability.EditObservation
-	out                *mutation.Outcome
-	err                error
-	executeHook        func()
+	observes    int
+	selected    mutation.SettingsSelection
+	observation capability.EditObservation
+	out         *mutation.Outcome
+	err         error
 }
 
-func (o *outcomePort) Execute(_ context.Context, s mutation.SettingsSelection, r capability.EditInput) (*mutation.Outcome, error) {
-	o.executes++
-	o.selected = s
-	o.request = r
-	if o.executeHook != nil {
-		o.executeHook()
-	}
-	return o.out, o.err
+func (*outcomePort) Execute(context.Context, mutation.SettingsSelection, capability.EditInput) (*mutation.Outcome, error) {
+	panic("observing a saved edit must never execute it")
 }
 
 func (o *outcomePort) Observe(_ context.Context, s mutation.SettingsSelection, r capability.EditObservation) (*mutation.Outcome, error) {
@@ -116,27 +102,20 @@ func setup(t *testing.T) (*owner, *memoryStore, *outcomePort) {
 	named := delivery.Identity{ProfileID: fixtureID("profile"), OwnerID: "owner", ComputerID: fixtureID("computer"), Generation: 7}
 	store := &memoryStore{snapshot: delivery.Snapshot{Revision: 10, Current: named, Folders: approved()}, unrelated: "preserved"}
 	outcomes := &outcomePort{}
-	service, err := newOwner(named, store, outcomes, fixedClock{})
+	service, err := newOwner(named, store, outcomes)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return service, store, outcomes
 }
 
-func request() capability.EditInput {
-	return capability.EditInput{WorkspaceID: fixtureID("workspace"), Operation: mutation.Edit{RelativePath: "file.txt", ExpectedSHA256: strings.Repeat("a", 64), Edits: []mutation.TextEdit{{OldText: "before", NewText: "after"}}}}
-}
-
-func selected(s *owner, id string) mutation.SettingsSelection {
-	return mutation.SettingsSelection{OperationID: fixtureID(id), ProfileID: s.identity.ProfileID, OwnerID: s.identity.OwnerID, ComputerID: s.identity.ComputerID, ComputerGeneration: s.identity.Generation}
-}
-
-func begin(t *testing.T, s *owner, id string) *permit {
+// restore sets up the saved pending document that a previous owner left on disk.
+func restore(t *testing.T, s *owner, id string) delivery.Pending {
 	t.Helper()
-	p, err := s.begin(context.Background(), selected(s, id), request())
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := retained(s.identity)
+	p.OperationID = fixtureID(id)
+	p.ComputerGeneration = s.identity.Generation
+	s.store.(*memoryStore).snapshot.Pending = &p
 	return p
 }
 
@@ -145,13 +124,13 @@ func completed(p delivery.Pending) *mutation.Outcome {
 	return &mutation.Outcome{OperationID: p.OperationID, WorkspaceID: p.WorkspaceID, ComputerGeneration: p.ComputerGeneration, Phase: "completed", Publication: "durable", Receipt: &mutation.Receipt{Operation: "edit", RelativePath: p.RelativePath, Bytes: 12, Replacements: 1, BeforeSHA256: &hash, AfterSHA256: strings.Repeat("b", 64)}}
 }
 
-func offered(t *testing.T, s *owner, o *outcomePort, p *permit) *receipt {
+func offered(t *testing.T, s *owner, o *outcomePort, p delivery.Pending) *receipt {
 	t.Helper()
-	o.out = completed(p.Binding())
-	if _, err := s.execute(context.Background(), p, reserved(p)); err != nil {
+	o.out = completed(p)
+	if _, err := s.observe(context.Background(), p); err != nil {
 		t.Fatal(err)
 	}
-	r, err := s.offer(context.Background(), p.Binding())
+	r, err := s.offer(context.Background(), p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,38 +144,32 @@ func requireError(t *testing.T, got, want error) {
 	}
 }
 
-// reserved is the publication of the edit's generation, as the delivery reserves
-// it for the dispatch.
-func reserved(p *permit) identity.Publication {
-	return identity.Publication{Generation: strconv.FormatUint(p.Binding().ComputerGeneration, 10)}
-}
-
 // The fence of an uncertain edit stands until its receipt was acknowledged and
 // the folder was checked after that. The edit itself stays what it was.
 func TestOutcomeRetentionAndUIACKCannotSettleEffectFence(t *testing.T) {
 	for _, mode := range []string{"memory-completed", "memory-failed", "durable-unknown", "memory-unknown", "missing", "error"} {
 		t.Run(mode, func(t *testing.T) {
 			s, store, o := setup(t)
-			p := begin(t, s, "op")
+			p := restore(t, s, "op")
 			switch mode {
 			case "memory-completed":
-				o.out = completed(p.Binding())
+				o.out = completed(p)
 				o.out.Publication = "memory_only"
 			case "memory-failed":
-				o.out = completed(p.Binding())
+				o.out = completed(p)
 				o.out.Phase = "failed"
 				o.out.Publication = "memory_only"
 				o.out.Receipt = nil
 				o.out.Failure = &mutation.Failure{Code: "WORKSPACE_EDIT_NO_MATCH", Source: "native-workspace"}
 			case "durable-unknown":
-				o.out = p.Binding().Unknown()
+				o.out = p.Unknown()
 				o.out.Publication = "durable"
 			case "memory-unknown":
-				o.out = p.Binding().Unknown()
+				o.out = p.Unknown()
 			case "error":
 				o.err = errors.New("transport failure")
 			}
-			out, err := s.execute(context.Background(), p, reserved(p))
+			out, err := s.observe(context.Background(), p)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -206,20 +179,20 @@ func TestOutcomeRetentionAndUIACKCannotSettleEffectFence(t *testing.T) {
 					t.Fatal("missing/error became not_admitted")
 				}
 			}
-			o.out = completed(p.Binding())
+			o.out = completed(p)
 			o.err = nil
-			out, err = s.observe(context.Background(), p.Binding())
+			out, err = s.observe(context.Background(), p)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !reflect.DeepEqual(out, exact) || o.observes != 0 {
+			if !reflect.DeepEqual(out, exact) || o.observes != 1 {
 				t.Fatal("original uncertainty/result was replaced")
 			}
-			r, err := s.offer(context.Background(), p.Binding())
+			r, err := s.offer(context.Background(), p)
 			if err != nil {
 				t.Fatal(err)
 			}
-			requireError(t, s.ack(context.Background(), &receipt{pending: p.Binding()}), errInvalid)
+			requireError(t, s.ack(context.Background(), &receipt{pending: p}), errInvalid)
 			if err = s.ack(context.Background(), r); err != nil {
 				t.Fatal(err)
 			}
@@ -228,9 +201,6 @@ func TestOutcomeRetentionAndUIACKCannotSettleEffectFence(t *testing.T) {
 			}
 			fenced := func(when string) {
 				t.Helper()
-				if _, err := s.begin(context.Background(), selected(s, "next"), request()); !errors.Is(err, errEffectUnsettled) {
-					t.Fatal(when, err)
-				}
 				if err := s.freeze(context.Background()); !errors.Is(err, errEffectUnsettled) {
 					t.Fatal(when, err)
 				}
@@ -240,20 +210,15 @@ func TestOutcomeRetentionAndUIACKCannotSettleEffectFence(t *testing.T) {
 			// A check that failed takes the mark away too, and proves nothing.
 			store.snapshot.VerificationInvalidated = false
 			fenced("after a check that failed")
-			store.check(request().WorkspaceID)
-			_, err = s.begin(context.Background(), selected(s, "op"), request())
-			requireError(t, err, errConsumed)
-			next := begin(t, s, "next")
+			store.check(fixtureID("workspace"))
+			next := restore(t, s, "next")
 			// Its own result is judged alone, and the first one is not touched.
 			settled := offered(t, s, o, next)
 			if err = s.ack(context.Background(), settled); err != nil {
 				t.Fatal(err)
 			}
-			if out, err = s.observe(context.Background(), p.Binding()); err != nil || !reflect.DeepEqual(out, exact) {
+			if out, err = s.observe(context.Background(), p); err != nil || !reflect.DeepEqual(out, exact) {
 				t.Fatal("the uncertain edit became known", out, err)
-			}
-			if o.executes != 2 || o.selected.OperationID != fixtureID("next") {
-				t.Fatal("the uncertain edit was sent again", o.executes)
 			}
 			if err = s.freeze(context.Background()); err != nil {
 				t.Fatal("retirement after the folder's check:", err)
@@ -266,7 +231,7 @@ func TestRetentionBoundAndDistinctReceiptProjection(t *testing.T) {
 	s, store, o := setup(t)
 	seen := map[*receipt]bool{}
 	for i := range maxAttempts {
-		p := begin(t, s, fmt.Sprintf("op-%d", i))
+		p := restore(t, s, fmt.Sprintf("op-%d", i))
 		r := offered(t, s, o, p)
 		if seen[r] {
 			t.Fatal("one receipt for two edits")
@@ -277,7 +242,7 @@ func TestRetentionBoundAndDistinctReceiptProjection(t *testing.T) {
 		}
 	}
 	saves := store.saves
-	_, err := s.begin(context.Background(), selected(s, "overflow"), request())
+	_, err := s.offer(context.Background(), restore(t, s, "overflow"))
 	requireError(t, err, errCapacity)
 	if store.saves != saves || len(s.attempts) != maxAttempts {
 		t.Fatal("retention bound violated")

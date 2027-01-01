@@ -27,7 +27,6 @@ const packaged = [
 
 it.each([
   ["read-discard", ["--read-discard"]],
-  ["edit-snapshot", ["--read-discard", "--edit-snapshot"]],
   ["settings-idle-delay", ["--settings-idle-delay"]],
 ])(
   "observes two fresh sessions for %s without a root journal",

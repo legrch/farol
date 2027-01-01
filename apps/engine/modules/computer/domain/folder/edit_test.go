@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
 func TestEditOwnsTheExpectedVersionAndReplacements(t *testing.T) {
@@ -47,24 +46,6 @@ func TestEditKeepsItsFolderAndBinding(t *testing.T) {
 	for _, op := range []mutation.Operation{nil, mutation.Edit{}, mutation.Remove{RelativePath: "file"}} {
 		if _, err := NewEdit("work", op); err == nil {
 			t.Fatalf("accepted %T", op)
-		}
-	}
-}
-
-func TestAChoiceHoldsOnlyItsPathAndGeneration(t *testing.T) {
-	asked := Choice{WorkspaceID: "w", Root: "/a", Generation: 3}
-	for name, one := range map[string]struct {
-		folder     *snapshot.Workspace
-		generation uint64
-		want       bool
-	}{
-		"held":          {&snapshot.Workspace{Root: "/a"}, 3, true},
-		"gone":          {nil, 3, false},
-		"another path":  {&snapshot.Workspace{Root: "/b"}, 3, false},
-		"another grant": {&snapshot.Workspace{Root: "/a"}, 4, false},
-	} {
-		if got := asked.Holds(one.folder, one.generation); got != one.want {
-			t.Error(name, got)
 		}
 	}
 }

@@ -27,8 +27,7 @@ import type { createConfigurationSupport } from "./support/commands";
 // owns no state and builds no authority. Main keeps every owner: each
 // `configuration*` accessor and each other helper reaches this file as a
 // function port, read at the moment a command arrives and never when this is
-// built, and the E2E reply fault is the one main-built decision lent by
-// reference, because its dropped-reply count is one process-wide budget.
+// built.
 
 export type ConfigurationDispatchPorts = Readonly<{
   configuration: () => object | null;
@@ -39,10 +38,6 @@ export type ConfigurationDispatchPorts = Readonly<{
     value: unknown,
   ) => Promise<ProductConfigurationResult>;
   operationsStore: () => OperationsStore;
-  configurationReplyFault: (
-    commandKind: string,
-    result: ProductConfigurationResult,
-  ) => "deliver" | "drop";
   connectorPing: () => Pick<ReturnType<typeof createConnectorPing>, "ping">;
   configurationComputer: () => Pick<
     ReturnType<typeof createConfigurationComputer>,
@@ -88,7 +83,6 @@ export function createConfigurationDispatch(ports: ConfigurationDispatchPorts) {
     configurationFailure,
     configureProductObserved,
     operationsStore,
-    configurationReplyFault,
     connectorPing,
     configurationComputer,
     configurationChatgpt,
@@ -129,29 +123,6 @@ export function createConfigurationDispatch(ports: ConfigurationDispatchPorts) {
       );
       return original;
     });
-  }
-
-  // The reply's last step before Electron carries it to the renderer. The
-  // command itself has fully completed here — its edit, receipt and durable
-  // pending record are already on disk — so a dropped reply is a reply lost in
-  // transit and nothing else. Outside the E2E lane the decision is always
-  // "deliver" and the production result is returned untouched.
-  function deliverConfigurationReply(
-    commandKind: string,
-    result: ProductConfigurationResult,
-  ): ProductConfigurationResult | Promise<ProductConfigurationResult> {
-    if (configurationReplyFault(commandKind, result) === "deliver")
-      return result;
-    const operationId =
-      result.ok && result.evidence?.kind === "computer.workspace-mutation"
-        ? result.evidence.operationId
-        : "unknown";
-    process.stderr.write(
-      `farol-e2e:reply-dropped ${commandKind} ${operationId}\n`,
-    );
-    // Never settles: the renderer's `ipcRenderer.invoke` receives nothing at
-    // all, which is the state the durable pending-edit record exists for.
-    return new Promise<ProductConfigurationResult>(() => {});
   }
 
   async function configureAdmittedProduct(
@@ -197,7 +168,6 @@ export function createConfigurationDispatch(ports: ConfigurationDispatchPorts) {
 
   return {
     configureProduct,
-    deliverConfigurationReply,
     configureAdmittedProduct,
   };
 }

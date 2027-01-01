@@ -28,12 +28,6 @@ type Approved interface {
 
 // Commands is the folder owner as the desktop reaches it.
 type Commands interface {
-	List(context.Context, folder.ListQuery) (*folder.ListResult, error)
-	Search(context.Context, folder.SearchQuery) (*folder.SearchResult, error)
-	Prepare(context.Context, folder.PrepareCommand) (*folder.PrepareResult, error)
-	Preview(context.Context, folder.PreviewCommand) (*folder.PreviewResult, error)
-	Cancel(context.Context, folder.CancelCommand) (*folder.CancelResult, error)
-	Apply(context.Context, folder.ApplyCommand) (*folder.ApplyResult, error)
 	Observe(context.Context, folder.ObserveCommand) (*folder.ObserveResult, error)
 	Acknowledge(context.Context, folder.AcknowledgeCommand) (*folder.AcknowledgeResult, error)
 }
@@ -72,12 +66,6 @@ func Methods(opened map[string]rpc.Method, claim func(string) error) map[string]
 		"computer.folder.discard":     discarding.Once(claim, codeRepeated, invocation.Refused).Beside(),
 		"computer.folder.pick":        picking.Once(claim, codeRepeated, invocation.Refused).Beside(),
 		"computer.folder.check":       checking.Once(claim, codeRepeated, invocation.Refused).Beside(),
-		"computer.folder.list":        listing.Read(invocation.Refused).Beside(),
-		"computer.folder.search":      searching.Read(invocation.Refused).Beside(),
-		"computer.folder.prepare":     preparing.Once(claim, codeRepeated, invocation.Refused).Beside(),
-		"computer.folder.preview":     previewing.Once(claim, codeRepeated, invocation.Refused).Beside(),
-		"computer.folder.cancel":      cancelling.Once(claim, codeRepeated, invocation.Refused).Beside(),
-		"computer.folder.apply":       applying.Once(claim, codeRepeated, invocation.Refused).Beside(),
 		"computer.folder.observe":     observing.Once(claim, codeRepeated, invocation.Refused).Beside(),
 		"computer.folder.acknowledge": acknowledging.Once(claim, codeRepeated, invocation.Refused).Beside(),
 	})

@@ -239,31 +239,6 @@ func (w *world) Inspect(ctx context.Context, s capability.FolderScope) (*capabil
 	return &capability.FolderInspection{Root: root}, nil
 }
 
-func (w *world) List(ctx context.Context, s capability.FolderScope) (*capability.FolderListing, error) {
-	root := w.root(s.WorkspaceID)
-	if err := w.read(ctx, "list"); err != nil {
-		return nil, err
-	}
-	return &capability.FolderListing{Root: root, Entries: []string{"a.txt"}}, nil
-}
-
-func (w *world) Search(ctx context.Context, s capability.FolderScope) (*capability.FolderMatches, error) {
-	root := w.root(s.WorkspaceID)
-	if err := w.read(ctx, "search"); err != nil {
-		return nil, err
-	}
-	return &capability.FolderMatches{Root: root, Matches: []workspace.Match{{Path: "a.txt", Line: 3}}}, nil
-}
-
-func (w *world) Snapshot(ctx context.Context, s capability.FolderScope) (*capability.FolderContent, error) {
-	root := w.root(s.WorkspaceID)
-	if err := w.read(ctx, "snapshot"); err != nil {
-		return nil, err
-	}
-	return &capability.FolderContent{Root: root, WorkspaceID: s.WorkspaceID, RelativePath: s.RelativePath, Bytes: 4,
-		SHA256: strings.Repeat("f", 64)}, nil
-}
-
 func must[T any](t *testing.T) func(T, error) T {
 	return func(value T, err error) T {
 		t.Helper()

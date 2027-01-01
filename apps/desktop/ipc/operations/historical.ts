@@ -1,6 +1,12 @@
 // Earlier logs keep their original names and outcomes. Nothing writes them now:
 // the row reader accepts them and the Go log classifies by them.
 export const historicalKinds = [
+  // Older windows recorded these commands before folder operations moved to tools.
+  "computer.apply-workspace-edit",
+  "computer.cancel-workspace-edit",
+  "computer.list-workspace",
+  "computer.prepare-workspace-edit",
+  "computer.search-workspace",
   "chatgpt.ack-deep-test",
   "chatgpt.deep-test-status",
   "chatgpt.run-deep-test",

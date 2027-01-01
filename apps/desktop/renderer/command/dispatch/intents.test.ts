@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { intention, settledEdit, soleIntent } from "./intents";
+import { intention, soleIntent } from "./intents";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
 
-const edit = "settings:computer.apply-workspace-edit:op1";
 const intent = (
   id: string,
   state: Intent["state"],
@@ -18,44 +17,6 @@ describe("intention", () => {
     [["a", "w1"], "settings:a:w1"],
   ] as const)("%j", ([kind, id], want) => {
     expect(intention(kind, id)).toBe(want);
-  });
-});
-
-describe("settledEdit", () => {
-  const pending = intent(edit, "pending");
-  const applied = intent(edit, "applied");
-  it.each([
-    ["null result", null, snap({}), null],
-    ["unretained", "unretained" as const, snap({}), null],
-    [
-      "other intent id",
-      intent("x:y", "pending"),
-      snap({ "x:y": applied }),
-      null,
-    ],
-    ["no current entry", pending, snap({}), null],
-    ["current is the same object", pending, snap({ [edit]: pending }), null],
-    [
-      "current still pending",
-      pending,
-      snap({ [edit]: intent(edit, "pending") }),
-      null,
-    ],
-    [
-      "current unknown",
-      pending,
-      snap({ [edit]: intent(edit, "unknown") }),
-      null,
-    ],
-    ["current applied", pending, snap({ [edit]: applied }), applied],
-    [
-      "current refused",
-      pending,
-      snap({ [edit]: intent(edit, "refused") }),
-      intent(edit, "refused"),
-    ],
-  ] as const)("%s", (_n, result, snapshot, want) => {
-    expect(settledEdit(result as never, snapshot)).toEqual(want);
   });
 });
 

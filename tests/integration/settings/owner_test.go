@@ -126,7 +126,7 @@ func TestAbsentOwnerHasNoSurface(t *testing.T) {
 		t.Fatal("observe", err)
 	}
 	// The store has nothing behind it: a load or a save would panic.
-	if out, err := absent.Delivery(&exchangeStore{}, &exchangePublication{}); out != nil || err == nil || err.Error() != "settings_delivery_invalid" {
+	if out, err := absent.Delivery(&exchangeStore{}); out != nil || err == nil || err.Error() != "settings_delivery_invalid" {
 		t.Fatal("delivery", out, err)
 	}
 }
@@ -189,7 +189,7 @@ func TestOwnerWithoutItsRootHasNoAuthority(t *testing.T) {
 		t.Fatal(err)
 	}
 	owner.Deps = mutationcap.Deps{Writes: owner.Writes}
-	if out, err := owner.Delivery(&exchangeStore{}, &exchangePublication{}); out != nil || err == nil || err.Error() != "settings_delivery_invalid" {
+	if out, err := owner.Delivery(&exchangeStore{}); out != nil || err == nil || err.Error() != "settings_delivery_invalid" {
 		t.Fatal("rootless delivery", out, err)
 	}
 	// The refused composition reached no engine, and its store has nothing behind
@@ -200,10 +200,6 @@ func TestOwnerWithoutItsRootHasNoAuthority(t *testing.T) {
 }
 
 type exchangeStore struct{ repo.DeliveryStore }
-
-type exchangePublication struct {
-	capability.FolderPublication
-}
 
 // The edits read the write owners at each call: an owner that lost its digester
 // after they were composed refuses before it renews, admits or claims anything.
@@ -255,7 +251,7 @@ func TestOwnerStepsOfRetirementAndClose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out, err := complete.Delivery(&exchangeStore{}, &exchangePublication{}); out == nil || err != nil {
+	if out, err := complete.Delivery(&exchangeStore{}); out == nil || err != nil {
 		t.Fatal("delivery", out, err)
 	}
 }

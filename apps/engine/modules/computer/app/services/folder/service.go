@@ -1,19 +1,4 @@
-// Package folder owns the guarded edit of an approved folder, from the choice of
-// its file to the acknowledged outcome, with the list and the search of a
-// verified folder. The desktop keeps the native pickers and dialogs and the
-// display, and what only it knows is read as Facts. What is picked, added and
-// measured of a folder belongs to capabilities/folder.
-//
-// Every answer is done, refused (nothing was recorded or sent) or unknown, which
-// is never retried by itself.
-//
-// A command reads folders within one bound and then answers without what it did
-// not get: a read of a volume that hangs cannot be cancelled. The bound covers no
-// write and no edit.
-//
-// mu guards the choice, the preview, the receipts and the one edit under way. It
-// is held over no write and no read; under it only the settings owner's snapshot,
-// the edit owner's readiness and whether a root hangs are asked.
+// Package folder delivers and acknowledges saved workspace edit outcomes.
 package folder
 
 import (
@@ -26,31 +11,15 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
 // Deps are the owners around the folder commands.
 type Deps struct {
 	Records capability.FolderRecords
-	Browser capability.FolderBrowser
 	Edits   capability.FolderEdits
 	Journal capability.FolderJournal
-	// Folders reads the saved roots and knows which of them hang.
-	Folders capability.FolderReads
-	// Facts is what the desktop pushed of itself and what holds the connector's
-	// slot. No request says any of it. An edit under way is not in it, for every
-	// edit is made by the owner of the folders, who sees it.
-	Facts func() folder.Facts
-	// Enter enters one edit beside the desktop's tasks; false where nothing is
-	// admitted or a drain holds edits off.
-	Enter func(operation string) (leave func(), entered bool)
-	// Now keeps its monotonic reading: a preview ends by either clock.
-	Now func() time.Time
-	// NewID names a preview, in the form the window requires of one: a version 4
-	// UUID.
-	NewID func() string
-	// WithTimeout is the context function of that name, injected because this
-	// layer may not reach it. It bounds a record write and the reads of folders.
+	// Facts includes the desktop admission state.
+	Facts       func() folder.Facts
 	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }
 
@@ -61,16 +30,11 @@ func (s *Service) kept(ctx context.Context) (context.Context, context.CancelFunc
 	return s.deps.WithTimeout(context.WithoutCancel(ctx), folder.RecordLimit)
 }
 
-// Service is the one owner of the guarded edit and of what is read for it.
+// Service keeps the receipts offered for acknowledgement.
 type Service struct {
 	deps     Deps
 	mu       gate.Lock
-	choosing *folder.Choice
-	preview  *preview
 	receipts map[string]capability.FolderReceipt
-	editing  bool
-	// entered is held by the one edit that may be entered.
-	entered bool
 }
 
 // New composes the owner. Nothing is read or written.
@@ -78,39 +42,9 @@ func New(deps Deps) *Service {
 	return &Service{deps: deps, mu: gate.New(), receipts: map[string]capability.FolderReceipt{}}
 }
 
-// readBound is the bound of the folder reads of one command of the owner. It is not the
-// caller's: a caller that has gone changes nothing of what is found.
-func (s *Service) readBound(ctx context.Context) (context.Context, context.CancelFunc) {
-	return s.deps.WithTimeout(context.WithoutCancel(ctx), folder.ReadLimit)
-}
-
-// preview is the one edit the owner may still approve.
-type preview struct {
-	folder.Preview
-	generation uint64
-	until      time.Time
-}
-
 // state is what the saved document says, false where it cannot be shown.
 func (s *Service) state(ctx context.Context) (settings.State, bool) {
 	return settings.Shown(s.deps.Records.Current(ctx))
-}
-
-// verified is a folder usable now: the Computer step verified it at this
-// generation and it carries the identity that verification bound. The code is
-// empty where it is.
-func (s *Service) verified(ctx context.Context, workspaceID string) (snapshot.Workspace, settings.State, string) {
-	state, shown := s.state(ctx)
-	if !shown {
-		return snapshot.Workspace{}, state, folder.CodeNotFound
-	}
-	w, code := state.Usable(workspaceID)
-	return w, state, code
-}
-
-// busy reports an edit under way. It is called with mu held.
-func (s *Service) busy(facts folder.Facts) bool {
-	return s.editing || facts.Editing
 }
 
 // pending is the undelivered edit of the document, false without one.
@@ -121,10 +55,7 @@ func (s *Service) pending(ctx context.Context) (delivery.Pending, bool) {
 // undelivered is the pending edit an operation names, with the refusal where it
 // may not be asked about.
 func (s *Service) undelivered(ctx context.Context, facts folder.Facts, operationID string) (delivery.Pending, string) {
-	s.mu.Lock()
-	busy := s.busy(facts)
-	s.mu.Unlock()
-	if busy {
+	if facts.Editing {
 		return delivery.Pending{}, folder.CodeInProgress
 	}
 	if _, shown := s.state(ctx); !shown {
@@ -149,7 +80,7 @@ func (s *Service) marked(ctx context.Context, workspaceID string) (marked, shown
 
 // delivered is one offered outcome as the owner is shown it, with its receipt
 // kept for the acknowledgement.
-func (s *Service) delivered(offer capability.FolderOffer, redelivered bool) (connector.Outcome, *folder.Mutation, string) {
+func (s *Service) delivered(offer capability.FolderOffer) (connector.Outcome, *folder.Mutation, string) {
 	if offer.Phase == "" {
 		return connector.Uncertain(folder.CodeInProgress), nil, ""
 	}
@@ -163,7 +94,7 @@ func (s *Service) delivered(offer capability.FolderOffer, redelivered bool) (con
 	switch {
 	case offer.Phase == "completed" && offer.Written != nil:
 		return connector.Succeeded(), &folder.Mutation{OperationID: offer.OperationID, WorkspaceID: offer.WorkspaceID, Receipt: *offer.Written,
-			ResultRetention: offer.Retention, Redelivered: redelivered}, offered
+			ResultRetention: offer.Retention, Redelivered: true}, offered
 	case offer.Phase == "completed":
 		return connector.Uncertain(folder.CodeMutationUnknown), nil, offered
 	}

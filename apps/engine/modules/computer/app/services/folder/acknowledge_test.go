@@ -78,19 +78,19 @@ func TestEditOffersMatchAcknowledgement(t *testing.T) {
 		receipt, offered bool
 	}
 	ends := map[string]ending{
-		"lost":                            {},
-		"unsent":                          {},
-		"busy":                            {},
-		"result pending":                  {},
-		"unavailable":                     {},
-		"missing preview or pending edit": {},
-		"missing phase":                   {receipt: true},
-		"missing receipt":                 {phase: "completed"},
-		"completed":                       {"completed", "", true, true},
-		"completed without a write":       {"completed", "", true, true},
-		"unknown":                         {"outcome_unknown", folder.CodeMutationUnknown, true, true},
-		"unrecognized phase":              {"other", "", true, true},
-		"unrecognized failure":            {"failed", "NEW_EDIT_FAILURE", true, true},
+		"lost":                      {},
+		"unsent":                    {},
+		"busy":                      {},
+		"result pending":            {},
+		"unavailable":               {},
+		"missing pending edit":      {},
+		"missing phase":             {receipt: true},
+		"missing receipt":           {phase: "completed"},
+		"completed":                 {"completed", "", true, true},
+		"completed without a write": {"completed", "", true, true},
+		"unknown":                   {"outcome_unknown", folder.CodeMutationUnknown, true, true},
+		"unrecognized phase":        {"other", "", true, true},
+		"unrecognized failure":      {"failed", "NEW_EDIT_FAILURE", true, true},
 	}
 	if len(failures) == 0 {
 		t.Fatal("empty refusal fixture")
@@ -100,60 +100,40 @@ func TestEditOffersMatchAcknowledgement(t *testing.T) {
 	}
 	ctx := context.Background()
 	for name, row := range ends {
-		for _, action := range []string{"apply", "observe"} {
-			t.Run(action+"/"+name, func(t *testing.T) {
-				pending, s := opened(t, "pending")
-				w, id := pending, pendedA
-				if action == "apply" {
-					w, s = opened(t, "write")
-					id = previewed(t, s)
-				}
-				offer := &capability.FolderOffer{OperationID: id, WorkspaceID: folderA, Phase: row.phase, Failure: row.failure}
-				if row.receipt {
-					offer.Receipt = completed.Receipt
-				}
-				switch name {
-				case "completed", "missing receipt":
-					offer.Written = completed.Written
-				case "lost":
-					offer = nil
-				case "unsent":
-					w.unsent = true
-				case "busy":
-					w.facts.Editing = true
-				case "result pending":
-					if action == "apply" {
-						w.doc = pending.doc
-					} else {
-						w, s = opened(t, "legacy")
-						w.journal = &capability.FolderRecorded{Phase: "prepared"}
-						w.recorded["uncertain"] = connector.Recorded{Status: connector.RecordRefused, Code: folder.CodeWriteFailed}
-					}
-				case "unavailable":
-					w.doc = nil
-				case "missing preview or pending edit":
-					id = "other"
-				}
-				w.offered = offer
-				var got, code string
-				if action == "apply" {
-					applied := apply(t, s, id)
-					got, code = applied.Offered, applied.Code
-					// The fake writer returns the offer. Publish the pending record
-					// it would have saved so Acknowledge checks the receipt.
-					if w.called("edit") != 0 && !w.unsent {
-						w.doc = pending.doc.With("computer.pendingEdit.operationId", id)
-					}
-				} else {
-					observed := must[*ObserveResult](t)(s.Observe(ctx, ObserveCommand{OperationID: id}))
-					got, code = observed.Offered, observed.Code
-				}
-				if name == "result pending" && code != folder.CodeResultPending {
-					t.Fatalf("got %q, want a pending result", code)
-				}
-				checkOffer(t, ctx, s, id, got, row.offered)
-			})
-		}
+		t.Run("observe/"+name, func(t *testing.T) {
+			w, s := opened(t, "pending")
+			id := pendedA
+			offer := &capability.FolderOffer{OperationID: id, WorkspaceID: folderA, Phase: row.phase, Failure: row.failure}
+			if row.receipt {
+				offer.Receipt = completed.Receipt
+			}
+			switch name {
+			case "completed", "missing receipt":
+				offer.Written = completed.Written
+			case "lost":
+				offer = nil
+			case "unsent":
+				w.unsent = true
+			case "busy":
+				w.facts.Editing = true
+			case "result pending":
+
+				w, s = opened(t, "legacy")
+				w.journal = &capability.FolderRecorded{Phase: "prepared"}
+				w.recorded["uncertain"] = connector.Recorded{Status: connector.RecordRefused, Code: folder.CodeWriteFailed}
+			case "unavailable":
+				w.doc = nil
+			case "missing pending edit":
+				id = "other"
+			}
+			w.offered = offer
+			observed := must[*ObserveResult](t)(s.Observe(ctx, ObserveCommand{OperationID: id}))
+			got, code := observed.Offered, observed.Code
+			if name == "result pending" && code != folder.CodeResultPending {
+				t.Fatalf("got %q, want a pending result", code)
+			}
+			checkOffer(t, ctx, s, id, got, row.offered)
+		})
 		if row.phase != "failed" {
 			continue
 		}

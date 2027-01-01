@@ -51,27 +51,3 @@ export const ProductScopeRelativePathSchema = z
     (value) =>
       value === "." || ProductRelativePathSchema.safeParse(value).success,
   );
-
-export const ProductSearchPatternSchema = z
-  .string()
-  .min(1)
-  .max(4_096)
-  .refine((value) =>
-    [...value].every((character) => {
-      const code = character.codePointAt(0);
-      return code !== undefined && code >= 32 && code !== 127;
-    }),
-  );
-
-export const ProductWorkspaceEntrySchema = z
-  .string()
-  .min(1)
-  .max(256)
-  .refine((value) => {
-    const name = value.endsWith("/") ? value.slice(0, -1) : value;
-    return (
-      name.length > 0 &&
-      !name.includes("/") &&
-      ProductRelativePathSchema.safeParse(name).success
-    );
-  });

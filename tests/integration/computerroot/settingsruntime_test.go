@@ -15,6 +15,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
@@ -23,6 +26,7 @@ import (
 	"github.com/legrch/farol/tests/support/role"
 )
 
+const savedOperation = "00000000-0000-4000-8000-0000000000aa"
 const writableFolder = "00000000-0000-4000-8000-000000000004"
 
 // editor is a runtime over one verified writable folder, without a process.
@@ -41,7 +45,7 @@ func newEditor(t *testing.T) *editor {
 	if err := os.Mkdir(folder, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(e.note, []byte("one old fragment\n"), 0600); err != nil {
+	if err := os.WriteFile(e.note, []byte("one new fragment\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	var stat syscall.Stat_t
@@ -60,25 +64,6 @@ func (e *editor) serve(runtime *role.Runtime) {
 	home := e.launch.Home
 	role.Data[any](e.t, runtime.Call(e.t, "computer.desktop.facts", "facts", wire.ComputerDesktopFactsRequest{Counter: "1",
 		Resources: &wire.ComputerDesktopResources{Executable: "/synthetic/farol", Directory: "/synthetic", Home: &home, Temp: &home}}))
-}
-
-// preview chooses the note for an edit and answers the edit's operation.
-func (e *editor) preview(step string) string {
-	e.t.Helper()
-	prepared := role.Data[wire.FolderPreviewAnswer](e.t, e.runtime.Call(e.t, "computer.folder.prepare", "prepare-"+step,
-		wire.FolderPrepareRequest{WorkspaceId: writableFolder}))
-	chosen := role.Data[wire.FolderPreviewAnswer](e.t, e.runtime.Call(e.t, "computer.folder.preview", "preview-"+step,
-		wire.FolderPreviewRequest{WorkspaceId: writableFolder, Answer: "chosen", Path: &e.note}))
-	if prepared.Status != "done" || chosen.Preview == nil {
-		e.t.Fatalf("preview: %+v %+v", prepared, chosen)
-	}
-	return chosen.Preview.OperationId
-}
-
-func (e *editor) apply(step, operation, old, next string) wire.FolderMutationAnswer {
-	e.t.Helper()
-	return role.Data[wire.FolderMutationAnswer](e.t, e.runtime.Call(e.t, "computer.folder.apply", "apply-"+step,
-		wire.FolderApplyRequest{OperationId: operation, OldText: old, NewText: next, DeadlineMillis: deadline()}))
 }
 
 // told observes or acknowledges the result of an edit.
@@ -109,6 +94,33 @@ func (e *editor) records() int {
 
 func TestAnEditOfTheOwnerKeepsItsResultOverACleanRestart(t *testing.T) {
 	e := newEditor(t)
+	journalRoot := filepath.Join(e.launch.Profile.Root, "computer")
+	var stat syscall.Stat_t
+	if err := syscall.Lstat(journalRoot, &stat); err != nil {
+		t.Fatal(err)
+	}
+	log, err := mutationrepo.New(context.Background(), mutationrepo.Root{Path: journalRoot, Device: uint64(stat.Dev), Inode: stat.Ino, OwnerUID: stat.Uid})
+	if err != nil {
+		t.Fatal(err)
+	}
+	binding := mutation.Binding{Identity: mutation.Identity{Scope: mutation.ScopeOwnerSettings, OperationID: savedOperation, OwnerID: e.launch.OwnerID, ProfileID: e.launch.Profile.ProfileID, ComputerID: e.launch.ComputerID}, WorkspaceID: writableFolder, RelativePath: "note.md", ComputerGeneration: 1, RequestDigest: strings.Repeat("c", 64)}
+	beforeHash := strings.Repeat("a", 64)
+	record, err := mutation.Restore(binding, mutation.Completed, &mutation.Receipt{Operation: mutation.EditKind, RelativePath: binding.RelativePath, Bytes: 17, Replacements: 1, BeforeSHA256: &beforeHash, AfterSHA256: strings.Repeat("b", 64)}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	prepared, err := mutation.NewPrepared(binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = log.Admit(context.Background(), prepared); err != nil {
+		t.Fatal(err)
+	}
+	if err = log.Save(context.Background(), record); err != nil {
+		t.Fatal(err)
+	}
+	log.Close()
 	first := role.Start(t, e.launch, role.Generation)
 	journal := filepath.Join(e.launch.Profile.Root, "chat", "chat-lifecycle.json")
 	before, err := os.ReadFile(journal)
@@ -116,10 +128,9 @@ func TestAnEditOfTheOwnerKeepsItsResultOverACleanRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.serve(first)
-	operation := e.preview("first")
-	made := e.apply("first", operation, "old", "new")
-	if made.Status != "done" || made.Mutation == nil {
-		t.Fatalf("edit: %+v", made)
+	made := told[wire.FolderMutationAnswer](e, "computer.folder.observe", "first", savedOperation)
+	if made.Status != "done" || made.Mutation == nil || !made.Mutation.Redelivered {
+		t.Fatalf("saved outcome: %+v", made)
 	}
 	e.holds("one new fragment\n")
 	if after, err := os.ReadFile(journal); err != nil || string(after) != string(before) {
@@ -130,21 +141,14 @@ func TestAnEditOfTheOwnerKeepsItsResultOverACleanRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.serve(role.Start(t, role.Next(e.launch, "2"), "generation-2"))
-	kept := told[wire.FolderMutationAnswer](e, "computer.folder.observe", "observe", operation)
-	// The same result, told a second time.
-	if made.Mutation.Redelivered {
-		t.Fatal("the first answer was a redelivery")
-	}
-	made.Mutation.Redelivered = true
+	kept := told[wire.FolderMutationAnswer](e, "computer.folder.observe", "observe", savedOperation)
 	if kept.Status != "done" || !reflect.DeepEqual(kept.Mutation, made.Mutation) {
 		t.Fatalf("the retained result: %+v %+v, was %+v", kept, kept.Mutation, *made.Mutation)
 	}
-	if answered := told[wire.FolderAnswer](e, "computer.folder.acknowledge", "acknowledge", operation); answered.Status != "done" {
+	if answered := told[wire.FolderAnswer](e, "computer.folder.acknowledge", "acknowledge", savedOperation); answered.Status != "done" {
 		t.Fatalf("acknowledge: %+v", answered)
 	}
-	if again := e.apply("again", operation, "new", "old"); again.Status != "refused" {
-		t.Fatalf("the operation ran again: %+v", again)
-	}
+
 	e.holds("one new fragment\n")
 	if kept := e.records(); kept != 1 {
 		t.Fatal("mutation records", kept)
@@ -160,19 +164,9 @@ func TestAnEditOfUnknownOutcomeBlocksRetirement(t *testing.T) {
 	// What the journal could not keep stays unsettled.
 	t.Cleanup(func() { _ = runtime.Close() })
 	e.serve(runtime)
-	operation := e.preview("first")
-	if made := e.apply("first", operation, "old", "new"); made.Status != "done" {
-		t.Fatalf("edit: %+v", made)
-	}
-	told[wire.FolderAnswer](e, "computer.folder.acknowledge", "acknowledge", operation)
-	// The journal takes no further record, so the next edit cannot settle.
-	mutations := filepath.Join(e.launch.Profile.Root, "computer", "mutations")
-	if err := os.Chmod(mutations, 0500); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(mutations, 0700) })
-	if lost := e.apply("second", e.preview("second"), "new", "newest"); lost.Status != "unknown" {
-		t.Fatalf("an edit that could not be recorded: %+v", lost)
+	lost := told[wire.FolderMutationAnswer](e, "computer.folder.observe", "observe", savedOperation)
+	if lost.Status != "unknown" {
+		t.Fatalf("missing journal: %+v", lost)
 	}
 	prepared := runtime.Prepare(t, "handoff-uncertain")
 	acknowledged := runtime.Acknowledge(t, "handoff-uncertain", strings.Repeat("a", 64))
@@ -203,7 +197,10 @@ func saveWritable(t *testing.T, launch role.Launch, root, device, inode string) 
 		return decoded
 	}
 	build, identity := strings.Repeat("c", 64), map[string]any{"device": device, "inode": inode}
-	saved, err := document.Parse(first.With("computer.workspaces", []any{decode(map[string]any{
+	saved, err := document.Parse(first.With("computer.pendingEdit", decode(map[string]any{
+		"backend": "go-owner-v2", "profileId": launch.Profile.ProfileID, "operationId": savedOperation, "workspaceId": writableFolder, "relativePath": "note.md",
+		"computerGeneration": 1, "beforeSha256": strings.Repeat("a", 64), "submittedAt": "2026-10-04T09:00:00.000Z",
+	})).With("computer.workspaces", []any{decode(map[string]any{
 		"workspaceId": writableFolder, "root": root, "label": "Work", "access": "write", "excludedPaths": []any{}, "rootIdentity": identity,
 		"accessCheck": map[string]any{"buildId": build, "computerGeneration": 1, "verifiedAt": "2026-10-04T09:00:00.000Z", "rootIdentity": identity},
 	})}).With("setup.computer.configured", true).With("setup.computer.reachable", "reachable").With("setup.computer.verified", decode(map[string]any{
