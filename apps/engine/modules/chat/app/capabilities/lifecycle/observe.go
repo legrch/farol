@@ -170,7 +170,9 @@ func (c *liveConversation) observe(ctx context.Context, deadline uint64) error {
 		}
 		view, err = h.finish(internal, before.Binding, turn.Result{ID: h.fixed.OperationID, Outcome: outcome, Code: code}, []byte(state.Text()), &state)
 	case browser.AwaitingOwner:
-		view, err = h.transition(internal, awaitOwner(before.Binding))
+		if before.Phase != turn.AwaitingOwner {
+			view, err = h.transition(internal, awaitOwner(before.Binding))
+		}
 	case browser.Quiescent:
 		// This event's settlement is already written when its release found the
 		// journal held.

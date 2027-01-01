@@ -148,11 +148,29 @@ func (q *Queue) Bind(r Reservation, d Document) (Snapshot, error) {
 func (q *Queue) Dispatch(b Binding) (Snapshot, error) {
 	return q.change(b.Reservation.Identity, func(t Turn) (Turn, error) { return t.Dispatch(b) })
 }
+
+// observe applies an event of the page. One that comes while a sent turn waits
+// for its owner says that the owner is done, so the turn goes on and takes the
+// event in the same step. A refused event leaves it waiting. A wait from before
+// the Send ends only by Resume.
+func (q *Queue) observe(b Binding, apply func(Turn) (Turn, error)) (Snapshot, error) {
+	return q.change(b.Reservation.Identity, func(t Turn) (Turn, error) {
+		if t.phase == AwaitingOwner && t.question.Sent() {
+			resumed, err := t.Resume(b)
+			if err != nil {
+				return t, err
+			}
+			t = resumed
+		}
+		return apply(t)
+	})
+}
+
 func (q *Queue) AcceptConversation(b Binding, cid string) (Snapshot, error) {
-	return q.change(b.Reservation.Identity, func(t Turn) (Turn, error) { return t.AcceptConversation(b, cid) })
+	return q.observe(b, func(t Turn) (Turn, error) { return t.AcceptConversation(b, cid) })
 }
 func (q *Queue) Accept(b Binding) (Snapshot, error) {
-	return q.change(b.Reservation.Identity, func(t Turn) (Turn, error) { return t.Accept(b) })
+	return q.observe(b, func(t Turn) (Turn, error) { return t.Accept(b) })
 }
 func (q *Queue) AwaitOwner(b Binding) (Snapshot, error) {
 	return q.change(b.Reservation.Identity, func(t Turn) (Turn, error) { return t.AwaitOwner(b) })
@@ -161,7 +179,7 @@ func (q *Queue) Resume(b Binding) (Snapshot, error) {
 	return q.change(b.Reservation.Identity, func(t Turn) (Turn, error) { return t.Resume(b) })
 }
 func (q *Queue) Delta(b Binding, sequence uint64) (Snapshot, error) {
-	return q.change(b.Reservation.Identity, func(t Turn) (Turn, error) { return t.Delta(b, sequence) })
+	return q.observe(b, func(t Turn) (Turn, error) { return t.Delta(b, sequence) })
 }
 func (q *Queue) RequestComputer(b Binding, callID string) (Snapshot, error) {
 	return q.change(b.Reservation.Identity, func(t Turn) (Turn, error) { return t.RequestComputer(b, callID) })
@@ -170,7 +188,7 @@ func (q *Queue) ResolveComputer(b Binding, callID string) (Snapshot, error) {
 	return q.change(b.Reservation.Identity, func(t Turn) (Turn, error) { return t.ResolveComputer(b, callID) })
 }
 func (q *Queue) Finish(b Binding, result Result) (Snapshot, error) {
-	return q.change(b.Reservation.Identity, func(t Turn) (Turn, error) { return t.Finish(b, result) })
+	return q.observe(b, func(t Turn) (Turn, error) { return t.Finish(b, result) })
 }
 func (q *Queue) Acknowledge(identity Identity, resultID string) (Snapshot, error) {
 	return q.change(identity, func(t Turn) (Turn, error) { return t.Acknowledge(identity, resultID) })

@@ -314,6 +314,13 @@ invalid/unknown response publishes sticky Unknown if its settlement can be
 committed; otherwise the owner remains unresolved. Another Send is refused by
 the existing domain intent fence in either case.
 
+ChatGPT may ask the owner for something in the middle of an answer, such as a sign-in.
+The turn then publishes AwaitingOwner, and a repeated report of it writes nothing. The
+next event of the same answer says that the owner is done: the turn returns to the phase
+it had and takes the event in one step and one journal entry. A wrong binding or
+sequence leaves the turn waiting. A turn that waits since before its Send does not go on
+by an event.
+
 When the pipe to the desktop ends, no page answer can come, so every wait for the
 page ends then and not at its deadline. What follows depends on whether a
 `chat.browser.next` poll was given the command:

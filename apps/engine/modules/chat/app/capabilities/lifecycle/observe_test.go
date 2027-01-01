@@ -398,6 +398,72 @@ func repeatedCompletionCannotRetainOrPublishTwice(t *testing.T) {
 	}
 }
 
+func TestObserveAfterAwaitingOwner(t *testing.T) {
+	events := observations("user-1", "reply-1", "pear")
+	accepted, delta, completed := events[0], events[1], events[2]
+	wait := browser.Observation{Kind: browser.AwaitingOwner}
+	refused, unknown := completed, completed
+	refused.Kind, unknown.Kind = browser.Refused, browser.OutcomeUnknown
+	for _, tc := range []struct {
+		name string
+		page []browser.Observation
+		want turn.Outcome
+	}{
+		{"delta", []browser.Observation{accepted, wait, delta, completed}, turn.Completed},
+		{"accepted", []browser.Observation{wait, accepted, delta, completed}, turn.Completed},
+		{"completed", []browser.Observation{accepted, delta, wait, completed}, turn.Completed},
+		{"repeated wait", []browser.Observation{accepted, delta, wait, wait, completed}, turn.Completed},
+		{"refused", []browser.Observation{accepted, delta, wait, refused}, turn.Refused},
+		{"unknown", []browser.Observation{accepted, delta, wait, unknown}, turn.UnknownOutcome},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, c, b, j := sentConversation(t)
+			b.events = tc.page
+			waiting := false
+			for i, event := range b.events {
+				writes := j.count()
+				observeOK(t, c)
+				repeated := waiting && event.Kind == browser.AwaitingOwner
+				if repeated {
+					if j.count() != writes {
+						t.Fatal("repeated wait wrote to the journal")
+					}
+				} else if j.count() != writes+1 {
+					t.Fatalf("%s wrote %d entries", event.Kind, j.count()-writes)
+				}
+				waiting = event.Kind == browser.AwaitingOwner
+				if s.unknown || c.handle.sourceSequence != uint64(i+1) || len(b.sent) != 1 {
+					t.Fatal(event.Kind, s.unknown, c.handle.sourceSequence, len(b.sent))
+				}
+			}
+			result, err := c.Result(context.Background())
+			if err != nil || result.Outcome != string(tc.want) || result.Complete != (tc.want == turn.Completed) || result.Text != "pear" {
+				t.Fatal(result, err)
+			}
+		})
+	}
+}
+
+func TestInvalidObservationKeepsTurnWaiting(t *testing.T) {
+	for _, fault := range []string{"stale", "sequence", "binding"} {
+		t.Run(fault, func(t *testing.T) {
+			s, c, b, j := sentConversation(t)
+			b.events = []browser.Observation{b.events[0], {Kind: browser.AwaitingOwner}, b.events[1]}
+			observeOK(t, c)
+			observeOK(t, c)
+			writes := j.count()
+			b.observeFault = fault
+			if err := c.Observe(context.Background(), 100); err != domain.ErrLifecycleUnsettled {
+				t.Fatal(err)
+			}
+			view, err := s.queue.Snapshot(c.handle.fixed.Identity())
+			if err != nil || view.Phase != turn.AwaitingOwner || c.handle.sourceSequence != 2 || j.count() != writes || len(b.sent) != 1 {
+				t.Fatal(view, err, c.handle.sourceSequence, j.count()-writes, len(b.sent))
+			}
+		})
+	}
+}
+
 func TestRefusalAfterDeltaRetainsIncompleteMessage(t *testing.T) {
 	s, b, _, retained := conversationOwner(t)
 	c, _ := createPrepared(t, s)

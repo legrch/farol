@@ -170,6 +170,8 @@ func (b *conversationBrowser) Observe(r browser.ObserveCommand) (*browser.Observ
 		event.Binding.Document.DocumentGeneration++
 	case "sequence":
 		event.Sequence++
+	case "stale":
+		event.Sequence = r.AfterSequence
 	case "user":
 		event.UserTurnID = "other"
 	case "size":

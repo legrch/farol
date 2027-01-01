@@ -58,6 +58,66 @@ func complete(t *testing.T, q *Queue, b Binding) {
 	}
 }
 
+func TestRejectedDeltaDoesNotResume(t *testing.T) {
+	q := queue(t)
+	i := add(t, q, "1")
+	b := bind(t, q)
+	if _, err := q.Dispatch(b); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Accept(b); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Delta(b, 2); err != nil {
+		t.Fatal(err)
+	}
+	waiting, err := q.AwaitOwner(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreign := b
+	foreign.Document.DocumentGeneration++
+	for _, tc := range []struct {
+		binding  Binding
+		sequence uint64
+		want     error
+	}{
+		{b, 2, domain.ErrTurnSequence},
+		{foreign, 4, domain.ErrTurnCorrelation},
+	} {
+		if _, err := q.Delta(tc.binding, tc.sequence); err != tc.want {
+			t.Fatalf("delta error = %v, want %v", err, tc.want)
+		}
+		if got, err := q.Snapshot(i); err != nil || got != waiting {
+			t.Fatal("invalid delta changed the waiting turn", got, err)
+		}
+	}
+}
+
+func TestFinishAfterOwnerWait(t *testing.T) {
+	for _, outcome := range []Outcome{Refused, UnknownOutcome} {
+		t.Run(string(outcome), func(t *testing.T) {
+			q := queue(t)
+			i := add(t, q, "1")
+			b := bind(t, q)
+			if _, err := q.Dispatch(b); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := q.AwaitOwner(b); err != nil {
+				t.Fatal(err)
+			}
+			result := Result{ID: "result", Outcome: outcome, Code: "PROVIDER_STOPPED"}
+			if _, err := q.Finish(b, result); err != nil {
+				t.Fatal(err)
+			}
+			got, err := q.get(i)
+			if err != nil || got.resume != "" || got.result != result {
+				t.Fatal("terminal observation left a suspended phase", got.resume, got.result, err)
+			}
+		})
+	}
+}
+
 func TestFiveSlotsSixthWaitsAndReusesOnlyAfterSettlementAndAck(t *testing.T) {
 	q := queue(t)
 	var bindings []Binding
