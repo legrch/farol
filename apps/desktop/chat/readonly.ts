@@ -2,8 +2,8 @@ import type { ReadAccountConfirmation } from "./account/verification";
 import type {
   PendingChatGptReadonlyTask,
   ReadonlyDiscard,
-} from "../configuration/chatgpt";
-import type { DesktopGoCore } from "../core/host";
+} from "../settings/chatgpt";
+import type { DesktopGoCore } from "../engine/host";
 
 // The pending read-only task the owner can still send, as the preview it shows,
 // and how that preview is given up.

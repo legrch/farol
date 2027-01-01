@@ -1,5 +1,5 @@
 import type { ChatGptSignInStatus } from "../../chatgpt/options";
-import type { ProductConfigurationService } from "../../configuration/product";
+import type { ProductConfigurationService } from "../../settings/product";
 
 // What the app does when the ChatGPT sign-in surface reports its outcome, and
 // when the saved settings say a ChatGPT task may be admitted.

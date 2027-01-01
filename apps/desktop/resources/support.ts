@@ -2,7 +2,7 @@ import {
   parseCoreArtifactDeclaration,
   type CoreArtifactDeclaration,
 } from "./attested.ts";
-import { BridgeError } from "../bridge/errors.ts";
+import { BridgeError } from "../engine/bridge/errors.ts";
 
 interface ShellSupportPin {
   readonly path: string;

@@ -16,29 +16,29 @@ import {
 import { startDesktop } from "../../apps/desktop/boot/startup";
 import { runPrimaryStartup } from "../../apps/desktop/host/startup/primary";
 import { hostCells } from "../../apps/desktop/host/state";
-import { runMarkerPath } from "../../apps/desktop/recovery/marker";
+import { runMarkerPath } from "../../apps/desktop/host/recovery/marker";
 import { leaveRunMarker } from "../support/marker";
 import {
   createOperationLedger,
   type LedgerBridge,
-} from "../../apps/desktop/chat/task/ledger";
+} from "../../apps/desktop/chat/preview/ledger";
 import {
   createRetainedConversation,
   type RetainedBridge,
 } from "../../apps/desktop/chat/history/retained";
 import { ledgerBridge } from "../support/ledger";
 import { done as answered, preparedBridge } from "../support/prepared";
-import { createPreparedTasks } from "../../apps/desktop/chat/task/prepared";
+import { createPreparedTasks } from "../../apps/desktop/chat/preview/prepared";
 import { createInstance } from "../../apps/desktop/host/instance/instance";
-import { createGracefulQuitSignals } from "../../apps/desktop/quit/signal";
+import { createGracefulQuitSignals } from "../../apps/desktop/host/quit/signal";
 import { createShellRequests } from "../../apps/desktop/shell/request";
-import { createTaskSurface } from "../../apps/desktop/task/surface";
+import { createTaskSurface } from "../../apps/desktop/chat/tabs/surface";
 import { mainWindow } from "../../apps/desktop/window/main";
 import { WindowOpenCoordinator } from "../../apps/desktop/window/policy";
 import { scriptedConnection } from "../support/connection";
 import { openAdmission, openFacts } from "../support/desktop-admission";
-import { createLostChat } from "../../apps/desktop/chat/task/lost";
-import { createConnectorStops } from "../../apps/desktop/connector/stops";
+import { createLostChat } from "../../apps/desktop/chat/preview/lost";
+import { createConnectorStops } from "../../apps/desktop/computer/connector/stops";
 import { engineDown } from "../../apps/desktop/ipc/shell/runtime";
 
 // The real startup steps with the real Quit assembly, over a private state
@@ -148,7 +148,7 @@ vi.mock("../../apps/desktop/host/startup/promotion", () => ({
     });
   },
 }));
-vi.mock("../../apps/desktop/configuration/settings/service", () => ({
+vi.mock("../../apps/desktop/settings/service", () => ({
   createConfigurationService: async () => {
     host.state.log.push("configuration");
     await host.state.configuring;
@@ -174,15 +174,15 @@ vi.mock("../../apps/desktop/configuration/settings/service", () => ({
     };
   },
 }));
-vi.mock("../../apps/desktop/core/host", async (original) => ({
+vi.mock("../../apps/desktop/engine/host", async (original) => ({
   ...(await original<object>()),
   checkSavedSettings: async () => {},
 }));
-vi.mock("../../apps/desktop/recovery/admission", async (original) => ({
+vi.mock("../../apps/desktop/host/recovery/admission", async (original) => ({
   ...(await original<object>()),
   preserveFreshStartHistory: async () => {},
 }));
-vi.mock("../../apps/desktop/core/start", () => ({
+vi.mock("../../apps/desktop/engine/start", () => ({
   coreArtifactRoot: () => "/fixture",
   startGoCore: (ports: {
     watch?: { spawning(): void; unanswered(): readonly object[] };
@@ -205,7 +205,7 @@ vi.mock("../../apps/desktop/host/startup/lease", async (original) => ({
   ...(await original<object>()),
   isPromotionLeaseHeldSync: () => false,
 }));
-vi.mock("../../apps/desktop/connector/remote", () => ({
+vi.mock("../../apps/desktop/computer/connector/remote", () => ({
   SecureMcpConnectorRuntime: class {
     constructor() {
       host.state.log.push("connector-runtime");

@@ -7,13 +7,13 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
 import { configuredLine } from "../e2e/lib/configured-mcp.mjs";
-import { Decoder } from "../../apps/desktop/bridge/frame.ts";
+import { Decoder } from "../../apps/desktop/engine/bridge/frame.ts";
 import type {
   SettingsDocumentAnswer,
   ComputerConnectorConnected,
   ComputerConnectorOpened,
   Json,
-} from "../../apps/desktop/bridge/wire.ts";
+} from "../../apps/desktop/engine/bridge/wire.ts";
 
 // Where the stand-in notes the launch file of each connector it is given.
 const contracts = "launch-contracts";

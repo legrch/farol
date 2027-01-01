@@ -5,9 +5,9 @@ import {
   readProcessStart,
   type RunWitness,
   writeOwnedRunMarker,
-} from "../../recovery/marker";
+} from "../recovery/marker";
 import type { StartupStage } from "../instance/single";
-import { preserveFreshStartHistory } from "../../recovery/admission";
+import { preserveFreshStartHistory } from "../recovery/admission";
 import type { DesktopAdmission } from "../admission";
 
 // Preserve history before publishing the new run marker.

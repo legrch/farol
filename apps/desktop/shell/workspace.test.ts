@@ -5,7 +5,7 @@ import { fakeOperationsLog } from "../../../tests/support/operations-log";
 
 // The composition only: that each owner is built on first use, reads main's
 // state at the call, and reaches the dialogs and the log it was given. The
-// commands and folder rules are tested in apps/desktop/configuration.
+// commands and folder rules are tested in apps/desktop/settings.
 
 const logs: { shutdown: () => Promise<boolean> }[] = [];
 afterEach(async () => {

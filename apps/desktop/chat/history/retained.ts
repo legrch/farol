@@ -1,9 +1,9 @@
 import type {
   RetainedAnswer,
   RetainedConversationBridge,
-} from "../../bridge/chat/retained.ts";
-import type { ChatSaved, ChatTaskFinish } from "../../bridge/wire.ts";
-import { withinQuitDeadline } from "../../quit/drain";
+} from "../../engine/bridge/chat/retained.ts";
+import type { ChatSaved, ChatTaskFinish } from "../../engine/bridge/wire.ts";
+import { withinQuitDeadline } from "../../host/quit/drain";
 
 // The saved ChatGPT conversation is Go's: it reads its record, decides over it
 // and writes it. This is the desktop's side: what Go last answered of it, shown

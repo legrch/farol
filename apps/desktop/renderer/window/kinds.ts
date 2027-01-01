@@ -14,11 +14,8 @@ import {
 } from "../chat/session/adopt";
 import type { SignIn } from "../chat/session/observation";
 import { saveAndConnect, stop } from "../computer/connection/adopt";
-import {
-  acknowledgeEdit,
-  addFolder,
-  observeEdit,
-} from "../computer/folder/adopt";
+import { acknowledgeEdit, observeEdit } from "../computer/edit/adopt";
+import { addFolder } from "../computer/folder/add";
 import type { Begin, Command } from "../kit/steps";
 import { finishSteps } from "../pages/setup/completion";
 

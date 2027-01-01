@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { refuseProfileNewerThanBuild } from "../../apps/desktop/bridge/release/storage.ts";
+import { refuseProfileNewerThanBuild } from "../../apps/desktop/engine/bridge/release/storage.ts";
 
 // Real disposable private filesystem only. These tests launch no Go backend,
 // browser or provider: they cover the desktop's read-only looks at a profile.
@@ -85,7 +85,7 @@ describe("early newer-profile probe on a real filesystem", () => {
     execFileSync(
       path.resolve("node_modules/.bin/esbuild"),
       [
-        path.resolve("apps/desktop/bridge/release/storage.ts"),
+        path.resolve("apps/desktop/engine/bridge/release/storage.ts"),
         "--bundle",
         "--platform=node",
         "--format=cjs",

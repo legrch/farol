@@ -1,15 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { createDesktopChatBrowser } from "./host.ts";
-import type { BrowserDriver } from "../bridge/chat/browser.ts";
+import type { BrowserDriver } from "../engine/bridge/chat/browser.ts";
 import type {
   BrowserBinding,
   BrowserLease,
   BrowserPrepare,
   BrowserSend,
   BrowserObservation,
-} from "../bridge/wire.ts";
-import type { ChatGptPhysicalApi } from "../physical/api.ts";
-import type { AssignedChatBrowser } from "../browser/chat.ts";
+} from "../engine/bridge/wire.ts";
+import type { ChatGptPhysicalApi } from "../chatgpt/physical/api.ts";
+import type { AssignedChatBrowser } from "../chatgpt/driver/chat.ts";
 
 // Host assignment aggregate only. Physical creation and the wire adapter are
 // explicit doubles; this does not exercise Go, Electron or provider behavior.

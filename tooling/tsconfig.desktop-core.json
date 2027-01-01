@@ -4,7 +4,7 @@
     "types": ["node", "electron"]
   },
   "include": [
-    "../apps/desktop/bridge/**/*.ts",
+    "../apps/desktop/engine/bridge/**/*.ts",
     "../apps/desktop/resources/**/*.ts"
   ],
   "exclude": ["../node_modules"]

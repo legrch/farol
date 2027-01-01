@@ -40,7 +40,7 @@ const outcomeSource = path.resolve(
 );
 const chatgptSource = path.resolve(
   import.meta.dirname,
-  "../../apps/desktop/configuration/chatgpt.ts",
+  "../../apps/desktop/settings/chatgpt.ts",
 );
 // The publisher and the navigation commands live in the navigation module;
 // the settings request lives in the request module; the
@@ -49,7 +49,7 @@ const chatgptSource = path.resolve(
 // Provenance is checked over all of them.
 const signinSource = path.resolve(
   import.meta.dirname,
-  "../../apps/desktop/configuration/signin.ts",
+  "../../apps/desktop/settings/signin.ts",
 );
 async function publisherSources(): Promise<string> {
   return (

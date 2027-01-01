@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { SettingsDocuments } from "../../bridge/computer/settings";
-import type { Client } from "../../bridge/client";
+import { SettingsDocuments } from "../../engine/bridge/computer/settings";
+import type { Client } from "../../engine/bridge/client";
 import type { ProductConfigurationCommand } from "../../ipc/configuration/contract";
 import { createDesktopAuthority } from "./authority";
 

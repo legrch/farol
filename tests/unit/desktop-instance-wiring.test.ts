@@ -134,7 +134,10 @@ describe("single-instance host wiring in main", () => {
     expect(trace).toBeLessThan(listen);
     expect(
       await readFile(
-        path.resolve(import.meta.dirname, "../../apps/desktop/quit/listen.ts"),
+        path.resolve(
+          import.meta.dirname,
+          "../../apps/desktop/host/quit/listen.ts",
+        ),
         "utf8",
       ),
     ).toContain('prependListener("before-quit"');

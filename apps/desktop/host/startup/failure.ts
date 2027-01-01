@@ -1,4 +1,4 @@
-import type { ProductConfigurationService } from "../../configuration/product";
+import type { ProductConfigurationService } from "../../settings/product";
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,

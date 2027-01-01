@@ -6,15 +6,15 @@ import {
   ProductTaskCommandSchema,
   type ProductTask,
 } from "../../apps/desktop/ipc/task/task";
-import { createTaskLifecycle } from "../../apps/desktop/runtime/lifecycle";
+import { createTaskLifecycle } from "../../apps/desktop/host/runtime/lifecycle";
 import { orderAnswer, orderRows, orderTable, TABLE } from "../support/order";
 import { orderSteps } from "../support/tasks";
 import {
   createTaskCommands,
   type TaskCommandsPorts,
-} from "../../apps/desktop/task/command";
-import { TaskMutationGate } from "../../apps/desktop/task/gate";
-import type { TaskOwner } from "../../apps/desktop/task/owner";
+} from "../../apps/desktop/chat/tabs/command";
+import { TaskMutationGate } from "../../apps/desktop/chat/tabs/gate";
+import type { TaskOwner } from "../../apps/desktop/chat/tabs/owner";
 
 // The order in which a task command is refused, over every combination of what
 // the desktop knows. The table was written by the TypeScript that decided it; Go

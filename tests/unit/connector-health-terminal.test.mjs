@@ -1,6 +1,6 @@
 import { admissionFixture, openAuthority } from "../support/desktop-admission";
-import { createConfigurationConnector } from "../../apps/desktop/configuration/connector/commands";
-import { connectorHealth } from "../../apps/desktop/connector/health.ts";
+import { createConfigurationConnector } from "../../apps/desktop/computer/connector/commands";
+import { connectorHealth } from "../../apps/desktop/computer/connector/health.ts";
 import { connectorHost } from "../support/connector-host.ts";
 import { expect, it, vi } from "vitest";
 import {

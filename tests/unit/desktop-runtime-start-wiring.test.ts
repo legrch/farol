@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { composition, lends } from "../support/composition";
 
-// The local runtime step is tested in apps/desktop/runtime/start.test.ts with
+// The local runtime step is tested in apps/desktop/host/runtime/start.test.ts with
 // injected ports. Nothing else checks which cells and owners main lends it, so
 // this asserts the wiring as text; it executes nothing from the composition.
 

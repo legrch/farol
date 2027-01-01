@@ -3,7 +3,7 @@ import {
   answered,
   fakeOperationsLog,
 } from "../../../tests/support/operations-log";
-import type { Outcome } from "../bridge/wire";
+import type { Outcome } from "../engine/bridge/wire";
 import { OperationsWriter } from "./writer";
 
 const metadata = { source: "You", kind: "chat.turn", target: {} } as const;

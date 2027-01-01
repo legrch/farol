@@ -10,7 +10,7 @@ import {
   type ComputerInstructionRead,
   type ComputerInstructionMissing,
   type ComputerInstructionUnavailable,
-} from "../../apps/desktop/bridge/wire.ts";
+} from "../../apps/desktop/engine/bridge/wire.ts";
 
 // Pure generated-wire vectors only: no Client, child, filesystem or live owner.
 const correlation: ComputerCatalogueRequest = {

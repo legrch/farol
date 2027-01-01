@@ -3,26 +3,26 @@ import {
   WORKSPACE_EDIT_ACK_HOLD_ENV,
   WORKSPACE_EDIT_ACK_HOLD_INVALID,
   e2eBudget,
-} from "../configuration/fault";
+} from "../settings/fault";
 import {
   foreignAcknowledgementCount,
   waitForInstanceAcknowledgement,
   writeInstanceAcknowledgement,
 } from "../host/instance/peer";
-import type { SecureMcpConnectorRuntime } from "../connector/remote";
+import type { SecureMcpConnectorRuntime } from "../computer/connector/remote";
 import type { ProductConfigurationResult } from "../ipc/configuration/contract";
 import { signInOutcomeRecorder } from "../chat/startup/outcome";
 import { readChatHistoryView } from "../chat/history/history";
-import { createCoreReporters } from "../core/report";
-import { connectionRuntime } from "../connector/projection";
+import { createCoreReporters } from "../engine/report";
+import { connectionRuntime } from "../computer/connector/projection";
 import { createExecutableHost } from "../host/computer/executable";
 import { createInstance } from "../host/instance/instance";
 import { isPromotionLeaseHeldSync } from "../host/startup/lease";
 import { chatGptRouteDisposal, runtimeStop } from "../host/stop";
 import { desktopCodexChildHomes } from "../host/settings";
-import { createModelHost } from "../runtime/model";
+import { createModelHost } from "../host/runtime/model";
 import { readRetiredRepliesView } from "../chat/history/retired";
-import { createRuntimeStatus, type EnginePort } from "../runtime/status";
+import { createRuntimeStatus, type EnginePort } from "../host/runtime/status";
 import { createIpc } from "../shell/ipc";
 import { bindPageNotice } from "../chat/notice";
 import type { AuthorityStep } from "./authority";

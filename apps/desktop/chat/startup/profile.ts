@@ -1,4 +1,4 @@
-import { BridgeError } from "../../bridge/errors";
+import { BridgeError } from "../../engine/bridge/errors";
 
 // The Chat startup profile: what the controlled E2E lane captures from the
 // saved task settings once configuration is ready. A refusal classified as a

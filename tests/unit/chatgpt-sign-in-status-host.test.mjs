@@ -17,7 +17,7 @@ import { deriveSurfaceLayout } from "../../apps/desktop/window/layout.ts";
 import { surfaceLayout } from "../../apps/desktop/shell/navigation.ts";
 import { navigationHost } from "../support/navigation-host.ts";
 import { signInOutcomeRecorder } from "../../apps/desktop/chat/startup/outcome.ts";
-import { createConfigurationChatgpt } from "../../apps/desktop/configuration/chatgpt.ts";
+import { createConfigurationChatgpt } from "../../apps/desktop/settings/chatgpt.ts";
 
 // Actual host code with injected route mechanics. The ChatGPT command handler,
 // the sign-in return recorder, the retained route's callbacks and the layout
@@ -25,7 +25,7 @@ import { createConfigurationChatgpt } from "../../apps/desktop/configuration/cha
 // configuration dispatch. No browser, network, state writer, credential,
 // provider or shared build output participates.
 const dispatchSource = fs.readFileSync(
-  "apps/desktop/configuration/dispatch.ts",
+  "apps/desktop/settings/dispatch.ts",
   "utf8",
 );
 const dispatchTree = parse(dispatchSource, {

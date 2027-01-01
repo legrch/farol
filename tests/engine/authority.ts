@@ -1,7 +1,7 @@
 import type {
   ComputerAuthorityChange,
   SettingsDocumentState,
-} from "../../apps/desktop/bridge/wire";
+} from "../../apps/desktop/engine/bridge/wire";
 
 // Go's admission and stop journal use individual commands for guide steps.
 const journalCommands: Readonly<Record<string, string>> = {

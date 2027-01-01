@@ -10,14 +10,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { Client } from "../../../apps/desktop/bridge/client.ts";
-import { ChatBridge } from "../../../apps/desktop/bridge/chat/chat.ts";
+import { Client } from "../../../apps/desktop/engine/bridge/client.ts";
+import { ChatBridge } from "../../../apps/desktop/engine/bridge/chat/chat.ts";
 import {
   protocolMajor,
   type BrowserSelection,
   type BrowserResolution,
   type BrowserRequiredControls,
-} from "../../../apps/desktop/bridge/wire.ts";
+} from "../../../apps/desktop/engine/bridge/wire.ts";
 
 const scenarios = ["text", "lost-send-reply", "reciprocal"] as const;
 export type GoChatResponsesScenario = (typeof scenarios)[number];

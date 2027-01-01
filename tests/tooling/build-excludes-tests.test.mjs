@@ -17,6 +17,7 @@ import {
   isColocatedTest,
   isTestSource,
 } from "../../tooling/test-placement.mjs";
+import { linuxLock } from "../support/linux-app/layout.mjs";
 
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -103,17 +104,6 @@ describe("co-located tests never reach the build", () => {
 // The application takes its locks with `open(2)`; the Linux stand-in exists
 // for tests only and reaches a bundle only if somebody substitutes it.
 describe("the Linux lock never reaches the application", () => {
-  const seam = path.join(root, "apps/desktop/lock/open.ts");
-  const linux = path.join(root, "apps/desktop/lock/linux.ts");
-  const substituted = {
-    name: "substitute",
-    setup(bundle) {
-      bundle.onResolve({ filter: /open\.ts$/ }, ({ path: file, resolveDir }) =>
-        path.resolve(resolveDir, file) === seam ? { path: linux } : null,
-      );
-    },
-  };
-
   // `output` is the name the build gives this bundle: the policy has to read
   // that file, not only the main one.
   async function judge(entry, output, options, plugins) {
@@ -159,8 +149,8 @@ describe("the Linux lock never reaches the application", () => {
     "builds %s as %s with the macOS lock alone",
     async (entry, output, options) => {
       const { verdict, inputs } = await judge(entry, output, options, []);
-      expect(inputs).toContain("apps/desktop/lock/darwin.ts");
-      expect(inputs).not.toContain("apps/desktop/lock/linux.ts");
+      expect(inputs).toContain("apps/desktop/host/lock/darwin.ts");
+      expect(inputs).not.toContain("apps/desktop/host/lock/linux.ts");
       expect(verdict).toBe("accepted");
     },
   );
@@ -169,9 +159,10 @@ describe("the Linux lock never reaches the application", () => {
     "refuses %s as %s built with the Linux lock substituted",
     async (entry, output, options) => {
       const { verdict, inputs } = await judge(entry, output, options, [
-        substituted,
+        linuxLock(root),
       ]);
-      expect(inputs).toContain("apps/desktop/lock/linux.ts");
+      expect(inputs).toContain("apps/desktop/host/lock/linux.ts");
+      expect(inputs).not.toContain("apps/desktop/host/lock/darwin.ts");
       expect(verdict).toBe(
         `BUILD_FORBIDDEN_INTEGRATION:${output}:FAROL_LINUX_LOCK`,
       );

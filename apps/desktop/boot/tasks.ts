@@ -2,7 +2,7 @@ import { dialog } from "electron";
 import { discoverExecutables } from "../host/computer/discovery";
 import type { DesktopAdmission } from "../host/admission";
 import { createShellWorkspace } from "../shell/workspace";
-import { assembleTasks, type TaskAssemblyPorts } from "../task/assembly";
+import { assembleTasks, type TaskAssemblyPorts } from "../chat/tabs/assembly";
 import type { DesktopBase } from "./base";
 
 // The task state and its hosts, and the owner's workspace commands. Everything
@@ -30,7 +30,7 @@ export function composeTasks(base: DesktopBase, later: TaskStepPorts) {
     demoMode,
     expectedTasks,
   } = base.environment;
-  // The task state and its hosts; see apps/desktop/task/assembly.ts.
+  // The task state and its hosts; see apps/desktop/chat/tabs/assembly.ts.
   const tasks = assembleTasks({
     desktopGoCore: cells.desk.goCore.get,
     env: process.env,

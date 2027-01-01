@@ -14,7 +14,7 @@ import { savedCaveat } from "../../computer/settings/held";
 import { activityRows } from "../../computer/activity/unresolved";
 import { setupRows } from "../../checkpoint/unresolved";
 import { runtimeRows } from "../../computer/connection/unresolved";
-import { editRows } from "../../computer/folder/unresolved";
+import { editRows } from "../../computer/edit/unresolved";
 
 const unresolved = (intent: Intent) =>
   intent.state === "pending" ||

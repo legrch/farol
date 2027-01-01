@@ -3,7 +3,7 @@ import {
   answered,
   fakeOperationsLog,
 } from "../../../tests/support/operations-log";
-import { RequestNotSentError } from "../bridge/errors";
+import { RequestNotSentError } from "../engine/bridge/errors";
 import { noticeInterruptedCommand } from "./interrupted";
 import { OperationsStore } from "./store";
 

@@ -6,7 +6,7 @@ import {
 } from "../feedback/stop";
 import { dependencyFences } from "./fences";
 import { earlierClientSaid } from "../../computer/connection/earlier";
-import { folderCheck, onlyFileMark } from "../../computer/folder/mark";
+import { folderCheck, onlyFileMark } from "../../computer/edit/mark";
 import { toMakeAgain } from "../feedback/unconfirmed";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";

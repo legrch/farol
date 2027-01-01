@@ -1,6 +1,6 @@
 import { createCleanups } from "../../apps/desktop/host/quit/cleanups";
 import { quitCollect } from "../../apps/desktop/host/quit/collect";
-import type { OwnedCloser } from "../../apps/desktop/quit/drain";
+import type { OwnedCloser } from "../../apps/desktop/host/quit/drain";
 
 // Build the real Quit collection step over a characterization context whose
 // fields stand in for main's owners. Each field is read when the collection

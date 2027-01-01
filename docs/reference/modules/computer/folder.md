@@ -123,7 +123,7 @@ the look already under way there and starts no second one. Reads of a root that
 are within their bound do not refuse each other.
 
 The desktop measures the folder itself at a pick
-(`apps/desktop/configuration/computer/workspace.ts`): that identity is what the add
+(`apps/desktop/computer/workspace.ts`): that identity is what the add
 compares with, so it stays with the dialog. It is bounded at 10 seconds, after
 which the pick is `invalid`, as for any failed measurement there, and the add is
 refused. The calls are left to run and what they find is dropped; while they do,
@@ -215,8 +215,8 @@ freezes delivery and checks the journal again before it confirms the outcome.
 
 | Window command                                                   | Owner calls                                                                                                        |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `computer.choose-workspace`                                      | `Discard`, the native picker and measurement (`configuration/computer/workspace.ts`), `Pick`.                      |
+| `computer.choose-workspace`                                      | `Discard`, the native picker and measurement (`computer/workspace.ts`), `Pick`.                                    |
 | `computer.add-workspace`                                         | `Add`, inside `computer.authority.change`.                                                                         |
 | `computer.guide-folder`                                          | `Guide`, then `ObserveGuide` until it ends. `Verify` and `Check` are steps of it.                                  |
-| launch (`connector/launch.ts`)                                   | `Withdraw`, by the launch in Go. A connector resumes only when it settled; the desktop logs the drifts it is told. |
+| launch (`computer/connector/launch.ts`)                          | `Withdraw`, by the launch in Go. A connector resumes only when it settled; the desktop logs the drifts it is told. |
 | `computer.observe-workspace-edit`, `computer.ack-workspace-edit` | `Observe`, `Acknowledge`.                                                                                          |

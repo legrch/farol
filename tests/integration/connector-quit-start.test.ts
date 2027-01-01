@@ -2,13 +2,13 @@ import {
   createConfigurationConnector,
   type ConfigurationConnectorPorts,
   type ConnectorSetupCommand,
-} from "../../apps/desktop/configuration/connector/commands";
+} from "../../apps/desktop/computer/connector/commands";
 import { admissionFixture } from "../support/desktop-admission";
 import vm from "node:vm";
 import { afterEach, expect, it, vi } from "vitest";
-import { goCoreQuitClosers } from "../../apps/desktop/quit/closers";
+import { goCoreQuitClosers } from "../../apps/desktop/host/quit/closers";
 import { collectFromContext } from "../support/quit-collect";
-import { createQuitDrain } from "../../apps/desktop/quit/drain";
+import { createQuitDrain } from "../../apps/desktop/host/quit/drain";
 
 // The real Quit collection over a start still in flight, with a scripted Go and
 // controlled time. No Electron, provider, process or profile evidence is claimed.

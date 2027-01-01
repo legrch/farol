@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import type { RetainedAnswer } from "../../bridge/chat/retained.ts";
-import type { ChatTaskFinish } from "../../bridge/wire.ts";
+import type { RetainedAnswer } from "../../engine/bridge/chat/retained.ts";
+import type { ChatTaskFinish } from "../../engine/bridge/wire.ts";
 import { createRetainedConversation, type RetainedBridge } from "./retained.ts";
 
 // The desktop's side over a scripted Go: what is shown after each answer and

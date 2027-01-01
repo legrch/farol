@@ -22,8 +22,8 @@ vi.mock("node:fs", async (original) => {
 
 // The shipped macOS lock on every host, also where tests substitute it.
 vi.mock(
-  "../../apps/desktop/lock/open.ts",
-  () => import("../../apps/desktop/lock/darwin.ts"),
+  "../../apps/desktop/host/lock/open.ts",
+  () => import("../../apps/desktop/host/lock/darwin.ts"),
 );
 
 import {

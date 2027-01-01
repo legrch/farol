@@ -82,7 +82,7 @@ describe("the executable architecture boundary", () => {
       try {
         for (const [name, text] of [
           [
-            "core/host.ts",
+            "engine/host.ts",
             "export class DesktopGoCore {}\nexport class Other {}\n",
           ],
           [file, source],
@@ -103,7 +103,7 @@ describe("the executable architecture boundary", () => {
       expect(
         checked(
           entity,
-          'import type { DesktopGoCore } from "../../core/host";\nexport type Held = DesktopGoCore;\n',
+          'import type { DesktopGoCore } from "../../engine/host";\nexport type Held = DesktopGoCore;\n',
         ),
       ).not.toContain("ARCH_ENTITY_COMPOSITION");
     });
@@ -112,22 +112,22 @@ describe("the executable architecture boundary", () => {
       [
         "a runtime import of a listed entity",
         entity,
-        'import { DesktopGoCore } from "../../core/host";\nexport const held = DesktopGoCore;\n',
+        'import { DesktopGoCore } from "../../engine/host";\nexport const held = DesktopGoCore;\n',
       ],
       [
         "another type of a listed entity",
         entity,
-        'import type { Other } from "../../core/host";\nexport type Held = Other;\n',
+        'import type { Other } from "../../engine/host";\nexport type Held = Other;\n',
       ],
       [
         "a second edge beside the listed type",
         entity,
-        'import type { DesktopGoCore } from "../../core/host";\nexport { Other } from "../../core/host";\nexport type Held = DesktopGoCore;\n',
+        'import type { DesktopGoCore } from "../../engine/host";\nexport { Other } from "../../engine/host";\nexport type Held = DesktopGoCore;\n',
       ],
       [
         "an entity that is not listed",
         "chat/account/unlisted.ts",
-        'import type { DesktopGoCore } from "../../core/host";\nexport type Held = DesktopGoCore;\n',
+        'import type { DesktopGoCore } from "../../engine/host";\nexport type Held = DesktopGoCore;\n',
       ],
     ])("rejects %s", (_name, file, source) => {
       expect(checked(file, source)).toContain("ARCH_ENTITY_COMPOSITION");

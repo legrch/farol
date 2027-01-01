@@ -1,10 +1,10 @@
 import { shell } from "electron";
 import { parseCoreArtifactDeclaration } from "../resources/attested";
-import { assembleConfiguration } from "../configuration/assembly";
-import { supportHostFacts } from "../configuration/support/facts";
+import { assembleConfiguration } from "../settings/assembly";
+import { supportHostFacts } from "../settings/support/facts";
 import type { AuthorityStep } from "./authority";
-import { createSupportWithoutCore } from "../core/evidence";
-import { coreArtifactRoot } from "../core/start";
+import { createSupportWithoutCore } from "../engine/evidence";
+import { coreArtifactRoot } from "../engine/start";
 import type { DesktopBase } from "./base";
 import type { ChatStep } from "./chat";
 import type { NavigationStep } from "./navigation";
@@ -13,7 +13,7 @@ import type { StatusStep } from "./status";
 import type { TaskStep } from "./tasks";
 import type { ViewStep } from "./views";
 
-// The configuration host; see apps/desktop/configuration/assembly. Every owner
+// The configuration host; see apps/desktop/settings/assembly. Every owner
 // it reads is built before this step, and it starts nothing.
 
 export function composeConfiguration(

@@ -4,8 +4,10 @@
 // It does nothing except on Linux.
 import { registerHooks } from "node:module";
 
-const seam = new URL("../../apps/desktop/lock/open.ts", import.meta.url).href;
-const linux = new URL("../../apps/desktop/lock/linux.ts", import.meta.url).href;
+const seam = new URL("../../apps/desktop/host/lock/open.ts", import.meta.url)
+  .href;
+const linux = new URL("../../apps/desktop/host/lock/linux.ts", import.meta.url)
+  .href;
 
 if (process.platform === "linux") {
   registerHooks({

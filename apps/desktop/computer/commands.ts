@@ -1,0 +1,85 @@
+import path from "node:path";
+
+import type { ProductConfigurationService } from "../settings/product";
+
+import {
+  type ProductConfigurationCommand,
+  type ProductConfigurationResult,
+} from "../ipc/configuration/contract";
+import type { AuthorityCommands } from "./authority";
+import type { createFolderCommands } from "./folder/commands";
+
+export type ComputerConfigurationCommand = Extract<
+  ProductConfigurationCommand,
+  { kind: `computer.${string}` }
+>;
+
+export type ConfigurationComputerPorts = Readonly<{
+  configuration: () => ProductConfigurationService | null;
+  configurationFailure: (
+    error: Extract<ProductConfigurationResult, { ok: false }>["error"],
+    connectorAttempt?: Extract<
+      ProductConfigurationResult,
+      { ok: false }
+    >["connectorAttempt"],
+  ) => ProductConfigurationResult;
+  folders: Pick<
+    ReturnType<typeof createFolderCommands>,
+    "configureAdmittedFolder"
+  >;
+  authority: AuthorityCommands;
+}>;
+
+export function createConfigurationComputer(
+  ports: ConfigurationComputerPorts,
+): Readonly<{
+  configureAdmittedComputer: (
+    command: ComputerConfigurationCommand,
+  ) => Promise<ProductConfigurationResult>;
+}> {
+  const { configuration, configurationFailure, folders, authority } = ports;
+
+  async function configureAdmittedComputer(
+    command: ComputerConfigurationCommand,
+  ): Promise<ProductConfigurationResult> {
+    if (!configuration()) return configurationFailure("SETTINGS_UNAVAILABLE");
+    switch (command.kind) {
+      case "computer.rename":
+        return authority.change(command, "rename", { name: command.name });
+      case "computer.remove-workspace":
+        return authority.change(command, "remove", {
+          workspaceId: command.workspaceId,
+        });
+      case "computer.update-exclusions": {
+        const snapshot = configuration()!.snapshot();
+        const workspace =
+          snapshot.status === "ready"
+            ? snapshot.settings.computer.workspaces.find(
+                (candidate) => candidate.workspaceId === command.workspaceId,
+              )
+            : undefined;
+        if (!workspace) return configurationFailure("WORKSPACE_NOT_FOUND");
+        return authority.change(command, "exclude", {
+          workspaceId: workspace.workspaceId,
+          excludedPaths: command.excludedPaths.map((relative) =>
+            path.join(workspace.root, ...relative.split("/")),
+          ),
+        });
+      }
+      case "computer.update-commands":
+        return authority.change(command, "commands", {
+          commands: command.commands,
+        });
+      case "computer.keep-settings":
+        return authority.change(command, "keep", {});
+      case "computer.choose-workspace":
+      case "computer.add-workspace":
+      case "computer.guide-folder":
+      case "computer.observe-workspace-edit":
+      case "computer.ack-workspace-edit":
+        return folders.configureAdmittedFolder(command);
+    }
+  }
+
+  return Object.freeze({ configureAdmittedComputer });
+}

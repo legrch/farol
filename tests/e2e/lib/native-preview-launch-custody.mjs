@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { ChildProcess } from "node:child_process";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { readProcessStart } from "../../../apps/desktop/recovery/marker.ts";
+import { readProcessStart } from "../../../apps/desktop/host/recovery/marker.ts";
 import { readOwnedChildProcesses } from "../runtime-process.mjs";
 import { desktopIdentity } from "../../../apps/desktop/host/settings.ts";
 import {

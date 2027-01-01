@@ -6,7 +6,7 @@ import {
   RetiredReplyRequestSchema,
   RetiredReplyResponseSchema,
 } from "../../ipc/chat/replies";
-import type { RecoveryArchiveReader } from "../../recovery/archive";
+import type { RecoveryArchiveReader } from "../../host/recovery/archive";
 
 export type RetiredReplyHost = Readonly<{
   historyContext: ChatHistoryContext | null;

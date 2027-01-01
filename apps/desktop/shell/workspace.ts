@@ -6,19 +6,19 @@ import type {
 import {
   createWorkspaceCommands,
   type WorkspaceCommandPorts,
-} from "../configuration/computer/files";
+} from "../computer/files";
 import {
   createWorkspaceHost,
   type WorkspaceHostPorts,
-} from "../configuration/computer/workspace";
-import type { DesktopGoCore } from "../core/host";
+} from "../computer/workspace";
+import type { DesktopGoCore } from "../engine/host";
 import { OperationsStore } from "../operations/store";
 
 // What the rest of the process asks of the owner's workspace and of the
 // operations log: the folder and file dialogs, the workspace commands and the
 // one log writer. Each owner is built on its first use, so this can be created
 // before main has declared everything a port reads. The commands and the
-// folder rules themselves live in apps/desktop/configuration.
+// folder rules themselves live in apps/desktop/settings.
 
 export type ShellWorkspacePorts = Readonly<
   Omit<

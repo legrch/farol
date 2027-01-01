@@ -4,7 +4,7 @@ import {
   methodKinds,
   requiresOperationID,
   validate,
-} from "../../apps/desktop/bridge/wire.ts";
+} from "../../apps/desktop/engine/bridge/wire.ts";
 
 // The examples the Go peer validates too. No provider or native qualification.
 const fixture = JSON.parse(

@@ -6,7 +6,7 @@ import {
 } from "../../apps/desktop/ipc/configuration/conversation.ts";
 import { ProductConfigurationCommandSchema } from "../../apps/desktop/ipc/configuration/contract.ts";
 import { configurationEffect } from "../../apps/desktop/ipc/configuration/result.ts";
-import type { ReadConversationProjection } from "../../apps/desktop/bridge/chat/conversation.ts";
+import type { ReadConversationProjection } from "../../apps/desktop/engine/bridge/chat/conversation.ts";
 
 const handle = {
   handleId: "handle",

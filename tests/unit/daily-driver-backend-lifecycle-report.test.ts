@@ -3,24 +3,24 @@ import vm from "node:vm";
 import { stripTypeScriptTypes } from "node:module";
 import { parse } from "@babel/parser";
 import { afterEach, expect, it, vi } from "vitest";
-import { createCoreReporters } from "../../apps/desktop/core/report";
+import { createCoreReporters } from "../../apps/desktop/engine/report";
 import { createTotalOperationsRecorder } from "../../apps/desktop/operations/recorder";
-import { desktopCoreArtifactRoot } from "../../apps/desktop/core/layout";
+import { desktopCoreArtifactRoot } from "../../apps/desktop/engine/layout";
 import type {
   DesktopCoreSelection,
   DesktopGoCore,
-} from "../../apps/desktop/core/host";
+} from "../../apps/desktop/engine/host";
 import {
   startGoCore,
   type GoCoreStartPorts,
-} from "../../apps/desktop/core/start";
+} from "../../apps/desktop/engine/start";
 
 // Execute the actual desktop diagnostic sink and its selected callback values.
 // Child/native mechanics are covered separately with controlled producers;
 // this fixture is not an installed process or durable diagnostic witness.
 const status = fs.readFileSync("apps/desktop/boot/status.ts", "utf8");
 const owners = fs.readFileSync("apps/desktop/boot/owners.ts", "utf8");
-const host = fs.readFileSync("apps/desktop/core/host.ts", "utf8");
+const host = fs.readFileSync("apps/desktop/engine/host.ts", "utf8");
 const statusTree = parse(status, {
   sourceType: "module",
   plugins: ["typescript"],

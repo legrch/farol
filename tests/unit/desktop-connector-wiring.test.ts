@@ -3,22 +3,22 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { composition, everyStep, lends } from "../support/composition";
 
-// The connector supervisor lives in apps/desktop/connector/supervisor.ts and
+// The connector supervisor lives in apps/desktop/computer/connector/supervisor.ts and
 // is tested there with injected ports. Nothing else checks which main-process
 // state each port reads, so a swapped getter would pass every other test. This
 // asserts the wiring as text; it executes nothing from the composition.
 
 const connectorAssemblySource = path.resolve(
   import.meta.dirname,
-  "../../apps/desktop/connector/assembly.ts",
+  "../../apps/desktop/computer/connector/assembly.ts",
 );
 const configurationAssemblySource = path.resolve(
   import.meta.dirname,
-  "../../apps/desktop/configuration/assembly.ts",
+  "../../apps/desktop/settings/assembly.ts",
 );
 const dispatchSource = path.resolve(
   import.meta.dirname,
-  "../../apps/desktop/configuration/dispatch.ts",
+  "../../apps/desktop/settings/dispatch.ts",
 );
 
 async function lentTo(assembly: string): Promise<string> {

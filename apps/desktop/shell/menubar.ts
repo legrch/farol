@@ -2,7 +2,10 @@ import type {
   ConnectionRuntime,
   ConnectionStatusView,
 } from "../ipc/computer/status";
-import { connectionChecking, connectionRuntime } from "../connector/projection";
+import {
+  connectionChecking,
+  connectionRuntime,
+} from "../computer/connector/projection";
 import {
   connectionFacts,
   connectionState,

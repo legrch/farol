@@ -147,7 +147,7 @@ try {
 }
 const outputs = {
   "gen/desktop/v1/wire.go": formattedGo,
-  "apps/desktop/bridge/wire.ts": ts,
+  "apps/desktop/engine/bridge/wire.ts": ts,
 };
 // Prettier is the existing TS authority. Its exact locked formatter is used here.
 for (const [file, source] of Object.entries(outputs)) {

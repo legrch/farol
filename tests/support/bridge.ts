@@ -2,9 +2,9 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { vi } from "vitest";
-import { Client } from "../../apps/desktop/bridge/client.ts";
-import { Decoder, frame } from "../../apps/desktop/bridge/frame.ts";
-import type { Json, Request } from "../../apps/desktop/bridge/wire.ts";
+import { Client } from "../../apps/desktop/engine/bridge/client.ts";
+import { Decoder, frame } from "../../apps/desktop/engine/bridge/frame.ts";
+import type { Json, Request } from "../../apps/desktop/engine/bridge/wire.ts";
 
 // A client over a framed in-memory peer that answers the handshake alone. It
 // proves the client's rules, not what Go does.

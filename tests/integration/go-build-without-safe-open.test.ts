@@ -1,7 +1,10 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const runtimeStatus = fs.readFileSync("apps/desktop/runtime/status.ts", "utf8");
+const runtimeStatus = fs.readFileSync(
+  "apps/desktop/host/runtime/status.ts",
+  "utf8",
+);
 
 describe("main process and renderer wiring", () => {
   it("publishes whether the Git checks exist", () => {

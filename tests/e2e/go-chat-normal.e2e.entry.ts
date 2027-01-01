@@ -12,7 +12,7 @@ import { ChatGptRoute } from "../../apps/desktop/chatgpt/route.ts";
 import { ProductSettingsSchema } from "../../apps/desktop/ipc/configuration/contract.ts";
 import { BuildIdentitySchema } from "../../apps/desktop/ipc/shell/identity.ts";
 import { createDesktopChatBrowser } from "../../apps/desktop/chat/host.ts";
-import { GoChatBrowserDriver } from "../../apps/desktop/browser/chat.ts";
+import { GoChatBrowserDriver } from "../../apps/desktop/chatgpt/driver/chat.ts";
 import {
   ProductSettingsStore,
   approving,
@@ -22,11 +22,14 @@ import {
 import {
   startDesktopGoCore,
   type DesktopGoCore,
-} from "../../apps/desktop/core/host.ts";
-import type { BrowserDriver } from "../../apps/desktop/bridge/chat/browser.ts";
-import type { Client } from "../../apps/desktop/bridge/client.ts";
-import { BridgeError } from "../../apps/desktop/bridge/errors.ts";
-import type { ChatCreate, ChatHandle } from "../../apps/desktop/bridge/wire.ts";
+} from "../../apps/desktop/engine/host.ts";
+import type { BrowserDriver } from "../../apps/desktop/engine/bridge/chat/browser.ts";
+import type { Client } from "../../apps/desktop/engine/bridge/client.ts";
+import { BridgeError } from "../../apps/desktop/engine/bridge/errors.ts";
+import type {
+  ChatCreate,
+  ChatHandle,
+} from "../../apps/desktop/engine/bridge/wire.ts";
 import { previewForIntent } from "../support/read-intent";
 
 // Independently pinned producer declarations are compiled by the harness runner

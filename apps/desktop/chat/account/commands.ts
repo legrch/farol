@@ -1,4 +1,4 @@
-import { BridgeError } from "../../bridge/errors.ts";
+import { BridgeError } from "../../engine/bridge/errors.ts";
 import type {
   ProductConfigurationCommand,
   ProductConfigurationResult,

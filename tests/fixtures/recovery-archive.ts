@@ -2,7 +2,7 @@ import type {
   ChatArchiveSummary,
   ChatArchivePage,
   ChatArchiveReply,
-} from "../../apps/desktop/bridge/wire";
+} from "../../apps/desktop/engine/bridge/wire";
 
 // Pure wire/renderer fixture. No native record, old completion, ACK, owner or
 // HistoryOrigin is created. Recorded outcome is deliberately not authority.

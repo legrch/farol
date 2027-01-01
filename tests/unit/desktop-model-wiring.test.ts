@@ -11,11 +11,11 @@ import { composition, everyStep, lends } from "../support/composition";
 
 const connectorAssemblySource = path.resolve(
   import.meta.dirname,
-  "../../apps/desktop/connector/assembly.ts",
+  "../../apps/desktop/computer/connector/assembly.ts",
 );
 const configurationAssemblySource = path.resolve(
   import.meta.dirname,
-  "../../apps/desktop/configuration/assembly.ts",
+  "../../apps/desktop/settings/assembly.ts",
 );
 
 async function read(): Promise<{

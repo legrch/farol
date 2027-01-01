@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import type { LedgerAnswer } from "../bridge/chat/operation";
-import type { ChatReadonlyDiscarded } from "../bridge/wire";
-import type { PendingChatGptReadonlyTask } from "../configuration/chatgpt";
+import type { LedgerAnswer } from "../engine/bridge/chat/operation";
+import type { ChatReadonlyDiscarded } from "../engine/bridge/wire";
+import type { PendingChatGptReadonlyTask } from "../settings/chatgpt";
 import { createReadonlyHost, type ReadonlyDiscard } from "./readonly";
 
 // The read-only and attachment pending-task helpers over scripted owners. The

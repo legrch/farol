@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { validate } from "../../apps/desktop/bridge/wire.ts";
+import { validate } from "../../apps/desktop/engine/bridge/wire.ts";
 
 // Canonical generated schema only. No peer, filesystem or provider calls.
 it.each([0, 128, 129, 256, 257])(

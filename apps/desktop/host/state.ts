@@ -1,5 +1,5 @@
 import type { SetupCompletionContext } from "../ipc/computer/completion";
-import type { SecureMcpConnectorRuntime } from "../connector/remote";
+import type { SecureMcpConnectorRuntime } from "../computer/connector/remote";
 import type { ChatGptTaskJournalRecord } from "../chatgpt/record";
 import type { ChatGptSignInOutcomeDiagnostic } from "../chatgpt/profile/signin";
 import type { ChatGptRoute } from "../chatgpt/route";
@@ -7,13 +7,13 @@ import type {
   PendingChatGptReadonlyTask,
   DirectChatStart,
   GoReadonlyConversation,
-} from "../configuration/chatgpt";
-import type { QuitTrace, QuitTracePhase } from "../quit/trace";
-import type { RuntimeReady } from "../runtime/start";
+} from "../settings/chatgpt";
+import type { QuitTrace, QuitTracePhase } from "./quit/trace";
+import type { RuntimeReady } from "./runtime/start";
 import type { EngineState } from "../ipc/shell/runtime";
 import type { BrowserWindow, WebContentsView } from "electron";
 import { CHATGPT_HOME } from "../chatgpt/policy";
-import type { ProductConfigurationService } from "../configuration/product";
+import type { ProductConfigurationService } from "../settings/product";
 import { shellGeometry } from "../window/layout";
 import {
   defaultNavigationShortcuts,
@@ -25,7 +25,7 @@ import type {
   SurfaceSection,
 } from "../ipc/shell/state";
 import { NativeViewVisibility } from "../window/visibility";
-import type { DesktopGoCore } from "../core/host";
+import type { DesktopGoCore } from "../engine/host";
 import type { captureChatStartupProfile } from "../chat/startup/startup";
 import { createCell, type Cell } from "./cell";
 import { createCleanups } from "./quit/cleanups";

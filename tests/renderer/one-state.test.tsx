@@ -13,13 +13,13 @@ import {
   unavailableConnectionStatus,
   type ConnectionStatusView,
 } from "../../apps/desktop/ipc/computer/status";
-import type { ConnectionSeen } from "../../apps/desktop/bridge/computer/connection";
+import type { ConnectionSeen } from "../../apps/desktop/engine/bridge/computer/connection";
 import {
   connectionChecking,
   connectionRuntime,
-} from "../../apps/desktop/connector/projection";
-import { connectorStatus } from "../../apps/desktop/connector/view";
-import type { ConnectorSupervisorPorts } from "../../apps/desktop/connector/ports";
+} from "../../apps/desktop/computer/connector/projection";
+import { connectorStatus } from "../../apps/desktop/computer/connector/view";
+import type { ConnectorSupervisorPorts } from "../../apps/desktop/computer/connector/ports";
 import { menuBarReading, startMenuBar } from "../../apps/desktop/shell/menubar";
 import { createMenuBar } from "../../apps/desktop/shell/tray";
 import { fixture } from "./fixture";

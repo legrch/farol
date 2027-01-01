@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { composition, everyStep, lends } from "../support/composition";
 
-// The `task.*` command switch lives in apps/desktop/task/command.ts and is
+// The `task.*` command switch lives in apps/desktop/chat/tabs/command.ts and is
 // tested there with injected ports. Nothing else checks which main-process
 // state each port reads or writes, so a swapped getter or setter would pass
 // every other test. This asserts the wiring as text; it executes nothing from
@@ -11,11 +11,11 @@ import { composition, everyStep, lends } from "../support/composition";
 
 const dispatchSource = path.resolve(
   import.meta.dirname,
-  "../../apps/desktop/task/dispatch.ts",
+  "../../apps/desktop/chat/tabs/dispatch.ts",
 );
 const assemblySource = path.resolve(
   import.meta.dirname,
-  "../../apps/desktop/task/assembly.ts",
+  "../../apps/desktop/chat/tabs/assembly.ts",
 );
 
 // `source` is main, `owner` the assembly, `body` the builder there and `lent`

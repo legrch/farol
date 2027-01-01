@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { composition, everyStep, lends } from "../support/composition";
 
-// The owner-workspace commands live in apps/desktop/configuration/computer/files.ts and
+// The owner-workspace commands live in apps/desktop/computer/files.ts and
 // are composed by apps/desktop/shell/workspace.ts, each tested there with
 // injected ports. Nothing else checks which main-process state each port reads
 // or that every configuration factory still gets the commands by their old
@@ -12,7 +12,7 @@ import { composition, everyStep, lends } from "../support/composition";
 
 const configurationAssemblySource = path.resolve(
   import.meta.dirname,
-  "../../apps/desktop/configuration/computer/assembly.ts",
+  "../../apps/desktop/computer/assembly.ts",
 );
 
 function flat(text: string): string {

@@ -1,7 +1,7 @@
 // The launch file of a connector, as a test reads what Go has written.
 import { createHash } from "node:crypto";
 import fs from "node:fs";
-import type { ComputerConnectorOpened } from "../../apps/desktop/bridge/wire.ts";
+import type { ComputerConnectorOpened } from "../../apps/desktop/engine/bridge/wire.ts";
 
 // Linux has no /private/tmp: the engine makes a connector's root in /tmp there.
 export const connectorParent =

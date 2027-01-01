@@ -140,13 +140,16 @@ export const stores = {
   "quit-receipt": {
     rewritten: true,
     release: [`${oldDesktop}/quit-receipt.ts`],
-    current: [`${desktop}/quit/receipt.ts`, `${desktop}/quit/store.ts`],
+    current: [
+      `${desktop}/host/quit/receipt.ts`,
+      `${desktop}/host/quit/store.ts`,
+    ],
   },
   profile: {
     release: [`${desktop}/bridge/profile-storage.ts`],
     // The engine writes the profile; the desktop reads it.
     current: [
-      `${desktop}/bridge/release/storage.ts`,
+      `${desktop}/engine/bridge/release/storage.ts`,
       "pkg/profile/open.go",
       "pkg/profile/marker.go",
       "pkg/profile/prepare.go",

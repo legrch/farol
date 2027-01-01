@@ -2,9 +2,9 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { afterEach, expect, it, vi } from "vitest";
-import { Client } from "../../apps/desktop/bridge/client";
-import { Decoder, frame } from "../../apps/desktop/bridge/frame";
-import type { Request } from "../../apps/desktop/bridge/wire";
+import { Client } from "../../apps/desktop/engine/bridge/client";
+import { Decoder, frame } from "../../apps/desktop/engine/bridge/frame";
+import type { Request } from "../../apps/desktop/engine/bridge/wire";
 
 // Real framed Client, in-memory pipes only. No Go, Electron, physical effect,
 // provider, process termination or installed acceptance is exercised here.

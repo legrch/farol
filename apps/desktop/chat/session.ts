@@ -1,6 +1,6 @@
 import type { ChatGptRoute } from "../chatgpt/route";
-import type { RetainedAnswer } from "../bridge/chat/retained";
-import type { ChatTaskFinish, ChatTaskPage } from "../bridge/wire";
+import type { RetainedAnswer } from "../engine/bridge/chat/retained";
+import type { ChatTaskFinish, ChatTaskPage } from "../engine/bridge/wire";
 import type { RetainedConversation } from "./history/retained";
 
 export type ChatGptSessionFailureCode =

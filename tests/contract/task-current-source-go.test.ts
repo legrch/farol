@@ -79,7 +79,7 @@ it("preserves the exact baseline producer with only its relative imports and the
     .join("\n");
   const original = preserved
     .replace(
-      'import {\n  validate,\n  type TaskCodexSource,\n} from "../../apps/desktop/bridge/wire.ts";',
+      'import {\n  validate,\n  type TaskCodexSource,\n} from "../../apps/desktop/engine/bridge/wire.ts";',
       'import { validate, type TaskCodexSource } from "./bridge/wire.ts";',
     )
     .replace(

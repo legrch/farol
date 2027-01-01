@@ -1,8 +1,8 @@
-import type { PendingChatGptReadonlyTask } from "../configuration/chatgpt";
+import type { PendingChatGptReadonlyTask } from "../settings/chatgpt";
 import { assembleChatTasks } from "../chat/assembly";
 import { readonlyAccountCurrent as readonlyAccountCurrentCheck } from "../chat/account/current";
 import { ReadAccountCommands } from "../chat/account/commands";
-import { createLostChat } from "../chat/task/lost";
+import { createLostChat } from "../chat/preview/lost";
 import type { ReadonlyDiscard } from "../chat/readonly";
 import type { ReadAccountConfirmation } from "../chat/account/verification";
 import type { DesktopBase } from "./base";

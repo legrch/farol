@@ -11,10 +11,10 @@ import {
 import path from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 
-import { RetainedConversationBridge } from "../../apps/desktop/bridge/chat/retained";
+import { RetainedConversationBridge } from "../../apps/desktop/engine/bridge/chat/retained";
 import { createRetainedConversation } from "../../apps/desktop/chat/history/retained";
 import { createChatGptSession } from "../../apps/desktop/chat/session";
-import { createConnectorPing } from "../../apps/desktop/connector/ping";
+import { createConnectorPing } from "../../apps/desktop/computer/connector/ping";
 import type { ProductConfigurationResult } from "../../apps/desktop/ipc/configuration/contract";
 import { published } from "../fixtures/steps";
 import { guidedSettingsFixture } from "../fixtures/guided-onboarding";

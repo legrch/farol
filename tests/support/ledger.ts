@@ -2,8 +2,8 @@ import { vi } from "vitest";
 import type {
   LedgerAnswer,
   OperationRecord,
-} from "../../apps/desktop/bridge/chat/operation";
-import type { LedgerBridge } from "../../apps/desktop/chat/task/ledger";
+} from "../../apps/desktop/engine/bridge/chat/operation";
+import type { LedgerBridge } from "../../apps/desktop/chat/preview/ledger";
 
 // Test-only. A scripted Go ledger: each call answers done unless the test gives
 // its own, and is recorded. It stores nothing and judges nothing.

@@ -9,7 +9,7 @@
 > afterwards. Sections below that describe them, the recovery `state`/`read`/Quit
 > API and the stored-reply reader of that window are historical. Still live:
 > independent fresh admission, the stored-reply archive reader
-> (`apps/desktop/recovery/archive.ts`, `apps/desktop/renderer/chat/archive/archive.tsx`)
+> (`apps/desktop/host/recovery/archive.ts`, `apps/desktop/renderer/chat/archive/archive.tsx`)
 > mounted in the Chat conversations sheet, which no control has opened since
 > `75afaab42`.
 >
@@ -146,9 +146,9 @@ leases, arbitrary interrupted-effect recovery or any successful live handoff.
 
 The Go core can end while the window stays: it crashes, is killed, or stops
 answering and is ended. Main starts another one in the same run of the app. The
-order of that is the function `replace` in `apps/desktop/core/replace.ts`, which
+order of that is the function `replace` in `apps/desktop/engine/replace.ts`, which
 is its only list; `apps/desktop/boot/restart.ts` says what each step is over the
-owners of the run, and `apps/desktop/core/restart.ts` whether and when one is
+owners of the run, and `apps/desktop/engine/restart.ts` whether and when one is
 started. It runs in the startup sequence, so Quit waits for it as for startup.
 
 - Admission closes in the tick of the loss. A command and a

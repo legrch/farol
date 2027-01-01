@@ -2,7 +2,7 @@ import fs, { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { runMarkerPath, writeOwnedRunMarker } from "../../recovery/marker";
+import { runMarkerPath, writeOwnedRunMarker } from "../recovery/marker";
 import { createCell } from "../cell";
 import { createSequence } from "../startup/sequence";
 import { assembleQuit, type QuitPorts } from "./quit";
@@ -14,7 +14,7 @@ const panel = vi.hoisted(() => ({
   stages: [] as string[],
   force: null as null | (() => void),
 }));
-vi.mock("../../quit/panel", () => ({
+vi.mock("./panel", () => ({
   QUIT_PANEL_SIZE: { width: 380, height: 270 },
   createQuitProgressWindow: (options: { onForce: () => void }) => {
     panel.stages = [];

@@ -6,9 +6,9 @@ import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
-import type { Client } from "../apps/desktop/bridge/client.ts";
-import { unstatedProfile } from "../apps/desktop/bridge/handshake.ts";
-import { spawnCore } from "../apps/desktop/bridge/spawn.ts";
+import type { Client } from "../apps/desktop/engine/bridge/client.ts";
+import { unstatedProfile } from "../apps/desktop/engine/bridge/handshake.ts";
+import { spawnCore } from "../apps/desktop/engine/bridge/spawn.ts";
 
 const run = promisify(execFile);
 

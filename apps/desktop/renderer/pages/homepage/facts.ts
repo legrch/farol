@@ -1,7 +1,7 @@
 // What Home reads of one snapshot, once, before it words anything.
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import { folderCheck, onlyFileMark } from "../../computer/folder/mark";
+import { folderCheck, onlyFileMark } from "../../computer/edit/mark";
 import { signedOutPage } from "../../chat/session/presentation";
 import { engineDown } from "../../../ipc/shell/runtime";
 import { unknownOwner } from "../../checkpoint/unknown";

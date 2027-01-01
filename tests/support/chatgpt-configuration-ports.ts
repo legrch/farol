@@ -1,4 +1,4 @@
-import type { ConfigurationChatgptPorts } from "../../apps/desktop/configuration/chatgpt";
+import type { ConfigurationChatgptPorts } from "../../apps/desktop/settings/chatgpt";
 
 // Test-only. Every port starts as one that fails loudly when a test did not
 // script it, so a handler can never reach main's state or a native owner by

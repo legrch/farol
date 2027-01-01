@@ -3,24 +3,24 @@ import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import type { LedgerAnswer } from "../../apps/desktop/bridge/chat/operation";
+import type { LedgerAnswer } from "../../apps/desktop/engine/bridge/chat/operation";
 import {
   createOperationLedger,
   type LedgerBridge,
   type OperationLedger,
-} from "../../apps/desktop/chat/task/ledger";
+} from "../../apps/desktop/chat/preview/ledger";
 import {
   recoverChatGptTask,
   recoveredOperations,
-} from "../../apps/desktop/chat/task/recover";
+} from "../../apps/desktop/chat/preview/recover";
 import { createRetainedConversation } from "../../apps/desktop/chat/history/retained";
-import { createConfigurationChatgpt } from "../../apps/desktop/configuration/chatgpt";
+import { createConfigurationChatgpt } from "../../apps/desktop/settings/chatgpt";
 import {
   startDesktopGoCore,
   type DesktopGoCore,
-} from "../../apps/desktop/core/host";
-import { launchSettings } from "../../apps/desktop/core/launch";
-import type { ChatTaskPage } from "../../apps/desktop/bridge/wire";
+} from "../../apps/desktop/engine/host";
+import { launchSettings } from "../../apps/desktop/engine/launch";
+import type { ChatTaskPage } from "../../apps/desktop/engine/bridge/wire";
 import {
   OwnerConfigurationService as ProductConfigurationService,
   ProductSettingsStore,

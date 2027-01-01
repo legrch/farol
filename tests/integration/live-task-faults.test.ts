@@ -2,10 +2,10 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createTaskLifecycle } from "../../apps/desktop/runtime/lifecycle";
-import { createTaskCommands } from "../../apps/desktop/task/command";
-import { TaskMutationGate } from "../../apps/desktop/task/gate";
-import { createTaskSurface } from "../../apps/desktop/task/surface";
+import { createTaskLifecycle } from "../../apps/desktop/host/runtime/lifecycle";
+import { createTaskCommands } from "../../apps/desktop/chat/tabs/command";
+import { TaskMutationGate } from "../../apps/desktop/chat/tabs/gate";
+import { createTaskSurface } from "../../apps/desktop/chat/tabs/surface";
 import {
   remoteOwner,
   TestRegistry,

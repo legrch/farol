@@ -2,17 +2,17 @@ import { createHash } from "node:crypto";
 import {
   TaskExecutionSettingsSchema,
   taskPolicyIdentity,
-} from "../../bridge/task/settings.ts";
-import { BridgeError } from "../../bridge/errors.ts";
+} from "../../engine/bridge/task/settings.ts";
+import { BridgeError } from "../../engine/bridge/errors.ts";
 import {
   validate,
   type ChatModelPolicy,
   type ChatBrowserModelProfile,
-} from "../../bridge/wire.ts";
+} from "../../engine/bridge/wire.ts";
 import {
   GoChatBrowserDriver,
   type QualifiedControlTranslation,
-} from "../../browser/chat.ts";
+} from "../../chatgpt/driver/chat.ts";
 
 export type CompiledChatModelProfile = Readonly<{
   metadata: ChatBrowserModelProfile;

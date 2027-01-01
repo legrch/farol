@@ -8,11 +8,11 @@ import type {
   TaskOwner,
   TaskQuery,
   TaskRef,
-} from "../../apps/desktop/task/owner";
+} from "../../apps/desktop/chat/tabs/owner";
 import {
   createRemoteTaskOwner,
   type RemoteTaskOwnerPorts,
-} from "../../apps/desktop/task/remote";
+} from "../../apps/desktop/chat/tabs/remote";
 import {
   createPromotionFence,
   PromotionLeaseLost,

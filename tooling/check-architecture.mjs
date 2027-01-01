@@ -71,26 +71,25 @@ const enforcement = enforcementSwitch({
 // What the window runs. The rest of the source never depends on it: what both
 // sides need belongs to `apps/desktop/ipc`.
 const rendererTree = /^apps\/desktop\/renderer\//u;
-const mainEntityTree =
-  /^apps\/desktop\/(?:task|chat|connector|configuration)\//u;
-const compositionTree = /^apps\/desktop\/(?:boot|core)\//u;
+const mainEntityTree = /^apps\/desktop\/(?:chat|computer|settings)\//u;
+const compositionTree = /^apps\/desktop\/(?:boot|engine\/(?!bridge\/))/u;
 // Remove each row when the entity receives its own port. Only the named
-// type from core/host is allowed, never a runtime dependency on the host.
+// type from engine/host is allowed, never a runtime dependency on the host.
 const legacyHostTypes = new Map([
   ["chat/account/current.ts", "DesktopGoCore"],
   ["chat/host.ts", "DesktopBrowserConnection"],
   ["chat/readonly.ts", "DesktopGoCore"],
-  ["configuration/composition.ts", "DesktopGoCore"],
-  ["configuration/connector/commands.ts", "DesktopGoCore"],
-  ["configuration/computer/host.ts", "DesktopGoCore"],
-  ["configuration/ports.ts", "DesktopGoCore"],
-  ["configuration/settings/service.ts", "DesktopGoCore"],
-  ["configuration/support/commands.ts", "DesktopGoCore"],
-  ["connector/assembly.ts", "DesktopGoCore"],
-  ["connector/capture.ts", "DesktopGoCore"],
-  ["connector/ports.ts", "DesktopGoCore"],
-  ["connector/watch.ts", "DesktopGoCore"],
-  ["task/assembly.ts", "DesktopGoCore"],
+  ["settings/composition.ts", "DesktopGoCore"],
+  ["computer/connector/commands.ts", "DesktopGoCore"],
+  ["computer/host.ts", "DesktopGoCore"],
+  ["settings/ports.ts", "DesktopGoCore"],
+  ["settings/service.ts", "DesktopGoCore"],
+  ["settings/support/commands.ts", "DesktopGoCore"],
+  ["computer/connector/assembly.ts", "DesktopGoCore"],
+  ["computer/connector/capture.ts", "DesktopGoCore"],
+  ["computer/connector/ports.ts", "DesktopGoCore"],
+  ["computer/connector/watch.ts", "DesktopGoCore"],
+  ["chat/tabs/assembly.ts", "DesktopGoCore"],
 ]);
 // A page composes entities, the shell composes pages and the window composes the
 // operations of them all; nothing that a page may compose knows one.
@@ -788,7 +787,7 @@ export function checkArchitecture(root, options = {}) {
         const expected = unusedHostTypes.get(entity);
         if (
           expected &&
-          relativeTarget === "apps/desktop/core/host.ts" &&
+          relativeTarget === "apps/desktop/engine/host.ts" &&
           declaration?.type === "ImportDeclaration" &&
           declaration.importKind === "type" &&
           declaration.specifiers.length === 1 &&
@@ -1001,7 +1000,7 @@ export function checkArchitecture(root, options = {}) {
       violations.push({
         code: "ARCH_ENTITY_BASELINE_STALE",
         file: `apps/desktop/${entity}`,
-        detail: `Remove the unused core/host type exception for ${name}`,
+        detail: `Remove the unused engine/host type exception for ${name}`,
       });
 
   const result = enforcement.enforce(

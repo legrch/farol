@@ -1,10 +1,10 @@
-import { settingsRefusal } from "../bridge/handshake";
+import { settingsRefusal } from "../engine/bridge/handshake";
 import type { Dialog } from "electron";
 import type { DesktopAdmission } from "./admission";
 import type { DesktopEnvironment } from "./settings";
 import type { PrimaryStartup } from "./instance/single";
-import { StartAbandoned } from "../bridge/abandon";
-import { BridgeError } from "../bridge/errors";
+import { StartAbandoned } from "../engine/bridge/abandon";
+import { BridgeError } from "../engine/bridge/errors";
 
 export const DESKTOP_STARTUP_FAILURE_PREFIX = "FAROL_STARTUP_FAILURE:";
 export const DESKTOP_LAUNCH_RESULT_PREFIX = "FAROL_SECOND_INSTANCE_RESULT:";

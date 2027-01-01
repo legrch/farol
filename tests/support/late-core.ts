@@ -2,9 +2,9 @@ import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { vi } from "vitest";
-import { Client } from "../../apps/desktop/bridge/client";
-import { Decoder, frame } from "../../apps/desktop/bridge/frame";
-import type { Context, Request } from "../../apps/desktop/bridge/wire";
+import { Client } from "../../apps/desktop/engine/bridge/client";
+import { Decoder, frame } from "../../apps/desktop/engine/bridge/frame";
+import type { Context, Request } from "../../apps/desktop/engine/bridge/wire";
 
 /**
  * The real client in front of a core that answers a call this late. No

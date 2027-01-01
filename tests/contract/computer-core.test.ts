@@ -4,9 +4,9 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Client } from "../../apps/desktop/bridge/client.ts";
-import { spawnCore } from "../../apps/desktop/bridge/spawn.ts";
-import { Decoder, frame } from "../../apps/desktop/bridge/frame.ts";
+import { Client } from "../../apps/desktop/engine/bridge/client.ts";
+import { spawnCore } from "../../apps/desktop/engine/bridge/spawn.ts";
+import { Decoder, frame } from "../../apps/desktop/engine/bridge/frame.ts";
 import {
   maxFrameBytes,
   validate,
@@ -14,7 +14,7 @@ import {
   type ComputerReadResponse,
   type ComputerReadRefusal,
   type Json,
-} from "../../apps/desktop/bridge/wire.ts";
+} from "../../apps/desktop/engine/bridge/wire.ts";
 
 // Actual Darwin native bytes + inherited pipe proof. The trusted executable is
 // test-only; approval/revocation/loss flags never appear on production wire.

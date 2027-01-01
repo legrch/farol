@@ -6,8 +6,8 @@ import {
 } from "../../../../tests/support/prepared";
 import { createCleanups } from "../../host/quit/cleanups";
 import { readonlyAccountCurrent, type ReadonlyAccountPorts } from "./current";
-import { taskFacts } from "../task/facts";
-import { createPreparedTasks } from "../task/prepared";
+import { taskFacts } from "../preview/facts";
+import { createPreparedTasks } from "../preview/prepared";
 
 // The pending read-only task's currency check: it holds only while the same
 // pending task, route and core are current and Go says the held task may still

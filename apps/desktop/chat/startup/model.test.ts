@@ -4,10 +4,10 @@ import {
   captureChatModelSnapshot,
   type CompiledChatModelProfile,
 } from "./model.ts";
-import { BridgeError } from "../../bridge/errors.ts";
-import { validate } from "../../bridge/wire.ts";
-import { GoChatBrowserDriver } from "../../browser/chat.ts";
-import { taskPolicyIdentity } from "../../bridge/task/settings.ts";
+import { BridgeError } from "../../engine/bridge/errors.ts";
+import { validate } from "../../engine/bridge/wire.ts";
+import { GoChatBrowserDriver } from "../../chatgpt/driver/chat.ts";
+import { taskPolicyIdentity } from "../../engine/bridge/task/settings.ts";
 
 // Synthetic declarations only: no Go execution, physical browser, provider,
 // native/filesystem route, production catalogue or startup qualification.

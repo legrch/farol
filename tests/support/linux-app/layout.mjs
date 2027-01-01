@@ -18,20 +18,18 @@ export const LINUX_APP = "_output/linux-app";
  * the macOS lock flags do not exist there.
  */
 export function linuxLock(root) {
-  const seam = path.join(root, "apps/desktop/lock/open.ts");
+  const seam = path.join(root, "apps/desktop/host/lock/open.ts");
   return {
     name: "farol-linux-lock",
     setup(context) {
-      context.onLoad(
-        { filter: /\/desktop\/lock\/open\.ts$/ },
-        ({ path: file }) =>
-          file === seam
-            ? {
-                contents: 'export * from "./linux.ts";\n',
-                loader: "ts",
-                resolveDir: path.dirname(file),
-              }
-            : undefined,
+      context.onLoad({ filter: /open\.ts$/ }, ({ path: file }) =>
+        file === seam
+          ? {
+              contents: 'export * from "./linux.ts";\n',
+              loader: "ts",
+              resolveDir: path.dirname(file),
+            }
+          : undefined,
       );
     },
   };

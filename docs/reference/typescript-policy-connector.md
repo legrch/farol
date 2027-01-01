@@ -1,6 +1,6 @@
 # TypeScript policy: settings, connector and host
 
-What the TypeScript of `apps/desktop/configuration`, `apps/desktop/connector` and
+What the TypeScript of `apps/desktop/settings`, `apps/desktop/computer/connector` and
 `apps/desktop/host` still decides, and where that decision belongs. The target is
 Go for policy, application, state and orchestration, and TypeScript for the
 window, Electron, preload and adapters. It is read from the source, not from an

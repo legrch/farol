@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { readChatHistoryView, type ChatHistoryHost } from "./history";
-import type { ChatHistoryResult } from "../../bridge/wire";
+import type { ChatHistoryResult } from "../../engine/bridge/wire";
 
 const result = JSON.parse(
   readFileSync(

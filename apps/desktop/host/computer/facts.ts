@@ -3,12 +3,12 @@ import path from "node:path";
 import type {
   DesktopFactsBridge,
   EntryKind,
-} from "../../bridge/computer/facts";
+} from "../../engine/bridge/computer/facts";
 import type {
   ComputerDesktopFactsRequest,
   ComputerDesktopResources,
-} from "../../bridge/wire";
-import { TUNNEL_CLIENT } from "../../connector/client";
+} from "../../engine/bridge/wire";
+import { TUNNEL_CLIENT } from "../../computer/connector/client";
 import type { ProductConfigurationResult } from "../../ipc/configuration/contract";
 
 // The one place that tells Go what only the desktop knows. Go admits a change of

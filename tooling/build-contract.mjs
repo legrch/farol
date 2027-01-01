@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { BRAND_RESOURCES } from "./brand-contract.mjs";
-import { TUNNEL_CLIENT_ENTRIES } from "../apps/desktop/connector/client.ts";
+import { TUNNEL_CLIENT_ENTRIES } from "../apps/desktop/computer/connector/client.ts";
 
 // What every package generation carries.
 const COMMON_BUILD_ENTRIES = [
@@ -79,7 +79,7 @@ const FORBIDDEN_INTEGRATION_TOKENS = Object.freeze([
   "registerSchemesAsPrivileged",
   "codex-chatgpt-web",
   "synthetic://workspace/status",
-  // The Linux stand-in for the macOS lock (apps/desktop/lock/linux.ts) is for
+  // The Linux stand-in for the macOS lock (apps/desktop/host/lock/linux.ts) is for
   // tests and development builds, never for the application.
   "FAROL_LINUX_LOCK",
 ]);

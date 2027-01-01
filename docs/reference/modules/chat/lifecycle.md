@@ -150,7 +150,7 @@ account/profile qualification remains open.
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
 | M03 account recheck/withdrawal         | `TestChatStartFinalAccountMismatchPreventsOriginalAndSuccessorSend`, `TestChatAccountAuthorizationFinalDisclosureRequiresCurrentExplicitApproval` in `inbound/rpc/turn/start_test.go` and `app/capabilities/turn/capability_test.go` of `apps/engine/modules/chat` | Actual Go owners, injected journal/browser. Native/current provider account change remains separate.      |
 | M07 early output and exact second turn | `TestChatStartResolvesApprovesAndFollowsOnlyAfterACKAndSettlement` in `apps/engine/modules/chat/inbound/rpc/turn/start_test.go`                                                                                                                                    | Actual Go resolver/approval/lifecycle; injected browser. Typed React/DOM witness is separate.             |
-| M09 lost admission/replay              | `TestChatStartDuplicateOperationIncludingLostJournalOutcomeNeverCreatesSecondOwner` in `apps/engine/modules/chat/inbound/rpc/turn/start_test.go`; authorized-start cases in `apps/desktop/bridge/chat/conversation.test.ts`                                        | Go injected publication and TS injected transport; neither proves provider uncertainty recovery.          |
+| M09 lost admission/replay              | `TestChatStartDuplicateOperationIncludingLostJournalOutcomeNeverCreatesSecondOwner` in `apps/engine/modules/chat/inbound/rpc/turn/start_test.go`; authorized-start cases in `apps/desktop/engine/bridge/chat/conversation.test.ts`                                 | Go injected publication and TS injected transport; neither proves provider uncertainty recovery.          |
 | Explicit confirmation                  | `apps/desktop/chat/account/confirmation.test.ts` and `apps/desktop/chat/account/verification.test.ts`                                                                                                                                                              | Mechanical current-binding/principal comparison and retained attempts; no real browser account authority. |
 
 The injected `TestChatAccountAuthorization*` tests in
@@ -245,7 +245,7 @@ effects gate while a promotion waits still stops the reader until the wait ends.
 
 `chat.readonly.submit` withdraws a preview that is over off the reader. That is safe because no observation can be resumed
 then: the desktop admits no preview and no Send beside a running conversation.
-`apps/desktop/configuration/chatgpt.test.ts` holds it to that ("sends no readonly
+`apps/desktop/settings/chatgpt.test.ts` holds it to that ("sends no readonly
 preview made before a conversation" and "admits no second task over a conversation
 started under the readonly picker").
 
@@ -489,7 +489,7 @@ more names and could write the `chat-handoff.unknown` fence for that reason
 alone. The fence does not record its cause, so an existing one stays: only a
 store that is not fenced yet benefits.
 
-The host (`apps/desktop/bridge/chat/recorder.ts`) adds a fourth stdio pipe.
+The host (`apps/desktop/engine/bridge/chat/recorder.ts`) adds a fourth stdio pipe.
 When the child's standard output ends, it requires exactly one LF-terminated
 strict UTF-8 line carrying the expected acknowledgement. Only for such a line
 from a child that has neither failed nor been killed does it write the received

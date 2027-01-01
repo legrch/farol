@@ -1,5 +1,5 @@
-import type { QuitDrainReceipt } from "../../quit/drain";
-import type { QuitTrace } from "../../quit/trace";
+import type { QuitDrainReceipt } from "./drain";
+import type { QuitTrace } from "./trace";
 
 // Quit's record step: the receipt first, then, only for a confirmed drain, the
 // run marker written at start (N03/D2). An undrained quit, or a receipt that

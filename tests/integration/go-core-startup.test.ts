@@ -6,15 +6,15 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import {
   startDesktopGoCore,
   type DesktopGoCore,
-} from "../../apps/desktop/core/host";
+} from "../../apps/desktop/engine/host";
 import {
   launchSettings,
   restartSettings,
-} from "../../apps/desktop/core/launch";
-import type { Client } from "../../apps/desktop/bridge/client";
-import type { GoComputerAuthority } from "../../apps/desktop/core/authority";
-import type { BrowserDriver } from "../../apps/desktop/bridge/chat/browser";
-import { createFolderCommands } from "../../apps/desktop/configuration/computer/folder/commands";
+} from "../../apps/desktop/engine/launch";
+import type { Client } from "../../apps/desktop/engine/bridge/client";
+import type { GoComputerAuthority } from "../../apps/desktop/engine/authority";
+import type { BrowserDriver } from "../../apps/desktop/engine/bridge/chat/browser";
+import { createFolderCommands } from "../../apps/desktop/computer/folder/commands";
 import { ownerSettingsComputerApproval } from "../support/approval";
 
 import type { BuildIdentity } from "../../apps/desktop/ipc/shell/identity";

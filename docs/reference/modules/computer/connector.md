@@ -729,16 +729,16 @@ while that run of the app lasts.
 [resume owner](#the-go-owner-of-the-automatic-resume):
 `computer.connector.start`, `stop`, `connect`, `observe` and `signal`, and
 `computer.resume.signal`. `inbound/rpc/connection` serves them over
-`api/proto/computer/v1/connection.proto`. `bridge/computer/connection.ts` asks each once, under its own
+`api/proto/computer/v1/connection.proto`. `engine/bridge/computer/connection.ts` asks each once, under its own
 operation ID; a lost answer is unknown, the state is read again and nothing is
 sent twice. A read that expires ends alone and does not end the core's pipe. It
 follows `observe`, whose answers carry the newest state and the recoveries not
 yet told, and keeps what Go last showed once the core is gone.
 
-- `connector/command.ts` asks the owner's start, repair, stop and
+- `computer/connector/command.ts` asks the owner's start, repair, stop and
   save-and-connect, and builds the window's receipt from the one step the answer
   names. It keeps the window's one connector command at a time.
-- `connector/launch.ts` tells Go that the launch is done and that a command was
+- `computer/connector/launch.ts` tells Go that the launch is done and that a command was
   answered. It first makes sure that Go holds the desktop's facts. Where it does
   not, or the owner took the connector over before that, it still tells the
   launch, as one that may not start (`may_start`): Go then looks after the
@@ -755,12 +755,12 @@ yet told, and keeps what Go last showed once the core is gone.
   the same withdrawal, then the owner's plain start. Where it is not settled the
   answer carries the withdrawal's own status and code. A Stop ends that start
   also while the folders are looked at.
-- `connector/watch.ts` passes sleep and wake on, from the moment it follows
+- `computer/connector/watch.ts` passes sleep and wake on, from the moment it follows
   the connection, so also during the launch resume, and projects what Go shows.
   It follows one connection: that of a core started in place of a lost one
   instead of the old one. `check-health` records nothing: Go
   [judges it](#the-desktop-calls) and follows a failed one up itself.
-- `connector/remote.ts` reads the tunnel Go owns. It configures and starts none.
+- `computer/connector/remote.ts` reads the tunnel Go owns. It configures and starts none.
   `reset` forgets what an ended core showed; nothing composed calls it yet.
 - `host/quit/collect.ts` asks `stop` of kind `quit` once, whenever a core runs, with the
   deadline of the Quit; over a start under way it is eight seconds at most, so that
@@ -785,7 +785,7 @@ outcome leaves it `true` while `running` is already `false`.
 The desktop holds no binding of its own for a session Go opened. It reads the
 one in the newest observation each time: of an `open` session only while
 `running` is also true, never once the core is gone, and only of this core and
-build (`bridge/computer/connection.ts`, `bridge/computer/connector.ts`). The health view and
+build (`engine/bridge/computer/connection.ts`, `engine/bridge/computer/connector.ts`). The health view and
 `check-health`'s polling evidence use it, and refuse without it. The owner-stopped view is drawn from
 a closed session whose `ended` is `owner`, over Go's stopped health answer for
 that binding, which Go gives only while the session's recovery is settled.
@@ -941,7 +941,7 @@ at launch, after a command and after a delay over an unknown file mark.
   such a Stop, or a change that stops the connector, has no answer, the desktop
   asks the new core for an owner's Stop of its own (kind `renewed`, a row of
   Farol's in the operations log) before it tells the launch,
-  and after an unclean end always (`apps/desktop/connector/stops.ts`). Nothing
+  and after an unclean end always (`apps/desktop/computer/connector/stops.ts`). Nothing
   has to run for it: done, it leaves no runtime saved that a launch or a later
   look could resume. Where it is not done, the launch is told as one after an
   unclean end that may not start
@@ -1168,7 +1168,7 @@ lease, whichever comes first, and no place is taken for less than a second.
 A call that expires on the MCP side ends the whole connection, and with it every
 tool. A call that names no deadline therefore waits out the core: 18 seconds
 without an answer, the 15-second execution lease under which the core answers it
-and a margin (`leaseAnswerMillis` in `apps/desktop/bridge/lane.ts`). A lease
+and a margin (`leaseAnswerMillis` in `apps/desktop/engine/bridge/lane.ts`). A lease
 starts when the core reaches the call, so an answer to a call sent before it
 starts that wait anew, up to 30 seconds in all. A core that answers nothing is
 still noticed after 18 seconds, and a deadline a caller names is kept as named.
@@ -1401,7 +1401,7 @@ end of a job. Each state carries a rising revision, and the desktop keeps only a
 newer one of the same core. A sample that was never taken, for want of room or
 because its answer is late, is no evidence.
 
-`apps/desktop/connector/remote.ts` is the desktop's side. It keeps Go's last state
+`apps/desktop/computer/connector/remote.ts` is the desktop's side. It keeps Go's last state
 for the callers that must answer at once, and what Go cannot know: that an answer
 was lost. A Stop whose answer was lost is not sent again: what became of it is
 read. A core that is gone leaves a tunnel it owned

@@ -1,6 +1,6 @@
-import type { TaskExecutionSettings } from "../../apps/desktop/bridge/task/settings";
+import type { TaskExecutionSettings } from "../../apps/desktop/engine/bridge/task/settings";
 import { resolveOwnerTaskModel } from "./owner-task-model";
-import type { TaskModelPolicyResolver } from "../../apps/desktop/bridge/task/policy";
+import type { TaskModelPolicyResolver } from "../../apps/desktop/engine/bridge/task/policy";
 
 // Synthetic policy port for existing settings tests. Real Go/TS parity and
 // inherited-pipe dispatch are tested separately; this is never a host fallback.

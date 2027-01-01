@@ -12,7 +12,7 @@ const desktop = (name: string) =>
     "utf8",
   );
 
-const assembly = desktop("task/assembly");
+const assembly = desktop("chat/tabs/assembly");
 
 describe("task owner wiring in main", () => {
   it("lends the task cells as late getters", () => {

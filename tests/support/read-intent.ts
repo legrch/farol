@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { DesktopGoCore } from "../../apps/desktop/core/host";
+import type { DesktopGoCore } from "../../apps/desktop/engine/host";
 
 // Test-only. One preview of a workspace file under a fresh read intent, taken
 // as the desktop takes it: Go admits the intent, reads the file and holds the

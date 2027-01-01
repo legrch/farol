@@ -10,7 +10,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import type { ComputerConnectorBinding } from "../../apps/desktop/bridge/wire.ts";
+import type { ComputerConnectorBinding } from "../../apps/desktop/engine/bridge/wire.ts";
 import { connectorParent, launchName } from "../support/launch.ts";
 
 /** The command of the server, as the tunnel client is given it. */

@@ -5,10 +5,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { Client } from "../../apps/desktop/bridge/client";
-import { BridgeError } from "../../apps/desktop/bridge/errors";
+import type { Client } from "../../apps/desktop/engine/bridge/client";
+import { BridgeError } from "../../apps/desktop/engine/bridge/errors";
 import { OwnerConfigurationService as ProductConfigurationService } from "../support/settings";
-import { launchSettings } from "../../apps/desktop/core/launch";
+import { launchSettings } from "../../apps/desktop/engine/launch";
 import {
   goCoreExecutable,
   RuledConfigurationService,

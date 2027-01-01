@@ -3,8 +3,8 @@ import {
   ChatGptAccountObservationSchema,
   type ChatGptAccountObservation,
 } from "../../chatgpt/observation/account.ts";
-import type { PhysicalBinding } from "../../physical/api.ts";
-import type { PhysicalSurface } from "../../physical/port.ts";
+import type { PhysicalBinding } from "../../chatgpt/physical/api.ts";
+import type { PhysicalSurface } from "../../chatgpt/physical/port.ts";
 
 export type BoundChatGptAccountObservation = Readonly<{
   binding: PhysicalBinding;

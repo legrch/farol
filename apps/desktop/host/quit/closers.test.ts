@@ -1,0 +1,527 @@
+import vm from "node:vm";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { goCoreQuitClosers } from "./closers";
+import { recordQuit } from "./record";
+import { collectFromContext } from "../../../../tests/support/quit-collect";
+import { createQuitDrain, drainOwnedChildren } from "./drain";
+
+// Real helper, the real Quit record step and the real Quit collection;
+// resource lifetimes and clock are controlled. No Electron, process, account,
+// provider or retirement effects.
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: Error) => void;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("actual Quit record composition flushes final operation observations", () => {
+  function recording(shutdown?: () => Promise<boolean>) {
+    const receipt = vi.fn(async () => undefined),
+      marker = vi.fn(async () => ({ removed: true })),
+      warn = vi.fn();
+    const record = recordQuit({
+      operationsLog: () => (shutdown ? { shutdown } : undefined),
+      recordReserveMs: 2_000,
+      warn,
+      recordQuitReceipt: receipt,
+      forced: () => false,
+      setQuitDrained: () => {},
+      setQuitRecorded: () => {},
+      removeMarker: marker,
+      quitTrace: () => null,
+    });
+    return { record, receipt, marker, warn };
+  }
+  it("waits for the existing journal shutdown before recording Quit/removing marker", async () => {
+    const flush = deferred<boolean>();
+    const shutdown = vi.fn(() => flush.promise),
+      f = recording(shutdown);
+    const receipt = { drained: true, unconfirmed: [] };
+    const pending = f.record(receipt);
+    expect(shutdown).toHaveBeenCalledExactlyOnceWith(1_000);
+    expect(f.receipt).not.toHaveBeenCalled();
+    expect(f.marker).not.toHaveBeenCalled();
+    flush.resolve(true);
+    await pending;
+    expect(f.receipt).toHaveBeenCalledExactlyOnceWith(receipt);
+    expect(f.marker).toHaveBeenCalledTimes(1);
+    expect(f.warn).not.toHaveBeenCalled();
+  });
+  it.each(["false", "throw"])(
+    "keeps a content-free diagnostic on flush %s without rewriting child drain facts",
+    async (mode) => {
+      const f = recording(async () => {
+        if (mode === "throw") throw new Error("private filesystem detail");
+        return false;
+      });
+      const receipt = { drained: false, unconfirmed: ["go-core"] };
+      await f.record(receipt);
+      expect(f.warn).toHaveBeenCalledExactlyOnceWith(
+        "FAROL_OPERATIONS_LOG_FLUSH_UNCONFIRMED",
+      );
+      expect(f.receipt).toHaveBeenCalledExactlyOnceWith(receipt);
+      expect(f.marker).not.toHaveBeenCalled();
+    },
+  );
+  it("does not create an operations writer just for Quit", async () => {
+    const f = recording();
+    await f.record({ drained: true, unconfirmed: [] });
+    expect(f.receipt).toHaveBeenCalledTimes(1);
+    expect(f.warn).not.toHaveBeenCalled();
+  });
+  it("still records the original Quit when the diagnostic output is closed", async () => {
+    const f = recording(async () => false);
+    f.warn.mockImplementation(() => {
+      throw new Error("closed stderr");
+    });
+    const receipt = { drained: true, unconfirmed: [] };
+    await f.record(receipt);
+    expect(f.receipt).toHaveBeenCalledExactlyOnceWith(receipt);
+    expect(f.marker).toHaveBeenCalledTimes(1);
+  });
+});
+
+const saves = { name: "live-task-saves", close: async () => undefined };
+
+describe("Go core Quit dependency retains original closer promises", () => {
+  it.each(["connector", "dependent"])(
+    "keeps the core alive through pending %s closure, once",
+    async (name) => {
+      const dependent = deferred<void>();
+      const core = deferred<void>();
+      const events: string[] = [];
+      const closeDependent = vi.fn(() => {
+        events.push("dependent");
+        return dependent.promise;
+      });
+      const closeCore = vi.fn(() => {
+        events.push("core");
+        return core.promise;
+      });
+      const closers = goCoreQuitClosers(
+        { name, close: closeDependent },
+        closeCore,
+        saves,
+        () => true,
+      );
+      const dependencyCloser = closers[0]!;
+      const coreCloser = closers[2]!;
+      const first = dependencyCloser.close();
+      const saving = closers[1]!.close();
+      const retirement = coreCloser.close();
+      expect(dependencyCloser.close()).toBe(first);
+      await Promise.resolve();
+      expect(events).toEqual(["dependent"]);
+      dependent.resolve();
+      await Promise.all([first, saving]);
+      await vi.waitFor(() => expect(closeCore).toHaveBeenCalledTimes(1));
+      expect(events).toEqual(["dependent", "core"]);
+      core.resolve();
+      await retirement;
+      expect(closeDependent.mock.results[0]?.value).toBe(dependent.promise);
+      expect(closeCore.mock.results[0]?.value).toBe(core.promise);
+      expect(closeDependent).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("closes the exact core after a dependent rejection but names the dependent unconfirmed", async () => {
+    const error = new Error("ORIGINAL_DEPENDENT_UNKNOWN");
+    const dependent = deferred<void>();
+    const close = vi.fn(() => dependent.promise);
+    const closeCore = vi.fn(async () => undefined);
+    const closers = goCoreQuitClosers(
+      { name: "connector", close },
+      closeCore,
+      saves,
+      () => true,
+    );
+    const receipt = drainOwnedChildren(closers, 1_000);
+    dependent.reject(error);
+    await expect(closers[0]!.close()).rejects.toBe(error);
+    await expect(dependent.promise).rejects.toBe(error);
+    await expect(receipt).resolves.toEqual({
+      drained: false,
+      unconfirmed: ["connector"],
+    });
+    expect(closeCore).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("names a separately rejected core and preserves the original error", async () => {
+    const error = new Error("ORIGINAL_CORE_UNKNOWN");
+    const closeCore = vi.fn(async () => {
+      throw error;
+    });
+    const closers = goCoreQuitClosers(
+      { name: "connector", close: async () => undefined },
+      closeCore,
+      saves,
+      () => true,
+    );
+    await expect(drainOwnedChildren(closers, 1_000)).resolves.toEqual({
+      drained: false,
+      unconfirmed: ["go-core"],
+    });
+    await expect(closeCore.mock.results[0]!.value).rejects.toBe(error);
+    expect(closeCore).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not start a core close where the dependent's deadline timer fires a millisecond early", async () => {
+    vi.useFakeTimers();
+    const armed = globalThis.setTimeout;
+    vi.stubGlobal("setTimeout", (run: () => void, ms = 0) =>
+      armed(run, ms > 1 ? ms - 1 : ms),
+    );
+    const deadlineAt = Date.now() + 1_000;
+    const closeCore = vi.fn(async () => undefined);
+    const closers = goCoreQuitClosers(
+      { name: "connector", close: () => new Promise<void>(() => {}) },
+      closeCore,
+      saves,
+      () => Date.now() < deadlineAt,
+      deadlineAt,
+    );
+    const refused = expect(closers[2]!.close()).rejects.toThrow(
+      "GO_CORE_QUIT_DEADLINE_EXPIRED",
+    );
+    await vi.advanceTimersByTimeAsync(1_000);
+    await refused;
+    expect(closeCore).not.toHaveBeenCalled();
+  });
+
+  it("does not start a late core close after the dependent original Promise crosses the drain deadline", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_000_000);
+    const deadlineAt = Date.now() + 58_000;
+    const dependent = deferred<void>();
+    const close = vi.fn(() => dependent.promise);
+    const closeCore = vi.fn(async () => undefined);
+    const closers = goCoreQuitClosers(
+      { name: "connector", close },
+      closeCore,
+      saves,
+      () => Date.now() < deadlineAt,
+    );
+    const receipt = drainOwnedChildren(closers, 58_000, deadlineAt);
+    await vi.advanceTimersByTimeAsync(58_000);
+    await expect(receipt).resolves.toEqual({
+      drained: false,
+      unconfirmed: ["connector", "live-task-saves", "go-core"],
+    });
+    dependent.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    await expect(dependent.promise).resolves.toBeUndefined();
+    expect(closeCore).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["fulfilled", "rejected"] as const)(
+    "retains a late dependent %s outcome without replay or core admission",
+    async (outcome) => {
+      const dependent = deferred<void>();
+      const error = new Error("LATE_DEPENDENT_UNKNOWN");
+      const close = vi.fn(() => dependent.promise);
+      const closeCore = vi.fn(async () => undefined);
+      let allowed = true;
+      const closers = goCoreQuitClosers(
+        { name: "connector", close },
+        closeCore,
+        saves,
+        () => allowed,
+      );
+      const original = closers[0]!.close();
+      const retirement = closers[2]!.close();
+      allowed = false;
+      if (outcome === "fulfilled") dependent.resolve();
+      else dependent.reject(error);
+      if (outcome === "fulfilled")
+        await expect(original).resolves.toBeUndefined();
+      else await expect(original).rejects.toBe(error);
+      await expect(retirement).rejects.toThrow("GO_CORE_QUIT_DEADLINE_EXPIRED");
+      expect(closeCore).not.toHaveBeenCalled();
+      expect(close).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("closes task saves when there is no core", async () => {
+    const close = vi.fn(async () => undefined);
+    const closers = goCoreQuitClosers(
+      null,
+      null,
+      { ...saves, close },
+      () => true,
+    );
+    expect(closers.map((c) => c.name)).toEqual(["live-task-saves"]);
+    await closers[0]!.close();
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("actual desktop Quit collection", () => {
+  function harness() {
+    let coreAlive = true;
+    const events: string[] = [];
+    const stopped = deferred<void>();
+    const inFlightStart = Promise.resolve();
+    const stop = vi.fn(async () => {
+      events.push("connector");
+      expect(coreAlive).toBe(true);
+      await stopped.promise;
+      return { status: "done" };
+    });
+    const core = {
+      connection: { seen: undefined, stop },
+      close: vi.fn(async () => {
+        events.push("core");
+        coreAlive = false;
+      }),
+    };
+    const context = vm.createContext({
+      Date,
+      goCoreQuitClosers,
+      desktopGoCore: core,
+      connectorStartInFlight: inFlightStart,
+      startupConnectionChecking: false,
+      CONNECTOR_START_QUIT_BUDGET_MS: 8_000,
+      disposeChatGptRoutes() {},
+      disposeTaskViews() {},
+      stopRuntime() {},
+    });
+    const collect = collectFromContext(context);
+    return {
+      context,
+      collect,
+      core,
+      stopped,
+      stop,
+      events,
+    };
+  }
+
+  it("keeps the original core until the connector has stopped", async () => {
+    const h = harness();
+    const closers = h.collect({ deadlineAt: Date.now() + 1_000 });
+    const receipt = drainOwnedChildren(closers, 1_000);
+    await vi.waitFor(() => expect(h.stop).toHaveBeenCalledTimes(1));
+    expect(h.stop).toHaveBeenCalledWith("quit", expect.any(Number));
+    expect(h.core.close).not.toHaveBeenCalled();
+    h.stopped.resolve();
+    await expect(receipt).resolves.toEqual({ drained: true, unconfirmed: [] });
+    expect(h.events).toEqual(["connector", "core"]);
+  });
+
+  it("captures the original core before deferred closing", async () => {
+    const h = harness();
+    const replacementCore = {
+      connection: { seen: undefined, stop: vi.fn() },
+      close: vi.fn(async () => undefined),
+    };
+    const closers = h.collect({ deadlineAt: Date.now() + 1_000 });
+    h.context.desktopGoCore = replacementCore;
+    const receipt = drainOwnedChildren(closers, 1_000);
+    h.stopped.resolve();
+    await expect(receipt).resolves.toEqual({ drained: true, unconfirmed: [] });
+    expect(h.stop).toHaveBeenCalledWith("quit", expect.any(Number));
+    expect(h.core.close).toHaveBeenCalledTimes(1);
+    expect(replacementCore.connection.stop).not.toHaveBeenCalled();
+    expect(replacementCore.close).not.toHaveBeenCalled();
+  });
+
+  it("keeps a rejected connector unconfirmed and still closes the core", async () => {
+    const h = harness();
+    const error = new Error("ORIGINAL_CONNECTOR_UNKNOWN");
+    h.stop.mockImplementation(async () => {
+      throw error;
+    });
+    const closers = h.collect({ deadlineAt: Date.now() + 1_000 });
+    await expect(drainOwnedChildren(closers, 1_000)).resolves.toEqual({
+      drained: false,
+      unconfirmed: ["connector"],
+    });
+    await expect(
+      closers.find((c) => c.name === "connector")!.close(),
+    ).rejects.toBe(error);
+    expect(h.core.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses a new captured core close when dependent cleanup finishes after collection's deadline", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_000_000);
+    const h = harness();
+    // No start in flight, so only the drain's own deadline bounds the stop.
+    h.context.connectorStartInFlight = null;
+    const deadlineAt = Date.now() + 58_000;
+    const closers = h.collect({ deadlineAt });
+    const receipt = drainOwnedChildren(closers, 58_000, deadlineAt);
+    await vi.advanceTimersByTimeAsync(58_000);
+    await expect(receipt).resolves.toEqual({
+      drained: false,
+      // The saves wait behind the dependent, so they are not confirmed either.
+      unconfirmed: ["connector", "live-task-saves", "go-core"],
+    });
+    h.stopped.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.core.close).not.toHaveBeenCalled();
+  });
+});
+
+// Retained Mac shutdown regressions from the pre-cloud integration.
+it.each(["connector", "dependent"])(
+  "keeps Go available until %s has finished, even if its closer is called first",
+  async (name) => {
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const dependent = vi.fn(() => pending);
+    const core = vi.fn(async () => undefined);
+    const closers = goCoreQuitClosers(
+      { name, close: dependent },
+      core,
+      saves,
+      () => true,
+    );
+    const closingCore = closers[2]!.close();
+    const closingDependent = closers[0]!.close();
+    await Promise.resolve();
+    expect(dependent).toHaveBeenCalledTimes(1);
+    expect(core).not.toHaveBeenCalled();
+    release();
+    await Promise.all([closingCore, closingDependent]);
+    expect(core).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("retains a failed connector while closing Go once, without replay on reentrant Quit", async () => {
+  vi.useFakeTimers();
+  const dependent = vi.fn(async () => {
+    throw new Error("MCP_UNCONFIRMED");
+  });
+  const core = vi.fn(async () => undefined);
+  const record = vi.fn(async () => undefined);
+  const quit = vi.fn();
+  const drain = createQuitDrain({
+    prepare: async () => undefined,
+    deadlineMs: 1_000,
+    collect: () =>
+      goCoreQuitClosers(
+        { name: "connector", close: dependent },
+        core,
+        saves,
+        () => true,
+      ),
+    record,
+    quit,
+  });
+  const event = { preventDefault: vi.fn() };
+  drain.onBeforeQuit(event);
+  drain.onBeforeQuit(event);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(record).toHaveBeenCalledWith({
+    drained: false,
+    unconfirmed: ["connector"],
+  });
+  expect(dependent).toHaveBeenCalledTimes(1);
+  expect(core).toHaveBeenCalledTimes(1);
+  expect(quit).toHaveBeenCalledTimes(1);
+});
+
+it("joins the original start and MCP cleanup before retiring Go", async () => {
+  vi.useFakeTimers();
+  let completeStart!: () => void;
+  let completeMcp!: () => void;
+  const start = new Promise<void>((resolve) => {
+    completeStart = resolve;
+  });
+  const mcp = new Promise<void>((resolve) => {
+    completeMcp = resolve;
+  });
+  const core = vi.fn(async () => undefined);
+  const record = vi.fn(async () => undefined);
+  const dependent = vi.fn(async () => {
+    await start;
+    await mcp;
+  });
+  const drain = createQuitDrain({
+    prepare: async () => undefined,
+    deadlineMs: 2_000,
+    recordReserveMs: 500,
+    collect: () =>
+      goCoreQuitClosers(
+        { name: "connector", close: dependent },
+        core,
+        saves,
+        () => true,
+      ),
+    record,
+    quit: vi.fn(),
+  });
+  drain.onBeforeQuit({ preventDefault: vi.fn() });
+  await vi.advanceTimersByTimeAsync(0);
+  completeStart();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(core).not.toHaveBeenCalled();
+  expect(record).not.toHaveBeenCalled();
+  completeMcp();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(core).toHaveBeenCalledTimes(1);
+  expect(record).toHaveBeenCalledWith({ drained: true, unconfirmed: [] });
+});
+
+it("does not retire Go past a still-pending connector just to claim a clean deadline", async () => {
+  vi.useFakeTimers();
+  const core = vi.fn(async () => undefined);
+  const record = vi.fn(async () => undefined);
+  const quit = vi.fn();
+  const drain = createQuitDrain({
+    prepare: async () => undefined,
+    deadlineMs: 1_000,
+    recordReserveMs: 100,
+    collect: () =>
+      goCoreQuitClosers(
+        { name: "connector", close: () => new Promise(() => {}) },
+        core,
+        saves,
+        () => true,
+      ),
+    record,
+    quit,
+  });
+  drain.onBeforeQuit({ preventDefault: vi.fn() });
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(core).not.toHaveBeenCalled();
+  expect(record).toHaveBeenCalledWith({
+    drained: false,
+    unconfirmed: ["connector", "live-task-saves", "go-core"],
+  });
+  expect(quit).toHaveBeenCalledTimes(1);
+});
+
+it("does not start a late Go retirement from a connector that settled after its original deadline", async () => {
+  let release!: () => void;
+  const dependent = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let allowed = true;
+  const core = vi.fn(async () => undefined);
+  const closers = goCoreQuitClosers(
+    { name: "connector", close: () => dependent },
+    core,
+    saves,
+    () => allowed,
+  );
+  const original = closers[2]!.close();
+  allowed = false;
+  release();
+  await expect(original).rejects.toThrow("GO_CORE_QUIT_DEADLINE_EXPIRED");
+  expect(core).not.toHaveBeenCalled();
+});

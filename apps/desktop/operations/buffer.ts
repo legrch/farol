@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import type { Outcome } from "../bridge/wire";
+import type { Outcome } from "../engine/bridge/wire";
 import type { OperationEntry } from "../ipc/operations/row";
 import type { OperationRejection } from "../ipc/operations/snapshot";
 import type { NativeRefusalReason } from "../ipc/operations/refusal";

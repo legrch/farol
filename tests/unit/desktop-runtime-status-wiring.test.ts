@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { composition, entry, everyStep, lends } from "../support/composition";
 
-// The runtime status lives in apps/desktop/runtime/status.ts and is tested
+// The runtime status lives in apps/desktop/host/runtime/status.ts and is tested
 // there with injected ports. Nothing else checks which main-process state each
 // port reads, that the wrappers main keeps still reach the one owner, or that
 // every consumer still gets them by their old names, so a swapped getter or a
@@ -75,7 +75,7 @@ describe("runtime status wiring in main", () => {
     );
     // The environment guard stays the module's own, never a copy.
     expect(source).toContain(
-      'import {\nWORKSPACE_EDIT_ACK_HOLD_ENV,\nWORKSPACE_EDIT_ACK_HOLD_INVALID,\ne2eBudget,\n} from "../configuration/fault";',
+      'import {\nWORKSPACE_EDIT_ACK_HOLD_ENV,\nWORKSPACE_EDIT_ACK_HOLD_INVALID,\ne2eBudget,\n} from "../settings/fault";',
     );
   });
 
