@@ -124,7 +124,7 @@ func TestARouteWithdrawnDuringAnEffectRepeatsNothing(t *testing.T) {
 			if last := m.withdraw(effect.vendor, effect.method, effect.body(m, made), "effect"); last.Result.Status != "unknown" {
 				t.Fatal("the change ", told(last))
 			}
-			m.reached(effect.threads, effect.turns, effect.corrections, effect.stopped)
+			m.reached(effect.threads, effect.turns, effect.corrections, effect.stopped, effect.turns-effect.threads)
 			m.restore()
 			again := m.chat.call(effect.method, effect.body(m, made), "effect")
 			if again.Status != "ok" && again.Status != "unknown" {
@@ -133,7 +133,7 @@ func TestARouteWithdrawnDuringAnEffectRepeatsNothing(t *testing.T) {
 			if stored := m.operation("effect"); !stored.Accepted || stored.Receipt.State != "known" && stored.Receipt.State != "outcome_unknown" {
 				t.Fatalf("operation %+v", stored)
 			}
-			m.reached(effect.threads, effect.turns, effect.corrections, effect.stopped)
+			m.reached(effect.threads, effect.turns, effect.corrections, effect.stopped, effect.turns-effect.threads)
 		})
 	}
 }

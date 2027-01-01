@@ -48,7 +48,7 @@ func TestSourceOnlyLostMutationAcknowledgementIsSticky(t *testing.T) {
 					t.Fatalf("replay: %+v", again)
 				}
 			}
-			if _, err := c.Supports(context.Background(), c.selection.Binding); !errors.Is(err, domain.ErrUnknown) {
+			if _, err := c.Supports(context.Background(), c.selection.Binding); !errors.Is(err, domain.ErrUnavailable) {
 				t.Fatal("uncertainty did not fence capabilities")
 			}
 			if _, err := c.Observe(context.Background(), c.selection.Binding, completeRef()); err == nil {
@@ -583,9 +583,6 @@ func TestAHandedOffStartThatWasKeptBackIsRefused(t *testing.T) {
 	for _, followup := range []bool{false, true} {
 		for _, observed := range []bool{false, true} {
 			for _, mode := range []string{"withdrawn", "withdrawn after the thread", "disconnected", "cancelled", "answer lost"} {
-				if followup && mode == "withdrawn after the thread" {
-					continue
-				}
 				t.Run(testGuardName(followup, observed)+"/"+mode, func(t *testing.T) {
 					ctx, cancel := context.WithCancel(context.Background())
 					defer cancel()
@@ -801,11 +798,8 @@ func TestDispatchGuardImmutableOptionsAndOriginalIntent(t *testing.T) {
 				d := guardDispatch(c, followup, "original-intent")
 				expected = d.Intent
 				r, err := guardInvoke(c, context.Background(), observed, d, func(task.Reference) error { return nil })
-				want := 2
-				if followup {
-					want = 1
-				}
-				if err != nil || r.State != task.Known || len(seen) != want || len(f.seen("turn/start")) != 1 {
+				// Both start and resume check the intent, then turn/start checks it again.
+				if err != nil || r.State != task.Known || len(seen) != 2 || len(f.seen("turn/start")) != 1 {
 					t.Fatal("hook changed or intent lost", r, err, seen)
 				}
 				before := len(seen)

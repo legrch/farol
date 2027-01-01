@@ -256,6 +256,24 @@ func TestTaskHandoffParticipantWithdrawalDuringContinueHistoryPreventsNewTurn(t 
 	f.keptBack(t, "follow")
 }
 
+func TestTaskHandoffContinueLoadsTheThreadOnceAndStartsOneTurn(t *testing.T) {
+	f := taskHandoffSetup(t, false)
+	ctx := context.Background()
+	if created, err := f.send(t, ctx, task.Create, "create"); err != nil || created.State != task.Known {
+		t.Fatal(created, err)
+	}
+	f.task.Pipe.Complete("turn-1")
+	f.observe(t, task.Reference{ThreadID: "thread-exact", TurnID: "turn-1"})
+	receipt, err := f.send(t, ctx, task.Continue, "follow")
+	if err != nil || receipt.State != task.Known || receipt.Reference != (task.Reference{ThreadID: "thread-exact", TurnID: "turn-2"}) {
+		t.Fatal(receipt, err)
+	}
+	f.wrote(t, 1, 2)
+	if loads := f.task.Pipe.Count("thread/resume"); loads != 1 {
+		t.Fatal("loads", loads)
+	}
+}
+
 func TestTaskHandoffDispatchGuardRejectsCrossedOriginalIntent(t *testing.T) {
 	for _, field := range []string{"task", "turn", "operation", "parent", "digest", "action"} {
 		t.Run(field, func(t *testing.T) {

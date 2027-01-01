@@ -133,7 +133,7 @@ func (c *Client) control(parent context.Context, d client.Dispatch, progress fun
 		return refused("CODEX_PARENT_MISMATCH"), nil
 	}
 	if err := c.current(ctx, qualified.epoch); err != nil {
-		return refused("CODEX_SELECTION_CHANGED"), nil
+		return refused(codex.SelectionChanged), nil
 	}
 	uncertain := func() (task.Receipt, error) { c.blocked = true; return unknown(i.Expected), nil }
 	// Every error from the first byte on is uncertain. No RPC error, missing

@@ -249,7 +249,12 @@ func (f *TaskIngressTestPipe) reply(q TaskIngressTestRPC) (any, error) {
 		if taskIngressTestString(q.Params, "projectId") != b.ProjectID || taskIngressTestString(q.Params, "cwd") != b.Writer.Path || taskIngressTestString(q.Params, "model") != b.Model || taskIngressTestString(q.Params, "approvalPolicy") != f.Selection.ApprovalPolicy {
 			return nil, errors.New("thread selection changed")
 		}
-		return map[string]any{"thread": map[string]any{"id": "thread-exact", "projectId": b.ProjectID}, "cwd": b.Writer.Path, "model": b.Model, "approvalPolicy": f.Selection.ApprovalPolicy, "sandbox": map[string]any{"type": "workspaceWrite"}}, nil
+		return f.loaded(), nil
+	case "thread/resume":
+		if taskIngressTestString(q.Params, "threadId") != "thread-exact" || string(q.Params["excludeTurns"]) != "true" || taskIngressTestString(q.Params, "cwd") != b.Writer.Path || taskIngressTestString(q.Params, "model") != b.Model || taskIngressTestString(q.Params, "sandbox") != f.Selection.Sandbox || taskIngressTestString(q.Params, "approvalPolicy") != f.Selection.ApprovalPolicy {
+			return nil, errors.New("resume selection changed")
+		}
+		return f.loaded(), nil
 	case "turn/start":
 		if taskIngressTestString(q.Params, "threadId") != "thread-exact" || taskIngressTestString(q.Params, "cwd") != b.Writer.Path || taskIngressTestString(q.Params, "model") != b.Model || taskIngressTestString(q.Params, "effort") != b.Effort {
 			return nil, errors.New("turn selection changed")
@@ -324,6 +329,12 @@ func (f *TaskIngressTestPipe) reply(q TaskIngressTestRPC) (any, error) {
 		return map[string]any{"data": []any{map[string]any{"turnId": id, "item": map[string]any{"id": "final-" + id, "type": "agentMessage", "phase": "final_answer", "text": "retained " + id}}}, "nextCursor": nil}, nil
 	}
 	return nil, errors.New("unexpected script RPC")
+}
+
+// loaded is the answer to thread/start and thread/resume: neither starts a turn.
+func (f *TaskIngressTestPipe) loaded() map[string]any {
+	b := f.Selection.Binding
+	return map[string]any{"thread": map[string]any{"id": "thread-exact", "projectId": b.ProjectID, "cwd": b.Writer.Path, "model": b.Model}, "cwd": b.Writer.Path, "model": b.Model, "approvalPolicy": f.Selection.ApprovalPolicy, "sandbox": map[string]any{"type": "workspaceWrite"}}
 }
 
 func (f *TaskIngressTestPipe) Count(method string) int {

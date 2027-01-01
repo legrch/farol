@@ -88,7 +88,7 @@ func TestAStopDoesNotWaitForCodex(t *testing.T) {
 				if again := m.chat.call("task.handoff."+name, change.body(m, made), "effect"); again.Status != "ok" {
 					t.Fatal("the repeat ", again.Status, " ", text(again.Code))
 				}
-				m.reached(change.threads, change.turns, change.corrections, change.stopped)
+				m.reached(change.threads, change.turns, change.corrections, change.stopped, change.turns-change.threads)
 			})
 		}
 	}

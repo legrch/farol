@@ -54,6 +54,99 @@ func followupResponse(f *pipeFixture, q fixtureRequest) (any, bool) {
 	return f.response(q)
 }
 
+func TestContinueRechecksAfterResume(t *testing.T) {
+	for _, tc := range []struct{ change, code string }{
+		{"another turn", "CODEX_COMPLETED_PARENT_REQUIRED"},
+		{"another ending", "CODEX_COMPLETED_PARENT_REQUIRED"},
+		{"account", "CODEX_SELECTION_CHANGED"},
+	} {
+		t.Run(tc.change, func(t *testing.T) {
+			c, f := newFollowupFixture(t)
+			f.handle = func(q fixtureRequest) (any, bool) {
+				value, lost := followupResponse(f, q)
+				if q.method == "thread/turns/list" && len(f.seen("thread/resume")) == 1 {
+					rows := value.(map[string]any)["data"].([]any)
+					parent := rows[0].(map[string]any)
+					switch tc.change {
+					case "another turn":
+						parent["id"] = "other"
+					case "another ending":
+						parent["status"] = "failed"
+					case "account":
+						c.connection.epoch.Add(1)
+					}
+				}
+				return value, lost
+			}
+			r, err := c.Continue(context.Background(), followupDispatch(c.selection, "race"), func(task.Reference) error {
+				t.Fatal("published without starting")
+				return nil
+			})
+			if err != nil || r != refused(tc.code) || len(f.seen("turn/start")) != 0 {
+				t.Fatal(r, err)
+			}
+		})
+	}
+}
+
+func TestChatKeepsItsFenceWhenResumeFails(t *testing.T) {
+	c, f := newFollowupFixture(t)
+	f.handle = func(q fixtureRequest) (any, bool) {
+		if q.method == "thread/resume" {
+			return nil, true
+		}
+		return followupResponse(f, q)
+	}
+	d := followupDispatch(c.selection, "lost-resume")
+	r, err := c.Continue(context.Background(), d, func(task.Reference) error {
+		t.Fatal("published without starting")
+		return nil
+	})
+	if err != nil || r != unknown(d.Intent.Expected) || !c.blocked || len(f.seen("turn/start")) != 0 {
+		t.Fatal(r, err)
+	}
+}
+
+func TestContinueChecksTheLoadedThread(t *testing.T) {
+	for _, tc := range []struct {
+		name, field string
+		value       any
+		starts      int
+	}{
+		{"no model", "model", nil, 1},
+		{"the same model", "model", "fixture-model", 1},
+		{"another model", "model", "other", 0},
+		{"another folder", "cwd", "/other/writer", 0},
+		{"another project", "projectId", "other", 0},
+		{"another thread", "id", "other", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, f := newFollowupFixture(t)
+			if tc.name == "the same model" {
+				tc.value = c.selection.Binding.Model
+			}
+			f.handle = func(q fixtureRequest) (any, bool) {
+				value, lost := followupResponse(f, q)
+				if q.method == "thread/resume" {
+					value.(map[string]any)["thread"].(map[string]any)[tc.field] = tc.value
+				}
+				return value, lost
+			}
+			d := followupDispatch(c.selection, "loaded")
+			r, err := c.Continue(context.Background(), d, func(task.Reference) error { return nil })
+			if err != nil || len(f.seen("turn/start")) != tc.starts {
+				t.Fatal(r, err, len(f.seen("turn/start")))
+			}
+			if want := (task.Receipt{State: task.Known, Reference: followupRef(), Lifecycle: task.Running}); tc.starts == 1 && r != want {
+				t.Fatal(r)
+			}
+			if tc.starts == 0 && r != unknown(d.Intent.Expected) {
+				t.Fatal(r)
+			}
+		})
+	}
+}
+
 func TestSourceOnlyFollowupQualificationBindsWholeSelection(t *testing.T) {
 	mutations := map[string]func(*FollowupQualification){
 		"kind":              func(q *FollowupQualification) { q.Witness.Kind = "baseline" },
@@ -120,11 +213,21 @@ func TestSourceOnlyContinueStartsNewTurnOnExactCompletedThread(t *testing.T) {
 		t.Fatal("turn binding/policy not exact")
 	}
 	queries := f.seen("thread/turns/list")
-	if len(queries) != 2 {
+	resumes := f.seen("thread/resume")
+	if len(resumes) != 1 {
+		t.Fatal("expected one resume", resumes)
+	}
+	params := resumes[0].params
+	if len(params) != 6 || !equals(params, "threadId", completeRef().ThreadID) || string(params["excludeTurns"]) != "true" ||
+		!equals(params, "cwd", before.Binding.Writer.Path) || !equals(params, "model", before.Binding.Model) ||
+		!equals(params, "sandbox", before.Sandbox) || !equals(params, "approvalPolicy", before.ApprovalPolicy) {
+		t.Fatal("resume binding changed")
+	}
+	if len(queries) != 3 {
 		t.Fatal("missing history witnesses")
 	}
 	for j, q := range queries {
-		if !equals(q.params, "threadId", completeRef().ThreadID) || !equals(q.params, "sortDirection", "desc") || !equals(q.params, "itemsView", "notLoaded") || string(q.params["cursor"]) != "null" || string(q.params["limit"]) != []string{"1", "2"}[j] {
+		if !equals(q.params, "threadId", completeRef().ThreadID) || !equals(q.params, "sortDirection", "desc") || !equals(q.params, "itemsView", "notLoaded") || string(q.params["cursor"]) != "null" || string(q.params["limit"]) != []string{"1", "1", "2"}[j] {
 			t.Fatal("history witness not exact")
 		}
 	}
@@ -338,7 +441,7 @@ func TestSourceOnlyContinueUncertaintyRetainsLineageAndNeverReplays(t *testing.T
 			if created.State != task.Uncertain || f.launches.Load() != 1 || len(f.seen("turn/start")) != 1 || len(f.seen("thread/start")) != 0 {
 				t.Fatal("unknown fence bypassed")
 			}
-			if _, err := c.Supports(context.Background(), c.selection.Binding); !errors.Is(err, domain.ErrUnknown) {
+			if _, err := c.Supports(context.Background(), c.selection.Binding); !errors.Is(err, domain.ErrUnavailable) {
 				t.Fatal("unknown capabilities resurrected")
 			}
 		})

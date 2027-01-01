@@ -153,7 +153,7 @@ func TestTheEnginesOwnCheckGivesTheActionsBack(t *testing.T) {
 	if ran := m.checks() - before; ran != 1 {
 		t.Fatal("checks of one engine: ", ran)
 	}
-	m.reached(1, 2, 0, 0)
+	m.reached(1, 2, 0, 0, 1)
 }
 
 // A proof that refuses in the engine's own check is a row of the operations log,

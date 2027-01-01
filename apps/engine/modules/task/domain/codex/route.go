@@ -9,6 +9,15 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
+// Failures of the read-only checks before a task is admitted.
+const (
+	AccountChanged        = "CODEX_ACCOUNT_CHANGED"
+	ConnectionUnavailable = "CODEX_CONNECTION_UNAVAILABLE"
+	ModelsUnreadable      = "CODEX_MODELS_UNREADABLE"
+	ProjectsUnreadable    = "CODEX_PROJECTS_UNREADABLE"
+	SelectionChanged      = "CODEX_SELECTION_CHANGED"
+)
+
 // The codes of the approval of a Task route, as the desktop has always spelled
 // them.
 const (

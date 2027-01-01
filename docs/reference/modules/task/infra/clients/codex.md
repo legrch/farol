@@ -12,7 +12,7 @@ model/effort, grant lifetime, and a mandatory current-grant recheck. `New` is in
 `Options.RecheckDispatch` is immutable, mutation-only trusted Root wiring. Root
 must create the original retained Client with the exact initiating Parent peer
 and owning Task/journal intention check already connected. It receives the
-actual `task.Intent` before each `thread/start` / `turn/start` / `turn/steer` /
+actual `task.Intent` before each `thread/start` / `thread/resume` / `turn/start` / `turn/steer` /
 `turn/interrupt` write, after all
 awaited qualification/history, write-lock waiting and frame construction. It
 checks current original Parent and exact selected Task/binding/intent; it does
@@ -42,7 +42,9 @@ Schema evidence and initialize home/platform checks do not identify an account
 or prove Codex Desktop visibility. No live installed capability is claimed here.
 
 With a dispatch hook present, `Supports` performs fresh project/model catalogue
-checks on one connection and advertises create and active Message. Continue and Cancel each additionally require their own independent bound witness
+checks on one connection and advertises create and active Message.
+A failed check identifies the selection, connection, account, model list or
+project list. Because this check only reads, its refusal is known. Continue and Cancel each additionally require their own independent bound witness
 described below; an ordinary create/status selection leaves both unsupported.
 An effort-capable model requires the resolved binding's explicit effort; the client never rewrites the binding with a guessed default.
 Create reserves its bounded local operation fence before qualification, sends
@@ -249,7 +251,14 @@ a refused launch, reconnect a lost transport, or bypass a denial.
 
 Continue verifies the same project/writer/model-bound thread and the exact latest
 parent turn, completed, failed or interrupted, using descending history. A
-running or unrecognized parent status is refused. It sends exactly one `turn/start` on
+running or unrecognized parent status is refused. Continue always sends
+`thread/resume` with `excludeTurns: true` to load and subscribe to the thread,
+even if it is still loaded. It checks the returned thread ID and the same project,
+folder, model and policies as Create, then checks the latest parent and the
+selection again. The follow-up witness does not cover `thread/resume`: a Codex
+that cannot load the thread fails here, before any work. A failed resume fences
+the client. A handed off task gets `TASK_NOT_SENT` because loading starts no work. A Chat delegation keeps its
+unknown receipt. After these checks, Continue sends exactly one `turn/start` on
 that thread, with pinned model/effort and policy, publishes the new exact pair,
 and requires the history prefix to be `[new turn, parent]`, the parent ended as
 observed before the write, before a known ACK. The vendor method has no parent CAS;

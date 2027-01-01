@@ -39,6 +39,7 @@ var failures = []struct {
 // before anything of a task is sent: each is unavailable under its own code. A
 // failure of any other code can come after a native effect.
 var preflight = []string{
+	codex.AccountChanged, codex.ConnectionUnavailable, codex.ModelsUnreadable, codex.ProjectsUnreadable, codex.SelectionChanged,
 	codex.DaemonUnavailable, codex.DaemonIdentityMismatch, codex.DaemonStartUnknown, codex.AgentPreparing,
 	codex.HostNotConfigured, codex.HostRecheck, codex.SelectionInvalid, codex.ExecutableUnsafe, codex.CandidateStale,
 	codex.ProbeFailed, codex.Incompatible, codex.VersionInvalid, codex.DynamicToolsLacking, codex.CorrelationLacking,

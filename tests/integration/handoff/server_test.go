@@ -35,18 +35,19 @@ type appServer struct {
 	released chan struct{}
 	gone     int // listeners that gave up the socket's name
 
-	mu      sync.Mutex
-	open    map[net.Conn]*peer
-	threads []*thread
-	counts  map[string]int // every mutation that reached the server
-	listed  int            // every page of items that was asked for
-	seen    map[string]int // the same by what the sender called it
-	drops   map[string]bool
-	holds   map[string]*hold
-	nth     *counted
-	delays  map[string]*delayed
-	answers int // replies to requests the server made
-	joined  int // connections accepted
+	mu          sync.Mutex
+	open        map[net.Conn]*peer
+	threads     []*thread
+	resumeFault string
+	counts      map[string]int // every mutation that reached the server
+	listed      int            // every page of items that was asked for
+	seen        map[string]int // the same by what the sender called it
+	drops       map[string]bool
+	holds       map[string]*hold
+	nth         *counted
+	delays      map[string]*delayed
+	answers     int // replies to requests the server made
+	joined      int // connections accepted
 }
 
 // peer is one connection; a frame is written whole, whoever sends it.
@@ -59,7 +60,8 @@ type peer struct {
 type thread struct {
 	id, projectID, cwd, model string
 
-	turns []*servedTurn
+	unloaded bool
+	turns    []*servedTurn
 }
 
 type servedTurn struct {
@@ -219,6 +221,13 @@ func (s *appServer) converse(p *peer, released <-chan struct{}) {
 		}
 		reply := map[string]any{"id": message.ID}
 		result, err := s.answer(message.Method, message.Params)
+		if message.Method == "thread/resume" && err == nil {
+			if p.send(map[string]any{"method": "thread/status/changed", "params": map[string]any{
+				"threadId": message.Params["threadId"], "status": map[string]any{"type": "idle"},
+			}}) != nil {
+				return
+			}
+		}
 		if late != nil {
 			close(late.applied)
 		}
@@ -268,7 +277,7 @@ func (s *appServer) answer(method string, params map[string]any) (map[string]any
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch method {
-	case "thread/start", "turn/start", "turn/steer", "turn/interrupt":
+	case "thread/start", "thread/resume", "turn/start", "turn/steer", "turn/interrupt":
 		s.counts[method]++
 	}
 	text := func(key string) string { value, _ := params[key].(string); return value }
@@ -294,11 +303,9 @@ func (s *appServer) answer(method string, params map[string]any) (map[string]any
 		if text("projectId") != s.projectID {
 			return nil, errors.New("unknown project")
 		}
-		kind := map[string]string{"read-only": "readOnly", "workspace-write": "workspaceWrite"}[text("sandbox")]
 		started := &thread{id: "thread-" + strconv.Itoa(len(s.threads)+1), projectID: s.projectID, cwd: text("cwd"), model: text("model")}
 		s.threads = append(s.threads, started)
-		return map[string]any{"thread": s.describe(started), "cwd": started.cwd, "model": started.model,
-			"approvalPolicy": text("approvalPolicy"), "sandbox": map[string]any{"type": kind}}, nil
+		return s.loaded(started, text("sandbox"), text("approvalPolicy")), nil
 	}
 	found := s.find(text("threadId"))
 	if found == nil {
@@ -306,7 +313,29 @@ func (s *appServer) answer(method string, params map[string]any) (map[string]any
 	}
 	active := found.active()
 	switch method {
+	case "thread/resume":
+		if params["excludeTurns"] != true || text("cwd") != found.cwd || text("model") != found.model {
+			return nil, errors.New("resume settings differ")
+		}
+		if s.resumeFault == "refused" {
+			return nil, errors.New("resume refused")
+		}
+		found.unloaded = false
+		reply := s.loaded(found, text("sandbox"), text("approvalPolicy"))
+		if s.resumeFault == "folder" {
+			reply["cwd"] = found.cwd + "/other"
+		}
+		if s.resumeFault == "thread model" {
+			reply["thread"].(map[string]any)["model"] = "other"
+		}
+		if s.resumeFault == "thread folder" {
+			reply["thread"].(map[string]any)["cwd"] = found.cwd + "/other"
+		}
+		return reply, nil
 	case "turn/start":
+		if found.unloaded {
+			return nil, errors.New("thread is not loaded")
+		}
 		if active != nil {
 			return nil, errors.New("a turn is active")
 		}
@@ -399,6 +428,12 @@ func inputs(params map[string]any) (texts []string) {
 	return texts
 }
 
+func (s *appServer) loaded(found *thread, sandbox, approval string) map[string]any {
+	kind := map[string]string{"read-only": "readOnly", "workspace-write": "workspaceWrite"}[sandbox]
+	return map[string]any{"thread": s.describe(found), "cwd": found.cwd, "model": found.model,
+		"approvalPolicy": approval, "sandbox": map[string]any{"type": kind}}
+}
+
 func (s *appServer) describe(t *thread) map[string]any {
 	return map[string]any{"id": t.id, "projectId": t.projectID, "cwd": t.cwd, "model": t.model}
 }
@@ -422,6 +457,18 @@ func (t *thread) active() *servedTurn {
 func (t *servedTurn) describe() map[string]any { return map[string]any{"id": t.id, "status": t.status} }
 
 // The script. Every control acts on the server only: no engine takes part.
+
+func (s *appServer) unload(t *testing.T, id, fault string) {
+	t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	found := s.find(id)
+	if found == nil || found.active() != nil {
+		t.Fatal("no idle thread to unload", id)
+	}
+	found.unloaded = true
+	s.resumeFault = fault
+}
 
 // drop accepts the next request of method and closes its connection unanswered.
 func (s *appServer) drop(method string) {
@@ -604,7 +651,7 @@ func (s *appServer) broadcast(message map[string]any) (sent int) {
 
 // What the server saw.
 
-// mutations counts the thread/start, turn/start, turn/steer and turn/interrupt
+// mutations counts the thread/start, thread/resume, turn/start, turn/steer and turn/interrupt
 // requests that reached the server, whether or not their reply did.
 func (s *appServer) mutations() map[string]int {
 	s.mu.Lock()

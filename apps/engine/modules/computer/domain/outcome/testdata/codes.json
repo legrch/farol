@@ -227,6 +227,31 @@
       "lets an agent write",
       "TASK_AGENT_WORKSPACE_UNAVAILABLE"
     ],
+    [
+      "coding_task_create",
+      "The selected Codex or folder changed",
+      "CODEX_SELECTION_CHANGED"
+    ],
+    [
+      "coding_task_create",
+      "Farol lost the connection to Codex",
+      "CODEX_CONNECTION_UNAVAILABLE"
+    ],
+    [
+      "coding_task_create",
+      "Farol could not read the Codex model list",
+      "CODEX_MODELS_UNREADABLE"
+    ],
+    [
+      "coding_task_create",
+      "Farol could not read the Codex project list",
+      "CODEX_PROJECTS_UNREADABLE"
+    ],
+    [
+      "coding_task_create",
+      "The Codex account changed",
+      "CODEX_ACCOUNT_CHANGED"
+    ],
     ["coding_task_create", "still preparing Codex", "CODEX_AGENT_PREPARING"],
     ["coding_task_create", "answer was not seen", "CODEX_DAEMON_START_UNKNOWN"],
     [

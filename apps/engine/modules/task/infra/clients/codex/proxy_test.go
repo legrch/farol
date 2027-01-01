@@ -94,7 +94,7 @@ func TestSourceOnlyPingUsesMaskedPong(t *testing.T) {
 }
 
 func TestMethodAllowlistAndMutationClassification(t *testing.T) {
-	for _, m := range []string{"initialize", "model/list", "project/list", "thread/start", "turn/start", "turn/steer", "turn/interrupt", "thread/read", "thread/turns/list", "thread/items/list"} {
+	for _, m := range []string{"initialize", "model/list", "project/list", "thread/start", "thread/resume", "turn/start", "turn/steer", "turn/interrupt", "thread/read", "thread/turns/list", "thread/items/list"} {
 		if !allowed(m) {
 			t.Fatalf("%s refused", m)
 		}
@@ -104,7 +104,7 @@ func TestMethodAllowlistAndMutationClassification(t *testing.T) {
 			t.Fatalf("%s allowed", m)
 		}
 	}
-	for _, m := range []string{"thread/start", "turn/start", "turn/steer", "turn/interrupt"} {
+	for _, m := range []string{"thread/start", "thread/resume", "turn/start", "turn/steer", "turn/interrupt"} {
 		if !mutationMethod(m) {
 			t.Fatalf("%s is a mutation", m)
 		}
@@ -200,7 +200,7 @@ func TestSourceOnlyAStopOnlySelectionStartsSteersAndReadsNothing(t *testing.T) {
 		t.Fatal("a transcript was searched", turn)
 	}
 	// The wire itself takes none of these, whoever asks the connection.
-	for _, method := range []string{"thread/start", "turn/start", "turn/steer", "thread/items/list", "model/list", "project/list"} {
+	for _, method := range []string{"thread/start", "thread/resume", "turn/start", "turn/steer", "thread/items/list", "model/list", "project/list"} {
 		if _, err := c.connection.requestChecked(ctx, method, map[string]any{}, func() error { return nil }); !errors.Is(err, domain.ErrUnavailable) {
 			t.Fatal(method, err)
 		}

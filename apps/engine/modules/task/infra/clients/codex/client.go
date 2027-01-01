@@ -222,7 +222,7 @@ type Options struct {
 	// It must verify the original Task/journal intent and actual current Parent
 	// through the selected owner, without IO inside the owner's gate callback.
 	// Called after qualification and transport write-lock acquisition, before
-	// the first byte of each thread/start, turn/start, turn/steer or turn/interrupt.
+	// the first byte of each thread/start, thread/resume, turn/start, turn/steer or turn/interrupt.
 	// Nil keeps only reads:
 	// Supports advertises no effects and mutations become sticky unknown.
 	RecheckDispatch func(context.Context, task.Intent) error

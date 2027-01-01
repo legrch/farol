@@ -95,7 +95,7 @@ func TestNativeClientCreatesObservesSteersAndContinues(t *testing.T) {
 		t.Fatal(got)
 	}
 
-	if got, want := f.server.mutations(), (map[string]int{"thread/start": 1, "turn/start": 2, "turn/steer": 1}); !maps.Equal(got, want) {
+	if got, want := f.server.mutations(), (map[string]int{"thread/start": 1, "thread/resume": 1, "turn/start": 2, "turn/steer": 1}); !maps.Equal(got, want) {
 		t.Fatal(got)
 	}
 	turns := f.server.turns(ref.ThreadID)

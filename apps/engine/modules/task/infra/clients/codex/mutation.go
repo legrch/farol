@@ -136,28 +136,43 @@ func (c *Client) qualify(ctx context.Context) (qualification, error) {
 // runs is stopped also once Codex lists them no more.
 func (c *Client) qualifyFor(ctx context.Context, listed bool) (qualification, error) {
 	if err := c.verify(ctx); err != nil {
-		return qualification{}, err
+		return qualification{}, unavailableCheck(codex.SelectionChanged)
 	}
 	if err := c.ensure(ctx); err != nil {
-		return qualification{}, err
+		return qualification{}, unavailableCheck(codex.ConnectionUnavailable)
 	}
 	qualified := qualification{connection: c.connection, epoch: c.connection.epoch.Load()}
 	if listed {
 		if err := c.catalogue(ctx); err != nil {
-			return qualification{}, err
+			if errors.Is(err, domain.ErrUnsupported) {
+				return qualification{}, domain.ErrUnsupported
+			}
+			return qualification{}, unavailableCheck(codex.ModelsUnreadable)
 		}
 		if err := c.project(ctx); err != nil {
-			return qualification{}, err
+			if errors.Is(err, domain.ErrIdentity) {
+				return qualification{}, domain.ErrIdentity
+			}
+			return qualification{}, unavailableCheck(codex.ProjectsUnreadable)
 		}
 	}
-	if err := c.current(ctx, qualified.epoch); err != nil {
-		return qualification{}, err
-	}
-	if err := qualified.check(c); err != nil {
-		return qualification{}, err
+	if c.current(ctx, qualified.epoch) != nil || qualified.check(c) != nil {
+		switch {
+		case qualified.connection.epoch.Load() != qualified.epoch:
+			return qualification{}, unavailableCheck(codex.AccountChanged)
+		case qualified.connection.lost.Load():
+			return qualification{}, unavailableCheck(codex.ConnectionUnavailable)
+		default:
+			return qualification{}, unavailableCheck(codex.SelectionChanged)
+		}
 	}
 	return qualified, nil
 }
+
+func unavailableCheck(code string) error {
+	return errors.Join(domain.ErrUnavailable, &domain.CodexFailure{Code: code})
+}
+
 func (c *Client) current(ctx context.Context, epoch uint64) error {
 	if err := c.verify(ctx); err != nil {
 		return err

@@ -64,7 +64,7 @@ func TestALostCorrectionInATurnLongerThanTheBoundIsNeverKnown(t *testing.T) {
 		t.Fatalf("operation %+v", stored)
 	}
 	m.mutation("task.handoff.continue", following(made, "create-1", "next"), "continue-1", "ok")
-	m.reached(1, 2, 0, 0)
+	m.reached(1, 2, 0, 0, 1)
 }
 
 // A correction that Codex never took is never known also where the page after it
@@ -87,7 +87,7 @@ func TestALostCorrectionBeforeAnUnreadableAnswerIsNeverKnown(t *testing.T) {
 		t.Fatalf("operation %+v", stored)
 	}
 	m.mutation("task.handoff.continue", following(made, "create-1", "next"), "continue-1", "ok")
-	m.reached(1, 2, 0, 0)
+	m.reached(1, 2, 0, 0, 1)
 }
 
 // A lost correction is searched for also beside a final answer that is too large

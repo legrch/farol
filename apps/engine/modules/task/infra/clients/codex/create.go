@@ -55,7 +55,7 @@ func (c *Client) Create(parent context.Context, d client.Dispatch, progress func
 		return refused("CODEX_SELECTION_UNAVAILABLE"), nil
 	}
 	if err := c.current(ctx, qualified.epoch); err != nil {
-		return refused("CODEX_SELECTION_CHANGED"), nil
+		return refused(codex.SelectionChanged), nil
 	}
 	ref := task.Reference{}
 	uncertain := func() (task.Receipt, error) { c.blocked = true; return unknown(ref), nil }
@@ -67,10 +67,8 @@ func (c *Client) Create(parent context.Context, d client.Dispatch, progress func
 	if err != nil {
 		return c.unanswered(err, i, ref)
 	}
-	thread, ok := object(m, "thread")
-	id, haveID := str(thread, "id")
-	sandbox, haveSandbox := object(m, "sandbox")
-	if !ok || !haveID || !codex.Identifier(id) || !equals(thread, "projectId", i.Binding.ProjectID) || !equals(m, "cwd", i.Binding.Writer.Path) || !equals(m, "model", i.Binding.Model) || !equals(m, "approvalPolicy", c.selection.ApprovalPolicy) || !haveSandbox || !equals(sandbox, "type", c.selection.sandboxKind()) {
+	id, ok := c.selection.checkedThread(m)
+	if !ok {
 		return uncertain()
 	}
 	ref.ThreadID = id
@@ -97,4 +95,21 @@ func (c *Client) Create(parent context.Context, d client.Dispatch, progress func
 		return uncertain()
 	}
 	return task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}, nil
+}
+
+// checkedThread verifies the project and execution settings returned by start and resume.
+func (s Selection) checkedThread(m map[string]json.RawMessage) (string, bool) {
+	thread, ok := object(m, "thread")
+	id, haveID := str(thread, "id")
+	sandbox, haveSandbox := object(m, "sandbox")
+	// Codex may leave out the thread's own model, but not name another one.
+	if model := thread["model"]; len(model) != 0 && string(model) != "null" && !equals(thread, "model", s.Binding.Model) {
+		return "", false
+	}
+	if !ok || !haveID || !codex.Identifier(id) ||
+		!equals(thread, "projectId", s.Binding.ProjectID) || !equals(thread, "cwd", s.Binding.Writer.Path) || !equals(m, "cwd", s.Binding.Writer.Path) || !equals(m, "model", s.Binding.Model) ||
+		!equals(m, "approvalPolicy", s.ApprovalPolicy) || !haveSandbox || !equals(sandbox, "type", s.sandboxKind()) {
+		return "", false
+	}
+	return id, true
 }

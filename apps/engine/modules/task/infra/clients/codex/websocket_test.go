@@ -197,7 +197,7 @@ func TestSourceOnlyWebSocketPostEffectReadFailureNeverResends(t *testing.T) {
 					t.Fatalf("read failure enabled dispatch: %+v %v", again, err)
 				}
 			}
-			if _, err := c.Supports(context.Background(), c.selection.Binding); !errors.Is(err, domain.ErrUnknown) {
+			if _, err := c.Supports(context.Background(), c.selection.Binding); !errors.Is(err, domain.ErrUnavailable) {
 				t.Fatal("connection failure did not fence capability", err)
 			}
 			if _, err := c.Observe(context.Background(), c.selection.Binding, completeRef()); !errors.Is(err, domain.ErrUnknown) {

@@ -96,7 +96,7 @@ func TestTheOwnerStopsATaskWhoseRouteWasWithdrawn(t *testing.T) {
 		t.Fatalf("the second stop later %+v", stopped)
 	}
 	m.owned(made, "continue-1", "interrupted", false)
-	m.reached(1, 2, 0, 2)
+	m.reached(1, 2, 0, 2, 1)
 }
 
 // After a restart with the route gone and its folder no longer approved, Stop is
