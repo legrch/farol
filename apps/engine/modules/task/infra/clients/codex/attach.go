@@ -8,12 +8,13 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
 )
 
 // Attach starts the proxy of exactly that executable at exactly that socket. The
 // proxy forwards bytes; it starts no Codex and owns none.
 func (c *Connections) Attach(ctx context.Context, host client.CodexHost) (client.CodexConnection, error) {
-	if !canonical(host.Home) {
+	if !filesystem.Canonical(host.Home) {
 		return nil, failure(codex.RouteUnavailable)
 	}
 	stamp, err := executable(ctx, host)

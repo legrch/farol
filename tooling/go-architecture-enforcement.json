@@ -384,26 +384,6 @@
       "detail": "One file named after each operation: MatchesPolicy, Prepare"
     },
     {
-      "code": "GO_CLIENT_FILE",
-      "file": "apps/engine/modules/task/infra/clients/codex/folder.go",
-      "detail": "One file named after each operation: Measure, Shares, Repository"
-    },
-    {
-      "code": "GO_CLIENT_FILE",
-      "file": "apps/engine/modules/task/infra/clients/codex/revision.go",
-      "detail": "One file named after each operation: Head"
-    },
-    {
-      "code": "GO_CLIENT_FILE",
-      "file": "apps/engine/modules/task/infra/clients/policy/catalogue.go",
-      "detail": "One file named after each operation: DecodeCatalogue, ModelOrder"
-    },
-    {
-      "code": "GO_CLIENT_FILE",
-      "file": "apps/engine/modules/task/infra/clients/policy/json.go",
-      "detail": "One file named after each operation: DecodePolicy, DecodeSelection"
-    },
-    {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/capabilities/authority",
       "detail": "No other production package uses Writer"

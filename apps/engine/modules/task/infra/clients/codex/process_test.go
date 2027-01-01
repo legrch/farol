@@ -24,6 +24,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
 )
 
 // Fixed bytes, shell builtins only: no descendants, external sleep or network.
@@ -87,7 +88,7 @@ func newNativeProxyFixture(t *testing.T, ctx context.Context) *nativeProxyFixtur
 	if err := os.WriteFile(filepath.Join(repo, ".git", "HEAD"), []byte("ref: refs/heads/unborn\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	_, stat, err := metadata(repo)
+	_, stat, err := filesystem.Metadata(repo)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +102,7 @@ func newNativeProxyFixture(t *testing.T, ctx context.Context) *nativeProxyFixtur
 	f.listen(t)
 	f.record("synthetic selection=%+v", s)
 	for _, path := range []string{root, repo, s.ScratchRoot, s.SocketPath, s.ExecutablePath} {
-		_, stat, err := metadata(path)
+		_, stat, err := filesystem.Metadata(path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -539,7 +540,7 @@ func pinnedScratchSelection(t *testing.T) (Selection, *bool) {
 	if err := os.WriteFile(filepath.Join(repo, ".git", "HEAD"), []byte("ref: refs/heads/unborn\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	_, stat, err := metadata(repo)
+	_, stat, err := filesystem.Metadata(repo)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -554,7 +555,7 @@ func pinnedScratchSelection(t *testing.T) (Selection, *bool) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = listener.Close() })
-	_, stat, err = metadata(s.ScratchRoot)
+	_, stat, err = filesystem.Metadata(s.ScratchRoot)
 	if err != nil {
 		t.Fatal(err)
 	}

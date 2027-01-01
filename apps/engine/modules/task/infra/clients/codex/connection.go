@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
 )
 
 // Connections attaches to a running Codex to ask what a route may name, before
@@ -80,32 +81,32 @@ func unreachable(err error) string {
 
 // executable reads the file in full and answers its stamp: it has the proven
 // bytes, and is one that an approved route may start.
-func executable(ctx context.Context, host client.CodexHost) (gitMetadataStamp, error) {
-	info, native, err := metadata(host.Executable)
+func executable(ctx context.Context, host client.CodexHost) (filesystem.Stamp, error) {
+	info, native, err := filesystem.Metadata(host.Executable)
 	if err != nil || !digest.Valid(host.SHA256) || !info.Mode().IsRegular() || native.Nlink != 1 || info.Mode().Perm()&0o111 == 0 ||
 		info.Mode().Perm()&0o022 != 0 || native.Uid != uint32(os.Getuid()) && native.Uid != 0 || info.Size() <= 0 {
-		return gitMetadataStamp{}, domain.ErrIdentity
+		return filesystem.Stamp{}, domain.ErrIdentity
 	}
 	before, err := stamped(host.Executable)
 	if err != nil {
-		return gitMetadataStamp{}, err
+		return filesystem.Stamp{}, err
 	}
 	boundary := nativeBoundary{read: &reading{}}
 	if err := boundary.measure(ctx, Selection{ExecutablePath: host.Executable, ExecutableSHA256: host.SHA256}, info); err != nil {
-		return gitMetadataStamp{}, err
+		return filesystem.Stamp{}, err
 	}
 	if after, err := stamped(host.Executable); err != nil || after != before {
-		return gitMetadataStamp{}, domain.ErrIdentity
+		return filesystem.Stamp{}, domain.ErrIdentity
 	}
 	return before, nil
 }
 
-func stamped(path string) (gitMetadataStamp, error) {
+func stamped(path string) (filesystem.Stamp, error) {
 	var named unix.Stat_t
 	if err := unix.Lstat(path, &named); err != nil {
-		return gitMetadataStamp{}, err
+		return filesystem.Stamp{}, err
 	}
-	return gitMetadataIdentity(named), nil
+	return filesystem.Identity(named), nil
 }
 
 // connection is one proxy that is asked one thing at a time. Whatever goes wrong
@@ -114,7 +115,7 @@ type connection struct {
 	owner   *Connections
 	host    client.CodexHost
 	socket  controlSocket
-	stamp   gitMetadataStamp
+	stamp   filesystem.Stamp
 	folder  string
 	command *exec.Cmd
 	stream  *pipes
@@ -129,13 +130,13 @@ type connection struct {
 // private makes a folder of this account that no other may enter, or refuses the
 // one that is there.
 func private(folder string) error {
-	if !canonical(folder) {
+	if !filesystem.Canonical(folder) {
 		return domain.ErrIdentity
 	}
 	if err := os.MkdirAll(folder, 0o700); err != nil {
 		return err
 	}
-	info, native, err := metadata(folder)
+	info, native, err := filesystem.Metadata(folder)
 	if err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 || native.Uid != uint32(os.Getuid()) {
 		return domain.ErrIdentity
 	}

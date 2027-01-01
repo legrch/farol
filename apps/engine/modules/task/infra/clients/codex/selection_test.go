@@ -66,9 +66,6 @@ func TestTokenAndIdentifierShapes(t *testing.T) {
 	if !codex.Identifier("proj_1-A") || codex.Identifier("") || codex.Identifier("a.b") || codex.Identifier(strings.Repeat("a", 121)) {
 		t.Fatal("providerID")
 	}
-	if !canonical("/a/b") || canonical("/") || canonical("a/b") || canonical("/a/../b") || canonical("/a/") {
-		t.Fatal("canonical")
-	}
 }
 
 func TestValidSelectionIsAccepted(t *testing.T) {

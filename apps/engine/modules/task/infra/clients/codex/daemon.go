@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
 )
 
 // Daemon asks Codex about the shared server of an account and to start it. The
@@ -31,7 +32,7 @@ type Daemon struct {
 	// digest of the managed executable that was last read and found signed. Only a
 	// flight uses it.
 	digest struct {
-		stamp gitMetadataStamp
+		stamp filesystem.Stamp
 		value string
 	}
 }
@@ -149,7 +150,7 @@ var (
 // and after it. At its bound only the command itself is killed: what it started
 // may hold its pipes, which are drained for a moment after its exit and then
 // closed.
-func (d *Daemon) command(ctx context.Context, host client.CodexHost, proven gitMetadataStamp, verb string, bound time.Duration) ([]byte, error) {
+func (d *Daemon) command(ctx context.Context, host client.CodexHost, proven filesystem.Stamp, verb string, bound time.Duration) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, bound)
 	defer cancel()
 	command := exec.CommandContext(ctx, host.Executable, "app-server", "daemon", verb)

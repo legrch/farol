@@ -41,6 +41,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	policyapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/git"
 	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/probe"
 	settingsclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
@@ -82,7 +83,7 @@ func approves(t *testing.T) *approving {
 	a.configure()
 	a.contract = routeapi.New(a.saved, a.changes)
 	a.routes = route.New(route.Deps{Settings: reading{routepeer.Client{Contract: a.contract}, a}, Decoder: settingsclient.JSONDecoder{}, Models: taskModels,
-		Folders: codexclient.Folders{}, Probe: probe.New(filepath.Join(root, "scratch")), Connections: codexclient.NewConnections(filepath.Join(root, "scratch")),
+		Folders: git.Client{}, Probe: probe.New(filepath.Join(root, "scratch")), Connections: codexclient.NewConnections(filepath.Join(root, "scratch")),
 		Home: a.home, Now: time.Now, WithTimeout: context.WithTimeout})
 	return a
 }
@@ -98,14 +99,14 @@ func (a *approving) write(path, text string, mode os.FileMode) {
 
 // repository is a project whose linked worktree is the approved folder.
 func (a *approving) repository() {
-	git := filepath.Join(a.project, ".git")
-	must(a.t, os.MkdirAll(filepath.Join(git, "objects"), 0o700))
-	must(a.t, os.MkdirAll(filepath.Join(git, "refs"), 0o700))
-	a.write(filepath.Join(git, "HEAD"), "ref: refs/heads/unborn\n", 0o600)
-	a.write(filepath.Join(a.folder, ".git"), "gitdir: "+git+"/worktrees/writer\n", 0o600)
-	a.write(filepath.Join(git, "worktrees/writer/commondir"), "../..\n", 0o600)
-	a.write(filepath.Join(git, "worktrees/writer/gitdir"), a.folder+"/.git\n", 0o600)
-	a.write(filepath.Join(git, "worktrees/writer/HEAD"), "ref: refs/heads/unborn\n", 0o600)
+	gitDir := filepath.Join(a.project, ".git")
+	must(a.t, os.MkdirAll(filepath.Join(gitDir, "objects"), 0o700))
+	must(a.t, os.MkdirAll(filepath.Join(gitDir, "refs"), 0o700))
+	a.write(filepath.Join(gitDir, "HEAD"), "ref: refs/heads/unborn\n", 0o600)
+	a.write(filepath.Join(a.folder, ".git"), "gitdir: "+gitDir+"/worktrees/writer\n", 0o600)
+	a.write(filepath.Join(gitDir, "worktrees/writer/commondir"), "../..\n", 0o600)
+	a.write(filepath.Join(gitDir, "worktrees/writer/gitdir"), a.folder+"/.git\n", 0o600)
+	a.write(filepath.Join(gitDir, "worktrees/writer/HEAD"), "ref: refs/heads/unborn\n", 0o600)
 }
 
 func (a *approving) install() {

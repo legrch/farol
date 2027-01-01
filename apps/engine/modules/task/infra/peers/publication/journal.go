@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/git"
 )
 
 // Journal is the grant to read the stored work of a binding, under any approval
@@ -45,7 +46,7 @@ func (g *AgentGrants) Journal(ctx context.Context, binding task.Binding) (*capab
 		// the folders it checks. A folder is bound by its path and Git common
 		// directory: a reboot may renumber the volume, so the device and inode
 		// are those of today. A linked worktree of a saved route stays readable.
-		folders := codexclient.Folders{}
+		folders := git.Client{}
 		for _, folder := range []task.Root{binding.Project, binding.Writer} {
 			now, err := folders.Measure(folder.Path)
 			if err != nil {

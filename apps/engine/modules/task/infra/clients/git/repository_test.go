@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package codex
+package git
 
 import (
 	"context"
@@ -13,61 +13,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
-
-func TestFoldersMeasureOnlyPhysicalDirectories(t *testing.T) {
-	f := newGitMetadataFixture(t, true)
-	got, err := Folders{}.Measure(f.root.Path)
-	if err != nil || got != (task.Root{Path: f.root.Path, Device: f.root.Device, Inode: f.root.Inode}) {
-		t.Fatal(got, err)
-	}
-	parent := filepath.Dir(f.root.Path)
-	link := filepath.Join(parent, "link")
-	if err := os.Symlink(f.root.Path, link); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(parent, filepath.Join(parent, "up")); err != nil {
-		t.Fatal(err)
-	}
-	for _, path := range []string{link, filepath.Join(parent, "up", "writer"), f.dot, filepath.Join(parent, "nothing"), "writer", f.root.Path + "/", ""} {
-		if _, err := (Folders{}).Measure(path); err == nil {
-			t.Error("measured ", path)
-		}
-	}
-}
-
-func TestFoldersShareOneGitCommonDirectory(t *testing.T) {
-	ctx := context.Background()
-	f, other := newGitMetadataFixture(t, true), newGitMetadataFixture(t, false)
-	if err := (Folders{}).Shares(ctx, f.root); err != nil {
-		t.Fatal(err)
-	}
-	// The project folder of the linked one shares the same directory.
-	project, err := Folders{}.Measure(filepath.Dir(f.common))
-	if err != nil {
-		t.Fatal(err)
-	}
-	project.GitCommonDirectory = f.common
-	if err := (Folders{}).Shares(ctx, project); err != nil {
-		t.Fatal(err)
-	}
-	for name, change := range map[string]func(*task.Root){
-		"another repository": func(r *task.Root) { r.GitCommonDirectory = other.common },
-		"no such directory":  func(r *task.Root) { r.GitCommonDirectory = filepath.Join(f.common, "nothing") },
-		"another inode":      func(r *task.Root) { r.Inode = "1" },
-		"another device":     func(r *task.Root) { r.Device = "1" },
-		"no folder":          func(r *task.Root) { r.Path = filepath.Dir(r.Path) },
-	} {
-		root := f.root
-		if change(&root); (Folders{}).Shares(ctx, root) == nil {
-			t.Error(name)
-		}
-	}
-	cancelled, cancel := context.WithCancel(ctx)
-	cancel()
-	if (Folders{}).Shares(cancelled, f.root) == nil {
-		t.Error("cancelled")
-	}
-}
 
 // repositoryGit runs real Git in a disposable folder, with no settings of the
 // account.
@@ -114,12 +59,12 @@ func TestFoldersProveARepositoryOfItsOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	own := repository(t, base, "own")
-	want, err := Folders{}.Measure(own)
+	want, err := Client{}.Measure(own)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want.GitCommonDirectory = filepath.Join(own, ".git")
-	if got, err := (Folders{}).Repository(ctx, own); err != nil || got != want {
+	if got, err := (Client{}).Repository(ctx, own); err != nil || got != want {
 		t.Fatal(got, err)
 	}
 	source := repository(t, base, "source")
@@ -144,13 +89,13 @@ func TestFoldersProveARepositoryOfItsOwn(t *testing.T) {
 		"a bare repository": filepath.Join(base, "bare"), "an unborn HEAD": filepath.Join(base, "unborn"),
 		"a linked .git": filepath.Join(base, "linked"), "no repository": filepath.Join(base, "plain"), "below one": filepath.Join(own, ".git", "refs"),
 	} {
-		if got, err := (Folders{}).Repository(ctx, path); !errors.Is(err, domain.ErrAgentProject) || got != (task.Root{}) {
+		if got, err := (Client{}).Repository(ctx, path); !errors.Is(err, domain.ErrAgentProject) || got != (task.Root{}) {
 			t.Error(name, got, err)
 		}
 	}
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, err := (Folders{}).Repository(cancelled, own); !errors.Is(err, context.Canceled) {
+	if _, err := (Client{}).Repository(cancelled, own); !errors.Is(err, context.Canceled) {
 		t.Error("cancelled: ", err)
 	}
 }
@@ -164,7 +109,7 @@ func TestFoldersRefuseARepositorySwappedBetweenTheMeasurements(t *testing.T) {
 		own := repository(t, base, "own"+swapped)
 		asked := 0
 		counting := swapping{context.Background(), &asked, func() {}}
-		if _, err := (Folders{}).Repository(counting, own); err != nil {
+		if _, err := (Client{}).Repository(counting, own); err != nil {
 			t.Fatal(name, err)
 		}
 		left := -asked
@@ -179,7 +124,7 @@ func TestFoldersRefuseARepositorySwappedBetweenTheMeasurements(t *testing.T) {
 				t.Fatal(err)
 			}
 		}}
-		if got, err := (Folders{}).Repository(replace, own); !errors.Is(err, domain.ErrAgentProject) || left > 0 {
+		if got, err := (Client{}).Repository(replace, own); !errors.Is(err, domain.ErrAgentProject) || left > 0 {
 			t.Error(name, got, err, left)
 		}
 	}

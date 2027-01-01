@@ -1,6 +1,6 @@
 //go:build unix
 
-// Package filesystem reads the local files that may be a Codex. It writes and
+// Package filesystem reads local paths and executable files. It writes and
 // runs nothing.
 package filesystem
 
