@@ -203,7 +203,6 @@ export function createBoot(ports: BootPorts): Boot {
       }),
     );
     readback.adoptConfiguration(data.configuration, asked.order);
-    readback.adoptCredentialRecovery(data.credentialRecovery, asked.order);
     // A contradictory revision stays stale instead of being cleared by
     // bootstrap completion or its automatic refresh.
     if (

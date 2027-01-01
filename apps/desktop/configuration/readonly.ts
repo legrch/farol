@@ -1,3 +1,4 @@
+import { refusedDiscard } from "./discard";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -6,7 +7,10 @@ import {
 } from "../ipc/configuration/contract";
 import { workspaceDeniedPaths } from "./computer/denied";
 import { readSubmission } from "../bridge/chat/readonly";
-import type { ReadPreviewDecision } from "../ipc/configuration/result";
+import type {
+  DiscardDecision,
+  ReadPreviewDecision,
+} from "../ipc/configuration/result";
 import { BridgeError } from "../bridge/errors";
 import type { ChatStarted, ChatTaskFacts } from "../bridge/wire";
 import { readAccountFailure } from "../chat/account/commands";
@@ -504,28 +508,29 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
       }
       case "chatgpt.cancel-readonly-task": {
         const conversation = goReadonlyConversation();
+        const refusal = (
+          code: Parameters<typeof configurationFailure>[0],
+          next: DiscardDecision["next"],
+        ): ProductConfigurationResult =>
+          refusedDiscard(command.operationId, configurationFailure(code), next);
+        const pending = pendingChatGptReadonlyTask();
         if (desktopAdmission.occupied("chatgpt-task")) {
-          return configurationFailure(
-            conversation?.pending?.operationId === command.operationId
-              ? "CHATGPT_CONVERSATION_REFUSED"
-              : "CHATGPT_TASK_IN_PROGRESS",
-          );
+          if (conversation?.pending?.operationId === command.operationId)
+            return refusal("CHATGPT_CONVERSATION_REFUSED", "blocked");
+          return pending?.operationId === command.operationId
+            ? refusal("CHATGPT_TASK_IN_PROGRESS", "again")
+            : configurationFailure("CHATGPT_TASK_IN_PROGRESS");
         }
-        if (
-          !pendingChatGptReadonlyTask() ||
-          pendingChatGptReadonlyTask()!.operationId !== command.operationId
-        ) {
-          return configurationFailure("CHATGPT_TASK_PREVIEW_NOT_FOUND");
-        }
-        const pending = pendingChatGptReadonlyTask()!;
+        if (pending?.operationId !== command.operationId)
+          return refusal("CHATGPT_TASK_PREVIEW_NOT_FOUND", "blocked");
         const chatAdmission = desktopAdmission.reserveAdmitted("chatgpt-task");
         try {
           const refused = await chatAdmission.refusal();
-          if (refused) return configurationFailure(refused);
+          if (refused) return refusal(refused, "again");
           reviewing.add(pending);
           const discarded = await discardPreparedReadonlyTask(pending);
           if (discarded.status !== "done")
-            return configurationFailure(discarded.code);
+            return refusal(discarded.code, discarded.next);
           if (
             conversation?.pending === pending &&
             goReadonlyConversation() === conversation
@@ -536,6 +541,7 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
         }
         return ProductConfigurationResultSchema.parse({
           ok: true,
+          discarded: command.operationId,
           snapshot: configuration()!.snapshot(),
         });
       }

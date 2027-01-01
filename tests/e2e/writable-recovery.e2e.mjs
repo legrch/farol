@@ -866,7 +866,7 @@ async function scenario({
     const workspaceSettings = added.snapshot.settings.computer.workspaces[0];
     row.workspaceId = workspaceSettings.workspaceId;
     const guide = folderGuide(
-      added.snapshot.settings,
+      added.snapshot,
       build.identity.buildId,
       row.workspaceId,
     );
@@ -882,7 +882,7 @@ async function scenario({
     const readiness = await configure({ kind: "chatgpt.verify" });
     assert.equal(readiness.evidence.state, "authenticated");
     const write = folderGuide(
-      readiness.snapshot.settings,
+      readiness.snapshot,
       build.identity.buildId,
       row.workspaceId,
       { access: "write" },

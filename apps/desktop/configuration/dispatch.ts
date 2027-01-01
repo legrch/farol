@@ -3,6 +3,7 @@ import {
   type ProductConfigurationCommand,
   type ProductConfigurationResult,
 } from "../ipc/configuration/contract";
+import { unbegun } from "./discard";
 import type { createConnectorPing } from "../connector/ping";
 import {
   configurationOperation,
@@ -158,7 +159,7 @@ export function createConfigurationDispatch(ports: ConfigurationDispatchPorts) {
   ): Promise<ProductConfigurationResult> {
     // The support report is wanted when the settings are not there.
     if (!configuration() && command.kind !== "support.export")
-      return configurationFailure("SETTINGS_UNAVAILABLE");
+      return unbegun(command, configurationFailure("SETTINGS_UNAVAILABLE"));
     if (command.kind === "connector.test-connection")
       return connectorPing().ping(command.operationId);
     if (isComputerCommand(command)) {

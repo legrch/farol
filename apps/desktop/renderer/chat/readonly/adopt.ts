@@ -1,7 +1,7 @@
 // The receipts of a read-only task: its preview, the account step it earns, and
 // the cancellation that retires it.
 import type { WindowSnapshot } from "../../contract/snapshot";
-import { unknown } from "../../kit/intent";
+import { outcomeUnknown, unknown } from "../../kit/intent";
 import type { Answer, Begin, Command, Step } from "../../kit/steps";
 
 /** The read-only task preview a `chatgpt.prepare-readonly-task` earns. */
@@ -121,11 +121,37 @@ export const accountStep: Begin<
 
 export const cancelTask: Begin<Command<"chatgpt.cancel-readonly-task">> = (
   command,
-) => ({
-  // Exact known cancellation retires this receipt even if a refresh won
-  // snapshot ordering. A different operation is never removed.
-  adopt: ({ now }) =>
-    now.readPreview?.value.operationId === command.operationId
-      ? { change: { readPreview: null } }
-      : null,
-});
+  intention,
+  asked,
+) => {
+  const exact = asked.readPreview;
+  const matches = ({ before, now }: Answer) =>
+    exact?.value.operationId === command.operationId &&
+    before.readPreview === exact &&
+    now.readPreview === exact;
+  return {
+    confirm: (answer) => {
+      const { result } = answer.outcome;
+      if (!matches(answer)) return outcomeUnknown(intention);
+      const answered = result.ok
+        ? result.discarded
+        : result.discard?.operationId;
+      return answered === command.operationId
+        ? null
+        : outcomeUnknown(intention);
+    },
+    // An older success still retires its own receipt after a newer refresh.
+    adopt: (answer) =>
+      matches(answer) ? { change: { readPreview: null } } : null,
+    settle: (answer, intent) => {
+      const { result } = answer.outcome;
+      if (result.ok) return null;
+      if (
+        !matches(answer) ||
+        result.discard?.operationId !== command.operationId
+      )
+        return { ends: outcomeUnknown(intention) };
+      return { ends: { ...intent, discard: result.discard } };
+    },
+  };
+};

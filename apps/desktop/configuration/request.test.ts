@@ -39,6 +39,29 @@ describe("one Settings request", () => {
     expect(h.run).not.toHaveBeenCalled();
   });
 
+  it("lets a Discard that never began be asked again", async () => {
+    const h = harness();
+    const operationId = "11111111-1111-4111-8111-111111111111";
+    for (const change of [
+      { closed: true },
+      { leaving: true },
+      { ready: false },
+    ]) {
+      Object.assign(
+        h.state,
+        { closed: false, leaving: false, ready: true },
+        change,
+      );
+      await expect(
+        h.ask({ kind: "chatgpt.cancel-readonly-task", operationId }),
+      ).resolves.toMatchObject({
+        ok: false,
+        discard: { operationId, next: "again" },
+      });
+    }
+    expect(h.run).not.toHaveBeenCalled();
+  });
+
   it("is refused without settings and with an unknown command", async () => {
     const h = harness();
     await expect(h.ask({ kind: "x" })).resolves.toEqual({

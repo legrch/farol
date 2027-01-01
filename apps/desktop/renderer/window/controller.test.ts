@@ -455,7 +455,7 @@ describe("Goal17 explicit ChatGPT presentation", () => {
   it("shows a confirmation the engine wrote by itself at the settings change", async () => {
     const f = fixture();
     const data = bootstrap();
-    data.configuration.settings = readySettings();
+    data.configuration = published(readySettings());
     let current = data.configuration;
     vi.mocked(f.api.bootstrap).mockImplementation(async () => ({
       ...data,
@@ -1240,6 +1240,7 @@ it.each(["home", "browser", "computer", "settings", "activity"] as const)(
         rootIdentity: { device: "1", inode: "2" },
       },
     ];
+    data.configuration = published(data.configuration.settings);
     // Parse the complete fixture through the production schema at bootstrap.
     vi.mocked(f.api.bootstrap).mockResolvedValue({
       ...data,
@@ -3114,14 +3115,15 @@ async function unknownGuardedEdit(
   vi.mocked(f.api.configure).mockRejectedValueOnce(new Error("lost reply"));
   const original = await c.configure(command, intention);
   expect(original.state).toBe("unknown");
-  const pending = published(settings(2));
-  pending.settings.computer.pendingEdit = {
+  const waiting = settings(2);
+  waiting.computer.pendingEdit = {
     operationId,
     workspaceId,
     relativePath: "file.txt",
     computerGeneration: 1,
     submittedAt: "2026-10-04T20:00:00.000Z",
   };
+  const pending = published(waiting);
   vi.mocked(f.api.bootstrap).mockResolvedValue({
     ...bootstrap(),
     configuration: pending,
@@ -3145,9 +3147,10 @@ async function unknownGuardedEdit(
       redelivered: true,
     },
   };
-  const settled = structuredClone(pending);
-  settled.settings.revision++;
-  settled.settings.computer.pendingEdit = null;
+  const saved = structuredClone(pending.settings);
+  saved.revision++;
+  saved.computer.pendingEdit = null;
+  const settled = published(saved);
   async function observe(result: unknown = observation) {
     vi.mocked(f.api.configure).mockResolvedValueOnce(result);
     return c.observeWorkspaceEdit(operationId);
@@ -4616,6 +4619,7 @@ describe("automatic Setup sign-in after the owner login flow", () => {
     data.configuration.settings.setup.journey.dismissed = true;
     data.configuration.settings.setup.chatgpt.verified = null;
     data.configuration.settings.setup.chatgpt.outcomeUnknown = true;
+    data.configuration = published(data.configuration.settings);
     vi.mocked(f.api.bootstrap).mockResolvedValue(data);
     vi.mocked(f.api.configure).mockImplementation(async () => {
       throw Error("completed setup must not check sign-in");

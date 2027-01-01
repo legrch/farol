@@ -23,6 +23,7 @@ func TestWorkUnderWayEndsUnknownAndIsNeverRepeated(t *testing.T) {
 			fx := newFixture(t)
 			e := fx.start(t)
 			e.approve(fx.workspace, "read")
+			e.signsIn()
 			e.ok("task.registry.open", wire.Empty{}, "open-tasks")
 			client := fx.standIn(t)
 			e.push(client, false)

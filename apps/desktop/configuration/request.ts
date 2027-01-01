@@ -4,6 +4,7 @@ import {
   type ProductConfigurationResult,
 } from "../ipc/configuration/contract";
 import type { DesktopAdmission } from "../host/admission";
+import { unbegun } from "./discard";
 
 export type ConfigurationRequestPorts = Readonly<{
   configuration: () => object | null;
@@ -29,22 +30,28 @@ export function createConfigurationRequest(ports: ConfigurationRequestPorts) {
   async function configureNewProductRequest(
     value: unknown,
   ): Promise<ProductConfigurationResult> {
-    if (desktopAdmission.leaving())
-      return configurationFailure("AUTHORITY_CHANGE_IN_PROGRESS");
+    const parsed = ProductConfigurationCommandSchema.safeParse(value);
+    const closed = () =>
+      unbegun(
+        parsed.data,
+        configurationFailure("AUTHORITY_CHANGE_IN_PROGRESS"),
+      );
+    if (desktopAdmission.leaving()) return closed();
     // A support export needs no engine, no settings and no authority, and fences
     // nothing: it is no configuration request the connection waits
     // for.
-    const parsed = ProductConfigurationCommandSchema.safeParse(value);
     if (parsed.success && parsed.data.kind === "support.export")
       return ports.deliverConfigurationReply(
         parsed.data.kind,
         await ports.configureAdmittedProduct(parsed.data),
       );
-    if (desktopAdmission.closed())
-      return configurationFailure("AUTHORITY_CHANGE_IN_PROGRESS");
+    if (desktopAdmission.closed()) return closed();
     return desktopAdmission.withConfigurationRequest(async () => {
       if (!ports.configuration())
-        return configurationFailure("SETTINGS_UNAVAILABLE");
+        return unbegun(
+          parsed.data,
+          configurationFailure("SETTINGS_UNAVAILABLE"),
+        );
       if (!parsed.success)
         return configurationFailure("SETTINGS_INPUT_INVALID");
       const command = parsed.data;

@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -251,7 +252,7 @@ func composed(t *testing.T, directory string) (*Service, Deps) {
 	}
 	parts := Deps{
 		Repository: repository, Lease: held, Now: clock.System{}.Now, NewID: id.Random{}.New, Log: &lines{},
-		Gate: &sync.Mutex{},
+		Gate: &sync.Mutex{}, Ready: func(context.Context) bool { return true },
 	}
 	return New(parts), parts
 }

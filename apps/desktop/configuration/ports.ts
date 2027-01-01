@@ -87,11 +87,12 @@ type ChatStartupProfile = ReturnType<typeof captureChatStartupProfile>;
 // late getter, setter or callback, bound to its real receiver at call time; the
 // module copies no state and constructs no owner of its own. A constant main
 // owns (map, ledger, registry) is passed by reference.
-/** kept: Go did not give the preview up, so it stays; the code says why. */
+/** kept: Go did not give the preview up, and says whether it may be asked again. */
 export type ReadonlyDiscard =
   | Readonly<{ status: "done" }>
   | Readonly<{
       status: "kept";
+      next: "again" | "blocked";
       code:
         | "CHATGPT_CONVERSATION_REFUSED"
         | "CHATGPT_TASK_IN_PROGRESS"

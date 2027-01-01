@@ -84,7 +84,11 @@ message ReadDiscard {
   string operation_id = 1;
 }
 
-message ReadDiscarded {}
+message ReadDiscarded {
+  string operation_id = 1;
+  string next = 2;
+  optional string code = 3;
+}
 
 message ReadSubmit {
   string operation_id = 1;

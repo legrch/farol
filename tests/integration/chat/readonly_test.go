@@ -431,7 +431,7 @@ func TestAReadOnlyTaskThatWasSentIsNotSentAgain(t *testing.T) {
 		t.Fatal(r.asked)
 	}
 	discard := r.answered(r.send("chat.readonly.discard", "discard", wire.ChatReadonlyDiscard{OperationId: readOnlyTask}))
-	if discard.Status != "refused" || discard.Code == nil || *discard.Code != "CHATGPT_CONVERSATION_REFUSED" {
+	if discard.Status != "ok" || string(discard.Data) != `{"operationId":"`+readOnlyTask+`","next":"blocked","code":"CHATGPT_CONVERSATION_REFUSED"}` {
 		t.Fatalf("%+v", discard)
 	}
 }

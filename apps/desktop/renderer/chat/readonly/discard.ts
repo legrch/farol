@@ -8,7 +8,7 @@ import {
   sendIntention,
 } from "./model";
 
-/** Discards exactly the bound preview; again only while that is not confirmed. */
+/** Discards exactly the bound preview; again only after a correlated refusal. */
 export async function discard(
   facade: RendererFacade,
   sending: () => void,
@@ -23,7 +23,7 @@ export async function discard(
     return { kind: "skipped" };
   const intention = discardIntention(exact);
   const earlier = current.intents[intention];
-  if (earlier && !discardableAgain(earlier)) return { kind: "skipped" };
+  if (earlier && !discardableAgain(earlier, exact)) return { kind: "skipped" };
   sending();
   return submit(() =>
     facade.configure(

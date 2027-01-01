@@ -72,11 +72,14 @@ function configured() {
   };
   return ProductSettingsSchema.parse(value);
 }
-async function snapshot(value = configured()) {
+async function snapshot(
+  value = configured(),
+  configuration = published(value),
+) {
   const f = fixture();
   vi.mocked(f.api.bootstrap).mockResolvedValue({
     ...bootstrap(),
-    configuration: published(value),
+    configuration,
   });
   const c = new WindowController(f.api);
   try {
@@ -87,22 +90,34 @@ async function snapshot(value = configured()) {
   }
 }
 describe("current Computer setup projection", () => {
-  it("uses the published connection for the tunnel light outside a hold", async () => {
+  it("uses the runtime assessment independently of the connection step", async () => {
     const current = await snapshot();
     const configuration = current.configuration;
-    if (configuration?.status !== "ready" || !configuration.steps)
-      throw new Error("Missing published steps");
-    for (const steps of [
-      undefined,
-      { ...configuration.steps, connection: false },
-    ]) {
-      const setup = computerSetup({
-        ...current,
-        configuration: { ...configuration, steps },
-      });
-      expect(setup.runtimeCurrent).toBe(false);
-      expect(setup.externalAccessVerified).toBe(true);
-    }
+    if (configuration?.status !== "ready" || !configuration.assessment)
+      throw new Error("Missing assessment");
+    const setup = computerSetup({
+      ...current,
+      configuration: {
+        ...configuration,
+        assessment: { ...configuration.assessment, runtimeCurrent: false },
+      },
+    });
+    expect(setup.runtimeCurrent).toBe(false);
+    expect(setup.externalAccessVerified).toBe(true);
+  });
+
+  it("keeps a stopped connector confirmed without a selected label", async () => {
+    const value = configured();
+    value.connectors.secureMcp.runtime = null;
+    value.connectors.secureMcp.chatgptApp = null;
+    const current = await snapshot(value);
+    expect(
+      computerSetup({ ...current, connectionRuntime: "stopped" }),
+    ).toMatchObject({
+      runtimeCurrent: false,
+      externalAccessVerified: true,
+      ready: false,
+    });
   });
 
   it("keeps the light but grants nothing while a pending edit holds the steps", async () => {
@@ -175,7 +190,13 @@ describe("current Computer setup projection", () => {
     const value = configured();
     value.computer.workspaces = [];
     value.setup.computer.verified = null;
-    value.connectors.secureMcp.confirmed = null;
+    const connector = value.connectors.secureMcp;
+    connector.confirmed = null;
+    connector.chatgptApp = {
+      name: "Saved",
+      tunnelId: connector.tunnelId!,
+      connectorGeneration: connector.generation,
+    };
     const running = computerSetup(await snapshot(value));
     expect(running.ready).toBe(false);
     expect(running.externalAccessVerified).toBe(false);
@@ -196,34 +217,6 @@ describe("current Computer setup projection", () => {
     const setup = computerSetup(current);
     expect(setup.ready).toBe(false);
     expect(signInPresentation(current).label).toBe("Sign-in not checked");
-  });
-  it.each([
-    "folder-build",
-    "folder-generation",
-    "folder-missing",
-    "unchecked",
-    "runtime-build",
-    "connector-generation",
-    "confirmed-tunnel",
-    "unconfirmed",
-  ])("does not reuse stale or mismatched readiness: %s", async (mismatch) => {
-    const value = configured();
-    const connector = value.connectors.secureMcp;
-    if (mismatch === "folder-build")
-      value.setup.computer.verified!.buildId = "e".repeat(64);
-    if (mismatch === "folder-generation") value.computer.generation++;
-    if (mismatch === "folder-missing")
-      value.setup.computer.verified!.workspaceId =
-        "44444444-4444-4444-8444-444444444444";
-    if (mismatch === "unchecked")
-      value.computer.workspaces[0]!.accessCheck = null;
-    if (mismatch === "runtime-build")
-      connector.runtime!.buildId = "e".repeat(64);
-    if (mismatch === "connector-generation") connector.generation++;
-    if (mismatch === "confirmed-tunnel")
-      connector.confirmed!.tunnelId = "other-tunnel";
-    if (mismatch === "unconfirmed") connector.confirmed = null;
-    expect(computerSetup(await snapshot(value)).ready).toBe(false);
   });
   it("stays confirmed over another runtime and another build's check", async () => {
     const value = configured();
@@ -271,12 +264,13 @@ describe("current Computer setup projection", () => {
   it("keeps retained optional Chat readiness unknown without changing Computer evidence", async () => {
     const value = configured();
     value.setup.chatgpt.outcomeUnknown = true;
-    const current = await snapshot(value);
+    const configuration = published(value);
+    const current = await snapshot(value, configuration);
     expect(computerSetup(current).ready).toBe(true);
     expect(signInPresentation(current).label).toBe("Outcome unknown");
     expect(commandAllowed(current, "connector.repair")).toBe(true);
     expect(commandAllowed(current, "chatgpt.verify")).toBe(false);
-    expect(current.configuration).toEqual(published(value));
+    expect(current.configuration).toEqual(configuration);
   });
   it.each([
     "chatgpt.open-sign-in",

@@ -1583,39 +1583,39 @@ async function native(selected, inputs, report, save) {
         await save();
         return observed;
       };
-      let settingsCurrent = added.snapshot.settings;
+      let currentSnapshot = added.snapshot;
 
       for (const command of [
-        folderGuide(settingsCurrent, selected.buildId, workspaceId),
+        folderGuide(currentSnapshot, selected.buildId, workspaceId),
         { kind: "computer.list-workspace", workspaceId, relativePath: "." },
       ]) {
         const before = await observeSettings(
           `before-${command.kind}`,
-          settingsCurrent,
+          currentSnapshot.settings,
         );
         const reply = await configure(command);
         const commandReport = { command, reply, before: before.label };
         settingsReport.commands.push(commandReport);
         await save();
-        if (reply.snapshot.status === "ready")
-          settingsCurrent = reply.snapshot.settings;
+        if (reply.snapshot.status === "ready") currentSnapshot = reply.snapshot;
         const after = await observeSettings(
           `after-${command.kind}`,
-          settingsCurrent,
+          currentSnapshot.settings,
         );
         commandReport.after = after.label;
         assert.equal(reply.ok, true, "SETTINGS_COMMAND_FAILED");
         if (command.kind === "computer.guide-folder") {
           confirmedGuide(command, reply);
-          const checked = settingsCurrent.computer.workspaces[0].accessCheck;
+          const checked =
+            currentSnapshot.settings.computer.workspaces[0].accessCheck;
           assert.equal(checked?.buildId, selected.buildId);
           assert.equal(
             checked?.computerGeneration,
-            settingsCurrent.computer.generation,
+            currentSnapshot.settings.computer.generation,
           );
           assert.deepEqual(
             checked?.rootIdentity,
-            settingsCurrent.computer.workspaces[0].rootIdentity,
+            currentSnapshot.settings.computer.workspaces[0].rootIdentity,
           );
         } else
           commandReport.list = settingsListWitness(
@@ -1648,7 +1648,7 @@ async function native(selected, inputs, report, save) {
         const observeEdit = (label, access) =>
           observeSettings(
             label,
-            settingsCurrent,
+            currentSnapshot.settings,
             editReport.observations,
             (observed, previous) =>
               snapshotAuthorityWitness(observed, previous, access),
@@ -1659,14 +1659,14 @@ async function native(selected, inputs, report, save) {
           await save();
           assert.equal(reply.ok, true, "EDIT_SNAPSHOT_COMMAND_FAILED");
           assert.equal(reply.snapshot.status, "ready");
-          settingsCurrent = reply.snapshot.settings;
+          currentSnapshot = reply.snapshot;
           return {
             reply,
             observed: await observeEdit(`after-${command.kind}`, access),
           };
         };
         const writeGuide = folderGuide(
-          settingsCurrent,
+          currentSnapshot,
           selected.buildId,
           workspaceId,
           { access: "write" },
@@ -1674,11 +1674,11 @@ async function native(selected, inputs, report, save) {
         const verified = await editCommand(writeGuide, "write");
         confirmedGuide(writeGuide, verified.reply);
         assert.equal(
-          settingsCurrent.setup.computer.verified?.buildId,
+          currentSnapshot.settings.setup.computer.verified?.buildId,
           selected.buildId,
         );
         assert.equal(
-          settingsCurrent.setup.computer.verified?.protocol,
+          currentSnapshot.settings.setup.computer.verified?.protocol,
           "mutable-workspace/1",
         );
         const canaryPath = path.join(workspaceRoot, readCanary.relativePath);
@@ -1721,7 +1721,7 @@ async function native(selected, inputs, report, save) {
           await regular(canaryPath, 256 * 1024),
         );
         const readGuide = folderGuide(
-          settingsCurrent,
+          currentSnapshot,
           selected.buildId,
           workspaceId,
           { access: "read" },
@@ -1730,19 +1730,19 @@ async function native(selected, inputs, report, save) {
         confirmedGuide(readGuide, restored.reply);
         settingsAuthorityWitness(restored.observed);
         assert.equal(
-          settingsCurrent.setup.computer.verified?.workspaceId,
+          currentSnapshot.settings.setup.computer.verified?.workspaceId,
           workspaceId,
         );
         assert.equal(
-          settingsCurrent.setup.computer.verified?.configRevision,
-          settingsCurrent.computer.generation,
+          currentSnapshot.settings.setup.computer.verified?.configRevision,
+          currentSnapshot.settings.computer.generation,
         );
         assert.equal(
-          settingsCurrent.setup.computer.verified?.buildId,
+          currentSnapshot.settings.setup.computer.verified?.buildId,
           selected.buildId,
         );
         assert.equal(
-          settingsCurrent.setup.computer.verified?.protocol,
+          currentSnapshot.settings.setup.computer.verified?.protocol,
           "readonly-workspace/1",
         );
         assert.deepEqual(await regular(canaryPath, 256 * 1024), originalBytes);

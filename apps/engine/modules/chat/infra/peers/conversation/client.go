@@ -1,4 +1,4 @@
-// Package conversation asks Computer for the ChatGPT outcome of this profile.
+// Package conversation asks Computer about this profile's ChatGPT setup.
 package conversation
 
 import (
@@ -10,6 +10,7 @@ import (
 )
 
 type contract interface {
+	Ready(context.Context) bool
 	Observe(context.Context, conversation.ObserveRequest) (*conversation.ObserveResponse, error)
 }
 

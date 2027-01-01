@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -26,6 +27,7 @@ type Deps struct {
 	// Repository and Lease are both absent in a run that has no state directory.
 	Repository repo.Registry
 	Lease      client.Lease
+	Ready      peer.TaskReady
 	Now        func() time.Time
 	NewID      func() (string, error)
 	Log        client.Log
@@ -67,6 +69,10 @@ type issued struct {
 // New is inert.
 func New(parts Deps) *Service {
 	return &Service{parts: parts, tickets: map[string]issued{}, contexts: newContextWork()}
+}
+
+func (s *Service) ready(ctx context.Context) bool {
+	return s.parts.Ready != nil && s.parts.Ready(ctx)
 }
 
 // Task is a live task with its stored conversation address, which the next run

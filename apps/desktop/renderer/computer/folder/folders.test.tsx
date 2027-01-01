@@ -141,6 +141,26 @@ function setup({
     intents: {},
     configuration: {
       ...reply,
+      sequence: "1",
+      engineGeneration: 1,
+      assessment: {
+        buildId,
+        runtimeCurrent: false,
+        confirmed: false,
+        connectorUncertain: false,
+        taskReady: false,
+        holds: {
+          ordinary: false,
+          recovering: false,
+          checking: false,
+          chat: false,
+        },
+        folders: workspaces.map(({ workspaceId }) => ({
+          workspaceId,
+          checked: workspaceId === projectId,
+          readCandidate: false,
+        })),
+      },
       folderSet: {
         ...reply.folderSet,
         ...(choices && { commandChoices: choices }),

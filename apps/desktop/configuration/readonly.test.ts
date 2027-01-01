@@ -62,7 +62,7 @@ function scene() {
     discardPreparedReadonlyTask: async () => {
       base.events.push("discard");
       return state.kept
-        ? { status: "kept", code: state.kept }
+        ? { status: "kept", next: "again", code: state.kept }
         : { status: "done" };
     },
   });
@@ -130,6 +130,28 @@ describe("readonly slice", () => {
     expect(s.admission.occupied("chatgpt-task")).toBe(false);
   });
 
+  it("answers again only for the pending operation when a local lane holds Discard off", async () => {
+    const s = scene();
+    s.state.pending = pending();
+    const lane = s.admission.reserveAdmitted("chatgpt-task");
+    const kind = "chatgpt.cancel-readonly-task";
+    try {
+      expect(
+        await s.handler.configureReadonly({ kind, operationId }),
+      ).toMatchObject({
+        ok: false,
+        error: "CHATGPT_TASK_IN_PROGRESS",
+        discard: { operationId, next: "again" },
+      });
+      expect(
+        await s.handler.configureReadonly({ kind, operationId: workspaceId }),
+      ).not.toHaveProperty("discard");
+      expect(s.events).toEqual([]);
+    } finally {
+      lane.release();
+    }
+  });
+
   it("requires review when a cancelled preview cannot be discarded", async () => {
     const s = scene();
     s.state.pending = pending();
@@ -139,6 +161,7 @@ describe("readonly slice", () => {
       operationId,
     });
     expect(failureOf(result)).toBe("CHATGPT_TASK_REQUIRES_REVIEW");
+    expect(result).toMatchObject({ discard: { operationId, next: "again" } });
     expect(s.events).toEqual(["discard"]);
   });
 

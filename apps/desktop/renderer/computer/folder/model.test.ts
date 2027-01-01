@@ -20,6 +20,7 @@ const folderSet = {
 const readySet = { ...folderSet, commandsReady: true };
 type Input = {
   set?: typeof folderSet;
+  checked?: boolean;
   change?: (settings: ProductSettings) => void;
   snapshot?: Record<string, unknown>;
   flow?: {
@@ -33,6 +34,7 @@ type Input = {
   pause?: string | null;
 };
 function page({
+  checked = true,
   change = () => {},
   set,
   snapshot = {},
@@ -43,7 +45,29 @@ function page({
 }: Input = {}) {
   const settings = guidedSettingsFixture();
   change(settings);
-  const reply = published(settings, fixtureBuildId);
+  const reply = {
+    ...published(settings, fixtureBuildId),
+    sequence: "1",
+    engineGeneration: 1,
+    assessment: {
+      buildId: fixtureBuildId,
+      runtimeCurrent: false,
+      confirmed: false,
+      connectorUncertain: false,
+      taskReady: false,
+      holds: {
+        ordinary: false,
+        recovering: false,
+        checking: false,
+        chat: false,
+      },
+      folders: settings.computer.workspaces.map(({ workspaceId }) => ({
+        workspaceId,
+        checked,
+        readCandidate: false,
+      })),
+    },
+  };
   return foldersPage(
     {
       status: "current",
@@ -202,7 +226,7 @@ describe("what holds a control", () => {
 });
 
 describe("a folder's row", () => {
-  it("shows a check only where the settings of this build hold it", () => {
+  it("shows only the current build’s assessed check", () => {
     const shown = (input: Input) => {
       const { checked, unchecked } = page(input).folders[0]!;
       return checked ? "checked" : unchecked;
@@ -213,11 +237,10 @@ describe("a folder's row", () => {
     expect(shown({ snapshot: { status: "stale" } })).toBe(failed);
     expect(shown({ snapshot: { runtime: "starting" } })).toBe(failed);
     expect(shown({ snapshot: { buildId: "b".repeat(64) } })).toBe(failed);
+    expect(shown({ checked: false })).toBe(failed);
     expect(
       shown({
-        change: (settings) => {
-          settings.setup.computer.outcomeUnknown = true;
-        },
+        snapshot: { configuration: published(guidedSettingsFixture()) },
       }),
     ).toBe(failed);
     // An engine that is down says so itself.

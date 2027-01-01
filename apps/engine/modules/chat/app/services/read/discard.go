@@ -9,28 +9,33 @@ import (
 // DiscardCommand gives one preview up before its Send.
 type DiscardCommand struct{ ID string }
 
-// DiscardResult reports the known discard.
-type DiscardResult struct{}
+// DiscardResult says what may follow a known answer.
+type DiscardResult struct {
+	ID, Next, Code string
+}
 
-// Discard takes the intent back and then forgets the task. A preview that was
-// given to its Send is refused; one whose intent is not known to be taken back
-// stays, and a later discard asks for it again.
+// Discard takes the intent back and then forgets the task. A busy slot and a
+// withdrawal that was not confirmed may be asked about again: the intent's owner
+// withdraws it once and answers every later question from what it knows.
 func (s *Service) Discard(ctx context.Context, cmd DiscardCommand) (*DiscardResult, error) {
 	held, err := s.parts.Previews.Take()
+	if err == domain.ErrPreviewBusy {
+		return &DiscardResult{ID: cmd.ID, Next: "again", Code: domain.ErrPreviewBusy.Code()}, nil
+	}
 	if err != nil {
 		return nil, err
 	}
 	defer func() { s.parts.Previews.Release(held) }()
 	if held != nil && held.ID == cmd.ID {
 		if held.Given {
-			return nil, domain.ErrConversationRefused
+			return &DiscardResult{ID: cmd.ID, Next: "blocked", Code: domain.ErrConversationRefused.Code()}, nil
 		}
 		if err := s.discard(ctx, held); err != nil {
-			return nil, err
+			return &DiscardResult{ID: cmd.ID, Next: "again", Code: domain.ErrReadReview.Code()}, nil
 		}
 		held = nil
-		return &DiscardResult{}, nil
+		return &DiscardResult{ID: cmd.ID, Next: "discarded"}, nil
 	}
 	s.forget(ctx, cmd.ID)
-	return &DiscardResult{}, nil
+	return &DiscardResult{ID: cmd.ID, Next: "discarded"}, nil
 }

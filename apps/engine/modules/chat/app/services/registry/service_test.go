@@ -269,7 +269,7 @@ func fresh(t *testing.T) *world {
 func (w *world) parts() Deps {
 	return Deps{
 		Repository: w.disk, Lease: w.lease, Now: fixed{}.Now, NewID: w.ids.New, Log: w.log,
-		Gate: &sync.Mutex{},
+		Gate: &sync.Mutex{}, Ready: func(context.Context) bool { return true },
 	}
 }
 

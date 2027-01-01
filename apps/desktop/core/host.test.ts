@@ -232,8 +232,10 @@ function transport(fault?: Fault) {
           };
           break;
         case "chat.readonly.approve":
-        case "chat.readonly.discard":
           data = {};
+          break;
+        case "chat.readonly.discard":
+          data = { operationId: input.operationId!, next: "discarded" };
           break;
         case "computer.settings.list":
           data = {
@@ -1205,7 +1207,7 @@ describe("the read-only ChatGPT task of the normal Go host", () => {
     ).resolves.toEqual({ status: "done", value: {} });
     await expect(host.readonlyTask.discard(operationId)).resolves.toEqual({
       status: "done",
-      value: {},
+      value: { operationId, next: "discarded" },
     });
     expect(f.events).toEqual([
       "chat.readonly.approve",

@@ -68,18 +68,12 @@ export function signInOutcomeRecorder(
   };
 }
 
-// A ChatGPT task is admitted only while the saved ChatGPT setup is reachable,
-// configured, free of an unknown outcome and verified.
+// The desktop reports the last assessment it saw. Go checks it again at admission.
 export function chatGptAdmissionReady(
   configuration: Pick<ProductConfigurationService, "snapshot"> | null,
 ): boolean {
   const snapshot = configuration?.snapshot();
-  if (!snapshot || snapshot.status !== "ready") return false;
-  const readiness = snapshot.settings.setup.chatgpt;
   return (
-    readiness.reachable === "reachable" &&
-    readiness.configured &&
-    !readiness.outcomeUnknown &&
-    readiness.verified !== null
+    snapshot?.status === "ready" && snapshot.assessment?.taskReady === true
   );
 }

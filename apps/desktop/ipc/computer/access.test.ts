@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { ProductSettingsSchema } from "../configuration/contract";
-import { folderAccessChecked } from "./access";
+import { expect, it } from "vitest";
+import { ProductConfigurationSnapshotSchema } from "../configuration/contract";
+import { folderAssessment } from "./access";
 import {
   fixtureBuildId,
   guidedSettingsFixture,
@@ -19,68 +19,51 @@ function twoFolders() {
   return settings;
 }
 
-describe("setup folder access evidence", () => {
-  it("checks all folders independently, not just the connection witness", () => {
-    const settings = twoFolders();
-    const checked = () =>
-      settings.computer.workspaces.map((folder) =>
-        folderAccessChecked(settings, folder, fixtureBuildId),
-      );
-    expect(checked()).toEqual([true, true]);
-    settings.computer.workspaces[1]!.accessCheck = null;
-    expect(checked()).toEqual([true, false]);
-  });
-  it("does not paint a saved but unchecked folder green", () => {
-    const settings = twoFolders();
-    delete settings.computer.workspaces[1]!.accessCheck;
-    expect(
-      folderAccessChecked(
-        settings,
-        settings.computer.workspaces[1]!,
-        fixtureBuildId,
-      ),
-    ).toBe(false);
-  });
-  it("does not inherit an old single-folder witness after a failed check", () => {
-    const settings = guidedSettingsFixture();
-    const folder = settings.computer.workspaces[0]!;
-    delete folder.accessCheck;
-    expect(folderAccessChecked(settings, folder, fixtureBuildId)).toBe(true);
-    folder.accessCheck = null;
-    expect(folderAccessChecked(settings, folder, fixtureBuildId)).toBe(false);
-  });
-  it.each(["build", "generation", "device", "inode", "missing-identity"])(
-    "invalidates %s drift",
-    (field) => {
-      const settings = twoFolders();
-      const folder = settings.computer.workspaces[0]!;
-      if (field === "build") folder.accessCheck!.buildId = "f".repeat(64);
-      if (field === "generation") settings.computer.generation += 1;
-      if (field === "device") folder.rootIdentity!.device = "9";
-      if (field === "inode") folder.rootIdentity!.inode = "9";
-      if (field === "missing-identity") delete folder.rootIdentity;
-      expect(folderAccessChecked(settings, folder, fixtureBuildId)).toBe(false);
+it("shows only the assessed folders of the running build across a schema round trip", () => {
+  const settings = twoFolders();
+  const [first, second] = settings.computer.workspaces;
+  settings.computer.workspaces[1]!.accessCheck = null;
+  const ready = { status: "ready" as const, settings };
+  const reply = ProductConfigurationSnapshotSchema.parse({
+    ...ready,
+    sequence: "1",
+    engineGeneration: 1,
+    assessment: {
+      buildId: fixtureBuildId,
+      runtimeCurrent: false,
+      confirmed: false,
+      connectorUncertain: false,
+      taskReady: false,
+      holds: {
+        ordinary: false,
+        recovering: false,
+        checking: false,
+        chat: false,
+      },
+      folders: [
+        {
+          workspaceId: first!.workspaceId,
+          checked: false,
+          readCandidate: false,
+        },
+        {
+          workspaceId: second!.workspaceId,
+          checked: true,
+          readCandidate: false,
+        },
+      ],
     },
-  );
-  it("preserves successful and failed evidence across schema round trips", () => {
-    const settings = twoFolders();
-    settings.computer.workspaces[1]!.accessCheck = null;
-    const restored = ProductSettingsSchema.parse(
-      JSON.parse(JSON.stringify(settings)),
-    );
-    expect(
-      folderAccessChecked(
-        restored,
-        restored.computer.workspaces[0]!,
-        fixtureBuildId,
-      ),
-    ).toBe(true);
-    expect(
-      folderAccessChecked(
-        restored,
-        restored.computer.workspaces[1]!,
-        fixtureBuildId,
-      ),
-    ).toBe(false);
   });
+  if (reply.status !== "ready") throw new Error("Missing folder assessment");
+  expect(
+    reply.settings.computer.workspaces.map((folder) => folder.accessCheck),
+  ).toEqual(settings.computer.workspaces.map((folder) => folder.accessCheck));
+  const row = (id: string) => folderAssessment(reply, id, fixtureBuildId);
+  expect(row(first!.workspaceId)?.checked).toBe(false);
+  expect(row(second!.workspaceId)?.checked).toBe(true);
+  expect(row("other")).toBeUndefined();
+  expect(
+    folderAssessment(ready, first!.workspaceId, fixtureBuildId),
+  ).toBeUndefined();
+  expect(folderAssessment(reply, second!.workspaceId, "other")).toBeUndefined();
 });

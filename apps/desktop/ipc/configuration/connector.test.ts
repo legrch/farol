@@ -21,6 +21,19 @@ describe("connector schemas", () => {
     ).toBe(false);
   });
 
+  it.each(["", "@Farol", "Farol\nOther", "a".repeat(65)])(
+    "refuses invalid label %s",
+    (name) => {
+      expect(
+        SecureMcpAppSelectionSchema.safeParse({
+          name,
+          tunnelId: "fixture",
+          connectorGeneration: 1,
+        }).success,
+      ).toBe(false);
+    },
+  );
+
   it("validates app selection, tunnel id and runtime key", () => {
     expect(
       SecureMcpAppSelectionSchema.safeParse({

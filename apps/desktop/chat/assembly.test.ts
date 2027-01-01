@@ -10,7 +10,10 @@ import { assembleChatTasks, type ChatAssemblyPorts } from "./assembly";
 function fixture() {
   const recovery = recoveryCells();
   const chatTask = chatTaskCells();
-  const discard = vi.fn(async () => ({ status: "done", value: {} }));
+  const discard = vi.fn(async (operationId: string) => ({
+    status: "done",
+    value: { operationId, next: "discarded" },
+  }));
   const readonlyDiscardAttempts = new WeakMap();
   const tasks = assembleChatTasks({
     recovery,

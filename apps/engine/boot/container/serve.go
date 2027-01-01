@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 
+	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/recovery"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	computerlaunch "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
@@ -155,7 +157,8 @@ func (r *container) start(ctx context.Context, launch computerlaunch.Launch[*tas
 			tasks.compose(r, read)
 		})
 		// wire: the owner of the ChatGPT tabs. Nothing is opened until the host asks.
-		r.chat().tabs, err = tabs(launch.State, r.buildID, r.chat().contexts)
+		computerChat := conversationpeer.New(conversation.New(r.computer().settings))
+		r.chat().tabs, err = tabs(launch.State, r.buildID, r.chat().contexts, computerChat)
 		if err != nil {
 			return err
 		}

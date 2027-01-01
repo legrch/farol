@@ -259,7 +259,11 @@ async function ready(flow: Pick<Flow, "connected" | "prepare">) {
   const desk = await launch(mac);
   try {
     passed(await desk.ask({ kind: "computer.add-workspace", access: "write" }));
-    const guide = folderGuide(desk.settings(), build.buildId, folder(desk));
+    const guide = folderGuide(
+      desk.cells.desk.configuration.get()!.snapshot(),
+      build.buildId,
+      folder(desk),
+    );
     confirmedGuide(guide, await desk.ask(guide));
     passed(await desk.ask({ kind: "connector.discover-client" }));
     passed(await connects(mac, desk));
@@ -571,7 +575,7 @@ it.each(["unread", "unanswered"] as const)(
   (how) =>
     connectedMac(async (_mac, desk) => {
       const request = folderGuide(
-        desk.settings(),
+        desk.cells.desk.configuration.get()!.snapshot(),
         build.buildId,
         folder(desk),
         { access: "read", commands: "none", gitHistoryApproved: false },
@@ -882,7 +886,7 @@ it.for(Object.entries(calls))(
           prepare: async (own, one) => {
             if (name !== "command") return;
             const guide = folderGuide(
-              one.settings(),
+              one.cells.desk.configuration.get()!.snapshot(),
               build.buildId,
               folder(one),
               {

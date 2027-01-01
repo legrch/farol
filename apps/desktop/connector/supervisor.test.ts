@@ -29,11 +29,7 @@ function fixture() {
   };
   const settings = {
     revision: 10,
-    computer: { generation: 7, pendingEdit: null },
-    setup: {
-      computer: { outcomeUnknown: false },
-      connect: { outcomeUnknown: false },
-    },
+    computer: { generation: 7 },
     connectors: {
       secureMcp: { generation: 9, credential: "stored", runtime },
     },
@@ -89,9 +85,11 @@ function fixture() {
     })),
   };
   const sent: unknown[][] = [];
+  const assessment = { connectorUncertain: false, holds: { ordinary: false } };
   const state = {
-    configuration: { snapshot: () => ({ status: "ready", settings }) } as
-      object | null,
+    configuration: {
+      snapshot: () => ({ status: "ready", settings, assessment }),
+    } as object | null,
     window: {
       destroyed: false,
       isDestroyed() {
@@ -123,6 +121,7 @@ function fixture() {
   );
   return {
     supervisor,
+    assessment,
     state,
     settings,
     runtime,
@@ -171,6 +170,12 @@ describe("captures", () => {
       connectorGeneration: 9,
     });
     expect(f.supervisor.connectorHealthCurrent(health!)).toBe(true);
+  });
+
+  it("withholds a running sample while Go marks the connector uncertain", () => {
+    const f = fixture();
+    f.assessment.connectorUncertain = true;
+    expect(f.supervisor.captureConnectorHealth()).toBeNull();
   });
 
   it("withdraws it when the build, generation or owner moved", () => {
@@ -234,7 +239,7 @@ describe("the owner's Stop", () => {
     ["a new key", (f) => (f.settings.connectors.secureMcp.generation = 10)],
     [
       "an unsettled Computer change",
-      (f) => (f.settings.setup.computer.outcomeUnknown = true),
+      (f) => (f.assessment.holds.ordinary = true),
     ],
     ["a running helper", (f) => (f.connector.isRunning = () => true)],
     [

@@ -173,7 +173,7 @@ try {
   assert.equal(added.ok, true);
   const workspaceId = added.evidence.workspaceId;
   const guide = folderGuide(
-    added.snapshot.settings,
+    added.snapshot,
     build.identity.buildId,
     workspaceId,
   );

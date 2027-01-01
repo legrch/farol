@@ -169,17 +169,14 @@ describe("the connection client", () => {
   it("keeps the saved key and the uncertain start through the command", async () => {
     const h = harness();
     const commands = setupCommands(h);
-    const work = commands.saveAndConnect(
-      {
-        ...identity,
-        kind: "connector.save-and-connect",
-        revision: 1,
-        computerId: "00000000-0000-4000-8000-000000000001",
-        tunnelId: "tunnel",
-        runtimeKey: "fixture",
-      },
-      () => {},
-    );
+    const work = commands.saveAndConnect({
+      ...identity,
+      kind: "connector.save-and-connect",
+      revision: 1,
+      computerId: "00000000-0000-4000-8000-000000000001",
+      tunnelId: "tunnel",
+      runtimeKey: "fixture",
+    });
     await settle();
     const code = "CONNECTOR_STOP_UNCONFIRMED";
     h.of("connector.connect")[0]!.answer({
@@ -233,17 +230,14 @@ describe("the connection client", () => {
         const work =
           kind === "start"
             ? commands.start(false)
-            : commands.saveAndConnect(
-                {
-                  ...identity,
-                  kind: "connector.save-and-connect",
-                  revision: 1,
-                  computerId: "00000000-0000-4000-8000-000000000001",
-                  tunnelId: "tunnel",
-                  runtimeKey: "fixture",
-                },
-                () => {},
-              );
+            : commands.saveAndConnect({
+                ...identity,
+                kind: "connector.save-and-connect",
+                revision: 1,
+                computerId: "00000000-0000-4000-8000-000000000001",
+                tunnelId: "tunnel",
+                runtimeKey: "fixture",
+              });
         await settle();
         h.of("connector." + kind)[0]!.answer({
           ...started(status),

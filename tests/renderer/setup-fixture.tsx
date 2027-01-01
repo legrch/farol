@@ -127,7 +127,7 @@ export async function mount({
   signIn = "signed_out",
   connectionStatus,
   connectionRuntime = "running",
-  credentialRecovery,
+  publication = published,
   folderCheck,
   accessHeld,
   accessStays,
@@ -140,7 +140,7 @@ export async function mount({
   connectionStatus?: WindowSnapshot["connectionStatus"];
   /** What this core observes of the connector. */
   connectionRuntime?: WindowSnapshot["connectionRuntime"];
-  credentialRecovery?: WindowSnapshot["credentialRecovery"];
+  publication?: (settings: ProductSettings) => ReturnType<typeof published>;
   folderCheck?: "checking" | "waiting" | "failed" | "stop-unconfirmed";
   accessHeld?:
     | "SETTINGS_SAVED_ACCESS_HELD"
@@ -149,31 +149,30 @@ export async function mount({
   accessStays?: { allowed: "folder" | "writing"; folder: string };
 } = {}) {
   const f = fixture();
-  let saved = value;
-  // What main last published about its retained credential recovery.
-  let recovery = credentialRecovery;
+  let shown = publication(value);
   // What a test took from a real main, which then stands for the scripted one.
   let noticed: ReturnType<typeof published> | undefined;
   const configuration = () =>
     noticed ?? {
-      ...published(saved),
+      ...shown,
       ...(folderCheck ? { folderCheck } : {}),
       ...(accessHeld ? { accessHeld } : {}),
       ...(accessHeld && accessStays ? { accessStays } : {}),
     };
   const configure = async (command: ProductConfigurationCommand) => {
     if (command.kind === "setup.progress") {
-      saved = ProductSettingsSchema.parse({
-        ...saved,
-        revision: saved.revision + 1,
+      const saved = ProductSettingsSchema.parse({
+        ...shown.settings,
+        revision: shown.settings.revision + 1,
         setup: {
-          ...saved.setup,
+          ...shown.settings.setup,
           journey: {
             currentStep: command.currentStep,
             dismissed: command.dismissed,
           },
         },
       });
+      shown = publication(saved);
       return { ok: true, snapshot: configuration() };
     }
     return command.kind === "chatgpt.observe-sign-in"
@@ -196,7 +195,6 @@ export async function mount({
     // Main says that it read behind every change, where it was asked to.
     ...(settle ? { settled: true } : {}),
     ...(connectionStatus ? { connectionStatus } : {}),
-    ...(recovery !== undefined ? { credentialRecovery: recovery } : {}),
     configuration: configuration(),
   }));
   vi.mocked(f.api.configure).mockImplementation(configure);
@@ -255,12 +253,8 @@ export async function mount({
   async function navigate(step: SetupStep) {
     await act(async () => c.navigate({ area: "setup", setupStep: step }));
   }
-  async function publish(
-    value: ProductSettings,
-    next?: WindowSnapshot["credentialRecovery"],
-  ) {
-    saved = ProductSettingsSchema.parse(value);
-    if (next !== undefined) recovery = next;
+  async function publish(value: ProductSettings) {
+    shown = publication(ProductSettingsSchema.parse(value));
     await act(async () => f.emit("configuration", configuration()));
   }
   // A configuration as main itself published it.
@@ -273,11 +267,13 @@ export async function mount({
       command: ProductConfigurationCommand,
     ) => unknown | Promise<unknown>,
   ) {
-    vi.mocked(f.api.configure).mockImplementation(async (command) =>
-      command.kind === "chatgpt.observe-sign-in"
-        ? signInReply(command, signIn, configuration())
-        : handler(command),
-    );
+    vi.mocked(f.api.configure).mockImplementation(async (command) => {
+      if (command.kind === "chatgpt.observe-sign-in")
+        return signInReply(command, signIn, configuration());
+      // A command may publish a new client state at the same saved revision.
+      shown = publication(shown.settings);
+      return handler(command);
+    });
   }
   async function remount(snapshot?: WindowSnapshot, facade?: RendererFacade) {
     await act(async () => root.render(null));

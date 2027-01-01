@@ -15,7 +15,6 @@ import type {
   ComputerConnectorAttempt,
   ComputerConnectorEvidence,
   ComputerConnectorPollingState,
-  ComputerCustodyRecovery,
 } from "../bridge/wire";
 import type { DesktopAdmission } from "../host/admission";
 import { observeOperation } from "../operations/observe";
@@ -407,8 +406,6 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
   /** Saves what was entered and connects, as one command of Go. */
   function saveAndConnect(
     command: SaveAndConnectCommand,
-    /** What Go says it can still settle of the key, where it changed one. */
-    recovered: (recovery: ComputerCustodyRecovery | null) => void,
     fixture?: string,
   ): Promise<ProductConfigurationResult> {
     const identity = {
@@ -444,8 +441,6 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
         });
         answered(reply);
         const { answer } = reply;
-        if (answer && answer.recoveryDisposition !== "kept")
-          recovered(answer.recovery ?? null);
         if (!answer && reply.status === "refused")
           return setupRefusal(identity, "SETTINGS_UNAVAILABLE");
         if (!answer || answer.status === "done") {

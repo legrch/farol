@@ -42,7 +42,6 @@ export function windowSteps(snapshot: WindowSnapshot) {
 export function canFinish(snapshot: WindowSnapshot): boolean {
   return (
     snapshot.configuration?.status === "ready" &&
-    !snapshot.configuration.settings.computer.pendingEdit &&
     !connectionRefused(snapshot) &&
     setupCompletionAllowed(
       snapshot.configuration.steps,

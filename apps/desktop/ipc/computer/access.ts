@@ -1,35 +1,15 @@
-import type {
-  ProductSettings,
-  ApprovedProductWorkspace,
-} from "../configuration/contract";
+import type { ProductConfigurationSnapshot } from "../configuration/contract";
 
-// A folder's green badge describes a bounded local access check at this exact
-// build and scope. It never grants access or substitutes for descriptor checks.
-export function folderAccessChecked(
-  settings: ProductSettings,
-  workspace: ApprovedProductWorkspace,
-  buildId: string,
-): boolean {
-  const check = workspace.accessCheck;
-  const identity = workspace.rootIdentity;
-  if (check === null) return false;
-  if (check)
-    return (
-      check.buildId === buildId &&
-      check.computerGeneration === settings.computer.generation &&
-      identity !== undefined &&
-      check.rootIdentity.device === identity.device &&
-      check.rootIdentity.inode === identity.inode
-    );
-  // Compatibility with a single previously verified folder; do not spread its
-  // badge to other saved folders that were never part of that check.
-  const prior = settings.setup.computer.verified;
-  return (
-    identity !== undefined &&
-    prior?.workspaceId === workspace.workspaceId &&
-    prior.buildId === buildId &&
-    prior.configRevision === settings.computer.generation &&
-    settings.setup.computer.reachable === "reachable" &&
-    !settings.setup.computer.outcomeUnknown
+// The engine publishes the folder rows with the settings it assessed.
+export function folderAssessment(
+  configuration: ProductConfigurationSnapshot | null,
+  workspaceId: string,
+  buildId: string | null,
+) {
+  const assessment =
+    configuration?.status === "ready" ? configuration.assessment : undefined;
+  if (!assessment || assessment.buildId !== buildId) return undefined;
+  return assessment.folders.find(
+    (folder) => folder.workspaceId === workspaceId,
   );
 }

@@ -1,6 +1,6 @@
 // What the setup page decides without drawing.
+import { connectorAssessment } from "../../../ipc/configuration/selected";
 import { engineDown } from "../../../ipc/shell/runtime";
-import { connectorConfirmed } from "../../../ipc/configuration/selected";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { signInPresentation } from "../../chat/session/presentation";
@@ -115,8 +115,7 @@ function finishedRow(
       return ["Mac connected during setup", "Completed"];
     case "attachment":
       return [
-        snapshot.configuration?.status === "ready" &&
-        connectorConfirmed(snapshot.configuration.settings)
+        connectorAssessment(snapshot.configuration)?.confirmed
           ? "App added and tested in ChatGPT"
           : "App added in ChatGPT",
         "Completed",

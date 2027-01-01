@@ -54,6 +54,10 @@ export function settings(revision = 1) {
   );
 }
 export function bootstrap() {
+  const configuration: Extract<
+    ProductConfigurationSnapshot,
+    { status: "ready" }
+  > = published(settings());
   return {
     schema: 3,
     environment: "preview",
@@ -70,7 +74,7 @@ export function bootstrap() {
       sourceDirty: false,
       buildId,
     },
-    configuration: published(settings()),
+    configuration,
     runtimeState: "ready",
     // The core observes the connector run, as most window tests assume.
     connectionRuntime: "running" as const,

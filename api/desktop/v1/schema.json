@@ -6200,6 +6200,22 @@
         "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 }
       }
     },
+    "ChatReadonlyDiscarded": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
+        "next": {
+          "type": "string",
+          "values": ["discarded", "again", "blocked"]
+        },
+        "code": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 120,
+          "optional": true
+        }
+      }
+    },
     "ChatReadonlySubmit": {
       "type": "object",
       "fields": {

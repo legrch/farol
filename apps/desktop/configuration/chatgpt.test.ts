@@ -176,6 +176,7 @@ const startedTurn = {
 const done = { status: "done" as const };
 const kept = {
   status: "kept" as const,
+  next: "again" as const,
   code: "CHATGPT_TASK_REQUIRES_REVIEW" as const,
 };
 const refused = (code = "CHATGPT_TASK_JOURNAL_FAILED") => ({
@@ -2581,7 +2582,10 @@ describe("chatgpt.cancel-readonly-task", () => {
     s.state.pendingReadonly = pending;
     activeConversation(s, { pending });
     s.admission.reserveAdmitted("chatgpt-task");
-    expect(failureOf(await s.run(cancel))).toBe("CHATGPT_CONVERSATION_REFUSED");
+    expect(await s.run(cancel)).toMatchObject({
+      error: "CHATGPT_CONVERSATION_REFUSED",
+      discard: { operationId, next: "blocked" },
+    });
     expect(s.task.discardReadonly).not.toHaveBeenCalled();
   });
 
@@ -2593,8 +2597,12 @@ describe("chatgpt.cancel-readonly-task", () => {
     s.task.discardReadonly.mockResolvedValue({
       status: "kept",
       code: "CHATGPT_CONVERSATION_REFUSED",
+      next: "blocked",
     });
-    expect(failureOf(await s.run(cancel))).toBe("CHATGPT_CONVERSATION_REFUSED");
+    expect(await s.run(cancel)).toMatchObject({
+      error: "CHATGPT_CONVERSATION_REFUSED",
+      discard: { operationId, next: "blocked" },
+    });
     expect(s.state.goReadonlyConversation).toBe(active);
   });
 
@@ -2612,7 +2620,10 @@ describe("chatgpt.cancel-readonly-task", () => {
     const s = scene();
     s.state.pendingReadonly = pendingReadonly(s);
     s.admission.reserveAdmitted("chatgpt-task");
-    expect(failureOf(await s.run(cancel))).toBe("CHATGPT_TASK_IN_PROGRESS");
+    expect(await s.run(cancel)).toMatchObject({
+      error: "CHATGPT_TASK_IN_PROGRESS",
+      discard: { operationId, next: "again" },
+    });
     expect(s.task.discardReadonly).not.toHaveBeenCalled();
   });
 

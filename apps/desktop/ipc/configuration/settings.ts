@@ -223,6 +223,11 @@ export const ProductConfigurationSnapshotSchema = z
     return (
       sequence !== undefined &&
       engineGeneration !== undefined &&
+      // What a retry may claim is the key change of this very document.
+      (!assessment.recovery ||
+        (assessment.recovery.revision === String(settings.revision) &&
+          assessment.recovery.generation ===
+            String(settings.connectors.secureMcp.generation))) &&
       assessment.folders.length === settings.computer.workspaces.length &&
       assessment.folders.every(
         (row, i) =>

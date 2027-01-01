@@ -1,13 +1,11 @@
 // What the page of the ChatGPT app derives from the snapshot, the settings and
 // what this window has asked for, without drawing.
+import { connectorAssessment } from "../../../ipc/configuration/selected";
 import { engineDown } from "../../../ipc/shell/runtime";
-import {
-  connectorConfirmed,
-  selectedConnectorApp,
-} from "../../../ipc/configuration/selected";
 import {
   SecureMcpAppSelectionSchema,
   type ProductSettings,
+  type SecureMcpConnector,
 } from "../../../ipc/configuration/contract";
 import { pendingStarts } from "../connection/cancel";
 import type { Intent } from "../../contract/intent";
@@ -31,7 +29,7 @@ const earlierSteps = {
 /** The name shown for the app: the saved choice, else this environment's. */
 export function selectedAppName(
   environment: WindowSnapshot["environment"],
-  connector: ProductSettings["connectors"]["secureMcp"],
+  connector: SecureMcpConnector,
 ): string {
   const defaultName =
     environment === "dev"
@@ -89,14 +87,14 @@ export function checkPage({
   const connector = settings.connectors.secureMcp;
   const nameChanged =
     appName !== selectedAppName(snapshot.environment, connector);
-  // A finished Setup is about the tunnel it used. A confirmation or an app
-  // choice of another tunnel says nothing about this one.
-  const replaced = [connector.confirmed, connector.chatgptApp].some(
-    (made) => made != null && made.tunnelId !== connector.tunnelId,
-  );
+  const assessment = connectorAssessment(snapshot.configuration);
+  const confirmed = assessment?.confirmed === true;
+  // A label can remain in the draft after Go retires the saved choice.
+  const replaced =
+    (connector.confirmed != null && !confirmed) ||
+    (connector.chatgptApp != null && !assessment?.selectedApp);
   const dismissed = settings.setup.journey.dismissed;
   const savedSetup = dismissed && !nameChanged && !replaced;
-  const confirmed = connectorConfirmed(settings);
   const nameValid = SecureMcpAppSelectionSchema.safeParse({
     name: appName,
     tunnelId: connector.tunnelId,
@@ -153,8 +151,7 @@ export function checkPage({
       // A prefilled name is not a saved choice.
       offerSave:
         nameChanged ||
-        (selectedConnectorApp(connector) === null &&
-          connector.tunnelId !== null),
+        (assessment?.selectedApp === undefined && connector.tunnelId !== null),
     },
     held,
     heading: savedSetup ? "Connection test" : "2. Check the connection",

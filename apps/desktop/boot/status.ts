@@ -39,9 +39,6 @@ import type { ViewStep } from "./views";
 // synchronous stop.
 
 type StatusStepPorts = Readonly<{
-  credentialRecovery: () => ReturnType<
-    Parameters<typeof createRuntimeStatus>[0]["credentialRecovery"]
-  >;
   configureProduct: Parameters<typeof createIpc>[0]["configureProduct"];
 }>;
 
@@ -76,8 +73,6 @@ export function composeStatus(
     retry: () => cells.run.retryEngine.get()(),
   };
 
-  // The bootstrap's credentialRecovery read never constructs the connector owner:
-  // nothing is retained before it exists.
   function runtimeStatus() {
     return (runtimeStatusCache ??= createRuntimeStatus({
       runtime: cells.run.ready.get,
@@ -114,7 +109,6 @@ export function composeStatus(
         ),
       chatGptConversationState: done.chatGptConversationState,
       currentWindowState: done.currentWindowState,
-      credentialRecovery: later.credentialRecovery,
     }));
   }
   let runtimeStatusCache: ReturnType<typeof createRuntimeStatus> | null = null;

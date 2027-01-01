@@ -23,7 +23,6 @@ export async function presentDesktop(
 ): Promise<void> {
   const { cells } = base;
   const {
-    buildIdentity,
     activeDesktopIdentity,
     demoMode,
     legacySetupTestMode,
@@ -70,7 +69,6 @@ export async function presentDesktop(
         startupChecking: cells.connector.startupChecking.get,
         admission: () => done.connectorHost.connectionAdmissionInProgress(),
         configuration: () => configuration.snapshot(),
-        buildId: buildIdentity.buildId,
       }),
       attached: menuBarAttached({
         captureConnectionStatus: done.connectorHost.captureConnectionStatus,
@@ -78,7 +76,6 @@ export async function presentDesktop(
         configuration: cells.desk.configuration.get,
         workspaceMutationOccupied: () =>
           done.desktopAdmission.occupied("workspace-mutation"),
-        buildId: buildIdentity.buildId,
       }),
     },
     app,

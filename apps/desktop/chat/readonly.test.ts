@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { LedgerAnswer } from "../bridge/chat/operation";
-import type { Empty } from "../bridge/wire";
+import type { ChatReadonlyDiscarded } from "../bridge/wire";
 import type { PendingChatGptReadonlyTask } from "../configuration/chatgpt";
 import { createReadonlyHost, type ReadonlyDiscard } from "./readonly";
 
@@ -39,6 +39,7 @@ type Confirmation = Readonly<{
 const done = { status: "done" as const };
 const review = {
   status: "kept" as const,
+  next: "again" as const,
   code: "CHATGPT_TASK_REQUIRES_REVIEW" as const,
 };
 
@@ -82,16 +83,18 @@ function build(
 
 function core(
   events: string[],
-  answer: () => Promise<LedgerAnswer<Empty>> = async () => ({
+  answer: (
+    operationId: string,
+  ) => Promise<LedgerAnswer<ChatReadonlyDiscarded>> = async (operationId) => ({
     status: "done",
-    value: {},
+    value: { operationId, next: "discarded" },
   }),
 ) {
   return {
     readonlyTask: {
       discard: vi.fn((operationId: string) => {
         events.push(`go.discard ${operationId}`);
-        return answer();
+        return answer(operationId);
       }),
     },
   };
@@ -215,27 +218,34 @@ describe("what Go answers to a discard", () => {
     ).resolves.toEqual(review);
   });
 
-  it.each([
-    ["CHATGPT_CONVERSATION_REFUSED", "CHATGPT_CONVERSATION_REFUSED"],
-    ["CHATGPT_TASK_IN_PROGRESS", "CHATGPT_TASK_IN_PROGRESS"],
-    ["CHATGPT_TASK_REQUIRES_REVIEW", "CHATGPT_TASK_REQUIRES_REVIEW"],
-    ["another", "CHATGPT_TASK_REQUIRES_REVIEW"],
-  ])("tells the owner of Go's refusal %s as %s", async (code, told) => {
-    const fake = core([], answers("refused", code));
-    const { host } = build({ core: fake });
+  it("keeps a preview already given to Send blocked", async () => {
     const pending = readonlyTask();
-    await expect(host.discardPreparedReadonlyTask(pending)).resolves.toEqual({
+    const code = "CHATGPT_CONVERSATION_REFUSED";
+    const fake = core([], async (operationId) => ({
+      status: "done",
+      value: { operationId, next: "blocked", code },
+    }));
+    const { host } = build({ core: fake });
+    const result = host.discardPreparedReadonlyTask(pending);
+    await expect(result).resolves.toEqual({
       status: "kept",
-      code: told,
+      next: "blocked",
+      code,
     });
+    expect(host.discardPreparedReadonlyTask(pending)).toBe(result);
     expect(fake.readonlyTask.discard).toHaveBeenCalledExactlyOnceWith(
       pending.operationId,
     );
   });
 
-  it("is for review after an unknown answer or a throw, and asks again", async () => {
+  it("is for review after an envelope refusal, a lost reply or a throw, and asks again", async () => {
     for (const answer of [
+      answers("refused", "CHATGPT_TASK_IN_PROGRESS"),
       answers("unknown", "CHATGPT_CONVERSATION_REFUSED"),
+      async () => ({
+        status: "done" as const,
+        value: { operationId: "foreign", next: "discarded" as const },
+      }),
       async () => Promise.reject(new Error("lost")),
     ]) {
       const fake = core([], answer);
@@ -256,7 +266,9 @@ describe("discardPreparedReadonlyTask", () => {
   // A preview over a running core that answers its discard.
   function live(
     options: Parameters<typeof build>[0] = {},
-    answer?: () => Promise<LedgerAnswer<Empty>>,
+    answer?: (
+      operationId: string,
+    ) => Promise<LedgerAnswer<ChatReadonlyDiscarded>>,
   ) {
     const s = build(options);
     const fake = core(s.events, answer);
@@ -294,7 +306,11 @@ describe("discardPreparedReadonlyTask", () => {
       { pending },
       () =>
         new Promise((resolve) => {
-          release = () => resolve({ status: "done", value: {} });
+          release = () =>
+            resolve({
+              status: "done",
+              value: { operationId: pending.operationId, next: "discarded" },
+            });
         }),
     );
     const result = s.host.discardPreparedReadonlyTask(pending);
@@ -310,9 +326,9 @@ describe("discardPreparedReadonlyTask", () => {
   it("shares an attempt under way, keeps the task after an unknown answer and asks again", async () => {
     const pending = readonlyTask();
     let known = false;
-    const s = live({ pending }, async () =>
+    const s = live({ pending }, async (operationId) =>
       known
-        ? { status: "done", value: {} }
+        ? { status: "done", value: { operationId, next: "discarded" } }
         : { status: "unknown", code: "lost" },
     );
     const first = s.host.discardPreparedReadonlyTask(pending);
@@ -326,7 +342,6 @@ describe("discardPreparedReadonlyTask", () => {
     );
     expect(s.fake.readonlyTask.discard).toHaveBeenCalledTimes(2);
     expect(s.state.pending).toBeNull();
-    expect(s.attempts.has(pending)).toBe(false);
   });
 
   it("asks again after a refusal that is known to have changed nothing", async () => {
@@ -334,12 +349,25 @@ describe("discardPreparedReadonlyTask", () => {
     let busy = true;
     const s = live({ pending }, async () =>
       busy
-        ? { status: "refused", code: "CHATGPT_TASK_IN_PROGRESS" }
-        : { status: "done", value: {} },
+        ? {
+            status: "done",
+            value: {
+              operationId: pending.operationId,
+              next: "again",
+              code: "CHATGPT_TASK_IN_PROGRESS",
+            },
+          }
+        : {
+            status: "done",
+            value: { operationId: pending.operationId, next: "discarded" },
+          },
     );
     await expect(
       s.host.discardPreparedReadonlyTask(pending),
-    ).resolves.toMatchObject({ code: "CHATGPT_TASK_IN_PROGRESS" });
+    ).resolves.toMatchObject({
+      next: "again",
+      code: "CHATGPT_TASK_IN_PROGRESS",
+    });
     expect(s.state.pending).toBe(pending);
     busy = false;
     await expect(s.host.discardPreparedReadonlyTask(pending)).resolves.toEqual(

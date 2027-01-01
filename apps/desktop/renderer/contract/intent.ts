@@ -2,6 +2,7 @@
 import type { ConnectorSetupReceipt } from "../../ipc/configuration/receipt";
 import type { ProductConfigurationEvidence } from "../../ipc/configuration/contract";
 import type {
+  DiscardDecision,
   FolderGuideResult,
   ReadPreviewDecision,
 } from "../../ipc/configuration/result";
@@ -18,6 +19,7 @@ export type Intent = IntentOutcome &
     id: string;
     /** The exact preparation an answered submission belongs to. */
     readPreview?: ReadPreviewDecision & { prepareIntention: string };
+    discard?: DiscardDecision;
     /** Current dispatcher promise only; not a settlement or authority receipt. */
     inFlight?: true;
     /** A later read showed what an unconfirmed settings write left. */

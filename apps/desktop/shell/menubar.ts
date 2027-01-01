@@ -34,7 +34,6 @@ export function menuBarConnection(
   view: Readonly<{ state: MenuBarState }>,
   runtime: ConnectionRuntime,
   configuration: ProductConfigurationSnapshot | null,
-  buildId: string,
   // What the window hears of as its connection check.
   looking: boolean,
   limited: boolean,
@@ -44,8 +43,7 @@ export function menuBarConnection(
     connectionFacts({
       runtime,
       saved: ready?.settings.connectors.secureMcp.runtime?.state,
-      current:
-        ready !== null && liveRuntime(ready, buildId, runtime === "running"),
+      current: liveRuntime(ready?.assessment, runtime === "running"),
       limited,
       checking: looking,
       transport: view.state,
@@ -69,7 +67,6 @@ export function menuBarReading(
     startupChecking: () => boolean;
     admission: () => boolean;
     configuration: () => ProductConfigurationSnapshot | null;
-    buildId: string;
   }>,
 ): () => MenuBarConnection {
   return () => {
@@ -78,7 +75,6 @@ export function menuBarReading(
       owners.status(),
       connectionRuntime(core, owners.startupChecking()),
       owners.configuration(),
-      owners.buildId,
       connectionChecking(owners.startupChecking, owners.admission),
       core?.limitedSession === true,
     );

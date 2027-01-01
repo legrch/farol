@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"context"
 	"slices"
 	"testing"
 
@@ -28,4 +29,26 @@ func TestStepsJudgesOverTheCommittedTasksAndWritesNothing(t *testing.T) {
 	if !slices.Equal(result.Steps, want) || w.disk.saves != 0 {
 		t.Fatalf("%v, saves %d", result.Steps, w.disk.saves)
 	}
+}
+
+func TestCreateRequiresBothTheObservedAndCurrentReadiness(t *testing.T) {
+	w := opened(t)
+	query := StepsQuery{conversation.Command{Verb: conversation.CreateTask, Writable: true, Page: true}}
+	for _, observed := range []bool{false, true} {
+		query.Command.Ready = observed
+		for _, current := range []bool{false, true} {
+			w.s.parts.Ready = func(context.Context) bool { return current }
+			got, err := w.s.Steps(background, query)
+			if observed && current {
+				if err != nil || got == nil || len(got.Steps) != 0 {
+					t.Fatal(got, err)
+				}
+			} else {
+				refused(t, err, domain.ErrUnverified)
+			}
+		}
+	}
+	w.s.parts.Ready = nil
+	_, err := w.s.Steps(background, query)
+	refused(t, err, domain.ErrUnverified)
 }

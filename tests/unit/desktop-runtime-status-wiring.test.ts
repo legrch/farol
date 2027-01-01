@@ -10,11 +10,6 @@ import { composition, entry, everyStep, lends } from "../support/composition";
 // port left on a stale copy would pass every other test. This asserts the
 // wiring as text; it executes nothing from the composition.
 
-const configurationAssemblySource = path.resolve(
-  import.meta.dirname,
-  "../../apps/desktop/configuration/assembly.ts",
-);
-
 async function read(): Promise<{ source: string; flat: string; body: string }> {
   const source = composition("status");
   const begin = source.indexOf("function runtimeStatus() {");
@@ -57,19 +52,7 @@ describe("runtime status wiring in main", () => {
       " liveTaskRoutes: done.liveTaskRoutes, recoverableChatGptTask: cells.recovery.task.get, chatGptSignInOutcome: cells.signIn.outcome.get, chatGptSignInBlocked: done.chatGptSignInBlocked, nativeImage,",
     );
     expect(body).toContain(
-      " directory, env: process.env, versions: process.versions, productName: base.productName, bundleId: base.bundleId, activeDesktopIdentity, buildIdentity, demoMode, legacySetupTestMode, compiledGoCore: base.declarations.compiledGoCore, WORKSPACE_EDIT_ACK_HOLD_ENV, WORKSPACE_EDIT_ACK_HOLD_INVALID, e2eBudget, productTasksState: done.productTasksState, currentConnectionStatus: connectorHost.currentConnectionStatus, connectionRuntime: () => connectionRuntime( cells.desk.goCore.get(), cells.connector.startupChecking.get(), ), chatGptConversationState: done.chatGptConversationState, currentWindowState: done.currentWindowState, credentialRecovery: later.credentialRecovery, }",
-    );
-    expect(composition("host").replace(/\s+/g, " ")).toContain(
-      "credentialRecovery: () => configuration.credentialRecovery(),",
-    );
-    // Nothing is retained before the connector step exists.
-    expect(
-      (await readFile(configurationAssemblySource, "utf8")).replace(
-        /\s+/g,
-        " ",
-      ),
-    ).toContain(
-      "credentialRecovery: () => configurationConnectorCache?.credentialRecovery() ?? null,",
+      " directory, env: process.env, versions: process.versions, productName: base.productName, bundleId: base.bundleId, activeDesktopIdentity, buildIdentity, demoMode, legacySetupTestMode, compiledGoCore: base.declarations.compiledGoCore, WORKSPACE_EDIT_ACK_HOLD_ENV, WORKSPACE_EDIT_ACK_HOLD_INVALID, e2eBudget, productTasksState: done.productTasksState, currentConnectionStatus: connectorHost.currentConnectionStatus, connectionRuntime: () => connectionRuntime( cells.desk.goCore.get(), cells.connector.startupChecking.get(), ), chatGptConversationState: done.chatGptConversationState, currentWindowState: done.currentWindowState, }",
     );
     expect(composition("services")).toContain(
       "const chatGptSignInBlocked = new ChatGptSignInBlockLedger();",

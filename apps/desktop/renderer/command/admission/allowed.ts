@@ -17,7 +17,9 @@ export function commandAllowed(
   kind: Kind,
   workspaceId?: string,
   local: readonly Intent[] = [],
-  reduces = kind === "computer.remove-workspace",
+  // The direct command setting can only turn commands off.
+  reduces = kind === "computer.remove-workspace" ||
+    kind === "computer.update-commands",
   // Asking for a folder alone describes its plain check. Changes supply their choices.
   guide: GuideChoices = {},
 ) {

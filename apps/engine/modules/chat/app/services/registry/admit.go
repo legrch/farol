@@ -3,6 +3,7 @@ package registry
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
@@ -15,6 +16,9 @@ type AdmitResult struct{ Change }
 func (s *Service) Admit(ctx context.Context, _ AdmitCommand) (*AdmitResult, error) {
 	var id string
 	next, err := s.apply(ctx, change{leased: true, transition: func(r conversation.Registry) (conversation.Registry, error) {
+		if !s.ready(ctx) {
+			return r, domain.ErrUnverified
+		}
 		var ids [3]string
 		for i := range ids {
 			made, err := s.parts.NewID()

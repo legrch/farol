@@ -32,20 +32,9 @@ export const applied = {
 /** A window with one verified folder; it answers every command applied. */
 export function previewFixture(over: object = {}) {
   const saved = settings();
-  const guided = guidedSettingsFixture();
-  const folder = guided.computer.workspaces[0]!;
+  const folder = guidedSettingsFixture().computer.workspaces[0]!;
   folder.workspaceId = workspaceId;
-  folder.accessCheck!.buildId = "build";
   saved.computer.workspaces = [folder];
-  const verified = {
-    ...guided.setup.computer.verified!,
-    workspaceId,
-    buildId: "build",
-  };
-  saved.setup.computer.verified = verified;
-  saved.setup.computer.reachable = "reachable";
-  saved.setup.chatgpt.verified = verified;
-  saved.setup.chatgpt.reachable = "reachable";
   let snapshot = {
     status: "current",
     buildId: "build",
@@ -53,7 +42,25 @@ export function previewFixture(over: object = {}) {
     evidence: null,
     readPreview: null,
     readConversation: null,
-    configuration: published(saved, "build"),
+    configuration: {
+      ...published(saved, "build"),
+      sequence: "1",
+      engineGeneration: 1,
+      assessment: {
+        buildId: "build",
+        runtimeCurrent: false,
+        confirmed: false,
+        connectorUncertain: false,
+        taskReady: true,
+        holds: {
+          ordinary: false,
+          recovering: false,
+          checking: false,
+          chat: false,
+        },
+        folders: [{ workspaceId, checked: true, readCandidate: true }],
+      },
+    },
     ...over,
   } as unknown as WindowSnapshot;
   const log: string[] = [];

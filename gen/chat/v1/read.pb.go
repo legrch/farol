@@ -421,6 +421,9 @@ func (x *ReadDiscard) GetOperationId() string {
 
 type ReadDiscarded struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	OperationId   string                 `protobuf:"bytes,1,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	Next          string                 `protobuf:"bytes,2,opt,name=next,proto3" json:"next,omitempty"`
+	Code          *string                `protobuf:"bytes,3,opt,name=code,proto3,oneof" json:"code,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -453,6 +456,27 @@ func (x *ReadDiscarded) ProtoReflect() protoreflect.Message {
 // Deprecated: Use ReadDiscarded.ProtoReflect.Descriptor instead.
 func (*ReadDiscarded) Descriptor() ([]byte, []int) {
 	return file_chat_v1_read_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ReadDiscarded) GetOperationId() string {
+	if x != nil {
+		return x.OperationId
+	}
+	return ""
+}
+
+func (x *ReadDiscarded) GetNext() string {
+	if x != nil {
+		return x.Next
+	}
+	return ""
+}
+
+func (x *ReadDiscarded) GetCode() string {
+	if x != nil && x.Code != nil {
+		return *x.Code
+	}
+	return ""
 }
 
 type ReadSubmit struct {
@@ -650,8 +674,12 @@ const file_chat_v1_read_proto_rawDesc = "" +
 	"\vobservation\x18\x03 \x01(\v2%.farol.chat.v1.TurnAccountObservationR\vobservation\"\x0e\n" +
 	"\fReadApproved\"0\n" +
 	"\vReadDiscard\x12!\n" +
-	"\foperation_id\x18\x01 \x01(\tR\voperationId\"\x0f\n" +
-	"\rReadDiscarded\"\xc7\x02\n" +
+	"\foperation_id\x18\x01 \x01(\tR\voperationId\"h\n" +
+	"\rReadDiscarded\x12!\n" +
+	"\foperation_id\x18\x01 \x01(\tR\voperationId\x12\x12\n" +
+	"\x04next\x18\x02 \x01(\tR\x04next\x12\x17\n" +
+	"\x04code\x18\x03 \x01(\tH\x00R\x04code\x88\x01\x01B\a\n" +
+	"\x05_code\"\xc7\x02\n" +
 	"\n" +
 	"ReadSubmit\x12!\n" +
 	"\foperation_id\x18\x01 \x01(\tR\voperationId\x12.\n" +
@@ -734,6 +762,7 @@ func file_chat_v1_read_proto_init() {
 	file_chat_v1_task_proto_init()
 	file_chat_v1_turn_proto_init()
 	file_chat_v1_read_proto_msgTypes[1].OneofWrappers = []any{}
+	file_chat_v1_read_proto_msgTypes[6].OneofWrappers = []any{}
 	file_chat_v1_read_proto_msgTypes[8].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

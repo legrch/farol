@@ -144,7 +144,7 @@ func held(methods map[string]envelope.Method, folder string) map[string]envelope
 // compose is the server and the one step that closes what it serves. Without a
 // state directory nothing has a file, as in `farol serve`.
 func compose(ctx context.Context, profile, directory string, set faultSettings, diagnostic io.Writer) (*desktopserver.Server, lifetime.Step, error) {
-	parts := registry.Deps{Now: clock.System{}.Now, NewID: id.Random{}.New, Log: log.New(diagnostic, "", 0), Gate: &sync.Mutex{}}
+	parts := registry.Deps{Ready: func(context.Context) bool { return true }, Now: clock.System{}.Now, NewID: id.Random{}.New, Log: log.New(diagnostic, "", 0), Gate: &sync.Mutex{}}
 	state := func(build func(string) error) error {
 		if directory == "" {
 			return nil

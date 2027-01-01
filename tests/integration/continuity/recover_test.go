@@ -86,7 +86,7 @@ func boot(t *testing.T, root string, fences func(string) (client.ContextFences, 
 		t.Fatal(err)
 	}
 	ids := &made{[]string{openTask, "session-1", "turn-1", closedTask, "session-2", "turn-2"}}
-	tasks := registry.New(registry.Deps{Repository: repository, Lease: admission, Now: wallClock{}.Now, NewID: ids.New,
+	tasks := registry.New(registry.Deps{Ready: func(context.Context) bool { return true }, Repository: repository, Lease: admission, Now: wallClock{}.Now, NewID: ids.New,
 		Log: log.New(io.Discard, "", 0), Gate: &sync.Mutex{}, Contexts: contexts})
 	l := launched{root, contexts, tasks}
 	t.Cleanup(func() { l.end(t) })

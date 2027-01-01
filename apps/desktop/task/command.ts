@@ -343,13 +343,9 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
         if (admitted.status === "unknown") {
           return taskFailure("TASK_OUTCOME_UNKNOWN");
         }
-        return taskFailure(
-          admitted.status === "refused" &&
-            (code === "TASK_CAPACITY_REACHED" ||
-              code === "TASK_ROUTE_UNAVAILABLE")
-            ? code
-            : "TASK_STATE_UNAVAILABLE",
-        );
+        return admitted.status === "refused"
+          ? refused(code)
+          : taskFailure("TASK_STATE_UNAVAILABLE");
       }
       const task = admitted.value;
       const route = createLiveChatGptRoute(task.taskId, task.label);

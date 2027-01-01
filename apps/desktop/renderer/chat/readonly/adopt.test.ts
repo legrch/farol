@@ -19,23 +19,23 @@ type Evidence<K extends string> = Extract<
   { kind: K }
 >;
 
+const taskPreview: Evidence<"chatgpt.readonly-task-preview"> = {
+  kind: "chatgpt.readonly-task-preview",
+  operationId: op,
+  workspaceId,
+  workspaceLabel: "w",
+  relativePath: "a.txt",
+  bytes: 1,
+  contextCharacters: 1,
+  contextLimit: 24_000,
+  contextTruncated: false,
+  excludedPaths: [],
+  expiresAt: "2026-10-04T20:05:00.000Z",
+};
+
 describe("receipts", () => {
   const revision = 1;
   const base = () => snapshot();
-  const taskPreview: Evidence<"chatgpt.readonly-task-preview"> = {
-    kind: "chatgpt.readonly-task-preview",
-    operationId: op,
-    workspaceId,
-    workspaceLabel: "w",
-    relativePath: "a.txt",
-    bytes: 1,
-    contextCharacters: 1,
-    contextLimit: 24_000,
-    contextTruncated: false,
-    excludedPaths: [],
-    expiresAt: "2026-10-04T20:05:00.000Z",
-  };
-
   describe("readPreviewReceipt", () => {
     const prepare = {
       kind: "chatgpt.prepare-readonly-task",
@@ -249,19 +249,75 @@ describe("receipts", () => {
   });
 });
 
-it("retires the preview of the cancelled operation, and no other", () => {
-  const held = (operationId: string) =>
-    snapshot({
-      readPreview: { value: { operationId } } as WindowSnapshot["readPreview"],
-    });
+describe("Discard receipts", () => {
+  const retained = {
+    prepareIntention: "p",
+    evidenceIntention: "p",
+    buildId,
+    revision: 1,
+    value: taskPreview,
+  };
+  const held = snapshot({ readPreview: retained });
   const steps = cancelTask(
     { kind: "chatgpt.cancel-readonly-task", operationId: op },
     "i",
-    snapshot(),
+    held,
   );
-  const reply = answeredResult({});
-  expect(steps.adopt?.(answer(reply, { now: held(op) }))).toEqual({
-    change: { readPreview: null },
+  const applied = answeredResult({ discarded: op });
+  const refused = {
+    id: "i",
+    state: "refused" as const,
+    code: "CHATGPT_TASK_IN_PROGRESS",
+  };
+  const busy = (operationId = op) =>
+    answeredResult(
+      {
+        error: refused.code,
+        discard: { operationId, next: "again" },
+      },
+      false,
+    );
+  it("retires only the exact preview on an older success", () => {
+    const stale = answer(applied, {
+      before: held,
+      now: held,
+      latest: false,
+      revision: null,
+    });
+    expect(steps.confirm?.(stale)).toBeNull();
+    expect(steps.adopt?.(stale)).toEqual({ change: { readPreview: null } });
+    for (const discarded of [undefined, otherOp])
+      expect(
+        steps.confirm?.({ ...stale, outcome: answeredResult({ discarded }) })
+          ?.state,
+      ).toBe("unknown");
+    for (const operationId of [op, otherOp]) {
+      const replacement = snapshot({
+        readPreview: {
+          ...retained,
+          prepareIntention: "replacement",
+          value: { ...taskPreview, operationId },
+        },
+      });
+      const late = { ...stale, now: replacement };
+      expect(steps.confirm?.(late)?.state).toBe("unknown");
+      expect(steps.adopt?.(late)).toBeNull();
+      expect(steps.confirm?.({ ...late, outcome: busy() })?.state).toBe(
+        "unknown",
+      );
+    }
   });
-  expect(steps.adopt?.(answer(reply, { now: held(otherOp) }))).toBeNull();
+  it("records only a decision for the operation that was asked", () => {
+    const reply = answer(busy(), { before: held, now: held });
+    expect(steps.confirm?.(reply)).toBeNull();
+    expect(steps.settle?.(reply, refused)).toEqual({
+      ends: { ...refused, discard: { operationId: op, next: "again" } },
+    });
+    expect(steps.confirm?.({ ...reply, outcome: busy(otherOp) })?.state).toBe(
+      "unknown",
+    );
+    expect(
+      steps.confirm?.({ ...reply, outcome: answeredResult({}, false) })?.state,
+    ).toBe("unknown");
+  });
 });

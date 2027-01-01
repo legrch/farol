@@ -23,11 +23,12 @@ const id = "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90"
 
 // owned records the command it was given and answers with err or its result.
 type owned struct {
-	valid    func(selection.Capture) bool
-	said     any
-	err      error
-	prepared read.PrepareResult
-	sent     read.SubmitResult
+	valid     func(selection.Capture) bool
+	said      any
+	err       error
+	prepared  read.PrepareResult
+	sent      read.SubmitResult
+	discarded read.DiscardResult
 }
 
 func (o *owned) Prepare(_ context.Context, cmd read.PrepareCommand) (*read.PrepareResult, error) {
@@ -40,7 +41,7 @@ func (o *owned) Approve(_ context.Context, cmd read.ApproveCommand) (*read.Appro
 }
 func (o *owned) Discard(_ context.Context, cmd read.DiscardCommand) (*read.DiscardResult, error) {
 	o.said = cmd
-	return &read.DiscardResult{}, o.err
+	return &o.discarded, o.err
 }
 func (o *owned) For(valid func(selection.Capture) bool) read.Submitter {
 	o.valid = valid

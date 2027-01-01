@@ -20,7 +20,7 @@ func TestASendIsJudgedResolvedPromotedAndSentOnce(t *testing.T) {
 	if out, err := w.submit(true); out != nil || err != domain.ErrConversationUnconfirmed {
 		t.Fatal(out, err)
 	}
-	if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != domain.ErrConversationRefused {
+	if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || *out != (DiscardResult{ID: id, Next: "blocked", Code: domain.ErrConversationRefused.Code()}) {
 		t.Fatal(err)
 	}
 	if err := w.approve(); err != domain.ErrAccountUnconfirmed {
@@ -92,8 +92,8 @@ func TestADropWhoseIntentStayedIsUnknown(t *testing.T) {
 func TestAPreviewThatWasGivenUpIsNeverSent(t *testing.T) {
 	w := approved(t)
 	w.fail["id"] = errLost
-	if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != domain.ErrReadReview {
-		t.Fatal(err)
+	if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || out.Next != "again" {
+		t.Fatal(out, err)
 	}
 	w.fail["id"], w.said = nil, nil
 	if out, err := w.submit(true); out != nil || err != domain.ErrReadReview {
@@ -157,8 +157,12 @@ func TestWhatARefusedStartLeaves(t *testing.T) {
 				}
 				w.fail, w.busy, w.wrong, w.said = map[string]error{}, false, false, nil
 				if next == "discard" {
-					if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != row.discarded {
-						t.Fatal(err)
+					want := DiscardResult{ID: id, Next: "discarded"}
+					if row.discarded != nil {
+						want.Next, want.Code = "blocked", row.discarded.Error()
+					}
+					if got, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || *got != want {
+						t.Fatal(got, err)
 					}
 				} else if out, err := w.submit(true); row.again && (err != nil || out.Started == nil) || !row.again && (out != nil || err != domain.ErrConversationUnconfirmed) {
 					t.Fatal(out, err)

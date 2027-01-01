@@ -4,10 +4,6 @@ import type { Intent } from "../../contract/intent";
 import { fencesNothing } from "./export";
 import { conflicts, intentDependency, type Dependency } from "./depends";
 import {
-  connectorRuntimeUncertain,
-  credentialFenced,
-} from "../../../ipc/configuration/uncertainty";
-import {
   attemptOutgrown,
   recoverable,
 } from "../../computer/connection/recovery";
@@ -31,26 +27,20 @@ export function dependencyFences(
   // Told each intention that makes the outcome unknown.
   holds?: (intent: Intent) => void,
 ) {
-  const settings =
-    snapshot.configuration?.status === "ready"
-      ? snapshot.configuration.settings
-      : null;
+  const configuration = snapshot.configuration;
+  const saved =
+    configuration?.status === "ready"
+      ? configuration.assessment?.holds
+      : undefined;
+  const hold = recovering
+    ? "recovering"
+    : settlingFileMark
+      ? "checking"
+      : "ordinary";
   let pending = false;
-  let unknown = Boolean(
-    settings &&
-    // The hold of an undelivered edit ends with its folder.
-    (settings.computer.workspaces.some(
-      (workspace) =>
-        workspace.workspaceId === settings.computer.pendingEdit?.workspaceId,
-    ) ||
-      (!settlingFileMark && settings.setup.computer.outcomeUnknown) ||
-      // Only a key change without a runtime can be settled by a new key.
-      (connectorRuntimeUncertain(settings) &&
-        !(recovering && credentialFenced(settings))) ||
-      settings.setup.hosts.outcomeUnknown ||
-      settings.setup.verify.outcomeUnknown ||
-      (settings.setup.chatgpt.outcomeUnknown && conflicts("chat", target))),
-  );
+  let unknown =
+    configuration?.status === "ready" &&
+    (!saved || saved[hold] || (saved.chat && conflicts("chat", target)));
   const inspect = (intent: Intent, key = intent.id, retained = true) => {
     if (fencesNothing(intent.id) || intent.savedValueRead) return;
     if (attemptOutgrown(intent, snapshot, local)) return;

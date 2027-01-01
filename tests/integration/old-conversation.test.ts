@@ -16,6 +16,7 @@ import { createRetainedConversation } from "../../apps/desktop/chat/history/reta
 import { createChatGptSession } from "../../apps/desktop/chat/session";
 import { createConnectorPing } from "../../apps/desktop/connector/ping";
 import type { ProductConfigurationResult } from "../../apps/desktop/ipc/configuration/contract";
+import { published } from "../fixtures/steps";
 import { guidedSettingsFixture } from "../fixtures/guided-onboarding";
 import { openAdmission, openFacts } from "../support/desktop-admission";
 import { startSettingsCore, stopSettingsCore } from "../support/rules";
@@ -70,8 +71,7 @@ function pinger() {
     runReadonlyTask: send,
   };
   const { ping } = createConnectorPing({
-    configuration: () =>
-      ({ snapshot: () => ({ status: "ready", settings }) }) as never,
+    configuration: () => ({ snapshot: () => published(settings) }) as never,
     chatGptRoute: () => route as never,
     desktopAdmission: openAdmission({ engineDown: () => false }, openFacts()),
     configurationFailure: failure as never,

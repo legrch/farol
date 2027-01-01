@@ -10,7 +10,7 @@ import (
 )
 
 var discarding = invocation.Call[wire.ChatReadonlyDiscard, *chatv1.ReadDiscarded]{
-	Response: "Empty",
+	Response: "ChatReadonlyDiscarded",
 }
 
 // Discard gives a preview up.
@@ -18,8 +18,13 @@ func (s *Server) Discard(ctx context.Context, in *chatv1.ReadDiscard) (*chatv1.R
 	if _, err := named(ctx); err != nil {
 		return nil, err
 	}
-	if _, err := s.reads.Discard(ctx, read.DiscardCommand{ID: in.GetOperationId()}); err != nil {
+	out, err := s.reads.Discard(ctx, read.DiscardCommand{ID: in.GetOperationId()})
+	if err != nil {
 		return nil, err
 	}
-	return &chatv1.ReadDiscarded{}, nil
+	answer := &chatv1.ReadDiscarded{OperationId: out.ID, Next: out.Next}
+	if out.Code != "" {
+		answer.Code = &out.Code
+	}
+	return answer, nil
 }

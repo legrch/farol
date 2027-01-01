@@ -79,7 +79,11 @@ export function createLostChat(ports: LostChatPorts) {
         return ports.configurationFailure("CHATGPT_CONVERSATION_UNCONFIRMED");
       // The next engine gives an unsent preview up as it starts.
       if (giving.has(command.kind) && unsent.has(command.operationId))
-        return { ok: true, snapshot: ports.snapshot() };
+        return {
+          ok: true,
+          snapshot: ports.snapshot(),
+          discarded: command.operationId,
+        };
       return null;
     },
   });
