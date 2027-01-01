@@ -26,6 +26,25 @@ async function service(dependencies: ProductConfigurationDependencies = {}) {
   };
 }
 
+function assessmentOf(document: object) {
+  const { computer } = document as {
+    computer?: { workspaces?: { workspaceId: string }[] };
+  };
+  return {
+    buildId: "a".repeat(64),
+    runtimeCurrent: false,
+    confirmed: false,
+    connectorUncertain: false,
+    folders: (computer?.workspaces ?? []).map(({ workspaceId }) => ({
+      workspaceId,
+      checked: false,
+      readCandidate: false,
+    })),
+    taskReady: false,
+    holds: { ordinary: false, recovering: false, checking: false, chat: false },
+  };
+}
+
 // A core that records each request and answers as told.
 function core(answer: () => SettingsReply | Promise<SettingsReply>) {
   let show: (state: SettingsDocumentState) => void = () => {};
@@ -48,12 +67,14 @@ function core(answer: () => SettingsReply | Promise<SettingsReply>) {
     show: ({
       document,
       error,
+      missing,
       ...said
-    }: { document?: object; error?: string } & Pick<
+    }: { document?: object; error?: string; missing?: boolean } & Pick<
       SettingsDocumentState,
       "held" | "withheld" | "accessStays" | "steps" | "folderSet"
     >) =>
       show({
+        ...(document && !missing && { assessment: assessmentOf(document) }),
         ...said,
         sequence: String(++sequence),
         served: "none",
@@ -457,4 +478,24 @@ describe("the Task model", () => {
       status: "unavailable",
     });
   });
+});
+
+it("keeps the publication together and resets its sequence on replacement", async () => {
+  const h = await attached();
+  expect(h.view.snapshot()).toMatchObject({
+    sequence: "1",
+    engineGeneration: 1,
+    assessment: { taskReady: false },
+  });
+  h.show({ document: guidedSettingsFixture() });
+  const fresh = core(() => done);
+  await h.view.replaceDocuments(fresh.link);
+  fresh.show({ document: guidedSettingsFixture() });
+  h.show({ document: guidedSettingsFixture() });
+  expect(h.view.snapshot()).toMatchObject({
+    sequence: "1",
+    engineGeneration: 2,
+  });
+  fresh.show({ document: guidedSettingsFixture(), missing: true });
+  expect(h.view.snapshot()).toMatchObject({ status: "error" });
 });

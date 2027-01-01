@@ -22,66 +22,6 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-type CustodyRecovery struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Generation    uint64                 `protobuf:"varint,1,opt,name=generation,proto3" json:"generation,omitempty"`
-	Revision      uint64                 `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
-	TunnelId      *string                `protobuf:"bytes,3,opt,name=tunnel_id,json=tunnelId,proto3,oneof" json:"tunnel_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CustodyRecovery) Reset() {
-	*x = CustodyRecovery{}
-	mi := &file_computer_v1_custody_proto_msgTypes[0]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CustodyRecovery) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CustodyRecovery) ProtoMessage() {}
-
-func (x *CustodyRecovery) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_custody_proto_msgTypes[0]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CustodyRecovery.ProtoReflect.Descriptor instead.
-func (*CustodyRecovery) Descriptor() ([]byte, []int) {
-	return file_computer_v1_custody_proto_rawDescGZIP(), []int{0}
-}
-
-func (x *CustodyRecovery) GetGeneration() uint64 {
-	if x != nil {
-		return x.Generation
-	}
-	return 0
-}
-
-func (x *CustodyRecovery) GetRevision() uint64 {
-	if x != nil {
-		return x.Revision
-	}
-	return 0
-}
-
-func (x *CustodyRecovery) GetTunnelId() string {
-	if x != nil && x.TunnelId != nil {
-		return *x.TunnelId
-	}
-	return ""
-}
-
 type CustodySetup struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Recovery      *CustodyRecovery       `protobuf:"bytes,1,opt,name=recovery,proto3" json:"recovery,omitempty"`
@@ -91,7 +31,7 @@ type CustodySetup struct {
 
 func (x *CustodySetup) Reset() {
 	*x = CustodySetup{}
-	mi := &file_computer_v1_custody_proto_msgTypes[1]
+	mi := &file_computer_v1_custody_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -103,7 +43,7 @@ func (x *CustodySetup) String() string {
 func (*CustodySetup) ProtoMessage() {}
 
 func (x *CustodySetup) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_custody_proto_msgTypes[1]
+	mi := &file_computer_v1_custody_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -116,7 +56,7 @@ func (x *CustodySetup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CustodySetup.ProtoReflect.Descriptor instead.
 func (*CustodySetup) Descriptor() ([]byte, []int) {
-	return file_computer_v1_custody_proto_rawDescGZIP(), []int{1}
+	return file_computer_v1_custody_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *CustodySetup) GetRecovery() *CustodyRecovery {
@@ -140,7 +80,7 @@ type CustodyConfigure struct {
 
 func (x *CustodyConfigure) Reset() {
 	*x = CustodyConfigure{}
-	mi := &file_computer_v1_custody_proto_msgTypes[2]
+	mi := &file_computer_v1_custody_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -152,7 +92,7 @@ func (x *CustodyConfigure) String() string {
 func (*CustodyConfigure) ProtoMessage() {}
 
 func (x *CustodyConfigure) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_custody_proto_msgTypes[2]
+	mi := &file_computer_v1_custody_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -165,7 +105,7 @@ func (x *CustodyConfigure) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CustodyConfigure.ProtoReflect.Descriptor instead.
 func (*CustodyConfigure) Descriptor() ([]byte, []int) {
-	return file_computer_v1_custody_proto_rawDescGZIP(), []int{2}
+	return file_computer_v1_custody_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *CustodyConfigure) GetTunnelId() string {
@@ -197,7 +137,7 @@ type CustodySettle struct {
 
 func (x *CustodySettle) Reset() {
 	*x = CustodySettle{}
-	mi := &file_computer_v1_custody_proto_msgTypes[3]
+	mi := &file_computer_v1_custody_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -209,7 +149,7 @@ func (x *CustodySettle) String() string {
 func (*CustodySettle) ProtoMessage() {}
 
 func (x *CustodySettle) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_custody_proto_msgTypes[3]
+	mi := &file_computer_v1_custody_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -222,7 +162,7 @@ func (x *CustodySettle) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CustodySettle.ProtoReflect.Descriptor instead.
 func (*CustodySettle) Descriptor() ([]byte, []int) {
-	return file_computer_v1_custody_proto_rawDescGZIP(), []int{3}
+	return file_computer_v1_custody_proto_rawDescGZIP(), []int{2}
 }
 
 type CustodyAnswer struct {
@@ -238,7 +178,7 @@ type CustodyAnswer struct {
 
 func (x *CustodyAnswer) Reset() {
 	*x = CustodyAnswer{}
-	mi := &file_computer_v1_custody_proto_msgTypes[4]
+	mi := &file_computer_v1_custody_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -250,7 +190,7 @@ func (x *CustodyAnswer) String() string {
 func (*CustodyAnswer) ProtoMessage() {}
 
 func (x *CustodyAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_custody_proto_msgTypes[4]
+	mi := &file_computer_v1_custody_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -263,7 +203,7 @@ func (x *CustodyAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CustodyAnswer.ProtoReflect.Descriptor instead.
 func (*CustodyAnswer) Descriptor() ([]byte, []int) {
-	return file_computer_v1_custody_proto_rawDescGZIP(), []int{4}
+	return file_computer_v1_custody_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *CustodyAnswer) GetStatus() string {
@@ -305,15 +245,7 @@ var File_computer_v1_custody_proto protoreflect.FileDescriptor
 
 const file_computer_v1_custody_proto_rawDesc = "" +
 	"\n" +
-	"\x19computer/v1/custody.proto\x12\x11farol.computer.v1\x1a\x1acomputer/v1/document.proto\x1a\x14method/v1/name.proto\"}\n" +
-	"\x0fCustodyRecovery\x12\x1e\n" +
-	"\n" +
-	"generation\x18\x01 \x01(\x04R\n" +
-	"generation\x12\x1a\n" +
-	"\brevision\x18\x02 \x01(\x04R\brevision\x12 \n" +
-	"\ttunnel_id\x18\x03 \x01(\tH\x00R\btunnelId\x88\x01\x01B\f\n" +
-	"\n" +
-	"_tunnel_id\"N\n" +
+	"\x19computer/v1/custody.proto\x12\x11farol.computer.v1\x1a\x1acomputer/v1/document.proto\x1a\x14method/v1/name.proto\"N\n" +
 	"\fCustodySetup\x12>\n" +
 	"\brecovery\x18\x01 \x01(\v2\".farol.computer.v1.CustodyRecoveryR\brecovery\"\x8a\x01\n" +
 	"\x10CustodyConfigure\x12\x1b\n" +
@@ -346,24 +278,24 @@ func file_computer_v1_custody_proto_rawDescGZIP() []byte {
 	return file_computer_v1_custody_proto_rawDescData
 }
 
-var file_computer_v1_custody_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_computer_v1_custody_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_computer_v1_custody_proto_goTypes = []any{
-	(*CustodyRecovery)(nil),  // 0: farol.computer.v1.CustodyRecovery
-	(*CustodySetup)(nil),     // 1: farol.computer.v1.CustodySetup
-	(*CustodyConfigure)(nil), // 2: farol.computer.v1.CustodyConfigure
-	(*CustodySettle)(nil),    // 3: farol.computer.v1.CustodySettle
-	(*CustodyAnswer)(nil),    // 4: farol.computer.v1.CustodyAnswer
+	(*CustodySetup)(nil),     // 0: farol.computer.v1.CustodySetup
+	(*CustodyConfigure)(nil), // 1: farol.computer.v1.CustodyConfigure
+	(*CustodySettle)(nil),    // 2: farol.computer.v1.CustodySettle
+	(*CustodyAnswer)(nil),    // 3: farol.computer.v1.CustodyAnswer
+	(*CustodyRecovery)(nil),  // 4: farol.computer.v1.CustodyRecovery
 	(*SettingsState)(nil),    // 5: farol.computer.v1.SettingsState
 }
 var file_computer_v1_custody_proto_depIdxs = []int32{
-	0, // 0: farol.computer.v1.CustodySetup.recovery:type_name -> farol.computer.v1.CustodyRecovery
-	1, // 1: farol.computer.v1.CustodyConfigure.setup:type_name -> farol.computer.v1.CustodySetup
+	4, // 0: farol.computer.v1.CustodySetup.recovery:type_name -> farol.computer.v1.CustodyRecovery
+	0, // 1: farol.computer.v1.CustodyConfigure.setup:type_name -> farol.computer.v1.CustodySetup
 	5, // 2: farol.computer.v1.CustodyAnswer.state:type_name -> farol.computer.v1.SettingsState
-	0, // 3: farol.computer.v1.CustodyAnswer.recovery:type_name -> farol.computer.v1.CustodyRecovery
-	2, // 4: farol.computer.v1.CustodyService.Configure:input_type -> farol.computer.v1.CustodyConfigure
-	3, // 5: farol.computer.v1.CustodyService.Settle:input_type -> farol.computer.v1.CustodySettle
-	4, // 6: farol.computer.v1.CustodyService.Configure:output_type -> farol.computer.v1.CustodyAnswer
-	4, // 7: farol.computer.v1.CustodyService.Settle:output_type -> farol.computer.v1.CustodyAnswer
+	4, // 3: farol.computer.v1.CustodyAnswer.recovery:type_name -> farol.computer.v1.CustodyRecovery
+	1, // 4: farol.computer.v1.CustodyService.Configure:input_type -> farol.computer.v1.CustodyConfigure
+	2, // 5: farol.computer.v1.CustodyService.Settle:input_type -> farol.computer.v1.CustodySettle
+	3, // 6: farol.computer.v1.CustodyService.Configure:output_type -> farol.computer.v1.CustodyAnswer
+	3, // 7: farol.computer.v1.CustodyService.Settle:output_type -> farol.computer.v1.CustodyAnswer
 	6, // [6:8] is the sub-list for method output_type
 	4, // [4:6] is the sub-list for method input_type
 	4, // [4:4] is the sub-list for extension type_name
@@ -377,16 +309,15 @@ func file_computer_v1_custody_proto_init() {
 		return
 	}
 	file_computer_v1_document_proto_init()
-	file_computer_v1_custody_proto_msgTypes[0].OneofWrappers = []any{}
-	file_computer_v1_custody_proto_msgTypes[2].OneofWrappers = []any{}
-	file_computer_v1_custody_proto_msgTypes[4].OneofWrappers = []any{}
+	file_computer_v1_custody_proto_msgTypes[1].OneofWrappers = []any{}
+	file_computer_v1_custody_proto_msgTypes[3].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_computer_v1_custody_proto_rawDesc), len(file_computer_v1_custody_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -51,6 +51,7 @@ func (g gate) unlock() {
 type Deps struct {
 	Authority capability.KeyReservation
 	Records   capability.SettingsRecord
+	Display   capability.RecoveryDisplay
 	Keys      repo.CredentialFile
 	Process   capability.ConnectorProcess
 	// Left proves that no client of an earlier core runs. It may wait a bounded
@@ -158,12 +159,21 @@ func (c *Capability) owned(ctx context.Context) *retained {
 			return held
 		}
 	}
-	c.retained = nil
+	c.publishRetained(nil)
 	return nil
 }
 
 func (c *Capability) retain(next *retained) {
 	c.mu.lock()
 	defer c.mu.unlock()
+	c.publishRetained(next)
+}
+
+// Keep the notification under mu so an earlier identity cannot arrive last.
+// The display takes only the settings snapshot lock.
+func (c *Capability) publishRetained(next *retained) {
 	c.retained = next
+	if c.deps.Display != nil {
+		c.deps.Display.ShowRecovery(next.recovery())
+	}
 }

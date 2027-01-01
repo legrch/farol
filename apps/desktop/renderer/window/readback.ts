@@ -117,6 +117,12 @@ export function createReadback(ports: ReadbackPorts): Readback {
     )
       return;
     if (value.status === "ready") {
+      if (
+        value.assessment &&
+        state.buildId &&
+        value.assessment.buildId !== state.buildId
+      )
+        return;
       const settings = { ...value.settings };
       delete settings.tasks;
       value = { ...value, settings };
@@ -197,7 +203,13 @@ export function createReadback(ports: ReadbackPorts): Readback {
       }
       // Legacy bootstrap has no authenticated generation; never present one.
       const buildId = ports.snapshot().buildId;
-      if (buildId && parsed.data.build.buildId !== buildId) {
+      if (
+        (buildId && parsed.data.build.buildId !== buildId) ||
+        (parsed.data.configuration.status === "ready" &&
+          parsed.data.configuration.assessment &&
+          parsed.data.configuration.assessment.buildId !==
+            parsed.data.build.buildId)
+      ) {
         effects.invalidateHistory();
         ports.patch({ status: "incompatible" });
         return { status: "unqualified", reason: "incompatible" };
@@ -210,8 +222,9 @@ export function createReadback(ports: ReadbackPorts): Readback {
       }
       const previousConfiguration = ports.snapshot().configuration;
       adoptConfiguration(parsed.data.configuration, order);
-      adoptCredentialRecovery(parsed.data.credentialRecovery, order);
       const adoptedConfiguration = ports.snapshot().configuration;
+      if (adoptedConfiguration !== previousConfiguration)
+        adoptCredentialRecovery(parsed.data.credentialRecovery, order);
       const tasksAccepted = adoptTasks({
         revision: parsed.data.taskRevision,
         tasks: parsed.data.tasks,

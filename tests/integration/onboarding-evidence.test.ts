@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ProductSettingsStore } from "../support/settings";
+import { ProductSettingsStore, unordered } from "../support/settings";
 import {
   RuledConfigurationService as ProductConfigurationService,
   stopSettingsCores,
@@ -125,7 +125,7 @@ describe("durable setup evidence, without changing workspace authority", () => {
       });
       const frozen = service.snapshot();
       expect((await record("not-a-check-id")).ok).toBe(false);
-      expect(service.snapshot()).toEqual(frozen);
+      expect(unordered(service.snapshot())).toEqual(unordered(frozen));
     },
   );
 
@@ -168,7 +168,7 @@ describe("durable setup evidence, without changing workspace authority", () => {
     ).not.toContain(false);
     const reloaded = new ProductConfigurationService(store);
     await reloaded.initialize();
-    expect(reloaded.snapshot()).toEqual(result.snapshot);
+    expect(unordered(reloaded.snapshot())).toEqual(unordered(result.snapshot));
   });
   it("persists a failed check instead of falling back to a green legacy witness", async () => {
     const { service, settings, store } = await fixture();
@@ -216,7 +216,7 @@ describe("durable setup evidence, without changing workspace authority", () => {
         true,
       );
       expect(result.ok).toBe(false);
-      expect(service.snapshot()).toEqual(before);
+      expect(unordered(service.snapshot())).toEqual(unordered(before));
     },
   );
 });

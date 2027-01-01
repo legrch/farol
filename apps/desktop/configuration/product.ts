@@ -3,10 +3,8 @@ import { settingsError } from "./settings/rules";
 import {
   ProductConfigurationResultSchema,
   ProductConfigurationSnapshotSchema,
-  ProductSettingsSchema,
   type ProductConfigurationResult,
   type ProductConfigurationSnapshot,
-  type ProductSettings,
 } from "../ipc/configuration/contract";
 import type {
   CustodyCalls,
@@ -120,26 +118,16 @@ function parsedDocument(encoded: string): unknown {
 
 const CHANGE_NOT_SAVED = "SETTINGS_CHANGE_NOT_SAVED";
 
-type Stays = Extract<
-  ProductConfigurationSnapshot,
-  { status: "ready" }
->["accessStays"];
+type Ready = Extract<ProductConfigurationSnapshot, { status: "ready" }>;
 
 export class ProductConfigurationService {
+  private generation = 0;
   private readonly now: () => string;
   private readonly taskModelPolicy: TaskModelPolicyResolver | undefined;
-  private accessStays: Stays;
-  private folderSet: SettingsDocumentState["folderSet"];
-  private steps: SettingsDocumentState["steps"];
   private link: SettingsLink | undefined;
   // The last document Go answered, replaced whole and never edited.
-  private held: ProductSettings | null = null;
+  private held: Ready | null = null;
   private fault = settingsError(new Error("SETTINGS_NOT_FOUND"));
-  // What this core says of a reduction it saved over a withdrawal that failed.
-  private accessHeld:
-    | NonNullable<SettingsDocumentState["held"]>
-    | typeof CHANGE_NOT_SAVED
-    | undefined;
   // One request at a time, in the order the callers made them. Re-entrant, so
   // a method that checks and then asks holds one turn, not two.
   private readonly turn = new AsyncLocalStorage<true>();
@@ -168,6 +156,8 @@ export class ProductConfigurationService {
 
   private follow(link: SettingsLink, announced: () => void): void {
     this.link = link;
+    // A replacement may start at one with the same build and saved revision.
+    this.generation++;
     link.follow(
       (state) => {
         if (this.link === link) this.show(state);
@@ -185,20 +175,7 @@ export class ProductConfigurationService {
   }
 
   snapshot(): ProductConfigurationSnapshot {
-    return ProductConfigurationSnapshotSchema.parse(
-      this.held === null
-        ? this.fault
-        : {
-            status: "ready",
-            settings: structuredClone(this.held),
-            ...(this.folderSet ? { folderSet: this.folderSet } : {}),
-            ...(this.steps ? { steps: this.steps } : {}),
-            ...(this.accessHeld ? { accessHeld: this.accessHeld } : {}),
-            ...(this.accessHeld === CHANGE_NOT_SAVED && this.accessStays
-              ? { accessStays: this.accessStays }
-              : {}),
-          },
-    );
+    return structuredClone(this.held ?? this.fault);
   }
 
   /**
@@ -267,7 +244,7 @@ export class ProductConfigurationService {
   ): Promise<TaskModelPolicyResolution> {
     const captured = structuredClone(request);
     return this.exclusive(async () => {
-      const current = this.held;
+      const current = this.held?.settings;
       if (!current || !this.taskModelPolicy) return { status: "unavailable" };
       try {
         const result = await this.taskModelPolicy(
@@ -275,7 +252,7 @@ export class ProductConfigurationService {
           structuredClone(current.tasks ?? null),
           captured,
         );
-        if (this.held !== current) return { status: "unavailable" };
+        if (this.held?.settings !== current) return { status: "unavailable" };
         return result;
       } catch {
         return { status: "unavailable" };
@@ -308,6 +285,7 @@ export class ProductConfigurationService {
   protected show(
     state: Pick<
       SettingsDocumentState,
+      | "assessment"
       | "document"
       | "error"
       | "held"
@@ -315,22 +293,38 @@ export class ProductConfigurationService {
       | "accessStays"
       | "steps"
       | "folderSet"
-    >,
+    > &
+      Partial<Pick<SettingsDocumentState, "sequence">>,
   ): void {
-    // The other sentences ask for a restart, which does not end what is withheld.
-    this.folderSet = state.folderSet;
-    this.steps = state.steps;
-    this.accessStays = state.accessStays;
-    this.accessHeld = state.withheld ? CHANGE_NOT_SAVED : state.held;
+    const previous = this.held;
+    if (
+      previous?.sequence &&
+      state.sequence &&
+      previous.engineGeneration === this.generation &&
+      BigInt(state.sequence) <= BigInt(previous.sequence)
+    )
+      return;
     if (state.document === undefined) {
       this.held = null;
       this.fault = settingsError(new Error(state.error));
       return;
     }
-    const parsed = ProductSettingsSchema.safeParse(
-      parsedDocument(state.document),
-    );
-    this.held = parsed.success ? parsed.data : null;
+    const accessHeld = state.withheld ? CHANGE_NOT_SAVED : state.held;
+    const parsed = ProductConfigurationSnapshotSchema.safeParse({
+      status: "ready",
+      settings: parsedDocument(state.document),
+      ...(state.sequence !== undefined && {
+        sequence: state.sequence,
+        engineGeneration: this.generation,
+        assessment: state.assessment,
+      }),
+      ...(state.folderSet && { folderSet: state.folderSet }),
+      ...(state.steps && { steps: state.steps }),
+      ...(accessHeld && { accessHeld }),
+      ...(accessHeld === CHANGE_NOT_SAVED &&
+        state.accessStays && { accessStays: state.accessStays }),
+    });
+    this.held = parsed.data?.status === "ready" ? parsed.data : null;
     this.fault = settingsError(new Error("SETTINGS_CORRUPT"));
   }
 

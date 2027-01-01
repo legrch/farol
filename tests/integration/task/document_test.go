@@ -145,7 +145,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 		t.Fatal(err)
 	}
 	tasks, models := taskReaders()
-	writer := settingscap.New(settingscap.Deps{Documents: files, History: store, Tasks: tasks, Models: models, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout, Publication: unconnected.HoldPublication})
+	writer := settingscap.New(settingscap.Deps{BuildID: readBuildID, Documents: files, History: store, Tasks: tasks, Models: models, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout, Publication: unconnected.HoldPublication})
 	if out := writer.Initialize(ctx, false); out.Status != settingscap.Done {
 		t.Fatal(out, err)
 	}
@@ -263,7 +263,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	tasks, models := taskReaders()
-	writer := settingscap.New(settingscap.Deps{Documents: files, History: store, Tasks: tasks, Models: models, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout, Publication: unconnected.HoldPublication})
+	writer := settingscap.New(settingscap.Deps{BuildID: readBuildID, Documents: files, History: store, Tasks: tasks, Models: models, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout, Publication: unconnected.HoldPublication})
 	if out := writer.Initialize(ctx, false); out.Status != settingscap.Done {
 		t.Fatal(out, err)
 	}

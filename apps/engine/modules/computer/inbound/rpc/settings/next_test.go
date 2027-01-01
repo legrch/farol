@@ -10,16 +10,16 @@ import (
 )
 
 func TestTheNextStateIsAskedUntilTheDeadline(t *testing.T) {
-	owner := &recorder{next: settings.Awaited{Shown: settings.Shown{Document: small(), Sequence: 6, Served: none}}}
+	owner := &recorder{next: settings.Awaited{Shown: settings.Shown{Document: small(), Assessment: described, Sequence: 6, Served: none}}}
 	methods := served(t, owner)
 	until := time.Now().Add(10 * time.Second).UnixMilli()
 	deadline := strconv.FormatInt(until, 10)
-	answers(t, call(t, methods, observation, "", `{"after":"5","deadlineMillis":"`+deadline+`"}`), `{"sequence":"6","document":"`+encoded+`","served":"none","steps":{"signin":false,"folders":false,"connection":false,"attachment":false},"folderSet":{"identified":0,"exclusions":0,"folderLimit":0,"exclusionLimit":0,"addLimit":0,"commandsReady":false,"commandChoices":[]}}`)
+	answers(t, call(t, methods, observation, "", `{"after":"5","deadlineMillis":"`+deadline+`"}`), `{"sequence":"6","document":"`+encoded+`","served":"none",`+assessmentJSON+`,"steps":{"signin":false,"folders":false,"connection":false,"attachment":false},"folderSet":{"identified":0,"exclusions":0,"folderLimit":0,"exclusionLimit":0,"addLimit":0,"commandsReady":false,"commandChoices":[]}}`)
 	if owner.until.UnixMilli() != until || owner.asked[0] != (awaited{after: 5}) {
 		t.Fatal(owner.until, owner.asked)
 	}
 	answers(t, call(t, methods, observation, "", `{"after":"5","settled":true,"deadlineMillis":"`+deadline+`"}`),
-		`{"sequence":"6","document":"`+encoded+`","served":"none","steps":{"signin":false,"folders":false,"connection":false,"attachment":false},"folderSet":{"identified":0,"exclusions":0,"folderLimit":0,"exclusionLimit":0,"addLimit":0,"commandsReady":false,"commandChoices":[]}}`)
+		`{"sequence":"6","document":"`+encoded+`","served":"none",`+assessmentJSON+`,"steps":{"signin":false,"folders":false,"connection":false,"attachment":false},"folderSet":{"identified":0,"exclusions":0,"folderLimit":0,"exclusionLimit":0,"addLimit":0,"commandsReady":false,"commandChoices":[]}}`)
 	if owner.asked[1] != (awaited{5, true}) {
 		t.Fatal(owner.asked)
 	}

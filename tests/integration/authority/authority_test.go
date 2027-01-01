@@ -445,7 +445,7 @@ func open(t *testing.T, given plan, text string) *bench {
 	must(t, os.WriteFile(d.file(), []byte(text), 0o600))
 	file, err := settingsrepo.Open(filepath.Join(root, "state"))
 	must(t, err)
-	d.holder = settingscap.New(settingscap.Deps{Documents: documents{file, d}, NewID: func() string { return id("aa") }})
+	d.holder = settingscap.New(settingscap.Deps{BuildID: buildID, Documents: documents{file, d}, NewID: func() string { return id("aa") }})
 	_ = d.holder.Initialize(context.Background(), false)
 	must(t, err)
 	at, err := time.Parse(time.RFC3339, "2026-10-04T09:00:00.000Z")

@@ -24,6 +24,7 @@ import {
   ProductSettingsStore,
   writeSettings,
   profileParent,
+  unordered,
 } from "../support/settings";
 import {
   ProductConfigurationCommandSchema,
@@ -150,7 +151,7 @@ describe("workspace stopped publication revision", () => {
     await entering;
     // The old in-memory revision is still visible while the previous write
     // owns the serialized turn. The stop must validate after it acquires it.
-    expect(service.snapshot()).toEqual(original);
+    expect(unordered(service.snapshot())).toEqual(unordered(original));
     const stopped = service.recordSecureMcpStopped(
       undefined,
       "stop",
@@ -163,7 +164,7 @@ describe("workspace stopped publication revision", () => {
       ok: false,
       error: "AUTHORITY_CHANGE_IN_PROGRESS",
     });
-    expect(service.snapshot()).toEqual(changed);
+    expect(unordered(service.snapshot())).toEqual(unordered(changed));
     if (changed.status !== "ready") throw new Error("settings missing");
     // Only the general write was made.
     expect(changed.settings.revision).toBe(original.settings.revision + 1);
@@ -202,7 +203,7 @@ describe("workspace stopped publication revision", () => {
       ok: false,
       error: "AUTHORITY_CHANGE_IN_PROGRESS",
     });
-    expect(service.snapshot()).toEqual(stopped.snapshot);
+    expect(unordered(service.snapshot())).toEqual(unordered(stopped.snapshot));
   });
 });
 
@@ -797,7 +798,9 @@ describe("Computer evidence approval generations", () => {
         dependencies(),
       );
       await restarted.initialize();
-      expect(restarted.snapshot()).toEqual(renewed.snapshot);
+      expect(unordered(restarted.snapshot())).toEqual(
+        unordered(renewed.snapshot),
+      );
     },
   );
 
@@ -1115,7 +1118,9 @@ describe("Farol product configuration", () => {
     });
     const restarted = new ProductConfigurationService(store, dependencies());
     await restarted.initialize();
-    expect(restarted.snapshot()).toEqual(service.snapshot());
+    expect(unordered(restarted.snapshot())).toEqual(
+      unordered(service.snapshot()),
+    );
     const beforeInvalid = service.snapshot();
     const saved = await file();
     for (const invalid of [
@@ -1127,7 +1132,7 @@ describe("Farol product configuration", () => {
       await expect(
         service.recordCodexTaskRoute(invalid),
       ).resolves.toMatchObject({ ok: false, error: "SETTINGS_INPUT_INVALID" });
-      expect(service.snapshot()).toEqual(beforeInvalid);
+      expect(unordered(service.snapshot())).toEqual(unordered(beforeInvalid));
     }
     await expect(file()).resolves.toBe(saved);
     await expect(
@@ -1283,7 +1288,7 @@ describe("Farol product configuration", () => {
       dependencies(),
     );
     await restarted.initialize();
-    expect(restarted.snapshot()).toEqual(added.snapshot);
+    expect(unordered(restarted.snapshot())).toEqual(unordered(added.snapshot));
   });
 
   it("persists the selected write default without granting shell or full Git access", async () => {
@@ -1325,7 +1330,7 @@ describe("Farol product configuration", () => {
       dependencies(),
     );
     await restarted.initialize();
-    expect(restarted.snapshot()).toEqual(added.snapshot);
+    expect(unordered(restarted.snapshot())).toEqual(unordered(added.snapshot));
   });
 
   it("does not broaden an existing read-only workspace when the same root is selected again", async () => {
@@ -1341,7 +1346,9 @@ describe("Farol product configuration", () => {
       rootIdentity: SYNTHETIC_ROOT_IDENTITY,
     };
     const original = await service.addReadonlyWorkspace(input);
-    expect(await service.addWorkspace(input, "write")).toEqual(original);
+    expect(unordered(await service.addWorkspace(input, "write"))).toEqual(
+      unordered(original),
+    );
   });
 
   it("F1-1 withdraws a persisted verification of a workspace that has no folder identity", async () => {
@@ -1551,7 +1558,7 @@ describe("Farol product configuration", () => {
       dependencies(),
     );
     await restarted.initialize();
-    expect(restarted.snapshot()).toEqual(linked.snapshot);
+    expect(unordered(restarted.snapshot())).toEqual(unordered(linked.snapshot));
 
     expect(
       await service.updateWorkspaceGitHistory(workspaceId, true),
@@ -1827,11 +1834,11 @@ describe("Farol product configuration", () => {
         error: "SETUP_INCOMPLETE",
         snapshot: before,
       });
-      expect(service.snapshot()).toEqual(before);
+      expect(unordered(service.snapshot())).toEqual(unordered(before));
       expect(await fs.readFile(path.join(root, "config.json"))).toEqual(bytes);
       const restarted = setupService(store);
       await restarted.initialize();
-      expect(restarted.snapshot()).toEqual(before);
+      expect(unordered(restarted.snapshot())).toEqual(unordered(before));
     },
   );
 
@@ -1938,7 +1945,9 @@ describe("Farol product configuration", () => {
       dependencies(),
     );
     await restarted.initialize();
-    expect(restarted.snapshot()).toMatchObject(updated.snapshot);
+    expect(unordered(restarted.snapshot())).toMatchObject(
+      unordered(updated.snapshot),
+    );
   });
 
   it("requires a verified, separate Git history approval and resets it on exclusions", async () => {
@@ -2095,7 +2104,7 @@ describe("Farol product configuration", () => {
       dependencies(),
     );
     await restarted.initialize();
-    expect(restarted.snapshot()).toEqual(ready);
+    expect(unordered(restarted.snapshot())).toEqual(unordered(ready));
 
     const saved = await fs.readFile(path.join(root, "config.json"), "utf8");
     expect(saved).not.toMatch(/api[-_ ]?key|secret|bearer/iu);
@@ -2345,7 +2354,7 @@ describe("Farol product configuration", () => {
       dependencies(),
     );
     await readBack.initialize();
-    expect(readBack.snapshot()).toEqual(before);
+    expect(unordered(readBack.snapshot())).toEqual(unordered(before));
   });
 
   it("loads the initial preview schema before setup journey persistence", async () => {
@@ -2805,7 +2814,9 @@ describe("Farol product configuration", () => {
       dependencies(),
     );
     await restarted.initialize();
-    expect(restarted.snapshot()).toMatchObject(unknown.snapshot);
+    expect(unordered(restarted.snapshot())).toMatchObject(
+      unordered(unknown.snapshot),
+    );
 
     // The check of the folder names the document it looked at. A second
     // unknown write since then leaves its pass unrecorded.
@@ -2932,7 +2943,7 @@ describe("Farol product configuration", () => {
         dependencies(),
       );
       await restarted.initialize();
-      expect(restarted.snapshot()).toEqual(recorded);
+      expect(unordered(restarted.snapshot())).toEqual(unordered(recorded));
       const acknowledge = (operationId: string) =>
         restarted.folder("acknowledge", {
           operationId,
@@ -2944,7 +2955,7 @@ describe("Farol product configuration", () => {
         status: "refused",
         code: "WORKSPACE_MUTATION_NOT_PENDING",
       });
-      expect(restarted.snapshot()).toEqual(recorded);
+      expect(unordered(restarted.snapshot())).toEqual(unordered(recorded));
       // A Go-owned record is cleared only over the outcome this core offered.
       await expect(acknowledge(pendingEdit.operationId)).resolves.toMatchObject(
         backend === "legacy"
@@ -2954,7 +2965,8 @@ describe("Farol product configuration", () => {
               code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
             },
       );
-      if (backend === "go") expect(restarted.snapshot()).toEqual(recorded);
+      if (backend === "go")
+        expect(unordered(restarted.snapshot())).toEqual(unordered(recorded));
       expect(restarted.snapshot()).toMatchObject({
         status: "ready",
         settings: {
@@ -3033,7 +3045,9 @@ describe("Farol product configuration", () => {
       dependencies(),
     );
     await restarted.initialize();
-    expect(restarted.snapshot()).toMatchObject(authenticated.snapshot);
+    expect(unordered(restarted.snapshot())).toMatchObject(
+      unordered(authenticated.snapshot),
+    );
 
     const saved = await fs.readFile(path.join(root, "config.json"), {
       encoding: "utf8",
@@ -3077,7 +3091,9 @@ describe("Farol product configuration", () => {
       dependencies(),
     );
     await restarted.initialize();
-    expect(restarted.snapshot()).toMatchObject(result.snapshot);
+    expect(unordered(restarted.snapshot())).toMatchObject(
+      unordered(result.snapshot),
+    );
   });
 
   it.each(["authenticated", "signed_out"] as const)(
@@ -3109,7 +3125,7 @@ describe("Farol product configuration", () => {
       await entering;
       // The returning window sees the prior snapshot while the original writer
       // is still pending. Preservation must read inside the serialized turn.
-      expect(service.snapshot()).toEqual(before);
+      expect(unordered(service.snapshot())).toEqual(unordered(before));
       const returned = service.recordChatGptObservation(
         state === "authenticated"
           ? {
@@ -3138,7 +3154,7 @@ describe("Farol product configuration", () => {
         dependencies(),
       );
       await reopened.initialize();
-      expect(reopened.snapshot()).toEqual(after);
+      expect(unordered(reopened.snapshot())).toEqual(unordered(after));
     },
   );
 
@@ -3578,7 +3594,7 @@ describe("owner-selected embedded app binding", () => {
         ok: false,
         error: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
       });
-    expect(reloaded.snapshot()).toEqual(before);
+    expect(unordered(reloaded.snapshot())).toEqual(unordered(before));
     if (before.status !== "ready") throw new Error("settings missing");
     const independent = await reloaded.updateGeneral(before.settings.general);
     expect(independent.ok).toBe(true);
@@ -3640,7 +3656,7 @@ describe("owner-selected embedded app binding", () => {
       ok: false,
       error: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
     });
-    expect(reloaded.snapshot()).toEqual(snapshot);
+    expect(unordered(reloaded.snapshot())).toEqual(unordered(snapshot));
     await reloaded.connectorRecord("selectTunnel", { tunnelId: "replacement" });
     expect(await reloaded.selectSecureMcpChatGptApp(binding)).toMatchObject({
       ok: false,
@@ -3677,6 +3693,6 @@ describe("owner-selected embedded app binding", () => {
       ok: false,
       error: "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
     });
-    expect(service.snapshot()).toEqual(before);
+    expect(unordered(service.snapshot())).toEqual(unordered(before));
   });
 });

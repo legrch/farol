@@ -293,3 +293,62 @@ describe("buffering before the first read", () => {
     expect(readback.bufferedEvents(new Set(["a:a"]))).toEqual([]);
   });
 });
+
+it("keeps what main adds to an equal publication current and rejects a crossed build", async () => {
+  const { world, readback } = harness();
+  const saved = settings(3);
+  const configuration = {
+    ...published(saved),
+    sequence: "11",
+    earlierClient: "closing",
+    engineGeneration: 1,
+    assessment: {
+      buildId,
+      runtimeCurrent: false,
+      confirmed: false,
+      connectorUncertain: false,
+      taskReady: true,
+      holds: {
+        ordinary: false,
+        recovering: false,
+        checking: false,
+        chat: false,
+      },
+      folders: saved.computer.workspaces.map(({ workspaceId }) => ({
+        workspaceId,
+        checked: false,
+        readCandidate: false,
+      })),
+    },
+  };
+  world.answers.push(
+    reply({ configuration }),
+    reply({
+      settled: true,
+      configuration: { ...configuration, earlierClient: "closed" },
+    }),
+    reply({
+      configuration: {
+        ...configuration,
+        sequence: "12",
+        assessment: { ...configuration.assessment, buildId: "c".repeat(64) },
+      },
+    }),
+  );
+  expect(await readback.refresh()).toMatchObject({ status: "adopted" });
+  expect(world.state.configuration).toMatchObject({ earlierClient: "closing" });
+  expect(await readback.refresh(true)).toMatchObject({
+    status: "adopted",
+    settled: true,
+  });
+  const before = world.state.configuration;
+  expect(before).toMatchObject({
+    earlierClient: "closed",
+    assessment: configuration.assessment,
+  });
+  expect(await readback.refresh()).toMatchObject({
+    status: "unqualified",
+    reason: "incompatible",
+  });
+  expect(world.state.configuration).toEqual(before);
+});

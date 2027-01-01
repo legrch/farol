@@ -277,7 +277,7 @@ func (d *desktop) start(ctx context.Context) settingscap.Status {
 		d.t.Fatal(err)
 	}
 	d.file = file
-	d.service = settingscap.New(settingscap.Deps{
+	d.service = settingscap.New(settingscap.Deps{BuildID: "build",
 		Documents: faults{file, d}, Held: file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Models: d, Delivery: true, WithTimeout: context.WithTimeout,
 		NewID: func() string { return d.newID },
 	})

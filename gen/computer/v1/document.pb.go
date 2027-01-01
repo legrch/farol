@@ -198,6 +198,7 @@ type SettingsState struct {
 	AccessStays   *AccessStays          `protobuf:"bytes,9,opt,name=access_stays,json=accessStays,proto3" json:"access_stays,omitempty"`
 	Steps         *SetupSteps           `protobuf:"bytes,10,opt,name=steps,proto3" json:"steps,omitempty"`
 	FolderSet     *FolderSet            `protobuf:"bytes,11,opt,name=folder_set,json=folderSet,proto3" json:"folder_set,omitempty"`
+	Assessment    *SettingsAssessment   `protobuf:"bytes,12,opt,name=assessment,proto3" json:"assessment,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -302,6 +303,309 @@ func (x *SettingsState) GetFolderSet() *FolderSet {
 	return nil
 }
 
+func (x *SettingsState) GetAssessment() *SettingsAssessment {
+	if x != nil {
+		return x.Assessment
+	}
+	return nil
+}
+
+type SettingsAssessment struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	BuildId            string                 `protobuf:"bytes,1,opt,name=build_id,json=buildId,proto3" json:"build_id,omitempty"`
+	RuntimeCurrent     bool                   `protobuf:"varint,2,opt,name=runtime_current,json=runtimeCurrent,proto3" json:"runtime_current,omitempty"`
+	Confirmed          bool                   `protobuf:"varint,3,opt,name=confirmed,proto3" json:"confirmed,omitempty"`
+	SelectedApp        *string                `protobuf:"bytes,4,opt,name=selected_app,json=selectedApp,proto3,oneof" json:"selected_app,omitempty"`
+	ConnectorUncertain bool                   `protobuf:"varint,5,opt,name=connector_uncertain,json=connectorUncertain,proto3" json:"connector_uncertain,omitempty"`
+	Recovery           *CustodyRecovery       `protobuf:"bytes,6,opt,name=recovery,proto3" json:"recovery,omitempty"`
+	Folders            []*FolderAssessment    `protobuf:"bytes,7,rep,name=folders,proto3" json:"folders,omitempty"`
+	TaskReady          bool                   `protobuf:"varint,8,opt,name=task_ready,json=taskReady,proto3" json:"task_ready,omitempty"`
+	Holds              *SavedHolds            `protobuf:"bytes,9,opt,name=holds,proto3" json:"holds,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *SettingsAssessment) Reset() {
+	*x = SettingsAssessment{}
+	mi := &file_computer_v1_document_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SettingsAssessment) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SettingsAssessment) ProtoMessage() {}
+
+func (x *SettingsAssessment) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_document_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SettingsAssessment.ProtoReflect.Descriptor instead.
+func (*SettingsAssessment) Descriptor() ([]byte, []int) {
+	return file_computer_v1_document_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *SettingsAssessment) GetBuildId() string {
+	if x != nil {
+		return x.BuildId
+	}
+	return ""
+}
+
+func (x *SettingsAssessment) GetRuntimeCurrent() bool {
+	if x != nil {
+		return x.RuntimeCurrent
+	}
+	return false
+}
+
+func (x *SettingsAssessment) GetConfirmed() bool {
+	if x != nil {
+		return x.Confirmed
+	}
+	return false
+}
+
+func (x *SettingsAssessment) GetSelectedApp() string {
+	if x != nil && x.SelectedApp != nil {
+		return *x.SelectedApp
+	}
+	return ""
+}
+
+func (x *SettingsAssessment) GetConnectorUncertain() bool {
+	if x != nil {
+		return x.ConnectorUncertain
+	}
+	return false
+}
+
+func (x *SettingsAssessment) GetRecovery() *CustodyRecovery {
+	if x != nil {
+		return x.Recovery
+	}
+	return nil
+}
+
+func (x *SettingsAssessment) GetFolders() []*FolderAssessment {
+	if x != nil {
+		return x.Folders
+	}
+	return nil
+}
+
+func (x *SettingsAssessment) GetTaskReady() bool {
+	if x != nil {
+		return x.TaskReady
+	}
+	return false
+}
+
+func (x *SettingsAssessment) GetHolds() *SavedHolds {
+	if x != nil {
+		return x.Holds
+	}
+	return nil
+}
+
+type CustodyRecovery struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Generation    uint64                 `protobuf:"varint,1,opt,name=generation,proto3" json:"generation,omitempty"`
+	Revision      uint64                 `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
+	TunnelId      *string                `protobuf:"bytes,3,opt,name=tunnel_id,json=tunnelId,proto3,oneof" json:"tunnel_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CustodyRecovery) Reset() {
+	*x = CustodyRecovery{}
+	mi := &file_computer_v1_document_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CustodyRecovery) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CustodyRecovery) ProtoMessage() {}
+
+func (x *CustodyRecovery) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_document_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CustodyRecovery.ProtoReflect.Descriptor instead.
+func (*CustodyRecovery) Descriptor() ([]byte, []int) {
+	return file_computer_v1_document_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *CustodyRecovery) GetGeneration() uint64 {
+	if x != nil {
+		return x.Generation
+	}
+	return 0
+}
+
+func (x *CustodyRecovery) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *CustodyRecovery) GetTunnelId() string {
+	if x != nil && x.TunnelId != nil {
+		return *x.TunnelId
+	}
+	return ""
+}
+
+type FolderAssessment struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	WorkspaceId   string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	Checked       bool                   `protobuf:"varint,2,opt,name=checked,proto3" json:"checked,omitempty"`
+	ReadCandidate bool                   `protobuf:"varint,3,opt,name=read_candidate,json=readCandidate,proto3" json:"read_candidate,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FolderAssessment) Reset() {
+	*x = FolderAssessment{}
+	mi := &file_computer_v1_document_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FolderAssessment) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FolderAssessment) ProtoMessage() {}
+
+func (x *FolderAssessment) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_document_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FolderAssessment.ProtoReflect.Descriptor instead.
+func (*FolderAssessment) Descriptor() ([]byte, []int) {
+	return file_computer_v1_document_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *FolderAssessment) GetWorkspaceId() string {
+	if x != nil {
+		return x.WorkspaceId
+	}
+	return ""
+}
+
+func (x *FolderAssessment) GetChecked() bool {
+	if x != nil {
+		return x.Checked
+	}
+	return false
+}
+
+func (x *FolderAssessment) GetReadCandidate() bool {
+	if x != nil {
+		return x.ReadCandidate
+	}
+	return false
+}
+
+type SavedHolds struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ordinary      bool                   `protobuf:"varint,1,opt,name=ordinary,proto3" json:"ordinary,omitempty"`
+	Recovering    bool                   `protobuf:"varint,2,opt,name=recovering,proto3" json:"recovering,omitempty"`
+	Checking      bool                   `protobuf:"varint,3,opt,name=checking,proto3" json:"checking,omitempty"`
+	Chat          bool                   `protobuf:"varint,4,opt,name=chat,proto3" json:"chat,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SavedHolds) Reset() {
+	*x = SavedHolds{}
+	mi := &file_computer_v1_document_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SavedHolds) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SavedHolds) ProtoMessage() {}
+
+func (x *SavedHolds) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_document_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SavedHolds.ProtoReflect.Descriptor instead.
+func (*SavedHolds) Descriptor() ([]byte, []int) {
+	return file_computer_v1_document_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *SavedHolds) GetOrdinary() bool {
+	if x != nil {
+		return x.Ordinary
+	}
+	return false
+}
+
+func (x *SavedHolds) GetRecovering() bool {
+	if x != nil {
+		return x.Recovering
+	}
+	return false
+}
+
+func (x *SavedHolds) GetChecking() bool {
+	if x != nil {
+		return x.Checking
+	}
+	return false
+}
+
+func (x *SavedHolds) GetChat() bool {
+	if x != nil {
+		return x.Chat
+	}
+	return false
+}
+
 type FolderSet struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	Identified     uint32                 `protobuf:"varint,1,opt,name=identified,proto3" json:"identified,omitempty"`
@@ -318,7 +622,7 @@ type FolderSet struct {
 
 func (x *FolderSet) Reset() {
 	*x = FolderSet{}
-	mi := &file_computer_v1_document_proto_msgTypes[3]
+	mi := &file_computer_v1_document_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -330,7 +634,7 @@ func (x *FolderSet) String() string {
 func (*FolderSet) ProtoMessage() {}
 
 func (x *FolderSet) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_document_proto_msgTypes[3]
+	mi := &file_computer_v1_document_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -343,7 +647,7 @@ func (x *FolderSet) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FolderSet.ProtoReflect.Descriptor instead.
 func (*FolderSet) Descriptor() ([]byte, []int) {
-	return file_computer_v1_document_proto_rawDescGZIP(), []int{3}
+	return file_computer_v1_document_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *FolderSet) GetIdentified() uint32 {
@@ -414,7 +718,7 @@ type SetupSteps struct {
 
 func (x *SetupSteps) Reset() {
 	*x = SetupSteps{}
-	mi := &file_computer_v1_document_proto_msgTypes[4]
+	mi := &file_computer_v1_document_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -426,7 +730,7 @@ func (x *SetupSteps) String() string {
 func (*SetupSteps) ProtoMessage() {}
 
 func (x *SetupSteps) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_document_proto_msgTypes[4]
+	mi := &file_computer_v1_document_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -439,7 +743,7 @@ func (x *SetupSteps) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetupSteps.ProtoReflect.Descriptor instead.
 func (*SetupSteps) Descriptor() ([]byte, []int) {
-	return file_computer_v1_document_proto_rawDescGZIP(), []int{4}
+	return file_computer_v1_document_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *SetupSteps) GetSignin() bool {
@@ -480,7 +784,7 @@ type AccessStays struct {
 
 func (x *AccessStays) Reset() {
 	*x = AccessStays{}
-	mi := &file_computer_v1_document_proto_msgTypes[5]
+	mi := &file_computer_v1_document_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -492,7 +796,7 @@ func (x *AccessStays) String() string {
 func (*AccessStays) ProtoMessage() {}
 
 func (x *AccessStays) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_document_proto_msgTypes[5]
+	mi := &file_computer_v1_document_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -505,7 +809,7 @@ func (x *AccessStays) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccessStays.ProtoReflect.Descriptor instead.
 func (*AccessStays) Descriptor() ([]byte, []int) {
-	return file_computer_v1_document_proto_rawDescGZIP(), []int{5}
+	return file_computer_v1_document_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *AccessStays) GetAllowed() string {
@@ -543,7 +847,7 @@ const file_computer_v1_document_proto_rawDesc = "" +
 	"generation\x18\x04 \x01(\tR\n" +
 	"generation\x12'\n" +
 	"\x0fapproval_digest\x18\x05 \x01(\tR\x0eapprovalDigest\x120\n" +
-	"\x14publish_operation_id\x18\x06 \x01(\tR\x12publishOperationId\"\xec\x03\n" +
+	"\x14publish_operation_id\x18\x06 \x01(\tR\x12publishOperationId\"\xb3\x04\n" +
 	"\rSettingsState\x12\x1a\n" +
 	"\bsequence\x18\x01 \x01(\tR\bsequence\x12\x1f\n" +
 	"\bdocument\x18\x02 \x01(\tH\x00R\bdocument\x88\x01\x01\x12\x19\n" +
@@ -556,11 +860,46 @@ const file_computer_v1_document_proto_rawDesc = "" +
 	"\x05steps\x18\n" +
 	" \x01(\v2\x1d.farol.computer.v1.SetupStepsR\x05steps\x12;\n" +
 	"\n" +
-	"folder_set\x18\v \x01(\v2\x1c.farol.computer.v1.FolderSetR\tfolderSetB\v\n" +
+	"folder_set\x18\v \x01(\v2\x1c.farol.computer.v1.FolderSetR\tfolderSet\x12E\n" +
+	"\n" +
+	"assessment\x18\f \x01(\v2%.farol.computer.v1.SettingsAssessmentR\n" +
+	"assessmentB\v\n" +
 	"\t_documentB\b\n" +
 	"\x06_errorB\a\n" +
 	"\x05_heldB\v\n" +
-	"\t_withheldJ\x04\b\b\x10\t\"\xc0\x02\n" +
+	"\t_withheldJ\x04\b\b\x10\t\"\xb3\x03\n" +
+	"\x12SettingsAssessment\x12\x19\n" +
+	"\bbuild_id\x18\x01 \x01(\tR\abuildId\x12'\n" +
+	"\x0fruntime_current\x18\x02 \x01(\bR\x0eruntimeCurrent\x12\x1c\n" +
+	"\tconfirmed\x18\x03 \x01(\bR\tconfirmed\x12&\n" +
+	"\fselected_app\x18\x04 \x01(\tH\x00R\vselectedApp\x88\x01\x01\x12/\n" +
+	"\x13connector_uncertain\x18\x05 \x01(\bR\x12connectorUncertain\x12>\n" +
+	"\brecovery\x18\x06 \x01(\v2\".farol.computer.v1.CustodyRecoveryR\brecovery\x12=\n" +
+	"\afolders\x18\a \x03(\v2#.farol.computer.v1.FolderAssessmentR\afolders\x12\x1d\n" +
+	"\n" +
+	"task_ready\x18\b \x01(\bR\ttaskReady\x123\n" +
+	"\x05holds\x18\t \x01(\v2\x1d.farol.computer.v1.SavedHoldsR\x05holdsB\x0f\n" +
+	"\r_selected_app\"}\n" +
+	"\x0fCustodyRecovery\x12\x1e\n" +
+	"\n" +
+	"generation\x18\x01 \x01(\x04R\n" +
+	"generation\x12\x1a\n" +
+	"\brevision\x18\x02 \x01(\x04R\brevision\x12 \n" +
+	"\ttunnel_id\x18\x03 \x01(\tH\x00R\btunnelId\x88\x01\x01B\f\n" +
+	"\n" +
+	"_tunnel_id\"v\n" +
+	"\x10FolderAssessment\x12!\n" +
+	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12\x18\n" +
+	"\achecked\x18\x02 \x01(\bR\achecked\x12%\n" +
+	"\x0eread_candidate\x18\x03 \x01(\bR\rreadCandidate\"x\n" +
+	"\n" +
+	"SavedHolds\x12\x1a\n" +
+	"\bordinary\x18\x01 \x01(\bR\bordinary\x12\x1e\n" +
+	"\n" +
+	"recovering\x18\x02 \x01(\bR\n" +
+	"recovering\x12\x1a\n" +
+	"\bchecking\x18\x03 \x01(\bR\bchecking\x12\x12\n" +
+	"\x04chat\x18\x04 \x01(\bR\x04chat\"\xc0\x02\n" +
 	"\tFolderSet\x12\x1e\n" +
 	"\n" +
 	"identified\x18\x01 \x01(\rR\n" +
@@ -601,25 +940,33 @@ func file_computer_v1_document_proto_rawDescGZIP() []byte {
 	return file_computer_v1_document_proto_rawDescData
 }
 
-var file_computer_v1_document_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_computer_v1_document_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_computer_v1_document_proto_goTypes = []any{
 	(*SettingsDocumentChange)(nil), // 0: farol.computer.v1.SettingsDocumentChange
 	(*AuthorityPublication)(nil),   // 1: farol.computer.v1.AuthorityPublication
 	(*SettingsState)(nil),          // 2: farol.computer.v1.SettingsState
-	(*FolderSet)(nil),              // 3: farol.computer.v1.FolderSet
-	(*SetupSteps)(nil),             // 4: farol.computer.v1.SetupSteps
-	(*AccessStays)(nil),            // 5: farol.computer.v1.AccessStays
+	(*SettingsAssessment)(nil),     // 3: farol.computer.v1.SettingsAssessment
+	(*CustodyRecovery)(nil),        // 4: farol.computer.v1.CustodyRecovery
+	(*FolderAssessment)(nil),       // 5: farol.computer.v1.FolderAssessment
+	(*SavedHolds)(nil),             // 6: farol.computer.v1.SavedHolds
+	(*FolderSet)(nil),              // 7: farol.computer.v1.FolderSet
+	(*SetupSteps)(nil),             // 8: farol.computer.v1.SetupSteps
+	(*AccessStays)(nil),            // 9: farol.computer.v1.AccessStays
 }
 var file_computer_v1_document_proto_depIdxs = []int32{
 	1, // 0: farol.computer.v1.SettingsState.publication:type_name -> farol.computer.v1.AuthorityPublication
-	5, // 1: farol.computer.v1.SettingsState.access_stays:type_name -> farol.computer.v1.AccessStays
-	4, // 2: farol.computer.v1.SettingsState.steps:type_name -> farol.computer.v1.SetupSteps
-	3, // 3: farol.computer.v1.SettingsState.folder_set:type_name -> farol.computer.v1.FolderSet
-	4, // [4:4] is the sub-list for method output_type
-	4, // [4:4] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	9, // 1: farol.computer.v1.SettingsState.access_stays:type_name -> farol.computer.v1.AccessStays
+	8, // 2: farol.computer.v1.SettingsState.steps:type_name -> farol.computer.v1.SetupSteps
+	7, // 3: farol.computer.v1.SettingsState.folder_set:type_name -> farol.computer.v1.FolderSet
+	3, // 4: farol.computer.v1.SettingsState.assessment:type_name -> farol.computer.v1.SettingsAssessment
+	4, // 5: farol.computer.v1.SettingsAssessment.recovery:type_name -> farol.computer.v1.CustodyRecovery
+	5, // 6: farol.computer.v1.SettingsAssessment.folders:type_name -> farol.computer.v1.FolderAssessment
+	6, // 7: farol.computer.v1.SettingsAssessment.holds:type_name -> farol.computer.v1.SavedHolds
+	8, // [8:8] is the sub-list for method output_type
+	8, // [8:8] is the sub-list for method input_type
+	8, // [8:8] is the sub-list for extension type_name
+	8, // [8:8] is the sub-list for extension extendee
+	0, // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_computer_v1_document_proto_init() }
@@ -630,13 +977,15 @@ func file_computer_v1_document_proto_init() {
 	file_computer_v1_document_proto_msgTypes[0].OneofWrappers = []any{}
 	file_computer_v1_document_proto_msgTypes[2].OneofWrappers = []any{}
 	file_computer_v1_document_proto_msgTypes[3].OneofWrappers = []any{}
+	file_computer_v1_document_proto_msgTypes[4].OneofWrappers = []any{}
+	file_computer_v1_document_proto_msgTypes[7].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_computer_v1_document_proto_rawDesc), len(file_computer_v1_document_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

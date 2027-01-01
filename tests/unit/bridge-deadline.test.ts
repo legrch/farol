@@ -624,7 +624,25 @@ describe("a call over the settings document that outlives its time", () => {
     vi.useRealTimers();
   });
   const state = (sequence: string) =>
-    ({ sequence, document: "e30=", served: "none" }) as unknown as Json;
+    ({
+      sequence,
+      document: "e30=",
+      served: "none",
+      assessment: {
+        buildId: "build",
+        runtimeCurrent: false,
+        confirmed: false,
+        connectorUncertain: false,
+        folders: [],
+        taskReady: false,
+        holds: {
+          ordinary: false,
+          recovering: false,
+          checking: false,
+          chat: false,
+        },
+      },
+    }) as unknown as Json;
 
   it("is lost alone: the core serves the next call", async () => {
     const f = await transportFixture();

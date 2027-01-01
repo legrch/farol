@@ -55,8 +55,10 @@ export abstract class CoreBridges {
 
   protected constructor(client: Client, buildId?: string) {
     this.authority = new GoComputerAuthority(client, client.verifiedContext);
-    this.documents = new SettingsDocuments(client, (state) =>
-      this.authority.serve(state.served, state.publication),
+    this.documents = new SettingsDocuments(
+      client,
+      (state) => this.authority.serve(state.served, state.publication),
+      buildId,
     );
     this.connector =
       buildId === undefined

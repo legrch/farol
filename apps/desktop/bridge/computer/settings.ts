@@ -106,6 +106,8 @@ export class SettingsDocuments {
     private readonly client: Pick<Client, "request" | "verifiedContext">,
     /** What the owner's publication serves, at every newer state. */
     private readonly served: (state: SettingsDocumentState) => void,
+    /** The build of the engine, where the host knows it. */
+    private readonly buildId?: string,
   ) {}
 
   get state() {
@@ -283,6 +285,8 @@ export class SettingsDocuments {
             return;
           const answer = outcome.data as unknown as A;
           // The caller has its answer already, so the window is told here.
+          if (typeof answer.state === "object" && !this.accepts(answer.state))
+            return;
           if (typeof answer.state === "object" && this.adopt(answer.state))
             this.announced?.();
           call.late?.(answer);
@@ -314,7 +318,10 @@ export class SettingsDocuments {
     if (outcome.status !== "ok" || !validate(shapes.answer, outcome.data))
       return unknownReply;
     const answer = outcome.data as unknown as A;
-    if (typeof answer.state === "object") this.adopt(answer.state);
+    if (typeof answer.state === "object") {
+      if (!this.accepts(answer.state)) return unknownReply;
+      this.adopt(answer.state);
+    }
     return {
       status: answer.status as SettingsReply["status"],
       code: answer.code,
@@ -339,6 +346,16 @@ export class SettingsDocuments {
       outcome.operationId === operationId &&
       outcome.context.profileId === context.profileId &&
       outcome.context.backendGeneration === context.backendGeneration
+    );
+  }
+
+  // Every owner answers over the same document contract. A connection is
+  // bound to one build, including replies delivered after the caller returned.
+  private accepts(state: SettingsDocumentState): boolean {
+    if (state.document === undefined) return state.assessment === undefined;
+    return (
+      !!state.assessment &&
+      (!this.buildId || state.assessment.buildId === this.buildId)
     );
   }
 
@@ -377,6 +394,7 @@ export class SettingsDocuments {
             this.answers(outcome, id) &&
             outcome.status === "ok" &&
             validate("SettingsDocumentState", outcome.data) &&
+            this.accepts(outcome.data as unknown as SettingsDocumentState) &&
             this.adopt(outcome.data as unknown as SettingsDocumentState)
           )
             this.announced?.();
@@ -395,7 +413,8 @@ export class SettingsDocuments {
       throw new RequestNotSentError();
     if (
       outcome.status !== "ok" ||
-      !validate("SettingsDocumentState", outcome.data)
+      !validate("SettingsDocumentState", outcome.data) ||
+      !this.accepts(outcome.data as unknown as SettingsDocumentState)
     )
       throw new BridgeError("unknown", "settings_document_crossed");
     if (this.adopt(outcome.data as unknown as SettingsDocumentState))

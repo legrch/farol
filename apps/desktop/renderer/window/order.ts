@@ -1,4 +1,7 @@
-import type { RevisionedConfigurationSnapshot } from "../command/dispatch/revision";
+import {
+  publicationOrder,
+  type RevisionedConfigurationSnapshot,
+} from "../command/dispatch/revision";
 
 export class ConfigurationRequestOrder {
   private latest = 0;
@@ -19,5 +22,8 @@ export function shouldAdoptConfigurationSnapshot(
 ): boolean {
   if (incoming.status === "error") return current.status === "error";
   if (current.status === "error") return true;
-  return incoming.settings.revision >= current.settings.revision;
+  return (
+    incoming.settings.revision >= current.settings.revision &&
+    publicationOrder(current, incoming) >= 0
+  );
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -78,11 +79,12 @@ func (g gate) unlock() {
 // Outcome is the answer to one change, with the document as it now stands.
 // Document is nil where the settings cannot be shown.
 type Outcome struct {
-	Status   Status
-	Code     string
-	Document *document.Object
-	Steps    settings.Steps
-	Folders  access.FolderSet
+	Status     Status
+	Code       string
+	Document   *document.Object
+	Assessment settings.Assessment
+	Steps      settings.Steps
+	Folders    access.FolderSet
 	// Sequence orders this answer among every state the owner has shown.
 	Sequence uint64
 	// Error, Held, Withheld and Served belong to that same state.
@@ -150,6 +152,7 @@ type Deps struct {
 
 // Capability is the one writer of the settings document.
 type Capability struct {
+	retained     *connector.KeyRecovery // guarded by mu
 	deps         Deps
 	shellRefusal domain.NativeRefusalReason
 	// turn admits one owner change at a time, with its checks, through to the

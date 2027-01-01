@@ -8,10 +8,10 @@ import (
 )
 
 func TestAChangeIsAskedAsItCame(t *testing.T) {
-	owner := &recorder{outcome: settings.Outcome{Status: settings.Done, Document: small(), Sequence: 3, Served: none}}
+	owner := &recorder{outcome: settings.Outcome{Status: settings.Done, Document: small(), Assessment: described, Sequence: 3, Served: none}}
 	methods := served(t, owner)
 	answers(t, call(t, methods, changing, "one", `{"kind":"visitStep","now":"","input":"{\"step\":\"chatgpt\"}"}`),
-		`{"status":"done","state":{"sequence":"3","document":"`+encoded+`","served":"none","steps":{"signin":false,"folders":false,"connection":false,"attachment":false},"folderSet":{"identified":0,"exclusions":0,"folderLimit":0,"exclusionLimit":0,"addLimit":0,"commandsReady":false,"commandChoices":[]}}}`)
+		`{"status":"done","state":{"sequence":"3","document":"`+encoded+`","served":"none",`+assessmentJSON+`,"steps":{"signin":false,"folders":false,"connection":false,"attachment":false},"folderSet":{"identified":0,"exclusions":0,"folderLimit":0,"exclusionLimit":0,"addLimit":0,"commandsReady":false,"commandChoices":[]}}}`)
 	asked, _ := owner.asked[0].(request.Asked)
 	if asked.Kind != "visitStep" || asked.Now != "" || string(asked.Input) != `{"step":"chatgpt"}` || asked.Revision != nil {
 		t.Fatalf("%+v", asked)
