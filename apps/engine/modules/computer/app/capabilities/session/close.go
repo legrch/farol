@@ -50,17 +50,17 @@ func (s *Capability[A]) Close(ctx context.Context, cmd connector.CloseCommand, a
 	}
 	slot.retire(cmd.ClientGone)
 	s.closedSequence++
-	s.closed = &Closed[A]{Binding: cmd.Binding, Publication: slot.publication, OwnerID: cmd.OwnerID, ComputerID: cmd.ComputerID,
-		Ledger: ledger, Attachment: slot.attachment, sequence: s.closedSequence}
+	s.closed = &closedSlot[A]{binding: cmd.Binding, publication: slot.publication, ownerID: cmd.OwnerID, computerID: cmd.ComputerID,
+		ledger: ledger, attachment: slot.attachment, sequence: s.closedSequence}
 	// The receipt of an earlier close never answers for this one.
 	s.closedParentID, s.closedOperationID, s.closedDigest = "", "", ""
 	// The original endpoint close and journal withdrawal already acknowledged.
 	// Presentation refusal can hide stopped health, never erase that Close.
 	if cmd.OwnerStop && slot.owner != nil && slot.owner.ConfirmOwnerStop(ctx) == nil {
-		s.closed.OwnerStopped = true
-		s.closed.Retired = true
+		s.closed.ownerStopped = true
+		s.closed.retired = true
 	}
-	disposition := s.recoveryDisposition(ctx, s.closed.Recovery(), false)
+	disposition := s.recoveryDisposition(ctx, s.closed.recovery(), false)
 	digest, err := acknowledge(disposition)
 	if err != nil {
 		if s.retained != nil {

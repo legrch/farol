@@ -269,6 +269,50 @@ func (s leased) disclose(ctx context.Context, caller caller, initial admission, 
 	})
 }
 
+// read checks admission and disclosure for both Read and Bootstrap.
+func (s leased) read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
+	caller := s.caller(q.WorkspaceID, q.RelativePath)
+	admitted, err := s.admit(ctx, caller, authority.Read)
+	if err != nil {
+		return nil, err
+	}
+	native := client.ReadRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: q.RelativePath}
+	if q.Range != nil {
+		native.Range = new(*q.Range)
+	}
+	result, err := s.workspace.Read(ctx, native)
+	if err != nil {
+		failure := nativeReadFailure(err)
+		var classified *domain.AuthorityFailure
+		if errors.As(failure, &classified) && classified.Stage != "" {
+			// A diagnostic is information about the target. Recheck the same
+			// authority used for successful disclosure before returning it.
+			var bindingErr error
+			if err := s.disclose(ctx, caller, *admitted, func() { classified.DiagnosticBinding, bindingErr = s.readDiagnosticBinding(caller, *admitted) }); err != nil {
+				return nil, err
+			}
+			if bindingErr != nil {
+				// The original refusal is still authoritative; without its
+				// binding the detailed diagnostic cannot be retained safely.
+				classified.Stage, classified.Reason, classified.DiagnosticBinding = "", "", ""
+			}
+		}
+		return nil, failure
+	}
+	if result == nil {
+		return nil, authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
+	}
+	var response *ReadResult
+	err = s.disclose(ctx, caller, *admitted, func() {
+		response = &ReadResult{Text: result.Text, Bytes: result.Bytes, SHA256: result.SHA256, FileSHA256: result.FileSHA256,
+			Physical: result.Physical, ApprovedPhysical: result.ApprovedPhysical, Page: result.Page.Clone()}
+	})
+	if err != nil {
+		return nil, err
+	}
+	return response, nil
+}
+
 func cancelled(ctx context.Context) error {
 	if ctx.Err() != nil {
 		return authority.Fail("WORKSPACE_REQUEST_CANCELLED", "native-workspace")

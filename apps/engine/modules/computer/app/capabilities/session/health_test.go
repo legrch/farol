@@ -206,7 +206,7 @@ func (h *harness) ownerStopped() {
 	if _, err := h.close("stop", func(c *connector.CloseCommand) { c.Ordinary, c.OwnerStop = false, true }); err != nil {
 		h.t.Fatal(err)
 	}
-	if closed := h.service.closed; closed == nil || !closed.OwnerStopped || !closed.Retired {
+	if closed := h.service.closed; closed == nil || !closed.ownerStopped || !closed.retired {
 		h.t.Fatal("the stop was not acknowledged", closed)
 	}
 	h.calls.take()
@@ -252,9 +252,9 @@ func TestHealthRefusesAnOriginThatCannotAnswerStopped(t *testing.T) {
 		checks  int
 	}{
 		"no closed origin":           {func(h *harness, _ *healthQuery) { h.service.closed = nil }, 0},
-		"consumed":                   {func(h *harness, _ *healthQuery) { h.service.closed.Consumed = true }, 0},
-		"not owner stopped":          {func(h *harness, _ *healthQuery) { h.service.closed.OwnerStopped = false }, 0},
-		"not retired":                {func(h *harness, _ *healthQuery) { h.service.closed.Retired = false }, 0},
+		"consumed":                   {func(h *harness, _ *healthQuery) { h.service.closed.consumed = true }, 0},
+		"not owner stopped":          {func(h *harness, _ *healthQuery) { h.service.closed.ownerStopped = false }, 0},
+		"not retired":                {func(h *harness, _ *healthQuery) { h.service.closed.retired = false }, 0},
 		"snapshot present":           {func(h *harness, q *healthQuery) { q.Snapshot = &connection.Sample{} }, 0},
 		"foreign binding":            {func(h *harness, q *healthQuery) { q.Binding.BackendGeneration = "foreign" }, 0},
 		"foreign instance":           {func(h *harness, q *healthQuery) { q.ExpectedInstanceID = "foreign" }, 0},
@@ -292,7 +292,7 @@ func TestHealthRechecksTheOriginAfterTheOwnerObserved(t *testing.T) {
 		"context ended":    {func(_ *harness, cancel context.CancelFunc) { cancel() }, errUnavailable, 1},
 		"origin forgotten": {func(h *harness, _ context.CancelFunc) { h.service.closed = nil }, errUnavailable, 1},
 		"origin replaced": {func(h *harness, _ context.CancelFunc) {
-			h.service.closed = &Closed[parts]{sequence: h.service.closed.sequence + 1}
+			h.service.closed = &closedSlot[parts]{sequence: h.service.closed.sequence + 1}
 		}, errUnavailable, 1},
 		"slot current":       {func(h *harness, _ context.CancelFunc) { h.service.current = &Slot[parts]{} }, errUnavailable, 1},
 		"recovery pending":   {func(h *harness, _ context.CancelFunc) { h.ports.ledger.disposition = "pending_operation" }, errUnavailable, 2},

@@ -736,7 +736,7 @@ func TestFullIsSavedWhileCheckingTheFolders(t *testing.T) {
 	f := full(t)
 	f.before = func(step access.Step) {
 		if step.Kind == "check" {
-			a, err := f.Observe(context.Background(), ObserveQuery{OperationID: f.req.OperationID})
+			a, err := f.Observe(context.Background(), ObserveCommand{OperationID: f.req.OperationID})
 			if err != nil || !a.Saved || a.State != "running" {
 				t.Error(a, err)
 			}
@@ -1178,9 +1178,9 @@ func (f *fixture) ask() string {
 
 func (f *fixture) wait(t *testing.T) access.Answer {
 	t.Helper()
-	f.lock()
+	f.mu.Lock()
 	r := f.results[f.req.OperationID]
-	f.unlock()
+	f.mu.Unlock()
 	if r == nil {
 		t.Fatal("not admitted")
 	}
@@ -1189,7 +1189,7 @@ func (f *fixture) wait(t *testing.T) access.Answer {
 	case <-time.After(3 * time.Second):
 		t.Fatal("run blocked")
 	}
-	a, _ := f.Observe(context.Background(), ObserveQuery{OperationID: f.req.OperationID})
+	a, _ := f.Observe(context.Background(), ObserveCommand{OperationID: f.req.OperationID})
 	return a.Answer
 }
 

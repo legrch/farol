@@ -60,7 +60,7 @@ func (s *Capability[A]) open(ctx context.Context, cmd connector.OpenCommand, pub
 	// Any new admission attempt retires the prior negative presentation, even
 	// when this attempt is refused before publication.
 	if s.closed != nil {
-		s.closed.OwnerStopped = false
+		s.closed.ownerStopped = false
 	}
 	origin, err := s.consumeRecovery(cmd)
 	if err != nil {
@@ -119,17 +119,17 @@ func (s *Capability[A]) currentApproval(ctx context.Context, publication identit
 // publish runs the rest of Open under the publication gate: current approval,
 // recovery reservation, the launch, the participant publication and the
 // endpoint.
-func (s *Capability[A]) publish(ctx context.Context, cmd connector.OpenCommand, origin *Closed[A], published *bool) (connector.Opened, error) {
+func (s *Capability[A]) publish(ctx context.Context, cmd connector.OpenCommand, origin *closedSlot[A], published *bool) (connector.Opened, error) {
 	approval, err := s.currentApproval(ctx, cmd.Publication)
 	if err != nil {
 		return connector.Opened{}, err
 	}
 	if origin != nil {
-		if err = s.reserveRecovery(ctx, origin.Recovery()); err != nil {
+		if err = s.reserveRecovery(ctx, origin.recovery()); err != nil {
 			return connector.Opened{}, err
 		}
 		// The exact ledger the Close named stays the owner.
-		defer origin.Ledger.ReleaseRecovery()
+		defer origin.ledger.ReleaseRecovery()
 	}
 	generation, valid := connector.ParseGeneration(cmd.ConnectorGeneration)
 	if !valid {
@@ -202,7 +202,7 @@ func (s *Capability[A]) publish(ctx context.Context, cmd connector.OpenCommand, 
 // start finishes an Open after its participant was written: route, endpoint,
 // launch file and reconnection, with the recovery rechecks between them. Its
 // caller classifies every failure as unknown.
-func (s *Capability[A]) start(ctx context.Context, cmd connector.OpenCommand, origin *Closed[A], slot *Slot[A], owner capability.ConnectorParticipant, launch capability.ConnectorLaunch, reason domain.NativeRefusalReason, prior *background) (connector.Opened, error) {
+func (s *Capability[A]) start(ctx context.Context, cmd connector.OpenCommand, origin *closedSlot[A], slot *Slot[A], owner capability.ConnectorParticipant, launch capability.ConnectorLaunch, reason domain.NativeRefusalReason, prior *background) (connector.Opened, error) {
 	ceiling, err := owner.ExecutionCeiling(ctx)
 	if err != nil {
 		return connector.Opened{}, err

@@ -16,8 +16,8 @@ func (s *Capability[A]) VerifyOriginalClose(ctx context.Context, p capability.Or
 	if p.ParentID == "" || p.OperationID == "" || p.ReceiptDigest == "" ||
 		s.closed == nil || s.current != nil || s.closedParentID != p.ParentID ||
 		s.closedOperationID != p.OperationID || s.closedDigest != p.ReceiptDigest ||
-		s.closed.Binding.BackendGeneration != p.BackendGeneration ||
-		s.closed.Binding.RuntimeID != p.RuntimeID {
+		s.closed.binding.BackendGeneration != p.BackendGeneration ||
+		s.closed.binding.RuntimeID != p.RuntimeID {
 		return s.unavailable()
 	}
 	return nil

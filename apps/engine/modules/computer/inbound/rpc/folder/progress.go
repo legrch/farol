@@ -13,7 +13,7 @@ func (s *Server) ObserveGuide(ctx context.Context, in *computerv1.FolderObserveG
 	if in.GetOperationId() == "" || s.guide == nil {
 		return nil, invocation.ErrRequest
 	}
-	result, err := s.guide.Observe(ctx, guide.ObserveQuery{OperationID: in.GetOperationId()})
+	result, err := s.guide.Observe(ctx, guide.ObserveCommand{OperationID: in.GetOperationId()})
 	if err != nil {
 		return nil, err
 	}

@@ -443,11 +443,6 @@
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/session",
-      "detail": "No other production package uses Closed"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/capabilities/settings",
       "detail": "No other production package uses Capability.Cut"
     },

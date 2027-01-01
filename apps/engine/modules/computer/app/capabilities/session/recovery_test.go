@@ -16,7 +16,7 @@ import (
 func (h *harness) recoveryOrigin() client.ConnectorRecoveryOrigin {
 	h.t.Helper()
 	h.closeForRecovery()
-	return h.service.closed.Recovery()
+	return h.service.closed.recovery()
 }
 
 // A recovery's steps read the consent under its hold and only then ask the
@@ -155,7 +155,7 @@ func TestRecoveryLedgerAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 	requireCalls(t, h.calls.take(), "approval 1", "check 3 runtime")
-	if err := h.service.checkRecovery(ctx, &Closed[parts]{Binding: identity.Binding{}, Publication: origin.Publication}); !errors.Is(err, errUnavailable) {
+	if err := h.service.checkRecovery(ctx, &closedSlot[parts]{binding: identity.Binding{}, publication: origin.Publication}); !errors.Is(err, errUnavailable) {
 		t.Fatal("another origin passed the recheck", err)
 	}
 	if err := h.service.checkRecovery(ctx, nil); err != nil {

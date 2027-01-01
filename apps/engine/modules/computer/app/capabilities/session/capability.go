@@ -90,9 +90,9 @@ type Capability[A any] struct {
 	verifier      capability.ConnectorVerifier[A]
 
 	current           *Slot[A]
-	recentOpens       []time.Time // claimed Open attempts inside openWindow
-	closed            *Closed[A]  // exact successful Close only
-	closedParentID    string      // exact C7 original, never inferred from stopped state
+	recentOpens       []time.Time    // claimed Open attempts inside openWindow
+	closed            *closedSlot[A] // exact successful Close only
+	closedParentID    string         // exact C7 original, never inferred from stopped state
 	closedOperationID string
 	closedDigest      string
 	closedSequence    uint64

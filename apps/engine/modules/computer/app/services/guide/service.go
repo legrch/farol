@@ -3,6 +3,7 @@
 package guide
 
 import (
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 )
@@ -27,7 +28,7 @@ type run struct {
 // The gate protects admission and publication only. No owner is called under it.
 type Service struct {
 	deps      Deps
-	gate      chan struct{}
+	mu        gate.Lock
 	closed    bool
 	active    *run
 	results   map[string]*run
@@ -35,13 +36,5 @@ type Service struct {
 }
 
 func New(deps Deps) *Service {
-	return &Service{deps: deps, gate: make(chan struct{}, 1), results: make(map[string]*run)}
-}
-
-func (s *Service) lock() {
-	s.gate <- struct{}{}
-}
-
-func (s *Service) unlock() {
-	<-s.gate
+	return &Service{deps: deps, mu: gate.New(), results: make(map[string]*run)}
 }

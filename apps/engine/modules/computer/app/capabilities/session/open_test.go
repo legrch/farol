@@ -294,7 +294,7 @@ func (l *ledgerDouble) RecoveryDisposition(_ context.Context, reserved bool) (le
 	closed := l.p.service.closed
 	if reserved {
 		l.p.checks++
-		l.p.step("check %d %s", l.p.checks, closed.Binding.RuntimeID)
+		l.p.step("check %d %s", l.p.checks, closed.binding.RuntimeID)
 		if err := l.p.checkErr[l.p.checks]; err != nil {
 			return "", err
 		}
@@ -306,7 +306,7 @@ func (l *ledgerDouble) RecoveryDisposition(_ context.Context, reserved bool) (le
 		}
 		return ledger.SettledLedger, l.err
 	}
-	l.p.step("disposition %s", closed.Attachment.name)
+	l.p.step("disposition %s", closed.attachment.name)
 	if l.onDisposition != nil {
 		l.onDisposition()
 	}
@@ -318,7 +318,7 @@ func (l *ledgerDouble) RecoveryDisposition(_ context.Context, reserved bool) (le
 
 func (l *ledgerDouble) ReserveRecovery(context.Context) (bool, error) {
 	l.called()
-	l.p.step("reserve %s", l.p.service.closed.Binding.RuntimeID)
+	l.p.step("reserve %s", l.p.service.closed.binding.RuntimeID)
 	if l.p.reserveErr != nil || l.p.unreserved || l.reserved {
 		return false, l.p.reserveErr
 	}
@@ -627,7 +627,7 @@ func TestOpenRecoveryConsumesTheOriginBeforeAnyRefusal(t *testing.T) {
 			mismatch(h, &cmd)
 			out, err := h.openWith(cmd)
 			closed := h.service.closed
-			if out != nil || err == nil || closed == nil || !closed.Consumed || closed.OwnerStopped || !closed.Retired {
+			if out != nil || err == nil || closed == nil || !closed.consumed || closed.ownerStopped || !closed.retired {
 				t.Fatal(out, err, closed)
 			}
 			if log := h.calls.take(); len(log) != 0 || len(h.service.recentOpens) != openBurst*boolInt(name == "spent window") {
@@ -690,7 +690,7 @@ func TestOpenRecoveryRefusalsConsumeExactly(t *testing.T) {
 			}
 			log := h.calls.take()
 			closed := h.service.closed
-			if closed == nil || closed.Consumed != test.consumed || closed.OwnerStopped == test.consumed || h.service.current != nil ||
+			if closed == nil || closed.consumed != test.consumed || closed.ownerStopped == test.consumed || h.service.current != nil ||
 				slices.Contains(log, "claim recover") != test.claimed || len(h.service.recentOpens) != boolInt(test.attempted) ||
 				countOf(log, "publish*") != 0 || slices.Contains(log, "release recovery") != test.release {
 				t.Fatal("consumed, retired, claimed or attempted the wrong things", closed, len(h.service.recentOpens), log)
@@ -727,7 +727,7 @@ func TestOpenRecoveryRechecksTheLedgerAndReleasesIt(t *testing.T) {
 		"owner id-4*", "approval 1*", "check 1 runtime*", "publish*", "ceiling*", "route opened id-4*", "approval 1*", "check 2 runtime*", "start opened recovered*",
 		"approval 1*", "check 3 runtime*", "encode id-5 /profile/lifecycle*", "launch 6*", "reconnect*", "approval 1*", "check 4 runtime*",
 		"attach renewal opened*", "release recovery", "gate free")
-	if closed := h.service.closed; closed == nil || !closed.Consumed {
+	if closed := h.service.closed; closed == nil || !closed.consumed {
 		t.Fatal("a recovery Open forgot its origin", closed)
 	}
 	for check, plain := range map[int]bool{1: true, 2: false, 3: false, 4: false} {
@@ -794,7 +794,7 @@ func TestOpenManualForgetsTheClosedOriginBeforePublication(t *testing.T) {
 	if _, err := h.openWith(h.openCommand("refused")); err == nil {
 		t.Fatal("owner failure opened")
 	}
-	if closed := h.service.closed; closed == nil || closed.Consumed || closed.OwnerStopped || !closed.Retired {
+	if closed := h.service.closed; closed == nil || closed.consumed || closed.ownerStopped || !closed.retired {
 		t.Fatal("a refused manual Open changed the origin beyond its presentation", closed)
 	}
 	h.ports.ownerErr = nil

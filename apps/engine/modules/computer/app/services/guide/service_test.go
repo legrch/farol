@@ -8,12 +8,12 @@ import (
 func TestGuideGateAdmitsOneCallerUntilUnlock(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s := New(Deps{})
-		s.lock()
+		s.mu.Lock()
 		entered := make(chan struct{})
 		go func() {
-			s.lock()
+			s.mu.Lock()
 			close(entered)
-			s.unlock()
+			s.mu.Unlock()
 		}()
 		synctest.Wait()
 		select {
@@ -21,7 +21,7 @@ func TestGuideGateAdmitsOneCallerUntilUnlock(t *testing.T) {
 			t.Fatal("second caller entered while the gate was held")
 		default:
 		}
-		s.unlock()
+		s.mu.Unlock()
 		<-entered
 	})
 }

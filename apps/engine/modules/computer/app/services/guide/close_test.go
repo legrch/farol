@@ -32,15 +32,15 @@ func TestCloseJoinsDispatchedStepAndAdmitsNoMore(t *testing.T) {
 	if reply, _ := f.Guide(context.Background(), GuideCommand{Request: withdraw}); reply.State != "busy" || reply.Code != "AUTHORITY_CHANGE_IN_PROGRESS" {
 		t.Fatal(reply)
 	}
-	got, _ := f.Observe(context.Background(), ObserveQuery{"first"})
+	got, _ := f.Observe(context.Background(), ObserveCommand{"first"})
 	if got.State != "running" || got.Step != "access" {
 		t.Fatal(got)
 	}
 	go func() { _, _ = f.Close(context.Background(), CloseCommand{}); close(joined) }()
 	for {
-		f.lock()
+		f.mu.Lock()
 		closing := f.closed
-		f.unlock()
+		f.mu.Unlock()
 		if closing {
 			break
 		}

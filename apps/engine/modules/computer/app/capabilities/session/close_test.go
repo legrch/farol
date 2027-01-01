@@ -255,8 +255,8 @@ func TestOwnerStopCloseRecordsTheRetiredOwnerOnlyWhenConfirmed(t *testing.T) {
 			t.Fatal(err)
 		}
 		closed := h.service.closed
-		if closed == nil || closed.OwnerStopped != confirmed || closed.Retired != confirmed || closed.Attachment.name != "first" ||
-			closed.OwnerID != "owner" || closed.ComputerID != "computer" || closed.Binding != h.binding {
+		if closed == nil || closed.ownerStopped != confirmed || closed.retired != confirmed || closed.attachment.name != "first" ||
+			closed.ownerID != "owner" || closed.computerID != "computer" || closed.binding != h.binding {
 			t.Fatal("closed origin", confirmed, closed)
 		}
 	}
@@ -385,7 +385,7 @@ func TestCloseNamesTheLedgerHeldBeforeItWaits(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if h.service.closed.Ledger != repo.ConnectorLedger(asked) || out.Recovery != string(ledger.Unavailable) {
+	if h.service.closed.ledger != repo.ConnectorLedger(asked) || out.Recovery != string(ledger.Unavailable) {
 		t.Fatal("the origin names a ledger composed during the wait", out.Recovery)
 	}
 }

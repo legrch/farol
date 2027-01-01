@@ -89,7 +89,7 @@ func TestGuideBindsEachGrantToItsScope(t *testing.T) {
 				defer s.Close(ctx, guide.CloseCommand{})
 				until := time.Now().Add(5 * time.Second)
 				for {
-					got, _ := s.Observe(ctx, guide.ObserveQuery{OperationID: req.OperationID})
+					got, _ := s.Observe(ctx, guide.ObserveCommand{OperationID: req.OperationID})
 					if got.State == "running" && time.Now().Before(until) {
 						time.Sleep(time.Millisecond)
 						continue
@@ -143,10 +143,10 @@ func TestGuideRestoresTheCheckAfterFull(t *testing.T) {
 	}
 	defer s.Close(ctx, guide.CloseCommand{})
 	until := time.Now().Add(5 * time.Second)
-	got, _ := s.Observe(ctx, guide.ObserveQuery{OperationID: "guide"})
+	got, _ := s.Observe(ctx, guide.ObserveCommand{OperationID: "guide"})
 	for got.State == "running" && time.Now().Before(until) {
 		time.Sleep(time.Millisecond)
-		got, _ = s.Observe(ctx, guide.ObserveQuery{OperationID: "guide"})
+		got, _ = s.Observe(ctx, guide.ObserveCommand{OperationID: "guide"})
 	}
 	state, err := settings.Read(a.Current(ctx))
 	if err != nil {

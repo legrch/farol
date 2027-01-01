@@ -65,16 +65,16 @@ func (s *Capability[A]) stoppedHealth(ctx context.Context, binding identity.Bind
 		return nil, s.unavailable()
 	}
 	origin := *s.closed
-	if origin.Consumed || !origin.OwnerStopped || !origin.Retired || snapshot != nil || binding != origin.Binding ||
-		expectedInstanceID != origin.Binding.RuntimeID || s.recoveryDisposition(ctx, origin.Recovery(), false) != string(ledger.SettledLedger) {
+	if origin.consumed || !origin.ownerStopped || !origin.retired || snapshot != nil || binding != origin.binding ||
+		expectedInstanceID != origin.binding.RuntimeID || s.recoveryDisposition(ctx, origin.recovery(), false) != string(ledger.SettledLedger) {
 		return nil, s.unavailable()
 	}
-	observed, err := s.observer.ObserveOwnerStoppedHealth(ctx, origin.Attachment, expectedInstanceID)
+	observed, err := s.observer.ObserveOwnerStoppedHealth(ctx, origin.attachment, expectedInstanceID)
 	if err != nil {
 		return nil, err
 	}
 	if ctx.Err() != nil || s.closed == nil || s.closed.sequence != origin.sequence || s.current != nil ||
-		s.recoveryDisposition(ctx, origin.Recovery(), false) != string(ledger.SettledLedger) {
+		s.recoveryDisposition(ctx, origin.recovery(), false) != string(ledger.SettledLedger) {
 		return nil, s.unavailable()
 	}
 	return healthResultOf(observed), nil

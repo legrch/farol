@@ -21,7 +21,7 @@ func (s *Service) Guide(ctx context.Context, cmd GuideCommand) (*GuideResult, er
 	req := cmd.Request
 	stops := s.deps.Connection.OwnerStops()
 	answer := access.Answer{OperationID: req.OperationID, WorkspaceID: req.WorkspaceID, State: "running"}
-	s.lock()
+	s.mu.Lock()
 	switch {
 	case s.closed || req.OperationID == "":
 		answer.State, answer.Code = "refused", "SETTINGS_UNAVAILABLE"
@@ -31,17 +31,17 @@ func (s *Service) Guide(ctx context.Context, cmd GuideCommand) (*GuideResult, er
 		answer.State, answer.Code = "busy", "AUTHORITY_CHANGE_IN_PROGRESS"
 	}
 	if answer.State != "running" {
-		s.unlock()
+		s.mu.Unlock()
 		return &GuideResult{answer}, nil
 	}
 	r := &run{answer: answer, stops: stops, done: make(chan struct{})}
 	s.results[req.OperationID], s.active = r, r
 	pending := s.uncertain
-	s.unlock()
+	s.mu.Unlock()
 	if pending != nil && s.deps.Connection.ConfirmedStops() > *pending {
-		s.lock()
+		s.mu.Lock()
 		s.uncertain = nil
-		s.unlock()
+		s.mu.Unlock()
 		pending = nil
 	}
 	d := s.deps.Settings.Current(ctx)
@@ -146,9 +146,9 @@ func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state strin
 			case "done":
 				a.Saved = true
 				// Observe can run while the folders are being checked.
-				s.lock()
+				s.mu.Lock()
 				r.answer.Saved = true
-				s.unlock()
+				s.mu.Unlock()
 				a.Step = ""
 			case "refused":
 				return
@@ -220,8 +220,8 @@ func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state strin
 }
 
 func (s *Service) finish(r *run, answer access.Answer) {
-	s.lock()
-	defer s.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	r.answer = answer
 	if r.lostStop != nil {
 		s.uncertain = r.lostStop
@@ -231,8 +231,8 @@ func (s *Service) finish(r *run, answer access.Answer) {
 }
 
 func (s *Service) begin(r *run, step access.Step) bool {
-	s.lock()
-	defer s.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.closed {
 		return false
 	}

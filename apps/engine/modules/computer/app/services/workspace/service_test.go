@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/tests/support/files"
 	"github.com/legrch/farol/tests/support/workspacefixture"
 )
@@ -532,4 +533,90 @@ func TestRefusalDoesNotRetainTheRoute(t *testing.T) {
 	if out, err := service.Read(context.Background(), q); err != nil || out == nil || n.reads != 1 || len(refused.kinds) != 1 {
 		t.Fatal(out, err, n.reads)
 	}
+}
+
+func TestReadDiagnosticRechecksAuthorityBeforeDisclosure(t *testing.T) {
+	for _, revoked := range []bool{false, true} {
+		s, _, approval, n, _, r := fixture(t)
+		n.err = &domain.AuthorityFailure{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Retry: "never", Stage: "target", Reason: "link_not_supported"}
+		if revoked {
+			n.hook = func() { approval.a.Capabilities = nil }
+		}
+		out, err := s.Read(context.Background(), r)
+		if out != nil || n.reads != 1 {
+			t.Fatal("unexpected disclosure or repeated read")
+		}
+		if revoked {
+			expectFailure(t, err, "AUTHORITY_CAPABILITY_DENIED", "computer-policy")
+			var failure *domain.AuthorityFailure
+			if !errors.As(err, &failure) || failure.Stage != "" || failure.Reason != "" {
+				t.Fatalf("revoked diagnostic leaked: %v", err)
+			}
+		} else {
+			var failure *domain.AuthorityFailure
+			if !errors.As(err, &failure) || failure.Code != "WORKSPACE_PATH_REFUSED" || failure.Stage != "target" || failure.Reason != "link_not_supported" {
+				t.Fatalf("diagnostic lost: %v", err)
+			}
+		}
+	}
+}
+
+func TestReadDiagnosticBindingFailurePreservesOriginalRefusal(t *testing.T) {
+	s, _, _, n, _, request := fixture(t)
+	n.err = &domain.AuthorityFailure{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Retry: "never", Stage: "target", Reason: "link_not_supported"}
+	n.bindErr = errors.New("private binding failure")
+	result, err := s.Read(context.Background(), request)
+	var failure *domain.AuthorityFailure
+	if result != nil || !errors.As(err, &failure) || failure.Code != "WORKSPACE_PATH_REFUSED" || failure.Retry != "never" || failure.Stage != "" || failure.Reason != "" || failure.DiagnosticBinding != "" {
+		t.Fatalf("original refusal changed or unbound detail leaked: %+v", failure)
+	}
+}
+
+func TestReadBuildsNativeAuthorityAndIndependentResponse(t *testing.T) {
+	s, p, a, n, _, r := fixture(t)
+	p.p.Grant.Workspaces[0].Root = "/work/src"
+	p.p.Grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/src/private", RestrictionSource: authority.OwnerRestrictionSource}}
+	a.a.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/src/cache"}}
+	r.RelativePath = "readme"
+	r.Range = &workspace.Range{Offset: 2, Length: 4}
+	next := uint64(6)
+	n.read = &client.ReadResponse{Text: "text", Bytes: 4, Page: &workspace.Page{Offset: 2, Size: 8, NextOffset: &next}}
+	ctx := context.Background()
+	result, err := s.Read(ctx, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := n.readRequest.Workspace
+	if d.Root != "/work/src" || d.ApprovedRoot.Path != "/work" || d.ApprovedRoot.Device != "1" || d.ApprovedRoot.Inode != "2" || d.ExactFilePaths != nil || len(d.DeniedPaths) != 2 {
+		t.Fatalf("wrong descriptor: %#v", d)
+	}
+	if n.ctx != ctx || n.reads != 1 || result.Page.NextOffset == n.read.Page.NextOffset {
+		t.Fatal("lost context or aliased response")
+	}
+	if n.readRequest.Range.Offset != 2 || n.readRequest.Range.Length != 4 {
+		t.Fatal("lost byte range")
+	}
+}
+
+func TestNativeRefusalsRemainOneShot(t *testing.T) {
+	for _, nativeErr := range []error{authority.Fail("WORKSPACE_ROOT_CHANGED", "native-workspace"), errors.New("private path/helper diagnostics")} {
+		s, _, _, n, _, r := fixture(t)
+		n.err = nativeErr
+		result, err := s.Read(context.Background(), r)
+		if result != nil || n.reads != 1 {
+			t.Fatal("disclosed/retried")
+		}
+		code := "WORKSPACE_HELPER_FAILED"
+		if _, ok := nativeErr.(*domain.AuthorityFailure); ok {
+			code = "WORKSPACE_ROOT_CHANGED"
+		}
+		expectFailure(t, err, code, "native-workspace")
+	}
+	s, _, _, n, _, r := fixture(t)
+	n.read = nil
+	result, err := s.Read(context.Background(), r)
+	if result != nil {
+		t.Fatal("nil success")
+	}
+	expectFailure(t, err, "WORKSPACE_HELPER_FAILED", "native-workspace")
 }
