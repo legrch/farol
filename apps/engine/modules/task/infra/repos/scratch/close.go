@@ -7,7 +7,7 @@ import (
 
 // Close is one terminal decision. Missing joins refuse release and remain sticky;
 // callers must gather both original facts BEFORE calling. With both supplied,
-// cancellation, nonempty/changed/unknown observations still retain all artifacts
+// cancellation and changed/unknown observations still retain all artifacts
 // and release only the original pins, in reverse order. No descriptor is reopened
 // or retried, including EINTR/unknown close results. Repeated Close returns the
 // identical result. Inspection errors and close errors are both preserved.
@@ -29,7 +29,9 @@ func (q *Repo) Close(ctx context.Context, joined Joined) (Retention, error) {
 	}
 	observation := s.failure
 	if observation == nil && s.retained.Qualified {
-		observation = s.observe(ctx)
+		// The clients work here and leave their own files: a Codex makes a
+		// folder under its home at every start. Content is kept, not judged.
+		observation = s.checkPins(ctx, true)
 	}
 	if observation != nil {
 		var f *Failure

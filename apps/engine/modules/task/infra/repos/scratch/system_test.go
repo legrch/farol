@@ -24,7 +24,7 @@ func TestNativeTaskReadScratchRetention(t *testing.T) {
 	if err := os.Chmod(parent, 0700); err != nil {
 		t.Fatal(err)
 	}
-	for _, kind := range []string{"empty", "unexpected-content", "changed-mode", "cancelled-observation"} {
+	for _, kind := range []string{"empty", "client-content", "changed-mode", "cancelled-observation"} {
 		t.Run(kind, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
@@ -54,7 +54,7 @@ func TestNativeTaskReadScratchRetention(t *testing.T) {
 			}
 			var expected Code
 			switch kind {
-			case "unexpected-content":
+			case "client-content":
 				// A single explicitly owned marker is preserved, including any
 				// partial write or failed/unknown close. Never replace or retry.
 				f, e := os.OpenFile(filepath.Join(root.Path, "retained-fixture-marker"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
@@ -65,7 +65,6 @@ func TestNativeTaskReadScratchRetention(t *testing.T) {
 				if e := errors.Join(writeErr, f.Close()); e != nil {
 					t.Fatal("marker effect retained", e)
 				}
-				expected = NonEmpty
 			case "changed-mode":
 				if e := unix.Chmod(root.Path, 0500); e != nil {
 					t.Fatal("changed-mode fixture retained", e)

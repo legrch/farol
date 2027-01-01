@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-func TestTaskReadScratchCPUChangedOrNonemptyRetained(t *testing.T) {
-	for _, kind := range []string{"named-child", "named-parent", "physical", "up", "metadata", "nonempty", "unknown", "cancel"} {
+func TestTaskReadScratchCPUChangedRetained(t *testing.T) {
+	for _, kind := range []string{"named-child", "named-parent", "physical", "up", "metadata", "unknown", "cancel"} {
 		t.Run(kind, func(t *testing.T) {
 			d := newDouble()
 			q := NewWith("/app/tmp", d)
@@ -38,11 +38,8 @@ func TestTaskReadScratchCPUChangedOrNonemptyRetained(t *testing.T) {
 				m := d.meta[3]
 				m.Mode |= 0040
 				d.meta[3] = m
-			case "nonempty":
-				d.nonempty = true
-				code = NonEmpty
 			case "unknown":
-				d.fail = "empty"
+				d.fail = "physical"
 				code = Unavailable
 			case "cancel":
 				cancel()
