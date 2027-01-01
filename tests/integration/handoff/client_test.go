@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"sync"
 	"testing"
@@ -301,6 +302,8 @@ func TestProxyLeavesWhenItsEngineIsGone(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), lease)
 	defer cancel()
 	orphan := exec.CommandContext(ctx, f.selection.ExecutablePath, "app-server", "proxy", "--sock", f.selection.SocketPath)
+	// The proxy makes a folder under HOME, never the one of whoever runs the test.
+	orphan.Dir, orphan.Env = f.selection.ScratchRoot, []string{"HOME=" + f.selection.ScratchRoot}
 	stdin, err := orphan.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -313,6 +316,9 @@ func TestProxyLeavesWhenItsEngineIsGone(t *testing.T) {
 	}
 	if err := orphan.Wait(); err != nil {
 		t.Fatal("the proxy stayed or failed: ", err)
+	}
+	if _, err := os.Stat(filepath.Join(f.selection.ScratchRoot, ".codex", "tmp", "arg0")); err != nil {
+		t.Fatal(err)
 	}
 	var exit *exec.ExitError
 	other := exec.CommandContext(ctx, f.selection.ExecutablePath, "app-server", "--sock", f.selection.SocketPath)

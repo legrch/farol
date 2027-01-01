@@ -21,7 +21,7 @@ func Home(accountHome string) string {
 
 // WorkFolder is the folder below the state directory in which the commands of
 // the daemon and the checks and connections of Codex work. They have one of
-// their own: the scratch of the clients has to stay empty.
+// their own: the scratch of the clients has to be empty when it is opened.
 func WorkFolder(state string) string {
 	return filepath.Join(state, "codex-agent")
 }

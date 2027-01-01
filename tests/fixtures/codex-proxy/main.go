@@ -1,7 +1,8 @@
 // codex-proxy stands in for `codex app-server proxy --sock <path>` in tests. It
 // joins its standard streams to that Unix socket and keeps no state of its own,
 // so the server behind the socket outlives every proxy and the engine that
-// started it.
+// started it. Like the real one it makes a folder of its own under HOME when it
+// starts and leaves it there.
 package main
 
 import (
@@ -9,6 +10,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 )
@@ -22,6 +24,13 @@ const linger = 2 * time.Second
 func main() {
 	if len(os.Args) != 5 || os.Args[1] != "app-server" || os.Args[2] != "proxy" || os.Args[3] != "--sock" {
 		os.Exit(64)
+	}
+	home := os.Getenv("HOME")
+	if !filepath.IsAbs(home) {
+		os.Exit(78)
+	}
+	if err := os.MkdirAll(filepath.Join(home, ".codex", "tmp", "arg0"), 0700); err != nil {
+		os.Exit(73)
 	}
 	connection, err := net.Dial("unix", os.Args[4])
 	if err != nil {

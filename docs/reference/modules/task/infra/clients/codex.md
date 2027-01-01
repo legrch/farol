@@ -177,7 +177,8 @@ clients of that lifetime work. A nil selection preserves ordinary startup.
 Quit and retirement join the clients and calls of the lifetime before publishing
 an ACK. Invalid or mismatched ACKs refuse before closing it. Opening, client,
 physical release and late-exit uncertainty block cleanup. Scratch closure
-releases only original descriptors and retains every directory. The scratch
+releases only original descriptors and retains every directory with what the
+clients left in it: Codex makes a folder under its home at every start. The scratch
 owner's qualified device and inode travel with its path, and the native boundary
 compares them on every verification, including the first one and the one before
 launch, before it looks at the executable and again after. The client still
