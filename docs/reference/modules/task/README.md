@@ -417,14 +417,14 @@ accepted integration tree; it is absent at this checkpoint's base. Full CI/nativ
 GUI/package runs require the canonical Lead slot. Targeted Go checks do not
 qualify provider CLI/process behavior or replace full CI.
 
-| Evidence                              | Cases / limit                                                                                                                                                                                                  |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pure domain                           | Provider distinction, exact lineage extension, terminal/approval-blocked/unknown control policy                                                                                                                |
-| Fake provider + atomic memory journal | Bound create/replay, settings drift, concurrent claim, admission/provider/finish ACK loss, exact follow-up, unsupported control, cancellation requested vs terminal, revocation, result persistence loss       |
+| Evidence                              | Cases / limit                                                                                                                                                                                                 |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pure domain                           | Provider distinction, exact lineage extension, terminal/approval-blocked/unknown control policy                                                                                                               |
+| Fake provider + atomic memory journal | Bound create/replay, settings drift, concurrent claim, admission/provider/finish ACK loss, exact follow-up, unsupported control, cancellation requested vs terminal, revocation, result persistence loss      |
 | Progress infra + admission owner      | Callback serialization/sealing, settled launch publication, no-IO gate, blocked write/fence, stale finish, exact follow-up selection, authority/ACK loss, restart/reconnect nonactivation; memory-only policy |
-| Parent delivery                       | Completion alone does not send; exact parent, lost ACK, reconnect, different-key duplicate refusal                                                                                                             |
-| Real journal/native provider          | Not run; memory fixtures do not prove fsync, private file constraints, process cleanup, native session persistence or host capabilities                                                                        |
-| Packaged/installed workflow           | Not run; no catalogue restoration or live acceptance is claimed                                                                                                                                                |
+| Parent delivery                       | Completion alone does not send; exact parent, lost ACK, reconnect, different-key duplicate refusal                                                                                                            |
+| Real journal/native provider          | Not run; memory fixtures do not prove fsync, private file constraints, process cleanup, native session persistence or host capabilities                                                                       |
+| Packaged/installed workflow           | Not run; no catalogue restoration or live acceptance is claimed                                                                                                                                               |
 
 Remaining Lead seams: production durable backing/boot for the concrete Task
 lifecycle owner and Computer peer/route composition; Computer authority/recheck
