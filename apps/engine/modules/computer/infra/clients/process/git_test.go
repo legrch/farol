@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -277,7 +278,7 @@ func TestGitReadMeasurementsRetainExactMetadataAndRefuseReplacement(t *testing.T
 			}
 			dispatch := &measurementDispatchDouble{before: func() { fs.assertCloses(t, 0) }}
 			err := measureThenDispatch(t, selected, c, fs, func(context.Context) error { return nil }, dispatch)
-			var failure *process.NativeFailure
+			var failure *domain.NativeFailure
 			if !errors.As(err, &failure) {
 				t.Fatal("missing classified failure", err)
 			}

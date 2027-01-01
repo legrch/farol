@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 // These controlled owners exercise acknowledgement loss, not native execution,
@@ -75,7 +75,7 @@ func TestProcessDisclosureRefusalBeforeDispatchStaysRefused(t *testing.T) {
 				f.lease.rawError = errors.New("private owner unavailable")
 			}
 			out, err := f.s.Dispatch(ctx)
-			var failure *process.Failure
+			var failure *domain.ProcessFailure
 			if out != "" || err == nil || errors.As(err, &failure) && failure.Unknown || f.launch.calls != 0 || f.r.calls != 0 || f.s.started {
 				t.Fatal("pre-dispatch refusal became an unknown execution", out, err)
 			}
@@ -110,13 +110,13 @@ func TestPublicationUnknownExistingAndLostSpawnACKNeverReplay(t *testing.T) {
 			case "crossed-receipt":
 				r.corrupt = true
 			case "spawn-unknown":
-				p.err = &process.NativeFailure{Unknown: true}
+				p.err = &domain.NativeFailure{Unknown: true}
 			case "spawn-refused":
-				p.err = &process.NativeFailure{Reason: process.RefusalHelperPreflight}
+				p.err = &domain.NativeFailure{Reason: domain.RefusalHelperPreflight}
 			case "filesystem-refused":
-				p.err = &process.NativeFailure{FilesystemUnsupported: true}
+				p.err = &domain.NativeFailure{FilesystemUnsupported: true}
 			case "filesystem-unknown":
-				p.err = &process.NativeFailure{Unknown: true, FilesystemUnsupported: true}
+				p.err = &domain.NativeFailure{Unknown: true, FilesystemUnsupported: true}
 			}
 			_, first := s.Dispatch(context.Background())
 			if first == nil {
@@ -127,7 +127,7 @@ func TestPublicationUnknownExistingAndLostSpawnACKNeverReplay(t *testing.T) {
 			}
 			if mode == "spawn-refused" {
 				failure := failureOf(t, first)
-				if failure.Unknown || failure.Code != "PROCESS_NATIVE_REFUSED" || failure.NativeRefusalReason != process.RefusalHelperPreflight || s.child != nil || p.calls != 1 {
+				if failure.Unknown || failure.Code != "PROCESS_NATIVE_REFUSED" || failure.NativeRefusalReason != domain.RefusalHelperPreflight || s.child != nil || p.calls != 1 {
 					t.Fatal("known helper failure lost its classification or retained a child")
 				}
 			}

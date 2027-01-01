@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -128,7 +129,7 @@ func TestCancelPublishedRootWaitsForWatchdogGroupPublication(t *testing.T) {
 			if mode == "observer-expired" {
 				cancel()
 				got := settlementReceive(t, pending)
-				var failure *process.NativeFailure
+				var failure *domain.NativeFailure
 				if !errors.As(got.err, &failure) || !failure.Unknown {
 					t.Fatal("expired observation claimed a terminal receipt", got)
 				}
@@ -272,7 +273,7 @@ func TestChildCancellationSettlementWaitBeforeKillResolution(t *testing.T) {
 			var stopErr error
 			wantStatus, wantSupervisor := process.CancelStatusRequested, process.SupervisorExited
 			if name != "acknowledged" {
-				stopErr = &process.NativeFailure{Unknown: name == "unknown"}
+				stopErr = &domain.NativeFailure{Unknown: name == "unknown"}
 				wantStatus, wantSupervisor = process.CancelStatusUnknown, process.SupervisorUnknown
 			}
 			root.killResult <- stopErr
@@ -332,7 +333,7 @@ func TestChildCancellationSettlementConcurrentRequests(t *testing.T) {
 				var stopErr error
 				status, supervisor := process.CancelStatusRequested, process.SupervisorExited
 				if name != "acknowledged" {
-					stopErr = &process.NativeFailure{Unknown: name == "unknown"}
+					stopErr = &domain.NativeFailure{Unknown: name == "unknown"}
 					status, supervisor = process.CancelStatusUnknown, process.SupervisorUnknown
 				}
 				root.killResult <- stopErr
@@ -375,7 +376,7 @@ func TestChildCancellationSettlementContextLossStaysUnknown(t *testing.T) {
 			settlementRootWait(t, c, root)
 			cancel()
 			result := settlementReceive(t, request)
-			var failure *process.NativeFailure
+			var failure *domain.NativeFailure
 			if result.receipt != nil || !errors.As(result.err, &failure) || !failure.Unknown {
 				t.Fatal("context loss acknowledged unresolved control", result)
 			}
@@ -402,7 +403,7 @@ func TestChildCancellationSettlementLateContextLoss(t *testing.T) {
 	root.killResult <- nil
 	// Err passes at admission and fails after the completed Kill select.
 	result := settlementReceive(t, settlementCancel(c, &completionLateContext{Context: context.Background()}))
-	var failure *process.NativeFailure
+	var failure *domain.NativeFailure
 	if result.receipt != nil || !errors.As(result.err, &failure) || !failure.Unknown {
 		t.Fatal("late caller loss was acknowledged", result)
 	}

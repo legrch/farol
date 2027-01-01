@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -117,17 +118,17 @@ func (c *watchdogChild) await(ctx context.Context, event <-chan struct{}) error 
 	case <-c.failed:
 	case <-ctx.Done():
 	}
-	return &process.NativeFailure{Unknown: true}
+	return &domain.NativeFailure{Unknown: true}
 }
 func (c *watchdogChild) send(ctx context.Context, message any) error {
 	c.writes.Lock()
 	defer c.writes.Unlock()
 	if ctx == nil || ctx.Err() != nil || c.channel == nil {
-		return &process.NativeFailure{Unknown: true}
+		return &domain.NativeFailure{Unknown: true}
 	}
 	raw, err := json.Marshal(message)
 	if err != nil || len(raw)+1 > watchdogInputLimit {
-		return &process.NativeFailure{}
+		return &domain.NativeFailure{}
 	}
 	c.mutex.Lock()
 	bad := c.uncertain
@@ -137,21 +138,21 @@ func (c *watchdogChild) send(ctx context.Context, message any) error {
 	}
 	c.mutex.Unlock()
 	if bad {
-		return &process.NativeFailure{Unknown: true}
+		return &domain.NativeFailure{Unknown: true}
 	}
 	deadline, ok := ctx.Deadline()
 	if !ok {
-		return &process.NativeFailure{}
+		return &domain.NativeFailure{}
 	}
 	if c.channel.SetWriteDeadline(deadline) != nil {
 		c.fence()
-		return &process.NativeFailure{Unknown: true}
+		return &domain.NativeFailure{Unknown: true}
 	}
 	raw = append(raw, '\n')
 	n, err := c.channel.Write(raw)
 	if err != nil || n != len(raw) {
 		c.fence()
-		return &process.NativeFailure{Unknown: true}
+		return &domain.NativeFailure{Unknown: true}
 	}
 	return nil
 }
@@ -166,7 +167,7 @@ func (c *watchdogChild) Kill() error {
 	}
 	if c.stopSent || c.uncertain {
 		c.mutex.Unlock()
-		return &process.NativeFailure{Unknown: true}
+		return &domain.NativeFailure{Unknown: true}
 	}
 	c.stopSent = true
 	c.mutex.Unlock()
@@ -174,7 +175,7 @@ func (c *watchdogChild) Kill() error {
 	defer cancel()
 	if c.send(ctx, watchdogControl{Type: "stop", ID: c.id}) != nil || c.await(ctx, c.stopAck) != nil {
 		c.fence()
-		return &process.NativeFailure{Unknown: true}
+		return &domain.NativeFailure{Unknown: true}
 	}
 	return nil
 }
@@ -346,7 +347,7 @@ func (c *watchdogChild) Wait() (exit, error) {
 	c.mutex.Lock()
 	if c.waited {
 		c.mutex.Unlock()
-		return exit{}, &process.NativeFailure{Unknown: true}
+		return exit{}, &domain.NativeFailure{Unknown: true}
 	}
 	c.waited = true
 	c.mutex.Unlock()
@@ -370,7 +371,7 @@ func (c *watchdogChild) Wait() (exit, error) {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
 	if !c.rootExited {
-		return exit{}, &process.NativeFailure{Unknown: true}
+		return exit{}, &domain.NativeFailure{Unknown: true}
 	}
 	result := c.root
 	result.Code = copyCode(result.Code)

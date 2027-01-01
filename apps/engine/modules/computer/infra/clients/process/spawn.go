@@ -13,6 +13,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"golang.org/x/sys/unix"
 )
@@ -36,7 +37,7 @@ func startWatchdog(ctx context.Context, path, cwd string, check func() error) (w
 // writer cannot block the watchdog control channel or the output reader.
 func startWithInput(ctx context.Context, path, cwd string, check func() error, interactive bool) (watchdogProcess, watchdogChannel, error) {
 	refuse := func() (watchdogProcess, watchdogChannel, error) {
-		return nil, nil, &process.NativeFailure{Reason: process.RefusalHelperPreflight}
+		return nil, nil, &domain.NativeFailure{Reason: domain.RefusalHelperPreflight}
 	}
 	// The engine starts other processes too. One that starts between the two
 	// calls would inherit the engine's end and keep a watchdog alive without it.
@@ -101,27 +102,27 @@ func startWithInput(ctx context.Context, path, cwd string, check func() error, i
 // the command before stays known.
 func (p *nativeWatchdogProcess) Wait() error {
 	if p == nil || p.command == nil || p.command.Process == nil {
-		return &process.NativeFailure{Unknown: true}
+		return &domain.NativeFailure{Unknown: true}
 	}
 	if p.killed() {
 		p.endGroup()
 	}
 	err := p.command.Wait()
 	if p.command.ProcessState == nil {
-		return &process.NativeFailure{Unknown: true}
+		return &domain.NativeFailure{Unknown: true}
 	}
 	if err == nil {
 		return nil
 	}
 	if p.command.ProcessState.ExitCode() == watchdogSignalRefused {
-		return &process.NativeFailure{Unknown: true}
+		return &domain.NativeFailure{Unknown: true}
 	}
 	// The helper normally kills its OWN group after reporting root close. Its
 	// exact observed exit is known; it certifies neither command exit nor cleanup.
 	if _, ok := err.(*exec.ExitError); ok {
 		return nil
 	}
-	return &process.NativeFailure{Unknown: true}
+	return &domain.NativeFailure{Unknown: true}
 }
 
 // killed waits for the watchdog's end without reaping it and tells whether a

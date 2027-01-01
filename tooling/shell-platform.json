@@ -1,6 +1,6 @@
 {
   "schema": "farol-shell-platform/1",
-  "id": "macos-26A434-arm64-engine-watchdog-v42",
+  "id": "macos-26A434-arm64-engine-watchdog-v43",
   "osBuild": "26A434",
   "compiler": "approved-roots-seatbelt-v1",
   "filesystemClass": "system-apfs-kernel-mount-boundaries-v1",
@@ -17,11 +17,11 @@
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/cancel.go",
-      "sha256": "3cb2ac4a73d495c17c24daf60039f22692f9240cb9f8c0981f559721e905c5e6"
+      "sha256": "4190ec523d6b0eafb6982e5ba2962a65cb987fb1690a94c3ae494fd4a570ee19"
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/confinement.go",
-      "sha256": "48058cb5e5ff30d659df8c4e1c561e4c6fc00708c9941a2c2a157ac3340511e2"
+      "sha256": "d043b951abcf4591d71a9b59b6f98961395a75c6dfe28742830f0aca60100da7"
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/drain.go",
@@ -29,19 +29,19 @@
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/full.go",
-      "sha256": "7b03870813d35ab39a87333b8ffe19fc856fe05afaa5d0f934e4d8607aaf888e"
+      "sha256": "2581c0ebf9d1850bca05fcde9f384963e4e952364580e328ae9b515ec135e93b"
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/git.go",
-      "sha256": "675d94400b4ac5cdf21f04fdd5ee9b9836c36bc7320e4a5dfe211456252301ac"
+      "sha256": "143e250929da7375c39c35772bd6b5fe5034cbb37b9a684f5307567aadec4461"
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/git_darwin.go",
-      "sha256": "fd1e11012eba780c60893bc928e68664f912f9a585ea632c7c48381de205f839"
+      "sha256": "1cf4a5e61ea5ed1e104262c0d5701351858ebfe742686b40b10bf309e56d2154"
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/host.go",
-      "sha256": "ec32f9bb204f88b8e53b432edd6cced917f1b114c01fb234f4296e466d592471"
+      "sha256": "a288134a774feed8cc948e0718a873055b8eea8899bba53aca5ede4bfc290c20"
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/host_darwin.go",
@@ -49,7 +49,7 @@
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/ipc.go",
-      "sha256": "d7c4faa0ea17715ae55dca8271d84dd4b538568fce5ad7ea47bdd54645013ba5"
+      "sha256": "986ae8b5e57d311d1f9847e8d09ceb8471fc77b1c4567d06ef9aa221fcb4e2fa"
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/macho.go",
@@ -57,11 +57,11 @@
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/measure.go",
-      "sha256": "a9c743601a719112a1a41125223f2853ca15ca1c6209d38a3b8bcd90bb78e45d"
+      "sha256": "420f81db49f58a5802a4aadb8a4c6b38c34728b577cfce31e504eea6983bc086"
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/measure_darwin.go",
-      "sha256": "7b78b30700fe9e70bce3aeafb45883eafab1176a421ae3835d18e4092f5474eb"
+      "sha256": "be3610db003efb37f4861cc84be3c9a9b88a463cec731ac41d5a9dfef5e05911"
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/message.go",
@@ -69,7 +69,7 @@
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/mount.go",
-      "sha256": "e6104136e3e072d85a73eb1d34669a5e1a2379404fcad8107a4542a9fe7889b6"
+      "sha256": "db110f978bc3582b0dca43651ac7bfb50eb6c71c8e700528cbd73d0388644055"
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/namespace.go",
@@ -77,27 +77,27 @@
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/observe.go",
-      "sha256": "3d387c96424f89c2ae58ffdd6adca2750dafae12a8dcd55ebfa0f34118ab5ca2"
+      "sha256": "bd5ff2219f8f28535e15488eab59536e34d0914914b34300a308509596e7fed5"
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/path_darwin.go",
-      "sha256": "01f918e7349ebd9810b5af4758131641e24163bf6905cdef12196f10594f9867"
+      "sha256": "948ba91bf774f7b7464a1fd8da2b4e708a58a4914ce9df4dca059d92f96caade"
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/platform.go",
-      "sha256": "10d2d0172f4ec33adf3d8d85183b7726547bf9b95424961415237dc2494bfce7"
+      "sha256": "3edcbe1293234e819599573c376a925a0736c06a0dac67e65d507f7df661c04b"
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/platform_darwin.go",
-      "sha256": "b631962c8c90d31c52859ff5ad42879bc2d0e1a9e83dc3962b772eb3e81acfb1"
+      "sha256": "440df20668f7e8039fd1f50fbf5adea5ebf8f9f7b43f09dfcc5b457acdabdf73"
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/prepare.go",
-      "sha256": "fcc24be5231d1b9c134439fe2ffe0c74e5052547178cb085f5faeb8477d3da24"
+      "sha256": "37b76f0ed5c762b48012f2a79a6f70268215555b166d702bdda7a82039e3c41c"
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/process.go",
-      "sha256": "e7f1a421799a9422e497dca38142212bd9c67a24ab30b8221a3a5157409d3a28"
+      "sha256": "2aea5daf3869b7d95c3c93ffcc6fd77e42cf09e3f8afe12a5df205d10725ffc0"
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/python.go",
@@ -105,19 +105,19 @@
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/read.go",
-      "sha256": "9f26af46f2e26cf2d79cb267c91d2854dbfb3a357d05b1e6b9808fe84564bcb7"
+      "sha256": "b32d096c808c24cb5a189edc9f71e0e63fe11efa0eb00d9c4440b23710d2b50f"
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/scope.go",
-      "sha256": "bfbf01927d5b916661d2fca0b817d1f0c8964380cceb7f07185992f0c7311f72"
+      "sha256": "1bde3d93f052b7eca19109c5dcd54fe7842425418eca9467619c7bb56856202e"
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/spawn.go",
-      "sha256": "10b3d32ad3ef003082ca8ad46b8edf948e54a1a35c1606ae0ef70bace39f5c1a"
+      "sha256": "9a2401fb6ef8d9d1e6baa59b0f19a4b2aff9d1f7fac37d24f090a01b3ea636b7"
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/spawn_darwin.go",
-      "sha256": "7e8920b97d3e78a1aee09e646f9e8ea8a06bccf04f9bc44f8788194afdf40aa6"
+      "sha256": "b995068e628a627a3e9065fe5b88e7c6bc6b97899b697789814204669cec8fe4"
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/spawn_linux.go",
@@ -125,11 +125,11 @@
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/unsupported.go",
-      "sha256": "6ef033530702cf210a63e45b4ae4658e1932c99fbb49ae0579059e521acd9a97"
+      "sha256": "e4e647a7f4c41502d031515e71e35d2ea12502a0b7be44b85c50314120a5865b"
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/watchdog.go",
-      "sha256": "910fab69fa451c662c3ccef56fba362cb7defc68c7cbeff42c8e680044319b44"
+      "sha256": "2f0277a7e74c92cc145a4e3e7d2efb68459f750bd255da1eafa3ce678984d300"
     }
   ],
   "mechanism": {

@@ -14,8 +14,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func (nativePlatformFacts) gitRuntimeFile(ctx context.Context, path string) (platformFileFacts, error) {
@@ -23,7 +23,7 @@ func (nativePlatformFacts) gitRuntimeFile(ctx context.Context, path string) (pla
 }
 func (nativePlatformFacts) gitRuntimeDirectory(ctx context.Context, path string) (gitRuntimeDirectoryFacts, error) {
 	refuse := func() (gitRuntimeDirectoryFacts, error) {
-		return gitRuntimeDirectoryFacts{}, &process.NativeFailure{Reason: process.RefusalRuntimeIntegrity}
+		return gitRuntimeDirectoryFacts{}, &domain.NativeFailure{Reason: domain.RefusalRuntimeIntegrity}
 	}
 	if ctx == nil || ctx.Err() != nil {
 		return refuse()
@@ -78,7 +78,7 @@ func (nativePlatformFacts) gitRuntimeDirectory(ctx context.Context, path string)
 // No read-data pin grants execution, and root ownership is mandatory.
 func (darwinLaunchFilesystem) pinGitRuntimeFile(ctx context.Context, pin ExecutablePin) (executableMeasurement, error) {
 	if ctx == nil || ctx.Err() != nil {
-		return nil, &process.NativeFailure{Reason: process.RefusalRuntimeIntegrity}
+		return nil, &domain.NativeFailure{Reason: domain.RefusalRuntimeIntegrity}
 	}
 	parent, err := platformProtectedParent(pin.Path)
 	if err != nil {
@@ -87,7 +87,7 @@ func (darwinLaunchFilesystem) pinGitRuntimeFile(ctx context.Context, pin Executa
 	defer parent.Close()
 	fd, err := unix.Openat(int(parent.Fd()), filepath.Base(pin.Path), unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
 	if err != nil {
-		return nil, &process.NativeFailure{Reason: process.RefusalRuntimeIntegrity}
+		return nil, &domain.NativeFailure{Reason: domain.RefusalRuntimeIntegrity}
 	}
 	file := os.NewFile(uintptr(fd), pin.Path)
 	before, err := file.Stat()
@@ -95,16 +95,16 @@ func (darwinLaunchFilesystem) pinGitRuntimeFile(ctx context.Context, pin Executa
 		named: func(path string) (os.FileInfo, error) {
 			physical, err := platformDescriptorPath(file.Fd())
 			if err != nil || physical != path {
-				return nil, &process.NativeFailure{Reason: process.RefusalRuntimeIntegrity}
+				return nil, &domain.NativeFailure{Reason: domain.RefusalRuntimeIntegrity}
 			}
 			resolved, err := filepath.EvalSymlinks(path)
 			if err != nil || resolved != path {
-				return nil, &process.NativeFailure{Reason: process.RefusalRuntimeIntegrity}
+				return nil, &domain.NativeFailure{Reason: domain.RefusalRuntimeIntegrity}
 			}
 			return os.Lstat(path)
 		}}
 	if err != nil {
-		return held, &process.NativeFailure{Reason: process.RefusalRuntimeIntegrity}
+		return held, &domain.NativeFailure{Reason: domain.RefusalRuntimeIntegrity}
 	}
 	return held, held.recheck(ctx)
 }
@@ -113,7 +113,7 @@ func (darwinLaunchFilesystem) pinGitRuntimeFile(ctx context.Context, pin Executa
 // Kernel execution remains limited to the separately pinned physical images.
 func (nativePlatformFacts) pythonAlias(ctx context.Context) (pythonAliasFacts, error) {
 	refuse := func() (pythonAliasFacts, error) {
-		return pythonAliasFacts{}, &process.NativeFailure{Reason: process.RefusalRuntimeIntegrity}
+		return pythonAliasFacts{}, &domain.NativeFailure{Reason: domain.RefusalRuntimeIntegrity}
 	}
 	if ctx == nil || ctx.Err() != nil {
 		return refuse()
@@ -165,11 +165,11 @@ func (darwinLaunchFilesystem) pinPythonAlias(ctx context.Context) (executableMea
 }
 func recheckPythonAlias(ctx context.Context, m *pythonAliasMeasurement) error {
 	if m == nil || m.closed {
-		return &process.NativeFailure{Reason: process.RefusalRuntimeIntegrity}
+		return &domain.NativeFailure{Reason: domain.RefusalRuntimeIntegrity}
 	}
 	next, err := (nativePlatformFacts{}).pythonAlias(ctx)
 	if err != nil || next != m.original {
-		return &process.NativeFailure{Reason: process.RefusalRuntimeIntegrity}
+		return &domain.NativeFailure{Reason: domain.RefusalRuntimeIntegrity}
 	}
 	return nil
 }

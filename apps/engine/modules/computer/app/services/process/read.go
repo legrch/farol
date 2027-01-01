@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -145,7 +146,7 @@ func observed(out *process.Reading, err error) (*ReadResult, error) {
 		return nil, process.Refused(err)
 	}
 	if out == nil {
-		return nil, &process.Failure{Code: "PROCESS_OBSERVATION_UNKNOWN", Unknown: true}
+		return nil, &domain.ProcessFailure{Code: "PROCESS_OBSERVATION_UNKNOWN", Unknown: true}
 	}
 	if !out.Observation.Consistent(out.State) {
 		return nil, uncertain()

@@ -24,6 +24,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
@@ -104,7 +105,7 @@ type Connector struct {
 	edits        func() write.Writer
 	commands     func() command.Writer
 	shell        func() computercapabilityport.ShellSelection
-	shellRefusal process.NativeRefusalReason
+	shellRefusal domain.NativeRefusalReason
 	handoff      func(taskport.HandoffSlot) *handoff.Service
 	typed        workspacerpc.Typed
 	auditSlots   chan struct{}
@@ -137,7 +138,7 @@ func ComputerConnector(ctx context.Context, held access.Root, base *publication.
 		AuditFilter: processclient.NewScalarFilter(), Observe: processsvc.ObserveOver(processclient.NewObservationWorkspace),
 		root: base, claims: held.Claim, identify: session.IdentityOf(func() string { return buildID }, held.Identity),
 		status: held.SessionStatus,
-		edits:  edits, commands: commands, shell: outer, shellRefusal: process.RefusalAdmissionPolicy, handoff: transfer, typed: typed, auditSlots: make(chan struct{}, 2),
+		edits:  edits, commands: commands, shell: outer, shellRefusal: domain.RefusalAdmissionPolicy, handoff: transfer, typed: typed, auditSlots: make(chan struct{}, 2),
 		connectorPublications: connectorPublications{publication.Session[*root.Parts[map[string]envelope.Method]]{Publications: base, Authority: base.Approval,
 			Slot: func(p *root.Parts[map[string]envelope.Method]) *publication.Renewals { return &p.Renewals }}},
 		connectorOwners: connectorOwners{connectorcap.Session[*root.Parts[map[string]envelope.Method]]{Owner: func(p *root.Parts[map[string]envelope.Method]) *connectorcap.Capability { return p.Owner }, Unavailable: workspace.Unavailable}}}
@@ -163,7 +164,7 @@ func ComputerConnector(ctx context.Context, held access.Root, base *publication.
 // session. Without a writer it has none.
 func (c *Connector) Edits() *write.Capability {
 	return write.New(write.Deps{Writer: c.edits, Identity: c.identify,
-		Shell: func() (computercapabilityport.ShellSelection, process.NativeRefusalReason) {
+		Shell: func() (computercapabilityport.ShellSelection, domain.NativeRefusalReason) {
 			return c.shell(), c.shellRefusal
 		}})
 }

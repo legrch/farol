@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // QualifiedGitRead is an opt-in strict, read-only selection, not a native
@@ -37,7 +37,7 @@ const (
 // pager suppression bounds output transport and optional index locks stay off.
 func GitReadArguments(s GitReadSelection, view GitReadView) ([]string, error) {
 	if !validGitReadSelection(s) {
-		return nil, &process.NativeFailure{Reason: process.RefusalConfinementPolicy}
+		return nil, &domain.NativeFailure{Reason: domain.RefusalConfinementPolicy}
 	}
 	args := []string{"--no-pager", "--git-dir=" + s.GitDirectory, "--work-tree=" + s.Worktree}
 	switch view {
@@ -48,7 +48,7 @@ func GitReadArguments(s GitReadSelection, view GitReadView) ([]string, error) {
 	case GitReadStagedDiff:
 		return append(args, "diff", "--cached", "--no-color", "--"), nil
 	default:
-		return nil, &process.NativeFailure{Reason: process.RefusalConfinementPolicy}
+		return nil, &domain.NativeFailure{Reason: domain.RefusalConfinementPolicy}
 	}
 }
 
@@ -76,7 +76,7 @@ type gitReadDirectory struct {
 
 func gitReadBindings(s SeatbeltSelection, command Command, roots []rootScopeBinding) ([]gitReadDirectory, error) {
 	refuse := func() ([]gitReadDirectory, error) {
-		return nil, &process.NativeFailure{Reason: process.RefusalConfinementPolicy}
+		return nil, &domain.NativeFailure{Reason: domain.RefusalConfinementPolicy}
 	}
 	g := s.GitRead
 	if g == nil || !validGitReadSelection(*g) || command.Write || len(command.Input) != 0 ||
@@ -270,7 +270,7 @@ func sameGitRuntimeObservation(a, b *gitRuntimeObservation) bool {
 }
 func (s *RootScopedPlatformStrategy) observeGitRuntime(ctx context.Context) (*gitRuntimeObservation, error) {
 	refuse := func() (*gitRuntimeObservation, error) {
-		return nil, &process.NativeFailure{Reason: process.RefusalRuntimeIntegrity}
+		return nil, &domain.NativeFailure{Reason: domain.RefusalRuntimeIntegrity}
 	}
 	if s == nil || s.frozen == nil || ctx == nil || ctx.Err() != nil {
 		return refuse()

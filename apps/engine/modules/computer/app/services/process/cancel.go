@@ -3,6 +3,7 @@ package process
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -63,7 +64,7 @@ func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 	// dispatches work.
 	out, err := control.Stop(ctx, handle)
 	if err != nil {
-		if failure, ok := process.Refused(err).(*process.Failure); ok && !failure.Unknown {
+		if failure, ok := process.Refused(err).(*domain.ProcessFailure); ok && !failure.Unknown {
 			control.End(false)
 			return nil, failure
 		}

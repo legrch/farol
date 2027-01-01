@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -227,7 +228,7 @@ func TestConnectorProcessReadAnswersContradictoryFactsAsUnknown(t *testing.T) {
 			s, store, physical, current, request := storedProcessFixture(t)
 			change(&store.value.Observation)
 			out, err := readStoredFixture(s, current, physical, request)
-			var refused *process.Failure
+			var refused *domain.ProcessFailure
 			if out != nil || !errors.As(err, &refused) || refused.Code != "PROCESS_OUTCOME_UNKNOWN" || !refused.Unknown {
 				t.Fatal(out, err)
 			}

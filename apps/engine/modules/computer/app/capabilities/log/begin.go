@@ -8,11 +8,11 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Begin records that a call began.
@@ -67,7 +67,7 @@ func (l lifecycle) entry(phase string, at time.Time, answer *document.Object, sa
 	if l.call.OperationID != "" || l.call.SubjectID != "" {
 		event = append(event, pair("execution", document.New(pair("operationRef", l.reference(l.call.OperationID)),
 			pair("subjectRef", l.reference(l.call.SubjectID)), pair("requestedAt", float64(l.began.UnixMilli())))))
-		if reason := answer.Text("nativeRefusalReason"); process.NativeRefusalReason(reason).Valid() {
+		if reason := answer.Text("nativeRefusalReason"); domain.NativeRefusalReason(reason).Valid() {
 			event = append(event, pair("reason", reason))
 		}
 	}

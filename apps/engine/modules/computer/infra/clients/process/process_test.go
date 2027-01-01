@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -63,7 +64,7 @@ func (b *boundaryDouble) Start(ctx context.Context, c Command, check func(contex
 		b.before()
 	}
 	if err := check(ctx); err != nil {
-		return nil, &process.NativeFailure{}
+		return nil, &domain.NativeFailure{}
 	}
 	if b.err != nil {
 		return nil, b.err
@@ -257,7 +258,7 @@ func TestNativeAttemptFailureDoesNotReissueAndInputsAreCopied(t *testing.T) {
 	original.Args[0] = "changed"
 	original.Environment[0] = "PATH=/changed"
 	original.Input[0] = 'X'
-	b.err = &process.NativeFailure{Unknown: true}
+	b.err = &domain.NativeFailure{Unknown: true}
 	req := client.Spawn{Deadline: c.Now().Add(15 * time.Second), Check: func(context.Context) error { return nil }}
 	if _, err := p.Spawn(context.Background(), req); err == nil {
 		t.Fatal("lost ACK accepted")
@@ -298,20 +299,20 @@ func TestNoDefaultQualificationOrEnvironmentInheritance(t *testing.T) {
 
 func TestRefusalAtPreservesUnknownAndClosedNativeData(t *testing.T) {
 	for _, tc := range []struct {
-		in   *process.NativeFailure
-		want process.NativeRefusalReason
+		in   *domain.NativeFailure
+		want domain.NativeRefusalReason
 	}{
-		{&process.NativeFailure{}, process.RefusalDirectoryPolicy},
-		{&process.NativeFailure{Reason: process.RefusalRuntimeIntegrity}, process.RefusalRuntimeIntegrity},
-		{&process.NativeFailure{Reason: "/outside token=fixture"}, process.RefusalUnclassified},
+		{&domain.NativeFailure{}, domain.RefusalDirectoryPolicy},
+		{&domain.NativeFailure{Reason: domain.RefusalRuntimeIntegrity}, domain.RefusalRuntimeIntegrity},
+		{&domain.NativeFailure{Reason: "/outside token=fixture"}, domain.RefusalUnclassified},
 	} {
-		var got *process.NativeFailure
-		if !errors.As(refusalAt(tc.in, process.RefusalDirectoryPolicy), &got) || got.Reason != tc.want || got.Unknown {
+		var got *domain.NativeFailure
+		if !errors.As(refusalAt(tc.in, domain.RefusalDirectoryPolicy), &got) || got.Reason != tc.want || got.Unknown {
 			t.Fatal(got)
 		}
 	}
-	for _, f := range []*process.NativeFailure{{Unknown: true}, {Unknown: true, FilesystemUnsupported: true}} {
-		if refusalAt(f, process.RefusalDirectoryPolicy) != f {
+	for _, f := range []*domain.NativeFailure{{Unknown: true}, {Unknown: true, FilesystemUnsupported: true}} {
+		if refusalAt(f, domain.RefusalDirectoryPolicy) != f {
 			t.Fatal("unknown semantics replaced")
 		}
 	}
@@ -321,12 +322,12 @@ func TestRefusalAtPreservesUnknownAndClosedNativeData(t *testing.T) {
 func TestLaunchMeasurementNativeRefusalReasons(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
-		reason process.NativeRefusalReason
+		reason domain.NativeRefusalReason
 	}{
-		{"image", process.RefusalExecutableIntegrity},
-		{"root", process.RefusalWorkspaceRootIdentity},
-		{"cwd", process.RefusalCwdFence},
-		{"scratch", process.RefusalDirectoryPolicy},
+		{"image", domain.RefusalExecutableIntegrity},
+		{"root", domain.RefusalWorkspaceRootIdentity},
+		{"cwd", domain.RefusalCwdFence},
+		{"scratch", domain.RefusalDirectoryPolicy},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, command, launch, fs := rootMeasurementFixture(t)
@@ -341,7 +342,7 @@ func TestLaunchMeasurementNativeRefusalReasons(t *testing.T) {
 				fs.directoryError = launch.scratch
 			}
 			out, err := retainLaunchFiles(context.Background(), command, launch, fs)
-			var got *process.NativeFailure
+			var got *domain.NativeFailure
 			if out != nil || !errors.As(err, &got) || got.Reason != tc.reason || got.Unknown {
 				t.Fatalf("wanted %s, got %#v", tc.reason, got)
 			}
@@ -354,15 +355,15 @@ func TestWatchdogPreservesPreflightNativeReason(t *testing.T) {
 	f := newWatchdogFixture(t)
 	f.prepare(t)
 	f.preparer.boundary.measure = func(context.Context, Command, *confinedLaunch) (launchMeasurement, error) {
-		return nil, &process.NativeFailure{Reason: process.RefusalRuntimeIntegrity}
+		return nil, &domain.NativeFailure{Reason: domain.RefusalRuntimeIntegrity}
 	}
 	_, err := f.route.Dispatch(context.Background())
 	if err == nil || err.Error() != "PROCESS_NATIVE_REFUSED" {
 		t.Fatal(err)
 	}
 	// The public failure cannot disclose a native message.
-	var failure *process.Failure
-	if !errors.As(err, &failure) || failure.NativeRefusalReason != process.RefusalRuntimeIntegrity || failure.Unknown || f.host.calls.Load() != 0 {
+	var failure *domain.ProcessFailure
+	if !errors.As(err, &failure) || failure.NativeRefusalReason != domain.RefusalRuntimeIntegrity || failure.Unknown || f.host.calls.Load() != 0 {
 		t.Fatalf("preflight reason lost: %#v", failure)
 	}
 }
@@ -371,11 +372,11 @@ func TestWatchdogKeepsGenericPreflightRefusalCode(t *testing.T) {
 	f := newWatchdogFixture(t)
 	f.prepare(t)
 	f.preparer.boundary.measure = func(context.Context, Command, *confinedLaunch) (launchMeasurement, error) {
-		return nil, &process.NativeFailure{FilesystemUnsupported: true}
+		return nil, &domain.NativeFailure{FilesystemUnsupported: true}
 	}
 	_, err := f.route.Dispatch(context.Background())
-	var failure *process.Failure
-	if !errors.As(err, &failure) || failure.Code != "PROCESS_NATIVE_REFUSED" || failure.NativeRefusalReason != process.RefusalFilesystemPolicy || failure.Unknown || f.host.calls.Load() != 0 {
+	var failure *domain.ProcessFailure
+	if !errors.As(err, &failure) || failure.Code != "PROCESS_NATIVE_REFUSED" || failure.NativeRefusalReason != domain.RefusalFilesystemPolicy || failure.Unknown || f.host.calls.Load() != 0 {
 		t.Fatalf("preflight public semantics changed: %#v", failure)
 	}
 }
@@ -443,7 +444,7 @@ func TestWorkspaceObservationPureBoundaryFailuresRefuseWithoutRetry(t *testing.T
 				t.Fatal(err)
 			}
 			out, err := w.ObserveWorkspace(ctx)
-			var failure *process.NativeFailure
+			var failure *domain.NativeFailure
 			if out != nil || !errors.As(err, &failure) || failure.Unknown || err.Error() != "PROCESS_NATIVE_UNAVAILABLE" || calls != 1 {
 				t.Fatal("bad measurement accepted/leaked/retried", out, err, calls)
 			}
@@ -537,11 +538,7 @@ func TestInvocationProducerMapsExactSelectedCommandAndCopies(t *testing.T) {
 	digest := p.Seal().Digest
 	invocation.Arguments[1] = "changed"
 	invocation.Input[0] = 'X'
-	observed := p.Invocation()
-	observed.Arguments[1] = "changed"
-	observed.Input[0] = 'Y'
-	observed.SessionID = "changed"
-	if p.Invocation().Arguments[1] != "exact-session" || string(p.Invocation().Input) != "synthetic input" || p.Invocation().SessionID != "exact-session" || p.Seal().Digest != digest {
+	if p.command.Args[1] != "exact-session" || string(p.command.Input) != "synthetic input" || p.command.Binding.SessionID != "exact-session" || p.Seal().Digest != digest {
 		t.Fatal("mutable aliases changed selected command")
 	}
 	copy := copyCommand(p.command)

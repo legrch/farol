@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -33,7 +34,7 @@ func New(d Deps) *Capability {
 }
 
 func fail(code string, unknown bool) error {
-	return &process.Failure{Code: code, Unknown: unknown}
+	return &domain.ProcessFailure{Code: code, Unknown: unknown}
 }
 
 func identifier(v string) bool {
@@ -41,12 +42,12 @@ func identifier(v string) bool {
 }
 
 func boundary(err error) error {
-	var native *process.NativeFailure
+	var native *domain.NativeFailure
 	if errors.As(err, &native) && !native.Unknown {
 		if native.FilesystemUnsupported {
 			return fail("PROCESS_FILESYSTEM_UNSUPPORTED", false)
 		}
-		return &process.Failure{Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: process.ParseNativeRefusalReason(string(native.Reason))}
+		return &domain.ProcessFailure{Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: domain.ParseNativeRefusalReason(string(native.Reason))}
 	}
 	return fail("PROCESS_OUTCOME_UNKNOWN", true)
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -56,7 +57,7 @@ type Client struct {
 	protectedState *processclient.ProtectedBundle
 	scratch        func(context.Context) (Scratch, error)
 	rootIdentity   func(string) (authority.RootIdentity, error)
-	prepare        func(context.Context, processclient.Command, processclient.SeatbeltSelection, process.Invocation) (client.Selected, error)
+	prepare        func(context.Context, processclient.Command, processclient.SeatbeltSelection, process.Invocation) (client.Prepared, error)
 }
 
 func validProtectedState(state workspace.Root) bool {
@@ -91,7 +92,7 @@ func New(ctx context.Context, config Config, now clock.Clock, state workspace.Ro
 		return nil, errors.Join(ErrUnavailable, err)
 	}
 	f := &Client{config: config, lifetime: ctx, clock: now, valid: valid, protectedState: &processclient.ProtectedBundle{Path: state.Path, Identity: authority.RootIdentity{Device: state.Device, Inode: state.Inode}}, scratch: newScratch, rootIdentity: processclient.LiveRootIdentity}
-	f.prepare = func(ctx context.Context, command processclient.Command, policy processclient.SeatbeltSelection, invocation process.Invocation) (client.Selected, error) {
+	f.prepare = func(ctx context.Context, command processclient.Command, policy processclient.SeatbeltSelection, invocation process.Invocation) (client.Prepared, error) {
 		scratch := Scratch{Path: policy.Scratch, Identity: policy.ScratchIdentity}
 		preparer, err := processclient.NewRootScopedSupervisedPreparer(config.RuntimeID, command, policy, strategy, f.lifetime, now, scratch.releaseCaches)
 		if err != nil {
@@ -105,9 +106,9 @@ func New(ctx context.Context, config Config, now clock.Clock, state workspace.Ro
 // Selection is the shell selection of one launch, nil for none. A launch without
 // trusted shell metadata, and unsupported or changed native support, withhold
 // only the shell: the file Computer keeps its own independently valid route.
-func Selection(ctx context.Context, config *Config, now clock.Clock, state workspace.Root, valid func(string) bool) (capability.ShellSelection, process.NativeRefusalReason) {
+func Selection(ctx context.Context, config *Config, now clock.Clock, state workspace.Root, valid func(string) bool) (capability.ShellSelection, domain.NativeRefusalReason) {
 	if config == nil {
-		return nil, process.RefusalConfinementPolicy
+		return nil, domain.RefusalConfinementPolicy
 	}
 	create := New
 	if config.fenced {
@@ -115,11 +116,11 @@ func Selection(ctx context.Context, config *Config, now clock.Clock, state works
 	}
 	factory, err := create(ctx, *config, now, state, valid)
 	if err != nil {
-		var failure *process.NativeFailure
+		var failure *domain.NativeFailure
 		if errors.As(err, &failure) {
-			return nil, process.ParseNativeRefusalReason(string(failure.Reason))
+			return nil, domain.ParseNativeRefusalReason(string(failure.Reason))
 		}
-		return nil, process.RefusalConfinementPolicy
+		return nil, domain.RefusalConfinementPolicy
 	}
 	return factory.Select, ""
 }

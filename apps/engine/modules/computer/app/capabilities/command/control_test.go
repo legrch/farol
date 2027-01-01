@@ -3,6 +3,7 @@ package command
 import (
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/tests/support/commandfixture"
 )
@@ -57,7 +58,7 @@ func TestControlClaimsNothingOnAReservedLedger(t *testing.T) {
 
 func TestCancelRefusesAnAcknowledgedExit(t *testing.T) {
 	h, p := cancelFixture(t)
-	refused := func() *process.Failure {
+	refused := func() *domain.ProcessFailure {
 		_, err := h.capability().Control("operation", "owned-child", h.slot)
 		return commandfixture.FailureOf(t, err)
 	}

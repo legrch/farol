@@ -41,7 +41,7 @@ func TestReadableNamesWhatDiffers(t *testing.T) {
 		change(&read, &binding)
 		err := started.Readable(read, binding)
 		var denied *domain.AuthorityFailure
-		var local *Failure
+		var local *domain.ProcessFailure
 		got := ""
 		switch {
 		case errors.As(err, &denied):

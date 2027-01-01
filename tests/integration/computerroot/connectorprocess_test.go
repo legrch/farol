@@ -54,11 +54,11 @@ func (o *connectorProcessObservation) Admit(ctx context.Context, kind authority.
 
 // connectorProcessRefusal is a settled process refusal of code.
 func connectorProcessRefusal(code string) error {
-	return &process.Failure{Code: code}
+	return &domain.ProcessFailure{Code: code}
 }
 
 func connectorProcessUnknown() error {
-	return &process.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}
+	return &domain.ProcessFailure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}
 }
 
 // startedProcess is one started command: the operation the test named and the
@@ -262,13 +262,13 @@ func (n *connectorProcessNativeDouble) Handle() string { return "retained-child"
 
 func (n *connectorProcessNativeDouble) Spawn(ctx context.Context, request client.Spawn) (client.Child, error) {
 	if n.journal.reserves != 1 || !request.Deadline.Equal(n.journal.intent.Deadline) {
-		return nil, &process.NativeFailure{Unknown: true}
+		return nil, &domain.NativeFailure{Unknown: true}
 	}
 	if n.beforeSpawn != nil {
 		n.beforeSpawn()
 	}
 	if err := request.Check(ctx); err != nil {
-		return nil, &process.NativeFailure{}
+		return nil, &domain.NativeFailure{}
 	}
 	n.spawns++
 	if n.afterSpawn != nil {
@@ -507,14 +507,14 @@ func TestConnectorProcessRootFailsClosedAcrossCurrentBoundaries(t *testing.T) {
 func TestConnectorProcessRootUnknownAndMutationOwnersStaySeparate(t *testing.T) {
 	s, _, journal, native, _ := connectorProcessFixture(t)
 	start := startConnectorProcessFixture(t, s, native)
-	native.readErr = &process.NativeFailure{Unknown: true}
+	native.readErr = &domain.NativeFailure{Unknown: true}
 	if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processWindow{Handle: start.Handle}); out != nil || err == nil {
 		t.Fatal("unknown child became success")
 	}
 	native.readErr, native.terminal = nil, true
 	out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processWindow{Handle: start.Handle})
 	if err != nil {
-		var failure *process.Failure
+		var failure *domain.ProcessFailure
 		if out != nil || !errors.As(err, &failure) || failure.Code != "PROCESS_OUTCOME_UNKNOWN" || !failure.Unknown {
 			t.Fatal("unexpected unknown outcome", out, err)
 		}
@@ -568,7 +568,7 @@ func TestConnectorProcessRootRecordedOperationStaysObservable(t *testing.T) {
 			s, _, journal, native, _ := connectorProcessFixture(t, stored)
 			journal.recorded, journal.rebound = mode == "same binding", mode == "after a restart"
 			out, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "process-operation", "call", native.selectLaunch)
-			var refused *process.Failure
+			var refused *domain.ProcessFailure
 			if out != nil || !errors.As(err, &refused) || !refused.Unknown || native.spawns != 0 {
 				t.Fatal("a recorded operation was started again", out, err)
 			}
@@ -620,7 +620,7 @@ func TestConnectorRefusedIDHidesNoStoredResult(t *testing.T) {
 			t.Fatal("a recorded operation was run again", out, err)
 		}
 		read, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), "process-operation", processWindow{Handle: "original-handle"})
-		var refused *process.Failure
+		var refused *domain.ProcessFailure
 		if read != nil || !errors.As(err, &refused) || refused.Code != "PROCESS_RESULT_UNAVAILABLE" || stored.lookups != 1 {
 			t.Fatal("the stored command result was not looked up", read, err, stored.lookups)
 		}
@@ -655,22 +655,22 @@ func connectorPreparationCases() []struct {
 		code, outcome string
 	}{
 		{"policy", fmt.Errorf("synthetic token=fixture-private /private/fixture: %w", connectorProcessRefusal("PROCESS_PREPARATION_POLICY_MISMATCH")), "PROCESS_PREPARATION_POLICY_MISMATCH", "refused"},
-		{"workspace", &process.Failure{Code: "PROCESS_PREPARATION_WORKSPACE_STALE"}, "PROCESS_PREPARATION_WORKSPACE_STALE", "refused"},
+		{"workspace", &domain.ProcessFailure{Code: "PROCESS_PREPARATION_WORKSPACE_STALE"}, "PROCESS_PREPARATION_WORKSPACE_STALE", "refused"},
 		{"scope", connectorProcessRefusal("PROCESS_PREPARATION_SCOPE_REFUSED"), "PROCESS_PREPARATION_SCOPE_REFUSED", "refused"},
 		{"changed-policy", connectorProcessRefusal("PROCESS_PREPARATION_AUTHORIZATION_CHANGED"), "PROCESS_PREPARATION_AUTHORIZATION_CHANGED", "refused"},
 		{"deadline", fmt.Errorf("synthetic token=fixture-private: %w", context.DeadlineExceeded), "PROCESS_PREPARATION_DEADLINE", "refused"},
 		{"cancelled", context.Canceled, "PROCESS_CANCELLED", "refused"},
 		{"authorization", authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "/private/fixture token=fixture-private"), "AUTHORITY_COMPUTER_MISMATCH", "refused"},
-		{"native-refused", &process.Failure{Code: "PROCESS_NATIVE_REFUSED"}, "PROCESS_NATIVE_REFUSED", "refused"},
-		{"unknown", &process.Failure{Code: "PROCESS_PREPARATION_UNKNOWN", Unknown: true}, "PROCESS_PREPARATION_UNKNOWN", "outcome_unknown"},
-		{"native-unknown", &process.NativeFailure{Unknown: true}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
-		{"native-filesystem", &process.NativeFailure{FilesystemUnsupported: true}, "PROCESS_FILESYSTEM_UNSUPPORTED", "refused"},
-		{"unknown-filesystem", &process.NativeFailure{Unknown: true, FilesystemUnsupported: true}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
+		{"native-refused", &domain.ProcessFailure{Code: "PROCESS_NATIVE_REFUSED"}, "PROCESS_NATIVE_REFUSED", "refused"},
+		{"unknown", &domain.ProcessFailure{Code: "PROCESS_PREPARATION_UNKNOWN", Unknown: true}, "PROCESS_PREPARATION_UNKNOWN", "outcome_unknown"},
+		{"native-unknown", &domain.NativeFailure{Unknown: true}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
+		{"native-filesystem", &domain.NativeFailure{FilesystemUnsupported: true}, "PROCESS_FILESYSTEM_UNSUPPORTED", "refused"},
+		{"unknown-filesystem", &domain.NativeFailure{Unknown: true, FilesystemUnsupported: true}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
 		{"raw-secret", errors.New("synthetic token=fixture-private command=private /private/fixture"), "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
-		{"contract-secret", &process.Failure{Code: "SECRET_TOKEN_FIXTURE_PRIVATE"}, "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
-		{"service-secret", &process.Failure{Code: "/private/fixture token=fixture-private"}, "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
+		{"contract-secret", &domain.ProcessFailure{Code: "SECRET_TOKEN_FIXTURE_PRIVATE"}, "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
+		{"service-secret", &domain.ProcessFailure{Code: "/private/fixture token=fixture-private"}, "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
 		{"authority-secret", authority.Fail("SECRET_TOKEN_FIXTURE_PRIVATE", "computer-policy"), "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
-		{"unlisted-unknown", &process.Failure{Code: "SECRET_TOKEN_FIXTURE_PRIVATE", Unknown: true}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
+		{"unlisted-unknown", &domain.ProcessFailure{Code: "SECRET_TOKEN_FIXTURE_PRIVATE", Unknown: true}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
 	}
 }
 
@@ -682,7 +682,7 @@ func TestConnectorProcessPreparationPreservesOnlyClosedCodes(t *testing.T) {
 				return nil, nil, tc.err
 			}
 			out, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "preparation-operation", "preparation-call", selection)
-			var failure *process.Failure
+			var failure *domain.ProcessFailure
 			if out != nil || !errors.As(err, &failure) || failure.Code != tc.code || failure.Unknown != (tc.outcome == "outcome_unknown") || err.Error() != tc.code || journal.reserves != 0 || native.spawns != 0 {
 				t.Fatal("preparation classification was lost or leaked")
 			}
@@ -708,8 +708,8 @@ func TestConnectorProcessLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
 	startConnectorProcessFixture(t, s, native)
 	claims, reserves, selects, spawns := operationClaims(s.root), journal.reserves, native.selects, native.spawns
 	out, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "over-ceiling", "over-call", native.selectLaunch)
-	var failure *process.Failure
-	if out != nil || !errors.As(err, &failure) || *failure != (process.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}) {
+	var failure *domain.ProcessFailure
+	if out != nil || !errors.As(err, &failure) || *failure != (domain.ProcessFailure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}) {
 		t.Fatal("full ledger did not return the process ceiling result", out, err)
 	}
 	if ledgerSize(s.mutations()) != 4096 || operationClaims(s.root) != claims ||

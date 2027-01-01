@@ -2,8 +2,8 @@ package client
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // ConnectorRecoveryOrigin is what a recovery Open checks of the closed slot
@@ -29,7 +29,7 @@ type ConnectorIdentity struct {
 // belongs to another root, which refuses every Open.
 type ConnectorComposition struct {
 	Write, Shell, Foreign bool
-	ShellRefusal          process.NativeRefusalReason
+	ShellRefusal          domain.NativeRefusalReason
 }
 
 // ConnectorHome reports this backend lifetime's identity, composition and

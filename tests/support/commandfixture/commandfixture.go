@@ -20,6 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -118,7 +119,7 @@ func (*TerminalChild) Handle() string { return "owned-child" }
 
 func (c *TerminalChild) Cancel(context.Context) (*client.CancelReceipt, error) {
 	c.Cancels++
-	return nil, &process.NativeFailure{Unknown: true}
+	return nil, &domain.NativeFailure{Unknown: true}
 }
 
 func (c *TerminalChild) Read(_ context.Context, w process.Window) (*process.Observation, error) {
@@ -246,7 +247,7 @@ func (e *Lease) Deadline() time.Time {
 func (e *Lease) WithSnapshot(ctx context.Context, p string, inspect func(authority.Snapshot) error) error {
 	e.Accesses++
 	if e.Closed {
-		return &process.Failure{Code: "PROCESS_ADMISSION_UNAVAILABLE"}
+		return &domain.ProcessFailure{Code: "PROCESS_ADMISSION_UNAVAILABLE"}
 	}
 	return e.Execution.WithSnapshot(ctx, p, inspect)
 }
@@ -367,7 +368,7 @@ func ReadAuthority(c *Clock, original *Execution) *Execution {
 
 func Unknown(t *testing.T, err error) {
 	t.Helper()
-	var failure *process.Failure
+	var failure *domain.ProcessFailure
 	if !errors.As(err, &failure) || !failure.Unknown {
 		t.Fatalf("not classified unknown: %v", err)
 	}
@@ -589,9 +590,9 @@ func (j *Journal) LoadProcessOutput(context.Context, repo.LoadProcessOutputParam
 	return nil, errors.New("no such output")
 }
 
-func FailureOf(t *testing.T, err error) *process.Failure {
+func FailureOf(t *testing.T, err error) *domain.ProcessFailure {
 	t.Helper()
-	var failure *process.Failure
+	var failure *domain.ProcessFailure
 	if !errors.As(err, &failure) {
 		t.Fatalf("not a process failure: %v", err)
 	}

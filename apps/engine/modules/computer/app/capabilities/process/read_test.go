@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -236,7 +237,7 @@ func TestConnectorObserveMissingRetainedChildAndUnknownNeverRearm(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.child.readError = &process.NativeFailure{Unknown: true}
+	p.child.readError = &domain.NativeFailure{Unknown: true}
 	if out, err := o.Read(context.Background(), outputCommand{Handle: "owned-child"}); out != nil {
 		t.Fatal(out)
 	} else {

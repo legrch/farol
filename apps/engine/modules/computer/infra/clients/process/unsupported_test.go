@@ -6,23 +6,20 @@ import (
 	"context"
 	"errors"
 	"io"
-	"os"
-	"os/exec"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 func refusedNatively(t *testing.T, name string, err error) {
 	t.Helper()
-	var failure *process.NativeFailure
+	var failure *domain.NativeFailure
 	if !errors.As(err, &failure) {
 		t.Error(name, "was not refused as a native failure", err)
 	}
 }
 
 func TestUnsupportedPlatformRefusesToStart(t *testing.T) {
-	refusedNatively(t, "configure", configure(&exec.Cmd{}))
 	checked := false
 	child, err := nativeBoundary{}.Start(context.Background(), Command{}, func(context.Context) error { checked = true; return nil }, io.Discard, io.Discard)
 	refusedNatively(t, "Start", err)
@@ -34,18 +31,10 @@ func TestUnsupportedPlatformRefusesToStart(t *testing.T) {
 	if watched != nil || channel != nil || checked {
 		t.Error("watchdog Start returned a process or ran its check", watched, channel, checked)
 	}
-	if got := exitDetails(&os.ProcessState{}); got != (exit{}) {
-		t.Error("exit details were invented", got)
-	}
 }
 
 func TestUnsupportedPlatformRefusesToMeasure(t *testing.T) {
 	ctx := context.Background()
-	release, err := measureLaunch(ctx, Command{}, &confinedLaunch{})
-	refusedNatively(t, "measureLaunch", err)
-	if release != nil {
-		t.Error("measureLaunch returned a release")
-	}
 	retained, err := retainLaunch(ctx, Command{}, &confinedLaunch{})
 	refusedNatively(t, "retainLaunch", err)
 	if retained != nil {

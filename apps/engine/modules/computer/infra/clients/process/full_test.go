@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -130,8 +131,8 @@ func TestFullMissingDirectoryBeforeSpawn(t *testing.T) {
 	checks := 0
 	request := client.Spawn{Deadline: time.Now().Add(time.Hour), Check: func(context.Context) error { checks++; return nil }}
 	child, err := launch.Spawn(t.Context(), request)
-	var failure *process.NativeFailure
-	if child != nil || !errors.As(err, &failure) || failure.Unknown || failure.Reason != process.RefusalHelperPreflight || checks == 0 {
+	var failure *domain.NativeFailure
+	if child != nil || !errors.As(err, &failure) || failure.Unknown || failure.Reason != domain.RefusalHelperPreflight || checks == 0 {
 		t.Fatal("missing directory did not fail before start", err)
 	}
 	first := checks

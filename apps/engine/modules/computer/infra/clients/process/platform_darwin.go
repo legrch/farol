@@ -17,8 +17,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 type nativePlatformFacts struct{}
@@ -28,7 +28,7 @@ func (nativePlatformFacts) effectiveUID() uint32 { return uint32(os.Geteuid()) }
 // Read-only native facts: no exec, probe, policy application, network, writable
 // descriptor, runtime version command or filesystem mutation. Tests never call it.
 func (nativePlatformFacts) platform(ctx context.Context) (platformFacts, error) {
-	refuse := func() (platformFacts, error) { return platformFacts{}, &process.NativeFailure{} }
+	refuse := func() (platformFacts, error) { return platformFacts{}, &domain.NativeFailure{} }
 	if ctx == nil || ctx.Err() != nil {
 		return refuse()
 	}
@@ -52,15 +52,15 @@ func (nativePlatformFacts) platform(ctx context.Context) (platformFacts, error) 
 
 func (nativePlatformFacts) backend(ctx context.Context) (string, error) {
 	if ctx == nil || ctx.Err() != nil {
-		return "", &process.NativeFailure{}
+		return "", &domain.NativeFailure{}
 	}
 	path, err := os.Executable()
 	if err != nil {
-		return "", &process.NativeFailure{}
+		return "", &domain.NativeFailure{}
 	}
 	path, err = filepath.EvalSymlinks(path)
 	if err != nil || !absolutePolicyPath(path) || ctx.Err() != nil {
-		return "", &process.NativeFailure{}
+		return "", &domain.NativeFailure{}
 	}
 	return path, nil
 }
@@ -75,7 +75,7 @@ func platformParentMode(path string, uid, gid uint32, mode os.FileMode) bool {
 // Open each component without following symlinks; the release supplies canonical
 // paths. These held descriptors still do not make pathname exec atomic.
 func platformProtectedParent(path string) (*os.File, error) {
-	refuse := func() (*os.File, error) { return nil, &process.NativeFailure{} }
+	refuse := func() (*os.File, error) { return nil, &domain.NativeFailure{} }
 	if !absolutePolicyPath(path) {
 		return refuse()
 	}
@@ -123,7 +123,7 @@ func (nativePlatformFacts) file(ctx context.Context, path string) (platformFileF
 	return platformMeasuredFile(ctx, path, 1, 128*1024*1024)
 }
 func platformMeasuredFile(ctx context.Context, path string, minimum, maximum int64) (platformFileFacts, error) {
-	refuse := func() (platformFileFacts, error) { return platformFileFacts{}, &process.NativeFailure{} }
+	refuse := func() (platformFileFacts, error) { return platformFileFacts{}, &domain.NativeFailure{} }
 	if ctx == nil || ctx.Err() != nil {
 		return refuse()
 	}
@@ -184,7 +184,7 @@ func platformMeasuredFile(ctx context.Context, path string, minimum, maximum int
 
 func (nativePlatformFacts) directory(ctx context.Context, path string) (platformDirectoryFacts, error) {
 	refuse := func() (platformDirectoryFacts, error) {
-		return platformDirectoryFacts{}, &process.NativeFailure{}
+		return platformDirectoryFacts{}, &domain.NativeFailure{}
 	}
 	if ctx == nil || ctx.Err() != nil {
 		return refuse()

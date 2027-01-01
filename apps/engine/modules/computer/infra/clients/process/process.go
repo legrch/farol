@@ -20,6 +20,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -87,11 +88,11 @@ var _ client.Prepared = (*Prepared)(nil)
 // its required native qualification remains fail closed when unavailable.
 func NewPrepared(command Command, qualification Qualification, now clock.Clock) (*Prepared, error) {
 	if qualification == nil {
-		return nil, &process.NativeFailure{Reason: process.RefusalAdmissionPolicy}
+		return nil, &domain.NativeFailure{Reason: domain.RefusalAdmissionPolicy}
 	}
 	if selected, ok := qualification.(*Seatbelt); ok {
 		if selected == nil {
-			return nil, &process.NativeFailure{Reason: process.RefusalAdmissionPolicy}
+			return nil, &domain.NativeFailure{Reason: domain.RefusalAdmissionPolicy}
 		}
 		var err error
 		command, err = selected.bind(command)
@@ -125,12 +126,12 @@ func nativeCommandDigest(command Command) (string, error) {
 }
 func newPrepared(command Command, native boundary, now clock.Clock, scheduler schedule) (*Prepared, error) {
 	if native == nil || now == nil || scheduler == nil || !validCommand(command) {
-		return nil, &process.NativeFailure{Reason: process.RefusalAdmissionPolicy}
+		return nil, &domain.NativeFailure{Reason: domain.RefusalAdmissionPolicy}
 	}
 	command = copyCommand(command)
 	encoded, err := json.Marshal(command)
 	if err != nil {
-		return nil, &process.NativeFailure{Reason: process.RefusalAdmissionPolicy}
+		return nil, &domain.NativeFailure{Reason: domain.RefusalAdmissionPolicy}
 	}
 	digest := sha256.Sum256(encoded)
 	seal := process.Seal{Digest: hex.EncodeToString(digest[:]), WorkspaceID: command.WorkspaceID, Root: command.Root, Cwd: command.Cwd, RootIdentity: command.RootIdentity, Write: command.Write}
@@ -212,16 +213,16 @@ func (p *Prepared) Spawn(ctx context.Context, request client.Spawn) (client.Chil
 	p.mutex.Lock()
 	if p.attempted {
 		p.mutex.Unlock()
-		return nil, &process.NativeFailure{Unknown: true}
+		return nil, &domain.NativeFailure{Unknown: true}
 	}
 	p.attempted = true
 	p.mutex.Unlock()
 	if ctx == nil || ctx.Err() != nil || request.Check == nil || !p.clock.Now().Before(request.Deadline) {
-		return nil, &process.NativeFailure{Reason: process.RefusalAdmissionPolicy}
+		return nil, &domain.NativeFailure{Reason: domain.RefusalAdmissionPolicy}
 	}
 	var raw [16]byte
 	if _, err := rand.Read(raw[:]); err != nil {
-		return nil, &process.NativeFailure{Reason: process.RefusalAdmissionPolicy}
+		return nil, &domain.NativeFailure{Reason: domain.RefusalAdmissionPolicy}
 	}
 	child := &Child{full: p.seal.Full, handle: "process-" + hex.EncodeToString(raw[:]), root: process.RootRunning, group: process.CleanupPending, descendants: process.CleanupPending, done: make(chan struct{})}
 	execution := ctx
@@ -241,11 +242,11 @@ func (p *Prepared) Spawn(ctx context.Context, request client.Spawn) (client.Chil
 		p.mutex.Unlock()
 	}
 	if root == nil {
-		var native *process.NativeFailure
+		var native *domain.NativeFailure
 		if errors.As(err, &native) {
 			return nil, native
 		}
-		return nil, &process.NativeFailure{Unknown: true}
+		return nil, &domain.NativeFailure{Unknown: true}
 	}
 	startErr := err
 	child.mutex.Lock()
@@ -278,7 +279,7 @@ func (p *Prepared) Spawn(ctx context.Context, request client.Spawn) (client.Chil
 		// The exact possible-start resource remains retained and owns wait/stop.
 		// It cannot become a successful Start or another spawn on observation.
 		child.stop(false)
-		return nil, &process.NativeFailure{Unknown: true}
+		return nil, &domain.NativeFailure{Unknown: true}
 	}
 	return child, nil
 }
@@ -323,18 +324,18 @@ func (c *Child) watchCurrent(ctx context.Context, check func(context.Context) er
 // Preserve that public code even for a nested filesystem mismatch; direct
 // FilesystemUnsupported results still retain their separate code at boundary().
 // Unknown effects dominate. A future nonempty reason is never guessed.
-func refusalAt(err error, stage process.NativeRefusalReason) error {
-	var native *process.NativeFailure
+func refusalAt(err error, stage domain.NativeRefusalReason) error {
+	var native *domain.NativeFailure
 	if errors.As(err, &native) && native != nil {
 		if native.Unknown {
 			return native
 		}
 		if native.FilesystemUnsupported {
-			return &process.NativeFailure{Reason: process.RefusalFilesystemPolicy}
+			return &domain.NativeFailure{Reason: domain.RefusalFilesystemPolicy}
 		}
 		if native.Reason != "" {
-			return &process.NativeFailure{Reason: process.ParseNativeRefusalReason(string(native.Reason))}
+			return &domain.NativeFailure{Reason: domain.ParseNativeRefusalReason(string(native.Reason))}
 		}
 	}
-	return &process.NativeFailure{Reason: process.ParseNativeRefusalReason(string(stage))}
+	return &domain.NativeFailure{Reason: domain.ParseNativeRefusalReason(string(stage))}
 }

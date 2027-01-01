@@ -12,6 +12,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
@@ -64,7 +65,7 @@ type completion interface {
 }
 
 func reasonOf(err error) string {
-	var native *process.NativeFailure
+	var native *domain.NativeFailure
 	if !errors.As(err, &native) || native == nil || native.Unknown {
 		return ""
 	}
@@ -128,7 +129,7 @@ func TestFencedStartTellsRefusalFromUnknown(t *testing.T) {
 		}
 	}
 	unknown := func(err error) bool {
-		var native *process.NativeFailure
+		var native *domain.NativeFailure
 		return errors.As(err, &native) && native.Unknown
 	}
 	if child, _, err := fencedSpawn(t, func(context.Context, fence.Launch) (fencedProcess, error) { return nil, fence.ErrUnknown }); child != nil || !unknown(err) {

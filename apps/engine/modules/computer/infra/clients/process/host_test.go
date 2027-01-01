@@ -1,6 +1,7 @@
 package process
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -114,13 +115,15 @@ func TestHostRuntimeSealsExactInstalledInventory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !p.valid() || p.digest() == "" || !slices.Equal(p.frozen.ExecFiles, []string{"/install/bin/git-real"}) || len(p.frozen.ReadFiles) != 2 {
+	original, err := p.MarshalJSON()
+	if err != nil || !p.valid() || !slices.Equal(p.frozen.ExecFiles, []string{"/install/bin/git-real"}) || len(p.frozen.ReadFiles) != 2 {
 		t.Fatal("unbounded or incomplete plan")
 	}
-	original := p.digest()
 	copy := cloneHostRuntime(p)
 	copy.frozen.ExecFiles[0] = "/other"
-	if p.digest() != original || sameHostRuntime(p, copy) {
+	kept, keptErr := p.MarshalJSON()
+	changed, changedErr := copy.MarshalJSON()
+	if keptErr != nil || changedErr != nil || !bytes.Equal(kept, original) || bytes.Equal(changed, original) {
 		t.Fatal("plan aliases mutable copy")
 	}
 }

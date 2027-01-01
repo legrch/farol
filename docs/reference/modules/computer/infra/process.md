@@ -411,7 +411,7 @@ then compose `NewSeatbelt` with the actual independent `Qualification`. Use its
 `Environment(false)` on the empty-args/empty-stdin/unbound trusted template and
 the existing `NewSupervisedPreparer`.
 Prepare on the SAME selected instance with the existing runtime/session/model/
-admission binding, and return that exact `client.Selected` plus
+admission binding, and return that exact `client.Prepared` plus
 `NewObservationWorkspace` for the original root to the
 `capability.ShellSelection` that boot wires as `Deps.Shell`.
 Keep the existing reservation/result/reconnect owner and original deadline.

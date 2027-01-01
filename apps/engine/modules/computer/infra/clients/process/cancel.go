@@ -7,6 +7,7 @@ import (
 	"syscall"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -72,7 +73,7 @@ func (c *Child) markStopUnknown() {
 }
 func (c *Child) Cancel(ctx context.Context) (*client.CancelReceipt, error) {
 	if ctx == nil || ctx.Err() != nil {
-		return nil, &process.NativeFailure{}
+		return nil, &domain.NativeFailure{}
 	}
 	if settled := c.requestStop(false); settled != nil {
 		select {
@@ -97,7 +98,7 @@ func (c *Child) Cancel(ctx context.Context) (*client.CancelReceipt, error) {
 		if c.signalAttempted && !c.signalTerminal {
 			c.markStopUnknown()
 		}
-		return nil, &process.NativeFailure{Unknown: true}
+		return nil, &domain.NativeFailure{Unknown: true}
 	}
 	status := process.CancelStatusRequested
 	if c.finished && c.waited && (!c.signalAttempted || c.signalTerminal) && !c.signalUnknown {

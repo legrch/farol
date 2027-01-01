@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -473,9 +474,9 @@ func TestOwnedTerminalMissingOrRefusedObservationNeverProducesResult(t *testing.
 			case "nil":
 				f.child.nilRead = true
 			case "refused":
-				f.child.readError = &process.NativeFailure{}
+				f.child.readError = &domain.NativeFailure{}
 			case "unknown":
-				f.child.readError = &process.NativeFailure{Unknown: true}
+				f.child.readError = &domain.NativeFailure{Unknown: true}
 			case "raw-error":
 				f.child.readError = errors.New("unknown read")
 			case "undrained":

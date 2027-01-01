@@ -14,8 +14,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Records is the part of the root's operation ledger its commands use.
@@ -134,9 +134,9 @@ func (c *call) valid(id string) bool {
 }
 
 func refuse(code string) error {
-	return &process.Failure{Code: code}
+	return &domain.ProcessFailure{Code: code}
 }
 
 func uncertain() error {
-	return &process.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}
+	return &domain.ProcessFailure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}
 }
