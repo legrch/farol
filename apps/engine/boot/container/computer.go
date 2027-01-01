@@ -45,6 +45,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/boot"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/policy"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
@@ -174,7 +175,7 @@ type computerArea struct {
 	stores   *storageArea
 	owned    *container
 	// files is set by the step that reads the file policies.
-	files *filesystem.Policies
+	files *policy.Client
 
 	ingresses  assembly.Lazy[*ComputerIngress]
 	journals   assembly.Lazy[*grant.Capability]
@@ -184,9 +185,9 @@ type computerArea struct {
 
 // readPolicies reads the file policies over HOME and the running image; the
 // Computer root is protected from them.
-func (a *computerArea) readPolicies() (*filesystem.Policies, error) {
+func (a *computerArea) readPolicies() (*policy.Client, error) {
 	computer := a.stores.computer
-	return filesystem.NewPolicies(a.launch.Home, filesystem.ProtectedRoot(computer.Path, computer.Device, computer.Inode))
+	return policy.New(a.launch.Home, filesystem.ProtectedRoot(computer.Path, computer.Device, computer.Inode))
 }
 
 // ingress is the root's ingress over the opened Store and the started Chat.

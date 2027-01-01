@@ -78,45 +78,8 @@ type Codec struct{ LifecycleRoot func(string) bool }
 
 var _ client.ConnectorCodec = Codec{}
 
-// ValidLifecycleRoot applies the composed profile path rule.
-func (c Codec) ValidLifecycleRoot(path string) bool {
-	return c.LifecycleRoot(path)
-}
-
-// ValidEndpoint reports whether the endpoint passes the wire schema.
-func (Codec) ValidEndpoint(endpoint connector.Endpoint) bool {
-	return shaped("ComputerConnectorEndpoint", endpointToWire(endpoint))
-}
-
-// ValidOpened reports whether the opened report passes the wire schema.
-func (Codec) ValidOpened(opened connector.Opened) bool {
-	return shaped("ComputerConnectorOpened", OpenedToWire(opened))
-}
-
 // shaped judges the bytes a peer would receive.
 func shaped(name string, value any) bool {
 	raw, err := json.Marshal(value)
 	return err == nil && wire.Validate(name, raw) == nil
-}
-
-// EncodeLaunch is the original launch file: one JSON line of the opened
-// report under its lifecycle root.
-func (Codec) EncodeLaunch(opened connector.Opened, lifecycleRoot string) ([]byte, error) {
-	data, err := json.Marshal(struct {
-		Schema        string                       `json:"schema"`
-		Opened        wire.ComputerConnectorOpened `json:"opened"`
-		LifecycleRoot string                       `json:"lifecycleRoot"`
-	}{launchSchema, OpenedToWire(opened), lifecycleRoot})
-	if err != nil {
-		return nil, err
-	}
-	return append(data, '\n'), nil
-}
-
-// Shapes is the desktop wire's own list of forms.
-type Shapes struct{}
-
-// Valid says whether a JSON value has the named form.
-func (Shapes) Valid(name string, raw []byte) bool {
-	return wire.Validate(name, raw) == nil
 }

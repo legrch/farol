@@ -6,8 +6,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain"
-
 	approvalcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
 	selectioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
@@ -75,23 +73,4 @@ func prepare(t *testing.T, f fixture) model.BrowserCapture {
 		t.Fatal(err)
 	}
 	return captured
-}
-
-func TestBrowserPortKeepsTheCaptureAndItsOriginalDeadline(t *testing.T) {
-	f := existingOwners(t)
-	var models client.BrowserModels = model.Client{}
-	assistant, err := models.Correlate(f.capture, f.source.Approval, f.source.Observation, 100)
-	if err != nil || assistant.Resolved() != prepare(t, f).Resolved() {
-		t.Fatal(assistant, err)
-	}
-	if err := assistant.Recheck(101); err != nil {
-		t.Fatal(err)
-	}
-	if err := assistant.Recheck(f.source.Observation.ExpiresAtMillis); err != domain.ErrApprovalStale {
-		t.Fatal("recheck renewed the observation", err)
-	}
-	refused, err := models.Correlate(selection.Capture{}, f.source.Approval, f.source.Observation, 100)
-	if refused != nil || err != model.Invalid {
-		t.Fatal("refused correlation returned a model", refused, err)
-	}
 }

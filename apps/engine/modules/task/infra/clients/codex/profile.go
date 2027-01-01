@@ -38,8 +38,6 @@ type ProfileSelection struct {
 	Measured bool
 }
 
-func (s ProfileSelection) Binding() task.Binding { return s.Selection.Binding }
-
 // SelectedProfile returns the concrete selection behind a retained one.
 func SelectedProfile(selection client.ProfileSelection) ProfileSelection {
 	original, _ := selection.(ProfileSelection)
@@ -74,16 +72,6 @@ func NewNative() *Native {
 	}}}
 }
 
-// Open hands out the original client itself as the handle, and no handle at all
-// rather than a typed nil one.
-func (c *ProfileClients) Open(selection client.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (client.ProfileClient, error) {
-	cl, err := c.New(SelectedProfile(selection), grant, dispatch)
-	if cl == nil {
-		return nil, err
-	}
-	return cl, err
-}
-
 // ProfileAuthority defers the construction of an immutable selection authority
 // until the lifetime has accepted the selection.
 func ProfileAuthority(o SelectionAuthorityOptions) func() (peer.Authority, error) {
@@ -100,4 +88,9 @@ func ProfileAuthority(o SelectionAuthorityOptions) func() (peer.Authority, error
 // construction of that authority, so the two cannot name different grants.
 func ProfileCurrent(o SelectionAuthorityOptions) (client.ProfileSelection, func() (peer.Authority, error)) {
 	return o.Selected.Profile(), ProfileAuthority(o)
+}
+
+// Profile seals the selection and proofs of this snapshot.
+func (s AuthoritySnapshot) Profile() ProfileSelection {
+	return ProfileSelection{Selection: s.Selection, Followup: s.Followup, Interrupt: s.Interrupt, Message: s.Message, Measured: s.Measured}
 }

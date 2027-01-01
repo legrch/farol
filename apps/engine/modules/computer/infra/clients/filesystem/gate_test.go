@@ -11,11 +11,11 @@ import (
 )
 
 func TestSearchesOfBothPoliciesShareTheEnginesPlaces(t *testing.T) {
-	policies, err := NewPolicyReaders(t.TempDir())
+	legacy, root, err := NewReaders(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	legacy, root := policies.LegacyRead.(*Client), policies.RootRead.(*Client)
+
 	if legacy.searches == nil || legacy.searches != root.searches || cap(legacy.searches.places) != 8 {
 		t.Fatalf("the policies' searches have places of their own: %p %p", legacy.searches, root.searches)
 	}

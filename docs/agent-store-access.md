@@ -33,7 +33,7 @@ agent directory alone is not a Git metadata approval.
 ## Verification
 
 The Go policy tests of agent stores
-(`apps/engine/modules/computer/infra/clients/filesystem/policy_test.go`) check the descriptor
+(`apps/engine/modules/computer/infra/clients/filesystem/client_test.go`) check the descriptor
 policy without opening any agent directory. These are not native filesystem or installed-runtime witnesses.
 
 The existing native read, mutation and shell integration suites contain agent

@@ -6,8 +6,6 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // Digest makes the digests of the connector's evidence and of a published
@@ -26,27 +24,6 @@ type bindingRecord struct {
 	BackendGeneration   string `json:"backendGeneration"`
 	RuntimeID           string `json:"runtimeId"`
 	ConnectorGeneration string `json:"connectorGeneration"`
-}
-
-type closeRecord struct {
-	Recovery string        `json:"recovery,omitempty"`
-	Binding  bindingRecord `json:"binding"`
-	Closed   bool          `json:"closed"`
-}
-
-// CloseDigest digests the receipt of one close: a receipt is of a close that
-// was made.
-func (Digest) CloseDigest(r connector.CloseReceipt) (string, error) {
-	return digested(closeOf(r))
-}
-
-func closeOf(r connector.CloseReceipt) closeRecord {
-	return closeRecord{Recovery: r.Recovery, Binding: bindingRecord(r.Binding), Closed: true}
-}
-
-// ApprovalDigest digests one published approval.
-func (Digest) ApprovalDigest(a authority.Approval) (string, error) {
-	return digested(a)
 }
 
 // digested is the hexadecimal SHA-256 of a record's JSON.

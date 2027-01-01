@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/policy"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/workspacefixture"
@@ -51,20 +51,20 @@ func TestComputerRootSearchUsesCurrentSelectedOwner(t *testing.T) {
 }
 
 func TestComputerConnectorSearchUsesOriginalOwner(t *testing.T) {
-	for _, policy := range []authority.FilePolicy{authority.LegacyProtectedFiles, authority.RootScopedFiles} {
-		t.Run(string(policy), func(t *testing.T) { testComputerConnectorSearchUsesFileOwners(t, policy) })
+	for _, mode := range []authority.FilePolicy{authority.LegacyProtectedFiles, authority.RootScopedFiles} {
+		t.Run(string(mode), func(t *testing.T) { testComputerConnectorSearchUsesFileOwners(t, mode) })
 	}
 }
 
-func testComputerConnectorSearchUsesFileOwners(t *testing.T, policy authority.FilePolicy) {
+func testComputerConnectorSearchUsesFileOwners(t *testing.T, mode authority.FilePolicy) {
 	s, j, native, _, in := newConnectorFixture(t)
 	unused := &workspacefixture.Settings{}
-	owners := &filesystem.Policies{LegacyRead: native, RootRead: unused}
-	if policy == authority.RootScopedFiles {
+	owners := &policy.Client{LegacyRead: native, RootRead: unused}
+	if mode == authority.RootScopedFiles {
 		owners.LegacyRead, owners.RootRead = unused, native
 	}
 	s.root.native = owners
-	j.approval.FilePolicy = policy
+	j.approval.FilePolicy = mode
 	j.approval.Capabilities = append(j.approval.Capabilities, authority.Search)
 	j.PutApproval(j.approval)
 	in.Publication = s.root.approve(j.approval)

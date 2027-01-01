@@ -6,7 +6,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
 
@@ -14,9 +13,4 @@ import (
 // Only launch rights enable observation and control.
 func (p Client) Handoff(hostID string, rights task.HandoffRights, scratch func(context.Context) (repo.Scratch, error), verifier func() codex.SelectionVerifier, now func() time.Time) Grants {
 	return Grants{Publication: p, HostID: hostID, Scratch: scratch, Verifier: verifier, Now: now, See: rights.See, Create: rights.Create, Control: rights.Control, Retained: new(Retained)}
-}
-
-// Owners joins the current grants to the latest measured stop authority.
-func (g Grants) Owners(measured func() *source.Controls) Owners {
-	return Owners{Grants: g, Measured: Measured(measured)}
 }

@@ -27,35 +27,3 @@ var _ client.ContextFences = (*Client)(nil)
 func New(owner *fence.Server) *Client {
 	return &Client{computer: owner}
 }
-
-func (p *Client) Raise(ctx context.Context, operation, task string) error {
-	_, err := p.computer.Raise(ctx, fence.RaiseRequest{Phase: fence.Phase{OperationID: operation, TaskID: task}})
-	return err
-}
-
-func (p *Client) Lower(ctx context.Context, operation string) error {
-	_, err := p.computer.Lower(ctx, fence.LowerRequest{OperationID: operation})
-	return err
-}
-
-func (p *Client) Release(ctx context.Context, task string) error {
-	_, err := p.computer.Release(ctx, fence.ReleaseRequest{TaskID: task})
-	return err
-}
-
-func (p *Client) Reconcile(ctx context.Context, open []client.FencedSummary) error {
-	unresolved := make([]fence.Phase, len(open))
-	for i, summary := range open {
-		unresolved[i] = fence.Phase{OperationID: summary.OperationID, TaskID: summary.TaskID}
-	}
-	_, err := p.computer.Reconcile(ctx, fence.ReconcileRequest{Unresolved: unresolved})
-	return err
-}
-
-func (p *Client) Standing(ctx context.Context) (bool, error) {
-	standing, err := p.computer.Standing(ctx, fence.StandingRequest{})
-	if err != nil {
-		return false, err
-	}
-	return standing.Recorded, nil
-}

@@ -59,7 +59,9 @@ var switched = []struct{ file, line, instead string }{
 		`return codex.Places{Fixed: []codex.Place{{Path: home + "/.codex/packages/app-server-daemon/current/bin/codex", Source: codex.SourceHomebrew}}}`},
 	// What lies under that home is signed as OpenAI's Codex is. A stand-in shows
 	// nothing of what a real signature does.
-	{"apps/engine/modules/task/infra/clients/signature/client.go", "\"regexp\"\n", "\"os\"\n\t\"regexp\"\n"},
+	{"apps/engine/modules/task/infra/clients/signature/client.go", "\"context\"\n", "\"context\"\n\t\"os\"\n\t\"strings\"\n"},
+	{"apps/engine/modules/task/infra/clients/signature/client.go", "task/app/ports/client\"\n",
+		"task/app/ports/client\"\n\t\"github.com/legrch/farol/apps/engine/modules/task/domain/codex\"\n"},
 	{"apps/engine/modules/task/infra/clients/signature/client.go", "var _ client.Signatures = Client{}\n", `var _ client.Signatures = Client{}
 
 type StandIn struct{}

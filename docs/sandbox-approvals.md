@@ -183,7 +183,7 @@ The current source now persists the owner-selected File policy through the
 Go settings owner and its generation transition
 ([settings](reference/modules/computer/settings.md)).
 The Computer filesystem adapter selects matching legacy or root-scoped read and
-mutation owners in [`policy.go`](../apps/engine/modules/computer/infra/clients/filesystem/policy.go),
+mutation owners in [`policy/client.go`](../apps/engine/modules/computer/infra/clients/policy/client.go),
 assembled by [`computer.go`](../apps/engine/boot/container/computer.go). The selected policy
 is carried by trusted Computer authority; it is not accepted from an MCP request.
 Existing admitted operations retain their captured policy, and a mode change is

@@ -281,6 +281,16 @@
       "task",
       "transport"
     ],
+    "GO_CLIENT_FILE": [
+      "boot",
+      "chat",
+      "cmd",
+      "command",
+      "gen",
+      "pkg",
+      "release",
+      "transport"
+    ],
     "GO_SERVICE_FILE": [],
     "GO_USECASE_ORDER": [],
     "GO_SERVICE_EXTRA": [],
@@ -338,6 +348,61 @@
   },
   "exceptions": [],
   "baseline": [
+    {
+      "code": "GO_CLIENT_FILE",
+      "file": "apps/engine/modules/computer/infra/clients/process/confinement.go",
+      "detail": "One file named after each operation: Qualify, Environment, MatchesPolicy, MatchesPolicy"
+    },
+    {
+      "code": "GO_CLIENT_FILE",
+      "file": "apps/engine/modules/computer/infra/clients/process/host.go",
+      "detail": "One file named after each operation: GitBin"
+    },
+    {
+      "code": "GO_CLIENT_FILE",
+      "file": "apps/engine/modules/computer/infra/clients/process/platform.go",
+      "detail": "One file named after each operation: Binding, Select, Binding, BindInvocation, Qualify, ValidateBound"
+    },
+    {
+      "code": "GO_CLIENT_FILE",
+      "file": "apps/engine/modules/computer/infra/clients/process/process.go",
+      "detail": "One file named after each operation: Seal, Spawn"
+    },
+    {
+      "code": "GO_CLIENT_FILE",
+      "file": "apps/engine/modules/computer/infra/clients/process/read.go",
+      "detail": "One file named after each operation: Handle, WaitForCompletion, Read"
+    },
+    {
+      "code": "GO_CLIENT_FILE",
+      "file": "apps/engine/modules/computer/infra/clients/process/spawn.go",
+      "detail": "One file named after each operation: Input"
+    },
+    {
+      "code": "GO_CLIENT_FILE",
+      "file": "apps/engine/modules/computer/infra/clients/process/watchdog.go",
+      "detail": "One file named after each operation: MatchesPolicy, Prepare"
+    },
+    {
+      "code": "GO_CLIENT_FILE",
+      "file": "apps/engine/modules/task/infra/clients/codex/folder.go",
+      "detail": "One file named after each operation: Measure, Shares, Repository"
+    },
+    {
+      "code": "GO_CLIENT_FILE",
+      "file": "apps/engine/modules/task/infra/clients/codex/revision.go",
+      "detail": "One file named after each operation: Head"
+    },
+    {
+      "code": "GO_CLIENT_FILE",
+      "file": "apps/engine/modules/task/infra/clients/policy/catalogue.go",
+      "detail": "One file named after each operation: DecodeCatalogue, ModelOrder"
+    },
+    {
+      "code": "GO_CLIENT_FILE",
+      "file": "apps/engine/modules/task/infra/clients/policy/json.go",
+      "detail": "One file named after each operation: DecodePolicy, DecodeSelection"
+    },
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/capabilities/authority",

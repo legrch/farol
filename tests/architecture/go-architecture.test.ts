@@ -1748,6 +1748,7 @@ const migrationCodes = [
   "GO_TRANSPORT_ROOT",
   "GO_ROLE_FILE",
   "GO_KERNEL_COPY",
+  "GO_CLIENT_FILE",
   "GO_SERVICE_FILE",
   "GO_USECASE_ORDER",
   "GO_SERVICE_EXTRA",
@@ -1872,6 +1873,16 @@ const migratedFloor: Record<string, string[]> = {
     "pkg",
     "release",
     "task",
+    "transport",
+  ],
+  GO_CLIENT_FILE: [
+    "boot",
+    "chat",
+    "cmd",
+    "command",
+    "gen",
+    "pkg",
+    "release",
     "transport",
   ],
   GO_TEST_ORPHAN: [
@@ -2578,6 +2589,82 @@ const service = "apps/engine/modules/chat/app/services/turn";
 const behavior = 'package turn\nfunc Valid(s string) bool { return s != "" }\n';
 
 describe("ADR-0002 migration rules", () => {
+  it("GO_CLIENT_FILE refuses a bundle and a method under another name", () => {
+    const clients = "apps/engine/modules/chat/infra/clients/clock";
+    const peers = "apps/engine/modules/task/infra/peers/route";
+    const files = {
+      [`${clients}/client.go`]: `package clock
+type Client struct{}
+func New() *Client { return &Client{} }
+func (*Client) Now() {}
+func (Client) After() {}
+`,
+      [`${peers}/answer.go`]: "package route\nfunc (r Routes) Clear() {}\n",
+    };
+    denied(
+      check({
+        ...files,
+        [enforcementFile]: enforcement({
+          migrated: migrate("GO_CLIENT_FILE", "chat"),
+        }),
+      }),
+      "GO_CLIENT_FILE",
+      `${clients}/client.go`,
+    );
+    expect(reportsOf(files, "GO_CLIENT_FILE").map(({ file }) => file)).toEqual(
+      Object.keys(files),
+    );
+  });
+
+  it("GO_CLIENT_FILE knows a protocol by its types, not by its names", () => {
+    const file = "apps/engine/modules/chat/infra/clients/store/client.go";
+    const found = (methods: string) =>
+      reportsOf(
+        { [file]: `package store\ntype Client struct{}\n${methods}` },
+        "GO_CLIENT_FILE",
+      ).length;
+    expect(
+      found(`func (Client) Seek(ctx context.Context, q Query) error { return nil }
+func (Client) ReadAt(ctx context.Context, q Query) error { return nil }
+`),
+    ).toBe(1);
+    expect(
+      found(`func (Client) Seek(offset int64, whence int) (int64, error) { return 0, nil }
+func (Client) ReadAt(p []byte, off int64) (n int, err error) { return 0, nil }
+func (Client) Write(p []byte) (int, error) { return 0, nil }
+func (Client) MarshalJSON() ([]byte, error) { return nil, nil }
+func (Client) Close() error { return nil }
+`),
+    ).toBe(0);
+  });
+
+  it("GO_CLIENT_FILE admits the named operation, the constructor file and private handles", () => {
+    const peers = "apps/engine/modules/chat/infra/peers/route";
+    expect(
+      reportsOf(
+        {
+          [`${peers}/client.go`]: `package route
+type Client struct{}
+func New() (*Client,error) { return &Client{},nil }
+func (*Client) Current() {}
+func (Client) String() string { return "" }
+func (Client) Close() error { return nil }
+func (Client) MarshalJSON() ([]byte,error) { return nil,nil }
+func (Client) UnmarshalJSON([]byte) error { return nil }
+func (Client) Read(raw []byte) (int,error) { return 0,nil }
+func (s *session) Start() {}
+func (s *session) End() {}
+`,
+          [`${peers}/read.go`]:
+            "package route\nfunc (p *Client) Read(ctx Context, q Request) {}\n",
+          [`${peers}/unsupported.go`]:
+            "//go:build !darwin && !linux\n\npackage route\nfunc (Client) Start() {}\nfunc (Client) End() {}\n",
+        },
+        "GO_CLIENT_FILE",
+      ),
+    ).toEqual([]);
+  });
+
   it("GO_KERNEL_USERS asks two owners of a kernel package", () => {
     const shared = "apps/engine/kernel/domain/id";
     const imports = `package turn\nimport _ "${prefix}${shared}"\n`;

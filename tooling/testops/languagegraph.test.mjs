@@ -35,7 +35,7 @@ function focusedEvents(packages = focusedPolicy.packages) {
   ]);
 }
 
-test("focused Go policy matches all audited source files and 26 authored top-level tests", () => {
+test("focused Go policy matches all audited source files and 27 authored top-level tests", () => {
   const root = path.resolve(import.meta.dirname, "../..");
   assert.equal(focusedPolicy.packages.length, 2);
   for (const row of focusedPolicy.packages) {
@@ -50,10 +50,10 @@ test("focused Go policy matches all audited source files and 26 authored top-lev
       .sort();
     assert.deepEqual(declarations, row.topLevelTests);
   }
-  assert.equal(focusedPolicy.packages.flatMap((row) => row.files).length, 7);
+  assert.equal(focusedPolicy.packages.flatMap((row) => row.files).length, 10);
   assert.equal(
     focusedPolicy.packages.flatMap((row) => row.topLevelTests).length,
-    26,
+    27,
   );
 });
 
@@ -61,11 +61,11 @@ test("focused Go accounting requires exact audited package and top-level members
   const names = focusedPolicy.packages.map((row) => row.path);
   const rows = focusedEvents();
   const counts = focusedGoCounts(eventStream(rows), names);
-  assert.equal(counts.total, 26);
-  assert.equal(counts.topLevelTests, 26);
+  assert.equal(counts.total, 27);
+  assert.equal(counts.topLevelTests, 27);
   assert.equal(counts.packages, 2);
   assert.equal(counts.reportedSuccess, true);
-  assert.equal(counts.caseMembership.length, 26);
+  assert.equal(counts.caseMembership.length, 27);
   for (const required of [[], names.concat(names[0]), ["unqualified/package"]])
     assert.throws(
       () => focusedGoCounts(eventStream(rows), required),
