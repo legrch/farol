@@ -7,7 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	desktopenvelope "github.com/legrch/farol/pkg/envelope"
@@ -172,7 +172,7 @@ func callerOf(ctx context.Context) (call, error) {
 
 // answer preserves admission refusals and discloses only public file failures.
 func (c call) answer(err error, disclose func(error) error) error {
-	var admission *workspacesvc.AdmissionError
+	var admission *workspace.AdmissionError
 	if errors.As(err, &admission) {
 		if admission.Selection {
 			return admission.Cause
