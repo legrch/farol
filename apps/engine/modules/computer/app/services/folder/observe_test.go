@@ -67,6 +67,13 @@ func TestAnObservationThatEndsDuringTheReadOffersNothing(t *testing.T) {
 	w.reading = cancel
 	seen := must[*ObserveResult](t)(s.Observe(ctx, ObserveCommand{OperationID: pendedA}))
 	checkOffer(t, ctx, s, pendedA, seen.Offered, false)
+	expect(t, seen.Outcome, connector.RecordRefused, folder.CodeResultPending)
+	if seen.Mutation != nil {
+		t.Fatal("an ended request was told of a write", seen.Mutation)
+	}
+	w.reading = nil
+	again := must[*ObserveResult](t)(s.Observe(context.Background(), ObserveCommand{OperationID: pendedA}))
+	checkOffer(t, context.Background(), s, pendedA, again.Offered, true)
 }
 
 func TestAnEndedRequestReadsNoJournal(t *testing.T) {
