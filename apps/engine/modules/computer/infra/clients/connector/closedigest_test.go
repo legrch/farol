@@ -1,6 +1,9 @@
 package connector
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -37,4 +40,21 @@ func TestACloseIsDigestedAsTheWireSpellsIt(t *testing.T) {
 	if err != nil || got != sumOf(reply) {
 		t.Fatal(got, err)
 	}
+}
+
+// escaped is a text whose JSON spelling is the encoder's own.
+const escaped = "a<b>&c\u2028ж\xff"
+
+func sumOf(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:])
+}
+
+func text(t *testing.T, value any) string {
+	t.Helper()
+	raw, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
 }

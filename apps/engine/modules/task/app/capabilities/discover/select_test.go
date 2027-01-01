@@ -11,6 +11,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
+const bundled = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
+
 func TestResolveSkipsAnIncompatibleInstallation(t *testing.T) {
 	old := proven("old")
 	old.refusal = &domain.CodexFailure{Code: codex.Incompatible, Detail: codex.CompactionLacking}

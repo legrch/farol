@@ -1,24 +1,26 @@
+//go:build darwin || linux
+
 package session
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"testing"
+
 	"github.com/legrch/farol/tests/support/retained"
 )
 
-func roundTripAttempt(v any, b session.Binding) ([]byte, error) {
-	a, err := DecodeAttempt(v, b)
-	if err != nil {
-		return nil, err
+func TestDecodeAttemptKeepsTheLastTurnOfAnUncertainSend(t *testing.T) {
+	a := attemptAt("sent", Unresolved)
+	a.TurnUserID = new("user")
+	value := parsed(t, string(retained.Attempt(a)))
+	got, err := DecodeAttempt(value, binding)
+	if err != nil || got.Phase != Unresolved || got.TurnUserID == nil || *got.TurnUserID != "user" || got.TurnAssistantID != nil {
+		t.Fatal(got, err)
 	}
-	return retained.Attempt(a), nil
-}
-
-func looseAttempt(value any) Attempt {
-	f := members(value)
-	return Attempt{
-		OperationID: str(f["operationId"]), Binding: looseBinding(f["binding"]),
-		Source: session.Source(str(f["source"])), SourceBoundary: str(f["sourceBoundary"]),
-		Phase: Progress(str(f["phase"])), ConversationURL: optional(f["conversationUrl"]),
-		TurnUserID: optional(f["turnUserId"]), TurnAssistantID: optional(f["turnAssistantId"]),
+	if _, err := DecodeAttempt(value, otherBinding("other")); err != attemptMismatch {
+		t.Fatal(err)
+	}
+	a.Phase = "confirmed"
+	if _, err := DecodeAttempt(parsed(t, string(retained.Attempt(a))), binding); err != Code("CONTEXT_SUMMARY_ATTEMPT_CORRUPT") {
+		t.Fatal(err)
 	}
 }

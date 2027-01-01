@@ -224,3 +224,10 @@ func TestAnOpenHandsTheSessionEveryField(t *testing.T) {
 		t.Fatalf("%v %+v", err, sessions.got)
 	}
 }
+
+// The tests compose a real session under the bridge and repeat the two numbers
+// of its open window.
+const (
+	openBurst  = 32
+	openWindow = 10 * time.Minute
+)

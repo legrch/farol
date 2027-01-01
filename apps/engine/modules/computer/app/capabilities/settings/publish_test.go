@@ -1587,3 +1587,9 @@ func TestCrossedEvidenceCannotServeOrSettle(t *testing.T) {
 		}
 	}
 }
+
+// narrow moves the approval: it excludes a path of the checked folder.
+func narrow(d *document.Object) (*document.Object, error) {
+	folder, _ := d.List("computer.workspaces")[0].(*document.Object)
+	return d.With("revision", d.Count("revision")+1).With("computer.workspaces", []any{folder.With("excludedPaths", []any{"/a/b"})}), nil
+}

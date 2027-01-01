@@ -262,7 +262,6 @@ describe("the executable root Go architecture boundary", () => {
       "apps/engine/modules/chat/app/services/turn",
     ],
     ["apps/engine/kernel/app/pkg/clock", "apps/engine/kernel/domain/id"],
-    ["apps/engine/kernel/infra/peers", "apps/engine/kernel/app/pkg/clock"],
     // ADR-0002 shared code: flat kits serve infrastructure, adapters and kits.
     ["apps/engine/modules/chat/infra/client", "pkg/limit"],
     ["apps/engine/modules/chat/infra/peers", "pkg/limit"],
@@ -332,7 +331,6 @@ describe("the executable root Go architecture boundary", () => {
     ["apps/engine/modules/chat/inbound/cli/recovery", "gen/desktop/v1"],
     ["apps/engine/modules/chat/inbound/cli/recovery", "pkg/pipe"],
     ["apps/engine/boot", "apps/engine/modules/chat/inbound/cli/recovery"],
-    ["apps/engine/boot", "apps/engine/kernel/infra/peers"],
     // The command kit: boot and module command adapters (ADR-0003) import it;
     // it imports kits and the kernel domain (and the standard library, checked
     // separately below).
@@ -1524,6 +1522,8 @@ var timestamp = time.Parse
     "apps/engine/kernel/domain/digest/extra/policy.go",
     "apps/engine/kernel/app/pkg/policy.go",
     "apps/engine/kernel/app/clock/policy.go",
+    "apps/engine/kernel/other/policy.go",
+    "apps/engine/kernel/infra/peers/policy.go",
     "apps/engine/kernel/infra/clock/policy.go",
     "apps/engine/kernel/infra/peers/chat/policy.go",
   ])
@@ -3164,10 +3164,12 @@ func (s *session) End() {}
       reportsOf(
         {
           [`${turn}/policy.go`]: "package turn\n",
-          [`${turn}/policy_test.go`]: "package turn\n",
+          [`${turn}/policy_test.go`]:
+            "package turn\nfunc TestPolicy(t *testing.T) {}\n",
           [`${turn}/turn_test.go`]: "package turn\n",
           [`${turn}/state_darwin.go`]: "package turn\n",
-          [`${turn}/state_darwin_test.go`]: "package turn\n",
+          [`${turn}/state_darwin_test.go`]:
+            "package turn\nfunc TestPolicy(t *testing.T) {}\n",
         },
         "GO_TEST_ORPHAN",
       ),
@@ -3201,6 +3203,46 @@ func (s *session) End() {}
     ]);
   });
 
+  it("GO_TEST_HOLLOW rejects paired files with only helpers or methods", () => {
+    const file = `${turn}/probe_darwin_test.go`;
+    for (const body of [
+      "",
+      "// func TestProbe() {}\nfunc helper() {}",
+      "func (p Probe) TestProbe() {}",
+      "func helper() { TestProbe := func() {} }",
+      "func Testhelper() {}",
+      "func TestMain(m *testing.M) {}",
+      "const doc = `func Example() {}`",
+    ])
+      denied(
+        check({
+          [`${turn}/probe_darwin.go`]: behavior,
+          [file]: `package turn\n${body}\n`,
+        }),
+        "GO_TEST_HOLLOW",
+        file,
+      );
+  });
+
+  it("GO_TEST_HOLLOW admits test entry points and package helpers", () => {
+    const files = {
+      [`${turn}/turn.go`]: behavior,
+      [`${turn}/turn_test.go`]: "package turn\nfunc helper() {}\n",
+      [`${turn}/probe.go`]: behavior,
+      [`${turn}/probe_test.go`]:
+        "package turn\nfunc TestProbe(t *testing.T) {}\n",
+      [`${turn}/read_darwin.go`]: behavior,
+      [`${turn}/read_darwin_test.go`]:
+        "package turn_test\nfunc FuzzRead(f *testing.F) {}\n",
+      [`${turn}/name.go`]: behavior,
+      [`${turn}/name_test.go`]:
+        "package turn\nfunc BenchmarkName(b *testing.B) {}\n",
+      [`${turn}/code.go`]: behavior,
+      [`${turn}/code_test.go`]: "package turn\nfunc Example() {}\n",
+    };
+    expect(check(files).status).toBe(0);
+  });
+
   it("GO_TEST_MISSING requires a test only for files with behavior", () => {
     const declarations = {
       [`${service}/doc.go`]: "// Package turn is a fixture.\npackage turn\n",
@@ -3217,7 +3259,8 @@ func (s *session) End() {}
       [`${service}/cause.go`]:
         "package turn\ntype Cause struct{ err error }\nfunc (c *Cause) Unwrap() error { return c.err }\n",
       [`${service}/policy.go`]: behavior,
-      [`${service}/policy_test.go`]: "package turn\n",
+      [`${service}/policy_test.go`]:
+        "package turn\nfunc TestPolicy(t *testing.T) {}\n",
       "apps/engine/cmd/launcher/main.go":
         "package main\nfunc main() { run() }\n",
     };

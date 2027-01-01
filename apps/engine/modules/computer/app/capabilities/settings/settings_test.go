@@ -9,10 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
@@ -25,16 +23,6 @@ const (
 )
 
 var errPort = errors.New("PORT_FAILURE")
-
-// stopRefusal is the access store's refusal under a pending original Stop,
-// which names it.
-type stopRefusal struct{}
-
-func (stopRefusal) Kind() failure.Kind { return failure.Refused }
-
-func (stopRefusal) Is(target error) bool { return target == domain.ErrStopPending }
-
-var errStop error = stopRefusal{}
 
 // systemTimers are the runtime's timers; inside a synctest bubble they follow its
 // clock.
@@ -252,12 +240,6 @@ func owned(t *testing.T, s *Capability, command request.Change, also ...stated) 
 	return result
 }
 
-// narrow moves the approval: it excludes a path of the checked folder.
-func narrow(d *document.Object) (*document.Object, error) {
-	folder, _ := d.List("computer.workspaces")[0].(*document.Object)
-	return d.With("revision", d.Count("revision")+1).With("computer.workspaces", []any{folder.With("excludedPaths", []any{"/a/b"})}), nil
-}
-
 func outcome(t *testing.T, got Outcome, status Status, code string) {
 	t.Helper()
 	if got.Status != status || got.Code != code {
@@ -273,14 +255,6 @@ func first(t *testing.T) *document.Object {
 		t.Fatal(err)
 	}
 	return d
-}
-
-// signedInFinish is a Finish beside the sign-in the desktop saw and the build it
-// was checked under.
-func signedInFinish(state, build string) string {
-	const reading = `{"documentGeneration":1,"sequence":1}`
-	return `{"currentStep":"connect","dismissed":true,"signIn":{"state":"` + state + `","binding":` + reading +
-		`,"check":{"buildId":"` + build + `","binding":` + reading + `}}}`
 }
 
 // beside is what a test states beside a change, nothing where it states none.

@@ -141,3 +141,11 @@ func TestAnInvalidCommandPrecedesAValidRecord(t *testing.T) {
 		t.Fatal(w.file.Text("general.openAtLaunch"))
 	}
 }
+
+// signedInFinish is a Finish beside the sign-in the desktop saw and the build it
+// was checked under.
+func signedInFinish(state, build string) string {
+	const reading = `{"documentGeneration":1,"sequence":1}`
+	return `{"currentStep":"connect","dismissed":true,"signIn":{"state":"` + state + `","binding":` + reading +
+		`,"check":{"buildId":"` + build + `","binding":` + reading + `}}}`
+}

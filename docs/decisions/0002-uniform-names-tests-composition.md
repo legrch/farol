@@ -63,6 +63,9 @@ inventories).
   test is `<package>_test.go` for package-level tests. Facet suites
   (`*native_test.go`, `*race_test.go`, journeys) fold into their subject's test
   or move under `tests/`.
+- Outside `boot`, `cmd` and `gen`, every paired file except `<package>_test.go`
+  declares a top-level `Test…`, `Fuzz…`, `Benchmark…` or `Example…` function
+  (`GO_TEST_HOLLOW`).
 - Every production file **with behavior** has its test. A
   **declaration-only** file needs none. Mechanically, a file is declaration-only
   when it contains no function literal outside function bodies and every
@@ -185,13 +188,11 @@ apps/engine/
                              and the gate; importable by module app,
                              infra, desktop adapters, transport, kits and
                              boot; not by contracts
-  kernel/infra/peers/        package peers: one shared peer implementation,
-                             built by boot only; it has no consumer today
 pkg/
   <kit>/                     flat one-word infrastructure kit
 ```
 
-- Kernel admits only those three shapes (`GO_KERNEL_LAYOUT`). A rule the kernel
+- Kernel admits only those two shapes (`GO_KERNEL_LAYOUT`). A rule the kernel
   owns is written once: a Go file outside it that spells the expression of
   `digest.Valid` or `uuid.V4` again is `GO_KERNEL_COPY`. So is a function body
   that makes a random UUID by hand (`rand.Read` of `crypto/rand` with the
@@ -211,9 +212,6 @@ pkg/
   imports only the standard library, external modules, kernel domain/app,
   other kits and `pkg/ipc`; never a module, `boot`, `transport`, `cmd`, `gen`
   or kernel infrastructure (`GO_KIT_DEPENDENCY`).
-- A shared peer is admitted only when at least two consumer modules need an
-  identical shape and identical failure mapping; its owner contract is listed
-  in `kernelPeerContracts` in the same pull request as the first adapter.
 - Every shared package needs at least two real consumers with identical
   semantics and contains no business type. Shared implementations own no
   mutable cross-consumer singleton state.
@@ -419,7 +417,8 @@ implements every mechanical rule. Blocking rules fail the executable (and
 | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GO_SHORT_NAME` (changed)                           | One lowercase stem plus only `_test` and toolchain `_GOOS`/`_GOARCH` suffixes.                                                                                                                                                                            |
 | `GO_GENERIC_NAME` (changed)                         | The generic stems are refused with any suffix. What a constructor needs is `Deps`, never `Dependencies`. What `New` makes is a `Repo` in `infra/repos`, a `Client` in `infra/clients` and `infra/peers`, a `Server` in `inbound/rpc` and `inbound/peers`. |
-| `GO_KERNEL_LAYOUT` (new)                            | Kernel admits only `domain/<word>`, `app/pkg/<topic>` and `infra/peer`.                                                                                                                                                                                   |
+| `GO_KERNEL_LAYOUT` (new)                            | Kernel admits only `domain/<word>` and `app/pkg/<topic>`.                                                                                                                                                                                                 |
+| `GO_TEST_HOLLOW`                                    | A paired test file declares no top-level test, fuzz target, benchmark or example (decision 2).                                                                                                                                                            |
 | `GO_KIT_DEPENDENCY` (new)                           | Kit import directions (decision 6).                                                                                                                                                                                                                       |
 | `GO_DESKTOP_DEPENDENCY` (new)                       | Module desktop adapter import directions (decision 5).                                                                                                                                                                                                    |
 | `GO_LAYER_DIRECTION`, `GO_CONTRACT_LEAK` (extended) | Kits for module infra and adapters; no kit in pure layers; no import of a module adapter.                                                                                                                                                                 |
@@ -673,8 +672,7 @@ and the ban on new source-slicing tests. Behavior inside string literals
   and types.
 - Declaration-only: a function type immediately followed by a composite literal
   on the same line (`map[string]func(){…}`) reads as a function literal, which
-  errs towards requiring a test. A test file's existence is checked, not what
-  it covers.
+  errs towards requiring a test. The checker recognizes test declarations but cannot tell what they cover.
 - Boot logic: closures, methods implementing ports and logic hidden in calls
   are review concerns; the check counts statements, conditions (the whole `if`
   header must be `err != nil`, optionally after that single call assignment),
@@ -688,8 +686,8 @@ and the ban on new source-slicing tests. Behavior inside string literals
   non-nil result on success and DTO placement stay review concerns. The
   session list is empty until the owner names it.
 - Shared code: the two-consumer test, identical shape and failure mapping, the
-  no-business-type rule and singleton state are review concerns; only
-  `kernelPeerContracts` is mechanical. The checker does not scan test imports,
+  no-business-type rule and singleton state are review concerns.
+  The checker does not scan test imports,
   so test-only use of `pkg/fake` is not enforced, and boot-only kits are not
   modelled until the owner admits one.
 - TypeScript (decision 7) is reported by the TypeScript gate within the limits

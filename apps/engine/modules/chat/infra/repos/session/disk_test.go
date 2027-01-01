@@ -702,3 +702,23 @@ func TestWritesTheTreeTypeScriptWrites(t *testing.T) {
 		}
 	}
 }
+
+func looseAttempt(value any) Attempt {
+	f := members(value)
+	return Attempt{
+		OperationID: str(f["operationId"]), Binding: looseBinding(f["binding"]),
+		Source: session.Source(str(f["source"])), SourceBoundary: str(f["sourceBoundary"]),
+		Phase: Progress(str(f["phase"])), ConversationURL: optional(f["conversationUrl"]),
+		TurnUserID: optional(f["turnUserId"]), TurnAssistantID: optional(f["turnAssistantId"]),
+	}
+}
+
+func looseSummary(t *testing.T, value any) Summary {
+	t.Helper()
+	f := members(value)
+	return Summary{
+		OperationID: str(f["operationId"]), Binding: looseBinding(f["binding"]),
+		ProviderOperationID: str(f["providerOperationId"]), SourceCursor: str(f["sourceCursor"]),
+		Content: looseContent(t, f["content"]),
+	}
+}

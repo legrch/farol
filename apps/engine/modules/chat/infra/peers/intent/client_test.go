@@ -1,24 +1,20 @@
 package intent
 
 import (
-	"context"
-	"errors"
+	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/intent"
 )
 
-var (
-	ctx     = context.Background()
-	errLost = errors.New("lost")
-	receipt = peer.ReadReceipt{OwnerID: "o", SessionID: "s", TaskID: "t", TaskEpoch: "1", ParticipantID: "p", TurnID: "u", Generation: "2", OperationID: "a", StoreRevision: "5"}
-	picked  = selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "key", ModelID: "model", Effort: "high", Mode: "standard"}
-	capture = selection.Capture{Selection: picked, Required: selection.RequiredControls{Model: true, Effort: true},
-		Resolution: selection.ModelResolution{RequestedAlias: "a", RequestedExecutor: "e", RequestedEffort: "f", RequestedMode: "m", Resolved: picked, ConfigSHA256: "d", TranslationID: "i"}}
-)
-
-// recorded is a labelled double of Computer's published contract.
-type recorded struct {
-	said any
-	err  error
+func TestGivenKeepsTheRequestedAndResolvedModelsDistinct(t *testing.T) {
+	chosen := selection.Selection{Alias: "requested", ModelID: "first"}
+	resolved := selection.Selection{Alias: "resolved", ModelID: "second"}
+	in := selection.Capture{Selection: chosen, Required: selection.RequiredControls{Mode: true, Connector: true},
+		Resolution: selection.ModelResolution{RequestedAlias: "alias", RequestedExecutor: "executor", RequestedEffort: "effort", RequestedMode: "mode", Resolved: resolved, ConfigSHA256: "config", TranslationID: "translation"}}
+	want := intent.Capture{Selection: intent.Selection(chosen), Required: intent.Controls{Mode: true, Connector: true},
+		Resolution: intent.Resolution{RequestedAlias: "alias", RequestedExecutor: "executor", RequestedEffort: "effort", RequestedMode: "mode", Resolved: intent.Selection(resolved), ConfigSHA256: "config", TranslationID: "translation"}}
+	if got := given(in); got != want {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
 }

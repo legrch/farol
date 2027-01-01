@@ -4,11 +4,14 @@ package lifecycle
 
 import (
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
+
+var b = strings.Repeat("b", 64)
 
 func TestAConnectionIsAMemberOnce(t *testing.T) {
 	m := connected(t)

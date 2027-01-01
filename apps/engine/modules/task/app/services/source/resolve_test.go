@@ -5,18 +5,20 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 	"reflect"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	sourcesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	sourceapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
+	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 )
 
@@ -901,4 +903,14 @@ func TestWithdrawnCommandsKeepOnlyThePreviousFolderSelection(t *testing.T) {
 			absent(t, journal(f))
 		})
 	}
+}
+
+func modelResolver() capability.TaskSourceModelResolver {
+	return policy.New(policy.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{"codex"}})
+}
+
+func service() *sourcesvc.Service { return sourcesvc.New(settings.JSONDecoder{}, modelResolver()) }
+
+func (f resolveFunc) ResolveTaskSourceModel(ctx context.Context, raw []byte) (capability.TaskSourceModelResolution, error) {
+	return f(ctx, raw)
 }
