@@ -163,14 +163,6 @@ function overviewPage(
   };
 }
 
-const areas = {
-  home: "Home",
-  chatgpt: "ChatGPT",
-  activity: "Activity",
-  settings: "Settings",
-  setup: "Setup",
-};
-
 function footerPage(
   snapshot: WindowSnapshot,
   step: SetupCheckpoint,
@@ -207,13 +199,7 @@ function footerPage(
           : step === "attachment"
             ? "setup-test-blocked"
             : "setup-gate-cause",
-    label: completed
-      ? next
-        ? "Next"
-        : `Back to ${areas[snapshot.setupReturn?.area ?? "home"]}`
-      : next
-        ? "Continue"
-        : "Start using Farol",
+    label: completed ? "Next" : next ? "Continue" : "Start using Farol",
   };
 }
 

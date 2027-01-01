@@ -57,28 +57,8 @@ function withoutGoneTask(
   });
 }
 
-/** The window state published when navigation pushes a new destination. */
-export function navigatePatch(
-  state: WindowSnapshot,
-  next: Destination,
-  history: History,
-): Partial<WindowSnapshot> {
-  return {
-    setupReturn:
-      next.area === "setup" &&
-      state.destination.area !== "setup" &&
-      !state.destination.connectionCheckReturn
-        ? state.destination
-        : (state.setupReturn ?? null),
-    destination: next,
-    back: canGoBack(history),
-    forward: canGoForward(history),
-    ...closedOverlayPatch(state),
-  };
-}
-
-/** The window state published when history travel lands on an entry. */
-export function travelPatch(
+/** The window state published after a push or history travel. */
+export function visitPatch(
   state: WindowSnapshot,
   history: History,
 ): Partial<WindowSnapshot> {
@@ -137,7 +117,7 @@ export function createVisits(ports: VisitPorts): Visits {
       taskSelections++;
     visits = traveled;
     revision++;
-    ports.patch(travelPatch(ports.snapshot(), traveled));
+    ports.patch(visitPatch(ports.snapshot(), traveled));
     ports.layout.present();
     ports.browser.presentOnNavigation();
     ports.signin.reobserveAfterNavigation(wasSignIn);
@@ -162,7 +142,7 @@ export function createVisits(ports: VisitPorts): Visits {
       }
       visits = reduceHistory(visits, { kind: "push", destination: next });
       revision++;
-      ports.patch(navigatePatch(state, next, visits));
+      ports.patch(visitPatch(state, visits));
       ports.layout.present();
       ports.browser.presentOnNavigation();
       ports.signin.reobserveAfterNavigation(wasSignIn);

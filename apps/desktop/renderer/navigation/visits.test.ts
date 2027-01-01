@@ -4,13 +4,7 @@ import type { WindowSnapshot } from "../contract/snapshot";
 import { initial } from "../window/snapshot";
 import { createStore } from "../window/store";
 import { initialHistory, reduceHistory } from "./history";
-import {
-  createVisits,
-  movesLayout,
-  navigatePatch,
-  travelPatch,
-  type Visits,
-} from "./visits";
+import { createVisits, movesLayout, visitPatch, type Visits } from "./visits";
 
 const snap = (patch: Partial<WindowSnapshot> = {}): WindowSnapshot => ({
   ...initial,
@@ -27,24 +21,15 @@ describe("history publication", () => {
     kind: "push",
     destination: next,
   });
-  it("remembers where setup was entered from, once", () => {
-    const from = dest({ area: "home" });
-    const patch = navigatePatch(snap({ destination: from }), next, pushed);
-    expect(patch.setupReturn).toBe(from);
+  it("publishes the new destination and closes the overlay", () => {
+    const patch = visitPatch(snap({ overlay: "search" }), pushed);
     expect(patch.destination).toBe(next);
     expect(patch.back).toBe(true);
     expect(patch.forward).toBe(false);
     expect(patch.overlay).toBe("none");
-    const kept = navigatePatch(
-      snap({ destination: dest({ area: "setup" }), setupReturn: from }),
-      next,
-      pushed,
-    );
-    expect(kept.setupReturn).toBe(from);
   });
-  it("publishes travel without touching the setup return", () => {
-    const patch = travelPatch(snap({ sidebar: "overlay" }), initialHistory);
-    expect(patch).not.toHaveProperty("setupReturn");
+  it("closes the sidebar overlay on history travel", () => {
+    const patch = visitPatch(snap({ sidebar: "overlay" }), initialHistory);
     expect(patch.back).toBe(false);
     expect(patch.sidebar).toBe("rail");
   });
