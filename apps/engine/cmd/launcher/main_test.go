@@ -2,6 +2,8 @@ package main
 
 import (
 	"bufio"
+	"bytes"
+	"debug/macho"
 	"errors"
 	"os"
 	"os/exec"
@@ -26,6 +28,21 @@ func TestMain(m *testing.M) {
 
 func child(t *testing.T, mode os.FileMode, desktop string, args ...string) *exec.Cmd {
 	t.Helper()
+	command := bundle(t, mode, desktop, args...)
+	binary, err := os.ReadFile(os.Args[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(command.Path, binary, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return command
+}
+
+// Leave the executable slot empty so a production build gets its own fresh
+// Mach-O file, even when the test runner uses a different signing identity.
+func bundle(t *testing.T, mode os.FileMode, desktop string, args ...string) *exec.Cmd {
+	t.Helper()
 	contents := filepath.Join(t.TempDir(), "Farol With Space.app", "Contents")
 	app := filepath.Join(contents, "Resources", "app")
 	launcher := filepath.Join(contents, "MacOS", "Farol")
@@ -34,13 +51,6 @@ func child(t *testing.T, mode os.FileMode, desktop string, args ...string) *exec
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
-	}
-	binary, err := os.ReadFile(os.Args[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(launcher, binary, 0o700); err != nil {
-		t.Fatal(err)
 	}
 	if mode != 0 {
 		if err := os.WriteFile(filepath.Join(app, "farol-backend"), []byte("#!/bin/sh\nexit 99\n"), mode); err != nil {
@@ -182,5 +192,44 @@ func TestInvalidBackendStopsBeforeDesktop(t *testing.T) {
 				t.Fatalf("said %q", diagnostics.String())
 			}
 		})
+	}
+}
+
+// Build the production entry without installing a framework or starting a GUI.
+func TestBuiltLauncherWithoutSparkle(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("desktop supervision requires macOS")
+	}
+	command := bundle(t, 0700, "echo started\nexit 47\n")
+	build := exec.CommandContext(t.Context(), "go", "build", "-buildvcs=false", "-o", command.Path, ".")
+	build.Env = append(os.Environ(), "CGO_ENABLED=1")
+	if output, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build launcher: %v: %s", err, output)
+	}
+	program, err := macho.Open(command.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	libraries, err := program.ImportedLibraries()
+	program.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cocoa := false
+	for _, library := range libraries {
+		if strings.Contains(library, "Sparkle") {
+			t.Fatalf("links Sparkle at build time: %q", library)
+		}
+		cocoa = cocoa || strings.Contains(library, "/Cocoa.framework/")
+	}
+	if !cocoa {
+		t.Fatalf("missing Cocoa in %v", libraries)
+	}
+	var diagnostics bytes.Buffer
+	command.Stderr = &diagnostics
+	output, err := command.Output()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 47 || string(output) != "started\n" || strings.Contains(diagnostics.String(), "desktop_launcher_update") {
+		t.Fatalf("exit %v, output %q, diagnostics %q", err, output, diagnostics.String())
 	}
 }

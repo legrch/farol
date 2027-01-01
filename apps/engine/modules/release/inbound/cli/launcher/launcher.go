@@ -4,9 +4,12 @@
 package launcher
 
 import (
+	"context"
 	"io"
 	"os"
 
+	"github.com/legrch/farol/apps/engine/modules/release/app/services/supervise"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/update"
 	"github.com/legrch/netgex/command"
 )
 
@@ -14,14 +17,16 @@ import (
 const Name = "run-desktop-launcher"
 
 // Launch runs the packaged desktop with the original streams.
-type Launch func(executable string, args []string, input, output *os.File, diagnostics io.Writer) int
+type Launch func(executable string, args []string, input, output *os.File, diagnostics io.Writer) update.Ended
 
 // Deps are what the command needs from its caller.
 type Deps struct {
 	// Executable reports the path of the running executable.
 	Executable func() (string, error)
 	// Launch runs the desktop launcher.
-	Launch Launch
+	Launch      Launch
+	Supervision supervise.Deps
+	Loop        func(func() int) int
 }
 
 // New returns the run-desktop-launcher command. It exits 78 without any output
@@ -35,6 +40,28 @@ func New(dependencies Deps) command.Command {
 		if err != nil || !inputOK || !outputOK {
 			return 78
 		}
-		return dependencies.Launch(executable, args, input, output, diagnostics)
+		run := func() int {
+			deps := dependencies.Supervision
+			deps.Desktop = packaged{start: func() update.Ended {
+				return dependencies.Launch(executable, args, input, output, diagnostics)
+			}}
+			result, err := supervise.New(deps).Run(context.Background(), supervise.RunCommand{})
+			if err != nil {
+				return 78
+			}
+			return result.Code
+		}
+		if dependencies.Loop != nil {
+			return dependencies.Loop(run)
+		}
+		return run()
 	}}
+}
+
+type packaged struct {
+	start func() update.Ended
+}
+
+func (p packaged) Run() update.Ended {
+	return p.start()
 }

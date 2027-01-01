@@ -136,17 +136,27 @@ describe("the executable root Go architecture boundary", () => {
     );
     denied(check({ "cmd/launcher/main.go": source("os") }), "GO_ENGINE_ROOT");
   });
-  it("limits the launcher assembly to the desktop command and its client", () => {
+  it("limits the launcher assembly to desktop supervision and its clients", () => {
     const assembly = "apps/engine/boot/launcher";
     const file = `${assembly}/launcher.go`;
     const command = "github.com/legrch/netgex/command";
     const cli = "apps/engine/modules/release/inbound/cli/launcher";
-    const desktop = "apps/engine/modules/release/infra/clients/desktop";
+    const wired = [
+      cli,
+      "apps/engine/modules/release/infra/clients/desktop",
+      "apps/engine/modules/release/infra/clients/sparkle",
+      "apps/engine/modules/release/app/services/supervise",
+      "pkg/clock",
+    ];
     expect(
       check({
-        [file]: `package launcher\nimport ("${prefix}${cli}"; "${prefix}${desktop}"; "${command}")\n`,
-        [`${cli}/launcher.go`]: "package launcher\n",
-        [`${desktop}/desktop.go`]: "package desktop\n",
+        [file]: `package launcher\nimport (${wired.map((target) => JSON.stringify(prefix + target)).join("; ")}; "${command}")\n`,
+        ...Object.fromEntries(
+          wired.map((target) => [
+            `${target}/${path.basename(target)}.go`,
+            `package ${path.basename(target)}\n`,
+          ]),
+        ),
       }).report.violations,
     ).toEqual([]);
     for (const target of [

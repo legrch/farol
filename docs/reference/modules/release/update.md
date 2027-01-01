@@ -1,0 +1,23 @@
+# Updating on Quit
+
+The native macOS launcher starts Electron immediately. In a package that supports updates, the launcher keeps the AppKit event loop on the main thread with activation prohibited. It runs the desktop command alongside that loop. The updater has no window, menu or permission prompt.
+
+## Which packages check
+
+The launcher links Cocoa and loads Sparkle 2.11.2 at runtime from `Contents/Frameworks/Sparkle.framework`. It uses the outer app as both the host and the application. The outer `Info.plist` supplies the feed URL, Ed25519 public key, signed feed and bundle identifier requirements, verification before extraction, explicit installation approval and atomic replacement. A signed feed failure expires immediately. The package disables automatic checks, automatic installation, pre-extraction key rotation and system profiling.
+
+Checks require a writable app and enclosing directory outside App Translocation. A missing framework, key, feed or required policy leaves the ordinary command in charge without starting AppKit. Builds without cgo, other operating systems and the unsigned script's `farol-backend run-desktop-launcher` path always use passive supervision.
+
+## While the desktop runs
+
+The supervisor checks in the background one minute after startup and then every 24 hours. An offer must be a fresh download with a strictly higher three-part version and a strictly higher decimal build number. The launcher dismisses informational, resumed and rejected offers without permanently skipping their version. Sparkle verifies the feed and download and prepares the update. The driver holds the ready reply and the supervisor stops checking.
+
+A failed check leaves the desktop running. Update diagnostics contain only the error domain and numeric code. There is no update window or automatic relaunch.
+
+## When the desktop exits
+
+The supervisor cancels an outstanding check. It approves replacement only if an update is staged, the launcher received the exact drained Quit frame and the desktop returned code zero. An unconfirmed Quit, missing frame or nonzero code causes discard. The launcher's exit code follows the desktop even when the update fails.
+
+The patched installer requires explicit approval before it can replace the app after host termination. Dismissal, a crash or a kill before approval leaves the current installation in place. The approved updater asks the launcher to terminate and performs an atomic swap after process exit. Farol stays closed until the next launch.
+
+A system request to quit before approval sends SIGTERM through the launcher's ordinary forwarding path. It waits for the desktop's decision and then ends with the desktop's code, so a log-out is never held up. A check never asks the desktop to quit.

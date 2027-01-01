@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  assertLauncherDeclaration,
   LAUNCHER_ENTRY,
   LAUNCHER_PATH,
   SCRIPT_LAUNCHER,
@@ -55,6 +56,16 @@ describe("the packaged app's launcher", () => {
     expect(() => launcherChoice(arguments_)).toThrow(
       "LAUNCHER_ARGUMENT_INVALID",
     );
+  });
+
+  it("allows room for the Cocoa launcher with runtime-loaded Sparkle", () => {
+    const limit = 32 * 1024 * 1024;
+    expect(assertLauncherDeclaration({ ...declared(), size: limit }).size).toBe(
+      limit,
+    );
+    expect(() =>
+      assertLauncherDeclaration({ ...declared(), size: limit + 1 }),
+    ).toThrow("NATIVE_LAUNCHER_INVALID");
   });
 
   it("is kept beside the build and read back as declared", async () => {

@@ -223,7 +223,7 @@ const words = new Set(
   refresher reverify runner send shared signature storage summarize summarizer
   trace transport validator vault window wire
     assembly lazy once tunnel folder envelope socket work uuid daemon agent agentpublication agentgrant candidate preview
-    origin recorders reach`
+    origin recorders reach sparkle supervise`
     .trim()
     .split(/\s+/u),
 );
@@ -472,7 +472,7 @@ function fallback(file, source) {
 
 // Whether the build of the package for one target reads this file: its name and
 // its //go:build line, as go/build decides it. The tags are those of
-// tooling/go-backend-build.mjs, which builds without cgo and for the oldest level
+// tooling/go-backend-build.mjs, which builds the backend without cgo and for the oldest level
 // of a processor; a tag of our own is never set there.
 function builtFor(name, source, [os, arch, level]) {
   for (const part of name?.platform ? name.platform.split("_") : [])
@@ -2769,6 +2769,9 @@ function isVariable(tokens, i) {
 const launcherImports = new Set([
   `${modulePath}/${engineRoot}/modules/release/inbound/cli/launcher`,
   `${modulePath}/${engineRoot}/modules/release/infra/clients/desktop`,
+  `${modulePath}/${engineRoot}/modules/release/infra/clients/sparkle`,
+  `${modulePath}/${engineRoot}/modules/release/app/services/supervise`,
+  `${modulePath}/pkg/clock`,
   commandTable,
 ]);
 

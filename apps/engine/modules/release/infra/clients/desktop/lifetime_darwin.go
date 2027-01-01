@@ -17,6 +17,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/release/domain/update"
 )
 
 var (
@@ -73,23 +75,23 @@ func arm(queue, pid int) error {
 }
 
 // Run starts the already packaged runtime.
-func Run(executable string, args []string, input, output *os.File, diagnostics io.Writer) int {
+func Run(executable string, args []string, input, output *os.File, diagnostics io.Writer) update.Ended {
 	diagnostics, releaseDiagnostics := nonFatalDiagnostics(diagnostics)
 	defer releaseDiagnostics()
 	contents := filepath.Dir(filepath.Dir(filepath.Dir(executable)))
 	if filepath.Base(executable) != "farol-backend" || !filepath.IsAbs(executable) || filepath.Base(filepath.Dir(executable)) != "app" || filepath.Base(filepath.Dir(filepath.Dir(executable))) != "Resources" || filepath.Base(contents) != "Contents" {
 		_, _ = io.WriteString(diagnostics, "desktop_launcher_location_invalid\n")
-		return 78
+		return update.Ended{Code: 78}
 	}
 	queue, err := unix.Kqueue()
 	if err != nil {
-		return 78
+		return update.Ended{Code: 78}
 	}
 	unix.CloseOnExec(queue)
 	defer unix.Close(queue)
 	metadata, childMetadata, err := os.Pipe()
 	if err != nil {
-		return 78
+		return update.Ended{Code: 78}
 	}
 	defer metadata.Close()
 	defer childMetadata.Close()
@@ -97,7 +99,7 @@ func Run(executable string, args []string, input, output *os.File, diagnostics i
 	// silent writer, so even SIGKILL delivers EOF to the desktop.
 	childLifeline, lifeline, err := os.Pipe()
 	if err != nil {
-		return 78
+		return update.Ended{Code: 78}
 	}
 	defer lifeline.Close()
 	defer childLifeline.Close()
@@ -114,7 +116,7 @@ func Run(executable string, args []string, input, output *os.File, diagnostics i
 	signal.Notify(signals, syscall.SIGTERM, syscall.SIGINT)
 	defer signal.Stop(signals)
 	if command.Start() != nil {
-		return 78
+		return update.Ended{Code: 78}
 	}
 	childMetadata.Close()
 	childLifeline.Close()
@@ -122,7 +124,7 @@ func Run(executable string, args []string, input, output *os.File, diagnostics i
 	if err != nil || desktop.parent != os.Getpid() || arm(queue, command.Process.Pid) != nil {
 		_ = command.Process.Kill()
 		_ = command.Wait()
-		return 78
+		return update.Ended{Code: 78}
 	}
 	return hold(command, desktop, queue, metadata, signals, diagnostics)
 }
@@ -158,7 +160,7 @@ func nonFatalDiagnostics(writer io.Writer) (io.Writer, func()) {
 	return owned, func() { _ = owned.Close() }
 }
 
-func hold(command *exec.Cmd, desktop identity, queue int, metadata *os.File, signals <-chan os.Signal, diagnostics io.Writer) int {
+func hold(command *exec.Cmd, desktop identity, queue int, metadata *os.File, signals <-chan os.Signal, diagnostics io.Writer) update.Ended {
 	diagnostics, releaseDiagnostics := nonFatalDiagnostics(diagnostics)
 	defer releaseDiagnostics()
 	// The lifetime loop never blocks on stderr: a full pipe with a live but
@@ -227,7 +229,7 @@ func hold(command *exec.Cmd, desktop identity, queue int, metadata *os.File, sig
 		}
 		if err != nil {
 			metadata.Close()
-			return holdUncertain(command, exited, signals, diagnostics)
+			return update.Ended{Code: holdUncertain(command, exited, signals, diagnostics)}
 		}
 		for _, event := range events[:n] {
 			if event.Filter != unix.EVFILT_PROC || event.Fflags&unix.NOTE_EXIT == 0 || event.Flags&unix.EV_ERROR != 0 {
@@ -275,7 +277,7 @@ func hold(command *exec.Cmd, desktop identity, queue int, metadata *os.File, sig
 			quitAt = time.Time{}
 		}
 		if exited {
-			return status
+			return update.Ended{Code: status, Drained: announced}
 		}
 	}
 }

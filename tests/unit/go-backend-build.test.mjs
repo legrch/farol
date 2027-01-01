@@ -246,7 +246,10 @@ function binaryInfo(overrides = {}) {
       { Key: "-compiler", Value: "gc" },
       { Key: "-buildmode", Value: "exe" },
       { Key: "-trimpath", Value: "true" },
-      { Key: "CGO_ENABLED", Value: "0" },
+      {
+        Key: "CGO_ENABLED",
+        Value: overrides.Path?.endsWith("/cmd/launcher") ? "1" : "0",
+      },
       { Key: "GOOS", Value: "darwin" },
       { Key: "GOARCH", Value: "arm64" },
     ],
@@ -377,7 +380,7 @@ case "$1" in
   build)
     [ "$GOTOOLCHAIN" = local ] && [ "$GOENV" = off ] && [ "$GOWORK" = off ]
     [ "$GOPROXY" = off ] && [ "$GOSUMDB" = off ] && [ "$GOFLAGS" = '' ]
-    [ "$CGO_ENABLED" = 0 ] && [ "$GOARCH" = arm64 ] && [ "$GOOS" = darwin ]
+    [ "$GOARCH" = arm64 ] && [ "$GOOS" = darwin ]
     [ "$GOAUTH" = off ] && [ "$GOVCS" = '*:off' ]
     [ -z "\${GOCACHEPROG:-}" ] && [ -z "\${LD_PRELOAD:-}" ] && [ -z "\${DYLD_INSERT_LIBRARIES:-}" ]
     [ ! -e ignored.go ] && [ ! -e .git ]
@@ -393,9 +396,11 @@ case "$1" in
       )
       .join("\n")}
     if [ "$*" = ${quote("build -p=2 -compiler=gc -buildmode=exe -trimpath -buildvcs=false -mod=readonly -ldflags=-s -w -o ")}"$(dirname "$TMPDIR")/farol-launcher ./apps/engine/cmd/launcher" ]; then
+      [ "$CGO_ENABLED" = 1 ] && [ "$CC" = /usr/bin/clang ] || exit 1
       cp "$GOROOT/test-launcher" "$(dirname "$TMPDIR")/farol-launcher"
       exit 0
     fi
+    [ "$CGO_ENABLED" = 0 ] || exit 1
     [ "$*" = ${quote(`build -p=2 -compiler=gc -buildmode=exe -trimpath -buildvcs=false -mod=readonly${options.devControl ? "" : ` -ldflags=-X=${SYMBOL}=${identity.buildId}`}`)}" -o $(dirname \"$TMPDIR\")/${options.devControl ? "dev-control" : "farol-backend"} ./${entry}" ]
     ${
       options.canonicalizeModuleInfo
@@ -526,6 +531,13 @@ describe("candidate-local Go backend build contract", () => {
   });
 
   it.each([
+    [
+      "built without Cocoa support",
+      {
+        Path: `${MODULE}/apps/engine/cmd/launcher`,
+        Settings: binaryInfo().Settings,
+      },
+    ],
     ["another program", { Path: `${MODULE}/apps/engine/cmd/farol`, Deps: [] }],
     [
       "linked to an unknown module",
