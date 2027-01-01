@@ -117,6 +117,7 @@ func nativeRootScopedSupervisorBash(t *testing.T, cancelSleep bool) {
 		found := false
 		for _, pin := range declaration.Executables {
 			if pin.Path == "/bin/sleep" {
+				// Any Mac may run this: TestNativeBrainLikeLauncher compares the declared digest.
 				s.Executables = append(s.Executables, ExecutablePin{Path: pin.Path, SHA256: hash(pin.Path)})
 				found = true
 			}

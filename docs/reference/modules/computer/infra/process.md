@@ -878,6 +878,7 @@ its first run:
   command: 2 tests;
 - `^TestNative(Workspace.*|InstalledPythonGit.*)$` of the adapter with the same
   tags: 8 tests;
+- `^TestNativeBrainLikeLauncher$` of the adapter with the same tags;
 - `task dev:test:tools`, once.
 
 The skipped tests are the helper entries that only another test starts, the
@@ -961,8 +962,11 @@ go test -count=1 -v -tags farol_native_process ./apps/engine/boot/container -run
 The first two judge the program and the Seatbelt rules, the third a confined Bash
 under the watchdog with its output and its cancellation, the fourth two engines in
 turn with a real Shell command each. The fourth was removed on 31 December 2026
-with the tests of the container: a new qualification runs the first three and
-`task dev:test:tools`, which starts Shell through the built engine. `TestNativeSeatbeltCredentialAliases` stays excluded and
+with the tests of the container: a new qualification runs the first three,
+`^TestNativeBrainLikeLauncher$` with the tags of the third and `task dev:test:tools`,
+which starts Shell through the built engine. The launcher test holds the declared
+digests of the system tools against those of the qualified Mac; the cancellation
+test of the third command pins the sleep of whatever host it runs on. `TestNativeSeatbeltCredentialAliases` stays excluded and
 unqualified. Not covered: a real sleep of the Mac, a package and an installed
 application.
 
