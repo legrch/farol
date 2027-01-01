@@ -142,7 +142,7 @@ describe("the update declaration", () => {
       verifyUpdates(app(), manifest, false, treeSha256),
     ).rejects.toThrow("SPARKLE_FRAMEWORK_UNTRUSTED");
     manifest.rawUpdates = structuredClone(manifest.updates);
-    manifest.rawLauncher = {};
+    manifest.rawLauncher = { nativeToolchain };
     await expect(
       verifyUpdates(app(), manifest, true, treeSha256),
     ).rejects.toThrow("SPARKLE_FRAMEWORK_UNTRUSTED");
