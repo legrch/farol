@@ -11,6 +11,8 @@ import (
 )
 
 type ReadQuery struct {
+	Expected authority.Binding
+
 	WorkspaceID, RelativePath string
 	Range                     *workspace.Range
 }
@@ -26,7 +28,15 @@ type ReadResult struct {
 	Physical, ApprovedPhysical workspace.Root
 }
 
-func (s leased) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
+func (service *Service) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
+	s, err := service.take(ctx, q.Expected, authority.Read)
+	if err != nil {
+		return nil, err
+	}
+	return s.read(ctx, q)
+}
+
+func (s leased) read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
 	caller := s.caller(q.WorkspaceID, q.RelativePath)
 	admitted, err := s.admit(ctx, caller, authority.Read)
 	if err != nil {

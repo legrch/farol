@@ -18,7 +18,7 @@ func TestACompletedResultWithoutATextIsNotRetained(t *testing.T) {
 		id := e.created("op")
 		e.Codex.End("op", end, "")
 		e.status(id)
-		out, err := e.call(handofffixture.Allowed).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"})
+		out, err := e.call(handofffixture.Allowed).Result(context.Background(), ResultCommand{TaskID: id, DispatchID: "op"})
 		if err != nil || out.Lifecycle != end || out.Retained != retained || !out.Observed || out.Text != "" {
 			t.Fatal(end, out, err)
 		}
@@ -45,7 +45,7 @@ func TestThreeRunsKeepTheirOwnAnswersAcrossRestart(t *testing.T) {
 			if err != nil || out.DispatchID != run.id {
 				t.Fatal(out, err)
 			}
-			current, err := e.call(handofffixture.Allowed).Result(ctx, ResultQuery{TaskID: id, DispatchID: run.id})
+			current, err := e.call(handofffixture.Allowed).Result(ctx, ResultCommand{TaskID: id, DispatchID: run.id})
 			if err != nil || current.Lifecycle != task.Running || current.Text != "" || current.Retained {
 				t.Fatal("inherited an answer", current, err)
 			}
@@ -62,7 +62,7 @@ func TestThreeRunsKeepTheirOwnAnswersAcrossRestart(t *testing.T) {
 	}
 	e.Codex.Down = true
 	for _, run := range runs {
-		got, err := call.Result(ctx, ResultQuery{TaskID: id, DispatchID: run.id})
+		got, err := call.Result(ctx, ResultCommand{TaskID: id, DispatchID: run.id})
 		if err != nil || got.TaskID != id || got.DispatchID != run.id || got.Lifecycle != run.state || !got.Retained || got.Text != run.answer {
 			t.Fatal(run, got, err)
 		}
@@ -102,7 +102,7 @@ func TestCollectWaitsForHistoryAndKeepsTheAnswer(t *testing.T) {
 	}
 	e = e.restart()
 	e.Codex.Down = true
-	out, err := e.call(handofffixture.Allowed).Result(ctx, ResultQuery{TaskID: id, DispatchID: "op"})
+	out, err := e.call(handofffixture.Allowed).Result(ctx, ResultCommand{TaskID: id, DispatchID: "op"})
 	if err != nil || !out.Retained || out.Text != "answer" || len(e.Clients) != 0 || e.Codex.Sent() != 1 {
 		t.Fatal(out, err, len(e.Clients), e.Codex.Sent())
 	}

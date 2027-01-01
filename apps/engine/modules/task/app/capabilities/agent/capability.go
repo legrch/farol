@@ -50,14 +50,15 @@ func (g gate) unlock() {
 	<-g
 }
 
-// New is inert. lifetime is the engine's: a preparation ends with it.
-func New(lifetime context.Context, d Deps) (*Capability, error) {
+// New is inert. A launch without an agent profile or host refuses each request.
+// lifetime is the engine's: a preparation ends with it.
+func New(lifetime context.Context, d Deps) *Capability {
 	if lifetime == nil || d.Publication == nil || d.Hosts == nil || d.Daemon == nil || d.Connections == nil || d.Folders == nil ||
 		d.Models == nil || d.ProfileID == "" || d.HostID == "" || d.Home == "" || d.WithTimeout == nil {
-		return nil, domain.ErrUnavailable
+		return &Capability{}
 	}
 	life, end := context.WithCancel(lifetime)
-	return &Capability{d: d, life: life, end: end, mu: make(gate, 1)}, nil
+	return &Capability{d: d, life: life, end: end, mu: make(gate, 1)}
 }
 
 // The handoff asks the capability itself for what stored work stands on.
@@ -73,7 +74,7 @@ var _ capability.AgentReach = (*Capability)(nil)
 // work are that refusal, and nothing is read once the capability is closed.
 func (c *Capability) current(ctx context.Context) (publication.AgentFacts, error) {
 	var none publication.AgentFacts
-	if c.life.Err() != nil {
+	if c.life == nil || c.life.Err() != nil {
 		return none, domain.ErrUnavailable
 	}
 	facts, err := c.d.Publication.Facts(ctx)

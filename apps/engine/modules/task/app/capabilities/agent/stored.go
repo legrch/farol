@@ -15,6 +15,9 @@ import (
 // may renumber the volume. Unless begin is set, no Codex is started for it.
 func (c *Capability) Stored(ctx context.Context, binding task.Binding, begin bool) (publication.Candidate, error) {
 	var none publication.Candidate
+	if c.life == nil {
+		return none, domain.ErrUnavailable
+	}
 	if !binding.Valid() || binding.Provider != task.Codex || binding.ProfileID != c.d.ProfileID || binding.HostID != c.d.HostID ||
 		binding.Project != binding.Writer {
 		return none, domain.ErrIdentity

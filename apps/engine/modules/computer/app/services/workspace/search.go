@@ -11,6 +11,8 @@ import (
 )
 
 type SearchQuery struct {
+	Expected authority.Binding
+
 	WorkspaceID, RelativePath, Pattern string
 }
 
@@ -22,7 +24,11 @@ type SearchResult struct {
 
 // Search uses the selected operation's existing execution lease for both native
 // admission and final disclosure. It publishes no transport or fallback route.
-func (s leased) Search(ctx context.Context, q SearchQuery) (*SearchResult, error) {
+func (service *Service) Search(ctx context.Context, q SearchQuery) (*SearchResult, error) {
+	s, err := service.take(ctx, q.Expected, authority.Search)
+	if err != nil {
+		return nil, err
+	}
 	if !workspace.ValidPattern(q.Pattern, workspace.UTF16Units) {
 		return nil, authority.Fail("WORKSPACE_INVALID_REQUEST", "contract")
 	}

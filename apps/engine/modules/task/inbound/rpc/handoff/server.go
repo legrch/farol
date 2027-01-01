@@ -7,10 +7,10 @@ package handoff
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain"
-
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -21,8 +21,8 @@ import (
 type Tasks interface {
 	Catalogue(context.Context, handoff.CatalogueQuery) (*handoff.CatalogueResult, error)
 	List(context.Context, handoff.ListQuery) (*handoff.ListResult, error)
-	Status(context.Context, handoff.StatusQuery) (*handoff.StatusResult, error)
-	Result(context.Context, handoff.ResultQuery) (*handoff.ResultResult, error)
+	Status(context.Context, handoff.StatusCommand) (*handoff.StatusResult, error)
+	Result(context.Context, handoff.ResultCommand) (*handoff.ResultResult, error)
 	Operation(context.Context, handoff.OperationQuery) (*handoff.OperationResult, error)
 	Create(context.Context, handoff.CreateCommand) (*handoff.CreateResult, error)
 	Message(context.Context, handoff.MessageCommand) (*handoff.MessageResult, error)
@@ -44,9 +44,17 @@ func (s *Server) Register(server *connect.Server) {
 	taskv1connect.RegisterHandoffServiceHandler(server, s)
 }
 
-// Reads are the desktop methods of the opened ones that change nothing. Each ends
-// its wait for Codex by itself once its connector is being stopped.
-func Reads(opened map[string]rpc.Method) map[string]envelope.Method {
+// Methods opens the connector methods granted to this launch.
+func Methods(opened map[string]rpc.Method, rights task.HandoffRights) []map[string]envelope.Method {
+	return []map[string]envelope.Method{
+		envelope.When(rights.See, func() map[string]envelope.Method { return reading(opened) }),
+		envelope.When(rights.Creates(), func() map[string]envelope.Method { return starting(opened) }),
+		envelope.When(rights.Controls(), func() map[string]envelope.Method { return changing(opened) }),
+	}
+}
+
+// Read methods end their waits when the connector stops.
+func reading(opened map[string]rpc.Method) map[string]envelope.Method {
 	return invocation.Opened(opened, map[string]invocation.Served{
 		"task.handoff.catalogue": cataloguing.Read(refusal).Shared().Settles(),
 		"task.handoff.list":      listing.Read(refusal).Shared().Settles(),
@@ -56,15 +64,15 @@ func Reads(opened map[string]rpc.Method) map[string]envelope.Method {
 	})
 }
 
-// Starts opens just the create method alongside the journal reads.
-func Starts(opened map[string]rpc.Method) map[string]envelope.Method {
+// starting opens just the create method alongside the journal reads.
+func starting(opened map[string]rpc.Method) map[string]envelope.Method {
 	return invocation.Opened(opened, map[string]invocation.Served{
 		"task.handoff.create": creating.Effect(refusal).Settles(),
 	})
 }
 
-// Changes opens the controls for an existing task.
-func Changes(opened map[string]rpc.Method) map[string]envelope.Method {
+// changing opens the controls for an existing task.
+func changing(opened map[string]rpc.Method) map[string]envelope.Method {
 	return invocation.Opened(opened, map[string]invocation.Served{
 		"task.handoff.message":  steering.Effect(refusal).Settles(),
 		"task.handoff.continue": continuing.Effect(refusal).Settles(),

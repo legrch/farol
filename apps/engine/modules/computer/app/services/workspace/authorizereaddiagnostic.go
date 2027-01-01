@@ -17,7 +17,11 @@ type AuthorizeReadDiagnosticResult struct{ Binding string }
 
 // AuthorizeReadDiagnostic checks the current read grant without opening a file.
 // The second snapshot rechecks revocation and descriptor changes before return.
-func (s leased) AuthorizeReadDiagnostic(ctx context.Context, q AuthorizeReadDiagnosticQuery) (*AuthorizeReadDiagnosticResult, error) {
+func (service *Service) AuthorizeReadDiagnostic(ctx context.Context, q AuthorizeReadDiagnosticQuery) (*AuthorizeReadDiagnosticResult, error) {
+	s, err := service.take(ctx, q.Expected, authority.Read)
+	if err != nil {
+		return nil, err
+	}
 	if q.Range != nil {
 		return nil, authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
 	}

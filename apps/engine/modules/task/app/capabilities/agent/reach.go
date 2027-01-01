@@ -18,6 +18,9 @@ import (
 // identity of the server that the program was proven for.
 func (c *Capability) Reach(ctx context.Context, binding task.Binding) (publication.Candidate, error) {
 	var none publication.Candidate
+	if c.life == nil {
+		return none, domain.ErrUnavailable
+	}
 	if !binding.Valid() || binding.Provider != task.Codex || binding.ProfileID != c.d.ProfileID || binding.HostID != c.d.HostID {
 		return none, domain.ErrIdentity
 	}

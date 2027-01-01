@@ -105,7 +105,7 @@ func TestBootstrapAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 	}}
 	over(Bootstrap(opened(t)))(func(context.Context) (workspaces, error) { return use, nil }, testPeer).
 		Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(bootstrapBody)})
-	if want := (workspacesvc.BootstrapQuery{WorkspaceID: "workspace", RelativeDirectory: "a <b>/🌊"}); asked != want {
+	if want := (workspacesvc.BootstrapQuery{Expected: testBinding, WorkspaceID: "workspace", RelativeDirectory: "a <b>/🌊"}); asked != want {
 		t.Fatalf("asked %+v", asked)
 	}
 }

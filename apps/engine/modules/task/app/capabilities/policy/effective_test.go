@@ -5,12 +5,20 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 )
+
+func TestEffectiveWithoutACapability(t *testing.T) {
+	if _, err := (*policy.Capability)(nil).Effective(context.Background(), nil, runtimeModels()); !errors.Is(err, domain.ErrUnavailable) {
+		t.Fatal(err)
+	}
+}
 
 const savedPolicy = `{"defaultHarness":"codex","harnesses":{"codex":{"defaultModel":"small","models":{"small":{"model":"saved-model"}}}}}`
 
@@ -26,37 +34,40 @@ func digestOf(text string) string {
 
 func TestEffectiveTakesTheDefaultOnlyWithoutASavedPolicy(t *testing.T) {
 	for name, config := range map[string][]byte{"nothing": nil, "null": []byte("null")} {
-		got, err := modelPolicy().Effective(context.Background(), policy.EffectiveQuery{Config: config, Models: runtimeModels()})
+		got, err := modelPolicy().Effective(context.Background(), config, runtimeModels())
 		if err != nil {
 			t.Fatal(name, err)
 		}
-		x := got.Selection
+		x := got
 		if x.Harness != "codex" || x.ModelAlias != "default" || x.Model != "marked-model" || x.Effort == nil || *x.Effort != "high" ||
 			x.ConfigSHA256 != digestOf("farol-task-default-model/1\nmarked-model\nhigh\n") || !x.Valid() {
 			t.Fatal(name, x)
 		}
 	}
-	got, err := modelPolicy().Effective(context.Background(), policy.EffectiveQuery{Models: []codex.RuntimeModel{{ID: "a", Model: "plain", Default: true}}})
-	if err != nil || got.Selection.Effort != nil || got.Selection.ConfigSHA256 != digestOf("farol-task-default-model/1\nplain\n\n") {
+	got, err := modelPolicy().Effective(context.Background(), nil, []codex.RuntimeModel{{ID: "a", Model: "plain", Default: true}})
+	if err != nil || got.Effort != nil || got.ConfigSHA256 != digestOf("farol-task-default-model/1\nplain\n\n") {
 		t.Fatal(got, err)
 	}
 }
 
 func TestEffectiveLetsASavedPolicyDecide(t *testing.T) {
 	rules := modelPolicy()
-	want, err := policy.Models{Policy: rules}.ResolveTaskSourceModel(context.Background(), []byte(savedPolicy))
+	want, err := rules.ResolveTaskSourceModel(context.Background(), []byte(savedPolicy))
 	if err != nil || want.Selection == nil {
 		t.Fatal(want, err)
 	}
 	// The saved model is not in the list, and the list has no say.
-	got, err := rules.Effective(context.Background(), policy.EffectiveQuery{Config: []byte(savedPolicy), Models: runtimeModels()})
-	if err != nil || got.Selection != *want.Selection || got.Selection.Model != "saved-model" || got.Selection.ModelAlias != "small" {
+	got, err := rules.Effective(context.Background(), []byte(savedPolicy), runtimeModels())
+	if err != nil || !reflect.DeepEqual(got, *want.Selection) || got.Model != "saved-model" || got.ModelAlias != "small" {
 		t.Fatal(got, err)
 	}
 }
 
 func TestEffectiveRefusesAndNeverFallsBack(t *testing.T) {
-	for name, query := range map[string]policy.EffectiveQuery{
+	for name, query := range map[string]struct {
+		Config []byte
+		Models []codex.RuntimeModel
+	}{
 		"invalid policy":      {Config: []byte(`{"defaultHarness":"codex"}`), Models: runtimeModels()},
 		"no object":           {Config: []byte(`[`), Models: runtimeModels()},
 		"unsupported harness": {Config: []byte(`{"defaultHarness":"other","harnesses":{"other":{"defaultModel":"m","models":{"m":{"model":"x"}}}}}`), Models: runtimeModels()},
@@ -64,13 +75,13 @@ func TestEffectiveRefusesAndNeverFallsBack(t *testing.T) {
 		"no default":          {Models: []codex.RuntimeModel{{ID: "a", Model: "first-model"}}},
 		"odd effort":          {Models: []codex.RuntimeModel{{ID: "a", Model: "m", Default: true, DefaultEffort: new(string)}}},
 	} {
-		if got, err := modelPolicy().Effective(context.Background(), query); got != nil || !errors.Is(err, domain.ErrAgentModel) {
+		if got, err := modelPolicy().Effective(context.Background(), query.Config, query.Models); got != (source.Selection{}) || !errors.Is(err, domain.ErrAgentModel) {
 			t.Error(name, got, err)
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if got, err := modelPolicy().Effective(ctx, policy.EffectiveQuery{Models: runtimeModels()}); got != nil || !errors.Is(err, domain.ErrUnavailable) {
+	if got, err := modelPolicy().Effective(ctx, nil, runtimeModels()); got != (source.Selection{}) || !errors.Is(err, domain.ErrUnavailable) {
 		t.Error("cancelled", got, err)
 	}
 }

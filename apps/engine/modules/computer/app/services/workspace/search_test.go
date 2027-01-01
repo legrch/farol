@@ -41,17 +41,14 @@ func (n *searchNative) Search(ctx context.Context, r client.SearchRequest) (*cli
 	}
 	return n.result, nil
 }
-func searchFixture(t *testing.T) (leased, *authorities, *approvals, *searchNative, *testClock, SearchQuery) {
+func searchFixture(t *testing.T) (fixtureService, *authorities, *approvals, *searchNative, *testClock, SearchQuery) {
 	t.Helper()
 	_, p, a, n, c, r := fixture(t)
 	p.p.Grant.Capabilities = append(p.p.Grant.Capabilities, authority.Search)
 	a.a.Capabilities = append(a.a.Capabilities, authority.Search)
 	search := &searchNative{native: n}
 	binding := authority.Binding{Identity: p.p.Grant.Identity, ParticipantID: "critic", TurnID: "turn"}
-	s, err := For(New(Deps{Workspace: search, Clock: c}), selectedAccess{access: access{p: p, a: a}, binding: binding})
-	if err != nil {
-		t.Fatal(err)
-	}
+	s := fixed(search, c, &selectedAccess{access: access{p: p, a: a}, binding: binding})
 	return s, p, a, search, c, SearchQuery{WorkspaceID: r.WorkspaceID, RelativePath: ".", Pattern: "Markdown"}
 }
 func TestSearchServiceDescriptorAndCorrelation(t *testing.T) {
@@ -81,20 +78,24 @@ func TestSearchServiceDescriptorAndCorrelation(t *testing.T) {
 func TestSearchServiceInitialRefusals(t *testing.T) {
 	for _, test := range []struct {
 		name, code, source string
-		change             func(*leased, *authorities, *approvals, *SearchQuery)
+		change             func(*fixtureService, *authorities, *approvals, *SearchQuery)
 	}{
-		{"owner", "AUTHORITY_OWNER_MISMATCH", "task-grant", func(s *leased, _ *authorities, _ *approvals, _ *SearchQuery) { s.selected.OwnerID = "other" }},
-		{"epoch", "AUTHORITY_TASK_MISMATCH", "task-grant", func(s *leased, _ *authorities, _ *approvals, _ *SearchQuery) { s.selected.TaskEpoch++ }},
-		{"generation", "AUTHORITY_COMPUTER_MISMATCH", "computer-policy", func(_ *leased, _ *authorities, a *approvals, _ *SearchQuery) { a.a.Generation++ }},
-		{"capability", "AUTHORITY_CAPABILITY_DENIED", "computer-policy", func(_ *leased, _ *authorities, a *approvals, _ *SearchQuery) { a.a.Capabilities = nil }},
-		{"path", "COMPUTER_PATH_INVALID", "task-grant", func(_ *leased, _ *authorities, _ *approvals, r *SearchQuery) { r.RelativePath = "../escape" }},
-		{"empty pattern", "WORKSPACE_INVALID_REQUEST", "contract", func(_ *leased, _ *authorities, _ *approvals, r *SearchQuery) { r.Pattern = "" }},
-		{"invalid UTF8", "WORKSPACE_INVALID_REQUEST", "contract", func(_ *leased, _ *authorities, _ *approvals, r *SearchQuery) { r.Pattern = string([]byte{255}) }},
-		{"UTF16 bound", "WORKSPACE_INVALID_REQUEST", "contract", func(_ *leased, _ *authorities, _ *approvals, r *SearchQuery) {
+		{"owner", "AUTHORITY_OWNER_MISMATCH", "task-grant", func(s *fixtureService, _ *authorities, _ *approvals, _ *SearchQuery) {
+			s.Access.(*selectedAccess).binding.OwnerID = "other"
+		}},
+		{"epoch", "AUTHORITY_TASK_MISMATCH", "task-grant", func(s *fixtureService, _ *authorities, _ *approvals, _ *SearchQuery) {
+			s.Access.(*selectedAccess).binding.TaskEpoch++
+		}},
+		{"generation", "AUTHORITY_COMPUTER_MISMATCH", "computer-policy", func(_ *fixtureService, _ *authorities, a *approvals, _ *SearchQuery) { a.a.Generation++ }},
+		{"capability", "AUTHORITY_CAPABILITY_DENIED", "computer-policy", func(_ *fixtureService, _ *authorities, a *approvals, _ *SearchQuery) { a.a.Capabilities = nil }},
+		{"path", "COMPUTER_PATH_INVALID", "task-grant", func(_ *fixtureService, _ *authorities, _ *approvals, r *SearchQuery) { r.RelativePath = "../escape" }},
+		{"empty pattern", "WORKSPACE_INVALID_REQUEST", "contract", func(_ *fixtureService, _ *authorities, _ *approvals, r *SearchQuery) { r.Pattern = "" }},
+		{"invalid UTF8", "WORKSPACE_INVALID_REQUEST", "contract", func(_ *fixtureService, _ *authorities, _ *approvals, r *SearchQuery) { r.Pattern = string([]byte{255}) }},
+		{"UTF16 bound", "WORKSPACE_INVALID_REQUEST", "contract", func(_ *fixtureService, _ *authorities, _ *approvals, r *SearchQuery) {
 			r.Pattern = strings.Repeat("🌊", 2049)
 		}},
-		{"control", "WORKSPACE_INVALID_REQUEST", "contract", func(_ *leased, _ *authorities, _ *approvals, r *SearchQuery) { r.Pattern = "bad\npattern" }},
-		{"optional port", "WORKSPACE_HELPER_FAILED", "native-workspace", func(s *leased, _ *authorities, _ *approvals, _ *SearchQuery) { s.workspace = &native{} }},
+		{"control", "WORKSPACE_INVALID_REQUEST", "contract", func(_ *fixtureService, _ *authorities, _ *approvals, r *SearchQuery) { r.Pattern = "bad\npattern" }},
+		{"optional port", "WORKSPACE_HELPER_FAILED", "native-workspace", func(s *fixtureService, _ *authorities, _ *approvals, _ *SearchQuery) { s.Files = &native{} }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			s, p, a, n, _, r := searchFixture(t)
@@ -214,10 +215,7 @@ func (a *searchExecutionLease) WithSnapshot(ctx context.Context, id string, insp
 func TestSearchServiceInvalidatedExecutionLeaseRefusesFinalBytes(t *testing.T) {
 	s, p, a, n, c, r := searchFixture(t)
 	lease := &searchExecutionLease{selectedAccess: selectedAccess{access: access{p: p, a: a}, binding: s.selected}}
-	bound, err := For(New(Deps{Workspace: n, Clock: c}), lease)
-	if err != nil {
-		t.Fatal(err)
-	}
+	bound := fixed(n, c, lease)
 	n.searchHook = func() { lease.invalid = true }
 	out, err := bound.Search(context.Background(), r)
 	if out != nil || n.calls != 1 {
@@ -299,7 +297,7 @@ func (n *searchContractNative) Search(_ context.Context, r client.SearchRequest)
 	}
 	return n.result, n.err
 }
-func searchContractFixture(t *testing.T) (leased, *searchContractNative, *searchContractAccess, SearchQuery) {
+func searchContractFixture(t *testing.T) (fixtureService, *searchContractNative, *searchContractAccess, SearchQuery) {
 	t.Helper()
 	now := time.Unix(1000, 0)
 	a := &authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Search}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: now.Add(time.Hour)}
@@ -314,10 +312,7 @@ func searchContractFixture(t *testing.T) (leased, *searchContractNative, *search
 	}
 	access := &searchContractAccess{p: p, a: a, binding: authority.Binding{Identity: identity, ParticipantID: "main", TurnID: "turn"}}
 	n := &searchContractNative{result: &client.SearchResponse{Binding: &client.DirectoryBinding{Root: "/work", RelativePath: ".", ApprovedRoot: workspace.Root{Path: "/work", Device: "1", Inode: "2"}}, Matches: []workspace.Match{{Path: "Note with spaces 🌊.md", Line: 2, Text: "# Known Markdown", Truncated: true}}, ResultLimited: true, ScanLimited: true}}
-	service, err := For(New(Deps{Workspace: n, Clock: fake.Clock{At: now}}), access)
-	if err != nil {
-		t.Fatal(err)
-	}
+	service := fixed(n, fake.Clock{At: now}, access)
 	return service, n, access, SearchQuery{WorkspaceID: "work", RelativePath: ".", Pattern: "Markdown"}
 }
 func TestSearchContractMapsIndependentResultsAndCorrelation(t *testing.T) {

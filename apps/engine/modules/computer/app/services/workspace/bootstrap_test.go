@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -20,7 +21,12 @@ func bootstrapRequest(directory string) BootstrapQuery {
 }
 func TestBootstrapOrderedChainTwiceWithExactCoverageAndCorrelation(t *testing.T) {
 	s, _, _, n, _, _ := discoveryFixture(t)
+	route := &observed{Route: s.Route}
+	s.Service.route = func() (capability.ReadRoute, error) { return route, nil }
 	out, err := s.Bootstrap(context.Background(), bootstrapRequest("src/nested"))
+	if !slices.Equal(route.kinds, []authority.Capability{authority.Read}) || route.catalogues != 0 {
+		t.Fatal("bootstrap renewed its lease", route.kinds)
+	}
 	if err != nil || out == nil {
 		t.Fatal(err)
 	}
@@ -272,7 +278,7 @@ func TestBootstrapBindsEveryReadToOnePhysicalTree(t *testing.T) {
 
 // inspected is a discovery fixture whose native checks answer binding, which a
 // test changes before it asks.
-func inspected(t *testing.T) (leased, *authorities, *approvals, *discoveryNative, *client.DirectoryBinding) {
+func inspected(t *testing.T) (fixtureService, *authorities, *approvals, *discoveryNative, *client.DirectoryBinding) {
 	t.Helper()
 	s, p, a, n, _, _ := discoveryFixture(t)
 	binding := &client.DirectoryBinding{Root: "/work", ApprovedRoot: workspace.Root{Path: "/work", Device: "1", Inode: "2"}, Physical: testWitness, ApprovedPhysical: testWitness}
@@ -471,16 +477,13 @@ func (n *contextContractNative) Read(context.Context, client.ReadRequest) (*clie
 	return &client.ReadResponse{Text: "rules", Bytes: 5, SHA256: "0000000000000000000000000000000000000000000000000000000000000000", Physical: live, ApprovedPhysical: live}, nil
 }
 
-func contextContractFixture(t *testing.T) (leased, *contextContractNative) {
+func contextContractFixture(t *testing.T) (fixtureService, *contextContractNative) {
 	t.Helper()
 	_, _, access, _ := searchContractFixture(t)
 	access.a.Capabilities = []authority.Capability{authority.List, authority.Read}
 	access.p.Grant.Capabilities = []authority.Capability{authority.List, authority.Read}
 	n := &contextContractNative{}
-	service, err := For(New(Deps{Workspace: n, Clock: fake.Clock{At: access.p.Grant.ExpiresAt.Add(-1e9)}}), access)
-	if err != nil {
-		t.Fatal(err)
-	}
+	service := fixed(n, fake.Clock{At: access.p.Grant.ExpiresAt.Add(-1e9)}, access)
 	return service, n
 }
 

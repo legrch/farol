@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -33,7 +32,7 @@ func TestComputerRootSearchUsesCurrentSelectedOwner(t *testing.T) {
 			case "expired":
 				native.After = func() { clock.now = clock.now.Add(16 * time.Second) }
 			}
-			method := workspace.RouteOf(route).Methods(wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, typedCalls())["computer.workspace.search"]
+			method := workspaceCalls(route).Methods(wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, typedCalls(), true)["computer.workspace.search"]
 			out := computerInvoke(t, method, body)
 			if mode == "allowed" {
 				if out.Status != "ok" || native.Calls != 1 {

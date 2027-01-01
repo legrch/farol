@@ -91,7 +91,7 @@ func (e *engine) created(operation string) string {
 
 func (e *engine) status(taskID string) *handoff.StatusResult {
 	e.T.Helper()
-	out, err := e.connector().Status(context.Background(), handoff.StatusQuery{TaskID: taskID})
+	out, err := e.connector().Status(context.Background(), handoff.StatusCommand{TaskID: taskID})
 	if err != nil {
 		e.T.Fatal("status", err)
 	}

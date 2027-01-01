@@ -9,7 +9,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-type StatusQuery struct {
+// StatusCommand asks for one task. What it sees of a running turn it also stores.
+type StatusCommand struct {
 	TaskID string
 	// IncludeEvidence asks for what an ended turn reported too, which is a slow
 	// read of Codex of its own.
@@ -35,13 +36,13 @@ type StatusResult struct {
 }
 
 // Status observes a running turn, or says that it did not.
-func (s *Service) Status(ctx context.Context, q StatusQuery) (*StatusResult, error) {
+func (s *Service) Status(ctx context.Context, cmd StatusCommand) (*StatusResult, error) {
 	return seen(ctx, s, func(ctx context.Context, one call) (*StatusResult, error) {
-		found, reader, err := one.told(ctx, q.TaskID)
+		found, reader, err := one.told(ctx, cmd.TaskID)
 		if err != nil {
 			return nil, err
 		}
-		out, err := s.stated(ctx, one, reader, found, q.IncludeEvidence)
+		out, err := s.stated(ctx, one, reader, found, cmd.IncludeEvidence)
 		if err := one.closing(ctx, reader, err); err != nil {
 			return nil, err
 		}

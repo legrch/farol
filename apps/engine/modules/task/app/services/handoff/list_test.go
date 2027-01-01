@@ -72,8 +72,8 @@ func TestAnotherGrantSeesNothingOfATask(t *testing.T) {
 				t.Fatal("rows", rows)
 			}
 			for _, asked := range []string{id, "t-000000000000000000000000"} {
-				_, status := e.call(handofffixture.Allowed).Status(context.Background(), StatusQuery{TaskID: asked})
-				_, result := e.call(handofffixture.Allowed).Result(context.Background(), ResultQuery{TaskID: asked, DispatchID: "op"})
+				_, status := e.call(handofffixture.Allowed).Status(context.Background(), StatusCommand{TaskID: asked})
+				_, result := e.call(handofffixture.Allowed).Result(context.Background(), ResultCommand{TaskID: asked, DispatchID: "op"})
 				_, message := e.call(handofffixture.Allowed).Message(context.Background(), following(asked, "op", "steer"))
 				_, next := e.call(handofffixture.Allowed).Continue(context.Background(), ContinueCommand(following(asked, "op", "next")))
 				_, stop := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(asked, "op", "stop"))
@@ -128,7 +128,7 @@ func TestARenumberedVolumeKeepsItsTasks(t *testing.T) {
 	if s := e.status(id); !s.Observed || s.Row.Lifecycle != task.Completed || s.Capabilities != (task.Capabilities{}) {
 		t.Fatal(s)
 	}
-	if out, err := e.call(handofffixture.Allowed).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"}); err != nil || out.Text != "done" {
+	if out, err := e.call(handofffixture.Allowed).Result(context.Background(), ResultCommand{TaskID: id, DispatchID: "op"}); err != nil || out.Text != "done" {
 		t.Fatal(out, err)
 	}
 	e.created("second")
@@ -228,13 +228,13 @@ func TestEachRowIsReadUnderItsOwnBinding(t *testing.T) {
 		if ids := listedIDs(t, e); len(ids) != 1 || ids[0] != second {
 			t.Fatal(ids)
 		}
-		_, status := call.Status(ctx, StatusQuery{TaskID: first})
-		_, result := call.Result(ctx, ResultQuery{TaskID: first, DispatchID: "op"})
+		_, status := call.Status(ctx, StatusCommand{TaskID: first})
+		_, result := call.Result(ctx, ResultCommand{TaskID: first, DispatchID: "op"})
 		_, operation := call.Operation(ctx, OperationQuery{OperationID: "op"})
 		if status != domain.ErrNotFound || result != domain.ErrNotFound || operation != domain.ErrNotFound {
 			t.Fatal(status, result, operation)
 		}
-		if out, err := call.Result(ctx, ResultQuery{TaskID: second, DispatchID: "second"}); err != nil || out.Text != "done" {
+		if out, err := call.Result(ctx, ResultCommand{TaskID: second, DispatchID: "second"}); err != nil || out.Text != "done" {
 			t.Fatal(out, err)
 		}
 	}
@@ -243,7 +243,7 @@ func TestEachRowIsReadUnderItsOwnBinding(t *testing.T) {
 	if _, err := call.List(ctx, ListQuery{}); err != domain.ErrUnavailable {
 		t.Fatal(err)
 	}
-	if _, err := call.Status(ctx, StatusQuery{TaskID: first}); err != domain.ErrUnavailable {
+	if _, err := call.Status(ctx, StatusCommand{TaskID: first}); err != domain.ErrUnavailable {
 		t.Fatal(err)
 	}
 }
@@ -296,7 +296,7 @@ func TestARowThatIsNotOursIsNeverAskedAbout(t *testing.T) {
 		w := e.Ways()
 		row.Task = revised(t, row.Task, change)
 		e.Records.ProfileJournal = stubbed{e.Records.ProfileJournal, *row}
-		_, status := e.call(handofffixture.Allowed).Status(context.Background(), StatusQuery{TaskID: id})
+		_, status := e.call(handofffixture.Allowed).Status(context.Background(), StatusCommand{TaskID: id})
 		if rows := e.rows(); len(rows) != 0 || status != domain.ErrNotFound || w.Journals != 0 || w.Looks() != 0 {
 			t.Fatal(name, rows, status, w.Journals)
 		}
@@ -309,7 +309,7 @@ func TestAFolderWithdrawnDuringAReadWithholdsTheAnswer(t *testing.T) {
 	id := e.created("op")
 	w := e.Ways()
 	e.Codex.Seen = func() { w.Gone["/fixture/project"] = domain.ErrIdentity }
-	if out, err := e.call(handofffixture.Allowed).Status(context.Background(), StatusQuery{TaskID: id}); out != nil || err == nil {
+	if out, err := e.call(handofffixture.Allowed).Status(context.Background(), StatusCommand{TaskID: id}); out != nil || err == nil {
 		t.Fatal(out, err)
 	}
 }
@@ -337,9 +337,9 @@ func (j fencedJournal) Lookup(ctx context.Context, id string) (*repo.OperationRe
 // reads are the reads of one row, each of the given task and operation.
 func reads(e *engine, taskID, operationID string) map[string]error {
 	ctx, call := context.Background(), e.call(handofffixture.Allowed)
-	_, status := call.Status(ctx, StatusQuery{TaskID: taskID})
-	_, evidence := call.Status(ctx, StatusQuery{TaskID: taskID, IncludeEvidence: true})
-	_, result := call.Result(ctx, ResultQuery{TaskID: taskID, DispatchID: operationID})
+	_, status := call.Status(ctx, StatusCommand{TaskID: taskID})
+	_, evidence := call.Status(ctx, StatusCommand{TaskID: taskID, IncludeEvidence: true})
+	_, result := call.Result(ctx, ResultCommand{TaskID: taskID, DispatchID: operationID})
 	_, operation := call.Operation(ctx, OperationQuery{OperationID: operationID})
 	return map[string]error{"status": status, "evidence": evidence, "result": result, "operation": operation}
 }
@@ -390,11 +390,11 @@ func TestARowRefusedForItselfAnswersAsOneThatNeverWas(t *testing.T) {
 				// Withdrawn once the read has its grant.
 				for read, ask := range map[string]func() error{
 					"status": func() error {
-						_, err := e.call(handofffixture.Allowed).Status(t.Context(), StatusQuery{TaskID: out.TaskID})
+						_, err := e.call(handofffixture.Allowed).Status(t.Context(), StatusCommand{TaskID: out.TaskID})
 						return err
 					},
 					"result": func() error {
-						_, err := e.call(handofffixture.Allowed).Result(t.Context(), ResultQuery{TaskID: out.TaskID, DispatchID: "op"})
+						_, err := e.call(handofffixture.Allowed).Result(t.Context(), ResultCommand{TaskID: out.TaskID, DispatchID: "op"})
 						return err
 					},
 					"operation": func() error {
@@ -416,12 +416,12 @@ func TestARowRefusedForItselfAnswersAsOneThatNeverWas(t *testing.T) {
 				e.Project = func(context.Context, publication.AgentProject) (bool, error) { return true, nil }
 			}
 			// What an authorised row answers is not changed by the fence.
-			if _, err := e.call(handofffixture.Allowed).Status(t.Context(), StatusQuery{TaskID: out.TaskID}); err != nil {
+			if _, err := e.call(handofffixture.Allowed).Status(t.Context(), StatusCommand{TaskID: out.TaskID}); err != nil {
 				t.Error(state, fenced, "authorised", err)
 			}
 			// A publication that cannot be asked is not an ID that never was.
 			w.Refused["/fixture/project"] = domain.ErrUnavailable
-			if _, err := e.call(handofffixture.Allowed).Status(t.Context(), StatusQuery{TaskID: out.TaskID}); err != domain.ErrUnavailable {
+			if _, err := e.call(handofffixture.Allowed).Status(t.Context(), StatusCommand{TaskID: out.TaskID}); err != domain.ErrUnavailable {
 				t.Error(state, fenced, "unavailable", err)
 			}
 			delete(w.Refused, "/fixture/project")
@@ -457,7 +457,7 @@ func TestAReadingGrantOfAnotherLifetimeTellsNothing(t *testing.T) {
 	id := e.created("op")
 	e.Ways()
 	e.Grant.Origin = codex.ProfileOrigin{ProfileID: "other", BackendGeneration: "generation", OwnerID: "owner"}
-	if _, err := e.call(handofffixture.Allowed).Status(context.Background(), StatusQuery{TaskID: id}); err != domain.ErrUnavailable {
+	if _, err := e.call(handofffixture.Allowed).Status(context.Background(), StatusCommand{TaskID: id}); err != domain.ErrUnavailable {
 		t.Fatal(err)
 	}
 }
@@ -476,7 +476,7 @@ func TestAFolderTheParticipantMayNotReadHidesItsRowsAlone(t *testing.T) {
 	if ids := listedIDs(t, e); len(ids) != 1 || ids[0] != first {
 		t.Fatal(ids)
 	}
-	if _, err := e.call(handofffixture.Allowed).Status(context.Background(), StatusQuery{TaskID: second}); err != domain.ErrNotFound {
+	if _, err := e.call(handofffixture.Allowed).Status(context.Background(), StatusCommand{TaskID: second}); err != domain.ErrNotFound {
 		t.Fatal(err)
 	}
 }

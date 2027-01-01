@@ -3,7 +3,6 @@ package container
 import (
 	"context"
 	"runtime"
-	"sync"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -20,16 +19,18 @@ import (
 	handoffcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/lifetime"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/observation"
+	policycap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/model"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	policysvc "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/source"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 	policyapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
@@ -78,13 +79,13 @@ func (r *container) task() *taskOwners {
 // for Codex, and the desktop's calls of tunnel.
 func ServeMethods(conduit *tunnelcap.Capability, desktop *tunnel.Service) (map[string]envelope.Method, error) {
 	decoder := policyclient.JSONDecoder{}
-	return invocation.Open(CodexCalls(codexDiscovery(nil)), TunnelCalls(desktop, conduit), PolicyCalls(policy.NewCatalogue(modelPolicy(), decoder)))
+	return invocation.Open(CodexCalls(codexDiscovery(nil)), TunnelCalls(desktop, conduit), PolicyCalls(policysvc.New(policysvc.Deps{Policy: modelPolicy(), Catalogue: decoder})))
 }
 
 // modelPolicy is a new policy of the models that Farol may ask Codex for. Each
 // caller keeps its own for as long as it lives.
-func modelPolicy() *policy.Service {
-	return policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, policy.Providers())
+func modelPolicy() *policycap.Capability {
+	return policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: policy.Supported()})
 }
 
 // codexDiscovery looks for Codex in this account's places. pick runs a found one
@@ -97,8 +98,8 @@ func codexDiscovery(pick client.CodexPick) *discover.Capability {
 // taskReaders answers in process what the settings writer asks of Task.
 func taskReaders() (settingspeer.Client, modelpeer.Client) {
 	rule := modelPolicy()
-	current := settingsapi.New(settings.New(settingsclient.JSONDecoder{}, policy.Identities{Policy: rule}, settingsclient.JSONComparator{}))
-	return settingspeer.New(current), modelpeer.New(policyapi.New(rule))
+	current := settingsapi.New(settings.New(settingsclient.JSONDecoder{}, rule, settingsclient.JSONComparator{}))
+	return settingspeer.New(current), modelpeer.New(policyapi.New(policysvc.New(policysvc.Deps{Policy: rule})))
 }
 
 // taskCodex is the one Codex of a run: the check behind its grants, the clients
@@ -159,7 +160,7 @@ func (a *taskArea) sharedLifetime() capability.Lifetime {
 // facts of its request.
 func TaskCurrentSource() *sourceapi.Server {
 	rule := modelPolicy()
-	return sourceapi.New(source.New(settingsclient.JSONDecoder{}, policy.Models{Policy: rule}))
+	return sourceapi.New(source.New(settingsclient.JSONDecoder{}, rule))
 }
 
 // TaskCarrier derives what a publication of one profile carries for Task: the
@@ -182,32 +183,19 @@ func (a *taskArea) handoff(measured func() *sourceapi.Controls) (*handoffcap.Cap
 	daemon := codexclient.NewDaemon(a.home, work, signature.New())
 	discovery := codexDiscovery(probe.New(work))
 	// Both openings share one agent capability, which is inert until a read asks it.
-	agents := sync.OnceValues(func() (*agent.Capability, error) {
-		return agent.New(a.lifetime, agent.Deps{Publication: published,
-			Hosts:  discovery,
-			Daemon: daemon, Connections: codexclient.NewConnections(work), Folders: codexclient.Folders{},
-			Models:    policy.AgentModels{Policy: modelPolicy()},
-			ProfileID: parent.Origin(chats).ProfileID, HostID: a.read.HostID, Home: codexHome, WithTimeout: context.WithTimeout})
-	})
+	worker := agent.New(a.lifetime, agent.Deps{Publication: published,
+		Hosts:  discovery,
+		Daemon: daemon, Connections: codexclient.NewConnections(work), Folders: codexclient.Folders{},
+		Models:    modelPolicy(),
+		ProfileID: parent.Origin(chats).ProfileID, HostID: a.read.HostID, Home: codexHome, WithTimeout: context.WithTimeout})
 	granting := &taskpublicationpeer.AgentGrants{Agents: published, HostID: a.read.HostID, Home: codexHome, Scratch: shared.Scratch,
 		Verifier: a.codexOf().verifier, Now: a.codexOf().now, Retained: grants.Retained}
 	run := handoffcap.New(handoffcap.Deps{Rights: a.rights, Clock: systemclock.System{}, WithDeadline: context.WithDeadline,
 		WithTimeout: context.WithTimeout,
-		Agents: func(ctx context.Context) error {
-			worker, err := agents()
-			if err != nil {
-				// An agent capability that could not be made has nothing to end.
-				return nil
-			}
-			return worker.Close(ctx)
-		},
-		Daemon: daemon.Close, Discovery: discovery.Close, Lifetime: shared.Retire,
+		Agents:      worker.Close,
+		Daemon:      daemon.Close, Discovery: discovery.Close, Lifetime: shared.Retire,
 		Open: func(launched func()) (none capability.HandoffParts, err error) {
 			p, err := shared.Open()
-			if err != nil {
-				return none, err
-			}
-			worker, err := agents()
 			if err != nil {
 				return none, err
 			}
@@ -232,7 +220,7 @@ func (a *taskArea) handoff(measured func() *sourceapi.Controls) (*handoffcap.Cap
 	// The owner's stop reaches the same server where this run remembers no way.
 	owners := grants.Owners(measured)
 	owners.Reach, owners.Home = func() (capability.AgentReach, error) {
-		return agents()
+		return worker, nil
 	}, codexHome
 	return run, served, owner.New(owner.Deps{Run: run, Ways: owners, Budget: deadlines, Clock: systemclock.System{}})
 }
@@ -295,11 +283,7 @@ func HandoffCalls(tasks *handoff.Service) invocation.Group {
 			taskv1connect.HandoffServiceStopProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{
-				envelope.When(handoff.Rights(tasks).See, func() map[string]envelope.Method { return handoffrpc.Reads(opened) }),
-				envelope.When(handoff.Rights(tasks).Creates(), func() map[string]envelope.Method { return handoffrpc.Starts(opened) }),
-				envelope.When(handoff.Rights(tasks).Controls(), func() map[string]envelope.Method { return handoffrpc.Changes(opened) }),
-			}
+			return handoffrpc.Methods(opened, handoff.Rights(tasks))
 		},
 	}
 }

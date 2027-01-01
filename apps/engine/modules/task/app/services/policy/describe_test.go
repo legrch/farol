@@ -5,20 +5,22 @@ import (
 	"errors"
 	"testing"
 
+	policycap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/policy"
 )
 
-type cataloguePolicyStub struct{ policy *client.TaskModelPolicy }
+type cataloguePolicyStub struct{ policy *policy.Policy }
 
-func (d cataloguePolicyStub) DecodePolicy(raw []byte) (*client.TaskModelPolicy, error) {
+func (d cataloguePolicyStub) DecodePolicy(raw []byte) (*policy.Policy, error) {
 	if len(raw) > 0 {
 		raw[0] = 'x'
 	}
 	return d.policy, nil
 }
-func (d cataloguePolicyStub) DecodeSelection([]byte) (client.TaskModelPolicyRequest, error) {
-	return client.TaskModelPolicyRequest{}, nil
+func (d cataloguePolicyStub) DecodeSelection([]byte) (policy.Request, error) {
+	return policy.Request{}, nil
 }
 
 type catalogueDecoderStub struct {
@@ -39,19 +41,19 @@ func (d catalogueDecoderStub) ModelOrder(raw []byte, _ string) ([]string, error)
 	}
 	return d.order, d.orderErr
 }
-func described(s *Service, config []byte, harness string, catalogue []byte, decoder client.TaskModelCatalogueDecoder) (*DescribeResult, error) {
-	return NewCatalogue(s, decoder).Describe(context.Background(), DescribeQuery{Config: config, Harness: harness, Catalogue: catalogue})
+func described(d client.TaskModelPolicyDecoder, config []byte, harness string, catalogue []byte, decoder client.TaskModelCatalogueDecoder) (*DescribeResult, error) {
+	return New(Deps{Policy: policycap.New(policycap.Deps{Decoder: d}), Catalogue: decoder}).Describe(context.Background(), DescribeQuery{Config: config, Harness: harness, Catalogue: catalogue})
 }
-func catalogueFixture() (*client.TaskModelPolicy, *catalogueDecoderStub) {
+func catalogueFixture() (*policy.Policy, *catalogueDecoderStub) {
 	effort := "high"
-	policy := &client.TaskModelPolicy{DefaultHarness: "codex", Harnesses: map[string]client.TaskModelHarness{"codex": {DefaultModel: "alias", Models: map[string]client.TaskModel{"alias": {Model: "runtime", DefaultEffort: &effort}}}}}
+	configured := &policy.Policy{DefaultHarness: "codex", Harnesses: map[string]policy.Harness{"codex": {DefaultModel: "alias", Models: map[string]policy.Model{"alias": {Model: "runtime", DefaultEffort: &effort}}}}}
 	observedEffort := "low"
 	decoder := &catalogueDecoderStub{catalogue: codex.RuntimeCatalogue{Status: "ready", Source: "model/list", Scope: "test", Models: []codex.RuntimeModel{{ID: "one", Model: "runtime", SupportedEfforts: []string{"high"}, DefaultEffort: &observedEffort}}}, order: []string{"alias"}}
-	return policy, decoder
+	return configured, decoder
 }
 func TestCatalogueDefensiveCopies(t *testing.T) {
-	policy, decoder := catalogueFixture()
-	service := New(cataloguePolicyStub{policy}, nil, nil)
+	configured, decoder := catalogueFixture()
+	service := cataloguePolicyStub{configured}
 	config, raw := []byte("config"), []byte("catalogue")
 	out, err := described(service, config, "codex", raw, decoder)
 	if err != nil {
@@ -60,7 +62,7 @@ func TestCatalogueDefensiveCopies(t *testing.T) {
 	if string(config) != "config" || string(raw) != "catalogue" {
 		t.Fatal("decoder mutated caller bytes")
 	}
-	*policy.Harnesses["codex"].Models["alias"].DefaultEffort = "changed"
+	*configured.Harnesses["codex"].Models["alias"].DefaultEffort = "changed"
 	*decoder.catalogue.Models[0].DefaultEffort = "changed"
 	decoder.catalogue.Models[0].SupportedEfforts[0] = "changed"
 	decoder.catalogue.Models[0].ID = "changed"
@@ -70,39 +72,39 @@ func TestCatalogueDefensiveCopies(t *testing.T) {
 	}
 	*out.Configured[0].DefaultEffort = "output"
 	out.Catalogue.Models[0].SupportedEfforts[0] = "output"
-	if *policy.Harnesses["codex"].Models["alias"].DefaultEffort != "changed" || decoder.catalogue.Models[0].SupportedEfforts[0] != "changed" {
+	if *configured.Harnesses["codex"].Models["alias"].DefaultEffort != "changed" || decoder.catalogue.Models[0].SupportedEfforts[0] != "changed" {
 		t.Fatal("output mutated decoder state")
 	}
 }
 func TestCatalogueRejectsInvalidAdapterOrder(t *testing.T) {
 	for _, order := range [][]string{nil, {}, {"other"}, {"alias", "alias"}} {
-		policy, decoder := catalogueFixture()
+		configured, decoder := catalogueFixture()
 		decoder.order = order
-		if out, err := described(New(cataloguePolicyStub{policy}, nil, nil), nil, "codex", nil, decoder); out != nil || err == nil || err.Error() != CatalogueUnavailable {
+		if out, err := described(cataloguePolicyStub{configured}, nil, "codex", nil, decoder); out != nil || err == nil || err.Error() != CatalogueUnavailable {
 			t.Fatalf("order %v: %v %v", order, out, err)
 		}
 	}
-	policy, decoder := catalogueFixture()
+	configured, decoder := catalogueFixture()
 	decoder.orderErr = errors.New("adapter")
-	if _, err := described(New(cataloguePolicyStub{policy}, nil, nil), nil, "codex", nil, decoder); err == nil || err.Error() != CatalogueUnavailable {
+	if _, err := described(cataloguePolicyStub{configured}, nil, "codex", nil, decoder); err == nil || err.Error() != CatalogueUnavailable {
 		t.Fatalf("adapter error %v", err)
 	}
 	// Same cardinality still requires complete, unique membership.
-	policy.Harnesses["codex"].Models["second"] = client.TaskModel{Model: "runtime"}
+	configured.Harnesses["codex"].Models["second"] = policy.Model{Model: "runtime"}
 	decoder.orderErr = nil
 	decoder.order = []string{"alias", "alias"}
-	if _, err := described(New(cataloguePolicyStub{policy}, nil, nil), nil, "codex", nil, decoder); err == nil || err.Error() != CatalogueUnavailable {
+	if _, err := described(cataloguePolicyStub{configured}, nil, "codex", nil, decoder); err == nil || err.Error() != CatalogueUnavailable {
 		t.Fatal("duplicate accepted")
 	}
 }
 func TestCatalogueMissingDependenciesAndInvalidValues(t *testing.T) {
-	policy, decoder := catalogueFixture()
-	for _, service := range []*Service{nil, New(nil, nil, nil)} {
-		if _, err := described(service, nil, "codex", nil, decoder); err == nil || err.Error() != CatalogueUnavailable {
+	configured, decoder := catalogueFixture()
+	for _, service := range []*Service{nil, New(Deps{Catalogue: decoder}), New(Deps{Policy: policycap.New(policycap.Deps{}), Catalogue: decoder})} {
+		if _, err := service.Describe(context.Background(), DescribeQuery{Harness: "codex"}); err == nil || err.Error() != CatalogueUnavailable {
 			t.Fatalf("nil service %v", err)
 		}
 	}
-	service := New(cataloguePolicyStub{policy}, nil, nil)
+	service := cataloguePolicyStub{configured}
 	if _, err := described(service, nil, "codex", nil, nil); err == nil || err.Error() != CatalogueUnavailable {
 		t.Fatalf("nil decoder %v", err)
 	}
@@ -122,17 +124,17 @@ func TestCatalogueMissingDependenciesAndInvalidValues(t *testing.T) {
 
 type mutatingCatalogueDecoder struct {
 	*catalogueDecoderStub
-	policy *client.TaskModelPolicy
+	policy *policy.Policy
 }
 
 func (d mutatingCatalogueDecoder) ModelOrder(raw []byte, harness string) ([]string, error) {
-	d.policy.Harnesses[harness].Models["alias"] = client.TaskModel{Model: "mutated"}
+	d.policy.Harnesses[harness].Models["alias"] = policy.Model{Model: "mutated"}
 	d.catalogue.Models[0].SupportedEfforts[0] = "mutated"
 	return d.catalogueDecoderStub.ModelOrder(raw, harness)
 }
 func TestCatalogueSnapshotsBeforeNextAdapterCall(t *testing.T) {
-	policy, decoder := catalogueFixture()
-	out, err := described(New(cataloguePolicyStub{policy}, nil, nil), nil, "codex", nil, mutatingCatalogueDecoder{decoder, policy})
+	configured, decoder := catalogueFixture()
+	out, err := described(cataloguePolicyStub{configured}, nil, "codex", nil, mutatingCatalogueDecoder{decoder, configured})
 	if err != nil {
 		t.Fatal(err)
 	}

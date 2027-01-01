@@ -19,13 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain"
-
 	"connectrpc.com/connect/v2"
-	"golang.org/x/sys/unix"
-
-	"github.com/legrch/netgex/rpc"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -43,6 +37,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -61,6 +56,8 @@ import (
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/tests/support/handofffixture"
 	"github.com/legrch/farol/tests/support/memorygrants"
+	"github.com/legrch/netgex/rpc"
+	"golang.org/x/sys/unix"
 )
 
 // host is one approved folder with two repositories in it, each with one task of
@@ -366,7 +363,7 @@ func hosted(t *testing.T) *host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.methods = handoffrpc.Reads(opened)
+	h.methods = handoffrpc.Methods(opened, task.HandoffRights{See: true})[0]
 	// The turn of "one" is seen to have ended, over the route of its project. The
 	// route is that of "two" again, whose pending start a status looks for.
 	saved := h.binding

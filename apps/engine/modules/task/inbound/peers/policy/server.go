@@ -7,7 +7,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	policysvc "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/policy"
 )
 
 type Request struct {
@@ -29,14 +30,14 @@ var ErrUnavailable = errors.New("TASK_MODEL_POLICY_UNAVAILABLE")
 
 // resolver is what this contract asks of the model policy service.
 type resolver interface {
-	Resolve(context.Context, policy.ResolveQuery) (*policy.ResolveResult, error)
+	Resolve(context.Context, policysvc.ResolveQuery) (*policysvc.ResolveResult, error)
 }
 
 type Server struct{ service resolver }
 
 func New(service resolver) *Server {
 	// A nil service must stay absent so that Resolve refuses it.
-	if service == (*policy.Service)(nil) {
+	if service == (*policysvc.Service)(nil) {
 		return &Server{}
 	}
 	return &Server{service: service}
@@ -55,7 +56,7 @@ func (c *Server) Resolve(ctx context.Context, in Request) (*Response, error) {
 	if c == nil || c.service == nil || ctx == nil || ctx.Err() != nil {
 		return nil, ErrUnavailable
 	}
-	result, err := c.service.Resolve(ctx, policy.ResolveQuery{Config: detached(in.Config, policy.MaxPolicyBytes), Selection: detached(in.Selection, policy.MaxSelectionBytes)})
+	result, err := c.service.Resolve(ctx, policysvc.ResolveQuery{Config: detached(in.Config, policy.MaxPolicyBytes), Selection: detached(in.Selection, policy.MaxSelectionBytes)})
 	if ctx.Err() != nil || err != nil {
 		return nil, ErrUnavailable
 	}

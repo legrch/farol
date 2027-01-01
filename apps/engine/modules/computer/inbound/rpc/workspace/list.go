@@ -2,13 +2,10 @@ package workspace
 
 import (
 	"context"
-	"strings"
-
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -25,48 +22,26 @@ var listing = operation[wire.ComputerListRequest, *computerv1.ListResponse]{
 }
 
 // List is the desktop method of the opened list.
-func List(opened map[string]rpc.Method) func(Route, wire.Context) desktopenvelope.Method {
+func List(opened map[string]rpc.Method) func(Calls, wire.Context) desktopenvelope.Method {
 	return serve(opened, "computer.workspace.list", listing)
 }
 
 // List lists one folder under the lease of this operation.
 func (*Server) List(ctx context.Context, in *computerv1.ListRequest) (*computerv1.ListResponse, error) {
-	service, call, err := lease(ctx, bindingOf(in), authority.List)
+	call, err := callerOf(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out, err := service.List(ctx, workspacesvc.ListQuery{WorkspaceID: in.GetWorkspaceId(), RelativePath: in.GetRelativePath()})
+	out, err := call.service.List(ctx, workspacesvc.ListQuery{Expected: bindingOf(in), WorkspaceID: in.GetWorkspaceId(), RelativePath: in.GetRelativePath()})
 	if err != nil {
-		return nil, call.failed(workspace.Disclosed(err))
+		return nil, call.answer(err, workspace.Disclosed)
 	}
-	if !listed(out.Entries) {
+	if !workspace.Names(out.Entries) {
 		return nil, errInvalid
 	}
 	return &computerv1.ListResponse{OwnerId: in.GetOwnerId(), SessionId: in.GetSessionId(), TaskId: in.GetTaskId(), TaskEpoch: in.GetTaskEpoch(),
 		ParticipantId: in.GetParticipantId(), TurnId: in.GetTurnId(), Generation: in.GetGeneration(), CallId: in.GetCallId(), WorkspaceId: in.GetWorkspaceId(), RelativePath: in.GetRelativePath(),
 		Entries: out.Entries, Truncated: out.Truncated, Unshown: unshown(out.Unshown)}, nil
-}
-
-// listed reports whether entries are names of one folder, each once: a file or
-// a folder, which ends with a slash. The schema of the wire does not look into
-// this list.
-func listed(entries []string) bool {
-	if len(entries) > 500 {
-		return false
-	}
-	seen := make(map[string]bool, len(entries))
-	for _, entry := range entries {
-		name := strings.TrimSuffix(entry, "/")
-		if !written(name) || len(name) == 0 || len(name) > 255 || name == "." || name == ".." || strings.ContainsAny(name, "/\\") || strings.ContainsFunc(name, control) || seen[name] {
-			return false
-		}
-		seen[name] = true
-	}
-	return true
-}
-
-func control(r rune) bool {
-	return r < 32 || r == 127
 }
 
 // unshown is what an answer passed over, and nothing where it passed over

@@ -10,8 +10,8 @@ own → `computer/infra/peers/publication`, which gives Task the facts
 (`inbound/peers/source`) and Computer's projection of the approval
 (`computer/inbound/peers/approval`) → `infra/peers/publication` → the Task publication
 capability → current-settings decoder and existing configured-model policy owner.
-The Task app uses a consumer-owned model resolver, which `app/services/policy`
-answers in its own package. There is no application-service import of a sibling
+The Task app uses a consumer-owned model resolver, which `app/capabilities/policy`
+answers. There is no application-service import of a sibling
 service and no second selection engine.
 
 `app/capabilities/publication` owns the derivation and the join over its own source

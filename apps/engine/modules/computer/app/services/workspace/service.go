@@ -18,40 +18,95 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
-// Deps are what every read of one route shares.
+// Deps supplies the clock and the current route for each operation.
 type Deps struct {
-	Workspace client.Workspace
-	Clock     clock.Clock
+	Clock clock.Clock
+	Route func() (capability.ReadRoute, error)
 }
 
 type Service struct {
-	workspace client.Workspace
-	clock     clock.Clock
+	clock clock.Clock
+	route func() (capability.ReadRoute, error)
 }
 
 func New(dependencies Deps) *Service {
-	return &Service{workspace: dependencies.Workspace, clock: dependencies.Clock}
+	return &Service{clock: dependencies.Clock, route: dependencies.Route}
 }
 
-// leased is the service under the lease of one call. Who reads is the binding of
-// that lease.
+// leased belongs to one operation, including all passes of discovery.
 type leased struct {
-	*Service
-	access   capability.ExecutionAccessRepository
-	selected authority.Binding
+	workspace client.Workspace
+	clock     clock.Clock
+	access    capability.ExecutionAccessRepository
+	selected  authority.Binding
 }
 
-// For binds composite discovery to an existing operation lease. It neither
-// admits nor renews authority; no request IDs select a current task.
-func For(service *Service, lease capability.ExecutionAccessRepository) (leased, error) {
-	if lease == nil || service == nil || service.workspace == nil || service.clock == nil {
-		return leased{}, authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
+// AdmissionError keeps a failed selection of the route, and an unclassified lease
+// error, distinct from a file failure. Only the adapter knows the caller's error
+// vocabulary.
+type AdmissionError struct {
+	Cause     error
+	Selection bool
+}
+
+func (e *AdmissionError) Error() string {
+	return e.Cause.Error()
+}
+
+func (e *AdmissionError) Unwrap() error { return e.Cause }
+
+func admissionFailure(err error, selection bool) error {
+	refusal := workspace.RouteFailure(err)
+	var decided *domain.WorkspaceFailure
+	if selection || !errors.As(refusal, &decided) || decided == nil {
+		return &AdmissionError{Cause: refusal, Selection: selection}
+	}
+	return decided
+}
+
+// current asks the owner on every call, even after a refusal.
+func (s *Service) current(ctx context.Context) (capability.ReadRoute, error) {
+	if err := cancelled(ctx); err != nil {
+		return nil, err
+	}
+	if s == nil || s.route == nil {
+		return nil, admissionFailure(workspace.Unavailable(), true)
+	}
+	route, err := s.route()
+	if err != nil {
+		return nil, admissionFailure(err, true)
+	}
+	if route == nil {
+		return nil, admissionFailure(workspace.Unavailable(), true)
+	}
+	return route, nil
+}
+
+func (s *Service) take(ctx context.Context, expected authority.Binding, kind authority.Capability) (leased, error) {
+	route, err := s.current(ctx)
+	if err != nil {
+		return leased{}, err
+	}
+	access, err := route.Select(ctx, expected, kind)
+	return s.bind(route, access, err)
+}
+
+func (s *Service) bind(route capability.ReadRoute, lease capability.ExecutionAccessRepository, err error) (leased, error) {
+	if err != nil {
+		return leased{}, admissionFailure(err, false)
+	}
+	if lease == nil || s.clock == nil {
+		return leased{}, workspace.Unavailable()
+	}
+	native := route.Native()
+	if native == nil {
+		return leased{}, workspace.Unavailable()
 	}
 	binding := lease.Binding()
 	if !mutation.Identifier(binding.OwnerID, 80) || !mutation.Identifier(binding.SessionID, 120) || !mutation.Identifier(binding.TaskID, 120) || !mutation.Identifier(binding.TurnID, 120) || !mutation.Identifier(binding.ParticipantID, 120) {
-		return leased{}, authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
+		return leased{}, workspace.RouteFailure(authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant"))
 	}
-	return leased{Service: service, access: lease, selected: binding}, nil
+	return leased{clock: s.clock, workspace: native, access: lease, selected: binding}, nil
 }
 
 type caller struct {
@@ -67,6 +122,14 @@ type admission struct {
 	authorityID, computerID             string
 	computerGeneration                  uint64
 	grantExclusions, approvalExclusions []authority.Exclusion
+}
+
+// present checks the transport again after the admission of a discovery call.
+func present(ctx context.Context) error {
+	if ctx.Err() != nil {
+		return &domain.WorkspaceFailure{Code: "WORKSPACE_REQUEST_CANCELLED", Source: "transport", Retry: "never"}
+	}
+	return nil
 }
 
 func (s leased) caller(workspaceID, relativePath string) caller {
@@ -214,9 +277,9 @@ func cancelled(ctx context.Context) error {
 }
 
 func nativeFailure(err error) error {
-	var failure *domain.AuthorityFailure
-	if errors.As(err, &failure) && failure != nil {
-		return authority.Fail(failure.Code, "native-workspace")
+	var refusal *domain.AuthorityFailure
+	if errors.As(err, &refusal) && refusal != nil {
+		return authority.Fail(refusal.Code, "native-workspace")
 	}
 	return authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
 }

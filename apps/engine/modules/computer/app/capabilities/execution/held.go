@@ -34,7 +34,7 @@ func (h *Holder) Install(route *Capability) {
 
 // Selected is the installed route of a known root, read under the state gate. An
 // unknown root serves none.
-func (h *Holder) Selected() (*Capability, error) {
+func (h *Holder) Selected() (capability.ReadRoute, error) {
 	h.state.Lock()
 	defer h.state.Unlock()
 	if h.unknown() || h.route == nil {

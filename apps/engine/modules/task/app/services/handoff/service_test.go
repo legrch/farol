@@ -141,7 +141,7 @@ func (e *engine) created(operation string) string {
 }
 func (e *engine) status(taskID string) *StatusResult {
 	e.T.Helper()
-	out, err := e.call(handofffixture.Allowed).Status(context.Background(), StatusQuery{TaskID: taskID})
+	out, err := e.call(handofffixture.Allowed).Status(context.Background(), StatusCommand{TaskID: taskID})
 	if err != nil {
 		e.T.Fatal("status", err)
 	}
@@ -521,11 +521,11 @@ func TestEveryReadReachesItsOperation(t *testing.T) {
 	}
 	s.ops.HandoffAccess = s.e.Access
 	for _, asked := range []bool{true, false} {
-		if out, err := c.Status(ctx, StatusQuery{TaskID: id, IncludeEvidence: asked}); err != nil || out.Row.TaskID != id || (out.EvidenceState != "") != asked {
+		if out, err := c.Status(ctx, StatusCommand{TaskID: id, IncludeEvidence: asked}); err != nil || out.Row.TaskID != id || (out.EvidenceState != "") != asked {
 			t.Fatal(out, err)
 		}
 	}
-	if out, err := c.Result(ctx, ResultQuery{TaskID: id, DispatchID: "op"}); err != nil || out.TaskID != id || out.DispatchID != "op" {
+	if out, err := c.Result(ctx, ResultCommand{TaskID: id, DispatchID: "op"}); err != nil || out.TaskID != id || out.DispatchID != "op" {
 		t.Fatal(out, err)
 	}
 	if out, err := c.Operation(ctx, OperationQuery{OperationID: "op"}); err != nil || out.OperationID != "op" {
@@ -673,7 +673,7 @@ func TestAStopEndsTheWaitForCodex(t *testing.T) {
 			return changes["message"](ctx, c)
 		}, domain.ErrUnavailable},
 		"status": {func(ctx context.Context, c *Service, id string) (any, error) {
-			return c.Status(ctx, StatusQuery{TaskID: id})
+			return c.Status(ctx, StatusCommand{TaskID: id})
 		}, domain.ErrUnavailable},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -737,7 +737,7 @@ func TestEachOperationAsksItsCallerAsOftenAsBefore(t *testing.T) {
 		ask  func() error
 	}{
 		{"create", 12, func() error { _, err := call.Create(ctx, creating("op")); return err }},
-		{"status", 5, func() error { _, err := call.Status(ctx, StatusQuery{TaskID: id}); return err }},
+		{"status", 5, func() error { _, err := call.Status(ctx, StatusCommand{TaskID: id}); return err }},
 		{"message", 11, func() error { _, err := call.Message(ctx, following(id, "op", "steer")); return err }},
 		{"continue", 11, func() error {
 			e.Codex.End("op", task.Completed, "")
@@ -762,8 +762,8 @@ func TestACallWithoutACallerReadsNothing(t *testing.T) {
 	for name, err := range map[string]error{
 		"catalogue": failed(call.Catalogue(ctx, CatalogueQuery{})),
 		"list":      failed(call.List(ctx, ListQuery{})),
-		"status":    failed(call.Status(ctx, StatusQuery{TaskID: id})),
-		"result":    failed(call.Result(ctx, ResultQuery{TaskID: id, DispatchID: "op"})),
+		"status":    failed(call.Status(ctx, StatusCommand{TaskID: id})),
+		"result":    failed(call.Result(ctx, ResultCommand{TaskID: id, DispatchID: "op"})),
 		"operation": failed(call.Operation(ctx, OperationQuery{OperationID: "op"})),
 		"create":    failed(call.Create(ctx, creating("next"))),
 		"message":   failed(call.Message(ctx, following(id, "op", "steer"))),

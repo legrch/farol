@@ -7,8 +7,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	desktopenvelope "github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -34,8 +34,6 @@ type operation[Body any, Out proto.Message] struct {
 	invalid string
 	// departed is who refuses a caller that left before the use case was asked.
 	departed string
-	// staying asks for the caller again once the lease was taken.
-	staying bool
 	// envelope checks what came around an admitted body. errUnadmitted refuses
 	// the request as the body itself would be. Nil checks nothing.
 	envelope func(desktopenvelope.Request, wire.Context) error
@@ -45,16 +43,13 @@ type operation[Body any, Out proto.Message] struct {
 	result func(Out) (any, error)
 }
 
-// call is what one call carries beside its request: the route that takes the
-// lease of this one operation, and its refusals. Nothing of it outlives the call.
+// call carries the service and the wire mapping for one request.
 type call struct {
-	route      Route
+	service    workspaces
 	refuse     func(code, source string) *refusal
 	classified func(error) *refusal
 	// left is the refusal of a caller that left before the use case was asked.
 	left func() *refusal
-	// staying asks for the caller again once the lease was taken.
-	staying bool
 }
 
 type callKey struct{}
@@ -62,7 +57,7 @@ type callKey struct{}
 // serve is the desktop method of the opened call named outer. It is nil when
 // boot did not open it, and then nothing serves the name. A method that cannot
 // hold the request ends the program.
-func serve[Body any, Out proto.Message](opened map[string]rpc.Method, outer string, o operation[Body, Out]) func(Route, wire.Context) desktopenvelope.Method {
+func serve[Body any, Out proto.Message](opened map[string]rpc.Method, outer string, o operation[Body, Out]) func(Calls, wire.Context) desktopenvelope.Method {
 	method, ok := opened[outer]
 	if !ok {
 		return nil
@@ -70,9 +65,9 @@ func serve[Body any, Out proto.Message](opened map[string]rpc.Method, outer stri
 	o.typed().MustFit(method)
 	// peer must be the incarnation the server was built with. It carries
 	// correlation only; no root, grant or home is admitted on this wire.
-	return func(route Route, peer wire.Context) desktopenvelope.Method {
+	return func(calls Calls, peer wire.Context) desktopenvelope.Method {
 		return desktopenvelope.Method{Handle: func(ctx context.Context, request desktopenvelope.Request) (*desktopenvelope.Outcome, error) {
-			data, err := ask(ctx, method, o, route, peer, request)
+			data, err := ask(ctx, method, o, calls, peer, request)
 			if err != nil {
 				return desktopenvelope.Result(nil, err)
 			}
@@ -97,7 +92,7 @@ func (o operation[Body, Out]) left(body *Body) *refusal {
 
 // ask admits the body, calls the method once and bounds its answer. No error
 // starts a second call.
-func ask[Body any, Out proto.Message](ctx context.Context, method rpc.Method, o operation[Body, Out], route Route, peer wire.Context, request desktopenvelope.Request) (json.RawMessage, error) {
+func ask[Body any, Out proto.Message](ctx context.Context, method rpc.Method, o operation[Body, Out], calls Calls, peer wire.Context, request desktopenvelope.Request) (json.RawMessage, error) {
 	body, err := o.admit(request, peer)
 	if err != nil {
 		return nil, err
@@ -105,15 +100,14 @@ func ask[Body any, Out proto.Message](ctx context.Context, method rpc.Method, o 
 	if ctx.Err() != nil {
 		return nil, o.left(body)
 	}
-	if route.take == nil {
+	if calls.service == nil {
 		return nil, errUnavailable
 	}
 	ctx = context.WithValue(ctx, callKey{}, call{
-		route:      route,
+		service:    calls.service,
 		refuse:     func(code, source string) *refusal { return o.refuse(body, code, source) },
 		classified: func(err error) *refusal { return o.classified(body, err) },
 		left:       func() *refusal { return o.left(body) },
-		staying:    o.staying,
 	})
 	data, err := o.typed().Ask(ctx, method, body)
 	if err != nil {
@@ -160,29 +154,35 @@ func unnumbered(request desktopenvelope.Request, _ wire.Context) error {
 	return nil
 }
 
-// lease takes the lease of this one operation and gives the use cases under it,
-// with the refusals of the call. It never caches one, takes a second lease after
-// a failure, or admits an owner from the IDs of the request.
-func lease(ctx context.Context, binding authority.Binding, kind authority.Capability) (workspaces, call, error) {
+// callerOf also checks a context supplied by an interceptor before dispatch.
+func callerOf(ctx context.Context) (call, error) {
 	asked, ok := ctx.Value(callKey{}).(call)
 	if !ok {
-		return nil, asked, errUnasked
+		return asked, errUnasked
 	}
-	// An interceptor may have given the method a context of its own.
 	if ctx.Err() != nil {
-		return nil, asked, asked.left()
+		return asked, asked.left()
 	}
-	leased, err := asked.route.take(ctx, binding, kind)
-	if err != nil {
-		return nil, asked, asked.failed(err)
+	return asked, nil
+}
+
+// answer preserves admission refusals and discloses only public file failures.
+func (c call) answer(err error, disclose func(error) error) error {
+	var decided *domain.WorkspaceFailure
+	known := errors.As(err, &decided)
+	var admission *workspace.AdmissionError
+	switch {
+	case errors.As(err, &admission) && admission.Selection && known:
+		// Without a route no request was judged, so it is no refusal of this one.
+		return failure.New(failure.Unavailable, decided.Code)
+	case admission != nil && admission.Selection:
+		return admission.Cause
+	case admission != nil:
+		return c.failed(admission.Cause)
+	case known:
+		return c.failed(err)
 	}
-	if asked.staying && ctx.Err() != nil {
-		return nil, asked, asked.left()
-	}
-	if leased == nil {
-		return nil, asked, errUnavailable
-	}
-	return leased, asked, nil
+	return c.failed(disclose(err))
 }
 
 // failed is the refusal the module decided, or else an unknown outcome: no other

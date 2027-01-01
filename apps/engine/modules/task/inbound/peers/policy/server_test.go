@@ -6,8 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	policycap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
+	policysvc "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/policy"
 	policyapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
 	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
 )
@@ -15,7 +16,8 @@ import (
 const catalogueConfig = `{"defaultHarness":"codex","harnesses":{"codex":{"defaultModel":"z","models":{"z":{"model":"present","defaultEffort":"high"},"a":{"model":"missing"},"b":{"model":"present"}}}}}`
 
 func newPolicy() *policyapi.Server {
-	return policyapi.New(policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"codex"}))
+	saved := policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{"codex"}})
+	return policyapi.New(policysvc.New(policysvc.Deps{Policy: saved}))
 }
 
 func TestResolvePublishesSelectionOnlyWhenReady(t *testing.T) {
@@ -35,7 +37,7 @@ func TestResolvePublishesSelectionOnlyWhenReady(t *testing.T) {
 
 type cancellingDigester struct{ cancel context.CancelFunc }
 
-func (d cancellingDigester) Digest(p client.TaskModelPolicy) (string, error) {
+func (d cancellingDigester) Digest(p policy.Policy) (string, error) {
 	d.cancel()
 	return policyclient.SHA256Digester{}.Digest(p)
 }
@@ -50,7 +52,7 @@ func TestResolveWithoutOwnerOrLiveContextIsUnavailable(t *testing.T) {
 		"canceled during resolution": func() (*policyapi.Response, error) {
 			ctx, cancel := context.WithCancel(context.Background())
 			t.Cleanup(cancel)
-			service := policy.New(policyclient.JSONDecoder{}, cancellingDigester{cancel}, []string{"codex"})
+			service := policysvc.New(policysvc.Deps{Policy: policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: cancellingDigester{cancel}, Supported: []string{"codex"}}), Catalogue: policyclient.JSONDecoder{}})
 			return policyapi.New(service).Resolve(ctx, policyapi.Request{Config: []byte(catalogueConfig), Selection: []byte(`{}`)})
 		},
 		"canceled": func() (*policyapi.Response, error) {
@@ -65,7 +67,7 @@ func TestResolveWithoutOwnerOrLiveContextIsUnavailable(t *testing.T) {
 }
 
 func TestTypedNilServiceIsUnavailable(t *testing.T) {
-	var missing *policy.Service
+	var missing *policysvc.Service
 	out, err := policyapi.New(missing).Resolve(context.Background(), policyapi.Request{Config: []byte(catalogueConfig), Selection: []byte(`{}`)})
 	if out != nil || !errors.Is(err, policyapi.ErrUnavailable) {
 		t.Fatalf("%+v %v", out, err)
@@ -75,13 +77,13 @@ func TestTypedNilServiceIsUnavailable(t *testing.T) {
 // retaining keeps what each call gave and answered, as a service that holds on
 // to its values would.
 type retaining struct {
-	query  policy.ResolveQuery
+	query  policysvc.ResolveQuery
 	effort string
 }
 
-func (r *retaining) Resolve(_ context.Context, query policy.ResolveQuery) (*policy.ResolveResult, error) {
+func (r *retaining) Resolve(_ context.Context, query policysvc.ResolveQuery) (*policysvc.ResolveResult, error) {
 	r.query = query
-	return &policy.ResolveResult{Status: policy.Ready, ConfigSHA256: strings.Repeat("a", 64), Selection: &policy.Selection{Harness: "codex", ModelAlias: "z", Model: "present", Effort: &r.effort}}, nil
+	return &policysvc.ResolveResult{Status: policy.Ready, ConfigSHA256: strings.Repeat("a", 64), Selection: &policy.Selection{Harness: "codex", ModelAlias: "z", Model: "present", Effort: &r.effort}}, nil
 }
 
 func TestCallerBytesDoNotReachWhatTheServiceHolds(t *testing.T) {

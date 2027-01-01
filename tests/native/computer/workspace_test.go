@@ -19,6 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	"github.com/legrch/farol/tests/support/files"
 	"github.com/legrch/farol/tests/support/memorygrants"
+	"github.com/legrch/farol/tests/support/workspacefixture"
 	"golang.org/x/sys/unix"
 )
 
@@ -55,10 +56,8 @@ type leasedReads interface {
 
 func leased(t *testing.T, grants *memorygrants.Grants, native client.Workspace, at clock) leasedReads {
 	t.Helper()
-	service, err := workspacesvc.For(workspacesvc.New(workspacesvc.Deps{Workspace: native, Clock: at}), admittedLease{grants})
-	if err != nil {
-		t.Fatal(err)
-	}
+	route := &workspacefixture.Route{Files: native, Access: admittedLease{grants}}
+	service := workspacesvc.New(workspacesvc.Deps{Clock: at, Route: route.Current})
 	return service
 }
 

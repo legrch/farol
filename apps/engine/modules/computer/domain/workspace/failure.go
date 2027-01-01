@@ -81,3 +81,14 @@ func DisclosedSearch(err error) error {
 func ContractInvalid() error {
 	return &domain.WorkspaceFailure{Code: "COMPUTER_CONTRACT_INVALID", Source: "contract", Retry: "never"}
 }
+
+// RouteFailure is a route's refusal in the workspace vocabulary. An unclassified
+// error stays itself.
+func RouteFailure(err error) error {
+	err = authority.RouteRefusal(err)
+	var refusal *domain.AuthorityFailure
+	if !errors.As(err, &refusal) || refusal == nil {
+		return err
+	}
+	return &domain.WorkspaceFailure{Code: refusal.Code, Source: refusal.Source, Retry: "never"}
+}

@@ -10,7 +10,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
-type CatalogueQuery struct{}
+type CatalogueQuery struct {
+	Expected authority.Binding
+}
 
 type CatalogueResult struct {
 	Workspaces        []CatalogueEntry
@@ -22,7 +24,23 @@ type CatalogueResult struct {
 // A workspace whose folder the native boundary refuses (policy, ownership,
 // missing, unreadable) is reported on its own entry and no longer hides the
 // usable ones; any other failure still discards the whole collection.
-func (s leased) Catalogue(ctx context.Context, _ CatalogueQuery) (*CatalogueResult, error) {
+func (service *Service) Catalogue(ctx context.Context, q CatalogueQuery) (*CatalogueResult, error) {
+	route, err := service.current(ctx)
+	if err != nil {
+		return nil, err
+	}
+	access, err := route.SelectCatalogue(ctx, q.Expected)
+	s, err := service.bind(route, access, err)
+	if err != nil {
+		return nil, err
+	}
+	if err := present(ctx); err != nil {
+		return nil, err
+	}
+	return s.catalogue(ctx)
+}
+
+func (s leased) catalogue(ctx context.Context) (*CatalogueResult, error) {
 	seal, err := s.captureDiscovery(ctx)
 	if err != nil {
 		return nil, err

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 	"golang.org/x/text/cases"
@@ -93,7 +94,7 @@ func (w *Client) List(ctx context.Context, request client.ListRequest) (*client.
 			result.Unshown.Special++
 			continue
 		}
-		if len(result.Entries) == 500 {
+		if len(result.Entries) == workspace.ListLimit {
 			result.Truncated = true
 			break
 		}

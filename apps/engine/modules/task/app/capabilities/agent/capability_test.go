@@ -211,14 +211,10 @@ func (w *world) dependencies() agent.Deps {
 
 func (w *world) capability(t *testing.T) *agent.Capability {
 	t.Helper()
-	agents, err := agent.New(context.Background(), w.dependencies())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return agents
+	return agent.New(context.Background(), w.dependencies())
 }
 
-func TestNewRefusesAMissingDependencyAndRunsNothing(t *testing.T) {
+func TestMissingDependenciesRefuseEveryRequestAndRunNothing(t *testing.T) {
 	w := newWorld()
 	w.capability(t)
 	for name, drop := range map[string]func(*agent.Deps){
@@ -235,11 +231,23 @@ func TestNewRefusesAMissingDependencyAndRunsNothing(t *testing.T) {
 	} {
 		d := w.dependencies()
 		drop(&d)
-		if agents, err := agent.New(context.Background(), d); agents != nil || !errors.Is(err, domain.ErrUnavailable) {
+		agents := agent.New(context.Background(), d)
+		ctx := context.Background()
+		_, prepared := agents.Prepare(ctx)
+		_, projects := agents.Projects(ctx)
+		_, storedErr := agents.Stored(ctx, stored(), true)
+		_, reachErr := agents.Reach(ctx, stored())
+		for _, err := range []error{prepared, projects, storedErr, reachErr} {
+			if !errors.Is(err, domain.ErrUnavailable) {
+				t.Error(name, err)
+			}
+		}
+		if err := agents.Close(ctx); err != nil {
 			t.Error(name, err)
 		}
 	}
-	if agents, err := agent.New(nil, w.dependencies()); agents != nil || !errors.Is(err, domain.ErrUnavailable) { //nolint:staticcheck
+	agents := agent.New(nil, w.dependencies()) //nolint:staticcheck
+	if _, err := agents.Prepare(context.Background()); !errors.Is(err, domain.ErrUnavailable) {
 		t.Error("lifetime", err)
 	}
 	if len(w.calls) != 0 {

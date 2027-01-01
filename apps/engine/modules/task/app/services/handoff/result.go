@@ -9,7 +9,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-type ResultQuery struct {
+// ResultCommand asks for the text of one dispatch. What it sees of a running turn
+// it also stores.
+type ResultCommand struct {
 	TaskID, DispatchID string
 }
 
@@ -23,13 +25,13 @@ type ResultResult struct {
 	Text               string
 }
 
-func (s *Service) Result(ctx context.Context, q ResultQuery) (*ResultResult, error) {
+func (s *Service) Result(ctx context.Context, cmd ResultCommand) (*ResultResult, error) {
 	return seen(ctx, s, func(ctx context.Context, one call) (*ResultResult, error) {
-		found, reader, err := one.told(ctx, q.TaskID)
+		found, reader, err := one.told(ctx, cmd.TaskID)
 		if err != nil {
 			return nil, err
 		}
-		out, err := s.answered(ctx, one, reader, found, q)
+		out, err := s.answered(ctx, one, reader, found, cmd)
 		if err := one.closing(ctx, reader, err); err != nil {
 			return nil, err
 		}
@@ -38,7 +40,7 @@ func (s *Service) Result(ctx context.Context, q ResultQuery) (*ResultResult, err
 }
 
 // answered is the answer of the dispatch of a row that may be told under reader.
-func (s *Service) answered(ctx context.Context, one call, reader *capability.HandoffGrant, found *repo.Snapshot, q ResultQuery) (*ResultResult, error) {
+func (s *Service) answered(ctx context.Context, one call, reader *capability.HandoffGrant, found *repo.Snapshot, cmd ResultCommand) (*ResultResult, error) {
 	// An ended row asks no Codex.
 	looking, end := s.looking(ctx)
 	defer end()
@@ -50,17 +52,17 @@ func (s *Service) answered(ctx context.Context, one call, reader *capability.Han
 	if err != nil {
 		return nil, err
 	}
-	op, err := one.Observation.Operation(ctx, reader, q.DispatchID)
+	op, err := one.Observation.Operation(ctx, reader, cmd.DispatchID)
 	if err != nil {
 		return nil, err
 	}
-	if op.Intent.TaskID != q.TaskID || op.Intent.Action != task.Create && op.Intent.Action != task.Continue {
+	if op.Intent.TaskID != cmd.TaskID || op.Intent.Action != task.Create && op.Intent.Action != task.Continue {
 		return nil, task.Absent(one.Journal.Fenced())
 	}
 	if !op.Settled {
 		return nil, domain.ErrUnknown
 	}
-	out := &ResultResult{TaskID: q.TaskID, DispatchID: q.DispatchID}
+	out := &ResultResult{TaskID: cmd.TaskID, DispatchID: cmd.DispatchID}
 	if op.Receipt.State == task.Rejected {
 		out.Lifecycle, out.Observed = task.Refused, true
 	} else {

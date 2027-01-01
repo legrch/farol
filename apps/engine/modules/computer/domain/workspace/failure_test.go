@@ -92,3 +92,24 @@ func TestOnlyASearchDisclosesItsTimeout(t *testing.T) {
 		}
 	}
 }
+
+func TestRouteFailureStaysInTheWorkspaceVocabulary(t *testing.T) {
+	cause := errors.New("unclassified")
+	if RouteFailure(cause) != cause {
+		t.Fatal("unclassified failure was reclassified")
+	}
+	for _, tc := range []struct{ code, source, wantSource string }{
+		{"COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "approval-refresh", "authority-store"},
+		{"AUTHORITY_EXPIRED", "task-grant", "task-grant"},
+	} {
+		var classified *domain.WorkspaceFailure
+		if !errors.As(RouteFailure(authority.Fail(tc.code, tc.source)), &classified) || classified.Code != tc.code || classified.Source != tc.wantSource || classified.Retry != "never" {
+			t.Fatal(tc, classified)
+		}
+	}
+	withdrawn := RouteFailure(authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "connector-owner"))
+	var classified, unavailable *domain.WorkspaceFailure
+	if !errors.As(withdrawn, &classified) || !errors.As(Unavailable(), &unavailable) || *classified != *unavailable {
+		t.Fatal("connector withdrawal", withdrawn)
+	}
+}

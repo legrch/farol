@@ -2,11 +2,13 @@ package policy
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/policy"
 )
 
 // DescribeQuery is one configured-policy snapshot, the harness to project and
@@ -28,12 +30,12 @@ type DescribeResult struct {
 // Every harness in the policy is validated by the same validator as Resolve.
 // It neither resolves a selection nor activates a harness. Inputs must remain
 // unchanged during this call; outputs retain no input or decoder-owned aliases.
-func (s *Service) Describe(_ context.Context, q DescribeQuery) (*DescribeResult, error) {
+func (s *Service) Describe(ctx context.Context, q DescribeQuery) (*DescribeResult, error) {
 	configJSON, harness, catalogueJSON := q.Config, q.Harness, q.Catalogue
-	if s == nil || s.decoder == nil || s.catalogue == nil {
+	if s == nil || s.policy == nil || s.catalogue == nil {
 		return nil, &CatalogueFailure{Code: CatalogueUnavailable}
 	}
-	if !taskName(harness) || len(catalogueJSON) > maxCatalogueBytes {
+	if !policy.ValidName(harness) || len(catalogueJSON) > maxCatalogueBytes {
 		return nil, &CatalogueFailure{Code: catalogueInvalid}
 	}
 	catalogue, err := s.catalogue.DecodeCatalogue(append([]byte(nil), catalogueJSON...))
@@ -43,20 +45,20 @@ func (s *Service) Describe(_ context.Context, q DescribeQuery) (*DescribeResult,
 	out := &DescribeResult{Harness: strings.Clone(harness), Catalogue: cloneCatalogue(catalogue), Configured: make([]ConfiguredModel, 0)}
 	configError := catalogueConfigUnavailable
 	out.ConfigError = &configError
-	if len(configJSON) > MaxPolicyBytes {
+	configured, err := s.policy.Read(ctx, configJSON)
+	if errors.Is(err, domain.ErrUnavailable) {
+		return nil, &CatalogueFailure{Code: CatalogueUnavailable}
+	}
+	if err != nil || configured == nil {
 		return out, nil
 	}
-	policy, err := s.decoder.DecodePolicy(append([]byte(nil), configJSON...))
-	if err != nil || policy == nil || !validPolicy(*policy) {
-		return out, nil
-	}
-	entry, exists := policy.Harnesses[harness]
+	entry, exists := configured.Harnesses[harness]
 	if !exists {
 		return out, nil
 	}
-	models := make(map[string]client.TaskModel, len(entry.Models))
+	models := make(map[string]policy.Model, len(entry.Models))
 	for alias, model := range entry.Models {
-		models[strings.Clone(alias)] = client.TaskModel{Model: strings.Clone(model.Model), DefaultEffort: cloneString(model.DefaultEffort)}
+		models[strings.Clone(alias)] = policy.Model{Model: strings.Clone(model.Model), DefaultEffort: cloneString(model.DefaultEffort)}
 	}
 	order, err := s.catalogue.ModelOrder(append([]byte(nil), configJSON...), strings.Clone(harness))
 	if err != nil || len(order) != len(models) {
@@ -117,11 +119,11 @@ func validCatalogue(c codex.RuntimeCatalogue) bool {
 			return false
 		}
 		for _, m := range c.Models {
-			if !catalogueText(m.ID, 1, 160) || !runtimeModel(m.Model) || !catalogueText(m.DisplayName, 0, 240) || len(m.SupportedEfforts) > 32 || !optional(m.DefaultEffort, effortName) {
+			if !catalogueText(m.ID, 1, 160) || !policy.ValidModel(m.Model) || !catalogueText(m.DisplayName, 0, 240) || len(m.SupportedEfforts) > 32 || m.DefaultEffort != nil && !policy.ValidEffort(*m.DefaultEffort) {
 				return false
 			}
 			for _, effort := range m.SupportedEfforts {
-				if !effortName(effort) {
+				if !policy.ValidEffort(effort) {
 					return false
 				}
 			}

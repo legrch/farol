@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
 	settingsapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/settings"
 	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
@@ -34,26 +34,8 @@ func (d *decoder) Decode(raw []byte) (client.TaskCurrentSettingsFacts, error) {
 	return client.TaskCurrentSettingsFacts{Status: "settings-invalid"}, d.err
 }
 
-type identityPolicy struct{ service *policy.Service }
-
-func (p identityPolicy) IdentifyTaskPolicy(raw []byte) (capability.TaskSettingsPolicyIdentity, error) {
-	identity, err := p.service.Identity(context.Background(), policy.IdentityQuery{Config: raw})
-	if err != nil {
-		return capability.TaskSettingsPolicyIdentity{}, err
-	}
-	switch identity.Status {
-	case policy.Ready:
-		return capability.TaskSettingsPolicyIdentity{Kind: capability.TaskSettingsPolicyValid, SHA256: identity.ConfigSHA256}, nil
-	case policy.ConfigMissing:
-		return capability.TaskSettingsPolicyIdentity{Kind: capability.TaskSettingsPolicyMissing}, nil
-	case policy.ConfigInvalid:
-		return capability.TaskSettingsPolicyIdentity{Kind: capability.TaskSettingsPolicyInvalid}, nil
-	default:
-		return capability.TaskSettingsPolicyIdentity{}, errors.New("unavailable")
-	}
-}
 func model() capability.TaskSettingsPolicyIdentityResolver {
-	return identityPolicy{policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"codex"})}
+	return policy.New(policy.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{"codex"}})
 }
 func failure(t *testing.T, c *settingsapi.Server, ctx context.Context, in settingsapi.Request, want error) {
 	t.Helper()

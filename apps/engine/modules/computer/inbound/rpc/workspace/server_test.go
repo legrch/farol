@@ -26,6 +26,7 @@ import (
 	"github.com/legrch/farol/pkg/fake"
 	"github.com/legrch/farol/tests/support/files"
 	"github.com/legrch/farol/tests/support/memorygrants"
+	"github.com/legrch/farol/tests/support/workspacefixture"
 	"github.com/legrch/netgex/rpc"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
@@ -70,8 +71,8 @@ func TestARegisteredMethodIsPublishedOnlyByTheList(t *testing.T) {
 	}
 	offered := func(opened map[string]rpc.Method) map[string][]string {
 		return map[string][]string{
-			"socket": slices.Collect(maps.Keys((Route{}).Methods(testPeer, typed(opened)))),
-			"pipe":   slices.Collect(maps.Keys(Selected(testPeer, typed(opened), nil))),
+			"socket": slices.Collect(maps.Keys((Calls{}).Methods(testPeer, typed(opened), true))),
+			"pipe":   slices.Collect(maps.Keys((Calls{}).Methods(testPeer, typed(opened), false))),
 		}
 	}
 	for where, names := range offered(unopened) {
@@ -229,7 +230,7 @@ func (w *readWorkspace) List(context.Context, client.ListRequest) (*client.ListR
 	panic("not used")
 }
 
-func readContractFixture(t *testing.T, lease ...func(*authority.Binding)) (workspaces, *readWorkspace, *memorygrants.Grants, wire.ComputerReadRequest) {
+func readContractFixture(t *testing.T, lease ...func(*authority.Binding)) (*admittedService, *readWorkspace, *memorygrants.Grants, wire.ComputerReadRequest) {
 	t.Helper()
 	now := time.Date(2026, 10, 2, 20, 0, 0, 0, time.UTC)
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 17, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "workspace", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: now.Add(time.Hour)}
@@ -254,14 +255,18 @@ func readContractFixture(t *testing.T, lease ...func(*authority.Binding)) (works
 	return contract, native, store, body
 }
 
-// contracted is the module's own service under one lease.
-func contracted(t *testing.T, lease capability.ExecutionAccessRepository, native client.Workspace, now time.Time) workspaces {
+type admittedService struct {
+	*workspace.Service
+	route *workspacefixture.Route
+	now   time.Time
+}
+
+// contracted supplies a fixed grant double over the supplied file client.
+func contracted(t *testing.T, lease capability.ExecutionAccessRepository, native client.Workspace, now time.Time) *admittedService {
 	t.Helper()
-	service, err := workspace.For(workspace.New(workspace.Deps{Workspace: native, Clock: fake.Clock{At: now}}), lease)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return service
+	route := &workspacefixture.Route{Files: native, Access: lease}
+	service := workspace.New(workspace.Deps{Clock: fake.Clock{At: now}, Route: route.Current})
+	return &admittedService{Service: service, route: route, now: now}
 }
 
 func invokeRead(t *testing.T, method envelope.Method, body any) *envelope.Outcome {
@@ -280,11 +285,6 @@ func invokeRead(t *testing.T, method envelope.Method, body any) *envelope.Outcom
 type readWriter struct{ io.Writer }
 
 func (readWriter) Close() error { return nil }
-
-// only is the factory of a caller that has one contract.
-func only(leased workspaces) taking {
-	return func(context.Context, authority.Binding, authority.Capability) (workspaces, error) { return leased, nil }
-}
 
 // seq names the n-th ordinary request on a test connection.
 func seq(n uint64) string {

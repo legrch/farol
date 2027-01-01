@@ -99,7 +99,7 @@ const said = (): Record<string, string[]> => ({
     `from ${go("infra/clients/filesystem/read", "Range\\.Length < N")} to ${whole()}`,
   ],
   computer_workspace_list: [
-    `bounded to ${go("infra/clients/filesystem/list", "len\\(result\\.Entries\\) == N")} entries`,
+    `bounded to ${go("domain/workspace/list", "ListLimit = N")} entries`,
   ],
   computer_workspace_bootstrap: [
     `At most ${size(go("app/services/workspace/bootstrap", "bytes > N"))} of instructions`,

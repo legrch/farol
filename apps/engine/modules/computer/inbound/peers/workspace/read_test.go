@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -31,12 +30,12 @@ func TestReadAsksForTheFileAndAnswersUnderTheNamesOfItsRequest(t *testing.T) {
 	if err != nil || *out != (ReadResponse{TaskID: "t", TurnID: "u", CallID: "c", WorkspaceID: "w", RelativePath: "note.md", Text: "text", Bytes: 4}) {
 		t.Fatal(out, err)
 	}
-	if owner.query != (workspace.ReadQuery{WorkspaceID: "w", RelativePath: "note.md"}) {
+	if owner.query != (workspace.ReadQuery{Expected: authority.Binding{Identity: authority.Identity{OwnerID: "o", SessionID: "s", TaskID: "t", TaskEpoch: 1}, ParticipantID: "p", TurnID: "u"}, WorkspaceID: "w", RelativePath: "note.md"}) {
 		t.Fatalf("asked %+v", owner.query)
 	}
 	owner.err = authority.Fail("WORKSPACE_NOT_TEXT", "native-workspace")
-	var failure *domain.WorkspaceFailure
-	if out, err := New(owner).Read(context.Background(), request); out != nil || !errors.As(err, &failure) || failure.Code != "WORKSPACE_NOT_TEXT" || failure.Retry != "never" {
+	var failure *Failure
+	if out, err := New(owner).Read(context.Background(), request); out != nil || !errors.As(err, &failure) || failure.Code != "WORKSPACE_NOT_TEXT" || failure.Retry != "never" || failure.Source != "native-workspace" {
 		t.Fatal(out, err)
 	}
 }

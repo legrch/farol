@@ -16,11 +16,13 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
+	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -120,14 +122,15 @@ func run() error {
 		return err
 	}
 	registry := connect.NewServer()
-	workspace.New().Register(registry)
-	opened, err := rpc.Bind(registry, workspace.OuterName, computerv1connect.WorkspaceServiceReadProcedure)
+	workspacerpc.New().Register(registry)
+	opened, err := rpc.Bind(registry, workspacerpc.OuterName, computerv1connect.WorkspaceServiceReadProcedure)
 	if err != nil {
 		return err
 	}
-	read := workspace.Read(opened)
+	service := workspace.New(workspace.Deps{Clock: route.Clock, Route: func() (capability.ReadRoute, error) { return route, nil }})
+	read := workspacerpc.Read(opened)
 	peer := wire.Context{ProfileId: "k1-disposable", BackendGeneration: "k1-incarnation"}
-	server, err := desktopserver.New(desktopserver.Config{BuildID: "k1-test", ProfileID: peer.ProfileId, Generation: peer.BackendGeneration, Methods: map[string]envelope.Method{"computer.workspace.read": read(workspace.RouteOf(route), peer)}})
+	server, err := desktopserver.New(desktopserver.Config{BuildID: "k1-test", ProfileID: peer.ProfileId, Generation: peer.BackendGeneration, Methods: map[string]envelope.Method{"computer.workspace.read": read(workspacerpc.Serve(service), peer)}})
 	if err != nil {
 		return err
 	}

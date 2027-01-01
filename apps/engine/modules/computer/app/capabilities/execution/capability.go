@@ -34,8 +34,8 @@ type Capability struct {
 	// Sealed is a route's own approval ceiling, kept only to explain a refusal
 	// it already made; it never admits, renews or widens anything.
 	Sealed authority.Approval
-	// Workspace is that of a route, and absent from an issuer.
-	Workspace client.Workspace
+	// native is the file client of a route. An issuer alone has none.
+	native client.Workspace
 	// Clock is set by New alone, beside the access and the current task: a
 	// Capability without it issues nothing.
 	Clock clock.Clock
@@ -44,6 +44,7 @@ type Capability struct {
 	BeforeAdmission func(context.Context) error
 }
 
+var _ capability.ReadRoute = (*Capability)(nil)
 var _ capability.IntentIssuer = (*Capability)(nil)
 
 // New returns an issuer over its own copy of seal.
@@ -65,7 +66,7 @@ func NewRoute(access repo.AccessRepository, current peer.CurrentTaskAdmission, s
 	if err != nil {
 		return nil, err
 	}
-	route.Sealed, route.Workspace = seal.Approval.Clone(), native
+	route.Sealed, route.native = seal.Approval.Clone(), native
 	return route, nil
 }
 
@@ -161,8 +162,8 @@ func (c *Capability) withCurrent(ctx context.Context, expected *authority.Bindin
 	return snapshotResult
 }
 
-func (c *Capability) admit(ctx context.Context, kind authority.Capability, catalogue bool) (*Lease, error) {
-	var out *Lease
+func (c *Capability) admit(ctx context.Context, kind authority.Capability, catalogue bool) (*granted, error) {
+	var out *granted
 	err := c.withCurrent(ctx, nil, func(binding authority.Binding, snapshot authority.Snapshot) error {
 		p, a := snapshot.Participant.Clone(), snapshot.Approval.Clone()
 		emptyCatalogue := catalogue && authority.Folderless(a, p)
@@ -186,7 +187,7 @@ func (c *Capability) admit(ctx context.Context, kind authority.Capability, catal
 		if err := cancelled(ctx); err != nil {
 			return err
 		}
-		out = &Lease{issuer: c, binding: binding, fixed: *fixed}
+		out = &granted{issuer: c, binding: binding, fixed: *fixed}
 		return nil
 	})
 	if err != nil {
@@ -198,7 +199,7 @@ func (c *Capability) admit(ctx context.Context, kind authority.Capability, catal
 	return out, nil
 }
 
-func expect(lease *Lease, err error, expected authority.Binding) (*Lease, error) {
+func expect(lease *granted, err error, expected authority.Binding) (capability.ExecutionAccessRepository, error) {
 	if err != nil {
 		return nil, authority.RouteRefusal(err)
 	}
@@ -210,7 +211,7 @@ func expect(lease *Lease, err error, expected authority.Binding) (*Lease, error)
 
 // admitCatalogue permits discovery without List only for an explicitly empty
 // or shell-only approval with no folders.
-func (c *Capability) admitCatalogue(ctx context.Context) (*Lease, error) {
+func (c *Capability) admitCatalogue(ctx context.Context) (*granted, error) {
 	if err := c.join(ctx); err != nil {
 		return nil, err
 	}
@@ -218,7 +219,7 @@ func (c *Capability) admitCatalogue(ctx context.Context) (*Lease, error) {
 }
 
 // admitJoined joins the pre-admission step and admits one lease of kind.
-func (c *Capability) admitJoined(ctx context.Context, kind authority.Capability) (*Lease, error) {
+func (c *Capability) admitJoined(ctx context.Context, kind authority.Capability) (*granted, error) {
 	if err := c.join(ctx); err != nil {
 		return nil, err
 	}

@@ -16,7 +16,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"io"
 	"net"
 	"net/http"
@@ -31,9 +30,11 @@ import (
 
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	routeapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/route"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/peers/model"
+	policycap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/source"
@@ -47,8 +48,8 @@ import (
 )
 
 var (
-	taskModels = policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"codex"})
-	models     = model.New(policyapi.New(taskModels))
+	taskModels = policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{"codex"}})
+	models     = model.New(policyapi.New(policy.New(policy.Deps{Policy: taskModels})))
 )
 
 // approving is one owner with a folder, a project beside it in the same
@@ -80,7 +81,7 @@ func approves(t *testing.T) *approving {
 	a.listen()
 	a.configure()
 	a.contract = routeapi.New(a.saved, a.changes)
-	a.routes = route.New(route.Deps{Settings: reading{routepeer.Client{Contract: a.contract}, a}, Decoder: settingsclient.JSONDecoder{}, Models: policy.Models{Policy: taskModels},
+	a.routes = route.New(route.Deps{Settings: reading{routepeer.Client{Contract: a.contract}, a}, Decoder: settingsclient.JSONDecoder{}, Models: taskModels,
 		Folders: codexclient.Folders{}, Probe: probe.New(filepath.Join(root, "scratch")), Connections: codexclient.NewConnections(filepath.Join(root, "scratch")),
 		Home: a.home, Now: time.Now, WithTimeout: context.WithTimeout})
 	return a
@@ -286,7 +287,7 @@ func (a *approving) source() *source.ResolveResult {
 	a.t.Helper()
 	facts, err := a.contract.Facts(context.Background())
 	must(a.t, err)
-	got, err := source.New(settingsclient.JSONDecoder{}, policy.Models{Policy: taskModels}).Resolve(context.Background(), source.ResolveQuery{Settings: facts.Settings, NowMillis: time.Now().UnixMilli()})
+	got, err := source.New(settingsclient.JSONDecoder{}, taskModels).Resolve(context.Background(), source.ResolveQuery{Settings: facts.Settings, NowMillis: time.Now().UnixMilli()})
 	must(a.t, err)
 	return got
 }

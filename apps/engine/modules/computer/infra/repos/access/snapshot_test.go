@@ -7,13 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/sys/unix"
-
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	"golang.org/x/sys/unix"
 )
 
 func TestNativeDiscoveryAcrossOuterExpiryFreshTurnReconnectAndColdRestore(t *testing.T) {
@@ -22,7 +21,7 @@ func TestNativeDiscoveryAcrossOuterExpiryFreshTurnReconnectAndColdRestore(t *tes
 	issuer := issuerLeases(t, f.store, f, ceiling, tasks)
 	first := admittedLease(t, issuer, authority.List)
 	f.clock.ms.Add(2000)
-	for _, l := range []*execution.Lease{first, admittedLease(t, issuer, authority.List)} {
+	for _, l := range []capability.Execution{first, admittedLease(t, issuer, authority.List)} {
 		contract := leasedWorkspace(t, f, l, filesystem.New(f.home))
 		if out, err := contract.Bootstrap(context.Background(), bootstrapRequest(".")); err != nil || out == nil || !out.Complete {
 			t.Fatalf("outer expiry bootstrap: %v", err)

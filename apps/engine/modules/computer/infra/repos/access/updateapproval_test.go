@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -116,7 +115,7 @@ func TestNativeLeaseCurrentChangesDefeatDisclosureAndSurviveRestart(t *testing.T
 				if err != nil || fresh == nil {
 					t.Fatal(err)
 				}
-				nativeLeaseRead(t, f, fresh.(*execution.Lease))
+				nativeLeaseRead(t, f, fresh)
 			} else {
 				if fresh != nil {
 					t.Fatal("revoked/expired authority restored")

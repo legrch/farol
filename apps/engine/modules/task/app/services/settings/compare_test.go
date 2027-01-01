@@ -9,10 +9,11 @@ import (
 	"strings"
 	"testing"
 
+	policycap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
@@ -49,22 +50,6 @@ const fixtureJSON = `{
    "buildId":"fff","protocol":"desktop-computer-fixture","verifiedAt":"2026-10-04T09:00:00.000Z"},"reachable":"reachable","outcomeUnknown":false}}
 `
 
-type identityPolicy struct{ service *policy.Service }
-
-func (p identityPolicy) IdentifyTaskPolicy(raw []byte) (capability.TaskSettingsPolicyIdentity, error) {
-	identity := identify(p.service, raw)
-	switch identity.Status {
-	case policy.Ready:
-		return capability.TaskSettingsPolicyIdentity{Kind: capability.TaskSettingsPolicyValid, SHA256: identity.ConfigSHA256}, nil
-	case policy.ConfigMissing:
-		return capability.TaskSettingsPolicyIdentity{Kind: capability.TaskSettingsPolicyMissing}, nil
-	case policy.ConfigInvalid:
-		return capability.TaskSettingsPolicyIdentity{Kind: capability.TaskSettingsPolicyInvalid}, nil
-	default:
-		return capability.TaskSettingsPolicyIdentity{}, errors.New("unavailable")
-	}
-}
-
 // compared keeps the old value shape; a result beside an error is refused.
 func compared(s *settings.Service, ctx context.Context, before, candidate []byte) (bool, error) {
 	out, err := s.Compare(ctx, settings.CompareQuery{Before: before, Candidate: candidate})
@@ -76,15 +61,8 @@ func compared(s *settings.Service, ctx context.Context, before, candidate []byte
 	}
 	return out.Changed, nil
 }
-func identify(s *policy.Service, raw []byte) policy.IdentityResult {
-	out, err := s.Identity(context.Background(), policy.IdentityQuery{Config: raw})
-	if err != nil {
-		panic(err)
-	}
-	return *out
-}
 func service() *settings.Service {
-	return settings.New(settingsclient.JSONDecoder{}, identityPolicy{policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"codex"})}, settingsclient.JSONComparator{})
+	return settings.New(settingsclient.JSONDecoder{}, policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{"codex"}}), settingsclient.JSONComparator{})
 }
 func fixture(t *testing.T) map[string]any {
 	t.Helper()
@@ -224,11 +202,11 @@ func TestNegativeEvidenceAndPolicyClasses(t *testing.T) {
 			}
 		}
 		set(after, "tasks.harnesses.other.models.other.model", "changed")
-		p := policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"codex"})
+		p := policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{"codex"}})
 		if unsupported {
-			p = policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, nil)
+			p = policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: nil})
 		}
-		got, err := compared(settings.New(settingsclient.JSONDecoder{}, identityPolicy{p}, settingsclient.JSONComparator{}), context.Background(), raw(t, before), raw(t, after))
+		got, err := compared(settings.New(settingsclient.JSONDecoder{}, p, settingsclient.JSONComparator{}), context.Background(), raw(t, before), raw(t, after))
 		if err != nil || !got {
 			t.Fatalf("no-codex full policy identity lost: %v %v", got, err)
 		}
@@ -289,7 +267,7 @@ func (d *factsDecoder) Decode(raw []byte) (client.TaskCurrentSettingsFacts, erro
 
 type badDigest struct{}
 
-func (badDigest) Digest(client.TaskModelPolicy) (string, error) {
+func (badDigest) Digest(policy.Policy) (string, error) {
 	return "", errors.New("private data must not escape")
 }
 func TestFailureAndNoMutation(t *testing.T) {
@@ -299,7 +277,7 @@ func TestFailureAndNoMutation(t *testing.T) {
 	}
 	f.Computer.Workspaces[0].ExcludedPaths = []string{"z", "a"}
 	d := &factsDecoder{facts: f}
-	p := identityPolicy{policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"codex"})}
+	p := policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{"codex"}})
 	before := raw(t, f.Computer.Workspaces)
 	input := []byte("input")
 	if changed, err := compared(settings.New(d, p, settingsclient.JSONComparator{}), context.Background(), input, input); err != nil || changed {
@@ -314,7 +292,7 @@ func TestFailureAndNoMutation(t *testing.T) {
 	if changed, err := compared(settings.New(d, p, settingsclient.JSONComparator{}), ctx, input, input); changed || err == nil || d.calls != 1 {
 		t.Fatal("canceled decode returned comparison")
 	}
-	for _, svc := range []*settings.Service{nil, settings.New(nil, p, settingsclient.JSONComparator{}), settings.New(settingsclient.JSONDecoder{}, nil, settingsclient.JSONComparator{}), settings.New(settingsclient.JSONDecoder{}, p, nil), settings.New(settingsclient.JSONDecoder{}, identityPolicy{policy.New(policyclient.JSONDecoder{}, badDigest{}, nil)}, settingsclient.JSONComparator{}), settings.New(settingsclient.JSONDecoder{}, identityPolicy{policy.New(nil, nil, nil)}, settingsclient.JSONComparator{})} {
+	for _, svc := range []*settings.Service{nil, settings.New(nil, p, settingsclient.JSONComparator{}), settings.New(settingsclient.JSONDecoder{}, nil, settingsclient.JSONComparator{}), settings.New(settingsclient.JSONDecoder{}, p, nil), settings.New(settingsclient.JSONDecoder{}, policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: badDigest{}, Supported: nil}), settingsclient.JSONComparator{}), settings.New(settingsclient.JSONDecoder{}, policycap.New(policycap.Deps{Decoder: nil, Digester: nil, Supported: nil}), settingsclient.JSONComparator{})} {
 		changed, err := compared(svc, context.Background(), []byte(fixtureJSON), []byte(fixtureJSON))
 		failure, ok := err.(*settings.Failure)
 		if changed || !ok || failure.Code != settings.Unavailable || strings.Contains(err.Error(), "private") {

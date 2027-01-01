@@ -20,28 +20,25 @@ var reading = operation[wire.ComputerReadRequest, *computerv1.ReadResponse]{
 }
 
 // Read is the desktop method of the opened read.
-func Read(opened map[string]rpc.Method) func(Route, wire.Context) envelope.Method {
+func Read(opened map[string]rpc.Method) func(Calls, wire.Context) envelope.Method {
 	return serve(opened, "computer.workspace.read", reading)
 }
 
 // Read reads one file under the lease of this operation.
 func (*Server) Read(ctx context.Context, in *computerv1.ReadRequest) (*computerv1.ReadResponse, error) {
-	service, call, err := lease(ctx, bindingOf(in), authority.Read)
+	call, err := callerOf(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out, err := service.Read(ctx, readQuery(in))
+	out, err := call.service.Read(ctx, readQuery(in))
 	if err != nil {
-		if refused := call.classified(workspace.Disclosed(err)); refused != nil {
-			return nil, refused
-		}
-		return nil, call.refuse("WORKSPACE_HELPER_FAILED", "contract")
+		return nil, call.answer(err, workspace.Disclosed)
 	}
 	return readResponse(in, out), nil
 }
 
 func readQuery(in *computerv1.ReadRequest) workspacesvc.ReadQuery {
-	query := workspacesvc.ReadQuery{WorkspaceID: in.GetWorkspaceId(), RelativePath: in.GetRelativePath()}
+	query := workspacesvc.ReadQuery{Expected: bindingOf(in), WorkspaceID: in.GetWorkspaceId(), RelativePath: in.GetRelativePath()}
 	if in.GetRange() != nil {
 		query.Range = &workspace.Range{Offset: in.GetRange().GetOffset(), Length: in.GetRange().GetLength()}
 	}

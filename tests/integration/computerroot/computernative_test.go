@@ -14,24 +14,22 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
-	"golang.org/x/sys/unix"
-
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	admissionapi "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/role"
+	"golang.org/x/sys/unix"
 )
 
 // Actual native stores, Chat owner/gate/known journal receipt, Computer policy,
@@ -112,7 +110,7 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	methods := workspace.RouteOf(route).Methods(wire.Context{ProfileId: profile, BackendGeneration: backend}, typedCalls())
+	methods := workspaceCalls(route).Methods(wire.Context{ProfileId: profile, BackendGeneration: backend}, typedCalls(), true)
 	read := wire.ComputerReadRequest{OwnerId: binding.OwnerID, SessionId: binding.SessionID, TaskId: binding.TaskID, TaskEpoch: "7", ParticipantId: binding.ParticipantID, TurnId: binding.TurnID, Generation: "11", CallId: "read-note", WorkspaceId: "work", RelativePath: "note.md"}
 	invoke := func(method string, body any) *envelope.Outcome {
 		t.Helper()
@@ -127,11 +125,11 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 	// opened and legacy protected names remain withheld.
 	probe := &computerv1.ReadRequest{OwnerId: binding.OwnerID, SessionId: binding.SessionID, TaskId: binding.TaskID, TaskEpoch: 7, ParticipantId: binding.ParticipantID,
 		TurnId: binding.TurnID, Generation: 11, CallId: "read-note", WorkspaceId: "work", RelativePath: "missing-diagnostic-fixture.md"}
-	if granted := workspace.RouteOf(route).Authorize(ctx, probe); len(granted) != 64 {
+	if granted := workspaceCalls(route).Authorize(ctx, probe); len(granted) != 64 {
 		t.Fatalf("diagnostic authorization refused: %q", granted)
 	}
 	probe.RelativePath = ".env"
-	if denied := workspace.RouteOf(route).Authorize(ctx, probe); denied != "" {
+	if denied := workspaceCalls(route).Authorize(ctx, probe); denied != "" {
 		t.Fatalf("protected diagnostic was authorized: %q", denied)
 	}
 	var decoded map[string]any

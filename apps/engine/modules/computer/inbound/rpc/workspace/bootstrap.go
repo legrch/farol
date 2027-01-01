@@ -5,10 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -17,7 +15,7 @@ import (
 )
 
 var bootstrapping = operation[wire.ComputerBootstrapRequest, *computerv1.BootstrapResponse]{
-	name: "Bootstrap", invalid: "invalid_bootstrap_request", departed: "transport", staying: true, envelope: correlated,
+	name: "Bootstrap", invalid: "invalid_bootstrap_request", departed: "transport", envelope: correlated,
 	refusal: func(request *wire.ComputerBootstrapRequest, decided *domain.WorkspaceFailure) any {
 		return wire.ComputerBootstrapRefusal{Request: request, Code: decided.Code, Source: decided.Source, Retry: "never"}
 	},
@@ -25,20 +23,20 @@ var bootstrapping = operation[wire.ComputerBootstrapRequest, *computerv1.Bootstr
 }
 
 // Bootstrap is the desktop method of the opened bootstrap.
-func Bootstrap(opened map[string]rpc.Method) func(Route, wire.Context) desktopenvelope.Method {
+func Bootstrap(opened map[string]rpc.Method) func(Calls, wire.Context) desktopenvelope.Method {
 	return serve(opened, "computer.workspace.bootstrap", bootstrapping)
 }
 
 // Bootstrap reads the instructions of one folder, all under the lease of this
 // operation. Their text selects no contract and grants nothing.
 func (*Server) Bootstrap(ctx context.Context, in *computerv1.BootstrapRequest) (*computerv1.BootstrapResponse, error) {
-	service, call, err := lease(ctx, bindingOf(in), authority.Read)
+	call, err := callerOf(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out, err := service.Bootstrap(ctx, workspacesvc.BootstrapQuery{WorkspaceID: in.GetWorkspaceId(), RelativeDirectory: in.GetRelativeDirectory()})
+	out, err := call.service.Bootstrap(ctx, workspacesvc.BootstrapQuery{Expected: bindingOf(in), WorkspaceID: in.GetWorkspaceId(), RelativeDirectory: in.GetRelativeDirectory()})
 	if err != nil {
-		return nil, call.failed(workspace.Disclosed(err))
+		return nil, call.answer(err, workspace.Disclosed)
 	}
 	root, err := approvedRoot(out.ApprovedRoot)
 	if err != nil || len(out.Instructions) > 33 || !written(out.Root, out.Scope, out.Coverage, out.Consistency, out.Precedence) {

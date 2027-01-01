@@ -10,6 +10,8 @@ import (
 )
 
 type ListQuery struct {
+	Expected authority.Binding
+
 	WorkspaceID, RelativePath string
 }
 
@@ -19,7 +21,11 @@ type ListResult struct {
 	Unshown   folder.Unshown
 }
 
-func (s leased) List(ctx context.Context, q ListQuery) (*ListResult, error) {
+func (service *Service) List(ctx context.Context, q ListQuery) (*ListResult, error) {
+	s, err := service.take(ctx, q.Expected, authority.List)
+	if err != nil {
+		return nil, err
+	}
 	caller := s.caller(q.WorkspaceID, q.RelativePath)
 	admitted, err := s.admit(ctx, caller, authority.List)
 	if err != nil {

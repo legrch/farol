@@ -14,7 +14,7 @@ import (
 )
 
 var cataloguing = operation[wire.ComputerCatalogueRequest, *computerv1.CatalogueResponse]{
-	name: "Catalogue", invalid: "invalid_catalogue_request", departed: "transport", staying: true, envelope: correlated,
+	name: "Catalogue", invalid: "invalid_catalogue_request", departed: "transport", envelope: correlated,
 	refusal: func(request *wire.ComputerCatalogueRequest, decided *domain.WorkspaceFailure) any {
 		return wire.ComputerCatalogueRefusal{Request: request, Code: decided.Code, Source: decided.Source, Retry: "never"}
 	},
@@ -22,19 +22,19 @@ var cataloguing = operation[wire.ComputerCatalogueRequest, *computerv1.Catalogue
 }
 
 // Catalogue is the desktop method of the opened catalogue.
-func Catalogue(opened map[string]rpc.Method) func(Route, wire.Context) desktopenvelope.Method {
+func Catalogue(opened map[string]rpc.Method) func(Calls, wire.Context) desktopenvelope.Method {
 	return serve(opened, "computer.workspace.catalogue", cataloguing)
 }
 
 // Catalogue names the workspaces under the lease of this operation.
 func (*Server) Catalogue(ctx context.Context, in *computerv1.CatalogueRequest) (*computerv1.CatalogueResponse, error) {
-	service, call, err := lease(ctx, bindingOf(in), catalogued)
+	call, err := callerOf(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out, err := service.Catalogue(ctx, workspacesvc.CatalogueQuery{})
+	out, err := call.service.Catalogue(ctx, workspacesvc.CatalogueQuery{Expected: bindingOf(in)})
 	if err != nil {
-		return nil, call.failed(workspace.Disclosed(err))
+		return nil, call.answer(err, workspace.Disclosed)
 	}
 	if len(out.Workspaces) > 32 || !written(out.Consistency, out.Next) {
 		return nil, errInvalid

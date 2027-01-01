@@ -3,7 +3,8 @@ package policy
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	policysvc "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/policy"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	taskv1 "github.com/legrch/farol/gen/task/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -16,7 +17,7 @@ var resolving = invocation.Call[wire.TaskModelPolicyRequest, *taskv1.ModelPolicy
 // Resolve resolves one selection over the saved policy. The compiled harness list
 // describes implementations, never permissions or runtime model availability.
 func (s *Server) Resolve(ctx context.Context, in *taskv1.ModelPolicyRequest) (*taskv1.ModelPolicyResponse, error) {
-	result, err := s.owner.Resolve(ctx, policy.ResolveQuery{Config: in.GetConfig(), Selection: in.GetSelection()})
+	result, err := s.owner.Resolve(ctx, policysvc.ResolveQuery{Config: in.GetConfig(), Selection: in.GetSelection()})
 	if err != nil {
 		return nil, err
 	}

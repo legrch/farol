@@ -16,7 +16,7 @@ var resulting = invocation.Call[wire.TaskHandoffResultRequest, *taskv1.HandoffRe
 
 // Result answers the text that a turn ended with.
 func (s *Server) Result(ctx context.Context, in *taskv1.HandoffResultRequest) (*taskv1.HandoffResult, error) {
-	found, err := s.tasks.Result(budget.Ending(ctx, invocation.Ending(ctx)), handoff.ResultQuery{TaskID: in.GetTaskId(), DispatchID: in.GetDispatchId()})
+	found, err := s.tasks.Result(budget.Ending(ctx, invocation.Ending(ctx)), handoff.ResultCommand{TaskID: in.GetTaskId(), DispatchID: in.GetDispatchId()})
 	if err != nil {
 		return nil, err
 	}

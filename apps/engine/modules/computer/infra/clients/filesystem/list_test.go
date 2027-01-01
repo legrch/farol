@@ -11,6 +11,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"golang.org/x/sys/unix"
 )
 
@@ -82,14 +83,14 @@ func TestListHonorsCaseAndNormalizationDenials(t *testing.T) {
 }
 func TestListBoundsAndDetectsDirectoryChange(t *testing.T) {
 	d := fixture(t)
-	for i := 0; i < 501; i++ {
+	for i := 0; i <= workspace.ListLimit; i++ {
 		put(t, d, fmt.Sprintf("file-%03d.md", i), []byte("note"))
 	}
 	out, err := New(d.Root+"-home").List(context.Background(), client.ListRequest{Workspace: d, RelativePath: "."})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !out.Truncated || len(out.Entries) != 500 {
+	if !out.Truncated || len(out.Entries) != workspace.ListLimit || !workspace.Names(out.Entries) {
 		t.Fatalf("not bounded %+v", out)
 	}
 	w := New(d.Root + "-home")

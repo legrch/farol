@@ -9,8 +9,9 @@ import (
 	"sync"
 	"testing"
 
+	policycap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/policy"
 	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
 )
 
@@ -30,22 +31,22 @@ func sum(canonical string) string {
 	return hex.EncodeToString(digest[:])
 }
 
-func service() *policy.Service {
-	return policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"browser"})
+func service() *policycap.Capability {
+	return policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{"browser"}})
 }
 
-func resolved(s *policy.Service, config, selection []byte) policy.ResolveResult {
-	out, err := s.Resolve(context.Background(), policy.ResolveQuery{Config: config, Selection: selection})
+func resolved(s *policycap.Capability, config, selection []byte) policy.Resolution {
+	out, err := s.Resolve(context.Background(), config, selection)
 	if err != nil {
 		panic(err)
 	}
-	return *out
+	return out
 }
 
 func TestOwnerConfigSourceVectors(t *testing.T) {
 	// Verbatim values from tests/fixtures/task-policy.ts; no TS runtime is used.
 	const owner = `{"defaultHarness":"codex","harnesses":{"codex":{"defaultModel":"luna","models":{"luna":{"model":"gpt-6-luna","defaultEffort":"medium"},"sol":{"model":"gpt-6-sol","defaultEffort":"high"},"simple":{"model":"fixture-no-effort"}}}}}`
-	s := policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"codex"})
+	s := policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{"codex"}})
 	for _, tc := range []struct{ request, alias, model, effort string }{
 		{`{}`, "luna", "gpt-6-luna", "medium"},
 		{`{"model":"sol","effort":"xhigh"}`, "sol", "gpt-6-sol", "xhigh"},
@@ -79,7 +80,7 @@ func TestOwnerConfigSourceVectors(t *testing.T) {
 	}
 	const controlled = `{"defaultHarness":"browser","harnesses":{"browser":{"defaultModel":"chatgpt","models":{"chatgpt":{"model":"controlled-model","defaultEffort":"low"}}}}}`
 	const identity = `["farol-task-policy/1","browser",[["browser","chatgpt",[["chatgpt","controlled-model","low"]]]]]`
-	r := resolved(policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"browser"}), []byte(controlled), []byte(`{}`))
+	r := resolved(policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{"browser"}}), []byte(controlled), []byte(`{}`))
 	if r.Status != policy.Ready || r.ConfigSHA256 != sum(identity) || r.ConfigSHA256 != "5bf5b497b199cfac19cccadec8ca426f7da9cbbe97b96eeec15364b138809e3e" {
 		t.Fatalf("controlled source vector: %+v", r)
 	}
@@ -87,7 +88,7 @@ func TestOwnerConfigSourceVectors(t *testing.T) {
 
 func TestCanonicalIdentityGolden(t *testing.T) {
 	for _, raw := range []string{defaultPolicy, reordered} {
-		s := policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"browser"})
+		s := policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{"browser"}})
 		for _, request := range []string{`{}`, `{"model":"wide","effort":"max"}`, `{"model":"plain"}`} {
 			r := resolved(s, []byte(raw), []byte(request))
 			if r.Status != policy.Ready || r.ConfigSHA256 != goldenSHA256 || r.ConfigSHA256 != sum(canonical) {
@@ -211,7 +212,7 @@ func TestWireSemanticRefusals(t *testing.T) {
 	}
 	for _, name := range []string{"constructor", "tostring", "hasownproperty"} {
 		own := fmt.Sprintf(`{"defaultHarness":%q,"harnesses":{%q:{"defaultModel":%q,"models":{%q:{"model":"fixture/own"}}}}}`, name, name, name, name)
-		s := policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{name})
+		s := policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{name}})
 		if r := resolved(s, []byte(own), []byte(`{}`)); r.Status != policy.Ready || r.Selection.Harness != name || r.Selection.ModelAlias != name {
 			t.Fatal(r)
 		}
@@ -239,7 +240,7 @@ func TestWirePolicyCounts(t *testing.T) {
 			harnesses[i] = fmt.Sprintf(`"h%d":{"defaultModel":"m0","models":{%s}}`, i, strings.Join(models, ","))
 		}
 		raw := fmt.Sprintf(`{"defaultHarness":"h0","harnesses":{%s}}`, strings.Join(harnesses, ","))
-		s := policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"h0"})
+		s := policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{"h0"}})
 		if r := resolved(s, []byte(raw), []byte(`{}`)); r.Status != tc.want {
 			t.Fatalf("counts %d/%d: %+v", tc.harnesses, tc.models, r)
 		}

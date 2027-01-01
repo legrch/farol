@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	policycap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	policyapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
 	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
@@ -37,7 +38,8 @@ func TestModelsAskForACodexTask(t *testing.T) {
 }
 
 func TestReadyAnswersInProcess(t *testing.T) {
-	models := Client{owner: policyapi.New(policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"codex"}))}
+	rules := policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{"codex"}})
+	models := Client{owner: policyapi.New(policy.New(policy.Deps{Policy: rules}))}
 	saved, err := document.Decode([]byte(modelPolicyFixture))
 	if err != nil {
 		t.Fatal(err)

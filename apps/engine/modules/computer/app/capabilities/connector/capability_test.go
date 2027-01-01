@@ -20,6 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/tests/support/files"
+	"github.com/legrch/farol/tests/support/workspacefixture"
 )
 
 // Offline policy fixtures only. No native filesystem, host, process, transport,
@@ -254,15 +255,15 @@ func publish(t *testing.T, f fixture) *execution.Capability {
 	}
 	return s
 }
-func lease(t *testing.T, s *execution.Capability) *execution.Lease {
+func lease(t *testing.T, s *execution.Capability) capability.Execution {
 	t.Helper()
 	l, err := s.Admit(ctx, authority.Read)
 	if err != nil || l == nil {
 		t.Fatal(err)
 	}
-	return l.(*execution.Lease)
+	return l
 }
-func observe(l *execution.Lease) error {
+func observe(l capability.Execution) error {
 	return l.WithSnapshot(ctx, l.Binding().ParticipantID, func(authority.Snapshot) error { return nil })
 }
 
@@ -514,10 +515,8 @@ func TestFinalDisclosureUsesOneExistingExecutionLease(t *testing.T) {
 				t.Fatal(err)
 			}
 		}}
-		w, err := workspace.For(workspace.New(workspace.Deps{Workspace: r, Clock: f.clock}), l)
-		if err != nil {
-			t.Fatal(err)
-		}
+		route := &workspacefixture.Route{Files: r, Access: l}
+		w := workspace.New(workspace.Deps{Clock: f.clock, Route: route.Current})
 		out, err := w.Read(ctx, workspace.ReadQuery{WorkspaceID: "work", RelativePath: "README.md"})
 		if out != nil || r.reads != 1 {
 			t.Fatal("refused bytes disclosed or IO replayed")
