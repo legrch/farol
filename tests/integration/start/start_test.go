@@ -519,7 +519,7 @@ func compose(t *testing.T, root string, script row) *desktop {
 		slotHeld: script.Setup.SlotBusy, reservationHeld: script.Setup.Reserved, save: script.Setup.SaveFails}
 	file, err := settingsrepo.Open(root)
 	must(t, err)
-	d.owner = settingscap.New(settingscap.Deps{Documents: documents{file, d}, NewID: d.id})
+	d.owner = settingscap.New(settingscap.Deps{BuildID: buildID, Documents: documents{file, d}, NewID: d.id})
 	_ = d.owner.Initialize(context.Background(), script.Setup.FreshStart)
 	must(t, err)
 	at, err := time.Parse(time.RFC3339, now)

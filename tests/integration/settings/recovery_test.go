@@ -255,7 +255,7 @@ func compose(t *testing.T) *composed {
 	must(t, err)
 	d := &desktop{t: t}
 	var booking struct{ *reservation.Capability }
-	c.owner = settingscap.New(settingscap.Deps{Documents: c.file, Held: file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Models: d, Delivery: true,
+	c.owner = settingscap.New(settingscap.Deps{BuildID: "build", Documents: c.file, Held: file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Models: d, Delivery: true,
 		WithTimeout: context.WithTimeout, NewID: func() string { return composedComputer },
 		Hold:        func(ctx context.Context) (func(), bool) { return booking.HoldSettled(ctx) },
 		Publication: func(ctx context.Context) (func(), string) { return booking.HoldPublication(ctx) },

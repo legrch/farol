@@ -453,7 +453,7 @@ func open(t *testing.T, text string) *desktop {
 	file, err := settingsrepo.Open(root)
 	must(t, err)
 	made := 100
-	d.owner = settingscap.New(settingscap.Deps{Documents: documents{file, d}, NewID: func() string {
+	d.owner = settingscap.New(settingscap.Deps{BuildID: buildID, Documents: documents{file, d}, NewID: func() string {
 		made++
 		return fmt.Sprintf("00000000-0000-4000-8000-%012d", made)
 	}})

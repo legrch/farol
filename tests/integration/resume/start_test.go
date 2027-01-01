@@ -199,7 +199,7 @@ func saved(t *testing.T, name string, edit *strings.Replacer) *settings.Capabili
 			file.saved, _ = value.(*document.Object)
 		}
 	}
-	owner := settings.New(settings.Deps{Documents: file, History: file, NewID: func() string { return workspaceID }})
+	owner := settings.New(settings.Deps{BuildID: "build", Documents: file, History: file, NewID: func() string { return workspaceID }})
 	owner.Initialize(context.Background(), false)
 	return owner
 }

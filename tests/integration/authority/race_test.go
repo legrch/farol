@@ -183,7 +183,7 @@ func composed(t *testing.T) *around {
 		return fmt.Sprintf("00000000-0000-4000-8000-%012d", named)
 	}
 	a := &around{racing: &racing{}}
-	a.saved = settingscap.New(settingscap.Deps{Documents: file, NewID: name, Tasks: unselected{}, Models: models,
+	a.saved = settingscap.New(settingscap.Deps{BuildID: buildID, Documents: file, NewID: name, Tasks: unselected{}, Models: models,
 		Publication: func(ctx context.Context) (func(), string) {
 			return a.reservation.HoldPublication(ctx)
 		}})

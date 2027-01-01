@@ -84,7 +84,7 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	must(t, os.WriteFile(filepath.Join(config, "config.json"), startingFile(t, "ready"), 0o600))
 	file, err := settingsrepo.Open(config)
 	must(t, err)
-	saved := settingscap.New(settingscap.Deps{Documents: file, NewID: func() string { return liveEdit }})
+	saved := settingscap.New(settingscap.Deps{BuildID: buildID, Documents: file, NewID: func() string { return liveEdit }})
 	_ = saved.Initialize(ctx, false)
 	must(t, err)
 	slots := saved.Deliveries(settings.Scope{ProfileID: liveProfile, OwnerID: "owner-desktop"})

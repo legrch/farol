@@ -170,7 +170,7 @@ func checking(t *testing.T) (resumed, *around, *authoritycap.Capability) {
 		t.Fatal(err)
 	}
 	file := &memory{}
-	owner := settingscap.New(settingscap.Deps{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
+	owner := settingscap.New(settingscap.Deps{BuildID: "build", Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
 	owner.Initialize(ctx, false)
 	records := owner
 	added := records.Record(ctx, request.Added(settings.AddCommand{WorkspaceID: workspaceID, Root: root, Label: "Work",
