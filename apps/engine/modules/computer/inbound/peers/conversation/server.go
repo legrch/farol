@@ -1,9 +1,10 @@
-// Package conversation publishes only the ChatGPT outcome and its lifetime.
+// Package conversation publishes ChatGPT readiness and the observed outcome.
 package conversation
 
 import "context"
 
 type observer interface {
+	Ready(context.Context) bool
 	Observe(context.Context) (bool, <-chan struct{}, error)
 }
 

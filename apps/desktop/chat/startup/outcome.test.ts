@@ -95,38 +95,22 @@ describe("signInOutcomeRecorder", () => {
 });
 
 describe("chatGptAdmissionReady", () => {
-  const ready = {
-    status: "ready",
-    settings: {
-      setup: {
-        chatgpt: {
-          reachable: "reachable",
-          configured: true,
-          outcomeUnknown: false,
-          verified: {},
-        },
-      },
-    },
-  };
   const owner = (value: unknown) => ({ snapshot: () => value }) as never;
 
-  it("admits only a reachable, configured, known and verified setup", () => {
-    expect(chatGptAdmissionReady(owner(ready))).toBe(true);
+  it("reports the observed assessment only from a ready snapshot", () => {
+    const assessment = { taskReady: true };
+    expect(chatGptAdmissionReady(owner({ status: "ready", assessment }))).toBe(
+      true,
+    );
     expect(chatGptAdmissionReady(null)).toBe(false);
-    expect(chatGptAdmissionReady(owner({ status: "unavailable" }))).toBe(false);
-    const withChatgpt = (change: object) =>
-      owner({
-        ...ready,
-        settings: {
-          setup: { chatgpt: { ...ready.settings.setup.chatgpt, ...change } },
-        },
-      });
-    for (const change of [
-      { reachable: "unreachable" },
-      { configured: false },
-      { outcomeUnknown: true },
-      { verified: null },
-    ])
-      expect(chatGptAdmissionReady(withChatgpt(change))).toBe(false);
+    expect(
+      chatGptAdmissionReady(owner({ status: "unavailable", assessment })),
+    ).toBe(false);
+    expect(chatGptAdmissionReady(owner({ status: "ready" }))).toBe(false);
+    expect(
+      chatGptAdmissionReady(
+        owner({ status: "ready", assessment: { taskReady: false } }),
+      ),
+    ).toBe(false);
   });
 });

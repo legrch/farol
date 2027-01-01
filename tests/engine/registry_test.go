@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"strings"
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -29,6 +30,16 @@ func (e *engine) registers(method, operation string, body any) wire.TaskRegistry
 	return *changed.Task
 }
 
+// signedInBuild names the build that saw the sign-in.
+var signedInBuild = strings.Repeat("a", 64)
+
+// signsIn saves that ChatGPT was seen signed in. No task starts before it.
+func (e *engine) signsIn() {
+	e.t.Helper()
+	e.change("signed-in", "observeChatGpt", map[string]any{"preserve": false, "observation": map[string]string{
+		"state": "authenticated", "profile": "chatgpt.app-partition/1", "runtimeGeneration": "partition:" + signedInBuild, "buildId": signedInBuild, "protocol": "chatgpt-page-readiness/1"}})
+}
+
 // works admits a task whose page is seen at work.
 func (e *engine) works(name string) wire.TaskRegistryTask {
 	e.t.Helper()
@@ -47,6 +58,7 @@ func TestTheTaskRegistryIsReadBackAfterARestart(t *testing.T) {
 	t.Parallel()
 	fx := newFixture(t)
 	e := fx.start(t)
+	e.signsIn()
 	e.ok("task.registry.open", wire.Empty{}, "open-tasks")
 	cancelled, left := e.works("cancelled"), e.works("left")
 	ticket := data[wire.TaskRegistryTicket](t, "TaskRegistryTicket", e.ok("task.registry.cancel",

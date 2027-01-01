@@ -35,6 +35,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/exchange"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
+	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/conversation"
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
@@ -324,8 +325,9 @@ func (a *storageArea) openHandoff(ctx context.Context, chats *chatArea) error {
 // tabs is the one owner of the ChatGPT tabs of this run. It opens nothing
 // until the host calls task.registry.open; a launch without a state directory
 // gives it no repository, and that call is refused.
-func tabs(state func(func(string) error) error, buildID string, contexts *continuity.Capability) (*registry.Service, error) {
-	parts := registry.Deps{Now: systemclock.System{}.Now, NewID: id.Random{}.New, Log: log.Default(), Gate: &sync.Mutex{}, Contexts: contexts}
+func tabs(state func(func(string) error) error, buildID string, contexts *continuity.Capability, computer *conversationpeer.Client) (*registry.Service, error) {
+	parts := registry.Deps{Now: systemclock.System{}.Now, NewID: id.Random{}.New, Log: log.Default(), Gate: &sync.Mutex{},
+		Contexts: contexts, Ready: computer.Ready}
 	err := state(func(directory string) (err error) {
 		parts.Repository, err = registryrepo.New(directory)
 		if err != nil {

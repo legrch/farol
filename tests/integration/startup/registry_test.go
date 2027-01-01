@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/boot"
@@ -56,6 +57,13 @@ func TestTheLiveTasksLiveInTheLaunchStateDirectory(t *testing.T) {
 		}
 		opened := call("task.registry.open", `{}`)
 		if named {
+			if early := call("task.registry.admit", `{}`); early.Status != "refused" || early.Code != "CHATGPT_CONNECTION_NOT_VERIFIED" {
+				t.Fatal("admitted before a sign-in", early.Status, early.Code)
+			}
+			signedIn := call("computer.settings.document.change", `{"kind":"observeChatGpt","now":"2026-12-27T10:00:00.000Z","input":"{\"preserve\":false,\"observation\":{\"state\":\"authenticated\",\"profile\":\"chatgpt.app-partition/1\",\"runtimeGeneration\":\"partition\",\"buildId\":\"`+strings.Repeat("a", 64)+`\",\"protocol\":\"chatgpt-page-readiness/1\"}}"}`)
+			if signedIn.Status != "ok" || !strings.Contains(string(signedIn.Data), `"status":"done"`) {
+				t.Fatal(signedIn.Status, signedIn.Code, string(signedIn.Data))
+			}
 			if admitted := call("task.registry.admit", `{}`); opened.Status != "ok" || admitted.Status != "ok" {
 				t.Fatal(opened.Status, opened.Code, admitted.Status, admitted.Code)
 			}

@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"sync"
@@ -67,11 +68,15 @@ func TestABusyLeaseRefusesNewWorkAndWritesNothing(t *testing.T) {
 	id := w.admit()
 	saves := w.disk.saves
 	call := func() error { _, err := w.s.Admit(background, AdmitCommand{}); return err }
+	w.s.parts.Ready = func(context.Context) bool {
+		t.Fatal("asked Computer without a lease")
+		return false
+	}
 	w.lease.busy = true
 	refused(t, call(), errExcluded)
 	w.lease.busy, w.lease.failure = false, errors.New("unsafe")
 	refused(t, call(), ErrUnavailable)
-	if w.disk.saves != saves || w.read().Revision != 1 {
+	if w.ids.made != 3 || w.disk.saves != saves || w.read().Revision != 1 {
 		t.Fatal(w.disk.saves, w.read().Revision)
 	}
 	// Every other change takes no lease.
@@ -133,5 +138,34 @@ func TestACommandOfAnotherAdmissionWritesNothing(t *testing.T) {
 	after := w.read()
 	if after.Revision != before.Revision || w.disk.saves != saves || !slices.Equal(after.Tasks, before.Tasks) {
 		t.Fatalf("%+v %+v", before, after)
+	}
+}
+
+func TestAdmitRechecksUnderTheLeaseBeforeMakingIdentities(t *testing.T) {
+	w := opened(t)
+	ready := true
+	w.s.parts.Ready = func(context.Context) bool {
+		if !ready && !w.lease.holding() {
+			t.Fatal("checked before taking the lease")
+		}
+		return ready
+	}
+	query := StepsQuery{conversation.Command{Verb: conversation.CreateTask, Writable: true, Ready: true, Page: true}}
+	must[*StepsResult](t)(w.s.Steps(background, query))
+	w.lease.acquiring = func() { ready = false }
+	got, err := w.s.Admit(background, AdmitCommand{})
+	refused(t, err, domain.ErrUnverified)
+	if got != nil || w.lease.count != 1 || w.lease.holding() || w.ids.made != 0 || w.disk.saves != 0 || w.read().Revision != 0 {
+		t.Fatal(got, w.lease.count, w.ids.made, w.disk.saves, w.read())
+	}
+}
+
+func TestAdmitRefusesWithoutComputer(t *testing.T) {
+	w := opened(t)
+	w.s.parts.Ready = nil
+	_, err := w.s.Admit(background, AdmitCommand{})
+	refused(t, err, domain.ErrUnverified)
+	if w.lease.holding() || w.ids.made != 0 || w.disk.saves != 0 {
+		t.Fatal(w.lease.holding(), w.ids.made, w.disk.saves)
 	}
 }

@@ -7,3 +7,6 @@ import "context"
 type ConversationSettings interface {
 	Observe(context.Context) (unknown bool, changed <-chan struct{}, err error)
 }
+
+// TaskReady asks whether the saved ChatGPT setup allows a new task now.
+type TaskReady func(context.Context) bool
