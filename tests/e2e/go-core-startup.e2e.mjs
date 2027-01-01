@@ -7,7 +7,7 @@ import { desktopIdentity as harnessDesktopIdentity } from "../../tooling/harness
  *
  * node tests/e2e/go-core-startup.e2e.mjs --self-test
  * node tests/e2e/go-core-startup.e2e.mjs [--check|--run-native]
- *   --candidate-root /absolute/_output/build/app --source-sha <SHA>
+ *   --candidate-root /absolute/_output/dev-core/Contents/Resources/app --source-sha <SHA>
  *   --build-id <buildId> [--dependency-root /absolute/node_modules] [--reopen] [--read-discard]
  * --window-close-reopen adds a hidden same-process window close/activate/reopen
  * Ordinary Quit is recorded separately; unconfirmed profiles are quarantined.

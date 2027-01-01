@@ -281,11 +281,6 @@ tasks:
           /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- \
           "$node_path" tooling/run-preview.mjs {{.CLI_ARGS}}
 
-  preview:development:
-    desc: Legacy development-only preview; runs existing build without rebuilding
-    cmds:
-      - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- npm run preview
-
   preview:
     desc: Build verified current-main Owner Preview, smoke, and run on demand
     cmds:

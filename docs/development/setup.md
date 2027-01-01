@@ -126,9 +126,8 @@ not against another process of the same account. The temporary Go stop helper
 and compiler output are removed by their creators; see
 [output retention](output-retention.md). Workspace File writes and edits
 also exclude the actual backend image by kernel directory identity, independently
-of Commands. Legacy raw preview launches keep File tools but cannot qualify Shell
-against a separate image; `npm run preview:development` uses the canonical Dev
-launcher. No package install, credential import or profile reset is involved.
+of Commands. The raw build folder is no application: a start needs the Dev image or a
+package. No package install, credential import or profile reset is involved.
 
 `task dev -- --check` validates and builds without launching or changing profiles;
 `--fresh-review-profile` opens a new, retained disposable first-run Dev profile

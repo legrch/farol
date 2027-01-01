@@ -106,7 +106,7 @@ a renderer. Use the least visible route that preserves the evidence:
 1. Pure policy and geometry run under Vitest with no Electron process.
 2. DOM and screenshot scenarios run in a `BrowserWindow` created with
    `show: false` and never shown.
-   Ordinary `npm run preview` and `task run` launches retain foreground product
+   Ordinary `task dev` and `task run` launches retain foreground product
    behavior. The explicit `task run -- --hidden` owner option maps only to hidden
    presentation through the same committed-candidate/snapshot/NEW-profile admission.
    It does not enable E2E overrides, debug access, another profile or primary-display
