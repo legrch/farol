@@ -25,7 +25,11 @@ func main() {
 	if len(os.Args) != 5 || os.Args[1] != "app-server" || os.Args[2] != "proxy" || os.Args[3] != "--sock" {
 		os.Exit(64)
 	}
-	if err := os.MkdirAll(filepath.Join(os.Getenv("HOME"), ".codex", "tmp", "arg0"), 0700); err != nil {
+	home := os.Getenv("HOME")
+	if !filepath.IsAbs(home) {
+		os.Exit(78)
+	}
+	if err := os.MkdirAll(filepath.Join(home, ".codex", "tmp", "arg0"), 0700); err != nil {
 		os.Exit(73)
 	}
 	connection, err := net.Dial("unix", os.Args[4])
