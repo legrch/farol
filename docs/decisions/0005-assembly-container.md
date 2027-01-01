@@ -226,9 +226,10 @@ The checker refuses:
 
 A getter is a method of an unexported struct, so only the container can call it.
 No rule sees an opened resource without a recorded owner, or a component made
-twice. Tests protect against both: the start traces fail a start at its steps and
-compare the released owners with the opened ones, and a test asks every getter
-of `serve` twice. Start and stop traces are tests, not checker rules.
+twice. The start traces of `tests/integration/startup` protect against the first:
+they fail a start at its steps and compare the released owners with the opened
+ones. The second is left to `Once` and to review. Traces are tests, not checker
+rules.
 
 ## What can go wrong
 

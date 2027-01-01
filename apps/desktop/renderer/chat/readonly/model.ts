@@ -60,13 +60,9 @@ export function verifiedWorkspace(
 export function unresolvedPrepare(snapshot: WindowSnapshot): boolean {
   return Object.values(snapshot.intents).some((intent) => {
     if (!intent.id.startsWith(preparePrefix)) return false;
-    // One that needs review holds nothing here: the engine takes back what it
-    // left before it prepares another.
-    if (intent.state === "refused")
-      return [
-        "CHATGPT_TASK_PREVIEW_PENDING",
-        "CHATGPT_TASK_IN_PROGRESS",
-      ].includes(intent.code ?? "");
+    // A refused one holds nothing here: the engine judges the next, and takes
+    // back what this one left before it prepares another.
+    if (intent.state === "refused") return false;
     return !Object.values(snapshot.intents).some(
       (discard) =>
         (discard.id.startsWith(`${discardPrefix}${intent.id}:`) &&
