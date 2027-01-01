@@ -38,7 +38,8 @@ import (
 //     of unknown outcome or a half written lifecycle marker;
 //   - unopened: no later engine opens the profile;
 //   - unmade: a first start that failed leaves stores that "open" does not make;
-//   - unreached: the step did not come in the case that was to fail it.
+//   - unreached: the step did not come where it was to fail, for a change in none of
+//     three runs.
 
 // flow is one change as the window asks it.
 type flow struct {
@@ -511,16 +512,29 @@ func (c *checks) again(e *engine) bool {
 // the same engine, and the engine killed and started again.
 func failed(t *testing.T, f flow, base reference, at step, how failure, gaps *list) {
 	t.Helper()
-	fx := newFixture(t)
-	faults := newDisk(t, fx)
-	e := f.setup(t, fx)
-	c := checks{t: t, f: f, fx: fx, reference: base}
-	faults.arm(&at, how)
-	said := c.press(e, "change")
-	served, _ := e.served()
-	_, fired := faults.disarm()
-	if !fired {
-		gaps.add(gap("unreached", f.name, at, "-"))
+	var fx *fixture
+	var e *engine
+	var c checks
+	var said, served string
+	// How often the engine writes one file again can depend on timing, so the
+	// last of those steps may stay out of a run. That run failed nothing.
+	for run := 1; ; run++ {
+		fx = newFixture(t)
+		faults := newDisk(t, fx)
+		e = f.setup(t, fx)
+		c = checks{t: t, f: f, fx: fx, reference: base}
+		faults.arm(&at, how)
+		said = c.press(e, "change")
+		served, _ = e.served()
+		_, fired := faults.disarm()
+		if fired {
+			break
+		}
+		if run == 3 {
+			gaps.add(gap("unreached", f.name, at, "-"))
+			break
+		}
+		e.kill(t)
 	}
 	c.said = "answered " + said
 	c.holds(e, "after the failed step")
