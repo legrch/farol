@@ -163,11 +163,11 @@ func (willing) Resolve(_ selection.TaskPolicy, _ selection.ModelRequest, _ []sel
 	return &selection.Capture{Selection: selection.Selection{AccountID: principal, ModelID: "model"}, Resolution: selection.ModelResolution{TranslationID: "translation"}, Required: selection.RequiredControls{Model: true}}, nil
 }
 
-func (willing) Open(account.Scope, client.AccountClock) (client.AccountOwner, error) {
+func (willing) Open(account.Scope, client.AccountClock) (capability.AccountOwner, error) {
 	return willing{}, nil
 }
 
-func (willing) Approve(context.Context, string, uint64, approval.AccountObservation) (client.AccountGrant, error) {
+func (willing) Approve(context.Context, string, uint64, approval.AccountObservation) (capability.AccountGrant, error) {
 	return willing{}, nil
 }
 

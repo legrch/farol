@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -193,7 +192,7 @@ func TestAnApprovedAccountAdmitsOnlyItsOwnNewConversation(t *testing.T) {
 	previous := r.create(t, "first").Handle
 	r.gate.Lock()
 	defer r.gate.Unlock()
-	account := client.ApprovedAccount{Grant: willing{}, ApprovalID: "approval"}
+	account := capability.ApprovedAccount{Grant: willing{}, ApprovalID: "approval"}
 	if out, _, err := r.admit(ctx, capability.NewTurn{OperationID: "second", SessionID: "session", Previous: &previous}, &approved{account: account, model: "captured"}); out != "" || err != errPreviousAccountRefused {
 		t.Fatal(out, err)
 	}

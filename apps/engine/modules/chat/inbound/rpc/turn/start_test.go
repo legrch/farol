@@ -555,8 +555,8 @@ func TestChatBrowserModelFinalGateDoesNotRenewPerTurnObservation(t *testing.T) {
 }
 
 type unansweredStart struct {
-	client.ModelResolver
-	client.AccountOwners
+	capability.ModelResolver
+	capability.AccountOwners
 	step string
 }
 
@@ -566,7 +566,7 @@ func (u unansweredStart) Resolve(policy selection.TaskPolicy, request selection.
 	}
 	return u.ModelResolver.Resolve(policy, request, profiles, principal)
 }
-func (u unansweredStart) Open(scope account.Scope, clock client.AccountClock) (client.AccountOwner, error) {
+func (u unansweredStart) Open(scope account.Scope, clock client.AccountClock) (capability.AccountOwner, error) {
 	return nil, nil
 }
 

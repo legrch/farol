@@ -52,25 +52,3 @@ var _ capability.Lifetime = (*Capability)(nil)
 func New(directory repo.ScratchDirectory, open func() (capability.Profile, error), timeout func(context.Context, time.Duration) (context.Context, context.CancelFunc), now func() time.Time) *Capability {
 	return &Capability{directory: directory, open: open, timeout: timeout, now: now, mu: gate.New()}
 }
-
-// await is true once done is closed. One already closed wins over an ended ctx.
-func await(ctx context.Context, done <-chan struct{}) bool {
-	if closed(done) {
-		return true
-	}
-	select {
-	case <-done:
-		return true
-	case <-ctx.Done():
-		return closed(done)
-	}
-}
-
-func closed(done <-chan struct{}) bool {
-	select {
-	case <-done:
-		return true
-	default:
-		return false
-	}
-}

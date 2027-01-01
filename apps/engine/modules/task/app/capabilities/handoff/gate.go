@@ -1,8 +1,6 @@
 package handoff
 
 import (
-	"context"
-
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
@@ -63,26 +61,4 @@ func (u *underWay) drained() <-chan struct{} {
 		close(u.empty)
 	}
 	return u.empty
-}
-
-// await is true once done is closed. One already closed wins over an ended ctx.
-func await(ctx context.Context, done <-chan struct{}) bool {
-	if closed(done) {
-		return true
-	}
-	select {
-	case <-done:
-		return true
-	case <-ctx.Done():
-		return closed(done)
-	}
-}
-
-func closed(done <-chan struct{}) bool {
-	select {
-	case <-done:
-		return true
-	default:
-		return false
-	}
 }

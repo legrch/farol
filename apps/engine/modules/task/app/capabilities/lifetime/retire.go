@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -42,11 +43,11 @@ func (c *Capability) end(ctx context.Context) error {
 	if opening == nil {
 		return nil
 	}
-	if !await(ctx, opening) {
+	if !gate.Wait(ctx, opening) {
 		c.mu.Lock()
 		// The opener stores and closes under mu, so exactly one of both ends
 		// what it got.
-		if !closed(opening) {
+		if !gate.Closed(opening) {
 			c.abandoned, c.left = true, true
 			c.mu.Unlock()
 			return domain.ErrUnknown
@@ -74,7 +75,7 @@ func (c *Capability) end(ctx context.Context) error {
 		close(done)
 	}()
 	err := domain.ErrUnknown
-	if await(ctx, done) {
+	if gate.Wait(ctx, done) {
 		err = <-result
 	}
 	if err != nil {
@@ -120,7 +121,7 @@ func (c *Capability) release() error {
 		close(done)
 	}()
 	err := domain.ErrUnknown
-	if await(ctx, done) {
+	if gate.Wait(ctx, done) {
 		err = <-result
 	}
 	c.mu.Lock()

@@ -2,6 +2,8 @@ package handoff
 
 import (
 	"context"
+
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 )
 
 // Settle takes no call any more and waits for the changes under way, which is
@@ -22,7 +24,7 @@ func (c *Capability) Settle(ctx context.Context) {
 		began := c.clock.Now()
 		wait, cancel := c.within(ctx, began.Add(c.patience))
 		defer cancel()
-		c.settled = await(wait, changes)
+		c.settled = gate.Wait(wait, changes)
 		c.left = c.total - c.clock.Now().Sub(began)
 	})
 }

@@ -35,8 +35,8 @@ type Deps struct {
 	// The facts every admitted turn is bound to. Composition has validated them.
 	ProfileID, BackendGeneration, OwnerID string
 
-	Resolver client.ModelResolver
-	Owners   client.AccountOwners
+	Resolver capability.ModelResolver
+	Owners   capability.AccountOwners
 	Consent  Consent
 	// Clock is the account clock of every start and of every page step.
 	Clock client.AccountClock
@@ -86,7 +86,7 @@ var errAuthorizationInvalid = errors.New("chat_account_authorization_invalid")
 
 // approved is what an approved start carries into its admission.
 type approved struct {
-	account client.ApprovedAccount
+	account capability.ApprovedAccount
 	model   capability.CapturedModel
 }
 

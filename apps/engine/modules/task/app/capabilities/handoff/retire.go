@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
@@ -40,7 +41,7 @@ func (c *Capability) end(ctx context.Context) error {
 	if !c.settled {
 		unfinished = domain.ErrUnknown
 	}
-	return errors.Join(unfinished, c.dismantle(bounded, func(ctx context.Context) bool { return await(ctx, calls) }))
+	return errors.Join(unfinished, c.dismantle(bounded, func(ctx context.Context) bool { return gate.Wait(ctx, calls) }))
 }
 
 // dismantle ends the agents' side before the lifetime and its clients: the

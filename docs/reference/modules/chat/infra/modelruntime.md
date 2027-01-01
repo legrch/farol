@@ -7,7 +7,7 @@ It keeps the complete original app mapping, original account scope, approval
 revision and provider-session observation beside a Models `Resolved` value.
 
 Obtain the approval projection inside the original
-`client.AccountGrant.WithCurrent` callback, on the private grant that the
+`capability.AccountGrant.WithCurrent` callback, on the private grant that the
 approval owner returned. `CaptureBrowser` and
 `RecheckBrowser` perform no IO or owner reentry, so they can run inside that
 callback. The callback's owning check remains necessary: a detached Models pin

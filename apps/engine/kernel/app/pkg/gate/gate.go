@@ -1,5 +1,5 @@
-// Package gate is the passive lock that the application layers of the modules
-// share.
+// Package gate provides a passive lock and helpers for waiting on completion
+// signals in application code.
 package gate
 
 // Gate is a lock whose holder reaches the state it guards.
