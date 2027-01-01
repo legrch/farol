@@ -9,6 +9,7 @@ package authority
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -21,17 +22,6 @@ const (
 	codeTransition = "AUTHORITY_CHANGE_IN_PROGRESS"
 	codeRunning    = "CONNECTOR_ALREADY_RUNNING"
 )
-
-// gate is a lock held by filling it.
-type gate chan struct{}
-
-func (g gate) lock() {
-	g <- struct{}{}
-}
-
-func (g gate) unlock() {
-	<-g
-}
 
 // Deps are the owners around a hold.
 type Deps struct {
@@ -49,13 +39,13 @@ type Deps struct {
 type Service struct {
 	deps Deps
 	// names guards the holds given out by name.
-	names gate
+	names gate.Lock
 	named map[string]*named
 }
 
 // New composes the owner. Nothing is read or written.
 func New(deps Deps) *Service {
-	return &Service{deps: deps, names: make(gate, 1), named: map[string]*named{}}
+	return &Service{deps: deps, names: gate.New(), named: map[string]*named{}}
 }
 
 // named is one hold that the desktop keeps by its name. It belongs to the
@@ -71,14 +61,14 @@ type named struct {
 }
 
 func (s *Service) end(id string, connection <-chan struct{}) {
-	s.names.lock()
+	s.names.Lock()
 	taken := s.named[id]
 	if taken == nil || taken.connection != connection {
-		s.names.unlock()
+		s.names.Unlock()
 		return
 	}
 	delete(s.named, id)
-	s.names.unlock()
+	s.names.Unlock()
 	taken.forget()
 	taken.release()
 }

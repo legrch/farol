@@ -16,8 +16,8 @@ import (
 // saved, whatever came of recording it, and is nil where the key file cannot be
 // read.
 func (c *Capability) Settle(ctx context.Context) (answer capability.KeyAnswer, stored *bool) {
-	c.turn.lock()
-	defer c.turn.unlock()
+	c.turn.Lock()
+	defer c.turn.Unlock()
 	_ = c.deps.Keys.Sweep()
 	saved, err := c.deps.Keys.Stored()
 	if err != nil {

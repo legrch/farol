@@ -136,7 +136,7 @@ func (s *ComputerIngress) lateShell() capability.ShellSelection { return s.proce
 
 func (s *ComputerIngress) Methods() map[string]envelope.Method {
 	// The listing is a typed group of its own.
-	typed, err := invocation.Open(container.BrowseCalls(container.SettingsReads(s.shared(), s.root, container.Browsing(s.shared(), s.root))))
+	typed, err := invocation.Open(container.BrowseCalls(container.SettingsReads(s.root, container.Browsing(s.shared(), s.root))))
 	if err != nil {
 		panic(err)
 	}
@@ -169,7 +169,7 @@ func (s *ComputerIngress) settingsAuthority(ctx context.Context, requested wire.
 type settingsReads struct{ owner *browse.Service }
 
 func (s *ComputerIngress) settingsReads() settingsReads {
-	return settingsReads{container.SettingsReads(s.shared(), s.root, container.Browsing(s.shared(), s.root))}
+	return settingsReads{container.SettingsReads(s.root, container.Browsing(s.shared(), s.root))}
 }
 
 func (r settingsReads) List(ctx context.Context, in wire.ComputerSettingsListRequest) (*browse.ListResult, error) {

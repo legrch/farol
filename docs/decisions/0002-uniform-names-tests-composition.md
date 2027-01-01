@@ -168,7 +168,7 @@ adapter.
 ### 6. Shared code
 
 ```text
-pkg/
+apps/engine/
   kernel/domain/<word>/      values and classifications; importable by every
                              layer; imports only the pure stdlib allowlist and
                              kernel domain
@@ -176,8 +176,9 @@ pkg/
                              and the gate; importable by module app,
                              infra, desktop adapters, transport, kits and
                              boot; not by contracts
-  kernel/infra/peer/         package peer: one shared peer implementation,
-                             built by boot only
+  kernel/infra/peers/        package peers: one shared peer implementation,
+                             built by boot only; it has no consumer today
+pkg/
   <kit>/                     flat one-word infrastructure kit
 ```
 
@@ -243,7 +244,7 @@ Backend policy lives in Go modules: not in `boot`, not in Electron.
 
 ### 9. Failure classification
 
-[`pkg/kernel/domain/failure`](../../apps/engine/kernel/domain/failure/failure.go) is
+[`kernel/domain/failure`](../../apps/engine/kernel/domain/failure/failure.go) is
 the one classification of a failed operation: what the caller may assume
 about its effect.
 

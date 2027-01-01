@@ -15,9 +15,9 @@ func TestASleepThatWasNotSeenArmsTheWaitAgain(t *testing.T) {
 		close(entered)
 		<-leave
 	}
-	w.service.mu.lock()
+	w.service.mu.Lock()
 	turned := w.service.enqueue(func(uint64) outcome { w.service.current(); return skipped })
-	w.service.mu.unlock()
+	w.service.mu.Unlock()
 	<-entered
 	w.service.Suspend()
 	w.service.Wake()

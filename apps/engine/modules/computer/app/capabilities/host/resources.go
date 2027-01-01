@@ -14,9 +14,9 @@ var errResources = failure.New(failure.Refused, "CONNECTOR_EXECUTION_RESOURCES_U
 // Resources checks and names the execution resources. The check runs outside
 // the lock of the facts.
 func (c *Capability) Resources(ctx context.Context) (client.TunnelResources, error) {
-	c.mu.lock()
+	c.mu.Lock()
 	told := c.held.Resources.Clone()
-	c.mu.unlock()
+	c.mu.Unlock()
 	if told == nil || c.recheck != nil && c.recheck(ctx, told.Directory, told.Executable) != nil {
 		return client.TunnelResources{}, errResources
 	}

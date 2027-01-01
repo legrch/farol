@@ -106,8 +106,8 @@ type measurement struct {
 // started beside another read of the root that hangs: that look is over at once
 // and has measured nothing.
 func (s *Capability) measure(root string) *measurement {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if under := s.measuring[root]; under != nil {
 		return under
 	}

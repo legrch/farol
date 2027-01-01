@@ -7,6 +7,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
@@ -35,19 +36,8 @@ type Capability struct {
 	life context.Context
 	end  context.CancelFunc
 	// mu guards the flights and is never held during IO.
-	mu               gate
+	mu               gate.Lock
 	flight, reaching *flight
-}
-
-// gate is a lock held by filling it.
-type gate chan struct{}
-
-func (g gate) lock() {
-	g <- struct{}{}
-}
-
-func (g gate) unlock() {
-	<-g
 }
 
 // New is inert. A launch without an agent profile or host refuses each request.
@@ -58,7 +48,7 @@ func New(lifetime context.Context, d Deps) *Capability {
 		return &Capability{}
 	}
 	life, end := context.WithCancel(lifetime)
-	return &Capability{d: d, life: life, end: end, mu: make(gate, 1)}
+	return &Capability{d: d, life: life, end: end, mu: gate.New()}
 }
 
 // The handoff asks the capability itself for what stored work stands on.
@@ -111,9 +101,9 @@ func (c *Capability) prepare(ctx context.Context, starts bool) (*Prepared, error
 		if ctx.Err() != nil {
 			return nil, domain.ErrUnavailable
 		}
-		c.mu.lock()
+		c.mu.Lock()
 		if c.life.Err() != nil {
-			c.mu.unlock()
+			c.mu.Unlock()
 			return nil, domain.ErrUnavailable
 		}
 		shared = c.flight
@@ -122,7 +112,7 @@ func (c *Capability) prepare(ctx context.Context, starts bool) (*Prepared, error
 			c.flight = shared
 			go c.fly(shared)
 		}
-		c.mu.unlock()
+		c.mu.Unlock()
 		select {
 		case <-shared.done:
 		case <-ctx.Done():

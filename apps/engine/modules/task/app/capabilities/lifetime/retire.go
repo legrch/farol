@@ -22,9 +22,9 @@ const releaseBudget = 2 * time.Second
 func (c *Capability) Retire(ctx context.Context, join func(context.Context) bool) error {
 	err := c.end(ctx)
 	if !join(ctx) {
-		c.mu.lock()
+		c.mu.Lock()
 		c.undrained = true
-		c.mu.unlock()
+		c.mu.Unlock()
 		err = errors.Join(domain.ErrUnknown, err)
 	}
 	if released := c.release(); released != nil {
@@ -35,33 +35,33 @@ func (c *Capability) Retire(ctx context.Context, join func(context.Context) bool
 
 // end takes no further opening and ends what the one opening made.
 func (c *Capability) end(ctx context.Context) error {
-	c.mu.lock()
+	c.mu.Lock()
 	c.ended = true
 	opening := c.opening
-	c.mu.unlock()
+	c.mu.Unlock()
 	if opening == nil {
 		return nil
 	}
 	if !await(ctx, opening) {
-		c.mu.lock()
+		c.mu.Lock()
 		// The opener stores and closes under mu, so exactly one of both ends
 		// what it got.
 		if !closed(opening) {
 			c.abandoned, c.left = true, true
-			c.mu.unlock()
+			c.mu.Unlock()
 			return domain.ErrUnknown
 		}
-		c.mu.unlock()
+		c.mu.Unlock()
 	}
-	c.mu.lock()
+	c.mu.Lock()
 	lifetime, failed := c.lifetime, c.err
-	c.mu.unlock()
+	c.mu.Unlock()
 	var lost error
 	if task.Unproved(failed) {
 		lost = fmt.Errorf("%w: opening: %w", domain.ErrUnknown, failed)
-		c.mu.lock()
+		c.mu.Lock()
 		c.left = true // What it left open was never closed.
-		c.mu.unlock()
+		c.mu.Unlock()
 	}
 	if lifetime == nil {
 		return lost
@@ -78,9 +78,9 @@ func (c *Capability) end(ctx context.Context) error {
 		err = <-result
 	}
 	if err != nil {
-		c.mu.lock()
+		c.mu.Lock()
 		c.left = true
-		c.mu.unlock()
+		c.mu.Unlock()
 	}
 	if lost != nil {
 		return errors.Join(lost, err)
@@ -94,10 +94,10 @@ func (c *Capability) end(ctx context.Context) error {
 // one, and it is closed also when it outlasts the budget. What finishes past the
 // budget is unknown. Every later release tells what the first did.
 func (c *Capability) release() error {
-	c.mu.lock()
+	c.mu.Lock()
 	scratching, told := c.scratching, c.unreleased
 	c.scratching = nil
-	c.mu.unlock()
+	c.mu.Unlock()
 	if scratching == nil {
 		return told
 	}
@@ -107,9 +107,9 @@ func (c *Capability) release() error {
 	done := make(chan struct{})
 	go func() {
 		<-scratching
-		c.mu.lock()
+		c.mu.Lock()
 		joins := repo.ScratchJoins{ClientsExited: !c.left, CallsReturned: !c.undrained}
-		c.mu.unlock()
+		c.mu.Unlock()
 		err := c.directory.Close(ctx, joins)
 		// The clock decides too: a late finish must not pass while the
 		// deadline's notification is still on its way.
@@ -123,8 +123,8 @@ func (c *Capability) release() error {
 	if await(ctx, done) {
 		err = <-result
 	}
-	c.mu.lock()
+	c.mu.Lock()
 	c.unreleased = err
-	c.mu.unlock()
+	c.mu.Unlock()
 	return err
 }

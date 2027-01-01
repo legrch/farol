@@ -3,29 +3,19 @@ package handoff
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
-// gate is a lock held by filling it.
-type gate chan struct{}
-
-func (g gate) lock() {
-	g <- struct{}{}
-}
-
-func (g gate) unlock() {
-	<-g
-}
-
 // once runs the first of its callers. Every other waits for that one.
 type once struct {
-	gate gate
+	gate gate.Lock
 	done bool
 }
 
 func (o *once) do(run func()) {
-	o.gate.lock()
-	defer o.gate.unlock()
+	o.gate.Lock()
+	defer o.gate.Unlock()
 	if o.done {
 		return
 	}
@@ -37,7 +27,7 @@ func (o *once) do(run func()) {
 // not come back may have left anything.
 func opened[T any](open func() (T, error)) func() (T, error) {
 	var value T
-	err, first := domain.ErrUnknown, &once{gate: make(gate, 1)}
+	err, first := domain.ErrUnknown, &once{gate: gate.New()}
 	return func() (T, error) {
 		first.do(func() { value, err = open() })
 		return value, err

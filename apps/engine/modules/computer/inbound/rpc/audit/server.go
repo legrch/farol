@@ -44,8 +44,8 @@ func New(log Log, desktop bool) *Server {
 	return &Server{log: log, desktop: desktop}
 }
 
-// Register puts the methods on server. That publishes none: boot lists the
-// procedures it opens.
+// Register puts the methods on server. That publishes none: Open
+// lists the procedures of each kind of pipe.
 func (s *Server) Register(server *connect.Server) {
 	computerv1connect.RegisterAuditServiceHandler(server, s)
 }

@@ -14,16 +14,16 @@ import (
 // owes one more where that one began before a sleep or an invalidation.
 func (s *Capability) Observe(ctx context.Context) []connection.Report {
 	reports := []connection.Report{}
-	s.mu.lock()
+	s.mu.Lock()
 	if s.supervision.Closed() || s.supervision.Suspended() {
-		s.mu.unlock()
+		s.mu.Unlock()
 		return reports
 	}
 	if running := s.checking; running != nil {
 		if !s.supervision.Current(s.checkingAt) {
 			s.again = true
 		}
-		s.mu.unlock()
+		s.mu.Unlock()
 		select {
 		case <-running:
 		case <-ctx.Done():
@@ -34,9 +34,9 @@ func (s *Capability) Observe(ctx context.Context) []connection.Report {
 	s.checking = done
 	for {
 		s.checkingAt = s.supervision.Epoch()
-		s.mu.unlock()
+		s.mu.Unlock()
 		s.check(ctx, &reports)
-		s.mu.lock()
+		s.mu.Lock()
 		if !s.again || s.supervision.Closed() || s.supervision.Suspended() {
 			break
 		}
@@ -44,7 +44,7 @@ func (s *Capability) Observe(ctx context.Context) []connection.Report {
 	}
 	s.again, s.checking = false, nil
 	close(done)
-	s.mu.unlock()
+	s.mu.Unlock()
 	return reports
 }
 
@@ -52,22 +52,22 @@ const codeRecovered = "recovered_attachment_check_needed"
 
 // standing reports that the observation made under epoch was not expired.
 func (s *Capability) standing(epoch connector.Epoch) bool {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.supervision.Current(epoch)
 }
 
 func (s *Capability) spend(key string) bool {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.supervision.Spend(key)
 }
 
 // check is one capture with its samples.
 func (s *Capability) check(ctx context.Context, reports *[]connection.Report) {
-	s.mu.lock()
+	s.mu.Lock()
 	epoch, asleep := s.supervision.Epoch(), s.supervision.Suspended()
-	s.mu.unlock()
+	s.mu.Unlock()
 	if asleep {
 		return
 	}
@@ -75,9 +75,9 @@ func (s *Capability) check(ctx context.Context, reports *[]connection.Report) {
 	if !captured {
 		return
 	}
-	s.mu.lock()
+	s.mu.Lock()
 	fresh := s.supervision.Fresh(original.key())
-	s.mu.unlock()
+	s.mu.Unlock()
 	if !fresh {
 		return
 	}
@@ -137,8 +137,8 @@ func health(verdict connector.Verdict) string {
 // claim spends a runtime for the observation made under epoch, unless that
 // expired meanwhile.
 func (s *Capability) claim(epoch connector.Epoch, key string) bool {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.supervision.Current(epoch) && s.supervision.Spend(key)
 }
 
@@ -181,18 +181,18 @@ func (s *Capability) uncertain(ctx context.Context, original transport, epoch co
 func (s *Capability) resumed(epoch connector.Epoch) func(context.Context) func() bool {
 	return func(ctx context.Context) func() bool {
 		for {
-			s.mu.lock()
+			s.mu.Lock()
 			admitted, asleep := s.supervision.Admitted(epoch), s.supervision.Suspended()
 			woken, wake := s.supervision.Epoch(), s.wake
-			s.mu.unlock()
+			s.mu.Unlock()
 			if !admitted || ctx.Err() != nil {
 				return nil
 			}
 			// A fresh observation guard, not a restored launch authority.
 			if !asleep {
 				return func() bool {
-					s.mu.lock()
-					defer s.mu.unlock()
+					s.mu.Lock()
+					defer s.mu.Unlock()
 					return s.supervision.Admitted(epoch) && s.supervision.Current(woken)
 				}
 			}

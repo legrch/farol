@@ -9,8 +9,8 @@ import (
 
 func (r *Route) Progress(ctx context.Context, p repo.ProgressParams) error {
 	o := r.owner
-	o.write.lock()
-	defer o.write.unlock()
+	o.write.Lock()
+	defer o.write.Unlock()
 	op, err := r.operation(ctx, p.OperationID)
 	if err != nil {
 		return err

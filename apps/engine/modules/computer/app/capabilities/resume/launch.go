@@ -9,7 +9,7 @@ import (
 // Launch resumes the saved connection, once: a second call does nothing. It
 // comes last in startup.
 func (s *Capability) Launch(ctx context.Context, command capability.ConnectionLaunch) (string, error) {
-	s.mu.lock()
+	s.mu.Lock()
 	var turn *run
 	if s.launch == nil {
 		// Over folders nobody settled there is nothing of an earlier run to give
@@ -20,7 +20,7 @@ func (s *Capability) Launch(ctx context.Context, command capability.ConnectionLa
 		s.launch = &command
 		turn = s.enqueue(func(stops uint64) outcome { return s.look(true, stops) })
 	}
-	s.mu.unlock()
+	s.mu.Unlock()
 	outcome, err := await(ctx, turn)
 	if err != nil {
 		return "", err

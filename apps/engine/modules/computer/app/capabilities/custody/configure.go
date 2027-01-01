@@ -24,8 +24,8 @@ func (c *Capability) Configure(ctx context.Context, change capability.KeyChange)
 	if !connector.ValidTunnelID(change.TunnelID) || change.Key != nil && !change.Key.Valid() {
 		return c.answered(ctx, c.refused(ctx, codeInput))
 	}
-	c.turn.lock()
-	defer c.turn.unlock()
+	c.turn.Lock()
+	defer c.turn.Unlock()
 	return c.answered(ctx, c.configure(ctx, &change.Binding, true, change.Recovery, change.TunnelID, change.Key))
 }
 

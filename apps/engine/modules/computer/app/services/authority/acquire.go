@@ -51,8 +51,8 @@ func (s *Service) check(result *AcquireResult) func() {
 // at once.
 func (s *Service) keep(connection context.Context, id string, release func()) {
 	taken := &named{connection: connection.Done(), release: release}
-	s.names.lock()
-	defer s.names.unlock()
+	s.names.Lock()
+	defer s.names.Unlock()
 	s.named[id] = taken
 	taken.forget = s.deps.AfterFunc(connection, func() { s.end(id, taken.connection) })
 }

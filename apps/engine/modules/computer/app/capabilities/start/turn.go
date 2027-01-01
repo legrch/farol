@@ -47,9 +47,9 @@ func (s *Capability) stopClear(ctx context.Context) bool {
 // confirmed reports that no Stop awaits its confirmation: none of this process,
 // and none the lifecycle marks. One that cannot be read does.
 func (s *Capability) confirmed(ctx context.Context) bool {
-	s.mu.lock()
+	s.mu.Lock()
 	unproven := s.unproven
-	s.mu.unlock()
+	s.mu.Unlock()
 	if unproven {
 		return false
 	}
@@ -59,8 +59,8 @@ func (s *Capability) confirmed(ctx context.Context) bool {
 
 // prove records whether the whole halt just run was confirmed.
 func (s *Capability) prove(confirmed bool) {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.unproven = !confirmed
 }
 
@@ -171,7 +171,7 @@ func (s *Capability) turned(ctx context.Context, asked order, seen *connector.St
 	if !s.take(ctx) {
 		return connector.Closure{}, haltYielded
 	}
-	defer s.turn.unlock()
+	defer s.turn.Unlock()
 	return s.ordered(context.WithoutCancel(ctx), asked, seen)
 }
 
@@ -196,8 +196,8 @@ func (s *Capability) settle(ctx context.Context) error {
 // connector afterwards, and until then a tunnel still running refuses a plain
 // start. The channel closes once nothing is under way.
 func (s *Capability) withdraw() <-chan struct{} {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.running == nil {
 		settled := make(chan struct{})
 		close(settled)

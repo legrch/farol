@@ -29,9 +29,9 @@ func (s *Capability) again(stops uint64) outcome {
 // look is one run: the step over the mark, then the resume. On the service's
 // goroutine.
 func (s *Capability) look(atLaunch bool, stops uint64) outcome {
-	s.mu.lock()
+	s.mu.Lock()
 	launch := *s.launch
-	s.mu.unlock()
+	s.mu.Unlock()
 	marked := s.reverify()
 	if marked.outcome != "" {
 		return marked.outcome
@@ -51,8 +51,8 @@ func (s *Capability) look(atLaunch bool, stops uint64) outcome {
 		if s.deps.Desktop.Facts().Closed {
 			return false
 		}
-		s.mu.lock()
-		defer s.mu.unlock()
+		s.mu.Lock()
+		defer s.mu.Unlock()
 		return !s.closed && (!atLaunch || launch.Settled && !s.superseded)
 	}
 	before := s.current()
@@ -110,13 +110,13 @@ func (s *Capability) start(stops uint64, atLaunch bool) outcome {
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
 	defer cancel()
-	s.mu.lock()
+	s.mu.Lock()
 	if s.closed || s.stopping > 0 || s.unsaved || s.stops != stops || atLaunch && s.superseded {
-		s.mu.unlock()
+		s.mu.Unlock()
 		return startRefused
 	}
 	end := s.begin(cancel)
-	s.mu.unlock()
+	s.mu.Unlock()
 	defer end()
 	answer := s.deps.Connector.Start(ctx, capability.ConnectionStart{Resume: true})
 	switch {

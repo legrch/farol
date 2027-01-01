@@ -65,8 +65,8 @@ func (s *Capability) start(mine *begun, cmd StartCommand, done func()) connectio
 // begin registers one start of the owner, which a Stop then finds. Of those that
 // save and connect there is one at a time.
 func (s *Capability) begin(ctx context.Context, connects bool) (*begun, func(), bool) {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.closed || s.stopping > 0 || connects && s.connecting {
 		return nil, nil, false
 	}
@@ -76,10 +76,10 @@ func (s *Capability) begin(ctx context.Context, connects bool) (*begun, func(), 
 	s.starts[mine] = struct{}{}
 	s.connecting = s.connecting || connects
 	return mine, func() {
-		s.mu.lock()
+		s.mu.Lock()
 		delete(s.starts, mine)
 		s.connecting = s.connecting && !connects
-		s.mu.unlock()
+		s.mu.Unlock()
 		mine.contradict()
 	}, true
 }

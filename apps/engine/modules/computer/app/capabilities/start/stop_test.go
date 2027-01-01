@@ -372,7 +372,7 @@ func TestARepairYieldsToTheStop(t *testing.T) {
 		w, s := connected(t)
 		var repaired capability.ConnectionAnswer
 		done := make(chan struct{})
-		s.turn.lock()
+		s.turn.Lock()
 		go func() {
 			defer close(done)
 			repaired = run(t, s, connector.RepairByOwner)
@@ -381,7 +381,7 @@ func TestARepairYieldsToTheStop(t *testing.T) {
 		stopped := stopAside(t, s, context.Background(), capability.ConnectionStop{Owner: true})
 		synctest.Wait()
 		<-done
-		s.turn.unlock()
+		s.turn.Unlock()
 		outcome := <-stopped
 		if repaired.Status != connector.RecordRefused || repaired.Code != string(domain.ErrConnectorStart) || outcome.Status != connector.RecordDone ||
 			w.called("open") || w.count("close-session") != 1 {

@@ -8,6 +8,7 @@
 package tunnel
 
 import (
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -47,7 +48,7 @@ type Capability struct {
 	directory string
 	desktop   capability.Admissions
 
-	mutex gate
+	mutex gate.Lock
 	owner client.Tunnel
 	host  tunnel.Host
 	judge capability.TunnelJudge
@@ -59,31 +60,20 @@ type Capability struct {
 
 	// snapshots orders the states answered: a higher revision is a later one.
 	// It is taken before mutex.
-	snapshots gate
+	snapshots gate.Lock
 	revision  uint64
 }
 
 // New serves the owner that build makes once the desktop names its host.
 func New(deps Deps) *Capability {
 	return &Capability{deps: deps, report: func(tunnel.Report) {},
-		mutex: make(gate, 1), snapshots: make(gate, 1)}
-}
-
-// gate is a lock held by filling it.
-type gate chan struct{}
-
-func (g gate) lock() {
-	g <- struct{}{}
-}
-
-func (g gate) unlock() {
-	<-g
+		mutex: gate.New(), snapshots: gate.New()}
 }
 
 // held is the owner, nil before one is built.
 func (c *Capability) held() client.Tunnel {
-	c.mutex.lock()
-	defer c.mutex.unlock()
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
 	return c.owner
 }
 

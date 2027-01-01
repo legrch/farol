@@ -8,8 +8,8 @@ import (
 // ShowRecovery receives a fresh copy from custody. Only a change visible over
 // the current fence wakes readers. The saved document keeps its revision.
 func (s *Capability) ShowRecovery(next *connector.KeyRecovery) {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	doc := settings.Floored(s.held, s.floor)
 	before := settings.Recovery(doc, s.retained)
 	s.retained = nil

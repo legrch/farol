@@ -11,8 +11,8 @@ import (
 func (s *Capability) View(ctx context.Context) (check connector.FolderCheck, restoring bool) {
 	held := s.deps.Records.Current(ctx)
 	marked := held != nil && held.Flag("setup.computer.outcomeUnknown")
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	restoring = s.intends()
 	switch {
 	case !marked:

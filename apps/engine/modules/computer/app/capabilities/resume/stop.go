@@ -7,12 +7,12 @@ import "context"
 // starts anything afterwards. The caller then runs the ordinary Stop, and calls
 // Stopped once it was answered, also where this returned an error.
 func (s *Capability) Stop(ctx context.Context) error {
-	s.mu.lock()
+	s.mu.Lock()
 	s.stopping++
 	s.stops++
 	s.superseded = true
 	under := s.part
-	s.mu.unlock()
+	s.mu.Unlock()
 	if under == nil {
 		return nil
 	}

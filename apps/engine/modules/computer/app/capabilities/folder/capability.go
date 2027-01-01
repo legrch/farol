@@ -18,6 +18,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -60,21 +61,10 @@ func (s *Capability) kept(ctx context.Context) (context.Context, context.CancelF
 	return s.deps.WithTimeout(context.WithoutCancel(ctx), folder.RecordLimit)
 }
 
-// gate is a lock held by filling it.
-type gate chan struct{}
-
-func (g gate) lock() {
-	g <- struct{}{}
-}
-
-func (g gate) unlock() {
-	<-g
-}
-
 // Capability is the one owner of what was picked, added and measured.
 type Capability struct {
 	deps            Deps
-	mu              gate
+	mu              gate.Lock
 	picked          *pick
 	addedID         string
 	addedGeneration uint64
@@ -86,7 +76,7 @@ type Capability struct {
 
 // New composes the owner. Nothing is read or written.
 func New(deps Deps) *Capability {
-	return &Capability{deps: deps, mu: make(gate, 1), measuring: map[string]*measurement{}, left: map[*reading]bool{}}
+	return &Capability{deps: deps, mu: gate.New(), measuring: map[string]*measurement{}, left: map[*reading]bool{}}
 }
 
 // pick is the one pending pick.
@@ -138,8 +128,8 @@ func (s *Capability) begin(root string, read, settle func()) *reading {
 	r := &reading{root: root, over: make(chan struct{})}
 	go func() {
 		read()
-		s.mu.lock()
-		defer s.mu.unlock()
+		s.mu.Lock()
+		defer s.mu.Unlock()
 		if settle != nil {
 			settle()
 		}
@@ -173,8 +163,8 @@ func (s *Capability) awaited(bound context.Context, r *reading) bool {
 	if r.ended(bound) {
 		return true
 	}
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if r.done() {
 		return true
 	}
@@ -209,16 +199,16 @@ func within[T any](ctx, bound context.Context, s *Capability, root string, read 
 	var panicked any
 	told, end := context.WithCancel(ctx)
 	defer end()
-	s.mu.lock()
+	s.mu.Lock()
 	if bound.Err() != nil || s.hangs(root) {
-		s.mu.unlock()
+		s.mu.Unlock()
 		return none, errNotRead
 	}
 	started := s.begin(root, func() {
 		defer func() { panicked = recover() }()
 		found, failed = read(told)
 	}, nil)
-	s.mu.unlock()
+	s.mu.Unlock()
 	if !s.awaited(bound, started) {
 		return none, errLate
 	}

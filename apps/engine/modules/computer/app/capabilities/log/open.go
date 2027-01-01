@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
@@ -14,7 +15,7 @@ func (e *Capability) Open(ctx context.Context, member client.Member, binding ide
 	if err != nil {
 		return nil, err
 	}
-	j := &recorder{deps: e.dependencies, member: member, binding: binding, ctx: context.WithoutCancel(ctx), turn: newLock(), mu: newLock(),
+	j := &recorder{deps: e.dependencies, member: member, binding: binding, ctx: context.WithoutCancel(ctx), turn: gate.New(), mu: gate.New(),
 		writer: fmt.Sprintf("%013d-%s", e.dependencies.Clock.Now().UnixMilli(), id)}
 	j.queue.saved = j.queue.counts
 	j.labels = j.named(ctx)

@@ -4,7 +4,6 @@ import (
 	"log"
 	"sync"
 
-	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/ledger"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/prepared"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/preview"
@@ -22,14 +21,12 @@ import (
 	conversationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/conversation"
 	operationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/staging"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	conversationapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/conversation"
 	intentapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/observation"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/evidence"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -162,34 +159,4 @@ func SupportCalls(server *evidence.Server, claim func(string) error) invocation.
 			return []map[string]envelope.Method{envelope.When(server != nil, func() map[string]envelope.Method { return evidence.Methods(opened, claim) })}
 		},
 	}
-}
-
-// OperationsLog opens the operations log for the connector, which carries it on
-// the desktop's pipe and on those of the attached processes. Each kind has a
-// registry of its own, for the same methods mean another thing there. A launch
-// without a repository still has a log; log is never nil.
-func OperationsLog(owner *operations.Capability) (audit.Pipes, error) {
-	desktop, err := openLog(audit.New(owner, true),
-		computerv1connect.AuditServiceAppendProcedure,
-		computerv1connect.AuditServiceLabelProcedure,
-		computerv1connect.AuditServiceSnapshotProcedure,
-		computerv1connect.AuditServiceNoticeProcedure,
-		computerv1connect.AuditServiceFlushProcedure,
-	)
-	if err != nil {
-		return audit.Pipes{}, err
-	}
-	attached, err := openLog(audit.New(owner, false),
-		computerv1connect.AuditServiceAppendProcedure,
-		computerv1connect.AuditServiceLabelProcedure,
-		computerv1connect.AuditServiceLookupProcedure,
-		computerv1connect.AuditServiceFlushProcedure,
-	)
-	return audit.Pipes{Owner: owner, Desktop: desktop, Attached: attached}, err
-}
-
-func openLog(served *audit.Server, procedures ...string) (map[string]rpc.Method, error) {
-	server := connect.NewServer()
-	served.Register(server)
-	return rpc.Bind(server, invocation.Name, procedures...)
 }

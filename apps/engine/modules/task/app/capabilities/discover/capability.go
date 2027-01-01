@@ -7,6 +7,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
@@ -38,17 +39,6 @@ type Deps struct {
 	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }
 
-// gate is a lock held by filling it.
-type gate chan struct{}
-
-func (g gate) lock() {
-	g <- struct{}{}
-}
-
-func (g gate) unlock() {
-	<-g
-}
-
 // measurement is one file as it was judged: its canonical path and its identity,
 // which holds the digest of its bytes.
 type measurement struct {
@@ -60,7 +50,7 @@ type measurement struct {
 // still run and, for the engine's life, the proofs that qualified.
 type Capability struct {
 	d  Deps
-	mu gate
+	mu gate.Lock
 	// reads are all that still run, true once their search stopped waiting.
 	reads map[*begun]bool
 	// closed begins no further read.
@@ -70,5 +60,5 @@ type Capability struct {
 
 // New is inert.
 func New(d Deps) *Capability {
-	return &Capability{d: d, mu: make(gate, 1), reads: map[*begun]bool{}, qualified: map[measurement]codex.Probed{}}
+	return &Capability{d: d, mu: gate.New(), reads: map[*begun]bool{}, qualified: map[measurement]codex.Probed{}}
 }

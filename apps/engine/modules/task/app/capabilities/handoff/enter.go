@@ -7,8 +7,8 @@ import (
 // Enter counts a call in, unless the end of the handoff began. leave counts it
 // out again.
 func (c *Capability) Enter(effect bool) (leave func(), err error) {
-	c.mu.lock()
-	defer c.mu.unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if c.closed {
 		return nil, domain.ErrUnavailable
 	}
@@ -21,8 +21,8 @@ func (c *Capability) Enter(effect bool) (leave func(), err error) {
 }
 
 func (c *Capability) leave(effect bool) {
-	c.mu.lock()
-	defer c.mu.unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if effect {
 		c.changes.done()
 	}

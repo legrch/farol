@@ -30,8 +30,8 @@ type stated struct {
 
 // change is Change with what is stated beside it.
 func (s *Capability) change(ctx context.Context, change request.Change, also stated) Outcome {
-	s.turn.lock()
-	defer s.turn.unlock()
+	s.turn.Lock()
+	defer s.turn.Unlock()
 	lost := s.lost()
 	var undo func()
 	if also.beside != nil {
@@ -42,9 +42,9 @@ func (s *Capability) change(ctx context.Context, change request.Change, also sta
 		return s.ended(ctx, lost, change.Decided(), outcome)
 	}
 	undo()
-	s.mu.lock()
+	s.mu.Lock()
 	undone := s.sequence
-	s.mu.unlock()
+	s.mu.Unlock()
 	return s.takenBack(undone, s.ended(ctx, lost, change.Decided(), outcome))
 }
 
@@ -52,8 +52,8 @@ func (s *Capability) change(ctx context.Context, change request.Change, also sta
 // reader that the change itself woke may have seen it still. undone is the state
 // it was taken back over. A later one was shown without it, so none is added.
 func (s *Capability) takenBack(undone uint64, outcome Outcome) Outcome {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.sequence == undone {
 		s.mark()
 	}
@@ -139,16 +139,16 @@ func (s *Capability) write(ctx context.Context, change request.Change, fromFile 
 		next, err := edit(before)
 		if err == nil {
 			if floor, moved := settings.TaskSourceMoved(before, next); moved {
-				s.mu.lock()
+				s.mu.Lock()
 				s.floor = max(s.floor, floor)
 				s.mark()
-				s.mu.unlock()
+				s.mu.Unlock()
 			}
 		}
 		return next, err
 	}
 	outcome := s.commit(ctx, w)
-	s.mu.lock()
+	s.mu.Lock()
 	if outcome.Status == Done {
 		s.floor = 0
 	}
@@ -157,7 +157,7 @@ func (s *Capability) write(ctx context.Context, change request.Change, fromFile 
 	}
 	s.mark()
 	shown := s.shown()
-	s.mu.unlock()
+	s.mu.Unlock()
 	outcome.Document, outcome.Error = shown.Document, shown.Error
 	// Without the floor a hold shows that it hid.
 	return s.judged(outcome)

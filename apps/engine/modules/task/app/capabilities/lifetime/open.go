@@ -15,22 +15,22 @@ const lateBudget = 9 * time.Second
 // not tried again, and nothing opens after Retire. A lifetime answered beside an
 // error is still retired.
 func (c *Capability) Open() (capability.Profile, error) {
-	c.mu.lock()
+	c.mu.Lock()
 	opening, ended := c.opening, c.ended
 	first := opening == nil && !ended
 	if first {
 		opening = make(chan struct{})
 		c.opening = opening
 	}
-	c.mu.unlock()
+	c.mu.Unlock()
 	switch {
 	case first:
 		c.original(opening)
 	case !ended:
 		<-opening
 	}
-	c.mu.lock()
-	defer c.mu.unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if c.ended {
 		return nil, domain.ErrUnavailable
 	}
@@ -41,11 +41,11 @@ func (c *Capability) Open() (capability.Profile, error) {
 // got: nobody else can.
 func (c *Capability) original(opening chan struct{}) {
 	lifetime, err := c.open()
-	c.mu.lock()
+	c.mu.Lock()
 	c.lifetime, c.err = lifetime, err
 	close(opening)
 	abandoned := c.abandoned
-	c.mu.unlock()
+	c.mu.Unlock()
 	if abandoned && lifetime != nil {
 		ctx, cancel := c.timeout(context.Background(), lateBudget)
 		defer cancel()

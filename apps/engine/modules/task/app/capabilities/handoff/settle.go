@@ -12,13 +12,13 @@ func (c *Capability) Settle(ctx context.Context) {
 		return
 	}
 	c.settling.do(func() {
-		c.mu.lock()
+		c.mu.Lock()
 		c.closed = true
 		if c.stopReading != nil {
 			c.stopReading()
 		}
 		changes := c.changes.drained()
-		c.mu.unlock()
+		c.mu.Unlock()
 		began := c.clock.Now()
 		wait, cancel := c.within(ctx, began.Add(c.patience))
 		defer cancel()

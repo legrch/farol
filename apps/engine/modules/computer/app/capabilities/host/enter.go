@@ -6,8 +6,8 @@ import "github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 // operation asked again is the same entry, whatever was closed or drained
 // since: its first answer may be lost.
 func (c *Capability) Enter(operation string, kind host.Kind) host.Admission {
-	c.mu.lock()
-	defer c.mu.unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if held, entered := c.entries[operation]; entered {
 		if held != kind {
 			return host.Conflict

@@ -30,8 +30,8 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 	if facts.Closed {
 		return refuse(folder.CodeAuthority)
 	}
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.busy(facts) {
 		return refuse(folder.CodeInProgress)
 	}

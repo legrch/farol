@@ -20,6 +20,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
@@ -60,21 +61,10 @@ func (s *Service) kept(ctx context.Context) (context.Context, context.CancelFunc
 	return s.deps.WithTimeout(context.WithoutCancel(ctx), folder.RecordLimit)
 }
 
-// gate is a lock held by filling it.
-type gate chan struct{}
-
-func (g gate) lock() {
-	g <- struct{}{}
-}
-
-func (g gate) unlock() {
-	<-g
-}
-
 // Service is the one owner of the guarded edit and of what is read for it.
 type Service struct {
 	deps     Deps
-	mu       gate
+	mu       gate.Lock
 	choosing *folder.Choice
 	preview  *preview
 	receipts map[string]capability.FolderReceipt
@@ -85,7 +75,7 @@ type Service struct {
 
 // New composes the owner. Nothing is read or written.
 func New(deps Deps) *Service {
-	return &Service{deps: deps, mu: make(gate, 1), receipts: map[string]capability.FolderReceipt{}}
+	return &Service{deps: deps, mu: gate.New(), receipts: map[string]capability.FolderReceipt{}}
 }
 
 // readBound is the bound of the folder reads of one command of the owner. It is not the
@@ -131,9 +121,9 @@ func (s *Service) pending(ctx context.Context) (delivery.Pending, bool) {
 // undelivered is the pending edit an operation names, with the refusal where it
 // may not be asked about.
 func (s *Service) undelivered(ctx context.Context, facts folder.Facts, operationID string) (delivery.Pending, string) {
-	s.mu.lock()
+	s.mu.Lock()
 	busy := s.busy(facts)
-	s.mu.unlock()
+	s.mu.Unlock()
 	if busy {
 		return delivery.Pending{}, folder.CodeInProgress
 	}
@@ -166,9 +156,9 @@ func (s *Service) delivered(offer capability.FolderOffer, redelivered bool) (con
 	var offered string
 	if offer.Receipt.ID != "" {
 		offered = offer.OperationID
-		s.mu.lock()
+		s.mu.Lock()
 		s.receipts[offered] = offer.Receipt
-		s.mu.unlock()
+		s.mu.Unlock()
 	}
 	switch {
 	case offer.Phase == "completed" && offer.Written != nil:

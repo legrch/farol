@@ -44,8 +44,8 @@ func (s *Capability) Publish(ctx context.Context, left Left) *Published {
 		}
 		defer release()
 	}
-	s.turn.lock()
-	defer s.turn.unlock()
+	s.turn.Lock()
+	defer s.turn.Unlock()
 	if !s.readable() {
 		return &Published{Outcome: s.refused(codeReadFailed)}
 	}
@@ -102,9 +102,9 @@ func (s *Capability) serve(ctx context.Context) Outcome {
 		}
 		return s.unknown(codeUnavailable)
 	}
-	s.mu.lock()
+	s.mu.Lock()
 	s.mark()
-	s.mu.unlock()
+	s.mu.Unlock()
 	return s.done()
 }
 

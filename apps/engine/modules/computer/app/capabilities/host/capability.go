@@ -16,6 +16,7 @@ package host
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 )
@@ -26,23 +27,12 @@ var (
 	_ capability.ResumeDesktop = (*Capability)(nil)
 )
 
-// gate is a lock held by filling it.
-type gate chan struct{}
-
-func (g gate) lock() {
-	g <- struct{}{}
-}
-
-func (g gate) unlock() {
-	<-g
-}
-
 // Capability is the one owner of the desktop's facts.
 type Capability struct {
 	// recheck confirms the running bundle before a connector start.
 	recheck func(context.Context, string, string) error
 	// mu guards the rest.
-	mu gate
+	mu gate.Lock
 	// pushed: a first push was taken. counter is that of the newest one.
 	pushed  bool
 	counter uint64
@@ -58,7 +48,7 @@ type Capability struct {
 // New composes the owner. Nothing is known until the first push. recheck may be
 // nil, which confirms nothing further.
 func New(recheck func(context.Context, string, string) error) *Capability {
-	return &Capability{recheck: recheck, mu: make(gate, 1), entries: map[string]host.Kind{}}
+	return &Capability{recheck: recheck, mu: gate.New(), entries: map[string]host.Kind{}}
 }
 
 // closed reports that nothing is admitted. The caller holds mu.
@@ -70,8 +60,8 @@ func (c *Capability) closed() bool {
 func (c *Capability) once(release func()) func() {
 	released := false
 	return func() {
-		c.mu.lock()
-		defer c.mu.unlock()
+		c.mu.Lock()
+		defer c.mu.Unlock()
 		if !released {
 			released = true
 			release()

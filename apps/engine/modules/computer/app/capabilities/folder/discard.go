@@ -18,8 +18,8 @@ func (s *Capability) Discard(context.Context, DiscardCommand) (*DiscardResult, e
 	if s.deps.Facts().Closed {
 		return &DiscardResult{connector.Declined(folder.CodeAuthority)}, nil
 	}
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.picked = nil
 	return &DiscardResult{connector.Succeeded()}, nil
 }

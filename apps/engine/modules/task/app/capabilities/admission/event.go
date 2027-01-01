@@ -9,8 +9,8 @@ import (
 
 func (r *Route) RecordEvent(ctx context.Context, e task.ExecutionEvent) error {
 	o := r.owner
-	o.write.lock()
-	defer o.write.unlock()
+	o.write.Lock()
+	defer o.write.Unlock()
 	op, err := r.operation(ctx, e.DispatchID)
 	if err != nil {
 		return err
@@ -20,10 +20,10 @@ func (r *Route) RecordEvent(ctx context.Context, e task.ExecutionEvent) error {
 	}
 	// Read the current publication token without changing admission. Fence can
 	// invalidate it during IO; metadata never republishes a positive projection.
-	o.gate.lock()
+	o.gate.Lock()
 	version := o.version
 	available := o.binding == r.binding && o.state != unavailable && o.state != absent
-	o.gate.unlock()
+	o.gate.Unlock()
 	if !available {
 		return domain.ErrUnavailable
 	}
@@ -33,9 +33,9 @@ func (r *Route) RecordEvent(ctx context.Context, e task.ExecutionEvent) error {
 		}
 		return err
 	}
-	o.gate.lock()
+	o.gate.Lock()
 	current := o.version == version && o.binding == r.binding && o.state != unavailable
-	o.gate.unlock()
+	o.gate.Unlock()
 	if !current {
 		return domain.ErrUnknown
 	}

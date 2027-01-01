@@ -14,8 +14,8 @@ func (s *Capability) StopIdle(ctx context.Context) (asked bool, err error) {
 	if !s.deps.Reservation.Stands(kept) {
 		return false, nil
 	}
-	s.turn.lock()
-	defer s.turn.unlock()
+	s.turn.Lock()
+	defer s.turn.Unlock()
 	if !s.stopClear(kept) || s.deps.Tunnel.State().Running {
 		return false, nil
 	}

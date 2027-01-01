@@ -16,10 +16,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/boot/container"
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
 	auditrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -42,7 +42,7 @@ func compose(profile, directory string) (*desktopserver.Server, error) {
 	// No process runs here whose end the background work could read: it ends at once.
 	over, end := context.WithCancel(context.Background())
 	end()
-	served, err := container.OperationsLog(operations.New(over, operations.Deps{Log: log, Timers: clock.System{}, Gate: &sync.Mutex{}, Now: time.Now, Stored: true}))
+	served, err := auditrpc.Open(operations.New(over, operations.Deps{Log: log, Timers: clock.System{}, Gate: &sync.Mutex{}, Now: time.Now, Stored: true}))
 	if err != nil {
 		return nil, err
 	}

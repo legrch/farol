@@ -6,8 +6,8 @@ package host
 // request is under way, and while it stands nothing enters. Pushes are taken
 // all the same, a Quit's included.
 func (c *Capability) Quiet() (release func(), ok bool) {
-	c.mu.lock()
-	defer c.mu.unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	held := c.held.Configuring || len(c.entries) > 0
 	if held || c.closed() {
 		return nil, false

@@ -28,8 +28,8 @@ type probing struct {
 // it: what was proven of it is held in memory only, so each engine asks once more.
 // Where nothing is chosen or wanted, the next publication looks again.
 func (s *Capability) startProbe(ctx context.Context) {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.deps.Codex == nil || s.stopped || s.probing.begun || s.probing.over != nil {
 		return
 	}
@@ -39,9 +39,9 @@ func (s *Capability) startProbe(ctx context.Context) {
 	go func() {
 		defer func() {
 			end()
-			s.mu.lock()
+			s.mu.Lock()
 			s.probing.end, s.probing.over = nil, nil
-			s.mu.unlock()
+			s.mu.Unlock()
 			close(over)
 		}()
 		s.probe(ctx)
@@ -76,8 +76,8 @@ func (s *Capability) probe(ctx context.Context) {
 // answers nil and spends nothing where the owner was stopped, the file cannot be
 // read, or the owner chose none or had it measured since.
 func (s *Capability) beginProbe() *settings.Codex {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.stopped {
 		return nil
 	}
@@ -98,7 +98,7 @@ func (s *Capability) remeasure(ctx context.Context, found settings.Checked) {
 	case <-ctx.Done():
 		return
 	}
-	defer s.turn.unlock()
+	defer s.turn.Unlock()
 	if ctx.Err() != nil || !s.readable() {
 		return
 	}
@@ -109,8 +109,8 @@ func (s *Capability) remeasure(ctx context.Context, found settings.Checked) {
 		// Where it cannot be told now, the next write or publication carries it.
 		_ = s.amending(ctx)
 	}
-	s.mu.lock()
+	s.mu.Lock()
 	s.mark()
-	s.mu.unlock()
+	s.mu.Unlock()
 	s.judge()
 }

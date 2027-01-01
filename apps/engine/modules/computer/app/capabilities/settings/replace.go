@@ -30,8 +30,8 @@ type Replaced struct {
 // Replace writes the slot: the lease of a new edit, the withdrawal of a moved
 // approval, the conditional write, the publication.
 func (s *Capability) Replace(ctx context.Context, command Replacing) *Replaced {
-	s.turn.lock()
-	defer s.turn.unlock()
+	s.turn.Lock()
+	defer s.turn.Unlock()
 	defer s.judge()
 	return s.replace(ctx, command)
 }

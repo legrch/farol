@@ -15,6 +15,7 @@ package custody
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -36,17 +37,6 @@ const (
 	codeCredential  = "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN"
 )
 
-// gate is a lock held by filling it.
-type gate chan struct{}
-
-func (g gate) lock() {
-	g <- struct{}{}
-}
-
-func (g gate) unlock() {
-	<-g
-}
-
 // Deps are the owners around the key.
 type Deps struct {
 	Authority capability.KeyReservation
@@ -63,15 +53,15 @@ type Deps struct {
 type Capability struct {
 	deps Deps
 	// turn admits one command at a time.
-	turn gate
+	turn gate.Lock
 	// mu guards retained, which is read beside a command.
-	mu       gate
+	mu       gate.Lock
 	retained *retained
 }
 
 // New composes the owner. Nothing is read or written.
 func New(deps Deps) *Capability {
-	return &Capability{deps: deps, turn: make(gate, 1), mu: make(gate, 1)}
+	return &Capability{deps: deps, turn: gate.New(), mu: gate.New()}
 }
 
 func (c *Capability) answer(ctx context.Context, status connector.RecordStatus, code string) capability.KeyAnswer {
@@ -146,8 +136,8 @@ func (r *retained) recovery() *connector.KeyRecovery {
 // made over; one that is not is dropped here. A completion also needs a known
 // runtime.
 func (c *Capability) owned(ctx context.Context) *retained {
-	c.mu.lock()
-	defer c.mu.unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	held := c.retained
 	if held == nil {
 		return nil
@@ -164,8 +154,8 @@ func (c *Capability) owned(ctx context.Context) *retained {
 }
 
 func (c *Capability) retain(next *retained) {
-	c.mu.lock()
-	defer c.mu.unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.publishRetained(next)
 }
 

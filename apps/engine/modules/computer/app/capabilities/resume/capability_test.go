@@ -498,19 +498,19 @@ func until(t *testing.T, met func() bool) {
 func (w *world) idle() {
 	w.t.Helper()
 	s, due, armed := w.service, false, 0
-	s.mu.lock()
+	s.mu.Lock()
 	// A run of its own, so that it reads on the service's goroutine what the
 	// loop reads right after it.
 	turn := s.enqueue(func(uint64) outcome {
-		s.mu.lock()
+		s.mu.Lock()
 		suspended, stale := s.suspended, s.armed != s.suspensions
-		s.mu.unlock()
+		s.mu.Unlock()
 		due = !suspended && (s.due == nil || stale) &&
 			(s.owed != nil || s.mark != nil && s.mark.pause != nil)
 		w.set(func() { armed = len(w.waits) })
 		return skipped
 	})
-	s.mu.unlock()
+	s.mu.Unlock()
 	if _, err := await(deadline(w.t), turn); err != nil {
 		w.t.Fatal(err)
 	}
@@ -582,9 +582,9 @@ func TestAWaitExpiredOverASleepIsNotTaken(t *testing.T) {
 	armed := w.waits[before-1]
 	w.mu.Unlock()
 	// A sleep the goroutine was not woken for.
-	w.service.mu.lock()
+	w.service.mu.Lock()
 	w.service.suspensions++
-	w.service.mu.unlock()
+	w.service.mu.Unlock()
 	select {
 	case armed.fire <- time.Time{}:
 	case <-time.After(time.Second):

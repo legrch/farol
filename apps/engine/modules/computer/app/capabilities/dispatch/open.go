@@ -3,6 +3,7 @@ package dispatch
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 )
 
@@ -22,14 +23,14 @@ func (c *Capability) Open(ctx context.Context, file string) (*Session, error) {
 	session := &Session{last: first,
 		member: member, timers: c.dependencies.Timers, withTimeout: c.dependencies.WithTimeout, ctx: context.WithoutCancel(ctx),
 		late: make(chan struct{}), idle: make(chan struct{}), watched: make(chan struct{}),
-		mu: newLock(), calls: map[*Call]struct{}{}, sent: map[string]*mark{},
+		mu: gate.New(), calls: map[*Call]struct{}{}, sent: map[string]*mark{},
 	}
 	session.serving, session.end = context.WithCancel(session.ctx)
 	if err := member.Join(ctx, launch.SHA256); err != nil {
 		_ = member.Close()
 		return nil, err
 	}
-	session.tools, session.settle, err = c.dependencies.Tools.Open(ctx, capability.ToolSession{Launch: launch, Member: tracked{member, session}, Gate: gate{}})
+	session.tools, session.settle, err = c.dependencies.Tools.Open(ctx, capability.ToolSession{Launch: launch, Member: tracked{member, session}, Gate: passage{}})
 	if err != nil {
 		// Nothing was asked of the engine that could be unresolved.
 		_, _ = session.leave(false)

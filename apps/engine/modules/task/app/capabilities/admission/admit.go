@@ -23,8 +23,8 @@ func (r *Route) AdmitStop(ctx context.Context, p repo.AdmitStopParams) (*repo.Ad
 func (r *Route) admit(ctx context.Context, p repo.AdmitParams, store func(context.Context, repo.AdmitParams) (*repo.Admission, error)) (*repo.Admission, error) {
 	intent, revision, prepared := p.Intent, p.Revision, p.Prepared
 	o := r.owner
-	o.write.lock()
-	defer o.write.unlock()
+	o.write.Lock()
+	defer o.write.Unlock()
 	if intent.TaskID != o.taskID || intent.Admission != r.binding || prepared.ID() != o.taskID || prepared.Admission().Binding != r.binding {
 		return nil, domain.ErrIdentity
 	}

@@ -18,12 +18,12 @@ const (
 	codeHandler  = "computer_mcp_handler_failed"
 )
 
-// The call in the context owns its session. The gate holds no live ports.
-type gate struct{}
+// The call in the context owns its session. The passage holds no live ports.
+type passage struct{}
 
-// Pass is the gate of the tools: it runs the work of the call that the context
+// Pass is the passage of the tools: it runs the work of the call that the context
 // belongs to and classifies its outcome.
-func (gate) Pass(ctx context.Context, work capability.ToolWork) *document.Object {
+func (passage) Pass(ctx context.Context, work capability.ToolWork) *document.Object {
 	call, _ := ctx.Value(held{}).(*Call)
 	if call == nil {
 		return work.Fail(capability.ToolAttempt{}, statusRefused, codeHandler)

@@ -6,9 +6,9 @@ import "context"
 // stops watching.
 func (s *Capability) Watch(ctx context.Context, after uint64) *Awaited {
 	for {
-		s.mu.lock()
+		s.mu.Lock()
 		shown, changed, quiet := s.shown(), s.changed, s.quiet
-		s.mu.unlock()
+		s.mu.Unlock()
 		if quiet || shown.Sequence > after || ctx.Err() != nil {
 			return &Awaited{Shown: *shown, Quiet: quiet}
 		}

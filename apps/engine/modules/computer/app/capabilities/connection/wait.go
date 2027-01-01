@@ -36,8 +36,8 @@ func (s *Capability) owe(owner bool, begun uint64) {
 // for what a start of Farol's own left before it.
 func (s *Capability) cancelOwed() {
 	s.deps.Starts.Waited()
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.owed = nil
 }
 
@@ -48,8 +48,8 @@ func (s *Capability) started(answer capability.ConnectionAnswer) {
 	if answer.Code != client.TunnelEarlierClient {
 		return
 	}
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.waited, s.earlierClosed = true, false
 	if s.stopping == 0 && s.owed == nil {
 		s.owe(false, answer.Begun)
@@ -80,10 +80,10 @@ func (s *Capability) earlier() connector.EarlierClient {
 // askAgain asks whether the earlier client still holds its lock and, once it
 // does not, runs the one Stop that is owed. It starts nothing.
 func (s *Capability) askAgain() {
-	s.mu.lock()
+	s.mu.Lock()
 	owed := s.owed
 	due := owed != nil && owed.asked < maxAsks && !s.closed && s.stopping == 0 && len(s.starts) == 0
-	s.mu.unlock()
+	s.mu.Unlock()
 	if !due || s.deps.Desktop.Facts().Closed {
 		return
 	}
@@ -94,18 +94,18 @@ func (s *Capability) askAgain() {
 	// As during the owner's own Stop: no check and no start of the owner goes
 	// beside it and its record.
 	defer s.deps.Slot.Stop()()
-	s.mu.lock()
+	s.mu.Lock()
 	if s.owed != owed || s.stopping > 0 || len(s.starts) > 0 {
-		s.mu.unlock()
+		s.mu.Unlock()
 		return
 	}
 	s.stopping++
-	s.mu.unlock()
+	s.mu.Unlock()
 	s.move()
 	defer func() {
-		s.mu.lock()
+		s.mu.Lock()
 		s.stopping--
-		s.mu.unlock()
+		s.mu.Unlock()
 		s.move()
 	}()
 	// As for an ordinary Stop: no run of the resume starts anything until what
@@ -150,10 +150,10 @@ func (s *Capability) recordOwed(ctx context.Context, owed *debt) (connector.Stop
 
 // asked counts one question the client outlasted.
 func (s *Capability) asked(owed *debt) {
-	s.mu.lock()
+	s.mu.Lock()
 	owed.asked++
 	last := owed.asked == maxAsks
-	s.mu.unlock()
+	s.mu.Unlock()
 	if last {
 		s.move()
 	}
@@ -162,8 +162,8 @@ func (s *Capability) asked(owed *debt) {
 // paid ends the debt; closed says that the client ended and what was owed is
 // saved.
 func (s *Capability) paid(owed *debt, closed bool) {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.owed == owed {
 		s.owed, s.earlierClosed = nil, closed
 	}

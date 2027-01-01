@@ -56,9 +56,9 @@ func (s *Capability) store(ctx context.Context, w writing) Outcome {
 		return s.refused(codeUnavailable)
 	}
 	before := s.floored(original)
-	s.mu.lock()
+	s.mu.Lock()
 	floor := s.floor
-	s.mu.unlock()
+	s.mu.Unlock()
 	candidate, err := settings.Publication(before, w.change, settings.Write{Floor: floor, Fresh: w.fresh, Proven: w.proven, Settling: w.settling,
 		Unstopped: ctx.Value(capability.NothingStopped{}) != nil})
 	switch {
@@ -174,9 +174,9 @@ func (one *saving) withdraw(changed bool) error {
 // that failed with failure.
 func (one *saving) unrecorded(failure error) {
 	s := one.s
-	s.mu.lock()
+	s.mu.Lock()
 	s.heldBack = true
-	s.mu.unlock()
+	s.mu.Unlock()
 	one.held = codeHeld
 	if errors.Is(failure, errServed) {
 		// The old access may be served: a failure from here on does not

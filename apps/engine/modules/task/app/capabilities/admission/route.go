@@ -29,8 +29,8 @@ func (r *Route) WithCurrent(ctx context.Context, inspect func(*task.CurrentBindi
 		return err
 	}
 	o := r.owner
-	o.gate.lock()
-	defer o.gate.unlock()
+	o.gate.Lock()
+	defer o.gate.Unlock()
 	if err := ctx.Err(); err != nil {
 		return err
 	}

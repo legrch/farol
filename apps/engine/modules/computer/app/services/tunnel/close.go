@@ -21,15 +21,15 @@ func (s *Service) Close(context.Context, CloseCommand) (*CloseResult, error) {
 
 // join waits until no job is left. The owner is shut, so none begins.
 func (s *Service) join() {
-	s.mutex.lock()
+	s.mutex.Lock()
 	if s.jobs == 0 {
-		s.mutex.unlock()
+		s.mutex.Unlock()
 		return
 	}
 	if s.idle == nil {
 		s.idle = make(chan struct{})
 	}
 	idle := s.idle
-	s.mutex.unlock()
+	s.mutex.Unlock()
 	<-idle
 }

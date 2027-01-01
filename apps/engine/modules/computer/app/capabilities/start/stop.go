@@ -25,7 +25,7 @@ import (
 // back.
 func (s *Capability) Stop(ctx context.Context, command capability.ConnectionStop) capability.ConnectionStopped {
 	kept := context.WithoutCancel(ctx)
-	s.mu.lock()
+	s.mu.Lock()
 	// Looked at under the lock which admits a start: none comes between.
 	if since := command.Since; since != nil {
 		var refusal domain.ConnectorRefusal
@@ -36,7 +36,7 @@ func (s *Capability) Stop(ctx context.Context, command capability.ConnectionStop
 			refusal = domain.ErrConnectorAuthority
 		}
 		if refusal != "" {
-			s.mu.unlock()
+			s.mu.Unlock()
 			return capability.ConnectionStopped{ConnectionAnswer: refused(refusal)}
 		}
 	}
@@ -46,7 +46,7 @@ func (s *Capability) Stop(ctx context.Context, command capability.ConnectionStop
 		if joins {
 			other.source = logOwner
 		}
-		s.mu.unlock()
+		s.mu.Unlock()
 		end := haltUnconfirmed
 		if beside {
 			told := s.beginRow(kept, connectorOperation{kind: logStop, source: logOwner})
@@ -73,12 +73,12 @@ func (s *Capability) Stop(ctx context.Context, command capability.ConnectionStop
 	mine := &stopping{done: make(chan struct{}), source: stopSource(command), finishes: command.Since != nil}
 	s.stop = mine
 	begun := s.begun
-	s.mu.unlock()
+	s.mu.Unlock()
 	mine.result.ConnectionAnswer = answer(connector.RecordUnknown, string(domain.ErrConnectorStopUnconfirmed))
 	defer func() {
-		s.mu.lock()
+		s.mu.Lock()
 		s.stop = nil
-		s.mu.unlock()
+		s.mu.Unlock()
 		close(mine.done)
 	}()
 	mine.result = s.stopNow(ctx, command, mine)
@@ -123,9 +123,9 @@ func (s *Capability) stopNow(until context.Context, command capability.Connectio
 	if code := s.barred(kept, command.Owner); code != "" {
 		return capability.ConnectionStopped{ConnectionAnswer: refused(code)}
 	}
-	s.mu.lock()
+	s.mu.Lock()
 	s.gaveUp = false
-	s.mu.unlock()
+	s.mu.Unlock()
 	// A check that lasts between its calls locks no Stop out, and none goes on
 	// over a connector that was stopped.
 	s.deps.Slot.EndChecks()
@@ -135,7 +135,7 @@ func (s *Capability) stopNow(until context.Context, command capability.Connectio
 	// has it opens nothing afterwards.
 	s.withdraw()
 	if s.take(until) {
-		defer s.turn.unlock()
+		defer s.turn.Unlock()
 		asked := order{ordinary: mine, under: under, ended: stopEnded(command)}
 		switch _, end := s.ordered(until, asked, new(connector.StartRevision)); end {
 		case haltConfirmed:

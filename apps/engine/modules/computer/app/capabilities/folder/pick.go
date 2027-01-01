@@ -27,8 +27,8 @@ func (s *Capability) Pick(_ context.Context, cmd PickCommand) (*PickResult, erro
 		return &PickResult{Outcome: connector.Declined(folder.CodeAuthority)}, nil
 	}
 	id := s.deps.NewID()
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.picked = &pick{id: id, picked: cmd.Picked, until: s.deps.Now().Add(folder.PickLifetime)}
 	return &PickResult{Outcome: connector.Succeeded(), SelectionID: id, DisplayPath: cmd.Picked.Root}, nil
 }

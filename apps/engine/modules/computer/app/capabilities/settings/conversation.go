@@ -14,8 +14,8 @@ func (s *Capability) Observe(ctx context.Context) (unknown bool, changed <-chan 
 	if s == nil {
 		return false, nil, errConversation
 	}
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	shown := s.shown()
 	if shown.Document == nil || shown.Unread || s.fenced || s.quiet || ctx.Err() != nil {
 		return false, nil, errConversation

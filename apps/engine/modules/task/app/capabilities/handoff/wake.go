@@ -6,8 +6,8 @@ func (c *Capability) Wake() {
 	if c == nil {
 		return
 	}
-	c.mu.lock()
-	defer c.mu.unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if !c.closed && c.stopReading != nil {
 		c.signal()
 	}

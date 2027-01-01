@@ -15,8 +15,8 @@ import (
 // what the owner took away is held by this engine alone, so that a restart of
 // Farol may give it back. It is empty where the mark holds it, or nothing does.
 func (s *Capability) Retract(ctx context.Context, unknown bool) string {
-	s.turn.lock()
-	defer s.turn.unlock()
+	s.turn.Lock()
+	defer s.turn.Unlock()
 	announced := s.announced
 	if !unknown || announced == nil {
 		s.finish()
@@ -45,9 +45,9 @@ func (s *Capability) retain(ctx context.Context, taken settings.Reduction) {
 	s.asked = s.asked.With(taken, true)
 	s.settleMark()
 	s.inherited = true
-	s.mu.lock()
+	s.mu.Lock()
 	s.owed, s.heldBack = true, false
-	s.mu.unlock()
+	s.mu.Unlock()
 	if current := s.current(); s.lost() {
 		// The state says what came of it.
 		_ = s.fence(ctx)

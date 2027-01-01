@@ -165,7 +165,7 @@ reported, not blocked, by this record.
   string type that implements `error`. The neighbor compares them with
   `errors.Is`. A struct is admitted only when callers read more than its code.
 - Codes and texts that reach a caller, a log or the wire stay the same.
-- `pkg/kernel/domain/failure` stays the shared classification. No `errs` package
+- `kernel/domain/failure` stays the shared classification. No `errs` package
   is introduced: it would only move domain codes that already have an owner.
 
 ### 5. Contracts

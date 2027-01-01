@@ -16,9 +16,9 @@ func TestTheHostsEventsReachBothOwnersAndOneCheckMoreIsOwed(t *testing.T) {
 		s.Signal(ctx, event)
 	}
 	expect(t, w, "suspended", "suspend", "resumed", "wake")
-	s.mu.lock()
+	s.mu.Lock()
 	checks := s.checks
-	s.mu.unlock()
+	s.mu.Unlock()
 	if checks != 2 {
 		t.Fatal(checks)
 	}

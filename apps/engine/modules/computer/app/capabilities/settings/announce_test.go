@@ -675,9 +675,9 @@ func TestTheMarkIsBroughtToWhatItIsToSayLater(t *testing.T) {
 	asked := func(t *testing.T, s *Capability) {
 		t.Helper()
 		s.StartRestore(t.Context())
-		s.mu.lock()
+		s.mu.Lock()
 		over := s.restoring
-		s.mu.unlock()
+		s.mu.Unlock()
 		if over != nil {
 			ends(t, "the restore", over)
 		}

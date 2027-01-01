@@ -27,12 +27,12 @@ func TestARunQueuedBehindAnotherIsDroppedByClose(t *testing.T) {
 	launched := make(chan outcome)
 	go func() { launched <- w.launch() }()
 	<-entered
-	w.service.mu.lock()
+	w.service.mu.Lock()
 	queued := w.service.enqueue(func(uint64) outcome { t.Error("ran past Close"); return started })
-	w.service.mu.unlock()
+	w.service.mu.Unlock()
 	until(t, func() bool {
-		w.service.mu.lock()
-		defer w.service.mu.unlock()
+		w.service.mu.Lock()
+		defer w.service.mu.Unlock()
 		return len(w.service.queue) == 1
 	})
 	closed := make(chan struct{})
@@ -43,8 +43,8 @@ func TestARunQueuedBehindAnotherIsDroppedByClose(t *testing.T) {
 	// A context is done before its children are cancelled, and the start runs
 	// under a child: Close cancels under mu, so taking it waits for the rest.
 	<-w.service.ctx.Done()
-	w.service.mu.lock()
-	w.service.mu.unlock()
+	w.service.mu.Lock()
+	w.service.mu.Unlock()
 	select {
 	case <-closed:
 		t.Fatal("Close did not join the run under way")

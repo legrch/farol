@@ -104,7 +104,7 @@ func (c *Call) forgo() {
 	}
 }
 
-// held is the key under which the context of a call carries it to the gate.
+// held is the key under which the context of a call carries it to the passage.
 type held struct{}
 
 // enter counts a call as under way, false where none may start.

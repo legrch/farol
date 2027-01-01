@@ -6,7 +6,10 @@ import (
 
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 
+	"connectrpc.com/connect/v2"
+	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/netgex/rpc"
 )
 
@@ -20,11 +23,42 @@ type Closer interface {
 
 // Pipes is the one log on both kinds of pipe, for the connector, which has the
 // desktop's and those of the processes attached to its slots. Desktop and
-// Attached are the methods that boot opened, each of a server of its own. The
-// zero value is a connector without a log: it offers no method and ends nothing.
+// Attached are the opened methods, each of a server of its own. The zero value is
+// a connector without a log: it offers no method and ends nothing.
 type Pipes struct {
 	Owner             Closer
 	Desktop, Attached map[string]rpc.Method
+}
+
+// Open serves log to both kinds of pipe. Each kind has a server of its own, for
+// the same methods mean another thing there.
+func Open(log interface {
+	Log
+	Closer
+}) (Pipes, error) {
+	desktop, err := open(New(log, true),
+		computerv1connect.AuditServiceAppendProcedure,
+		computerv1connect.AuditServiceLabelProcedure,
+		computerv1connect.AuditServiceSnapshotProcedure,
+		computerv1connect.AuditServiceNoticeProcedure,
+		computerv1connect.AuditServiceFlushProcedure,
+	)
+	if err != nil {
+		return Pipes{}, err
+	}
+	attached, err := open(New(log, false),
+		computerv1connect.AuditServiceAppendProcedure,
+		computerv1connect.AuditServiceLabelProcedure,
+		computerv1connect.AuditServiceLookupProcedure,
+		computerv1connect.AuditServiceFlushProcedure,
+	)
+	return Pipes{Owner: log, Desktop: desktop, Attached: attached}, err
+}
+
+func open(served *Server, procedures ...string) (map[string]rpc.Method, error) {
+	server := connect.NewServer()
+	served.Register(server)
+	return rpc.Bind(server, invocation.Name, procedures...)
 }
 
 // Host is what the desktop's own pipe calls. It looks nothing up, so it has no

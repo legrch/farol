@@ -122,7 +122,7 @@ func settingsDocument(ctx context.Context, directory, computer string) (map[stri
 func operationsLog(ctx context.Context, directory, generation string) (auditrpc.Pipes, error) {
 	served := auditcap.New(auditcap.Deps{Clock: access.Clock{}, Limits: audit.Kept,
 		Generation: generation, Gate: &sync.Mutex{}, Repository: auditrepo.New(auditrepo.Folder(directory), audit.Kept, time.Now)})
-	return container.OperationsLog(operations.New(ctx, operations.Deps{Log: served, Timers: clock.System{}, Gate: &sync.Mutex{}, Now: time.Now, Stored: true}))
+	return auditrpc.Open(operations.New(ctx, operations.Deps{Log: served, Timers: clock.System{}, Gate: &sync.Mutex{}, Now: time.Now, Stored: true}))
 }
 
 // held keeps a request waiting while the folder names its method, or until the

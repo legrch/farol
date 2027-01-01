@@ -170,7 +170,7 @@ func (a *settingsArea) readShell() (capability.ShellSelection, domain.NativeRefu
 
 // SettingsReads is the owner Settings listing over the parts a root holds when a
 // call reads them.
-func SettingsReads(held access.Root, root *publication.Capability, browsing *browsecap.Capability) *browse.Service {
+func SettingsReads(root *publication.Capability, browsing *browsecap.Capability) *browse.Service {
 	return browse.New(browse.Deps{Folders: browsing, Renew: root.Refresh,
 		Lease: root.Approval})
 }

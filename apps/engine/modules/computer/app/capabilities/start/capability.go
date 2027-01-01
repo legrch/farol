@@ -41,6 +41,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -71,17 +72,6 @@ var (
 	_ capability.ConnectorProcess = (*Capability)(nil)
 	_ capability.AuthorityStarts  = (*Capability)(nil)
 )
-
-// gate is a lock held by filling it.
-type gate chan struct{}
-
-func (g gate) lock() {
-	g <- struct{}{}
-}
-
-func (g gate) unlock() {
-	<-g
-}
 
 // Deps are the owners around a start.
 type Deps struct {
@@ -128,7 +118,7 @@ type Deps struct {
 type Capability struct {
 	deps Deps
 	// mu guards the rest.
-	mu gate
+	mu gate.Lock
 	// running is the start or recovery under way and stop the ordinary Stop.
 	// begun counts the attempts of the first; acted is the count of the latest
 	// that sent or wrote something. waited is the count of a resume's start or a
@@ -167,7 +157,7 @@ type Capability struct {
 	again      bool
 	wake       chan struct{}
 	// turn admits one halt at a time.
-	turn gate
+	turn gate.Lock
 	// told is what the log was last told of the connector's health.
 	last healthTold
 }
@@ -183,16 +173,16 @@ type underway struct {
 
 // New composes the owner. Nothing is read or written.
 func New(deps Deps) *Capability {
-	return &Capability{deps: deps, mu: make(gate, 1), turn: make(gate, 1), wake: make(chan struct{}),
-		last: healthTold{gate: make(gate, 1)}}
+	return &Capability{deps: deps, mu: gate.New(), turn: gate.New(), wake: make(chan struct{}),
+		last: healthTold{gate: gate.New()}}
 }
 
 // begin registers the one attempt, before it is admitted, so that withdraw
 // finds it; false where there is one, or the ordinary Stop runs. The returned
 // function ends it.
 func (s *Capability) begin(ctx context.Context) (*attempt, func(), bool) {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.running != nil || s.stop != nil {
 		return nil, nil, false
 	}
@@ -203,12 +193,12 @@ func (s *Capability) begin(ctx context.Context) (*attempt, func(), bool) {
 	s.begun++
 	begun := &attempt{s: s, ctx: own, kept: context.WithoutCancel(ctx), nth: s.begun}
 	return begun, func() {
-		s.mu.lock()
+		s.mu.Lock()
 		s.running = nil
 		if begun.effected {
 			s.acted = begun.nth
 		}
-		s.mu.unlock()
+		s.mu.Unlock()
 		cancel()
 		close(run.done)
 	}, true
@@ -216,45 +206,45 @@ func (s *Capability) begin(ctx context.Context) (*attempt, func(), bool) {
 
 // unheard reports that the desktop is gone: no answer of it comes any more.
 func (s *Capability) unheard() bool {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.abandoned
 }
 
 func (s *Capability) starting() bool {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.running != nil
 }
 
 // recovery marks the attempt under way, its caller's own, as a recovery.
 func (s *Capability) recovery() {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.running.recovers = true
 }
 
 func (s *Capability) recovering() bool {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.running != nil && s.running.recovers && s.stop == nil
 }
 
 func (s *Capability) keepsStopping() bool {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.gaveUp
 }
 
 func (s *Capability) restarts() connector.Restarts {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.supervision.Restarts()
 }
 
 func (s *Capability) lose() {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.lost = true
 }
 
@@ -264,8 +254,8 @@ func (s *Capability) unresolved() bool {
 }
 
 func (s *Capability) unrecorded() bool {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.lost
 }
 

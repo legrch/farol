@@ -58,12 +58,12 @@ func (s *Capability) Add(ctx context.Context, _ folder.Facts, asked authority.Ad
 	id := saved.WorkspaceID
 	// A second pick of an approved folder adds nothing, and what an earlier
 	// addition left over is not its own.
-	s.mu.lock()
+	s.mu.Lock()
 	s.addedID, s.addedGeneration = "", state.Computer.Generation
 	if id == newID {
 		s.addedID = id
 	}
-	s.mu.unlock()
+	s.mu.Unlock()
 	out := addition(connector.Succeeded())
 	out.WorkspaceID, out.Revision = id, state.Revision
 	return out, nil
@@ -76,8 +76,8 @@ func addition(outcome connector.Outcome) capability.AuthorityAdded {
 
 // take consumes the pending pick, whatever the asked one is.
 func (s *Capability) take(id string) *folder.Picked {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	held := s.picked
 	s.picked = nil
 	if held == nil || held.id != id || folder.Expired(held.until, s.deps.Now()) {

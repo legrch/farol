@@ -36,8 +36,8 @@ func (s *Service) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult, er
 		return &ApplyResult{Outcome: connector.Declined(folder.CodeInProgress)}, nil
 	}
 	defer func() {
-		s.mu.lock()
-		defer s.mu.unlock()
+		s.mu.Lock()
+		defer s.mu.Unlock()
 		s.entered = false
 	}()
 	leave, entered := s.deps.Enter(cmd.OperationID)
@@ -50,8 +50,8 @@ func (s *Service) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult, er
 		return &ApplyResult{Outcome: connector.Declined(code)}, nil
 	}
 	defer func() {
-		s.mu.lock()
-		defer s.mu.unlock()
+		s.mu.Lock()
+		defer s.mu.Unlock()
 		s.editing = false
 	}()
 	// The writer's hold covers the attempt and its record, not the later
@@ -78,8 +78,8 @@ func (s *Service) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult, er
 // claim takes the place of the one edit that may be entered, false where it is
 // taken.
 func (s *Service) claim() bool {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.entered {
 		return false
 	}
@@ -90,8 +90,8 @@ func (s *Service) claim() bool {
 // consume takes the preview of an operation and opens the one edit. A preview
 // that no longer holds is dropped, and none is used twice.
 func (s *Service) consume(ctx context.Context, facts folder.Facts, operationID string) (preview, string) {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.busy(facts) {
 		return preview{}, folder.CodeInProgress
 	}

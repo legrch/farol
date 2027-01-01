@@ -22,8 +22,8 @@ func TestAHoldEndsAfterItsCallerHasGone(t *testing.T) {
 func TestAHoldEndsWhileAnotherChangeHasTheTurn(t *testing.T) {
 	s, w := open(t, verified(t))
 	s.leases["x"] = w
-	s.turn.lock()
-	defer s.turn.unlock()
+	s.turn.Lock()
+	defer s.turn.Unlock()
 	ended := make(chan struct{})
 	go func() {
 		defer close(ended)
