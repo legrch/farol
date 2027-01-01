@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -270,5 +272,75 @@ func TestUnknownShowsTheCurrentDocument(t *testing.T) {
 	got := s.unknown(t.Context(), "unknown")
 	if got.Status != connector.RecordUnknown || got.Code != "unknown" || got.Document != s.deps.Records.Current(t.Context()) {
 		t.Fatal(got)
+	}
+}
+
+type presentations struct {
+	latest  *connector.KeyRecovery
+	changes int
+}
+
+func (p *presentations) ShowRecovery(value *connector.KeyRecovery) {
+	p.latest = value
+	p.changes++
+}
+
+func TestCustodyPublishesInSettlementOrder(t *testing.T) {
+	s, f := composed(t)
+	shown := &presentations{}
+	s.deps.Display = shown
+	f.answers["complete"] = connector.RecordRefused
+	configure(t, s, otherKey, nil)
+	if shown.latest == nil || shown.latest.TunnelID == nil || *shown.latest.TunnelID != tunnel {
+		t.Fatal("missing completion")
+	}
+	*shown.latest.TunnelID = "changed"
+	if *recovery(t, s).TunnelID != tunnel {
+		t.Fatal("the view changed custody")
+	}
+	f.document = f.document.With("revision", uint64(9))
+	if recovery(t, s) != nil || shown.latest != nil || shown.changes != 2 {
+		t.Fatal("invalidation did not clear the view", shown)
+	}
+}
+
+type fencedRecord struct {
+	repo.Documents
+	saved *document.Object
+}
+
+func (f fencedRecord) Load() (*document.Object, error) {
+	return f.saved, nil
+}
+
+func TestCustodyAndSettingsSettleBesideReaders(t *testing.T) {
+	doc, err := document.Default("00000000-0000-4000-8000-000000000001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := settings.New(settings.Deps{Documents: fencedRecord{saved: doc.With("setup.connect.outcomeUnknown", true)}})
+	first := owner.Initialize(t.Context(), false)
+	if first.Assessment.Recovery == nil {
+		t.Fatal("no fence on restart")
+	}
+	next := first.Assessment.Recovery
+	s := New(Deps{Records: owner, Display: owner})
+	var group sync.WaitGroup
+	for range 64 {
+		group.Go(func() {
+			s.retain(&retained{generation: next.Generation, revision: next.Revision, complete: true, tunnelID: tunnel})
+			s.owned(t.Context())
+			s.retain(nil)
+		})
+		group.Go(func() {
+			if shown := owner.Snapshot(t.Context()); shown.Document != first.Document || shown.Assessment.Recovery == nil {
+				t.Error("lost the document or fence")
+			}
+		})
+	}
+	group.Wait()
+	last := owner.Snapshot(t.Context())
+	if last.Sequence <= first.Sequence || !last.Assessment.Recovery.Same(next) {
+		t.Fatal("a notification was lost or reordered", last)
 	}
 }

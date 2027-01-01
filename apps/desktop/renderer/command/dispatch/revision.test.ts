@@ -44,3 +44,24 @@ it("does not overwrite a newer model refresh even at the same settings revision"
     configurationEvidenceRevision(snapshot, { status: "error" }, true),
   ).toBeNull();
 });
+
+it("checks publication order before labelling evidence for the same revision", () => {
+  const current = {
+    status: "ready" as const,
+    settings: { revision: 7 },
+    sequence: "9",
+    engineGeneration: 2,
+    assessment: { buildId: "a" },
+  };
+  expect(
+    configurationEvidenceRevision(current, { ...current, sequence: "8" }, true),
+  ).toBeNull();
+  expect(
+    configurationEvidenceRevision(
+      current,
+      { ...current, engineGeneration: 1, sequence: "15" },
+      true,
+    ),
+  ).toBeNull();
+  expect(configurationEvidenceRevision(current, current, true)).toBe(7);
+});

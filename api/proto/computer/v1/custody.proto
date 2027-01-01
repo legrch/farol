@@ -26,12 +26,6 @@ service CustodyService {
   }
 }
 
-message CustodyRecovery {
-  uint64 generation = 1;
-  uint64 revision = 2;
-  optional string tunnel_id = 3;
-}
-
 message CustodySetup {
   CustodyRecovery recovery = 1;
 }

@@ -7,6 +7,8 @@ import {
 } from "./workspace.ts";
 import { CodexHostSelectionSchema, CodexTaskSelectionSchema } from "./codex.ts";
 import {
+  SecureMcpAppSelectionSchema,
+  ConnectorTunnelIdSchema,
   DefaultSecureMcpConnector,
   SecureMcpConnectorSchema,
 } from "./connector.ts";
@@ -86,12 +88,54 @@ export const ProductSettingsSchema = z.strictObject({
   }),
 });
 
-export const ProductConfigurationSnapshotSchema = z.discriminatedUnion(
-  "status",
-  [
+const Decimal = z
+  .string()
+  .regex(/^(0|[1-9][0-9]{0,19})$/u)
+  .refine(
+    (value) =>
+      value.length < 20 ||
+      (value.length === 20 && value <= "18446744073709551615"),
+  );
+
+export const SettingsAssessmentSchema = z.strictObject({
+  buildId: z.string().min(1).max(256),
+  runtimeCurrent: z.boolean(),
+  confirmed: z.boolean(),
+  selectedApp: SecureMcpAppSelectionSchema.shape.name.optional(),
+  connectorUncertain: z.boolean(),
+  recovery: z
+    .strictObject({
+      generation: Decimal,
+      revision: Decimal,
+      tunnelId: ConnectorTunnelIdSchema.optional(),
+    })
+    .optional(),
+  folders: z
+    .array(
+      z.strictObject({
+        workspaceId: IdentifierSchema,
+        checked: z.boolean(),
+        readCandidate: z.boolean(),
+      }),
+    )
+    .max(64),
+  taskReady: z.boolean(),
+  holds: z.strictObject({
+    ordinary: z.boolean(),
+    recovering: z.boolean(),
+    checking: z.boolean(),
+    chat: z.boolean(),
+  }),
+});
+
+export const ProductConfigurationSnapshotSchema = z
+  .discriminatedUnion("status", [
     z.strictObject({
       status: z.literal("ready"),
       settings: ProductSettingsSchema,
+      assessment: SettingsAssessmentSchema.optional(),
+      sequence: Decimal.optional(),
+      engineGeneration: z.number().int().positive().optional(),
       folderSet: z
         .strictObject({
           identified: z.uint32(),
@@ -170,5 +214,19 @@ export const ProductConfigurationSnapshotSchema = z.discriminatedUnion(
         "SETTINGS_READ_FAILED",
       ]),
     }),
-  ],
-);
+  ])
+  .refine((value) => {
+    if (value.status !== "ready") return true;
+    const { assessment, sequence, engineGeneration, settings } = value;
+    if (!assessment)
+      return sequence === undefined && engineGeneration === undefined;
+    return (
+      sequence !== undefined &&
+      engineGeneration !== undefined &&
+      assessment.folders.length === settings.computer.workspaces.length &&
+      assessment.folders.every(
+        (row, i) =>
+          row.workspaceId === settings.computer.workspaces[i]?.workspaceId,
+      )
+    );
+  });

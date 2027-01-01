@@ -95,6 +95,7 @@ const unknownReply: SettingsReply = { status: "unknown" };
 
 export class SettingsDocuments {
   private sequence = 0n;
+  private buildId: string | undefined;
   private latest: SettingsDocumentState | undefined;
   private show: ((state: SettingsDocumentState) => void) | undefined;
   private announced: (() => void) | undefined;
@@ -283,6 +284,8 @@ export class SettingsDocuments {
             return;
           const answer = outcome.data as unknown as A;
           // The caller has its answer already, so the window is told here.
+          if (typeof answer.state === "object" && !this.accepts(answer.state))
+            return;
           if (typeof answer.state === "object" && this.adopt(answer.state))
             this.announced?.();
           call.late?.(answer);
@@ -314,7 +317,10 @@ export class SettingsDocuments {
     if (outcome.status !== "ok" || !validate(shapes.answer, outcome.data))
       return unknownReply;
     const answer = outcome.data as unknown as A;
-    if (typeof answer.state === "object") this.adopt(answer.state);
+    if (typeof answer.state === "object") {
+      if (!this.accepts(answer.state)) return unknownReply;
+      this.adopt(answer.state);
+    }
     return {
       status: answer.status as SettingsReply["status"],
       code: answer.code,
@@ -342,11 +348,22 @@ export class SettingsDocuments {
     );
   }
 
+  // Every owner answers over the same document contract. A connection is
+  // bound to one build, including replies delivered after the caller returned.
+  private accepts(state: SettingsDocumentState): boolean {
+    if (state.document === undefined) return state.assessment === undefined;
+    return (
+      !!state.assessment &&
+      (!this.buildId || state.assessment.buildId === this.buildId)
+    );
+  }
+
   // A state is applied only when it is newer than the one shown: a late answer
   // behind a newer notice changes nothing.
   private adopt(state: SettingsDocumentState): boolean {
     const sequence = BigInt(state.sequence);
     if (sequence <= this.sequence) return false;
+    this.buildId ??= state.assessment?.buildId;
     this.sequence = sequence;
     this.latest = state;
     this.served(state);
@@ -377,6 +394,7 @@ export class SettingsDocuments {
             this.answers(outcome, id) &&
             outcome.status === "ok" &&
             validate("SettingsDocumentState", outcome.data) &&
+            this.accepts(outcome.data as unknown as SettingsDocumentState) &&
             this.adopt(outcome.data as unknown as SettingsDocumentState)
           )
             this.announced?.();
@@ -395,7 +413,8 @@ export class SettingsDocuments {
       throw new RequestNotSentError();
     if (
       outcome.status !== "ok" ||
-      !validate("SettingsDocumentState", outcome.data)
+      !validate("SettingsDocumentState", outcome.data) ||
+      !this.accepts(outcome.data as unknown as SettingsDocumentState)
     )
       throw new BridgeError("unknown", "settings_document_crossed");
     if (this.adopt(outcome.data as unknown as SettingsDocumentState))

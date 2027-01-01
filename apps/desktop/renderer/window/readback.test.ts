@@ -293,3 +293,60 @@ describe("buffering before the first read", () => {
     expect(readback.bufferedEvents(new Set(["a:a"]))).toEqual([]);
   });
 });
+
+it("settles an equal publication without changing its assessment and rejects a crossed build", async () => {
+  const { world, readback } = harness();
+  const saved = settings(3);
+  const configuration = {
+    ...published(saved),
+    sequence: "11",
+    engineGeneration: 1,
+    assessment: {
+      buildId,
+      runtimeCurrent: false,
+      confirmed: false,
+      connectorUncertain: false,
+      taskReady: true,
+      holds: {
+        ordinary: false,
+        recovering: false,
+        checking: false,
+        chat: false,
+      },
+      folders: saved.computer.workspaces.map(({ workspaceId }) => ({
+        workspaceId,
+        checked: false,
+        readCandidate: false,
+      })),
+    },
+  };
+  world.answers.push(
+    reply({ configuration }),
+    reply({
+      settled: true,
+      configuration: {
+        ...configuration,
+        assessment: { ...configuration.assessment, taskReady: false },
+      },
+    }),
+    reply({
+      configuration: {
+        ...configuration,
+        sequence: "12",
+        assessment: { ...configuration.assessment, buildId: "c".repeat(64) },
+      },
+    }),
+  );
+  expect(await readback.refresh()).toMatchObject({ status: "adopted" });
+  const before = world.state.configuration;
+  expect(await readback.refresh(true)).toMatchObject({
+    status: "adopted",
+    settled: true,
+  });
+  expect(world.state.configuration).toEqual(before);
+  expect(await readback.refresh()).toMatchObject({
+    status: "unqualified",
+    reason: "incompatible",
+  });
+  expect(world.state.configuration).toEqual(before);
+});

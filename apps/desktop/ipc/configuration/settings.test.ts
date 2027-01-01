@@ -1,6 +1,7 @@
 import { guidedSettingsFixture } from "../../../../tests/fixtures/guided-onboarding";
 import { describe, expect, it } from "vitest";
 import {
+  SettingsAssessmentSchema,
   ProductSettingsSchema,
   ProductConfigurationSnapshotSchema,
   ProductGeneralSettingsSchema,
@@ -56,4 +57,39 @@ it("keeps explicit command choices and defaults only missing settings to none", 
     expect(value.computer.commands).toBe(commands ?? "none");
     expect(value.computer.commandGeneration).toBe(7);
   }
+});
+
+it("requires every assessment proof and keeps both counters exact", () => {
+  const full = {
+    buildId: "a".repeat(64),
+    runtimeCurrent: false,
+    confirmed: false,
+    connectorUncertain: true,
+    recovery: {
+      generation: "18446744073709551615",
+      revision: "9007199254740993",
+    },
+    folders: [],
+    taskReady: false,
+    holds: { ordinary: true, recovering: false, checking: true, chat: false },
+  };
+  expect(SettingsAssessmentSchema.parse(full)).toEqual(full);
+  for (const key of Object.keys(full).filter((key) => key !== "recovery"))
+    expect(
+      SettingsAssessmentSchema.safeParse({ ...full, [key]: undefined }).success,
+    ).toBe(false);
+  for (const field of Object.keys(full.holds))
+    expect(
+      SettingsAssessmentSchema.safeParse({
+        ...full,
+        holds: { ...full.holds, [field]: undefined },
+      }).success,
+    ).toBe(false);
+  for (const revision of [1, "01", "-1", "18446744073709551616"])
+    expect(
+      SettingsAssessmentSchema.safeParse({
+        ...full,
+        recovery: { ...full.recovery, revision },
+      }).success,
+    ).toBe(false);
 });

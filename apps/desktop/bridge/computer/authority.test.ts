@@ -13,6 +13,15 @@ import type { Context, Json, Outcome, SettingsDocumentState } from "../wire.ts";
 const peer: Context = { profileId: "profile", backendGeneration: "backend" };
 const state = (sequence: string): SettingsDocumentState => ({
   sequence,
+  assessment: {
+    buildId: "a".repeat(64),
+    runtimeCurrent: false,
+    confirmed: false,
+    connectorUncertain: false,
+    folders: [],
+    taskReady: false,
+    holds: { ordinary: false, recovering: false, checking: false, chat: false },
+  },
   document: JSON.stringify({ revision: Number(sequence) }),
   served: "none",
 });

@@ -3067,6 +3067,37 @@
         }
       }
     },
+    "FolderAssessment": {
+      "type": "object",
+      "fields": {
+        "workspaceId": { "type": "id" },
+        "checked": { "type": "boolean" },
+        "readCandidate": { "type": "boolean" }
+      }
+    },
+    "SavedHolds": {
+      "type": "object",
+      "fields": {
+        "ordinary": { "type": "boolean" },
+        "recovering": { "type": "boolean" },
+        "checking": { "type": "boolean" },
+        "chat": { "type": "boolean" }
+      }
+    },
+    "SettingsAssessment": {
+      "type": "object",
+      "fields": {
+        "buildId": { "type": "text" },
+        "runtimeCurrent": { "type": "boolean" },
+        "confirmed": { "type": "boolean" },
+        "selectedApp": { "type": "text", "optional": true },
+        "connectorUncertain": { "type": "boolean" },
+        "recovery": { "type": "ComputerCustodyRecovery", "optional": true },
+        "folders": { "type": "FolderAssessment[]", "maxItems": 64 },
+        "taskReady": { "type": "boolean" },
+        "holds": { "type": "SavedHolds" }
+      }
+    },
     "SettingsDocumentState": {
       "type": "object",
       "fields": {
@@ -3085,6 +3116,7 @@
         "accessStays": { "type": "AccessStays", "optional": true },
         "steps": { "type": "SetupSteps", "optional": true },
         "folderSet": { "type": "FolderSet", "optional": true },
+        "assessment": { "type": "SettingsAssessment", "optional": true },
         "served": { "type": "text", "values": ["none", "empty", "granted"] },
         "publication": {
           "type": "ComputerAuthorityPublication",

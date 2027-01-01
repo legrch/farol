@@ -67,35 +67,15 @@ func Complete(d *document.Object, seen SignIn, buildID string) bool {
 // foldersChecked reports a current verification of a saved folder, and a current
 // check of every one.
 func foldersChecked(d *document.Object, buildID string) bool {
-	verified := d.At("setup.computer.verified")
 	folders := d.List("computer.workspaces")
-	selected, _ := folderAt(folders, verified.Text("workspaceId"))
-	if selected == nil || d.Flag("setup.computer.outcomeUnknown") || verified.Text("buildId") != buildID ||
-		verified.Count("configRevision") != d.Count("computer.generation") {
+	if !currentVerification(d, buildID) {
 		return false
 	}
 	for _, member := range folders {
 		folder, _ := member.(*document.Object)
-		if !folderChecked(d, folder, folder == selected, buildID) {
+		if !folderChecked(d, folder, buildID) {
 			return false
 		}
 	}
 	return true
-}
-
-// folderChecked reports this build's check of the folder's own identity at the
-// current generation. A folder saved before folders had checks of their own has
-// no member for one: it stands on the verification, where that named it.
-func folderChecked(d, folder *document.Object, selected bool, buildID string) bool {
-	named, check := folder.At("rootIdentity"), folder.At("accessCheck")
-	if named == nil {
-		return false
-	}
-	if _, stated := folder.Member("accessCheck"); !stated {
-		return selected && d.Text("setup.computer.reachable") == "reachable"
-	}
-	return check != nil && check.Text("buildId") == buildID &&
-		check.Count("computerGeneration") == d.Count("computer.generation") &&
-		check.Text("rootIdentity.device") == named.Text("device") &&
-		check.Text("rootIdentity.inode") == named.Text("inode")
 }

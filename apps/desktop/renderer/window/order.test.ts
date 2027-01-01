@@ -35,3 +35,31 @@ describe("configuration request order", () => {
     ).toBe(true);
   });
 });
+
+it("orders publications independently of saved revision and starts over only for a newer engine", () => {
+  const shown = {
+    status: "ready" as const,
+    settings: { revision: 7 },
+    sequence: "9007199254740993",
+    engineGeneration: 2,
+    assessment: { buildId: "a" },
+  };
+  for (const previous of [
+    { sequence: "9007199254740992" },
+    { engineGeneration: 1, sequence: "9999999999999999" },
+    { assessment: { buildId: "b" } },
+    { settings: { revision: 6 }, sequence: "9007199254740994" },
+  ]) {
+    expect(
+      shouldAdoptConfigurationSnapshot(shown, { ...shown, ...previous }),
+    ).toBe(false);
+  }
+  expect(
+    shouldAdoptConfigurationSnapshot(shown, {
+      ...shown,
+      engineGeneration: 3,
+      sequence: "1",
+    }),
+  ).toBe(true);
+  expect(shouldAdoptConfigurationSnapshot(shown, shown)).toBe(true);
+});

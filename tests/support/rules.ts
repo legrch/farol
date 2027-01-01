@@ -125,8 +125,6 @@ export async function stopSettingsCore(core: SettingsCore): Promise<void> {
   if (cores.delete(core)) await core.close();
 }
 
-type Follower = Parameters<SettingsLink["follow"]>;
-
 /** Answers one change in place of the core, or around it. */
 export type ChangeFault = (
   kind: string,
@@ -140,7 +138,7 @@ export type ChangeFault = (
  */
 export class RuledConfigurationService extends OwnerConfigurationService {
   private readonly stateRoot: string;
-  private follower: Follower | undefined;
+  private followed = false;
   core: SettingsCore | undefined;
   /** What the core is started with, where this file's default does not do. */
   engine: Parameters<typeof startSettingsCore>[2];
@@ -161,31 +159,34 @@ export class RuledConfigurationService extends OwnerConfigurationService {
     this.stateRoot = store.options.root;
   }
 
+  // Every core of this service in turn.
+  private readonly documents: SettingsLink = {
+    change: (kind, now, input, revision) => {
+      const send = () =>
+        this.write(() =>
+          recordedChanges.has(kind)
+            ? this.core!.documents.change(kind, now, input, revision)
+            : this.owned(kind, now, input, revision),
+        );
+      return this.intercept
+        ? this.intercept(kind, send, { now, input })
+        : send();
+    },
+    custody: (call, body) => this.core!.documents.custody(call, body),
+    settled: () => this.core!.documents.settled(),
+    refresh: () => this.core!.documents.refresh(),
+    follow: (...follower) => {
+      this.followed = true;
+      this.core!.documents.follow(...follower);
+    },
+  };
+
   override async initialize(): Promise<void> {
     await super.initialize();
     // The desktop starts no core over settings it cannot read.
     if (this.core || this.faulted) return;
     await this.startCore();
-    this.attachDocuments({
-      change: (kind, now, input, revision) => {
-        const send = () =>
-          this.write(() =>
-            recordedChanges.has(kind)
-              ? this.core!.documents.change(kind, now, input, revision)
-              : this.owned(kind, now, input, revision),
-          );
-        return this.intercept
-          ? this.intercept(kind, send, { now, input })
-          : send();
-      },
-      custody: (call, body) => this.core!.documents.custody(call, body),
-      settled: () => this.core!.documents.settled(),
-      refresh: () => this.core!.documents.refresh(),
-      follow: (...follower) => {
-        this.follower = follower;
-        this.core!.documents.follow(...follower);
-      },
-    });
+    this.attachDocuments(this.documents);
   }
 
   /** A connector record that no desktop change writes, as Go's owner makes it. */
@@ -262,7 +263,8 @@ export class RuledConfigurationService extends OwnerConfigurationService {
         : undefined,
       this.engine,
     );
-    if (this.follower) this.core.documents.follow(...this.follower);
+    // A new core numbers its states from the start, so it is taken as a replacement.
+    if (this.followed) await this.replaceDocuments(this.documents);
     await this.core.documents.publish();
   }
 

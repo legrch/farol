@@ -161,7 +161,7 @@ func TestUnknownOutcomeShowsTheLastSnapshot(t *testing.T) {
 	s, _ := open(t, verified(t))
 	before := s.Snapshot(t.Context())
 	got := s.unknown(codeUncertain)
-	if got.Status != Unknown || got.Code != codeUncertain || got.Sequence != before.Sequence || got.Document.Text("computer.computerId") != computerID {
+	if got.Status != Unknown || len(got.Assessment.Folders) != 1 || got.Code != codeUncertain || got.Sequence != before.Sequence || got.Document.Text("computer.computerId") != computerID {
 		t.Fatal(got)
 	}
 }

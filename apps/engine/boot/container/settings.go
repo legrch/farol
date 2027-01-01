@@ -154,7 +154,7 @@ func (r *container) startCustody(area *settingsArea, directory string) error {
 		return err
 	}
 	r.computer().custody = custody.New(custody.Deps{
-		Authority: &r.computer().reserving, Records: area.writer, Keys: keys,
+		Authority: &r.computer().reserving, Records: area.writer, Display: area.writer, Keys: keys,
 		Process: &r.computer().starting, Left: r.computer().tunnel.Left,
 	})
 	return nil

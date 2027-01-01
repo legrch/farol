@@ -37,8 +37,7 @@ func (s *Capability) judged(outcome Outcome) Outcome {
 	s.judge()
 	s.mu.lock()
 	defer s.mu.unlock()
-	outcome.Sequence, outcome.Withheld, outcome.Served, outcome.Stays = s.sequence, s.withheld, s.served, s.stays
-	return outcome
+	return s.restated(outcome)
 }
 
 // inherit holds one change of the engine before this one where it still takes

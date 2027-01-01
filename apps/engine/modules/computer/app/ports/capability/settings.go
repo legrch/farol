@@ -11,6 +11,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
+// RecoveryDisplay receives a public settlement identity, or nil.
+type RecoveryDisplay interface {
+	ShowRecovery(*connector.KeyRecovery)
+}
+
 // SettingsRecord is the owner of the settings document as a neighbour asks it.
 type SettingsRecord interface {
 	// Current is the document the owner shows, nil where it shows none. It waits

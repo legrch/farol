@@ -86,6 +86,15 @@ function harness() {
 
 const state = (sequence: string): SettingsDocumentState => ({
   sequence,
+  assessment: {
+    buildId: "a".repeat(64),
+    runtimeCurrent: false,
+    confirmed: false,
+    connectorUncertain: false,
+    folders: [],
+    taskReady: false,
+    holds: { ordinary: false, recovering: false, checking: false, chat: false },
+  },
   document: JSON.stringify({ revision: Number(sequence) }),
   served: "none",
 });
@@ -643,4 +652,37 @@ describe("a call of another owner over the document", () => {
     h.calls[0]!.fail(gone);
     await expect(reply).resolves.toMatchObject({ ...unrun, gone: true });
   });
+});
+
+it("keeps the newest entire publication when an embedded reply is late, incomplete or from a different build", async () => {
+  const h = harness();
+  h.follow();
+  h.call("document.next")[0]!.answer({ data: state("9") as unknown as Json });
+  await settle();
+  const absent = state("11");
+  const { assessment, ...missing } = absent;
+  for (const incoming of [
+    missing,
+    { ...absent, assessment: { ...assessment, buildId: "other" } },
+  ]) {
+    const reply = h.documents.change("rename", at, "{}");
+    h.call("document.change")
+      .at(-1)!
+      .answer({ data: { status: "done", state: incoming } as unknown as Json });
+    await expect(reply).resolves.toMatchObject({ status: "unknown" });
+  }
+  const change = h.documents.change("rename", at, "{}");
+  const request = h.call("document.change").at(-1)!;
+  request.fail(new ReadExpiredError());
+  await change;
+  for (const sequence of ["8", "9", "10"])
+    request.late!({
+      status: "ok",
+      requestId: request.id,
+      operationId: request.operationId,
+      context: peer,
+      ...done(sequence),
+    } as Outcome);
+  expect(h.served).toEqual(["9", "10"]);
+  expect(h.shown).toEqual(h.served);
 });

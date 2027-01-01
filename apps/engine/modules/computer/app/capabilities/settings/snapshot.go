@@ -11,11 +11,12 @@ import (
 
 // Shown is the document, or why it cannot be shown.
 type Shown struct {
-	Document *document.Object
-	Steps    settings.Steps
-	Folders  access.FolderSet
-	Error    string
-	Held     string
+	Document   *document.Object
+	Assessment settings.Assessment
+	Steps      settings.Steps
+	Folders    access.FolderSet
+	Error      string
+	Held       string
 	// Withheld says that the document grants what a refused write was to take
 	// away, so that it is not published until that is settled.
 	Withheld bool
@@ -46,7 +47,8 @@ func (s *Capability) shown() *Shown {
 	if authority.Commands(doc.Text("computer.commands")) == authority.WorkspaceCommands {
 		folders.ShellRefusal = string(s.shellRefusal)
 	}
-	return &Shown{Document: doc, Steps: settings.Assess(doc, s.deps.BuildID), Folders: folders, Held: s.holding, Withheld: s.withheld, Stays: s.stays, Unread: s.unread, Sequence: s.sequence, Served: s.served}
+	return &Shown{Document: doc, Assessment: settings.Describe(doc, s.deps.BuildID, s.retained),
+		Steps: settings.Assess(doc, s.deps.BuildID), Folders: folders, Held: s.holding, Withheld: s.withheld, Stays: s.stays, Unread: s.unread, Sequence: s.sequence, Served: s.served}
 }
 
 func (s *Capability) done() Outcome {
@@ -64,6 +66,15 @@ func (s *Capability) unknown(code string) Outcome {
 func (s *Capability) outcome(status Status, code string) Outcome {
 	s.mu.lock()
 	defer s.mu.unlock()
+	return s.restated(Outcome{Status: status, Code: code})
+}
+
+// restated is the same answer over the state as it is now. The whole state is
+// read at once, so that no part of it stands under the number of another. The
+// caller holds mu.
+func (s *Capability) restated(outcome Outcome) Outcome {
 	shown := s.shown()
-	return Outcome{Status: status, Code: code, Document: shown.Document, Steps: shown.Steps, Folders: shown.Folders, Sequence: shown.Sequence, Error: shown.Error, Held: shown.Held, Withheld: shown.Withheld, Stays: shown.Stays, Served: shown.Served}
+	return Outcome{Status: outcome.Status, Code: outcome.Code, SourceChanged: outcome.SourceChanged,
+		Document: shown.Document, Assessment: shown.Assessment, Steps: shown.Steps, Folders: shown.Folders,
+		Sequence: shown.Sequence, Error: shown.Error, Held: shown.Held, Withheld: shown.Withheld, Stays: shown.Stays, Served: shown.Served}
 }

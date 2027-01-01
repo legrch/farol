@@ -57,8 +57,7 @@ func (s *Capability) takenBack(undone uint64, outcome Outcome) Outcome {
 	if s.sequence == undone {
 		s.mark()
 	}
-	outcome.Sequence, outcome.Withheld, outcome.Served, outcome.Stays = s.sequence, s.withheld, s.served, s.stays
-	return outcome
+	return s.restated(outcome)
 }
 
 // write runs under the turn. Measured controls are already in place. The order
