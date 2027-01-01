@@ -1103,7 +1103,7 @@ export async function buildGoBackend({
       buildIdentity.buildId,
     );
     // The app's own executable comes from the same authenticated compiler and
-    // source. It has no dependency and no build ID of its own. The compiler does
+    // source. It links a subset of the same authenticated modules. The compiler does
     // not run again over inputs that moved under its first run.
     await assertSnapshotUnchanged(
       moduleSnapshot,
@@ -1142,8 +1142,7 @@ export async function buildGoBackend({
       fail("BINARY_IDENTITY_INVALID");
     }
     assertBinaryInfo(launcherInfo, platform, LAUNCHER);
-    if ((launcherInfo.Deps ?? []).length !== 0)
-      fail("LAUNCHER_DEPENDENCY_INVALID");
+    assertBinaryDependencies(launcherInfo, modules);
     await assertSnapshotUnchanged(initial, source);
     await assertModuleInputsUnchanged(modules);
     await assertSnapshotUnchanged(

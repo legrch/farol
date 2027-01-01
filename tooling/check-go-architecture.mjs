@@ -1747,8 +1747,6 @@ function classify(directory) {
   const parts = directory.split("/");
   const own = inEngine(directory).split("/");
   if (inEngine(directory) === "cmd/farol") return { kind: "cmd" };
-  // The packaged app's own executable. It only becomes the engine beside it, so
-  // it holds nothing but the standard library.
   if (inEngine(directory) === "cmd/launcher") return { kind: "launcher" };
   // Shared code holds no transport.
   if (
@@ -1758,7 +1756,8 @@ function classify(directory) {
     return { kind: "unclassified" };
   // Fixed development launcher utility; it has no application-module access.
   if (directory === "cmd/dev") return { kind: "devtool" };
-  if (own[0] === "boot") return { kind: "boot" };
+  if (own[0] === "boot")
+    return { kind: "boot", launcher: inEngine(directory) === "boot/launcher" };
   if (parts[0] === "pkg" && parts.length === 2) {
     // A library has the table of commands; it is no kit of this repository.
     if (parts[1] === "command") return { kind: "unclassified" };
@@ -2765,7 +2764,19 @@ function isVariable(tokens, i) {
   return false;
 }
 
+// The packaged app has its own composition root. Its entire import graph
+// starts with these two closed sets of direct dependencies.
+const launcherImports = new Set([
+  `${modulePath}/${engineRoot}/modules/release/inbound/cli/launcher`,
+  `${modulePath}/${engineRoot}/modules/release/infra/clients/desktop`,
+  commandTable,
+]);
+
 function localRule(from, to, target, source) {
+  if (from.kind === "launcher")
+    return inEngine(target) === "boot/launcher"
+      ? null
+      : "GO_LAUNCHER_DEPENDENCY";
   // ADR-0005: only the composition root assembles.
   if (target === "pkg/assembly" && from.kind !== "boot")
     return "GO_ASSEMBLY_IMPORT";
@@ -2854,10 +2865,10 @@ function localRule(from, to, target, source) {
   if (from.kind === "cmd") {
     // The containers are boot's own; a command line enters through boot.
     if (inEngine(target) === "boot/container") return "GO_CONTAINER_IMPORT";
+    if (to.launcher) return "GO_CMD_NOT_THIN";
     return to.kind === "boot" ? null : "GO_CMD_NOT_THIN";
   }
   if (from.kind === "devtool") return "GO_DEV_TOOL_DEPENDENCY";
-  if (from.kind === "launcher") return "GO_LAUNCHER_DEPENDENCY";
   if (from.kind === "framed")
     return ["ipc", "generated", "kit", "framed"].includes(to.kind) ||
       (from.calls && to.kind === "contract" && to.module === "method") ||
@@ -2916,13 +2927,14 @@ function structureReports(
       const [stems, owner] = {
         boot: [bootFiles, "Boot"],
         "boot/container": [containerFiles, "A container"],
+        "boot/launcher": [new Set(["launcher"]), "The launcher"],
       }[inEngine(directory)] ?? [null, ""];
       for (const [key, file] of entry.sources)
         if (!stems)
           report(
             "GO_BOOT_FILE",
             file,
-            `Boot has no subpackage but ${path.posix.join(engineRoot, "boot/container")}`,
+            `Boot holds only the subpackages ${engineRoot}/boot/container and ${engineRoot}/boot/launcher`,
           );
         else if (!stems.has(key))
           report("GO_BOOT_FILE", file, `${owner} holds only ${listed(stems)}`);
@@ -4213,6 +4225,8 @@ export function checkGoArchitecture(root, options = {}) {
       }
     }
     for (const { specifier, alias } of dependencies) {
+      if (zone.launcher && !launcherImports.has(specifier))
+        add("GO_LAUNCHER_DEPENDENCY", file, specifier);
       if (specifier === "plugin")
         add(
           "GO_DYNAMIC_LOADER",

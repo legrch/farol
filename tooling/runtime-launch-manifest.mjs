@@ -69,16 +69,6 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       "runtime",
       "app-bundled-electron",
     ),
-    // The packaged app's executable becomes the engine beside it.
-    launch(
-      "desktop.bundle-launcher",
-      "apps/engine/cmd/launcher/main.go",
-      "become",
-      "go.syscall.Exec",
-      "backend",
-      "app-owned-go-executable",
-      ["farol-backend"],
-    ),
     launch(
       "desktop.go-core",
       "apps/desktop/engine/bridge/spawn.ts",

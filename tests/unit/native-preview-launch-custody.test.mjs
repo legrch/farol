@@ -79,6 +79,20 @@ describe("native Preview packaged launcher identity (no real processes)", () => 
     ])
       expect(packagedNativePaths(path)).toBeNull();
   });
+  it("keeps the native guardian at the bundle executable for both observations", () => {
+    const value = structuredClone(sample());
+    value.guardianBefore.executable = launcherPath;
+    value.guardianAfter.executable = launcherPath;
+    expect(
+      qualifyNativePreviewPair({ ...value, native: true }).guardianPid,
+    ).toBe(value.launcherPid);
+    expect(() => qualifyNativePreviewPair(value)).toThrow(
+      /PROCESS_PAIR_UNQUALIFIED/u,
+    );
+    expect(() =>
+      qualifyNativePreviewPair({ ...sample(), native: true }),
+    ).toThrow(/PROCESS_PAIR_UNQUALIFIED/u);
+  });
   it("binds original guardian to exactly one Electron child and microsecond birth", () => {
     expect(qualifyNativePreviewPair(sample())).toEqual({
       guardianPid: 201,

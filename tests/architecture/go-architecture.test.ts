@@ -109,13 +109,22 @@ describe("the executable root Go architecture boundary", () => {
       "GO_UNCLASSIFIED",
     );
   });
-  it("keeps the packaged app's executable to the standard library", () => {
+  it("keeps the packaged app to the standard library and its own composition root", () => {
     const launcher = "apps/engine/cmd/launcher";
     expect(
       check({ [`${launcher}/main.go`]: source("syscall") }).report.violations,
     ).toEqual([]);
+    expect(
+      check({
+        [`${launcher}/main.go`]: source(prefix + "apps/engine/boot/launcher"),
+        "apps/engine/boot/launcher/launcher.go": "package launcher\n",
+      }).status,
+    ).toBe(0);
     for (const target of [
       "apps/engine/boot",
+      "apps/engine/boot/container",
+      "apps/engine/modules/release/inbound/cli/launcher",
+      "apps/engine/modules/release/infra/clients/desktop",
       "apps/engine/modules/release/inbound/peers/release",
       "pkg/limit",
       "apps/engine/kernel/domain/digest",
@@ -126,6 +135,41 @@ describe("the executable root Go architecture boundary", () => {
       "GO_LAUNCHER_DEPENDENCY",
     );
     denied(check({ "cmd/launcher/main.go": source("os") }), "GO_ENGINE_ROOT");
+  });
+  it("limits the launcher assembly to the desktop command and its client", () => {
+    const assembly = "apps/engine/boot/launcher";
+    const file = `${assembly}/launcher.go`;
+    const command = "github.com/legrch/netgex/command";
+    const cli = "apps/engine/modules/release/inbound/cli/launcher";
+    const desktop = "apps/engine/modules/release/infra/clients/desktop";
+    expect(
+      check({
+        [file]: `package launcher\nimport ("${prefix}${cli}"; "${prefix}${desktop}"; "${command}")\n`,
+        [`${cli}/launcher.go`]: "package launcher\n",
+        [`${desktop}/desktop.go`]: "package desktop\n",
+      }).report.violations,
+    ).toEqual([]);
+    for (const target of [
+      "apps/engine/boot",
+      "apps/engine/boot/container",
+      "apps/engine/modules/chat/inbound/cli/recovery",
+      "apps/engine/modules/release/infra/clients/other",
+      "pkg/limit",
+    ])
+      denied(edge(assembly, target), "GO_LAUNCHER_DEPENDENCY");
+    for (const specifier of [
+      "os",
+      "C",
+      "golang.org/x/sys/unix",
+      "github.com/legrch/netgex/rpc",
+    ])
+      denied(check({ [file]: source(specifier) }), "GO_LAUNCHER_DEPENDENCY");
+    expect(
+      reportsOf(
+        { [`${assembly}/other.go`]: "package launcher\n" },
+        "GO_BOOT_FILE",
+      ),
+    ).toHaveLength(1);
   });
   it("checks production Go in the real checkout during the existing test gate", () => {
     const result = spawnSync(
@@ -3643,7 +3687,7 @@ func (s *session) End() {}
       [
         [
           "apps/engine/boot/bind/chat.go",
-          "Boot has no subpackage but apps/engine/boot/container",
+          "Boot holds only the subpackages apps/engine/boot/container and apps/engine/boot/launcher",
         ],
         ["apps/engine/boot/boot.go", `Boot holds only ${set}`],
         ["apps/engine/boot/chat.go", `Boot holds only ${set}`],
@@ -3651,7 +3695,7 @@ func (s *session) End() {}
         ["apps/engine/boot/computer.go", `Boot holds only ${set}`],
         [
           "apps/engine/boot/container/area/release.go",
-          "Boot has no subpackage but apps/engine/boot/container",
+          "Boot holds only the subpackages apps/engine/boot/container and apps/engine/boot/launcher",
         ],
         [
           "apps/engine/boot/container/custody.go",
@@ -3666,7 +3710,7 @@ func (s *session) End() {}
         ["apps/engine/boot/wiring.go", `Boot holds only ${set}`],
         [
           "apps/engine/boot/wiring/release.go",
-          "Boot has no subpackage but apps/engine/boot/container",
+          "Boot holds only the subpackages apps/engine/boot/container and apps/engine/boot/launcher",
         ],
       ].map(([file, detail]) => ({ code: "GO_BOOT_FILE", file, detail })),
     );

@@ -3,8 +3,10 @@
 // another launch. An unknown process/stream keeps the disposable root held.
 import assert from "node:assert/strict";
 import { ChildProcess } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { assertLauncherDeclaration } from "../../../tooling/native-launcher.mjs";
 import { readProcessStart } from "../../../apps/desktop/host/recovery/marker.ts";
 import { readOwnedChildProcesses } from "../runtime-process.mjs";
 import { desktopIdentity } from "../../../apps/desktop/host/settings.ts";
@@ -26,7 +28,7 @@ const live = (child) =>
 
 // Only a real .app/Contents/MacOS launch path selects the dual-PID contract.
 // Standalone/dev Electron keeps the original direct-child contract.
-export function packagedNativePaths(executablePath) {
+export function packagedNativePaths(executablePath, native = false) {
   if (typeof executablePath !== "string" || !path.isAbsolute(executablePath))
     return null;
   const macos = path.dirname(executablePath);
@@ -41,7 +43,9 @@ export function packagedNativePaths(executablePath) {
   )
     return null;
   return Object.freeze({
-    guardian: path.join(contents, "Resources/app/farol-backend"),
+    guardian: native
+      ? executablePath
+      : path.join(contents, "Resources/app/farol-backend"),
     desktop: path.join(
       contents,
       "Frameworks/Electron Runtime.app/Contents/MacOS/Electron",
@@ -53,6 +57,7 @@ export function packagedNativePaths(executablePath) {
 // all facts from the same retained ChildProcess and actual kernel observations.
 export function qualifyNativePreviewPair({
   launcherPath,
+  native,
   launcherPid,
   marker,
   desktop,
@@ -62,7 +67,7 @@ export function qualifyNativePreviewPair({
   desktopBefore,
   desktopAfter,
 }) {
-  const paths = packagedNativePaths(launcherPath);
+  const paths = packagedNativePaths(launcherPath, native);
   if (!paths) throw refuse("PACKAGED_LAUNCHER_UNQUALIFIED");
   if (desktop?.pid === launcherPid)
     throw refuse("PACKAGED_GUARDIAN_IS_DESKTOP");
@@ -78,6 +83,7 @@ export function qualifyNativePreviewPair({
       nativeExecutableBefore: desktopBefore,
       nativeExecutable: desktopAfter,
     });
+    if (native) assert.equal(guardianBefore?.executable, paths.guardian);
     qualifyGuardianAfterExec({
       before: guardianBefore,
       after: guardianAfter,
@@ -115,6 +121,7 @@ export function captureNativePreviewPair(
     throw refuse("PROCESS_PAIR_UNQUALIFIED");
   const identity = qualifyNativePreviewPair({
     launcherPath: launch.executablePath,
+    native: observed.native,
     launcherPid: child.pid,
     marker,
     desktop: {
@@ -192,7 +199,22 @@ export function requalifyNativePreviewPair(pair, actual, child) {
 
 export async function firstNativePreviewPair(launch, actual, child, marker) {
   if (!live(child) || !child.stderr) throw refuse("PACKAGED_CHILD_UNOWNED");
+  // The package chooses the guardian image before we inspect the child.
+  // Only a script launcher replaces itself with the backend.
+  const contents = path.dirname(path.dirname(launch.executablePath));
+  const manifest = JSON.parse(
+    await readFile(
+      path.join(contents, "Resources/app/build-manifest.json"),
+      "utf8",
+    ),
+  );
+  const native =
+    Object.hasOwn(manifest, "launcher") ||
+    Object.hasOwn(manifest, "rawLauncher");
+  if (native)
+    assertLauncherDeclaration(manifest.launcher ?? manifest.rawLauncher);
   const observed = {
+    native,
     guardianBefore: nativeExecutableWitness(child.pid),
     desktopBefore: nativeExecutableWitness(actual.pid),
     launcherStart: readProcessStart(child.pid),
