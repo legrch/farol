@@ -56,6 +56,22 @@ func TestLifetimeActor(t *testing.T) {
 		c.Stdout, c.Stderr = os.Stdout, os.Stderr
 		return c
 	}
+	if role == "native" {
+		launch := New()
+		if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
+			t.Fatal(err)
+		}
+		backend := filepath.Join(root, "Contents", "Resources", "app", "farol-backend")
+		ended := launch(backend, nil, os.Stdin, os.Stdout, os.Stderr)
+		if ended.Code != 79 {
+			t.Fatalf("queued termination was not forwarded: %+v", ended)
+		}
+		if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(100 * time.Millisecond)
+		os.Exit(ended.Code)
+	}
 	if role == "lifeline" {
 		if os.Getenv("FAROL_DESKTOP_LIFETIME") != "1" {
 			backend := filepath.Join(root, "Contents", "Resources", "app", "farol-backend")
@@ -200,6 +216,27 @@ func TestLifetimeStripsInheritedLifeline(t *testing.T) {
 	env := withoutLifetimeEnvironment([]string{"FAROL_DESKTOP_LIFELINE=1", "KEEP=1", "FAROL_DESKTOP_LIFELINE=stale"})
 	if len(env) != 1 || env[0] != "KEEP=1" {
 		t.Fatal("inherited lifeline was not stripped")
+	}
+}
+
+func TestLifetimeNativeSignalsBeforeStartAndAfterWait(t *testing.T) {
+	root := t.TempDir()
+	runtime := filepath.Join(root, "Contents", "Frameworks", "Electron Runtime.app", "Contents", "MacOS", "Electron")
+	if err := os.MkdirAll(filepath.Dir(runtime), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(runtime, []byte("#!/bin/sh\nexec /bin/sleep 3\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	child := exec.CommandContext(t.Context(), executable, "-test.run=^TestLifetimeActor$")
+	child.Env = append(withoutActorEnvironment(os.Environ()), "FAROL_LIFETIME_TEST_ACTOR=native", "FAROL_LIFETIME_TEST_ROOT="+root)
+	output, err := child.CombinedOutput()
+	if err == nil || child.ProcessState.ExitCode() != 79 {
+		t.Fatalf("launcher lost the desktop code: %v %s", err, output)
 	}
 }
 

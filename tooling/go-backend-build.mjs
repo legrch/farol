@@ -1,4 +1,8 @@
 import { execFileSync } from "node:child_process";
+import {
+  measureNativeToolchain,
+  checkNativeToolchain,
+} from "./native-toolchain.mjs";
 import { createHash } from "node:crypto";
 import fs, { constants } from "node:fs/promises";
 import path from "node:path";
@@ -1112,6 +1116,7 @@ export async function buildGoBackend({
       "MODULE_CACHE_MOVED",
     );
     const launcher = path.join(scratch, "farol-launcher");
+    const nativeToolchain = await measureNativeToolchain(env);
     go(
       sdk,
       [
@@ -1128,8 +1133,15 @@ export async function buildGoBackend({
         LAUNCHER,
       ],
       source,
-      { ...env, CGO_ENABLED: "1", CC: "/usr/bin/clang" },
+      {
+        ...env,
+        CGO_ENABLED: "1",
+        CC: nativeToolchain.clang,
+        SDKROOT: nativeToolchain.sdkRoot,
+        DEVELOPER_DIR: nativeToolchain.developerDir,
+      },
     );
+    await checkNativeToolchain(nativeToolchain, env);
     const compiledLauncher = await regularFile(launcher);
     if (!compiledLauncher.executable || compiledLauncher.bytes.length === 0)
       fail("LAUNCHER_TYPE_INVALID");
@@ -1195,6 +1207,7 @@ export async function buildGoBackend({
         sha256: digest(compiledLauncher.bytes),
         size: compiledLauncher.bytes.length,
         entry: LAUNCHER,
+        nativeToolchain,
       }),
       path: output,
       sha256: digest(bytes),

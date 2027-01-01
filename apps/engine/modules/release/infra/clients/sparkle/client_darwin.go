@@ -79,18 +79,18 @@ func acceptRelease(token C.uintptr_t, version, build *C.char) C.int {
 }
 
 //export updateFailure
-func updateFailure(domain *C.char, code C.long) {
+func updateFailure(summary *C.char) {
 	// Keep a stalled diagnostic pipe off the AppKit thread. A broken pipe on
 	// an owned descriptor above stderr cannot end the supervising process.
 	fd, err := unix.FcntlInt(os.Stderr.Fd(), unix.F_DUPFD_CLOEXEC, 3)
 	if err != nil {
 		return
 	}
-	name := C.GoString(domain)
+	line := C.GoString(summary)
 	go func() {
 		stream := os.NewFile(uintptr(fd), "update-diagnostics")
 		defer stream.Close()
-		_, _ = fmt.Fprintf(stream, "desktop_launcher_update_failed domain=%s code=%d\n", name, int64(code))
+		_, _ = fmt.Fprintf(stream, "desktop_launcher_update_failed %s\n", line)
 	}()
 }
 

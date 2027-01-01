@@ -33,6 +33,8 @@ it("preserves the retained package on missing core or nested update inputs", asy
       "last-unsigned-release.json",
       "go-core-artifact.mjs",
       "native-launcher.mjs",
+      "native-toolchain.mjs",
+      "native-toolchain.json",
       "release-identity.mjs",
       "artifact-digest.mjs",
       "build-contract.mjs",

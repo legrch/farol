@@ -65,6 +65,9 @@ type Ended struct {
 	Drained bool
 }
 
+// Install uses the launcher's result after it reaps the desktop. The desktop
+// confirms and records all work before the exact drained Quit frame, then
+// deliberately sends itself SIGKILL. The launcher reports zero for that exit.
 func Install(ended Ended, staged bool) bool {
 	return staged && ended.Drained && ended.Code == 0
 }

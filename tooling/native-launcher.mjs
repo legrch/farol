@@ -1,5 +1,9 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
+import {
+  assertNativeToolchain,
+  requireApprovedNativeToolchain,
+} from "./native-toolchain.mjs";
 import { updateArgument } from "./sparkle-package.mjs";
 import path from "node:path";
 
@@ -37,7 +41,8 @@ export function assertLauncherDeclaration(value) {
   if (
     !value ||
     typeof value !== "object" ||
-    Object.keys(value).sort().join("\0") !== "path\0sha256\0size" ||
+    Object.keys(value).sort().join("\0") !==
+      "nativeToolchain\0path\0sha256\0size" ||
     value.path !== LAUNCHER_PATH ||
     !Number.isSafeInteger(value.size) ||
     value.size < 64 ||
@@ -45,6 +50,7 @@ export function assertLauncherDeclaration(value) {
     !/^[a-f0-9]{64}$/u.test(value.sha256)
   )
     fail();
+  assertNativeToolchain(value.nativeToolchain);
   return value;
 }
 
@@ -69,6 +75,7 @@ export async function embedLauncher(buildRoot, built) {
     path: LAUNCHER_PATH,
     size: built.size,
     sha256: built.sha256,
+    nativeToolchain: built.nativeToolchain,
   });
   const output = outputOf(buildRoot);
   await fs.rm(path.dirname(output), { recursive: true, force: true });
@@ -97,6 +104,7 @@ export function packagedManifest(manifest, native, updates) {
     throw new Error("BUILD_UPDATES_UNEXPECTED");
   if (updates !== undefined) {
     if (!native) throw new Error("UPDATES_NATIVE_LAUNCHER_REQUIRED");
+    requireApprovedNativeToolchain(launcher?.nativeToolchain);
     rest.updates = updates;
   }
   return native ? { ...rest, launcher } : rest;

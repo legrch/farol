@@ -34,6 +34,24 @@ async function buildGoBackend(options) {
   // Vitest itself starts with a loader. Exercise the unmodified production
   // guard through a clean Node consumer, and pass test overrides after launch.
   const script = `import { buildGoBackend } from ${JSON.stringify(new URL("../../tooling/go-backend-build.mjs", import.meta.url).href)};
+// Use disposable programs and SDK directories on every platform.
+import childProcess from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
+const exec = childProcess.execFileSync;
+const developer = ${JSON.stringify(path.join(path.dirname(options.repositoryRoot), "Developer"))};
+childProcess.execFileSync = (file, args, settings) => {
+  if (file !== "/usr/bin/xcrun") return exec(file,args,settings);
+  if (args.at(-1) === "xcodebuild") return developer + "/usr/bin/xcodebuild";
+  if (settings.env.DEVELOPER_DIR !== developer) throw new Error("wrong developer folder");
+  switch (args.at(-1)) {
+    case "clang": case "ld": return developer + "/usr/bin/" + args.at(-1);
+    case "--show-sdk-path": return developer + "/SDK";
+    case "--show-sdk-build-version": return "25A111";
+    case "-version": return "Xcode 26.0\\nBuild version 17A123";
+    default: throw new Error("unexpected lookup");
+  }
+};
+syncBuiltinESMExports();
 Object.assign(process.env, ${JSON.stringify(overrides)});
 try { const evidence = await buildGoBackend(${JSON.stringify(options)}); process.stdout.write(JSON.stringify({ evidence })); }
 catch (error) { process.stdout.write(JSON.stringify({ error: error.message, cause: error.cause })); }`;
@@ -269,6 +287,13 @@ async function fixture(options = {}) {
   owned.push(base);
   const root = path.join(base, "repository");
   const sdk = path.join(base, "sdk");
+  const developer = path.join(base, "Developer");
+  await fs.mkdir(path.join(developer, "usr/bin"), { recursive: true });
+  await fs.mkdir(path.join(developer, "SDK"));
+  for (const program of ["clang", "ld"])
+    await fs.writeFile(path.join(developer, "usr/bin", program), program, {
+      mode: 0o700,
+    });
   const log = path.join(base, "commands");
   await fs.mkdir(path.join(root, "apps/engine/cmd/farol"), { recursive: true });
   await fs.mkdir(path.dirname(path.join(root, "apps/engine/boot/app.go")));
@@ -396,11 +421,15 @@ case "$1" in
       )
       .join("\n")}
     if [ "$*" = ${quote("build -p=2 -compiler=gc -buildmode=exe -trimpath -buildvcs=false -mod=readonly -ldflags=-s -w -o ")}"$(dirname "$TMPDIR")/farol-launcher ./apps/engine/cmd/launcher" ]; then
-      [ "$CGO_ENABLED" = 1 ] && [ "$CC" = /usr/bin/clang ] || exit 1
+      [ "$CGO_ENABLED" = 1 ] && [ "$CC" = ${quote(path.join(developer, "usr/bin/clang"))} ] || exit 1
+      [ "$SDKROOT" = ${quote(path.join(developer, "SDK"))} ]
+      [ "$DEVELOPER_DIR" = ${quote(developer)} ]
+      ${options.launcherAction ?? ""}
       cp "$GOROOT/test-launcher" "$(dirname "$TMPDIR")/farol-launcher"
       exit 0
     fi
     [ "$CGO_ENABLED" = 0 ] || exit 1
+    [ -z "\${CC:-}\${SDKROOT:-}\${DEVELOPER_DIR:-}" ]
     [ "$*" = ${quote(`build -p=2 -compiler=gc -buildmode=exe -trimpath -buildvcs=false -mod=readonly${options.devControl ? "" : ` -ldflags=-X=${SYMBOL}=${identity.buildId}`}`)}" -o $(dirname \"$TMPDIR\")/${options.devControl ? "dev-control" : "farol-backend"} ./${entry}" ]
     ${
       options.canonicalizeModuleInfo
@@ -488,6 +517,19 @@ describe("candidate-local Go backend build contract", () => {
     expect((await buildGoBackend(f.options)).inputExact).toBe(true);
   });
 
+  it("refuses a missing native toolchain", async () => {
+    const f = await fixture();
+    await fs.rm(path.join(f.base, "Developer/usr/bin/clang"));
+    await refuses(f, "NATIVE_TOOLCHAIN_MISSING");
+  });
+
+  it("refuses a linker replaced during the launcher build", async () => {
+    const f = await fixture({
+      launcherAction: 'echo moved > "$DEVELOPER_DIR/usr/bin/ld"',
+    });
+    await refuses(f, "NATIVE_TOOLCHAIN_MOVED");
+  });
+
   it("binds the production command, build ID, measured bytes and whole committed HEAD", async () => {
     const f = await fixture();
     await fs.writeFile(path.join(f.root, "ignored.go"), "package injected\n");
@@ -523,6 +565,16 @@ describe("candidate-local Go backend build contract", () => {
       sha256: sha256(launcher),
       size: launcher.length,
       entry: "./apps/engine/cmd/launcher",
+      nativeToolchain: {
+        developerDir: path.join(f.base, "Developer"),
+        clang: path.join(f.base, "Developer/usr/bin/clang"),
+        ld: path.join(f.base, "Developer/usr/bin/ld"),
+        sdkRoot: path.join(f.base, "Developer/SDK"),
+        xcodeBuild: "17A123",
+        sdkBuild: "25A111",
+        clangSha256: sha256("clang"),
+        ldSha256: sha256("ld"),
+      },
     });
     expect(sourceIdentity(f.root)).toMatchObject({
       dirty: false,

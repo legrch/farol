@@ -74,8 +74,27 @@ func arm(queue, pid int) error {
 	return nil
 }
 
-// Run starts the already packaged runtime.
+// New registers before AppKit starts. Keep both signals caught until process
+// exit, even while the launcher decides whether to install after Wait.
+func New() func(string, []string, *os.File, *os.File, io.Writer) update.Ended {
+	signals := notify()
+	return func(executable string, args []string, input, output *os.File, diagnostics io.Writer) update.Ended {
+		return run(executable, args, input, output, diagnostics, signals)
+	}
+}
+
+func notify() chan os.Signal {
+	signals := make(chan os.Signal, 2)
+	signal.Notify(signals, syscall.SIGTERM, syscall.SIGINT)
+	return signals
+}
+
+// Run starts the already packaged runtime for the backend command.
 func Run(executable string, args []string, input, output *os.File, diagnostics io.Writer) update.Ended {
+	return run(executable, args, input, output, diagnostics, nil)
+}
+
+func run(executable string, args []string, input, output *os.File, diagnostics io.Writer, signals <-chan os.Signal) update.Ended {
 	diagnostics, releaseDiagnostics := nonFatalDiagnostics(diagnostics)
 	defer releaseDiagnostics()
 	contents := filepath.Dir(filepath.Dir(filepath.Dir(executable)))
@@ -111,10 +130,11 @@ func Run(executable string, args []string, input, output *os.File, diagnostics i
 	// the child fd map closes these reserved slots before exec, rather than
 	// borrowing any parent descriptor. Native launch tests exercise this layout.
 	command.ExtraFiles = []*os.File{nil, nil, nil, nil, childMetadata, childLifeline}
-	// A signal that comes while the desktop starts waits here for its owner.
-	signals := make(chan os.Signal, 2)
-	signal.Notify(signals, syscall.SIGTERM, syscall.SIGINT)
-	defer signal.Stop(signals)
+	if signals == nil {
+		temporary := notify()
+		defer signal.Stop(temporary)
+		signals = temporary
+	}
 	if command.Start() != nil {
 		return update.Ended{Code: 78}
 	}

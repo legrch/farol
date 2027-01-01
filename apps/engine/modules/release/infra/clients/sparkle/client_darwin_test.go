@@ -28,7 +28,7 @@ func TestIncompletePackageStaysPassive(t *testing.T) {
 	c.Discard()
 }
 
-// This is metadata only. The empty framework never loads an updater.
+// These executable stubs exercise package inspection only. No updater is loaded.
 func TestOuterPolicyAndInstalledRelease(t *testing.T) {
 	const policy = `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
@@ -69,7 +69,41 @@ func TestOuterPolicyAndInstalledRelease(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(contents, "Info.plist"), []byte(tc.policy), 0600); err != nil {
 				t.Fatal(err)
 			}
-			updater := New(filepath.Join(contents, "Resources", "app", "farol-backend"))
+			backend := filepath.Join(contents, "Resources", "app", "farol-backend")
+			if name == "complete" {
+				empty := New(backend)
+				if empty.Place().Framework || update.Possible(empty.Place()) {
+					t.Fatal("empty framework activated the updater")
+				}
+				if code := empty.Loop(func() int { return 49 }); code != 49 {
+					t.Fatalf("passive command returned %d", code)
+				}
+			}
+			programs := []string{"Sparkle", "Autoupdate", "Updater.app/Contents/MacOS/Updater"}
+			for _, program := range programs {
+				file := filepath.Join(framework, "Versions", "B", program)
+				if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(file, []byte("fixture"), 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if name == "complete" {
+				for _, program := range programs {
+					file := filepath.Join(framework, "Versions", "B", program)
+					if err := os.Chmod(file, 0600); err != nil {
+						t.Fatal(err)
+					}
+					if New(backend).Place().Framework {
+						t.Fatalf("accepted non-executable %s", program)
+					}
+					if err := os.Chmod(file, 0700); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			updater := New(backend)
 			if update.Possible(updater.Place()) != tc.possible || tc.possible && updater.Installed() != (update.Release{Version: "1.2.3", Build: "78"}) {
 				t.Fatalf("place %+v, installed %+v", updater.Place(), updater.Installed())
 			}

@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { TREE_DIGEST_VERSION } from "./artifact-digest.mjs";
+import { requireApprovedNativeToolchain } from "./native-toolchain.mjs";
 import { snapshotTree } from "./signing-tree.mjs";
 import source from "./sparkle/source.json" with { type: "json" };
 import { frameworkPath, INNER_COMPONENTS } from "./signing-policy.mjs";
@@ -345,6 +346,8 @@ export async function verifyUpdates(
       Boolean(signed ? manifest.rawLauncher : manifest.launcher),
       "UPDATES_NATIVE_LAUNCHER_REQUIRED",
     );
+    const launcher = signed ? manifest.rawLauncher : manifest.launcher;
+    requireApprovedNativeToolchain(launcher.nativeToolchain);
     await checkFramework(folder, updates, treeSha256, signed);
     if (signed) {
       const files = manifest.rawUpdates?.framework?.files;

@@ -15,7 +15,7 @@ func New(backend string) command.Command {
 	updater := sparkle.New(backend)
 	return launcher.New(launcher.Deps{
 		Executable: func() (string, error) { return backend, nil },
-		Launch:     desktop.Run,
+		Launch:     desktop.New(),
 		Loop:       updater.Loop,
 		Supervision: supervise.Deps{
 			Updater:   updater,

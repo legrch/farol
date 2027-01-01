@@ -1,6 +1,7 @@
 //go:build darwin && cgo
 
 #import <Cocoa/Cocoa.h>
+#include <sys/stat.h>
 #import <Sparkle/SPUUpdater.h>
 #import <Sparkle/SPUUpdaterDelegate.h>
 #import <Sparkle/SUAppcastItem.h>
@@ -10,6 +11,7 @@
 
 static NSBundle *host;
 static NSBundle *framework;
+static NSString *packagedFeed;
 
 static NSString *stringValue(id value) {
     if (![value isKindOfClass:NSString.class]) return @"";
@@ -36,9 +38,22 @@ static BOOL matchesPolicy(NSDictionary *info) {
            [expiration isEqualToNumber:@0];
 }
 
+static BOOL hasPrograms(NSString *bundle) {
+    NSString *version = [bundle stringByAppendingPathComponent:@"Versions/B"];
+    for (NSString *name in @[@"Sparkle", @"Autoupdate", @"Updater.app/Contents/MacOS/Updater"]) {
+        NSString *file = [version stringByAppendingPathComponent:name];
+        struct stat info;
+        if (lstat(file.fileSystemRepresentation, &info) != 0 || !S_ISREG(info.st_mode) ||
+            !(info.st_mode & 0111) || ![NSFileManager.defaultManager isExecutableFileAtPath:file])
+            return NO;
+    }
+    return YES;
+}
+
 Location inspectHost(const char *path) {
     @autoreleasepool {
         Location place = {0};
+        packagedFeed = nil;
         NSString *app = [NSString stringWithUTF8String:path];
         NSString *bundle = [app stringByAppendingPathComponent:@"Contents/Frameworks/Sparkle.framework"];
         NSFileManager *files = NSFileManager.defaultManager;
@@ -48,8 +63,9 @@ Location inspectHost(const char *path) {
         NSDictionary *info = host.infoDictionary;
         if (!matchesPolicy(info)) return place;
         framework = [NSBundle bundleWithPath:bundle];
-        place.framework = framework != nil;
-        place.feed = stringValue(info[@"SUFeedURL"]).length > 0;
+        place.framework = framework != nil && hasPrograms(bundle);
+        packagedFeed = [stringValue(info[@"SUFeedURL"]) copy];
+        place.feed = packagedFeed.length > 0;
         place.key = stringValue(info[@"SUPublicEDKey"]).length > 0;
         place.writable = [files isWritableFileAtPath:app] &&
                          [files isWritableFileAtPath:app.stringByDeletingLastPathComponent];
@@ -76,7 +92,19 @@ Location inspectHost(const char *path) {
 
 static FarolDriver *driver;
 
+// Never forward a server-provided description, URL or arbitrary domain.
+static NSString *knownDomain(NSError *error) {
+    if ([@[@"SUSparkleErrorDomain", @"NSCocoaErrorDomain", @"NSURLErrorDomain",
+           @"NSPOSIXErrorDomain", @"NSOSStatusErrorDomain"] containsObject:error.domain])
+        return error.domain;
+    return @"Sparkle";
+}
+
 @implementation FarolDriver
+- (NSString *)feedURLStringForUpdater:(SPUUpdater *)updater {
+    return packagedFeed;
+}
+
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender {
     if (self.approved) return NSTerminateNow;
     self.terminating = YES;
@@ -89,12 +117,14 @@ static FarolDriver *driver;
     self.token = 0;
     if (!token) return;
     if (error) {
-        NSString *domain = error.domain;
-        // Never forward a server-provided description, URL or arbitrary domain.
-        if (![@[@"SUSparkleErrorDomain", @"NSCocoaErrorDomain", @"NSURLErrorDomain",
-                @"NSPOSIXErrorDomain", @"NSOSStatusErrorDomain"] containsObject:domain])
-            domain = @"Sparkle";
-        updateFailure((char *)domain.UTF8String, (long)error.code);
+        NSMutableString *summary = [NSMutableString stringWithFormat:@"domain=%@ code=%ld", knownDomain(error), (long)error.code];
+        // Sparkle wraps the reason, for example a wrong signature, in a general error.
+        NSError *cause = error.userInfo[NSUnderlyingErrorKey];
+        for (int depth = 0; depth < 4 && [cause isKindOfClass:NSError.class]; depth++) {
+            [summary appendFormat:@" cause=%@:%ld", knownDomain(cause), (long)cause.code];
+            cause = cause.userInfo[NSUnderlyingErrorKey];
+        }
+        updateFailure((char *)summary.UTF8String);
     }
     finishCycle(token, staged, error != nil);
 }
