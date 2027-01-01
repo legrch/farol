@@ -186,6 +186,25 @@ func consent(method string) bool {
 	}
 	return false
 }
+
+const accountUpdated = "account/updated"
+
+// accountChanged reports a notice after which Codex may work for another
+// account. Codex also sends account/updated to every new connection once it
+// knows where the same signed-in owner is served, and says so in its reason:
+// nothing that was checked before is withdrawn by that one.
+func accountChanged(method string, params json.RawMessage) bool {
+	if method != accountUpdated {
+		return method == "account/login/completed"
+	}
+	notice, err := parse(params)
+	if err != nil {
+		return true
+	}
+	reason, _ := str(notice, "reason")
+	return reason != "workspaceRoutingReady"
+}
+
 func (p *proxy) receive() {
 	for {
 		raw, err := p.ws.receive()
@@ -232,8 +251,10 @@ func (p *proxy) receive() {
 				p.fail()
 				return
 			}
-			if method == "account/updated" || method == "account/login/completed" {
+			if accountChanged(method, m["params"]) {
 				p.epoch.Add(1)
+			} else if method == accountUpdated {
+				continue
 			} else if p.notification != nil && p.notification(m) != nil {
 				p.fail()
 				return

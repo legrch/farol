@@ -28,6 +28,43 @@ func TestSourceOnlyConnectionEpochChangeFencesBeforeMutation(t *testing.T) {
 		t.Fatal("changed epoch allowed effect")
 	}
 }
+func TestAccountNotices(t *testing.T) {
+	for _, tc := range []struct {
+		name, method, params string
+		changed              bool
+	}{
+		{"same owner, route known", "account/updated", `{"authMode":"chatgpt","reason":"workspaceRoutingReady"}`, false},
+		{"no reason", "account/updated", `{"authMode":"chatgpt","reason":null}`, true},
+		{"unknown reason", "account/updated", `{"reason":"unknown"}`, true},
+		{"reason of another kind", "account/updated", `{"reason":1}`, true},
+		{"reason twice", "account/updated", `{"reason":"unknown","reason":"workspaceRoutingReady"}`, true},
+		{"no params", "account/updated", ``, true},
+		{"signed in", "account/login/completed", `{"reason":"workspaceRoutingReady"}`, true},
+		{"another notice", "account/rateLimits/updated", `{}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := accountChanged(tc.method, json.RawMessage(tc.params)); got != tc.changed {
+				t.Fatal(got)
+			}
+		})
+	}
+}
+
+func TestCreateGoesOnAfterTheRouteNotice(t *testing.T) {
+	c, f := newFixture(t)
+	f.beforeReply = func(q fixtureRequest, conn net.Conn, _ *bufio.Reader) error {
+		if q.method != "model/list" && q.method != "thread/start" && q.method != "turn/start" {
+			return nil
+		}
+		raw, _ := json.Marshal(map[string]any{"method": "account/updated", "params": map[string]any{
+			"authMode": "chatgpt", "planType": "pro", "reason": "workspaceRoutingReady"}})
+		return fixtureSend(conn, 1, raw)
+	}
+	r, err := c.Create(context.Background(), dispatch(c.selection, "route-known"), func(task.Reference) error { return nil })
+	if err != nil || r.State != task.Known || len(f.seen("turn/start")) != 1 {
+		t.Fatal(r, err)
+	}
+}
 func TestSourceOnlySharedConsentIsUnanswered(t *testing.T) {
 	for _, method := range []string{"item/commandExecution/requestApproval", "item/fileChange/requestApproval", "item/permissions/requestApproval", "item/tool/requestUserInput", "mcpServer/elicitation/request", "execCommandApproval", "applyPatchApproval"} {
 		t.Run(method, func(t *testing.T) {

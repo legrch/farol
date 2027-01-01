@@ -29,7 +29,9 @@ byte is refused with `TASK_NOT_SENT`, also when the connection was lost by then.
 The originally qualified connection identity and account epoch are carried to
 each mutation write. They are matched after the write lock and again after the
 awaited Binding/dispatch checks. `account/updated` or `account/login/completed`
-during lock waiting or a guard invalidates this witness; no newer epoch is
+during lock waiting or a guard invalidates this witness, except an
+`account/updated` with the reason `workspaceRoutingReady`, which Codex sends to a
+new connection for the same signed-in owner; no newer epoch is
 accepted, no requalification or replacement connection is attempted. The same
 unknown/partial-lineage fence applies before thread creation, between thread
 and turn, and before exact follow-up. Withdrawal after writing begins cannot
