@@ -24,6 +24,7 @@ export class WindowController implements RendererFacade {
   readonly getSnapshot: RendererFacade["getSnapshot"];
   readonly subscribe: RendererFacade["subscribe"];
   readonly agents?: NonNullable<RendererFacade["agents"]>;
+  readonly commands?: NonNullable<RendererFacade["commands"]>;
   readonly history: RendererFacade["history"];
   readonly archive: RendererFacade["archive"];
   constructor(
@@ -42,6 +43,7 @@ export class WindowController implements RendererFacade {
     this.subscribe = store.subscribe;
     // Only a session that found the bridge method present lets a send happen.
     if (api.agents) this.agents = api.agents;
+    if (api.commands) this.commands = api.commands;
     this.history = historyReads(
       session.reads(() => api.chatHistory),
       (request) => api.chatHistory!(request),

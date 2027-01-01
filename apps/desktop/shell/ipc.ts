@@ -174,6 +174,11 @@ export function createIpc(ports: IpcPorts) {
         ? (desktopGoCore()?.agents.ask(value) ?? null)
         : null,
     );
+    ipcMain.handle(channels.commands, (event, value: unknown) =>
+      isTrustedIpcSender(event, window()) && !desktopAdmission.closed()
+        ? (desktopGoCore()?.commands.ask(value) ?? null)
+        : null,
+    );
     ipcMain.handle(channels.task, (event, value: unknown) =>
       isTrustedIpcSender(event, window())
         ? runProductTaskCommand(value)

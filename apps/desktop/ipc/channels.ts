@@ -7,6 +7,7 @@ export const channels = Object.freeze({
   retiredReplies: "farol:retired-replies",
   configurationChanged: "farol:configuration-changed",
   agents: "farol:agents",
+  commands: "farol:commands",
   task: "farol:task",
   layout: "farol:layout",
   navigationShortcuts: "farol:navigation-shortcuts",
