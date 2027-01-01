@@ -1,33 +1,10 @@
-// Main's statement that the credential fence can still be settled, and the
-// fence each retry named.
+// The fence Go offers and the identity each retry named.
 import type { WindowSnapshot } from "../../contract/snapshot";
 import type { Intent } from "../../contract/intent";
 import type { Change } from "../../kit/change";
 import type { Command } from "../../kit/steps";
-import {
-  credentialFenced,
-  type CredentialRecovery,
-} from "../../../ipc/configuration/uncertainty";
+import type { RecoveryClaim } from "../../../ipc/configuration/uncertainty";
 import { earlierClientClosed } from "./earlier";
-
-/**
- * Main's recovery statement is advisory and describes one document. It is
- * dropped the moment the window's own document stops being that one.
- */
-export function withoutForeignRecovery(
-  state: WindowSnapshot,
-  change: Change,
-): Change {
-  if (
-    change.configuration === undefined &&
-    change.credentialRecovery === undefined
-  )
-    return change;
-  const next = { ...state, ...change };
-  return next.credentialRecovery && !credentialRecoveryMatches(next)
-    ? { ...change, credentialRecovery: null }
-    : change;
-}
 
 /**
  * Remember which fence a retry named, by its own receipt id, so that only that
@@ -49,47 +26,33 @@ export function recoveryRetryPatch(
   return null;
 }
 
-/**
- * Whether main's retained credential recovery names exactly the fenced
- * document this window holds. Advisory presentation, never owner authority:
- * main re-validates generation, revision, key digest and tunnel on every retry.
- */
-function credentialRecoveryMatches(snapshot: WindowSnapshot): boolean {
-  const recovery = snapshot.credentialRecovery;
-  if (!recovery || snapshot.configuration?.status !== "ready") return false;
-  const settings = snapshot.configuration.settings;
-  return (
-    credentialFenced(settings) &&
-    settings.connectors.secureMcp.generation === recovery.generation &&
-    settings.revision === recovery.revision
-  );
-}
-/**
- * What a key entered now can settle: the recovery main retains, or the bare
- * fence of a change that nobody can finish any more, which any new key settles.
- * Go judges the name either way, so one that main could not tell in time is
- * refused there.
- */
+/** Translate the assessment's decimal identity to the command claim. */
 export function recoverableKeyFence(
-  snapshot: WindowSnapshot,
-): CredentialRecovery | null {
-  if (snapshot.credentialRecovery && credentialRecoveryMatches(snapshot))
-    return snapshot.credentialRecovery;
+  snapshot: Pick<WindowSnapshot, "configuration">,
+): RecoveryClaim | null {
+  const recovery =
+    snapshot.configuration?.status === "ready"
+      ? snapshot.configuration.assessment?.recovery
+      : undefined;
+  if (!recovery) return null;
+  const generation = Number(recovery.generation);
+  const revision = Number(recovery.revision);
+  // A rounded claim would name a different key change.
   if (
-    snapshot.configuration?.status !== "ready" ||
-    !credentialFenced(snapshot.configuration.settings)
+    !Number.isSafeInteger(generation) ||
+    generation <= 0 ||
+    !Number.isSafeInteger(revision) ||
+    revision <= 0
   )
     return null;
-  const { connectors, revision } = snapshot.configuration.settings;
   return {
-    generation: connectors.secureMcp.generation,
+    generation,
     revision,
-    tunnelId: null,
+    tunnelId: recovery.tunnelId ?? null,
   };
 }
-// The failed attempt of the one command that may recover the fence. Its
-// receipt is the uncertainty main holds the recovery for; it stops fencing only
-// that command, and only while the exact recovery is retained.
+
+// Only a new key over the recovery Go offers may pass an earlier key receipt.
 const recoverableAttempt = /^settings:connector\.save-and-connect:/u;
 
 /** Whether this is an attempt that a retry may recover. */
@@ -102,8 +65,7 @@ export function recoverable(intent: Intent): boolean {
  * The receipt itself is never rewritten: it keeps its recorded outcome in
  * Activity. It stops fencing only when all of these hold:
  *   - a later save-and-connect of this window was a recovery retry that named
- *     a fence identity, which main admits only over exactly that retained
- *     recovery;
+ *     a fence identity, which Go checks before admission;
  *   - that retry's own receipt says the credential step saved the key and the
  *     retry ended known (applied, or refused after the save, such as a Start
  *     refusal), so a refusal that saved nothing never counts;
@@ -126,7 +88,7 @@ export function attemptOutgrown(
   const settings = snapshot.configuration.settings;
   const order = snapshot.setupCheckOrder?.[intent.id];
   if (
-    settings.setup.connect.outcomeUnknown ||
+    snapshot.configuration.assessment?.connectorUncertain !== false ||
     settings.connectors.secureMcp.credential !== "stored" ||
     !order
   )

@@ -2,6 +2,7 @@ import { published } from "../../../../../tests/fixtures/steps";
 import { expect, it, vi } from "vitest";
 import {
   fixtureBuildId,
+  fixtureWorkspaceId,
   guidedSettingsFixture,
 } from "../../../../../tests/fixtures/guided-onboarding";
 import type { Intent } from "../../contract/intent";
@@ -14,13 +15,80 @@ const current: WindowSnapshot = {
   status: "current",
   runtime: "ready",
   buildId: fixtureBuildId,
-  configuration: published(guidedSettingsFixture(), fixtureBuildId),
+  configuration: {
+    ...published(guidedSettingsFixture(), fixtureBuildId),
+    assessment: {
+      buildId: fixtureBuildId,
+      runtimeCurrent: false,
+      confirmed: false,
+      connectorUncertain: false,
+      taskReady: false,
+      folders: [
+        {
+          workspaceId: fixtureWorkspaceId,
+          checked: false,
+          readCandidate: false,
+        },
+      ],
+      holds: {
+        ordinary: false,
+        recovering: false,
+        checking: false,
+        chat: false,
+      },
+    },
+  },
 };
 const over = (...intents: Intent[]): WindowSnapshot => ({
   ...current,
   intents: Object.fromEntries(intents.map((intent) => [intent.id, intent])),
 });
 const lost = (id: string): Intent => ({ id, state: "unknown", code: null });
+
+it("uses the hold for the click and adds the chat hold only on conflict", () => {
+  const ready = current.configuration;
+  if (ready?.status !== "ready" || !ready.assessment)
+    throw new Error("Missing assessment");
+  const assessment = {
+    ...ready.assessment,
+    holds: { ordinary: true, recovering: false, checking: true, chat: true },
+  };
+  const shown = { ...current, configuration: { ...ready, assessment } };
+  expect(dependencyFences(shown, "computer").unknown).toBe(true);
+  expect(dependencyFences(shown, "computer", [], true).unknown).toBe(false);
+  expect(dependencyFences(shown, "chat", [], true).unknown).toBe(true);
+  expect(dependencyFences(shown, "shared", [], true).unknown).toBe(true);
+  expect(dependencyFences(shown, "model", [], true).unknown).toBe(false);
+  expect(dependencyFences(shown, "computer", [], false, true).unknown).toBe(
+    true,
+  );
+  assessment.holds.checking = false;
+  expect(dependencyFences(shown, "computer", [], false, true).unknown).toBe(
+    false,
+  );
+  const pending = {
+    ...lost("settings:computer.rename:"),
+    state: "pending" as const,
+  };
+  expect(dependencyFences(shown, "computer", [pending], true)).toEqual({
+    pending: true,
+    unknown: false,
+  });
+  expect(dependencyFences(shown, "computer", [lost(pending.id)], true)).toEqual(
+    { pending: false, unknown: true },
+  );
+});
+
+it("holds an unassessed reply even when its records look settled", () => {
+  const shown = {
+    ...current,
+    configuration: {
+      status: "ready" as const,
+      settings: guidedSettingsFixture(),
+    },
+  };
+  expect(dependencyFences(shown, "computer").unknown).toBe(true);
+});
 
 it("tells what is under way from what nobody knows", () => {
   const rename = "settings:computer.rename:";

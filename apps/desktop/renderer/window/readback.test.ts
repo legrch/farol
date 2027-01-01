@@ -299,19 +299,20 @@ it("keeps what main adds to an equal publication current and rejects a crossed b
   const saved = settings(3);
   const configuration = {
     ...published(saved),
-    sequence: "11",
+    sequence: "1000011",
     earlierClient: "closing",
     engineGeneration: 1,
     assessment: {
       buildId,
       runtimeCurrent: false,
       confirmed: false,
-      connectorUncertain: false,
+      connectorUncertain: true,
       taskReady: true,
+      recovery: { generation: "3", revision: "3", tunnelId: "demo" },
       holds: {
-        ordinary: false,
+        ordinary: true,
         recovering: false,
-        checking: false,
+        checking: true,
         chat: false,
       },
       folders: saved.computer.workspaces.map(({ workspaceId }) => ({
@@ -330,7 +331,7 @@ it("keeps what main adds to an equal publication current and rejects a crossed b
     reply({
       configuration: {
         ...configuration,
-        sequence: "12",
+        sequence: "1000012",
         assessment: { ...configuration.assessment, buildId: "c".repeat(64) },
       },
     }),
@@ -351,4 +352,26 @@ it("keeps what main adds to an equal publication current and rejects a crossed b
     reason: "incompatible",
   });
   expect(world.state.configuration).toEqual(before);
+  const { recovery, ...settled } = configuration.assessment;
+  expect(before).toMatchObject({ assessment: { recovery } });
+  world.answers.push(
+    reply({
+      configuration: {
+        ...configuration,
+        sequence: "1000012",
+        assessment: settled,
+      },
+    }),
+    reply({ configuration }),
+  );
+  expect(await readback.refresh()).toMatchObject({ status: "adopted" });
+  await readback.refresh();
+  expect(world.state.configuration).toMatchObject({
+    sequence: "1000012",
+    assessment: settled,
+  });
+  expect(
+    world.state.configuration?.status === "ready" &&
+      world.state.configuration.assessment?.recovery,
+  ).toBeUndefined();
 });

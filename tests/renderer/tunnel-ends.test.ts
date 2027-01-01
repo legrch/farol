@@ -142,7 +142,7 @@ describe.each(Object.entries(answers))(
         ...f.api,
         configure: vi.fn(async (sent) =>
           sent.kind === "connector.save-and-connect"
-            ? main.saveAndConnect(sent, () => {})
+            ? main.saveAndConnect(sent)
             : sent.kind === "connector.start"
               ? main.start(false)
               : { ok: true as const, snapshot: held },

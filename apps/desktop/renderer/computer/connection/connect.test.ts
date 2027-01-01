@@ -46,10 +46,16 @@ describe("connecting this Mac", () => {
       ...displayed,
       configuration: {
         status: "ready",
+        assessment: {
+          recovery: {
+            generation: "4",
+            revision: "17",
+            tunnelId: recovery.tunnelId,
+          },
+        },
         settings: {
           revision: 17,
           computer: { computerId: "test" },
-          setup: { connect: { outcomeUnknown: true } },
           connectors: {
             secureMcp: {
               generation: 4,
@@ -61,7 +67,6 @@ describe("connecting this Mac", () => {
           },
         },
       },
-      credentialRecovery: recovery,
     } as unknown as WindowSnapshot;
     await connectMac({ snapshot: now, run }, typed);
     expect(run).toHaveBeenCalledTimes(1);

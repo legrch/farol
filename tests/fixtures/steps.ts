@@ -77,13 +77,40 @@ export function published(
   const connectorUncertain = Boolean(
     setup.connect.outcomeUnknown || runtime?.state === "outcome_unknown",
   );
-  const ordinary = Boolean(
-    computer.pendingEdit ||
-    connectorUncertain ||
-    setup.computer.outcomeUnknown ||
-    setup.hosts.outcomeUnknown ||
-    setup.verify.outcomeUnknown,
+  const fenced = setup.connect.outcomeUnknown && !runtime;
+  const account = Boolean(
+    setup.chatgpt.verified && !setup.chatgpt.outcomeUnknown,
   );
+  const current =
+    !setup.computer.outcomeUnknown &&
+    verified?.buildId === currentBuild &&
+    verified.configRevision === computer.generation;
+  const checked = ({
+    rootIdentity,
+    accessCheck,
+    workspaceId,
+  }: (typeof computer.workspaces)[number]) => {
+    if (!rootIdentity || setup.computer.outcomeUnknown) return false;
+    if (accessCheck === undefined)
+      return (
+        current &&
+        workspaceId === verified.workspaceId &&
+        setup.computer.reachable === "reachable"
+      );
+    return (
+      accessCheck?.buildId === currentBuild &&
+      accessCheck.computerGeneration === computer.generation &&
+      accessCheck.rootIdentity.device === rootIdentity.device &&
+      accessCheck.rootIdentity.inode === rootIdentity.inode
+    );
+  };
+  const base =
+    computer.workspaces.some(
+      (folder) => folder.workspaceId === computer.pendingEdit?.workspaceId,
+    ) ||
+    setup.hosts.outcomeUnknown ||
+    setup.verify.outcomeUnknown;
+  const file = setup.computer.outcomeUnknown;
   const reply = {
     ...unchecked(settings),
     sequence: String(++sequence),
@@ -94,16 +121,30 @@ export function published(
       confirmed: matches(confirmed),
       ...(matches(chatgptApp) && { selectedApp: chatgptApp!.name }),
       connectorUncertain,
-      folders: computer.workspaces.map(({ workspaceId }) => ({
-        workspaceId,
-        checked: false,
-        readCandidate: false,
+      ...(fenced && {
+        recovery: {
+          generation: String(connector.generation),
+          revision: String(settings.revision),
+        },
+      }),
+      folders: computer.workspaces.map((folder) => ({
+        workspaceId: folder.workspaceId,
+        checked: checked(folder),
+        readCandidate:
+          checked(folder) &&
+          folder.access === "read" &&
+          account &&
+          folder.workspaceId === verified?.workspaceId &&
+          verified.configRevision === computer.generation,
       })),
-      taskReady: false,
+      taskReady:
+        account &&
+        setup.chatgpt.configured &&
+        setup.chatgpt.reachable === "reachable",
       holds: {
-        ordinary,
-        recovering: ordinary,
-        checking: ordinary,
+        ordinary: base || file || connectorUncertain,
+        recovering: base || file || (connectorUncertain && !fenced),
+        checking: base || connectorUncertain,
         chat: setup.chatgpt.outcomeUnknown,
       },
     },
@@ -117,28 +158,11 @@ export function published(
         setup.chatgpt.verified?.buildId === currentBuild &&
         setup.chatgpt.reachable === "reachable",
       folders:
-        !setup.computer.outcomeUnknown &&
-        verified?.buildId === currentBuild &&
-        verified.configRevision === computer.generation &&
+        current &&
         computer.workspaces.some(
           (folder) => folder.workspaceId === verified.workspaceId,
         ) &&
-        computer.workspaces.every(
-          ({ rootIdentity, accessCheck, workspaceId }) => {
-            if (!rootIdentity) return false;
-            if (accessCheck === undefined)
-              return (
-                workspaceId === verified.workspaceId &&
-                setup.computer.reachable === "reachable"
-              );
-            return (
-              accessCheck?.buildId === currentBuild &&
-              accessCheck.computerGeneration === computer.generation &&
-              accessCheck.rootIdentity.device === rootIdentity.device &&
-              accessCheck.rootIdentity.inode === rootIdentity.inode
-            );
-          },
-        ),
+        computer.workspaces.every(checked),
       connection,
       attachment: connection && matches(chatgptApp) && matches(confirmed),
     },

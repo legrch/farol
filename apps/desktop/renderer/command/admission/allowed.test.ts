@@ -15,7 +15,29 @@ const current: WindowSnapshot = {
   status: "current",
   runtime: "ready",
   buildId: fixtureBuildId,
-  configuration: published(guidedSettingsFixture(), fixtureBuildId),
+  configuration: {
+    ...published(guidedSettingsFixture(), fixtureBuildId),
+    assessment: {
+      buildId: fixtureBuildId,
+      runtimeCurrent: false,
+      confirmed: false,
+      connectorUncertain: false,
+      taskReady: false,
+      folders: [
+        {
+          workspaceId: fixtureWorkspaceId,
+          checked: false,
+          readCandidate: false,
+        },
+      ],
+      holds: {
+        ordinary: false,
+        recovering: false,
+        checking: false,
+        chat: false,
+      },
+    },
+  },
 };
 const after = (kind: string, state: Intent["state"], subject = "") => {
   const id = `settings:${kind}:${subject}`;
@@ -53,8 +75,31 @@ it("lets nothing unknown hold what takes access away", () => {
       reduced,
     );
   expect(reduces(true)).toBe(true);
+  expect(commandAllowed(lost, "computer.update-commands")).toBe(true);
   expect(reduces(false)).toBe(false);
   expect(commandAllowed(lost, "computer.keep-settings")).toBe(true);
+});
+
+it("withdraws access during a folder grant and waits for an earlier direct withdrawal", () => {
+  const grant = after("computer.guide-folder", "pending", fixtureWorkspaceId);
+  expect(
+    commandAllowed(
+      grant,
+      "computer.guide-folder",
+      fixtureWorkspaceId,
+      [],
+      true,
+    ),
+  ).toBe(true);
+  expect(commandAllowed(grant, "computer.update-commands")).toBe(true);
+  expect(
+    commandAllowed(
+      after("computer.update-commands", "pending"),
+      "computer.update-commands",
+    ),
+  ).toBe(false);
+  expect(commandAllowed(grant, "connector.test-connection")).toBe(true);
+  expect(commandAllowed(grant, "computer.keep-settings")).toBe(false);
 });
 
 it("knows the folder a command names", () => {

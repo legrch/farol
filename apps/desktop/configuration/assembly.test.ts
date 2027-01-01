@@ -217,7 +217,6 @@ describe("configuration assembly", () => {
     const made = fixture({ settings: false });
     expect(createConfigurationDispatch).not.toHaveBeenCalled();
     expect(createConfigurationRequest).not.toHaveBeenCalled();
-    expect(made.host.credentialRecovery()).toBeNull();
     await made.host.configureProduct({ kind: "model.rollback" });
     await made.host.configureProduct({ kind: "model.rollback" });
     expect(createConfigurationDispatch).toHaveBeenCalledTimes(1);

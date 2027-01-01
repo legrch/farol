@@ -43,7 +43,6 @@ async function setup() {
     c = new WindowController(f.api);
   controllers.push(c);
   await c.start();
-  const snapshot = bootstrap().configuration;
   const preview = {
     kind: "chatgpt.readonly-task-preview",
     operationId,
@@ -58,7 +57,11 @@ async function setup() {
     expiresAt: "2026-10-05T05:00:00.000Z",
     sendAvailable: true,
   };
-  const reply = (evidence: unknown) => ({ ok: true, snapshot, evidence });
+  const reply = (evidence: unknown) => ({
+    ok: true,
+    snapshot: bootstrap().configuration,
+    evidence,
+  });
   vi.mocked(f.api.configure).mockResolvedValueOnce(reply(preview));
   await c.configure(
     { kind: "chatgpt.prepare-readonly-task", workspaceId },

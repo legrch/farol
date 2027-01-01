@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { bootstrap } from "../../../../tests/renderer/fixture";
+import { buildId, published } from "../../../../tests/fixtures/steps";
+import { bootstrap, settings } from "../../../../tests/renderer/fixture";
 import { BootstrapProjectionSchema, initial } from "./snapshot";
 import { home } from "../navigation/home";
 import { defaultSidebarPreference } from "../shell/sidebar";
@@ -31,21 +32,50 @@ describe("BootstrapProjectionSchema", () => {
       }
     }
   });
-  it("carries the retained credential recovery as an optional pair", () => {
-    for (const credentialRecovery of [
-      undefined,
-      null,
-      { generation: 3, revision: 5, tunnelId: "replacement-7" },
-      { generation: 3, revision: 5, tunnelId: null },
-    ]) {
-      const parsed = BootstrapProjectionSchema.safeParse({
+  it("reads a named or bare recovery only with its assessed settings", () => {
+    const saved = settings();
+    const configuration = published(saved);
+    const parse = (recovery: unknown) =>
+      BootstrapProjectionSchema.safeParse({
         ...bootstrap(),
-        credentialRecovery,
+        configuration: {
+          ...configuration,
+          sequence: "2",
+          engineGeneration: 1,
+          assessment: {
+            buildId,
+            runtimeCurrent: false,
+            confirmed: false,
+            connectorUncertain: true,
+            folders: saved.computer.workspaces.map(({ workspaceId }) => ({
+              workspaceId,
+              checked: false,
+              readCandidate: false,
+            })),
+            taskReady: false,
+            holds: {
+              ordinary: true,
+              recovering: false,
+              checking: true,
+              chat: false,
+            },
+            recovery,
+          },
+        },
       });
-      expect(parsed.success).toBe(true);
-      if (parsed.success)
-        expect(parsed.data.credentialRecovery).toEqual(credentialRecovery);
+    const bare = { generation: "3", revision: "5" };
+    for (const recovery of [bare, { ...bare, tunnelId: "replacement-7" }]) {
+      expect(parse(recovery).data?.configuration).toMatchObject({
+        assessment: { recovery },
+      });
     }
+    for (const invalid of [
+      { revision: "5" },
+      { ...bare, tunnelId: "a b" },
+      { ...bare, revision: "00" },
+      { ...bare, key: "x" },
+    ])
+      expect(parse(invalid).success).toBe(false);
   });
   it("never retains keys outside the projection", () => {
     const parsed = BootstrapProjectionSchema.safeParse({
@@ -64,33 +94,6 @@ describe("BootstrapProjectionSchema", () => {
     ["non-string selected task", { selectedTaskId: 7 }],
     ["missing build identity", { build: undefined }],
     ["missing window state", { windowState: undefined }],
-    [
-      "recovery without a generation",
-      { credentialRecovery: { revision: 2, tunnelId: null } },
-    ],
-    [
-      "recovery without a tunnel field",
-      { credentialRecovery: { generation: 1, revision: 2 } },
-    ],
-    [
-      "recovery with a tunnel that is not an identifier",
-      { credentialRecovery: { generation: 1, revision: 2, tunnelId: "a b" } },
-    ],
-    [
-      "recovery with a zero revision",
-      { credentialRecovery: { generation: 1, revision: 0, tunnelId: null } },
-    ],
-    [
-      "recovery with an extra key",
-      {
-        credentialRecovery: {
-          generation: 1,
-          revision: 2,
-          tunnelId: null,
-          key: "x",
-        },
-      },
-    ],
   ])("rejects %s", (_name, change) => {
     expect(
       BootstrapProjectionSchema.safeParse({ ...bootstrap(), ...change })

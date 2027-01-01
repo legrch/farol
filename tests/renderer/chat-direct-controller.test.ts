@@ -67,7 +67,11 @@ async function setup(inspected = true) {
   controllers.push(c);
   await c.start();
   const snapshot = bootstrap().configuration;
-  const reply = (evidence: unknown) => ({ ok: true, snapshot, evidence });
+  const reply = (evidence: unknown) => ({
+    ok: true,
+    snapshot: bootstrap().configuration,
+    evidence,
+  });
   if (inspected) {
     vi.mocked(f.api.configure).mockResolvedValueOnce(reply(account));
     expect(

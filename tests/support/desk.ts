@@ -20,6 +20,7 @@ import { createExecutableHost } from "../../apps/desktop/host/computer/executabl
 import { configurationFailures } from "../../apps/desktop/host/startup/failure";
 import { desktopStatePaths } from "../../apps/desktop/host/profile/paths";
 import { hostCells } from "../../apps/desktop/host/state";
+import { recoverableKeyFence } from "../../apps/desktop/renderer/computer/connection/recovery";
 import { leaveRunMarker } from "./marker";
 import type { BuildIdentity } from "../../apps/desktop/ipc/shell/identity";
 import type {
@@ -449,7 +450,10 @@ export async function launch(mac: Machine) {
     settings,
     connector,
     stops: () => done.connectorStops,
-    recovery: () => done.credentialRecovery(),
+    recovery: () =>
+      recoverableKeyFence({
+        configuration: cells.desk.configuration.get()!.snapshot(),
+      }),
     /** One command of the window. */
     ask: (command: object): Promise<ProductConfigurationResult> =>
       within(() => done.configureProduct(command)),

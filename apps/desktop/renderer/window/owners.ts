@@ -14,7 +14,6 @@ import type { RendererFacade } from "../contract/facade";
 import { retainedSetupIntents } from "../command/feedback/feedback";
 import { createSignIn, type SignIn } from "../chat/session/observation";
 import { createRecord } from "../computer/activity/record";
-import { withoutForeignRecovery } from "../computer/connection/recovery";
 import { createEditRegistry } from "../computer/folder/edits";
 import { createBrowser, type Browser } from "../navigation/browser";
 import { createHost } from "../navigation/host";
@@ -54,7 +53,6 @@ export function createOwners(ports: OwnerPorts) {
   const store = createStore(initial, {
     consequences: [
       (state, change) => visits.leaveGoneChat(state, change),
-      withoutForeignRecovery,
       closedOverStoppedEngine,
       (state, change) => signin.endReads(state, change),
     ],

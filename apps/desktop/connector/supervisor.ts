@@ -2,7 +2,6 @@ import { channels } from "../ipc/channels";
 import { ConnectionStatusTracker } from "./status";
 import type { ConnectorHealthCheck, SecureMcpConnectorRuntime } from "./remote";
 import { observeOperation } from "../operations/observe";
-import { connectorRuntimeUncertain } from "../ipc/configuration/uncertainty";
 import {
   unavailableConnectionStatus,
   type ConnectionStatusView,
@@ -55,7 +54,7 @@ export function connectorHealth(host: ConnectorSupervisorPorts) {
       runtime = selected.runtime;
     if (
       !runtime ||
-      runtime.state === "outcome_unknown" ||
+      state.assessment?.connectorUncertain !== false ||
       !connector.isRunning() ||
       connector.getTunnelObservation() !== null ||
       connector.hasUnresolvedEffect() ||
@@ -115,9 +114,7 @@ export function connectorHealth(host: ConnectorSupervisorPorts) {
       selected = settings.connectors.secureMcp;
     if (
       selected.runtime !== null ||
-      connectorRuntimeUncertain(settings) ||
-      settings.computer.pendingEdit !== null ||
-      settings.setup.computer.outcomeUnknown ||
+      state.assessment?.holds.ordinary !== false ||
       connector.isRunning() ||
       connector.hasUnresolvedEffect() ||
       connector.getTunnelObservation() !== null ||

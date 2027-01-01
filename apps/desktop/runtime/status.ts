@@ -12,7 +12,6 @@ import type { DesktopIdentity } from "../host/settings";
 import type { ProductTasksState } from "../ipc/task/task";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { EngineState, RuntimeState } from "../ipc/shell/runtime";
-import type { CredentialRecovery } from "../ipc/configuration/uncertainty";
 import type { WindowState } from "../ipc/shell/state";
 import type { DesktopGoCore } from "../core/host";
 import type { RuntimeReady } from "./start";
@@ -79,8 +78,6 @@ export type RuntimeStatusPorts = Readonly<{
   productTasksState: () => ProductTasksState;
   currentConnectionStatus: () => unknown;
   connectionRuntime: () => ConnectionRuntime;
-  /** The fenced document main can still settle, or null; read afresh. */
-  credentialRecovery: () => CredentialRecovery | null;
   chatGptConversationState: () => unknown;
   currentWindowState: () => WindowState;
 }>;
@@ -115,7 +112,6 @@ export function createRuntimeStatus(ports: RuntimeStatusPorts) {
     productTasksState,
     currentConnectionStatus,
     connectionRuntime,
-    credentialRecovery,
     chatGptConversationState,
     currentWindowState,
   } = ports;
@@ -170,7 +166,6 @@ export function createRuntimeStatus(ports: RuntimeStatusPorts) {
       },
       connectionStatus: currentConnectionStatus(),
       connectionRuntime: connectionRuntime(),
-      credentialRecovery: credentialRecovery(),
       runtimeError: null,
       runtimeIdentity: runtime()?.identity ?? null,
       embeddedNode: runtime() ? versions.node : null,

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { ProductSettings } from "./contract";
-import { connectorRuntimeUncertain, credentialFenced } from "./uncertainty";
+import { connectorRuntimeUncertain } from "./uncertainty";
 
 const document = (runtime: object | null, outcomeUnknown: boolean) =>
   ({
@@ -22,10 +22,3 @@ it.each([
     ).toBe(expected);
   },
 );
-
-it("knows the fence of a key change from anything else that is unknown", () => {
-  expect(credentialFenced(document(null, true))).toBe(true);
-  expect(credentialFenced(document(null, false))).toBe(false);
-  for (const state of ["ready", "outcome_unknown"])
-    expect(credentialFenced(document({ state }, true)), state).toBe(false);
-});

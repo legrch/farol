@@ -87,7 +87,6 @@ function composeDesktop(base: DesktopBase): DesktopSteps {
     ...views,
   };
   const status: StatusStep = composeStatus(base, earlier, {
-    credentialRecovery: () => configuration.credentialRecovery(),
     configureProduct: (value) => configuration.configureProduct(value),
   });
   const configuration = composeConfiguration(base, {

@@ -10,7 +10,7 @@ import type {
   ConnectionStatusView,
   ConnectionRuntime,
 } from "../../ipc/computer/status";
-import type { CredentialRecovery } from "../../ipc/configuration/uncertainty";
+import type { RecoveryClaim } from "../../ipc/configuration/uncertainty";
 import type { SignInObservation } from "../chat/session/seen";
 import type { Destination } from "./destination";
 import type { Intent } from "./intent";
@@ -63,16 +63,10 @@ export type WindowSnapshot = Readonly<{
   /** What this core observes of the connector; absent reads as not running. */
   connectionRuntime?: ConnectionRuntime | undefined;
   /**
-   * Main's in-memory statement that it can still settle the credential fence
-   * of exactly this generation and revision. Advisory presentation only: it
-   * never authorizes a command, and main re-validates every retry.
-   */
-  credentialRecovery?: CredentialRecovery | null;
-  /**
    * Window-local: the fence identity each save-and-connect retry named when it
    * was sent, by intent id. Never persisted, never sent back as authority.
    */
-  recoveryRetries?: Readonly<Record<string, CredentialRecovery>>;
+  recoveryRetries?: Readonly<Record<string, RecoveryClaim>>;
   route: "loading" | "loaded" | "failed";
   /** What main says about the embedded page, above it. */
   pageNotice?: PageNotice | null;

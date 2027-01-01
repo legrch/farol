@@ -1,30 +1,52 @@
 import { describe, expect, it } from "vitest";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { initial } from "../../window/snapshot";
-import { recoveryRetryPatch, withoutForeignRecovery } from "./recovery";
+import { settings } from "../../../../../tests/renderer/fixture";
+import { buildId, published } from "../../../../../tests/fixtures/steps";
+import { recoverableKeyFence, recoveryRetryPatch } from "./recovery";
 
 const state = (patch: Partial<WindowSnapshot> = {}): WindowSnapshot => ({
   ...initial,
   ...patch,
 });
 
-describe("main's recovery statement", () => {
-  const credentialRecovery = { generation: 1, revision: 1, tunnelId: null };
-  it("is dropped with a document that is not the one it describes", () => {
-    expect(
-      withoutForeignRecovery(state({ credentialRecovery }), {
-        configuration: null,
-      }),
-    ).toEqual({ configuration: null, credentialRecovery: null });
-    expect(withoutForeignRecovery(state(), { credentialRecovery })).toEqual({
-      credentialRecovery: null,
+it("never guesses a recovery from settings or rounds the identity sent to Go", () => {
+  const shown = (recovery?: { generation: string; revision: string }) =>
+    state({
+      configuration: {
+        ...published(settings()),
+        assessment: {
+          buildId,
+          runtimeCurrent: false,
+          confirmed: false,
+          connectorUncertain: true,
+          taskReady: false,
+          folders: [],
+          recovery,
+          holds: {
+            ordinary: true,
+            recovering: false,
+            checking: true,
+            chat: false,
+          },
+        },
+      },
     });
-  });
-  it("is left alone by a change of neither", () => {
-    const change = { back: true };
-    expect(withoutForeignRecovery(state({ credentialRecovery }), change)).toBe(
-      change,
-    );
+  expect(recoverableKeyFence(shown())).toBeNull();
+  expect(
+    recoverableKeyFence(shown({ generation: "0", revision: "5" })),
+  ).toBeNull();
+  expect(
+    recoverableKeyFence(
+      shown({ generation: "3", revision: "9007199254740993" }),
+    ),
+  ).toBeNull();
+  expect(
+    recoverableKeyFence(shown({ generation: "3", revision: "5" })),
+  ).toEqual({
+    generation: 3,
+    revision: 5,
+    tunnelId: null,
   });
 });
 

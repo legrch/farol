@@ -1,4 +1,4 @@
-import { buildId, unchecked } from "../fixtures/steps";
+import { buildId, published } from "../fixtures/steps";
 import { createHash, randomUUID } from "node:crypto";
 import { vi } from "vitest";
 import {
@@ -57,7 +57,7 @@ export function bootstrap() {
   const configuration: Extract<
     ProductConfigurationSnapshot,
     { status: "ready" }
-  > = unchecked(settings());
+  > = published(settings());
   return {
     schema: 3,
     environment: "preview",
@@ -119,7 +119,7 @@ export function signInReply(
     { kind: "chatgpt.observe-sign-in" }
   >,
   state: "authenticated" | "signed_out" | "unknown" = "unknown",
-  snapshot: ProductConfigurationSnapshot = unchecked(settings()),
+  snapshot: ProductConfigurationSnapshot = published(settings()),
 ) {
   return {
     ok: true,

@@ -30,11 +30,6 @@ type State = {
   } | null;
   recoverableChatGptTask: object | null;
   chatGptSignInOutcome: unknown;
-  credentialRecovery: {
-    generation: number;
-    revision: number;
-    tunnelId: string | null;
-  } | null;
 };
 
 const readyRuntime = { identity: "farol-runtime" as const };
@@ -63,7 +58,6 @@ function build(options: Build = {}) {
     chatGptRoute: null,
     recoverableChatGptTask: null,
     chatGptSignInOutcome: null,
-    credentialRecovery: null,
     ...options.state,
   };
   const createFromPath = vi.fn((file: string) => {
@@ -161,7 +155,6 @@ function build(options: Build = {}) {
     },
     currentConnectionStatus: () => ({ connection: "status" }),
     connectionRuntime: () => "restoring",
-    credentialRecovery: () => state.credentialRecovery,
     chatGptConversationState: () => "retained",
     currentWindowState: () =>
       fake<ReturnType<RuntimeStatusPorts["currentWindowState"]>>({
@@ -197,7 +190,6 @@ const payloadKeys = [
   "browserHistoryState",
   "connectionStatus",
   "connectionRuntime",
-  "credentialRecovery",
   "runtimeError",
   "runtimeIdentity",
   "embeddedNode",
@@ -263,7 +255,6 @@ describe("bootstrap payload", () => {
       browserHistoryState: { taskId: "", back: true, forward: false },
       connectionStatus: { connection: "status" },
       connectionRuntime: "restoring",
-      credentialRecovery: null,
       runtimeError: null,
       runtimeIdentity: "farol-runtime",
       embeddedNode: "24.1.0",
@@ -311,17 +302,6 @@ describe("bootstrap payload", () => {
       expect(status.bootstrap()).toMatchObject({ engine, engineRestarts: 2 });
     },
   );
-
-  it("carries the retained credential recovery the owner holds, afresh at every call", () => {
-    const { status, state } = build();
-    const recovery = (): unknown =>
-      (status.bootstrap() as Record<string, unknown>).credentialRecovery;
-    expect(recovery()).toBeNull();
-    state.credentialRecovery = { generation: 3, revision: 5, tunnelId: "t-1" };
-    expect(recovery()).toEqual({ generation: 3, revision: 5, tunnelId: "t-1" });
-    state.credentialRecovery = null;
-    expect(recovery()).toBeNull();
-  });
 
   it("falls back where an owner is absent", () => {
     const { status } = build({ state: { runtime: null } });

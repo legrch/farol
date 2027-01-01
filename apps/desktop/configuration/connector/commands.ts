@@ -1,7 +1,6 @@
 import path from "node:path";
 import type { ProductConfigurationService } from "../product";
 import type { SecureMcpConnectorRuntime } from "../../connector/remote";
-import type { CredentialRecovery } from "../../ipc/configuration/uncertainty";
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationCommand,
@@ -55,12 +54,6 @@ export type ConfigurationConnectorPorts = Pick<
     verifyTunnelClientExecutable: (
       selected: string,
     ) => Promise<ProductConfigurationResult>;
-    /**
-     * Asks main to republish its bootstrap to the window. Called after the
-     * retained recovery changed or was dropped; its failure never changes a
-     * credential outcome. Absent in fixtures that drive no window.
-     */
-    credentialRecoveryChanged?: () => void;
   }>;
 
 const codes = ProductConfigurationResultSchema.options[1].shape.error;
@@ -82,57 +75,7 @@ export function createConfigurationConnector(
     directory,
     verifyTunnelClientExecutable,
     observedConnectorHealth,
-    credentialRecoveryChanged,
   } = ports;
-
-  // Go owns the key, the fence it sets around a change and what of a failed
-  // settlement it can still finish. Its last answer's statement is kept here,
-  // for the window to compare with its own document; nothing is decided by it.
-  type Held = Readonly<{
-    owner: ProductConfigurationService;
-    recovery: CredentialRecovery;
-  }>;
-  let held: Held | null = null;
-  // What the window was last told.
-  let announced: CredentialRecovery | null = null;
-
-  function retain(next: Held | null): void {
-    held = next;
-    const recovery = next?.recovery ?? null;
-    if (
-      recovery?.generation === announced?.generation &&
-      recovery?.revision === announced?.revision &&
-      recovery?.tunnelId === announced?.tunnelId
-    )
-      return;
-    announced = recovery;
-    try {
-      credentialRecoveryChanged?.();
-    } catch {
-      // Renderer delivery must not replace the credential outcome.
-    }
-  }
-
-  // The statement while the shown document still is the fenced one it names;
-  // any other write drops it, as Go drops what it retains.
-  function credentialRecovery(): CredentialRecovery | null {
-    const owner = configuration();
-    if (held === null) return null;
-    const current = owner?.snapshot();
-    const settings =
-      owner === held.owner && current?.status === "ready"
-        ? current.settings
-        : null;
-    const owned =
-      settings !== null &&
-      settings.setup.connect.outcomeUnknown &&
-      settings.connectors.secureMcp.generation === held.recovery.generation &&
-      settings.revision === held.recovery.revision &&
-      (held.recovery.tunnelId === null ||
-        settings.connectors.secureMcp.runtime?.state !== "outcome_unknown");
-    if (!owned) retain(null);
-    return held?.recovery ?? null;
-  }
 
   // One check of this window, under its lane and Go's hold. Whatever becomes of
   // the hold, the lane is given back.
@@ -317,22 +260,10 @@ export function createConfigurationConnector(
               command,
               "CONNECTOR_SETUP_BINDING_CHANGED",
             );
-          const owner = configuration();
-          if (!owner)
+          if (!configuration())
             return connectorSetupRefusal(command, "SETTINGS_UNAVAILABLE");
           return connectorCommands().saveAndConnect(
             command,
-            (recovery) =>
-              retain(
-                recovery && {
-                  owner,
-                  recovery: {
-                    generation: Number(recovery.generation),
-                    revision: Number(recovery.revision),
-                    tunnelId: recovery.tunnelId ?? null,
-                  },
-                },
-              ),
             e2eTunnelClientExecutable(),
           );
         };
@@ -349,6 +280,5 @@ export function createConfigurationConnector(
     configureAdmittedConnector,
     connectorSetupRefusal,
     configureSaveAndConnect,
-    credentialRecovery,
   });
 }

@@ -127,7 +127,7 @@ export async function mount({
   signIn = "signed_out",
   connectionStatus,
   connectionRuntime = "running",
-  credentialRecovery,
+  publication = published,
   folderCheck,
   accessHeld,
   accessStays,
@@ -140,7 +140,7 @@ export async function mount({
   connectionStatus?: WindowSnapshot["connectionStatus"];
   /** What this core observes of the connector. */
   connectionRuntime?: WindowSnapshot["connectionRuntime"];
-  credentialRecovery?: WindowSnapshot["credentialRecovery"];
+  publication?: (settings: ProductSettings) => ReturnType<typeof published>;
   folderCheck?: "checking" | "waiting" | "failed" | "stop-unconfirmed";
   accessHeld?:
     | "SETTINGS_SAVED_ACCESS_HELD"
@@ -149,9 +149,7 @@ export async function mount({
   accessStays?: { allowed: "folder" | "writing"; folder: string };
 } = {}) {
   const f = fixture();
-  let shown = published(value);
-  // What main last published about its retained credential recovery.
-  let recovery = credentialRecovery;
+  let shown = publication(value);
   // What a test took from a real main, which then stands for the scripted one.
   let noticed: ReturnType<typeof published> | undefined;
   const configuration = () =>
@@ -174,7 +172,7 @@ export async function mount({
           },
         },
       });
-      shown = published(saved);
+      shown = publication(saved);
       return { ok: true, snapshot: configuration() };
     }
     return command.kind === "chatgpt.observe-sign-in"
@@ -197,7 +195,6 @@ export async function mount({
     // Main says that it read behind every change, where it was asked to.
     ...(settle ? { settled: true } : {}),
     ...(connectionStatus ? { connectionStatus } : {}),
-    ...(recovery !== undefined ? { credentialRecovery: recovery } : {}),
     configuration: configuration(),
   }));
   vi.mocked(f.api.configure).mockImplementation(configure);
@@ -256,12 +253,8 @@ export async function mount({
   async function navigate(step: SetupStep) {
     await act(async () => c.navigate({ area: "setup", setupStep: step }));
   }
-  async function publish(
-    value: ProductSettings,
-    next?: WindowSnapshot["credentialRecovery"],
-  ) {
-    shown = published(ProductSettingsSchema.parse(value));
-    if (next !== undefined) recovery = next;
+  async function publish(value: ProductSettings) {
+    shown = publication(ProductSettingsSchema.parse(value));
     await act(async () => f.emit("configuration", configuration()));
   }
   // A configuration as main itself published it.
@@ -278,7 +271,7 @@ export async function mount({
       if (command.kind === "chatgpt.observe-sign-in")
         return signInReply(command, signIn, configuration());
       // A command may publish a new client state at the same saved revision.
-      shown = published(shown.settings);
+      shown = publication(shown.settings);
       return handler(command);
     });
   }

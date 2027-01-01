@@ -8,7 +8,6 @@ import { ConnectorSetupReplies } from "../connector/setup";
 import { answeredCommands } from "../connector/launch";
 import { createConnectorStops } from "../connector/stops";
 import { createConfigurationReplyFault } from "./fault";
-import { channels } from "../ipc/channels";
 import type {
   ProductConfigurationCommand,
   ProductConfigurationResult,
@@ -87,12 +86,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       directory: ports.directory,
       verifyTunnelClientExecutable: ports.verifyTunnelClientExecutable,
       observedConnectorHealth: connector.observedConnectorHealth,
-      // The retained recovery changed or was dropped: the window re-reads it.
-      credentialRecoveryChanged: () => {
-        const window = ports.window();
-        if (window && !window.isDestroyed())
-          window.webContents.send(channels.configurationChanged);
-      },
     }));
   }
   let configurationConnectorCache: ReturnType<
@@ -236,8 +229,5 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
     configureProduct,
     /** What the restart of a lost engine asks before the connector resumes. */
     connectorStops,
-    /** Read by the bootstrap: nothing is retained before the owner exists. */
-    credentialRecovery: () =>
-      configurationConnectorCache?.credentialRecovery() ?? null,
   };
 }
