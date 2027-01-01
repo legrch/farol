@@ -89,7 +89,7 @@ const legacyHostTypes = new Map([
   ["connector/assembly.ts", "DesktopGoCore"],
   ["connector/capture.ts", "DesktopGoCore"],
   ["connector/ports.ts", "DesktopGoCore"],
-  ["connector/supervisor.ts", "DesktopGoCore"],
+  ["connector/watch.ts", "DesktopGoCore"],
   ["task/assembly.ts", "DesktopGoCore"],
 ]);
 // A page composes entities, the shell composes pages and the window composes the

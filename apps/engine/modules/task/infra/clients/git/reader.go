@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package codex
+package git
 
 import (
 	"bytes"
@@ -11,76 +11,64 @@ import (
 	"path/filepath"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
 
 	"golang.org/x/sys/unix"
 )
 
-const gitMetadataMaxBytes = 4096
+const maxBytes = 4096
 
-const gitMetadataMaxDescriptors = 1024
+const maxDescriptors = 1024
 
-// gitMetadataStamp excludes access time: reading a file can change it. Change
-// time, modification time, ownership, link count and identity remain binding.
-type gitMetadataStamp struct {
-	device, inode, links uint64
-	size                 int64
-	mode, uid, gid       uint32
-	modified, changed    unix.Timespec
-}
-
-func gitMetadataIdentity(s unix.Stat_t) gitMetadataStamp {
-	return gitMetadataStamp{uint64(s.Dev), uint64(s.Ino), uint64(s.Nlink), s.Size, uint32(s.Mode), s.Uid, s.Gid, s.Mtim, s.Ctim}
-}
-
-type gitMetadataHeld struct {
+type held struct {
 	file      *os.File
-	parent    *gitMetadataHeld
+	parent    *held
 	name      string
-	stamp     gitMetadataStamp
+	stamp     filesystem.Stamp
 	data      []byte // nil for directories; metadata files are always nonempty
 	directory bool
 }
 
-func (h *gitMetadataHeld) matches(s unix.Stat_t) bool {
-	got := gitMetadataIdentity(s)
+func (h *held) matches(s unix.Stat_t) bool {
+	got := filesystem.Identity(s)
 	if h.directory {
 		// Unrelated entries can change ancestor directory times and link counts.
 		// Their selected names, physical identities, modes and owners stay fixed.
-		return got.device == h.stamp.device && got.inode == h.stamp.inode && got.mode == h.stamp.mode && got.uid == h.stamp.uid && got.gid == h.stamp.gid
+		return got.Device == h.stamp.Device && got.Inode == h.stamp.Inode && got.Mode == h.stamp.Mode && got.UID == h.stamp.UID && got.GID == h.stamp.GID
 	}
 	return got == h.stamp
 }
 
-type gitMetadataAbsent struct {
-	parent *gitMetadataHeld
+type absent struct {
+	parent *held
 	name   string
 }
 
 // One read owns every descriptor until the final identity/content recheck.
 // There is no process, Git configuration, environment lookup or repository
 // discovery. Only explicitly selected normal and linked worktrees are supported.
-type gitMetadataReader struct {
+type reader struct {
 	ctx    context.Context
-	dirs   map[string]*gitMetadataHeld
-	held   []*gitMetadataHeld
-	absent []gitMetadataAbsent
+	dirs   map[string]*held
+	held   []*held
+	absent []absent
 	closed bool
-	// gitDirectory is where resolve found the worktree's own HEAD.
-	gitDirectory string
+	// directoryPath is where resolve found the worktree's own HEAD.
+	directoryPath string
 }
 
-func newGitMetadataReader(ctx context.Context) *gitMetadataReader {
-	return &gitMetadataReader{ctx: ctx, dirs: make(map[string]*gitMetadataHeld)}
+func newReader(ctx context.Context) *reader {
+	return &reader{ctx: ctx, dirs: make(map[string]*held)}
 }
 
-func (r *gitMetadataReader) check() error {
+func (r *reader) check() error {
 	if r == nil || r.ctx == nil || r.closed {
 		return domain.ErrIdentity
 	}
 	return r.ctx.Err()
 }
 
-func (r *gitMetadataReader) close() {
+func (r *reader) close() {
 	for n := len(r.held) - 1; n >= 0; n-- {
 		_ = r.held[n].file.Close()
 	}
@@ -88,7 +76,7 @@ func (r *gitMetadataReader) close() {
 }
 
 // hold keeps one descriptor; limit is the most a file may hold.
-func (r *gitMetadataReader) hold(fd int, parent *gitMetadataHeld, name string, directory bool, limit int64) (*gitMetadataHeld, error) {
+func (r *reader) hold(fd int, parent *held, name string, directory bool, limit int64) (*held, error) {
 	f := os.NewFile(uintptr(fd), name)
 	if f == nil {
 		_ = unix.Close(fd)
@@ -100,22 +88,22 @@ func (r *gitMetadataReader) hold(fd int, parent *gitMetadataHeld, name string, d
 		_ = f.Close()
 		return nil, domain.ErrIdentity
 	}
-	h := &gitMetadataHeld{file: f, parent: parent, name: name, stamp: gitMetadataIdentity(s), directory: directory}
+	h := &held{file: f, parent: parent, name: name, stamp: filesystem.Identity(s), directory: directory}
 	r.held = append(r.held, h)
 	return h, nil
 }
 
-func (r *gitMetadataReader) directory(path string) (*gitMetadataHeld, error) {
+func (r *reader) directory(path string) (*held, error) {
 	if err := r.check(); err != nil {
 		return nil, err
 	}
-	if path != "/" && !canonical(path) {
+	if path != "/" && !filesystem.Canonical(path) {
 		return nil, domain.ErrIdentity
 	}
 	if held := r.dirs[path]; held != nil {
 		return held, nil
 	}
-	if len(r.held) >= gitMetadataMaxDescriptors {
+	if len(r.held) >= maxDescriptors {
 		return nil, domain.ErrIdentity
 	}
 	flags := unix.O_RDONLY | unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_NONBLOCK | unix.O_CLOEXEC
@@ -134,7 +122,7 @@ func (r *gitMetadataReader) directory(path string) (*gitMetadataHeld, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(r.held) >= gitMetadataMaxDescriptors {
+	if len(r.held) >= maxDescriptors {
 		return nil, domain.ErrIdentity
 	}
 	fd, err := unix.Openat(int(parent.file.Fd()), filepath.Base(path), flags, 0)
@@ -148,11 +136,11 @@ func (r *gitMetadataReader) directory(path string) (*gitMetadataHeld, error) {
 	return h, err
 }
 
-func (r *gitMetadataReader) read(path string) ([]byte, error) {
-	return r.upTo(path, gitMetadataMaxBytes)
+func (r *reader) read(path string) ([]byte, error) {
+	return r.upTo(path, maxBytes)
 }
 
-func (r *gitMetadataReader) upTo(path string, limit int64) ([]byte, error) {
+func (r *reader) upTo(path string, limit int64) ([]byte, error) {
 	parent, err := r.directory(filepath.Dir(path))
 	if err != nil {
 		return nil, err
@@ -160,7 +148,7 @@ func (r *gitMetadataReader) upTo(path string, limit int64) ([]byte, error) {
 	if err := r.check(); err != nil {
 		return nil, err
 	}
-	if !canonical(path) || len(r.held) >= gitMetadataMaxDescriptors {
+	if !filesystem.Canonical(path) || len(r.held) >= maxDescriptors {
 		return nil, domain.ErrIdentity
 	}
 	fd, err := unix.Openat(int(parent.file.Fd()), filepath.Base(path), unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
@@ -179,17 +167,17 @@ func (r *gitMetadataReader) upTo(path string, limit int64) ([]byte, error) {
 	return data, nil
 }
 
-func (r *gitMetadataReader) bytes(h *gitMetadataHeld) ([]byte, error) {
+func (r *reader) bytes(h *held) ([]byte, error) {
 	if err := r.check(); err != nil {
 		return nil, err
 	}
 	var before, after unix.Stat_t
-	if unix.Fstat(int(h.file.Fd()), &before) != nil || gitMetadataIdentity(before) != h.stamp {
+	if unix.Fstat(int(h.file.Fd()), &before) != nil || filesystem.Identity(before) != h.stamp {
 		return nil, domain.ErrIdentity
 	}
-	data := make([]byte, int(h.stamp.size)+1)
+	data := make([]byte, int(h.stamp.Size)+1)
 	n, err := h.file.ReadAt(data, 0)
-	if n != int(h.stamp.size) || err != io.EOF || unix.Fstat(int(h.file.Fd()), &after) != nil || gitMetadataIdentity(after) != h.stamp {
+	if n != int(h.stamp.Size) || err != io.EOF || unix.Fstat(int(h.file.Fd()), &after) != nil || filesystem.Identity(after) != h.stamp {
 		return nil, domain.ErrIdentity
 	}
 	if err := r.check(); err != nil {
@@ -198,7 +186,7 @@ func (r *gitMetadataReader) bytes(h *gitMetadataHeld) ([]byte, error) {
 	return data[:n], nil
 }
 
-func (r *gitMetadataReader) unchanged(held *gitMetadataHeld) error {
+func (r *reader) unchanged(held *held) error {
 	if err := r.check(); err != nil {
 		return err
 	}
@@ -212,7 +200,7 @@ func (r *gitMetadataReader) unchanged(held *gitMetadataHeld) error {
 	return nil
 }
 
-func (r *gitMetadataReader) verify() error {
+func (r *reader) verify() error {
 	if err := r.check(); err != nil {
 		return err
 	}

@@ -755,7 +755,7 @@ yet told, and keeps what Go last showed once the core is gone.
   the same withdrawal, then the owner's plain start. Where it is not settled the
   answer carries the withdrawal's own status and code. A Stop ends that start
   also while the folders are looked at.
-- `connector/supervisor.ts` passes sleep and wake on, from the moment it follows
+- `connector/watch.ts` passes sleep and wake on, from the moment it follows
   the connection, so also during the launch resume, and projects what Go shows.
   It follows one connection: that of a core started in place of a lost one
   instead of the old one. `check-health` records nothing: Go

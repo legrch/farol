@@ -42,6 +42,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/probe"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/git"
 	probeclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/probe"
 	settingsclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 	routepeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/route"
@@ -163,7 +164,7 @@ func (a *authorityArea) codexRoutes(commanded func(context.Context, bool)) *rout
 	rule := modelPolicy()
 	return route.New(route.Deps{
 		Settings: routepeer.Client{Contract: routeapi.New(a.settings, a.authority), Closed: func() bool { return a.facts.Facts().Closed }, Commanded: commanded}, Decoder: settingsclient.JSONDecoder{}, Models: rule,
-		Folders: codex.Folders{}, Probe: probeclient.NewRoute(a.directory), Connections: codex.NewRouteConnections(a.directory),
+		Folders: git.Client{}, Probe: probeclient.NewRoute(a.directory), Connections: codex.NewRouteConnections(a.directory),
 		Home: codex.Home(a.home), Now: time.Now, WithTimeout: context.WithTimeout,
 	})
 }

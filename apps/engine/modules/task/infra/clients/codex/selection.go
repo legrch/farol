@@ -1,13 +1,13 @@
 package codex
 
 import (
-	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
 )
 
 // Selection is supplied by the trusted composition from the current selected
@@ -37,14 +37,11 @@ type Selection struct {
 	StopOnly bool
 }
 
-func canonical(s string) bool {
-	return task.Text(s, 4096) && filepath.IsAbs(s) && s != string(filepath.Separator) && filepath.Clean(s) == s
-}
 func (s Selection) valid() bool {
 	return s.Binding.Valid() && s.Binding.Provider == task.Codex && codex.Identifier(s.Binding.ProjectID) &&
-		canonical(s.ExecutablePath) && digest.Valid(s.ExecutableSHA256) && canonical(s.SocketPath) &&
-		canonical(s.ExpectedCodexHome) && canonical(s.ScratchRoot) &&
-		canonical(s.Binding.Project.Path) && canonical(s.Binding.Writer.Path) && canonical(s.Binding.Project.GitCommonDirectory) &&
+		filesystem.Canonical(s.ExecutablePath) && digest.Valid(s.ExecutableSHA256) && filesystem.Canonical(s.SocketPath) &&
+		filesystem.Canonical(s.ExpectedCodexHome) && filesystem.Canonical(s.ScratchRoot) &&
+		filesystem.Canonical(s.Binding.Project.Path) && filesystem.Canonical(s.Binding.Writer.Path) && filesystem.Canonical(s.Binding.Project.GitCommonDirectory) &&
 		s.Protocol == "codex-app-server/v2" && digest.Valid(s.SchemaSHA256) &&
 		(s.Sandbox == "read-only" || s.Sandbox == "workspace-write") &&
 		(s.ApprovalPolicy == "never" || s.ApprovalPolicy == "on-request" || s.ApprovalPolicy == "on-failure" || s.ApprovalPolicy == "untrusted") &&

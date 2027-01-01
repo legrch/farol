@@ -1,9 +1,6 @@
 //go:build darwin || linux
 
-package codex
-
-// Synthetic filesystem metadata only: no Git command, child, provider, native
-// selection or installed profile. These tests qualify only the metadata reader.
+package git
 
 import (
 	"os"
@@ -12,22 +9,24 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+
 	"golang.org/x/sys/unix"
 )
 
-type gitMetadataFixture struct {
+// This fixture uses synthetic filesystem metadata and exercises only the reader.
+type fixture struct {
 	root               task.Root
 	common, admin, dot string
 }
 
-func gitMetadataWrite(t *testing.T, name, value string) {
+func writeMetadata(t *testing.T, name, value string) {
 	t.Helper()
 	if err := os.WriteFile(name, []byte(value), 0600); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func newGitMetadataFixture(t *testing.T, linked bool) gitMetadataFixture {
+func newFixture(t *testing.T, linked bool) fixture {
 	t.Helper()
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -40,8 +39,8 @@ func newGitMetadataFixture(t *testing.T, linked bool) gitMetadataFixture {
 			t.Fatal(err)
 		}
 	}
-	gitMetadataWrite(t, filepath.Join(common, "HEAD"), "ref: refs/heads/unborn\n")
-	f := gitMetadataFixture{common: common, admin: common, dot: common}
+	writeMetadata(t, filepath.Join(common, "HEAD"), "ref: refs/heads/unborn\n")
+	f := fixture{common: common, admin: common, dot: common}
 	if linked {
 		root = filepath.Join(base, "writer")
 		f.admin = filepath.Join(common, "worktrees", "writer")
@@ -52,10 +51,10 @@ func newGitMetadataFixture(t *testing.T, linked bool) gitMetadataFixture {
 			t.Fatal(err)
 		}
 		f.dot = filepath.Join(root, ".git")
-		gitMetadataWrite(t, f.dot, "gitdir: ../project/.git/worktrees/writer\n")
-		gitMetadataWrite(t, filepath.Join(f.admin, "commondir"), "../..\n")
-		gitMetadataWrite(t, filepath.Join(f.admin, "gitdir"), f.dot+"\n")
-		gitMetadataWrite(t, filepath.Join(f.admin, "HEAD"), "ref: refs/heads/unborn\n")
+		writeMetadata(t, f.dot, "gitdir: ../project/.git/worktrees/writer\n")
+		writeMetadata(t, filepath.Join(f.admin, "commondir"), "../..\n")
+		writeMetadata(t, filepath.Join(f.admin, "gitdir"), f.dot+"\n")
+		writeMetadata(t, filepath.Join(f.admin, "HEAD"), "ref: refs/heads/unborn\n")
 	}
 	var stat unix.Stat_t
 	if err := unix.Lstat(root, &stat); err != nil {

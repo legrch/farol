@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"io"
 	"os"
-	"path/filepath"
 	"strconv"
 	"sync"
 	"syscall"
@@ -17,6 +16,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/git"
 	"golang.org/x/sys/unix"
 )
 
@@ -30,7 +31,7 @@ type nativeBoundary struct {
 // measurement is the executable as it was last read in full.
 type measurement struct {
 	path, digest string
-	stamp        gitMetadataStamp
+	stamp        filesystem.Stamp
 }
 
 // reading holds the latest measurement and counts the full reads. The boundaries
@@ -71,25 +72,6 @@ func (r *reading) reads() int {
 // closely can keep the same times.
 const settled = 2 * time.Second
 
-func metadata(p string) (os.FileInfo, *syscall.Stat_t, error) {
-	if !canonical(p) {
-		return nil, nil, domain.ErrIdentity
-	}
-	st, err := os.Lstat(p)
-	if err != nil || st.Mode()&os.ModeSymlink != 0 {
-		return nil, nil, domain.ErrIdentity
-	}
-	real, err := filepath.EvalSymlinks(p)
-	if err != nil || real != p {
-		return nil, nil, domain.ErrIdentity
-	}
-	native, ok := st.Sys().(*syscall.Stat_t)
-	if !ok {
-		return nil, nil, domain.ErrIdentity
-	}
-	return st, native, nil
-}
-
 func (b *nativeBoundary) Verify(ctx context.Context, s Selection) error {
 	_, err := b.verify(ctx, s, false)
 	return err
@@ -107,16 +89,16 @@ func (b *nativeBoundary) VerifyJournal(ctx context.Context, s Selection) error {
 // folders checks the physical project and writer and the Git identity they share.
 func folders(ctx context.Context, b task.Binding) error {
 	for _, root := range []task.Root{b.Project, b.Writer} {
-		st, n, err := metadata(root.Path)
+		st, n, err := filesystem.Metadata(root.Path)
 		if err != nil || !st.IsDir() || strconv.FormatUint(uint64(n.Dev), 10) != root.Device || strconv.FormatUint(n.Ino, 10) != root.Inode {
 			return domain.ErrIdentity
 		}
-		common, err := gitCommon(ctx, root)
+		common, err := git.Common(ctx, root)
 		if err != nil || common != root.GitCommonDirectory {
 			return domain.ErrIdentity
 		}
 	}
-	st, _, err := metadata(b.Project.GitCommonDirectory)
+	st, _, err := filesystem.Metadata(b.Project.GitCommonDirectory)
 	if err != nil || !st.IsDir() {
 		return domain.ErrIdentity
 	}
@@ -150,7 +132,7 @@ func (b *nativeBoundary) verify(ctx context.Context, s Selection, running bool) 
 		return "", domain.ErrIdentity
 	}
 	identities["socket"] = socket.identity()
-	st, n, err := metadata(s.ExecutablePath)
+	st, n, err := filesystem.Metadata(s.ExecutablePath)
 	if err != nil || !st.Mode().IsRegular() || n.Nlink != 1 || st.Mode().Perm()&0111 == 0 || st.Mode().Perm()&0022 != 0 || n.Uid != uint32(os.Getuid()) && n.Uid != 0 || st.Size() <= 0 {
 		return "", domain.ErrIdentity
 	}
@@ -189,7 +171,7 @@ func (b *nativeBoundary) verify(ctx context.Context, s Selection, running bool) 
 func (b *nativeBoundary) covers(s Selection) bool {
 	var named unix.Stat_t
 	return unix.Lstat(s.ExecutablePath, &named) == nil &&
-		b.read.holds(measurement{s.ExecutablePath, s.ExecutableSHA256, gitMetadataIdentity(named)})
+		b.read.holds(measurement{s.ExecutablePath, s.ExecutableSHA256, filesystem.Identity(named)})
 }
 
 // measure reads the executable that st describes through one descriptor. What it
@@ -233,15 +215,15 @@ func (b *nativeBoundary) measure(ctx context.Context, s Selection, st os.FileInf
 	if written != st.Size() || hex.EncodeToString(h.Sum(nil)) != s.ExecutableSHA256 {
 		return domain.ErrIdentity
 	}
-	named, _, err := metadata(s.ExecutablePath)
+	named, _, err := filesystem.Metadata(s.ExecutablePath)
 	if err != nil || !os.SameFile(st, named) || named.Size() != st.Size() || named.ModTime() != st.ModTime() || named.Mode() != st.Mode() {
 		return domain.ErrIdentity
 	}
-	stamp := gitMetadataIdentity(before)
-	if unix.Fstat(int(f.Fd()), &after) != nil || gitMetadataIdentity(after) != stamp {
+	stamp := filesystem.Identity(before)
+	if unix.Fstat(int(f.Fd()), &after) != nil || filesystem.Identity(after) != stamp {
 		return domain.ErrIdentity
 	}
-	if began.Sub(time.Unix(stamp.changed.Unix())) > settled {
+	if began.Sub(time.Unix(stamp.Changed.Unix())) > settled {
 		b.read.keep(measurement{s.ExecutablePath, s.ExecutableSHA256, stamp})
 	}
 	return nil
@@ -250,7 +232,7 @@ func (b *nativeBoundary) measure(ctx context.Context, s Selection, st os.FileInf
 // scratchIdentity compares the qualified identity every time, so a directory
 // swapped in before the first verification never becomes the boundary's baseline.
 func scratchIdentity(s Selection) (string, error) {
-	st, n, err := metadata(s.ScratchRoot)
+	st, n, err := filesystem.Metadata(s.ScratchRoot)
 	if err != nil || !st.IsDir() || st.Mode().Perm() != 0700 || n.Uid != uint32(os.Getuid()) ||
 		(s.ScratchDevice != 0 || s.ScratchInode != 0) && (uint64(n.Dev) != s.ScratchDevice || n.Ino != s.ScratchInode) {
 		return "", domain.ErrIdentity

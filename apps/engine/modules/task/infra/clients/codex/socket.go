@@ -15,6 +15,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
 )
 
 // The control socket of a Codex server, as every reader of it sees it: the path
@@ -112,7 +113,7 @@ func (s controlSockets) silent(ctx context.Context, path string, bound time.Dura
 // find answers the socket of a canonical path. It answers errAlias, errSocket or
 // the error of the file system that kept it from looking.
 func (s controlSockets) find(path string) (controlSocket, error) {
-	if !canonical(path) {
+	if !filesystem.Canonical(path) {
 		return controlSocket{}, errSocket
 	}
 	info, err := os.Lstat(path)

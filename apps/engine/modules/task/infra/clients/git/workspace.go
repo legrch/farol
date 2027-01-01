@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package codex
+package git
 
 import (
 	"context"
@@ -11,10 +11,12 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
+
 	"golang.org/x/sys/unix"
 )
 
-func gitMetadataLine(data []byte) (string, error) {
+func metadataLine(data []byte) (string, error) {
 	line := strings.TrimSuffix(string(data), "\n")
 	if line == "" || strings.TrimSpace(line) != line || strings.ContainsAny(line, "\x00\r\n\t\\") {
 		return "", domain.ErrIdentity
@@ -22,8 +24,8 @@ func gitMetadataLine(data []byte) (string, error) {
 	return line, nil
 }
 
-func gitMetadataTarget(base, line string) (string, error) {
-	if line == "" || len(line) > gitMetadataMaxBytes || strings.TrimSpace(line) != line {
+func targetPath(base, line string) (string, error) {
+	if line == "" || len(line) > maxBytes || strings.TrimSpace(line) != line {
 		return "", domain.ErrIdentity
 	}
 	target := line
@@ -50,88 +52,59 @@ func gitMetadataTarget(base, line string) (string, error) {
 		target = filepath.Join(base, target)
 	}
 	target = filepath.Clean(target)
-	if !canonical(target) {
+	if !filesystem.Canonical(target) {
 		return "", domain.ErrIdentity
 	}
 	return target, nil
 }
 
-func (r *gitMetadataReader) pointer(path string) (string, error) {
+func (r *reader) pointer(path string) (string, error) {
 	data, err := r.read(path)
 	if err != nil {
 		return "", err
 	}
-	line, err := gitMetadataLine(data)
+	line, err := metadataLine(data)
 	if err != nil {
 		return "", err
 	}
-	return gitMetadataTarget(filepath.Dir(path), line)
+	return targetPath(filepath.Dir(path), line)
 }
 
 // Validate the HEAD marker, without resolving a ref or reading a commit. Unborn
 // repositories are supported. Other Git layouts/formats remain unsupported.
-func (r *gitMetadataReader) head(directory string) error {
+func (r *reader) marker(directory string) error {
 	data, err := r.read(filepath.Join(directory, "HEAD"))
 	if err != nil {
 		return err
 	}
-	line, err := gitMetadataLine(data)
+	line, err := metadataLine(data)
 	if err != nil {
 		return err
 	}
 	if strings.HasPrefix(line, "ref: refs/") {
-		if !gitRefName(strings.TrimPrefix(line, "ref: ")) {
+		if !refName(strings.TrimPrefix(line, "ref: ")) {
 			return domain.ErrIdentity
 		}
 		return nil
 	}
-	if !gitObjectID(line) {
+	if !objectID(line) {
 		return domain.ErrIdentity
 	}
 	return nil
 }
 
-// gitRefName admits the names a ref is followed by. Git allows more characters;
-// a ref outside these is not followed.
-func gitRefName(name string) bool {
-	for _, part := range strings.Split(name, "/") {
-		if part == "" || strings.HasPrefix(part, ".") || strings.HasSuffix(part, ".") || strings.HasSuffix(part, ".lock") || strings.Contains(part, "..") {
-			return false
-		}
-		for _, c := range part {
-			if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("._-", c)) {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-// gitObjectID is a whole SHA-1 or SHA-256 name in lowercase hexadecimal.
-func gitObjectID(line string) bool {
-	if len(line) != 40 && len(line) != 64 {
-		return false
-	}
-	for _, c := range line {
-		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
-			return false
-		}
-	}
-	return true
-}
-
-func (r *gitMetadataReader) resolve(root task.Root) (string, error) {
+func (r *reader) resolve(root task.Root) (string, error) {
 	if err := r.check(); err != nil {
 		return "", err
 	}
-	if !canonical(root.Path) || !canonical(root.GitCommonDirectory) {
+	if !filesystem.Canonical(root.Path) || !filesystem.Canonical(root.GitCommonDirectory) {
 		return "", domain.ErrIdentity
 	}
 	worktree, err := r.directory(root.Path)
 	if err != nil {
 		return "", err
 	}
-	if strconv.FormatUint(worktree.stamp.device, 10) != root.Device || strconv.FormatUint(worktree.stamp.inode, 10) != root.Inode {
+	if strconv.FormatUint(worktree.stamp.Device, 10) != root.Device || strconv.FormatUint(worktree.stamp.Inode, 10) != root.Inode {
 		return "", domain.ErrIdentity
 	}
 	dot := filepath.Join(root.Path, ".git")
@@ -140,7 +113,7 @@ func (r *gitMetadataReader) resolve(root task.Root) (string, error) {
 		return "", domain.ErrIdentity
 	}
 	common := root.GitCommonDirectory
-	r.gitDirectory = common
+	r.directoryPath = common
 	switch s.Mode & unix.S_IFMT {
 	case unix.S_IFDIR:
 		if dot != common {
@@ -151,11 +124,11 @@ func (r *gitMetadataReader) resolve(root task.Root) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		line, err := gitMetadataLine(data)
+		line, err := metadataLine(data)
 		if err != nil || !strings.HasPrefix(line, "gitdir: ") {
 			return "", domain.ErrIdentity
 		}
-		admin, err := gitMetadataTarget(root.Path, strings.TrimPrefix(line, "gitdir: "))
+		admin, err := targetPath(root.Path, strings.TrimPrefix(line, "gitdir: "))
 		if err != nil || filepath.Dir(admin) != filepath.Join(common, "worktrees") {
 			return "", domain.ErrIdentity
 		}
@@ -173,10 +146,10 @@ func (r *gitMetadataReader) resolve(root task.Root) (string, error) {
 		if backlink != dot {
 			return "", domain.ErrIdentity
 		}
-		if err := r.head(admin); err != nil {
+		if err := r.marker(admin); err != nil {
 			return "", err
 		}
-		r.gitDirectory = admin
+		r.directoryPath = admin
 	default:
 		return "", domain.ErrIdentity
 	}
@@ -192,15 +165,16 @@ func (r *gitMetadataReader) resolve(root task.Root) (string, error) {
 	if err := unix.Fstatat(int(parent.file.Fd()), "commondir", &redirect, unix.AT_SYMLINK_NOFOLLOW); !errors.Is(err, unix.ENOENT) {
 		return "", domain.ErrIdentity
 	}
-	r.absent = append(r.absent, gitMetadataAbsent{parent, "commondir"})
-	if err := r.head(common); err != nil {
+	r.absent = append(r.absent, absent{parent, "commondir"})
+	if err := r.marker(common); err != nil {
 		return "", err
 	}
 	return common, nil
 }
 
-func gitCommon(ctx context.Context, root task.Root) (string, error) {
-	r := newGitMetadataReader(ctx)
+// Common verifies the worktree and returns its common Git directory.
+func Common(ctx context.Context, root task.Root) (string, error) {
+	r := newReader(ctx)
 	defer r.close()
 	common, err := r.resolve(root)
 	if err != nil {

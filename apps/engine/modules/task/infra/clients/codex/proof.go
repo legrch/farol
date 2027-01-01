@@ -15,6 +15,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
 	"golang.org/x/sys/unix"
 )
 
@@ -42,10 +43,10 @@ func (d *Daemon) prove(ctx context.Context, home string, answer codex.DaemonAnsw
 		return codex.Server{}, mismatch
 	}
 	// admit is the stamp of a file that only this user may have written.
-	admit := func(path string) (gitMetadataStamp, bool) {
-		info, file, err := metadata(path)
+	admit := func(path string) (filesystem.Stamp, bool) {
+		info, file, err := filesystem.Metadata(path)
 		if err != nil || !info.Mode().IsRegular() || file.Uid != owner || info.Mode().Perm()&0o022 != 0 || info.Size() <= 0 {
-			return gitMetadataStamp{}, false
+			return filesystem.Stamp{}, false
 		}
 		stamp, err := stamped(path)
 		return stamp, err == nil
@@ -79,9 +80,9 @@ func (d *Daemon) prove(ctx context.Context, home string, answer codex.DaemonAnsw
 // serverProgram is the file to prove as the server: the managed file itself, or,
 // where that is exactly the entry script of ChatGPT.app at bin/codex of a
 // release, the program of that release which the script runs.
-func serverProgram(ctx context.Context, home, managed string, stamp gitMetadataStamp) (string, error) {
+func serverProgram(ctx context.Context, home, managed string, stamp filesystem.Stamp) (string, error) {
 	release := filepath.Dir(filepath.Dir(managed))
-	if managed != release+"/bin/codex" || filepath.Dir(release) != codex.DaemonPackage(home)+"/releases" || stamp.size > 4<<10 {
+	if managed != release+"/bin/codex" || filepath.Dir(release) != codex.DaemonPackage(home)+"/releases" || stamp.Size > 4<<10 {
 		return managed, nil
 	}
 	value, err := measured(ctx, managed, stamp)
@@ -103,7 +104,7 @@ func unproven(ctx context.Context) string {
 // proven is the digest of the file with that stamp, once OpenAI's signature on it
 // was verified. Both are kept only of a file that had settled before either was
 // asked, as a boundary keeps its measurement.
-func (d *Daemon) proven(ctx context.Context, path string, stamp gitMetadataStamp) (string, error) {
+func (d *Daemon) proven(ctx context.Context, path string, stamp filesystem.Stamp) (string, error) {
 	if d.digest.value != "" && d.digest.stamp == stamp {
 		return d.digest.value, nil
 	}
@@ -119,14 +120,14 @@ func (d *Daemon) proven(ctx context.Context, path string, stamp gitMetadataStamp
 	if err != nil {
 		return "", failure(unproven(ctx))
 	}
-	if began.Sub(time.Unix(stamp.changed.Unix())) > settled {
+	if began.Sub(time.Unix(stamp.Changed.Unix())) > settled {
 		d.digest.stamp, d.digest.value = stamp, value
 	}
 	return value, nil
 }
 
 // measured is the digest of the file with that stamp.
-func measured(ctx context.Context, path string, stamp gitMetadataStamp) (string, error) {
+func measured(ctx context.Context, path string, stamp filesystem.Stamp) (string, error) {
 	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return "", err
@@ -134,7 +135,7 @@ func measured(ctx context.Context, path string, stamp gitMetadataStamp) (string,
 	defer file.Close()
 	same := func() bool {
 		var opened unix.Stat_t
-		return unix.Fstat(int(file.Fd()), &opened) == nil && gitMetadataIdentity(opened) == stamp
+		return unix.Fstat(int(file.Fd()), &opened) == nil && filesystem.Identity(opened) == stamp
 	}
 	if !same() {
 		return "", domain.ErrIdentity

@@ -14,7 +14,7 @@ import {
 import type { Client } from "../../apps/desktop/bridge/client";
 import type { GoComputerAuthority } from "../../apps/desktop/core/authority";
 import type { BrowserDriver } from "../../apps/desktop/bridge/chat/browser";
-import { createFolderCommands } from "../../apps/desktop/configuration/computer/folder";
+import { createFolderCommands } from "../../apps/desktop/configuration/computer/folder/commands";
 import { ownerSettingsComputerApproval } from "../support/approval";
 
 import type { BuildIdentity } from "../../apps/desktop/ipc/shell/identity";

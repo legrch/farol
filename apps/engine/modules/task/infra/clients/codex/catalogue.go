@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
 )
 
 // The most pages one model list may take.
@@ -194,7 +195,7 @@ func projectPage(page map[string]json.RawMessage, ids map[string]bool) (projects
 		for _, raw := range roots {
 			root, err := parse(raw)
 			path, is := str(root, "path")
-			if err != nil || !is || !canonical(path) {
+			if err != nil || !is || !filesystem.Canonical(path) {
 				return nil, "", false, false
 			}
 			project.Roots = append(project.Roots, path)

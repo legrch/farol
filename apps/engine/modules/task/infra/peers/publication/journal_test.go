@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/git"
 )
 
 // stored is a repository of a commit below a real folder that the publication
@@ -36,7 +37,7 @@ func stored(t *testing.T) (*agentCase, task.Binding) {
 			t.Fatal(err)
 		}
 	}
-	root, err := codex.Folders{}.Repository(context.Background(), repository)
+	root, err := git.Client{}.Repository(context.Background(), repository)
 	if err != nil {
 		t.Fatal(err)
 	}

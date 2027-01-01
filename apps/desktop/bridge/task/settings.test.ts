@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  resolveTaskModel,
-  TaskExecutionSettingsSchema,
-  taskPolicyIdentity,
-} from "./settings";
+import { TaskExecutionSettingsSchema, taskPolicyIdentity } from "./settings";
+import { resolveTaskModel } from "../../../../tests/fixtures/owner-task-model";
 import { taskPolicy } from "../../../../tests/fixtures/task-policy";
 
 describe("neutral task harness/model settings", () => {

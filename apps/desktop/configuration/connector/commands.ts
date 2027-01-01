@@ -12,7 +12,7 @@ import { authorityFailure } from "../computer/authority";
 import type { DesktopGoCore } from "../../core/host";
 import { PollingObservationExpiredError } from "../../bridge/errors";
 import { TUNNEL_CLIENT } from "../../connector/client";
-import type { ConnectorHealth } from "../../connector/supervisor";
+import type { ConnectorHealth } from "../../connector/health";
 import type { ConnectorCommands } from "../../connector/command";
 
 export type ConnectorSetupCommand = Extract<

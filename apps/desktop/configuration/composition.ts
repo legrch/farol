@@ -12,7 +12,7 @@ import type { recoveryCells, signInCells } from "../host/state";
 import type { ProductConfigurationResult } from "../ipc/configuration/contract";
 import type { createConfigurationChatgpt } from "./chatgpt";
 import type { createConfigurationConnector } from "./connector/commands";
-import type { FolderCommandPorts } from "./computer/folder";
+import type { FolderCommandPorts } from "./computer/folder/commands";
 import type { createConfigurationHost } from "./computer/host";
 import type { createConfigurationObserved } from "./observed";
 import type { createConfigurationSupport } from "./support/commands";

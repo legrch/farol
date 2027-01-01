@@ -27,7 +27,7 @@ each of them answers `SETTINGS_UNAVAILABLE`.
   and reads the journal the desktop wrote itself before it delivered edits through
   Go.
 
-The desktop (`apps/desktop/configuration/computer/folder.ts`) keeps the native folder and
+The desktop (`apps/desktop/configuration/computer/folder/commands.ts`) keeps the native folder and
 file pickers, the native consent and the display. What a command asks of the
 Quit and the connector's slot it asks of the
 [owners in Go](authority.md#the-desktops-facts), once per call; no request says

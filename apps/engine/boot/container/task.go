@@ -43,6 +43,7 @@ import (
 	routerpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/route"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/git"
 	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/probe"
 	settingsclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
@@ -185,7 +186,7 @@ func (a *taskArea) handoff(measured func() *sourceapi.Controls) (*handoffcap.Cap
 	// Both openings share one agent capability, which is inert until a read asks it.
 	worker := agent.New(a.lifetime, agent.Deps{Publication: published,
 		Hosts:  discovery,
-		Daemon: daemon, Connections: codexclient.NewConnections(work), Folders: codexclient.Folders{},
+		Daemon: daemon, Connections: codexclient.NewConnections(work), Folders: git.Client{},
 		Models:    modelPolicy(),
 		ProfileID: parent.Origin(chats).ProfileID, HostID: a.read.HostID, Home: codexHome, WithTimeout: context.WithTimeout})
 	granting := &taskpublicationpeer.AgentGrants{Agents: published, HostID: a.read.HostID, Home: codexHome, Scratch: shared.Scratch,
@@ -210,12 +211,12 @@ func (a *taskArea) handoff(measured func() *sourceapi.Controls) (*handoffcap.Cap
 			}
 			changes, err := effect.New(effect.Deps{Origin: origin, Journal: p.Journal(), Lifetime: p, Access: may, Observation: looks,
 				Projects:  worker,
-				Revisions: codexclient.Revisions{}, IDs: id.Random{}, Clock: systemclock.System{}, Budget: deadlines, Launched: launched})
+				Revisions: git.Client{}, IDs: id.Random{}, Clock: systemclock.System{}, Budget: deadlines, Launched: launched})
 			return capability.HandoffParts{
 				Origin:  origin,
 				Journal: p.Journal(), Lifetime: p, Access: may, Observation: looks, Projects: worker, Effects: changes}, err
 		}})
-	served := handoff.Deps{Rights: a.rights, Run: run, Grants: grants, Budget: deadlines, Revisions: codexclient.Revisions{},
+	served := handoff.Deps{Rights: a.rights, Run: run, Grants: grants, Budget: deadlines, Revisions: git.Client{},
 		Clock: systemclock.System{}, WithDeadline: context.WithDeadline}
 	// The owner's stop reaches the same server where this run remembers no way.
 	owners := grants.Owners(measured)

@@ -1,0 +1,206 @@
+//go:build darwin || linux
+
+package git
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
+
+	"golang.org/x/sys/unix"
+)
+
+func TestGitMetadataSupportedTopologies(t *testing.T) {
+	for _, linked := range []bool{false, true} {
+		t.Run(strconv.FormatBool(linked), func(t *testing.T) {
+			f := newFixture(t, linked)
+			got, err := Common(context.Background(), f.root)
+			if err != nil || got != f.common {
+				t.Fatalf("common = %q, %v", got, err)
+			}
+		})
+	}
+	t.Run("absolute-and-relative-pointers", func(t *testing.T) {
+		f := newFixture(t, true)
+		writeMetadata(t, f.dot, "gitdir: "+f.admin+"\n")
+		writeMetadata(t, filepath.Join(f.admin, "commondir"), f.common+"\n")
+		back, err := filepath.Rel(f.admin, f.dot)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeMetadata(t, filepath.Join(f.admin, "gitdir"), back+"\n")
+		if got, err := Common(context.Background(), f.root); err != nil || got != f.common {
+			t.Fatalf("common = %q, %v", got, err)
+		}
+	})
+	t.Run("detached-head", func(t *testing.T) {
+		f := newFixture(t, false)
+		writeMetadata(t, filepath.Join(f.common, "HEAD"), strings.Repeat("a", 40)+"\n")
+		if _, err := Common(context.Background(), f.root); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+func TestGitMetadataRefusesUnsupportedOrMalformedTopology(t *testing.T) {
+	cases := map[string]func(*testing.T, *fixture){
+		"wrong-root-identity": func(t *testing.T, f *fixture) { f.root.Inode = "1" },
+		"wrong-common":        func(t *testing.T, f *fixture) { f.root.GitCommonDirectory = filepath.Dir(f.common) },
+		"wrong-project": func(t *testing.T, f *fixture) {
+			writeMetadata(t, filepath.Join(f.admin, "commondir"), "../../..\n")
+		},
+		"wrong-worktree-backlink": func(t *testing.T, f *fixture) {
+			writeMetadata(t, filepath.Join(f.admin, "gitdir"), filepath.Join(filepath.Dir(f.root.Path), "foreign", ".git")+"\n")
+		},
+		"missing-backlink": func(t *testing.T, f *fixture) {
+			if err := os.Remove(filepath.Join(f.admin, "gitdir")); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"not-worktrees-admin": func(t *testing.T, f *fixture) { writeMetadata(t, f.dot, "gitdir: "+f.common+"\n") },
+		"nested-worktrees-admin": func(t *testing.T, f *fixture) {
+			writeMetadata(t, f.dot, "gitdir: "+filepath.Join(f.admin, "nested")+"\n")
+		},
+		"bad-prefix":    func(t *testing.T, f *fixture) { writeMetadata(t, f.dot, f.admin+"\n") },
+		"empty-pointer": func(t *testing.T, f *fixture) { writeMetadata(t, f.dot, "gitdir: \n") },
+		"multiple-lines": func(t *testing.T, f *fixture) {
+			writeMetadata(t, f.dot, "gitdir: "+f.admin+"\nignored\n")
+		},
+		"nul":       func(t *testing.T, f *fixture) { writeMetadata(t, f.dot, "gitdir: "+f.admin+"\x00\n") },
+		"oversized": func(t *testing.T, f *fixture) { writeMetadata(t, f.dot, strings.Repeat("x", 4097)) },
+		"bad-common-line": func(t *testing.T, f *fixture) {
+			writeMetadata(t, filepath.Join(f.admin, "commondir"), "../..\nextra\n")
+		},
+		"common-redirect": func(t *testing.T, f *fixture) {
+			writeMetadata(t, filepath.Join(f.common, "commondir"), "..\n")
+		},
+		"erased-component": func(t *testing.T, f *fixture) {
+			writeMetadata(t, f.dot, "gitdir: "+f.admin+"/erased/..\n")
+		},
+		"erased-relative-component": func(t *testing.T, f *fixture) {
+			writeMetadata(t, f.dot, "gitdir: ../project/.git/worktrees/erased/../writer\n")
+		},
+		"head-invalid": func(t *testing.T, f *fixture) {
+			writeMetadata(t, filepath.Join(f.admin, "HEAD"), "not a Git HEAD\n")
+		},
+		"head-missing": func(t *testing.T, f *fixture) {
+			if err := os.Remove(filepath.Join(f.admin, "HEAD")); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"head-empty": func(t *testing.T, f *fixture) { writeMetadata(t, filepath.Join(f.admin, "HEAD"), "") },
+		"head-oversized": func(t *testing.T, f *fixture) {
+			writeMetadata(t, filepath.Join(f.admin, "HEAD"), strings.Repeat("x", 4097))
+		},
+		"objects-missing": func(t *testing.T, f *fixture) {
+			if err := os.Remove(filepath.Join(f.common, "objects")); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"refs-file": func(t *testing.T, f *fixture) {
+			p := filepath.Join(f.common, "refs")
+			if err := os.Remove(p); err != nil {
+				t.Fatal(err)
+			}
+			writeMetadata(t, p, "not a directory")
+		},
+		"dot-symlink": func(t *testing.T, f *fixture) {
+			if err := os.Rename(f.dot, f.dot+"-real"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(f.dot+"-real", f.dot); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"common-parent-symlink": func(t *testing.T, f *fixture) {
+			p := filepath.Dir(f.common)
+			if err := os.Rename(p, p+"-real"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(p+"-real", p); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"commondir-symlink": func(t *testing.T, f *fixture) {
+			p := filepath.Join(f.admin, "commondir")
+			if err := os.Rename(p, p+"-real"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(p+"-real", p); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"gitfile-hardlink": func(t *testing.T, f *fixture) {
+			if err := os.Link(f.dot, f.dot+"-link"); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"backlink-hardlink": func(t *testing.T, f *fixture) {
+			p := filepath.Join(f.admin, "gitdir")
+			if err := os.Link(p, p+"-link"); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"metadata-fifo": func(t *testing.T, f *fixture) {
+			p := filepath.Join(f.admin, "commondir")
+			if err := os.Remove(p); err != nil {
+				t.Fatal(err)
+			}
+			if err := unix.Mkfifo(p, 0600); err != nil {
+				t.Fatal(err)
+			}
+		},
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, true)
+			mutate(t, &f)
+			if got, err := Common(context.Background(), f.root); !errors.Is(err, domain.ErrIdentity) || got != "" {
+				t.Fatalf("unexpected common = %q, %v", got, err)
+			}
+		})
+	}
+	t.Run("no-ancestor-discovery", func(t *testing.T) {
+		f := newFixture(t, false)
+		child := filepath.Join(f.root.Path, "nested")
+		if err := os.Mkdir(child, 0700); err != nil {
+			t.Fatal(err)
+		}
+		var st unix.Stat_t
+		if err := unix.Lstat(child, &st); err != nil {
+			t.Fatal(err)
+		}
+		f.root.Path, f.root.Device, f.root.Inode = child, strconv.FormatUint(uint64(st.Dev), 10), strconv.FormatUint(uint64(st.Ino), 10)
+		if _, err := Common(context.Background(), f.root); !errors.Is(err, domain.ErrIdentity) {
+			t.Fatalf("ancestor accepted: %v", err)
+		}
+	})
+}
+
+func TestGitMetadataCancellation(t *testing.T) {
+	f := newFixture(t, true)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := Common(ctx, f.root); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled = %v", err)
+	}
+	ctx, cancel = context.WithCancel(context.Background())
+	r := newReader(ctx)
+	defer r.close()
+	if _, err := r.resolve(f.root); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	if err := r.verify(); !errors.Is(err, context.Canceled) {
+		t.Fatalf("late cancellation = %v", err)
+	}
+	if _, err := Common(nil, f.root); !errors.Is(err, domain.ErrIdentity) {
+		t.Fatalf("nil context = %v", err)
+	}
+}

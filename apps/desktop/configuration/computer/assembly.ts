@@ -1,6 +1,6 @@
 import { discoverExecutables } from "../../host/computer/discovery";
 import { createConfigurationComputer } from "./commands";
-import { createFolderCommands } from "./folder";
+import { createFolderCommands } from "./folder/commands";
 import { createConfigurationHost } from "./host";
 import type { ConfigurationAssemblyPorts } from "../composition";
 

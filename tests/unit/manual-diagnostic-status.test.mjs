@@ -4,7 +4,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { parse } from "@babel/parser";
 import { expect, it } from "vitest";
 import { ConnectionStatusTracker } from "../../apps/desktop/connector/status.ts";
-import { connectorStatus } from "../../apps/desktop/connector/supervisor.ts";
+import { connectorStatus } from "../../apps/desktop/connector/view.ts";
 import {
   connectionState,
   connectionTone,

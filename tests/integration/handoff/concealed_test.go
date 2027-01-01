@@ -43,7 +43,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	handoffrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/handoff"
-	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/git"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 	approvalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
@@ -282,7 +282,7 @@ func hosted(t *testing.T) *host {
 	h := &host{t: t, workspace: base + "/work", roots: map[string]task.Root{}, tasks: map[string]string{}}
 	for _, project := range []string{"one", "two"} {
 		repository(t, h.workspace+"/"+project)
-		if h.roots[project], err = (codexclient.Folders{}).Repository(context.Background(), h.workspace+"/"+project); err != nil {
+		if h.roots[project], err = (git.Client{}).Repository(context.Background(), h.workspace+"/"+project); err != nil {
 			t.Fatal(err)
 		}
 	}
