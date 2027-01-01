@@ -93,6 +93,14 @@ func Run(executable string, args []string, input, output *os.File, diagnostics i
 	}
 	defer metadata.Close()
 	defer childMetadata.Close()
+	// os.Pipe creates close-on-exec descriptors. Only the launcher keeps the
+	// silent writer, so even SIGKILL delivers EOF to the desktop.
+	childLifeline, lifeline, err := os.Pipe()
+	if err != nil {
+		return 78
+	}
+	defer lifeline.Close()
+	defer childLifeline.Close()
 	runtime := filepath.Join(contents, "Frameworks", "Electron Runtime.app", "Contents", "MacOS", "Electron")
 	command := exec.Command(runtime, append([]string{filepath.Join(contents, "Resources", "app")}, args...)...)
 	command.Stdin, command.Stdout, command.Stderr = input, output, diagnostics
@@ -100,11 +108,12 @@ func Run(executable string, args []string, input, output *os.File, diagnostics i
 	// On the pinned Go Unix runtime, nil File.Fd() is the closed-slot sentinel;
 	// the child fd map closes these reserved slots before exec, rather than
 	// borrowing any parent descriptor. Native launch tests exercise this layout.
-	command.ExtraFiles = []*os.File{nil, nil, nil, nil, childMetadata}
+	command.ExtraFiles = []*os.File{nil, nil, nil, nil, childMetadata, childLifeline}
 	if command.Start() != nil {
 		return 78
 	}
 	childMetadata.Close()
+	childLifeline.Close()
 	desktop, err := snapshot(command.Process.Pid)
 	if err != nil || desktop.parent != os.Getpid() || arm(queue, command.Process.Pid) != nil {
 		_ = command.Process.Kill()

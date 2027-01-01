@@ -720,6 +720,14 @@ function fixture(
   const sent = new EventEmitter();
   const bridge = createGracefulQuitSignals({
     signals: sent,
+    launcherGone: cells.quit.launcherGone,
+    launcherTimeout: cells.quit.launcherTimeout,
+    watchLauncher: (gone) => {
+      sent.on("launcher-gone", gone);
+      return () => sent.off("launcher-gone", gone);
+    },
+    observe: (signal, ignored) =>
+      cells.quit.trace.get()?.record({ stage: "signal", signal, ignored }),
     requestQuit: () => host.app.quit(),
     isQuitting: () => desktopAdmission.quitInProgress,
   });
@@ -798,6 +806,7 @@ function fixture(
     signals,
     /** False when nobody listens: the system would end the process there. */
     signal: () => sent.emit("SIGTERM"),
+    launcherGone: () => sent.emit("launcher-gone"),
     start,
     run,
     receipt,
@@ -859,6 +868,78 @@ describe("a launch of the app while it is still being admitted", () => {
 });
 
 describe("a signal between the run marker and the armed Quit", () => {
+  it("bounds a stalled Electron exit when the launcher dies during Quit", async () => {
+    const window = deferred();
+    const f = fixture({ window: window.promise });
+    const kill = vi.spyOn(process, "kill").mockReturnValue(true);
+    onTestFinished(() => kill.mockRestore());
+    const started = f.start();
+    await until(logged("window"));
+    host.app.quit();
+    f.launcherGone();
+    await vi.advanceTimersByTimeAsync(10_000);
+    await until(exited);
+    window.resolve();
+    await started;
+    expect(await f.receipt()).toMatchObject({ drained: false });
+    expect(await f.marked()).toBe(true);
+    await vi.advanceTimersByTimeAsync(19_999);
+    expect(kill).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(501);
+    await until(() => f.trace().includes('"launcher-timeout"'));
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(kill).toHaveBeenCalledExactlyOnceWith(process.pid, "SIGKILL");
+    f.signals.dispose();
+  });
+
+  it("ends an expired Quit as soon as admission arms it", async () => {
+    const released = deferred();
+    host.state.releasing = released.promise;
+    const f = fixture();
+    const kill = vi.spyOn(process, "kill").mockReturnValue(true);
+    onTestFinished(() => kill.mockRestore());
+    const started = f.start();
+    await until(logged("marked"));
+    f.launcherGone();
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(kill).not.toHaveBeenCalled();
+    expect(f.signals.ready).not.toHaveBeenCalled();
+    released.resolve();
+    await started;
+    await vi.advanceTimersByTimeAsync(500);
+    expect(kill).toHaveBeenCalledExactlyOnceWith(process.pid, "SIGKILL");
+    expect(await f.marked()).toBe(true);
+    await expect(f.receipt()).rejects.toThrow("ENOENT");
+    expect(host.state.log).not.toContain("native-exit");
+    f.signals.dispose();
+  });
+
+  it("drains once when the launcher dies during admission", async () => {
+    const released = deferred();
+    host.state.releasing = released.promise;
+    const f = fixture();
+    const kill = vi.spyOn(process, "kill").mockReturnValue(true);
+    onTestFinished(() => kill.mockRestore());
+    const started = f.start();
+    await until(logged("marked"));
+    expect(f.launcherGone()).toBe(true);
+    expect(f.signal()).toBe(true);
+    expect(f.signals.ready).not.toHaveBeenCalled();
+    released.resolve();
+    await started;
+    await until(() => f.trace().includes('"drained-exit"'));
+    await vi.advanceTimersByTimeAsync(90_500);
+    expect(kill).toHaveBeenCalledExactlyOnceWith(process.pid, "SIGKILL");
+    expect(exited()).toBe(false);
+    expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
+    expect(await f.marked()).toBe(false);
+    await until(() => f.trace().includes('"launcher-gone"'));
+    expect(f.trace()).toContain('"signal":"launcher-gone","ignored":false');
+    expect(host.state.log).not.toContain("native-exit");
+    expect(host.state.log).not.toContain("configuration");
+    f.signals.dispose();
+  });
+
   it("is remembered and becomes the ordinary Quit", async () => {
     const released = deferred();
     host.state.releasing = released.promise;

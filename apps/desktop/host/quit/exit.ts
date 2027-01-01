@@ -1,17 +1,10 @@
 import type { QuitTerminal } from "./terminal";
 import type { QuitTraceEvent } from "./trace";
 
-// The last step of Quit. A fully recorded drained Quit has nothing left to
-// lose: the receipt is written in time and the run marker is removed.
-// Electron's graceful `app.exit` can still hang forever in its own teardown (a
-// libuv thread join on the main thread, Electron 44), and a timer cannot fire
-// on a blocked main thread. So only then, and only when the desktop launcher
-// accepts the drained announcement, this hands the end to the single terminal
-// owner instead of entering that teardown. Every other case keeps the graceful
-// exit. A Quit that was not both drained and recorded tells the launcher that
-// the exit starts and that what was left is not confirmed, so the launcher can
-// end a teardown that hangs; a launch without the launcher (Dev, tests) has
-// nobody to tell and keeps its clean exit status.
+// A recorded drain can skip Electron teardown once the launcher accepts the
+// frame or the lifeline confirms its death. A desktop started directly still
+// uses Electron's clean exit status.
+const GRACEFUL_EXIT_LIMIT_MS = 20_000;
 
 export type QuitExitPorts = Readonly<{
   trace: () => Readonly<{ record(event: QuitTraceEvent): void }> | null;
@@ -28,6 +21,8 @@ export type QuitExitPorts = Readonly<{
    * exists.
    */
   announce: (drained: boolean) => boolean;
+  /** Only a loss observed on the lifeline establishes this. */
+  launcherGone: () => boolean;
   /** Electron's own exit. May never return. */
   gracefulExit: () => void;
   terminal: Pick<QuitTerminal, "run" | "started">;
@@ -35,16 +30,16 @@ export type QuitExitPorts = Readonly<{
 
 export function createQuitExit(ports: QuitExitPorts): () => void {
   return () => {
-    // A terminal run already started (Force Quit): this only adds its reason to
-    // the trace. The graceful exit and both announcements stand down.
+    // The drain can finish after Force Quit or a launcher timeout.
     if (ports.terminal.started()) {
       ports.terminal.run("exit-after-force");
       return;
     }
     const drained = ports.drained();
     const recorded = drained && ports.recorded();
+    const launcherGone = ports.launcherGone();
     let announced = false;
-    if (recorded) {
+    if (recorded && !launcherGone) {
       try {
         announced = ports.announce(true);
       } catch {
@@ -58,8 +53,14 @@ export function createQuitExit(ports: QuitExitPorts): () => void {
     } catch {
       // A diagnostic can never change Quit.
     }
-    if (announced) return ports.terminal.run("drained-exit");
-    if (!recorded) {
+    if (recorded && (launcherGone || announced))
+      return ports.terminal.run("drained-exit");
+    if (launcherGone) {
+      // Arm before app.exit. A blocked main loop cannot service this timer.
+      setTimeout(() => {
+        if (!ports.terminal.started()) ports.terminal.run("launcher-timeout");
+      }, GRACEFUL_EXIT_LIMIT_MS).unref();
+    } else if (!recorded) {
       try {
         ports.announce(false);
       } catch {

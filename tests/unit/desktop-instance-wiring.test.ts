@@ -106,7 +106,12 @@ describe("single-instance host wiring in main", () => {
       "run(primaryInstanceLock: boolean): void { runDesktop(base, done, primaryInstanceLock); },",
     );
     expect(host).toMatch(
-      /runPrimaryStartup\(\{ primaryInstanceLock, runtimeEnvironment, process, app, dialog, startupStage: done\.startupStage, instance: done\.instance, initialize: \(\) => startDesktop\( base, done, createGracefulQuitSignals\(/u,
+      /runPrimaryStartup\(\{ primaryInstanceLock, runtimeEnvironment, process, app, dialog, startupStage: done\.startupStage, instance: done\.instance, initialize: \(\) => \{ const quitSignals = createGracefulQuitSignals\(\{ signals: process, watchLauncher, launcherGone: cells\.quit\.launcherGone,/u,
+    );
+    expect(host).toContain("launcherTimeout: cells.quit.launcherTimeout,");
+    expect(host).toContain('process.once("exit", quitSignals.dispose)');
+    expect(host).toContain(
+      "return startDesktop(base, done, quitSignals, () => primaryInstanceLock);",
     );
     // The stage, refusal and result handling live in the primary startup host.
     const source = everyStep();

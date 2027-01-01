@@ -4,6 +4,7 @@ import { createQuitExit } from "./exit";
 
 function setup(options: {
   drained: boolean;
+  launcherGone?: boolean;
   recorded?: boolean;
   announced?: boolean;
   terminalStarted?: boolean;
@@ -20,6 +21,7 @@ function setup(options: {
         order.push("record");
       },
     }),
+    launcherGone: () => options.launcherGone ?? false,
     drained: () => options.drained,
     recorded: () => options.recorded ?? options.drained,
     announce: (drained) => {
@@ -37,6 +39,36 @@ function setup(options: {
 }
 
 describe("Quit exit", () => {
+  it("skips Electron when the launcher is gone and the drain is recorded", () => {
+    const { exit, order, run } = setup({ drained: true, launcherGone: true });
+    exit();
+    expect(order).toEqual(["record", "run:drained-exit"]);
+    expect(run).toHaveBeenCalledOnce();
+  });
+
+  it.each([false, true])(
+    "allows 20 seconds for an unrecorded exit without the launcher (drained %s)",
+    (drained) => {
+      vi.useFakeTimers();
+      try {
+        const { exit, order, run } = setup({
+          drained,
+          recorded: false,
+          launcherGone: true,
+        });
+        exit();
+        expect(order).toEqual(["record", "graceful"]);
+        vi.advanceTimersByTime(19_999);
+        expect(run).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1);
+        expect(run).toHaveBeenCalledWith("launcher-timeout");
+        expect(run).toHaveBeenCalledOnce();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it("hands a fully recorded, announced drained Quit to the terminal owner", () => {
     const { exit, order, records, run, gracefulExit } = setup({
       drained: true,

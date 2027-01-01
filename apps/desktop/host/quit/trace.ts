@@ -25,24 +25,24 @@ export type QuitTraceEvent =
   | Readonly<{ stage: "before-quit"; during: QuitTracePhase }>
   | Readonly<{
       stage: "signal";
-      signal: "SIGINT" | "SIGTERM";
+      signal: "SIGINT" | "SIGTERM" | "launcher-gone";
       ignored: boolean;
     }>
   | Readonly<{ stage: "marker"; result: "removed" | "kept" | "failed" }>
   // Startup failed while Quit owned the exit, so nothing else reports it.
   // `code` is the classified startup failure code, never a message.
   | Readonly<{ stage: "startup-failed"; code: string }>
-  // The single terminal owner ran: `reason` is what asked for the end (the
-  // drained hard exit or the owner's Force Quit; both appear when both ran) and
-  // `drained` whether the drain receipt had already confirmed nothing was left.
+  // The reason identifies the terminal request. Only the receipt can say
+  // whether the drain had confirmed that nothing was left.
   | Readonly<{
       stage: "terminal";
-      reason: "drained-exit" | "force" | "exit-after-force";
+      reason:
+        "drained-exit" | "force" | "exit-after-force" | "launcher-timeout";
       drained: boolean;
     }>
   // The last step of Quit began. `recorded` is true when the whole record phase
   // succeeded (receipt written, marker removed) and `announced` when the
-  // launcher was told the Quit was drained; both permit the hard exit.
+  // launcher was told the Quit was drained. A dead launcher gets no frame.
   | Readonly<{
       stage: "exit-begin";
       drained: boolean;

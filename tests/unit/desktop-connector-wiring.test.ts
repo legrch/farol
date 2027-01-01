@@ -148,8 +148,8 @@ describe("connector supervisor wiring in main", () => {
     // hands them to the claim factory, which owns the closing.
     const quitStep = composition("quit");
     const lent = quitStep.slice(
-      quitStep.indexOf("\nassembleQuit({"),
-      quitStep.indexOf("\n});\n", quitStep.indexOf("\nassembleQuit({")),
+      quitStep.indexOf("assembleQuit({"),
+      quitStep.indexOf("\n});\n", quitStep.indexOf("assembleQuit({")),
     );
     const quitSource = await readFile(
       path.resolve(import.meta.dirname, "../../apps/desktop/host/quit/quit.ts"),

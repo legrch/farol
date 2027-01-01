@@ -1,4 +1,5 @@
 import { app, dialog } from "electron";
+import { watchLauncher } from "../host/quit/lifetime";
 import { createGracefulQuitSignals } from "../host/quit/signal";
 import { runPrimaryStartup } from "../host/startup/primary";
 import { createBase, type DesktopBase, type DesktopInputs } from "./base";
@@ -112,21 +113,20 @@ function runDesktop(
     dialog,
     startupStage: done.startupStage,
     instance: done.instance,
-    initialize: () =>
-      startDesktop(
-        base,
-        done,
-        createGracefulQuitSignals({
-          signals: process,
-          requestQuit: () => app.quit(),
-          isQuitting: () => done.desktopAdmission.quitInProgress,
-          observe: (signal, ignored) =>
-            cells.quit.trace
-              .get()
-              ?.record({ stage: "signal", signal, ignored }),
-        }),
-        () => primaryInstanceLock,
-      ),
+    initialize: () => {
+      const quitSignals = createGracefulQuitSignals({
+        signals: process,
+        watchLauncher,
+        launcherGone: cells.quit.launcherGone,
+        launcherTimeout: cells.quit.launcherTimeout,
+        requestQuit: () => app.quit(),
+        isQuitting: () => done.desktopAdmission.quitInProgress,
+        observe: (signal, ignored) =>
+          cells.quit.trace.get()?.record({ stage: "signal", signal, ignored }),
+      });
+      process.once("exit", quitSignals.dispose);
+      return startDesktop(base, done, quitSignals, () => primaryInstanceLock);
+    },
     primaryStartup: done.primaryStartup,
     closeStartupSplash: done.closeStartupSplash,
     quitting: () => done.desktopAdmission.quitInProgress,
