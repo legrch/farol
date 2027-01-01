@@ -25,9 +25,9 @@ export function ConnectionGuide() {
           <li>
             <strong>Add to ChatGPT.</strong> In Settings → Apps, create Farol
             with connection Tunnel and your tunnel ID, and sign-in None. Choose
-            Test in ChatGPT once in Farol. A matching receipt verifies workspace
-            access without reading file contents. Start using Farol opens Home
-            after all checks pass.
+            Test in ChatGPT once in Farol. The connection is confirmed when
+            ChatGPT calls Farol. Start using Farol opens Home after all checks
+            pass.
           </li>
         </ol>
         <p>
