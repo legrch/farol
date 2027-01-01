@@ -866,11 +866,12 @@ macOS route on Linux, not the Linux product route, which keeps the fence's own
 supervisor.
 
 **Current record.** `tooling/shell-platform.json` names
-`macos-26A434-arm64-engine-watchdog-v42`. Only names changed in the pinned files: the
-clock comes from the kernel, a measured folder is `client.Root`, and the view of the
-rights is `authority.Snapshot`. The launch, the profile and the watchdog are those of
-v40. On 31 December 2026, on the owner's Mac outside any sandbox, each of these
-passed on its first run:
+`macos-26A434-arm64-engine-watchdog-v43`. Functions that only tests called left the
+pinned files, and names changed: a measured folder is `workspace.Root`, a prepared
+launch is `client.Prepared`, and the errors are `domain.NativeFailure` and
+`domain.ProcessFailure`. The launch, the profile and the watchdog are those of v40.
+On 1 January 2027, on the owner's Mac outside any sandbox, each of these passed on
+its first run:
 
 - the first three commands below: 73, 276 and 2 tests;
 - `^TestNativeWorkspace` of `infra/clients/shell` with the tags of the third
@@ -882,6 +883,11 @@ passed on its first run:
 The skipped tests are the helper entries that only another test starts, the
 probe of an installed bundle, which runs only with `FAROL_PROBE=1`, and two tests
 of the Linux fence.
+
+**Previous qualification.** The previous record was
+`macos-26A434-arm64-engine-watchdog-v42`, where only names changed: the clock came
+from the kernel and the view of the rights became `authority.Snapshot`. The same
+checks passed for it on 31 December 2026, each on its first run.
 
 **Previous qualification.** The previous record was
 `macos-26A434-arm64-engine-watchdog-v41`, where names changed too: imports,
