@@ -134,7 +134,7 @@ export function rewriteHostDeclarations(text, changes) {
  * hash in it has to be true, every signature the one of the policy, and the
  * whole of it `tree`, also after the last look.
  */
-async function observe({ run, app, team, stapled }, tree) {
+async function observe({ run, app, team, stapled, treeSha256 }, tree) {
   const { digest, entries, bytes } = await snapshotTree(app, [
     MANIFEST,
     IDENTITY,
@@ -143,7 +143,7 @@ async function observe({ run, app, team, stapled }, tree) {
   requireValue(digest === tree, "SIGNED_APP_CHANGED");
   const manifest = JSON.parse(bytes.get(MANIFEST).toString("utf8"));
   assertManifestTrue(manifest, entries);
-  await verifyUpdates(app, manifest, true);
+  const sparkle = await verifyUpdates(app, manifest, true, treeSha256);
   await assertInventory(app);
   const identity = assertBuildIdentity(
     JSON.parse(bytes.get(IDENTITY).toString("utf8")),
@@ -218,6 +218,7 @@ async function observe({ run, app, team, stapled }, tree) {
       outerSignature,
     },
     manifest,
+    sparkle,
     identity,
     entries,
     bytes,
@@ -233,12 +234,16 @@ export async function bind(
     team = SIGNING_TEAM_ID,
     stapled = false,
     rawSource,
+    treeSha256,
   },
   tree,
   declaration,
 ) {
   pinnedTeam(team);
-  const observation = await observe({ run, app, team, stapled }, tree);
+  const observation = await observe(
+    { run, app, team, stapled, treeSha256 },
+    tree,
+  );
   const observed = observation.signed;
   const trustedRaw =
     source?.raw ?? rawExpectations(declaration.raw, observation, rawSource);
@@ -275,7 +280,7 @@ export async function bind(
 // also checks every compiled size/digest pair against the signed files.
 function rawExpectations(
   raw,
-  { manifest, identity, entries, bytes },
+  { manifest, identity, entries, bytes, sparkle },
   rawSource,
 ) {
   const rawComponents = rawSource?.components;
@@ -362,6 +367,7 @@ function rawExpectations(
       };
     else if (path === CORE_PROGRAM || path === resource(TUNNEL_CLIENT.entry))
       digest = { kind: "file", ...rawBinary(path) };
+    else if (role === "sparkle-code") digest = sparkle.get(path);
     else digest = component(path);
     return { path, role, raw: digest };
   }).sort(byPath);
@@ -458,6 +464,7 @@ export async function verifySignedPackage({
   team = SIGNING_TEAM_ID,
   run,
   rawAppPath,
+  treeSha256,
   derivativePath = path.join(path.dirname(appPath), "signed-derivative.json"),
 }) {
   assertSignedIdentity(artifact, team);
@@ -481,7 +488,7 @@ export async function verifySignedPackage({
     ? await measureRawSource(rawAppPath, artifact.rawArtifactSha256)
     : undefined;
   const bound = await bind(
-    { run, app: appPath, team, stapled: true, rawSource },
+    { run, app: appPath, team, stapled: true, rawSource, treeSha256 },
     artifact.artifactSha256,
     declaration,
   );

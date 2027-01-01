@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeOwner } from "./owned-scratch.mjs";
-import { frameworkInventory, source } from "./sparkle-package.mjs";
+import { measureFramework, source } from "./sparkle-package.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -85,7 +85,18 @@ async function configure(directory) {
   await fs.writeFile(file, config);
 }
 
-export async function buildSparkle(clone, out) {
+export async function writeReceipt(out, treeSha256 = source.treeSha256) {
+  const { files, digest } = await measureFramework(
+    path.join(out, "Sparkle.framework"),
+  );
+  if (digest !== treeSha256) throw new Error("SPARKLE_BUILD_MISMATCH");
+  await fs.writeFile(
+    path.join(out, "sparkle.json"),
+    JSON.stringify({ ...source, treeSha256, files }, null, 2) + "\n",
+  );
+}
+
+export async function buildSparkle(clone, out, treeSha256 = source.treeSha256) {
   if (!path.isAbsolute(clone) || !path.isAbsolute(out))
     throw new Error("SPARKLE_ARGUMENT_INVALID");
   const temp = path.join(root, "_output/tmp");
@@ -135,6 +146,8 @@ export async function buildSparkle(clone, out) {
         "ARCHS=arm64",
         "ONLY_ACTIVE_ARCH=NO",
         "CODE_SIGNING_ALLOWED=NO",
+        "GCC_GENERATE_DEBUGGING_SYMBOLS=NO",
+        "OTHER_LDFLAGS=$(inherited) -Wl,-reproducible",
         "build",
       ],
       "SPARKLE_BUILD_FAILED",
@@ -162,11 +175,7 @@ export async function buildSparkle(clone, out) {
         recursive: true,
         verbatimSymlinks: true,
       });
-      const files = await frameworkInventory(target);
-      await fs.writeFile(
-        path.join(out, "sparkle.json"),
-        JSON.stringify({ ...source, files }, null, 2) + "\n",
-      );
+      await writeReceipt(out, treeSha256);
     } catch (error) {
       await fs.rm(out, { recursive: true, force: true });
       throw error;

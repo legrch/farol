@@ -104,7 +104,7 @@ async function exists(target) {
  * pins that signing makes unreadable. What it returns is the raw side of all
  * that follows: nothing reads the package a second time.
  */
-async function readUnsigned(directory, candidate, vendor) {
+async function readUnsigned(directory, candidate, vendor, treeSha256) {
   const app = path.join(directory, "Farol.app");
   const artifact = await readJSON(path.join(directory, "artifact.json"));
   requireValue(
@@ -155,7 +155,7 @@ async function readUnsigned(directory, candidate, vendor) {
     "SIGNING_NATIVE_LAUNCHER_REQUIRED",
   );
   requireValue(manifest.updates, "SIGNING_UPDATES_REQUIRED");
-  await verifyUpdates(app, manifest, false);
+  await verifyUpdates(app, manifest, false, treeSha256);
   await verifyGoCoreArtifact(
     path.join(app, RESOURCES),
     manifest.core,
@@ -440,13 +440,24 @@ async function signAlone(options) {
 }
 
 async function signIn(options) {
-  const { run, work, file, scratch, output, team, profile, checkout, alone } =
-    options;
+  const {
+    run,
+    work,
+    file,
+    scratch,
+    output,
+    team,
+    profile,
+    checkout,
+    alone,
+    treeSha256,
+  } = options;
   requireValue(!(await exists(output)), "SIGNED_OUTPUT_EXISTS");
   const source = await readUnsigned(
     options.source,
     options.candidate,
     options.vendor,
+    treeSha256,
   );
   const assertSource = async () =>
     assertExactSourceIdentity(await checkout(), source.artifact);
@@ -499,14 +510,18 @@ async function signIn(options) {
     path.join(sent, "signed-derivative.json"),
   );
   const declaration = JSON.parse(derivative.toString("utf8"));
-  await bind({ run, app, source, team }, record.signedTreeSha256, declaration);
+  await bind(
+    { run, app, source, team, treeSha256 },
+    record.signedTreeSha256,
+    declaration,
+  );
 
   const result = path.join(scratch, "result");
   const signedApp = path.join(result, "Farol.app");
   await fs.mkdir(result, { mode: 0o700 });
   const tree = await staple(run, app, signedApp, record.signedTreeSha256);
   await bind(
-    { run, app: signedApp, source, team, stapled: true },
+    { run, app: signedApp, source, team, stapled: true, treeSha256 },
     tree,
     declaration,
   );

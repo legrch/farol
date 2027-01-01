@@ -81,6 +81,7 @@ export async function verifyPackageContent({
   run,
   derivativePath,
   rawAppPath,
+  treeSha256,
 }) {
   // Schema 4 manifests carry a version 1 tree digest, whose framing is
   // ambiguous.  Recognize them explicitly instead of reporting a mismatch.
@@ -289,6 +290,7 @@ export async function verifyPackageContent({
         run,
         derivativePath,
         rawAppPath,
+        treeSha256,
       })
     : undefined;
   if (signed) await verifySignedTunnelClient(resources);
@@ -374,7 +376,7 @@ export async function verifyPackageContent({
     expectedChannel,
   );
 
-  if (!signed) await verifyUpdates(appPath, embedded, false);
+  if (!signed) await verifyUpdates(appPath, embedded, false, treeSha256);
   const mainPlist = path.join(appPath, "Contents/Info.plist");
   requireValue(
     plistValue(mainPlist, "CFBundleDisplayName") === layout.displayName &&

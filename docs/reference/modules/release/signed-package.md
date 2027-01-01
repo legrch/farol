@@ -216,10 +216,12 @@ entitlements, and that `codesign` prints the requirement as the policy expects.
 ## Update inputs
 
 Every Developer ID package requires the [patched Sparkle build](../../../development/sparkle.md)
-and the native launcher. The package checks the pinned source and the digest of
-each copied file, including the framework's relative links. The outer plist
-binds the HTTPS feed and Ed25519 public key to the update policy. Manual checks
-require a signed feed for this bundle, verification before extraction, approval
+and the native launcher. Packaging and signing independently measure the unsigned
+framework against the reviewed v2 `treeSha256` in `tooling/sparkle/source.json`.
+A new Xcode build or Sparkle tag requires a new reviewed `treeSha256`.
+The outer plist binds the HTTPS feed and Ed25519 public key to the update
+policy. Manual checks require a signed feed for this bundle, verification before
+extraction, approval
 and an atomic replacement. Automatic checks, automatic installation, pre-extraction
 key rotation and profiling are disabled. A failed signed feed expires immediately.
 
@@ -227,8 +229,8 @@ The unsigned build manifest stores the feed, key, pins and file inventory under
 `updates`. Signing checks those bytes before invoking Apple tools. It keeps
 `rawUpdates` for recovering the input manifest and rewrites `updates` with the
 signed programs and seals before signing the outer app. Both copies checked by
-the installer have to meet the same three Sparkle requirements. The VM reader
-adds these components when present and retains its signed-release refusal.
+the installer have to meet the same three Sparkle requirements. The VM guest
+refuses payloads containing Sparkle.
 
 ## The native launcher before any signature
 

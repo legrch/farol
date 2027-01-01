@@ -574,11 +574,9 @@ def farol_release_policy(payload, identity=None):
     if payload.get("appName") != identity["appName"] or payload.get("bundleID") != identity["bundleId"]:
         refuse("APP_PAYLOAD_INCOMPATIBLE")
     sparkle = "Contents/Frameworks/Sparkle.framework"
-    extra = []
-    if any(entry["path"] == sparkle for entry in payload.get("entries", [])):
-        for name in ("Versions/B/Autoupdate", "Versions/B/Updater.app", ""):
-            extra.append({"path": sparkle + ("/" + name if name else ""),
-                          "kind": "static-strict-all-architectures", "sha256": ""})
+    if any(entry["path"] == sparkle or entry["path"].startswith(sparkle + "/")
+           for entry in payload.get("entries", [])):
+        refuse("APP_PAYLOAD_INCOMPATIBLE")
     return {
         "schema": "terminal-mac.signature-policy/1", "outer": "explicitly-unsigned",
         "checks": [
@@ -588,7 +586,6 @@ def farol_release_policy(payload, identity=None):
              "kind": "static-strict-all-architectures", "sha256": ""},
             {"path": "Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron",
              "kind": "static-strict-all-architectures-no-resources", "sha256": ""},
-            *extra,
         ],
     }
 

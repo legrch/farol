@@ -4,5 +4,6 @@
   "commit": "436ee087635f9632a2337e3f8ad0d91a6daeff65",
   "archiveSha256": "7654628e32ce78d11cebfef0e667a3d10a15c1427cff481b2813389aed7e5615",
   "patchSha256": "efb118a1ef7828171829a56ccf79aadb61e4082d5e90b92d8f1153be60318516",
-  "xcodeBuild": "27B52"
+  "xcodeBuild": "27B52",
+  "treeSha256": "7ae1c8c79be5a88d81b1facd7901b4fef0b754600971d155db85bcedd0f62594"
 }

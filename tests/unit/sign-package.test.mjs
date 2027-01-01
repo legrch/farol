@@ -68,6 +68,7 @@ let app;
 let work;
 let output;
 let vendor;
+let treeSha256;
 let candidate;
 let checkout;
 // The signing fixture is one above whatever the last unsigned release is.
@@ -112,9 +113,10 @@ async function writePackage() {
   await put(LAUNCHER, program(LAUNCHER), 0o755);
   await put(
     "Contents/Info.plist",
-    '<plist version="1.0"><dict>' + updatePlist(feed) + "</dict></plist>",
+    '<plist version="1.0"><dict>' + updatePlist(feed) + "</dict>\n</plist>\n",
   );
   await put(RESOURCES + "/THIRD_PARTY_NOTICES.txt", await notice());
+  treeSha256 = await treeDigest(path.join(app, frameworkPath));
   await seal();
 }
 
@@ -202,6 +204,7 @@ var REVIEWED = ["${tunnel.sha256}"];
           ...feed,
           framework: {
             ...sparkleSource,
+            treeSha256,
             files: await frameworkInventory(path.join(app, frameworkPath)),
           },
         },
@@ -256,6 +259,7 @@ const stage = (signer, options = {}) =>
     output,
     identity: IDENTITY,
     notaryProfile: "farol-notary",
+    treeSha256,
     team: TEAM,
     vendor,
     candidate,
@@ -305,6 +309,7 @@ describe("reading a whole signed app with scripted Apple tools", () => {
         treeDigestVersion: "farol.tree-digest/v2",
       },
       appPath,
+      treeSha256,
       team: TEAM,
       run: signer.run,
       expectedVersion: VERSION,
@@ -443,6 +448,9 @@ describe("reading a whole signed app with scripted Apple tools", () => {
     ["raw", RESOURCES + "/tunnel-client"],
     ["raw", LAUNCHER],
     ["raw", RUNTIME],
+    ["raw", frameworkPath + "/Versions/B/Autoupdate"],
+    ["raw", frameworkPath + "/Versions/B/Updater.app"],
+    ["raw", frameworkPath],
     ["signed", helper.path],
     ["raw", helper.path],
   ])(
@@ -468,6 +476,13 @@ describe("reading a whole signed app with scripted Apple tools", () => {
 });
 
 describe("the signing stage", () => {
+  it("refuses a changed framework with a matching receipt before signing", async () => {
+    await put(frameworkPath + "/Versions/B/Sparkle", program("changed"), 0o755);
+    await seal();
+    const signer = scriptedSigner();
+    await refused(signer, "SPARKLE_FRAMEWORK_UNTRUSTED");
+    expect(signer.calls).toEqual([]);
+  });
   it("signs inside out, notarizes once, staples, and every hash is true", async () => {
     const before = await treeDigest(source);
     const signer = scriptedSigner();

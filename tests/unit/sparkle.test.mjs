@@ -4,9 +4,11 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { afterEach, beforeEach, describe, it, expect } from "vitest";
 import { launcherChoice } from "../../tooling/native-launcher.mjs";
-import { exportSource } from "../../tooling/sparkle.mjs";
+import { treeDigest } from "../../tooling/artifact-digest.mjs";
+import { exportSource, writeReceipt } from "../../tooling/sparkle.mjs";
 import {
   source,
+  checkUpdatePlist,
   frameworkInventory,
   frameworkPath,
   updatePlist,
@@ -19,6 +21,7 @@ import {
 
 // Synthetic archive and executables exercise custody only. They never run.
 let root;
+let treeSha256;
 beforeEach(async () => {
   await fs.mkdir("_output/tmp", { recursive: true });
   root = await fs.mkdtemp(path.resolve("_output/tmp/sparkle-fixture-"));
@@ -55,7 +58,8 @@ const feed = {
 };
 const app = () => path.join(root, "Farol.app");
 const configFile = () => path.join(root, "updates.json");
-const xml = (body) => '<plist version="1.0"><dict>' + body + "</dict></plist>";
+const xml = (body) =>
+  '<plist version="1.0"><dict>' + body + "</dict>\n</plist>\n";
 const plist = () => path.join(app(), "Contents/Info.plist");
 async function candidate() {
   const folder = path.join(root, "Sparkle.framework");
@@ -69,16 +73,14 @@ async function candidate() {
     await fs.writeFile(file, "fixture", { mode: 0o755 });
   }
   await fs.symlink("B", path.join(folder, "Versions/Current"));
-  await fs.writeFile(
-    path.join(root, "sparkle.json"),
-    JSON.stringify({ ...source, files: await frameworkInventory(folder) }),
-  );
+  treeSha256 = await treeDigest(folder);
+  await writeReceipt(root, treeSha256);
   await fs.writeFile(
     configFile(),
     JSON.stringify({ ...feed, framework: root }),
   );
-  const input = await readUpdates(configFile());
-  await embedUpdates(app(), input);
+  const input = await readUpdates(configFile(), { treeSha256 });
+  await embedUpdates(app(), input, treeSha256);
   const resources = path.join(app(), "Contents/Resources/app");
   await fs.mkdir(resources, { recursive: true });
   await fs.writeFile(
@@ -114,26 +116,84 @@ describe("the update declaration", () => {
       "UPDATES_PLIST_MISMATCH",
     );
   });
+  it("refuses a different build even with a matching inventory", async () => {
+    const manifest = await candidate();
+    const folder = path.join(root, "Sparkle.framework");
+    await fs.appendFile(path.join(folder, "Versions/B/Sparkle"), "changed");
+    await expect(writeReceipt(root, treeSha256)).rejects.toThrow(
+      "SPARKLE_BUILD_MISMATCH",
+    );
+    const files = await frameworkInventory(folder);
+    const framework = { ...source, treeSha256, files };
+    await fs.writeFile(
+      path.join(root, "sparkle.json"),
+      JSON.stringify(framework),
+    );
+    await expect(readUpdates(configFile(), { treeSha256 })).rejects.toThrow(
+      "SPARKLE_FRAMEWORK_UNTRUSTED",
+    );
+    await fs.appendFile(
+      path.join(app(), frameworkPath, "Versions/B/Sparkle"),
+      "changed",
+    );
+    manifest.updates.framework = framework;
+    await expect(
+      verifyUpdates(app(), manifest, false, treeSha256),
+    ).rejects.toThrow("SPARKLE_FRAMEWORK_UNTRUSTED");
+    manifest.rawUpdates = structuredClone(manifest.updates);
+    manifest.rawLauncher = {};
+    await expect(
+      verifyUpdates(app(), manifest, true, treeSha256),
+    ).rejects.toThrow("SPARKLE_FRAMEWORK_UNTRUSTED");
+  });
+  it.each([
+    "<key>SUFeedURL</key><string>duplicate</string>",
+    "<key>SUExtra</key><true/>",
+    "<!--hidden-->",
+    "<![CDATA[text]]>",
+    "<!DOCTYPE plist [<!ELEMENT plist ANY>]>",
+    '<!ENTITY setting "SUExtra">',
+    "<key>&#83;UExtra</key>",
+    '<key name="x">SUExtra</key>',
+    "<key>&#x53;UExtra</key>",
+  ])("rejects non-template XML %s", (prefix) => {
+    expect(() =>
+      checkUpdatePlist(xml(prefix + updatePlist(feed)), feed),
+    ).toThrow("UPDATES_PLIST_MISMATCH");
+  });
+  it("requires the settings at the end of the outer dictionary", () => {
+    expect(() =>
+      checkUpdatePlist(
+        xml(updatePlist(feed) + "<key>Other</key><true/>"),
+        feed,
+      ),
+    ).toThrow("UPDATES_PLIST_MISMATCH");
+  });
   it("checks every file at packaging and verification", async () => {
     const manifest = await candidate();
-    await verifyUpdates(app(), manifest, false);
+    await verifyUpdates(app(), manifest, false, treeSha256);
+    const alteredReceipt = structuredClone(manifest);
+    alteredReceipt.updates.framework.files["Versions/B/Sparkle"].size++;
+    await expect(
+      verifyUpdates(app(), alteredReceipt, false, treeSha256),
+    ).rejects.toThrow("SPARKLE_FILES_MISMATCH");
     await fs.appendFile(
       path.join(root, "Sparkle.framework/Versions/B/Sparkle"),
       "!",
     );
-    await expect(readUpdates(configFile())).rejects.toThrow(
-      "SPARKLE_FILES_MISMATCH",
+    await expect(readUpdates(configFile(), { treeSha256 })).rejects.toThrow(
+      "SPARKLE_FRAMEWORK_UNTRUSTED",
     );
     const folder = path.join(app(), frameworkPath);
     await fs.writeFile(path.join(folder, "extra"), "!");
-    await expect(verifyUpdates(app(), manifest, false)).rejects.toThrow(
-      "SPARKLE_FILES_MISMATCH",
-    );
+    await expect(
+      verifyUpdates(app(), manifest, false, treeSha256),
+    ).rejects.toThrow("SPARKLE_FRAMEWORK_UNTRUSTED");
     await fs.unlink(path.join(folder, "extra"));
     await fs.appendFile(path.join(folder, "Versions/B/Autoupdate"), "!");
-    await expect(verifyUpdates(app(), manifest, false)).rejects.toThrow(
-      "SPARKLE_FILES_MISMATCH",
-    );
+    await expect(
+      verifyUpdates(app(), manifest, false, treeSha256),
+    ).rejects.toThrow("SPARKLE_FRAMEWORK_UNTRUSTED");
   });
   it("refuses each absent or mistyped setting", async () => {
     const manifest = await candidate();
@@ -143,15 +203,15 @@ describe("the update declaration", () => {
         .find((line) => line.startsWith(key + "</key>"));
       const body = updatePlist(feed).replace("  <key>" + entry, "");
       await fs.writeFile(plist(), xml(body));
-      await expect(verifyUpdates(app(), manifest, false)).rejects.toThrow(
-        "UPDATES_PLIST_MISSING:" + key,
-      );
+      await expect(
+        verifyUpdates(app(), manifest, false, treeSha256),
+      ).rejects.toThrow("UPDATES_PLIST_MISSING:" + key);
       const changed =
         "<key>" + key + "</key>" + (value === true ? "<false/>" : "<true/>");
       await fs.writeFile(plist(), xml(body + changed));
-      await expect(verifyUpdates(app(), manifest, false)).rejects.toThrow(
-        "UPDATES_PLIST_MISMATCH",
-      );
+      await expect(
+        verifyUpdates(app(), manifest, false, treeSha256),
+      ).rejects.toThrow("UPDATES_PLIST_MISMATCH");
     }
   });
   it.each([
@@ -166,6 +226,8 @@ describe("the update declaration", () => {
       configFile(),
       JSON.stringify({ ...feed, framework: root, ...change }),
     );
-    await expect(readUpdates(configFile())).rejects.toThrow(code);
+    await expect(readUpdates(configFile(), { treeSha256 })).rejects.toThrow(
+      code,
+    );
   });
 });

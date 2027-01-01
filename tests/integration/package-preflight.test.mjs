@@ -10,7 +10,7 @@ const tooling = path.resolve(import.meta.dirname, "../../tooling");
 
 // Actual CLI and production imports; metadata-only fixture, no build, native
 // executable, vendor runtime or live package acceptance.
-it("refuses a core-less 0.2 candidate before changing the retained package", async () => {
+it("preserves the retained package on missing core or nested update inputs", async () => {
   const root = await fs.realpath(
     await fs.mkdtemp(path.join(os.tmpdir(), "farol-package-preflight-")),
   );
@@ -141,6 +141,39 @@ it("refuses a core-less 0.2 candidate before changing the retained package", asy
     const after = await fs.lstat(packageRoot, { bigint: true });
     for (const key of ["dev", "ino", "mtimeNs", "ctimeNs"])
       expect(after[key], key).toBe(before[key]);
+    const alias = path.join(root, "alias");
+    await fs.symlink(packageRoot, alias);
+    for (const location of ["config", "framework"]) {
+      const retainedInput = path.join(packageRoot, "sparkle.json");
+      await fs.writeFile(retainedInput, "retained framework receipt");
+      const file = path.join(
+        location === "config" ? alias : root,
+        "updates.json",
+      );
+      const config = JSON.stringify({
+        feedUrl: "https://example.test/updates.xml",
+        publicEdKey: Buffer.alloc(32, 1).toString("base64"),
+        framework: location === "framework" ? alias : root,
+      });
+      await fs.writeFile(file, config);
+      const refused = spawnSync(
+        process.execPath,
+        [
+          path.join(fixtureTooling, "package.mjs"),
+          "--launcher=native",
+          "--updates=" + file,
+        ],
+        { cwd: root, encoding: "utf8", timeout: 5000 },
+      );
+      expect(refused.status).toBe(1);
+      expect(refused.stderr).toContain("UPDATES_INPUT_IN_OUTPUT");
+      expect(await fs.readFile(file, "utf8")).toBe(config);
+      expect(await fs.readFile(sentinelPath)).toEqual(sentinel);
+      expect(await fs.readFile(retainedInput, "utf8")).toBe(
+        "retained framework receipt",
+      );
+      await fs.unlink(file);
+    }
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }

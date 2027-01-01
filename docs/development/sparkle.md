@@ -9,6 +9,11 @@ archive of the pinned commit, so local edits in the clone have no effect.
 node tooling/sparkle.mjs --source=/absolute/Sparkle --out=/absolute/patched
 ```
 
+The build accepts only the unsigned framework whose v2 tree digest matches
+`treeSha256` in the reviewed source pin. A new Xcode build or Sparkle tag
+requires a new reviewed `treeSha256`. Compare two clean builds from different
+directories after removing headers, modules and UI resources.
+
 Check that `sparkle.json` lists the arm64 Release framework, Autoupdate and
 Updater.app. Keep the receipt next to `Sparkle.framework`. Supply the directory
 in an absolute JSON file with exactly these fields. Replace the illustrative

@@ -40,9 +40,9 @@ type RawComponent = {
   role:
     | "bootstrap"
     | "backend"
-    | "archive-helper"
     | "tunnel-client"
-    | "electron-code";
+    | "electron-code"
+    | "sparkle-code";
   raw: ContentDigest;
 };
 type TrustedRaw = {
@@ -168,9 +168,13 @@ Failures are `Error` objects with a matching fixed `.message` and `.code`:
 
 The signer measures the unsigned app before signing. During archive preparation,
 the verifier measures the raw components again, including nested Electron helpers.
-It reverses the signed host and core declarations, restores the launcher with
-`packagedManifest`, and compares the serialized manifest byte for byte with the
-unsigned package. It also checks the build identity and input ledger. These
+It reverses the signed host and core declarations, restores the launcher from
+`rawLauncher` and the unsigned update declaration from `rawUpdates` with
+`packagedManifest`, then compares the serialized manifest byte for byte with the
+unsigned package. The raw framework inventory must reproduce the reviewed v2
+tree digest. It supplies the file measurement for Autoupdate and the tree
+measurements for Updater.app and Sparkle.framework even when the verifier
+has only the signed app. It also checks the build identity and input ledger. These
 checks bind the declaration to the original build even if someone replaces the
 declaration and updates its digest.
 

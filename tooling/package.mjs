@@ -43,6 +43,7 @@ const scope = ".";
 const { native: nativeLauncher, updates: updatesFile } = launcherChoice(
   process.argv.slice(2),
 );
+const sparkle = await readUpdates(updatesFile, { packageRoot });
 // Validate the version-bound notice input before replacing a retained package.
 const tunnelNoticeBytes = await fs.readFile(
   path.join(root, "resources/native/go/TUNNEL_CLIENT_NOTICES.txt"),
@@ -138,7 +139,6 @@ const vendorRuntime = await observeElectronRuntime(
 assertRuntimeObservation(vendorRuntime);
 const electronSourceSha256 = vendorRuntime.extractedTreeDigest;
 // Render only after all preflight authentication, before replacing retained bytes.
-const sparkle = await readUpdates(updatesFile);
 const packaged = packagedManifest(manifest, nativeLauncher, sparkle?.updates);
 const infoPlist = packageInfoPlist({
   updates: sparkle?.updates,
