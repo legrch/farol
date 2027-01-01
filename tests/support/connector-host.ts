@@ -1,6 +1,6 @@
-import type { ConnectorSupervisorPorts } from "../../apps/desktop/connector/supervisor";
+import type { ConnectorSupervisorPorts } from "../../apps/desktop/connector/ports";
 
-// Ports for apps/desktop/connector/supervisor.ts read from one mutable fixture
+// Ports for apps/desktop/connector/ports.ts read from one mutable fixture
 // object under the names main.ts gives its own state and functions. A test
 // changes a field and the next predicate sees it, the way main.ts lends its
 // module state. A missing function fails at the call that needs it.

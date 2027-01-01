@@ -3,14 +3,59 @@
 import { createHash } from "node:crypto";
 
 import {
-  resolveTaskModel,
   taskPolicyIdentity,
   TaskExecutionSettingsSchema,
+  TaskSelectionRequestSchema,
   type ResolvedTaskModel,
   type TaskExecutionSettings,
-  type TaskModelResolution,
   type TaskSelectionRequest,
 } from "../../apps/desktop/bridge/task/settings";
+
+export type TaskModelResolution =
+  | Readonly<{ status: "ready"; selection: ResolvedTaskModel }>
+  | Readonly<{
+      status:
+        | "config-missing"
+        | "config-invalid"
+        | "selection-invalid"
+        | "harness-missing"
+        | "harness-unsupported"
+        | "model-missing";
+    }>;
+
+/** Config lists choices; only compiled implementations can execute a harness. */
+export function resolveTaskModel(
+  config: unknown,
+  requested: unknown,
+  supportedHarnesses: readonly string[],
+): TaskModelResolution {
+  if (config === undefined || config === null)
+    return { status: "config-missing" };
+  const parsed = TaskExecutionSettingsSchema.safeParse(config);
+  if (!parsed.success) return { status: "config-invalid" };
+  const request = TaskSelectionRequestSchema.safeParse(requested);
+  if (!request.success) return { status: "selection-invalid" };
+  const harness = request.data.harness ?? parsed.data.defaultHarness;
+  if (!Object.hasOwn(parsed.data.harnesses, harness))
+    return { status: "harness-missing" };
+  if (!supportedHarnesses.includes(harness))
+    return { status: "harness-unsupported" };
+  const entry = parsed.data.harnesses[harness]!;
+  const modelAlias = request.data.model ?? entry.defaultModel;
+  if (!Object.hasOwn(entry.models, modelAlias))
+    return { status: "model-missing" };
+  const model = entry.models[modelAlias]!;
+  const effort = request.data.effort ?? model.defaultEffort;
+  return {
+    status: "ready",
+    selection: Object.freeze({
+      harness,
+      modelAlias,
+      model: model.model,
+      ...(effort === undefined ? {} : { effort }),
+    }),
+  };
+}
 
 // This registry describes implemented transports, never permitted model names.
 export const IMPLEMENTED_TASK_HARNESSES = Object.freeze(["codex"]);

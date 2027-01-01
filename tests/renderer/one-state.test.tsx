@@ -18,7 +18,7 @@ import {
   connectionChecking,
   connectionRuntime,
 } from "../../apps/desktop/connector/projection";
-import { connectorStatus } from "../../apps/desktop/connector/supervisor";
+import { connectorStatus } from "../../apps/desktop/connector/view";
 import type { ConnectorSupervisorPorts } from "../../apps/desktop/connector/ports";
 import { menuBarReading, startMenuBar } from "../../apps/desktop/shell/menubar";
 import { createMenuBar } from "../../apps/desktop/shell/tray";

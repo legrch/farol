@@ -87,51 +87,6 @@ export type TaskSelectionRequest = z.infer<typeof TaskSelectionRequestSchema>;
 export type ResolvedTaskModel = Readonly<
   z.infer<typeof ResolvedTaskModelSchema>
 >;
-export type TaskModelResolution =
-  | Readonly<{ status: "ready"; selection: ResolvedTaskModel }>
-  | Readonly<{
-      status:
-        | "config-missing"
-        | "config-invalid"
-        | "selection-invalid"
-        | "harness-missing"
-        | "harness-unsupported"
-        | "model-missing";
-    }>;
-
-/** Config lists choices; only compiled implementations can execute a harness. */
-export function resolveTaskModel(
-  config: unknown,
-  requested: unknown,
-  supportedHarnesses: readonly string[],
-): TaskModelResolution {
-  if (config === undefined || config === null)
-    return { status: "config-missing" };
-  const parsed = TaskExecutionSettingsSchema.safeParse(config);
-  if (!parsed.success) return { status: "config-invalid" };
-  const request = TaskSelectionRequestSchema.safeParse(requested);
-  if (!request.success) return { status: "selection-invalid" };
-  const harness = request.data.harness ?? parsed.data.defaultHarness;
-  if (!Object.hasOwn(parsed.data.harnesses, harness))
-    return { status: "harness-missing" };
-  if (!supportedHarnesses.includes(harness))
-    return { status: "harness-unsupported" };
-  const entry = parsed.data.harnesses[harness]!;
-  const modelAlias = request.data.model ?? entry.defaultModel;
-  if (!Object.hasOwn(entry.models, modelAlias))
-    return { status: "model-missing" };
-  const model = entry.models[modelAlias]!;
-  const effort = request.data.effort ?? model.defaultEffort;
-  return {
-    status: "ready",
-    selection: Object.freeze({
-      harness,
-      modelAlias,
-      model: model.model,
-      ...(effort === undefined ? {} : { effort }),
-    }),
-  };
-}
 
 /** Stable semantic encoding: whitespace and object-key ordering do not change policy identity. */
 export function taskPolicyIdentity(config: TaskExecutionSettings): string {
