@@ -23,7 +23,10 @@ export function launcherListens(): boolean {
 }
 
 /** A libuv pipe can be unreferenced. A blocking fs read could hold up exit. */
-export function watchLauncher(gone: () => void): (() => void) | null {
+export function watchLauncher(
+  gone: () => void,
+  receive?: (bytes: Uint8Array) => void,
+): (() => void) | null {
   const enabled = process.env.FAROL_DESKTOP_LIFELINE === "1";
   delete process.env.FAROL_DESKTOP_LIFELINE;
   if (!enabled || !launcherPipe(LAUNCHER_LIFELINE)) return null;
@@ -50,13 +53,17 @@ export function watchLauncher(gone: () => void): (() => void) | null {
   pipe.once("end", lost);
   pipe.once("error", lost);
   pipe.unref();
-  pipe.resume(); // Drop any bytes. Only EOF or a read error means loss.
+  if (receive) pipe.on("data", receive);
+  pipe.resume();
   return stop;
 }
 
 /** The exact launcher announcement of a drained Quit (Go `quitFrame`). */
 export const DRAINED_QUIT_FRAME =
   '{"schema":"farol.desktop-quit/1","drained":true}\n';
+
+export const RESTART_QUIT_FRAME =
+  '{"schema":"farol.desktop-quit/1","drained":true,"restart":true}\n';
 
 /** The exact announcement of an exit whose Quit is not confirmed (Go
  * `unconfirmedQuitFrame`). */
@@ -70,13 +77,25 @@ export const UNCONFIRMED_QUIT_FRAME =
  * and nothing changes. */
 export function announceQuit(
   drained: boolean,
-  write: (fd: number, frame: string) => void = (fd, frame) => {
-    writeSync(fd, frame);
-  },
+  write: (fd: number, frame: string) => void = writeSync,
+  restart = false,
+): boolean {
+  const frame =
+    drained && restart
+      ? RESTART_QUIT_FRAME
+      : drained
+        ? DRAINED_QUIT_FRAME
+        : UNCONFIRMED_QUIT_FRAME;
+  return sendFrame(frame, write);
+}
+
+export function sendFrame(
+  frame: string,
+  write: (fd: number, frame: string) => void = writeSync,
 ): boolean {
   try {
     if (!launcherListens()) return false;
-    write(LAUNCHER_PIPE, drained ? DRAINED_QUIT_FRAME : UNCONFIRMED_QUIT_FRAME);
+    write(LAUNCHER_PIPE, frame);
     return true;
   } catch {
     return false;

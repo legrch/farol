@@ -122,14 +122,14 @@ func (c *client) Check(ctx context.Context, offered func(update.Release) bool) (
 	}
 }
 
-func (c *client) Install(ctx context.Context) error {
+func (c *client) Install(ctx context.Context, reopen bool) error {
 	if !update.Possible(c.place) {
 		return nil
 	}
 	check := &cycle{done: make(chan outcome, 1)}
 	token := cgo.NewHandle(check)
 	defer token.Delete()
-	C.approveUpdate(C.uintptr_t(token))
+	C.approveUpdate(C.uintptr_t(token), C.bool(reopen))
 	defer C.endCheck()
 	// Normally Sparkle terminates the launcher. Bound a failed handoff.
 	select {

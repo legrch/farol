@@ -21,7 +21,7 @@ type launch struct {
 }
 
 func (l *launch) run(code int) Launch {
-	return func(executable string, args []string, input, output *os.File, diagnostics io.Writer) update.Ended {
+	return func(executable string, args []string, input, output *os.File, diagnostics io.Writer, asked func()) update.Ended {
 		l.calls++
 		l.executable, l.args, l.input, l.output, l.diagnostics = executable, args, input, output, diagnostics
 		return update.Ended{Code: code}

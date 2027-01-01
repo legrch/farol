@@ -7,6 +7,8 @@ import type {
 } from "../host/boot/environment";
 import { configurationFailures } from "../host/startup/failure";
 import { hostCells } from "../host/state";
+import { createUpdateChannel } from "../host/update/channel";
+import { sendFrame } from "../host/quit/lifetime";
 import type { DesktopParts } from "./parts";
 
 // What every composition step reads: the entry's inputs, the host cells and the
@@ -39,6 +41,7 @@ export function createBase(inputs: DesktopInputs) {
 
   return {
     ...inputs,
+    update: createUpdateChannel(sendFrame),
     cells,
     pageNotice: createPageNotice(),
     ...configurationFailures(cells.desk.configuration.get),

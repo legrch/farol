@@ -33,8 +33,13 @@ test.each(["update", "lower", "unsignedfeed", "badarchive", "wrongkey"])(
 test.each(cases)(
   "%s needs an intact signed app and the expected termination",
   (name) => {
-    const installed = ["update", "savedfeed", "logout"].includes(name);
+    const desktop = ["ask", "restart"].includes(name);
+    const restart = name === "restart";
+    const installed =
+      desktop || ["update", "savedfeed", "logout"].includes(name);
     const staged = [
+      "ask",
+      "restart",
       "update",
       "savedfeed",
       "unconfirmed",
@@ -50,7 +55,11 @@ test.each(cases)(
       offline: "2001 cause=NSURLErrorDomain:-1004",
     }[name];
     const evidence = {
-      starts: ["1.0.0"],
+      starts: restart ? ["1.0.0", "1.0.1"] : ["1.0.0"],
+      asked: name === "ask",
+      ready: desktop,
+      restart,
+      duration: 5000,
       running: [],
       verified: true,
       version: installed ? "1.0.1/101" : "1.0.0/100",
@@ -72,8 +81,12 @@ test.each(cases)(
     expect(verdict(name, evidence)).toEqual([]);
     for (const changed of [
       { verified: false },
+      { restart: !restart },
+      { starts: ["1.0.0", ...(restart ? [] : ["1.0.1"])] },
+      { starts: ["1.0.0", "1.0.1", "1.0.1"] },
+      ...(desktop ? [{ ready: false }] : []),
+      ...(name === "ask" ? [{ asked: false }, { duration: 60000 }] : []),
       { version: installed ? "1.0.0/100" : "1.0.1/101" },
-      { starts: ["1.0.0", "1.0.1"] },
       { staged: !staged },
       { code: 42 },
       { frame: "invalid" },

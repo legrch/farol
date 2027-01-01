@@ -55,14 +55,35 @@ int main(void) {
 
     struct pollfd life = {8, POLLIN, 0};
     char order[32] = "";
+    char line[256];
+    size_t used = 0;
+    int ask = access("ask", F_OK) == 0;
+    int ready = 0;
     while (!terminated) {
         if (poll(&life, 1, 50) > 0) {
-            char byte;
-            if (read(8, &byte, 1) == 0) {
+            char bytes[256];
+            ssize_t count = read(8, bytes, sizeof(bytes));
+            if (!count) {
                 fputs("eof\n", log);
                 return 0;
             }
-            return 84;
+            if (count < 0) return 84;
+            for (ssize_t i = 0; i < count; ++i) {
+                if (used == sizeof(line)) return 84;
+                line[used++] = bytes[i];
+                if (bytes[i] != '\n') continue;
+                line[used - 1] = 0;
+                used = 0;
+                if (ask && !strcmp(line, "{\"schema\":\"farol.desktop-update/1\",\"state\":\"idle\",\"version\":\"\"}")) {
+                    if (dprintf(7, "{\"schema\":\"farol.desktop-update/1\",\"order\":\"check\"}\n") < 0) return 86;
+                    fputs("asked\n", log);
+                    ask = 0;
+                }
+                if (!strcmp(line, "{\"schema\":\"farol.desktop-update/1\",\"state\":\"ready\",\"version\":\"1.0.1\"}")) {
+                    ready = 1;
+                    fputs("ready 1.0.1\n", log);
+                }
+            }
         }
         FILE *file = fopen("order", "r");
         if (file) {
@@ -74,7 +95,10 @@ int main(void) {
     if (terminated) fprintf(log, "signal %d\n", terminated);
     if (strcmp(order, "noframe")) {
         const char *drained = strcmp(order, "unconfirmed") ? "true" : "false";
-        if (dprintf(7, "{\"schema\":\"farol.desktop-quit/1\",\"drained\":%s}\n", drained) < 0) return 85;
+        if (ready && !strcmp(order, "restart")) {
+            if (dprintf(7, "{\"schema\":\"farol.desktop-quit/1\",\"drained\":true,\"restart\":true}\n") < 0) return 85;
+            fputs("restart\n", log);
+        } else if (dprintf(7, "{\"schema\":\"farol.desktop-quit/1\",\"drained\":%s}\n", drained) < 0) return 85;
         fprintf(log, "drained %s\n", drained);
     }
     return !strcmp(order, "nonzero") ? 7 : 0;

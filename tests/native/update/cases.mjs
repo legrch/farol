@@ -20,8 +20,13 @@ export const cases = [
   "unsignedfeed",
   "logout",
   "logoutplain",
+  "ask",
+  "restart",
 ];
+// The cases in which the desktop reads the status and speaks up itself.
+export const desktopCases = ["ask", "restart"];
 export const stagedCases = new Set([
+  ...desktopCases,
   "update",
   "savedfeed",
   "unconfirmed",
@@ -31,7 +36,12 @@ export const stagedCases = new Set([
   "logout",
 ]);
 // The cases that replace the application.
-export const installing = new Set(["update", "savedfeed", "logout"]);
+export const installing = new Set([
+  "update",
+  "savedfeed",
+  "logout",
+  ...desktopCases,
+]);
 export const immediate = new Set(["early", "logoutplain"]);
 
 export function offer(name, base, bytes, key) {
@@ -63,7 +73,18 @@ export function verdict(name, e) {
   if (!e.verified) failures.push("codesign verification failed");
   if (e.version !== (installs ? "1.0.1/101" : "1.0.0/100"))
     failures.push("unexpected installed version");
-  if (e.starts.length !== 1 || e.starts[0] !== "1.0.0" || e.running.length)
+  const restart = name === "restart";
+  if (name === "ask" && (!e.asked || !(e.duration < 60000)))
+    failures.push("missing early order or slow installation");
+  if (desktopCases.includes(name) && !e.ready)
+    failures.push("missing ready version");
+  if (Boolean(e.restart) !== restart) failures.push("unexpected restart wish");
+  if (
+    e.starts.length !== (restart ? 2 : 1) ||
+    e.starts[0] !== "1.0.0" ||
+    (restart && e.starts[1] !== "1.0.1") ||
+    e.running.length
+  )
     failures.push("unexpected start or live process");
   if (
     killed

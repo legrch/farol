@@ -8,13 +8,14 @@ import (
 
 // Desktop starts the packaged desktop and waits for its exit.
 type Desktop interface {
-	Run() update.Ended
+	Run(asked func()) update.Ended
+	Tell(update.Status)
 }
 
 // Updater holds a staged update until one final decision.
 type Updater interface {
 	Place() update.Place
 	Check(ctx context.Context, offered func(update.Release) bool) (staged bool, err error)
-	Install(ctx context.Context) error
+	Install(ctx context.Context, reopen bool) error
 	Discard()
 }

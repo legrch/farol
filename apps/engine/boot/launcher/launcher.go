@@ -13,15 +13,17 @@ import (
 // New uses the bundled backend path as the desktop's location anchor.
 func New(backend string) command.Command {
 	updater := sparkle.New(backend)
+	child := desktop.New()
 	return launcher.New(launcher.Deps{
 		Executable: func() (string, error) { return backend, nil },
-		Launch:     desktop.New(),
+		Launch:     child.Launch,
+		Tell:       child.Tell,
 		Loop:       updater.Loop,
 		Supervision: supervise.Deps{
 			Updater:   updater,
 			Installed: updater.Installed(),
 			Clock:     clock.System{},
-			Wait:      clock.System{}.Wait,
+			Timer:     clock.System{}.Timer,
 		},
 	})
 }

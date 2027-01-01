@@ -83,6 +83,7 @@ Location inspectHost(const char *path) {
 @property(copy) void (^cancel)(void);
 @property uintptr_t token;
 @property BOOL approved;
+@property BOOL reopen;
 @property BOOL terminating;
 @property BOOL accepted;
 @property BOOL noUpdate;
@@ -186,7 +187,7 @@ static NSString *knownDomain(NSError *error) {
 }
 
 - (BOOL)updaterShouldRelaunchApplication:(SPUUpdater *)updater {
-    return NO;
+    return self.reopen;
 }
 
 - (void)showDownloadInitiatedWithCancellation:(void (^)(void))cancel {
@@ -272,7 +273,7 @@ void endCheck(void) {
     });
 }
 
-void approveUpdate(uintptr_t token) {
+void approveUpdate(uintptr_t token, bool reopen) {
     dispatch_async(dispatch_get_main_queue(), ^{
         driver.token = token;
         if (!driver.ready || driver.failure) {
@@ -282,6 +283,7 @@ void approveUpdate(uintptr_t token) {
         void (^reply)(SPUUserUpdateChoice) = driver.ready;
         driver.ready = nil;
         driver.approved = YES;
+        driver.reopen = reopen;
         reply(SPUUserUpdateChoiceInstall);
     });
 }
