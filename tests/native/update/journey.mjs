@@ -266,8 +266,9 @@ async function exercise(session) {
       () =>
         read(events).includes("start 1.0.1 ") && processes(dir).length === 0,
     ).catch((error) => failures.push(error.message));
-    await sleep(1000, undefined, { signal });
   }
+  // An unwanted start can follow the swap a little later.
+  if (installs) await sleep(5000, undefined, { signal });
   const log = read(events);
   const evidence = {
     ...session.exit,

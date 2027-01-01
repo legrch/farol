@@ -47,6 +47,23 @@ describe("launcher updates", () => {
     expect(changed).toHaveBeenCalledTimes(2);
   });
 
+  it.each([
+    ["idle", true],
+    ["current", true],
+    ["failed", true],
+    ["checking", false],
+    ["ready", false],
+    ["blocked", false],
+  ])("sends an order while %s: %s", (state, sent) => {
+    const send = vi.fn(() => true);
+    const channel = createUpdateChannel(send);
+    channel.receive(
+      bytes(state === "ready" ? ready : idle.replace("idle", state)),
+    );
+    expect(channel.check()).toBe(sent);
+    expect(send).toHaveBeenCalledTimes(sent ? 1 : 0);
+  });
+
   it("drops malformed lines and recovers at the next newline", () => {
     const channel = createUpdateChannel(() => false);
     for (const bad of [

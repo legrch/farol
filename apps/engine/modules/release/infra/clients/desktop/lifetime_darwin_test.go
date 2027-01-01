@@ -472,6 +472,32 @@ func TestReadExitFramesRefusesAtTheFirstInvalidLine(t *testing.T) {
 	}
 }
 
+func TestReadFramesClosesThePipeAfterAnOversizedLine(t *testing.T) {
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer read.Close()
+	defer write.Close()
+	frames := make(chan []byte, 2)
+	go readFrames(read, frames, nil)
+	sent := append(append(bytes.Clone(checkFrame), '\n'), bytes.Repeat([]byte("x"), frameLimit+1)...)
+	if _, err := write.Write(sent); err != nil {
+		t.Fatal(err)
+	}
+	var got [][]byte
+	for line := range frames {
+		got = append(got, line)
+	}
+	if len(got) != 1 || !bytes.Equal(got[0], checkFrame) {
+		t.Fatalf("frames %q", got)
+	}
+	// The reader closes the pipe before it reports the end of the frames.
+	if _, err := write.Write(append(bytes.Clone(quitFrame), '\n')); !errors.Is(err, syscall.EPIPE) {
+		t.Fatalf("a Quit frame was accepted after the end: %v", err)
+	}
+}
+
 func TestUpdateFramesAtExit(t *testing.T) {
 	const order = `{"schema":"farol.desktop-update/1","order":"check"}`
 	const restart = `{"schema":"farol.desktop-quit/1","drained":true,"restart":true}`

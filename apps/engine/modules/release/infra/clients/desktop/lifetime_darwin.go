@@ -210,18 +210,7 @@ func hold(command *exec.Cmd, desktop identity, queue int, metadata *os.File, sig
 	defer func() { metadata.Close(); close(done); <-readerDone }()
 	go func() {
 		defer close(readerDone)
-		defer close(frames)
-		s := bufio.NewScanner(metadata)
-		s.Buffer(make([]byte, frameLimit), frameLimit)
-		s.Split(exactLines)
-		for s.Scan() {
-			line := append([]byte(nil), s.Bytes()...)
-			select {
-			case frames <- line:
-			case <-done:
-				return
-			}
-		}
+		readFrames(metadata, frames, done)
 	}()
 	exited, status := false, 0
 	// The retained child is not reaped until its exit event, so its PID cannot
@@ -344,6 +333,27 @@ func (a *asyncDiagnostics) close(limit time.Duration) {
 	select {
 	case <-a.done:
 	case <-time.After(limit):
+	}
+}
+
+// readFrames hands over complete lines. An oversized line ends admission, and the
+// closed pipe makes the desktop's next write fail, so it does not count on the
+// watchdog.
+func readFrames(metadata io.ReadCloser, frames chan<- []byte, done <-chan struct{}) {
+	defer close(frames)
+	s := bufio.NewScanner(metadata)
+	s.Buffer(make([]byte, frameLimit), frameLimit)
+	s.Split(exactLines)
+	for s.Scan() {
+		line := append([]byte(nil), s.Bytes()...)
+		select {
+		case frames <- line:
+		case <-done:
+			return
+		}
+	}
+	if s.Err() != nil {
+		metadata.Close()
 	}
 }
 

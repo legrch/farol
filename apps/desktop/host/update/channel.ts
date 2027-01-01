@@ -68,7 +68,12 @@ export function createUpdateChannel(send: (line: string) => boolean) {
         listeners.delete(listener);
       };
     },
-    check: () => latest !== null && send(checkOrder),
+    // A running check or a staged update answers an order by itself. An order
+    // sent then could arrive late and start one check more.
+    check: () =>
+      latest !== null &&
+      ["idle", "current", "failed"].includes(latest.state) &&
+      send(checkOrder),
     restarting(wish: boolean) {
       restart = wish && latest?.state === "ready";
     },

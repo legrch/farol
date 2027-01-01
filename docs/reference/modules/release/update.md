@@ -22,7 +22,7 @@ The launcher writes status on descriptor 8. EOF or a read error still signals la
 {"schema":"farol.desktop-quit/1","drained":true,"restart":true}
 ```
 
-Only `ready` carries the accepted version. The version is empty for `idle`, `checking`, `current`, `failed` and `blocked`. The desktop waits for a valid status before sending an order or requesting a restart. The launcher retains the latest status until startup and drops writes to a full or closed pipe.
+Only `ready` carries the accepted version. The version is empty for `idle`, `checking`, `current`, `failed` and `blocked`. The desktop waits for a valid status before sending an order or requesting a restart, and sends no order while a check runs or an update is staged. The launcher retains the latest status until startup and drops writes to a full or closed pipe.
 
 An offer must be a fresh download with a strictly higher three-part version and a strictly higher decimal build number. The launcher dismisses informational, resumed and rejected offers without permanently skipping their version. Sparkle verifies the feed and download and prepares the update. The driver holds the ready reply and the supervisor stops checking.
 
