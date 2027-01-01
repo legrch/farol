@@ -398,6 +398,53 @@ describe("observe", () => {
     expect(world.observer.latest()?.observation).toEqual(UNRECOGNIZED);
   });
 
+  it("keeps the answer of a check while the window only looks at the page", async () => {
+    const check = deferred<unknown>();
+    const look = deferred<unknown>();
+    const answers = [check.promise, look.promise];
+    const world = rig(
+      fakeSurface({
+        answer: () => answers.shift() ?? Promise.resolve(NOTHING),
+      }),
+    );
+    const checked = world.observer.observe();
+    const looked = world.observer.observeSignInStatus();
+    check.resolve(AUTHENTICATED);
+    await expect(checked).resolves.toEqual(READY);
+    look.resolve(AUTHENTICATED);
+    await looked;
+    expect(world.observer.latest()?.sequence).toBe(world.observer.sequence());
+  });
+
+  it("takes back a positive answer once a look saw the page signed out", async () => {
+    const answers = [AUTHENTICATED, SIGNED_OUT];
+    const world = rig(
+      fakeSurface({ answer: async () => answers.shift() ?? NOTHING }),
+    );
+    await expect(world.observer.observe()).resolves.toEqual(READY);
+    const look = await world.observer.observeSignInStatus();
+    expect(look.state).toBe("signed_out");
+    expect(world.observer.isCurrentSignInStatus(look)).toBe(true);
+    expect(world.observer.latest()?.sequence).not.toBe(
+      world.observer.sequence(),
+    );
+  });
+
+  it("gives no status from a look that a check overtook", async () => {
+    const look = deferred<unknown>();
+    const answers = [look.promise, Promise.resolve(AUTHENTICATED)];
+    const world = rig(
+      fakeSurface({
+        answer: () => answers.shift() ?? Promise.resolve(NOTHING),
+      }),
+    );
+    const looked = world.observer.observeSignInStatus();
+    await expect(world.observer.observe()).resolves.toEqual(READY);
+    look.resolve(SIGNED_OUT);
+    await expect(looked).resolves.toEqual({ state: "unknown", binding: null });
+    expect(world.observer.latest()?.sequence).toBe(world.observer.sequence());
+  });
+
   it("returns the newer settled read to an older one that finished after it", async () => {
     const first = deferred<unknown>();
     const answers = [first.promise, Promise.resolve(AUTHENTICATED)];

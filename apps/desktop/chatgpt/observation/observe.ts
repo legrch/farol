@@ -107,7 +107,7 @@ export type ReadinessObserver<Surface> = Readonly<{
   readPage: (userGesture: boolean) => Promise<SignInRead>;
   // Makes every read begun so far stale: none of them can authorize anything.
   invalidate: () => void;
-  // The sequence of the newest read, and the newest settled observation.
+  // The sequence of the newest check, and the newest settled observation.
   sequence: () => number;
   latest: () => LatestReadiness<Surface> | null;
 }>;
@@ -116,9 +116,14 @@ export function createReadinessObserver<Surface extends ObservedSurface>(
   ports: ReadinessObserverPorts<Surface>,
 ): ReadinessObserver<Surface> {
   let readSequence = 0;
+  // The looks of `observeSignInStatus` have their own order. A look that began
+  // later says nothing against the answer of a check.
+  let lookSequence = 0;
   let currentObservation: Readonly<{
     result: ChatGptSignInStatusObservation;
     read: ReadinessRead<Surface>;
+    // The newest check when this look was settled.
+    after: number;
     startedAt: number;
     deadlineAt: number;
   }> | null = null;
@@ -130,8 +135,7 @@ export function createReadinessObserver<Surface extends ObservedSurface>(
     !ports.route.awaitingCommit() &&
     !ports.route.surface()?.webContents.isDestroyed();
 
-  const capture = (): ReadinessRead<Surface> => {
-    const sequence = ++readSequence;
+  const capture = (sequence: number): ReadinessRead<Surface> => {
     const surface = ports.route.surface();
     return {
       sequence,
@@ -228,7 +232,7 @@ export function createReadinessObserver<Surface extends ObservedSurface>(
     readPageUntil(userGesture, null);
 
   const observe = async (): Promise<ChatGptPageObservation> => {
-    const document = capture();
+    const document = capture(++readSequence);
     const { sequence, surface, documentGeneration, url } = document;
     const read = await readPageUntil(
       true,
@@ -298,7 +302,8 @@ export function createReadinessObserver<Surface extends ObservedSurface>(
         if (!available()) return unconfirmedReadiness("admission", null);
         const startedAt = ports.clock.now();
         const deadlineAt = startedAt + READINESS_OBSERVATION_MS;
-        const read = capture();
+        const read = capture(++lookSequence);
+        let after = readSequence;
         if (!documentCurrent(read))
           return unconfirmedReadiness("document-not-current", null);
         const answer = await Promise.race([
@@ -320,13 +325,16 @@ export function createReadinessObserver<Surface extends ObservedSurface>(
           now < startedAt ||
           now >= deadlineAt ||
           !available() ||
-          read.sequence !== readSequence ||
+          read.sequence !== lookSequence ||
+          after !== readSequence ||
           !documentCurrent(read)
         )
           return unconfirmedReadiness(
             "unconfirmed",
             answer?.observation.state ?? null,
           );
+        // A page seen signed out takes back every earlier positive answer.
+        if (answer.observation.state === "signed_out") after = ++readSequence;
         const result: ChatGptSignInStatusObservation = Object.freeze({
           state: answer.observation.state,
           binding: Object.freeze({
@@ -334,7 +342,7 @@ export function createReadinessObserver<Surface extends ObservedSurface>(
             documentGeneration: read.documentGeneration,
           }),
         });
-        currentObservation = { result, read, startedAt, deadlineAt };
+        currentObservation = { result, read, after, startedAt, deadlineAt };
         return result;
       } catch {
         // Native exceptions never escape as page content or positive evidence.
@@ -356,7 +364,8 @@ export function createReadinessObserver<Surface extends ObservedSurface>(
         now >= retained.startedAt &&
         now < retained.deadlineAt &&
         available() &&
-        retained.read.sequence === readSequence &&
+        retained.read.sequence === lookSequence &&
+        retained.after === readSequence &&
         documentCurrent(retained.read)
       )
         return true;
