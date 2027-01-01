@@ -46,6 +46,8 @@ export function offer(name, base, bytes, key) {
 <sparkle:bundleIdentifier>${bundleId(name)}</sparkle:bundleIdentifier>
 <item><title>Farol 1.0.1</title><sparkle:version>${name === "lower" ? "99" : "101"}</sparkle:version>
 <sparkle:shortVersionString>1.0.1</sparkle:shortVersionString>
+<sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+<sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
 <enclosure url="${base}/Farol.zip" type="application/octet-stream" length="${archive.length}" sparkle:edSignature="${signature}"/>
 </item></channel></rss>
 `;

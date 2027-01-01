@@ -50,6 +50,8 @@ fourteen scenarios. The journey uses ad hoc signatures, a stand-in for Electron
 and a stub backend. It prints each verdict and removes the disposable apps and
 the test identifier’s caches and preferences on exit.
 
+After preparing the signed release ZIP, [make and check the appcast](appcast.md).
+
 ## Before upgrading Sparkle
 
 Verify the upstream tag, commit, archive SHA-256, license and Xcode build.

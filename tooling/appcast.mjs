@@ -1,0 +1,381 @@
+import { execFileSync } from "node:child_process";
+import {
+  createHash,
+  createPrivateKey,
+  createPublicKey,
+  verify,
+} from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+import { assertBuildIdentity } from "./build-identity-contract.mjs";
+import { productBundleName, productName } from "./harness-identity.ts";
+import { RELEASE_TAG } from "./release-identity.mjs";
+import {
+  assertAboveLastUnsigned,
+  BUNDLE_ID,
+  RESOURCES,
+} from "./signing-policy.mjs";
+import { signArchive, signFeed, verifyFeed } from "./sparkle-signature.mjs";
+import {
+  archiveName,
+  releaseRepository,
+  signedRelease,
+  regular,
+} from "./verify-release-assets.mjs";
+
+function requireValue(ok, code) {
+  if (!ok) throw new Error(code);
+}
+
+const systemVersion =
+  /^[1-9][0-9]*\.(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*))?$/u;
+
+function privateKey(file) {
+  const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
+  let fd;
+  try {
+    fd = fs.openSync(file, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+    const info = fs.fstatSync(fd);
+    requireValue(
+      info.isFile() &&
+        info.uid === process.getuid() &&
+        !(info.mode & 0o077) &&
+        info.size <= 4096,
+      "APPCAST_KEY_FILE_INVALID",
+    );
+    const pem = fs.readFileSync(fd, "utf8");
+    const match =
+      /^-----BEGIN PRIVATE KEY-----\r?\n([A-Za-z0-9+/=\r\n]+)\r?\n-----END PRIVATE KEY-----(?:\r?\n)?$/u.exec(
+        pem,
+      );
+    if (!match) throw new Error();
+    const der = Buffer.from(match[1], "base64");
+    const key = createPrivateKey({ key: der, format: "der", type: "pkcs8" });
+    if (
+      key.asymmetricKeyType !== "ed25519" ||
+      der.toString("base64") !== match[1].replace(/[\r\n]/gu, "") ||
+      !key.export({ format: "der", type: "pkcs8" }).equals(der)
+    )
+      throw new Error();
+    return key;
+  } catch {
+    throw new Error("APPCAST_KEY_FILE_INVALID");
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
+function publicKey(base64) {
+  const raw = Buffer.from(base64, "base64");
+  requireValue(
+    raw.length === 32 && raw.toString("base64") === base64,
+    "APPCAST_PUBLIC_KEY_INVALID",
+  );
+  return createPublicKey({
+    format: "jwk",
+    key: { kty: "OKP", crv: "Ed25519", x: raw.toString("base64url") },
+  });
+}
+
+// Read the same snapshot used for the digest and signature. Python's standard
+// library understands the producer's ZIP and plist formats without extraction.
+function packageUpdates(bytes, release) {
+  let metadata;
+  try {
+    const output = execFileSync(
+      "/usr/bin/python3",
+      [
+        "-I",
+        "-c",
+        `
+import io, json, plistlib, sys, zipfile
+with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as archive:
+    def read(name, limit):
+        entries = [item for item in archive.infolist() if item.filename == name]
+        if len(entries) != 1 or entries[0].file_size > limit:
+            raise ValueError()
+        return archive.read(entries[0])
+    build = json.loads(read(sys.argv[1], 16 * 1024 * 1024))
+    info = plistlib.loads(read(sys.argv[2], 1024 * 1024))
+    identity = json.loads(read(sys.argv[3], 8192))
+    artifact = json.loads(read("artifact.json", 16384))
+    print(json.dumps(dict(artifact=artifact, identity=identity, updates=build["updates"],
+                          manifest=dict(buildId=build["buildId"], version=build["version"], bundleId=build["bundleId"]),
+                          publicEdKey=info["SUPublicEDKey"], feedUrl=info["SUFeedURL"],
+                          minimum=info["LSMinimumSystemVersion"], identifier=info["CFBundleIdentifier"],
+                          short=info["CFBundleShortVersionString"], build=info["CFBundleVersion"])))
+`,
+        `${productBundleName}/${RESOURCES}/build-manifest.json`,
+        `${productBundleName}/Contents/Info.plist`,
+        `${productBundleName}/${RESOURCES}/build-identity.json`,
+      ],
+      { input: bytes, stdio: ["pipe", "pipe", "ignore"], maxBuffer: 65536 },
+    );
+    metadata = JSON.parse(output);
+    assertBuildIdentity(metadata.identity);
+  } catch {
+    throw new Error("APPCAST_PACKAGE_INVALID");
+  }
+  const {
+    artifact,
+    identity,
+    manifest,
+    updates,
+    publicEdKey,
+    feedUrl,
+    minimum,
+    identifier,
+    short,
+    build,
+  } = metadata;
+  requireValue(
+    artifact?.schema === 8 &&
+      artifact.signing?.kind === release.signing &&
+      artifact.signing.teamId === release.teamId &&
+      artifact.signing.identifier === BUNDLE_ID &&
+      artifact.notarized === true &&
+      [
+        "bundleId",
+        "version",
+        "buildVersion",
+        "sourceCommit",
+        "buildId",
+        "artifactSha256",
+      ].every((name) => artifact[name] === release[name]),
+    "APPCAST_SIGNED_PACKAGE_REQUIRED",
+  );
+  requireValue(
+    ["buildId", "version", "bundleId"].every(
+      (name) =>
+        manifest[name] === release[name] && identity[name] === release[name],
+    ) &&
+      ["buildVersion", "sourceCommit", "sourceTreeDigest", "sourceDirty"].every(
+        (name) => identity[name] === release[name],
+      ) &&
+      identity.updateChannel === "github-stable" &&
+      identifier === BUNDLE_ID &&
+      short === release.version &&
+      build === release.buildVersion &&
+      typeof feedUrl === "string" &&
+      typeof publicEdKey === "string" &&
+      // Sparkle reads the plist; the manifest only declares the same settings.
+      updates.feedUrl === feedUrl &&
+      updates.publicEdKey === publicEdKey &&
+      typeof minimum === "string" &&
+      systemVersion.test(minimum),
+    "APPCAST_PACKAGE_INVALID",
+  );
+  return { publicEdKey, feedUrl, minimum };
+}
+
+function validateVersion({ version, buildVersion }) {
+  requireValue(
+    typeof version === "string" &&
+      RELEASE_TAG.test(`v${version}`) &&
+      version
+        .split(".")
+        .every(
+          (part) =>
+            /^\d{1,20}$/u.test(part) && BigInt(part) <= 18446744073709551615n,
+        ) &&
+      typeof buildVersion === "string" &&
+      /^[1-9][0-9]{0,8}$/u.test(buildVersion),
+    "APPCAST_VERSION_INVALID",
+  );
+  assertAboveLastUnsigned({ version, buildVersion });
+}
+
+function readRelease(directory, key) {
+  const file = path.join(directory, "farol-release.json");
+  regular(file, 16384);
+  const release = JSON.parse(fs.readFileSync(file, "utf8"));
+  requireValue(
+    release && signedRelease(release),
+    "APPCAST_SIGNED_RELEASE_REQUIRED",
+  );
+  validateVersion(release);
+  const { version, buildVersion } = release;
+  requireValue(
+    release.repository === releaseRepository &&
+      release.bundleId === BUNDLE_ID &&
+      release.product === productName &&
+      release.channel === "stable" &&
+      release.platform === "darwin" &&
+      release.arch === "arm64" &&
+      release.sourceDirty === false &&
+      typeof release.sourceCommit === "string" &&
+      /^[a-f0-9]{40}$/u.test(release.sourceCommit) &&
+      release.archiveName === archiveName(version) &&
+      ["buildId", "artifactSha256", "sourceTreeDigest", "archiveSha256"].every(
+        (name) =>
+          typeof release[name] === "string" &&
+          /^[a-f0-9]{64}$/u.test(release[name]),
+      ),
+    "APPCAST_RELEASE_INVALID",
+  );
+  const archive = path.join(directory, release.archiveName);
+  const info = regular(archive, 2147483648);
+  requireValue(
+    info.size === release.archiveSize,
+    "APPCAST_ARCHIVE_SIZE_INVALID",
+  );
+  const bytes = fs.readFileSync(archive);
+  requireValue(
+    bytes.length === release.archiveSize &&
+      createHash("sha256").update(bytes).digest("hex") ===
+        release.archiveSha256,
+    "APPCAST_ARCHIVE_DIGEST_INVALID",
+  );
+  const { publicEdKey, feedUrl, minimum } = packageUpdates(bytes, release);
+  const raw = Buffer.from(key.export({ format: "jwk" }).x, "base64url");
+  requireValue(
+    raw.toString("base64") === publicEdKey,
+    "APPCAST_PACKAGE_KEY_MISMATCH",
+  );
+  return { version, buildVersion, minimum, feedUrl, bytes };
+}
+
+function xml({ version, buildVersion, minimum, length, signature }) {
+  // All substitutions have closed alphabets (versions, decimal length, base64
+  // and pinned identity). Escape the attribute value at the XML boundary.
+  const url = `https://github.com/${releaseRepository}/releases/download/v${version}/${archiveName(version)}`;
+  const escaped = url
+    .replaceAll("&", "&amp;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("<", "&lt;");
+  return `<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>${productName}</title>
+    <sparkle:bundleIdentifier>${BUNDLE_ID}</sparkle:bundleIdentifier>
+    <item>
+      <sparkle:version>${buildVersion}</sparkle:version>
+      <sparkle:shortVersionString>${version}</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>${minimum}</sparkle:minimumSystemVersion>
+      <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+      <enclosure url="${escaped}" length="${length}" type="application/octet-stream" sparkle:edSignature="${signature}"/>
+    </item>
+  </channel>
+</rss>
+`;
+}
+
+function readFeed(text, key) {
+  requireValue(verifyFeed(text, key), "APPCAST_SIGNATURE_INVALID");
+  const field = (pattern) => pattern.exec(text)?.[1];
+  const item = {
+    version: field(/<sparkle:shortVersionString>([0-9.]+)</u),
+    buildVersion: field(/<sparkle:version>([0-9]+)</u),
+    minimum: field(/<sparkle:minimumSystemVersion>([0-9.]+)</u),
+    length: field(/ length="([1-9][0-9]*)"/u),
+    signature: field(/ sparkle:edSignature="([a-zA-Z0-9+/]{86}==)"/u),
+  };
+  requireValue(
+    Object.values(item).every(Boolean) &&
+      systemVersion.test(item.minimum) &&
+      Number(item.length) <= 2147483648 &&
+      Buffer.from(item.signature, "base64").toString("base64") ===
+        item.signature &&
+      text.slice(0, text.indexOf("<!--")) === xml(item),
+    "APPCAST_XML_INVALID",
+  );
+  validateVersion(item);
+  return item;
+}
+
+function check(text, release, key) {
+  const item = readFeed(text, key);
+  requireValue(
+    item.version === release.version &&
+      item.buildVersion === release.buildVersion &&
+      item.minimum === release.minimum,
+    "APPCAST_VERSION_MISMATCH",
+  );
+  requireValue(
+    item.length === String(release.bytes.length),
+    "APPCAST_LENGTH_MISMATCH",
+  );
+  const signature = Buffer.from(item.signature, "base64");
+  requireValue(
+    verify(null, release.bytes, key, signature),
+    "APPCAST_ARCHIVE_SIGNATURE_INVALID",
+  );
+}
+
+function feedFile(file) {
+  const info = fs.lstatSync(file);
+  requireValue(info.isFile() && info.size <= 16384, "APPCAST_FILE_INVALID");
+  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+    fs.readFileSync(file),
+  );
+}
+
+export function appcast([command, ...args]) {
+  const names =
+    command === "make"
+      ? ["release", "previous", "key", "out"]
+      : ["release", "appcast", "public-key"];
+  requireValue(
+    ["make", "check"].includes(command) &&
+      args.length === names.length &&
+      names.every((name) =>
+        args.some(
+          (arg) =>
+            arg.startsWith("--" + name + "=") && arg.length > name.length + 3,
+        ),
+      ),
+    "APPCAST_ARGUMENT_INVALID",
+  );
+  const options = Object.fromEntries(
+    names.map((name) => [name, { type: "string" }]),
+  );
+  const { values } = parseArgs({ args, options });
+  const key = command === "make" ? privateKey(values.key) : undefined;
+  const pub = key ? createPublicKey(key) : publicKey(values["public-key"]);
+  const release = readRelease(values.release, pub);
+  if (key) {
+    if (values.previous !== "none") {
+      const previous = readFeed(feedFile(values.previous), pub);
+      try {
+        assertAboveLastUnsigned(release, previous);
+      } catch {
+        throw new Error("APPCAST_NOT_NEWER");
+      }
+    }
+    const text = signFeed(
+      xml({
+        ...release,
+        length: release.bytes.length,
+        signature: signArchive(release.bytes, key),
+      }),
+      key,
+    );
+    check(text, release, pub);
+    fs.writeFileSync(values.out, text, { flag: "wx" });
+  } else {
+    check(feedFile(values.appcast), release, pub);
+  }
+  return {
+    version: release.version,
+    buildVersion: release.buildVersion,
+    feedUrl: release.feedUrl,
+  };
+}
+
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  try {
+    console.log(JSON.stringify(appcast(process.argv.slice(2))));
+  } catch (error) {
+    console.error(
+      /^[A-Z][A-Z0-9_]+$/u.test(error.message)
+        ? error.message
+        : "APPCAST_INPUT_INVALID",
+    );
+    process.exitCode = 1;
+  }
+}
