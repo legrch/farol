@@ -124,8 +124,8 @@ export function qualifyDesktopMain({
   };
 }
 
-// A shell may exec the packaged Go launcher without changing its lifetime.
-// Keep the original kernel birth and parent; admit only the established backend.
+// A script hands its PID to the backend. A native launcher keeps its image.
+// Both keep their original kernel birth and parent.
 export function qualifyGuardianAfterExec({
   before,
   after,

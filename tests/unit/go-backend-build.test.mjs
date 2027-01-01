@@ -352,6 +352,11 @@ async function fixture(options = {}) {
   await fs.writeFile(path.join(sdk, "test-launcher"), "launcher fixture", {
     mode: 0o500,
   });
+  const dependencies = modules.inputs.map(({ modulePath, version }, index) => ({
+    Path: modulePath,
+    Version: version,
+    Sum: testH1(modules.filesByModule[index]),
+  }));
   const script = `#!/bin/sh
 set -eu
 printf '%s\\n' "$*" >> ${quote(log)}
@@ -363,11 +368,11 @@ case "$1" in
       printf '%s\\n' ${quote(options.version ?? "go version go1.27.3 darwin/arm64")}
     else
       case "$4" in */farol-launcher)
-        printf '%s\\n' ${quote(JSON.stringify(options.launcherInfo ?? binaryInfo({ Path: `${MODULE}/apps/engine/cmd/launcher`, Deps: [] })))}
+        printf '%s\\n' ${quote(JSON.stringify(options.launcherInfo ?? binaryInfo({ Path: `${MODULE}/apps/engine/cmd/launcher`, Deps: dependencies.filter(({ Path }) => ["github.com/legrch/netgex", "golang.org/x/sys"].includes(Path)) })))}
         exit 0 ;;
       esac
       ${options.identityAction ?? ""}
-      printf '%s\\n' ${quote(options.rawInfo ?? JSON.stringify(options.info ?? binaryInfo({ Path: `${MODULE}/${entry}`, Deps: modules.inputs.map(({ modulePath, version }, index) => ({ Path: modulePath, Version: version, Sum: testH1(modules.filesByModule[index]) })) })))}
+      printf '%s\\n' ${quote(options.rawInfo ?? JSON.stringify(options.info ?? binaryInfo({ Path: `${MODULE}/${entry}`, Deps: dependencies })))}
     fi ;;
   build)
     [ "$GOTOOLCHAIN" = local ] && [ "$GOENV" = off ] && [ "$GOWORK" = off ]
@@ -523,10 +528,25 @@ describe("candidate-local Go backend build contract", () => {
   it.each([
     ["another program", { Path: `${MODULE}/apps/engine/cmd/farol`, Deps: [] }],
     [
-      "a dependency",
+      "linked to an unknown module",
       {
         Path: `${MODULE}/apps/engine/cmd/launcher`,
         Deps: [{ Path: "example.com/x", Version: "v1.0.0", Sum: "h1:x" }],
+      },
+    ],
+    [
+      "linked to nothing",
+      { Path: `${MODULE}/apps/engine/cmd/launcher`, Deps: [] },
+    ],
+    [
+      "silent about its modules",
+      { Path: `${MODULE}/apps/engine/cmd/launcher`, Deps: undefined },
+    ],
+    [
+      "linked to a module with a forged sum",
+      {
+        Path: `${MODULE}/apps/engine/cmd/launcher`,
+        Deps: [{ Path: "golang.org/x/sys", Version: "v0.50.0", Sum: "forged" }],
       },
     ],
   ])("refuses a launcher that is %s", async (_name, info) => {

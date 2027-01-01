@@ -173,7 +173,7 @@ func TestLifetimeActor(t *testing.T) {
 			c.Wait()
 			os.Exit(82)
 		}
-		os.Exit(hold(c, desktop, q, r, os.Stderr))
+		os.Exit(hold(c, desktop, q, r, make(chan os.Signal), os.Stderr))
 	}
 	os.Exit(83)
 }

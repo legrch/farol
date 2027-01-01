@@ -210,10 +210,15 @@ entitlements, and that `codesign` prints the requirement as the policy expects.
 
 ## The native launcher before any signature
 
-`apps/engine/cmd/launcher` is a small Go program that replaces the shell script: it
-sets `ELECTRON_FORCE_IS_PACKAGED` and becomes
-`Resources/app/farol-backend run-desktop-launcher`, with the same process ID,
-arguments and exit code.
+`apps/engine/cmd/launcher` runs as `Contents/MacOS/Farol` until the desktop exits.
+It checks that `Contents/Resources/app/farol-backend` exists and is executable
+before starting Electron. A missing backend gives exit code 127 and one that
+its permissions do not let run gives 126. It does not read the engine: the desktop
+compares the engine's bytes with the package before it uses it. The launcher passes that path to the [release module](README.md)
+to locate the desktop. It runs the same command as the script in its own process,
+so the kernel keeps the original executable and PID. Electron receives the app
+directory, the original arguments and `ELECTRON_FORCE_IS_PACKAGED=true`. The
+launcher forwards signals and returns the desktop supervisor's exit code.
 
 Every build that has authenticated Go inputs compiles it. This puts it into the package,
 whose `build-manifest.json` then names it as `launcher`:

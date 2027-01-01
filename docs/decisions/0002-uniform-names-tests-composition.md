@@ -90,7 +90,9 @@ errors.New("missing")`, `var pattern = regexp.MustCompile(…)`) is not
 ### 3. Composition root
 
 - `boot` holds `app.go` (the application), `commands.go` (the command table) and
-  `server.go` (the server of serve). The only subpackage is `boot/container`.
+  `server.go` (the server of serve). Its subpackages are `boot/container` and
+  `boot/launcher` (amended 2027-01-01): one file, which assembles only the supervisor of the
+  desktop for the packaged app's own program and imports nothing else.
   The typed calls that are opened stand there beside the owners they serve
   (amended 2026-12-31: before, `boot/bind` held them). Test data and tests of the engine's public
   behavior belong under `tests/` (decision 2).
@@ -439,7 +441,7 @@ rules report everywhere and block only where a scope is migrated:
 | `GO_TEST_ORPHAN`          | Test without its same-named source (except `<package>_test.go`).                                                                                                                                                                                                        |
 | `GO_TEST_MISSING`         | File with behavior without its test (outside `boot`, `cmd`, `gen`).                                                                                                                                                                                                     |
 | `GO_BOOT_TEST`            | Test or `testdata/` under `boot/`, `boot/container` included (decision 2).                                                                                                                                                                                              |
-| `GO_BOOT_FILE`            | `boot/` or `boot/container/` file outside its list, or another subpackage ([ADR-0005](0005-assembly-container.md)).                                                                                                                                                     |
+| `GO_BOOT_FILE`            | `boot/` or `boot/container/` file outside its list, `boot/launcher` beyond its one file, or another subpackage ([ADR-0005](0005-assembly-container.md)).                                                                                                                |
 | `GO_BOOT_LOGIC`           | Logic in `boot/` (decision 3): one row per kind and file with an amount.                                                                                                                                                                                                |
 | `GO_OPERATION_SHAPE`      | Service method, application type or contract type shape (decision 4).                                                                                                                                                                                                   |
 | `GO_CAPABILITY_DIRECTION` | Capability imports a service (ADR-0001).                                                                                                                                                                                                                                |

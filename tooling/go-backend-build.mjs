@@ -11,6 +11,7 @@ const MODULE = "github.com/legrch/farol";
 const VERSION = "go1.27.3";
 const ENTRY = "./apps/engine/cmd/farol";
 const LAUNCHER = "./apps/engine/cmd/launcher";
+const LAUNCHER_MODULES = ["github.com/legrch/netgex", "golang.org/x/sys"];
 const SYMBOL = `${MODULE}/apps/engine/boot.BuildID`;
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const fail = (code) => {
@@ -1103,7 +1104,7 @@ export async function buildGoBackend({
       buildIdentity.buildId,
     );
     // The app's own executable comes from the same authenticated compiler and
-    // source. It has no dependency and no build ID of its own. The compiler does
+    // source. It links a subset of the same authenticated modules. The compiler does
     // not run again over inputs that moved under its first run.
     await assertSnapshotUnchanged(
       moduleSnapshot,
@@ -1142,8 +1143,11 @@ export async function buildGoBackend({
       fail("BINARY_IDENTITY_INVALID");
     }
     assertBinaryInfo(launcherInfo, platform, LAUNCHER);
-    if ((launcherInfo.Deps ?? []).length !== 0)
-      fail("LAUNCHER_DEPENDENCY_INVALID");
+    assertBinaryDependencies(launcherInfo, modules);
+    // Without these it cannot supervise a desktop.
+    for (const required of LAUNCHER_MODULES)
+      if (!(launcherInfo.Deps ?? []).some(({ Path }) => Path === required))
+        fail("LAUNCHER_DEPENDENCY_INVALID");
     await assertSnapshotUnchanged(initial, source);
     await assertModuleInputsUnchanged(modules);
     await assertSnapshotUnchanged(
