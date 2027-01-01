@@ -4,6 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { BridgeError } from "../../engine/bridge/errors";
+import { drainOwnedChildren } from "./drain";
 import {
   QUIT_TRACE_FILE_NAME,
   QUIT_TRACE_MAX_ATTEMPTS,
@@ -32,6 +34,70 @@ const line = (lifetime: string, attempt: string, stage = "drain-entered") =>
   JSON.stringify({ lifetime, attempt, ms: 0, stage });
 
 describe("Quit trace: diagnostic, bounded, never in the Quit path", () => {
+  it("writes only the first safe failure code for each failed closer", async () => {
+    const state = await root();
+    const trace = createQuitTrace({ directory: state, pid: 42 });
+    const detail = "cannot read /private/owner/session";
+    const failures = [
+      new BridgeError("unknown", "fresh_session_terminal_unconfirmed"),
+      Object.assign(new Error(detail), {
+        code: "FRESH_SESSION_DRAIN_UNCONFIRMED",
+      }),
+      new AggregateError(
+        [
+          new Error(detail),
+          new Error("backend_cleanup_unconfirmed"),
+          new Error("LATER_FAILURE"),
+        ],
+        "CLOSE_FAILED",
+      ),
+      new Error("CONNECTOR_STOP_UNCONFIRMED"),
+      new Error(detail),
+      Object.assign(new Error(detail), { code: detail }),
+      new Error("first_code\n/private/owner/session"),
+      new Error("a".repeat(65)),
+    ];
+    const receipt = await drainOwnedChildren(
+      failures.map((error) => ({
+        name: "go-core",
+        close: async () => {
+          throw error;
+        },
+      })),
+      1_000,
+      undefined,
+      trace.record,
+    );
+    expect(receipt).toEqual({
+      drained: false,
+      unconfirmed: failures.map(() => "go-core"),
+    });
+    await trace.flushed();
+    const raw = await fs.readFile(
+      path.join(state, QUIT_TRACE_FILE_NAME),
+      "utf8",
+    );
+    const ends = raw
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line))
+      .filter((record) => record.stage === "closer-end");
+    expect(ends.map((event) => event.code)).toEqual([
+      "fresh_session_terminal_unconfirmed",
+      "FRESH_SESSION_DRAIN_UNCONFIRMED",
+      "backend_cleanup_unconfirmed",
+      "CONNECTOR_STOP_UNCONFIRMED",
+      "unclassified",
+      "unclassified",
+      "unclassified",
+      "unclassified",
+    ]);
+    expect(ends.every((event) => event.result === "failed")).toBe(true);
+    expect(raw).not.toMatch(
+      /owner|cannot read|first_code|LATER_FAILURE|stack|message/u,
+    );
+  });
+
   it("keeps only the newest attempts within the attempt and byte limits", () => {
     const lines = Array.from({ length: 15 }, (_, i) => line("p", `a${i}`));
     const kept = retainQuitTrace(["not json", ...lines]);
