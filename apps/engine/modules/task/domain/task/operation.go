@@ -1,6 +1,7 @@
 package task
 
 import (
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
@@ -17,6 +18,38 @@ type Intent struct {
 	ExactDispatchID string `json:",omitzero"`
 }
 
+func (i Intent) Valid() bool {
+	if !ID(i.OperationID) || !ID(i.TaskID) || !digest.Valid(i.Digest) || !i.Binding.Valid() || !i.Parent.Valid() {
+		return false
+	}
+	if i.Admission != (AdmissionBinding{}) && (!i.Admission.Valid() || i.Admission.TaskID != i.TaskID) {
+		return false
+	}
+	if i.ExactDispatchID != "" && (!ID(i.ExactDispatchID) || i.Action != Cancel && i.Action != Deliver) {
+		return false
+	}
+	if i.Action == Create {
+		return i.Expected == (Reference{})
+	}
+	if !i.Expected.Complete(i.Binding.Provider) {
+		return false
+	}
+	return i.Action == Continue && i.Binding.Provider == Codex || i.Action == Resume && i.Binding.Provider == Claude || i.Action == Message || i.Action == Cancel || i.Action == Deliver
+}
+
+// Matches checks the caller's task identity before looking up the current revision.
+func (i Intent) Matches(prepared Task) bool {
+	return i.boundTo(prepared) && prepared.admission.Binding == i.Admission
+}
+
+func (i Intent) boundTo(t Task) bool {
+	return t.id == i.TaskID && t.binding == i.Binding && t.parent == i.Parent
+}
+
+func (i Intent) targets(t Task) bool {
+	return i.boundTo(t) && t.run.Reference == i.Expected
+}
+
 // Operation keeps the admitted identity and the state it may change together.
 type Operation struct {
 	prepared Task
@@ -27,7 +60,7 @@ func (before Task) Prepare(intent Intent, selected AdmissionBinding) (Operation,
 	if !before.valid() {
 		return Operation{}, domain.ErrInvalid
 	}
-	if before.id != intent.TaskID || before.binding != intent.Binding || before.parent != intent.Parent || before.run.Reference != intent.Expected {
+	if !intent.targets(before) {
 		return Operation{}, domain.ErrIdentity
 	}
 	if selected == (AdmissionBinding{}) {
@@ -60,6 +93,63 @@ func (before Task) Prepare(intent Intent, selected AdmissionBinding) (Operation,
 		}
 	}
 	return Operation{before, intent}, nil
+}
+
+// CheckPrepared verifies a proposed task after the journal has checked the
+// intent, its binding to the proposal and the absence of pending work.
+func (before Task) CheckPrepared(i Intent, prepared Task) error {
+	if i.Action == Create {
+		initial, err := New(i.TaskID, i.Binding, i.Parent)
+		if err != nil {
+			return err
+		}
+		op, err := initial.Prepare(i, i.Admission)
+		if err != nil || op.prepared != prepared {
+			return domain.ErrInvalid
+		}
+		return nil
+	}
+	if i.ExactDispatchID != "" && i.ExactDispatchID != before.run.DispatchID {
+		return domain.ErrIdentity
+	}
+	if !prepared.valid() || !i.boundTo(prepared) || prepared.run != before.run || !i.targets(before) {
+		return domain.ErrIdentity
+	}
+	switch i.Action {
+	case Continue, Resume:
+		if !before.Allows(i.Action, Capabilities{Continue: true, Resume: true}) {
+			return domain.ErrState
+		}
+		// An unowned follow-up selects no admission. The journal checks its
+		// ownership against earlier operations when it validates the image.
+		if i.Admission == (AdmissionBinding{}) {
+			return nil
+		}
+		if prepared.admission.State != AdmissionActive {
+			return domain.ErrState
+		}
+	case Message, Cancel:
+		if !before.Allows(i.Action, Capabilities{Message: true, Cancel: true}) {
+			return domain.ErrState
+		}
+		if prepared.admission.Binding != before.admission.Binding {
+			return domain.ErrIdentity
+		}
+	case Deliver:
+		if !before.run.Lifecycle.Terminal() || !before.run.Reference.Complete(before.binding.Provider) || before.parent.ThreadID == "" || before.run.DispatchID == "" || before.run.DeliveryDispatchID == before.run.DispatchID || prepared.admission != before.admission {
+			return domain.ErrState
+		}
+	default:
+		return domain.ErrInvalid
+	}
+	op, err := before.Prepare(i, i.Admission)
+	if err != nil {
+		return err
+	}
+	if op.prepared != prepared {
+		return domain.ErrIdentity
+	}
+	return nil
 }
 
 // Pending is an operation that the journal still holds open. It was
@@ -120,16 +210,12 @@ func (t Operation) Apply(r Receipt) (Task, error) {
 			return before, err
 		}
 		next.run = run
-	case Message:
-		if r.Reference != intent.Expected || r.Lifecycle != Running || r.Result != "" || r.CancelRequested {
-			return before, domain.ErrIdentity
-		}
-	case Cancel:
-		if r.Reference != intent.Expected || r.Lifecycle != Running || !r.CancelRequested || r.Result != "" {
+	case Message, Cancel:
+		if !r.control(intent) {
 			return before, domain.ErrIdentity
 		}
 		// Cancellation acknowledgement is only requested, never terminal proof.
-		next.run.CancelRequested = true
+		next.run.CancelRequested = r.CancelRequested
 	default:
 		return before, domain.ErrInvalid
 	}
@@ -152,7 +238,10 @@ func (next Task) closed() Task {
 
 // Accepts binds progress to this dispatch before the journal records it.
 func (t Operation) Accepts(lineage, ref Reference) bool {
-	intent := t.intent
+	return t.intent.accepts(lineage, ref)
+}
+
+func (intent Intent) accepts(lineage, ref Reference) bool {
 	if !lineage.Extend(ref, intent.Binding.Provider) {
 		return false
 	}
@@ -170,4 +259,18 @@ func (t Operation) Accepts(lineage, ref Reference) bool {
 	default:
 		return intent.Action == Create
 	}
+}
+
+// CheckNext verifies the caller's task after the receipt has been checked.
+func (t Operation) CheckNext(r Receipt, next Task) error {
+	expected, err := t.Apply(r)
+	if err != nil {
+		return err
+	}
+	// A stored completion also closes a terminal admission when delivery
+	// acknowledged a run that had already ended.
+	if !expected.valid() || next != expected.closed() {
+		return domain.ErrIdentity
+	}
+	return nil
 }

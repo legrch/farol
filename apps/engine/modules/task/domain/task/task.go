@@ -236,11 +236,16 @@ func (t Task) valid() bool {
 	if !ID(t.id) || !t.binding.Valid() || !t.parent.Valid() || !t.run.Lifecycle.Valid() || !validResult(t.run.Result) {
 		return false
 	}
-	if a := t.admission; a != (ExecutionAdmission{}) && (!a.Binding.Valid() || a.Binding.TaskID != t.id || !a.State.Valid()) {
+	if !t.admission.validFor(t.id) {
 		return false
 	}
 	if t.run.Lifecycle == Unknown || t.run.Lifecycle == Refused {
 		return t.run.Reference == (Reference{}) && t.run.DispatchID == "" && t.run.Result == "" && !t.run.CancelRequested && t.run.DeliveryDispatchID == ""
 	}
 	return ID(t.run.DispatchID) && t.run.Reference.Complete(t.binding.Provider) && (t.run.DeliveryDispatchID == "" || t.run.DeliveryDispatchID == t.run.DispatchID && t.run.Lifecycle.Terminal())
+}
+
+// ValidFor checks a stored task against its key and whether an operation is pending.
+func (t Task) ValidFor(id string, pending string) bool {
+	return t.id == id && t.valid() && (pending != "" || t.closed() == t)
 }

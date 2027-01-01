@@ -52,7 +52,7 @@ func (j *Filesystem) admit(ctx context.Context, i task.Intent, revision uint64, 
 	var admitted *repo.Admission
 	size, operations := filesystemBounds(i.Action)
 	err = j.updateWithin(ctx, size, func(image *filesystemImage) (bool, error) {
-		if !filesystemIntent(i) || prepared.ID() != i.TaskID || prepared.Binding() != i.Binding || prepared.Parent() != i.Parent || prepared.Admission().Binding != i.Admission {
+		if !i.Valid() || !i.Matches(prepared) {
 			return false, domain.ErrInvalid
 		}
 		if op, found := image.Operations[i.OperationID]; found {
@@ -88,7 +88,7 @@ func (j *Filesystem) admit(ctx context.Context, i task.Intent, revision uint64, 
 			if len(image.Tasks) >= filesystemMaxTasks {
 				return false, domain.ErrFull
 			}
-			if revision != 0 || prepared.Reference() != (task.Reference{}) || prepared.Lifecycle() != task.Unknown || prepared.Result() != "" || prepared.DispatchID() != "" || prepared.CancelRequested() || prepared.DeliveryDispatchID() != "" || !filesystemAdmission(prepared.Admission(), i.TaskID) || (i.Admission != (task.AdmissionBinding{}) && prepared.Admission().State != task.AdmissionActive) {
+			if revision != 0 {
 				return false, domain.ErrInvalid
 			}
 		} else {
@@ -100,8 +100,15 @@ func (j *Filesystem) admit(ctx context.Context, i task.Intent, revision uint64, 
 			if next && filesystemFolderBusy(image, i) {
 				return false, domain.ErrBusy
 			}
-			if err := filesystemPrepare(image, before.Task, prepared, i); err != nil {
-				return false, err
+		}
+		if err := before.Task.CheckPrepared(i, prepared); err != nil {
+			return false, err
+		}
+		if i.Action == task.Deliver {
+			for _, op := range image.Operations {
+				if op.Intent.TaskID == i.TaskID && op.Intent.Action == task.Deliver && op.Intent.Expected == i.Expected {
+					return false, domain.ErrState
+				}
 			}
 		}
 		if before.Revision == ^uint64(0) {

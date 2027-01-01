@@ -75,3 +75,10 @@ func (t Task) Revoked() Task {
 func (t Task) AdmissionStands() bool {
 	return t.admission.State.Valid() && !(t.admission.State == AdmissionActive && (t.run.Lifecycle.Terminal() || t.run.Lifecycle == Refused || t.run.CancelRequested))
 }
+
+func (a ExecutionAdmission) validFor(id string) bool {
+	if a == (ExecutionAdmission{}) {
+		return true
+	}
+	return a.Binding.Valid() && a.Binding.TaskID == id && a.State.Valid()
+}

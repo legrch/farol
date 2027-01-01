@@ -6,6 +6,42 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
+func TestSettlementPreservesUnknownEffectsAndClearsAnUnusedThread(t *testing.T) {
+	i, _ := storedCreate()
+	thread := Reference{ThreadID: "thread"}
+	turn := Reference{ThreadID: "thread", TurnID: "turn"}
+	for _, c := range []struct {
+		at      Reference
+		receipt Receipt
+		want    error
+	}{
+		{thread, Receipt{State: Rejected, Code: NotSent}, nil},
+		{thread, Receipt{State: Rejected, Code: "refusal"}, domain.ErrUnknown},
+		{turn, Receipt{State: Rejected, Code: NotSent}, domain.ErrUnknown},
+		{Reference{}, Receipt{State: Uncertain}, domain.ErrUnknown},
+		{Reference{}, Receipt{State: Rejected}, domain.ErrIdentity},
+	} {
+		lineage, err := c.receipt.Settlement(i, c.at)
+		if err != c.want || err == nil && lineage != (Reference{}) {
+			t.Fatal(c, lineage, err)
+		}
+	}
+}
+
+func TestDeliveryAcknowledgesTheExpectedTurnWithoutProgress(t *testing.T) {
+	i, before := storedCreate()
+	i.Action = Deliver
+	i.Expected = Reference{ThreadID: "thread", TurnID: "turn"}
+	r := Receipt{State: Known, Reference: i.Expected}
+	if Pending(before, i).Accepts(Reference{}, i.Expected) || !r.ValidFor(i, Reference{}) {
+		t.Fatal("delivery must acknowledge the turn without recording progress")
+	}
+	r.Result = "another result"
+	if r.ValidFor(i, Reference{}) {
+		t.Fatal("accepted a result on delivery")
+	}
+}
+
 func TestTurnOwnsThePreparedRecord(t *testing.T) {
 	root := Root{"/project", "device", "inode", "/project/.git"}
 	b := Binding{Provider: Claude, ProfileID: "profile", HostID: "host", ProjectID: "project", WorkspaceID: "workspace", Project: root, Writer: root, ModelAlias: "alias", Model: "model", ConfigDigest: "digest"}

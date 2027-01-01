@@ -1398,7 +1398,7 @@
       "added": ["TASK_PROJECT_BUSY"]
     },
     {
-      "why": "Codes of a stored refusal. The release takes any code there, so its journal opens (state.go, filesystemReceipt). TASK_NOT_SENT and TASK_TURN_NOT_STARTED remain refusals. The existing code for a create without a thread is now declared in the domain. TASK_OUTCOME_NEVER_KNOWN is an unknown outcome that the release would call a refusal; only a task without a Chat turn gets it, and the release has no service that tells of such a task.",
+      "why": "Codes of a stored refusal. The release takes any code there, so its journal opens. TASK_NOT_SENT and TASK_TURN_NOT_STARTED remain refusals. The existing code for a create without a thread is now declared in the domain. TASK_OUTCOME_NEVER_KNOWN is an unknown outcome that the release would call a refusal; only a task without a Chat turn gets it, and the release has no service that tells of such a task.",
       "added": [
         "TASK_NOT_SENT",
         "TASK_OUTCOME_NEVER_KNOWN",

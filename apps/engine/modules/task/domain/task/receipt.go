@@ -1,5 +1,7 @@
 package task
 
+import "github.com/legrch/farol/apps/engine/modules/task/domain"
+
 type ReceiptState string
 
 const (
@@ -44,4 +46,44 @@ func (r Receipt) Told() Receipt {
 		return Receipt{State: Uncertain, Code: NeverKnown}
 	}
 	return r
+}
+
+// ValidFor checks a settled receipt against the recorded progress.
+func (r Receipt) ValidFor(i Intent, lineage Reference) bool {
+	if r.State == Rejected {
+		return lineage == (Reference{}) && ID(r.Code) && r.Reference == (Reference{}) && r.Lifecycle == "" && r.Result == "" && !r.CancelRequested
+	}
+	if r.State != Known || r.Code != "" || !r.Reference.Complete(i.Binding.Provider) {
+		return false
+	}
+	if i.Action == Deliver {
+		return r.Reference == i.Expected && r.Lifecycle == "" && r.Result == "" && !r.CancelRequested
+	}
+	if !i.accepts(lineage, r.Reference) {
+		return false
+	}
+	if i.Action == Message || i.Action == Cancel {
+		return r.control(i)
+	}
+	return r.Lifecycle.observed(r.Result) && !r.CancelRequested
+}
+
+func (r Receipt) control(i Intent) bool {
+	return r.Reference == i.Expected && r.Lifecycle == Running && r.Result == "" && r.CancelRequested == (i.Action == Cancel)
+}
+
+// Settlement returns the lineage to keep with a final receipt.
+func (r Receipt) Settlement(i Intent, lineage Reference) (Reference, error) {
+	if r.State == Uncertain || r.State == Rejected && !r.RefusesAfter(i.Action, lineage) {
+		return Reference{}, domain.ErrUnknown
+	}
+	if r.State == Rejected {
+		// A create kept back before its first turn may have an empty thread.
+		// Stored refusals carry no lineage.
+		lineage = Reference{}
+	}
+	if !r.ValidFor(i, lineage) {
+		return Reference{}, domain.ErrIdentity
+	}
+	return lineage, nil
 }
