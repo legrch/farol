@@ -113,6 +113,35 @@ export const ShellActionSchema = z.discriminatedUnion("action", [
   }),
 ]);
 
+export const UpdateActionSchema = z.enum(["check", "restart"]);
+export type UpdateAction = z.infer<typeof UpdateActionSchema>;
+
+export const UpdateStateSchema = z
+  .union([
+    z.strictObject({
+      state: z.enum(["idle", "checking", "current", "failed", "blocked"]),
+      version: z.literal(""),
+    }),
+    z.strictObject({
+      state: z.literal("ready"),
+      version: z
+        .string()
+        .max(62)
+        .regex(/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/u)
+        .refine((value) =>
+          value
+            .split(".")
+            .every(
+              (part) =>
+                part.length < 20 ||
+                (part.length === 20 && part <= "18446744073709551615"),
+            ),
+        ),
+    }),
+  ])
+  .nullable();
+export type UpdateState = z.infer<typeof UpdateStateSchema>;
+
 export const WindowStateSchema = z.strictObject({
   focused: z.boolean(),
   fullScreen: z.boolean(),

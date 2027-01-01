@@ -1,4 +1,5 @@
 // What a page may ask of the window.
+import type { UpdateAction } from "../../ipc/shell/state";
 import type { AskAgents } from "../../ipc/task/agents";
 import type { AskCommands } from "../../ipc/computer/commands";
 import type {
@@ -54,6 +55,7 @@ export interface RendererFacade {
   acknowledgeWorkspaceEdit(operationId: string): Promise<Intent>;
   shortcuts(value: NavigationShortcuts): Promise<Intent>;
   refresh(): Promise<void>;
+  update?(action: UpdateAction): Promise<void>;
   /** Try again or Quit, of an engine that keeps stopping. */
   engine?(action: EngineAction): Promise<void>;
   refreshSignInStatus?(): void;

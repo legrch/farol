@@ -16,6 +16,14 @@ contextBridge.exposeInMainWorld("farol", {
       channels.bootstrap,
       ...(settle ? [settle] : []),
     ) as Promise<unknown>,
+  update: (action: unknown) =>
+    ipcRenderer.invoke(channels.update, action) as Promise<unknown>,
+  onUpdateState: (listener: (value: unknown) => void) => {
+    const wrapped = (_event: Electron.IpcRendererEvent, value: unknown) =>
+      listener(value);
+    ipcRenderer.on(channels.updateState, wrapped);
+    return () => ipcRenderer.removeListener(channels.updateState, wrapped);
+  },
   engine: (action: unknown) =>
     ipcRenderer.invoke(channels.engine, action) as Promise<unknown>,
   configure: (command: unknown) =>

@@ -10,10 +10,12 @@ import {
   type NavigationShortcuts,
 } from "../ipc/shell/shortcuts";
 import {
+  UpdateActionSchema,
   ShellLayoutSchema,
   type ShellOverlay,
   type SurfaceSection,
 } from "../ipc/shell/state";
+import type { createUpdateChannel } from "../host/update/channel";
 import type { DesktopAdmission } from "../host/admission";
 import type { readChatHistoryView } from "../chat/history/history";
 import type { DesktopGoCore } from "../engine/host";
@@ -41,7 +43,8 @@ export type IpcPorts = Readonly<{
     ) => unknown;
   }>;
   window: () => BrowserWindow | null;
-  desktopAdmission: Pick<DesktopAdmission, "closed">;
+  desktopAdmission: Pick<DesktopAdmission, "closed" | "quitInProgress">;
+  update: ReturnType<typeof createUpdateChannel>;
   configuration: () => Pick<
     ProductConfigurationService,
     "snapshot" | "settled"
@@ -93,6 +96,7 @@ export function createIpc(ports: IpcPorts) {
     desktopGoCore,
     bootstrap,
     engine,
+    update,
     quit,
     configureProduct,
     configurationFailure,
@@ -144,6 +148,35 @@ export function createIpc(ports: IpcPorts) {
       return (configuration()?.settled() ?? Promise.resolve(false)).then(
         (settled) => ({ ...(bootstrap() as object), settled }),
       );
+    });
+    let hasStatus = update.status() !== null;
+    update.subscribe((status) => {
+      if (!hasStatus) {
+        hasStatus = true;
+        installApplicationMenu();
+      }
+      const owner = window();
+      if (owner && !owner.isDestroyed() && !owner.webContents.isDestroyed())
+        owner.webContents.send(channels.updateState, status);
+    });
+    ipcMain.handle(channels.update, (event, ...args) => {
+      if (
+        !isTrustedIpcSender(event, window()) ||
+        desktopAdmission.quitInProgress
+      )
+        return { ok: false };
+      const request = UpdateActionSchema.safeParse(args[0]);
+      if (args.length !== 1 || !request.success) return { ok: false };
+      if (request.data === "check") return { ok: update.check() };
+      if (update.status()?.state !== "ready") return { ok: false };
+      update.restarting(true);
+      try {
+        quit();
+        return { ok: desktopAdmission.quitInProgress };
+      } finally {
+        // Ordinary Quit claims admission synchronously before its first wait.
+        if (!desktopAdmission.quitInProgress) update.restarting(false);
+      }
     });
     ipcMain.handle(channels.engine, (event, action: unknown) => {
       if (!isTrustedIpcSender(event, window())) return { ok: false };

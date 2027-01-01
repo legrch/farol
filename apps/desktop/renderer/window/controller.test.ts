@@ -4893,3 +4893,62 @@ it("reconciles a loaded saved session when readiness arrives on a refresh", asyn
     c.dispose();
   }
 });
+
+describe("updates in the window", () => {
+  it("keeps a live status ahead of an older bootstrap and ignores unknown states", async () => {
+    const f = fixture();
+    let tell: (value: unknown) => void = () => {};
+    const unsubscribe = vi.fn();
+    const c = new WindowController({
+      ...f.api,
+      onUpdateState(listener) {
+        tell = listener;
+        return unsubscribe;
+      },
+      bootstrap: async () => ({
+        ...bootstrap(),
+        updateState: { state: "idle", version: "" },
+      }),
+    });
+    const started = c.start();
+    const ready = { state: "ready", version: "2.0.0" };
+    tell(ready);
+    await started;
+    expect(c.getSnapshot().updateState).toEqual(ready);
+    tell({ state: "mystery", version: "" });
+    expect(c.getSnapshot().updateState).toEqual(ready);
+    tell({ state: "current", version: "" });
+    expect(c.getSnapshot().updateState?.state).toBe("current");
+    c.dispose();
+    expect(unsubscribe).toHaveBeenCalledOnce();
+  });
+
+  it("disables restart through admission and releases it on refusal", async () => {
+    const f = fixture();
+    const request = deferred<unknown>();
+    const update = vi
+      .fn()
+      .mockReturnValueOnce(request.promise)
+      .mockResolvedValue({ ok: true });
+    const c = new WindowController({
+      ...f.api,
+      update,
+      bootstrap: async () => ({
+        ...bootstrap(),
+        updateState: { state: "ready", version: "2.0.0" },
+      }),
+    });
+    onTestFinished(() => c.dispose());
+    await c.start();
+    expect(c.getSnapshot().updateState?.state).toBe("ready");
+    const restarting = c.update("restart");
+    expect(c.getSnapshot().restarting).toBe(true);
+    await c.update("restart");
+    expect(update).toHaveBeenCalledOnce();
+    request.resolve({ ok: false });
+    await restarting;
+    expect(c.getSnapshot().restarting).toBe(false);
+    await c.update("restart");
+    expect(c.getSnapshot().restarting).toBe(true);
+  });
+});

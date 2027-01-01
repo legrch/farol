@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { createUpdateChannel } from "../host/update/channel";
 import { channels } from "../ipc/channels";
 import { defaultNavigationShortcuts } from "../ipc/shell/shortcuts";
 import { createIpc, type IpcPorts } from "./ipc";
@@ -43,9 +44,27 @@ function harness(
 ) {
   const registered: Registration[] = [];
   const order: string[] = [];
+  const send = vi.fn(() => true);
+  const update = createUpdateChannel(send);
+  const publish = vi.fn();
+  const status = (state: string, version = "") =>
+    update.receive(
+      new TextEncoder().encode(
+        JSON.stringify({ schema: "farol.desktop-update/1", state, version }) +
+          "\n",
+      ),
+    );
   const state = {
+    quitting: false,
     window: (overrides.window === undefined
-      ? { webContents: { mainFrame: frame }, isDestroyed: () => false }
+      ? {
+          webContents: {
+            mainFrame: frame,
+            send: publish,
+            isDestroyed: () => false,
+          },
+          isDestroyed: () => false,
+        }
       : overrides.window) as {
       webContents: { mainFrame: object };
       isDestroyed: () => boolean;
@@ -114,7 +133,13 @@ function harness(
       },
     },
     window: () => fake(state.window),
-    desktopAdmission: { closed: () => state.closed },
+    update,
+    desktopAdmission: {
+      closed: () => state.closed,
+      get quitInProgress() {
+        return state.quitting;
+      },
+    },
     configuration: () =>
       overrides.snapshot === undefined
         ? null
@@ -168,6 +193,10 @@ function harness(
   ): unknown => find(channel).listener(fake<never>(event), ...args);
   return {
     registered,
+    update,
+    send,
+    status,
+    publish,
     order,
     state,
     operations,
@@ -187,6 +216,7 @@ describe("IPC table registration", () => {
     ).toEqual([
       `handle:${channels.operations}`,
       `handle:${channels.bootstrap}`,
+      `handle:${channels.update}`,
       `handle:${channels.engine}`,
       `handle:${channels.configuration}`,
       `handle:${channels.chatHistory}`,
@@ -251,6 +281,12 @@ describe("IPC sender trust", () => {
       args: [],
       answer: { error: "IPC_SENDER_DENIED" },
       untouched: (h) => h.calls.bootstrap,
+    },
+    {
+      channel: channels.update,
+      args: ["check"],
+      answer: { ok: false },
+      untouched: (h) => h.send,
     },
     {
       channel: channels.engine,
@@ -685,4 +721,77 @@ describe("the engine's two actions", () => {
       expect(h.calls.quit).not.toHaveBeenCalled();
     },
   );
+});
+
+describe("launcher updates", () => {
+  it("rebuilds the menu on the first status and tells the window every time", () => {
+    const h = harness();
+    expect(h.calls.installApplicationMenu).not.toHaveBeenCalled();
+    h.status("unknown");
+    expect(h.publish).not.toHaveBeenCalled();
+    h.status("idle");
+    h.status("current");
+    expect(h.calls.installApplicationMenu).toHaveBeenCalledOnce();
+    expect(h.publish.mock.calls).toEqual([
+      [channels.updateState, { state: "idle", version: "" }],
+      [channels.updateState, { state: "current", version: "" }],
+    ]);
+  });
+
+  it("requires the owner, one known action and a staged version for restart", () => {
+    const h = harness();
+    const ask = (...args: unknown[]) =>
+      h.invoke(channels.update, h.trusted(), ...args);
+    expect(ask("check")).toEqual({ ok: false });
+    expect(ask("restart")).toEqual({ ok: false });
+    h.status("current");
+    expect(ask("restart")).toEqual({ ok: false });
+    expect(h.calls.quit).not.toHaveBeenCalled();
+    expect(ask("check")).toEqual({ ok: true });
+    h.status("ready", "2.0.0");
+    for (const args of [
+      ["quit"],
+      [{ action: "restart" }],
+      ["restart", true],
+      [],
+    ])
+      expect(ask(...args)).toEqual({ ok: false });
+    expect(h.invoke(channels.update, h.untrusted(), "restart")).toEqual({
+      ok: false,
+    });
+    expect(h.calls.quit).not.toHaveBeenCalled();
+    expect(h.send).toHaveBeenCalledOnce();
+    expect(h.update.shouldRestart()).toBe(false);
+  });
+
+  it("clears the wish when ordinary Quit is cancelled, including for a later Quit", () => {
+    const h = harness();
+    h.status("ready", "2.0.0");
+    h.calls.quit.mockImplementationOnce(() => {
+      expect(h.update.shouldRestart()).toBe(true);
+    });
+    expect(h.invoke(channels.update, h.trusted(), "restart")).toEqual({
+      ok: false,
+    });
+    expect(h.update.shouldRestart()).toBe(false);
+    h.invoke(channels.engine, h.trusted(), "quit");
+    expect(h.calls.quit).toHaveBeenCalledTimes(2);
+    expect(h.update.shouldRestart()).toBe(false);
+  });
+
+  it("holds the wish through the ordinary drain and refuses a second request", () => {
+    const h = harness();
+    h.status("ready", "2.0.0");
+    h.calls.quit.mockImplementationOnce(() => {
+      h.state.quitting = true;
+    });
+    expect(h.invoke(channels.update, h.trusted(), "restart")).toEqual({
+      ok: true,
+    });
+    expect(h.invoke(channels.update, h.trusted(), "restart")).toEqual({
+      ok: false,
+    });
+    expect(h.calls.quit).toHaveBeenCalledOnce();
+    expect(h.update.shouldRestart()).toBe(true);
+  });
 });

@@ -114,7 +114,10 @@ export function composeStatus(
   let runtimeStatusCache: ReturnType<typeof createRuntimeStatus> | null = null;
 
   function bootstrap() {
-    return runtimeStatus().bootstrap();
+    return {
+      ...runtimeStatus().bootstrap(),
+      updateState: base.update.status(),
+    };
   }
 
   function brandImage() {
@@ -226,6 +229,7 @@ export function composeStatus(
         connectorHost.connectionAdmissionInProgress,
       desktopGoCore: cells.desk.goCore.get,
       engine,
+      update: base.update,
       quit: () => app.quit(),
       bootstrap,
       configureProduct: later.configureProduct,

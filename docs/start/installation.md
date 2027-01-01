@@ -4,7 +4,9 @@
 
 Start here to check what you need, find the public download, and choose the right next step. Installation puts Farol on your Mac; [setup](setup.md) connects a running app to ChatGPT. They are separate steps.
 
-> **Current installation status:** the install command is available for an empty `/Applications/Farol.app` slot and verifies the release. Clean-Mac prerequisites and unsigned-app behavior still need separate qualification. Farol does not update itself; see [install a new version](../guides/updates.md).
+> **Current installation status:** the install command is available for an empty `/Applications/Farol.app` slot and verifies the release. Clean-Mac prerequisites and unsigned-app behavior still need separate qualification. See [install a new version](../guides/updates.md) for manual installation.
+
+If your copy supports updates, choose **Farol → Check for Updates…** to see its status in **Settings → General**. When a new version is ready, quit Farol to install it and stay closed, or choose **Restart and Update** to reopen it. If Farol says it can’t update from this folder, move it to Applications and open it there.
 
 ## 1. Check what you need
 

@@ -69,6 +69,7 @@ export function composeShell(base: DesktopBase, later: ShellStepPorts) {
   const chrome = createShellChrome({
     app,
     menu: Menu,
+    update: base.update,
     env: process.env,
     platform: process.platform,
     buildEnvironment,

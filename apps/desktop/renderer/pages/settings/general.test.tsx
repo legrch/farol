@@ -25,6 +25,7 @@ const codex = (handoff: object | null, unavailable: string | null = null) =>
     setup: { hosts: { unavailable } },
   }) as unknown as Settings;
 const base = () => ({
+  updateState: null,
   intents: {} as Record<string, unknown>,
   installedVersion: { version: "1.2.3", buildVersion: "45" },
 });
@@ -35,6 +36,7 @@ function setup(
   const snapshot = { ...base(), ...over };
   const facade = {
     navigate: vi.fn(),
+    update: vi.fn(),
   };
   const run = vi.fn(async () => null);
   const actions = { allowed: () => true, run } as unknown as Actions;
@@ -74,6 +76,65 @@ describe("General", () => {
       host.querySelector('section[aria-label="Something wrong?"]'),
     ).not.toBeNull();
   });
+  it.each([
+    ["idle", "Farol checks for updates every day.", "Check for Updates", false],
+    ["checking", "Checking for updates…", "Check for Updates", true],
+    ["current", "Farol is up to date.", "Check for Updates", false],
+    [
+      "failed",
+      "Farol couldn't check for updates. It will try again later.",
+      "Check for Updates",
+      false,
+    ],
+    [
+      "ready",
+      "Farol 2.0.0 is ready. It will install when you quit.",
+      "Restart and Update",
+      false,
+    ],
+    [
+      "blocked",
+      "Farol can't update from this folder. Move it to Applications and open it there.",
+      null,
+      false,
+    ],
+  ] as const)(
+    "shows the %s launcher status",
+    (state, message, label, disabled) => {
+      const { host, facade } = setup({
+        updateState: { state, version: state === "ready" ? "2.0.0" : "" },
+      });
+      expect(host.textContent).toContain("1.2.3 · 45");
+      const row = host.querySelector(".settings-update")!;
+      expect(row.querySelector('[role="status"]')?.textContent).toBe(message);
+      const buttons = row.querySelectorAll("button");
+      expect(buttons).toHaveLength(label ? 1 : 0);
+      if (!label) return;
+      const action = buttons[0]!;
+      expect(action.textContent).toBe(label);
+      expect(action.disabled).toBe(disabled);
+      if (!disabled) {
+        action.focus();
+        expect(document.activeElement).toBe(action);
+        expect(action.tabIndex).toBe(0);
+      }
+      act(() => action.click());
+      if (disabled) expect(facade.update).not.toHaveBeenCalled();
+      else
+        expect(facade.update).toHaveBeenCalledExactlyOnceWith(
+          state === "ready" ? "restart" : "check",
+        );
+    },
+  );
+
+  it("keeps the staged update disabled during Quit", () => {
+    const { host } = setup({
+      updateState: { state: "ready", version: "2.0.0" },
+      restarting: true,
+    });
+    expect(button(host, "Restart and Update").disabled).toBe(true);
+  });
+
   const notice = (settings: Settings) =>
     setup({}, settings).host.querySelector(
       'section[aria-label="Codex"] [role="status"]',

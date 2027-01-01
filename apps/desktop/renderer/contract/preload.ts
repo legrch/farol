@@ -1,4 +1,5 @@
 // What the preload script gives the window.
+import type { UpdateAction } from "../../ipc/shell/state";
 import type { AskAgents } from "../../ipc/task/agents";
 import type { AskCommands } from "../../ipc/computer/commands";
 import type { EngineAction, PageNoticeRequest } from "../../ipc/shell/runtime";
@@ -11,6 +12,7 @@ export type PreloadApi = Readonly<{
   operations?(known?: string): Promise<unknown>;
   /** With settle, read behind every change of the settings under way. */
   bootstrap(settle?: true): Promise<unknown>;
+  update?(action: UpdateAction): Promise<unknown>;
   engine?(action: EngineAction): Promise<unknown>;
   configure(command: ProductConfigurationCommand): Promise<unknown>;
   chatHistory?(request: unknown): Promise<unknown>;
@@ -43,5 +45,6 @@ export type PreloadApi = Readonly<{
   onPageNotice?(listener: (value: unknown) => void): () => void;
   onLayout(listener: (value: unknown) => void): () => void;
   onShellAction(listener: (value: unknown) => void): () => void;
+  onUpdateState?(listener: (value: unknown) => void): () => void;
   onWindowState(listener: (value: unknown) => void): () => void;
 }>;

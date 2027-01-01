@@ -3,7 +3,7 @@
 import type { z } from "zod";
 import { ProductTasksStateSchema } from "../../ipc/task/task";
 import { engineDown } from "../../ipc/shell/runtime";
-import { WindowStateSchema } from "../../ipc/shell/state";
+import { UpdateStateSchema, WindowStateSchema } from "../../ipc/shell/state";
 import { TaskSurfaceStatusSchema } from "../../ipc/shell/surface";
 import type { ConfigurationRequestOrder } from "./order";
 import type {
@@ -32,6 +32,7 @@ export function bootstrapPatch(input: {
   state: WindowSnapshot;
   browserHistoryMoved: boolean;
   browserRouteMoved: boolean;
+  updateAtStart: WindowSnapshot["updateState"];
   windowAtStart: WindowSnapshot["window"];
 }): Partial<WindowSnapshot> {
   const { data, state } = input;
@@ -57,6 +58,10 @@ export function bootstrapPatch(input: {
     ...(data.engine
       ? { engine: data.engine, engineRestarts: data.engineRestarts ?? 0 }
       : {}),
+    updateState:
+      state.updateState === input.updateAtStart
+        ? data.updateState
+        : state.updateState,
     window:
       state.window === input.windowAtStart ? data.windowState : state.window,
   };
@@ -121,6 +126,7 @@ export type Boot = Readonly<{
 type Asked = Readonly<{
   route: number;
   history: number;
+  update: WindowSnapshot["updateState"];
   window: WindowSnapshot["window"];
   order: number;
   connection: ConnectionStatusRead;
@@ -162,6 +168,10 @@ export function createBoot(ports: BootPorts): Boot {
       // Host projections are mirrors, never owner navigation or overlay commands.
       api.onLayout(() => {}),
       api.onShellAction(ports.host.act),
+      api.onUpdateState?.((value) => {
+        const parsed = UpdateStateSchema.safeParse(value);
+        if (parsed.success) patch({ updateState: parsed.data });
+      }) ?? (() => {}),
       api.onWindowState((value) => {
         const parsed = WindowStateSchema.safeParse(value);
         if (parsed.success) patch({ window: parsed.data });
@@ -174,6 +184,7 @@ export function createBoot(ports: BootPorts): Boot {
     const asked = {
       route: browser.routeRevision(),
       history: browser.historyRevision(),
+      update: snapshot().updateState,
       window: snapshot().window,
     };
     browser.readNotice();
@@ -199,6 +210,7 @@ export function createBoot(ports: BootPorts): Boot {
         state: snapshot(),
         browserHistoryMoved: browser.historyRevision() !== asked.history,
         browserRouteMoved: browser.routeRevision() !== asked.route,
+        updateAtStart: asked.update,
         windowAtStart: asked.window,
       }),
     );
