@@ -4,7 +4,7 @@
 
 Start here to check what you need, find the public download, and choose the right next step. Installation puts Farol on your Mac; [setup](setup.md) connects a running app to ChatGPT. They are separate steps.
 
-> **Current installation status:** the install command is available for an empty `/Applications/Farol.app` slot and verifies the release. Clean-Mac prerequisites and unsigned-app behavior still need separate qualification. See [install a new version](../guides/updates.md) for manual installation.
+> **Current installation status:** the install command verifies the release and can install a first copy or replace an existing one with `--replace`. Clean-Mac prerequisites and unsigned-app behavior still need separate qualification. See [install a new version](../guides/updates.md) for manual installation.
 
 If your copy supports updates, choose **Farol → Check for Updates…** to see its status in **Settings → General**. When a new version is ready, quit Farol to install it and stay closed, or choose **Restart and Update** to reopen it. If Farol says it can’t update from this folder, move it to Applications and open it there.
 
@@ -53,7 +53,7 @@ The installer downloads and verifies the selected release, checks that no Farol 
 
 If macOS refuses to open Farol, the installer says it did not open. If the installer cannot find Farol, loses sight of it or cannot read the process list, it says the start could not be confirmed. In either case, **Farol is installed**. If Farol is not open, open it from Applications. If it still does not open, quit Farol if it is running, delete it from Applications and run the command again.
 
-If `/Applications/Farol.app` already exists, quit Farol, delete it from Applications and run the command again.
+If `/Applications/Farol.app` already exists, quit Farol and [run the command with `--replace latest`](../guides/updates.md).
 
 The [first-install readiness checklist](../reference/install-readiness.md) tracks the remaining work. The [capability status reference](../reference/status.md) contains dated build-specific evidence; its older release inventory is historical, not the current download catalogue.
 

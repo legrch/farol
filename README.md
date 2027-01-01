@@ -34,7 +34,7 @@ It finds the newest release, downloads it, verifies the checksums and the releas
 > **Farol is in beta and is not signed or notarized by Apple yet.** You need an Apple Silicon Mac and a ChatGPT account or workspace that offers **Developer mode and Tunnel connections**. [What the installer checks](docs/start/installation.md).
 
 > [!TIP]
-> **Already have Farol running?** Quit it and delete it from Applications first; see [Install a new version](docs/guides/updates.md). The install command accepts an empty `/Applications/Farol.app` slot only; your data stays.
+> **Already have Farol installed?** Quit it with **Command+Q**, then use `--replace latest` to [install a new version](docs/guides/updates.md). Your data stays in your profile.
 
 <a id="what-can-i-do-with-it"></a>
 
@@ -220,7 +220,7 @@ More in [Connection troubleshooting](docs/guides/troubleshooting.md).
 
 ## New versions
 
-Closing the window leaves Farol running; **Command+Q** quits it. Farol does not update itself: quit it, delete it from Applications, put the new release there and open it. Your data stays. [Install a new version](docs/guides/updates.md) · [Uninstall safely](docs/guides/uninstall.md)
+Closing the window leaves Farol running. Quit it with **Command+Q**, then run the install command with `--replace latest` to update and reopen it. Your data stays. [Install a new version](docs/guides/updates.md) · [Uninstall safely](docs/guides/uninstall.md)
 
 ## Go deeper
 
