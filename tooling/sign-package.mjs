@@ -28,10 +28,6 @@ import {
   signedRuntimeClosure,
 } from "./runtime-contract.mjs";
 import {
-  SIGNED_DERIVATIVE_SCHEMA,
-  assertSignedDerivativeBinding,
-} from "./signed-derivative-contract.mjs";
-import {
   INNER_COMPONENTS,
   LAUNCHER,
   OUTER_COMPONENT,
@@ -48,7 +44,6 @@ import {
   assertInventory,
   assertOnlyChanged,
   copyApp,
-  measure,
   measureBytes,
   measureFile,
   measureTree,
@@ -58,13 +53,23 @@ import {
 } from "./signing-tree.mjs";
 import { sourceIdentity } from "./source-identity.mjs";
 
+import {
+  TICKET,
+  measureRawComponents,
+  rawRuntime,
+  SIGNED_PACKAGE_SCHEMA,
+  assertManifestTrue,
+  bind,
+  rewriteHostDeclarations,
+} from "./signed-package.mjs";
+
+export { SIGNED_PACKAGE_SCHEMA, rewriteHostDeclarations };
+
 // The signing stage: an unsigned package becomes a signed, notarized and
 // stapled one. The order and its reasons are in
 // docs/reference/modules/release/signed-package.md. Every external tool is
 // called through `run`, and only the last step gives the result its name.
-export const SIGNED_PACKAGE_SCHEMA = 8;
 const PROGRAMS = ["farol-backend", "tunnel-client"];
-const TICKET = "Contents/CodeResources";
 const COMPONENTS = [...INNER_COMPONENTS, OUTER_COMPONENT];
 
 const resource = (name) => `${RESOURCES}/${name}`;
@@ -76,7 +81,6 @@ const IDENTITY = resource("build-identity.json");
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 const readJSON = async (file) => JSON.parse(await fs.readFile(file, "utf8"));
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
-const byPath = (left, right) => (left.path < right.path ? -1 : 1);
 function requireValue(condition, code) {
   if (!condition) throw new Error(code);
 }
@@ -88,14 +92,6 @@ async function exists(target) {
     if (error.code !== "ENOENT") throw error;
     return false;
   }
-}
-
-function assertManifestTrue(manifest, entries) {
-  for (const name of manifest.entries)
-    requireValue(
-      entries.get(resource(name))?.content === manifest.entrySha256[name],
-      `SIGNING_ENTRY_DIGEST_FALSE:${name}`,
-    );
 }
 
 /**
@@ -173,13 +169,7 @@ async function readUnsigned(directory, candidate, vendor) {
     "SIGNING_VENDOR_BYTES_MISMATCH:tunnel-client",
   );
   await assertInventory(app);
-  const components = [];
-  for (const component of COMPONENTS)
-    components.push({
-      path: component.path,
-      role: component.role,
-      raw: await measure(path.join(app, component.path)),
-    });
+  const components = await measureRawComponents(app);
   const runtime = components.find((component) => component.path === RUNTIME);
   requireValue(
     runtime.raw.sha256 === vendor.runtimeTree,
@@ -201,57 +191,10 @@ async function readUnsigned(directory, candidate, vendor) {
       buildIdentity: identity,
       buildManifestSha256: entries.get(MANIFEST).content,
       inputLedgerSha256: manifest.inputLedgerSha256,
-      runtime: {
-        version: ELECTRON_RUNTIME.version,
-        platform: ELECTRON_RUNTIME.platform,
-        arch: ELECTRON_RUNTIME.arch,
-        distributionAsset: ELECTRON_RUNTIME.distribution.asset,
-        distributionSha256: ELECTRON_RUNTIME.distribution.sha256,
-        extractedTree: runtime.raw,
-      },
-      components: components.sort(byPath),
+      runtime: rawRuntime(components),
+      components,
     },
   };
-}
-
-/**
- * main.cjs has the size and digest of every program compiled in. Exactly these
- * change to the signed ones; undoing it has to give the bytes of the build.
- */
-export function rewriteHostDeclarations(text, changes) {
-  const substitute = (input, from, to) => {
-    const paired = new RegExp(
-      `(\\bsize:\\s*)${from.size}(,\\s*sha256:\\s*")${from.sha256}(")`,
-      "gu",
-    );
-    let count = 0;
-    const result = input.replace(paired, (_match, size, digest, end) => {
-      count += 1;
-      return `${size}${to.size}${digest}${to.sha256}${end}`;
-    });
-    requireValue(count > 0, "SIGNING_HOST_DECLARATION_MISSING");
-    return result.replaceAll(from.sha256, to.sha256);
-  };
-  let rewritten = text;
-  for (const { raw, signed } of changes) {
-    requireValue(
-      !text.includes(signed.sha256),
-      "SIGNING_HOST_DECLARATION_AMBIGUOUS",
-    );
-    rewritten = substitute(rewritten, raw, signed);
-  }
-  for (const { raw } of changes)
-    // The size of a program that stands alone is one this rule does not know.
-    requireValue(
-      raw.size < 1_000_000 ||
-        !new RegExp(`\\b${raw.size}\\b`, "u").test(rewritten),
-      "SIGNING_HOST_DECLARATION_UNKNOWN",
-    );
-  let restored = rewritten;
-  for (const { raw, signed } of [...changes].reverse())
-    restored = substitute(restored, signed, raw);
-  requireValue(restored === text, "SIGNING_HOST_DECLARATION_IRREVERSIBLE");
-  return rewritten;
 }
 
 /**
@@ -363,79 +306,6 @@ async function signCopy(context) {
   return assertOnlyChanged(app, source.entries, changes());
 }
 
-/**
- * Reads the signed app again, from its bytes and its signatures alone. Every
- * hash in it has to be true, every signature the one of the policy, and the
- * whole of it `tree`, also after the last look.
- */
-async function observe(run, app, team, tree) {
-  const { digest, entries, bytes } = await snapshotTree(app, [
-    MANIFEST,
-    IDENTITY,
-  ]);
-  requireValue(digest === tree, "SIGNED_APP_CHANGED");
-  await assertInventory(app);
-  const manifest = JSON.parse(bytes.get(MANIFEST).toString("utf8"));
-  assertManifestTrue(manifest, entries);
-  await verifyGoCoreArtifact(
-    path.join(app, RESOURCES),
-    manifest.core,
-    assertBuildIdentity(JSON.parse(bytes.get(IDENTITY).toString("utf8"))),
-  );
-  const outerSignature = verifiedSignature(
-    run,
-    app,
-    expectedSignature(OUTER_COMPONENT, team),
-  );
-  const components = [];
-  for (const component of COMPONENTS) {
-    const target = path.join(app, component.path);
-    components.push({
-      path: component.path,
-      signed: await measure(target),
-      signature:
-        component === OUTER_COMPONENT
-          ? outerSignature
-          : verifiedSignature(run, target, expectedSignature(component, team)),
-    });
-  }
-  const appTree = await measureTree(app);
-  requireValue(appTree.sha256 === tree, "SIGNED_APP_CHANGED");
-  return { appTree, components: components.sort(byPath), outerSignature };
-}
-
-/** Raw bytes, policy and what macOS sees now, held against one declaration. */
-async function bind({ run, app, source, team }, tree, declaration) {
-  const observed = await observe(run, app, team, tree);
-  return assertSignedDerivativeBinding(
-    declaration ?? {
-      schema: SIGNED_DERIVATIVE_SCHEMA,
-      stage: "signed-pre-notarization",
-      raw: source.raw,
-      signed: observed,
-    },
-    {
-      trustedRaw: source.raw,
-      signaturePolicy: {
-        outer: expectedSignature(OUTER_COMPONENT, team),
-        components: COMPONENTS.map((component) => ({
-          path: component.path,
-          signature: expectedSignature(component, team),
-        })).sort(byPath),
-      },
-      observedSigned: {
-        ...observed,
-        // verifiedSignature throws for anything but a valid signature.
-        outerStrictVerification: "valid",
-        components: observed.components.map((component) => ({
-          ...component,
-          strictVerification: "valid",
-        })),
-      },
-    },
-  );
-}
-
 /** Staples a copy and proves that the ticket is all that was added. */
 async function staple(run, app, stapled, signedTree) {
   await copyApp(app, stapled);
@@ -450,7 +320,6 @@ async function staple(run, app, stapled, signedTree) {
   requireValue(without === signedTree, "STAPLE_CHANGED_THE_APP");
   const { digest, entries } = await snapshotTree(stapled);
   requireValue(entries.get(TICKET).content === stamp, "SIGNED_APP_CHANGED");
-  requireTool(run, "stapler", ["validate", stapled], "STAPLE_INVALID");
   return digest;
 }
 
@@ -471,10 +340,14 @@ const VENDOR = async () => ({
  * lost without its knowledge still removes nothing of another run.
  */
 export async function signPackage(options) {
-  const { work, output, identity, notaryProfile, team, run } = {
-    team: SIGNING_TEAM_ID,
-    ...options,
-  };
+  const {
+    work,
+    output,
+    identity,
+    notaryProfile,
+    team = SIGNING_TEAM_ID,
+    run = toolRunner(),
+  } = options;
   pinnedTeam(team);
   signingIdentity(identity, team);
   requireValue(
@@ -616,11 +489,10 @@ async function signIn(options) {
   const signedApp = path.join(result, "Farol.app");
   await fs.mkdir(result, { mode: 0o700 });
   const tree = await staple(run, app, signedApp, record.signedTreeSha256);
-  const after = await observe(run, signedApp, team, tree);
-  requireValue(
-    same(after.components, declaration.signed.components) &&
-      same(after.outerSignature, declaration.signed.outerSignature),
-    "SIGNED_APP_CHANGED",
+  await bind(
+    { run, app: signedApp, source, team, stapled: true },
+    tree,
+    declaration,
   );
   const {
     electronSourceSha256: rawElectronTreeSha256,

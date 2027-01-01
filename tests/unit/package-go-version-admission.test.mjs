@@ -189,7 +189,7 @@ describe("shared package Go version admission", () => {
     },
   );
 
-  it.each([undefined, null, "7", 8])(
+  it.each([undefined, null, "7", 9])(
     "retains invalid schema rejection for %s",
     async (schema) => {
       const input = fixture();

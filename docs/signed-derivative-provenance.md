@@ -5,8 +5,13 @@
 `parseSignedDerivativeProvenance(value)` and
 `assertSignedDerivativeBinding(declaration, context)`. Both return a fresh,
 deep-frozen DTO. The [signing stage](reference/modules/release/signed-package.md)
-writes it; no package verifier, Release consumer or installer accepts it. Existing
-package generations 5/6/7 and `farol.github-release/1` remain unchanged.
+writes `signed-derivative.json` beside the app. For schema 8,
+`tooling/signed-package.mjs` checks the file against the digest in
+`artifact.json` and binds its contents to the app and the signing policy.
+The archive producer verifies the unsigned schema 7 candidate first, then
+checks both the signed app and its restored copy against that candidate.
+The ZIP carries the declaration digest in `artifact.json`. The declaration
+stays private. Production refuses signed packages while the Team ID pin is empty.
 
 Parsing validates closed data shapes. Binding compares a declaration with three
 separately supplied inputs: `trustedRaw`, `signaturePolicy` and `observedSigned`.
@@ -159,32 +164,31 @@ Failures are `Error` objects with a matching fixed `.message` and `.code`:
 - `SIGNED_DERIVATIVE_OBSERVATION_MISMATCH`: supplied observation disagreement or a
   strict-verification status other than valid.
 
-## Evidence and future integration limits
+## Package verification and evidence
 
-The module reads no files, discovers no identity, invokes no commands, signs or
-notarizes nothing, and grants no installation authority. Tests use symbolic facts
-and synthetic byte/hash differences; they supply no Apple or native evidence.
-A matching Team or signature presence alone is insufficient. A plist hash cannot
-prove that unparsed bytes contain no additional entitlements. A future native
-adapter must retain exact plist bytes, parse their complete semantics, and retain
-full native verification receipts, certificate validity/trust, architecture and
-code-directory evidence, same-object observations and content-change fences.
+The signer measures the unsigned app before signing. During archive preparation,
+the verifier measures the raw components again, including nested Electron helpers.
+It reverses the signed host and core declarations, restores the launcher with
+`packagedManifest`, and compares the serialized manifest byte for byte with the
+unsigned package. It also checks the build identity and input ledger. These
+checks bind the declaration to the original build even if someone replaces the
+declaration and updates its digest.
 
-A future isolated producer must authenticate raw compiler/vendor inputs, copy
-exact objects into its own workspace, sign inside out without deep signing, and
-fence all object changes. A shell bootstrap cannot become an authenticated Mach-O
-compiler input through a declaration. Arbitrary agreeing raw/signed hashes do not
-prove a permitted transformation.
+The declaration records the app at `signed-pre-notarization`. Putting the declaration
+inside the app would make the app digest depend on itself. The verifier checks
+the stapled ticket separately and measures the declared tree with just the
+ticket omitted. The schema 8 artifact names the full stapled tree. The
+[release manifest](github-release-contract.md) records the final ZIP digest
+and the verified team in format 2.
 
-Keep this declaration detached: inserting its final app digest into the same app
-would create a circular dependency. The only stage is `signed-pre-notarization`.
-There are no ticket, stapling, notarized, final ZIP/DMG or installation fields.
-Post-notary/stapled bytes require an explicit later stage/version and fresh digest.
+The contract module compares supplied facts. The package verifier obtains
+signature and entitlement observations from the Apple tools and applies the
+pinned policy. Scripted tools and synthetic packages exercise those comparisons
+offline. Native signing, notarization and installation require separate evidence.
 
-Existing unsigned producer/verifier metadata, vendor tree pins, shell launcher,
-exact resources and outer contents, raw core-artifact proof, compiled host resource
-expectations all remain integration barriers. A detached document cannot repair stale compiled
-raw expectations. Future changes need a Lead-owned build design with separate raw
-and derivative ledgers, reviewed package/Release formats and verified preservation
-across copy/archive/extraction routes. This contract creates no package schema 8,
-runtime service or release/installation route.
+A matching Team ID alone cannot establish trust. The verifier needs the full
+entitlement values as well as the plist digest. Native evidence must cover
+certificate trust, architecture, code directories and the exact objects checked.
+The producer must authenticate compiler and vendor inputs, sign components
+inside out and check for changes throughout the operation. The declaration
+alone cannot authenticate a compiler input or prove how a file changed.

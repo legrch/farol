@@ -9,7 +9,10 @@ import { treeDigest } from "../../tooling/artifact-digest.mjs";
 import { createBuildIdentity } from "../../tooling/build-identity-contract.mjs";
 import { toolRunner } from "../../tooling/apple-tools.mjs";
 import { holdFileLock } from "../../tooling/file-lock.mjs";
-import { SCRIPT_LAUNCHER } from "../../tooling/native-launcher.mjs";
+import {
+  SCRIPT_LAUNCHER,
+  packagedManifest,
+} from "../../tooling/native-launcher.mjs";
 import {
   ELECTRON_RUNTIME,
   runtimeClosure,
@@ -28,6 +31,10 @@ import {
   assertAboveLastUnsigned,
 } from "../../tooling/signing-policy.mjs";
 import { SUBMISSION, scriptedSigner } from "../support/scripted-signer.mjs";
+
+import { verifySignedPackage } from "../../tooling/signed-package.mjs";
+import { verifyPackageContent } from "../../tooling/verify-package-content.mjs";
+import { TUNNEL_CLIENT } from "../../apps/desktop/computer/connector/client.ts";
 
 const TEAM = "TESTTEAM01";
 const IDENTITY = `Developer ID Application: Nobody (${TEAM})`;
@@ -155,26 +162,27 @@ var REVIEWED = ["${tunnel.sha256}"];
     "tunnel-client",
   ];
   const launcher = await fs.readFile(path.join(app, LAUNCHER));
-  await put(
-    at("build-manifest.json"),
-    json({
+  const manifest = packagedManifest(
+    {
       schema: 4,
-      buildId: identity.buildId,
-      inputLedgerSha256: "c".repeat(64),
       core,
       launcher: {
         path: LAUNCHER,
         size: launcher.length,
         sha256: sha256(launcher),
       },
+      buildId: identity.buildId,
+      inputLedgerSha256: "c".repeat(64),
       entries,
       entrySha256: Object.fromEntries(
         await Promise.all(
           entries.map(async (name) => [name, sha256(await read(name))]),
         ),
       ),
-    }),
+    },
+    true,
   );
+  await put(at("build-manifest.json"), json(manifest));
   vendor ??= {
     runtimeTree: await treeDigest(path.join(app, RUNTIME)),
     "tunnel-client": tunnel.sha256,
@@ -235,6 +243,204 @@ async function refused(signer, code, options) {
   await expect(stage(signer, options)).rejects.toThrow(code);
   await expect(fs.lstat(output)).rejects.toMatchObject({ code: "ENOENT" });
 }
+
+// Substitute the reviewed input pins for this small scripted build only.
+vi.mock("../../tooling/runtime-contract.mjs", async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, ELECTRON_RUNTIME: { ...actual.ELECTRON_RUNTIME } };
+});
+vi.mock(
+  "../../apps/desktop/computer/connector/client.ts",
+  async (importOriginal) => {
+    const actual = await importOriginal();
+    return { ...actual, TUNNEL_CLIENT: { ...actual.TUNNEL_CLIENT } };
+  },
+);
+
+describe("reading a whole signed app with scripted Apple tools", () => {
+  const runtimePin = ELECTRON_RUNTIME.extractedTreeDigest;
+  const tunnelPin = { ...TUNNEL_CLIENT };
+  afterEach(() => {
+    ELECTRON_RUNTIME.extractedTreeDigest = runtimePin;
+    Object.assign(TUNNEL_CLIENT, tunnelPin);
+  });
+  async function signedFixture() {
+    const signer = scriptedSigner();
+    const artifact = await stage(signer);
+    const appPath = path.join(output, "Farol.app");
+    ELECTRON_RUNTIME.extractedTreeDigest = vendor.runtimeTree;
+    TUNNEL_CLIENT.size = program("tunnel-client").length;
+    TUNNEL_CLIENT.sha256 = vendor["tunnel-client"];
+    const build = await readJSON(
+      path.join(app, RESOURCES, "build-identity.json"),
+    );
+    return {
+      artifact: {
+        ...build,
+        ...artifact,
+        treeDigestVersion: "farol.tree-digest/v2",
+      },
+      appPath,
+      team: TEAM,
+      run: signer.run,
+      expectedVersion: VERSION,
+      expectedBuildVersion: BUILD,
+      expectedChannel: "github-stable",
+    };
+  }
+  it("recovers the exact manifest bytes in package order", async () => {
+    const original = await fs.readFile(
+      path.join(app, RESOURCES, "build-manifest.json"),
+    );
+    expect(Object.keys(JSON.parse(original)).at(-1)).toBe("launcher");
+    const input = await signedFixture();
+    const declaration = await readJSON(
+      path.join(output, "signed-derivative.json"),
+    );
+    expect(declaration.raw.buildManifestSha256).toBe(sha256(original));
+    await expect(verifySignedPackage(input)).resolves.toBeTruthy();
+  });
+  it("refuses a replacement raw manifest even when the artifact names the new tree", async () => {
+    const input = await signedFixture();
+    await fs.appendFile(path.join(app, RESOURCES, "build-manifest.json"), " ");
+    input.artifact.rawArtifactSha256 = await treeDigest(app);
+    await expect(
+      verifySignedPackage({ ...input, rawAppPath: app }),
+    ).rejects.toThrow("SIGNED_DERIVATIVE_RAW_MISMATCH");
+  });
+  it("binds the whole stapled app to its declaration and the pinned team", async () => {
+    const input = await signedFixture();
+    const digest = await treeDigest(path.join(input.appPath, RUNTIME));
+    await expect(verifySignedPackage(input)).resolves.toBe(digest);
+    await expect(
+      verifySignedPackage({ ...input, rawAppPath: app }),
+    ).resolves.toBe(digest);
+    await expect(
+      verifySignedPackage({
+        ...input,
+        run: scriptedSigner({
+          unanswered: (tool) => (tool === "codesign" ? "timeout" : undefined),
+        }).run,
+      }),
+    ).rejects.toThrow("TOOL_UNANSWERED");
+    await expect(
+      verifyPackageContent({ ...input, team: undefined }),
+    ).rejects.toThrow("SIGNING_TEAM_UNPINNED");
+    await expect(
+      verifyPackageContent({ ...input, team: "OTHERTEAM1" }),
+    ).rejects.toThrow("PACKAGE_SIGNING_IDENTITY_INVALID");
+    for (const patch of [
+      { notarized: false },
+      { schema: 7 },
+      { signing: { ...input.artifact.signing, reason: "unsigned" } },
+    ])
+      await expect(
+        verifyPackageContent({
+          ...input,
+          artifact: { ...input.artifact, ...patch },
+        }),
+      ).rejects.toThrow("PACKAGE_SIGNING_IDENTITY_INVALID");
+    await expect(
+      verifySignedPackage({
+        ...input,
+        run: scriptedSigner({ unanswered: () => "timeout" }).run,
+      }),
+    ).rejects.toThrow("TOOL_UNANSWERED");
+    await fs.writeFile(path.join(input.appPath, "Contents", "extra"), "extra");
+    input.artifact.artifactSha256 = await treeDigest(input.appPath);
+    await expect(verifyPackageContent(input)).rejects.toThrow(
+      "PACKAGE_CONTENTS_SET_INVALID",
+    );
+  });
+  it("refuses a signature from a different team even when the artifact names the pinned team", async () => {
+    const input = await signedFixture();
+    function run(tool, args) {
+      const result = input.run(tool, args);
+      if (
+        tool === "codesign" &&
+        args[0] === "-d" &&
+        args.includes("--verbose=4")
+      )
+        return { ...result, stderr: result.stderr.replace(TEAM, "OTHERTEAM1") };
+      return result;
+    }
+    await expect(verifySignedPackage({ ...input, run })).rejects.toThrow(
+      "SIGNATURE_TEAM_REFUSED",
+    );
+  });
+  const helper = INNER_COMPONENTS.find((part) => part.path.includes("Helper"));
+  it.each([
+    RESOURCES + "/farol-backend",
+    RESOURCES + "/tunnel-client",
+    helper.executable,
+    LAUNCHER,
+  ])(
+    "refuses a changed byte of %s even with a new tree digest",
+    async (name) => {
+      const input = await signedFixture();
+      const target = path.join(input.appPath, name);
+      const bytes = await fs.readFile(target);
+      bytes[40] ^= 1;
+      const mode = (await fs.stat(target)).mode;
+      await fs.chmod(target, 0o700);
+      await fs.writeFile(target, bytes);
+      await fs.chmod(target, mode & 0o777);
+      input.artifact.artifactSha256 = await treeDigest(input.appPath);
+      await expect(verifySignedPackage(input)).rejects.toThrow();
+    },
+  );
+  it("requires the stapled ticket and a matching private declaration", async () => {
+    const input = await signedFixture();
+    const file = path.join(output, "signed-derivative.json");
+    await expect(
+      verifySignedPackage({
+        ...input,
+        artifact: {
+          ...input.artifact,
+          signing: {
+            ...input.artifact.signing,
+            derivativeSha256: "f".repeat(64),
+          },
+        },
+      }),
+    ).rejects.toThrow("SIGNED_DERIVATIVE_DIGEST_MISMATCH");
+    await fs.rename(file, file + ".aside");
+    await expect(verifySignedPackage(input)).rejects.toThrow("ENOENT");
+    await fs.rename(file + ".aside", file);
+    await fs.rm(path.join(input.appPath, "Contents/CodeResources"));
+    input.artifact.artifactSha256 = await treeDigest(input.appPath);
+    await expect(verifySignedPackage(input)).rejects.toThrow(
+      "STAPLE_TICKET_MISSING",
+    );
+  });
+  it.each([
+    ["raw", RESOURCES + "/farol-backend"],
+    ["raw", RESOURCES + "/tunnel-client"],
+    ["raw", LAUNCHER],
+    ["raw", RUNTIME],
+    ["signed", helper.path],
+    ["raw", helper.path],
+  ])(
+    "refuses a rehashed declaration of other %s bytes for %s",
+    async (side, target) => {
+      const input = await signedFixture();
+      const file = path.join(output, "signed-derivative.json");
+      const declaration = await readJSON(file);
+      declaration[side].components.find((part) => part.path === target)[
+        side
+      ].sha256 = "f".repeat(64);
+      const text = json(declaration);
+      await fs.writeFile(file, text);
+      input.artifact.signing.derivativeSha256 = sha256(text);
+      // The private build adds independent measurements of nested helpers.
+      const rawAppPath =
+        side === "raw" && target === helper.path ? app : undefined;
+      await expect(
+        verifySignedPackage({ ...input, rawAppPath }),
+      ).rejects.toThrow();
+    },
+  );
+});
 
 describe("the signing stage", () => {
   it("signs inside out, notarizes once, staples, and every hash is true", async () => {

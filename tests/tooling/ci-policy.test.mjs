@@ -259,6 +259,49 @@ describe("CI safety and selection", () => {
       ),
     ).toThrow("not on main");
   });
+  it("admits only a consistent schema, signature, team and notarization", async () => {
+    const team = "TESTTEAM01";
+    const { root, manifest } = assets();
+    const file = path.join(root, "farol-release.json");
+    const check = (fields, expected = team) => {
+      fs.writeFileSync(file, JSON.stringify(fields));
+      return verifyReleaseAssets(root, { version, head, team: expected });
+    };
+    const signed = {
+      ...manifest,
+      schema: "farol.github-release/2",
+      signing: "developer-id",
+      notarized: true,
+      teamId: team,
+    };
+    await expect(check(signed)).resolves.toHaveLength(3);
+    await expect(verifyReleaseAssets(root, { version, head })).rejects.toThrow(
+      "RELEASE_ASSET_IDENTITY_INVALID",
+    );
+    for (const schema of [manifest.schema, signed.schema])
+      for (const signing of ["unsigned", "developer-id"])
+        for (const notarized of [false, true])
+          for (const teamId of [undefined, team, "OTHERTEAM1"]) {
+            const fields = { ...manifest, schema, signing, notarized, teamId };
+            if (
+              schema === manifest.schema &&
+              signing === "unsigned" &&
+              !notarized &&
+              teamId === undefined
+            )
+              continue;
+            if (
+              schema === signed.schema &&
+              signing === "developer-id" &&
+              notarized &&
+              teamId === team
+            )
+              continue;
+            await expect(check(fields)).rejects.toThrow(
+              "RELEASE_ASSET_IDENTITY_INVALID",
+            );
+          }
+  });
   it("dry-runs the asset handoff without packaging or exposing private evidence", async () => {
     const { root, archiveName } = assets();
     fs.mkdirSync(path.join(root, "private"));

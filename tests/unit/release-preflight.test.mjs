@@ -61,19 +61,20 @@ it("requires a new version to advance the build number past every earlier releas
       stable("0.5.27", "82"),
     ]),
   ).not.toThrow();
-  // Rebuilding the version's own tag and other channels are excluded.
+  // Rebuilding the version's own tag is excluded.
   expect(() =>
     assertBuildAdvances(at("0.5.28", "83"), [stable("0.5.28", "83")]),
   ).not.toThrow();
-  expect(() =>
-    assertBuildAdvances(at("0.5.28", "83"), [
-      {
-        version: "0.6.0-owner.beta.1",
-        buildVersion: "90",
-        updateChannel: "github-owner-beta",
-      },
-    ]),
-  ).not.toThrow();
+  for (const buildVersion of ["83", "90"])
+    expect(() =>
+      assertBuildAdvances(at("0.5.28", "83"), [
+        {
+          version: "0.6.0-owner.beta.1",
+          buildVersion,
+          updateChannel: "github-owner-beta",
+        },
+      ]),
+    ).toThrow("RELEASE_BUILD_VERSION_NOT_ADVANCED");
 });
 
 it("reads release tags from Git and fails closed without full history", () => {
@@ -85,6 +86,10 @@ it("reads release tags from Git and fails closed without full history", () => {
     "v0.5.27": {
       version: "0.5.27",
       farolRelease: { buildVersion: "82", updateChannel: "github-stable" },
+    },
+    "v0.6.0-owner.beta.0": {
+      version: "0.6.0-owner.beta.0",
+      farolRelease: { buildVersion: "83", updateChannel: "github-owner-beta" },
     },
   };
   const git =
@@ -98,6 +103,11 @@ it("reads release tags from Git and fails closed without full history", () => {
   expect(reachableReleases(git("false"))).toEqual([
     { version: "0.5.26", buildVersion: "82", updateChannel: "github-stable" },
     { version: "0.5.27", buildVersion: "82", updateChannel: "github-stable" },
+    {
+      version: "0.6.0-owner.beta.0",
+      buildVersion: "83",
+      updateChannel: "github-owner-beta",
+    },
   ]);
   expect(() => reachableReleases(git("true"))).toThrow(
     "RELEASE_HISTORY_UNAVAILABLE",
