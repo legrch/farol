@@ -134,13 +134,13 @@ accepted. Go file-naming rules do not apply to TypeScript.
   module by module in behaviour-preserving pull requests.
 - The pilot lands with this record: Computer Settings workspace browsing moves
   from `settingsworkspace` to `browse`. The application exposes
-  `ListQuery`, `SearchQuery` and `SnapshotQuery`, each returning its own
-  `Result`, in `list.go`, `search.go` and `snapshot.go`; List and Snapshot no
-  longer share an input type. The published contract exposes independent
-  `ListRequest`/`ListResponse`, `SearchRequest`/`SearchResponse` and
-  `SnapshotRequest`/`SnapshotResponse`, mapped explicitly. All three are
-  Queries by effect. Wire types come from `gen/desktop/v1`, so no wire,
-  persisted or pinned name changes; the test inventory is unchanged.
+  `ListCommand`, `SearchQuery` and `SnapshotQuery`, each returning its own
+  `Result`, in `list.go`, `search.go` and `snapshot.go`. List can renew the
+  stored approval before reading the directory. The published contract exposes
+  independent `ListRequest`/`ListResponse`, `SearchRequest`/`SearchResponse` and
+  `SnapshotRequest`/`SnapshotResponse`, mapped explicitly. Wire types come from
+  `gen/desktop/v1`, so no wire, persisted or pinned name changes; the test
+  inventory is unchanged.
 - Superseded by [ADR-0002](0002-uniform-names-tests-composition.md#enforcement): the baseline file and the `existing`/`new`/`stale` report output described in the next two items were removed and replaced by the per-scope switch, exact generated baseline rows and exception rows in `tooling/go-architecture-enforcement.json`.
 - W0 implements package-name, generic-name, capability-direction, infrastructure-to-service and DTO alias checks in report mode, with exact existing exceptions in `tooling/go-architecture-baseline.json` at source `df8efa37eef45ead673db071c9579a9111b67ac7` and synthetic positive/violation fixtures in `tests/fixtures/go-architecture/cases.json`. Existing blocking rules remain blocking; these new rules become blocking per module only in later migration waves.
 - Run `node tooling/check-go-architecture.mjs --json` for blocking violations plus all ADR reports, each marked `existing` or `new`, and stale baseline entries. Run `npm test -- tests/architecture/go-architecture.test.ts`, `npm run docs:check`, and `git diff --check` for verification. The architecture test checks exact baseline coverage; new reports and stale exceptions require explicit review. The executable exits nonzero for existing blocking violations or invalid baseline data; ADR reports alone do not change its exit status. Baseline entries match exact code/path/detail triples, never patterns, and cannot exempt blocking rules; there is no automatic baseline update command.

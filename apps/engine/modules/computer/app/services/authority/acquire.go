@@ -46,3 +46,13 @@ func (s *Service) check(result *AcquireResult) func() {
 	}
 	return release
 }
+
+// keep names a hold taken for a connection. One that is over by now gives it back
+// at once.
+func (s *Service) keep(connection context.Context, id string, release func()) {
+	taken := &named{connection: connection.Done(), release: release}
+	s.names.lock()
+	defer s.names.unlock()
+	s.named[id] = taken
+	taken.forget = s.deps.AfterFunc(connection, func() { s.end(id, taken.connection) })
+}

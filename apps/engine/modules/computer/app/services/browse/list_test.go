@@ -45,28 +45,28 @@ func (p *settingsProbe) settings() *Service {
 
 func TestSettingsReadUnderTheRenewedPublication(t *testing.T) {
 	cause := errors.New("cause")
-	held := ListQuery{Publication: identity.Publication{PublishOperationID: "publish"}, WorkspaceID: "work", RelativePath: "."}
+	held := ListCommand{Publication: identity.Publication{PublishOperationID: "publish"}, WorkspaceID: "work", RelativePath: "."}
 	for name, test := range map[string]struct {
-		change func(*settingsProbe, *ListQuery)
+		change func(*settingsProbe, *ListCommand)
 		calls  []string
 		// unread is the code of a failed reading, and err any other failure.
 		unread string
 		err    error
 	}{
-		"complete":          {func(*settingsProbe, *ListQuery) {}, []string{"renew", "lease publish", "list"}, "", nil},
-		"without workspace": {func(p *settingsProbe, _ *ListQuery) { p.native.calls = -1 }, nil, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", nil},
-		"renewal":           {func(p *settingsProbe, _ *ListQuery) { p.renew = cause }, []string{"renew"}, "", cause},
-		"lease":             {func(p *settingsProbe, _ *ListQuery) { p.lease = cause }, []string{"renew", "lease publish"}, "", cause},
-		"unapproved folder": {func(_ *settingsProbe, q *ListQuery) { q.WorkspaceID = "other" }, []string{"renew", "lease publish"}, "AUTHORITY_PATH_DENIED", nil},
-		"disk": {func(p *settingsProbe, _ *ListQuery) {
+		"complete":          {func(*settingsProbe, *ListCommand) {}, []string{"renew", "lease publish", "list"}, "", nil},
+		"without workspace": {func(p *settingsProbe, _ *ListCommand) { p.native.calls = -1 }, nil, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", nil},
+		"renewal":           {func(p *settingsProbe, _ *ListCommand) { p.renew = cause }, []string{"renew"}, "", cause},
+		"lease":             {func(p *settingsProbe, _ *ListCommand) { p.lease = cause }, []string{"renew", "lease publish"}, "", cause},
+		"unapproved folder": {func(_ *settingsProbe, cmd *ListCommand) { cmd.WorkspaceID = "other" }, []string{"renew", "lease publish"}, "AUTHORITY_PATH_DENIED", nil},
+		"disk": {func(p *settingsProbe, _ *ListCommand) {
 			p.native.list = func(context.Context, client.ListRequest) (*client.ListResponse, error) {
 				return nil, authority.Fail("WORKSPACE_NOT_FOUND", "native-workspace")
 			}
 		}, []string{"renew", "lease publish", "list"}, "WORKSPACE_NOT_FOUND", nil},
 	} {
-		p, q := &settingsProbe{fixture: newFixture()}, held
-		test.change(p, &q)
-		out, err := p.settings().List(context.Background(), q)
+		p, cmd := &settingsProbe{fixture: newFixture()}, held
+		test.change(p, &cmd)
+		out, err := p.settings().List(context.Background(), cmd)
 		if !slices.Equal(p.calls, test.calls) {
 			t.Error(name, "asked", p.calls)
 		}
@@ -96,7 +96,7 @@ func TestSettingsAskTheRenewalOfAnEndedCall(t *testing.T) {
 	p := &settingsProbe{fixture: newFixture(), renew: errors.New("unknown")}
 	ended, end := context.WithCancel(context.Background())
 	end()
-	if out, err := p.settings().List(ended, ListQuery{WorkspaceID: "work", RelativePath: "."}); out != nil || err != p.renew || !slices.Equal(p.calls, []string{"renew"}) {
+	if out, err := p.settings().List(ended, ListCommand{WorkspaceID: "work", RelativePath: "."}); out != nil || err != p.renew || !slices.Equal(p.calls, []string{"renew"}) {
 		t.Fatal(out, err, p.calls)
 	}
 }

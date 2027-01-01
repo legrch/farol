@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	browserclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/browser"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
@@ -448,4 +449,24 @@ func assertRefusedSend(t *testing.T, f *chatFixture, h capability.LiveConversati
 func acknowledgeOn(ctx context.Context, c capability.LiveConversation, resultID string) error {
 	binding, _ := c.Admission()
 	return c.AcknowledgeResult(ctx, binding, resultID)
+}
+
+func (l *scriptedLive) WithConversation(ctx context.Context, inspect func(conversation.State) error) error {
+	if err := l.run(ctx, "state"); err != nil {
+		return err
+	}
+	state := l.state
+	state.ProviderConversationID = l.name
+	return inspect(state)
+}
+
+func (l *scriptedLive) Events(ctx context.Context, after uint64) ([]stream.Frame, error) {
+	if err := l.run(ctx, "events"); err != nil {
+		return nil, err
+	}
+	return []stream.Frame{{Sequence: after + 1}}, nil
+}
+
+func (l *scriptedLive) AcknowledgeFrame(ctx context.Context, _ uint64) (stream.AckStatus, error) {
+	return "taken", l.run(ctx, "frame")
 }

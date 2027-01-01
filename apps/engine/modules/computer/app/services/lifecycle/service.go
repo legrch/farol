@@ -4,7 +4,6 @@
 package lifecycle
 
 import (
-	"context"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
@@ -47,9 +46,3 @@ func New(d Deps) *Service {
 // watch is how often a waiting read and a search look for a Stop that another
 // owner of this launch root marked.
 const watch = 250 * time.Millisecond
-
-// stopping reports a standing Stop. A marker that cannot be read counts as one.
-func (c *Service) stopping(ctx context.Context) bool {
-	now, err := c.deps.Root.Observe(ctx)
-	return err != nil || now.Stopping
-}

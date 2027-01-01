@@ -8,9 +8,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
-// ListQuery reads one approved directory under the publication its caller holds;
-// it changes no state.
-type ListQuery struct {
+// ListCommand asks to renew the approval and list a directory under the held publication.
+type ListCommand struct {
 	Publication               identity.Publication
 	WorkspaceID, RelativePath string
 }
@@ -30,18 +29,18 @@ type ListResult struct {
 // reads under it. A root without a workspace renews nothing. An ended call is the
 // renewal's to refuse. A failure of the renewal or of the lease comes back as it
 // is, any other as Unread.
-func (s *Service) List(ctx context.Context, q ListQuery) (*ListResult, error) {
+func (s *Service) List(ctx context.Context, cmd ListCommand) (*ListResult, error) {
 	if !s.d.Folders.Ready() {
 		return nil, &Unread{Cause: browse.Unavailable()}
 	}
 	if err := s.d.Renew(ctx); err != nil {
 		return nil, err
 	}
-	current, err := s.d.Lease(ctx, q.Publication)
+	current, err := s.d.Lease(ctx, cmd.Publication)
 	if err != nil {
 		return nil, err
 	}
-	out, err := s.d.Folders.Listing(ctx, current, q.WorkspaceID, q.RelativePath)
+	out, err := s.d.Folders.Listing(ctx, current, cmd.WorkspaceID, cmd.RelativePath)
 	if err != nil {
 		return nil, &Unread{Cause: err}
 	}

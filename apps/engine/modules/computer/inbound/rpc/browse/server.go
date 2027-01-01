@@ -15,7 +15,7 @@ import (
 
 // Folders reads an approved folder under the publication its caller holds.
 type Folders interface {
-	List(context.Context, browse.ListQuery) (*browse.ListResult, error)
+	List(context.Context, browse.ListCommand) (*browse.ListResult, error)
 }
 
 var _ Folders = (*browse.Service)(nil)

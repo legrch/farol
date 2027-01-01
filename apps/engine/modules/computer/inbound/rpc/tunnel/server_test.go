@@ -29,8 +29,8 @@ func (r *recorder) Probe(_ context.Context, c tunnelsvc.ProbeCommand) (*tunnelsv
 	r.calls = append(r.calls, c)
 	return &r.probed, r.fails
 }
-func (r *recorder) Observe(_ context.Context, q tunnelsvc.ObserveQuery) (*tunnelsvc.ObserveResult, error) {
-	r.calls = append(r.calls, q)
+func (r *recorder) Observe(_ context.Context, cmd tunnelsvc.ObserveCommand) (*tunnelsvc.ObserveResult, error) {
+	r.calls = append(r.calls, cmd)
 	return &r.observed, r.fails
 }
 

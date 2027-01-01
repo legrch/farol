@@ -105,3 +105,7 @@ func validSummary(v repo.ArchiveSummary) bool {
 		return false
 	}
 }
+
+func summarize(v repo.ArchiveSummary) Summary {
+	return Summary{Key: v.Key, BackendGeneration: v.BackendGeneration, OperationID: v.OperationID, ResultID: v.ResultID, ConversationID: v.ConversationID, RecordedOutcome: v.RecordedOutcome, Bytes: v.Bytes, Digest: v.Digest}
+}

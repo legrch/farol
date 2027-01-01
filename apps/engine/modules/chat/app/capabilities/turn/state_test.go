@@ -2,15 +2,31 @@ package turn
 
 import (
 	"context"
+	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 )
 
-func (l *scriptedLive) WithConversation(ctx context.Context, inspect func(conversation.State) error) error {
-	if err := l.run(ctx, "state"); err != nil {
-		return err
+func TestStateAnswersForItsTurn(t *testing.T) {
+	r, ctx := newRegistry(t), context.Background()
+	first := r.create(t, "first")
+	r.chats.live = &scriptedLive{name: "second"}
+	r.create(t, "second")
+	binding, state, err := r.State(ctx, first.Handle)
+	if err != nil || binding != first.Binding || state.ProviderConversationID != "first" {
+		t.Fatal(binding, state, err)
 	}
-	state := l.state
-	state.ProviderConversationID = l.name
-	return inspect(state)
+}
+
+func TestAFailedStateReturnsItsErrorAsItIs(t *testing.T) {
+	r, ctx := newRegistry(t), context.Background()
+	live := &scriptedLive{}
+	r.chats.live = live
+	handle := r.create(t, "operation").Handle
+	for _, want := range []error{capability.ErrBusy, errStep} {
+		live.err = want
+		if _, _, err := r.State(ctx, handle); err != want {
+			t.Fatal(err)
+		}
+	}
 }

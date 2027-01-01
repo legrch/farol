@@ -171,7 +171,7 @@ func (s *ComputerIngress) settingsReads() settingsReads {
 }
 
 func (r settingsReads) List(ctx context.Context, in wire.ComputerSettingsListRequest) (*browse.ListResult, error) {
-	return r.owner.List(ctx, browse.ListQuery{Publication: mapping.PublicationFromWire(in.Publication),
+	return r.owner.List(ctx, browse.ListCommand{Publication: mapping.PublicationFromWire(in.Publication),
 		WorkspaceID: in.WorkspaceId, RelativePath: in.RelativePath})
 }
 
