@@ -424,7 +424,9 @@ try {
     await settingsPage(window, name);
   assert.deepEqual(
     await window
-      .locator('nav[aria-label="Settings navigation"] button')
+      .locator(
+        'nav[aria-label="Settings navigation"] button:not(.rail-footer button)',
+      )
       .allTextContents(),
     ["Back to Farol", "General", "Appearance", "Keyboard shortcuts"],
     "SETTINGS_NAVIGATION_CURRENT_CATEGORIES",

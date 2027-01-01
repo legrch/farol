@@ -144,6 +144,8 @@ async function runScenario(scenario) {
     admission,
     quitAttempted = false;
   let sendCount = 0;
+  // Presses that a draft in the composer held back.
+  let heldPresses = 0;
   const peers = [];
   const hash = (x) => createHash("sha256").update(x).digest("hex");
   async function bounded(promise, label, ms = 15000) {
@@ -281,7 +283,10 @@ async function runScenario(scenario) {
       }
     }
     const starts = entries.filter((e) => e.lifecycle?.phase === "started");
-    assert.ok(starts.length <= expectedFinalSends, "SETUP_PING_REPLAYED");
+    assert.ok(
+      starts.length <= expectedFinalSends + heldPresses,
+      "SETUP_PING_REPLAYED",
+    );
     if (starts.length === 0) return null;
     const latest = starts.at(-1);
     const done = entries.filter(
@@ -623,6 +628,35 @@ async function runScenario(scenario) {
             return { id: owner.id, url: owner.getURL() };
           }, new URL(fixture.url).origin)
         : null;
+    if (preservedOwner) {
+      // Farol never leaves, sends or clears what the owner has typed.
+      heldPresses = 1;
+      await testAction.click();
+      const held = await poll(
+        settledPing,
+        (v) => v !== null,
+        "SETUP_DRAFT_PRESS_UNSETTLED",
+      );
+      assert.equal(held.outcome, "refused");
+      assert.equal(held.code, "CHATGPT_COMPOSER_DRAFT_PRESENT");
+      assert.equal(sendCount, 0);
+      const draft = (clear) =>
+        application.evaluate(
+          ({ webContents }, { id, clear }) => {
+            const owner = webContents.fromId(id);
+            return owner.executeJavaScript(
+              `(() => { const field = document.getElementById('prompt-textarea');
+                const text = field.innerText; if (${clear}) field.innerText = ''; return text; })()`,
+            );
+          },
+          { id: preservedOwner.id, clear },
+        );
+      assert.equal(await draft(true), "unsent fixture draft");
+      report.draftHeldPing = "PASS";
+      await page
+        .getByRole("button", { name: "Back to setup", exact: true })
+        .click();
+    }
     await testAction.click();
     if (scenario === "wrong-app") {
       const settled = await poll(
