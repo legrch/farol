@@ -1,9 +1,11 @@
+import { updatePlist } from "./sparkle-package.mjs";
 import { plistValue } from "./runtime-contract.mjs";
 
 // Build-only producer: call only after source/core and vendor authentication.
 // Read the authenticated vendor floor without inventing a fallback or accepting
 // XML markup. Canonical macOS versions have two or three numeric components.
 export function packageInfoPlist({
+  updates,
   runtimePlist,
   bundleVersion,
   buildVersion,
@@ -56,7 +58,7 @@ export function packageInfoPlist({
   <string>Use the microphone for voice input in ChatGPT when you choose it.</string>
   <key>NSHumanReadableCopyright</key>
   <string>Local development preview</string>
-</dict>
+${updatePlist(updates)}</dict>
 </plist>
 `;
 }

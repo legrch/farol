@@ -1,3 +1,4 @@
+import { verifyUpdates } from "./sparkle-package.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -133,16 +134,17 @@ export function rewriteHostDeclarations(text, changes) {
  * hash in it has to be true, every signature the one of the policy, and the
  * whole of it `tree`, also after the last look.
  */
-async function observe({ run, app, team, stapled }, tree) {
+async function observe({ run, app, team, stapled, treeSha256 }, tree) {
   const { digest, entries, bytes } = await snapshotTree(app, [
     MANIFEST,
     IDENTITY,
     HOST,
   ]);
   requireValue(digest === tree, "SIGNED_APP_CHANGED");
-  await assertInventory(app);
   const manifest = JSON.parse(bytes.get(MANIFEST).toString("utf8"));
   assertManifestTrue(manifest, entries);
+  const sparkle = await verifyUpdates(app, manifest, true, treeSha256);
+  await assertInventory(app);
   const identity = assertBuildIdentity(
     JSON.parse(bytes.get(IDENTITY).toString("utf8")),
   );
@@ -216,6 +218,7 @@ async function observe({ run, app, team, stapled }, tree) {
       outerSignature,
     },
     manifest,
+    sparkle,
     identity,
     entries,
     bytes,
@@ -231,12 +234,16 @@ export async function bind(
     team = SIGNING_TEAM_ID,
     stapled = false,
     rawSource,
+    treeSha256,
   },
   tree,
   declaration,
 ) {
   pinnedTeam(team);
-  const observation = await observe({ run, app, team, stapled }, tree);
+  const observation = await observe(
+    { run, app, team, stapled, treeSha256 },
+    tree,
+  );
   const observed = observation.signed;
   const trustedRaw =
     source?.raw ?? rawExpectations(declaration.raw, observation, rawSource);
@@ -273,11 +280,26 @@ export async function bind(
 // also checks every compiled size/digest pair against the signed files.
 function rawExpectations(
   raw,
-  { manifest, identity, entries, bytes },
+  { manifest, identity, entries, bytes, sparkle },
   rawSource,
 ) {
   const rawComponents = rawSource?.components;
-  const { rawLauncher, ...rest } = manifest;
+  const { rawLauncher, rawUpdates, updates, ...rest } = manifest;
+  requireValue(
+    rawUpdates?.framework?.files &&
+      updates &&
+      isDeepStrictEqual(
+        {
+          ...updates,
+          framework: {
+            ...updates.framework,
+            files: rawUpdates.framework.files,
+          },
+        },
+        rawUpdates,
+      ),
+    "SIGNED_UPDATES_MISMATCH",
+  );
   assertLauncherDeclaration(rawLauncher);
   // Only the backend needs a proposed raw digest. It must recover both
   // compiled declarations and the original build manifest. Nested Electron
@@ -326,6 +348,7 @@ function rawExpectations(
   const original = packagedManifest(
     { ...rest, core, entrySha256, launcher: rawLauncher },
     true,
+    rawUpdates,
   );
   const manifestBytes = Buffer.from(json(original));
   const components = COMPONENTS.map(({ path, role }) => {
@@ -344,6 +367,7 @@ function rawExpectations(
       };
     else if (path === CORE_PROGRAM || path === resource(TUNNEL_CLIENT.entry))
       digest = { kind: "file", ...rawBinary(path) };
+    else if (role === "sparkle-code") digest = sparkle.get(path);
     else digest = component(path);
     return { path, role, raw: digest };
   }).sort(byPath);
@@ -440,6 +464,7 @@ export async function verifySignedPackage({
   team = SIGNING_TEAM_ID,
   run,
   rawAppPath,
+  treeSha256,
   derivativePath = path.join(path.dirname(appPath), "signed-derivative.json"),
 }) {
   assertSignedIdentity(artifact, team);
@@ -463,7 +488,7 @@ export async function verifySignedPackage({
     ? await measureRawSource(rawAppPath, artifact.rawArtifactSha256)
     : undefined;
   const bound = await bind(
-    { run, app: appPath, team, stapled: true, rawSource },
+    { run, app: appPath, team, stapled: true, rawSource, treeSha256 },
     artifact.artifactSha256,
     declaration,
   );

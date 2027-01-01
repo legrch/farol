@@ -51,7 +51,11 @@ import {
 
 // The launcher is always compiled; which one a package gets is package.mjs's
 // choice, made from the same command line.
-const arguments_ = launcherChoice(process.argv.slice(2)).rest;
+const { rest: arguments_, updates } = launcherChoice(process.argv.slice(2));
+if (updates && arguments_.length === 0)
+  arguments_.push(
+    "--go-inputs=" + path.resolve("_output/go-build-inputs.json"),
+  );
 const checkWitnessInputs =
   arguments_.length === 1 && arguments_[0] === "--check-witness-inputs";
 const goInputs = await readGoBuildInputs(checkWitnessInputs ? [] : arguments_);

@@ -47,6 +47,17 @@ const program = (name, role, identifier) => ({
   entitlements: [],
 });
 
+const sparkle = (name, executable, identifier) => ({
+  path: name,
+  role: "sparkle-code",
+  executable,
+  identifier,
+  entitlements: [],
+});
+export const frameworkPath = "Contents/Frameworks/Sparkle.framework";
+const current = frameworkPath + "/Versions/B";
+const updater = current + "/Updater.app";
+
 /** Everything inside the app that is signed, in the order of signing. */
 export const INNER_COMPONENTS = Object.freeze([
   loose(`${chromium}/Versions/A/Libraries/libffmpeg.dylib`, "libffmpeg"),
@@ -78,6 +89,13 @@ export const INNER_COMPONENTS = Object.freeze([
   ),
   program("farol-backend", "backend", "backend"),
   program("tunnel-client", "tunnel-client", "tunnel"),
+  sparkle(current + "/Autoupdate", current + "/Autoupdate", "Autoupdate"),
+  sparkle(
+    updater,
+    updater + "/Contents/MacOS/Updater",
+    "org.sparkle-project.Sparkle.Updater",
+  ),
+  sparkle(frameworkPath, current + "/Sparkle", "org.sparkle-project.Sparkle"),
 ]);
 
 /** The app itself. Its signature is also the signature of the launcher. */

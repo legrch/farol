@@ -37,20 +37,23 @@ Every signature has the hardened runtime and a secure timestamp. `--deep` is nev
 used to sign. Paths are below `Contents/`; `RT` is
 `Frameworks/Electron Runtime.app/Contents`.
 
-| Step | Component                                                                   | Identifier                       | Entitlements               |
-| ---- | --------------------------------------------------------------------------- | -------------------------------- | -------------------------- |
-| 1    | `RT/Frameworks/Electron Framework.framework/Versions/A/Libraries/*`         | `libffmpeg`, `libvk_swiftshader` | none                       |
-| 1    | `RT/Frameworks/Electron Framework.framework/Versions/A/Helpers/*`           | `chrome_crashpad_handler`        | none                       |
-| 1    | `RT/Frameworks/Squirrel.framework/Versions/A/Resources/ShipIt`              | `ShipIt`                         | none                       |
-| 2    | `RT/Frameworks/{Electron Framework,Mantle,ReactiveObjC,Squirrel}.framework` | the vendor's bundle IDs          | none                       |
-| 3    | `RT/Frameworks/Electron Helper.app`                                         | `com.github.Electron.helper`     | `allow-jit`                |
-| 3    | `RT/Frameworks/Electron Helper (Renderer).app`                              | `com.github.Electron.helper`     | `allow-jit`                |
-| 3    | `RT/Frameworks/Electron Helper (GPU).app`                                   | `com.github.Electron.helper`     | `allow-jit`                |
-| 3    | `RT/Frameworks/Electron Helper (Plugin).app`                                | `com.github.Electron.helper`     | none                       |
-| 4    | `Frameworks/Electron Runtime.app`                                           | `com.github.Electron`            | `allow-jit`, `audio-input` |
-| 5    | `Resources/app/farol-backend`                                               | `io.github.legrch.farol.backend` | none                       |
-| 5    | `Resources/app/tunnel-client`                                               | `io.github.legrch.farol.tunnel`  | none                       |
-| 7    | `Farol.app`, with `MacOS/Farol` as its main executable                      | `io.github.legrch.farol`         | none                       |
+| Step | Component                                                                   | Identifier                            | Entitlements               |
+| ---- | --------------------------------------------------------------------------- | ------------------------------------- | -------------------------- |
+| 1    | `RT/Frameworks/Electron Framework.framework/Versions/A/Libraries/*`         | `libffmpeg`, `libvk_swiftshader`      | none                       |
+| 1    | `RT/Frameworks/Electron Framework.framework/Versions/A/Helpers/*`           | `chrome_crashpad_handler`             | none                       |
+| 1    | `RT/Frameworks/Squirrel.framework/Versions/A/Resources/ShipIt`              | `ShipIt`                              | none                       |
+| 2    | `RT/Frameworks/{Electron Framework,Mantle,ReactiveObjC,Squirrel}.framework` | the vendor's bundle IDs               | none                       |
+| 3    | `RT/Frameworks/Electron Helper.app`                                         | `com.github.Electron.helper`          | `allow-jit`                |
+| 3    | `RT/Frameworks/Electron Helper (Renderer).app`                              | `com.github.Electron.helper`          | `allow-jit`                |
+| 3    | `RT/Frameworks/Electron Helper (GPU).app`                                   | `com.github.Electron.helper`          | `allow-jit`                |
+| 3    | `RT/Frameworks/Electron Helper (Plugin).app`                                | `com.github.Electron.helper`          | none                       |
+| 4    | `Frameworks/Electron Runtime.app`                                           | `com.github.Electron`                 | `allow-jit`, `audio-input` |
+| 5    | `Resources/app/farol-backend`                                               | `io.github.legrch.farol.backend`      | none                       |
+| 5    | `Resources/app/tunnel-client`                                               | `io.github.legrch.farol.tunnel`       | none                       |
+| 6    | `Frameworks/Sparkle.framework/Versions/B/Autoupdate`                        | `Autoupdate`                          | none                       |
+| 6    | `Frameworks/Sparkle.framework/Versions/B/Updater.app`                       | `org.sparkle-project.Sparkle.Updater` | none                       |
+| 6    | `Frameworks/Sparkle.framework`                                              | `org.sparkle-project.Sparkle`         | none                       |
+| 7    | `Farol.app`, with `MacOS/Farol` as its main executable                      | `io.github.legrch.farol`              | none                       |
 
 Why these entitlements:
 
@@ -98,7 +101,8 @@ Two holders decide the order:
 
 ## Order
 
-1.–4. sign Electron, 5. sign the Go programs, 6. write the inner manifests, 7. sign
+1.–4. sign Electron, 5. sign the Go programs, 6. sign Autoupdate, Updater.app
+and the framework in that order and write the inner manifests, 7. sign
 the app, 8. verify every signature against the policy, 9. bind the declaration, 10. ZIP for the notary, 11. submit once and wait, 12. staple and validate, 13. verify
 everything again and write the final tree digest, 14. make the release archive and
 the release manifest.
@@ -209,6 +213,25 @@ Only a real certificate can also prove: that the notary accepts the package, tha
 Electron, the shell sandbox and the tunnel work under the hardened runtime with these
 entitlements, and that `codesign` prints the requirement as the policy expects.
 
+## Update inputs
+
+Every Developer ID package requires the [patched Sparkle build](../../../development/sparkle.md)
+and the native launcher. Packaging and signing independently measure the unsigned
+framework against the reviewed v2 `treeSha256` in `tooling/sparkle/source.json`.
+A new Xcode build or Sparkle tag requires a new reviewed `treeSha256`.
+The outer plist binds the HTTPS feed and Ed25519 public key to the update
+policy. Manual checks require a signed feed for this bundle and verification before
+extraction. Automatic checks, automatic installation, pre-extraction key rotation
+and the profiling prompt are disabled. A failed signed feed expires immediately.
+The patched framework itself demands an install request and an atomic replacement.
+
+The unsigned build manifest stores the feed, key, pins and file inventory under
+`updates`. Signing checks those bytes before invoking Apple tools. It keeps
+`rawUpdates` for recovering the input manifest and rewrites `updates` with the
+signed programs and seals before signing the outer app. Both copies checked by
+the installer have to meet the same three Sparkle requirements. The VM guest
+refuses payloads containing Sparkle.
+
 ## The native launcher before any signature
 
 `apps/engine/cmd/launcher` runs as `Contents/MacOS/Farol` until the desktop exits.
@@ -239,7 +262,8 @@ only that one: ad hoc, linker-signed, no team, no sealed resources.
 
 `release.yml` stays unchanged. When the owner decides, the D16 placeholder becomes:
 
-1. `task package -- --launcher=native --go-inputs=<absolute path>`;
+1. [Build Sparkle and configure the feed](../../../development/sparkle.md),
+   then run `task package -- --launcher=native --updates=/absolute/updates.json --go-inputs=/absolute/inputs.json`;
 2. import the certificate into a temporary keychain, in a protected environment that
    only the owner approves;
 3. `node tooling/sign-package.mjs --identity=… --notary-profile=…`;

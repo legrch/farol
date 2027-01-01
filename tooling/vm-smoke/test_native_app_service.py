@@ -73,6 +73,14 @@ def sample_archive(root, special=None):
 
 
 class DataProducerTests(unittest.TestCase):
+    def test_guest_refuses_sparkle_even_in_an_unsigned_payload(self):
+        identity = {"appName": "Fixture.app", "bundleId": "test.fixture", "executable": "Fixture"}
+        payload = {"appName": identity["appName"], "bundleID": identity["bundleId"], "entries": []}
+        self.assertEqual(len(producer.farol_release_policy(payload, identity)["checks"]), 3)
+        payload["entries"].append({"path": "Contents/Frameworks/Sparkle.framework"})
+        with self.assertRaisesRegex(producer.ProducerRefusal, "APP_PAYLOAD_INCOMPATIBLE"):
+            producer.farol_release_policy(payload, identity)
+
     def test_signed_release_cannot_use_the_unsigned_guest_policy(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -573,6 +573,10 @@ def farol_release_policy(payload, identity=None):
         refuse("APP_PAYLOAD_INCOMPATIBLE")
     if payload.get("appName") != identity["appName"] or payload.get("bundleID") != identity["bundleId"]:
         refuse("APP_PAYLOAD_INCOMPATIBLE")
+    sparkle = "Contents/Frameworks/Sparkle.framework"
+    if any(entry["path"] == sparkle or entry["path"].startswith(sparkle + "/")
+           for entry in payload.get("entries", [])):
+        refuse("APP_PAYLOAD_INCOMPATIBLE")
     return {
         "schema": "terminal-mac.signature-policy/1", "outer": "explicitly-unsigned",
         "checks": [

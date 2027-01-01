@@ -1,0 +1,9 @@
+{
+  "repository": "https://github.com/sparkle-project/Sparkle.git",
+  "tag": "2.11.2",
+  "commit": "436ee087635f9632a2337e3f8ad0d91a6daeff65",
+  "archiveSha256": "7654628e32ce78d11cebfef0e667a3d10a15c1427cff481b2813389aed7e5615",
+  "patchSha256": "64e4945c0587fe16817c6d909f86e8d82a5053264b1230d0b54e9cc97cb6b7ac",
+  "xcodeBuild": "27B52",
+  "treeSha256": "c0fa42c6b4c55a595d1f9c850dc790a8893a000282af964323580abe719b92d5"
+}

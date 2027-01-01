@@ -194,6 +194,9 @@ source commit or clean-tree record).
 
 `qa:smoke -- --native-app-service --native-relaunch --artifact <archive> --expected-app-sha256 <accepted-tree>` selects the compiled guest AppService. The expected application tree must come from independently accepted release evidence, never from the archive currently being admitted. It requires a compatible helper and live VZ evidence that artifacts are shared read-only. Host scripts are not run in the guest.
 
+The guest supports only the script launcher and refuses payloads containing
+`Contents/Frameworks/Sparkle.framework` with `APP_PAYLOAD_INCOMPATIBLE`.
+
 The producer binds archive, complete payload tree and finite signature policy through a separate accepted-application commitment. The helper verifies bytes before atomically publishing a new guest `/Applications` app; it never overwrites a pre-existing application. The official unsigned outer bundle is handled explicitly, while the fixed launcher and signed executable checks retain the documented installer policy. Launch, activation, normal Quit and relaunch each need bound receipts and observations. A closed native lifecycle is not provider, tunnel, visual or update acceptance.
 
 The build-only `tooling/vm-dev-artifact.mjs` creates a **local Dev derivative** from a clean exact source build with authenticated resources and vendor runtime. Its new physical, empty output directory must be directly under `_output/vm-dev/`. It creates `Farol Dev.app` with `local.farol.dev`; the fixed launcher selects Dev before any storage opens and accepts no arbitrary arguments. It does not launch a host app, read any host profile, configure a tunnel, or update the host Dev cache. Its derivative receipt retains the original build identity separately from the guest Dev presentation. It is not an official release or a completed interactive VM session.

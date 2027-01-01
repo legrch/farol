@@ -16,6 +16,7 @@ import {
 import { sourceIdentity } from "./source-identity.mjs";
 import { verifyBundledTunnelClient } from "./tunnel-client-artifact.mjs";
 import { validateTunnelNotice } from "./tunnel-notice.mjs";
+import { readUpdates, embedUpdates, notice } from "./sparkle-package.mjs";
 import { packageInfoPlist } from "./package-platform.mjs";
 import {
   SCRIPT_LAUNCHER,
@@ -39,7 +40,10 @@ const runtimeRelativePath = "Contents/Frameworks/Electron Runtime.app";
 const runtimeApp = path.join(appPath, runtimeRelativePath);
 const repositoryRoot = root;
 const scope = ".";
-const { native: nativeLauncher } = launcherChoice(process.argv.slice(2));
+const { native: nativeLauncher, updates: updatesFile } = launcherChoice(
+  process.argv.slice(2),
+);
+const sparkle = await readUpdates(updatesFile, { packageRoot });
 // Validate the version-bound notice input before replacing a retained package.
 const tunnelNoticeBytes = await fs.readFile(
   path.join(root, "resources/native/go/TUNNEL_CLIENT_NOTICES.txt"),
@@ -135,7 +139,9 @@ const vendorRuntime = await observeElectronRuntime(
 assertRuntimeObservation(vendorRuntime);
 const electronSourceSha256 = vendorRuntime.extractedTreeDigest;
 // Render only after all preflight authentication, before replacing retained bytes.
+const packaged = packagedManifest(manifest, nativeLauncher, sparkle?.updates);
 const infoPlist = packageInfoPlist({
+  updates: sparkle?.updates,
   runtimePlist: path.join(electronApp, "Contents/Info.plist"),
   bundleVersion,
   buildVersion: releaseFields.buildVersion ?? "1",
@@ -152,6 +158,7 @@ await fs.cp(electronApp, runtimeApp, {
   verbatimSymlinks: true,
   preserveTimestamps: true,
 });
+if (sparkle) await embedUpdates(appPath, sparkle);
 const mainPlist = path.join(appPath, "Contents/Info.plist");
 await fs.writeFile(mainPlist, infoPlist, { mode: 0o644 });
 const launcherPath = path.join(appPath, "Contents/MacOS/Farol");
@@ -175,7 +182,7 @@ await normalizePackagedFileModes(appResources, {
 });
 await fs.writeFile(
   path.join(appResources, "build-manifest.json"),
-  `${JSON.stringify(packagedManifest(manifest, nativeLauncher), null, 2)}\n`,
+  `${JSON.stringify(packaged, null, 2)}\n`,
   { mode: 0o600 },
 );
 await fs.writeFile(
@@ -228,7 +235,7 @@ const nativeNotices = await fs.readFile(
 );
 await fs.writeFile(
   path.join(appResources, "THIRD_PARTY_NOTICES.txt"),
-  `Farol direct runtime notice\n\n${reactNotices.join("\n\n")}\n\nGeist ${GEIST_VERSION} (SIL Open Font License 1.1)\n${geistHashes}\n\n${geistLicense}\n\n@modelcontextprotocol/server 2.0.0 (MIT)\n${mcpServerLicense}\n\n@modelcontextprotocol/core 2.0.0 (MIT)\n${mcpCoreLicense}\n\nZod 4.6.5 (MIT)\n${zodLicense}\n\nws 8.22.0 (MIT)\n${wsLicense}\n\n${nativeNotices}\n\n${tunnelNotices}\n\nElectron's own license and Chromium notices are retained in Contents/Resources.\n`,
+  `Farol direct runtime notice\n\n${reactNotices.join("\n\n")}\n\nGeist ${GEIST_VERSION} (SIL Open Font License 1.1)\n${geistHashes}\n\n${geistLicense}\n\n@modelcontextprotocol/server 2.0.0 (MIT)\n${mcpServerLicense}\n\n@modelcontextprotocol/core 2.0.0 (MIT)\n${mcpCoreLicense}\n\nZod 4.6.5 (MIT)\n${zodLicense}\n\nws 8.22.0 (MIT)\n${wsLicense}\n\n${nativeNotices}\n\n${tunnelNotices}${sparkle ? "\n\n" + (await notice()) : ""}\n\nElectron's own license and Chromium notices are retained in Contents/Resources.\n`,
 );
 if ((await treeDigest(runtimeApp)) !== electronSourceSha256) {
   throw new Error("PACKAGE_RUNTIME_COPY_MISMATCH");

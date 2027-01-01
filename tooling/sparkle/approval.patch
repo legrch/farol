@@ -1,0 +1,76 @@
+diff --git a/Autoupdate/AppInstaller.m b/Autoupdate/AppInstaller.m
+index ef9ddc7..97d475b 100644
+--- a/Autoupdate/AppInstaller.m
++++ b/Autoupdate/AppInstaller.m
+@@ -105,6 +105,7 @@ static const NSTimeInterval SUDisplayProgressTimeDelay = 0.7;
+     BOOL _performedStage3Installation;
+     
+     BOOL _targetTerminated;
++    BOOL _installApproved;
+     BOOL _restrictHostBundleToContainingBundle;
+ }
+ 
+@@ -699,6 +700,7 @@ static const NSTimeInterval SUDisplayProgressTimeDelay = 0.7;
+             self->_shouldShowUI = (BOOL)showsUI;
+             // Don't test if the application was alive initially, leave that to the progress agent if we decide to relaunch
+             self->_shouldRelaunch = (BOOL)relaunch;
++            self->_installApproved = YES;
+             
+             if (self->_performedStage1Installation) {
+                 // Resume the installation if we aren't done with stage 2 yet, and remind the client we are prepared to relaunch
+@@ -803,6 +805,13 @@ static const NSTimeInterval SUDisplayProgressTimeDelay = 0.7;
+ - (void)finishInstallationAfterHostTermination SPU_OBJC_DIRECT
+ {
+     assert(self->_targetTerminated);
++
++    // The host may end for any reason (crash, kill, exec, Quit with unfinished work).
++    // Only the updater's own request permits a replacement. This is no setting: a
++    // plist read from disk at this moment could be gone or changed.
++    if (!_installApproved) {
++        [self cleanupAndExitWithStatus:EXIT_SUCCESS error:nil];
++    }
+     
+     // Show our installer progress UI tool if only after a certain amount of time passes
+     __block BOOL shouldShowUIProgress = YES;
+diff --git a/Autoupdate/SUPlainInstaller.m b/Autoupdate/SUPlainInstaller.m
+index bce0d46..a7d8405 100644
+--- a/Autoupdate/SUPlainInstaller.m
++++ b/Autoupdate/SUPlainInstaller.m
+@@ -262,6 +262,18 @@
+         swappedApp = [fileManager swapItemAtURL:installationURL withItemAtURL:newFinalURL error:&swapError];
+     }
+     
++    // Never use the legacy path below: a crash in its middle leaves no application.
++    if (!swappedApp) {
++        if (error != NULL) {
++            NSMutableDictionary *userInfo = [NSMutableDictionary dictionaryWithDictionary:@{ NSLocalizedDescriptionKey: @"The application requires an atomic replacement, which is not possible here" }];
++            if (swapError != nil) {
++                userInfo[NSUnderlyingErrorKey] = swapError;
++            }
++            *error = [NSError errorWithDomain:SUSparkleErrorDomain code:SUInstallationError userInfo:userInfo];
++        }
++        return NO;
++    }
++
+     if (!swappedApp) {
+         // Otherwise swap out the old and new applications using the legacy path
+         
+diff --git a/Sparkle/SPUInstallerDriver.m b/Sparkle/SPUInstallerDriver.m
+index 5cdffca..48bf869 100644
+--- a/Sparkle/SPUInstallerDriver.m
++++ b/Sparkle/SPUInstallerDriver.m
+@@ -512,11 +512,9 @@
+     
+     id<SPUInstallerDriverDelegate> delegate = _delegate;
+     
+-    if (![self mayUpdateAndRestart])
+-    {
+-        [delegate installerIsRequestingAbortInstallWithError:nil];
+-        return;
+-    }
++    // This call is the approval. The delegate's NO means only that the application
++    // stays closed after the installation.
++    relaunch = relaunch && [self mayUpdateAndRestart];
+     
+     // Give the host app an opportunity to postpone the install and relaunch.
+     if (!_postponedOnce)

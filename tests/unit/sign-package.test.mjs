@@ -1,3 +1,10 @@
+import {
+  source as sparkleSource,
+  frameworkInventory,
+  frameworkPath,
+  updatePlist,
+  notice,
+} from "../../tooling/sparkle-package.mjs";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -36,6 +43,10 @@ import { verifySignedPackage } from "../../tooling/signed-package.mjs";
 import { verifyPackageContent } from "../../tooling/verify-package-content.mjs";
 import { TUNNEL_CLIENT } from "../../apps/desktop/computer/connector/client.ts";
 
+const feed = {
+  feedUrl: "https://example.test/updates.xml",
+  publicEdKey: Buffer.alloc(32, 1).toString("base64"),
+};
 const TEAM = "TESTTEAM01";
 const IDENTITY = `Developer ID Application: Nobody (${TEAM})`;
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -57,6 +68,7 @@ let app;
 let work;
 let output;
 let vendor;
+let treeSha256;
 let candidate;
 let checkout;
 // The signing fixture is one above whatever the last unsigned release is.
@@ -99,7 +111,12 @@ async function writePackage() {
       ),
     );
   await put(LAUNCHER, program(LAUNCHER), 0o755);
-  await put("Contents/Info.plist", "plist");
+  await put(
+    "Contents/Info.plist",
+    '<plist version="1.0"><dict>' + updatePlist(feed) + "</dict>\n</plist>\n",
+  );
+  await put(RESOURCES + "/THIRD_PARTY_NOTICES.txt", await notice());
+  treeSha256 = await treeDigest(path.join(app, frameworkPath));
   await seal();
 }
 
@@ -181,6 +198,16 @@ var REVIEWED = ["${tunnel.sha256}"];
       ),
     },
     true,
+    change.noUpdates
+      ? undefined
+      : {
+          ...feed,
+          framework: {
+            ...sparkleSource,
+            treeSha256,
+            files: await frameworkInventory(path.join(app, frameworkPath)),
+          },
+        },
   );
   await put(at("build-manifest.json"), json(manifest));
   vendor ??= {
@@ -232,6 +259,7 @@ const stage = (signer, options = {}) =>
     output,
     identity: IDENTITY,
     notaryProfile: "farol-notary",
+    treeSha256,
     team: TEAM,
     vendor,
     candidate,
@@ -281,6 +309,7 @@ describe("reading a whole signed app with scripted Apple tools", () => {
         treeDigestVersion: "farol.tree-digest/v2",
       },
       appPath,
+      treeSha256,
       team: TEAM,
       run: signer.run,
       expectedVersion: VERSION,
@@ -373,6 +402,7 @@ describe("reading a whole signed app with scripted Apple tools", () => {
     RESOURCES + "/farol-backend",
     RESOURCES + "/tunnel-client",
     helper.executable,
+    frameworkPath + "/Versions/B/Sparkle",
     LAUNCHER,
   ])(
     "refuses a changed byte of %s even with a new tree digest",
@@ -418,6 +448,9 @@ describe("reading a whole signed app with scripted Apple tools", () => {
     ["raw", RESOURCES + "/tunnel-client"],
     ["raw", LAUNCHER],
     ["raw", RUNTIME],
+    ["raw", frameworkPath + "/Versions/B/Autoupdate"],
+    ["raw", frameworkPath + "/Versions/B/Updater.app"],
+    ["raw", frameworkPath],
     ["signed", helper.path],
     ["raw", helper.path],
   ])(
@@ -443,6 +476,13 @@ describe("reading a whole signed app with scripted Apple tools", () => {
 });
 
 describe("the signing stage", () => {
+  it("refuses a changed framework with a matching receipt before signing", async () => {
+    await put(frameworkPath + "/Versions/B/Sparkle", program("changed"), 0o755);
+    await seal();
+    const signer = scriptedSigner();
+    await refused(signer, "SPARKLE_FRAMEWORK_UNTRUSTED");
+    expect(signer.calls).toEqual([]);
+  });
   it("signs inside out, notarizes once, staples, and every hash is true", async () => {
     const before = await treeDigest(source);
     const signer = scriptedSigner();
@@ -549,6 +589,9 @@ describe("the signing stage", () => {
       Farol: [],
       "farol-backend": [],
       "tunnel-client": [],
+      Autoupdate: [],
+      "Updater.app": [],
+      "Sparkle.framework": [],
       "Electron Helper.app": [jit],
       "Electron Helper (GPU).app": [jit],
       "Electron Helper (Renderer).app": [jit],
@@ -713,7 +756,11 @@ describe("the signing stage", () => {
       scriptedSigner({ notary: ["In Progress"] }),
       "NOTARY_PENDING",
     );
-    await put(`${RESOURCES}/THIRD_PARTY_NOTICES.txt`, "another build");
+    // Keep the candidate valid so the pending submission check sees a new tree.
+    await fs.appendFile(
+      path.join(app, RESOURCES, "THIRD_PARTY_NOTICES.txt"),
+      "\nanother build",
+    );
     await seal();
     const signer = scriptedSigner();
     await refused(signer, "NOTARY_RECORD_OF_ANOTHER_PACKAGE");
@@ -1030,6 +1077,11 @@ describe("the signing stage", () => {
 
 describe("the unsigned package that is to be signed", () => {
   it.each([
+    ["SIGNING_UPDATES_REQUIRED", () => ({ noUpdates: true })],
+    [
+      "UPDATES_NOTICE_MISSING",
+      () => put(`${RESOURCES}/THIRD_PARTY_NOTICES.txt`, "other notices"),
+    ],
     [
       "SIGNING_NATIVE_LAUNCHER_REQUIRED",
       () => put(LAUNCHER, SCRIPT_LAUNCHER, 0o755),
