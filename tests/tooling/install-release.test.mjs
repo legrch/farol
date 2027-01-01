@@ -13,7 +13,10 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { test } from "vitest";
 
+import { createBuildIdentity } from "../../tooling/build-identity-contract.mjs";
 import {
+  INNER_COMPONENTS,
+  OUTER_COMPONENT,
   SIGNING_TEAM_ID,
   designatedRequirement,
 } from "../../tooling/signing-policy.mjs";
@@ -44,8 +47,8 @@ test("installer says what it does before the placement", () => {
 });
 const python = "/usr/bin/python3";
 const fixtureCode = String.raw`
-import hashlib, json, os, pathlib, stat, struct, sys, zipfile
-root, scenario = sys.argv[1:]
+import hashlib, json, os, pathlib, plistlib, stat, struct, sys, zipfile
+root, scenario, identity_json = sys.argv[1:]
 app = pathlib.Path(root) / 'reference/Farol.app'
 launcher = """#!/bin/sh
 set -eu
@@ -73,6 +76,22 @@ for name, content, mode in [
 if scenario.startswith('signed'):
     (app / 'Contents/Resources/app/tunnel-client').write_text('tunnel')
     (app / 'Contents/Resources/app/tunnel-client').chmod(0o755)
+    identity = json.loads(identity_json)
+    (app / 'Contents/Info.plist').write_bytes(plistlib.dumps({
+        'CFBundleVersion': '124' if scenario == 'signed-plist' else identity['buildVersion'],
+    }))
+    build = {key: identity[key] for key in ('product', 'bundleId', 'version', 'builtAt', 'buildId', 'sourceCommit', 'sourceTreeDigest')}
+    build.update(schema=4, sourceMode='head-exact', dirty=False, inputExact=True)
+    if scenario == 'signed-embedded': build['sourceCommit'] = 'c' * 40
+    if scenario == 'signed-invalid-id':
+        identity['buildId'] = build['buildId'] = 'd' * 64
+    build['core'] = {'build': {
+        'buildId': identity['buildId'], 'sourceSHA': identity['sourceCommit'],
+        'sourceTreeDigest': identity['sourceTreeDigest'],
+        'platform': {'goos': 'darwin', 'goarch': 'arm64'},
+    }}
+    if scenario == 'signed-core': build['core']['build']['sourceSHA'] = 'c' * 40
+    (app / 'Contents/Resources/app/build-identity.json').write_text(json.dumps(identity))
 if scenario.startswith(('native', 'signed')) and scenario != 'signed-script':
     program = bytes.fromhex('cffaedfe0c00000100000000') + b'\x02' + bytes(115)
     (app / 'Contents/MacOS/Farol').write_bytes(program)
@@ -84,10 +103,12 @@ if scenario.startswith(('native', 'signed')) and scenario != 'signed-script':
         (app / 'Contents/MacOS/Farol').write_bytes(prefix + b'more')
         declared.update(size=len(prefix), sha256=hashlib.sha256(prefix).hexdigest())
     if scenario == 'native-undeclared': declared['sha256'] = '0' * 64
-    build = {'launcher': declared}
     if scenario.startswith('signed'):
         declared['sha256'] = 'b' * 64
-        build = {'rawLauncher': declared}
+        build['rawLauncher'] = declared
+    else:
+        build = {'launcher': declared}
+if scenario.startswith(('native', 'signed')):
     (app / 'Contents/Resources/app/build-manifest.json').write_text(json.dumps(build))
 os.symlink('A', app / 'Contents/Frameworks/Versions/Current')
 version = '1.2.3'
@@ -135,10 +156,30 @@ if scenario == 'wrong-hash': manifest['archiveSha256'] = '0' * 64
 open(os.path.join(root, 'farol-release.json'), 'w').write(json.dumps(manifest))
 open(os.path.join(root, 'SHA256SUMS'), 'w').write(('0' * 64 if scenario == 'wrong-sums' else hash) + '  ' + name + '\n')
 `;
+const mismatches = {
+  buildId: "c".repeat(64),
+  sourceCommit: "c".repeat(40),
+  sourceTreeDigest: "c".repeat(64),
+  buildVersion: "124",
+  channel: "owner-beta",
+};
 function prepare(root, scenario) {
-  const setup = spawnSync(python, ["-c", fixtureCode, root, scenario], {
-    encoding: "utf8",
+  const identity = createBuildIdentity({
+    version: "1.2.3",
+    updateChannel: "github-stable",
+    buildVersion: "123",
+    builtAt: "2026-12-01T00:00:00.000Z",
+    sourceCommit: "a".repeat(40),
+    sourceTreeDigest: "b".repeat(64),
+    sourceDirty: false,
   });
+  const setup = spawnSync(
+    python,
+    ["-c", fixtureCode, root, scenario, JSON.stringify(identity)],
+    {
+      encoding: "utf8",
+    },
+  );
   assert.equal(setup.status, 0, setup.stderr);
   const digestModule = pathToFileURL(
     fileURLToPath(
@@ -173,19 +214,25 @@ function prepare(root, scenario) {
       signing: "developer-id",
       notarized: true,
       teamId: testTeam,
-      sourceCommit: "a".repeat(40),
-      sourceDirty: false,
-      product: "Farol",
-      bundleId: "io.github.legrch.farol",
+      buildId:
+        scenario === "signed-invalid-id" ? "d".repeat(64) : identity.buildId,
+      sourceCommit: identity.sourceCommit,
+      sourceDirty: identity.sourceDirty,
+      product: identity.product,
+      bundleId: identity.bundleId,
       channel: "stable",
-      buildVersion: "123",
-      sourceTreeDigest: "b".repeat(64),
+      buildVersion: identity.buildVersion,
+      sourceTreeDigest: identity.sourceTreeDigest,
     });
     if (scenario === "signed-team") manifest.teamId = "OTHER12345";
     if (scenario === "signed-commit") delete manifest.sourceCommit;
     if (scenario === "signed-dirty") manifest.sourceDirty = true;
     if (scenario === "signed-unsigned") manifest.signing = "unsigned";
     if (scenario === "signed-false") manifest.notarized = false;
+    if (scenario.startsWith("signed-mismatch-")) {
+      const field = scenario.slice("signed-mismatch-".length);
+      manifest[field] = mismatches[field];
+    }
   }
   writeFileSync(manifestPath, JSON.stringify(manifest));
 }
@@ -494,10 +541,19 @@ test("isolated failed copy leaves nothing in Applications", () => {
   });
 });
 
-test("isolated failed launch keeps the installed app", () => {
+function checkRecovery(message) {
+  assert.match(
+    message,
+    /If Farol is not open, open it from Applications\. If it still does not open, quit Farol if it is running, delete it from Applications and run the command again\./,
+  );
+  assert.doesNotMatch(message, /data|profile/i);
+}
+
+test("only a failed open says Farol did not open and keeps the installed app", () => {
   isolatedInstall("bad-launch", (result, root) => {
     assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /Farol is installed but did not start/);
+    assert.match(result.stderr, /Farol is installed, but it did not open/);
+    checkRecovery(result.stderr);
     assert.deepEqual(readdirSync(path.join(root, "Applications")), [
       "Farol.app",
     ]);
@@ -626,21 +682,27 @@ test(
         .split("\n")
         .filter((line) => line.startsWith("verify "))
         .map((line) => JSON.parse(line.slice(7)));
-      for (const [suffix, identifier] of [
-        ["/Farol.app", "io.github.legrch.farol"],
-        ["/app/farol-backend", "io.github.legrch.farol.backend"],
-        ["/app/tunnel-client", "io.github.legrch.farol.tunnel"],
-        ["/Electron Runtime.app", "com.github.Electron"],
-      ]) {
+      const components = [OUTER_COMPONENT, ...INNER_COMPONENTS];
+      assert.equal(calls.length, 2 * (components.length + 1), log);
+      for (const component of components) {
+        const suffix =
+          component === OUTER_COMPONENT
+            ? "/Farol.app"
+            : "/Farol.app/" + component.path;
         const checks = calls.filter(
           (args) =>
             args.at(-1).endsWith(suffix) &&
-            args.includes("-R=" + designatedRequirement(identifier, testTeam)),
+            args.includes(
+              "-R=" + designatedRequirement(component.identifier, testTeam),
+            ),
         );
         assert.equal(checks.length, 2, log);
         assert.ok(
           checks.every(
-            (args) => args.includes("--strict") && args.includes("--deep"),
+            (args) =>
+              args.includes("--verify") &&
+              args.includes("--strict") &&
+              args.includes("--deep"),
           ),
         );
         assert.match(checks[0].at(-1), /extracted/);
@@ -657,6 +719,36 @@ test(
     });
   },
 );
+
+test("a failed nested renderer signature stops installation", () => {
+  isolatedInstall("signed-helper", (result, root, log) => {
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /failed its signature check/);
+    assert.match(log, /Electron Helper \(Renderer\)\.app/);
+    assert.doesNotMatch(log, /ditto-stage|^open /m);
+    assert.deepEqual(readdirSync(path.join(root, "Applications")), []);
+  });
+});
+
+for (const scenario of [
+  ...Object.keys(mismatches).map((field) => "signed-mismatch-" + field),
+  "signed-embedded",
+  "signed-core",
+  "signed-invalid-id",
+  "signed-plist",
+]) {
+  test(`refuses ${scenario} before signature checks`, () => {
+    isolatedInstall(scenario, (result, root, log) => {
+      assert.equal(result.status, 1);
+      assert.match(
+        result.stderr,
+        /Release validation failed: (invalid signed build ID|signed release .* mismatch)/,
+      );
+      assert.equal(log, "");
+      assert.deepEqual(readdirSync(path.join(root, "Applications")), []);
+    });
+  });
+}
 
 for (const scenario of [
   "claims-signed",
@@ -686,7 +778,14 @@ for (const scenario of [
   });
 }
 
-for (const scenario of ["never-starts", "dies", "replaced", "backend-only"]) {
+for (const scenario of [
+  "never-starts",
+  "dies",
+  "replaced",
+  "backend-only",
+  "unreadable-after-open",
+  "unreadable-recheck",
+]) {
   test(
     `reports the installed app when Farol ${scenario}`,
     { timeout: 15000 },
@@ -696,17 +795,33 @@ for (const scenario of ["never-starts", "dies", "replaced", "backend-only"]) {
         assert.doesNotMatch(result.stdout, /Installed and opened/);
         assert.match(
           result.stderr,
-          /installed but did not start.*Applications.*delete.*again.*data/i,
+          /Farol is installed, but the start could not be confirmed/,
         );
+        checkRecovery(result.stderr);
+        assert.doesNotMatch(result.stderr, /did not open/);
         assert.equal(log.match(/^open /gm)?.length, 1);
         if (scenario === "never-starts" || scenario === "backend-only")
           assert.equal(log.match(/^sleep 1$/gm)?.length, 30);
-        else assert.match(log, /^sleep 3$/m);
+        else if (scenario !== "unreadable-after-open")
+          assert.match(log, /^sleep 3$/m);
         assert.ok(existsSync(path.join(root, "Applications/Farol.app")));
       });
     },
   );
 }
+
+test(
+  "Electron first appears in the final snapshot and stays for three seconds",
+  { timeout: 15000 },
+  () => {
+    isolatedInstall("last-snapshot", (result, _root, log) => {
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(log.match(/^sleep 1$/gm)?.length, 30);
+      assert.match(log, /^sleep 3$/m);
+      assert.match(result.stdout, /Installed and opened/);
+    });
+  },
+);
 
 function isolatedInstall(scenario, callback) {
   const root = mkdtempSync(path.join(os.tmpdir(), "farol-install-flow-"));
@@ -764,6 +879,7 @@ else if (cmd === 'codesign' && process.env.SCENARIO.startsWith('signed')) {
     console.error('CodeDirectory v=20500 flags=0x10000(runtime)');
   } else {
     log('verify ' + JSON.stringify(args));
+    if (scenario === 'signed-helper' && args.at(-1).endsWith('Electron Helper (Renderer).app')) process.exit(1);
     if (scenario === 'signed-adhoc' || (scenario === 'signed-unticketed' && args.includes('--check-notarization')) ||
         (scenario === 'signed-copy' && args.at(-1).includes('.farol-install.') && args.at(-1).endsWith('tunnel-client'))) process.exit(1);
   }
@@ -775,6 +891,8 @@ else if (cmd === 'ps') {
   console.log('1 0 /sbin/launchd');
   if (fs.existsSync(path.join(root, 'opened'))) {
     const first = !fs.existsSync(path.join(root, 'observed'));
+    if (process.env.SCENARIO === 'unreadable-after-open' || (!first && process.env.SCENARIO === 'unreadable-recheck')) process.exit(1);
+    if (process.env.SCENARIO === 'last-snapshot' && (fs.readFileSync(path.join(root, 'log'), 'utf8').match(/^sleep 1$/gm) || []).length < 30) process.exit(0);
     fs.writeFileSync(path.join(root, 'observed'), 'yes');
     const base = path.join(root, 'Applications/Farol.app');
     if (process.env.SCENARIO === 'backend-only') console.log('41 1 ' + base + '/Contents/Resources/app/farol-backend');
@@ -863,6 +981,8 @@ else process.exit(2);
         return self.elapsed
     def sleep(self, seconds):
         self.elapsed += seconds
+        if self.elapsed == 30:
+            self.elapsed += 0.1
         with open(os.environ['FIXTURE_ROOT'] + '/log', 'a') as log:
             log.write('sleep ' + str(seconds) + '\\n')
 time = Clock()

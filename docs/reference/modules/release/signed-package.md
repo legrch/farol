@@ -5,7 +5,7 @@ reader must check. Unsigned packages stay as they are until the owner switches. 
 build is either unsigned or signed.
 
 Marks: **[today]** is in the code now, **[part 2]** is still to be written in the
-installer or the VM reader, **[certificate]** can be proven only
+VM reader, **[certificate]** can be proven only
 with a real certificate, Apple's notary service and a Mac.
 
 How an installed copy accepts a newer signed one is decided with the new update.

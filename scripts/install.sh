@@ -77,6 +77,59 @@ MAX_EXPANDED = 1_073_741_824
 MAX_ENTRIES = 100_000
 def reject(message):
     raise ValueError(message)
+
+def verify_build(app, release):
+    import datetime, plistlib
+    resources = app / 'Contents/Resources/app'
+    def document(name):
+        path = resources / name
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 16 * 1024 * 1024:
+            reject('invalid ' + name)
+        with path.open(encoding='utf-8') as stream:
+            value = json.load(stream)
+        if not isinstance(value, dict):
+            reject('invalid ' + name)
+        return value
+
+    identity = document('build-identity.json')
+    build = document('build-manifest.json')
+    with (app / 'Contents/Info.plist').open('rb') as stream:
+        plist = plistlib.load(stream)
+    if not isinstance(plist, dict) or plist.get('CFBundleVersion') != release['buildVersion']:
+        reject('signed release bundle build mismatch')
+    # The installer accepts numeric stable versions only. Owner beta builds
+    # must carry an -owner.beta.N suffix under the build identity contract.
+    if release['channel'] != 'stable':
+        reject('signed release channel mismatch')
+    built_at = identity.get('builtAt')
+    if not isinstance(built_at, str) or not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z', built_at):
+        reject('invalid build timestamp')
+    datetime.datetime.strptime(built_at, '%Y-%m-%dT%H:%M:%S.%fZ')
+    # Keep the field order of build-identity-contract.mjs for the build ID.
+    payload = dict(schema=1, product=release['product'], version=release['version'],
+                   bundleId=release['bundleId'], updateChannel='github-' + release['channel'],
+                   buildVersion=release['buildVersion'], builtAt=built_at,
+                   sourceCommit=release['sourceCommit'], sourceTreeDigest=release['sourceTreeDigest'],
+                   sourceDirty=False)
+    if (type(identity.get('schema')) is not int or identity.get('sourceDirty') is not False
+            or identity != dict(payload, buildId=release['buildId'])):
+        reject('signed release build identity mismatch')
+    encoded = json.dumps(payload, separators=(',', ':')).encode()
+    if hashlib.sha256(encoded).hexdigest() != release['buildId']:
+        reject('invalid signed build ID')
+    if (type(build.get('schema')) is not int or build['schema'] != 4 or build.get('sourceMode') != 'head-exact'
+            or build.get('inputExact') is not True or build.get('dirty') is not False
+            or any(build.get(key) != identity[key] for key in
+                   ('product', 'bundleId', 'version', 'buildId', 'builtAt', 'sourceCommit', 'sourceTreeDigest'))):
+        reject('signed release build manifest mismatch')
+    core = build.get('core')
+    if not isinstance(core, dict) or core.get('build') != {
+            'buildId': identity['buildId'], 'sourceSHA': identity['sourceCommit'],
+            'sourceTreeDigest': identity['sourceTreeDigest'],
+            'platform': {'goos': 'darwin', 'goarch': 'arm64'}}:
+        reject('signed release core build mismatch')
+
 try:
     if not re.fullmatch(r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)', version):
         reject('invalid version')
@@ -243,6 +296,8 @@ try:
         walk(app)
         if tree.hexdigest() != artifact_digest:
             reject('artifact tree digest mismatch')
+        if schema == 'farol.github-release/2':
+            verify_build(app, manifest)
         print(schema)
 except (OSError, ValueError, RuntimeError, UnicodeError, zipfile.BadZipFile, json.JSONDecodeError) as error:
     print('Release validation failed:', error, file=sys.stderr)
@@ -379,7 +434,22 @@ verify_signed() {
   verify_component "$1" io.github.legrch.farol
   verify_component "$1/Contents/Resources/app/farol-backend" io.github.legrch.farol.backend
   verify_component "$tunnel" io.github.legrch.farol.tunnel
-  verify_component "$1/Contents/Frameworks/Electron Runtime.app" com.github.Electron
+  runtime="$1/Contents/Frameworks/Electron Runtime.app"
+  frameworks="$runtime/Contents/Frameworks"
+  chromium="$frameworks/Electron Framework.framework/Versions/A"
+  verify_component "$runtime" com.github.Electron
+  verify_component "$chromium/Libraries/libffmpeg.dylib" libffmpeg
+  verify_component "$chromium/Libraries/libvk_swiftshader.dylib" libvk_swiftshader
+  verify_component "$chromium/Helpers/chrome_crashpad_handler" chrome_crashpad_handler
+  verify_component "$frameworks/Squirrel.framework/Versions/A/Resources/ShipIt" ShipIt
+  verify_component "$frameworks/Electron Framework.framework" com.github.Electron.framework
+  verify_component "$frameworks/Mantle.framework" com.electron.mantle
+  verify_component "$frameworks/ReactiveObjC.framework" com.electron.reactive
+  verify_component "$frameworks/Squirrel.framework" com.github.Squirrel
+  verify_component "$frameworks/Electron Helper.app" com.github.Electron.helper
+  verify_component "$frameworks/Electron Helper (Renderer).app" com.github.Electron.helper
+  verify_component "$frameworks/Electron Helper (GPU).app" com.github.Electron.helper
+  verify_component "$frameworks/Electron Helper (Plugin).app" com.github.Electron.helper
   /usr/bin/codesign --verify --check-notarization -R="notarized" "$1" || fail 'Could not confirm Apple notarization. Check your connection and try again.'
 }
 if [ "$schema" = farol.github-release/2 ]; then
@@ -463,8 +533,6 @@ def confirm_launch(rows):
         else:
             time.sleep(min(1, max(0, deadline - time.monotonic())))
         snapshot = subprocess.check_output(['/bin/ps', '-ww', '-axo', 'pid=,ppid=,comm='], text=True)
-        if first is None and time.monotonic() > deadline:
-            return False
         rows = list(process_rows(snapshot.splitlines()))
 
 found = False
@@ -564,8 +632,8 @@ if library.renamex_np(os.fsencode(sys.argv[1]), os.fsencode(sys.argv[2]), 0x4) !
     sys.exit(1)
 PY
 launch_failed() {
-  fail 'Farol is installed but did not start. Open it from Applications. If it does not open, delete Farol from Applications and run the download command again. Your data was not touched.'
+  fail "Farol is installed, but $1. If Farol is not open, open it from Applications. If it still does not open, quit Farol if it is running, delete it from Applications and run the command again."
 }
-/usr/bin/open "$installed" || launch_failed
-running started || launch_failed
+/usr/bin/open "$installed" || launch_failed 'it did not open'
+running started || launch_failed 'the start could not be confirmed'
 printf 'Installed and opened: Farol %s\n' "$actual"
