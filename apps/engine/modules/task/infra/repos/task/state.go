@@ -164,70 +164,6 @@ func filesystemDecode(data []byte) (*filesystemImage, error) {
 	return image, nil
 }
 
-func filesystemText(s string) bool {
-	return s == "" || task.Text(s, 65536)
-}
-
-func filesystemAdmission(a task.ExecutionAdmission, id string) bool {
-	if a == (task.ExecutionAdmission{}) {
-		return true
-	}
-	return a.Binding.Valid() && a.Binding.TaskID == id && a.State.Valid()
-}
-func filesystemIntent(i task.Intent) bool {
-	if !task.ID(i.OperationID) || !task.ID(i.TaskID) || !digest.Valid(i.Digest) || !i.Binding.Valid() || !i.Parent.Valid() {
-		return false
-	}
-	if i.Admission != (task.AdmissionBinding{}) && (!i.Admission.Valid() || i.Admission.TaskID != i.TaskID) {
-		return false
-	}
-	if i.ExactDispatchID != "" && (!task.ID(i.ExactDispatchID) || i.Action != task.Cancel && i.Action != task.Deliver) {
-		return false
-	}
-	if i.Action == task.Create {
-		return i.Expected == (task.Reference{})
-	}
-	if !i.Expected.Complete(i.Binding.Provider) {
-		return false
-	}
-	return i.Action == task.Continue && i.Binding.Provider == task.Codex || i.Action == task.Resume && i.Binding.Provider == task.Claude || i.Action == task.Message || i.Action == task.Cancel || i.Action == task.Deliver
-}
-func filesystemProgress(i task.Intent, ref task.Reference) bool {
-	if i.Action == task.Deliver || !((task.Reference{}).Extend(ref, i.Binding.Provider)) {
-		return false
-	}
-	if i.Binding.Provider == task.Claude && (i.Action == task.Create || i.Action == task.Resume) && ref.InvocationID != "" && ref.InvocationID != i.OperationID {
-		return false
-	}
-	if i.Action != task.Create && !i.Expected.SameSession(ref, i.Binding.Provider) {
-		return false
-	}
-	if (i.Action == task.Message || i.Action == task.Cancel) && ref != i.Expected {
-		return false
-	}
-	return !((i.Action == task.Continue || i.Action == task.Resume) && ref == i.Expected)
-}
-func filesystemReceipt(i task.Intent, lineage task.Reference, r task.Receipt) bool {
-	if r.State == task.Rejected {
-		return lineage == (task.Reference{}) && task.ID(r.Code) && r.Reference == (task.Reference{}) && r.Lifecycle == "" && r.Result == "" && !r.CancelRequested
-	}
-	if r.State != task.Known || r.Code != "" || !r.Reference.Complete(i.Binding.Provider) {
-		return false
-	}
-	if i.Action == task.Deliver {
-		return r.Reference == i.Expected && r.Lifecycle == "" && r.Result == "" && !r.CancelRequested
-	}
-	if !lineage.Extend(r.Reference, i.Binding.Provider) || !filesystemProgress(i, r.Reference) {
-		return false
-	}
-	if i.Action == task.Message {
-		return r.Lifecycle == task.Running && r.Result == "" && !r.CancelRequested
-	}
-	if i.Action == task.Cancel {
-		return r.Lifecycle == task.Running && r.Result == "" && r.CancelRequested
-	}
-	return r.Lifecycle.Valid() && r.Lifecycle != task.Unknown && r.Lifecycle != task.Refused && filesystemText(r.Result) && !r.CancelRequested
-}
 func filesystemImageValid(image *filesystemImage) bool {
 	if image == nil || !task.ID(image.ProfileID) || image.Version != 1 || image.Tasks == nil || image.Operations == nil || len(image.Tasks) > filesystemMaxTasks || len(image.Operations) > filesystemMaxOperations {
 		return false
@@ -238,7 +174,7 @@ func filesystemImageValid(image *filesystemImage) bool {
 	for id, op := range image.Operations {
 		i := op.Intent
 		snapshot, found := image.Tasks[i.TaskID]
-		if !found || id != i.OperationID || !filesystemIntent(i) || i.Binding.ProfileID != image.ProfileID || i.Binding != snapshot.Task.Binding() || i.Parent != snapshot.Task.Parent() {
+		if !found || id != i.OperationID || !i.Valid() || i.Binding.ProfileID != image.ProfileID || i.Binding != snapshot.Task.Binding() || i.Parent != snapshot.Task.Parent() {
 			return false
 		}
 		if i.ExactDispatchID != "" {
@@ -288,11 +224,11 @@ func filesystemImageValid(image *filesystemImage) bool {
 		if !op.Events.Valid(i.TaskID, i.OperationID, i.Binding.Provider, ref) {
 			return false
 		}
-		if op.Lineage != (task.Reference{}) && !filesystemProgress(i, op.Lineage) {
+		if op.Lineage != (task.Reference{}) && !task.Pending(snapshot.Task, i).Accepts(task.Reference{}, op.Lineage) {
 			return false
 		}
 		if op.Settled {
-			if !filesystemReceipt(i, op.Lineage, op.Receipt) {
+			if !op.Receipt.ValidFor(i, op.Lineage) {
 				return false
 			}
 		} else if snapshot.Pending != id || op.Receipt != (task.Receipt{State: task.Uncertain}) {
@@ -301,7 +237,7 @@ func filesystemImageValid(image *filesystemImage) bool {
 	}
 	for id, snapshot := range image.Tasks {
 		t := snapshot.Task
-		if !task.ID(id) || id != t.ID() || creates[id] != 1 || snapshot.Revision == 0 || snapshot.Revision > image.Revision || !t.Binding().Valid() || !t.Parent().Valid() || !t.Lifecycle().Valid() || !filesystemText(t.Result()) || !filesystemAdmission(t.Admission(), id) {
+		if !t.ValidFor(id, snapshot.Pending) || creates[id] != 1 || snapshot.Revision == 0 || snapshot.Revision > image.Revision {
 			return false
 		}
 		if snapshot.Pending != "" {
@@ -311,9 +247,6 @@ func filesystemImageValid(image *filesystemImage) bool {
 			}
 		}
 		if t.Lifecycle() == task.Unknown || t.Lifecycle() == task.Refused {
-			if t.Reference() != (task.Reference{}) || t.DispatchID() != "" || t.Result() != "" || t.CancelRequested() || t.DeliveryDispatchID() != "" {
-				return false
-			}
 			if t.Lifecycle() == task.Unknown && (snapshot.Pending == "" || image.Operations[snapshot.Pending].Intent.Action != task.Create) {
 				return false
 			}
@@ -327,16 +260,10 @@ func filesystemImageValid(image *filesystemImage) bool {
 				return false
 			}
 		}
-		if snapshot.Pending == "" && t.Admission().State == task.AdmissionActive && (t.Lifecycle().Terminal() || t.Lifecycle() == task.Refused) {
-			return false
-		}
 		if t.Lifecycle() == task.Refused && (snapshot.Pending != "" || !creation[id].Settled || creation[id].Receipt.State != task.Rejected) {
 			return false
 		}
 		if t.DeliveryDispatchID() != "" {
-			if t.DeliveryDispatchID() != t.DispatchID() || !t.Lifecycle().Terminal() {
-				return false
-			}
 			found := false
 			for _, op := range image.Operations {
 				if op.Intent.TaskID == id && op.Intent.Action == task.Deliver && op.Intent.Expected == t.Reference() && op.Settled {

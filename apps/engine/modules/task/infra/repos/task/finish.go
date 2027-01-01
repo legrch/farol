@@ -12,11 +12,11 @@ func (j *Filesystem) Progress(ctx context.Context, p repo.ProgressParams) error 
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.update(ctx, func(image *filesystemImage) (bool, error) {
-		op, _, err := filesystemPending(image, p.OperationID)
+		op, snapshot, err := filesystemPending(image, p.OperationID)
 		if err != nil {
 			return false, err
 		}
-		if !filesystemProgress(op.Intent, p.Lineage) || !op.Lineage.Extend(p.Lineage, op.Intent.Binding.Provider) || image.reusesLaunch(op.Intent, p.Lineage) {
+		if !task.Pending(snapshot.Task, op.Intent).Accepts(op.Lineage, p.Lineage) || image.reusesLaunch(op.Intent, p.Lineage) {
 			return false, domain.ErrIdentity
 		}
 		if op.Lineage == p.Lineage {
@@ -85,18 +85,8 @@ func (j *Filesystem) Observe(ctx context.Context, p repo.ObserveParams) error {
 		if current.Pending != "" {
 			return false, domain.ErrUnknown
 		}
-		if current.Task.Lifecycle() != task.Running {
-			return false, domain.ErrState
-		}
-		if !p.Task.Lifecycle().Valid() || p.Task.Lifecycle() == task.Unknown || p.Task.Lifecycle() == task.Refused || !filesystemText(p.Task.Result()) {
-			return false, domain.ErrInvalid
-		}
-		expected, err := current.Task.Observe(p.Task.Reference(), p.Task.Lifecycle(), p.Task.Result())
-		if err != nil {
+		if err := current.Task.CheckObservation(p.Task); err != nil {
 			return false, err
-		}
-		if p.Task != expected {
-			return false, domain.ErrIdentity
 		}
 		if current.Revision == ^uint64(0) {
 			return false, domain.ErrUnavailable

@@ -40,7 +40,7 @@ func (t Run) CanContinue() bool {
 }
 
 func (t Task) Observe(ref Reference, state Lifecycle, result string) (Task, error) {
-	if t.run.Lifecycle != Running || ref != t.run.Reference || !state.Valid() || state == Unknown || state == Refused || !validResult(result) {
+	if t.run.Lifecycle != Running || ref != t.run.Reference || !state.observed(result) {
 		return t, domain.ErrIdentity
 	}
 	t.run.Lifecycle, t.run.Result = state, result
@@ -72,7 +72,7 @@ func (intent Intent) Launch(r Receipt) (Run, error) {
 	if intent.Binding.Provider == Claude && r.Reference.InvocationID != intent.OperationID {
 		return Run{}, domain.ErrIdentity
 	}
-	if !r.Lifecycle.Valid() || r.Lifecycle == Unknown || r.Lifecycle == Refused || !validResult(r.Result) {
+	if !r.Lifecycle.observed(r.Result) {
 		return Run{}, domain.ErrInvalid
 	}
 	if intent.Action != Create && (!intent.Expected.SameSession(r.Reference, intent.Binding.Provider) || intent.Expected == r.Reference) {
@@ -80,4 +80,26 @@ func (intent Intent) Launch(r Receipt) (Run, error) {
 	}
 
 	return Run{Reference: r.Reference, Lifecycle: r.Lifecycle, Result: r.Result, DispatchID: intent.OperationID}, nil
+}
+
+func (l Lifecycle) observed(result string) bool {
+	return l.Valid() && l != Unknown && l != Refused && validResult(result)
+}
+
+// CheckObservation verifies the whole task against the reported run.
+func (t Task) CheckObservation(next Task) error {
+	if t.run.Lifecycle != Running {
+		return domain.ErrState
+	}
+	if !next.run.Lifecycle.observed(next.run.Result) {
+		return domain.ErrInvalid
+	}
+	expected, err := t.Observe(next.run.Reference, next.run.Lifecycle, next.run.Result)
+	if err != nil {
+		return err
+	}
+	if next != expected {
+		return domain.ErrIdentity
+	}
+	return nil
 }

@@ -48,3 +48,73 @@ func TestClaudeCancelNeedsExplicitCapabilityAndSameInvocation(t *testing.T) {
 		}
 	}
 }
+
+func storedCreate() (Intent, Task) {
+	root := Root{"/project", "device", "inode", "/project/.git"}
+	b := Binding{Provider: Codex, ProfileID: "profile", HostID: "host", ProjectID: "project", WorkspaceID: "workspace", Project: root, Writer: root, ModelAlias: "alias", Model: "model", ConfigDigest: "digest"}
+	i := Intent{Action: Create, TaskID: "task", OperationID: "create", Binding: b, Admission: admissionFixture()}
+	return i, Task{id: i.TaskID, binding: b, admission: ExecutionAdmission{Binding: i.Admission, State: AdmissionActive}, run: Run{Lifecycle: Unknown}}
+}
+
+func TestCheckPreparedRequiresANewerTurnAfterClosure(t *testing.T) {
+	i, before := storedCreate()
+	before.run = Run{Reference: Reference{ThreadID: "thread", TurnID: "first"}, DispatchID: "create", Lifecycle: Completed}
+	before.admission.State = AdmissionClosed
+	i.Action, i.OperationID, i.Expected = Continue, "follow", before.Reference()
+	i.Admission.TaskEpoch, i.Admission.TurnID = 2, "turn-2"
+	prepared := before
+	prepared.admission = ExecutionAdmission{Binding: i.Admission, State: AdmissionActive}
+	if err := before.CheckPrepared(i, prepared); err != nil {
+		t.Fatal(err)
+	}
+	i.Admission.TaskEpoch = 1
+	prepared.admission.Binding = i.Admission
+	if err := before.CheckPrepared(i, prepared); err != domain.ErrState {
+		t.Fatal("non-advancing epoch accepted", err)
+	}
+}
+
+func TestCheckPreparedRefusesDriftAndUnknownActions(t *testing.T) {
+	i, before := storedCreate()
+	before.run = Run{Reference: Reference{ThreadID: "thread", TurnID: "first"}, DispatchID: "create", Lifecycle: Completed}
+	before.admission.State = AdmissionClosed
+	i.Action, i.Expected = "bogus", before.Reference()
+	if err := before.CheckPrepared(i, before); err != domain.ErrInvalid {
+		t.Fatal(err)
+	}
+	i.Action = Message
+	drift := before
+	drift.binding.Model = "other"
+	if err := before.CheckPrepared(i, drift); err != domain.ErrIdentity {
+		t.Fatal(err)
+	}
+	i.ExactDispatchID = "foreign"
+	if err := before.CheckPrepared(i, before); err != domain.ErrIdentity {
+		t.Fatal(err)
+	}
+}
+
+func TestCheckNextRequiresTheTaskDerivedFromTheReceipt(t *testing.T) {
+	i, before := storedCreate()
+	op := Pending(before, i)
+	next := before
+	next.run.Lifecycle, next.admission.State = Refused, AdmissionClosed
+	if err := op.CheckNext(Receipt{State: Rejected, Code: "refusal"}, next); err != nil {
+		t.Fatal(err)
+	}
+	ref := Reference{ThreadID: "thread", TurnID: "create"}
+	known := before
+	known.run = Run{Reference: ref, Lifecycle: Running, DispatchID: "create"}
+	receipt := Receipt{State: Known, Reference: ref, Lifecycle: Running}
+	if err := op.CheckNext(receipt, known); err != nil {
+		t.Fatal(err)
+	}
+	known.run.Result = "forged"
+	if err := op.CheckNext(receipt, known); err != domain.ErrIdentity {
+		t.Fatal(err)
+	}
+	i.Action = "bogus"
+	if err := Pending(before, i).CheckNext(receipt, before); err != domain.ErrInvalid {
+		t.Fatal(err)
+	}
+}
