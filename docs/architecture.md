@@ -22,6 +22,23 @@ adapter remains under `apps/desktop/chatgpt`. The tunnel client runs the Compute
 the engine's own command, `farol computer-mcp`, which needs neither Electron nor
 JavaScript. There is no other Computer MCP server.
 
+One folder of `apps/desktop` holds one subject:
+
+| Folder            | Holds                                                                    |
+| ----------------- | ------------------------------------------------------------------------ |
+| `boot`            | the composition of the main process                                      |
+| `engine`          | the engine's process, its session and, in `bridge`, the calls to it      |
+| `host`            | the life of the process: startup, runtime, profile, lock, recovery, Quit |
+| `chat`            | accounts, history, task tabs and the read-only preview of a conversation |
+| `chatgpt`         | the ChatGPT page: the driver, the page scripts and physical input        |
+| `computer`        | approved folders and the connector                                       |
+| `settings`        | the commands of the settings document that belong to no other subject    |
+| `operations`      | the operations log as the window reads it                                |
+| `shell`, `window` | the menu, navigation and shortcuts; the native window and its views      |
+| `ipc`             | the contract between the main process and the window                     |
+| `renderer`        | the React window                                                         |
+| `resources`       | the attested resources of the bundle                                     |
+
 Farol starts no runtime child. The local runtime step of startup
 (`apps/desktop/host/runtime/start.ts`) rechecks the installed execution resources and
 marks the shell ready; a refused recheck fails startup there.
