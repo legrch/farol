@@ -572,6 +572,7 @@ for (const scenario of [
   "cursor-farol",
   "other-checkout",
   "vanished-after-quit",
+  "first-electron",
 ]) {
   test(`isolated ${scenario} process is handled without touching unrelated apps`, () => {
     isolatedInstall(scenario, (result, _root, log) => {
@@ -873,6 +874,8 @@ for (const [scenario, message, fields] of [
   ["signature-error", unreadableSignature],
   ["signature-empty", unreadableSignature],
   ["signature-strange", unreadableSignature],
+  ["signature-contradicts", unreadableSignature],
+  ["signature-half", unreadableSignature],
   ["changed-signature", changedApp],
   [
     "older-build",
@@ -893,6 +896,7 @@ for (const [scenario, message, fields] of [
     "Could not replace Farol in Applications. No app files were changed.",
   ],
   ["started-during-copy", "Farol started during the installation"],
+  ["started-during-inspection", "Farol started during the installation"],
 ]) {
   test(`replacement refuses ${scenario} and preserves the slot`, () => {
     replace(
@@ -1129,9 +1133,12 @@ else if (cmd === 'curl') { if (process.env.REPLACING) log('download'); const des
 else if (cmd === 'PlistBuddy') { const key = args[1]; if (key.endsWith(':CFBundleVersion')) { console.log('123'); process.exit(0); } console.log(key.includes('Identifier') ? 'io.github.legrch.farol' : key.includes('Executable') ? 'Farol' : '1.2.3'); }
 else if (cmd === 'codesign' && args[0] === '-d' && args.at(-1) === path.join(root, 'Applications/Farol.app')) {
   const scenario = process.env.SCENARIO;
+  if (scenario === 'started-during-inspection' && fs.existsSync(path.join(root, 'copied'))) fs.writeFileSync(path.join(root, 'running'), 'yes');
   if (scenario === 'team' || (scenario === 'changed-signature' && fs.existsSync(path.join(root, 'copied'))))
     console.error('TeamIdentifier=ABCDE12345');
-  else if (scenario === 'no-team') console.error('TeamIdentifier=not set');
+  else if (scenario === 'no-team') console.error(['CodeDirectory v=20400 size=1 flags=0x20002(adhoc,linker-signed) hashes=1+0 location=embedded', 'Signature=adhoc', 'TeamIdentifier=not set', 'Sealed Resources=none'].join('\n'));
+  else if (scenario === 'signature-half') console.error('TeamIdentifier=not set');
+  else if (scenario === 'signature-contradicts') { console.error('TeamIdentifier=ABCDE12345\ncode object is not signed at all'); process.exit(1); }
   else if (scenario === 'signature-strange') console.error('TeamIdentifier=???');
   else if (scenario === 'signature-error') { console.error('cannot read bundle'); process.exit(1); }
   else if (scenario !== 'signature-empty') { console.error('code object is not signed at all'); process.exit(1); }
@@ -1184,6 +1191,7 @@ else if (cmd === 'ps') {
   }
   if (process.env.SCENARIO === 'short-electron') console.log('42 1 Electron');
   if (process.env.SCENARIO === 'other-electron') console.log('46 1 eLeCtRoN');
+  if (process.env.SCENARIO === 'first-electron' && !fs.existsSync(path.join(root, 'opened'))) console.log('43 1 Electron');
   if (process.env.SCENARIO === 'unreadable-electron') console.log('43 1 Electron');
   if (process.env.SCENARIO === 'unknown') console.log('43 1 farol-backend');
   if (['inspection-error', 'live-unreadable', 'permission-denied'].includes(process.env.SCENARIO)) console.log('43 1 farol-backend');
@@ -1199,7 +1207,7 @@ else if (cmd === 'ps') {
 }
 else if (cmd === 'ditto') {
   log('ditto-stage');
-  if (process.env.SCENARIO === 'changed-signature') fs.writeFileSync(path.join(root, 'copied'), 'yes');
+  if (['changed-signature', 'started-during-inspection'].includes(process.env.SCENARIO)) fs.writeFileSync(path.join(root, 'copied'), 'yes');
   if (process.env.SCENARIO === 'changed-build') {
     const plist = path.join(root, 'Applications/Farol.app/Contents/Info.plist');
     fs.writeFileSync(plist, fs.readFileSync(plist, 'utf8').replace('>123<', '>124<'));
@@ -1293,6 +1301,7 @@ def confirm_launch(rows):`,
         "inspection-error",
         "live-unreadable",
         "unreadable-electron",
+        "first-electron",
         "permission-denied",
       ].includes(scenario)
     ) {

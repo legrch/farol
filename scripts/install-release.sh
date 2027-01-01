@@ -356,9 +356,9 @@ trap 'exit 1' HUP INT TERM
 profile="$HOME/Library/Application Support/io.github.legrch.farol/installed-updates"
 running() {
   /bin/ps -ww -axo pid=,ppid=,comm= > "$tmp/processes" || return 2
-  /usr/bin/python3 -I - "$tmp/processes" "$installed" "$profile" "${1-stopped}" <<'PY'
+  /usr/bin/python3 -I - "$tmp/processes" "$installed" "$profile" "${1-stopped}" "$replace" <<'PY'
 import ctypes, os, re, subprocess, sys, time
-table, installed, profile, mode = sys.argv[1:]
+table, installed, profile, mode, replace = sys.argv[1:]
 def resolve_executable(pid):
     # macOS can replace the displayed process title with a short name or a
     # project title. Resolve such candidates to the kernel's executable path.
@@ -388,7 +388,9 @@ def process_rows(lines):
         yield int(match.group(1)), match.group(3)
 
 def process_path(pid, executable):
-    if not executable.startswith('/') and ('farol' in executable.lower() or executable.lower() == 'electron'):
+    # A first installation has no app whose runtime could still be running.
+    electron = executable.lower() == 'electron' and (mode == 'started' or replace == 'yes')
+    if not executable.startswith('/') and ('farol' in executable.lower() or electron):
         return resolve_executable(pid)
     return executable
 
@@ -475,10 +477,15 @@ try:
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         lines = result.stdout.splitlines()
         teams = [line for line in lines if line.startswith(b'TeamIdentifier=')]
-        if result.returncode > 0 and b'code object is not signed at all' in result.stdout:
-            signature = 'unsigned'
+        authority = any(line.startswith(b'Authority=') for line in lines)
+        if result.returncode > 0:
+            if b'code object is not signed at all' in result.stdout and not teams and not authority:
+                signature = 'unsigned'
         elif result.returncode == 0 and len(teams) == 1:
-            if teams[0] == b'TeamIdentifier=not set':
+            # The linker's own signature names nobody and seals nothing.
+            linker = (any(re.match(rb'CodeDirectory .*\bflags=0x20002\(adhoc,linker-signed\)', line) for line in lines)
+                      and {b'Signature=adhoc', b'TeamIdentifier=not set', b'Sealed Resources=none'} <= set(lines))
+            if linker and not authority:
                 signature = 'unsigned'
             elif re.fullmatch(b'TeamIdentifier=[A-Za-z0-9]+', teams[0]):
                 signature = 'signed'
@@ -794,10 +801,12 @@ PY
     fail 'The earlier Farol could not be restored.'
   fi
 }
-check_stopped || fail 'Farol started during the installation; no app files were changed'
 if [ "$replace" = yes ]; then
   observe_installed "$tmp/current" >/dev/null && /usr/bin/cmp -s "$tmp/original" "$tmp/current" ||
     fail 'The Farol in Applications changed during the installation. No app files were changed.'
+fi
+check_stopped || fail 'Farol started during the installation; no app files were changed'
+if [ "$replace" = yes ]; then
   exchange replace
 else
   place
