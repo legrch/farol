@@ -69,7 +69,7 @@ it("checks the first workspace with read access when Go's settings notice beats 
         // Deliver the document notification before the command reply, even on a
         // machine where the RPC reply beats the engine's document watcher.
         if (command.kind === "computer.add-workspace")
-          await h.publish(desk.settings());
+          await h.notice(desk.configuration());
         return result;
       });
       expect(desk.settings().computer.workspaces).toEqual([]);

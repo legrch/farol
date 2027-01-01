@@ -95,7 +95,6 @@ const unknownReply: SettingsReply = { status: "unknown" };
 
 export class SettingsDocuments {
   private sequence = 0n;
-  private buildId: string | undefined;
   private latest: SettingsDocumentState | undefined;
   private show: ((state: SettingsDocumentState) => void) | undefined;
   private announced: (() => void) | undefined;
@@ -107,6 +106,8 @@ export class SettingsDocuments {
     private readonly client: Pick<Client, "request" | "verifiedContext">,
     /** What the owner's publication serves, at every newer state. */
     private readonly served: (state: SettingsDocumentState) => void,
+    /** The build of the engine, where the host knows it. */
+    private readonly buildId?: string,
   ) {}
 
   get state() {
@@ -363,7 +364,6 @@ export class SettingsDocuments {
   private adopt(state: SettingsDocumentState): boolean {
     const sequence = BigInt(state.sequence);
     if (sequence <= this.sequence) return false;
-    this.buildId ??= state.assessment?.buildId;
     this.sequence = sequence;
     this.latest = state;
     this.served(state);

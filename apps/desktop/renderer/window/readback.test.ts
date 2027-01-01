@@ -294,12 +294,13 @@ describe("buffering before the first read", () => {
   });
 });
 
-it("settles an equal publication without changing its assessment and rejects a crossed build", async () => {
+it("keeps what main adds to an equal publication current and rejects a crossed build", async () => {
   const { world, readback } = harness();
   const saved = settings(3);
   const configuration = {
     ...published(saved),
     sequence: "11",
+    earlierClient: "closing",
     engineGeneration: 1,
     assessment: {
       buildId,
@@ -324,10 +325,7 @@ it("settles an equal publication without changing its assessment and rejects a c
     reply({ configuration }),
     reply({
       settled: true,
-      configuration: {
-        ...configuration,
-        assessment: { ...configuration.assessment, taskReady: false },
-      },
+      configuration: { ...configuration, earlierClient: "closed" },
     }),
     reply({
       configuration: {
@@ -338,12 +336,16 @@ it("settles an equal publication without changing its assessment and rejects a c
     }),
   );
   expect(await readback.refresh()).toMatchObject({ status: "adopted" });
-  const before = world.state.configuration;
+  expect(world.state.configuration).toMatchObject({ earlierClient: "closing" });
   expect(await readback.refresh(true)).toMatchObject({
     status: "adopted",
     settled: true,
   });
-  expect(world.state.configuration).toEqual(before);
+  const before = world.state.configuration;
+  expect(before).toMatchObject({
+    earlierClient: "closed",
+    assessment: configuration.assessment,
+  });
   expect(await readback.refresh()).toMatchObject({
     status: "unqualified",
     reason: "incompatible",

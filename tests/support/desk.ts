@@ -352,11 +352,12 @@ export async function launch(mac: Machine) {
     readonlyAccountCommands: {},
   } as unknown as Parameters<typeof startDesktop>[1];
   const core = (): DesktopGoCore => cells.desk.goCore.get()!;
-  const settings = (): ProductSettings => {
+  const configuration = () => {
     const shown = cells.desk.configuration.get()!.snapshot();
     if (shown.status !== "ready") throw new Error(`settings ${shown.status}`);
-    return shown.settings;
+    return shown;
   };
+  const settings = (): ProductSettings => configuration().settings;
   const connector = () => settings().connectors.secureMcp;
 
   // The page of ChatGPT counts the messages it is given.
@@ -444,6 +445,7 @@ export async function launch(mac: Machine) {
     windowOpened: () => windowOpened,
     cells,
     core,
+    configuration,
     settings,
     connector,
     stops: () => done.connectorStops,

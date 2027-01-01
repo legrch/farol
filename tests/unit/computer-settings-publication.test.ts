@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ProductSettingsStore } from "../support/settings";
+import { ProductSettingsStore, unordered } from "../support/settings";
 import { RuledConfigurationService, stopSettingsCore } from "../support/rules";
 import {
   ProductConfigurationCommandSchema,
@@ -82,7 +82,7 @@ describe("settings changes that move the Computer approval", () => {
       (await f.service.updateComputerFilePolicy("full-access" as never)).ok,
     ).toBe(false);
     expect((await f.service.updateComputerFilePolicy("")).ok).toBe(true);
-    expect(f.service.snapshot()).toEqual(before);
+    expect(unordered(f.service.snapshot())).toEqual(unordered(before));
     await expect(f.bytes()).resolves.toBe(saved);
   });
 

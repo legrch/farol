@@ -152,12 +152,15 @@ export async function mount({
   let saved = value;
   // What main last published about its retained credential recovery.
   let recovery = credentialRecovery;
-  const configuration = () => ({
-    ...published(saved),
-    ...(folderCheck ? { folderCheck } : {}),
-    ...(accessHeld ? { accessHeld } : {}),
-    ...(accessHeld && accessStays ? { accessStays } : {}),
-  });
+  // What a test took from a real main, which then stands for the scripted one.
+  let noticed: ReturnType<typeof published> | undefined;
+  const configuration = () =>
+    noticed ?? {
+      ...published(saved),
+      ...(folderCheck ? { folderCheck } : {}),
+      ...(accessHeld ? { accessHeld } : {}),
+      ...(accessHeld && accessStays ? { accessStays } : {}),
+    };
   const configure = async (command: ProductConfigurationCommand) => {
     if (command.kind === "setup.progress") {
       saved = ProductSettingsSchema.parse({
@@ -260,6 +263,11 @@ export async function mount({
     if (next !== undefined) recovery = next;
     await act(async () => f.emit("configuration", configuration()));
   }
+  // A configuration as main itself published it.
+  async function notice(next: ReturnType<typeof published>) {
+    noticed = next;
+    await act(async () => f.emit("configuration", configuration()));
+  }
   function reply(
     handler: (
       command: ProductConfigurationCommand,
@@ -316,6 +324,7 @@ export async function mount({
     click,
     navigate,
     publish,
+    notice,
     reply,
     remount,
     renderSetup,

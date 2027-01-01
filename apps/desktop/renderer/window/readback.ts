@@ -1,4 +1,3 @@
-import { publicationOrder } from "../command/dispatch/revision";
 import {
   shouldAdoptConfigurationSnapshot,
   type ConfigurationRequestOrder,
@@ -124,13 +123,6 @@ export function createReadback(ports: ReadbackPorts): Readback {
         value.assessment.buildId !== state.buildId
       )
         return;
-      // A settled refresh can acknowledge the same publication. Keep the
-      // complete snapshot already adopted, including its assessment.
-      if (
-        state.configuration?.status === "ready" &&
-        publicationOrder(state.configuration, value) === 0
-      )
-        value = state.configuration;
       const settings = { ...value.settings };
       delete settings.tasks;
       value = { ...value, settings };

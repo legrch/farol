@@ -165,3 +165,25 @@ func TestUnknownOutcomeShowsTheLastSnapshot(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// A write that was not read back may have replaced what is shown, so nothing is
+// offered over it until the file is read again.
+func TestAnUnreadWriteOffersNoTask(t *testing.T) {
+	d := verified(t)
+	s, _ := open(t, d.With("setup.chatgpt.configured", true).With("setup.chatgpt.reachable", "reachable").With("setup.chatgpt.verified", d.At("setup.computer.verified")))
+	s.deps.BuildID = strings.Repeat("c", 64)
+	offers := func() [2]bool {
+		a := s.Snapshot(t.Context()).Assessment
+		return [2]bool{a.TaskReady, a.Folders[0].ReadCandidate}
+	}
+	if offers() != [2]bool{true, true} {
+		t.Fatal("not offered", offers())
+	}
+	s.reread(s.current(), s.inFile(), true)
+	if offers() != [2]bool{} {
+		t.Fatal("offered over an unread file", offers())
+	}
+	if !s.again() || offers() != [2]bool{true, true} {
+		t.Fatal("not offered after the file was read", offers())
+	}
+}

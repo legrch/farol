@@ -1,6 +1,8 @@
 package settings
 
 import (
+	"slices"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
@@ -62,6 +64,17 @@ func Describe(d *document.Object, buildID string, retained *connector.KeyRecover
 		out.Folders = append(out.Folders, evidence.Assessment(folder))
 	}
 	return out
+}
+
+// Unread is the assessment of a document that a submitted write may have replaced:
+// it offers no task until the file is read again.
+func (a Assessment) Unread() Assessment {
+	a.TaskReady = false
+	a.Folders = slices.Clone(a.Folders)
+	for i := range a.Folders {
+		a.Folders[i].ReadCandidate = false
+	}
+	return a
 }
 
 // Recovery reports the public identity, including a bare fence after a restart.

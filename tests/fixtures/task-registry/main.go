@@ -110,7 +110,7 @@ func settingsDocument(ctx context.Context, directory, computer string) (map[stri
 	if err != nil {
 		return nil, err
 	}
-	writer := settingscap.New(settingscap.Deps{Documents: file, History: alone{}, Tasks: alone{}, Models: alone{},
+	writer := settingscap.New(settingscap.Deps{BuildID: "task-registry", Documents: file, History: alone{}, Tasks: alone{}, Models: alone{},
 		NewID: func() string { return computer }, WithTimeout: context.WithTimeout})
 	writer.Attach(alone{})
 	writer.Initialize(ctx, false)

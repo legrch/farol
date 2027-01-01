@@ -47,7 +47,11 @@ func (s *Capability) shown() *Shown {
 	if authority.Commands(doc.Text("computer.commands")) == authority.WorkspaceCommands {
 		folders.ShellRefusal = string(s.shellRefusal)
 	}
-	return &Shown{Document: doc, Assessment: settings.Describe(doc, s.deps.BuildID, s.retained),
+	assessment := settings.Describe(doc, s.deps.BuildID, s.retained)
+	if s.unread {
+		assessment = assessment.Unread()
+	}
+	return &Shown{Document: doc, Assessment: assessment,
 		Steps: settings.Assess(doc, s.deps.BuildID), Folders: folders, Held: s.holding, Withheld: s.withheld, Stays: s.stays, Unread: s.unread, Sequence: s.sequence, Served: s.served}
 }
 

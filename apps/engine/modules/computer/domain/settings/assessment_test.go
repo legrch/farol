@@ -107,3 +107,16 @@ func TestAssessmentHoldsAndFence(t *testing.T) {
 		}
 	}
 }
+
+func TestAnUnreadDocumentOffersNoTask(t *testing.T) {
+	d := ready(t)
+	folder := d.List("computer.workspaces")[0].(*document.Object).With("access", "read")
+	before := Describe(d.With("computer.workspaces", []any{folder}), runningBuild, nil)
+	got := before.Unread()
+	if got.TaskReady || got.Folders[0].ReadCandidate || !got.Folders[0].Checked || !got.Confirmed {
+		t.Fatal(got)
+	}
+	if !before.TaskReady || !before.Folders[0].ReadCandidate {
+		t.Fatal("changed the assessment it was made from", before)
+	}
+}

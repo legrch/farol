@@ -62,8 +62,10 @@ function harness() {
         });
       })) as Client["request"],
   };
-  const documents = new SettingsDocuments(client, (state) =>
-    served.push(state.sequence),
+  const documents = new SettingsDocuments(
+    client,
+    (state) => served.push(state.sequence),
+    "a".repeat(64),
   );
   const follow = () =>
     documents.follow(
@@ -685,4 +687,22 @@ it("keeps the newest entire publication when an embedded reply is late, incomple
     } as Outcome);
   expect(h.served).toEqual(["9", "10"]);
   expect(h.shown).toEqual(h.served);
+});
+
+it("does not take the first publication of another build", async () => {
+  const h = harness();
+  h.follow();
+  const crossed = state("5");
+  h.call("document.next")[0]!.answer({
+    data: {
+      ...crossed,
+      assessment: { ...crossed.assessment, buildId: "b".repeat(64) },
+    } as unknown as Json,
+  });
+  await settle();
+  const change = h.documents.change("rename", at, "{}");
+  h.call("document.change").at(-1)!.answer(done("3"));
+  await expect(change).resolves.toMatchObject({ status: "done" });
+  expect(h.served).toEqual(["3"]);
+  expect(h.shown).toEqual(["3"]);
 });

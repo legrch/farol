@@ -199,6 +199,19 @@ export class ProductSettingsStore {
 }
 
 /**
+ * What a configuration says, without its place in the order of publications: an
+ * engine numbers its own, so the same settings have another place after a
+ * restart or a refused change.
+ */
+export function unordered<T extends object>(value: T): T {
+  const said = { ...value } as Record<string, unknown>;
+  delete said.sequence;
+  delete said.engineGeneration;
+  if (said.snapshot) said.snapshot = unordered(said.snapshot);
+  return said as T;
+}
+
+/**
  * The settings of a test that stands a state up: beside what the desktop records
  * itself it has the changes that other owners of Go make. What they are asked
  * of is the link's to say: `approving` here, the owner itself in `rules.ts`.
