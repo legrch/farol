@@ -22,16 +22,14 @@ export function linuxLock(root) {
   return {
     name: "farol-linux-lock",
     setup(context) {
-      context.onLoad(
-        { filter: /\/desktop\/lock\/open\.ts$/ },
-        ({ path: file }) =>
-          file === seam
-            ? {
-                contents: 'export * from "./linux.ts";\n',
-                loader: "ts",
-                resolveDir: path.dirname(file),
-              }
-            : undefined,
+      context.onLoad({ filter: /open\.ts$/ }, ({ path: file }) =>
+        file === seam
+          ? {
+              contents: 'export * from "./linux.ts";\n',
+              loader: "ts",
+              resolveDir: path.dirname(file),
+            }
+          : undefined,
       );
     },
   };
