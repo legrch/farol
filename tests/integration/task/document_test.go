@@ -29,6 +29,7 @@ import (
 	settingspeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	policycap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
 	policyapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
@@ -122,9 +123,9 @@ type idleConnector struct{ capability.AuthorityStarts }
 func (idleConnector) State() connector.Process { return connector.Process{} }
 
 func taskReaders() (settingspeer.Client, model.Client) {
-	rules := policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"codex"})
-	current := settingsapi.New(settings.New(settingsclient.JSONDecoder{}, policy.Identities{Policy: rules}, settingsclient.JSONComparator{}))
-	return settingspeer.New(current), model.New(policyapi.New(rules))
+	rules := policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{"codex"}})
+	current := settingsapi.New(settings.New(settingsclient.JSONDecoder{}, rules, settingsclient.JSONComparator{}))
+	return settingspeer.New(current), model.New(policyapi.New(policy.New(policy.Deps{Policy: rules})))
 }
 
 // A narrowing is written and never read back. Until the file is read again no

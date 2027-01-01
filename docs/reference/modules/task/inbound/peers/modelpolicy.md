@@ -40,8 +40,8 @@ each request and its closed outcomes; `boot` only composes the service and
 registers them.
 `task.models.describe` has had no caller since the desktop command
 `host.refresh-codex-task-models` was removed on 2026-12-25; the schema still holds
-it. Task's same model-policy service validates the complete saved configuration and
-compares configured choices with the separately observed catalogue. It preserves
+it. The same policy capability validates the complete saved configuration, and the
+service compares configured choices with the separately observed catalogue. It preserves
 configured insertion order, the first matching runtime model, hidden-model
 observations, optional defaults, and the existing yes/no/unknown and nullable
 effort-availability results. An unavailable catalogue cannot supply another default
@@ -67,7 +67,7 @@ native account/host authority or actual provider operations.
 
 ## The model in force for an agent
 
-`Service.Effective` takes the saved policy and the runtime's model list. A saved
+`Effective` of `app/capabilities/policy` takes the saved policy and the runtime's model list. A saved
 policy decides as the source model resolution does, and an invalid or
 unsupported one is refused with `TASK_AGENT_MODEL_UNAVAILABLE`; it never falls
 back. Only an absent policy takes the one visible model that the runtime marks as

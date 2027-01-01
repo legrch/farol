@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 
+	policycap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	sourcesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
@@ -37,7 +38,8 @@ func (r modelResolver) ResolveTaskSourceModel(ctx context.Context, raw []byte) (
 	return mapped, nil
 }
 func compose() *sourceapi.Server {
-	rules := policyapi.New(policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"codex"}))
+	saved := policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{"codex"}})
+	rules := policyapi.New(policy.New(policy.Deps{Policy: saved}))
 	return sourceapi.New(sourcesvc.New(settings.JSONDecoder{}, modelResolver{rules}))
 }
 

@@ -1,25 +1,6 @@
 package client
 
-// TaskModelPolicy is configured data, never proof of an executable harness,
-// catalogue availability, entitlement, account access or permission.
-type TaskModelPolicy struct {
-	DefaultHarness string
-	Harnesses      map[string]TaskModelHarness
-}
-
-type TaskModelHarness struct {
-	DefaultModel string
-	Models       map[string]TaskModel
-}
-
-type TaskModel struct {
-	Model         string
-	DefaultEffort *string
-}
-
-type TaskModelPolicyRequest struct {
-	Harness, Model, Effort *string
-}
+import "github.com/legrch/farol/apps/engine/modules/task/domain/policy"
 
 // TaskModelPolicyDecoder rejects unknown/duplicate keys, malformed Unicode,
 // non-object requests and explicit null optional fields. Empty policy bytes or
@@ -27,8 +8,8 @@ type TaskModelPolicyRequest struct {
 // safe, perform no IO and retain no input. Returned values belong to the caller.
 // Trusted composition supplies valid, non-panicking values, never typed nils.
 type TaskModelPolicyDecoder interface {
-	DecodePolicy([]byte) (*TaskModelPolicy, error)
-	DecodeSelection([]byte) (TaskModelPolicyRequest, error)
+	DecodePolicy([]byte) (*policy.Policy, error)
+	DecodeSelection([]byte) (policy.Request, error)
 }
 
 // TaskModelPolicyDigester returns the lowercase SHA-256 identity of one complete
@@ -38,5 +19,5 @@ type TaskModelPolicyDecoder interface {
 // shape. Trusted composition supplies valid, non-panicking values, never typed
 // nils.
 type TaskModelPolicyDigester interface {
-	Digest(TaskModelPolicy) (string, error)
+	Digest(policy.Policy) (string, error)
 }

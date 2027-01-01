@@ -14,7 +14,7 @@ stay decimal strings. No clock, settings store or native authority is owned by
 this service. `boot` only composes the services.
 
 Task policy identity comes through a consumer-owned port, which
-`app/services/policy.Identities` implements beside the policy service. It answers
+`app/capabilities/policy` implements. It answers
 the full configured-policy identity, including supported and unsupported harnesses. Missing and invalid policy retain
 their distinct existing classes; selecting only a successful Codex model would miss changes elsewhere.
 

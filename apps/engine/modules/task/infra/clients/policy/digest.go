@@ -5,12 +5,12 @@ import (
 	"sort"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/policy"
 )
 
 type SHA256Digester struct{}
 
-func (SHA256Digester) Digest(p client.TaskModelPolicy) (string, error) {
+func (SHA256Digester) Digest(p policy.Policy) (string, error) {
 	canonical, err := canonicalPolicy(p)
 	if err != nil {
 		return "", err
@@ -20,7 +20,7 @@ func (SHA256Digester) Digest(p client.TaskModelPolicy) (string, error) {
 
 // Restricted ASCII strings make these array bytes identical to JSON.stringify.
 // Missing defaultEffort is null; harness names and aliases are sorted.
-func canonicalPolicy(p client.TaskModelPolicy) ([]byte, error) {
+func canonicalPolicy(p policy.Policy) ([]byte, error) {
 	names := make([]string, 0, len(p.Harnesses))
 	for name := range p.Harnesses {
 		names = append(names, name)

@@ -127,10 +127,7 @@ func TestTheEndOfTheLifetimeCutsAPreparation(t *testing.T) {
 	w := newWorld()
 	entered, _ := w.held()
 	lifetime, end := context.WithCancel(context.Background())
-	agents, err := agent.New(lifetime, w.dependencies())
-	if err != nil {
-		t.Fatal(err)
-	}
+	agents := agent.New(lifetime, w.dependencies())
 	first := ask(t, context.Background(), agents)
 	await(t, entered)
 	end()

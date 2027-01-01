@@ -10,6 +10,9 @@ import (
 // and waits for them until ctx ends. Then what was begun may still run, which is domain.ErrUnknown;
 // a later Close waits for the same ones again.
 func (c *Capability) Close(ctx context.Context) error {
+	if c.life == nil {
+		return nil
+	}
 	c.mu.lock()
 	c.end()
 	under := []*flight{c.flight, c.reaching}

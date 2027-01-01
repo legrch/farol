@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
 	settingsapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/settings"
 	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
@@ -17,8 +17,8 @@ import (
 // compose builds the real decoder, model-policy service and comparison service
 // exactly as boot does.
 func compose() func(context.Context, []byte, []byte) (bool, error) {
-	policyRule := policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"codex"})
-	return Client{owner: settingsapi.New(settings.New(settingsclient.JSONDecoder{}, policy.Identities{Policy: policyRule}, settingsclient.JSONComparator{}))}.compared
+	policyRule := policy.New(policy.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{"codex"}})
+	return Client{owner: settingsapi.New(settings.New(settingsclient.JSONDecoder{}, policyRule, settingsclient.JSONComparator{}))}.compared
 }
 
 // Synthetic saved settings prove CPU-only comparison, never host, account or

@@ -127,10 +127,15 @@ func (s *scripted) Stop(ctx context.Context, c handoff.StopCommand) (*handoff.St
 
 // methods opens the server as boot does, with all nine.
 func methods(tasks Tasks) map[string]envelope.Method {
+	return granted(tasks, task.SelectedRights())
+}
+
+func granted(tasks Tasks, rights task.HandoffRights) map[string]envelope.Method {
 	return served(New(tasks).Register, func(opened map[string]rpc.Method) map[string]envelope.Method {
-		all := Reads(opened)
-		maps.Copy(all, Starts(opened))
-		maps.Copy(all, Changes(opened))
+		all := make(map[string]envelope.Method)
+		for _, group := range Methods(opened, rights) {
+			maps.Copy(all, group)
+		}
 		return all
 	}, procedures...)
 }
@@ -177,20 +182,27 @@ func said(t *testing.T, out *envelope.Outcome, status, code string) {
 	}
 }
 
-func TestReadsStartsAndChangesAreSeparate(t *testing.T) {
-	tasks, nine := &scripted{}, map[string]rpc.Method{}
-	served(New(tasks).Register, func(opened map[string]rpc.Method) map[string]envelope.Method {
-		nine = opened
-		return nil
-	}, procedures...)
-	if got := slices.Sorted(maps.Keys(Reads(nine))); !slices.Equal(got, reads) {
-		t.Fatal(got)
-	}
-	if got := slices.Collect(maps.Keys(Starts(nine))); !slices.Equal(got, []string{"task.handoff.create"}) {
-		t.Fatal(got)
-	}
-	if got := slices.Sorted(maps.Keys(Changes(nine))); !slices.Equal(got, []string{"task.handoff.continue", "task.handoff.message", "task.handoff.stop"}) {
-		t.Fatal(got)
+func TestMethodsForEveryGrant(t *testing.T) {
+	tasks := &scripted{}
+	create := []string{"task.handoff.create"}
+	for _, tc := range []struct {
+		rights task.HandoffRights
+		want   []string
+	}{
+		{task.HandoffRights{}, nil},
+		{task.HandoffRights{See: true}, reads},
+		{task.HandoffRights{Create: true}, create},
+		{task.HandoffRights{See: true, Create: true}, slices.Concat(reads, create)},
+		{task.HandoffRights{Control: true}, changes},
+		{task.HandoffRights{See: true, Control: true}, slices.Concat(reads, changes)},
+		{task.HandoffRights{Create: true, Control: true}, changes},
+		{task.SelectedRights(), slices.Concat(reads, changes)},
+	} {
+		got := granted(tasks, tc.rights)
+		slices.Sort(tc.want)
+		if names := slices.Sorted(maps.Keys(got)); !slices.Equal(names, tc.want) {
+			t.Fatal(tc.rights, names, tc.want)
+		}
 	}
 	for name, method := range methods(tasks) {
 		if method.Shared == slices.Contains(changes, name) || method.Concurrent || !method.Settles {
