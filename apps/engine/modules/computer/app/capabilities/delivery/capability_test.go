@@ -14,11 +14,10 @@ import (
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -512,7 +511,7 @@ func edits(t *testing.T) (*Capability, *pended) {
 	return owner, port
 }
 
-func commands(t *testing.T, documentText string) (*foldersvc.Service, capability.FolderRecords, *Capability, *pended) {
+func commands(t *testing.T, documentText string) (*folder.Service, capability.FolderRecords, *Capability, *pended) {
 	t.Helper()
 	kept, _ := records(t, documentText)
 	adapter, port := edits(t)
@@ -521,7 +520,7 @@ func commands(t *testing.T, documentText string) (*foldersvc.Service, capability
 		t.Fatal(err)
 	}
 	port.snapshot.Current.Generation = read.Computer.Generation
-	owner := foldersvc.New(foldersvc.Deps{Facts: func() folder.Facts { return folder.Facts{} }, WithTimeout: context.WithTimeout, Records: kept, Edits: adapter})
+	owner := folder.New(folder.Deps{WithTimeout: context.WithTimeout, Records: kept, Edits: adapter})
 	return owner, kept, adapter, port
 }
 

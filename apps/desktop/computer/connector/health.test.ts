@@ -44,7 +44,6 @@ function fixture() {
     } as object | null,
     quitInProgress: false,
     connectorTaskAdmission: false,
-    workspaceMutation: false,
   };
   const ports = {
     configuration: () => state.configuration,
@@ -53,7 +52,6 @@ function fixture() {
     window: () => null,
     quitInProgress: () => state.quitInProgress,
     connectorTaskAdmission: () => state.connectorTaskAdmission,
-    workspaceMutationAdmission: () => state.workspaceMutation,
     operationsStore: () => ({ record() {} }),
     buildId: "build",
   } as unknown as ConnectorSupervisorPorts;

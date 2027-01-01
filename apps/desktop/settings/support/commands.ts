@@ -223,7 +223,6 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
               runtimeState() === "ready" &&
               !desktopAdmission.closed() &&
               !desktopAdmission.occupied("connector-task") &&
-              !desktopAdmission.occupied("workspace-mutation") &&
               !authorityChanging() &&
               chatGptRoute() === route &&
               setupSignInCheck() === check &&

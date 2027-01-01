@@ -48,8 +48,6 @@ type Facts struct {
 	Connecting bool
 	// Closed: a Quit has closed admission.
 	Closed bool
-	// Editing: the desktop holds its reservation of a workspace change.
-	Editing bool
 }
 
 // PickRefusal is why a pick names no folder, empty when it does. A cancelled

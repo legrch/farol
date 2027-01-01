@@ -352,7 +352,7 @@ describe("a task of the desktop over the real core", () => {
     const task = d.admission.acquire("chatgpt-task")!;
     await expect(task.refusal()).resolves.toBeNull();
     task.release();
-    const next = d.admission.acquire("workspace-mutation")!;
+    const next = d.admission.acquire("codex-host-task")!;
     await expect(next.refusal()).resolves.toBeNull();
     d.admission.beginQuit();
     next.release();

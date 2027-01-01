@@ -55,8 +55,6 @@ export function assembleConnector(ports: ConnectorAssemblyPorts) {
     window: ports.window,
     quitInProgress: () => desktopAdmission.quitInProgress,
     connectorTaskAdmission: () => desktopAdmission.occupied("connector-task"),
-    workspaceMutationAdmission: () =>
-      desktopAdmission.occupied("workspace-mutation"),
     operationsStore,
     buildId: buildIdentity.buildId,
     isolatedE2EHome: ports.isolatedE2EHome,

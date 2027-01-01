@@ -76,7 +76,6 @@ function fixture() {
     },
     quitInProgress: false,
     connectorTaskAdmission: false,
-    workspaceMutation: false,
   };
   const ports = {
     configuration: () => state.configuration,
@@ -85,7 +84,6 @@ function fixture() {
     window: () => state.window,
     quitInProgress: () => state.quitInProgress,
     connectorTaskAdmission: () => state.connectorTaskAdmission,
-    workspaceMutationAdmission: () => state.workspaceMutation,
     operationsStore: () => ({ record() {} }),
     buildId: "build",
   } as unknown as ConnectorSupervisorPorts;
@@ -166,7 +164,6 @@ describe("the owner's Stop", () => {
   });
 
   it.each<[string, (f: ReturnType<typeof fixture>) => void]>([
-    ["a workspace change", (f) => (f.state.workspaceMutation = true)],
     ["a connector command", (f) => (f.state.connectorTaskAdmission = true)],
     ["a quit", (f) => (f.state.quitInProgress = true)],
     ["a new key", (f) => (f.settings.connectors.secureMcp.generation = 10)],

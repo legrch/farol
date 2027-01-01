@@ -12,7 +12,7 @@ import { TUNNEL_CLIENT } from "../../computer/connector/client";
 import type { ProductConfigurationResult } from "../../ipc/configuration/contract";
 
 // The one place that tells Go what only the desktop knows. Go admits a change of
-// the authority, a start, a task and an edit from it, and admits none
+// the authority, a start and a task from it, and admits none
 // before the first push. Every push carries the whole snapshot under one counter,
 // and one push is under way at a time, so that Go holds them in their order.
 
@@ -23,7 +23,7 @@ export type FactsLink = Pick<DesktopFactsBridge, "push" | "enter" | "leave">;
 
 type Refused = Extract<ProductConfigurationResult, { ok: false }>["error"];
 
-/** A task or an edit Go has entered, until it is left, or why it has not. */
+/** A task Go has entered, until it is left, or why it has not. */
 export type Entry =
   | Readonly<{ entered: true; leave: () => Promise<void> }>
   | Readonly<{ entered: false; code: Refused }>;
@@ -151,7 +151,7 @@ export function createDesktopFacts(ports: DesktopFactsPorts) {
   }
 
   /**
-   * Begins one task or edit in Go. Go refuses while it is closed, and while it
+   * Begins one task in Go. Go refuses while it is closed, and while it
    * holds tasks off to stop the connector: both read as a change under way.
    */
   async function enter(kind: EntryKind): Promise<Entry> {

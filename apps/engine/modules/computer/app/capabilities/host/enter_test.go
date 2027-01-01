@@ -15,7 +15,7 @@ func TestTheSameOperationIsTheSameEntry(t *testing.T) {
 			t.Fatal(got)
 		}
 	}
-	if got := c.Enter("one", host.Edit); got != host.Conflict {
+	if got := c.Enter("one", host.CodexTask); got != host.Conflict {
 		t.Fatal(got)
 	}
 	c.Push(2, host.Snapshot{Quit: true})
@@ -35,12 +35,12 @@ func TestNothingEntersWhileAQuietStands(t *testing.T) {
 	c := open(t)
 	first, _ := c.Quiet()
 	second, _ := c.Quiet()
-	for _, kind := range []host.Kind{host.ChatTask, host.CodexTask, host.Edit} {
+	for _, kind := range []host.Kind{host.ChatTask, host.CodexTask} {
 		if got := c.Enter("one", kind); got != host.Busy {
 			t.Fatal(got)
 		}
 	}
-	if got := c.Facts(); got.Task || got.Editing {
+	if got := c.Facts(); got.Task {
 		t.Fatalf("a busy entry entered: %+v", got)
 	}
 	first()

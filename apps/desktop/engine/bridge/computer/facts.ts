@@ -47,7 +47,7 @@ export class DesktopFactsBridge {
     return reply.applied ? "applied" : "older";
   }
 
-  /** Begins one task or edit under the desktop's own operation. */
+  /** Begins one task under the desktop's own operation. */
   async enter(
     kind: EntryKind,
     operationId: string,

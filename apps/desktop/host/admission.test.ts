@@ -57,19 +57,17 @@ describe("DesktopAdmission", () => {
     expect(admission.quitInProgress).toBe(true);
   });
 
-  it.each([
-    "chatgpt-task",
-    "connector-task",
-    "codex-host-task",
-    "workspace-mutation",
-  ] as const)("refuses new %s work while Quit closes admission", (kind) => {
-    const { admission } = fixture();
-    const admitted = admission.acquire(kind)!;
-    expect(admitted).not.toBeNull();
-    admission.beginQuit();
-    admitted.release();
-    expect(admission.acquire(kind)).toBeNull();
-  });
+  it.each(["chatgpt-task", "connector-task", "codex-host-task"] as const)(
+    "refuses new %s work while Quit closes admission",
+    (kind) => {
+      const { admission } = fixture();
+      const admitted = admission.acquire(kind)!;
+      expect(admitted).not.toBeNull();
+      admission.beginQuit();
+      admitted.release();
+      expect(admission.acquire(kind)).toBeNull();
+    },
+  );
 
   it("holds already-admitted Setup dispatch without reopening Quit", () => {
     const { admission } = fixture();
@@ -123,7 +121,7 @@ describe("DesktopAdmission", () => {
     expect(admission.working()).toBe(false);
   });
 
-  it.each(["chatgpt-task", "workspace-mutation", "codex-host-task"] as const)(
+  it.each(["chatgpt-task", "codex-host-task"] as const)(
     "leaves it to Go that %s is active, until Go heard of its end",
     async (kind) => {
       const { admission, facts, leave } = fixture();
@@ -216,14 +214,14 @@ describe("what Go is told of the desktop's work", () => {
       entered: false,
       code: "AUTHORITY_CHANGE_IN_PROGRESS",
     });
-    const reservation = admission.reserveAdmitted("workspace-mutation");
+    const reservation = admission.reserveAdmitted("chatgpt-task");
     await expect(reservation.refusal()).resolves.toBe(
       "AUTHORITY_CHANGE_IN_PROGRESS",
     );
     reservation.release();
     await Promise.resolve();
     expect(leave).not.toHaveBeenCalled();
-    expect(admission.occupied("workspace-mutation")).toBe(false);
+    expect(admission.occupied("chatgpt-task")).toBe(false);
   });
 
   it("keeps the connector's own task here", async () => {

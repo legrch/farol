@@ -1,5 +1,5 @@
 // Package host is the typed inbound adapter of the facts only the desktop
-// knows: one method pushes them whole, two enter and leave a task or an edit.
+// knows: one method pushes them whole, two enter and leave a task.
 //
 // The three methods never block and are never refused for backpressure, but each
 // is served after every earlier request that is not Concurrent: a push that

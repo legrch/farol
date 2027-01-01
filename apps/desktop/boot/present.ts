@@ -74,8 +74,6 @@ export async function presentDesktop(
         captureConnectionStatus: done.connectorHost.captureConnectionStatus,
         connectionStatusCurrent: done.connectorHost.connectionStatusCurrent,
         configuration: cells.desk.configuration.get,
-        workspaceMutationOccupied: () =>
-          done.desktopAdmission.occupied("workspace-mutation"),
       }),
     },
     app,

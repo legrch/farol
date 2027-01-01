@@ -76,7 +76,7 @@ func TestThePushAndTheEntriesOverTheWire(t *testing.T) {
 	}
 	s.ok("computer.desktop.enter", `{"kind":"chatgpt-task","operationId":"task"}`, `{"admission":"entered"}`)
 	s.ok("computer.desktop.enter", `{"kind":"chatgpt-task","operationId":"task"}`, `{"admission":"entered"}`)
-	if got := s.call("computer.desktop.enter", `{"kind":"workspace-mutation","operationId":"task"}`); got.Status != "refused" || got.Code != "invalid_ingress_request" {
+	if got := s.call("computer.desktop.enter", `{"kind":"codex-host-task","operationId":"task"}`); got.Status != "refused" || got.Code != "invalid_ingress_request" {
 		t.Fatal("two kinds under one operation")
 	}
 	s.ok("computer.desktop.leave", `{"operationId":"task"}`, `{}`)
@@ -95,6 +95,7 @@ func TestAMalformedOrRepeatedRequestHasNoEffect(t *testing.T) {
 		{"computer.desktop.facts", `{"counter":"1"}`},
 		{"computer.desktop.facts", `{"counter":"-1",` + quiet + `}`},
 		{"computer.desktop.enter", `{"kind":"connector-task","operationId":"task"}`},
+		{"computer.desktop.enter", `{"kind":"workspace-mutation","operationId":"task"}`},
 		{"computer.desktop.leave", `{}`},
 		{"computer.desktop.leave", `{"operationId":"task","extra":true}`},
 	} {

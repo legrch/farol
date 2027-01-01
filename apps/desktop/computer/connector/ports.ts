@@ -12,7 +12,6 @@ export type ConnectorSupervisorPorts = Readonly<{
   window(): BrowserWindow | null;
   quitInProgress(): boolean;
   connectorTaskAdmission(): boolean;
-  workspaceMutationAdmission(): boolean;
   operationsStore(): OperationsStore;
   /** `buildIdentity.buildId` of this process. */
   buildId: string;

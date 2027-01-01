@@ -21,7 +21,7 @@ type AcknowledgeResult struct{ connector.Outcome }
 // only over the outcome this process offered for it, and a historical one that
 // may have taken effect only while the Computer carries its mark.
 func (s *Service) Acknowledge(ctx context.Context, cmd AcknowledgeCommand) (*AcknowledgeResult, error) {
-	held, code := s.undelivered(ctx, s.deps.Facts(), cmd.OperationID)
+	held, code := s.undelivered(ctx, cmd.OperationID)
 	if code != "" {
 		return &AcknowledgeResult{connector.Declined(code)}, nil
 	}

@@ -9,16 +9,8 @@ func (c *Capability) Facts() host.Facts {
 	if !c.pushed {
 		return host.Careful()
 	}
-	result := host.Facts{
+	return host.Facts{
 		Closed: c.closed(), Configuring: c.held.Configuring,
-		Fresh: c.held.Fresh, Told: c.held.Resources.Clone(),
+		Fresh: c.held.Fresh, Told: c.held.Resources.Clone(), Task: len(c.entries) > 0,
 	}
-	for _, kind := range c.entries {
-		if kind == host.Edit {
-			result.Editing = true
-		} else {
-			result.Task = true
-		}
-	}
-	return result
 }

@@ -28,7 +28,7 @@ type ObserveResult struct {
 
 // Observe reads the original edit and may mark an uncertain historical write.
 func (s *Service) Observe(ctx context.Context, cmd ObserveCommand) (*ObserveResult, error) {
-	held, code := s.undelivered(ctx, s.deps.Facts(), cmd.OperationID)
+	held, code := s.undelivered(ctx, cmd.OperationID)
 	if code != "" {
 		return &ObserveResult{Outcome: connector.Declined(code)}, nil
 	}

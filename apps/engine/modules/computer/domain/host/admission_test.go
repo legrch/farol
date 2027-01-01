@@ -28,7 +28,7 @@ func TestTheFactsNameOnlyWhatWasTold(t *testing.T) {
 }
 
 func TestTheCarefulAnswerAdmitsNothing(t *testing.T) {
-	if got := Careful(); got != (Facts{Closed: true, Configuring: true, Editing: true, Task: true}) {
+	if got := Careful(); got != (Facts{Closed: true, Configuring: true, Task: true}) {
 		t.Fatalf("%+v", got)
 	}
 }

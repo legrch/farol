@@ -9,7 +9,6 @@ it("joins health, status and the watch without starting the timers", () => {
     window: () => null,
     quitInProgress: () => false,
     connectorTaskAdmission: () => false,
-    workspaceMutationAdmission: () => false,
     operationsStore: () => {
       throw new Error("Unexpected health check");
     },

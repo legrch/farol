@@ -27,7 +27,7 @@ func (s *Capability) Verify(ctx context.Context, verification capability.ResumeV
 				runtime = deps.Runtime()
 			}
 			checked, err := deps.Folders.Verify(ctx, folder.Facts{Connecting: deps.Slot.Busy(),
-				Closed: facts.Closed, Editing: facts.Editing}, authority.Verification{
+				Closed: facts.Closed}, authority.Verification{
 				WorkspaceID: verification.WorkspaceID, Revision: verification.Revision,
 				Confirms: verification.Confirms, Runtime: runtime,
 			})

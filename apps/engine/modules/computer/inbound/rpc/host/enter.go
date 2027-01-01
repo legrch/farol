@@ -13,7 +13,7 @@ var entering = invocation.Call[wire.ComputerDesktopEnterRequest, *computerv1.Des
 	Response: "ComputerDesktopEnterResponse",
 }
 
-// Enter begins a task or an edit. One operation under two kinds is no request.
+// Enter begins a task. One operation under two kinds is no request.
 func (s *Server) Enter(_ context.Context, in *computerv1.DesktopEnterRequest) (*computerv1.DesktopEnterResponse, error) {
 	admission := s.owner.Enter(in.GetOperationId(), host.Kind(in.GetKind()))
 	if admission == host.Conflict {

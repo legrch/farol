@@ -124,7 +124,6 @@ func TestQuietNeedsNothingRunningOrPending(t *testing.T) {
 		{Work{Running: true, Task: true}, false},
 		{Work{PendingEdit: true}, false},
 		{Work{Slot: true}, false},
-		{Work{Editing: true}, false},
 		{Work{Starting: true}, false},
 		{Work{Authority: true}, false},
 	} {

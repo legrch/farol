@@ -125,7 +125,6 @@ export function admissionFixture<T extends object>(
     chatGptTaskAdmission: "chatgpt-task",
     connectorTaskAdmission: "connector-task",
     codexHostTaskAdmission: "codex-host-task",
-    workspaceMutationAdmission: "workspace-mutation",
   }) as [string, DesktopWork][]) {
     let held: DesktopReservation | null = state[name]
       ? admission.reserveAdmitted(kind)

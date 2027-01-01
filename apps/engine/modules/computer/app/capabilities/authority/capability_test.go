@@ -77,7 +77,7 @@ type world struct {
 
 	closed, running, busy, starting, unresolved bool
 	pending, continuity, unconfirmed            bool
-	claimed, open, editing                      bool
+	claimed, open                               bool
 	// checking: a check that lasts between its calls has the slot.
 	checking   bool
 	generation string
@@ -234,7 +234,7 @@ func (w *world) Facts() host.Facts {
 	if run := w.on["desktop asked"]; run != nil {
 		run()
 	}
-	return host.Facts{Closed: w.closed, Editing: w.editing}
+	return host.Facts{Closed: w.closed}
 }
 
 // wishes are the owners of the settings and of the folders, which note what they

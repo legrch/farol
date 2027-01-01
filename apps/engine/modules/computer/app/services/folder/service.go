@@ -15,11 +15,9 @@ import (
 
 // Deps are the owners around the folder commands.
 type Deps struct {
-	Records capability.FolderRecords
-	Edits   capability.FolderEdits
-	Journal capability.FolderJournal
-	// Facts includes the desktop admission state.
-	Facts       func() folder.Facts
+	Records     capability.FolderRecords
+	Edits       capability.FolderEdits
+	Journal     capability.FolderJournal
 	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }
 
@@ -54,10 +52,7 @@ func (s *Service) pending(ctx context.Context) (delivery.Pending, bool) {
 
 // undelivered is the pending edit an operation names, with the refusal where it
 // may not be asked about.
-func (s *Service) undelivered(ctx context.Context, facts folder.Facts, operationID string) (delivery.Pending, string) {
-	if facts.Editing {
-		return delivery.Pending{}, folder.CodeInProgress
-	}
+func (s *Service) undelivered(ctx context.Context, operationID string) (delivery.Pending, string) {
 	if _, shown := s.state(ctx); !shown {
 		return delivery.Pending{}, folder.CodeUnavailable
 	}

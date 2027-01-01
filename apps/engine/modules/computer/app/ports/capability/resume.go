@@ -70,8 +70,8 @@ type ResumeVerification struct {
 type ResumeDesktop interface {
 	// Facts answers from memory.
 	Facts() host.Facts
-	// Quiet holds every task and edit off until release, in the one step they
-	// are taken in; false where a task, an edit or a configuration request is
+	// Quiet holds every task off until release, in the one step they
+	// are taken in; false where a task or a configuration request is
 	// under way, or nothing is admitted. It never waits.
 	Quiet() (release func(), ok bool)
 }
