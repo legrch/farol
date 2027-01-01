@@ -207,3 +207,18 @@ func TestInlineCommandBodiesAreNotRetained(t *testing.T) {
 		}
 	}
 }
+
+func TestCommandLine(t *testing.T) {
+	for input, want := range map[string]string{
+		"  a\t   b\u2003c  ":     "a b c",
+		strings.Repeat("界", 400): strings.Repeat("界", 400),
+		strings.Repeat("界", 401): strings.Repeat("界", 399) + "…",
+	} {
+		if got := ProjectCommand(input, func(s string) (string, error) { return s, nil }).Line(); got != want {
+			t.Fatal(got)
+		}
+	}
+	if ProjectCommand("private", nil).Line() != "" {
+		t.Fatal("unavailable command shown")
+	}
+}

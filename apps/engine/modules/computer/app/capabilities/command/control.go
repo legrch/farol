@@ -11,11 +11,11 @@ import (
 
 // control is one claimed cancellation of the attempt p, or its exited child.
 type control struct {
-	c               *call
-	p               *Attempt
-	operation       string
-	service         capability.Process
-	exited, settled bool
+	c                          *call
+	p                          *Attempt
+	operation                  string
+	service                    capability.Process
+	exited, settled, requested bool
 }
 
 // Control looks once at the ledger and claims the cancellation of the
@@ -25,10 +25,9 @@ func (r *Capability) Control(operation, handle string, slot capability.Slot) (ca
 	if c.d.Ledger == nil {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
-	var p *Attempt
-	var service capability.Process
+	var claim *control
 	var err error
-	exited, settled := false, false
+
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		attempt, _ := held.Attempt(operation)
 		entry := held.Entry(operation)
@@ -53,21 +52,25 @@ func (r *Capability) Control(operation, handle string, slot capability.Slot) (ca
 			case attempt.execution.Result.Observation.Handle != handle:
 				err = refuse("PROCESS_HANDLE_MISMATCH")
 			default:
-				p, exited = attempt, true
+				claim = &control{p: attempt, exited: true}
 			}
 		default:
-			p = attempt
-			service = p.service
-			p.cancelling = true
-			p.cancelDone = make(chan struct{})
-			settled = entry.Phase == ledger.Settled
-			held.Settle(repo.SettleParams{ID: operation, Settled: false}) // Retirement cannot pass while control is in flight.
+			claim = c.claim(held, operation, attempt)
 		}
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &control{c: c, p: p, operation: operation, service: service, exited: exited, settled: settled}, nil
+	return claim, nil
+}
+
+// claim fences retirement and collection until End releases the child.
+func (c *call) claim(held repo.LedgerHeld[*Attempt], operation string, p *Attempt) *control {
+	p.cancelling = true
+	p.cancelDone = make(chan struct{})
+	settled := held.Entry(operation).Phase == ledger.Settled
+	held.Settle(repo.SettleParams{ID: operation, Settled: false})
+	return &control{c: c, p: p, operation: operation, service: p.service, settled: settled}
 }
 
 // Full reports that the attempt runs with full access.
@@ -79,13 +82,20 @@ func (x *control) Exited() bool { return x.exited }
 
 // Stop asks the claimed child to end.
 func (x *control) Stop(ctx context.Context, handle string) (process.CancelStatus, error) {
-	return x.service.Stop(ctx, handle)
+	status, err := x.service.Stop(ctx, handle)
+	x.requested = err == nil && acknowledged(status)
+	return status, err
+}
+
+func acknowledged(status process.CancelStatus) bool {
+	return status == process.CancelStatusRequested || status == process.CancelStatusAlreadyTerminal
 }
 
 // End releases the claim. An unknown outcome stays on the attempt.
 func (x *control) End(unknown bool) {
 	c, p, operation, settled := x.c, x.p, x.operation, x.settled
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+		p.stopRequested = p.stopRequested || x.requested
 		p.cancelling = false
 		close(p.cancelDone)
 		p.cancelUnknown = p.cancelUnknown || unknown

@@ -192,6 +192,7 @@ describe("IPC table registration", () => {
       `handle:${channels.chatHistory}`,
       `handle:${channels.retiredReplies}`,
       `handle:${channels.agents}`,
+      `handle:${channels.commands}`,
       `handle:${channels.task}`,
       `handle:${channels.navigationShortcuts}`,
       `handle:${channels.browserHistory}`,
@@ -277,6 +278,12 @@ describe("IPC sender trust", () => {
     },
     {
       channel: channels.agents,
+      args: [{ kind: "list" }],
+      answer: null,
+      untouched: (h) => h.calls.runProductTaskCommand,
+    },
+    {
+      channel: channels.commands,
       args: [{ kind: "list" }],
       answer: null,
       untouched: (h) => h.calls.runProductTaskCommand,
@@ -456,6 +463,19 @@ describe("product channels route to their ports for the owned window", () => {
       h.invoke(channels.agents, h.untrusted(), { kind: "list" }),
     ).toBeNull();
     expect(ask).toHaveBeenCalledExactlyOnceWith({ kind: "list" });
+  });
+
+  it("only the open owner window reaches command actions", () => {
+    const h = harness();
+    const ask = vi.fn(() => "answer");
+    h.state.desktopGoCore = { commands: { ask } };
+    const stop = { kind: "stop", commandId: "job" };
+    expect(h.invoke(channels.commands, h.trusted(), stop)).toBe("answer");
+    h.state.closed = true;
+    expect(h.invoke(channels.commands, h.trusted(), stop)).toBeNull();
+    h.state.closed = false;
+    expect(h.invoke(channels.commands, h.untrusted(), stop)).toBeNull();
+    expect(ask).toHaveBeenCalledExactlyOnceWith(stop);
   });
 
   it("chatHistory and retiredReplies read the core at the moment they run", async () => {

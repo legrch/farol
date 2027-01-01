@@ -52,10 +52,11 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 		return nil, err
 	}
 	in := request.Input()
-	// Full commands can print the entire login environment. Keep only the mode.
-	var audit output.CommandExcerpt
-	if !cmd.Full {
-		audit = c.filter(ctx, in.Command)
+	audit := c.filter(ctx, in.Command)
+	var shown string
+	if cmd.Full {
+		// Only the owner sees the projected line. Full audit carries no command.
+		shown, audit = audit.Line(), output.CommandExcerpt{}
 	}
 	if !c.slot(on.slot) || ctx.Err() != nil || !c.valid(cmd.OperationID) || !c.valid(cmd.CallID) {
 		return nil, refuse("PROCESS_INPUT_INVALID")
@@ -79,7 +80,7 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 	ctx, endStart := context.WithCancel(ctx)
 	defer endStart()
 	started, err := c.d.Commands.Begin(ctx, capability.CommandAttempt{OperationID: operation, Participant: execution.ParticipantID,
-		Generation: generation, Full: full, Owner: on.slot, Excerpt: audit, End: endStart})
+		Generation: generation, Full: full, Owner: on.slot, Excerpt: audit, Shown: shown, End: endStart})
 	if err != nil {
 		return nil, err
 	}
@@ -127,7 +128,11 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 		started.Refuse(err)
 		return nil, err
 	}
-	handle, err := started.Run(ctx, service, workspace, in.KeepStdinOpen)
+	run := capability.CommandRun{Process: service, Workspace: workspace, KeepOpen: in.KeepStdinOpen}
+	if full {
+		run.Folder = prepared.Seal().Cwd
+	}
+	handle, err := started.Run(ctx, run)
 	if err != nil {
 		return nil, err
 	}

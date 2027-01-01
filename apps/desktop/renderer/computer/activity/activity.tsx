@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, type RefObject } from "react";
 import type { RendererFacade } from "../../contract/facade";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { Icon } from "../../kit/icon";
+import { Commands } from "./commands";
 import { OperationsActivity } from "./log";
 import { activitySelection, type ActivityFilter } from "./model";
 import { ActivityDetails } from "./details";
@@ -47,11 +48,19 @@ export function Activity({
     snapshot.sidebar,
     snapshot.overlay,
   ]);
+  const commands = facade.commands &&
+    snapshot.status === "current" &&
+    snapshot.runtime === "ready" && <Commands ask={facade.commands} />;
   if (
     snapshot.activityDiagnostics !== undefined ||
     snapshot.activity.some((row) => row.source)
   )
-    return <OperationsActivity snapshot={snapshot} facade={facade} />;
+    return (
+      <>
+        {commands}
+        <OperationsActivity snapshot={snapshot} facade={facade} />
+      </>
+    );
   const emptyTitle = missing
     ? "Event no longer available"
     : filter === "all" && !snapshot.activity.length
@@ -98,6 +107,7 @@ export function Activity({
     );
   return (
     <>
+      {commands}
       <p className="description">
         Recorded stages and outcomes, without storing the conversation itself.
       </p>

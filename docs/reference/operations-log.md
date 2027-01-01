@@ -470,6 +470,9 @@ other window is told every row. Counts, diagnostics and what runs are told with
 every answer. The window reads every 1.5 seconds while it can be seen and when it
 is shown again, and never while a read is still out.
 
+Above the log, Activity lists live Full commands and lets the owner stop a command
+when the engine allows it.
+
 Activity reads the same durable snapshot as Home's Recent activity. It offers
 source/outcome filters, search and expandable details. It renders the newest 100
 entries and adds 100 older ones on request; filters and search read all of them,

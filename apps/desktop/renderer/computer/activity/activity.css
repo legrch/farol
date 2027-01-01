@@ -266,3 +266,36 @@
 .operation-outcome[data-outcome="failed"] {
   color: var(--warn);
 }
+
+.activity-commands {
+  min-width: 0;
+  margin-bottom: 24px;
+}
+.activity-command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.activity-command > div {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.activity-command code {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.activity-command small {
+  display: block;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.activity-command [role="status"] {
+  flex: 0 1 auto;
+  max-width: 100%;
+}

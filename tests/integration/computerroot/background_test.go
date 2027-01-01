@@ -8,16 +8,19 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/owner"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // The engine normally serves this entry point. The test binary runs the same
@@ -193,6 +196,40 @@ func TestFullSessionKeepsNativeCommandAcrossCleanClose(t *testing.T) {
 	awaitProcessCollectionDone(t, done)
 	if j.reserves != 1 {
 		t.Fatal("command repeated")
+	}
+}
+
+// The connection that started the command is gone, and its owner still sees the
+// command, stops the native child and sees it go.
+func TestTheOwnerStopsANativeCommandWithoutAConnection(t *testing.T) {
+	s, access, journal, _ := fullSession(t)
+	s.mutations().dependencies.Repository = &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := processsvc.For(s.Runs(), s.SlotPort(connectorSlotHandle(t, s)), fullSelection(t, s, access, home))
+	if _, err := on.ForStart(confirmedStart).Start(ctx, fullStart(home)); err != nil {
+		t.Fatal("start", err)
+	}
+	done := processCollectionDone(s, "job")
+	connectorClose(t, s)
+	commands := owner.New(owner.Deps{Commands: s.Commands(), Valid: envelope.ValidID, WithTimeout: context.WithTimeout})
+	list, err := commands.List(ctx, owner.ListQuery{})
+	if err != nil || len(list.Commands) != 1 {
+		t.Fatal("list", list, err)
+	}
+	if got := list.Commands[0]; got.OperationID != "job" || got.Folder != home || got.Text != "exec /bin/cat" || got.State != process.OwnedRunning || !got.CanStop {
+		t.Fatalf("%+v", got)
+	}
+	if out, err := commands.Stop(ctx, owner.StopCommand{OperationID: "job"}); err != nil || out.Ended {
+		t.Fatal("stop", out, err)
+	}
+	awaitProcessCollectionDone(t, done)
+	if list, err = commands.List(ctx, owner.ListQuery{}); err != nil || len(list.Commands) != 0 {
+		t.Fatalf("after the stop %+v %v", list, err)
 	}
 }
 

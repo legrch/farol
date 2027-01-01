@@ -226,7 +226,7 @@ func TestFullStartConsumesOneAttemptEvenWhenAnswerIsLost(t *testing.T) {
 			f := h.owned
 			commandfixture.FullGrant(f.Lease.Execution)
 			f.Child.Mutate = func(_ int, o *process.Observation) {
-				o.Supervisor, o.DescendantCleanup = process.SupervisorExited, process.CleanupUnverified
+				o.Supervisor, o.GroupCleanup = process.SupervisorExited, process.CleanupUnverified
 			}
 			h.slot.Level, h.slot.Lease = authority.FullCommands, f.Lease
 			publisher := &commandfixture.Publisher{Journal: commandfixture.Journal{Reservation: f.R}, Digest: strings.Repeat("c", 64), L: &h.l.Held}
@@ -242,6 +242,7 @@ func TestFullStartConsumesOneAttemptEvenWhenAnswerIsLost(t *testing.T) {
 			}
 			selected := 0
 			commands := &spied{Commands: h.commands}
+			h.d.Filter = func(s string) (string, error) { return s, nil }
 			h.d.Commands = commands
 			on := For(New(h.d), h.slot, func(_ context.Context, l capability.Execution, in process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 				selected++
@@ -255,6 +256,9 @@ func TestFullStartConsumesOneAttemptEvenWhenAnswerIsLost(t *testing.T) {
 				t.Fatal("stale request reached admission")
 			}
 			cmd.Full = true
+			if phase == "lost" {
+				cmd.Input.Command = "echo password=private"
+			}
 			out, err := on.Start(t.Context(), cmd)
 			if phase == "normal" && (err != nil || out == nil) || phase != "normal" && (err == nil || out != nil) {
 				t.Fatal("unexpected start", err)
@@ -271,7 +275,17 @@ func TestFullStartConsumesOneAttemptEvenWhenAnswerIsLost(t *testing.T) {
 				if f.Launch.Calls != 0 {
 					t.Fatal("disallowed launch")
 				}
+				if rows, listErr := h.commands.Owned(); listErr != nil || len(rows) != 0 {
+					t.Fatal("a command that never ran is listed", rows, listErr)
+				}
 				return
+			}
+			rows, listErr := h.commands.Owned()
+			if listErr != nil || len(rows) != 1 || rows[0].Folder != "/outside" || commands.begun.Shown != rows[0].Text {
+				t.Fatal("missing owner display", listErr)
+			}
+			if phase == "normal" && rows[0].Text != "private" || phase == "lost" && rows[0].Text != "[REDACTED]" {
+				t.Fatal("wrong owner projection")
 			}
 			if f.Launch.Calls != 1 || f.R.Calls != 1 || publisher.Publishes != 1 || f.Child.Waits.Load() != 1 || commands.begun.Excerpt != (output.CommandExcerpt{}) {
 				t.Fatal("lost ownership or exposed private command", p.CollectionErr())

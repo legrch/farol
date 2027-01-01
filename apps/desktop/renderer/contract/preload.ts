@@ -1,5 +1,6 @@
 // What the preload script gives the window.
 import type { AskAgents } from "../../ipc/task/agents";
+import type { AskCommands } from "../../ipc/computer/commands";
 import type { EngineAction, PageNoticeRequest } from "../../ipc/shell/runtime";
 import type { ProductConfigurationCommand } from "../../ipc/configuration/contract";
 import type { ProductTaskCommand } from "../../ipc/task/task";
@@ -15,6 +16,7 @@ export type PreloadApi = Readonly<{
   chatHistory?(request: unknown): Promise<unknown>;
   retiredReplies?(request: unknown): Promise<unknown>;
   readonly agents?: AskAgents;
+  readonly commands?: AskCommands;
   task(command: ProductTaskCommand): Promise<unknown>;
   setNavigationShortcuts(shortcuts: unknown): Promise<unknown>;
   layout(

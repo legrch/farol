@@ -61,6 +61,13 @@ function walk(value: unknown, visit: (node: Node) => void): void {
 export function declaredOperationOutcomes(): Map<string, Set<string>> {
   const inventory = new Map<string, Set<string>>();
   const add = (value: string, file: string) => {
+    // The owner sees a command while its stop is in flight.
+    if (
+      value === "stopping" &&
+      (file === "apps/engine/modules/computer/domain/process/owner.go" ||
+        file === "apps/desktop/engine/bridge/wire.ts")
+    )
+      return;
     // Names of the system's own things, not codes a producer can return.
     const named = ["ACCESS_TOKEN", "O_NOFOLLOW", "O_CLOEXEC", "ABORT_ERR"];
     if (

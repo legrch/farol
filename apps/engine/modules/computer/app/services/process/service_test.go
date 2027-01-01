@@ -127,7 +127,7 @@ func (h *connectorHarness) run(t *testing.T, operation string, full bool, child 
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = started.Run(t.Context(), child, workspace, full)
+	_, err = started.Run(t.Context(), capability.CommandRun{Process: child, Workspace: workspace, KeepOpen: full})
 	return h.l.Records[operation].Attempt, err
 }
 

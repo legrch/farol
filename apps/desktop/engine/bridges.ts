@@ -12,6 +12,7 @@ import { LifetimeBridge } from "./bridge/computer/lifetime.ts";
 import { SettingsDocuments } from "./bridge/computer/settings.ts";
 import { TunnelBridge } from "./bridge/computer/tunnel.ts";
 import { AgentBridge } from "./bridge/task/agents.ts";
+import { CommandBridge } from "./bridge/computer/commands.ts";
 import { ModelBridge } from "./bridge/task/model.ts";
 import { CodexDiscoveryBridge } from "./bridge/task/discovery.ts";
 import { TaskModelPolicyBridge } from "./bridge/task/policy.ts";
@@ -31,6 +32,7 @@ export abstract class CoreBridges {
   protected readonly retiredArchiveReader: RecoveryArchiveReader;
   protected readonly taskModelPolicy: TaskModelPolicyBridge;
   readonly agents: AgentBridge;
+  readonly commands: CommandBridge;
   readonly model: ModelBridge;
   // Go's search for the local Codex executables.
   readonly codexDiscovery: CodexDiscoveryBridge;
@@ -77,6 +79,7 @@ export abstract class CoreBridges {
     );
     this.taskModelPolicy = new TaskModelPolicyBridge(client);
     this.agents = new AgentBridge(client);
+    this.commands = new CommandBridge(client);
     this.model = new ModelBridge(client);
     this.codexDiscovery = new CodexDiscoveryBridge(client);
     this.liveTasks = new TaskRegistryBridge(client);

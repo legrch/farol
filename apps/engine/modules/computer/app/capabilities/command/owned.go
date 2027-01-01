@@ -1,0 +1,60 @@
+package command
+
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+)
+
+// Owned reads this root's Full commands across connector lifetimes.
+func (r *Capability) Owned() ([]process.OwnedCommand, error) {
+	c, err := r.read()
+	if err != nil {
+		return nil, uncertain()
+	}
+	if c.d.Ledger == nil {
+		return nil, nil
+	}
+	id := c.d.Identity()
+	var commands []process.OwnedCommand
+	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+		blocked := ledger.StartBlocked(*held.State())
+		for operation, p := range held.Attempts() {
+			if !p.belongs(id, held.Entry(operation)) || p.cleaned() {
+				continue
+			}
+			state := p.ownedState()
+			commands = append(commands, process.OwnedCommand{OperationID: operation, Text: p.shown, Folder: p.folder, StartedAt: p.startedAt, State: state,
+				CanStop: state == process.OwnedRunning && p.service != nil && !p.capturing && !p.execution.Attempted && !blocked})
+		}
+	})
+	return commands, nil
+}
+
+func (p *Attempt) belongs(id client.ConnectorIdentity, entry ledger.Entry) bool {
+	if p == nil || !p.full || p.earlier || p.unstarted || entry.Missing || entry.Phase == ledger.Pending || !p.hasService() {
+		return false
+	}
+	origin := p.execution.Origin
+	return origin.OwnerID == id.OwnerID && origin.ComputerID == id.ComputerID && origin.Host.ProfileID == id.ProfileID
+}
+
+func (p *Attempt) cleaned() bool {
+	return p.execution.Result != nil && p.execution.Publication != "" && p.collectionErr == nil && p.execution.Result.Observation.GroupCleanup == process.CleanupConfirmed
+}
+
+func (p *Attempt) ownedState() process.OwnedState {
+	switch {
+	case p.cancelling:
+		return process.OwnedStopping
+	case p.cancelUnknown || p.collectionErr != nil:
+		return process.OwnedUnknown
+	case p.execution.Result != nil && p.execution.Publication != "":
+		return process.OwnedExited
+	case p.stopRequested:
+		return process.OwnedRequested
+	default:
+		return process.OwnedRunning
+	}
+}
