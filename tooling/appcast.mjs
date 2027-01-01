@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { assertBuildIdentity } from "./build-identity-contract.mjs";
 import { productBundleName, productName } from "./harness-identity.ts";
 import { RELEASE_TAG } from "./release-identity.mjs";
 import {
@@ -98,25 +99,30 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as archive:
         return archive.read(entries[0])
     build = json.loads(read(sys.argv[1], 16 * 1024 * 1024))
     info = plistlib.loads(read(sys.argv[2], 1024 * 1024))
+    identity = json.loads(read(sys.argv[3], 8192))
     artifact = json.loads(read("artifact.json", 16384))
-    print(json.dumps(dict(artifact=artifact, bundleId=build["bundleId"], version=build["version"],
-                          publicEdKey=build["updates"]["publicEdKey"], feedUrl=build["updates"]["feedUrl"],
+    print(json.dumps(dict(artifact=artifact, identity=identity, updates=build["updates"],
+                          manifest=dict(buildId=build["buildId"], version=build["version"], bundleId=build["bundleId"]),
+                          publicEdKey=info["SUPublicEDKey"], feedUrl=info["SUFeedURL"],
                           minimum=info["LSMinimumSystemVersion"], identifier=info["CFBundleIdentifier"],
                           short=info["CFBundleShortVersionString"], build=info["CFBundleVersion"])))
 `,
         `${productBundleName}/${RESOURCES}/build-manifest.json`,
         `${productBundleName}/Contents/Info.plist`,
+        `${productBundleName}/${RESOURCES}/build-identity.json`,
       ],
       { input: bytes, stdio: ["pipe", "pipe", "ignore"], maxBuffer: 65536 },
     );
     metadata = JSON.parse(output);
+    assertBuildIdentity(metadata.identity);
   } catch {
     throw new Error("APPCAST_PACKAGE_INVALID");
   }
   const {
     artifact,
-    bundleId,
-    version,
+    identity,
+    manifest,
+    updates,
     publicEdKey,
     feedUrl,
     minimum,
@@ -141,13 +147,22 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as archive:
     "APPCAST_SIGNED_PACKAGE_REQUIRED",
   );
   requireValue(
-    bundleId === BUNDLE_ID &&
-      identifier === bundleId &&
-      version === release.version &&
-      short === version &&
+    ["buildId", "version", "bundleId"].every(
+      (name) =>
+        manifest[name] === release[name] && identity[name] === release[name],
+    ) &&
+      ["buildVersion", "sourceCommit", "sourceTreeDigest", "sourceDirty"].every(
+        (name) => identity[name] === release[name],
+      ) &&
+      identity.updateChannel === "github-stable" &&
+      identifier === BUNDLE_ID &&
+      short === release.version &&
       build === release.buildVersion &&
       typeof feedUrl === "string" &&
       typeof publicEdKey === "string" &&
+      // Sparkle reads the plist; the manifest only declares the same settings.
+      updates.feedUrl === feedUrl &&
+      updates.publicEdKey === publicEdKey &&
       typeof minimum === "string" &&
       systemVersion.test(minimum),
     "APPCAST_PACKAGE_INVALID",

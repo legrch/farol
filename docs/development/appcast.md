@@ -3,7 +3,9 @@
 Start with the ZIP and `farol-release.json` from the
 [signed package](../reference/modules/release/signed-package.md) archive step.
 Use the directory that holds both files. The tool requires the pinned Developer
-ID team, a notarized format 2 release and its signed package metadata. The
+ID team, a notarized format 2 release and its signed package metadata. The feed
+URL and key come from the packaged `Info.plist`, as Sparkle reads them, and the
+build identity, manifest and release must name one build. The
 archive producer owns the Apple signature and ticket checks. The feed commands
 run offline with Node and the system Python 3 ZIP and plist readers.
 

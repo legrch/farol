@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { appcast } from "../../tooling/appcast.mjs";
+import { createBuildIdentity } from "../../tooling/build-identity-contract.mjs";
 import {
   productBundleName,
   productName,
@@ -73,7 +74,18 @@ function release(
   buildVersion = "100",
   publicEdKey = pub,
   fields = {},
+  alter = () => {},
 ) {
+  const source = {
+    version,
+    buildVersion,
+    updateChannel: "github-stable",
+    builtAt: "2027-01-01T12:00:00.000Z",
+    sourceCommit: "a".repeat(40),
+    sourceTreeDigest: "d".repeat(64),
+    sourceDirty: false,
+  };
+  const parts = { identity: createBuildIdentity(source) };
   manifest = {
     schema: "farol.github-release/2",
     signing: "developer-id",
@@ -89,14 +101,15 @@ function release(
     platform: "darwin",
     arch: "arm64",
     sourceDirty: false,
-    sourceCommit: "a".repeat(40),
-    buildId: "b".repeat(64),
+    sourceCommit: source.sourceCommit,
+    buildId: parts.identity.buildId,
     artifactSha256: "c".repeat(64),
-    sourceTreeDigest: "d".repeat(64),
+    sourceTreeDigest: source.sourceTreeDigest,
   };
   archive = path.join(root, manifest.archiveName);
-  const build = {
+  parts.build = {
     version,
+    buildId: manifest.buildId,
     bundleId: BUNDLE_ID,
     updates: { publicEdKey, feedUrl },
   };
@@ -110,12 +123,15 @@ function release(
     },
     ...fields,
   };
-  const plist = {
+  parts.plist = {
+    SUFeedURL: feedUrl,
+    SUPublicEDKey: publicEdKey,
     CFBundleIdentifier: BUNDLE_ID,
     CFBundleShortVersionString: version,
     CFBundleVersion: buildVersion,
     LSMinimumSystemVersion: "13.4.1",
   };
+  alter(parts, source);
   execFileSync(
     "/usr/bin/python3",
     [
@@ -123,18 +139,27 @@ function release(
       "-c",
       `
 import json, plistlib, sys, zipfile
-build, info, artifact = json.load(sys.stdin)
+build, info, artifact, identity = json.load(sys.stdin)
 with zipfile.ZipFile(sys.argv[1],"w") as archive:
     archive.writestr("artifact.json",json.dumps(artifact))
     archive.writestr(sys.argv[2], json.dumps(build))
     archive.writestr(sys.argv[3], plistlib.dumps(info))
+    archive.writestr(sys.argv[4], json.dumps(identity))
     archive.writestr("payload",bytes(range(256)))
 `,
       archive,
       `${productBundleName}/${RESOURCES}/build-manifest.json`,
       `${productBundleName}/Contents/Info.plist`,
+      `${productBundleName}/${RESOURCES}/build-identity.json`,
     ],
-    { input: JSON.stringify([build, plist, artifact]) },
+    {
+      input: JSON.stringify([
+        parts.build,
+        parts.plist,
+        artifact,
+        parts.identity,
+      ]),
+    },
   );
   publish();
 }
@@ -176,6 +201,38 @@ it("makes and checks one signed item, reports the package URL and refuses overwr
   expect(read()).toBe(text);
   release("1.0.1", "101");
   expect(make(file, path.join(root, "next.xml")).version).toBe("1.0.1");
+});
+
+it.each([
+  ["another plist key", ({ plist }) => (plist.SUPublicEDKey = "other")],
+  ["another plist feed", ({ plist }) => (plist.SUFeedURL += "2")],
+  ["no plist key", ({ plist }) => delete plist.SUPublicEDKey],
+  ["no plist feed", ({ plist }) => delete plist.SUFeedURL],
+  ["another build ID", ({ build }) => (build.buildId = "b".repeat(64))],
+  ["a broken identity", ({ identity }) => (identity.buildId = "b".repeat(64))],
+  ["no identity", (parts) => (parts.identity = null)],
+  ...Object.entries({
+    buildVersion: "101",
+    sourceCommit: "b".repeat(40),
+    builtAt: "2027-01-01T12:00:01.000Z",
+    updateChannel: "github-owner-beta",
+  }).map(([name, value]) => [
+    "the identity of another " + name,
+    (parts, source) => {
+      parts.identity = createBuildIdentity({
+        ...source,
+        ...(name === "updateChannel" ? { version: "1.0.0-owner.beta.1" } : {}),
+        [name]: value,
+      });
+    },
+  ]),
+])("refuses a package with %s", (_, alter) => {
+  make();
+  release("1.0.0", "100", pub, {}, alter);
+  expect(() => check()).toThrow("APPCAST_PACKAGE_INVALID");
+  expect(() => make("none", path.join(root, "next.xml"))).toThrow(
+    "APPCAST_PACKAGE_INVALID",
+  );
 });
 
 it.each([
