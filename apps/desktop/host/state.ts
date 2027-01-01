@@ -56,7 +56,17 @@ export function createSlot<T>(): Slot<T> {
 
 /** Quit's diagnostic trace, the phase it reports, and the drain's verdict. */
 export function quitCells() {
+  // The launcher can die and its deadline can pass before admission ends.
+  let endOverdue: (() => void) | null = null;
   return {
+    launcherGone: createCell(false),
+    launcherWatched: createCell(false),
+    launcherTimeout(terminate: () => void) {
+      (endOverdue ?? terminate)();
+    },
+    armDeadline(end: () => void) {
+      endOverdue = end;
+    },
     /** Diagnostic only: the last stage a Quit reached, never authority. */
     trace: createCell<QuitTrace | null>(null),
     tracePhase: createCell<QuitTracePhase>("startup"),

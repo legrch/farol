@@ -55,6 +55,36 @@ func TestLifetimeActor(t *testing.T) {
 		c.Stdout, c.Stderr = os.Stdout, os.Stderr
 		return c
 	}
+	if role == "lifeline" {
+		if os.Getenv("FAROL_DESKTOP_LIFETIME") != "1" {
+			backend := filepath.Join(root, "Contents", "Resources", "app", "farol-backend")
+			os.Exit(Run(backend, []string{executable}, os.Stdin, os.Stdout, os.Stderr))
+		}
+		if os.Getenv("FAROL_DESKTOP_LIFELINE") != "1" {
+			t.Fatal("launcher did not advertise its lifeline")
+		}
+		// The desktop reports what it sees to the test through stdout.
+		// A Quit frame must leave the lifeline open until the launcher dies.
+		poll := []unix.PollFd{{Fd: 8, Events: unix.POLLIN}}
+		if n, err := unix.Poll(poll, 0); err != nil || n != 0 {
+			t.Fatalf("lifeline at start: %v %v", poll, err)
+		}
+		if _, err := os.NewFile(7, "metadata").Write(append(quitFrame, '\n')); err != nil {
+			t.Fatal(err)
+		}
+		if n, err := unix.Poll(poll, 100); err != nil || n != 0 {
+			t.Fatalf("lifeline after Quit frame: %v %v", poll, err)
+		}
+		_, _ = os.Stdout.WriteString("ready\n")
+		if n, err := unix.Poll(poll, 5000); err != nil || n != 1 {
+			t.Fatalf("waiting for launcher death: %v %v", poll, err)
+		}
+		if n, err := os.NewFile(8, "lifeline").Read(make([]byte, 1)); n != 0 || err != io.EOF {
+			t.Fatalf("lifeline read: %d %v", n, err)
+		}
+		_, _ = os.Stdout.WriteString("eof\n")
+		os.Exit(0)
+	}
 	if role == "diagnostics" {
 		diagnostics, release := nonFatalDiagnostics(os.Stderr)
 		_, _ = io.WriteString(diagnostics, "closed diagnostic observer\n")
@@ -146,6 +176,59 @@ func TestLifetimeActor(t *testing.T) {
 		os.Exit(hold(c, desktop, q, r, os.Stderr))
 	}
 	os.Exit(83)
+}
+
+func TestLifetimeStripsInheritedLifeline(t *testing.T) {
+	env := withoutLifetimeEnvironment([]string{"FAROL_DESKTOP_LIFELINE=1", "KEEP=1", "FAROL_DESKTOP_LIFELINE=stale"})
+	if len(env) != 1 || env[0] != "KEEP=1" {
+		t.Fatal("inherited lifeline was not stripped")
+	}
+}
+
+func TestLifetimeLauncherDeathClosesLifeline(t *testing.T) {
+	root := t.TempDir()
+	runtime := filepath.Join(root, "Contents", "Frameworks", "Electron Runtime.app", "Contents", "MacOS", "Electron")
+	if err := os.MkdirAll(filepath.Dir(runtime), 0700); err != nil {
+		t.Fatal(err)
+	}
+	// Run puts the app directory first. The next argument is this test binary.
+	if err := os.WriteFile(runtime, []byte("#!/bin/sh\nexec \"$2\" -test.run=^TestLifetimeActor$\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := exec.Command(executable, "-test.run=^TestLifetimeActor$")
+	c.Env = append(withoutLifetimeEnvironment(withoutActorEnvironment(os.Environ())), "FAROL_LIFETIME_TEST_ACTOR=lifeline", "FAROL_LIFETIME_TEST_ROOT="+root)
+	c.Stderr = os.Stderr
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	defer writer.Close()
+	c.Stdout = writer
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer c.Wait()
+	defer c.Process.Kill()
+	writer.Close()
+	if err := reader.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	expect := func(want string) {
+		got := make([]byte, len(want))
+		if _, err := io.ReadFull(reader, got); err != nil || string(got) != want {
+			t.Fatalf("desktop said %q, want %q: %v", got, want, err)
+		}
+	}
+	expect("ready\n")
+	if err := c.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	expect("eof\n")
 }
 
 func withoutActorEnvironment(env []string) []string {

@@ -1,4 +1,8 @@
+import type { Cell } from "../cell";
+import { LAUNCHER_TIMEOUT_MS } from "./quit";
+
 type QuitSignal = "SIGINT" | "SIGTERM";
+type QuitSource = QuitSignal | "launcher-gone";
 
 type SignalSource = Readonly<{
   on(signal: QuitSignal, listener: () => void): unknown;
@@ -18,17 +22,21 @@ export type GracefulQuitSignals = Readonly<{
 export function createGracefulQuitSignals(
   ports: Readonly<{
     signals: SignalSource;
+    launcherGone: Cell<boolean>;
+    launcherWatched: Cell<boolean>;
+    watchLauncher(gone: () => void): (() => void) | null;
+    launcherTimeout(): void;
     requestQuit(): void;
     isQuitting(): boolean;
     // Diagnostic only; never throws into the signal path.
-    observe?(signal: QuitSignal, ignored: boolean): void;
+    observe?(signal: QuitSource, ignored: boolean): void;
   }>,
 ): GracefulQuitSignals {
   let listening = false;
   let ready = false;
   let requested = false;
   let disposed = false;
-  const handle = (signal: QuitSignal) => {
+  const handle = (signal: QuitSource) => {
     const ignored = disposed || requested || ports.isQuitting();
     try {
       ports.observe?.(signal, ignored);
@@ -41,6 +49,17 @@ export function createGracefulQuitSignals(
   };
   const onSigint = () => handle("SIGINT");
   const onSigterm = () => handle("SIGTERM");
+  // EOF can already be waiting before the run marker. Remember it immediately,
+  // leaving native signal handling alone until hold(). Even an existing Quit
+  // has lost its external watchdog.
+  let deadline: NodeJS.Timeout | undefined;
+  const stopWatching = ports.watchLauncher(() => {
+    if (disposed || ports.launcherGone.get()) return;
+    ports.launcherGone.set(true);
+    deadline = setTimeout(ports.launcherTimeout, LAUNCHER_TIMEOUT_MS).unref();
+    handle("launcher-gone");
+  });
+  ports.launcherWatched.set(stopWatching !== null);
   const hold = () => {
     if (disposed || listening) return;
     listening = true;
@@ -58,6 +77,8 @@ export function createGracefulQuitSignals(
     dispose: () => {
       if (disposed) return;
       disposed = true;
+      stopWatching?.();
+      clearTimeout(deadline);
       ports.signals.removeListener("SIGINT", onSigint);
       ports.signals.removeListener("SIGTERM", onSigterm);
     },

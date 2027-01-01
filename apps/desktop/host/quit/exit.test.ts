@@ -4,6 +4,8 @@ import { createQuitExit } from "./exit";
 
 function setup(options: {
   drained: boolean;
+  launcherGone?: boolean;
+  launcherWatched?: boolean;
   recorded?: boolean;
   announced?: boolean;
   terminalStarted?: boolean;
@@ -20,6 +22,8 @@ function setup(options: {
         order.push("record");
       },
     }),
+    launcherWatched: () => options.launcherWatched ?? false,
+    launcherGone: () => options.launcherGone ?? false,
     drained: () => options.drained,
     recorded: () => options.recorded ?? options.drained,
     announce: (drained) => {
@@ -37,6 +41,46 @@ function setup(options: {
 }
 
 describe("Quit exit", () => {
+  it("skips Electron when the launcher is gone and the drain is recorded", () => {
+    const { exit, order, run } = setup({ drained: true, launcherGone: true });
+    exit();
+    expect(order).toEqual(["record", "run:drained-exit"]);
+    expect(run).toHaveBeenCalledOnce();
+  });
+
+  it.each([false, true])(
+    "skips Electron after launcher loss when recording is incomplete (drained %s)",
+    (drained) => {
+      const { exit, order, gracefulExit } = setup({
+        drained,
+        recorded: false,
+        launcherGone: true,
+      });
+      exit();
+      expect(gracefulExit).not.toHaveBeenCalled();
+      expect(order).toEqual(["record", "run:unconfirmed-exit"]);
+    },
+  );
+
+  it.each([false, true])(
+    "skips Electron when a watched launcher's frame fails (throws %s)",
+    (writeThrows) => {
+      for (const drained of [false, true]) {
+        const { exit, run, gracefulExit } = setup({
+          drained,
+          launcherWatched: true,
+          announced: false,
+          writeThrows,
+        });
+        exit();
+        expect(gracefulExit).not.toHaveBeenCalled();
+        expect(run).toHaveBeenCalledExactlyOnceWith(
+          drained ? "drained-exit" : "unconfirmed-exit",
+        );
+      }
+    },
+  );
+
   it("hands a fully recorded, announced drained Quit to the terminal owner", () => {
     const { exit, order, records, run, gracefulExit } = setup({
       drained: true,

@@ -6,6 +6,10 @@ The release module is the desktop launcher. Farol has no in-app update: a new ve
 
 `infra/clients/desktop` starts the desktop as a child of the LaunchServices root and owns that lifetime only. A desktop that announced its exit (after a drained Quit, or after one that is not confirmed) and then hangs in its exit teardown is ended after a bounded grace. Only a drained Quit ended that way counts as a clean exit.
 
+The desktop writes Quit frames on descriptor 7. It reads a second pipe on descriptor 8 when the launcher sets both `FAROL_DESKTOP_LIFETIME=1` and `FAROL_DESKTOP_LIFELINE=1`. The desktop consumes the second flag before starting children. Only the launcher holds the write end and it writes nothing. EOF or a read error asks for the same Quit as SIGTERM, even during startup.
+
+Launcher loss starts a 90-second deadline. If admission is still pending when it expires, the desktop ends immediately and leaves the run marker for recovery. Once Quit is armed, the deadline shares the record gate with Force Quit. A failed Quit frame on a watched launch also signals launcher loss. After loss the desktop skips Electron teardown and reports a clean end only for a fully recorded drain.
+
 ## Module documents
 
 - [Signed package](signed-package.md): what a Developer ID build is, in which order it is made and what every reader checks.

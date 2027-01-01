@@ -21,7 +21,7 @@ export function armQuit(
   const { isolatedE2EHome, activeDesktopIdentity, statePaths, windowMode } =
     base.environment;
   const { connectorHost } = done;
-  assembleQuit({
+  const endOverdue = assembleQuit({
     app,
     process,
     session,
@@ -31,6 +31,8 @@ export function armQuit(
     selectedVisibleTestPlacement: done.selectedVisibleTestPlacement,
     trace: cells.quit.trace.get,
     drained: cells.quit.drained,
+    launcherGone: cells.quit.launcherGone.get,
+    launcherWatched: cells.quit.launcherWatched.get,
     announce: (drained) => parts.announceQuit(drained),
     drainedExit: () => e2eDrainedExitObservation()?.(),
     disposeMenuBar: () => cells.quit.menuBar.get()?.(),
@@ -75,6 +77,7 @@ export function armQuit(
     disposeRuntimeTaskViews: () => done.disposeTaskViews("runtime"),
     stopRuntime: done.stopRuntime,
   });
+  cells.quit.armDeadline(endOverdue);
 }
 
 /**

@@ -1,8 +1,120 @@
 import { EventEmitter } from "node:events";
 import { describe, expect, it, vi } from "vitest";
 
+import { createCell } from "../cell";
 import { createGracefulQuitSignals } from "./signal";
+import { createQuitTerminal } from "./terminal";
 import { createQuitDrain } from "./drain";
+
+function withoutLauncher() {
+  return {
+    launcherGone: createCell(false),
+    launcherWatched: createCell(false),
+    watchLauncher: () => null,
+    launcherTimeout: vi.fn(),
+  };
+}
+
+describe("loss of the launcher", () => {
+  function fixture(quitting = false) {
+    const signals = new EventEmitter();
+    const requestQuit = vi.fn();
+    const observe = vi.fn();
+    const terminate = vi.fn();
+    const record = vi.fn();
+    const stop = vi.fn();
+    const terminal = createQuitTerminal({
+      trace: () => ({ record, flushed: async () => {} }),
+      drained: () => false,
+      flushStorage: async () => {},
+      beforeTerminate: () => {},
+      terminate,
+    });
+    let gone!: () => void;
+    const bridge = createGracefulQuitSignals({
+      signals,
+      requestQuit,
+      isQuitting: () => quitting,
+      observe,
+      launcherGone: createCell(false),
+      launcherWatched: createCell(false),
+      watchLauncher: (listener) => {
+        gone = listener;
+        return stop;
+      },
+      launcherTimeout: () => terminal.run("launcher-timeout"),
+    });
+    return {
+      signals,
+      requestQuit,
+      observe,
+      terminate,
+      record,
+      bridge,
+      gone,
+      stop,
+    };
+  }
+
+  it("remembers EOF before admission without taking over native signals", () => {
+    const f = fixture();
+    f.gone();
+    expect(f.signals.emit("SIGTERM")).toBe(false);
+    expect(f.requestQuit).not.toHaveBeenCalled();
+    f.bridge.ready();
+    f.signals.emit("SIGTERM");
+    expect(f.requestQuit).toHaveBeenCalledOnce();
+    expect(f.observe.mock.calls).toEqual([
+      ["launcher-gone", false],
+      ["SIGTERM", true],
+    ]);
+    f.bridge.dispose();
+  });
+
+  it.each([false, true])(
+    "bounds Quit once when already quitting is %s",
+    async (quitting) => {
+      vi.useFakeTimers();
+      try {
+        const f = fixture(quitting);
+        f.bridge.ready();
+        f.gone();
+        await vi.advanceTimersByTimeAsync(89_999);
+        f.gone();
+        expect(f.requestQuit).toHaveBeenCalledTimes(quitting ? 0 : 1);
+        expect(f.observe.mock.calls).toEqual([["launcher-gone", quitting]]);
+        expect(f.record).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(f.record.mock.calls).toEqual([
+          [{ stage: "terminal", reason: "launcher-timeout", drained: false }],
+        ]);
+        await vi.advanceTimersByTimeAsync(500);
+        expect(f.terminate).toHaveBeenCalledOnce();
+        f.bridge.dispose();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it("releases the watch and deadline on exit", () => {
+    vi.useFakeTimers();
+    try {
+      const f = fixture();
+      f.bridge.ready();
+      f.gone();
+      f.bridge.dispose();
+      f.gone();
+      vi.advanceTimersByTime(91_000);
+      expect(f.stop).toHaveBeenCalledOnce();
+      expect(f.record).not.toHaveBeenCalled();
+      expect(f.terminate).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 
 describe("desktop graceful signals", () => {
   it.each(["SIGINT", "SIGTERM"] as const)(
@@ -41,6 +153,7 @@ describe("desktop graceful signals", () => {
       });
       const bridge = createGracefulQuitSignals({
         signals,
+        ...withoutLauncher(),
         requestQuit,
         isQuitting: () => quitting,
       });
@@ -77,6 +190,7 @@ describe("desktop graceful signals", () => {
     const create = () =>
       createGracefulQuitSignals({
         signals,
+        ...withoutLauncher(),
         requestQuit,
         isQuitting: () => quitting,
       });
@@ -108,6 +222,7 @@ describe("desktop graceful signals", () => {
     const requestQuit = vi.fn();
     const bridge = createGracefulQuitSignals({
       signals,
+      ...withoutLauncher(),
       requestQuit,
       isQuitting: () => false,
     });
@@ -123,6 +238,7 @@ describe("desktop graceful signals", () => {
     const requestQuit = vi.fn();
     const bridge = createGracefulQuitSignals({
       signals,
+      ...withoutLauncher(),
       requestQuit,
       isQuitting: () => true,
     });
@@ -137,6 +253,7 @@ describe("desktop graceful signals", () => {
     const requestQuit = vi.fn();
     const bridge = createGracefulQuitSignals({
       signals,
+      ...withoutLauncher(),
       requestQuit,
       isQuitting: () => false,
     });
@@ -165,6 +282,7 @@ describe("desktop graceful signals", () => {
     });
     const bridge = createGracefulQuitSignals({
       signals,
+      ...withoutLauncher(),
       requestQuit: () => {
         drain.onBeforeQuit({ preventDefault: () => undefined });
       },
@@ -185,6 +303,7 @@ describe("graceful signals are observed without changing their outcome", () => {
     const seen: string[] = [];
     const quit = createGracefulQuitSignals({
       signals,
+      ...withoutLauncher(),
       requestQuit,
       isQuitting: () => false,
       observe: (signal, ignored) => {

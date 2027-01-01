@@ -101,6 +101,8 @@ async function fixture(
     },
     trace: () => null,
     drained,
+    launcherGone: () => false,
+    launcherWatched: () => false,
     announce: (drained) => {
       log.push(drained ? "announce" : "announce-unconfirmed");
       return options.announce ?? true;
@@ -166,6 +168,72 @@ const ended = (log: string[]) =>
   );
 
 describe("quit assembly", () => {
+  it("ends an overdue Quit once without recording or removing its marker", async () => {
+    const f = await fixture();
+    vi.useFakeTimers();
+    try {
+      const endOverdue = assembleQuit(f.ports);
+      endOverdue();
+      endOverdue();
+      f.quit();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(f.log.filter((event) => event.startsWith("kill:"))).toEqual([
+        `kill:${PID}:SIGKILL`,
+      ]);
+      expect(f.log).not.toContain("claim");
+      expect(f.drained.get()).toBe(false);
+      expect(await f.marked()).toBe(true);
+      await expect(f.receipt()).rejects.toThrow("ENOENT");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(["succeeds", "fails", "times out"])(
+    "waits for the record verdict when marker removal %s",
+    async (result) => {
+      const f = await fixture({ announce: false });
+      vi.useFakeTimers();
+      const unlink = fs.unlink.bind(fs);
+      let release!: () => void;
+      const wait = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const block = vi.spyOn(fs, "unlink").mockImplementation(async (name) => {
+        if (name === runMarkerPath(f.ports.statePaths().state)) {
+          f.log.push("removing");
+          await wait;
+          if (result !== "succeeds") throw new Error("EIO");
+        }
+        return unlink(name);
+      });
+      try {
+        const endOverdue = assembleQuit(f.ports);
+        f.quit();
+        await vi.waitFor(() => expect(f.log).toContain("removing"), {
+          timeout: 4_000,
+        });
+        endOverdue();
+        expect(f.log).not.toContain("flush:default");
+        if (result === "times out") {
+          await vi.advanceTimersByTimeAsync(60_000);
+          expect(f.log).toContain("flush:default");
+        }
+        release();
+        await vi.waitFor(() => expect(f.log).toContain("flush:default"));
+        await vi.advanceTimersByTimeAsync(500);
+        expect(f.log).toContain(`kill:${PID}:SIGKILL`);
+        expect(f.log).not.toContain("drained-exit");
+        expect(f.log).not.toContain("exit:0");
+        expect(await f.marked()).toBe(result !== "succeeds");
+      } finally {
+        release();
+        block.mockRestore();
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it("only listens when built", async () => {
     const f = await fixture();
     assembleQuit(f.ports);
@@ -207,6 +275,18 @@ describe("quit assembly", () => {
     expect(f.log).not.toContain("drained-exit");
     expect(f.log).not.toContain("announce-unconfirmed");
     expect(f.quit()).toBe(true);
+  });
+
+  it("keeps the marker and skips the drained observer when the unconfirmed frame fails before EOF", async () => {
+    const f = await fixture({ announce: false, previousRunClean: false });
+    assembleQuit({ ...f.ports, launcherWatched: () => true });
+    f.quit();
+    await ended(f.log);
+    expect(await f.marked()).toBe(true);
+    expect(f.log).toContain("announce-unconfirmed");
+    expect(f.log).not.toContain("drained-exit");
+    expect(f.log).not.toContain("exit:0");
+    expect(f.log.at(-1)).toBe(`kill:${PID}:SIGKILL`);
   });
 
   it("records an unconfirmed close and keeps the run marker", async () => {

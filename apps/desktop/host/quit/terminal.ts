@@ -18,7 +18,12 @@ const QUIT_TERMINAL_MIN_STORAGE_WAIT_MS = 200;
  * What asked for the end. "exit-after-force" is the drained exit arriving after
  * Force Quit already started the terminal run.
  */
-type QuitTerminalReason = "drained-exit" | "force" | "exit-after-force";
+type QuitTerminalReason =
+  | "drained-exit"
+  | "unconfirmed-exit"
+  | "force"
+  | "exit-after-force"
+  | "launcher-timeout";
 
 type QuitTerminalPorts = Readonly<{
   trace: () => Readonly<{

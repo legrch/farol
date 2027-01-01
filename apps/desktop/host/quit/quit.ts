@@ -27,6 +27,8 @@ import type { Sequence } from "../startup/sequence";
 // Includes the bounded Go retirement/ACK, exact child exit and terminal recorder.
 const QUIT_DRAIN_DEADLINE_MS = 60_000;
 const QUIT_PREPARATION_MS = 10_000;
+// Leave room for 10 seconds of preparation and 60 seconds of draining.
+export const LAUNCHER_TIMEOUT_MS = 90_000;
 const QUIT_RECORD_RESERVE_MS = 2_000;
 // The longest the operations log's last flush may hold the core's close back.
 const QUIT_LOG_FLUSH_MS = QUIT_RECORD_RESERVE_MS / 2;
@@ -81,6 +83,8 @@ export type QuitPorts = Readonly<
       drained: Cell<boolean>;
       /** Tells the launcher how the Quit ends; see createQuitExit. */
       announce: QuitExitPorts["announce"];
+      launcherGone: QuitExitPorts["launcherGone"];
+      launcherWatched: QuitExitPorts["launcherWatched"];
       /** The E2E window observer, when installed. */
       drainedExit: () => void;
       disposeMenuBar: () => void;
@@ -94,7 +98,19 @@ export type QuitPorts = Readonly<
     }
 >;
 
-export function assembleQuit(ports: QuitPorts): void {
+/** End immediately, including while admission still holds the promotion lease. */
+export function terminateNow(
+  process: Pick<NodeJS.Process, "kill" | "pid">,
+  app: Pick<QuitPorts["app"], "exit">,
+): void {
+  try {
+    process.kill(process.pid, "SIGKILL");
+  } catch {
+    app.exit(1);
+  }
+}
+
+export function assembleQuit(ports: QuitPorts): () => void {
   const { app, process, session, activeDesktopIdentity, statePaths } = ports;
   const { windowMode, trace, drained } = ports;
   const quitRecordGate = createRecordGate();
@@ -110,17 +126,6 @@ export function assembleQuit(ports: QuitPorts): void {
     );
   };
 
-  // Ends this process now without any teardown. Force Quit uses it like a Force
-  // Quit from the Dock (no receipt, the run marker stays, the next start checks
-  // what was left); a fully recorded drained Quit uses it to skip Electron's
-  // exit teardown.
-  const terminateNow = () => {
-    try {
-      process.kill(process.pid, "SIGKILL");
-    } catch {
-      app.exit(1);
-    }
-  };
   // Browser storage held in memory is written first, within the same bound.
   const flushStorage = createStorageFlush({
     sessions: [
@@ -142,25 +147,38 @@ export function assembleQuit(ports: QuitPorts): void {
     beforeTerminate: (reason) => {
       if (reason === "drained-exit") ports.drainedExit();
     },
-    terminate: terminateNow,
+    terminate: () => terminateNow(process, app),
   });
   const forceQuit = createForceQuit({ terminal: quitTerminal });
-  // Set when the drain hands over to the final exit; further quits are prevented.
+  // Electron starts exiting only after the record verdict is final.
   let quitExiting = false;
-  // A fully recorded drained Quit ends at once when the launcher was told,
-  // instead of entering Electron's exit teardown, which can hang. An
-  // unconfirmed one still enters it, after telling the launcher so.
+  // A submitted unlink owns the marker until record-end, even on timeout.
+  let overdue = false;
+  const endOverdue = () => {
+    if (quitTerminal.started()) return;
+    if (
+      quitRecordGate.claimForce() ||
+      quitRecordGate.complete() ||
+      quitExiting
+    ) {
+      quitTerminal.run("launcher-timeout");
+    } else {
+      overdue = true;
+    }
+  };
   const quitExit = createQuitExit({
     trace,
     drained: drained.get,
-    recorded: () => quitRecordGate.complete(),
-    announce: (drained) => ports.announce(drained),
+    recorded: quitRecordGate.complete,
+    launcherGone: ports.launcherGone,
+    launcherWatched: ports.launcherWatched,
+    announce: ports.announce,
     gracefulExit: () => app.exit(0),
     terminal: quitTerminal,
   });
   const quitProgress = createQuitProgressWindow({
     onForce: () => {
-      if (quitRecordGate.claimForce()) forceQuit();
+      if (!quitTerminal.started() && quitRecordGate.claimForce()) forceQuit();
     },
     visible: () => windowMode !== "hidden",
     ...(windowMode === "secondary-visible"
@@ -176,8 +194,10 @@ export function assembleQuit(ports: QuitPorts): void {
   const quitDrain = createQuitDrain({
     deadlineMs: QUIT_DRAIN_DEADLINE_MS,
     observe: (stage) => {
-      trace()?.record(stage);
       quitRecordGate.observe(stage);
+      trace()?.record(stage);
+      if (stage.stage === "record-end" && overdue && !quitTerminal.started())
+        quitTerminal.run("launcher-timeout");
       quitProgress.observe(stage);
     },
     // Latched once, after the attempt is claimed and before the first
@@ -205,7 +225,7 @@ export function assembleQuit(ports: QuitPorts): void {
       recordReserveMs: QUIT_RECORD_RESERVE_MS,
       warn: (message) => console.warn(message),
       recordQuitReceipt,
-      // Only Force Quit can have started the terminal before the record step.
+      // Force Quit and the launcher deadline both preempt recording.
       forced: () => quitTerminal.started(),
       setQuitDrained: drained.set,
       setQuitRecorded: (recorded) => quitRecordGate.markerRemoved(recorded),
@@ -280,4 +300,5 @@ export function assembleQuit(ports: QuitPorts): void {
       exiting: () => quitExiting,
     }),
   );
+  return endOverdue;
 }
