@@ -5,7 +5,6 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
@@ -112,14 +111,5 @@ func TestRouteFailureStaysInTheWorkspaceVocabulary(t *testing.T) {
 	var classified, unavailable *domain.WorkspaceFailure
 	if !errors.As(withdrawn, &classified) || !errors.As(Unavailable(), &unavailable) || *classified != *unavailable {
 		t.Fatal("connector withdrawal", withdrawn)
-	}
-}
-
-func TestNoRouteKeepsTheRefusalForInProcessReaders(t *testing.T) {
-	err := NoRoute(Unavailable().(*domain.WorkspaceFailure))
-	var result *failure.Error
-	var refusal *domain.WorkspaceFailure
-	if !errors.As(err, &result) || result.Kind() != failure.Unavailable || result.Code() != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || !errors.As(err, &refusal) || *refusal != *Unavailable().(*domain.WorkspaceFailure) {
-		t.Fatal(err)
 	}
 }

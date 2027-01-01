@@ -4,7 +4,6 @@ import (
 	"encoding/hex"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
@@ -92,10 +91,4 @@ func RouteFailure(err error) error {
 		return err
 	}
 	return &domain.WorkspaceFailure{Code: refusal.Code, Source: refusal.Source, Retry: "never"}
-}
-
-// NoRoute reports a refusal before a route was selected. A selected
-// route's refusal instead belongs to the individual request.
-func NoRoute(refusal *domain.WorkspaceFailure) error {
-	return failure.Wrap(failure.Unavailable, refusal.Code, refusal)
 }

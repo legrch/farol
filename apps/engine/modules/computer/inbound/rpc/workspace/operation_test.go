@@ -127,7 +127,7 @@ func (d dispatch) owner(ctx context.Context, expected authority.Binding, staying
 		return nil, &domain.WorkspaceFailure{Code: "WORKSPACE_REQUEST_CANCELLED", Source: "transport", Retry: "never"}
 	}
 	if use == nil {
-		return nil, errUnavailable
+		return nil, &workspace.AdmissionError{Cause: errUnavailable, Selection: true}
 	}
 	return use, nil
 }

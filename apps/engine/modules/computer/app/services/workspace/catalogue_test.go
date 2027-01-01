@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -64,9 +65,15 @@ func TestCatalogueSealedSubtreeIDsOnlyAndTwoCompletePasses(t *testing.T) {
 	s, p, a, n, _, r := discoveryFixture(t)
 	p.p.Grant.Workspaces = []authority.Scope{{WorkspaceID: "second", Root: "/second", Mode: authority.Subtree, Access: authority.ReadAccess}, {WorkspaceID: "exact", Root: "/exact", Mode: authority.Exact, Access: authority.ReadAccess, Paths: []string{"/exact/README.md"}}, p.p.Grant.Workspaces[0]}
 	a.a.Workspaces = append(a.a.Workspaces, authority.ApprovedWorkspace{WorkspaceID: "second", Root: "/second", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "3"}}, authority.ApprovedWorkspace{WorkspaceID: "approval-only", Root: "/extra", Access: authority.ReadAccess})
+	route, asked := &observed{Route: s.Route}, 0
+	s.Service.route = func() (capability.ReadRoute, error) { asked++; return route, nil }
+	r.Expected = s.selected
 	out, err := s.Catalogue(context.Background(), r)
 	if err != nil || out == nil {
 		t.Fatal(err)
+	}
+	if asked != 1 || route.catalogues != 1 || len(route.kinds) != 0 || route.expected != s.selected {
+		t.Fatal("the two passes did not share one lease", asked, route.catalogues, route.kinds)
 	}
 	if !slices.Equal(n.lists, []string{"second:.", "work:.", "second:.", "work:."}) || len(n.reads) != 0 || len(out.Workspaces) != 2 || out.Workspaces[0].WorkspaceID != "second" || out.Workspaces[1].WorkspaceID != "work" {
 		t.Fatalf("wrong candidates/order: %#v %#v", out, n.lists)

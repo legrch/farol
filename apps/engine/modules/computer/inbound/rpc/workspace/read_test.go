@@ -244,8 +244,13 @@ func TestReadRunsOnceInsideTheSharedInterceptors(t *testing.T) {
 	if got := held.run(t, method); got.Status != "unknown" || entered != 3 {
 		t.Fatalf("%s after %d entries", got.Status, entered)
 	}
+	// An unavailable part does not make the whole error a clean answer.
+	stop = errors.Join(failure.New(failure.Unavailable, "offline"), stop)
+	if got := held.run(t, method); got.Status != "unknown" || entered != 4 {
+		t.Fatalf("%s after %d entries", got.Status, entered)
+	}
 	// A body that was not admitted enters nothing.
-	if got := readCases()["unknown field"].run(t, method); got.Code != "invalid_read_request" || entered != 3 {
+	if got := readCases()["unknown field"].run(t, method); got.Code != "invalid_read_request" || entered != 4 {
 		t.Fatalf("%s after %d entries", got.Code, entered)
 	}
 }

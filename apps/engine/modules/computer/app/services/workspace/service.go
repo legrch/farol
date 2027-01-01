@@ -41,8 +41,9 @@ type leased struct {
 	selected  authority.Binding
 }
 
-// AdmissionError keeps an unclassified selection or lease error distinct
-// from a file failure. Only the adapter knows the caller's error vocabulary.
+// AdmissionError keeps a failed selection of the route, and an unclassified lease
+// error, distinct from a file failure. Only the adapter knows the caller's error
+// vocabulary.
 type AdmissionError struct {
 	Cause     error
 	Selection bool
@@ -57,11 +58,8 @@ func (e *AdmissionError) Unwrap() error { return e.Cause }
 func admissionFailure(err error, selection bool) error {
 	refusal := workspace.RouteFailure(err)
 	var decided *domain.WorkspaceFailure
-	if !errors.As(refusal, &decided) || decided == nil {
+	if selection || !errors.As(refusal, &decided) || decided == nil {
 		return &AdmissionError{Cause: refusal, Selection: selection}
-	}
-	if selection {
-		return workspace.NoRoute(decided)
 	}
 	return decided
 }

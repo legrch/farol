@@ -69,10 +69,6 @@ func serve[Body any, Out proto.Message](opened map[string]rpc.Method, outer stri
 		return desktopenvelope.Method{Handle: func(ctx context.Context, request desktopenvelope.Request) (*desktopenvelope.Outcome, error) {
 			data, err := ask(ctx, method, o, calls, peer, request)
 			if err != nil {
-				var missing *failure.Error
-				if errors.As(err, &missing) && missing.Kind() == failure.Unavailable {
-					return &desktopenvelope.Outcome{Status: "unavailable", Code: missing.Code()}, nil
-				}
 				return desktopenvelope.Result(nil, err)
 			}
 			return &desktopenvelope.Outcome{Status: "ok", Data: data}, nil
@@ -172,19 +168,18 @@ func callerOf(ctx context.Context) (call, error) {
 
 // answer preserves admission refusals and discloses only public file failures.
 func (c call) answer(err error, disclose func(error) error) error {
-	var admission *workspace.AdmissionError
-	if errors.As(err, &admission) {
-		if admission.Selection {
-			return admission.Cause
-		}
-		return c.failed(admission.Cause)
-	}
-	var missing *failure.Error
-	if errors.As(err, &missing) && missing.Kind() == failure.Unavailable {
-		return missing
-	}
 	var decided *domain.WorkspaceFailure
-	if errors.As(err, &decided) {
+	known := errors.As(err, &decided)
+	var admission *workspace.AdmissionError
+	switch {
+	case errors.As(err, &admission) && admission.Selection && known:
+		// Without a route no request was judged, so it is no refusal of this one.
+		return failure.New(failure.Unavailable, decided.Code)
+	case admission != nil && admission.Selection:
+		return admission.Cause
+	case admission != nil:
+		return c.failed(admission.Cause)
+	case known:
 		return c.failed(err)
 	}
 	return c.failed(disclose(err))
