@@ -102,6 +102,7 @@ async function fixture(
     trace: () => null,
     drained,
     launcherGone: () => false,
+    launcherWatched: () => false,
     announce: (drained) => {
       log.push(drained ? "announce" : "announce-unconfirmed");
       return options.announce ?? true;
@@ -274,6 +275,18 @@ describe("quit assembly", () => {
     expect(f.log).not.toContain("drained-exit");
     expect(f.log).not.toContain("announce-unconfirmed");
     expect(f.quit()).toBe(true);
+  });
+
+  it("keeps the marker and skips the drained observer when the unconfirmed frame fails before EOF", async () => {
+    const f = await fixture({ announce: false, previousRunClean: false });
+    assembleQuit({ ...f.ports, launcherWatched: () => true });
+    f.quit();
+    await ended(f.log);
+    expect(await f.marked()).toBe(true);
+    expect(f.log).toContain("announce-unconfirmed");
+    expect(f.log).not.toContain("drained-exit");
+    expect(f.log).not.toContain("exit:0");
+    expect(f.log.at(-1)).toBe(`kill:${PID}:SIGKILL`);
   });
 
   it("records an unconfirmed close and keeps the run marker", async () => {

@@ -1,11 +1,6 @@
 import type { QuitTerminal } from "./terminal";
 import type { QuitTraceEvent } from "./trace";
 
-// A recorded drain can skip Electron teardown once the launcher accepts the
-// frame or the lifeline confirms its death. A desktop started directly still
-// uses Electron's clean exit status.
-const GRACEFUL_EXIT_LIMIT_MS = 20_000;
-
 export type QuitExitPorts = Readonly<{
   trace: () => Readonly<{ record(event: QuitTraceEvent): void }> | null;
   /** True once the drain receipt said nothing is left. */
@@ -21,7 +16,8 @@ export type QuitExitPorts = Readonly<{
    * exists.
    */
   announce: (drained: boolean) => boolean;
-  /** Only a loss observed on the lifeline establishes this. */
+  /** The desktop attached to the launcher lifeline. */
+  launcherWatched: () => boolean;
   launcherGone: () => boolean;
   /** Electron's own exit. May never return. */
   gracefulExit: () => void;
@@ -29,6 +25,14 @@ export type QuitExitPorts = Readonly<{
 }>;
 
 export function createQuitExit(ports: QuitExitPorts): () => void {
+  function announce(recorded: boolean): boolean {
+    try {
+      return ports.announce(recorded);
+    } catch {
+      return false;
+    }
+  }
+
   return () => {
     // The drain can finish after Force Quit or a launcher timeout.
     if (ports.terminal.started()) {
@@ -38,14 +42,7 @@ export function createQuitExit(ports: QuitExitPorts): () => void {
     const drained = ports.drained();
     const recorded = drained && ports.recorded();
     const launcherGone = ports.launcherGone();
-    let announced = false;
-    if (recorded && !launcherGone) {
-      try {
-        announced = ports.announce(true);
-      } catch {
-        // A failed launcher write keeps the graceful exit.
-      }
-    }
+    const announced = recorded && !launcherGone && announce(true);
     try {
       ports
         .trace()
@@ -53,20 +50,12 @@ export function createQuitExit(ports: QuitExitPorts): () => void {
     } catch {
       // A diagnostic can never change Quit.
     }
-    if (recorded && (launcherGone || announced))
-      return ports.terminal.run("drained-exit");
-    if (launcherGone) {
-      // Arm before app.exit. A blocked main loop cannot service this timer.
-      setTimeout(() => {
-        if (!ports.terminal.started()) ports.terminal.run("launcher-timeout");
-      }, GRACEFUL_EXIT_LIMIT_MS).unref();
-    } else if (!recorded) {
-      try {
-        ports.announce(false);
-      } catch {
-        // A failed launcher write changes nothing: the graceful exit follows.
-      }
-    }
+    // A broken pipe can reach the writer before the lifeline reports EOF.
+    const written = recorded ? announced : !launcherGone && announce(false);
+    if (launcherGone || (!written && ports.launcherWatched()))
+      return ports.terminal.run(recorded ? "drained-exit" : "unconfirmed-exit");
+    if (announced) return ports.terminal.run("drained-exit");
+    // A launcher that dies inside Electron's blocking exit cannot guard it.
     ports.gracefulExit();
   };
 }

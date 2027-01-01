@@ -19,7 +19,11 @@ const QUIT_TERMINAL_MIN_STORAGE_WAIT_MS = 200;
  * Force Quit already started the terminal run.
  */
 type QuitTerminalReason =
-  "drained-exit" | "force" | "exit-after-force" | "launcher-timeout";
+  | "drained-exit"
+  | "unconfirmed-exit"
+  | "force"
+  | "exit-after-force"
+  | "launcher-timeout";
 
 type QuitTerminalPorts = Readonly<{
   trace: () => Readonly<{

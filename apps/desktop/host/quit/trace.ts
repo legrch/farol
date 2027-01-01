@@ -37,7 +37,11 @@ export type QuitTraceEvent =
   | Readonly<{
       stage: "terminal";
       reason:
-        "drained-exit" | "force" | "exit-after-force" | "launcher-timeout";
+        | "drained-exit"
+        | "unconfirmed-exit"
+        | "force"
+        | "exit-after-force"
+        | "launcher-timeout";
       drained: boolean;
     }>
   // The last step of Quit began. `recorded` is true when the whole record phase

@@ -23,7 +23,8 @@ export function createGracefulQuitSignals(
   ports: Readonly<{
     signals: SignalSource;
     launcherGone: Cell<boolean>;
-    watchLauncher(gone: () => void): () => void;
+    launcherWatched: Cell<boolean>;
+    watchLauncher(gone: () => void): (() => void) | null;
     launcherTimeout(): void;
     requestQuit(): void;
     isQuitting(): boolean;
@@ -58,6 +59,7 @@ export function createGracefulQuitSignals(
     deadline = setTimeout(ports.launcherTimeout, LAUNCHER_TIMEOUT_MS).unref();
     handle("launcher-gone");
   });
+  ports.launcherWatched.set(stopWatching !== null);
   const hold = () => {
     if (disposed || listening) return;
     listening = true;
@@ -75,7 +77,7 @@ export function createGracefulQuitSignals(
     dispose: () => {
       if (disposed) return;
       disposed = true;
-      stopWatching();
+      stopWatching?.();
       clearTimeout(deadline);
       ports.signals.removeListener("SIGINT", onSigint);
       ports.signals.removeListener("SIGTERM", onSigterm);

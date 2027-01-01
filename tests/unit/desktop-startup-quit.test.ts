@@ -30,6 +30,7 @@ import { ledgerBridge } from "../support/ledger";
 import { done as answered, preparedBridge } from "../support/prepared";
 import { createPreparedTasks } from "../../apps/desktop/chat/preview/prepared";
 import { createInstance } from "../../apps/desktop/host/instance/instance";
+import { terminateNow } from "../../apps/desktop/host/quit/quit";
 import { createGracefulQuitSignals } from "../../apps/desktop/host/quit/signal";
 import { createShellRequests } from "../../apps/desktop/shell/request";
 import { createTaskSurface } from "../../apps/desktop/chat/tabs/surface";
@@ -503,6 +504,7 @@ const fixtures: ReturnType<typeof hostCells>[] = [];
 
 function fixture(
   options: Readonly<{
+    launcherWatched?: boolean;
     core?: Promise<unknown>;
     window?: Promise<void>;
     /** The last thing startup waits for: that Go holds the desktop's facts. */
@@ -721,8 +723,11 @@ function fixture(
   const bridge = createGracefulQuitSignals({
     signals: sent,
     launcherGone: cells.quit.launcherGone,
-    launcherTimeout: cells.quit.launcherTimeout,
+    launcherWatched: cells.quit.launcherWatched,
+    launcherTimeout: () =>
+      cells.quit.launcherTimeout(() => terminateNow(process, host.app)),
     watchLauncher: (gone) => {
+      if (!options.launcherWatched) return null;
       sent.on("launcher-gone", gone);
       return () => sent.off("launcher-gone", gone);
     },
@@ -868,9 +873,9 @@ describe("a launch of the app while it is still being admitted", () => {
 });
 
 describe("a signal between the run marker and the armed Quit", () => {
-  it("bounds a stalled Electron exit when the launcher dies during Quit", async () => {
+  it("skips Electron for an unconfirmed exit when the launcher dies during Quit", async () => {
     const window = deferred();
-    const f = fixture({ window: window.promise });
+    const f = fixture({ window: window.promise, launcherWatched: true });
     const kill = vi.spyOn(process, "kill").mockReturnValue(true);
     onTestFinished(() => kill.mockRestore());
     const started = f.start();
@@ -878,36 +883,36 @@ describe("a signal between the run marker and the armed Quit", () => {
     host.app.quit();
     f.launcherGone();
     await vi.advanceTimersByTimeAsync(10_000);
-    await until(exited);
+    await until(() => f.trace().includes('"unconfirmed-exit"'));
+    expect(exited()).toBe(false);
     window.resolve();
     await started;
     expect(await f.receipt()).toMatchObject({ drained: false });
     expect(await f.marked()).toBe(true);
-    await vi.advanceTimersByTimeAsync(19_999);
-    expect(kill).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(501);
-    await until(() => f.trace().includes('"launcher-timeout"'));
     await vi.advanceTimersByTimeAsync(90_000);
     expect(kill).toHaveBeenCalledExactlyOnceWith(process.pid, "SIGKILL");
     f.signals.dispose();
   });
 
-  it("ends an expired Quit as soon as admission arms it", async () => {
+  it("kills once while admission is stalled before Quit is armed", async () => {
     const released = deferred();
     host.state.releasing = released.promise;
-    const f = fixture();
+    const f = fixture({ launcherWatched: true });
     const kill = vi.spyOn(process, "kill").mockReturnValue(true);
     onTestFinished(() => kill.mockRestore());
-    const started = f.start();
+    void f.start();
     await until(logged("marked"));
     f.launcherGone();
-    await vi.advanceTimersByTimeAsync(90_000);
+    await vi.advanceTimersByTimeAsync(89_999);
     expect(kill).not.toHaveBeenCalled();
-    expect(f.signals.ready).not.toHaveBeenCalled();
-    released.resolve();
-    await started;
-    await vi.advanceTimersByTimeAsync(500);
+    await vi.advanceTimersByTimeAsync(1);
     expect(kill).toHaveBeenCalledExactlyOnceWith(process.pid, "SIGKILL");
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(kill).toHaveBeenCalledOnce();
+    expect(host.state.log).not.toContain("configuration");
+    expect(host.state.log).not.toContain("core-starting");
+    expect(host.state.log).not.toContain("window");
+    expect(f.signals.ready).not.toHaveBeenCalled();
     expect(await f.marked()).toBe(true);
     await expect(f.receipt()).rejects.toThrow("ENOENT");
     expect(host.state.log).not.toContain("native-exit");
@@ -917,7 +922,7 @@ describe("a signal between the run marker and the armed Quit", () => {
   it("drains once when the launcher dies during admission", async () => {
     const released = deferred();
     host.state.releasing = released.promise;
-    const f = fixture();
+    const f = fixture({ launcherWatched: true });
     const kill = vi.spyOn(process, "kill").mockReturnValue(true);
     onTestFinished(() => kill.mockRestore());
     const started = f.start();

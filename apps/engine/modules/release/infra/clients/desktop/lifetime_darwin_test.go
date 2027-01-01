@@ -60,6 +60,9 @@ func TestLifetimeActor(t *testing.T) {
 			backend := filepath.Join(root, "Contents", "Resources", "app", "farol-backend")
 			os.Exit(Run(backend, []string{executable}, os.Stdin, os.Stdout, os.Stderr))
 		}
+		if os.Getenv("FAROL_DESKTOP_LIFELINE") != "1" {
+			t.Fatal("launcher did not advertise its lifeline")
+		}
 		// The desktop reports what it sees to the test through stdout.
 		// A Quit frame must leave the lifeline open until the launcher dies.
 		poll := []unix.PollFd{{Fd: 8, Events: unix.POLLIN}}
@@ -173,6 +176,13 @@ func TestLifetimeActor(t *testing.T) {
 		os.Exit(hold(c, desktop, q, r, os.Stderr))
 	}
 	os.Exit(83)
+}
+
+func TestLifetimeStripsInheritedLifeline(t *testing.T) {
+	env := withoutLifetimeEnvironment([]string{"FAROL_DESKTOP_LIFELINE=1", "KEEP=1", "FAROL_DESKTOP_LIFELINE=stale"})
+	if len(env) != 1 || env[0] != "KEEP=1" {
+		t.Fatal("inherited lifeline was not stripped")
+	}
 }
 
 func TestLifetimeLauncherDeathClosesLifeline(t *testing.T) {

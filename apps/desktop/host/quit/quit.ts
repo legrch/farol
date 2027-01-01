@@ -84,6 +84,7 @@ export type QuitPorts = Readonly<
       /** Tells the launcher how the Quit ends; see createQuitExit. */
       announce: QuitExitPorts["announce"];
       launcherGone: QuitExitPorts["launcherGone"];
+      launcherWatched: QuitExitPorts["launcherWatched"];
       /** The E2E window observer, when installed. */
       drainedExit: () => void;
       disposeMenuBar: () => void;
@@ -96,6 +97,18 @@ export type QuitPorts = Readonly<
       compiledGoCore: unknown;
     }
 >;
+
+/** End immediately, including while admission still holds the promotion lease. */
+export function terminateNow(
+  process: Pick<NodeJS.Process, "kill" | "pid">,
+  app: Pick<QuitPorts["app"], "exit">,
+): void {
+  try {
+    process.kill(process.pid, "SIGKILL");
+  } catch {
+    app.exit(1);
+  }
+}
 
 export function assembleQuit(ports: QuitPorts): () => void {
   const { app, process, session, activeDesktopIdentity, statePaths } = ports;
@@ -113,17 +126,6 @@ export function assembleQuit(ports: QuitPorts): () => void {
     );
   };
 
-  // Ends this process now without any teardown. Force Quit uses it like a Force
-  // Quit from the Dock (no receipt, the run marker stays, the next start checks
-  // what was left); a fully recorded drained Quit uses it to skip Electron's
-  // exit teardown.
-  const terminateNow = () => {
-    try {
-      process.kill(process.pid, "SIGKILL");
-    } catch {
-      app.exit(1);
-    }
-  };
   // Browser storage held in memory is written first, within the same bound.
   const flushStorage = createStorageFlush({
     sessions: [
@@ -145,7 +147,7 @@ export function assembleQuit(ports: QuitPorts): () => void {
     beforeTerminate: (reason) => {
       if (reason === "drained-exit") ports.drainedExit();
     },
-    terminate: terminateNow,
+    terminate: () => terminateNow(process, app),
   });
   const forceQuit = createForceQuit({ terminal: quitTerminal });
   // Electron starts exiting only after the record verdict is final.
@@ -169,6 +171,7 @@ export function assembleQuit(ports: QuitPorts): () => void {
     drained: drained.get,
     recorded: quitRecordGate.complete,
     launcherGone: ports.launcherGone,
+    launcherWatched: ports.launcherWatched,
     announce: ports.announce,
     gracefulExit: () => app.exit(0),
     terminal: quitTerminal,

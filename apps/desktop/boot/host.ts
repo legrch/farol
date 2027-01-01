@@ -1,5 +1,6 @@
 import { app, dialog } from "electron";
 import { watchLauncher } from "../host/quit/lifetime";
+import { terminateNow } from "../host/quit/quit";
 import { createGracefulQuitSignals } from "../host/quit/signal";
 import { runPrimaryStartup } from "../host/startup/primary";
 import { createBase, type DesktopBase, type DesktopInputs } from "./base";
@@ -118,7 +119,9 @@ function runDesktop(
         signals: process,
         watchLauncher,
         launcherGone: cells.quit.launcherGone,
-        launcherTimeout: cells.quit.launcherTimeout,
+        launcherWatched: cells.quit.launcherWatched,
+        launcherTimeout: () =>
+          cells.quit.launcherTimeout(() => terminateNow(process, app)),
         requestQuit: () => app.quit(),
         isQuitting: () => done.desktopAdmission.quitInProgress,
         observe: (signal, ignored) =>

@@ -32,6 +32,7 @@ export function armQuit(
     trace: cells.quit.trace.get,
     drained: cells.quit.drained,
     launcherGone: cells.quit.launcherGone.get,
+    launcherWatched: cells.quit.launcherWatched.get,
     announce: (drained) => parts.announceQuit(drained),
     drainedExit: () => e2eDrainedExitObservation()?.(),
     disposeMenuBar: () => cells.quit.menuBar.get()?.(),

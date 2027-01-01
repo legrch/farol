@@ -23,8 +23,10 @@ export function launcherListens(): boolean {
 }
 
 /** A libuv pipe can be unreferenced. A blocking fs read could hold up exit. */
-export function watchLauncher(gone: () => void): () => void {
-  if (!launcherPipe(LAUNCHER_LIFELINE)) return () => {};
+export function watchLauncher(gone: () => void): (() => void) | null {
+  const enabled = process.env.FAROL_DESKTOP_LIFELINE === "1";
+  delete process.env.FAROL_DESKTOP_LIFELINE;
+  if (!enabled || !launcherPipe(LAUNCHER_LIFELINE)) return null;
   let pipe: Socket;
   try {
     pipe = new Socket({
@@ -33,8 +35,7 @@ export function watchLauncher(gone: () => void): () => void {
       writable: false,
     });
   } catch {
-    // Older launchers leave 8 free. Node may have reused it for its own pipe.
-    return () => {};
+    return null;
   }
   let closed = false;
   const stop = () => {

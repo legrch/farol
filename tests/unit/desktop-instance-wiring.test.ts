@@ -108,7 +108,9 @@ describe("single-instance host wiring in main", () => {
     expect(host).toMatch(
       /runPrimaryStartup\(\{ primaryInstanceLock, runtimeEnvironment, process, app, dialog, startupStage: done\.startupStage, instance: done\.instance, initialize: \(\) => \{ const quitSignals = createGracefulQuitSignals\(\{ signals: process, watchLauncher, launcherGone: cells\.quit\.launcherGone,/u,
     );
-    expect(host).toContain("launcherTimeout: cells.quit.launcherTimeout,");
+    expect(host).toContain(
+      "cells.quit.launcherTimeout(() => terminateNow(process, app))",
+    );
     expect(host).toContain('process.once("exit", quitSignals.dispose)');
     expect(host).toContain(
       "return startDesktop(base, done, quitSignals, () => primaryInstanceLock);",

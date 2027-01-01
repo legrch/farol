@@ -104,7 +104,7 @@ func Run(executable string, args []string, input, output *os.File, diagnostics i
 	runtime := filepath.Join(contents, "Frameworks", "Electron Runtime.app", "Contents", "MacOS", "Electron")
 	command := exec.Command(runtime, append([]string{filepath.Join(contents, "Resources", "app")}, args...)...)
 	command.Stdin, command.Stdout, command.Stderr = input, output, diagnostics
-	command.Env = append(withoutLifetimeEnvironment(os.Environ()), "ELECTRON_FORCE_IS_PACKAGED=true", "FAROL_DESKTOP_LIFETIME=1")
+	command.Env = append(withoutLifetimeEnvironment(os.Environ()), "ELECTRON_FORCE_IS_PACKAGED=true", "FAROL_DESKTOP_LIFETIME=1", "FAROL_DESKTOP_LIFELINE=1")
 	// On the pinned Go Unix runtime, nil File.Fd() is the closed-slot sentinel;
 	// the child fd map closes these reserved slots before exec, rather than
 	// borrowing any parent descriptor. Native launch tests exercise this layout.
@@ -126,7 +126,9 @@ func Run(executable string, args []string, input, output *os.File, diagnostics i
 func withoutLifetimeEnvironment(env []string) []string {
 	result := make([]string, 0, len(env))
 	for _, v := range env {
-		if !strings.HasPrefix(v, "FAROL_DESKTOP_LIFETIME=") && !strings.HasPrefix(v, "ELECTRON_FORCE_IS_PACKAGED=") {
+		if !strings.HasPrefix(v, "FAROL_DESKTOP_LIFETIME=") &&
+			!strings.HasPrefix(v, "FAROL_DESKTOP_LIFELINE=") &&
+			!strings.HasPrefix(v, "ELECTRON_FORCE_IS_PACKAGED=") {
 			result = append(result, v)
 		}
 	}

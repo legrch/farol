@@ -80,7 +80,7 @@ describe("Quit announcement", () => {
     try {
       const write = vi.fn();
       const gone = vi.fn();
-      watchLauncher(gone)();
+      expect(watchLauncher(gone)).toBeNull();
       expect(gone).not.toHaveBeenCalled();
       expect(announceQuit(true, write)).toBe(false);
       expect(announceQuit(false, write)).toBe(false);
@@ -107,7 +107,11 @@ describe.runIf(process.platform === "darwin")("launcher lifeline", () => {
       {
         encoding: "utf8",
         timeout: 5000,
-        env: { ...process.env, FAROL_DESKTOP_LIFETIME: enabled ? "1" : "" },
+        env: {
+          ...process.env,
+          FAROL_DESKTOP_LIFETIME: "1",
+          FAROL_DESKTOP_LIFELINE: enabled ? "1" : "",
+        },
       },
     );
 
@@ -115,7 +119,8 @@ describe.runIf(process.platform === "darwin")("launcher lifeline", () => {
     const output = run(
       'printf bytes | "$1" -e "$2" 8<&0 </dev/null',
       `const keepAlive = setInterval(() => {}, 1000);
-       m.watchLauncher(() => { console.log("gone"); clearInterval(keepAlive); });`,
+       m.watchLauncher(() => { console.log("gone"); clearInterval(keepAlive); });
+       if ("FAROL_DESKTOP_LIFELINE" in process.env) throw new Error("word leaked");`,
     );
     expect(output).toBe("gone\n");
   });
@@ -143,6 +148,17 @@ describe.runIf(process.platform === "darwin")("launcher lifeline", () => {
       'm.watchLauncher(() => console.log("gone")); setTimeout(() => {}, 50);',
     );
     expect(output).toBe("");
+  });
+
+  it("leaves a foreign pipe unread when only the Quit pipe was advertised", () => {
+    const output = run(
+      'printf bytes | "$1" -e "$2" 8<&0 </dev/null',
+      `delete process.env.FAROL_DESKTOP_LIFELINE;
+       if (m.watchLauncher(() => console.log("gone"))) throw new Error("foreign pipe watched");
+       const { readFileSync } = await import("node:fs");
+       console.log(readFileSync(8, "utf8"));`,
+    );
+    expect(output).toBe("bytes\n");
   });
 
   it("ignores a non-pipe and a pipe without the environment word", () => {

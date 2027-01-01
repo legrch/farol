@@ -5,6 +5,7 @@ import { createQuitExit } from "./exit";
 function setup(options: {
   drained: boolean;
   launcherGone?: boolean;
+  launcherWatched?: boolean;
   recorded?: boolean;
   announced?: boolean;
   terminalStarted?: boolean;
@@ -21,6 +22,7 @@ function setup(options: {
         order.push("record");
       },
     }),
+    launcherWatched: () => options.launcherWatched ?? false,
     launcherGone: () => options.launcherGone ?? false,
     drained: () => options.drained,
     recorded: () => options.recorded ?? options.drained,
@@ -47,24 +49,34 @@ describe("Quit exit", () => {
   });
 
   it.each([false, true])(
-    "allows 20 seconds for an unrecorded exit without the launcher (drained %s)",
+    "skips Electron after launcher loss when recording is incomplete (drained %s)",
     (drained) => {
-      vi.useFakeTimers();
-      try {
-        const { exit, order, run } = setup({
+      const { exit, order, gracefulExit } = setup({
+        drained,
+        recorded: false,
+        launcherGone: true,
+      });
+      exit();
+      expect(gracefulExit).not.toHaveBeenCalled();
+      expect(order).toEqual(["record", "run:unconfirmed-exit"]);
+    },
+  );
+
+  it.each([false, true])(
+    "skips Electron when a watched launcher's frame fails (throws %s)",
+    (writeThrows) => {
+      for (const drained of [false, true]) {
+        const { exit, run, gracefulExit } = setup({
           drained,
-          recorded: false,
-          launcherGone: true,
+          launcherWatched: true,
+          announced: false,
+          writeThrows,
         });
         exit();
-        expect(order).toEqual(["record", "graceful"]);
-        vi.advanceTimersByTime(19_999);
-        expect(run).not.toHaveBeenCalled();
-        vi.advanceTimersByTime(1);
-        expect(run).toHaveBeenCalledWith("launcher-timeout");
-        expect(run).toHaveBeenCalledOnce();
-      } finally {
-        vi.useRealTimers();
+        expect(gracefulExit).not.toHaveBeenCalled();
+        expect(run).toHaveBeenCalledExactlyOnceWith(
+          drained ? "drained-exit" : "unconfirmed-exit",
+        );
       }
     },
   );

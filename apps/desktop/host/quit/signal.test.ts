@@ -9,7 +9,8 @@ import { createQuitDrain } from "./drain";
 function withoutLauncher() {
   return {
     launcherGone: createCell(false),
-    watchLauncher: () => () => {},
+    launcherWatched: createCell(false),
+    watchLauncher: () => null,
     launcherTimeout: vi.fn(),
   };
 }
@@ -36,6 +37,7 @@ describe("loss of the launcher", () => {
       isQuitting: () => quitting,
       observe,
       launcherGone: createCell(false),
+      launcherWatched: createCell(false),
       watchLauncher: (listener) => {
         gone = listener;
         return stop;
