@@ -23,6 +23,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 )
@@ -357,7 +358,7 @@ func nativeProcessFixture(t *testing.T) (mutationrepo.Root, process.ConnectorSco
 	inode, _ := strconv.ParseUint(id.Inode, 10, 64)
 	binding := mutationrepo.Root{Path: root, Device: device, Inode: inode, OwnerUID: uint32(os.Geteuid())}
 	scope := process.ConnectorScope{
-		Host:    connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("a", 64), ConnectorGeneration: 18446744073709551615},
+		Host:    connector.Host{Client: identity.ChatGPT, ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("a", 64), ConnectorGeneration: 18446744073709551615},
 		OwnerID: "owner", ComputerID: "computer", ComputerGeneration: 3, Generation: 1, CallID: "call",
 	}
 	workspace := filepath.Join(root, "workspace")
@@ -460,7 +461,7 @@ func TestNativeConnectorProcessSharesWriteEditOperationFence(t *testing.T) {
 			state, err := mutation.NewPrepared(mutation.Binding{
 				Identity:           mutation.Identity{Scope: mutation.ScopeConnector, OperationID: intent.OperationID, OwnerID: scope.OwnerID, ProfileID: scope.Host.ProfileID, ComputerID: scope.ComputerID},
 				ComputerGeneration: scope.ComputerGeneration, WorkspaceID: intent.Seal.WorkspaceID, RelativePath: "note.md", RequestDigest: strings.Repeat("c", 64),
-				Connector: mutation.ConnectorOrigin{BuildID: scope.Host.BuildID, BackendGeneration: scope.Host.BackendGeneration, RuntimeID: scope.Host.RuntimeID, ConnectorGeneration: scope.Host.ConnectorGeneration,
+				Connector: mutation.ConnectorOrigin{Client: identity.ChatGPT, BuildID: scope.Host.BuildID, BackendGeneration: scope.Host.BackendGeneration, RuntimeID: scope.Host.RuntimeID, ConnectorGeneration: scope.Host.ConnectorGeneration,
 					SessionID: intent.Binding.SessionID, TaskID: intent.Binding.TaskID, TaskEpoch: intent.Binding.TaskEpoch, ParticipantID: intent.Binding.ParticipantID, TurnID: intent.Binding.TurnID,
 					CallID: scope.CallID, Generation: scope.Generation, Operation: mutation.WriteKind},
 			})

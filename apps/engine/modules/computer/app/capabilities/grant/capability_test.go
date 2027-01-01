@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 type fixedClock struct{}
@@ -111,12 +112,12 @@ func (s *memberStore) WithdrawOriginalStopParticipant(_ context.Context, p repo.
 	return s.stopErr
 }
 
-func participantOf(a authority.Approval, admission authority.Admission, identity authority.ParticipantAdmission) authority.Participant {
+func participantOf(a authority.Approval, admission authority.Admission, bindingID authority.ParticipantAdmission) authority.Participant {
 	g, err := authority.Derive(a, admission, fixedClock{}.Now())
 	if err != nil {
 		panic(err)
 	}
-	p, err := authority.Create(*g, identity)
+	p, err := authority.Create(*g, bindingID)
 	if err != nil {
 		panic(err)
 	}
@@ -127,7 +128,7 @@ func launch() capability.ConnectorLaunch {
 	expires := fixedClock{}.Now()
 	workspaces := []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}
 	return capability.ConnectorLaunch{
-		Host:     connector.Host{ProfileID: "profile"},
+		Host:     connector.Host{Client: identity.ChatGPT, ProfileID: "profile"},
 		Approval: authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, Workspaces: workspaces, Capabilities: []authority.Capability{authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: expires.Add(time.Hour)},
 		Admission: authority.Admission{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, AuthorityID: "authority", ComputerID: "computer", ComputerGeneration: 3,
 			Policy: authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/work", Mode: authority.Subtree, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: expires.Add(time.Minute)}},

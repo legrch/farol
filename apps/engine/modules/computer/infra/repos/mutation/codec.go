@@ -9,13 +9,14 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/pkg/ipc"
 )
 
 // Field order, nullable fields, receipt vocabulary and newline are those of the
 // former TypeScript store's schemaVersion=1 JSON.stringify format.
-type identity struct {
+type taskIdentity struct {
 	OperationID   string `json:"operationId"`
 	OwnerID       string `json:"ownerId"`
 	SessionID     string `json:"sessionId"`
@@ -38,7 +39,7 @@ type outcome struct {
 	Source  string   `json:"source,omitempty"`
 }
 type record struct {
-	Identity      identity       `json:"identity"`
+	Identity      taskIdentity   `json:"identity"`
 	WorkspaceID   string         `json:"workspaceId"`
 	RequestDigest string         `json:"requestDigest"`
 	Phase         mutation.Phase `json:"phase"`
@@ -77,6 +78,7 @@ type ownerEnvelope struct {
 // Connector v3 shares this repository and its uncertainty fences. Original
 // execution IDs remain immutable record data; they cannot create another key.
 type connectorOrigin struct {
+	Client              string        `json:"client,omitempty"`
 	BuildID             string        `json:"buildId"`
 	BackendGeneration   string        `json:"backendGeneration"`
 	RuntimeID           string        `json:"runtimeId"`
@@ -107,20 +109,24 @@ type connectorEnvelope struct {
 }
 
 func toConnector(o mutation.ConnectorOrigin) connectorOrigin {
-	return connectorOrigin{o.BuildID, o.BackendGeneration, o.RuntimeID, strconv.FormatUint(o.ConnectorGeneration, 10), o.SessionID, o.TaskID, o.ParticipantID, o.TurnID, o.CallID, o.TaskEpoch, o.Generation, o.Operation}
+	return connectorOrigin{o.Client.Stored(), o.BuildID, o.BackendGeneration, o.RuntimeID, strconv.FormatUint(o.ConnectorGeneration, 10), o.SessionID, o.TaskID, o.ParticipantID, o.TurnID, o.CallID, o.TaskEpoch, o.Generation, o.Operation}
 }
 func (o connectorOrigin) domain() mutation.ConnectorOrigin {
+	owner, ok := identity.StoredClient(o.Client)
+	if !ok {
+		return mutation.ConnectorOrigin{}
+	}
 	generation, err := strconv.ParseUint(o.ConnectorGeneration, 10, 64)
 	if err != nil {
 		return mutation.ConnectorOrigin{}
 	}
-	return mutation.ConnectorOrigin{BuildID: o.BuildID, BackendGeneration: o.BackendGeneration, RuntimeID: o.RuntimeID, ConnectorGeneration: generation, SessionID: o.SessionID, TaskID: o.TaskID, ParticipantID: o.ParticipantID, TurnID: o.TurnID, CallID: o.CallID, TaskEpoch: o.TaskEpoch, Generation: o.Generation, Operation: o.Operation}
+	return mutation.ConnectorOrigin{Client: owner, BuildID: o.BuildID, BackendGeneration: o.BackendGeneration, RuntimeID: o.RuntimeID, ConnectorGeneration: generation, SessionID: o.SessionID, TaskID: o.TaskID, ParticipantID: o.ParticipantID, TurnID: o.TurnID, CallID: o.CallID, TaskEpoch: o.TaskEpoch, Generation: o.Generation, Operation: o.Operation}
 }
 
-func toIdentity(i mutation.Identity) identity {
-	return identity{i.OperationID, i.OwnerID, i.SessionID, i.TaskID, i.TaskEpoch, i.ParticipantID}
+func toIdentity(i mutation.Identity) taskIdentity {
+	return taskIdentity{i.OperationID, i.OwnerID, i.SessionID, i.TaskID, i.TaskEpoch, i.ParticipantID}
 }
-func (i identity) domain() mutation.Identity {
+func (i taskIdentity) domain() mutation.Identity {
 	return mutation.Identity{OperationID: i.OperationID, OwnerID: i.OwnerID, SessionID: i.SessionID, TaskID: i.TaskID, TaskEpoch: i.TaskEpoch, ParticipantID: i.ParticipantID}
 }
 

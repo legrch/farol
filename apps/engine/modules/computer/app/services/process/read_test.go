@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/tests/support/commandfixture"
@@ -299,6 +300,32 @@ func TestStoredReadRefusesAlteredJournalBytes(t *testing.T) {
 		}
 		if failure := commandfixture.FailureOf(t, err); failure.Code != "PROCESS_OUTCOME_UNKNOWN" || !failure.Unknown || out != nil || journal.loads != 1 {
 			t.Fatal(name, failure, out, journal.loads)
+		}
+	}
+}
+
+func TestStoredCommandsStayWithTheStartingClient(t *testing.T) {
+	for _, owner := range []identity.Client{identity.ChatGPT, identity.ClaudeLocal} {
+		h := newConnectorHarness(t)
+		result := storedResult()
+		result.Scope.Host.Client = owner
+		result.Scope.ConnectionID = result.Scope.Host.ConnectionID()
+		h.slot.Served = result.Scope.Host
+		h.slot.Served.Client = identity.ChatGPT
+		if owner == identity.ChatGPT {
+			h.slot.Served.Client = identity.ClaudeLocal
+		}
+		h.slot.Connection = h.slot.Served.ConnectionID()
+		h.journal = &commandfixture.Stored{Result: &result}
+		h.d.Observe = func(process.Seal) (client.ObservationWorkspace, error) {
+			t.Fatal("opened a foreign workspace")
+			return nil, nil
+		}
+		for _, handle := range []string{result.Observation.Handle, "another"} {
+			got, err := For(New(h.d), h.slot, nil).Read(t.Context(), ReadQuery{OperationID: result.Intent.OperationID, Handle: handle})
+			if got != nil || commandfixture.FailureOf(t, err).Code != "PROCESS_RESULT_UNAVAILABLE" {
+				t.Fatal(owner, got, err)
+			}
 		}
 	}
 }

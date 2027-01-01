@@ -6,6 +6,7 @@ import (
 	"testing/synctest"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/tests/support/commandfixture"
 )
@@ -222,5 +223,20 @@ func TestStopOwnedLeavesAnAlreadyTerminalAnswerToTheCollector(t *testing.T) {
 	}
 	if child.calls != 1 {
 		t.Fatal(child.calls)
+	}
+}
+
+func TestOwnerListsAndStopsBothClients(t *testing.T) {
+	for _, owner := range []identity.Client{identity.ChatGPT, identity.ClaudeLocal} {
+		h, p, child := stopFixture(t)
+		p.execution.Origin.Host.Client = owner
+		p.execution.Origin.ConnectionID = p.execution.Origin.Host.ConnectionID()
+		c := h.capability()
+		if rows, err := c.Owned(); err != nil || len(rows) != 1 || !rows[0].CanStop {
+			t.Fatal("owner lost command", owner, rows, err)
+		}
+		if _, err := c.StopOwned(t.Context(), "operation"); err != nil || child.calls != 1 {
+			t.Fatal("owner could not stop command", owner, err)
+		}
 	}
 }

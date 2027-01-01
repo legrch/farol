@@ -216,12 +216,12 @@ func (h *harness) started(name string, renewal func(context.Context)) *Slot[part
 		h.t.Fatal(err)
 	}
 	defer h.service.admission.Leave()
-	slot := h.service.install(slotSpec[parts]{Guard: guardDouble{h.calls}, Host: connector.Host{RuntimeID: h.binding.RuntimeID},
+	slot := h.service.install(slotSpec[parts]{Guard: guardDouble{h.calls}, Host: connector.Host{Client: identity.ChatGPT, RuntimeID: h.binding.RuntimeID},
 		Publication: identity.Publication{Fence: "1", Generation: "3"}, Owner: h.owner, Attachment: parts{name}})
 	slot.transport = h.transport
 	slot.opened = connector.Opened{Endpoint: h.transport.endpoint}
 	slot.startupUncertain = false
-	slot.participant = &participant{Generation: h.binding.ConnectorGeneration, Seal: sealOf("participant-" + name)}
+	slot.participant = &participant{Client: slot.host.Client, Generation: h.binding.ConnectorGeneration, Seal: sealOf("participant-" + name)}
 	h.service.runRenewal(slot, renewal)
 	return slot
 }

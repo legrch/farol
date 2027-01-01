@@ -17,6 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -206,7 +207,7 @@ func writes(l *mutationLedger) *write.Capability {
 func attempted(t *testing.T, workspace, path string) *write.Attempt {
 	t.Helper()
 	l := &mutationLedger{records: map[string]*mutationRecord{}}
-	if _, err := writes(l).Begin(context.Background(), capability.WriteAttempt{OperationID: "op", Workspace: workspace, Path: path}); err != nil {
+	if _, err := writes(l).Begin(context.Background(), capability.WriteAttempt{Client: identity.ChatGPT, OperationID: "op", Workspace: workspace, Path: path}); err != nil {
 		t.Fatal(err)
 	}
 	return l.records["op"].attempt

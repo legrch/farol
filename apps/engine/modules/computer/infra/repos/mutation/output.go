@@ -39,6 +39,11 @@ func (r *Repo) LoadProcessTerminal(ctx context.Context, id mutation.Identity) (*
 		}
 		return nil, r.ready(ctx)
 	}
+	if version, _ := declared(raw); version == 3 {
+		if record, err := decode(raw); err == nil && record.Binding().Identity == id {
+			return nil, &Failure{Code: "WORKSPACE_MUTATION_STATE_CORRUPT", owner: record.Binding().Connector.Client}
+		}
+	}
 	result, err := r.readProcessTerminal(ctx, key, id, raw)
 	if err != nil {
 		return nil, err

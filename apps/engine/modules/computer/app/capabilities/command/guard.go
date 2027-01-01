@@ -33,6 +33,9 @@ func (g *guard) current(held repo.LedgerHeld[*Attempt]) (<-chan struct{}, error)
 	attempt, exists := original(held, g.operation)
 	entry := held.Entry(g.operation)
 	p := g.original
+	if p == nil && exists && foreign(entry, attempt, g.ConnectorScope().Host.Client) {
+		return nil, refuse("PROCESS_RESULT_UNAVAILABLE")
+	}
 	// A record that left memory during the read was published and settled.
 	if p == nil && exists || p != nil && !entry.Rested && (attempt != p || entry.Phase == ledger.Pending || p.cancelUnknown || p.collectionErr != nil) {
 		return nil, uncertain()

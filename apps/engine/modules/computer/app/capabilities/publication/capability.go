@@ -249,7 +249,7 @@ func (s *Capability) withRenewalCurrent(ctx context.Context, scope *Renewal, ins
 			// The concrete host guard holds F and R here; never take them again.
 			id := s.identity()
 			if binding == nil || s.unknown || s.activation.Withdrawing || s.renewal != scope || s.known == nil ||
-				s.known.Publication != scope.Publication || scope.Host.ProfileID != id.ProfileID ||
+				s.known.Publication != scope.Publication || !scope.Host.Client.Valid() || scope.Host.ProfileID != id.ProfileID ||
 				scope.Host.BackendGeneration != id.BackendGeneration {
 				return s.unavailable()
 			}

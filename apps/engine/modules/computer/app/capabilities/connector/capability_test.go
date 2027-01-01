@@ -19,6 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/tests/support/files"
 	"github.com/legrch/farol/tests/support/workspacefixture"
 )
@@ -174,7 +175,7 @@ func newFixture(t *testing.T) fixture {
 	a := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3,
 		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}},
 		Capabilities: []authority.Capability{authority.Read, authority.List, authority.Write, authority.Shell}, Network: authority.NoNetwork, Commands: authority.WorkspaceCommands, ExpiresAt: c.Now().Add(time.Hour)}
-	l := capability.ConnectorLaunch{Host: connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: "digest", ConnectorGeneration: 7},
+	l := capability.ConnectorLaunch{Host: connector.Host{Client: identity.ChatGPT, ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: "digest", ConnectorGeneration: 7},
 		Admission: authority.Admission{Identity: authority.Identity{OwnerID: "owner", SessionID: "root-session", TaskID: "root-work-scope", TaskEpoch: 11}, AuthorityID: "root-authority", ComputerID: a.ComputerID, ComputerGeneration: a.Generation,
 			Policy: authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/work", Mode: authority.Subtree, Access: authority.WriteAccess, Paths: []string{"README.md"}}}, Capabilities: append([]authority.Capability(nil), a.Capabilities...), Network: a.Network, Commands: a.Commands, ExpiresAt: c.Now().Add(time.Second)}},
 		Participant: authority.ParticipantAdmission{ParticipantID: "root-participant", Role: authority.Main, MutationOwnership: authority.TaskOwnership}, TurnCorrelation: "root-correlation", Approval: a}

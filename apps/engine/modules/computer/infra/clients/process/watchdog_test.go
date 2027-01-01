@@ -24,6 +24,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -253,7 +254,7 @@ func (f *watchdogFixture) engine() capability.ProcessEngine {
 // scope is the provenance of the one command, on the computer of its snapshot.
 func (f *watchdogFixture) scope() process.ConnectorScope {
 	grant := f.lease.snapshot.Participant.Grant
-	return process.ConnectorScope{ConnectionID: "configured", Host: connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 2},
+	return process.ConnectorScope{ConnectionID: "configured", Host: connector.Host{Client: identity.ChatGPT, ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 2},
 		OwnerID: f.lease.binding.OwnerID, ComputerID: grant.ComputerID, CallID: "call", ComputerGeneration: grant.ComputerGeneration, Generation: 1}
 }
 

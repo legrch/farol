@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -31,7 +32,7 @@ var (
 func stored(kind string) *mutation.ConnectorOutcome {
 	return &mutation.ConnectorOutcome{Outcome: mutation.Outcome{OperationID: "operation", WorkspaceID: "work", ComputerGeneration: 3, Phase: "completed", Publication: "durable"},
 		RelativePath: "note.md",
-		Origin: mutation.ConnectorOrigin{BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 4,
+		Origin: mutation.ConnectorOrigin{Client: identity.ChatGPT, BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 4,
 			SessionID: "session", TaskID: "task", ParticipantID: "participant", TurnID: "turn", CallID: "call", TaskEpoch: 1, Generation: 2, Operation: mutation.Kind(kind)}}
 }
 

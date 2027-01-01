@@ -390,7 +390,7 @@ func TestOpenRunsItsStepsInOrder(t *testing.T) {
 	}
 	launch := h.ports.launch
 	policy, ownership := connector.LaunchPolicy(h.ports.approval, true, false)
-	if launch.Host != (connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", ConnectorGeneration: 7, LaunchDigest: "launch"}) ||
+	if launch.Host != (connector.Host{Client: identity.ChatGPT, ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", ConnectorGeneration: 7, LaunchDigest: "launch"}) ||
 		launch.TurnCorrelation != "id-5" || launch.Admission.Identity != (authority.Identity{OwnerID: "owner", SessionID: "id-1", TaskID: "id-2", TaskEpoch: 1}) ||
 		launch.Admission.AuthorityID != "id-3" || launch.Admission.ComputerID != "computer" || launch.Admission.ComputerGeneration != 3 ||
 		!samePolicy(launch.Admission.Policy, policy) || launch.Participant != (authority.ParticipantAdmission{ParticipantID: "id-4", Role: authority.Main, MutationOwnership: ownership}) ||

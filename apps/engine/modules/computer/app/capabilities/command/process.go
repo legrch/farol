@@ -6,6 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -70,6 +71,17 @@ func original(held repo.LedgerHeld[*Attempt], operation string) (*Attempt, bool)
 		return nil, false
 	}
 	return held.Attempt(operation)
+}
+
+// Client identifies the admission even before the reservation is made.
+func (p *Attempt) Client() identity.Client {
+	if p.execution.Origin != (process.ConnectorScope{}) {
+		return p.execution.Origin.Host.Client
+	}
+	if p.owner != nil {
+		return p.owner.Host().Client
+	}
+	return ""
 }
 
 // Read accessors; the caller holds the ledger Gate.

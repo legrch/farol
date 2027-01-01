@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
@@ -21,6 +22,7 @@ type targeted interface {
 // before it, Unran that it ended without an engine: the journal then holds
 // nothing of it, and only the record can tell its refusal.
 type mutating interface {
+	Client() identity.Client
 	targeted
 	Earlier() bool
 	Unran() bool
@@ -30,6 +32,7 @@ type mutating interface {
 // Unran: its reads never tell the refusal it ended with, so nothing of a command
 // that never ran has to outlive its record.
 type supervised interface {
+	Client() identity.Client
 	comparable
 	Generation() uint64
 	Process() ledger.Process
@@ -38,6 +41,7 @@ type supervised interface {
 
 // row is one ledger record, guarded by the ledger Gate.
 type row[M mutating, P supervised] struct {
+	Client           identity.Client
 	Workspace, Path  string
 	Generation       uint64
 	Pending, Settled bool
@@ -59,7 +63,7 @@ func (f *row[M, P]) Entry() ledger.Entry {
 	}
 	var process P
 	var mutation M
-	entry := ledger.Entry{Phase: ledger.PhaseOf(f.Pending, f.Settled),
+	entry := ledger.Entry{Client: f.Client, Phase: ledger.PhaseOf(f.Pending, f.Settled),
 		Edit: ledger.SettingsEdit(f.ConnectorScope, f.Workspace, f.Path, f.Generation)}
 	if f.Process != process {
 		facts := f.Process.Process()
@@ -70,14 +74,13 @@ func (f *row[M, P]) Entry() ledger.Entry {
 	return entry
 }
 
-// Rest implements recorded. What stays once the journal can answer for the record
-// is the mark that it left and, for a mutation that never ran, its refusal.
+// Rest keeps the client after eviction. An edit that never ran also keeps its refusal.
 func (r *row[M, P]) Rest() (*row[M, P], bool) {
 	was := r.Entry()
 	if !ledger.Rests(was) {
 		return nil, false
 	}
-	kept := &row[M, P]{Settled: true, ConnectorScope: true, Rested: true}
+	kept := &row[M, P]{Client: r.Client, Settled: true, ConnectorScope: true, Rested: true}
 	var mutation M
 	if r.Mutation != mutation && !was.Earlier && r.Mutation.Unran() {
 		kept.Failure = r.Failure

@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
@@ -269,7 +270,7 @@ func attached(t *testing.T) (*harness, *Renewal, *slot) {
 	h.access = authority.Snapshot{Participant: &participant, Approval: &approval}
 	owner := &slot{binding: &authority.Binding{}, h: h}
 	renewal := &Renewal{Owner: owner, Publication: h.svc.known.Publication,
-		Host: connector.Host{ProfileID: "profile", BackendGeneration: "backend", ConnectorGeneration: 2},
+		Host: connector.Host{Client: identity.ChatGPT, ProfileID: "profile", BackendGeneration: "backend", ConnectorGeneration: 2},
 		Seal: connector.ExecutionCeiling{Participant: participant.Clone(), Approval: approval.Clone()}}
 	h.svc.renewal = renewal
 	return h, renewal, owner

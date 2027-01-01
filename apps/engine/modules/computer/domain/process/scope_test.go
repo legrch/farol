@@ -8,10 +8,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 func scopes() (ConnectorScope, ReadScope, authority.Binding) {
-	host := connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("a", 64), ConnectorGeneration: 1}
+	host := connector.Host{Client: identity.ChatGPT, ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("a", 64), ConnectorGeneration: 1}
 	started := ConnectorScope{ConnectionID: "connection", Host: host, OwnerID: "owner", ComputerID: "computer", CallID: "call", ComputerGeneration: 4}
 	read := ReadScope{ConnectionID: "connection", Host: host, OwnerID: "owner", ComputerID: "computer", ComputerGeneration: 5}
 	return started, read, authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1}, ParticipantID: "participant", TurnID: "turn"}
@@ -22,6 +23,14 @@ func TestScopesAreBounded(t *testing.T) {
 	if !started.Valid() || !read.Valid() {
 		t.Fatal("valid scope refused")
 	}
+	for _, invalid := range []identity.Client{"", "unknown"} {
+		read.Host.Client = invalid
+		started.Host.Client = invalid
+		if read.Valid() || started.Valid() {
+			t.Fatal("admitted an invalid client", invalid)
+		}
+	}
+	started.Host.Client, read.Host.Client = identity.ChatGPT, identity.ChatGPT
 	read.Host.ConnectorGeneration = 0
 	started.CallID = strings.Repeat("c", 121)
 	if started.Valid() || read.Valid() {

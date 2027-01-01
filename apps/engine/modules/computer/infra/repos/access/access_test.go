@@ -186,7 +186,7 @@ func TestNativeMutationPublicationSerializesSoleStoreWithdrawal(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					selected := mutation.Selection{Owner: mutation.Owner{OperationID: "op", OwnerID: "owner", ProfileID: testBinding.ProfileID, ComputerID: "computer"}, ComputerGeneration: 3, Origin: mutation.ConnectorOrigin{BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1, SessionID: binding.SessionID, TaskID: binding.TaskID, TaskEpoch: binding.TaskEpoch, ParticipantID: binding.ParticipantID, TurnID: binding.TurnID, CallID: "call", Generation: 1, Operation: operation}}
+					selected := mutation.Selection{Owner: mutation.Owner{OperationID: "op", OwnerID: "owner", ProfileID: testBinding.ProfileID, ComputerID: "computer"}, ComputerGeneration: 3, Origin: mutation.ConnectorOrigin{Client: identity.ChatGPT, BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1, SessionID: binding.SessionID, TaskID: binding.TaskID, TaskEpoch: binding.TaskEpoch, ParticipantID: binding.ParticipantID, TurnID: binding.TurnID, CallID: "call", Generation: 1, Operation: operation}}
 					s, err := engine.Attempt(selected, lease)
 					if err != nil {
 						t.Fatal(err)

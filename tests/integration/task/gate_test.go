@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/tests/support/mapping"
 )
 
@@ -21,7 +22,7 @@ func TestRootEffectsGateMembership(t *testing.T) {
 	p := newTaskPublicationFixture(t)
 	receipt := p.publish(t, nil)
 	root := p.ingress
-	host := connector.Host{ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1}
+	host := connector.Host{Client: identity.ChatGPT, ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1}
 	guard := publication.NewGuard(root.root, &sync.Mutex{}, ctx, host, mapping.PublicationFromWire(*receipt), 2)
 	serialized := map[string]func() error{
 		"publish": func() error {

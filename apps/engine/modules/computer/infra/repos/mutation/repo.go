@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 const maxRecordBytes = 64 * 1024
@@ -17,9 +18,17 @@ var errExists = errors.New("mutation target already exists")
 
 // Failure never carries a path or raw OS diagnostic. An unknown publication
 // fences this retained writer; a different constructor is not recovery authority.
-type Failure struct{ Code string }
+type Failure struct {
+	Code  string
+	owner identity.Client
+}
 
 func (e *Failure) Error() string { return e.Code }
+
+// ForeignTo recognizes a valid record of the other kind at this exact key.
+func (e *Failure) ForeignTo(caller identity.Client) bool {
+	return e != nil && e.owner.Valid() && e.owner != caller
+}
 
 func failure(code string) error {
 	return &Failure{Code: code}

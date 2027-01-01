@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -35,6 +36,8 @@ type connectorCurrentGuard struct {
 	calls int
 	hook  func(int, func() error) error
 }
+
+func (g *connectorCurrentGuard) Client() identity.Client { return identity.ChatGPT }
 
 func (g *connectorCurrentGuard) WithMutationObservation(_ context.Context, id mutation.Identity, workspace, path string, inspect func() error) error {
 	g.t.Helper()

@@ -19,6 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/pkg/fake"
@@ -28,7 +29,7 @@ import (
 // No native filesystem, native process, provider or production constructor runs.
 func processFixture() (*Repo, *memory, process.ConnectorScope, process.Intent) {
 	r, m, _ := fixture()
-	s := process.ConnectorScope{Host: connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 2}, OwnerID: "owner", ComputerID: "computer", CallID: "call", ComputerGeneration: 7, Generation: 4}
+	s := process.ConnectorScope{Host: connector.Host{Client: identity.ChatGPT, ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 2}, OwnerID: "owner", ComputerID: "computer", CallID: "call", ComputerGeneration: 7, Generation: 4}
 	i := process.Intent{OperationID: "op", Binding: authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 3}, ParticipantID: "participant", TurnID: "turn"}, Seal: process.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "work", Root: "/workspace/code", Cwd: "/workspace/code/sub", RootIdentity: authority.RootIdentity{Device: "12", Inode: "34"}}, Deadline: time.Unix(1900000000, 123456789)}
 	return r, m, s, i
 }
@@ -808,6 +809,39 @@ func TestProcessConnectionRoundTrip(t *testing.T) {
 		got, _, err := decodeProcess(raw)
 		if err != nil || got != scope {
 			t.Fatal("lost connection", id, err)
+		}
+	}
+}
+
+func TestAChangeOfClientCannotReserveTheOperationAgain(t *testing.T) {
+	r, m, scope, intent := processFixture()
+	processReceipt(t, processAdapter(t, r, scope), intent, repo.Reserved)
+	scope.Host.Client = identity.ClaudeLocal
+	got, err := processAdapter(t, r, scope).Reserve(t.Context(), intent)
+	code(t, err, "WORKSPACE_MUTATION_BINDING_MISMATCH")
+	if got != nil || !errors.Is(err, repo.ErrOperationRecorded) || m.creates != 1 || m.replaces != 0 {
+		t.Fatal("a client change minted a permit", got, err)
+	}
+}
+
+func TestProcessClientEncoding(t *testing.T) {
+	_, _, scope, intent := processFixture()
+	for _, owner := range []identity.Client{identity.ChatGPT, identity.ClaudeLocal} {
+		scope.Host.Client = owner
+		raw, err := encodeProcess(scope, intent)
+		if err != nil || bytes.Contains(raw, []byte(`"client"`)) != (owner == identity.ClaudeLocal) {
+			t.Fatal("unexpected process client field", owner, err)
+		}
+		got, _, err := decodeProcess(raw)
+		if err != nil || got != scope {
+			t.Fatal("lost process owner", owner, err)
+		}
+		if owner == identity.ClaudeLocal {
+			for _, name := range []string{"other", "", "chatgpt"} {
+				if _, _, err := decodeProcess(bytes.Replace(raw, []byte(owner), []byte(name), 1)); err == nil {
+					t.Fatal("accepted noncanonical client", name)
+				}
+			}
 		}
 	}
 }

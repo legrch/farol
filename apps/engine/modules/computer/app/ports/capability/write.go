@@ -1,6 +1,10 @@
 package capability
 
-import "context"
+import (
+	"context"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+)
 
 // Writes are the attempts of the connector's edits on the root's operation
 // ledger, as the connector's mutation operations use them. Each method reads the
@@ -18,11 +22,12 @@ type Writes interface {
 	// Find is one look at the ledger for the operation on workspace and path.
 	// After an error the caller discloses nothing: the operation is of another
 	// target or kind, is still in progress, or the ledger cannot be read.
-	Find(operation, workspace, path string) (FoundWrite, error)
+	Find(operation, workspace, path string, caller identity.Client) (FoundWrite, error)
 }
 
 // WriteAttempt is what one edit is admitted with.
 type WriteAttempt struct {
+	Client                       identity.Client
 	OperationID, Workspace, Path string
 	// Generation is the Computer generation the edit is admitted under.
 	Generation uint64

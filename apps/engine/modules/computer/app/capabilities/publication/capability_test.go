@@ -395,7 +395,7 @@ func TestWithRenewalCurrentChecksTheAttachedSlot(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h := renewable(t)
 			owner := &slot{binding: &authority.Binding{}, h: h}
-			renewal := &Renewal{Owner: owner, Publication: h.svc.known.Publication, Host: connector.Host{ProfileID: "profile", BackendGeneration: "backend", ConnectorGeneration: 2}}
+			renewal := &Renewal{Owner: owner, Publication: h.svc.known.Publication, Host: connector.Host{Client: identity.ChatGPT, ProfileID: "profile", BackendGeneration: "backend", ConnectorGeneration: 2}}
 			h.svc.renewal = renewal
 			if tc.edit != nil {
 				tc.edit(h, renewal, owner)

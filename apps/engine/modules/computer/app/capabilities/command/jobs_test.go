@@ -1,6 +1,9 @@
 package command
 
-import "testing"
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	"testing"
+)
 
 func TestJobsAreTheFullCommandsOfTheConnection(t *testing.T) {
 	h := newHarness(t)
@@ -17,6 +20,7 @@ func TestJobsAreTheFullCommandsOfTheConnection(t *testing.T) {
 		p.full, p.handle, p.startedAt = true, "child", 7
 		p.execution.Origin.ConnectionID, p.execution.Origin.OwnerID, p.execution.Origin.ComputerID = "configured", origin.OwnerID, origin.ComputerID
 		p.execution.Origin.Host.ProfileID = origin.ProfileID
+		p.execution.Origin.Host.Client = identity.ChatGPT
 		edit(p)
 		h.stage(name, p, true)
 	}

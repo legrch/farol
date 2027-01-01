@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -120,6 +121,7 @@ func (a *connectorProcessReservation) existing(ctx context.Context, expected, ob
 // v4 is a reservation only. It adds no terminal result or persisted liveness.
 // Field order and exact re-encoding are part of this content-free format.
 type processHost struct {
+	Client              string `json:"client,omitempty"`
 	ProfileID           string `json:"profileId"`
 	BackendGeneration   string `json:"backendGeneration"`
 	BuildID             string `json:"buildId"`
@@ -184,7 +186,7 @@ func processIdentifier(v string, max int) bool {
 }
 func validProcessScope(s process.ConnectorScope) bool {
 	h := s.Host
-	return (s.ConnectionID == "" || process.Identifier(s.ConnectionID)) && processIdentifier(s.OwnerID, 160) && processIdentifier(s.ComputerID, 160) && processIdentifier(s.CallID, 120) &&
+	return h.Client.Valid() && (s.ConnectionID == "" || process.Identifier(s.ConnectionID)) && processIdentifier(s.OwnerID, 160) && processIdentifier(s.ComputerID, 160) && processIdentifier(s.CallID, 120) &&
 		processIdentifier(h.ProfileID, 160) && processIdentifier(h.BackendGeneration, 120) && processIdentifier(h.BuildID, 120) &&
 		processIdentifier(h.RuntimeID, 120) && mutation.SHA256(h.LaunchDigest) && h.ConnectorGeneration > 0
 }
@@ -203,7 +205,7 @@ func encodeProcess(s process.ConnectorScope, i process.Intent) ([]byte, error) {
 	}
 	h, b, seal := s.Host, i.Binding, i.Seal
 	e := processEnvelope{Version: 4, Kind: "workspace_connector_process", Record: processRecord{
-		Scope: processScope{Host: processHost{h.ProfileID, h.BackendGeneration, h.BuildID, h.RuntimeID, h.LaunchDigest, strconv.FormatUint(h.ConnectorGeneration, 10)},
+		Scope: processScope{Host: processHost{h.Client.Stored(), h.ProfileID, h.BackendGeneration, h.BuildID, h.RuntimeID, h.LaunchDigest, strconv.FormatUint(h.ConnectorGeneration, 10)},
 			ConnectionID: s.ConnectionID, OwnerID: s.OwnerID, ComputerID: s.ComputerID, CallID: s.CallID, ComputerGeneration: strconv.FormatUint(s.ComputerGeneration, 10), Generation: strconv.FormatUint(s.Generation, 10)},
 		Intent: processIntent{OperationID: i.OperationID, Binding: processBinding{b.OwnerID, b.SessionID, b.TaskID, strconv.FormatUint(b.TaskEpoch, 10), b.ParticipantID, b.TurnID},
 			Seal: processSeal{seal.Digest, seal.WorkspaceID, seal.Root, seal.Cwd, seal.RootIdentity.Device, seal.RootIdentity.Inode, seal.Write, seal.Full}, Deadline: strconv.FormatInt(i.Deadline.UnixNano(), 10)},
@@ -231,6 +233,10 @@ func decodeProcess(raw []byte) (process.ConnectorScope, process.Intent, error) {
 		return corrupt()
 	}
 	s, i := e.Record.Scope, e.Record.Intent
+	owner, ok := identity.StoredClient(s.Host.Client)
+	if !ok {
+		return corrupt()
+	}
 	generation, err := strconv.ParseUint(s.Host.ConnectorGeneration, 10, 64)
 	if err != nil {
 		return corrupt()
@@ -252,7 +258,7 @@ func decodeProcess(raw []byte) (process.ConnectorScope, process.Intent, error) {
 		return corrupt()
 	}
 	scope := process.ConnectorScope{Host: connector.Host{
-		ProfileID: s.Host.ProfileID, BackendGeneration: s.Host.BackendGeneration, BuildID: s.Host.BuildID, RuntimeID: s.Host.RuntimeID,
+		Client: owner, ProfileID: s.Host.ProfileID, BackendGeneration: s.Host.BackendGeneration, BuildID: s.Host.BuildID, RuntimeID: s.Host.RuntimeID,
 		LaunchDigest: s.Host.LaunchDigest, ConnectorGeneration: generation},
 		ConnectionID: s.ConnectionID, OwnerID: s.OwnerID, ComputerID: s.ComputerID, CallID: s.CallID, ComputerGeneration: computerGeneration, Generation: operationGeneration}
 	intent := process.Intent{OperationID: i.OperationID,

@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 func TestRunningChecksTheOriginalCeilingAndFixedDeadline(t *testing.T) {
@@ -16,7 +17,7 @@ func TestRunningChecksTheOriginalCeilingAndFixedDeadline(t *testing.T) {
 	approval.Commands = authority.FullCommands
 	participant := authority.Participant{ParticipantID: "participant"}
 	participant.Grant.Commands = authority.FullCommands
-	host := connector.Host{ProfileID: "profile", ConnectorGeneration: 7}
+	host := connector.Host{Client: identity.ChatGPT, ProfileID: "profile", ConnectorGeneration: 7}
 	slot := &Slot[parts]{host: host}
 	ceiling := connector.ExecutionCeiling{Participant: participant, Approval: approval}
 	b, err := h.service.join(slot, ceiling, nil)
@@ -108,6 +109,15 @@ func TestOpenRetainedParticipantDecision(t *testing.T) {
 		// installed no slot (boot TestComputerConnectorRetainedParticipantDecisionCallsTheJournalExactly).
 		if len(h.service.recentOpens) != 2 || h.service.current != nil {
 			t.Fatal("attempts or slot", len(h.service.recentOpens), h.service.current)
+		}
+	})
+	t.Run("another client at the same generation", func(t *testing.T) {
+		h, seal := retain(t)
+		h.ports.live = &seal
+		h.service.retained.Client = identity.ClaudeLocal
+		out, err := h.openWith(h.openCommand("next"))
+		if err != nil || out.Opened.Execution.ParticipantID == seal.ParticipantID || h.ports.launch.Host.Client != identity.ChatGPT {
+			t.Fatal("resumed a foreign participant", out, err)
 		}
 	})
 	t.Run("other generation", func(t *testing.T) {

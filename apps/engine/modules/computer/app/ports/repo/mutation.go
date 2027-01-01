@@ -3,8 +3,17 @@ package repo
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
+
+// OtherKind identifies a validated record of another kind at the requested
+// connector key. A reader can hide a foreign operation while preserving the
+// existing failure for a wrong-kind lookup by the original client.
+type OtherKind interface {
+	error
+	ForeignTo(identity.Client) bool
+}
 
 type MutationAdmissionStatus string
 

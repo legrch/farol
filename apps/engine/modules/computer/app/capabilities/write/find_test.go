@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 func find(t *testing.T, l *editLedger, record *editRecord) capability.FoundWrite {
@@ -12,7 +13,7 @@ func find(t *testing.T, l *editLedger, record *editRecord) capability.FoundWrite
 	if record != nil {
 		l.records["op"] = record
 	}
-	found, err := over(l).Find("op", "work", "note.md")
+	found, err := over(l).Find("op", "work", "note.md", identity.ChatGPT)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +52,7 @@ func TestFindAnswersWhatTheLedgerHolds(t *testing.T) {
 	} {
 		l := newLedger()
 		l.records["op"] = tc.record
-		found, err := over(l).Find("op", "work", "note.md")
+		found, err := over(l).Find("op", "work", "note.md", identity.ChatGPT)
 		requireCode(t, err, tc.code)
 		if found != nil {
 			t.Fatal(name, "disclosed")

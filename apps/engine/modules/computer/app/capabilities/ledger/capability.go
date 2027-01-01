@@ -55,7 +55,7 @@ func New[M mutating, P supervised](d Deps, verify func(string) error) (*Capabili
 	out.mutations, err = newView(l, accessorsOf(verify,
 		func(r *row[M, P]) M { return r.Mutation },
 		func(a M) *row[M, P] {
-			return &row[M, P]{Workspace: a.Workspace(), Path: a.Path(), Generation: a.Generation(), Pending: true, ConnectorScope: true, Mutation: a}
+			return &row[M, P]{Workspace: a.Workspace(), Path: a.Path(), Generation: a.Generation(), Client: a.Client(), Pending: true, ConnectorScope: true, Mutation: a}
 		}))
 	if err != nil {
 		return nil, err
@@ -63,7 +63,7 @@ func New[M mutating, P supervised](d Deps, verify func(string) error) (*Capabili
 	out.processes, err = newView(l, accessorsOf(verify,
 		func(r *row[M, P]) P { return r.Process },
 		func(a P) *row[M, P] {
-			return &row[M, P]{Generation: a.Generation(), Pending: true, ConnectorScope: true, Process: a}
+			return &row[M, P]{Generation: a.Generation(), Client: a.Client(), Pending: true, ConnectorScope: true, Process: a}
 		}))
 	if err != nil {
 		return nil, err

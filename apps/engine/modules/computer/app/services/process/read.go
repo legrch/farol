@@ -2,6 +2,7 @@ package process
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -71,17 +72,18 @@ func (c *Service) cold(ctx context.Context, lease *readLease, q ReadQuery, found
 		return nil, currentErr
 	}
 	if err != nil {
+		var other repo.OtherKind
+		if errors.As(err, &other) && other.ForeignTo(scope.Host.Client) {
+			return nil, refuse("PROCESS_RESULT_UNAVAILABLE")
+		}
 		return nil, uncertain()
 	}
-	if result == nil {
+	if result == nil || result.Scope.Host.Client != scope.Host.Client || !result.Scope.BelongsTo(scope.ConnectionID) {
 		return nil, refuse("PROCESS_RESULT_UNAVAILABLE")
 	}
 	if !result.Valid() || result.Intent.OperationID != operation ||
 		result.Scope.OwnerID != identity.OwnerID || result.Scope.Host.ProfileID != identity.ProfileID || result.Scope.ComputerID != identity.ComputerID {
 		return nil, uncertain()
-	}
-	if !result.Scope.BelongsTo(scope.ConnectionID) {
-		return nil, refuse("PROCESS_RESULT_UNAVAILABLE")
 	}
 	var workspace client.ObservationWorkspace
 	if !result.Intent.Seal.Full {

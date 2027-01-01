@@ -8,10 +8,11 @@ import (
 
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-var connectorReadOrigin = mutation.ConnectorOrigin{BuildID: "original-build", BackendGeneration: "original-backend", RuntimeID: "original-runtime", ConnectorGeneration: 9007199254740993,
+var connectorReadOrigin = mutation.ConnectorOrigin{Client: identity.ChatGPT, BuildID: "original-build", BackendGeneration: "original-backend", RuntimeID: "original-runtime", ConnectorGeneration: 9007199254740993,
 	SessionID: "original-session", TaskID: "original-task", TaskEpoch: 1, ParticipantID: "original-participant", TurnID: "original-turn", CallID: "original-call", Generation: 1, Operation: mutation.WriteKind}
 
 // Real connector/execution/read policy with injected journal, clock and endpoint.

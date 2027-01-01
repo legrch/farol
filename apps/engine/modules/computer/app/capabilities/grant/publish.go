@@ -10,7 +10,7 @@ import (
 
 func (r *Capability) PublishConnector(ctx context.Context, input capability.ConnectorLaunch) (capability.ConnectorPublication, error) {
 	var result capability.ConnectorPublication
-	if input.Host.ProfileID != r.profileID {
+	if !input.Host.Client.Valid() || input.Host.ProfileID != r.profileID {
 		return result, unavailable()
 	}
 	var before repo.ApprovalStatus

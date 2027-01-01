@@ -120,9 +120,24 @@ func TestFullLaunchNeedsOnlyTheSharedWriter(t *testing.T) {
 	}
 }
 
-func TestConnectionIdentityUsesOnlyConfiguredGenerationAndProfile(t *testing.T) {
-	host := Host{ProfileID: "profile", ConnectorGeneration: 2}
+func TestConnectionIdentityUsesClientGenerationAndProfile(t *testing.T) {
+	host := Host{Client: identity.ChatGPT, ProfileID: "profile", ConnectorGeneration: 2}
 	id := host.ConnectionID()
+	if id != "544c38d0a8f6bed9eefa07aa7e3652173a2b39df931201dd25cd84d68fa22289" {
+		t.Fatal("the original connection changed", id)
+	}
+	local := host
+	local.Client = identity.ClaudeLocal
+	if local.ConnectionID() != "7a1adcb44c5db7476e71ff6133598ecb3f29aa6cf336df976df2184f92a6dad8" || local.ConnectionID() == id {
+		t.Fatal("local client did not get its own connection")
+	}
+	for _, client := range []identity.Client{"", "unknown"} {
+		other := host
+		other.Client = client
+		if got := other.ConnectionID(); got != "" {
+			t.Fatal(client, got)
+		}
+	}
 	host.RuntimeID, host.LaunchDigest, host.BackendGeneration = "new", "other", "later"
 	if !ValidDigest(id) || host.ConnectionID() != id {
 		t.Fatal("runtime affected connection identity")

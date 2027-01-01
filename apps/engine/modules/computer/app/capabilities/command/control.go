@@ -22,7 +22,11 @@ type control struct {
 // operation for slot. The engine keeps its one-shot cancellation ACK.
 func (r *Capability) Control(operation, handle string, slot capability.Slot) (capability.CommandControl, error) {
 	c, _ := r.read()
-	if c.d.Ledger == nil {
+	if c.d.Ledger == nil || slot == nil {
+		return nil, refuse("PROCESS_UNAVAILABLE")
+	}
+	host := slot.Host()
+	if !host.Client.Valid() {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
 	var claim *control
@@ -32,10 +36,12 @@ func (r *Capability) Control(operation, handle string, slot capability.Slot) (ca
 		attempt, _ := held.Attempt(operation)
 		entry := held.Entry(operation)
 		switch {
-		case ledger.StartBlocked(*held.State()) || entry.Missing || entry.Phase == ledger.Pending || attempt == nil || !attempt.hasService():
+		case attempt == nil || attempt.execution.Origin.Host.Client != host.Client:
+			err = refuse("PROCESS_UNAVAILABLE")
+		case ledger.StartBlocked(*held.State()) || entry.Missing || entry.Phase == ledger.Pending || !attempt.hasService():
 			err = refuse("PROCESS_UNAVAILABLE")
 		// Only Full supports a later slot of the same trusted client.
-		case !attempt.execution.Origin.BelongsTo(slot.ConnectionID()) || !attempt.full && (attempt.owner != slot || attempt.execution.Origin.Host != slot.Host()):
+		case !attempt.execution.Origin.BelongsTo(slot.ConnectionID()) || !attempt.full && (attempt.owner != slot || attempt.execution.Origin.Host != host):
 			err = refuse("PROCESS_CONTROL_LIFETIME_MISMATCH")
 		case attempt.cancelling || attempt.capturing:
 			err = refuse("PROCESS_UNAVAILABLE")

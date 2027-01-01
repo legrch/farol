@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -156,5 +157,67 @@ func TestObservationRefusesAForeignIdentity(t *testing.T) {
 	requireCode(t, out.WithMutationObservation(context.Background(), id, "work", "../x", inspect), "COMPUTER_INVALID_REQUEST")
 	if called {
 		t.Fatal("refused observation inspected")
+	}
+}
+
+func TestObserveHidesAnotherClientsEditBeforeItsTargetOrOutcome(t *testing.T) {
+	for _, owner := range []identity.Client{identity.ChatGPT, identity.ClaudeLocal} {
+		for _, mode := range []string{"done", "denied", "pending", "unknown", "stored", "repeat"} {
+			t.Run(string(owner)+"/"+mode, func(t *testing.T) {
+				h := newMutationHarness(t)
+				h.slot.caller = owner
+				other := *h.slot
+				other.caller = identity.ClaudeLocal
+				if owner == identity.ClaudeLocal {
+					other.caller = identity.ChatGPT
+				}
+				if mode == "denied" {
+					h.slot.denied = errors.New("private refusal")
+				}
+				if mode == "unknown" {
+					h.f.store.saveErr = errors.New("lost acknowledgement")
+				}
+				ctx := t.Context()
+				response, err := For(h.c, h.slot).Mutate(ctx, h.command("op"))
+				if mode == "denied" {
+					if err != h.slot.denied {
+						t.Fatal("expected the original refusal", err)
+					}
+				} else if mode == "unknown" {
+					if err != nil || response.Response.Publication != "memory_only" {
+						t.Fatal("expected a lost acknowledgement", response, err)
+					}
+				} else if err != nil || response.Response.Origin.Client != owner {
+					t.Fatal("wrong client at admission", response, err)
+				}
+				readable(h)
+				switch mode {
+				case "stored", "repeat":
+					h.l.records = map[string]*mutationRecord{}
+				case "pending":
+					h.l.records["op"].pending = true
+				}
+				if mode == "repeat" {
+					_, err = For(h.c, &other).Mutate(ctx, h.command("op"))
+					var repeated *Unsettled
+					if !errors.As(err, &repeated) {
+						t.Fatal("admitted a foreign repeat", err)
+					}
+					boundaryCode(t, repeated.Cause, "COMPUTER_MUTATION_OPERATION_CONFLICT")
+				}
+				for _, path := range []string{"note.md", "other.md"} {
+					query := ObserveQuery{OperationID: "op", Request: ConnectorObservation{WorkspaceID: "work", RelativePath: path}}
+					got, err := For(h.c, &other).Observe(ctx, query)
+					if got != nil {
+						t.Fatal("disclosed a foreign edit", got)
+					}
+					boundaryCode(t, err, "COMPUTER_MUTATION_OPERATION_NOT_FOUND")
+				}
+				if mode == "done" {
+					_, err = For(h.c, &other).Mutate(ctx, h.command("op"))
+					boundaryCode(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
+				}
+			})
+		}
 	}
 }
