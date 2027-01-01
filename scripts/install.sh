@@ -387,6 +387,11 @@ def process_rows(lines):
             raise ValueError('unparseable process table')
         yield int(match.group(1)), match.group(3)
 
+def process_path(pid, executable):
+    if not executable.startswith('/') and ('farol' in executable.lower() or executable.lower() == 'electron'):
+        return resolve_executable(pid)
+    return executable
+
 def confirm_launch(rows):
     runtime = installed + '/Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron'
     deadline = time.monotonic() + 30
@@ -395,8 +400,7 @@ def confirm_launch(rows):
         for pid, executable in rows:
             if first is not None and pid != first:
                 continue
-            if not executable.startswith('/') and ('farol' in executable.lower() or executable.lower() == 'electron'):
-                executable = resolve_executable(pid)
+            executable = process_path(pid, executable)
             if executable == runtime:
                 if first is not None:
                     return True
@@ -419,10 +423,9 @@ try:
     if mode == 'started':
         sys.exit(0 if confirm_launch(rows) else 1)
     for pid, executable in rows:
-        if not executable.startswith('/') and 'farol' in executable.lower():
-            executable = resolve_executable(pid)
-            if executable is None:
-                continue
+        executable = process_path(pid, executable)
+        if executable is None:
+            continue
         owned = executable.startswith(installed + '/') or executable.startswith(profile + '/')
         # Explicitly identified Dev and Owner Preview bundles are distinct.
         other = any('/' + name + '.app/' in executable for name in ('Farol Dev', 'Farol Owner Preview'))
@@ -446,11 +449,9 @@ check_stopped() {
   return 0
 }
 
-# Keep the original directory identity together with the numbers read from it.
-if [ "$replace" = yes ]; then
-  unrecognized='The Farol in Applications could not be recognized. No app files were changed.'
-  /usr/bin/python3 -I - "$installed" "$tmp/original" <<'PY' || fail "$unrecognized"
-import json, os, plistlib, re, stat, sys
+observe_installed() {
+  /usr/bin/python3 -I - "$installed" "$1" <<'PY'
+import json, os, plistlib, re, stat, subprocess, sys
 app, record = sys.argv[1:]
 try:
     flags = os.O_DIRECTORY | os.O_NOFOLLOW
@@ -468,17 +469,31 @@ try:
             or not re.fullmatch(r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)', version)
             or not re.fullmatch('[0-9]+', build)):
         sys.exit(1)
+    signature = 'unknown'
+    try:
+        result = subprocess.run(['/usr/bin/codesign', '-d', '--verbose=2', app],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        lines = result.stdout.splitlines()
+        teams = [line for line in lines if line.startswith(b'TeamIdentifier=')]
+        if result.returncode > 0 and b'code object is not signed at all' in result.stdout:
+            signature = 'unsigned'
+        elif result.returncode == 0 and len(teams) == 1:
+            if teams[0] == b'TeamIdentifier=not set':
+                signature = 'unsigned'
+            elif re.fullmatch(b'TeamIdentifier=[A-Za-z0-9]+', teams[0]):
+                signature = 'signed'
+    except OSError:
+        pass
     with open(record, 'x') as stream:
-        json.dump([info.st_dev, info.st_ino, info.st_ctime_ns, version, build], stream)
+        json.dump([info.st_dev, info.st_ino, info.st_ctime_ns, version, build, signature], stream)
+    print(signature)
 except Exception:
     sys.exit(1)
 PY
+}
+if [ "$replace" = yes ]; then
+  signature=$(observe_installed "$tmp/original") || fail 'The Farol in Applications could not be recognized. No app files were changed.'
   check_stopped || fail 'Quit Farol with Command+Q, then run this installer again. No app files were changed.'
-  signed=no
-  if details=$(/usr/bin/codesign -d --verbose=2 "$installed" 2>&1) &&
-     printf '%s\n' "$details" | /usr/bin/grep -Eq '^TeamIdentifier=[A-Za-z0-9]+$'; then
-    signed=yes
-  fi
 fi
 if [ "$version" = latest ]; then
   printf '%s\n' 'Finding the newest published stable release...'
@@ -508,15 +523,19 @@ plist_value() { /usr/libexec/PlistBuddy -c "Print :$2" "$1" 2>/dev/null; }
 [ "$(plist_value "$plist" CFBundleIdentifier)" = io.github.legrch.farol ] || fail 'bundle identifier mismatch'
 [ "$(plist_value "$plist" CFBundleShortVersionString)" = "$version" ] || fail 'bundle version mismatch'
 if [ "$replace" = yes ]; then
-  if [ "$signed" = yes ] && [ "$schema" = farol.github-release/1 ]; then
-    fail 'The Farol in Applications is signed and this release is not. No app files were changed.'
+  if [ "$schema" = farol.github-release/1 ]; then
+    case "$signature" in
+      unsigned) ;;
+      signed) fail 'The Farol in Applications is signed and this release is not. No app files were changed.' ;;
+      *) fail 'The signature of the Farol in Applications could not be read. No app files were changed.' ;;
+    esac
   fi
   build=$(plist_value "$plist" CFBundleVersion) || fail 'cannot read the release build number'
   /usr/bin/python3 -I - "$tmp/original" "$version" "$build" <<'PY' || fail 'The Farol in Applications is newer than this release. No app files were changed.'
 import json, re, sys
 record, version, build = sys.argv[1:]
 with open(record) as stream:
-    _, _, _, previous, number = json.load(stream)
+    _, _, _, previous, number, _ = json.load(stream)
 def numeric(value):
     digits = value.lstrip('0')
     return len(digits), digits
@@ -722,7 +741,7 @@ import ctypes, json, os, stat, sys
 slot, staged, record, direction = sys.argv[1:]
 library = ctypes.CDLL(None, use_errno=True)
 with open(record) as stream:
-    device, inode, changed, _, _ = json.load(stream)
+    device, inode, changed, _, _, _ = json.load(stream)
 current = os.lstat(slot)
 copy = os.lstat(staged)
 if not stat.S_ISDIR(current.st_mode) or not stat.S_ISDIR(copy.st_mode):
@@ -741,6 +760,9 @@ else:
 if library.renamex_np(os.fsencode(staged), os.fsencode(slot), 0x2) != 0:
     sys.exit(1)
 PY
+  check_position "$1"
+}
+check_position() {
   position=$(/usr/bin/python3 -I - "$installed" "$stage/Farol.app" "$tmp/original" <<'PY'
 import json, os, stat, sys
 slot, staged, record = sys.argv[1:]
@@ -762,15 +784,20 @@ else:
     sys.exit(1)
 PY
   ) || fail 'Could not confirm the location of both copies of Farol.'
-  if [ "$position" = original ]; then
+  if [ "$1" = launched ]; then
+    [ "$position" = replacement ] || fail 'Could not confirm the location of both copies of Farol.'
+  elif [ "$position" = original ]; then
     keep_stage=no
     [ "$1" = restore ] || fail 'Could not replace Farol in Applications. No app files were changed.'
     fail 'The new Farol did not open. The earlier Farol is back in Applications.'
+  elif [ "$1" = restore ]; then
+    fail 'The earlier Farol could not be restored.'
   fi
-  [ "$1" = replace ] || fail 'The earlier Farol could not be restored.'
 }
 check_stopped || fail 'Farol started during the installation; no app files were changed'
 if [ "$replace" = yes ]; then
+  observe_installed "$tmp/current" >/dev/null && /usr/bin/cmp -s "$tmp/original" "$tmp/current" ||
+    fail 'The Farol in Applications changed during the installation. No app files were changed.'
   exchange replace
 else
   place
@@ -778,6 +805,7 @@ fi
 /usr/bin/open "$installed" || launch_failed 'it did not open'
 running started || launch_failed 'the start could not be confirmed'
 if [ "$replace" = yes ]; then
+  check_position launched
   keep_stage=no
   printf 'Replaced and opened: Farol %s\n' "$actual"
 else
