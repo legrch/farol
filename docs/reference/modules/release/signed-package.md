@@ -251,6 +251,18 @@ whose `build-manifest.json` then names it as `launcher`:
 task package -- --launcher=native --go-inputs=<absolute path of the inputs file>
 ```
 
+The backend builds with cgo disabled. For the launcher the build resolves
+Xcode, clang, ld and the macOS SDK through `/usr/bin/xcrun`. It sets `CC`,
+`SDKROOT` and `DEVELOPER_DIR` for that compilation. The launcher declaration
+records these paths, the linker path, the Xcode and SDK build numbers and
+both programs' SHA-256 digests in `nativeToolchain`. A change between the
+measurements before and after compilation fails with `NATIVE_TOOLCHAIN_MOVED`.
+
+An ordinary unsigned build records the local identity. Packaging with
+`--updates` and signing each require the recorded identity to match
+`tooling/native-toolchain.json` exactly. A different toolchain fails with
+`NATIVE_TOOLCHAIN_UNAPPROVED`. Signing preserves the identity in `rawLauncher`.
+
 Without `--launcher=native` the package has the shell script, and its manifest does not
 speak of a program that it does not have. A signed package always has the native one.
 

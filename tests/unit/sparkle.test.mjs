@@ -1,3 +1,4 @@
+import nativeToolchain from "../../tooling/native-toolchain.json" with { type: "json" };
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
@@ -88,7 +89,7 @@ async function candidate() {
     await notice(),
   );
   await fs.writeFile(plist(), xml(updatePlist(feed)));
-  return { launcher: {}, updates: input.updates };
+  return { launcher: { nativeToolchain }, updates: input.updates };
 }
 
 describe("the update declaration", () => {
@@ -141,7 +142,7 @@ describe("the update declaration", () => {
       verifyUpdates(app(), manifest, false, treeSha256),
     ).rejects.toThrow("SPARKLE_FRAMEWORK_UNTRUSTED");
     manifest.rawUpdates = structuredClone(manifest.updates);
-    manifest.rawLauncher = {};
+    manifest.rawLauncher = { nativeToolchain };
     await expect(
       verifyUpdates(app(), manifest, true, treeSha256),
     ).rejects.toThrow("SPARKLE_FRAMEWORK_UNTRUSTED");

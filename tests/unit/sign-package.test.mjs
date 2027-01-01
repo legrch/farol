@@ -1,3 +1,4 @@
+import nativeToolchain from "../../tooling/native-toolchain.json" with { type: "json" };
 import {
   source as sparkleSource,
   frameworkInventory,
@@ -185,6 +186,7 @@ var REVIEWED = ["${tunnel.sha256}"];
       core,
       launcher: {
         path: LAUNCHER,
+        nativeToolchain,
         size: launcher.length,
         sha256: sha256(launcher),
       },
@@ -209,6 +211,11 @@ var REVIEWED = ["${tunnel.sha256}"];
           },
         },
   );
+  if (change.otherCompiler)
+    manifest.launcher.nativeToolchain = {
+      ...nativeToolchain,
+      ldSha256: "1".repeat(64),
+    };
   await put(at("build-manifest.json"), json(manifest));
   vendor ??= {
     runtimeTree: await treeDigest(path.join(app, RUNTIME)),
@@ -1077,6 +1084,7 @@ describe("the signing stage", () => {
 
 describe("the unsigned package that is to be signed", () => {
   it.each([
+    ["NATIVE_TOOLCHAIN_UNAPPROVED", () => ({ otherCompiler: true })],
     ["SIGNING_UPDATES_REQUIRED", () => ({ noUpdates: true })],
     [
       "UPDATES_NOTICE_MISSING",

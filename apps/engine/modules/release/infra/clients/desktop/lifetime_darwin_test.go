@@ -3,6 +3,7 @@
 package desktop
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
 	"golang.org/x/sys/unix"
@@ -55,10 +56,26 @@ func TestLifetimeActor(t *testing.T) {
 		c.Stdout, c.Stderr = os.Stdout, os.Stderr
 		return c
 	}
+	if role == "native" {
+		launch := New()
+		if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
+			t.Fatal(err)
+		}
+		backend := filepath.Join(root, "Contents", "Resources", "app", "farol-backend")
+		ended := launch(backend, nil, os.Stdin, os.Stdout, os.Stderr)
+		if ended.Code != 79 {
+			t.Fatalf("queued termination was not forwarded: %+v", ended)
+		}
+		if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(100 * time.Millisecond)
+		os.Exit(ended.Code)
+	}
 	if role == "lifeline" {
 		if os.Getenv("FAROL_DESKTOP_LIFETIME") != "1" {
 			backend := filepath.Join(root, "Contents", "Resources", "app", "farol-backend")
-			os.Exit(Run(backend, []string{executable}, os.Stdin, os.Stdout, os.Stderr))
+			os.Exit(Run(backend, []string{executable}, os.Stdin, os.Stdout, os.Stderr).Code)
 		}
 		if os.Getenv("FAROL_DESKTOP_LIFELINE") != "1" {
 			t.Fatal("launcher did not advertise its lifeline")
@@ -66,19 +83,31 @@ func TestLifetimeActor(t *testing.T) {
 		// The desktop reports what it sees to the test through stdout.
 		// A Quit frame must leave the lifeline open until the launcher dies.
 		poll := []unix.PollFd{{Fd: 8, Events: unix.POLLIN}}
-		if n, err := unix.Poll(poll, 0); err != nil || n != 0 {
-			t.Fatalf("lifeline at start: %v %v", poll, err)
+		// A runtime signal can interrupt poll even while the parent is
+		// exiting. Keep the original deadline and require the actual EOF.
+		observe := func(phase string, limit time.Duration, want int) {
+			t.Helper()
+			deadline := time.Now().Add(limit)
+			for {
+				remaining := max(0, time.Until(deadline))
+				ms := int((remaining + time.Millisecond - 1) / time.Millisecond)
+				n, err := unix.Poll(poll, ms)
+				if errors.Is(err, syscall.EINTR) && (limit == 0 || time.Now().Before(deadline)) {
+					continue
+				}
+				if err != nil || n != want {
+					t.Fatalf("%s: lifeline %v, events %d, want %d: %v", phase, poll, n, want, err)
+				}
+				return
+			}
 		}
+		observe("at start", 0, 0)
 		if _, err := os.NewFile(7, "metadata").Write(append(quitFrame, '\n')); err != nil {
 			t.Fatal(err)
 		}
-		if n, err := unix.Poll(poll, 100); err != nil || n != 0 {
-			t.Fatalf("lifeline after Quit frame: %v %v", poll, err)
-		}
+		observe("after Quit frame", 100*time.Millisecond, 0)
 		_, _ = os.Stdout.WriteString("ready\n")
-		if n, err := unix.Poll(poll, 5000); err != nil || n != 1 {
-			t.Fatalf("waiting for launcher death: %v %v", poll, err)
-		}
+		observe("waiting for launcher death", 5*time.Second, 1)
 		if n, err := os.NewFile(8, "lifeline").Read(make([]byte, 1)); n != 0 || err != io.EOF {
 			t.Fatalf("lifeline read: %d %v", n, err)
 		}
@@ -173,7 +202,12 @@ func TestLifetimeActor(t *testing.T) {
 			c.Wait()
 			os.Exit(82)
 		}
-		os.Exit(hold(c, desktop, q, r, make(chan os.Signal), os.Stderr))
+		ended := hold(c, desktop, q, r, make(chan os.Signal), os.Stderr)
+		wantDrained := !strings.Contains(role, "unconfirmed") && role != "quit-guardian-badframe"
+		if ended.Drained != wantDrained {
+			t.Fatalf("role %s, drained %v", role, ended.Drained)
+		}
+		os.Exit(ended.Code)
 	}
 	os.Exit(83)
 }
@@ -182,6 +216,27 @@ func TestLifetimeStripsInheritedLifeline(t *testing.T) {
 	env := withoutLifetimeEnvironment([]string{"FAROL_DESKTOP_LIFELINE=1", "KEEP=1", "FAROL_DESKTOP_LIFELINE=stale"})
 	if len(env) != 1 || env[0] != "KEEP=1" {
 		t.Fatal("inherited lifeline was not stripped")
+	}
+}
+
+func TestLifetimeNativeSignalsBeforeStartAndAfterWait(t *testing.T) {
+	root := t.TempDir()
+	runtime := filepath.Join(root, "Contents", "Frameworks", "Electron Runtime.app", "Contents", "MacOS", "Electron")
+	if err := os.MkdirAll(filepath.Dir(runtime), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(runtime, []byte("#!/bin/sh\nexec /bin/sleep 3\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	child := exec.CommandContext(t.Context(), executable, "-test.run=^TestLifetimeActor$")
+	child.Env = append(withoutActorEnvironment(os.Environ()), "FAROL_LIFETIME_TEST_ACTOR=native", "FAROL_LIFETIME_TEST_ROOT="+root)
+	output, err := child.CombinedOutput()
+	if err == nil || child.ProcessState.ExitCode() != 79 {
+		t.Fatalf("launcher lost the desktop code: %v %s", err, output)
 	}
 }
 
@@ -218,10 +273,13 @@ func TestLifetimeLauncherDeathClosesLifeline(t *testing.T) {
 	if err := reader.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
+	lines := bufio.NewReader(reader)
 	expect := func(want string) {
-		got := make([]byte, len(want))
-		if _, err := io.ReadFull(reader, got); err != nil || string(got) != want {
-			t.Fatalf("desktop said %q, want %q: %v", got, want, err)
+		t.Helper()
+		got, err := lines.ReadString('\n')
+		if err != nil || got != want {
+			rest, _ := io.ReadAll(lines)
+			t.Fatalf("desktop said %q, want %q: %v", got+string(rest), want, err)
 		}
 	}
 	expect("ready\n")
