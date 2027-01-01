@@ -748,20 +748,14 @@ async function runScenario(scenario) {
     await page.getByText("✓ Everything works", { exact: true }).waitFor();
     assert.equal(sendCount, 1);
     // Current Setup completes once its checks are confirmed.
-    // Returning to the completed flow offers the originating page instead
-    // of a second Finish write.
+    // The completed step keeps its own test button and offers no second
+    // Finish write; the sidebar leads on.
     await poll(
       () => readSetupSettings(page),
       (v) => v.setup.journey.dismissed === true,
       "AUTO_SETUP_COMPLETION_NOT_SAVED",
     );
     assert.equal(await finish.count(), 0);
-    const returnToOrigin = page
-      .locator(".setup-wizard-footer")
-      .getByRole("button", {
-        name: /^Back to (?:Home|ChatGPT|Activity|Settings)$/u,
-      });
-    assert.equal(await returnToOrigin.isEnabled(), true);
     report.steps.attachment = "PASS";
     if (scenario === "renamed-app") {
       const replacement = "Changed Setup Fixture";
@@ -790,7 +784,6 @@ async function runScenario(scenario) {
         report: path.join(output, "report.json"),
       };
     }
-    await returnToOrigin.click();
     await page
       .locator(".rail")
       .getByRole("button", { name: "Home", exact: true })

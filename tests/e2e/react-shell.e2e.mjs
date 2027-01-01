@@ -568,7 +568,7 @@ try {
     .click();
   assert.equal(
     await replacement.locator(".toolbar-title strong").textContent(),
-    "Overview",
+    "Home",
   );
   assert.ok(
     (await surfaces()).every((w) => !w.visible),
