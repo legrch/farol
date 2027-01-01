@@ -14,6 +14,7 @@ package reservation
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -36,17 +37,6 @@ var (
 	_ capability.AuthorityReservation = (*Capability)(nil)
 )
 
-// gate is a lock held by filling it.
-type gate chan struct{}
-
-func (g gate) lock() {
-	g <- struct{}{}
-}
-
-func (g gate) unlock() {
-	<-g
-}
-
 // Deps are the owners around the reservation.
 type Deps struct {
 	Desktop capability.Admissions
@@ -67,7 +57,7 @@ type Capability struct {
 	deps Deps
 	// mu guards the reservation: the token of the hold that has it, zero where
 	// it is free, the tokens given out, and who holds it for what.
-	mu             gate
+	mu             gate.Lock
 	current, holds uint64
 	holder         capability.Holder
 	running        admission.Command
@@ -75,19 +65,19 @@ type Capability struct {
 
 // New composes the owner. Nothing is read or written.
 func New(deps Deps) *Capability {
-	return &Capability{deps: deps, mu: make(gate, 1)}
+	return &Capability{deps: deps, mu: gate.New()}
 }
 
 func (s *Capability) taken() bool {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.current != 0
 }
 
 // try takes the reservation where it is free.
 func (s *Capability) try(holder capability.Holder, command admission.Command) (func(), capability.Held) {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.current != 0 {
 		return nil, capability.Held{HeldBy: s.holder, Running: s.running}
 	}
@@ -96,8 +86,8 @@ func (s *Capability) try(holder capability.Holder, command admission.Command) (f
 	s.current, s.holder, s.running = token, holder, command
 	// The release of this hold alone: it clears no other.
 	return func() {
-		s.mu.lock()
-		defer s.mu.unlock()
+		s.mu.Lock()
+		defer s.mu.Unlock()
 		if s.current != token {
 			return
 		}

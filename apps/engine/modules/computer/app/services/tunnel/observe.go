@@ -46,15 +46,15 @@ func (q *queue) take(ctx context.Context, wait time.Duration) item {
 	expired, stop := q.timers.Timer(wait)
 	defer stop()
 	for {
-		q.mutex.lock()
+		q.mutex.Lock()
 		if len(q.items) > 0 {
 			next := q.items[0]
 			q.items = q.items[1:]
-			q.mutex.unlock()
+			q.mutex.Unlock()
 			return next
 		}
 		arrived := q.arrived
-		q.mutex.unlock()
+		q.mutex.Unlock()
 		select {
 		case <-arrived:
 		case <-ctx.Done():

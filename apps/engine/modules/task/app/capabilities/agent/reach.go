@@ -28,9 +28,9 @@ func (c *Capability) Reach(ctx context.Context, binding task.Binding) (publicati
 	if ctx.Err() != nil {
 		return none, domain.ErrUnavailable
 	}
-	c.mu.lock()
+	c.mu.Lock()
 	if c.life.Err() != nil {
-		c.mu.unlock()
+		c.mu.Unlock()
 		return none, domain.ErrUnavailable
 	}
 	shared := c.reaching
@@ -39,7 +39,7 @@ func (c *Capability) Reach(ctx context.Context, binding task.Binding) (publicati
 		c.reaching = shared
 		go c.fly(shared)
 	}
-	c.mu.unlock()
+	c.mu.Unlock()
 	select {
 	case <-shared.done:
 	case <-ctx.Done():

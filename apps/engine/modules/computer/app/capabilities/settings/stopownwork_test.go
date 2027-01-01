@@ -172,7 +172,7 @@ func TestTheEndOfTheServiceDropsAResultThatWaitsForItsTurn(t *testing.T) {
 		publishes(t, s)
 		synctest.Wait()
 		w.order()
-		s.turn.lock()
+		s.turn.Lock()
 		close(p.let)
 		synctest.Wait()
 		if !p.ended.Load() || provenOf(t, s) != nil {
@@ -181,7 +181,7 @@ func TestTheEndOfTheServiceDropsAResultThatWaitsForItsTurn(t *testing.T) {
 		if err := s.StopOwnWork(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		s.turn.unlock()
+		s.turn.Unlock()
 		synctest.Wait()
 		if provenOf(t, s) != nil || w.order() != "" {
 			t.Fatal("taken after the end")

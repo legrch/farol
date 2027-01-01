@@ -215,8 +215,8 @@ func (s *Capability) stands(ctx context.Context, original transport, revision ui
 }
 
 func (s *Capability) restart() bool {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	allowed := s.supervision.Restart(s.deps.Now())
 	s.gaveUp = !allowed
 	return allowed
@@ -225,9 +225,9 @@ func (s *Capability) restart() bool {
 // succession counts an automatic start made in the place of one that a lost core
 // ran, once; false where it may not be made.
 func (s *Capability) succession() bool {
-	s.mu.lock()
+	s.mu.Lock()
 	succeeds := s.succeeds
 	s.succeeds = false
-	s.mu.unlock()
+	s.mu.Unlock()
 	return !succeeds || s.restart()
 }

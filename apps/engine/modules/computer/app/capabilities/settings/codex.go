@@ -164,7 +164,7 @@ func (s *Capability) chosen(ctx context.Context) (*settings.SavedCodex, bool) {
 			return nil, false
 		}
 		read := s.readable()
-		s.turn.unlock()
+		s.turn.Unlock()
 		if !read {
 			return nil, false
 		}

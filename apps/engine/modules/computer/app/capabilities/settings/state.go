@@ -17,8 +17,8 @@ func (s *Capability) mark() {
 
 // current is the saved document, without the floor.
 func (s *Capability) current() *document.Object {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.held
 }
 
@@ -27,8 +27,8 @@ func (s *Capability) inFile() *document.Object {
 	if s.unread {
 		return nil
 	}
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.fenced || s.held == nil {
 		return nil
 	}
@@ -36,22 +36,22 @@ func (s *Capability) inFile() *document.Object {
 }
 
 func (s *Capability) floored(d *document.Object) *document.Object {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return settings.Floored(d, s.floor)
 }
 
 func (s *Capability) lost() bool {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.fenced
 }
 
 // adopt takes exactly this document as the current one. false says the writer
 // was marked lost meanwhile and keeps none: the mark and the adoption are one.
 func (s *Capability) adopt(d *document.Object) bool {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.take(d, d)
 }
 
@@ -72,8 +72,8 @@ func (s *Capability) take(held, saved *document.Object) bool {
 // written. The floor and the adoption are one. saved is what the file has, and
 // unread says that nobody can say so.
 func (s *Capability) reread(d, saved *document.Object, unread bool) bool {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	taken := s.take(s.invalidated(d), saved)
 	s.unread = taken && unread
 	return taken
@@ -111,18 +111,18 @@ func (s *Capability) again() bool {
 // lose records a write whose outcome is unknown. It takes no turn: a fence
 // marks the loss while a write is still under way.
 func (s *Capability) lose() {
-	s.mu.lock()
+	s.mu.Lock()
 	s.fenced, s.held, s.fault = true, nil, codeReadFailed
 	s.mark()
-	s.mu.unlock()
+	s.mu.Unlock()
 	s.deps.Documents.Fence()
 }
 
 // unmoved refuses a document that is no longer the current one, or a fenced
 // writer.
 func (s *Capability) unmoved(expected *document.Object) error {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.held != expected || s.fenced {
 		return errFenced
 	}

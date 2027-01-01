@@ -28,6 +28,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -93,17 +94,6 @@ const (
 	byOwner
 )
 
-// gate is a lock held by filling it.
-type gate chan struct{}
-
-func (g gate) lock() {
-	g <- struct{}{}
-}
-
-func (g gate) unlock() {
-	<-g
-}
-
 // run is one turn of the queue. work is given the owner's Stops counted as the
 // turn began, before anything was asked: one taken since refuses its start.
 // outcome is read once done is closed.
@@ -125,9 +115,9 @@ func (s *Capability) begin(cancel context.CancelFunc) func() {
 	opened := &part{cancel: cancel, done: make(chan struct{})}
 	s.part = opened
 	return func() {
-		s.mu.lock()
+		s.mu.Lock()
 		s.part = nil
-		s.mu.unlock()
+		s.mu.Unlock()
 		close(opened.done)
 	}
 }
@@ -147,7 +137,7 @@ type Capability struct {
 	ended  chan struct{}
 
 	// mu guards the fields to the next blank line.
-	mu    gate
+	mu    gate.Lock
 	queue []*run
 	// observing: a look after a command is queued and not yet begun.
 	observing bool
@@ -192,7 +182,7 @@ type Capability struct {
 // New composes the owner and begins its goroutine, which Close ends.
 func New(deps Deps) *Capability {
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Capability{deps: deps, ctx: ctx, cancel: cancel, mu: make(gate, 1),
+	s := &Capability{deps: deps, ctx: ctx, cancel: cancel, mu: gate.New(),
 		wake: make(chan struct{}, 1), ended: make(chan struct{})}
 	go s.serve()
 	return s
@@ -201,11 +191,11 @@ func New(deps Deps) *Capability {
 func (s *Capability) serve() {
 	defer close(s.ended)
 	for {
-		s.mu.lock()
+		s.mu.Lock()
 		if s.closed {
 			queued := s.queue
 			s.queue = nil
-			s.mu.unlock()
+			s.mu.Unlock()
 			s.disarm()
 			for _, left := range queued {
 				left.outcome = skipped
@@ -218,7 +208,7 @@ func (s *Capability) serve() {
 		if !suspended && len(s.queue) > 0 {
 			next, s.queue = s.queue[0], s.queue[1:]
 		}
-		s.mu.unlock()
+		s.mu.Unlock()
 		if next != nil {
 			next.outcome = next.work(stops)
 			s.intend(stops)
@@ -236,9 +226,9 @@ func (s *Capability) serve() {
 		case <-s.wake:
 		case <-s.due:
 			s.due, s.stopDue = nil, nil
-			s.mu.lock()
+			s.mu.Lock()
 			held, stops := s.suspended || s.closed || s.armed != s.suspensions, s.stops
-			s.mu.unlock()
+			s.mu.Unlock()
 			if !held {
 				if s.mark != nil {
 					s.mark.pause = nil
@@ -251,9 +241,9 @@ func (s *Capability) serve() {
 }
 
 func (s *Capability) arm() {
-	s.mu.lock()
+	s.mu.Lock()
 	s.armed = s.suspensions
-	s.mu.unlock()
+	s.mu.Unlock()
 	s.due, s.stopDue = s.deps.Timers.Timer(connector.ReverifyDelay)
 }
 
@@ -307,15 +297,15 @@ func succeeded(status connector.RecordStatus, code string) bool {
 
 // observe queues one look, unless one already waits.
 func (s *Capability) observe() {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.launch == nil || s.observing {
 		return
 	}
 	s.observing = s.enqueue(func(stops uint64) outcome {
-		s.mu.lock()
+		s.mu.Lock()
 		s.observing = false
-		s.mu.unlock()
+		s.mu.Unlock()
 		return s.again(stops)
 	}) != nil
 }
@@ -335,8 +325,8 @@ func (s *Capability) intend(stops uint64) {
 // restores sets what View answers. The watch of the connection looks by itself,
 // so nobody is told.
 func (s *Capability) restores(restoring bool, stops uint64) {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.givingBack, s.givingBackStops = restoring, stops
 }
 

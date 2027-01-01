@@ -8,8 +8,8 @@ import (
 // Use answers the owner of this host, and builds it for the first one. It is
 // the owner the desktop's calls reach, so a backend never has two tunnels.
 func (c *Capability) Use(host tunnel.Host) (client.Tunnel, string) {
-	c.mutex.lock()
-	defer c.mutex.unlock()
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
 	if c.shut {
 		return nil, tunnel.CodeWithdrawn
 	}

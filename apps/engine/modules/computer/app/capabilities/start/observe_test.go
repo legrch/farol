@@ -97,9 +97,9 @@ func (c waited) Done() <-chan struct{} {
 // A recovery that fell asleep waits, and opens only once the host is awake.
 func TestARecoveryWaitsOutASleep(t *testing.T) {
 	w, s, original := lost(t)
-	s.mu.lock()
+	s.mu.Lock()
 	epoch := s.supervision.Epoch()
-	s.mu.unlock()
+	s.mu.Unlock()
 	w.hooks["close-session"] = func() { signal(t, s, capability.ConnectionSuspended) }
 	waiting, answered := make(chan struct{}), make(chan recovered)
 	sleeper := s.resumed(epoch)
@@ -166,9 +166,9 @@ func TestAnObservationBesideAnotherJoinsIt(t *testing.T) {
 		observe(t, s)
 	}()
 	for {
-		s.mu.lock()
+		s.mu.Lock()
 		owed := s.again
-		s.mu.unlock()
+		s.mu.Unlock()
 		if owed {
 			break
 		}

@@ -29,10 +29,10 @@ func (s *Service) Preview(ctx context.Context, cmd PreviewCommand) (*PreviewResu
 	refuse := func(code string) (*PreviewResult, error) {
 		return &PreviewResult{Outcome: connector.Declined(code)}, nil
 	}
-	s.mu.lock()
+	s.mu.Lock()
 	asked := s.choosing
 	s.choosing = nil
-	s.mu.unlock()
+	s.mu.Unlock()
 	if asked == nil || asked.WorkspaceID != cmd.WorkspaceID {
 		return refuse(folder.CodePreviewNotFound)
 	}
@@ -69,8 +69,8 @@ func (s *Service) Preview(ctx context.Context, cmd PreviewCommand) (*PreviewResu
 		return refuse(folder.CodeRootChanged)
 	}
 	next.Bytes, next.BeforeSHA256 = content.Bytes, content.SHA256
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.preview = next
 	shown := next.Preview
 	return &PreviewResult{Outcome: connector.Succeeded(), Preview: &shown}, nil

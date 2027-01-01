@@ -7,8 +7,8 @@ import "context"
 // turn or the publication, and before it brings the mark to what it is to say
 // where that failed. One is under way at a time, and StopOwnWork joins it.
 func (s *Capability) StartRestore(ctx context.Context) {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	late := s.unmarked && !s.stopped && !s.quiet && !s.deps.Now().Before(s.remark)
 	if s.restoring != nil || !late && !s.due() {
 		return
@@ -17,15 +17,15 @@ func (s *Capability) StartRestore(ctx context.Context) {
 	s.restoring = over
 	go func() {
 		defer func() {
-			s.mu.lock()
+			s.mu.Lock()
 			s.restoring = nil
-			s.mu.unlock()
+			s.mu.Unlock()
 			close(over)
 		}()
 		if late {
-			s.turn.lock()
+			s.turn.Lock()
 			s.record()
-			s.turn.unlock()
+			s.turn.Unlock()
 		}
 		s.Restore(context.WithoutCancel(ctx))
 	}()

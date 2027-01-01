@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
@@ -74,7 +75,7 @@ func TestAWatchAnswersWhatIsNewAndOtherwiseWaits(t *testing.T) {
 }
 
 func TestOnlyTheLastJobEndsTheService(t *testing.T) {
-	s := &Capability{jobs: 2, ended: make(chan struct{}), mu: make(gate, 1)}
+	s := &Capability{jobs: 2, ended: make(chan struct{}), mu: gate.New()}
 	s.leave()
 	select {
 	case <-s.ended:

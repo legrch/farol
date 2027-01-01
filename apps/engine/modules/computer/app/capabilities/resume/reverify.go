@@ -43,8 +43,8 @@ func (s *Capability) marked() *document.Object {
 }
 
 func (s *Capability) remember(check connector.FolderCheck) {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.shown = check
 }
 
@@ -64,9 +64,9 @@ func (s *Capability) marking() bool {
 	if s.mark == nil || s.mark.Check != connector.CheckingFolder && s.mark.Check != connector.WaitingFolder {
 		return false
 	}
-	s.mu.lock()
+	s.mu.Lock()
 	launch := s.launch
-	s.mu.unlock()
+	s.mu.Unlock()
 	held := s.current()
 	if launch == nil || held == nil || !(s.mark.Restore || launch.PreviousRunClean || launch.Successor) {
 		return false

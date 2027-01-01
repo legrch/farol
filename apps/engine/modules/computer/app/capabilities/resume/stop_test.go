@@ -82,8 +82,8 @@ func TestStopCancelsTheStartAndWaitsForItsEnd(t *testing.T) {
 		w.stopTaken()
 	}()
 	until(t, func() bool {
-		w.service.mu.lock()
-		defer w.service.mu.unlock()
+		w.service.mu.Lock()
+		defer w.service.mu.Unlock()
 		return w.service.stopping > 0
 	})
 	select {
@@ -119,8 +119,8 @@ func TestStopWaitsForTheDrainAndDoesNotInterruptIt(t *testing.T) {
 		}
 	}()
 	until(t, func() bool {
-		w.service.mu.lock()
-		defer w.service.mu.unlock()
+		w.service.mu.Lock()
+		defer w.service.mu.Unlock()
 		return w.service.stopping > 0
 	})
 	select {

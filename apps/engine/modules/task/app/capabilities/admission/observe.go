@@ -10,8 +10,8 @@ import (
 
 func (r *Route) Observe(ctx context.Context, p repo.ObserveParams) error {
 	o := r.owner
-	o.write.lock()
-	defer o.write.unlock()
+	o.write.Lock()
+	defer o.write.Unlock()
 	if p.Snapshot.Task.ID() != o.taskID || p.Task.ID() != o.taskID || p.Snapshot.Task.Admission().Binding != r.binding || p.Task.Admission().Binding != r.binding {
 		return domain.ErrIdentity
 	}

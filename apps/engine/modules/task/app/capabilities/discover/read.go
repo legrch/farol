@@ -162,21 +162,21 @@ func (c *Capability) hangs(path string) bool {
 func within[T any](ctx context.Context, c *Capability, path string, read func(context.Context) T) (T, bool) {
 	var found, none T
 	var panicked any
-	c.mu.lock()
+	c.mu.Lock()
 	if c.closed || ctx.Err() != nil || c.hangs(path) {
-		c.mu.unlock()
+		c.mu.Unlock()
 		return none, false
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	r := &begun{path: path, over: make(chan struct{}), cancel: cancel}
 	c.reads[r] = false
-	c.mu.unlock()
+	c.mu.Unlock()
 	go func() {
 		defer func() {
 			panicked = recover()
-			c.mu.lock()
-			defer c.mu.unlock()
+			c.mu.Lock()
+			defer c.mu.Unlock()
 			delete(c.reads, r)
 			close(r.over)
 		}()
@@ -186,8 +186,8 @@ func within[T any](ctx context.Context, c *Capability, path string, read func(co
 	case <-r.over:
 	case <-ctx.Done():
 	}
-	c.mu.lock()
-	defer c.mu.unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if !r.done() {
 		c.reads[r] = true
 		return none, false

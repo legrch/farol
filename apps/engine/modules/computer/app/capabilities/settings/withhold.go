@@ -16,8 +16,8 @@ import (
 // other is held, here and in the mark, until it is made again or the owner keeps
 // what is saved. The settings are not written and nothing is repeated here.
 func (s *Capability) Withhold(ctx context.Context, changes []settings.Change, unknown bool) {
-	s.turn.lock()
-	defer s.turn.unlock()
+	s.turn.Lock()
+	defer s.turn.Unlock()
 	var saved *document.Object
 	if s.readable() {
 		saved = s.current()

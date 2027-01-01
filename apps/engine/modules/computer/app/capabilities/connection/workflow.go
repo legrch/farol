@@ -14,9 +14,9 @@ import (
 const changed = connection.BindingChanged
 
 func (s *Capability) progress(step connection.Step, outcome Status) {
-	s.mu.lock()
+	s.mu.Lock()
 	s.phase, s.outcome = step, outcome
-	s.mu.unlock()
+	s.mu.Unlock()
 	s.move()
 }
 

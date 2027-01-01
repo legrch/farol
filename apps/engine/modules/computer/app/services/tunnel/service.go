@@ -12,6 +12,7 @@ package tunnel
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
@@ -31,7 +32,7 @@ type Service struct {
 	stop   context.Context
 	cancel context.CancelFunc
 
-	mutex  gate
+	mutex  gate.Lock
 	number uint64
 	// jobs counts the longer calls under way. idle is made by a close that waits
 	// for them, and closed by the last.
@@ -42,20 +43,9 @@ type Service struct {
 // New serves the desktop over the tunnel's owner, whose reports it queues.
 func New(deps Deps) *Service {
 	stop, cancel := context.WithCancel(context.Background())
-	s := &Service{deps: deps, queue: newQueue(deps.Timers), stop: stop, cancel: cancel, mutex: make(gate, 1)}
+	s := &Service{deps: deps, queue: newQueue(deps.Timers), stop: stop, cancel: cancel, mutex: gate.New()}
 	deps.Tunnel.Listen(s.reported)
 	return s
-}
-
-// gate is a lock held by filling it.
-type gate chan struct{}
-
-func (g gate) lock() {
-	g <- struct{}{}
-}
-
-func (g gate) unlock() {
-	<-g
 }
 
 func (s *Service) reported(report tunnel.Report) {
@@ -91,19 +81,19 @@ type item struct {
 // its producers: one result per job, and a few reports.
 type queue struct {
 	timers client.Timers
-	mutex  gate
+	mutex  gate.Lock
 	items  []item
 	// arrived is closed and replaced by each push.
 	arrived chan struct{}
 }
 
 func newQueue(timers client.Timers) *queue {
-	return &queue{timers: timers, mutex: make(gate, 1), arrived: make(chan struct{})}
+	return &queue{timers: timers, mutex: gate.New(), arrived: make(chan struct{})}
 }
 
 func (q *queue) push(next item) {
-	q.mutex.lock()
-	defer q.mutex.unlock()
+	q.mutex.Lock()
+	defer q.mutex.Unlock()
 	q.items = append(q.items, next)
 	close(q.arrived)
 	q.arrived = make(chan struct{})

@@ -15,8 +15,8 @@ import (
 // anything reads them. Fresh says that the launcher started a fresh session of
 // this core, one that owns nothing of an earlier run.
 func (s *Capability) Initialize(ctx context.Context, fresh bool) Outcome {
-	s.turn.lock()
-	defer s.turn.unlock()
+	s.turn.Lock()
+	defer s.turn.Unlock()
 	return s.initialize(ctx, fresh)
 }
 
@@ -67,19 +67,19 @@ func (s *Capability) initialize(ctx context.Context, fresh bool) Outcome {
 	s.recall()
 	loaded, submitted, err := s.load(ctx)
 	if err != nil {
-		s.mu.lock()
+		s.mu.Lock()
 		s.held, s.fault = nil, fault(err)
 		s.mark()
-		s.mu.unlock()
+		s.mu.Unlock()
 		s.judge()
 		if submitted {
 			return s.unknown(fault(err))
 		}
 		return s.refused(fault(err))
 	}
-	s.mu.lock()
+	s.mu.Lock()
 	taken := s.take(settings.Floored(loaded, s.floor), loaded)
-	s.mu.unlock()
+	s.mu.Unlock()
 	if !taken {
 		return s.refused(codeReadFailed)
 	}
@@ -98,12 +98,12 @@ func (s *Capability) initialize(ctx context.Context, fresh bool) Outcome {
 	if current != nil && settings.Withdrawable(current) {
 		if outcome := s.commit(ctx, writing{change: settings.Revised}); outcome.Status != Done {
 			if current = s.current(); current != nil {
-				s.mu.lock()
+				s.mu.Lock()
 				if !s.fenced {
 					s.held = s.invalidated(current)
 				}
 				s.mark()
-				s.mu.unlock()
+				s.mu.Unlock()
 			}
 		}
 	}

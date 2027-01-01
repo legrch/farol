@@ -18,12 +18,12 @@ func (s *Capability) Reread(ctx context.Context) *document.Object {
 // could not be read. It settles what a write of unknown outcome left in the file,
 // and writes and publishes nothing.
 func (s *Capability) readFile(context.Context) *document.Object {
-	s.turn.lock()
-	defer s.turn.unlock()
+	s.turn.Lock()
+	defer s.turn.Unlock()
 	if s.lost() || !s.again() {
 		return nil
 	}
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.shown().Document
 }

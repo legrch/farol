@@ -54,15 +54,15 @@ func (s *Service) Probe(ctx context.Context, cmd ProbeCommand) (*ProbeResult, er
 // job runs one longer call. Its result goes through the queue under the number
 // answered now.
 func (s *Service) job(run func(context.Context) Done) *ProbeResult {
-	s.mutex.lock()
+	s.mutex.Lock()
 	if s.deps.Tunnel.Shut() {
-		s.mutex.unlock()
+		s.mutex.Unlock()
 		return &ProbeResult{Refused: tunnel.CodeWithdrawn}
 	}
 	s.number++
 	number := s.number
 	s.jobs++
-	s.mutex.unlock()
+	s.mutex.Unlock()
 	go func() {
 		defer s.leave()
 		done := run(s.stop)
@@ -74,8 +74,8 @@ func (s *Service) job(run func(context.Context) Done) *ProbeResult {
 
 // leave ends one job.
 func (s *Service) leave() {
-	s.mutex.lock()
-	defer s.mutex.unlock()
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
 	if s.jobs--; s.jobs == 0 && s.idle != nil {
 		close(s.idle)
 		s.idle = nil

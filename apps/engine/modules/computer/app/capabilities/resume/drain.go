@@ -42,8 +42,8 @@ func work(held *document.Object, state connector.Process, facts host.Facts) conn
 func (s *Capability) busy(held *document.Object) bool {
 	now := work(held, s.deps.Connector.State(), s.deps.Desktop.Facts())
 	now.Slot, now.Authority = s.deps.Slot.Busy(), s.deps.Authority.Held(context.Background())
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return !now.Quiet() || s.stopping > 0
 }
 
@@ -67,13 +67,13 @@ func (s *Capability) drain(decided *document.Object, returns bool) (drain, *docu
 	}
 	// An owner's Stop waits until the holds are given back again, so the part is
 	// opened before them and ended after them.
-	s.mu.lock()
+	s.mu.Lock()
 	if s.closed || s.stopping > 0 {
-		s.mu.unlock()
+		s.mu.Unlock()
 		return drainBusy, nil
 	}
 	end := s.begin(func() {})
-	s.mu.unlock()
+	s.mu.Unlock()
 	defer end()
 	authority, ok := s.deps.Authority.HoldStart(context.Background())
 	if !ok {
@@ -99,9 +99,9 @@ func (s *Capability) drain(decided *document.Object, returns bool) (drain, *docu
 	} else {
 		facts = s.deps.Desktop.Facts()
 	}
-	s.mu.lock()
+	s.mu.Lock()
 	overtaken := s.closed || s.stopping > 0
-	s.mu.unlock()
+	s.mu.Unlock()
 	switch {
 	case overtaken || !quiet || facts.Closed || held == nil || !work(held, state, facts).Quiet() || state.Running && !returns:
 		return drainBusy, nil

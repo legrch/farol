@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -62,7 +63,7 @@ type connectorSample struct {
 // told it, and of which connector.
 type healthTold struct {
 	// gate guards the rest. It is not the log's: a row is written while it is held.
-	gate            gate
+	gate            gate.Lock
 	runtime, health string
 }
 
@@ -99,8 +100,8 @@ func (s *Capability) sampled(ctx context.Context, sample connectorSample) {
 	default:
 		return
 	}
-	s.last.gate.lock()
-	defer s.last.gate.unlock()
+	s.last.gate.Lock()
+	defer s.last.gate.Unlock()
 	if s.last.runtime != sample.runtime || s.last.health == "" {
 		s.last.runtime, s.last.health = sample.runtime, sampleHealthy
 	}
@@ -160,7 +161,7 @@ func haltedEnd(end halting) connectorEnd {
 // leaveRow leaves the end of the row of the attempt under way to a halt. One
 // which ran since the client was sent decides it at once.
 func (s *Capability) leaveRow(told func(halting)) {
-	s.mu.lock()
+	s.mu.Lock()
 	var ran halting
 	if s.running != nil {
 		ran = s.running.halted
@@ -168,7 +169,7 @@ func (s *Capability) leaveRow(told func(halting)) {
 	if ran == 0 {
 		s.left = append(s.left, told)
 	}
-	s.mu.unlock()
+	s.mu.Unlock()
 	if ran != 0 {
 		told(ran)
 		return
@@ -178,8 +179,8 @@ func (s *Capability) leaveRow(told func(halting)) {
 
 // sending forgets the halts before the client is sent: none of them closes it.
 func (s *Capability) sending() {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.running != nil {
 		s.running.halted = 0
 	}
@@ -188,13 +189,13 @@ func (s *Capability) sending() {
 // endLeft ends the rows left to a halt as this one came out, and notes it for
 // the attempt under way, whose end may come after it.
 func (s *Capability) endLeft(end halting) {
-	s.mu.lock()
+	s.mu.Lock()
 	left := s.left
 	s.left = nil
 	if s.running != nil {
 		s.running.halted = end
 	}
-	s.mu.unlock()
+	s.mu.Unlock()
 	for _, told := range left {
 		told(end)
 	}
@@ -204,19 +205,19 @@ func (s *Capability) endLeft(end halting) {
 // capability is closed. A Quit's Stop closes the supervision before it halts, so the
 // first close of a quitting desktop leaves them to that halt.
 func (s *Capability) endLeftOnClose() {
-	s.mu.lock()
+	s.mu.Lock()
 	nothing := s.closes == 0 || len(s.left) == 0
-	s.mu.unlock()
+	s.mu.Unlock()
 	if nothing {
 		return
 	}
 	quitting := s.deps.Desktop.Facts().Closed
-	s.mu.lock()
+	s.mu.Lock()
 	var left []func(halting)
 	if s.closes > 1 || s.closes == 1 && !quitting {
 		left, s.left = s.left, nil
 	}
-	s.mu.unlock()
+	s.mu.Unlock()
 	for _, told := range left {
 		told(haltUnconfirmed)
 	}
@@ -226,9 +227,9 @@ func (s *Capability) endLeftOnClose() {
 func (s *Capability) haltRow(ctx context.Context, asked order) func(halting) {
 	source := asked.source
 	if stop := asked.ordinary; stop != nil {
-		s.mu.lock()
+		s.mu.Lock()
 		source, stop.told = stop.source, true
-		s.mu.unlock()
+		s.mu.Unlock()
 	}
 	if source == "" {
 		return func(halting) {}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -76,7 +77,7 @@ type Capability struct {
 	total, patience time.Duration
 
 	// mu guards the calls under way.
-	mu     gate
+	mu     gate.Lock
 	closed bool
 	// used says that any call was taken.
 	used bool
@@ -101,7 +102,7 @@ func New(d Deps) *Capability {
 	}
 	c := &Capability{rights: d.Rights, clock: d.Clock, within: d.WithDeadline,
 		bounded: d.WithTimeout, agents: d.Agents, daemon: d.Daemon, discovery: d.Discovery, lifetime: d.Lifetime,
-		total: retireBudget, patience: changeBudget, mu: make(gate, 1), settling: once{gate: make(gate, 1)}, ending: once{gate: make(gate, 1)}}
+		total: retireBudget, patience: changeBudget, mu: gate.New(), settling: once{gate: gate.New()}, ending: once{gate: gate.New()}}
 	c.parts = opened(func() (*capability.HandoffParts, error) { return c.build(d.Open) })
 	return c
 }

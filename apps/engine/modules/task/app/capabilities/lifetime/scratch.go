@@ -11,9 +11,9 @@ import (
 // once, for an original opening asks an empty directory and clients may be
 // working in it by the next call. Retire releases it.
 func (c *Capability) Scratch(ctx context.Context) (repo.Scratch, error) {
-	c.mu.lock()
+	c.mu.Lock()
 	if c.ended {
-		c.mu.unlock()
+		c.mu.Unlock()
 		return repo.Scratch{}, domain.ErrUnavailable
 	}
 	scratching := c.scratching
@@ -22,18 +22,18 @@ func (c *Capability) Scratch(ctx context.Context) (repo.Scratch, error) {
 		scratching = make(chan struct{})
 		c.scratching = scratching
 	}
-	c.mu.unlock()
+	c.mu.Unlock()
 	if first {
 		// The directory outlives the call that happened to open it.
 		root, err := c.directory.Open(context.WithoutCancel(ctx))
-		c.mu.lock()
+		c.mu.Lock()
 		c.scratch, c.missing = root, err
 		close(scratching)
-		c.mu.unlock()
+		c.mu.Unlock()
 	} else if !await(ctx, scratching) {
 		return repo.Scratch{}, domain.ErrUnavailable
 	}
-	c.mu.lock()
-	defer c.mu.unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	return c.scratch, c.missing
 }

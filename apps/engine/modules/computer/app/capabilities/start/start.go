@@ -68,8 +68,8 @@ func (s *Capability) waits(nth uint64, code string) {
 	if code != string(refusedEarlierClient) {
 		return
 	}
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.waited = nth
 }
 

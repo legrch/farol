@@ -70,18 +70,18 @@ type look struct {
 // asked outside mu; changed was taken before the asking, so that what moves during
 // it ends the wait.
 func (s *Capability) look(ctx context.Context) (*WatchResult, <-chan struct{}, bool) {
-	s.looking.lock()
-	defer s.looking.unlock()
-	s.mu.lock()
+	s.looking.Lock()
+	defer s.looking.Unlock()
+	s.mu.Lock()
 	changed, launching := s.changed, s.launching
-	s.mu.unlock()
+	s.mu.Unlock()
 	seen := look{Process: s.deps.Starts.State(), Busy: s.deps.Busy(), Reserved: s.deps.Taken()}
 	seen.Folder, seen.Restoring = s.deps.Resume.View(context.WithoutCancel(ctx))
 	if launching && !seen.Restoring {
 		s.launched()
 	}
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	seen.stops = s.ownerStops
 	seen.step, seen.outcome = s.phase, s.outcome
 	seen.reported, seen.Earlier = s.reported, s.earlier()

@@ -35,9 +35,9 @@ func (s *Capability) supervise() {
 // failed has a transport that the owner's own check found failed looked at as
 // soon as that can find anything.
 func (s *Capability) failed() {
-	s.mu.lock()
+	s.mu.Lock()
 	s.due = true
-	s.mu.unlock()
+	s.mu.Unlock()
 	s.followUp()
 }
 
@@ -49,10 +49,10 @@ func (s *Capability) followUp() bool {
 	if s.deps.Busy() || s.deps.Desktop.Facts().Configuring {
 		return false
 	}
-	s.mu.lock()
+	s.mu.Lock()
 	due := s.due
 	s.due = false
-	s.mu.unlock()
+	s.mu.Unlock()
 	if due {
 		s.check()
 	}
@@ -62,8 +62,8 @@ func (s *Capability) followUp() bool {
 // check begins one check in the background. Beside one under way a second is
 // begun, which its owner runs where the first is out of date; more add nothing.
 func (s *Capability) check() {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.closed || s.checks > 1 {
 		return
 	}
@@ -73,14 +73,14 @@ func (s *Capability) check() {
 		defer s.leave()
 		reports := s.deps.Starts.Observe(s.ctx)
 		s.takeWaited()
-		s.mu.lock()
+		s.mu.Lock()
 		s.checks--
 		for _, report := range reports {
 			s.reported++
 			s.reports = append(s.reports, connection.Reported{Sequence: s.reported, Report: report})
 		}
 		s.reports = s.reports[max(len(s.reports)-maxReports, 0):]
-		s.mu.unlock()
+		s.mu.Unlock()
 		s.move()
 	}()
 }
@@ -88,8 +88,8 @@ func (s *Capability) check() {
 // leave ends one goroutine of this owner. The timer leaves only after a close,
 // and a check is begun by none after it, so the last to leave is the last.
 func (s *Capability) leave() {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.jobs--; s.jobs == 0 {
 		close(s.ended)
 	}

@@ -4,11 +4,11 @@ package tunnel
 // for it, between the two. A second one asks the owner again and answers what
 // the owner says.
 func (c *Capability) Shutdown(stop func()) error {
-	c.mutex.lock()
+	c.mutex.Lock()
 	c.shut = true
 	c.stops++
 	owner := c.owner
-	c.mutex.unlock()
+	c.mutex.Unlock()
 	stop()
 	if owner != nil {
 		return owner.Shutdown()

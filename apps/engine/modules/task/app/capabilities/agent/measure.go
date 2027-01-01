@@ -35,8 +35,8 @@ func (c *Capability) fly(f *flight) {
 		f.err = domain.ErrUnavailable
 	}
 	// In one step, so that whoever finds the slot empty finds the flight finished.
-	c.mu.lock()
-	defer c.mu.unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if f.reach {
 		c.reaching = nil
 	} else {

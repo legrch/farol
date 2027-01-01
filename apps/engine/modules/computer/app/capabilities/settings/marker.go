@@ -125,8 +125,8 @@ func (s *Capability) bring(holds func() settings.HeldAccess) {
 			})
 		}
 	}
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.unmarked = !s.recorded && s.deps.Held != nil
 	if s.unmarked {
 		s.remark = s.deps.Now().Add(roomRetry)

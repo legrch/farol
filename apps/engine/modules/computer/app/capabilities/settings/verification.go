@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -20,17 +21,17 @@ type measurement struct {
 // owe installs the journal check for an unfinished task. The first chosen
 // Codex that needs the answer asks once, even without a publication.
 func owe(s *Capability, unfinished func() bool) {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.measured.owed = once(unfinished)
 }
 
 // once asks at the first call, and answers every other with what that was told.
 func once(ask func() bool) func() bool {
-	asking, asked, answer := make(gate, 1), false, false
+	asking, asked, answer := gate.New(), false, false
 	return func() bool {
-		asking.lock()
-		defer asking.unlock()
+		asking.Lock()
+		defer asking.Unlock()
 		if !asked {
 			asked, answer = true, ask()
 		}
@@ -39,8 +40,8 @@ func once(ask func() bool) func() bool {
 }
 
 func (s *Capability) proven() *settings.Controls {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.measured.held
 }
 
@@ -59,9 +60,9 @@ func (s *Capability) unproven(saved *document.Object) *settings.Codex {
 // unfinished handoff task, its only reader there. What is owed is asked outside mu:
 // it reads a disk.
 func (s *Capability) wanted() bool {
-	s.mu.lock()
+	s.mu.Lock()
 	enabled, owed := s.measured.enabled, s.measured.owed
-	s.mu.unlock()
+	s.mu.Unlock()
 	return enabled || owed != nil && owed()
 }
 
@@ -74,13 +75,13 @@ func (s *Capability) beside(controls *settings.Controls) func() (undo func()) {
 
 // remember holds one measurement in the place of the last.
 func (s *Capability) remember(next *settings.Controls) (undo func()) {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	previous := s.measured.held
 	s.measured.held = next
 	return func() {
-		s.mu.lock()
-		defer s.mu.unlock()
+		s.mu.Lock()
+		defer s.mu.Unlock()
 		// A later change's measurement is its own to take back.
 		if s.measured.held == next {
 			s.measured.held = previous
@@ -101,15 +102,15 @@ func (s *Capability) recheck(saved *document.Object, found settings.Checked) boo
 
 // behind reports that the last publication carried other facts than are held.
 func (s *Capability) behind() bool {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.measured.enabled && !s.measured.held.Same(s.measured.served)
 }
 
 // offered is what a publication made now carries.
 func (s *Capability) offered() *settings.Controls {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if !s.measured.enabled {
 		return nil
 	}
@@ -118,8 +119,8 @@ func (s *Capability) offered() *settings.Controls {
 
 // carried counts what an acknowledged publication carries.
 func (s *Capability) carried(controls *settings.Controls) {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.measured.served = controls
 }
 

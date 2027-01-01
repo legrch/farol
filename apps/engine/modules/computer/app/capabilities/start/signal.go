@@ -9,13 +9,13 @@ import (
 // Signal applies one event to the supervision, which refuses none. It starts no
 // observation.
 func (s *Capability) Signal(ctx context.Context, event capability.ConnectionEvent) {
-	s.mu.lock()
+	s.mu.Lock()
 	switch event {
 	// ConnectionSuspended expires what was observed; an admitted recovery waits.
 	case capability.ConnectionSuspended:
 		s.supervision.Suspend()
 		s.again = false
-		s.mu.unlock()
+		s.mu.Unlock()
 		return
 	case capability.ConnectionResumed:
 		s.supervision.Resume()
@@ -31,7 +31,7 @@ func (s *Capability) Signal(ctx context.Context, event capability.ConnectionEven
 	}
 	close(s.wake)
 	s.wake = make(chan struct{})
-	s.mu.unlock()
+	s.mu.Unlock()
 	if event == capability.ConnectionClosed {
 		s.endLeftOnClose()
 	}

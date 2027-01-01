@@ -21,7 +21,7 @@ func (c *Capability) Change(ctx context.Context, request capability.KeyRequest) 
 		return c.answered(ctx, c.passed(ctx, refused))
 	}
 	defer release()
-	c.turn.lock()
-	defer c.turn.unlock()
+	c.turn.Lock()
+	defer c.turn.Unlock()
 	return c.answered(ctx, c.configure(ctx, nil, request.Named, request.Recovery, request.TunnelID, request.Key))
 }

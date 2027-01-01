@@ -5,8 +5,8 @@ package start
 // Such an attempt answered nobody who could stop anything, and the Stop it is
 // owed is another's.
 func (s *Capability) Waited() uint64 {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	begun := s.waited
 	s.waited = 0
 	return begun

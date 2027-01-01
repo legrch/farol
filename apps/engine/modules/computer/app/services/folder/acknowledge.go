@@ -45,9 +45,9 @@ func (s *Service) Acknowledge(ctx context.Context, cmd AcknowledgeCommand) (*Ack
 		defer cancel()
 		return &AcknowledgeResult{s.deps.Records.Clear(kept, held.OperationID).Outcome()}, nil
 	}
-	s.mu.lock()
+	s.mu.Lock()
 	receipt, offered := s.receipts[held.OperationID]
-	s.mu.unlock()
+	s.mu.Unlock()
 	if !offered {
 		return &AcknowledgeResult{connector.Uncertain(folder.CodeMutationUnknown)}, nil
 	}
@@ -57,8 +57,8 @@ func (s *Service) Acknowledge(ctx context.Context, cmd AcknowledgeCommand) (*Ack
 	case err != nil:
 		return &AcknowledgeResult{connector.Uncertain(folder.CodeMutationUnknown)}, nil
 	}
-	s.mu.lock()
+	s.mu.Lock()
 	delete(s.receipts, held.OperationID)
-	s.mu.unlock()
+	s.mu.Unlock()
 	return &AcknowledgeResult{connector.Succeeded()}, nil
 }

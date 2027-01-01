@@ -22,6 +22,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
@@ -91,17 +92,6 @@ type Deps struct {
 	Now     func() time.Time
 }
 
-// gate is a lock held by filling it.
-type gate chan struct{}
-
-func (g gate) lock() {
-	g <- struct{}{}
-}
-
-func (g gate) unlock() {
-	<-g
-}
-
 // Capability is the one owner of the commands of the connection.
 type Capability struct {
 	deps Deps
@@ -114,10 +104,10 @@ type Capability struct {
 
 	// looking is held by the one look under way, also while it asks the owners.
 	// It is taken before mu.
-	looking gate
+	looking gate.Lock
 
 	// mu guards the rest.
-	mu     gate
+	mu     gate.Lock
 	closed bool
 	jobs   int
 	// checks counts the checks under way: one runs, one more is owed.
@@ -156,7 +146,7 @@ type Capability struct {
 // New composes the owner and begins its timer, which Close ends.
 func New(deps Deps) *Capability {
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Capability{deps: deps, ctx: ctx, cancel: cancel, looking: make(gate, 1), mu: make(gate, 1), starts: map[*begun]struct{}{}, changed: make(chan struct{}), ended: make(chan struct{}), jobs: 1}
+	s := &Capability{deps: deps, ctx: ctx, cancel: cancel, looking: gate.New(), mu: gate.New(), starts: map[*begun]struct{}{}, changed: make(chan struct{}), ended: make(chan struct{}), jobs: 1}
 	go s.supervise()
 	return s
 }
@@ -211,8 +201,8 @@ func (s *Capability) withdrawExcept(owners bool, keep *begun) {
 
 // move ends the waits: something may have changed.
 func (s *Capability) move() {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	close(s.changed)
 	s.changed = make(chan struct{})
 }

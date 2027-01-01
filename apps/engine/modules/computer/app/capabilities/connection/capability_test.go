@@ -405,8 +405,8 @@ func unreadable() *document.Object {
 }
 
 func (s *Capability) begunChecks() int {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.checks
 }
 

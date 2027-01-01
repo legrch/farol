@@ -4,8 +4,8 @@ import "github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 
 // Facts answers from memory.
 func (c *Capability) Facts() host.Facts {
-	c.mu.lock()
-	defer c.mu.unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if !c.pushed {
 		return host.Careful()
 	}

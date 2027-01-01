@@ -23,13 +23,13 @@ func (c *Capability) Retire(ctx context.Context) error {
 
 func (c *Capability) end(ctx context.Context) error {
 	c.Settle(ctx)
-	c.mu.lock()
+	c.mu.Lock()
 	// Without the connector's operations only an owner's call opens a lifetime.
 	// Where there was none, the end of the lifetime is not the handoff's to bring
 	// on.
 	used := c.rights.See || c.used
 	calls := c.calls.drained()
-	c.mu.unlock()
+	c.mu.Unlock()
 	if !used {
 		return nil
 	}

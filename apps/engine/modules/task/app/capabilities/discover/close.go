@@ -10,14 +10,14 @@ import (
 // for, and waits for them until ctx ends. Then one may still run, which is
 // domain.ErrUnknown; a later Close waits for it again.
 func (c *Capability) Close(ctx context.Context) error {
-	c.mu.lock()
+	c.mu.Lock()
 	c.closed = true
 	var running []*begun
 	for r := range c.reads {
 		r.cancel()
 		running = append(running, r)
 	}
-	c.mu.unlock()
+	c.mu.Unlock()
 	for _, r := range running {
 		select {
 		case <-r.over:

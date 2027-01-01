@@ -6,20 +6,10 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 )
-
-// gate is a lock held by filling it.
-type gate chan struct{}
-
-func (g gate) lock() {
-	g <- struct{}{}
-}
-
-func (g gate) unlock() {
-	<-g
-}
 
 // Capability is the one Task lifetime of an engine run and the scratch it works in.
 // The handoff opens each on first use and every later call is answered the same
@@ -32,7 +22,7 @@ type Capability struct {
 	now       func() time.Time
 
 	// mu guards the rest.
-	mu gate
+	mu gate.Lock
 	// opening is closed once lifetime and err hold the answer of the one
 	// opening. Nothing is opened under mu: a filesystem that stalls must not
 	// hold the end of the run.
@@ -60,7 +50,7 @@ var _ capability.Lifetime = (*Capability)(nil)
 // New opens nothing. timeout is context.WithTimeout and now time.Now,
 // injected because this layer may not reach them.
 func New(directory repo.ScratchDirectory, open func() (capability.Profile, error), timeout func(context.Context, time.Duration) (context.Context, context.CancelFunc), now func() time.Time) *Capability {
-	return &Capability{directory: directory, open: open, timeout: timeout, now: now, mu: make(gate, 1)}
+	return &Capability{directory: directory, open: open, timeout: timeout, now: now, mu: gate.New()}
 }
 
 // await is true once done is closed. One already closed wins over an ended ctx.

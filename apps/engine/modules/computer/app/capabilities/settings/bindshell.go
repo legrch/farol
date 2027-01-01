@@ -8,7 +8,7 @@ func (s *Capability) BindShell(reason domain.NativeRefusalReason) {
 	if reason == "" {
 		return
 	}
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.shellRefusal = domain.ParseNativeRefusalReason(string(reason))
 }

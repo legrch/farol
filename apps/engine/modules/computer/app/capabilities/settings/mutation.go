@@ -37,16 +37,16 @@ func (s *Capability) durable(expected *document.Object, changed *bool) func() er
 }
 
 func (s *Capability) hold(operation string, lease peer.DocumentLease) {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.leases[operation] = lease
 }
 
 func (s *Capability) release(ctx context.Context, operation string) {
-	s.mu.lock()
+	s.mu.Lock()
 	lease, ok := s.leases[operation]
 	delete(s.leases, operation)
-	s.mu.unlock()
+	s.mu.Unlock()
 	if ok {
 		lease.Release(context.WithoutCancel(ctx))
 	}

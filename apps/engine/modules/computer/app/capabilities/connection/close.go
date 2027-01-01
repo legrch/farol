@@ -9,10 +9,10 @@ import (
 // Close ends every wait and check, closes what Farol does by itself and joins
 // both. It stops no connector. Ending ctx ends the waiting, not the close.
 func (s *Capability) Close(ctx context.Context) error {
-	s.mu.lock()
+	s.mu.Lock()
 	s.closed, s.due = true, false
 	s.withdraw(false)
-	s.mu.unlock()
+	s.mu.Unlock()
 	s.cancel()
 	s.move()
 	s.deps.Starts.Signal(context.WithoutCancel(ctx), capability.ConnectionClosed)

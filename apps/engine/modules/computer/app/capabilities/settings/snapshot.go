@@ -30,8 +30,8 @@ type Shown struct {
 
 // Snapshot answers the current document without waiting for a turn.
 func (s *Capability) Snapshot(context.Context) *Shown {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.shown()
 }
 
@@ -68,8 +68,8 @@ func (s *Capability) unknown(code string) Outcome {
 }
 
 func (s *Capability) outcome(status Status, code string) Outcome {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.restated(Outcome{Status: status, Code: code})
 }
 

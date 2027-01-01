@@ -211,9 +211,9 @@ func TestTakingBackWhatAChangeStatedIsShownOnce(t *testing.T) {
 			return func() { held, over = false, state().Sequence }
 		}
 		before := state().Sequence
-		s.mu.lock()
+		s.mu.Lock()
 		woken := s.changed
-		s.mu.unlock()
+		s.mu.Unlock()
 		got := ask(t, s, request.Change{Edit: same, Require: refuse}, stated{beside: beside})
 		if got.Status != Refused || held || over != before || got.Sequence != before+1 || state().Sequence != got.Sequence {
 			t.Fatal(name, "refused", got.Status, before, over, got.Sequence, state().Sequence)

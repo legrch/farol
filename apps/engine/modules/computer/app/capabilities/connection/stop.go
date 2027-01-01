@@ -43,7 +43,7 @@ func (s *Capability) stop(ctx context.Context, cmd StopCommand, keep *begun, rev
 	// What a start of Farol's own left to settle, this Stop speaks for.
 	s.deps.Starts.Waited()
 	started := s.deps.Now()
-	s.mu.lock()
+	s.mu.Lock()
 	s.stopping++
 	// This Stop speaks for itself, whatever an earlier answer still owed; only
 	// what the owner's Stop is owed stays his under Quit.
@@ -63,15 +63,15 @@ func (s *Capability) stop(ctx context.Context, cmd StopCommand, keep *begun, rev
 		}
 	}
 	s.withdrawExcept(owners, keep)
-	s.mu.unlock()
+	s.mu.Unlock()
 	s.move()
 	defer func() {
-		s.mu.lock()
+		s.mu.Lock()
 		s.stopping--
 		if pending != nil {
 			close(pending.done)
 		}
-		s.mu.unlock()
+		s.mu.Unlock()
 		s.move()
 	}()
 	// saved is what the settings took of the owner's Stop.
@@ -107,7 +107,7 @@ func (s *Capability) stop(ctx context.Context, cmd StopCommand, keep *begun, rev
 		}
 	}
 	if cmd.By == connection.Owner || cmd.By == connection.Renewed || cmd.By == connection.Change {
-		s.mu.lock()
+		s.mu.Lock()
 		switch {
 		case halted.Code == client.TunnelEarlierClient:
 			s.owe(owners, halted.Begun)
@@ -115,7 +115,7 @@ func (s *Capability) stop(ctx context.Context, cmd StopCommand, keep *begun, rev
 			// A confirmed halt asked the lock: a client waited for before is gone.
 			s.earlierClosed = s.waited
 		}
-		s.mu.unlock()
+		s.mu.Unlock()
 	}
 	// Quit records only the owner's Stop that was still owed: its own halt has
 	// now found the client gone.
@@ -150,9 +150,9 @@ func (s *Capability) stop(ctx context.Context, cmd StopCommand, keep *begun, rev
 		pending.confirmed = result.Status == Done && result.Code == "" && !s.deps.Starts.State().Unresolved
 	}
 	if owners && result.Status == Done && result.Code == "" {
-		s.mu.lock()
+		s.mu.Lock()
 		s.confirmedStops = max(s.confirmedStops, stopNumber)
-		s.mu.unlock()
+		s.mu.Unlock()
 	}
 	return result
 }

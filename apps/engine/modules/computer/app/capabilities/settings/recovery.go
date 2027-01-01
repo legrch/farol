@@ -23,8 +23,8 @@ func (s *Capability) judge() {
 	if withheld && current != nil {
 		stays = s.asked.Stays(s.floored(current))
 	}
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.withheld != withheld || !s.stays.Same(stays) {
 		s.stays = stays
 		s.withheld = withheld
@@ -35,8 +35,8 @@ func (s *Capability) judge() {
 // judged is an outcome with the state after judge.
 func (s *Capability) judged(outcome Outcome) Outcome {
 	s.judge()
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.restated(outcome)
 }
 
@@ -66,8 +66,8 @@ func byOwner(ctx context.Context) bool {
 // confirms reports a write of the owner while an approval is unpublished: it
 // publishes also where it changes nothing served.
 func (s *Capability) confirms(ctx context.Context) bool {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.owed && byOwner(ctx)
 }
 

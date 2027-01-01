@@ -20,8 +20,8 @@ type Restored struct {
 // written before the file was read, and where nothing is due nothing is asked.
 func (s *Capability) Restore(ctx context.Context) *Restored {
 	outcome := s.restore(ctx)
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return &Restored{Outcome: outcome, Owed: s.owed}
 }
 
@@ -48,9 +48,9 @@ func (s *Capability) keep(ctx context.Context, before, candidate *document.Objec
 	if settings.TakesAway(before, candidate) {
 		s.reduce(ctx, before, candidate)
 	}
-	s.mu.lock()
+	s.mu.Lock()
 	s.owed, s.heldBack = true, false
-	s.mu.unlock()
+	s.mu.Unlock()
 }
 
 // refrain holds what a change of the owner was to take away that is not known as
@@ -62,22 +62,22 @@ func (s *Capability) refrain(ctx context.Context, before, candidate *document.Ob
 		return
 	}
 	s.reduce(ctx, before, candidate)
-	s.mu.lock()
+	s.mu.Lock()
 	s.owed, s.heldBack = true, true
-	s.mu.unlock()
+	s.mu.Unlock()
 }
 
 // owes reports an owed publication that may be tried now.
 func (s *Capability) owes() bool {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.due()
 }
 
 // later puts the next try off.
 func (s *Capability) later() {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.retry = s.deps.Now().Add(roomRetry)
 }
 
@@ -85,8 +85,8 @@ func (s *Capability) later() {
 // write was to take away. Only a publication needs the authority, so this is
 // judged without it: a change of the owner waits for the turn and is not refused.
 func (s *Capability) heldOver(saved *document.Object) bool {
-	s.turn.lock()
-	defer s.turn.unlock()
+	s.turn.Lock()
+	defer s.turn.Unlock()
 	if !s.owes() || s.asked.Covered(s.floored(saved)) || !s.again() {
 		return false
 	}
@@ -94,8 +94,8 @@ func (s *Capability) heldOver(saved *document.Object) bool {
 	if s.asked.Covered(s.floored(s.current())) {
 		return false
 	}
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.owed, s.heldBack = true, true
 	return true
 }
@@ -137,8 +137,8 @@ func (s *Capability) restore(ctx context.Context) Outcome {
 		return s.refused(codeAuthority)
 	}
 	defer release()
-	s.turn.lock()
-	defer s.turn.unlock()
+	s.turn.Lock()
+	defer s.turn.Unlock()
 	// Another publication may have been made while the turn was waited for.
 	if !s.owes() {
 		return s.done()
@@ -153,9 +153,9 @@ func (s *Capability) restore(ctx context.Context) Outcome {
 	withheld := !s.asked.Covered(s.floored(s.current()))
 	// Otherwise one attempt: whatever becomes of it is not owed, so no asking
 	// repeats it.
-	s.mu.lock()
+	s.mu.Lock()
 	s.owed, s.heldBack = withheld, withheld
-	s.mu.unlock()
+	s.mu.Unlock()
 	if withheld {
 		return s.done()
 	}

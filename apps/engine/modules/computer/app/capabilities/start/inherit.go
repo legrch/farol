@@ -7,8 +7,8 @@ import "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 // successor the launch's own start takes the place of one of theirs. It is asked
 // before the launch starts anything.
 func (s *Capability) Inherit(restarts connector.Restarts, successor bool) {
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.supervision.Inherit(restarts, s.deps.Now())
 	s.succeeds = successor
 }

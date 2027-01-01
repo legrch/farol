@@ -17,8 +17,8 @@ func (s *Capability) Route(ctx context.Context, route *document.Object, asked *u
 	} else if held != nil {
 		revision = held.Count("revision")
 	}
-	s.turn.lock()
-	defer s.turn.unlock()
+	s.turn.Lock()
+	defer s.turn.Unlock()
 	lost := s.lost()
 	outcome := s.route(ctx, route, asked, now, revision)
 	return s.ended(ctx, lost, settings.Routed(route), outcome)

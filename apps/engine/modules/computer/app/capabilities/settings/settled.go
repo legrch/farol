@@ -18,9 +18,9 @@ func (s *Capability) Settled(ctx context.Context) *Behind {
 	case <-ctx.Done():
 		return &Behind{}
 	}
-	defer s.turn.unlock()
+	defer s.turn.Unlock()
 	read := s.readable()
-	s.mu.lock()
-	defer s.mu.unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return &Behind{Shown: *s.shown(), Settled: read}
 }

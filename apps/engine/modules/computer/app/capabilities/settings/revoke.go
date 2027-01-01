@@ -23,9 +23,9 @@ func (s *Capability) compare() {
 	s.settleMark()
 	if s.asked.None() {
 		s.inherited = false
-		s.mu.lock()
+		s.mu.Lock()
 		s.owed, s.heldBack = false, false
-		s.mu.unlock()
+		s.mu.Unlock()
 	}
 	s.judge()
 }
@@ -34,9 +34,9 @@ func (s *Capability) compare() {
 // that is lost, left: what is published may still be there.
 func (s *Capability) holdBack() {
 	s.inherited = true
-	s.mu.lock()
+	s.mu.Lock()
 	s.owed, s.heldBack = true, true
-	s.mu.unlock()
+	s.mu.Unlock()
 }
 
 // ended is the answer to one change of the owner, also to one that was refused

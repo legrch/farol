@@ -45,18 +45,18 @@ func (s *Capability) Launch(ctx context.Context, cmd LaunchCommand) (*LaunchResu
 	if s.deps.Desktop.Facts().Closed {
 		return &LaunchResult{Outcome: connection.Refused(domain.ErrConnectorAuthority)}, nil
 	}
-	s.mu.lock()
+	s.mu.Lock()
 	repeated := s.spent
 	s.spent, s.looks = true, s.looks || !repeated
-	s.mu.unlock()
+	s.mu.Unlock()
 	if repeated {
 		return &LaunchResult{Outcome: ran(runSkipped), Run: runSkipped}, nil
 	}
 	folders := s.deps.Folders.Withdraw(ctx)
 	closed := s.deps.Desktop.Facts().Closed
-	s.mu.lock()
+	s.mu.Lock()
 	s.spent, s.looks = !closed, false
-	s.mu.unlock()
+	s.mu.Unlock()
 	if closed {
 		return &LaunchResult{Outcome: connection.Refused(domain.ErrConnectorAuthority), Folders: &folders}, nil
 	}
@@ -71,9 +71,9 @@ func (s *Capability) Launch(ctx context.Context, cmd LaunchCommand) (*LaunchResu
 	// again, is still the launch's own.
 	_, restoring := s.deps.Resume.View(context.WithoutCancel(ctx))
 	if run == runWaiting || restoring {
-		s.mu.lock()
+		s.mu.Lock()
 		s.launching = true
-		s.mu.unlock()
+		s.mu.Unlock()
 	} else {
 		s.deps.Starts.Launched()
 	}
@@ -86,9 +86,9 @@ func (s *Capability) Launch(ctx context.Context, cmd LaunchCommand) (*LaunchResu
 // while the folders are looked at: it may be refused over the authority that this
 // holds, before it says so itself.
 func (s *Capability) overtake() {
-	s.mu.lock()
+	s.mu.Lock()
 	looks := s.looks
-	s.mu.unlock()
+	s.mu.Unlock()
 	if looks {
 		s.deps.Resume.Supersede()
 	}
@@ -97,9 +97,9 @@ func (s *Capability) overtake() {
 // launched ends the launch whose start waited, once Farol no longer means to give
 // the connection back: it was started, or the owner or a check ended it.
 func (s *Capability) launched() {
-	s.mu.lock()
+	s.mu.Lock()
 	s.launching = false
-	s.mu.unlock()
+	s.mu.Unlock()
 	s.deps.Starts.Launched()
 }
 

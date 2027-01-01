@@ -20,10 +20,10 @@ func (one *saving) saved() Outcome {
 	one.written = true
 	if one.held != "" {
 		// Said with every state from here on: only the next engine publishes.
-		s.mu.lock()
+		s.mu.Lock()
 		s.holding = one.held
 		s.mark()
-		s.mu.unlock()
+		s.mu.Unlock()
 	}
 	switch one.held {
 	case codeServed:

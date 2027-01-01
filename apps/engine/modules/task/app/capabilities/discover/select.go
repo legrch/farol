@@ -74,9 +74,9 @@ func expectation(candidate codex.Candidate) codex.Expected {
 // only where it meets that one too. Two callers at once may both run it.
 func (c *Capability) qualify(ctx context.Context, candidate codex.Candidate, needs demand) (codex.Probed, error) {
 	key := measurement{candidate.Path, candidate.Identity}
-	c.mu.lock()
+	c.mu.Lock()
 	probed, known := c.qualified[key]
-	c.mu.unlock()
+	c.mu.Unlock()
 	if known && needs(probed) == nil {
 		return probed, nil
 	}
@@ -88,8 +88,8 @@ func (c *Capability) qualify(ctx context.Context, candidate codex.Candidate, nee
 	if refused := needs(probed); refused != nil {
 		return codex.Probed{}, refused
 	}
-	c.mu.lock()
-	defer c.mu.unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.qualified[key] = probed
 	return probed, nil
 }

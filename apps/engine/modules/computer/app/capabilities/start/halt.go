@@ -16,8 +16,8 @@ func (s *Capability) Halt(ctx context.Context, asked capability.OriginalHalt) (c
 	if (asked.Parent == "") != (asked.Admit == nil) || !s.deps.Slot.Claimed() || !s.deps.Reservation.Stands(kept) {
 		return capability.Halted{}, errStopUnconfirmed
 	}
-	s.turn.lock()
-	defer s.turn.unlock()
+	s.turn.Lock()
+	defer s.turn.Unlock()
 	// Revision is that of the Stop this halt began, which the confirmation it
 	// asks for must carry.
 	var revision connector.StartRevision

@@ -13,10 +13,10 @@ func (c *Capability) Close(ctx context.Context) error {
 	if c.life == nil {
 		return nil
 	}
-	c.mu.lock()
+	c.mu.Lock()
 	c.end()
 	under := []*flight{c.flight, c.reaching}
-	c.mu.unlock()
+	c.mu.Unlock()
 	for _, shared := range under {
 		if shared == nil {
 			continue

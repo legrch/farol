@@ -10,6 +10,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
@@ -64,17 +65,6 @@ var (
 	errMissing    = errors.New("the settings document of an approved profile is missing")
 	errTasks      = errors.New("TASK_CURRENT_SETTINGS_UNAVAILABLE")
 )
-
-// gate is a lock held by filling it.
-type gate chan struct{}
-
-func (g gate) lock() {
-	g <- struct{}{}
-}
-
-func (g gate) unlock() {
-	<-g
-}
 
 // Outcome is the answer to one change, with the document as it now stands.
 // Document is nil where the settings cannot be shown.
@@ -157,9 +147,9 @@ type Capability struct {
 	shellRefusal domain.NativeRefusalReason
 	// turn admits one owner change at a time, with its checks, through to the
 	// write. It is taken before mu and never while mu is held.
-	turn gate
+	turn gate.Lock
 	// mu guards what is read without a turn.
-	mu gate
+	mu gate.Lock
 	// served is what the publication served at the last mark.
 	served settings.Served
 	held   *document.Object
@@ -231,7 +221,7 @@ type cut struct{ err error }
 
 // New composes the owner. Nothing is read until Initialize.
 func New(deps Deps) *Capability {
-	return &Capability{deps: deps, turn: make(gate, 1), mu: make(gate, 1), fault: codeReadFailed,
+	return &Capability{deps: deps, turn: gate.New(), mu: gate.New(), fault: codeReadFailed,
 		sequence: 1, changed: make(chan struct{}), served: settings.Served{Kind: settings.ServedNone},
 		leases: map[string]peer.DocumentLease{}}
 }

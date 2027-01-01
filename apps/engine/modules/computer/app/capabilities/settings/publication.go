@@ -37,9 +37,9 @@ func (s *Capability) withdraw(ctx context.Context) (peer.DocumentPublisher, erro
 	if err != nil && !refusedByStop(err) && s.authority.Hold(context.WithoutCancel(ctx)) != nil {
 		err = errors.Join(err, errServed)
 	}
-	s.mu.lock()
+	s.mu.Lock()
 	s.mark()
-	s.mu.unlock()
+	s.mu.Unlock()
 	return publisher, err
 }
 
@@ -47,9 +47,9 @@ func (s *Capability) withdraw(ctx context.Context) (peer.DocumentPublisher, erro
 // the withdrawal before it is used up.
 func (s *Capability) serving() {
 	s.withdrawn, s.inherited = false, false
-	s.mu.lock()
+	s.mu.Lock()
 	s.owed, s.heldBack = false, false
-	s.mu.unlock()
+	s.mu.Unlock()
 }
 
 // refusedByStop says a pending original Stop is what refused a serving call.
@@ -83,9 +83,9 @@ func (s *Capability) unwritten(err error) bool {
 // unserved records that a Stop kept a publication from being made: the approval
 // is still owed. The caller holds the turn.
 func (s *Capability) unserved() {
-	s.mu.lock()
+	s.mu.Lock()
 	s.owed = true
-	s.mu.unlock()
+	s.mu.Unlock()
 }
 
 // distrust keeps the failure of a serving call: it may have completed, so it

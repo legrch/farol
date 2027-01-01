@@ -4,6 +4,7 @@
 package admission
 
 import (
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
@@ -19,25 +20,14 @@ const (
 	closed
 )
 
-// gate is a lock held by filling it.
-type gate chan struct{}
-
-func (g gate) lock() {
-	g <- struct{}{}
-}
-
-func (g gate) unlock() {
-	<-g
-}
-
 // Capability has one backend/profile lifetime and one TaskID. All writers of this
 // Task's journal must go through this object. No active state is restored merely
 // by construction, Read, Lookup or a provider observation after restart.
 type Capability struct {
 	store       repo.AdmissionJournal
 	taskID      string
-	write       gate
-	gate        gate
+	write       gate.Lock
+	gate        gate.Lock
 	binding     task.AdmissionBinding
 	state       gateState
 	issued      bool
@@ -51,10 +41,10 @@ type Capability struct {
 // change takes the gate for a writer of binding or closedEpoch. Its release
 // republishes both before the gate is free again.
 func (o *Capability) change() (release func()) {
-	o.gate.lock()
+	o.gate.Lock()
 	return func() {
 		o.seen.Store(&task.Standing{Binding: o.binding, ClosedEpoch: o.closedEpoch})
-		o.gate.unlock()
+		o.gate.Unlock()
 	}
 }
 
@@ -66,5 +56,5 @@ func New(journal repo.AdmissionJournal, taskID string, seen client.AdmissionStan
 	if !task.ID(taskID) {
 		return nil, domain.ErrInvalid
 	}
-	return &Capability{store: journal, taskID: taskID, write: make(gate, 1), gate: make(gate, 1), seen: seen}, nil
+	return &Capability{store: journal, taskID: taskID, write: gate.New(), gate: gate.New(), seen: seen}, nil
 }

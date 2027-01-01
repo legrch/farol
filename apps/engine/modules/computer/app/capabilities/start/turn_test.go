@@ -100,7 +100,7 @@ func TestAHaltThatWaitsYieldsToItsWithdrawal(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w, s := connected(t)
 		ctx, cancel := context.WithCancel(context.Background())
-		s.turn.lock()
+		s.turn.Lock()
 		yielded := make(chan halting, 1)
 		go func() {
 			_, end := s.halt(ctx, connector.EndedByLoss, new(connector.StartRevision))
@@ -111,7 +111,7 @@ func TestAHaltThatWaitsYieldsToItsWithdrawal(t *testing.T) {
 		if end := <-yielded; end != haltYielded || len(w.calls()) != 0 {
 			t.Fatal(end, w.calls())
 		}
-		s.turn.unlock()
+		s.turn.Unlock()
 		if _, end := s.halt(ctx, connector.EndedByLoss, new(connector.StartRevision)); end != haltConfirmed {
 			t.Fatal(end, w.calls())
 		}

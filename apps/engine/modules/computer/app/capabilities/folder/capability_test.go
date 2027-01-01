@@ -381,12 +381,12 @@ func receive[T any](t *testing.T, from <-chan T, what string) (got T) {
 // returned waits until every read that was left to run has returned.
 func returned(t *testing.T, s *Capability) {
 	t.Helper()
-	s.mu.lock()
+	s.mu.Lock()
 	var left []*reading
 	for r := range s.left {
 		left = append(left, r)
 	}
-	s.mu.unlock()
+	s.mu.Unlock()
 	for _, r := range left {
 		receive(t, r.over, "return of the read")
 	}
@@ -506,9 +506,9 @@ func TestEveryCommandAnswersAtItsBound(t *testing.T) {
 			if got := receive(t, first, "answer at the bound"); got != one.late {
 				t.Fatal(got)
 			}
-			s.mu.lock()
+			s.mu.Lock()
 			hung := s.hangs(one.root)
-			s.mu.unlock()
+			s.mu.Unlock()
 			if !hung || slot.held != 0 {
 				t.Fatal("hung", hung, "held", slot.held)
 			}
@@ -563,8 +563,8 @@ func TestAnInspectionThatIsNotBegunRecordsNothing(t *testing.T) {
 	w, s := opened(t, "ready")
 	other := &reading{root: hungRoot, over: make(chan struct{})}
 	mark := func() {
-		s.mu.lock()
-		defer s.mu.unlock()
+		s.mu.Lock()
+		defer s.mu.Unlock()
 		s.left[other] = true
 	}
 	s.deps.Roots = marking{w, mark}
