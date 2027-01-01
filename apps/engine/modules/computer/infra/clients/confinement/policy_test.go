@@ -57,8 +57,8 @@ func TestFencedPlanCarriesExactlyTheApproval(t *testing.T) {
 		if seal := selected.Seal(); seal.Root != command.Root || seal.Cwd != command.Cwd || seal.RootIdentity != command.RootIdentity || seal.Write != write || len(seal.Digest) != 64 {
 			t.Fatal(seal)
 		}
-		if got := selected.Invocation(); !reflect.DeepEqual(got, invocation) {
-			t.Fatal(got)
+		if !reflect.DeepEqual(p.invocation, invocation) {
+			t.Fatal(p.invocation)
 		}
 		if !p.MatchesPolicy(s.Snapshot) {
 			t.Fatal("the same policy does not match")

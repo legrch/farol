@@ -47,13 +47,12 @@ type Child interface {
 	Cancel(context.Context) (*CancelReceipt, error)
 }
 
-// Selected binds the prepared seal to an independent exact invocation copy.
-// Seal/Invocation/Scope are pure immutable value observations, never native IO.
+// Selected is the prepared launch of one exact invocation, of which it holds its
+// own copy. Seal is a pure immutable value observation, never native IO.
 // Its digest covers runtime/session/model/admission, args/stdin and trusted
 // executable/environment/root policy. It never persists command text itself.
 type Selected interface {
 	Prepared
-	Invocation() process.Invocation
 }
 
 // PolicyBound is a pure comparison with the SAME current coherent authority
@@ -94,13 +93,12 @@ type Scope struct {
 	Write                             bool
 }
 
-// InvocationPreparer constructs one immutable launch without process/provider
-// effects, journal publication or authority renewal. IO (if needed for read-only
-// preparation) runs outside owner callbacks. No unapproved executor fallback.
+// InvocationPreparer is a producer of immutable launches, made without
+// process/provider effects, journal publication or authority renewal. IO (if
+// needed for read-only preparation) runs outside owner callbacks. No unapproved
+// executor fallback.
 type InvocationPreparer interface {
 	PolicyBound
-	Scope() Scope
-	Prepare(context.Context, process.Invocation) (Selected, error)
 }
 
 // Window is process.Window for the process package, whose bytes are pinned to

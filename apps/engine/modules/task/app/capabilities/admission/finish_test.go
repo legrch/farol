@@ -28,7 +28,7 @@ func TestProgressAndFinishNeedPendingOperation(t *testing.T) {
 	reservationCurrent(t, r, false)
 }
 
-func TestFinishTerminalClosesAdmissionAndRevokeIsIdempotent(t *testing.T) {
+func TestFinishTerminalClosesAdmission(t *testing.T) {
 	_, m := filesystemFixture(t)
 	_, r, i, next := reservationOwner(t, m)
 	ref := filesystemReference(task.Claude, i.OperationID)
@@ -40,14 +40,4 @@ func TestFinishTerminalClosesAdmissionAndRevokeIsIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	reservationCurrent(t, r, false)
-	if err := r.Revoke(filesystemCtx); err != nil {
-		t.Fatal(err)
-	}
-	if err := r.Revoke(filesystemCtx); err != nil {
-		t.Fatal("second revoke", err)
-	}
-	snap, err := r.Read(filesystemCtx, "task")
-	if err != nil || snap.Task.Admission().State != task.AdmissionRevoked {
-		t.Fatal(snap, err)
-	}
 }

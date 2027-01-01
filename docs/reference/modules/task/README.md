@@ -104,8 +104,7 @@ A terminal result is retained by dispatch before the latest task view advances.
 
 `app/capabilities/admission.Capability` is the concrete lifecycle/persistence
 publisher for one selected coding task; `infra/repos/task` only stores and reads
-the journal. It wraps the existing Task journal port and adds atomic
-admission revoke through `repo.AdmissionJournal.Invalidate`. The same selected
+the journal. It wraps the existing Task journal port. The same selected
 `Route` is injected into `app/capabilities/turn` `Build` and answers every
 inspection of the current admission. There is one owner per TaskID and backend/profile
 lifetime; all writes for that task must pass through it. This is an owner of Task
@@ -158,13 +157,10 @@ already passed this check completes; the next one refuses. A fence never waits
 for the inspections of other tasks.
 
 All journal writes fence inspection before IO. The state gate is released during
-persistence; an unsettled write exposes unavailable. Completion and revoke
+persistence; an unsettled write exposes unavailable. Completion and stop
 invalidate the publication token, so a later successful callback cannot restore
-the previous positive binding. Revoke fences before waiting for an in-flight
-writer and then atomically changes only the admission field, preserving pending
-operation and provider/result evidence. A late Finish retains already durable
-revoke. Old routes cannot revoke or publish a newer turn. A failed revoke
-acknowledgement stays fenced and is not retried by this owner.
+the previous positive binding. A completion retains an already durable revoked
+admission. Old routes cannot publish a newer turn.
 
 Construction/restart begins with no positive admission even when durable state
 says active. Reconnect may read retained receipts/results but cannot restore
@@ -192,7 +188,7 @@ composition requires these explicit inputs from Core/Lead:
 1. One exclusive qualified durable `AdmissionJournal` for the approved profile
    state. It must parse partial/corrupt data, enforce global operation binding and
    revision/reference CAS, preserve terminal results by dispatch, and atomically
-   persist admission with intentions/receipts or revoke. Publication errors may
+   persist admission with intentions/receipts. Publication errors may
    follow durable writes and must remain unknown. Memory fixtures prove none of
    the filesystem ownership, mode, fsync, locking or crash-window obligations.
 2. One owner per TaskID with trusted selections from the existing authority

@@ -82,10 +82,6 @@ func (m *disk) Observe(ctx context.Context, p repo.ObserveParams) error {
 	return m.publish(func() error { return m.Filesystem.Observe(ctx, p) })
 }
 
-func (m *disk) Invalidate(ctx context.Context, before repo.Snapshot) error {
-	return m.publish(func() error { return m.Filesystem.Invalidate(ctx, before) })
-}
-
 func (m *disk) RecordEvent(ctx context.Context, e task.ExecutionEvent) error {
 	return m.publish(func() error { return m.Filesystem.RecordEvent(ctx, e) })
 }

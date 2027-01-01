@@ -106,7 +106,7 @@ func TestFilesystemNativePartialArtifactsFenceWritesKeepCanonicalResult(t *testi
 				t.Fatal(err)
 			}
 			before, _ := readonly.Read(filesystemCtx, "task")
-			if err := readonly.Invalidate(filesystemCtx, *before); !errors.Is(err, domain.ErrUnknown) {
+			if err := readonly.Observe(filesystemCtx, repo.ObserveParams{Snapshot: *before, Task: before.Task}); !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal(err)
 			}
 			if data, err := os.ReadFile(path); err != nil || string(data) != "partial fixture" {

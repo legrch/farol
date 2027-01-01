@@ -16,9 +16,9 @@ import (
 // Entry and callback perform no IO: no native measurements, journal/provider
 // reads, status polling or Computer calls. Callbacks must not mutate/reenter an
 // owner. Computer qualifies native state first, then enters this owner; no
-// Task-held path may acquire Computer. Completion/revoke invalidates under this
+// Task-held path may acquire Computer. Completion/stop invalidates under this
 // gate, releases it, then performs a separate Computer update. Unsettled
-// persistence/revocation must fence positive admission before any possible
+// persistence must fence positive admission before any possible
 // effect and cannot restore it from a cached snapshot or after restart.
 //
 // This is a required owner port, not a new grant issuer or lifecycle engine.
@@ -47,7 +47,4 @@ type SelectedJournal interface {
 	// publish and, for every action but a delivery or an admitted cancellation,
 	// once the route was fenced or admission withdrawn.
 	Sendable(task.Action) error
-	// Revoke invalidates before durable IO; callers perform any separate
-	// Computer update only after this method releases the owner gate.
-	Revoke(context.Context) error
 }

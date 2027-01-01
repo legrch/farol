@@ -435,11 +435,6 @@ func TestTaskHandoffWithholdsTheWriteWhenTheRouteBreaksDuringTheParticipantRead(
 	}{
 		{"unreadable", 0, 2, func(_ *testing.T, f *taskHandoffFixture) { f.task.Store.Broken.Store(true) }},
 		{"fenced", 0, 2, func(t *testing.T, f *taskHandoffFixture) { f.route(t, f.scope(1)).Fence() }},
-		{"revoked", 0, 2, func(t *testing.T, f *taskHandoffFixture) {
-			if err := f.route(t, f.scope(1)).Revoke(context.Background()); err != nil {
-				t.Error(err)
-			}
-		}},
 		{"between-thread-and-turn", 1, 1, func(t *testing.T, f *taskHandoffFixture) { f.route(t, f.scope(1)).Fence() }},
 	} {
 		t.Run(c.name, func(t *testing.T) {

@@ -111,23 +111,3 @@ func (j *Filesystem) Observe(ctx context.Context, p repo.ObserveParams) error {
 		return true, nil
 	})
 }
-func (j *Filesystem) Invalidate(ctx context.Context, before repo.Snapshot) error {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	return j.update(ctx, func(image *filesystemImage) (bool, error) {
-		current, found := image.Tasks[before.Task.ID()]
-		if !found || current != before {
-			return false, domain.ErrConflict
-		}
-		if !current.Task.Admission().Binding.Valid() {
-			return false, domain.ErrIdentity
-		}
-		if current.Revision == ^uint64(0) {
-			return false, domain.ErrUnavailable
-		}
-		current.Task = current.Task.Revoked()
-		current.Revision++
-		image.Tasks[before.Task.ID()] = current
-		return true, nil
-	})
-}

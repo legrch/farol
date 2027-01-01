@@ -38,7 +38,7 @@ func TestFilesystemLogicFinalAndParentACKSurviveLostACK(t *testing.T) {
 	if op, err := reconnected.Lookup(filesystemCtx, "create"); err != nil || op.Receipt.Result != "final" {
 		t.Fatal(err)
 	}
-	if err := reconnected.Invalidate(filesystemCtx, repo.Snapshot{Task: next}); !errors.Is(err, domain.ErrUnknown) {
+	if err := reconnected.Observe(filesystemCtx, repo.ObserveParams{Snapshot: repo.Snapshot{Task: next}, Task: next}); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal(err)
 	}
 	// Parent delivery is a separate intention and acknowledgement.
@@ -214,32 +214,6 @@ func TestFilesystemLogicACreateThatWasNotSentEndsWithItsThread(t *testing.T) {
 		}
 	}
 }
-func TestFilesystemLogicRevokePreservesPendingAndEvidence(t *testing.T) {
-	j, _ := filesystemFixture(t)
-	i, next := filesystemCreate(t, task.Codex)
-	_, _ = j.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next})
-	before, _ := j.Read(filesystemCtx, "task")
-	if err := j.Invalidate(filesystemCtx, *before); err != nil {
-		t.Fatal(err)
-	}
-	if err := j.Invalidate(filesystemCtx, *before); !errors.Is(err, domain.ErrConflict) {
-		t.Fatal(err)
-	}
-	revoked, _ := j.Read(filesystemCtx, "task")
-	if revoked.Pending != before.Pending || revoked.Task.Reference() != before.Task.Reference() || revoked.Task.Admission().State != task.AdmissionRevoked {
-		t.Fatal("revoke changed provider evidence")
-	}
-	next = revised(t, next, func(v *task.Stored) {
-		v.Run.Reference, v.Run.Lifecycle, v.Run.DispatchID = filesystemReference(task.Codex, "create"), task.Running, "create"
-	})
-	if err := j.Finish(filesystemCtx, repo.FinishParams{OperationID: "create", Receipt: task.Receipt{State: task.Known, Reference: next.Reference(), Lifecycle: task.Running}, Task: next}); !errors.Is(err, domain.ErrIdentity) {
-		t.Fatal(err)
-	}
-	next = revised(t, next, func(v *task.Stored) { v.Admission.State = task.AdmissionRevoked })
-	if err := j.Finish(filesystemCtx, repo.FinishParams{OperationID: "create", Receipt: task.Receipt{State: task.Known, Reference: next.Reference(), Lifecycle: task.Running}, Task: next}); err != nil {
-		t.Fatal(err)
-	}
-}
 
 func TestFilesystemLogicDeliveryCannotRepeatOrOverwriteTerminal(t *testing.T) {
 	j, _ := filesystemFixture(t)
@@ -283,6 +257,14 @@ func TestFilesystemLogicCancellationAcknowledgesRequestOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	running = revised(t, running, func(v *task.Stored) { v.Run.CancelRequested = true })
+	// A completion cannot put the active admission back over the revoked one.
+	active := revised(t, running, func(v *task.Stored) { v.Admission.State = task.AdmissionActive })
+	if err := j.Finish(filesystemCtx, repo.FinishParams{OperationID: "cancel", Receipt: task.Receipt{State: task.Known, Reference: running.Reference(), Lifecycle: task.Running, CancelRequested: true}, Task: active}); !errors.Is(err, domain.ErrIdentity) {
+		t.Fatal(err)
+	}
+	if kept, err := j.Read(filesystemCtx, "task"); err != nil || kept.Pending != "cancel" || kept.Task.Reference() != before.Task.Reference() || kept.Task.Admission().State != task.AdmissionRevoked {
+		t.Fatal("refused completion changed provider evidence", kept, err)
+	}
 	if err := j.Finish(filesystemCtx, repo.FinishParams{OperationID: "cancel", Receipt: task.Receipt{State: task.Known, Reference: running.Reference(), Lifecycle: task.Running, CancelRequested: true}, Task: running}); err != nil {
 		t.Fatal(err)
 	}
