@@ -11,6 +11,7 @@ const MODULE = "github.com/legrch/farol";
 const VERSION = "go1.27.3";
 const ENTRY = "./apps/engine/cmd/farol";
 const LAUNCHER = "./apps/engine/cmd/launcher";
+const LAUNCHER_MODULES = ["github.com/legrch/netgex", "golang.org/x/sys"];
 const SYMBOL = `${MODULE}/apps/engine/boot.BuildID`;
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const fail = (code) => {
@@ -1143,6 +1144,10 @@ export async function buildGoBackend({
     }
     assertBinaryInfo(launcherInfo, platform, LAUNCHER);
     assertBinaryDependencies(launcherInfo, modules);
+    // Without these it cannot supervise a desktop.
+    for (const required of LAUNCHER_MODULES)
+      if (!(launcherInfo.Deps ?? []).some(({ Path }) => Path === required))
+        fail("LAUNCHER_DEPENDENCY_INVALID");
     await assertSnapshotUnchanged(initial, source);
     await assertModuleInputsUnchanged(modules);
     await assertSnapshotUnchanged(

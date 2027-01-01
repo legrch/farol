@@ -115,8 +115,10 @@ func TestLauncherDeathClosesLifeline(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("desktop supervision requires macOS")
 	}
-	const desktop = `echo ready
-if ! read -r line <&8; then echo eof; fi
+	// cat succeeds only at the end of a pipe that it could read.
+	const desktop = `[ -p /dev/fd/8 ] || exit 1
+echo ready
+cat <&8 && echo eof
 `
 	command := child(t, 0o700, desktop)
 	read := start(t, command)

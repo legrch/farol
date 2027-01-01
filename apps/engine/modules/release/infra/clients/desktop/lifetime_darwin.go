@@ -109,6 +109,10 @@ func Run(executable string, args []string, input, output *os.File, diagnostics i
 	// the child fd map closes these reserved slots before exec, rather than
 	// borrowing any parent descriptor. Native launch tests exercise this layout.
 	command.ExtraFiles = []*os.File{nil, nil, nil, nil, childMetadata, childLifeline}
+	// A signal that comes while the desktop starts waits here for its owner.
+	signals := make(chan os.Signal, 2)
+	signal.Notify(signals, syscall.SIGTERM, syscall.SIGINT)
+	defer signal.Stop(signals)
 	if command.Start() != nil {
 		return 78
 	}
@@ -120,7 +124,7 @@ func Run(executable string, args []string, input, output *os.File, diagnostics i
 		_ = command.Wait()
 		return 78
 	}
-	return hold(command, desktop, queue, metadata, diagnostics)
+	return hold(command, desktop, queue, metadata, signals, diagnostics)
 }
 
 func withoutLifetimeEnvironment(env []string) []string {
@@ -154,7 +158,7 @@ func nonFatalDiagnostics(writer io.Writer) (io.Writer, func()) {
 	return owned, func() { _ = owned.Close() }
 }
 
-func hold(command *exec.Cmd, desktop identity, queue int, metadata *os.File, diagnostics io.Writer) int {
+func hold(command *exec.Cmd, desktop identity, queue int, metadata *os.File, signals <-chan os.Signal, diagnostics io.Writer) int {
 	diagnostics, releaseDiagnostics := nonFatalDiagnostics(diagnostics)
 	defer releaseDiagnostics()
 	// The lifetime loop never blocks on stderr: a full pipe with a live but
@@ -181,9 +185,6 @@ func hold(command *exec.Cmd, desktop identity, queue int, metadata *os.File, dia
 			}
 		}
 	}()
-	signals := make(chan os.Signal, 2)
-	signal.Notify(signals, syscall.SIGTERM, syscall.SIGINT)
-	defer signal.Stop(signals)
 	exited, status := false, 0
 	// The retained child is not reaped until its exit event, so its PID cannot
 	// be reused: this owner alone may signal it, until Wait.

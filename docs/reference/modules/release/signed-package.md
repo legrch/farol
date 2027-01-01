@@ -213,7 +213,8 @@ entitlements, and that `codesign` prints the requirement as the policy expects.
 `apps/engine/cmd/launcher` runs as `Contents/MacOS/Farol` until the desktop exits.
 It checks that `Contents/Resources/app/farol-backend` exists and is executable
 before starting Electron. A missing backend gives exit code 127 and one that
-cannot run gives 126. The launcher passes that path to the [release module](README.md)
+its permissions do not let run gives 126. It does not read the engine: the desktop
+compares the engine's bytes with the package before it uses it. The launcher passes that path to the [release module](README.md)
 to locate the desktop. It runs the same command as the script in its own process,
 so the kernel keeps the original executable and PID. Electron receives the app
 directory, the original arguments and `ELECTRON_FORCE_IS_PACKAGED=true`. The

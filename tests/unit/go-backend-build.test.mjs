@@ -535,6 +535,14 @@ describe("candidate-local Go backend build contract", () => {
       },
     ],
     [
+      "linked to nothing",
+      { Path: `${MODULE}/apps/engine/cmd/launcher`, Deps: [] },
+    ],
+    [
+      "silent about its modules",
+      { Path: `${MODULE}/apps/engine/cmd/launcher`, Deps: undefined },
+    ],
+    [
       "linked to a module with a forged sum",
       {
         Path: `${MODULE}/apps/engine/cmd/launcher`,
