@@ -36,6 +36,13 @@ func TestStepsNamesTheCloseOfATaskAndRefusesInTheDesktopsWords(t *testing.T) {
 	} {
 		h.refused("task.registry.steps", body, code)
 	}
+	// Over the task that is held, the fact alone refuses.
+	for body, code := range map[string]string{
+		`{"command":"close","task":"t","writable":true,"busy":true}`: "TASK_OPERATION_IN_PROGRESS",
+		`{"command":"cancel","task":"t","writable":true}`:            "TASK_NOT_FOUND",
+	} {
+		h.refused("task.registry.steps", h.named(body), code)
+	}
 	if after := h.read(); after.Revision != before.Revision || len(after.Tasks) != 1 {
 		t.Fatalf("%+v", after)
 	}
