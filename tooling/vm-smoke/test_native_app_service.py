@@ -73,6 +73,18 @@ def sample_archive(root, special=None):
 
 
 class DataProducerTests(unittest.TestCase):
+    def test_signed_release_cannot_use_the_unsigned_guest_policy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive, release = sample_archive(root)
+            release.update(schema="farol.github-release/2", signing="developer-id",
+                           notarized=True, teamId="ABCDE12345")
+            stage = root / "stage"
+            stage.mkdir(mode=0o700)
+            with self.assertRaisesRegex(producer.ProducerRefusal, "APP_PAYLOAD_INCOMPATIBLE"):
+                producer.stage_release_payload(archive, release, stage, IDENTITY)
+            self.assertEqual(list(stage.iterdir()), [])
+
     def test_stages_closed_manifest_and_exact_deduplicated_blobs(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

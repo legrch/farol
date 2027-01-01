@@ -240,6 +240,7 @@ def verify(archive):
     require(isinstance(m, dict), 'MANIFEST_INVALID')
     version = m.get('version', '')
     require(re.fullmatch(r'\d+\.\d+\.\d+', version), 'VERSION_INVALID')
+    require(m.get('schema') != 'farol.github-release/2', 'APP_PAYLOAD_INCOMPATIBLE')
     require(m.get('schema') == 'farol.github-release/1' and m.get('repository') == REPO
             and m.get('product') == IDENTITY['name'] and m.get('bundleId') == IDENTITY['bundleId']
             and m.get('channel') == 'stable' and m.get('sourceDirty') is False

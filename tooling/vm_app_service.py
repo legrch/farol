@@ -274,6 +274,10 @@ def stage_release_payload(archive, verified_release, stage, identity):
     published stage remains a custody record, never a reason to retry a guest
     operation or adopt partially copied blobs.
     """
+    # The guest's signature-policy/1 cannot bind a Developer ID team and
+    # notarization. Never stage a signed release under the unsigned policy.
+    if isinstance(verified_release, dict) and verified_release.get("schema") == "farol.github-release/2":
+        refuse("APP_PAYLOAD_INCOMPATIBLE")
     archive, stage = Path(archive), Path(stage)
     if stage.is_symlink() or not stage.is_dir():
         refuse("APP_PAYLOAD_UNSAFE")
