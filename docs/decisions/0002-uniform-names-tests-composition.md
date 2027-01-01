@@ -138,7 +138,7 @@ exported type has its own file named after the method in lowercase and a
 matching test. The file declaring the type and its constructor may also hold
 the single operation that gives the package its purpose. Private receivers,
 `Error`, `Unwrap`, `Is`, `As`, `String`, `Close`, the methods of `encoding/json`
-and `io`, and the build-constrained refusal in `unsupported.go` are exempt.
+and `io` with their own types, and the build-constrained refusal in `unsupported.go` are exempt.
 The verb `Record` admits `record.go` and its test here.
 
 A service folder is one subject:

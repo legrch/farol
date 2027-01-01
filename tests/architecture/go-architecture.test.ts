@@ -2616,6 +2616,28 @@ func (Client) After() {}
     );
   });
 
+  it("GO_CLIENT_FILE knows a protocol by its types, not by its names", () => {
+    const file = "apps/engine/modules/chat/infra/clients/store/client.go";
+    const found = (methods: string) =>
+      reportsOf(
+        { [file]: `package store\ntype Client struct{}\n${methods}` },
+        "GO_CLIENT_FILE",
+      ).length;
+    expect(
+      found(`func (Client) Seek(ctx context.Context, q Query) error { return nil }
+func (Client) ReadAt(ctx context.Context, q Query) error { return nil }
+`),
+    ).toBe(1);
+    expect(
+      found(`func (Client) Seek(offset int64, whence int) (int64, error) { return 0, nil }
+func (Client) ReadAt(p []byte, off int64) (n int, err error) { return 0, nil }
+func (Client) Write(p []byte) (int, error) { return 0, nil }
+func (Client) MarshalJSON() ([]byte, error) { return nil, nil }
+func (Client) Close() error { return nil }
+`),
+    ).toBe(0);
+  });
+
   it("GO_CLIENT_FILE admits the named operation, the constructor file and private handles", () => {
     const peers = "apps/engine/modules/chat/infra/peers/route";
     expect(

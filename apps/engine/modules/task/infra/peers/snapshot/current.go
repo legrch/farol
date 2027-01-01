@@ -18,13 +18,16 @@ import (
 func (p Client) Current(ctx context.Context, hostID, scratch string) (codex.AuthoritySnapshot, error) {
 	var snapshot, none codex.AuthoritySnapshot
 	// An ended caller or a route that names no read visits nothing.
-	if p.published == nil || p.valid == nil || ctx == nil || ctx.Err() != nil || !task.ReadRoute(p.valid, hostID, scratch) {
+	if p.published == nil || p.valid == nil || p.selectRoute == nil || ctx == nil || ctx.Err() != nil || !task.ReadRoute(p.valid, hostID, scratch) {
 		return none, domain.ErrUnavailable
 	}
 	err := p.published.WithCurrent(ctx, func(held publication.Current) error {
 		selected, err := p.selectRoute(held)
 		if err != nil {
 			return err
+		}
+		if selected == nil {
+			return domain.ErrUnavailable
 		}
 		snapshot = *selected
 		return nil

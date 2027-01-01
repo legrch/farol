@@ -2995,28 +2995,50 @@ function recordsOperation(file, tokens) {
 
 // Names used by error, fmt, encoding/json and io. Read and Write are also
 // workspace operations, so their byte slice parameter matters.
-const clientProtocols = new Set(
-  `Error Unwrap Is As String Close MarshalJSON UnmarshalJSON
-  ReadAt WriteAt ReadFrom WriteTo Seek ReadByte UnreadByte WriteByte
-  ReadRune UnreadRune WriteString`.split(/\s+/u),
+// A method counts as one of these only with the types that the protocol gives it.
+const clientProtocols = new Map(
+  Object.entries({
+    Error: ["->string"],
+    Unwrap: ["->error", "->[]error"],
+    Is: ["error->bool"],
+    As: ["any->bool"],
+    String: ["->string"],
+    MarshalJSON: ["->[]byte,error"],
+    UnmarshalJSON: ["[]byte->error"],
+    Read: ["[]byte->int,error"],
+    Write: ["[]byte->int,error"],
+    ReadAt: ["[]byte,int64->int,error"],
+    WriteAt: ["[]byte,int64->int,error"],
+    ReadFrom: ["io.Reader->int64,error"],
+    WriteTo: ["io.Writer->int64,error"],
+    Seek: ["int64,int->int64,error"],
+    ReadByte: ["->byte,error"],
+    UnreadByte: ["->error"],
+    WriteByte: ["byte->error"],
+    ReadRune: ["->rune,int,error"],
+    UnreadRune: ["->error"],
+    WriteString: ["string->int,error"],
+  }),
 );
+
+function protocolMethod(tokens, fn) {
+  if (fn.name === "Close") return true;
+  const types = (items) =>
+    items.map(([at, to]) =>
+      tokens
+        .slice(at, to)
+        .map(({ value }) => value)
+        .join(""),
+    );
+  const shape = `${types(listed(tokens, ...fn.params, true))}->${types(answered(tokens, ...fn.results, true))}`;
+  return clientProtocols.get(fn.name)?.includes(shape) ?? false;
+}
 
 function clientFileReports(file, source, tokens, functions, report) {
   if (!clientSource(file) || fallback(file, source)) return;
   const methods = functions.filter((fn) => {
-    if (!fn.receiver || !exported(fn.name) || clientProtocols.has(fn.name))
+    if (!fn.receiver || !exported(fn.name) || protocolMethod(tokens, fn))
       return false;
-    if (fn.name === "Read" || fn.name === "Write") {
-      const parameters = listed(tokens, ...fn.params, true);
-      if (
-        parameters.length === 1 &&
-        tokens
-          .slice(...parameters[0])
-          .map((t) => t.value)
-          .join("") === "[]byte"
-      )
-        return false;
-    }
     return exported(receiverType(tokens, fn.receiver));
   });
   if (!methods.length) return;
