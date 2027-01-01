@@ -81,7 +81,7 @@ func TestFullCommit(t *testing.T) {
 				t.Fatal(err)
 			}
 			grant := approval.Derive(state.Computer, state.Step, time.Time{}).Approval
-			if a.State != tc.state || string(state.Computer.Commands) != tc.saved || string(grant.Commands) != tc.saved ||
+			if a.Saved != (tc.state == "done") || a.State != tc.state || string(state.Computer.Commands) != tc.saved || string(grant.Commands) != tc.saved ||
 				slices.Contains(grant.Capabilities, authority.Shell) != (tc.saved == "full") ||
 				len(grant.Workspaces) != 1 || grant.Workspaces[0].GitHistoryApproved || fmt.Sprint(f.calls) != tc.calls {
 				t.Fatal(a, f.calls, state.Computer.Commands, grant)
@@ -398,7 +398,7 @@ func TestPartialChangesStaySaved(t *testing.T) {
 			}
 			f.ask()
 			a := f.wait(t)
-			if !a.LeftStopped || a.Reconnected || a.Code != "denied" {
+			if a.Saved || !a.LeftStopped || a.Reconnected || a.Code != "denied" {
 				t.Fatal(a, f.calls)
 			}
 			if kind == "start" {
@@ -730,6 +730,22 @@ func TestFullRestoresChecksAndConnection(t *testing.T) {
 	}
 }
 
+func TestFullIsSavedWhileCheckingTheFolders(t *testing.T) {
+	f := full(t)
+	f.before = func(step access.Step) {
+		if step.Kind == "check" {
+			a, err := f.Observe(context.Background(), ObserveQuery{OperationID: f.req.OperationID})
+			if err != nil || !a.Saved || a.State != "running" {
+				t.Error(a, err)
+			}
+		}
+	}
+	f.ask()
+	if a := f.wait(t); !a.Saved || a.State != "done" || !slices.Contains(f.calls, "check") {
+		t.Fatal(a, f.calls)
+	}
+}
+
 func TestFullStaysSavedWhenRestoringFails(t *testing.T) {
 	for _, tc := range []struct{ kind, status, state, id, calls string }{
 		{"verify", "refused", "failed", "one", "[stop commands verify]"},
@@ -747,7 +763,7 @@ func TestFullStaysSavedWhenRestoringFails(t *testing.T) {
 			f.ask()
 			a := f.wait(t)
 			// A start that lost its answer left a runtime, which retires the notice.
-			if a.State != tc.state || a.Step != tc.kind || a.WorkspaceID != tc.id || a.Code == "" || a.Reconnected ||
+			if !a.Saved || a.State != tc.state || a.Step != tc.kind || a.WorkspaceID != tc.id || a.Code == "" || a.Reconnected ||
 				a.LeftStopped == access.Live(f.d) ||
 				f.d.Text("computer.commands") != "full" || fmt.Sprint(f.calls) != tc.calls {
 				t.Fatal(a, f.calls)
@@ -760,7 +776,7 @@ func TestSavedFullWithACaveatRestoresNothing(t *testing.T) {
 	f := full(t)
 	f.fail, f.status = "commands", "done"
 	f.ask()
-	if a := f.wait(t); a.State != "done" || a.Code != "denied" || fmt.Sprint(f.calls) != "[stop commands]" {
+	if a := f.wait(t); !a.Saved || a.State != "done" || a.Code != "denied" || fmt.Sprint(f.calls) != "[stop commands]" {
 		t.Fatal(a, f.calls)
 	}
 }

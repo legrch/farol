@@ -7,9 +7,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
-// ObserveQuery asks for the state and for what else is set: the next item of the
-// queue, a health read or the poll counters of the running tunnel.
-type ObserveQuery struct{ Next, Health, Polling bool }
+// ObserveCommand asks for the tunnel state. Next also removes the oldest queued item.
+type ObserveCommand struct{ Next, Health, Polling bool }
 
 // ObserveResult is the state with what was asked for, nil where there was none.
 // Done and Report are the next item, one of them at most.
@@ -22,16 +21,16 @@ type ObserveResult struct {
 }
 
 // Observe answers the state, with what the caller asked for.
-func (s *Service) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, error) {
+func (s *Service) Observe(ctx context.Context, cmd ObserveCommand) (*ObserveResult, error) {
 	var answer ObserveResult
-	if q.Next {
+	if cmd.Next {
 		next := s.queue.take(ctx, nextWait)
 		answer.Done, answer.Report = next.done, next.report
 	}
-	if q.Health {
+	if cmd.Health {
 		answer.Health = s.deps.Tunnel.Health(ctx)
 	}
-	if q.Polling {
+	if cmd.Polling {
 		answer.Polling = s.deps.Tunnel.Polling(ctx)
 	}
 	answer.State = s.deps.Tunnel.Snapshot()
@@ -40,3 +39,28 @@ func (s *Service) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, 
 
 // nextWait bounds one wait for the next item, so that the call ends by itself.
 const nextWait = 2 * time.Second
+
+// take removes the oldest item, waiting at most that long for one. The zero
+// item says that there was none.
+func (q *queue) take(ctx context.Context, wait time.Duration) item {
+	expired, stop := q.timers.Timer(wait)
+	defer stop()
+	for {
+		q.mutex.lock()
+		if len(q.items) > 0 {
+			next := q.items[0]
+			q.items = q.items[1:]
+			q.mutex.unlock()
+			return next
+		}
+		arrived := q.arrived
+		q.mutex.unlock()
+		select {
+		case <-arrived:
+		case <-ctx.Done():
+			return item{}
+		case <-expired:
+			return item{}
+		}
+	}
+}

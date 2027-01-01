@@ -236,6 +236,7 @@ export const ProductConfigurationResultSchema = z
     z.strictObject({
       ok: z.literal(true),
       snapshot: ProductConfigurationSnapshotSchema,
+      offered: IdentifierSchema.optional(),
       guide: FolderGuideResultSchema.optional(),
       evidence: ProductConfigurationEvidenceSchema.optional(),
       connectorSetup: ConnectorSetupReceiptSchema.optional(),
@@ -249,6 +250,7 @@ export const ProductConfigurationResultSchema = z
       error: z.enum(failures.map(([code]) => code)),
       readPreview: ReadPreviewSchema.optional(),
       snapshot: ProductConfigurationSnapshotSchema,
+      offered: IdentifierSchema.optional(),
       guide: FolderGuideResultSchema.optional(),
       connectorAttempt: ConnectorAttemptSchema.optional(),
       connectorSetup: ConnectorSetupReceiptSchema.optional(),

@@ -260,6 +260,7 @@ type FolderGuideAnswer struct {
 	WorkspaceId   *string                `protobuf:"bytes,6,opt,name=workspace_id,json=workspaceId,proto3,oneof" json:"workspace_id,omitempty"`
 	Reconnected   bool                   `protobuf:"varint,7,opt,name=reconnected,proto3" json:"reconnected,omitempty"`
 	LeftStopped   bool                   `protobuf:"varint,8,opt,name=left_stopped,json=leftStopped,proto3" json:"left_stopped,omitempty"`
+	Saved         bool                   `protobuf:"varint,9,opt,name=saved,proto3" json:"saved,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -346,6 +347,13 @@ func (x *FolderGuideAnswer) GetReconnected() bool {
 func (x *FolderGuideAnswer) GetLeftStopped() bool {
 	if x != nil {
 		return x.LeftStopped
+	}
+	return false
+}
+
+func (x *FolderGuideAnswer) GetSaved() bool {
+	if x != nil {
+		return x.Saved
 	}
 	return false
 }
@@ -1546,6 +1554,7 @@ type FolderMutationAnswer struct {
 	Code          *string                `protobuf:"bytes,2,opt,name=code,proto3,oneof" json:"code,omitempty"`
 	State         *SettingsState         `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
 	Mutation      *FolderMutation        `protobuf:"bytes,4,opt,name=mutation,proto3" json:"mutation,omitempty"`
+	Offered       *string                `protobuf:"bytes,5,opt,name=offered,proto3,oneof" json:"offered,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1608,6 +1617,13 @@ func (x *FolderMutationAnswer) GetMutation() *FolderMutation {
 	return nil
 }
 
+func (x *FolderMutationAnswer) GetOffered() string {
+	if x != nil && x.Offered != nil {
+		return *x.Offered
+	}
+	return ""
+}
+
 var File_computer_v1_folder_proto protoreflect.FileDescriptor
 
 const file_computer_v1_folder_proto_rawDesc = "" +
@@ -1654,7 +1670,7 @@ const file_computer_v1_folder_proto_rawDesc = "" +
 	"\x12_previous_commandsB\x15\n" +
 	"\x13_command_generation\">\n" +
 	"\x19FolderObserveGuideRequest\x12!\n" +
-	"\foperation_id\x18\x01 \x01(\tR\voperationId\"\xa6\x02\n" +
+	"\foperation_id\x18\x01 \x01(\tR\voperationId\"\xbc\x02\n" +
 	"\x11FolderGuideAnswer\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12!\n" +
 	"\foperation_id\x18\x02 \x01(\tR\voperationId\x12\x14\n" +
@@ -1663,7 +1679,8 @@ const file_computer_v1_folder_proto_rawDesc = "" +
 	"\x04code\x18\x05 \x01(\tH\x01R\x04code\x88\x01\x01\x12&\n" +
 	"\fworkspace_id\x18\x06 \x01(\tH\x02R\vworkspaceId\x88\x01\x01\x12 \n" +
 	"\vreconnected\x18\a \x01(\bR\vreconnected\x12!\n" +
-	"\fleft_stopped\x18\b \x01(\bR\vleftStoppedB\a\n" +
+	"\fleft_stopped\x18\b \x01(\bR\vleftStopped\x12\x14\n" +
+	"\x05saved\x18\t \x01(\bR\x05savedB\a\n" +
 	"\x05_stepB\a\n" +
 	"\x05_codeB\x0f\n" +
 	"\r_workspace_id\"\x16\n" +
@@ -1761,13 +1778,16 @@ const file_computer_v1_folder_proto_rawDesc = "" +
 	"\x10result_retention\x18\t \x01(\tR\x0fresultRetention\x12 \n" +
 	"\vredelivered\x18\n" +
 	" \x01(\bR\vredeliveredB\x10\n" +
-	"\x0e_before_sha256\"\xc7\x01\n" +
+	"\x0e_before_sha256\"\xf2\x01\n" +
 	"\x14FolderMutationAnswer\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12\x17\n" +
 	"\x04code\x18\x02 \x01(\tH\x00R\x04code\x88\x01\x01\x126\n" +
 	"\x05state\x18\x03 \x01(\v2 .farol.computer.v1.SettingsStateR\x05state\x12=\n" +
-	"\bmutation\x18\x04 \x01(\v2!.farol.computer.v1.FolderMutationR\bmutationB\a\n" +
-	"\x05_code2\xfc\v\n" +
+	"\bmutation\x18\x04 \x01(\v2!.farol.computer.v1.FolderMutationR\bmutation\x12\x1d\n" +
+	"\aoffered\x18\x05 \x01(\tH\x01R\aoffered\x88\x01\x01B\a\n" +
+	"\x05_codeB\n" +
+	"\n" +
+	"\b_offered2\xfc\v\n" +
 	"\rFolderService\x12p\n" +
 	"\aDiscard\x12'.farol.computer.v1.FolderDiscardRequest\x1a\x1f.farol.computer.v1.FolderAnswer\"\x1b\xca\xf3\x18\x17computer.folder.discard\x12k\n" +
 	"\x04Pick\x12$.farol.computer.v1.FolderPickRequest\x1a#.farol.computer.v1.FolderPickAnswer\"\x18\xca\xf3\x18\x14computer.folder.pick\x12j\n" +

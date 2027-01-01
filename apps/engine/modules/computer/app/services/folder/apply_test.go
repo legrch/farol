@@ -39,10 +39,10 @@ func TestAPreviewEnds(t *testing.T) {
 		w.offered = completed
 		id := previewed(t, s)
 		one.ends(w)
-		if got := apply(t, s, id); got.Code != one.code || got.Status != connector.RecordRefused {
+		if got := apply(t, s, id); got.Offered != "" || got.Code != one.code || got.Status != connector.RecordRefused {
 			t.Error(name, got.Code)
 		}
-		if got := apply(t, s, id); got.Code != folder.CodePreviewNotFound || w.called("edit") != 0 {
+		if got := apply(t, s, id); got.Offered != "" || got.Code != folder.CodePreviewNotFound || w.called("edit") != 0 {
 			t.Error(name, "was kept", got.Code)
 		}
 	}
@@ -55,7 +55,9 @@ func TestAnEditRunsUnderItsEntry(t *testing.T) {
 	w.offered = completed
 	id := previewed(t, s)
 	w.full = true
-	expect(t, apply(t, s, id).Outcome, connector.RecordRefused, folder.CodeInProgress)
+	refused := apply(t, s, id)
+	checkOffer(t, context.Background(), s, id, refused.Offered, false)
+	expect(t, refused.Outcome, connector.RecordRefused, folder.CodeInProgress)
 	if w.asked != 1 || w.called("edit") != 0 || w.called("release") != 0 || s.entered || s.preview == nil {
 		t.Fatal(w.asked, w.calls)
 	}
@@ -81,7 +83,7 @@ func TestOnlyApplyEnters(t *testing.T) {
 	must[*CancelResult](t)(s.Cancel(ctx, CancelCommand{OperationID: id}))
 	must[*ListResult](t)(s.List(ctx, ListQuery{WorkspaceID: folderA, RelativePath: "."}))
 	must[*SearchResult](t)(s.Search(ctx, SearchQuery{WorkspaceID: folderA, RelativePath: ".", Pattern: "x"}))
-	must[*ObserveResult](t)(s.Observe(ctx, ObserveQuery{OperationID: pendedA}))
+	must[*ObserveResult](t)(s.Observe(ctx, ObserveCommand{OperationID: pendedA}))
 	must[*AcknowledgeResult](t)(s.Acknowledge(ctx, AcknowledgeCommand{OperationID: pendedA}))
 	if w.asked != 0 {
 		t.Fatal(w.asked)
@@ -114,7 +116,9 @@ func TestARepeatedEditLeavesTheEntryOfTheFirst(t *testing.T) {
 		first <- out
 	}()
 	<-edits.begun
-	expect(t, apply(t, s, id).Outcome, connector.RecordRefused, folder.CodeInProgress)
+	refused := apply(t, s, id)
+	checkOffer(t, context.Background(), s, id, refused.Offered, false)
+	expect(t, refused.Outcome, connector.RecordRefused, folder.CodeInProgress)
 	if w.asked != 1 || !w.entries[id] {
 		t.Fatal("the edit under way lost its entry", w.asked, w.entries)
 	}

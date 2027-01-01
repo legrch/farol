@@ -108,6 +108,7 @@ message FolderGuideAnswer {
   optional string workspace_id = 6;
   bool reconnected = 7;
   bool left_stopped = 8;
+  bool saved = 9;
 }
 
 message FolderDiscardRequest {}
@@ -243,4 +244,5 @@ message FolderMutationAnswer {
   optional string code = 2;
   SettingsState state = 3;
   FolderMutation mutation = 4;
+  optional string offered = 5;
 }

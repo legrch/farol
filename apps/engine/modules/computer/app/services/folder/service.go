@@ -159,27 +159,29 @@ func (s *Service) marked(ctx context.Context, workspaceID string) (marked, shown
 
 // delivered is one offered outcome as the owner is shown it, with its receipt
 // kept for the acknowledgement.
-func (s *Service) delivered(offer capability.FolderOffer, redelivered bool) (connector.Outcome, *folder.Mutation) {
+func (s *Service) delivered(offer capability.FolderOffer, redelivered bool) (connector.Outcome, *folder.Mutation, string) {
 	if offer.Phase == "" {
-		return connector.Uncertain(folder.CodeInProgress), nil
+		return connector.Uncertain(folder.CodeInProgress), nil, ""
 	}
+	var offered string
 	if offer.Receipt.ID != "" {
+		offered = offer.OperationID
 		s.mu.lock()
-		s.receipts[offer.OperationID] = offer.Receipt
+		s.receipts[offered] = offer.Receipt
 		s.mu.unlock()
 	}
 	switch {
 	case offer.Phase == "completed" && offer.Written != nil:
 		return connector.Succeeded(), &folder.Mutation{OperationID: offer.OperationID, WorkspaceID: offer.WorkspaceID, Receipt: *offer.Written,
-			ResultRetention: offer.Retention, Redelivered: redelivered}
+			ResultRetention: offer.Retention, Redelivered: redelivered}, offered
 	case offer.Phase == "completed":
-		return connector.Uncertain(folder.CodeMutationUnknown), nil
+		return connector.Uncertain(folder.CodeMutationUnknown), nil, offered
 	}
 	// Only a proven failure is settled: any other phase stays unknown under the
 	// code the desktop showed for it.
 	code := folder.Mutations.Code(offer.Failure)
 	if offer.Phase != "failed" || code == folder.CodeMutationUnknown {
-		return connector.Uncertain(code), nil
+		return connector.Uncertain(code), nil, offered
 	}
-	return connector.Outcome{Status: connector.RecordDone, Code: code}, nil
+	return connector.Outcome{Status: connector.RecordDone, Code: code}, nil, offered
 }

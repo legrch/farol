@@ -52,16 +52,16 @@ func TestGuideSpendsOnlyTheEnclosingOperationAndObservesWithoutAnEffect(t *testi
 		}
 	}
 	answers(t, call(t, methods, start, "one", body),
-		`{"status":"done","operationId":"one","state":"refused","code":"SETTINGS_UNAVAILABLE","workspaceId":"w","reconnected":false,"leftStopped":false}`)
+		`{"status":"done","operationId":"one","state":"refused","code":"SETTINGS_UNAVAILABLE","workspaceId":"w","reconnected":false,"leftStopped":false,"saved":false}`)
 	if out := call(t, methods, start, "one", body); out.Status != "unknown" || out.Code != codeRepeated {
 		t.Fatal(out)
 	}
 	const off = `{"operationId":"off","commands":"none","workspaceId":"w","generation":"4","connectorGeneration":"2","folderIds":["w"],"buildId":"build","credential":"missing"}`
 	for range 2 {
 		answers(t, call(t, methods, start, "off", off),
-			`{"status":"done","operationId":"off","state":"refused","code":"SETTINGS_UNAVAILABLE","workspaceId":"w","reconnected":false,"leftStopped":false}`)
+			`{"status":"done","operationId":"off","state":"refused","code":"SETTINGS_UNAVAILABLE","workspaceId":"w","reconnected":false,"leftStopped":false,"saved":false}`)
 		answers(t, call(t, methods, observe, "", query),
-			`{"status":"done","operationId":"one","state":"unknown","reconnected":false,"leftStopped":false}`)
+			`{"status":"done","operationId":"one","state":"unknown","reconnected":false,"leftStopped":false,"saved":false}`)
 	}
 }
 
@@ -104,9 +104,9 @@ func TestGuideMapsConsentAndProgress(t *testing.T) {
 		t.Fatal(got)
 	}
 	answer := progress(access.Answer{OperationID: "one", WorkspaceID: "w", State: "failed",
-		Step: "check", Code: "failed", LeftStopped: true})
+		Step: "check", Code: "failed", LeftStopped: true, Saved: true})
 	if answer.GetOperationId() != "one" || answer.GetWorkspaceId() != "w" || answer.GetState() != "failed" ||
-		answer.GetStep() != "check" || answer.GetCode() != "failed" || !answer.GetLeftStopped() || answer.GetReconnected() {
+		answer.GetStep() != "check" || answer.GetCode() != "failed" || !answer.GetSaved() || !answer.GetLeftStopped() || answer.GetReconnected() {
 		t.Fatal(answer)
 	}
 }

@@ -75,3 +75,41 @@ type Session struct {
 func (s *Session) Over() <-chan struct{} {
 	return s.engine.Exited()
 }
+
+// departure is how an engine left once its input ended.
+type departure int
+
+const (
+	// clean: by itself with success.
+	clean departure = iota
+	// failed: by itself, with another exit code or by a signal.
+	failed
+	// forced: it was killed at the limit, and may not even be gone.
+	forced
+)
+
+// leave ends the engine's input and waits for it, and kills it at the limit.
+func (s *Session) leave() departure {
+	s.engine.CloseInput()
+	if s.exited(exitLimit) {
+		if exit := s.engine.Exit(); exit.Code != 0 || exit.Signalled {
+			return failed
+		}
+		return clean
+	}
+	s.engine.Kill()
+	s.exited(reapLimit)
+	return forced
+}
+
+// exited waits for the engine to leave for at most limit.
+func (s *Session) exited(limit time.Duration) bool {
+	expired, stop := s.timers.Timer(limit)
+	defer stop()
+	select {
+	case <-s.engine.Exited():
+		return true
+	case <-expired:
+		return false
+	}
+}

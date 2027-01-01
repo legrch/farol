@@ -25,13 +25,13 @@ const (
 
 // folders answers a listing as told and records what it was asked.
 type folders struct {
-	asked []browse.ListQuery
+	asked []browse.ListCommand
 	out   browse.ListResult
 	fails error
 }
 
-func (f *folders) List(_ context.Context, q browse.ListQuery) (*browse.ListResult, error) {
-	f.asked = append(f.asked, q)
+func (f *folders) List(_ context.Context, cmd browse.ListCommand) (*browse.ListResult, error) {
+	f.asked = append(f.asked, cmd)
 	if f.fails != nil {
 		return nil, f.fails
 	}

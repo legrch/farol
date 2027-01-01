@@ -103,9 +103,9 @@ document proves are rules of `domain/access`.
   confirmed write without a caveat restores anything: the check of each folder
   that has an identity, without binding another or approving Git history, then
   the connection. A scope that moved right after the write restores nothing and
-  the run ends as `done`. From then on an end that is not `done` names the
-  step of the restoration, `verify`, `check` or `start`. The desktop reads any
-  of these three under Full as saved and reports only what was not restored.
+  the run ends as `done`. The engine sets `saved` when the
+  write of Full is confirmed. Later observations carry it so a window opened
+  during restoration can report what was saved even if restoration fails.
 - A lost answer ends the run as `unknown`. No step is repeated. A new request
   reads the settings owner's current document. Only a lost Stop holds later
   requests until the owner confirms a Disconnect registered after that Stop.
@@ -184,11 +184,11 @@ and nothing records them again. `tests/integration/go-core-startup.test.ts` and
 Kept as the desktop has it:
 
 - An acknowledgement needs the outcome offered in this process.
-- The window records delivery for every refusal that is the edit's own outcome,
-  among them every code a failed record can be answered with, so a refused edit
-  observed after a restart does not stay pending.
-  `tests/fixtures/stored-edit-refusals.json` names each stored code and its
-  answer; the owner's test and the window's test both read it.
+- Apply and Observe name the operation in `offered` when the engine holds a
+  receipt for a result with a phase. For the historical journal, Observe offers
+  every result except a pending result or a request that ended. The window
+  acknowledges a confirmed offer matching both its command and the pending
+  edit. This also covers every refusal in `tests/fixtures/stored-edit-refusals.json`.
 - An edit of the desktop's own journal is answered from that journal: a completed
   or failed record as it says, no record as never admitted, a prepared or unknown
   record as unknown with the mark on the Computer. A record that cannot be read

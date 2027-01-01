@@ -3,28 +3,6 @@ import type { ConfigurationOutcome } from "../../command/outcome";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
 
-// Refusals that report the settled outcome of the submitted edit itself, among
-// them every code a stored refusal is answered with
-// (tests/fixtures/stored-edit-refusals.json). A refusal about admission or
-// concurrency (in progress, settings unavailable) says nothing about the edit,
-// so it is never acknowledged.
-const DELIVERED_EDIT_REFUSALS: ReadonlySet<string> = new Set([
-  "WORKSPACE_MUTATION_CONFLICT",
-  "WORKSPACE_EDIT_NO_MATCH",
-  "WORKSPACE_EDIT_NOT_UNIQUE",
-  "WORKSPACE_METADATA_NOT_KEPT",
-  "WORKSPACE_PATH_REFUSED",
-  "WORKSPACE_ROOT_CHANGED",
-  "WORKSPACE_NOT_FOUND",
-  "WORKSPACE_NOT_A_FILE",
-  "WORKSPACE_FILE_TOO_LARGE",
-  "WORKSPACE_NOT_TEXT",
-  "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
-  "WORKSPACE_MUTATION_FAILED",
-  "WORKSPACE_MUTATION_NOT_ADMITTED",
-  "WORKSPACE_WRITE_APPROVAL_REQUIRED",
-]);
-
 /**
  * The operation ID whose undelivered-result record may be cleared now that
  * its outcome reached the owner, or null.  Only a confirmed reply about the
@@ -45,7 +23,11 @@ export function workspaceEditToAcknowledge(
   const snapshot = outcome.result.snapshot;
   const pending =
     snapshot.status === "ready" ? snapshot.settings.computer.pendingEdit : null;
-  if (pending?.operationId !== command.operationId) return null;
+  if (
+    outcome.result.offered !== command.operationId ||
+    pending?.operationId !== command.operationId
+  )
+    return null;
   if (outcome.kind === "applied") {
     return outcome.result.evidence?.kind === "computer.workspace-mutation" &&
       outcome.result.evidence.operationId === command.operationId &&
@@ -53,9 +35,7 @@ export function workspaceEditToAcknowledge(
       ? command.operationId
       : null;
   }
-  return DELIVERED_EDIT_REFUSALS.has(outcome.result.error)
-    ? command.operationId
-    : null;
+  return command.operationId;
 }
 
 /**

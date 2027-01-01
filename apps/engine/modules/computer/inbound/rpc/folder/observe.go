@@ -20,9 +20,9 @@ func (s *Server) Observe(ctx context.Context, in *computerv1.FolderResultRequest
 		return nil, err
 	}
 	defer done()
-	result, err := s.folders.Observe(call, folder.ObserveQuery{OperationID: in.GetOperationId()})
+	result, err := s.folders.Observe(call, folder.ObserveCommand{OperationID: in.GetOperationId()})
 	if err != nil {
 		return nil, err
 	}
-	return s.mutated(ctx, result.Outcome, result.Mutation)
+	return s.mutated(ctx, result.Outcome, result.Mutation, result.Offered)
 }

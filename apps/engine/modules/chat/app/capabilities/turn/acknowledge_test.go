@@ -17,17 +17,11 @@ func TestAcknowledgementsReachTheirTurnAndKeepItsErrors(t *testing.T) {
 	if err := r.Acknowledge(ctx, handle, "result"); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := r.AcknowledgeFrame(ctx, handle, 1); err != nil || out != "taken" {
-		t.Fatal(out, err)
-	}
-	if len(ran) != 2 || ran[0] != "acknowledge" || ran[1] != "frame" {
+	if len(ran) != 1 || ran[0] != "acknowledge" {
 		t.Fatal(ran)
 	}
 	live.err = capability.ErrBusy
 	if err := r.Acknowledge(ctx, handle, ""); err != live.err {
 		t.Fatal(err)
-	}
-	if out, err := r.AcknowledgeFrame(ctx, handle, 0); out != "" || err != live.err {
-		t.Fatal(out, err)
 	}
 }

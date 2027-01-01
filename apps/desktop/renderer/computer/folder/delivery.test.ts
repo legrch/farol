@@ -35,6 +35,7 @@ function applied(pending: string | null): ConfigurationOutcome {
     kind: "applied",
     result: {
       ok: true,
+      offered: operationId,
       snapshot: snapshot(pending),
       evidence: {
         kind: "computer.workspace-mutation",
@@ -45,10 +46,14 @@ function applied(pending: string | null): ConfigurationOutcome {
   } as unknown as ConfigurationOutcome;
 }
 
-function refused(error: string, pending: string | null): ConfigurationOutcome {
+function refused(
+  error: string,
+  pending: string | null,
+  offered?: string,
+): ConfigurationOutcome {
   return {
     kind: "refused",
-    result: { ok: false, error, snapshot: snapshot(pending) },
+    result: { ok: false, error, snapshot: snapshot(pending), offered },
   } as unknown as ConfigurationOutcome;
 }
 
@@ -85,16 +90,25 @@ describe("guarded edit delivery acknowledgement", () => {
     expect(workspaceEditToAcknowledge(observe, applied(operationId))).toBe(
       operationId,
     );
-    for (const code of [
-      "WORKSPACE_MUTATION_CONFLICT",
-      "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
-      "WORKSPACE_MUTATION_NOT_ADMITTED",
-      "WORKSPACE_METADATA_NOT_KEPT",
-    ]) {
-      expect(
-        workspaceEditToAcknowledge(observe, refused(code, operationId)),
-      ).toBe(operationId);
-    }
+  });
+
+  it("uses the offer even for an unfamiliar refusal", () => {
+    const code = "NEW_EDIT_FAILURE";
+    expect(
+      workspaceEditToAcknowledge(
+        observe,
+        refused(code, operationId, operationId),
+      ),
+    ).toBe(operationId);
+    expect(
+      workspaceEditToAcknowledge(observe, refused(code, operationId)),
+    ).toBeNull();
+    expect(
+      workspaceEditToAcknowledge(
+        observe,
+        refused(code, operationId, workspaceId),
+      ),
+    ).toBeNull();
   });
 
   it("keeps the record when the reply is lost, unrelated or not about the edit", () => {
@@ -171,11 +185,15 @@ describe("observing a stored refusal", () => {
         ProductConfigurationResultSchema.safeParse({
           ok: false,
           error: answered,
+          offered: operationId,
           snapshot: { status: "error", error: "SETTINGS_CORRUPT" },
         }).success,
       ).toBe(true);
       expect(
-        workspaceEditToAcknowledge(observe, refused(answered, operationId)),
+        workspaceEditToAcknowledge(
+          observe,
+          refused(answered, operationId, operationId),
+        ),
       ).toBe(operationId);
     },
   );

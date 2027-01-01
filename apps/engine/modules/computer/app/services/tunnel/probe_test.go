@@ -17,7 +17,7 @@ func (s *served) done(probed *ProbeResult) Done {
 		s.t.Fatal(probed)
 	}
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {
-		if got := s.observe(ObserveQuery{Next: true}).Done; got != nil {
+		if got := s.observe(ObserveCommand{Next: true}).Done; got != nil {
 			if got.Job != probed.Job {
 				s.t.Fatal("another job", got.Job, probed.Job)
 			}

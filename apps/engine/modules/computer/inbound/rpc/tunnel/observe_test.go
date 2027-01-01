@@ -10,8 +10,8 @@ import (
 
 func TestAnObservationAsksForWhatItsBodyNames(t *testing.T) {
 	for body, want := range map[string]any{
-		`{}`: tunnelsvc.ObserveQuery{}, `{"next":true}`: tunnelsvc.ObserveQuery{Next: true}, `{"health":true,"next":false}`: tunnelsvc.ObserveQuery{Health: true},
-		`{"polling":true}`: tunnelsvc.ObserveQuery{Polling: true},
+		`{}`: tunnelsvc.ObserveCommand{}, `{"next":true}`: tunnelsvc.ObserveCommand{Next: true}, `{"health":true,"next":false}`: tunnelsvc.ObserveCommand{Health: true},
+		`{"polling":true}`: tunnelsvc.ObserveCommand{Polling: true},
 		// The check stands for itself: nothing else of the body counts.
 		`{"ready":"run","polling":true,"next":true,"health":true}`: asked("run"), `{"ready":""}`: asked(""),
 	} {

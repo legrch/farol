@@ -585,9 +585,12 @@ describe("a call of another owner over the document", () => {
         state: "done",
         reconnected: false,
         leftStopped: false,
+        saved: true,
       },
     });
-    await expect(reply).resolves.toMatchObject({ answer: { state: "done" } });
+    await expect(reply).resolves.toMatchObject({
+      answer: { state: "done", saved: true },
+    });
     expect(h.served).toEqual([]);
     expect(h.calls).toHaveLength(2);
   });

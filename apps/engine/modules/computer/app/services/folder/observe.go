@@ -11,8 +11,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
-// ObserveQuery asks what became of the undelivered edit.
-type ObserveQuery struct {
+// ObserveCommand asks what became of the undelivered edit.
+type ObserveCommand struct {
 	OperationID string
 }
 
@@ -20,13 +20,15 @@ type ObserveQuery struct {
 type ObserveResult struct {
 	connector.Outcome
 	Mutation *folder.Mutation
+	// Offered is as in ApplyResult.
+	Offered string
 	// Historical says the answer is from the desktop's own journal.
 	Historical bool
 }
 
-// Observe asks the owner of the original edit and sends nothing.
-func (s *Service) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, error) {
-	held, code := s.undelivered(ctx, s.deps.Facts(), q.OperationID)
+// Observe reads the original edit and may mark an uncertain historical write.
+func (s *Service) Observe(ctx context.Context, cmd ObserveCommand) (*ObserveResult, error) {
+	held, code := s.undelivered(ctx, s.deps.Facts(), cmd.OperationID)
 	if code != "" {
 		return &ObserveResult{Outcome: connector.Declined(code)}, nil
 	}
@@ -40,38 +42,48 @@ func (s *Service) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, 
 	case err != nil || offer == nil:
 		return &ObserveResult{Outcome: connector.Uncertain(folder.CodeMutationUnknown)}, nil
 	}
-	outcome, mutation := s.delivered(*offer, true)
-	return &ObserveResult{Outcome: outcome, Mutation: mutation}, nil
+	outcome, mutation, offered := s.delivered(*offer, true)
+	return &ObserveResult{Outcome: outcome, Mutation: mutation, Offered: offered}, nil
 }
 
 // historical answers from the desktop's own journal. A record that is only
 // prepared or unknown is offered once the Computer carries the mark of an edit
-// that may have taken effect.
+// that may have taken effect. A request that has ended is told that the result
+// still waits, so that the owner can ask again.
 func (s *Service) historical(ctx context.Context, held delivery.Pending) *ObserveResult {
-	answer := func(outcome connector.Outcome) *ObserveResult {
-		return &ObserveResult{Outcome: outcome, Historical: true}
-	}
+	waits := &ObserveResult{Outcome: connector.Declined(folder.CodeResultPending), Historical: true}
 	// A request that has ended reads and marks nothing.
 	if ctx.Err() != nil {
-		return answer(connector.Declined(folder.CodeResultPending))
+		return waits
 	}
+	result := s.recorded(ctx, held)
+	if ctx.Err() != nil {
+		return waits
+	}
+	if result.Code != folder.CodeResultPending {
+		result.Offered = held.OperationID
+	}
+	return result
+}
+
+// recorded is the outcome that the journal has of the edit.
+func (s *Service) recorded(ctx context.Context, held delivery.Pending) *ObserveResult {
 	found, err := s.deps.Journal.Read(ctx, held)
+	result := &ObserveResult{Outcome: connector.Uncertain(folder.CodeMutationUnknown), Historical: true}
 	switch {
 	case err != nil:
-		return answer(connector.Uncertain(folder.CodeMutationUnknown))
 	case found == nil:
-		return answer(connector.Outcome{Status: connector.RecordDone, Code: folder.CodeNotAdmitted})
+		result.Outcome = connector.Outcome{Status: connector.RecordDone, Code: folder.CodeNotAdmitted}
 	case found.Phase == "completed" && found.Written != nil:
-		result := answer(connector.Succeeded())
+		result.Outcome = connector.Succeeded()
 		result.Mutation = &folder.Mutation{OperationID: held.OperationID, WorkspaceID: held.WorkspaceID, Receipt: *found.Written,
 			ResultRetention: "durable", Redelivered: true}
-		return result
 	case found.Phase == "failed":
-		return answer(connector.Outcome{Status: connector.RecordDone, Code: folder.Mutations.Code(found.Failure)})
+		result.Outcome = connector.Outcome{Status: connector.RecordDone, Code: folder.Mutations.Code(found.Failure)}
 	case folder.Unsettled(found.Phase):
-		return answer(s.uncertain(ctx, held.WorkspaceID))
+		result.Outcome = s.uncertain(ctx, held.WorkspaceID)
 	}
-	return answer(connector.Uncertain(folder.CodeMutationUnknown))
+	return result
 }
 
 // uncertain offers the outcome of an edit that may have taken effect only once

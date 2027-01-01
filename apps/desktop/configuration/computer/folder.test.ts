@@ -298,6 +298,7 @@ describe("one guided folder change", () => {
     workspaceId,
     reconnected: false,
     leftStopped: false,
+    saved: false,
   };
 
   it.each([
@@ -354,7 +355,7 @@ describe("one guided folder change", () => {
       const reply = {
         status: "done" as const,
         code,
-        answer: { ...answer, status: "done", state, step, code },
+        answer: { ...answer, status: "done", state, step, code, saved: true },
       };
       const f = fixture({ guide: reply, "guide.observe": reply });
       const told = {
@@ -365,9 +366,10 @@ describe("one guided folder change", () => {
       const first = ProductConfigurationResultSchema.parse(await f.run(full));
       expect(first).toMatchObject(told);
       expect(configurationEffect(first)).toBe(effect);
-      // A later observation of the same operation says no less.
+      // A fresh window knows only what the observation says.
+      const fresh = fixture({ "guide.observe": reply });
       await expect(
-        f.run({
+        fresh.run({
           kind: "computer.guide-folder",
           observe: true,
           operationId,
@@ -473,7 +475,7 @@ describe("one guided folder change", () => {
     });
     await expect(f.run(command)).resolves.toMatchObject({
       ok: true,
-      guide: { ...answer, state: "done", reconnected: true },
+      guide: { operationId, state: "done", reconnected: true },
     });
     expect(f.log).toEqual([
       "guide",
@@ -737,10 +739,14 @@ describe("a guarded edit", () => {
 
   it("shows the outcome of an edit, observed and acknowledged by its operation", async () => {
     const f = fixture({
-      apply: done({ mutation }),
-      observe: done({ mutation: { ...mutation, redelivered: true } }),
+      apply: done({ offered: operationId, mutation }),
+      observe: done({
+        offered: operationId,
+        mutation: { ...mutation, redelivered: true },
+      }),
     });
     await expect(f.run(apply)).resolves.toMatchObject({
+      offered: operationId,
       evidence: {
         kind: "computer.workspace-mutation",
         bytes: 6,
@@ -751,11 +757,41 @@ describe("a guarded edit", () => {
     });
     await expect(
       f.run({ kind: "computer.observe-workspace-edit", operationId }),
-    ).resolves.toMatchObject({ evidence: { redelivered: true } });
+    ).resolves.toMatchObject({
+      offered: operationId,
+      evidence: { redelivered: true },
+    });
     await expect(
       f.run({ kind: "computer.ack-workspace-edit", operationId }),
     ).resolves.toMatchObject({ ok: true });
     expect(f.shapes).toEqual([]);
+  });
+
+  it("leaves a lost edit answer without an offer", async () => {
+    const f = fixture({ observe: { status: "unknown" } });
+    const result = await f.run({
+      kind: "computer.observe-workspace-edit",
+      operationId,
+    });
+    expect(result).not.toHaveProperty("offered");
+  });
+
+  it("keeps the offer when a stored refusal needs a fallback message", async () => {
+    const f = fixture({
+      observe: {
+        status: "done",
+        code: "NEW_EDIT_FAILURE",
+        answer: { status: "done", offered: operationId },
+      },
+    });
+    const result = await f.run({
+      kind: "computer.observe-workspace-edit",
+      operationId,
+    });
+    expect(ProductConfigurationResultSchema.parse(result)).toMatchObject({
+      ok: false,
+      offered: operationId,
+    });
   });
 
   it("waits for an edit longer than the deadline it gives Go", async () => {

@@ -58,6 +58,6 @@ func progress(answer access.Answer) *computerv1.FolderGuideAnswer {
 	return &computerv1.FolderGuideAnswer{
 		Status: "done", OperationId: answer.OperationID, State: answer.State,
 		Step: optional(answer.Step), Code: optional(answer.Code), WorkspaceId: optional(answer.WorkspaceID),
-		Reconnected: answer.Reconnected, LeftStopped: answer.LeftStopped,
+		Reconnected: answer.Reconnected, LeftStopped: answer.LeftStopped, Saved: answer.Saved,
 	}
 }

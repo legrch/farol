@@ -11,7 +11,6 @@ package tunnel
 
 import (
 	"context"
-	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -108,29 +107,4 @@ func (q *queue) push(next item) {
 	q.items = append(q.items, next)
 	close(q.arrived)
 	q.arrived = make(chan struct{})
-}
-
-// take removes the oldest item, waiting at most that long for one. The zero
-// item says that there was none.
-func (q *queue) take(ctx context.Context, wait time.Duration) item {
-	expired, stop := q.timers.Timer(wait)
-	defer stop()
-	for {
-		q.mutex.lock()
-		if len(q.items) > 0 {
-			next := q.items[0]
-			q.items = q.items[1:]
-			q.mutex.unlock()
-			return next
-		}
-		arrived := q.arrived
-		q.mutex.unlock()
-		select {
-		case <-arrived:
-		case <-ctx.Done():
-			return item{}
-		case <-expired:
-			return item{}
-		}
-	}
 }

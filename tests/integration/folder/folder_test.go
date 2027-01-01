@@ -617,7 +617,7 @@ func (d *desktop) run(ctx context.Context) answered {
 		must(d.t, err)
 		return answered{outcome: result.Outcome}
 	case "observe":
-		result, err := s.Observe(ctx, foldersvc.ObserveQuery{OperationID: a.OperationID})
+		result, err := s.Observe(ctx, foldersvc.ObserveCommand{OperationID: a.OperationID})
 		must(d.t, err)
 		return mutated(result.Outcome, result.Mutation)
 	case "ack":

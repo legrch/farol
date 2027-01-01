@@ -183,3 +183,9 @@ func (c *Service) endAtStop(ctx context.Context, raised <-chan struct{}, end fun
 		return
 	}
 }
+
+// stopping reports a standing Stop. A marker that cannot be read counts as one.
+func (c *Service) stopping(ctx context.Context) bool {
+	now, err := c.deps.Root.Observe(ctx)
+	return err != nil || now.Stopping
+}

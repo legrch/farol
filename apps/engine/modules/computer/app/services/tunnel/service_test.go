@@ -5,7 +5,6 @@ import (
 	"errors"
 	"sync"
 	"testing"
-	"time"
 
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -170,9 +169,9 @@ func (s *served) probe(command ProbeCommand) *ProbeResult {
 	return got
 }
 
-func (s *served) observe(query ObserveQuery) *ObserveResult {
+func (s *served) observe(cmd ObserveCommand) *ObserveResult {
 	s.t.Helper()
-	got, err := s.Observe(context.Background(), query)
+	got, err := s.Observe(context.Background(), cmd)
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -194,41 +193,10 @@ func TestEveryStateCarriesARisingRevision(t *testing.T) {
 	last := uint64(0)
 	for range 3 {
 		s.owned()
-		got := s.observe(ObserveQuery{}).State.Revision
+		got := s.observe(ObserveCommand{}).State.Revision
 		if got <= last {
 			t.Fatal(got, last)
 		}
 		last = got
-	}
-}
-
-func TestQueueGivesItemsInOrderAndOnce(t *testing.T) {
-	q := newQueue(clock.System{})
-	if got := q.take(context.Background(), time.Millisecond); got != (item{}) {
-		t.Fatal("an item from an empty queue", got)
-	}
-	first, second := &Done{Job: 1}, &tunnel.Report{Source: "connector-tunnel"}
-	q.push(item{done: first})
-	q.push(item{report: second})
-	for _, want := range []item{{done: first}, {report: second}, {}} {
-		if got := q.take(context.Background(), time.Millisecond); got != want {
-			t.Fatal(got, want)
-		}
-	}
-}
-
-func TestQueueWakesAWaiter(t *testing.T) {
-	q := newQueue(clock.System{})
-	taken := make(chan item)
-	go func() { taken <- q.take(context.Background(), time.Minute) }()
-	done := &Done{Job: 1}
-	q.push(item{done: done})
-	if got := <-taken; got.done != done {
-		t.Fatal(got)
-	}
-	cancelled, cancel := context.WithCancel(context.Background())
-	cancel()
-	if got := q.take(cancelled, time.Minute); got != (item{}) {
-		t.Fatal(got)
 	}
 }

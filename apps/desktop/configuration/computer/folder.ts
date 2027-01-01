@@ -194,10 +194,6 @@ function mutation(found: FolderMutation): Evidence {
 }
 
 export function createFolderCommands(ports: FolderCommandPorts) {
-  // The guides sent for Full, so that a later observation reads as the first
-  // answer does.
-  const fullGuides = new Set<string>();
-
   function ok(
     evidence?: Evidence,
     caveat?: ReturnType<typeof caveatOf>,
@@ -257,6 +253,16 @@ export function createFolderCommands(ports: FolderCommandPorts) {
     if (done(reply) && reply.answer)
       return { answer: reply.answer, caveat: caveatOf(reply.code) };
     return { failure: failed(reply, lostAs), reply };
+  }
+
+  function editResult(
+    reply: Awaited<ReturnType<typeof ask<FolderMutationAnswer>>>,
+  ): ProductConfigurationResult {
+    const answer = reply.failure ? reply.reply?.answer : reply.answer;
+    const result = reply.failure ?? ok(mutation(reply.answer.mutation!));
+    return answer?.offered === undefined
+      ? result
+      : { ...result, offered: answer.offered };
   }
 
   function forget(operationId: string): void {
@@ -335,7 +341,6 @@ export function createFolderCommands(ports: FolderCommandPorts) {
     }
     const { generation, connectorGeneration, folderIds, buildId, credential } =
       GuideScopeSchema.parse(command);
-    if (command.commands === "full") fullGuides.add(command.operationId);
     return progressOf(
       await ports.authority.guide.submit({
         operationId: command.operationId,
@@ -408,13 +413,7 @@ export function createFolderCommands(ports: FolderCommandPorts) {
         guide: progress,
       });
     const known = ProductConfigurationResultSchema.options[1].shape.error;
-    // Go restores only after the write of Full is confirmed. With Full, an end
-    // at one of these steps therefore means that the access is saved, and it
-    // is never said to be unchanged.
-    const saved =
-      fullGuides.has(operationId) &&
-      (step === "verify" || step === "check" || step === "start");
-    const error = saved
+    const error = answer.saved
       ? "SETTINGS_SAVED_NOT_RESTORED"
       : state === "changed" || state === "busy"
         ? (known.safeParse(code).data ?? "SETTINGS_UNAVAILABLE")
@@ -511,8 +510,7 @@ export function createFolderCommands(ports: FolderCommandPorts) {
         (applied.reply?.code === "WORKSPACE_MUTATION_IN_PROGRESS" &&
           applied.reply.status === "refused"));
     if (!kept) forget(command.operationId);
-    if (applied.failure) return applied.failure;
-    return ok(mutation(applied.answer.mutation!));
+    return editResult(applied);
   }
 
   async function configureAdmittedFolder(
@@ -586,7 +584,7 @@ export function createFolderCommands(ports: FolderCommandPorts) {
           lost.edit,
           editMillis,
         );
-        return observed.failure ?? ok(mutation(observed.answer.mutation!));
+        return editResult(observed);
       }
       case "computer.ack-workspace-edit": {
         const acknowledged = await ask(
