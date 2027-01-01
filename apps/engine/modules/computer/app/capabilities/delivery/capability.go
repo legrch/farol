@@ -1,6 +1,4 @@
-// Package delivery owns the delivery of a pending Settings edit, which saves it
-// before it is sent, and answers the folder commands with it. It owns no settings
-// database and makes no edit itself: those stay behind ports.
+// Package delivery recovers saved edit outcomes and records their acknowledgement.
 package delivery
 
 import (
@@ -8,12 +6,10 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -25,19 +21,10 @@ type DeliveryDeps struct {
 	Gate     gate.Gate
 	Store    repo.DeliveryStore
 	Outcomes capability.SettingsEdits
-	// Publication is the approval an edit is dispatched under: the one published
-	// at its generation.
-	Publication capability.FolderPublication
-	Clock       clock.Clock
-	NewID       func() (string, error)
+	NewID    func() (string, error)
 }
 
-// Capability correlates one lifetime of the transport with one owner of the
-// attempts. It loads lazily and once, reserves the publication of every Apply,
-// gives each offered receipt one ID and freezes permanently for retirement.
-// begin and execute stay within one Apply, so the host never owns an execution
-// permit. An edit is dispatched under the approval published at its generation.
-//
+// Capability assigns one ID to each receipt and freezes for retirement.
 // Every call runs under Gate, and so do the Store and Outcomes ports: neither
 // they nor the Store's own transport may call back into the Capability.
 type Capability struct {
@@ -45,7 +32,6 @@ type Capability struct {
 	owner                    *owner
 	initialAttempted, frozen bool
 	initialErr               error
-	publications             map[string]identity.Publication
 	receipts                 map[string]*receipt
 	receiptIDs               map[string]string
 }
@@ -54,10 +40,10 @@ var _ capability.FolderEdits = (*Capability)(nil)
 
 // New returns a delivery that has read nothing yet.
 func New(d DeliveryDeps) (*Capability, error) {
-	if d.Gate == nil || d.Store == nil || d.Outcomes == nil || d.Publication == nil || d.Clock == nil || d.NewID == nil {
+	if d.Identity == (delivery.Identity{}) || d.Gate == nil || d.Store == nil || d.Outcomes == nil || d.NewID == nil {
 		return nil, errInvalid
 	}
-	return &Capability{dependencies: d, publications: make(map[string]identity.Publication), receipts: make(map[string]*receipt), receiptIDs: make(map[string]string)}, nil
+	return &Capability{dependencies: d, receipts: make(map[string]*receipt), receiptIDs: make(map[string]string)}, nil
 }
 
 // initialize reads the store, and reconciles a retained pending over a second
@@ -78,7 +64,7 @@ func (d *Capability) initialize(ctx context.Context) error {
 		d.initialAttempted, d.initialErr = true, errFenced
 		return d.initialErr
 	}
-	attempts, err := newOwner(snapshot.Current, d.dependencies.Store, d.dependencies.Outcomes, d.dependencies.Clock)
+	attempts, err := newOwner(snapshot.Current, d.dependencies.Store, d.dependencies.Outcomes)
 	if err != nil {
 		d.initialAttempted, d.initialErr = true, err
 		return err
@@ -136,18 +122,9 @@ func (d *Capability) open(ctx context.Context) error {
 	return d.Ready(ctx)
 }
 
-// proven marks a failure which proves that nothing was sent or written: an
-// Apply that could not read its store before it saved the pending edit says so
-// itself. The delivery owner answers a cancellation as itself only before its
-// publication: during it the answer is its own doubt, and after a dispatch it is
-// unsettled, whatever the cause.
+// proven recognizes requests cancelled before observation.
 func proven(ctx context.Context, err error) error {
-	var unsettled *unsettled
-	var unread *unread
-	switch {
-	case errors.As(err, &unsettled):
-	case errors.As(err, &unread), errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded),
-		ctx.Err() != nil && errors.Is(err, errNotWritten):
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil && errors.Is(err, errNotWritten) {
 		return fmt.Errorf("%w: %w", capability.EditUnsent, err)
 	}
 	return err

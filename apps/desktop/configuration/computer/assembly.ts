@@ -27,11 +27,7 @@ export function assembleComputer(
       configurationFailure,
       folderLink: () => desktopGoCore()?.documents ?? null,
       authority: ports.desktopAuthority,
-      desktopAdmission,
       selectedWorkspace: ports.selectedWorkspace,
-      pickedWorkspaceFile: ports.pickedWorkspaceFile,
-      getPreviewedEdit: ports.getPreviewedEdit,
-      setPreviewedEdit: ports.setPreviewedEdit,
     }));
   }
   let folderCommandsCache: ReturnType<typeof createFolderCommands> | null =

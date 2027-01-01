@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
@@ -14,7 +13,6 @@ import (
 var (
 	errInvalid         = errors.New("settings_delivery_invalid")
 	errConflict        = errors.New("settings_delivery_conflict")
-	errConsumed        = errors.New("settings_delivery_attempt_consumed")
 	errFenced          = errors.New("settings_delivery_publication_unknown")
 	errNotWritten      = errors.New("settings_delivery_not_written")
 	errNotReady        = errors.New("settings_delivery_result_not_ready")
@@ -23,21 +21,6 @@ var (
 )
 
 const maxAttempts = 4096
-
-// permit is an opaque live-owner capability. Copies and restored Pending
-// values cannot mint execution. Its captured edit is never returned or persisted.
-type permit struct {
-	pending  delivery.Pending
-	request  capability.EditInput
-	consumed bool
-}
-
-func (p *permit) Binding() delivery.Pending {
-	if p == nil {
-		return delivery.Pending{}
-	}
-	return p.pending
-}
 
 type retention uint8
 
@@ -79,7 +62,6 @@ func (r *receipt) Retention() retention {
 
 type attempt struct {
 	binding   delivery.Pending
-	permit    *permit
 	result    *mutation.Outcome
 	receipt   *receipt
 	settled   bool
@@ -96,19 +78,18 @@ type owner struct {
 	identity                  delivery.Identity
 	store                     repo.DeliveryStore
 	outcomes                  capability.SettingsEdits
-	clock                     clock.Clock
 	attempts                  map[string]*attempt
 	publicationFence, retired bool
 }
 
-// newOwner injects all identity, storage, outcome and clock sources. The owner has
+// newOwner injects all identity, storage, and outcome sources. The owner has
 // no lock: the delivery calls it under its Gate alone.
 // identity.Generation is ignored; current generation comes from a typed Load.
-func newOwner(identity delivery.Identity, store repo.DeliveryStore, outcomes capability.SettingsEdits, now clock.Clock) (*owner, error) {
-	if !identity.Valid() || store == nil || outcomes == nil || now == nil {
+func newOwner(identity delivery.Identity, store repo.DeliveryStore, outcomes capability.SettingsEdits) (*owner, error) {
+	if !identity.Valid() || store == nil || outcomes == nil {
 		return nil, errInvalid
 	}
-	return &owner{identity: identity, store: store, outcomes: outcomes, clock: now, attempts: make(map[string]*attempt)}, nil
+	return &owner{identity: identity, store: store, outcomes: outcomes, attempts: make(map[string]*attempt)}, nil
 }
 
 func (s *owner) retain(a *attempt, out *mutation.Outcome) {
@@ -124,16 +105,6 @@ func live(ctx context.Context) error {
 		return errInvalid
 	}
 	return ctx.Err()
-}
-
-func (s *owner) writable(ctx context.Context) error {
-	if s.publicationFence {
-		return errFenced
-	}
-	if s.retired {
-		return errEffectUnsettled
-	}
-	return live(ctx)
 }
 
 func (s *owner) selection(p delivery.Pending) mutation.SettingsSelection {

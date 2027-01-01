@@ -2942,6 +2942,7 @@ describe("Farol product configuration", () => {
         new ProductSettingsStore({ root }),
         dependencies(),
       );
+
       await restarted.initialize();
       expect(unordered(restarted.snapshot())).toEqual(unordered(recorded));
       const acknowledge = (operationId: string) =>
@@ -2956,7 +2957,16 @@ describe("Farol product configuration", () => {
         code: "WORKSPACE_MUTATION_NOT_PENDING",
       });
       expect(unordered(restarted.snapshot())).toEqual(unordered(recorded));
-      // A Go-owned record is cleared only over the outcome this core offered.
+      if (backend === "legacy") {
+        const observed = await restarted.folder("observe", {
+          operationId: pendingEdit.operationId,
+          deadlineMillis: String(Date.now() + 10_000),
+        });
+        expect(observed).toMatchObject({
+          answer: { offered: pendingEdit.operationId },
+        });
+      }
+
       await expect(acknowledge(pendingEdit.operationId)).resolves.toMatchObject(
         backend === "legacy"
           ? { status: "done" }
@@ -3158,128 +3168,10 @@ describe("Farol product configuration", () => {
     },
   );
 
-  it("admits bounded workspace list and search actions through the product contract", () => {
-    const workspaceId = "00000000-0000-4000-8000-000000000001";
-
-    expect(
-      ProductConfigurationCommandSchema.safeParse({
-        kind: "computer.list-workspace",
-        workspaceId,
-        relativePath: ".",
-      }).success,
-    ).toBe(true);
-    expect(
-      ProductConfigurationCommandSchema.safeParse({
-        kind: "computer.search-workspace",
-        workspaceId,
-        relativePath: ".",
-        pattern: "verification",
-      }).success,
-    ).toBe(true);
-    expect(
-      ProductConfigurationEvidenceSchema.safeParse({
-        kind: "computer.workspace-list",
-        workspaceId,
-        relativePath: ".",
-        entries: ["README.md", "src/"],
-        truncated: false,
-      }).success,
-    ).toBe(true);
-    expect(
-      ProductConfigurationEvidenceSchema.safeParse({
-        kind: "computer.workspace-search",
-        workspaceId,
-        relativePath: ".",
-        pattern: "verification",
-        matches: [
-          {
-            path: "README.md",
-            line: 1,
-            text: "Farol workspace verification fixture",
-            truncated: false,
-          },
-        ],
-        resultLimited: false,
-        scanLimited: false,
-      }).success,
-    ).toBe(true);
-    expect(
-      ProductConfigurationCommandSchema.safeParse({
-        kind: "computer.list-workspace",
-        workspaceId,
-        relativePath: "..",
-      }).success,
-    ).toBe(false);
-    expect(
-      ProductConfigurationCommandSchema.safeParse({
-        kind: "computer.search-workspace",
-        workspaceId,
-        relativePath: ".",
-        pattern: "line\nsecond line",
-      }).success,
-    ).toBe(false);
-    expect(
-      ProductConfigurationEvidenceSchema.safeParse({
-        kind: "computer.workspace-list",
-        workspaceId,
-        relativePath: ".",
-        entries: ["../escape"],
-        truncated: false,
-      }).success,
-    ).toBe(false);
-
-    expect(
-      ProductConfigurationCommandSchema.safeParse({
-        kind: "computer.guide-folder",
-        workspaceId,
-        folderIds: [workspaceId],
-        operationId: "00000000-0000-4000-8000-000000000002",
-        generation: 1,
-        connectorGeneration: 1,
-        credential: "missing",
-        buildId: "a".repeat(64),
-        commands: "verification",
-        previousCommands: "none",
-        commandGeneration: 0,
-      }).success,
-    ).toBe(true);
-  });
-
-  it("admits a reviewed guarded edit and content-free mutation receipt", () => {
+  it("admits a content-free saved mutation receipt", () => {
     const workspaceId = "00000000-0000-4000-8000-000000000001";
     const operationId = "00000000-0000-4000-8000-000000000002";
 
-    expect(
-      ProductConfigurationCommandSchema.safeParse({
-        kind: "computer.prepare-workspace-edit",
-        workspaceId,
-      }).success,
-    ).toBe(true);
-    expect(
-      ProductConfigurationCommandSchema.safeParse({
-        kind: "computer.apply-workspace-edit",
-        operationId,
-        oldText: "before",
-        newText: "after",
-      }).success,
-    ).toBe(true);
-    expect(
-      ProductConfigurationCommandSchema.safeParse({
-        kind: "computer.cancel-workspace-edit",
-        operationId,
-      }).success,
-    ).toBe(true);
-    expect(
-      ProductConfigurationEvidenceSchema.safeParse({
-        kind: "computer.workspace-edit-preview",
-        operationId,
-        workspaceId,
-        relativePath: "README.md",
-        bytes: 7,
-        beforeSha256: "a".repeat(64),
-        expiresAt: "2026-09-16T10:10:00.000Z",
-      }).success,
-    ).toBe(true);
     expect(
       ProductConfigurationEvidenceSchema.safeParse({
         kind: "computer.workspace-mutation",

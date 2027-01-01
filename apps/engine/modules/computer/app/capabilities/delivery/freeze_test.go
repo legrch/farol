@@ -25,8 +25,8 @@ func TestDeliveryRetirementObservesRetainedPending(t *testing.T) {
 			if known && err != nil || !known && !errors.Is(err, errEffectUnsettled) {
 				t.Fatal(err)
 			}
-			if f.outcomes.observes != 1 || f.outcomes.executes != 0 || f.store.saves != 0 {
-				t.Fatal("reconciliation was not observation only", f.outcomes.observes, f.outcomes.executes, f.store.saves)
+			if f.outcomes.observes != 1 || f.store.saves != 0 {
+				t.Fatal("reconciliation was not observation only", f.outcomes.observes, f.store.saves)
 			}
 			if f.outcomes.observation != (capability.EditObservation{WorkspaceID: pending.WorkspaceID, RelativePath: pending.RelativePath}) || f.outcomes.selected.ComputerGeneration != 3 {
 				t.Fatal("observed another identity")
@@ -37,7 +37,7 @@ func TestDeliveryRetirementObservesRetainedPending(t *testing.T) {
 
 func TestDeliveryFreezeRefusesEveryCall(t *testing.T) {
 	f := deliveryUnder(t)
-	out, err := f.apply("one")
+	out, err := f.savedOffer()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,9 +45,6 @@ func TestDeliveryFreezeRefusesEveryCall(t *testing.T) {
 		t.Fatal(err)
 	}
 	loads, saves := f.store.loads, f.store.saves
-	if _, err := f.apply("two"); !errors.Is(err, errEffectUnsettled) {
-		t.Fatal("apply", err)
-	}
 	if _, err := f.observe(out.Receipt.Pending); !errors.Is(err, errEffectUnsettled) {
 		t.Fatal("observe", err)
 	}
@@ -55,7 +52,7 @@ func TestDeliveryFreezeRefusesEveryCall(t *testing.T) {
 	if err := f.ack(out.Receipt.ID, out.Receipt.Pending); !errors.Is(err, errInvalid) {
 		t.Fatal("ack", err)
 	}
-	if f.store.loads != loads || f.store.saves != saves || f.outcomes.executes != 1 {
+	if f.store.loads != loads || f.store.saves != saves {
 		t.Fatal("frozen delivery performed IO")
 	}
 }
@@ -71,9 +68,6 @@ func TestDeliveryFailedFreezeStaysFrozen(t *testing.T) {
 	}
 	if err := f.freeze(); !errors.Is(err, lost) {
 		t.Fatal(err)
-	}
-	if _, err := f.apply("one"); !errors.Is(err, errEffectUnsettled) {
-		t.Fatal("apply after failed freeze", err)
 	}
 	if _, err := f.observe(pendingOf(retained(f.identity))); !errors.Is(err, errEffectUnsettled) {
 		t.Fatal("observe after failed freeze", err)
@@ -92,40 +86,32 @@ func TestDeliveryFailedFreezeStaysFrozen(t *testing.T) {
 func TestAFolderCheckLiftsNoFenceOfAnUnreadOutcome(t *testing.T) {
 	for _, read := range []bool{false, true} {
 		s, store, o := setup(t)
-		p := begin(t, s, "op")
-		o.out = p.Binding().Unknown()
-		if _, err := s.execute(context.Background(), p, reserved(p)); err != nil {
+		p := restore(t, s, "op")
+		o.out = p.Unknown()
+		if _, err := s.observe(context.Background(), p); err != nil {
 			t.Fatal(err)
 		}
 		if read {
-			if _, err := s.offer(context.Background(), p.Binding()); err != nil {
+			if _, err := s.offer(context.Background(), p); err != nil {
 				t.Fatal(err)
 			}
 		}
-		store.check(request().WorkspaceID)
-		_, err := s.begin(context.Background(), selected(s, "next"), request())
-		requireError(t, err, errEffectUnsettled)
+		store.check(fixtureID("workspace"))
 		requireError(t, s.freeze(context.Background()), errEffectUnsettled)
-		if o.executes != 1 {
-			t.Fatal(read, "a second edit was sent")
-		}
 	}
 }
 
 // lost is an edit of unknown outcome in a folder, acknowledged by the window.
 func lost(t *testing.T, s *owner, o *outcomePort, id, folder string) {
 	t.Helper()
-	edit := request()
-	edit.WorkspaceID = folder
-	p, err := s.begin(context.Background(), selected(s, id), edit)
-	if err != nil {
+	p := restore(t, s, id)
+	p.WorkspaceID = folder
+	s.store.(*memoryStore).snapshot.Pending = &p
+	o.out = p.Unknown()
+	if _, err := s.observe(context.Background(), p); err != nil {
 		t.Fatal(err)
 	}
-	o.out = p.Binding().Unknown()
-	if _, err = s.execute(context.Background(), p, reserved(p)); err != nil {
-		t.Fatal(err)
-	}
-	r, err := s.offer(context.Background(), p.Binding())
+	r, err := s.offer(context.Background(), p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,17 +146,17 @@ func TestEachLostEditIsSettledByItsOwnFolder(t *testing.T) {
 		store.check(second)
 		lost(t, s, o, "two", second)
 		row.after(store)
-		executes, saves := o.executes, store.saves
+		saves := store.saves
 		if err := s.freeze(context.Background()); (err == nil) != row.clean {
 			t.Error(name, err)
 		}
 		// Their owner judges its records after this, so each is read once more.
-		read := 0
+		read := 2
 		if row.clean {
-			read = 2
+			read = 4
 		}
-		if o.observes != read || o.executes != executes || store.saves != saves {
-			t.Error(name, o.observes, o.executes, store.saves)
+		if o.observes != read || store.saves != saves {
+			t.Error(name, o.observes, store.saves)
 		}
 	}
 }
@@ -178,19 +164,19 @@ func TestEachLostEditIsSettledByItsOwnFolder(t *testing.T) {
 // Retirement that cannot read whether the folder was checked is not a clean one.
 func TestAnUnreadFolderCheckKeepsRetirementFenced(t *testing.T) {
 	s, store, o := setup(t)
-	p := begin(t, s, "op")
-	o.out = p.Binding().Unknown()
-	if _, err := s.execute(context.Background(), p, reserved(p)); err != nil {
+	p := restore(t, s, "op")
+	o.out = p.Unknown()
+	if _, err := s.observe(context.Background(), p); err != nil {
 		t.Fatal(err)
 	}
-	r, err := s.offer(context.Background(), p.Binding())
+	r, err := s.offer(context.Background(), p)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err = s.ack(context.Background(), r); err != nil {
 		t.Fatal(err)
 	}
-	store.check(request().WorkspaceID)
+	store.check(fixtureID("workspace"))
 	ctx, cancel := context.WithCancel(context.Background())
 	store.loadHook = func(context.Context) { cancel() }
 	requireError(t, s.freeze(ctx), context.Canceled)

@@ -23,16 +23,10 @@ export function settledEdit(
     return null;
   if (current?.savedValueRead || current?.guide?.step === "stop")
     return observedResult(current);
-  if (!result.id.startsWith("settings:computer.apply-workspace-edit:"))
-    return null;
-  return current &&
-    current !== result &&
-    (current.state === "applied" || current.state === "refused")
-    ? current
-    : null;
+  return null;
 }
 // Evidence carries a revision, but no request ID. If another facade intent
-// changed during a picker/preview, do not attribute its evidence to our action.
+// changed during a picker, do not attribute its evidence to our action.
 export function soleIntent(
   before: WindowSnapshot,
   after: WindowSnapshot,

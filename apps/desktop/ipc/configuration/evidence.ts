@@ -6,8 +6,6 @@ import {
   IdentifierSchema,
   ProductRelativePathSchema,
   ProductScopeRelativePathSchema,
-  ProductSearchPatternSchema,
-  ProductWorkspaceEntrySchema,
   Sha256Schema,
 } from "./scalar.ts";
 import {
@@ -274,44 +272,6 @@ export const ProductConfigurationEvidenceSchema = z.discriminatedUnion("kind", [
     relativePath: ProductScopeRelativePathSchema,
     // Present only when true: other users of this Mac can change files here.
     writableByOthers: z.literal(true).optional(),
-  }),
-  z.strictObject({
-    kind: z.literal("computer.workspace-list"),
-    workspaceId: IdentifierSchema,
-    relativePath: ProductScopeRelativePathSchema,
-    entries: z.array(ProductWorkspaceEntrySchema).max(500),
-    truncated: z.boolean(),
-  }),
-  z.strictObject({
-    kind: z.literal("computer.workspace-search"),
-    workspaceId: IdentifierSchema,
-    relativePath: ProductScopeRelativePathSchema,
-    pattern: ProductSearchPatternSchema,
-    matches: z
-      .array(
-        z.strictObject({
-          path: ProductRelativePathSchema,
-          line: z.number().int().positive(),
-          text: z.string().max(500),
-          truncated: z.boolean(),
-        }),
-      )
-      .max(100),
-    resultLimited: z.boolean(),
-    scanLimited: z.boolean(),
-  }),
-  z.strictObject({
-    kind: z.literal("computer.workspace-edit-preview"),
-    operationId: IdentifierSchema,
-    workspaceId: IdentifierSchema,
-    relativePath: ProductRelativePathSchema,
-    bytes: z
-      .number()
-      .int()
-      .nonnegative()
-      .max(256 * 1_024),
-    beforeSha256: z.string().regex(/^[a-f0-9]{64}$/u),
-    expiresAt: CanonicalTimestampSchema,
   }),
   z.strictObject({
     kind: z.literal("computer.workspace-mutation"),

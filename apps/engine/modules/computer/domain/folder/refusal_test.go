@@ -118,11 +118,8 @@ func TestEveryStoredRefusalHasTheRecordedAnswer(t *testing.T) {
 	}
 }
 
-func TestOnlyARefusalNamesItsOwnCode(t *testing.T) {
-	refusal, lost := &domain.FolderFailure{Code: "WORKSPACE_NOT_TEXT"}, &domain.FolderFailure{Code: "WORKSPACE_NOT_TEXT", Unknown: true}
-	if Disclosed(refusal) != "WORKSPACE_NOT_TEXT" || Disclosed(lost) != CodeReadFailed || Disclosed(errors.New("x")) != CodeReadFailed {
-		t.Fatal("disclosed")
-	}
+func TestOnlyKnownReadCausesKeepTheirCodes(t *testing.T) {
+	refusal := &domain.FolderFailure{Code: "WORKSPACE_NOT_TEXT"}
 	// A list and an inspection keep only the known causes, refused or not.
 	if Cause(refusal) != CodeReadFailed || Cause(&domain.FolderFailure{Code: "AUTHORITY_EXPIRED", Unknown: true}) != "AUTHORITY_EXPIRED" {
 		t.Fatal("cause")

@@ -197,7 +197,6 @@ async function scene(
     desktopAdmission: openAdmission({
       engineDown: () => false,
     }),
-    deliverConfigurationReply: dispatch.deliverConfigurationReply,
     configureAdmittedProduct: dispatch.configureAdmittedProduct,
   } as unknown as ConfigurationRequestPorts);
   const run = () => dispatch.configureProduct({ kind: "support.export" });

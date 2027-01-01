@@ -118,10 +118,6 @@ const allowlist = new Map([
     "Uses the product name in the disposable profile readiness messages.",
   ],
   [
-    "tests/e2e/writable-recovery.e2e.mjs",
-    "Asserts displayed canary content across edits and recovery.",
-  ],
-  [
     "tests/e2e/fixtures/go-read-discard-witness.mjs",
     "Asserts exact displayed multilingual read-canary content.",
   ],

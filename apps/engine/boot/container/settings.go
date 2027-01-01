@@ -219,10 +219,10 @@ func (r *container) startSettings(ctx context.Context, area *settingsArea) (err 
 
 // startDelivery composes pending edit delivery over the mutation owner, for the
 // folder commands and for retirement to freeze. A launch without that owner or
-// without a state directory keeps the nil delivery, which takes no edit.
+// without a state directory keeps the nil delivery, which cannot observe a result.
 func (r *container) startDelivery(area *settingsArea) (err error) {
 	r.computer().settingsDelivery, err = r.computer().mutations.Delivery(area.writer.Deliveries(
-		settings.Scope{ProfileID: area.launch.Profile.ProfileID, OwnerID: area.launch.OwnerID}), r.computer().ingress.root)
+		settings.Scope{ProfileID: area.launch.Profile.ProfileID, OwnerID: area.launch.OwnerID}))
 	return err
 }
 
@@ -249,8 +249,7 @@ func (r *container) openSettings(ctx context.Context, area *settingsArea) error 
 
 // startFolders composes the folder commands of a launch that serves a settings
 // document: its writer records them and the published approval serves their
-// reads. The delivery the Settings step composed takes their edit; without one an
-// edit is refused before anything is saved.
+// reads. The delivery owner reads retained outcomes.
 func (r *container) startFolders(area *settingsArea, directory string) error {
 	area.writer.BindShell(r.computer().connector.shellRefusal)
 	owners := newAuthority(r, directory, area.launch.Home, area.writer)
@@ -261,11 +260,10 @@ func (r *container) startFolders(area *settingsArea, directory string) error {
 		Slot: r.computer().slot, Authority: &r.computer().reserving,
 	})
 	owners.commands = folder.New(folder.Deps{
-		Records: records, Browser: browser, Edits: r.computer().settingsDelivery, Folders: owners.folders,
+		Records: records, Edits: r.computer().settingsDelivery,
 		// The desktop's own journal of the edits it admitted before this core did.
 		Journal: folderrepo.New(directory),
-		Facts:   owners.launchFacts, Enter: r.computer().desktopFacts.EnterEdit,
-		Now: time.Now, NewID: profile.NewID, WithTimeout: context.WithTimeout,
+		Facts:   owners.launchFacts, WithTimeout: context.WithTimeout,
 	})
 	area.launch.Model(func(build, home string) {
 		target := config.Path(build, home, directory)

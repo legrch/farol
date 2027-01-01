@@ -48,13 +48,7 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "preparedTasks"
       | "retainedConversation"
     > &
-    Pick<
-      FolderCommandPorts,
-      | "selectedWorkspace"
-      | "pickedWorkspaceFile"
-      | "getPreviewedEdit"
-      | "setPreviewedEdit"
-    > &
+    Pick<FolderCommandPorts, "selectedWorkspace"> &
     Pick<Chatgpt, "selectedWorkspaceFile" | "workspaceReadFailure"> &
     Pick<
       Host,
@@ -83,7 +77,6 @@ export type ConfigurationAssemblyPorts = Readonly<
       authorityCommands: AuthorityCommands;
       recovery: ReturnType<typeof recoveryCells>;
       signIn: ReturnType<typeof signInCells>;
-      env: NodeJS.ProcessEnv;
       configuration: () => ProductConfigurationService | null;
       desktopGoCore: () => DesktopGoCore | null;
       supportWithoutCore: Support["supportWithoutCore"];

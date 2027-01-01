@@ -52,7 +52,7 @@ describe("the owner's Stop", () => {
   );
 
   it.each([
-    "settings:computer.apply-workspace-edit:operation",
+    "observe:operation",
     "settings:general.update:",
     "settings:connector.check-health:",
   ])("goes over the pending %s, which holds other commands", (id) => {

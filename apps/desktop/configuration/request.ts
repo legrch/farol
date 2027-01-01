@@ -18,10 +18,6 @@ export type ConfigurationRequestPorts = Readonly<{
   configureAdmittedProduct: (
     command: ProductConfigurationCommand,
   ) => Promise<ProductConfigurationResult>;
-  deliverConfigurationReply: (
-    commandKind: string,
-    result: ProductConfigurationResult,
-  ) => ProductConfigurationResult | Promise<ProductConfigurationResult>;
 }>;
 
 export function createConfigurationRequest(ports: ConfigurationRequestPorts) {
@@ -41,10 +37,7 @@ export function createConfigurationRequest(ports: ConfigurationRequestPorts) {
     // nothing: it is no configuration request the connection waits
     // for.
     if (parsed.success && parsed.data.kind === "support.export")
-      return ports.deliverConfigurationReply(
-        parsed.data.kind,
-        await ports.configureAdmittedProduct(parsed.data),
-      );
+      return ports.configureAdmittedProduct(parsed.data);
     if (desktopAdmission.closed()) return closed();
     return desktopAdmission.withConfigurationRequest(async () => {
       if (!ports.configuration())
@@ -54,13 +47,7 @@ export function createConfigurationRequest(ports: ConfigurationRequestPorts) {
         );
       if (!parsed.success)
         return configurationFailure("SETTINGS_INPUT_INVALID");
-      const command = parsed.data;
-      const result = await ports.configureAdmittedProduct(command);
-      // Browser presentation neither writes nor publishes configuration
-      // evidence, so its reply is no Settings publication.
-      return command.kind === "chatgpt.present-browser"
-        ? result
-        : ports.deliverConfigurationReply(command.kind, result);
+      return ports.configureAdmittedProduct(parsed.data);
     });
   }
 

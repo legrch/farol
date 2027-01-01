@@ -5,18 +5,6 @@ ordinary Dev, native and packaged qualification remain separate exits. This slic
 uses the existing execution lease and final authority check. It adds no approval
 store and launches no interpreter.
 
-The Settings `computer.search-workspace` command is `computer.folder.search` →
-the [folder owner](folder.md) → the Computer Settings service → the existing Go
-filesystem search. Its Go owner requires explicit Search capability from the
-current owner publication, checks that publication before dispatch and
-disclosure, and keeps the original fixed lease. It creates no Task, Chat
-participant or alternate filesystem owner. TypeScript retains command/IPC mapping
-only. A missing, refused or unknown Go response never dispatches the legacy
-Python workspace helper. That helper remains in other
-compatibility paths until their separate cutovers; its resource is not yet
-retired. Source transport and portable fixtures do not prove clean-Mac,
-packaged-process or installed acceptance.
-
 Search accepts a conservative RE2 subset: Unicode literals, character classes,
 groups, alternatives, anchors, flags and standalone quantifiers. Python-only
 constructs and shorthand escapes with different Unicode meanings are refused,
@@ -47,7 +35,7 @@ syscall returns within five seconds. A search that reaches the deadline answers
 the matches it has proven, with `ScanLimited`. A cancelled request, a lost right
 or an ended lease still answer nothing.
 
-The searches of one engine, the owner's Settings search included, share eight
+The searches of one engine share eight
 places; one that finds none waits in order. The wait counts against the fifteen
 seconds of an execution lease, and a search that cannot have at least one of them
 left never starts and ends as `WORKSPACE_SEARCH_TIMEOUT`. See

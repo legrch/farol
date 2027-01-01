@@ -3,8 +3,6 @@ import type { FolderCommand } from "./commands";
 import {
   fixture,
   every,
-  apply,
-  workspaceId,
   operationId,
 } from "../../../../../tests/support/folder";
 
@@ -17,34 +15,12 @@ const commands: [FolderCommand, string][] = [
     "SETTINGS_WRITE_FAILED",
   ],
   [
-    { kind: "computer.list-workspace", workspaceId, relativePath: "." },
-    "WORKSPACE_READ_FAILED",
-  ],
-  [
-    {
-      kind: "computer.search-workspace",
-      workspaceId,
-      relativePath: ".",
-      pattern: "x",
-    },
-    "WORKSPACE_READ_FAILED",
-  ],
-  [
-    { kind: "computer.prepare-workspace-edit", workspaceId },
-    "SETTINGS_UNAVAILABLE",
-  ],
-  [apply, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"],
-  [
     { kind: "computer.observe-workspace-edit", operationId },
     "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
   ],
   [
     { kind: "computer.ack-workspace-edit", operationId },
     "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
-  ],
-  [
-    { kind: "computer.cancel-workspace-edit", operationId },
-    "SETTINGS_UNAVAILABLE",
   ],
 ];
 
@@ -71,6 +47,5 @@ describe("a folder command", () => {
     });
     expect(f.asked).toEqual([]);
     expect(f.selectedWorkspace).not.toHaveBeenCalled();
-    expect(f.pickedWorkspaceFile).not.toHaveBeenCalled();
   });
 });

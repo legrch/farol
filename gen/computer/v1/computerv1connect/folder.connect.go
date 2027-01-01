@@ -30,18 +30,6 @@ const (
 	FolderServicePickProcedure = "/farol.computer.v1.FolderService/Pick"
 	// FolderServiceCheckProcedure is the procedure name of the FolderService's Check RPC.
 	FolderServiceCheckProcedure = "/farol.computer.v1.FolderService/Check"
-	// FolderServiceListProcedure is the procedure name of the FolderService's List RPC.
-	FolderServiceListProcedure = "/farol.computer.v1.FolderService/List"
-	// FolderServiceSearchProcedure is the procedure name of the FolderService's Search RPC.
-	FolderServiceSearchProcedure = "/farol.computer.v1.FolderService/Search"
-	// FolderServicePrepareProcedure is the procedure name of the FolderService's Prepare RPC.
-	FolderServicePrepareProcedure = "/farol.computer.v1.FolderService/Prepare"
-	// FolderServicePreviewProcedure is the procedure name of the FolderService's Preview RPC.
-	FolderServicePreviewProcedure = "/farol.computer.v1.FolderService/Preview"
-	// FolderServiceCancelProcedure is the procedure name of the FolderService's Cancel RPC.
-	FolderServiceCancelProcedure = "/farol.computer.v1.FolderService/Cancel"
-	// FolderServiceApplyProcedure is the procedure name of the FolderService's Apply RPC.
-	FolderServiceApplyProcedure = "/farol.computer.v1.FolderService/Apply"
 	// FolderServiceObserveProcedure is the procedure name of the FolderService's Observe RPC.
 	FolderServiceObserveProcedure = "/farol.computer.v1.FolderService/Observe"
 	// FolderServiceAcknowledgeProcedure is the procedure name of the FolderService's Acknowledge RPC.
@@ -72,48 +60,6 @@ var (
 			StreamType: connect.StreamTypeUnary,
 			Schema:     v1.File_computer_v1_folder_proto.Services().ByName("FolderService").Methods().ByName("Check"),
 			Procedure:  FolderServiceCheckProcedure,
-		}
-	})
-	folderServiceListSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_computer_v1_folder_proto.Services().ByName("FolderService").Methods().ByName("List"),
-			Procedure:  FolderServiceListProcedure,
-		}
-	})
-	folderServiceSearchSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_computer_v1_folder_proto.Services().ByName("FolderService").Methods().ByName("Search"),
-			Procedure:  FolderServiceSearchProcedure,
-		}
-	})
-	folderServicePrepareSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_computer_v1_folder_proto.Services().ByName("FolderService").Methods().ByName("Prepare"),
-			Procedure:  FolderServicePrepareProcedure,
-		}
-	})
-	folderServicePreviewSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_computer_v1_folder_proto.Services().ByName("FolderService").Methods().ByName("Preview"),
-			Procedure:  FolderServicePreviewProcedure,
-		}
-	})
-	folderServiceCancelSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_computer_v1_folder_proto.Services().ByName("FolderService").Methods().ByName("Cancel"),
-			Procedure:  FolderServiceCancelProcedure,
-		}
-	})
-	folderServiceApplySpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_computer_v1_folder_proto.Services().ByName("FolderService").Methods().ByName("Apply"),
-			Procedure:  FolderServiceApplyProcedure,
 		}
 	})
 	folderServiceObserveSpec = sync.OnceValue(func() connect.Spec {
@@ -154,18 +100,6 @@ type FolderServiceClient interface {
 	Pick(context.Context, *v1.FolderPickRequest) (*v1.FolderPickAnswer, error)
 	// Inspects one saved folder and records what it finds.
 	Check(context.Context, *v1.FolderCheckRequest) (*v1.FolderAnswer, error)
-	// Names what one folder holds.
-	List(context.Context, *v1.FolderListRequest) (*v1.FolderListAnswer, error)
-	// Finds a text in the files of one folder and the folders below it.
-	Search(context.Context, *v1.FolderSearchRequest) (*v1.FolderSearchAnswer, error)
-	// Answers the waiting preview, or the folder whose file has to be chosen.
-	Prepare(context.Context, *v1.FolderPrepareRequest) (*v1.FolderPreviewAnswer, error)
-	// Takes the snapshot of the chosen file and opens the preview of its edit.
-	Preview(context.Context, *v1.FolderPreviewRequest) (*v1.FolderPreviewAnswer, error)
-	// Drops the waiting preview.
-	Cancel(context.Context, *v1.FolderCancelRequest) (*v1.FolderAnswer, error)
-	// Makes the previewed edit, once.
-	Apply(context.Context, *v1.FolderApplyRequest) (*v1.FolderMutationAnswer, error)
 	// Asks what became of an undelivered edit and sends nothing.
 	Observe(context.Context, *v1.FolderResultRequest) (*v1.FolderMutationAnswer, error)
 	// Says the owner saw the outcome of an edit, which clears it.
@@ -190,18 +124,6 @@ type FolderServiceHandler interface {
 	Pick(context.Context, *v1.FolderPickRequest) (*v1.FolderPickAnswer, error)
 	// Inspects one saved folder and records what it finds.
 	Check(context.Context, *v1.FolderCheckRequest) (*v1.FolderAnswer, error)
-	// Names what one folder holds.
-	List(context.Context, *v1.FolderListRequest) (*v1.FolderListAnswer, error)
-	// Finds a text in the files of one folder and the folders below it.
-	Search(context.Context, *v1.FolderSearchRequest) (*v1.FolderSearchAnswer, error)
-	// Answers the waiting preview, or the folder whose file has to be chosen.
-	Prepare(context.Context, *v1.FolderPrepareRequest) (*v1.FolderPreviewAnswer, error)
-	// Takes the snapshot of the chosen file and opens the preview of its edit.
-	Preview(context.Context, *v1.FolderPreviewRequest) (*v1.FolderPreviewAnswer, error)
-	// Drops the waiting preview.
-	Cancel(context.Context, *v1.FolderCancelRequest) (*v1.FolderAnswer, error)
-	// Makes the previewed edit, once.
-	Apply(context.Context, *v1.FolderApplyRequest) (*v1.FolderMutationAnswer, error)
 	// Asks what became of an undelivered edit and sends nothing.
 	Observe(context.Context, *v1.FolderResultRequest) (*v1.FolderMutationAnswer, error)
 	// Says the owner saw the outcome of an edit, which clears it.
@@ -220,12 +142,6 @@ func RegisterFolderServiceHandler(server *connect.Server, svc FolderServiceHandl
 		connect.Method{Spec: folderServiceDiscardSpec(), Handler: adapter.discard},
 		connect.Method{Spec: folderServicePickSpec(), Handler: adapter.pick},
 		connect.Method{Spec: folderServiceCheckSpec(), Handler: adapter.check},
-		connect.Method{Spec: folderServiceListSpec(), Handler: adapter.list},
-		connect.Method{Spec: folderServiceSearchSpec(), Handler: adapter.search},
-		connect.Method{Spec: folderServicePrepareSpec(), Handler: adapter.prepare},
-		connect.Method{Spec: folderServicePreviewSpec(), Handler: adapter.preview},
-		connect.Method{Spec: folderServiceCancelSpec(), Handler: adapter.cancel},
-		connect.Method{Spec: folderServiceApplySpec(), Handler: adapter.apply},
 		connect.Method{Spec: folderServiceObserveSpec(), Handler: adapter.observe},
 		connect.Method{Spec: folderServiceAcknowledgeSpec(), Handler: adapter.acknowledge},
 		connect.Method{Spec: folderServiceGuideSpec(), Handler: adapter.guide},
@@ -246,30 +162,6 @@ func (UnimplementedFolderServiceHandler) Pick(context.Context, *v1.FolderPickReq
 
 func (UnimplementedFolderServiceHandler) Check(context.Context, *v1.FolderCheckRequest) (*v1.FolderAnswer, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.FolderService.Check is not implemented")
-}
-
-func (UnimplementedFolderServiceHandler) List(context.Context, *v1.FolderListRequest) (*v1.FolderListAnswer, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.FolderService.List is not implemented")
-}
-
-func (UnimplementedFolderServiceHandler) Search(context.Context, *v1.FolderSearchRequest) (*v1.FolderSearchAnswer, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.FolderService.Search is not implemented")
-}
-
-func (UnimplementedFolderServiceHandler) Prepare(context.Context, *v1.FolderPrepareRequest) (*v1.FolderPreviewAnswer, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.FolderService.Prepare is not implemented")
-}
-
-func (UnimplementedFolderServiceHandler) Preview(context.Context, *v1.FolderPreviewRequest) (*v1.FolderPreviewAnswer, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.FolderService.Preview is not implemented")
-}
-
-func (UnimplementedFolderServiceHandler) Cancel(context.Context, *v1.FolderCancelRequest) (*v1.FolderAnswer, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.FolderService.Cancel is not implemented")
-}
-
-func (UnimplementedFolderServiceHandler) Apply(context.Context, *v1.FolderApplyRequest) (*v1.FolderMutationAnswer, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.FolderService.Apply is not implemented")
 }
 
 func (UnimplementedFolderServiceHandler) Observe(context.Context, *v1.FolderResultRequest) (*v1.FolderMutationAnswer, error) {
@@ -311,54 +203,6 @@ func (c *folderServiceClient) Pick(ctx context.Context, req *v1.FolderPickReques
 func (c *folderServiceClient) Check(ctx context.Context, req *v1.FolderCheckRequest) (*v1.FolderAnswer, error) {
 	var res v1.FolderAnswer
 	if err := c.client.CallUnary(ctx, folderServiceCheckSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *folderServiceClient) List(ctx context.Context, req *v1.FolderListRequest) (*v1.FolderListAnswer, error) {
-	var res v1.FolderListAnswer
-	if err := c.client.CallUnary(ctx, folderServiceListSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *folderServiceClient) Search(ctx context.Context, req *v1.FolderSearchRequest) (*v1.FolderSearchAnswer, error) {
-	var res v1.FolderSearchAnswer
-	if err := c.client.CallUnary(ctx, folderServiceSearchSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *folderServiceClient) Prepare(ctx context.Context, req *v1.FolderPrepareRequest) (*v1.FolderPreviewAnswer, error) {
-	var res v1.FolderPreviewAnswer
-	if err := c.client.CallUnary(ctx, folderServicePrepareSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *folderServiceClient) Preview(ctx context.Context, req *v1.FolderPreviewRequest) (*v1.FolderPreviewAnswer, error) {
-	var res v1.FolderPreviewAnswer
-	if err := c.client.CallUnary(ctx, folderServicePreviewSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *folderServiceClient) Cancel(ctx context.Context, req *v1.FolderCancelRequest) (*v1.FolderAnswer, error) {
-	var res v1.FolderAnswer
-	if err := c.client.CallUnary(ctx, folderServiceCancelSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *folderServiceClient) Apply(ctx context.Context, req *v1.FolderApplyRequest) (*v1.FolderMutationAnswer, error) {
-	var res v1.FolderMutationAnswer
-	if err := c.client.CallUnary(ctx, folderServiceApplySpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -428,78 +272,6 @@ func (h folderServiceHandler) check(ctx context.Context, _ connect.Spec, stream 
 		return err
 	}
 	res, err := h.svc.Check(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h folderServiceHandler) list(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.FolderListRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.List(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h folderServiceHandler) search(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.FolderSearchRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.Search(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h folderServiceHandler) prepare(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.FolderPrepareRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.Prepare(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h folderServiceHandler) preview(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.FolderPreviewRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.Preview(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h folderServiceHandler) cancel(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.FolderCancelRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.Cancel(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h folderServiceHandler) apply(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.FolderApplyRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.Apply(ctx, &req)
 	if err != nil {
 		return err
 	}

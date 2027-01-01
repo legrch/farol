@@ -1,5 +1,5 @@
-// Package browse reads approved folders under a lease: bounded listing,
-// inspection, search and metadata snapshots under current owner approval.
+// Package browse reads approved folders under a lease: bounded listing
+// and inspection under current owner approval.
 package browse
 
 import (

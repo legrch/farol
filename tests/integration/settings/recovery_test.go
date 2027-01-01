@@ -369,7 +369,7 @@ func (c *composed) saved() *document.Object {
 // readable says the folder is read under whatever is published now.
 func (c *composed) readable() bool {
 	c.t.Helper()
-	_, err := c.browser.List(context.Background(), capability.FolderScope{Generation: c.saved().Count("computer.generation"),
+	_, err := c.browser.Inspect(context.Background(), capability.FolderScope{Generation: c.saved().Count("computer.generation"),
 		WorkspaceID: composedFolder, RelativePath: "."})
 	return err == nil
 }

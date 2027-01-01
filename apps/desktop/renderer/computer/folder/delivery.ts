@@ -13,10 +13,7 @@ export function workspaceEditToAcknowledge(
   command: ProductConfigurationCommand,
   outcome: ConfigurationOutcome,
 ): string | null {
-  if (
-    command.kind !== "computer.apply-workspace-edit" &&
-    command.kind !== "computer.observe-workspace-edit"
-  ) {
+  if (command.kind !== "computer.observe-workspace-edit") {
     return null;
   }
   if (outcome.kind === "unconfirmed") return null;
@@ -53,8 +50,7 @@ export function workspaceEditRefusalMessage(code: string): string | null {
   return "Edit outcome unknown · the change may already be in the file. Farol will not repeat it and deleted nothing: any version it could not put back stays in a hidden .farol-stage folder beside the file. Check the file before editing it again.";
 }
 
-const editReceipt =
-  /^(?:settings:computer\.apply-workspace-edit|observe):(.+)$/u;
+const editReceipt = /^observe:(.+)$/u;
 // An edit of unknown outcome whose delivery is recorded leaves only the saved
 // file mark, which fences by itself. The edit stays unknown.
 export function deliveredUnknownEdit(intent: Intent, snapshot: WindowSnapshot) {

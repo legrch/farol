@@ -33,7 +33,7 @@ The assessed public ZIP is 332,772,616 bytes, SHA-256 `5ca2bd9003f2b9c79d35e5aca
 
 Current source derives the advertised **macOS 13.0** floor from authenticated Electron 44.4.2 metadata; the separate source package agrees. The installed internal package still advertises 12.0 in its outer plist, while its bundled Electron requires 13.0. Neither declaration proves support on every Mac at that version. A clean-machine support and prerequisite matrix remains open; Intel, Windows and Linux are not qualified.
 
-Electron/Node and the Go backend are packaged. In Go-aware builds Computer file operations and Settings search run through the Go backend with no Python fallback; `safe_open.py` stays packaged, undispatched, with pinned bytes ([runtime dependencies](../development/runtime-dependencies.md)). This is source selection, not installed acceptance. Ordinary Git qualification is tied to selected native resources. TypeScript agent orchestration also remains active; the existence of Go modules does not prove those routes have switched.
+Electron/Node and the Go backend are packaged. In Go-aware builds Computer file operations run through the Go backend with no Python fallback; `safe_open.py` stays packaged, undispatched, with pinned bytes ([runtime dependencies](../development/runtime-dependencies.md)). This is source selection, not installed acceptance. Ordinary Git qualification is tied to selected native resources. TypeScript agent orchestration also remains active; the existence of Go modules does not prove those routes have switched.
 
 ## Acceptance still required
 

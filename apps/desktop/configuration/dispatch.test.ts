@@ -82,15 +82,11 @@ function build(overrides: Partial<ConfigurationDispatchPorts> = {}) {
       failure(`OBSERVED:${JSON.stringify(value)}`),
   );
   const operationsStore = vi.fn(() => store as unknown as OperationsStore);
-  const configurationReplyFault = vi.fn(
-    (): "deliver" | "drop" => "deliver" as const,
-  );
   const ports = {
     configuration: vi.fn(() => settings.current),
     configurationFailure,
     configureProductObserved,
     operationsStore,
-    configurationReplyFault,
     connectorPing: owners.connectorPing.get,
     configurationComputer: owners.configurationComputer.get,
     configurationChatgpt: owners.configurationChatgpt.get,
@@ -109,7 +105,6 @@ function build(overrides: Partial<ConfigurationDispatchPorts> = {}) {
     configurationFailure,
     configureProductObserved,
     operationsStore,
-    configurationReplyFault,
     dispatch: createConfigurationDispatch(ports),
   };
 }
@@ -187,11 +182,9 @@ describe("configuration dispatch", () => {
         ok: true,
         snapshot: { status: "ready", settings: { computer: { workspaces } } },
         evidence: {
-          kind: "computer.workspace-list",
+          kind: "computer.workspace-mutation",
           workspaceId,
-          relativePath: ".",
-          entries: [],
-          truncated: false,
+          relativePath: "file.txt",
         },
       } as unknown as ProductConfigurationResult;
       const f = build();
@@ -209,7 +202,7 @@ describe("configuration dispatch", () => {
         workspaces,
       );
       expect(metadataSeen[0]).toMatchObject({
-        target: { workspace: workspaceId, relativePath: "." },
+        target: { workspace: workspaceId, relativePath: "file.txt" },
       });
 
       const g = build();
@@ -244,67 +237,6 @@ describe("configuration dispatch", () => {
       ).rejects.toBe(failureReason);
       expect(f.store.begin).toHaveBeenCalledOnce();
       expect(f.finish).toHaveBeenCalledOnce();
-    });
-  });
-
-  describe("deliverConfigurationReply", () => {
-    function stderr() {
-      return vi
-        .spyOn(process.stderr, "write")
-        .mockImplementation((() => true) as never);
-    }
-    const result = failure("SETTINGS_UNAVAILABLE");
-
-    it("returns the production result untouched when the fault says deliver", () => {
-      const write = stderr();
-      const f = build();
-      expect(
-        f.dispatch.deliverConfigurationReply("computer.rename", result),
-      ).toBe(result);
-      expect(f.configurationReplyFault).toHaveBeenCalledExactlyOnceWith(
-        "computer.rename",
-        result,
-      );
-      expect(write).not.toHaveBeenCalled();
-    });
-
-    it("drops the reply when the fault says drop: logs it and never settles", async () => {
-      const write = stderr();
-      const f = build();
-      f.configurationReplyFault.mockReturnValue("drop");
-      const settled = vi.fn();
-      const reply = f.dispatch.deliverConfigurationReply(
-        "computer.apply-workspace-edit",
-        result,
-      );
-      expect(reply).toBeInstanceOf(Promise);
-      void (reply as Promise<unknown>).then(settled, settled);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      expect(settled).not.toHaveBeenCalled();
-      expect(write).toHaveBeenCalledExactlyOnceWith(
-        "farol-e2e:reply-dropped computer.apply-workspace-edit unknown\n",
-      );
-    });
-
-    it("names the workspace-mutation operation in the dropped-reply line", () => {
-      const write = stderr();
-      const f = build();
-      f.configurationReplyFault.mockReturnValue("drop");
-      const mutation = {
-        ok: true,
-        snapshot: { status: "error", error: "SETTINGS_READ_FAILED" },
-        evidence: {
-          kind: "computer.workspace-mutation",
-          operationId: "op-7",
-        },
-      } as unknown as ProductConfigurationResult;
-      void f.dispatch.deliverConfigurationReply(
-        "computer.apply-workspace-edit",
-        mutation,
-      );
-      expect(write).toHaveBeenCalledExactlyOnceWith(
-        "farol-e2e:reply-dropped computer.apply-workspace-edit op-7\n",
-      );
     });
   });
 
@@ -432,7 +364,6 @@ describe("configuration dispatch", () => {
           withConfigurationRequest: (work) => work(),
         },
         configureAdmittedProduct: f.dispatch.configureAdmittedProduct,
-        deliverConfigurationReply: f.dispatch.deliverConfigurationReply,
       });
       await expect(
         request.configureNewProductRequest({ kind }),

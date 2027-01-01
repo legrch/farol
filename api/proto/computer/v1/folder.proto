@@ -3,7 +3,6 @@ syntax = "proto3";
 package farol.computer.v1;
 
 import "computer/v1/document.proto";
-import "computer/v1/workspace.proto";
 import "method/v1/name.proto";
 
 option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
@@ -27,30 +26,6 @@ service FolderService {
   // Inspects one saved folder and records what it finds.
   rpc Check(FolderCheckRequest) returns (FolderAnswer) {
     option (farol.method.v1.outer_name) = "computer.folder.check";
-  }
-  // Names what one folder holds.
-  rpc List(FolderListRequest) returns (FolderListAnswer) {
-    option (farol.method.v1.outer_name) = "computer.folder.list";
-  }
-  // Finds a text in the files of one folder and the folders below it.
-  rpc Search(FolderSearchRequest) returns (FolderSearchAnswer) {
-    option (farol.method.v1.outer_name) = "computer.folder.search";
-  }
-  // Answers the waiting preview, or the folder whose file has to be chosen.
-  rpc Prepare(FolderPrepareRequest) returns (FolderPreviewAnswer) {
-    option (farol.method.v1.outer_name) = "computer.folder.prepare";
-  }
-  // Takes the snapshot of the chosen file and opens the preview of its edit.
-  rpc Preview(FolderPreviewRequest) returns (FolderPreviewAnswer) {
-    option (farol.method.v1.outer_name) = "computer.folder.preview";
-  }
-  // Drops the waiting preview.
-  rpc Cancel(FolderCancelRequest) returns (FolderAnswer) {
-    option (farol.method.v1.outer_name) = "computer.folder.cancel";
-  }
-  // Makes the previewed edit, once.
-  rpc Apply(FolderApplyRequest) returns (FolderMutationAnswer) {
-    option (farol.method.v1.outer_name) = "computer.folder.apply";
   }
   // Asks what became of an undelivered edit and sends nothing.
   rpc Observe(FolderResultRequest) returns (FolderMutationAnswer) {
@@ -136,39 +111,6 @@ message FolderCheckRequest {
   optional string check_id = 2;
 }
 
-message FolderListRequest {
-  string workspace_id = 1;
-  string relative_path = 2;
-}
-
-message FolderSearchRequest {
-  string workspace_id = 1;
-  string relative_path = 2;
-  string pattern = 3;
-}
-
-message FolderPrepareRequest {
-  string workspace_id = 1;
-}
-
-message FolderPreviewRequest {
-  string workspace_id = 1;
-  string answer = 2;
-  optional string path = 3;
-}
-
-message FolderCancelRequest {
-  string operation_id = 1;
-}
-
-message FolderApplyRequest {
-  string operation_id = 1;
-  string old_text = 2;
-  string new_text = 3;
-  // The wall-clock end of the call, at most 15 seconds away.
-  uint64 deadline_millis = 4;
-}
-
 message FolderResultRequest {
   string operation_id = 1;
   // The wall-clock end of the call, at most 15 seconds away.
@@ -187,42 +129,6 @@ message FolderPickAnswer {
   SettingsState state = 3;
   optional string selection_id = 4;
   optional string display_path = 5;
-}
-
-message FolderListAnswer {
-  string status = 1;
-  optional string code = 2;
-  // The name of a folder ends with a slash.
-  repeated string entries = 3;
-  // The folder holds more than the entries.
-  bool truncated = 4;
-}
-
-message FolderSearchAnswer {
-  string status = 1;
-  optional string code = 2;
-  repeated SearchMatch matches = 3;
-  // There are more matches than these.
-  bool result_limited = 4;
-  // Not every file was looked at.
-  bool scan_limited = 5;
-}
-
-// The edit that waits for the owner's approval.
-message FolderPreview {
-  string operation_id = 1;
-  string workspace_id = 2;
-  string relative_path = 3;
-  uint64 bytes = 4;
-  string before_sha256 = 5 [json_name = "beforeSHA256"];
-  string expires_at = 6;
-}
-
-message FolderPreviewAnswer {
-  string status = 1;
-  optional string code = 2;
-  SettingsState state = 3;
-  FolderPreview preview = 4;
 }
 
 // What an edit wrote.

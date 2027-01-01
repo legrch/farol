@@ -8,8 +8,6 @@ import {
   CanonicalAbsolutePathSchema,
   IdentifierSchema,
   ProductRelativePathSchema,
-  ProductScopeRelativePathSchema,
-  ProductSearchPatternSchema,
   Sha256Schema,
 } from "./scalar.ts";
 import {
@@ -232,31 +230,6 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
   }),
   guideCommand,
   z.strictObject({ kind: z.literal("computer.keep-settings") }),
-  z.strictObject({
-    kind: z.literal("computer.list-workspace"),
-    workspaceId: IdentifierSchema,
-    relativePath: ProductScopeRelativePathSchema,
-  }),
-  z.strictObject({
-    kind: z.literal("computer.search-workspace"),
-    workspaceId: IdentifierSchema,
-    relativePath: ProductScopeRelativePathSchema,
-    pattern: ProductSearchPatternSchema,
-  }),
-  z.strictObject({
-    kind: z.literal("computer.prepare-workspace-edit"),
-    workspaceId: IdentifierSchema,
-  }),
-  z.strictObject({
-    kind: z.literal("computer.apply-workspace-edit"),
-    operationId: IdentifierSchema,
-    oldText: z.string().min(1).max(32_768),
-    newText: z.string().max(32_768),
-  }),
-  z.strictObject({
-    kind: z.literal("computer.cancel-workspace-edit"),
-    operationId: IdentifierSchema,
-  }),
   z.strictObject({
     kind: z.literal("computer.observe-workspace-edit"),
     operationId: IdentifierSchema,

@@ -97,7 +97,6 @@ func TestFilePolicyStaleOwnerTransitionRefusesCapturedEffect(t *testing.T) {
 func TestFilePolicyUnknownRefusesOwnerAndTask(t *testing.T) {
 	a, _, p := fixtures(t)
 	a.FilePolicy = "unknown"
-	failure(t, AuthorizeOwnerRead(a, "work", "/work/readme", now), "COMPUTER_APPROVAL_INVALID", "computer-approval")
 	failure(t, AuthorizeOwnerList(a, "work", "/work", now), "COMPUTER_APPROVAL_INVALID", "computer-approval")
 	failure(t, AuthorizeOwnerWrite(a, "work", "/work/readme", now), "COMPUTER_APPROVAL_INVALID", "computer-approval")
 	p.Grant.FilePolicy = "unknown"

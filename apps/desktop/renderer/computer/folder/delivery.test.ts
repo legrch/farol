@@ -57,12 +57,6 @@ function refused(
   } as unknown as ConfigurationOutcome;
 }
 
-const apply = {
-  kind: "computer.apply-workspace-edit" as const,
-  operationId,
-  oldText: "a",
-  newText: "b",
-};
 const observe = {
   kind: "computer.observe-workspace-edit" as const,
   operationId,
@@ -84,7 +78,7 @@ describe("guarded edit delivery acknowledgement", () => {
   });
 
   it("acknowledges a delivered result of the pending operation", () => {
-    expect(workspaceEditToAcknowledge(apply, applied(operationId))).toBe(
+    expect(workspaceEditToAcknowledge(observe, applied(operationId))).toBe(
       operationId,
     );
     expect(workspaceEditToAcknowledge(observe, applied(operationId))).toBe(
@@ -113,27 +107,27 @@ describe("guarded edit delivery acknowledgement", () => {
 
   it("keeps the record when the reply is lost, unrelated or not about the edit", () => {
     expect(
-      workspaceEditToAcknowledge(apply, {
+      workspaceEditToAcknowledge(observe, {
         kind: "unconfirmed",
         reason: "transport-rejected",
       }),
     ).toBeNull();
     expect(
       workspaceEditToAcknowledge(
-        apply,
+        observe,
         refused("WORKSPACE_MUTATION_IN_PROGRESS", operationId),
       ),
     ).toBeNull();
     expect(
       workspaceEditToAcknowledge(
-        apply,
+        observe,
         applied("00000000-0000-4000-8000-000000000009"),
       ),
     ).toBeNull();
-    expect(workspaceEditToAcknowledge(apply, applied(null))).toBeNull();
+    expect(workspaceEditToAcknowledge(observe, applied(null))).toBeNull();
     expect(
       workspaceEditToAcknowledge(
-        { kind: "computer.cancel-workspace-edit", operationId },
+        { kind: "computer.ack-workspace-edit", operationId },
         applied(operationId),
       ),
     ).toBeNull();

@@ -178,13 +178,8 @@ describe("configuration computer", () => {
     "computer.choose-workspace",
     "computer.add-workspace",
     "computer.guide-folder",
-    "computer.list-workspace",
-    "computer.search-workspace",
-    "computer.prepare-workspace-edit",
-    "computer.apply-workspace-edit",
     "computer.observe-workspace-edit",
     "computer.ack-workspace-edit",
-    "computer.cancel-workspace-edit",
   ])("hands %s to the folder commands", async (kind) => {
     const ports = makePorts();
     const command = { kind } as ComputerConfigurationCommand;

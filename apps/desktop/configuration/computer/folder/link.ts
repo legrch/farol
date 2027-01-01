@@ -21,34 +21,18 @@ export type Refused = Extract<
   { ok: false }
 >["error"];
 
-// What a command says where its answer is lost: it may have happened. A pick and
-// a preview save nothing.
+// What a command says where its answer is lost: it may have happened. A pick saves nothing.
 export const lost = {
-  read: "WORKSPACE_READ_FAILED",
   edit: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
   held: "SETTINGS_UNAVAILABLE",
 } as const satisfies Record<string, Refused>;
 
-// The core bounds an edit and its outcome by the deadline given, so the wait
-// here ends after it. An edit itself is waited for as a record: its hold and
-// its record end after that deadline.
+// The engine bounds observation and acknowledgement by this deadline.
 export const editMillis = 15_000;
 const readMillis = 16_000;
-// A verification binds, inspects and records.
-export const recordMillis = 30_000;
 
 export type FolderName =
-  | "discard"
-  | "pick"
-  | "check"
-  | "list"
-  | "search"
-  | "prepare"
-  | "preview"
-  | "cancel"
-  | "apply"
-  | "observe"
-  | "acknowledge";
+  "discard" | "pick" | "check" | "observe" | "acknowledge";
 
 // The wire shapes of one method.
 const shapes: Readonly<
@@ -57,12 +41,6 @@ const shapes: Readonly<
   discard: { body: "Empty", answer: "FolderAnswer" },
   pick: { body: "FolderPickRequest", answer: "FolderPickAnswer" },
   check: { body: "FolderCheckRequest", answer: "FolderAnswer" },
-  list: { body: "FolderListRequest", answer: "FolderListAnswer" },
-  search: { body: "FolderSearchRequest", answer: "FolderSearchAnswer" },
-  prepare: { body: "FolderPrepareRequest", answer: "FolderPreviewAnswer" },
-  preview: { body: "FolderPreviewRequest", answer: "FolderPreviewAnswer" },
-  cancel: { body: "FolderCancelRequest", answer: "FolderAnswer" },
-  apply: { body: "FolderApplyRequest", answer: "FolderMutationAnswer" },
   observe: { body: "FolderResultRequest", answer: "FolderMutationAnswer" },
   acknowledge: { body: "FolderResultRequest", answer: "FolderAnswer" },
 };
@@ -89,7 +67,7 @@ export function askFolder<A extends OwnerAnswer>(
   timeoutMs: number,
 ): Promise<Asked<A>> {
   return link.ask<A>(`computer.folder.${name}`, body as Json, shapes[name], {
-    effect: name !== "list" && name !== "search",
+    effect: true,
     timeoutMs,
   }) as Promise<Asked<A>>;
 }

@@ -262,7 +262,6 @@ func TestTheHistoricalEditIsCleared(t *testing.T) {
 	if recorded := out.Clear(ctx, edit); recorded.Status != connector.RecordRefused {
 		t.Fatal(recorded.Status)
 	}
-	out.Release(ctx, edit)
 }
 
 func TestTheDrainedRecordIsOneChangeOfTheSettingsOwner(t *testing.T) {

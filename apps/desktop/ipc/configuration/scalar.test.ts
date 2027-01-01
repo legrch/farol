@@ -5,8 +5,6 @@ import {
   IdentifierSchema,
   ProductRelativePathSchema,
   ProductScopeRelativePathSchema,
-  ProductSearchPatternSchema,
-  ProductWorkspaceEntrySchema,
   Sha256Schema,
 } from "./scalar.ts";
 
@@ -45,9 +43,5 @@ describe("product settings scalars", () => {
     for (const bad of ["", "/a", "a/", "a/../b", "a\\b", "a\u0000b"])
       expect(ProductRelativePathSchema.safeParse(bad).success).toBe(false);
     expect(ProductScopeRelativePathSchema.safeParse(".").success).toBe(true);
-    expect(ProductSearchPatternSchema.safeParse("").success).toBe(false);
-    expect(ProductSearchPatternSchema.safeParse("a\u0007").success).toBe(false);
-    expect(ProductWorkspaceEntrySchema.safeParse("dir/").success).toBe(true);
-    expect(ProductWorkspaceEntrySchema.safeParse("a/b").success).toBe(false);
   });
 });

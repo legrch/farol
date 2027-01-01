@@ -75,13 +75,8 @@ export function createConfigurationComputer(
       case "computer.choose-workspace":
       case "computer.add-workspace":
       case "computer.guide-folder":
-      case "computer.list-workspace":
-      case "computer.search-workspace":
-      case "computer.prepare-workspace-edit":
-      case "computer.apply-workspace-edit":
       case "computer.observe-workspace-edit":
       case "computer.ack-workspace-edit":
-      case "computer.cancel-workspace-edit":
         return folders.configureAdmittedFolder(command);
     }
   }

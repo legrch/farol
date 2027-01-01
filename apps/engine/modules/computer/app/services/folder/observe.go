@@ -20,7 +20,7 @@ type ObserveCommand struct {
 type ObserveResult struct {
 	connector.Outcome
 	Mutation *folder.Mutation
-	// Offered is as in ApplyResult.
+	// Offered is the operation offered for acknowledgement.
 	Offered string
 	// Historical says the answer is from the desktop's own journal.
 	Historical bool
@@ -42,7 +42,7 @@ func (s *Service) Observe(ctx context.Context, cmd ObserveCommand) (*ObserveResu
 	case err != nil || offer == nil:
 		return &ObserveResult{Outcome: connector.Uncertain(folder.CodeMutationUnknown)}, nil
 	}
-	outcome, mutation, offered := s.delivered(*offer, true)
+	outcome, mutation, offered := s.delivered(*offer)
 	return &ObserveResult{Outcome: outcome, Mutation: mutation, Offered: offered}, nil
 }
 

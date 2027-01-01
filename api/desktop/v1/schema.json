@@ -37,12 +37,6 @@
     "computer.folder.discard": "effect",
     "computer.folder.pick": "effect",
     "computer.folder.check": "effect",
-    "computer.folder.list": "read",
-    "computer.folder.search": "read",
-    "computer.folder.prepare": "effect",
-    "computer.folder.preview": "effect",
-    "computer.folder.cancel": "effect",
-    "computer.folder.apply": "effect",
     "computer.folder.observe": "effect",
     "computer.folder.acknowledge": "effect",
     "computer.folder.guide": "effect",
@@ -3208,58 +3202,6 @@
         "checkId": { "type": "id", "optional": true }
       }
     },
-    "FolderListRequest": {
-      "type": "object",
-      "fields": {
-        "workspaceId": { "type": "id" },
-        "relativePath": { "type": "string", "minBytes": 1, "maxBytes": 4096 }
-      }
-    },
-    "FolderSearchRequest": {
-      "type": "object",
-      "fields": {
-        "workspaceId": { "type": "id" },
-        "relativePath": { "type": "string", "minBytes": 1, "maxBytes": 4096 },
-        "pattern": { "type": "string", "minBytes": 1, "maxBytes": 4096 }
-      }
-    },
-    "FolderPrepareRequest": {
-      "type": "object",
-      "fields": {
-        "workspaceId": { "type": "id" }
-      }
-    },
-    "FolderPreviewRequest": {
-      "type": "object",
-      "fields": {
-        "workspaceId": { "type": "id" },
-        "answer": {
-          "type": "text",
-          "values": ["chosen", "cancelled", "invalid"]
-        },
-        "path": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 4096,
-          "optional": true
-        }
-      }
-    },
-    "FolderCancelRequest": {
-      "type": "object",
-      "fields": {
-        "operationId": { "type": "id" }
-      }
-    },
-    "FolderApplyRequest": {
-      "type": "object",
-      "fields": {
-        "operationId": { "type": "id" },
-        "oldText": { "type": "string", "minBytes": 1, "maxBytes": 262144 },
-        "newText": { "type": "string", "maxBytes": 262144 },
-        "deadlineMillis": { "type": "decimal" }
-      }
-    },
     "FolderResultRequest": {
       "type": "object",
       "fields": {
@@ -3353,45 +3295,6 @@
           "maxBytes": 4096,
           "optional": true
         }
-      }
-    },
-    "FolderListAnswer": {
-      "type": "object",
-      "fields": {
-        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
-        "code": { "type": "text", "optional": true },
-        "entries": { "type": "json" },
-        "truncated": { "type": "boolean" }
-      }
-    },
-    "FolderSearchAnswer": {
-      "type": "object",
-      "fields": {
-        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
-        "code": { "type": "text", "optional": true },
-        "matches": { "type": "ComputerSearchMatch[]" },
-        "resultLimited": { "type": "boolean" },
-        "scanLimited": { "type": "boolean" }
-      }
-    },
-    "FolderPreview": {
-      "type": "object",
-      "fields": {
-        "operationId": { "type": "id" },
-        "workspaceId": { "type": "id" },
-        "relativePath": { "type": "string", "minBytes": 1, "maxBytes": 4096 },
-        "bytes": { "type": "decimal" },
-        "beforeSHA256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-        "expiresAt": { "type": "utc" }
-      }
-    },
-    "FolderPreviewAnswer": {
-      "type": "object",
-      "fields": {
-        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
-        "code": { "type": "text", "optional": true },
-        "state": { "type": "SettingsDocumentState" },
-        "preview": { "type": "FolderPreview", "optional": true }
       }
     },
     "FolderMutation": {

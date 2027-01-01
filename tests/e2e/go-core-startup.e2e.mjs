@@ -8,7 +8,7 @@ import { desktopIdentity as harnessDesktopIdentity } from "../../tooling/harness
  * node tests/e2e/go-core-startup.e2e.mjs --self-test
  * node tests/e2e/go-core-startup.e2e.mjs [--check|--run-native]
  *   --candidate-root /absolute/_output/build/app --source-sha <SHA>
- *   --build-id <buildId> [--dependency-root /absolute/node_modules] [--reopen] [--read-discard] [--edit-snapshot]
+ *   --build-id <buildId> [--dependency-root /absolute/node_modules] [--reopen] [--read-discard]
  * --window-close-reopen adds a hidden same-process window close/activate/reopen
  * Ordinary Quit is recorded separately; unconfirmed profiles are quarantined.
  * Or replace --candidate-root with:
@@ -23,10 +23,6 @@ import { desktopIdentity as harnessDesktopIdentity } from "../../tooling/harness
  * Read-discard alone verifies fixture readiness; model/account scope and Send
  * are excluded.
  * Missing denied/revoked witnesses are reported, never counted as passes.
- * --edit-snapshot requires packaged --reopen --read-discard. Before the original
- * journey: normal write grant -> Verify -> Prepare metadata -> exact Cancel ->
- * restore read grant -> Verify. No Apply/observe/ACK;
- * this bounded snapshot mode uses existing preload configure.
  * --settings-idle-delay requires packaged --reopen and excludes other journeys.
  * Each hidden real Electron host blocks its main event loop for 16 seconds,
  * then completes normal Settings/Go retirement without replacing the backend.
@@ -73,20 +69,9 @@ import {
   readWitnessSelfTest,
 } from "./fixtures/go-read-discard-witness.mjs";
 import {
-  settingsExcludedCanaries,
   settingsAuthorityWitness,
-  settingsListWitness,
   settingsWitnessSelfTest,
 } from "./lib/computer-settings-witness.mjs";
-
-import {
-  snapshotLimits,
-  snapshotAuthorityWitness,
-  settingsSnapshotWitness,
-  snapshotUnchangedWitness,
-  snapshotCancelWitness,
-  snapshotWitnessSelfTest,
-} from "./lib/settings-snapshot-witness.mjs";
 
 import { browserFailureCollector } from "./lib/browser-failure-witness.mjs";
 import { readOwnedChildProcesses } from "./runtime-process.mjs";
@@ -124,14 +109,9 @@ const contract = Object.freeze({
   settingsIdleDelay:
     "Explicit packaged --reopen --settings-idle-delay: on each of two hidden hosts, block the actual Electron main event loop for 16 seconds, verify unchanged Go lifecycle bytes and ready Settings, then require ordinary confirmed Quit. Synthetic provider only; no native picker, lost write, Force Quit, tunnel, installed-profile or descendant-cleanup qualification",
   readDiscard:
-    "Explicit packaged --reopen --read-discard: normal configure add-workspace -> guide-folder -> list-workspace with independent Computer/Chat journal observations and exact canary listing, fixture chatgpt.verify readiness, Go read-preview metadata, duplicate prepare, exact Discard/cancel/ACK, duplicate discard without writes, known Quit, retired read journal preserved by one independent fresh generation on the same profile/package",
-  editSnapshot:
-    "Explicit packaged --reopen --read-discard --edit-snapshot: existing disposable UTF-8 canary, normal configuration write grant/Verify, preload Prepare, independently read raw bytes/count/SHA-256, retained root/profile/current generation and unchanged Chat/participants, exact Cancel, restore read grant/Verify, then the original read-discard journey",
-  editSnapshotLimits: snapshotLimits,
+    "Explicit packaged --reopen --read-discard: normal configure add-workspace -> guide-folder with independent Computer/Chat journal observations, fixture chatgpt.verify readiness, Go read-preview metadata, duplicate prepare, exact Discard/cancel/ACK, duplicate discard without writes, known Quit, retired read journal preserved by one independent fresh generation on the same profile/package",
   readDiscardLimits: [
-    "Settings replies do not instrument executor origin. Source-only self-tests and a package built from ff2d84d4d2fb85bfc2fe9696696c0a90ddb1162e can still exercise TypeScript listings; Go acceptance requires Lead's new integrated package and exact production-source mapping of all three Settings commands to the Go owner executor",
     "Settings approval revision/expiry may advance while generation and approval semantics stay fixed. Retained participant map and Chat journal prove no retained admission/ChatTurn change; no independent transient execution/admission counter exists",
-    "Synthetic .ssh directory and .env file exercise built-in listing exclusions only; custom owner exclusions and direct denied reads are not exercised",
     "Root identity measurement, Git metadata discovery and configuration remain explicitly temporary TypeScript boundaries",
     "Preview exposes path/byte count/UTF-16 context character count, not text or body SHA; no body integrity hash claim",
     "Fixture page readiness is not production model/account-scope qualification, provider Send, or a live authenticated account",
@@ -152,7 +132,6 @@ export function selection(args) {
     mode: "--check",
     reopen: false,
     readDiscard: false,
-    editSnapshot: false,
     windowCloseReopen: false,
     settingsIdleDelay: false,
     dependencyRoot: path.join(root, "node_modules"),
@@ -189,12 +168,6 @@ export function selection(args) {
       result.settingsIdleDelay = true;
       continue;
     }
-    if (argument === "--edit-snapshot") {
-      assert.equal(seen.has("editSnapshot"), false, "EDIT_SNAPSHOT_REPEATED");
-      seen.add("editSnapshot");
-      result.editSnapshot = true;
-      continue;
-    }
     if (argument === "--read-discard") {
       assert.equal(seen.has("readDiscard"), false, "READ_DISCARD_REPEATED");
       seen.add("readDiscard");
@@ -229,12 +202,7 @@ export function selection(args) {
   );
   if (result.windowCloseReopen)
     assert.equal(
-      Boolean(
-        result.reopen ||
-        result.settingsIdleDelay ||
-        result.readDiscard ||
-        result.editSnapshot,
-      ),
+      Boolean(result.reopen || result.settingsIdleDelay || result.readDiscard),
       false,
       "WINDOW_REOPEN_EXCLUDES_OTHER_JOURNEYS",
     );
@@ -256,25 +224,12 @@ export function selection(args) {
       "SETTINGS_IDLE_DELAY_REQUIRES_PACKAGED_REOPEN",
     );
     assert.equal(
-      result.readDiscard || result.editSnapshot,
+      result.readDiscard,
       false,
       "SETTINGS_IDLE_DELAY_EXCLUDES_OTHER_JOURNEYS",
     );
   }
 
-  if (result.editSnapshot) {
-    assert.equal(
-      Boolean(result.packaged),
-      true,
-      "EDIT_SNAPSHOT_REQUIRES_PACKAGE",
-    );
-    assert.equal(result.reopen, true, "EDIT_SNAPSHOT_REQUIRES_REOPEN");
-    assert.equal(
-      result.readDiscard,
-      true,
-      "EDIT_SNAPSHOT_REQUIRES_READ_DISCARD",
-    );
-  }
   if (result.readDiscard) {
     assert.equal(
       Boolean(result.packaged),
@@ -405,33 +360,7 @@ async function attest(selected) {
     assert.equal(source.commit, selected.sourceSHA, "DEV_SOURCE_PIN_MISMATCH");
     assert.equal(source.treeDigest, identity.sourceTreeDigest);
   }
-  let editSnapshotInputs;
-  if (selected.editSnapshot) {
-    editSnapshotInputs = [
-      "apps/desktop/boot/run.ts",
-      "apps/desktop/configuration/computer/folder/commands.ts",
-      "apps/desktop/configuration/computer/folder/edit.ts",
-      "apps/desktop/configuration/computer/folder/link.ts",
-      "apps/desktop/configuration/computer/folder/evidence.ts",
-      "apps/desktop/core/host.ts",
-      "apps/desktop/core/bridges.ts",
-      "apps/desktop/core/session.ts",
-      "apps/desktop/core/authority.ts",
-      "apps/desktop/bridge/computer/settings.ts",
-      "apps/desktop/configuration/product.ts",
-    ].map((inputPath) => {
-      const input = ledger.find(
-        (entry) => entry.kind === "source" && entry.path === inputPath,
-      );
-      assert.ok(
-        input?.exact === true,
-        `EDIT_SNAPSHOT_SOURCE_CONTRACT_MISSING:${inputPath}`,
-      );
-      return input;
-    });
-  }
   return {
-    ...(selected.editSnapshot ? { editSnapshotInputs } : {}),
     appRoot,
     identity,
     core: build.core,
@@ -869,28 +798,6 @@ async function native(selected, inputs, report, save) {
       readCanary.text,
       { mode: 0o600, flag: "wx" },
     );
-    // Synthetic names only, inside this scenario's already guarded disposable
-    // workspace. Built-in exclusions preserve the existing empty owner
-    // exclusion list and the unchanged read-preview selection/journey.
-    await fs.mkdir(
-      path.join(workspaceRoot, settingsExcludedCanaries.directory),
-      { mode: 0o700 },
-    );
-    for (const relative of [
-      settingsExcludedCanaries.file,
-      path.join(
-        settingsExcludedCanaries.directory,
-        settingsExcludedCanaries.child,
-      ),
-    ])
-      await fs.writeFile(
-        path.join(workspaceRoot, relative),
-        settingsExcludedCanaries.text,
-        {
-          mode: 0o600,
-          flag: "wx",
-        },
-      );
     assert.equal(
       (
         await regular(path.join(workspaceRoot, readCanary.relativePath))
@@ -1509,12 +1416,6 @@ async function native(selected, inputs, report, save) {
       const settingsReport = (report.readDiscard.settingsCommands = {
         observations: [],
         commands: [],
-        syntheticNames: {
-          included: readCanary.relativePath,
-          excludedDirectory: settingsExcludedCanaries.directory,
-          excludedDirectoryChild: settingsExcludedCanaries.child,
-          excludedFile: settingsExcludedCanaries.file,
-        },
         sourceBinding: {
           packageSourceCommit: inputs.identity.sourceCommit,
           productionMainSHA: inputs.mainSHA,
@@ -1590,7 +1491,6 @@ async function native(selected, inputs, report, save) {
 
       for (const command of [
         folderGuide(currentSnapshot, selected.buildId, workspaceId),
-        { kind: "computer.list-workspace", workspaceId, relativePath: "." },
       ]) {
         const before = await observeSettings(
           `before-${command.kind}`,
@@ -1620,139 +1520,11 @@ async function native(selected, inputs, report, save) {
             checked?.rootIdentity,
             currentSnapshot.settings.computer.workspaces[0].rootIdentity,
           );
-        } else
-          commandReport.list = settingsListWitness(
-            reply.evidence,
-            workspaceId,
-            ".",
-            readCanary.relativePath,
-          );
+        }
         await save();
       }
       settingsReport.passed = true;
       await save();
-      if (selected.editSnapshot) {
-        const editReport = (report.editSnapshot = {
-          limits: snapshotLimits,
-          controlPath:
-            "Existing normal window.farol.configure; React Settings has no Prepare/edit/Cancel controls. Real edit UI acceptance remains open.",
-          executorOrigin:
-            "Source-bound normal packaged main -> configuration/computer/folder/edit.ts -> computer.folder.prepare and computer.folder.preview -> the Go folder owner; no independent Go RPC counter",
-          sourceBinding: {
-            packageSourceCommit: inputs.identity.sourceCommit,
-            productionMainSHA: inputs.mainSHA,
-            core: inputs.core,
-            inputs: inputs.editSnapshotInputs,
-            witnessSourceSHA: report.snapshotWitnessSourceSHA,
-          },
-          observations: [settingsReport.observations.at(-1)],
-          commands: [],
-        });
-        const observeEdit = (label, access) =>
-          observeSettings(
-            label,
-            currentSnapshot.settings,
-            editReport.observations,
-            (observed, previous) =>
-              snapshotAuthorityWitness(observed, previous, access),
-          );
-        const editCommand = async (command, access) => {
-          const reply = await configure(command);
-          editReport.commands.push({ command, reply });
-          await save();
-          assert.equal(reply.ok, true, "EDIT_SNAPSHOT_COMMAND_FAILED");
-          assert.equal(reply.snapshot.status, "ready");
-          currentSnapshot = reply.snapshot;
-          return {
-            reply,
-            observed: await observeEdit(`after-${command.kind}`, access),
-          };
-        };
-        const writeGuide = folderGuide(
-          currentSnapshot,
-          selected.buildId,
-          workspaceId,
-          { access: "write" },
-        );
-        const verified = await editCommand(writeGuide, "write");
-        confirmedGuide(writeGuide, verified.reply);
-        assert.equal(
-          currentSnapshot.settings.setup.computer.verified?.buildId,
-          selected.buildId,
-        );
-        assert.equal(
-          currentSnapshot.settings.setup.computer.verified?.protocol,
-          "mutable-workspace/1",
-        );
-        const canaryPath = path.join(workspaceRoot, readCanary.relativePath);
-        const originalBytes = await regular(canaryPath, 256 * 1024);
-        assert.deepEqual(originalBytes, Buffer.from(readCanary.text, "utf8"));
-        const prepared = await editCommand(
-          { kind: "computer.prepare-workspace-edit", workspaceId },
-          "write",
-        );
-        const preview = prepared.reply.evidence;
-        editReport.rawFile = settingsSnapshotWitness(
-          preview,
-          verified.observed,
-          prepared.observed,
-          originalBytes,
-          await regular(canaryPath, 256 * 1024),
-          readCanary.relativePath,
-        );
-        assert.ok(
-          Date.parse(preview.expiresAt) > Date.now(),
-          "EDIT_SNAPSHOT_ALREADY_EXPIRED",
-        );
-        editReport.preview = preview;
-        await save();
-        const cancelCommand = {
-          kind: "computer.cancel-workspace-edit",
-          operationId: preview.operationId,
-        };
-        const cancelled = await editCommand(cancelCommand, "write");
-        snapshotCancelWitness(
-          cancelCommand,
-          cancelled.reply,
-          preview,
-          verified.observed.settings,
-        );
-        snapshotUnchangedWitness(
-          verified.observed,
-          cancelled.observed,
-          originalBytes,
-          await regular(canaryPath, 256 * 1024),
-        );
-        const readGuide = folderGuide(
-          currentSnapshot,
-          selected.buildId,
-          workspaceId,
-          { access: "read" },
-        );
-        const restored = await editCommand(readGuide, "read");
-        confirmedGuide(readGuide, restored.reply);
-        settingsAuthorityWitness(restored.observed);
-        assert.equal(
-          currentSnapshot.settings.setup.computer.verified?.workspaceId,
-          workspaceId,
-        );
-        assert.equal(
-          currentSnapshot.settings.setup.computer.verified?.configRevision,
-          currentSnapshot.settings.computer.generation,
-        );
-        assert.equal(
-          currentSnapshot.settings.setup.computer.verified?.buildId,
-          selected.buildId,
-        );
-        assert.equal(
-          currentSnapshot.settings.setup.computer.verified?.protocol,
-          "readonly-workspace/1",
-        );
-        assert.deepEqual(await regular(canaryPath, 256 * 1024), originalBytes);
-        editReport.readAccessRestoredAndVerified = true;
-        editReport.passed = true;
-        await save();
-      }
       // Normal Home/Settings startup keeps Browser lazy. Open its exact fixture
       // page before the observation-only Check connection command.
       const opened = await configure({ kind: "chatgpt.open-browser" });
@@ -2628,7 +2400,7 @@ function selfTest() {
     }),
   );
   readWitnessSelfTest(pass, reject);
-  settingsWitnessSelfTest(pass, reject, readCanary.relativePath);
+  settingsWitnessSelfTest(pass, reject);
   pass(() =>
     assert.equal(
       selection(["--read-discard", "--reopen", ...packageArgs]).readDiscard,
@@ -2641,32 +2413,8 @@ function selfTest() {
   reject(() =>
     selection(["--read-discard", "--read-discard", "--reopen", ...packageArgs]),
   );
-  const snapshotChecksStart = checks;
-  snapshotWitnessSelfTest(pass, reject);
-  const snapshotArgs = [
-    "--edit-snapshot",
-    "--read-discard",
-    "--reopen",
-    ...packageArgs,
-  ];
-  pass(() => assert.equal(selection(snapshotArgs).editSnapshot, true));
-  pass(() => assert.equal(selection(args).editSnapshot, false));
-  pass(() =>
-    assert.equal(
-      selection(["--run-native", ...snapshotArgs]).mode,
-      "--run-native",
-    ),
-  );
-  for (const invalid of [
-    ["--edit-snapshot", ...packageArgs],
-    ["--edit-snapshot", "--reopen", ...packageArgs],
-    ["--edit-snapshot", "--read-discard", ...packageArgs],
-    ["--edit-snapshot", "--read-discard", "--reopen", ...args],
-    ["--edit-snapshot", ...snapshotArgs],
-  ])
-    reject(() => selection(invalid));
   process.stdout.write(
-    `Go startup harness browser-free contract checks: ${checks} passed (${checks - snapshotChecksStart} edit-snapshot); native NOT RUN\n`,
+    `Go startup harness browser-free contract checks: ${checks} passed; native NOT RUN\n`,
   );
 }
 
@@ -2678,11 +2426,9 @@ async function main(args) {
       ? contract.windowCloseReopen
       : selected.settingsIdleDelay
         ? contract.settingsIdleDelay
-        : selected.editSnapshot
-          ? `${contract.editSnapshot}; ${contract.readDiscard}`
-          : selected.readDiscard
-            ? contract.readDiscard
-            : contract.scenario,
+        : selected.readDiscard
+          ? contract.readDiscard
+          : contract.scenario,
     missingWitnesses: selected.readDiscard
       ? contract.readDiscardLimits
       : contract.missingWitnesses,
@@ -2725,19 +2471,6 @@ async function main(args) {
       ),
     );
 
-    if (selected.editSnapshot) {
-      report.snapshotWitnessSourceSHA = hash(
-        await regular(
-          new URL("./lib/settings-snapshot-witness.mjs", import.meta.url),
-        ),
-      );
-      report.missingWitnesses = [
-        ...report.missingWitnesses,
-        ...snapshotLimits,
-        "React guarded-edit Prepare/Cancel controls absent; actual edit UI remains a higher acceptance gate",
-      ];
-    }
-
     report.attestation = await attest(selected);
     if (selected.mode === "--check") report.status = "checked-native-not-run";
     else {
@@ -2754,16 +2487,13 @@ async function main(args) {
         report.harnessSource,
         "HARNESS_CHANGED_DURING_NATIVE_RUN",
       );
-
-      report.status = selected.editSnapshot
-        ? "passed-settings-edit-snapshot-and-read-discard-reopen-fixture-only"
-        : selected.readDiscard
-          ? "passed-read-preview-discard-reopen-fixture-readiness-only"
-          : selected.reopen
-            ? "passed-reopen-startup-zero-authority-only"
-            : selected.windowCloseReopen
-              ? "passed-hidden-window-close-reopen-zero-authority-and-confirmed-quit"
-              : "passed-fresh-startup-zero-authority-only";
+      report.status = selected.readDiscard
+        ? "passed-read-preview-discard-reopen-fixture-readiness-only"
+        : selected.reopen
+          ? "passed-reopen-startup-zero-authority-only"
+          : selected.windowCloseReopen
+            ? "passed-hidden-window-close-reopen-zero-authority-and-confirmed-quit"
+            : "passed-fresh-startup-zero-authority-only";
     }
   } catch (error) {
     report.status = "failed-or-unknown";

@@ -83,7 +83,6 @@ export function composeRestart(
         desktopAdmission.working() || done.taskMutations.inFlight(),
       forget: (old) => {
         done.lostChat.engineReplaced();
-        cells.work.edit.set(null);
         cells.connector.runtime.get()?.reset(old);
       },
       start: (spawning, exited) =>

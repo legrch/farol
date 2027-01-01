@@ -25,11 +25,6 @@ async function read(): Promise<{ source: string; flat: string; body: string }> {
   return { source, flat: source.replace(/\s+/g, " "), body };
 }
 
-const stateSource = path.resolve(
-  import.meta.dirname,
-  "../../apps/desktop/host/state.ts",
-);
-
 describe("workspace host wiring in main", () => {
   it("lends each cell as a late getter", async () => {
     const { body } = await read();
@@ -103,13 +98,6 @@ describe("workspace host wiring in main", () => {
   it("lets Quit look at the operations log without opening one", () => {
     expect(composition("quit")).toContain(
       "operationsLog: done.openedOperationsStore,",
-    );
-  });
-
-  // Go keeps the pick and the preview; this process only knows that one waits.
-  it("keeps the previewed edit in its cell", async () => {
-    expect(await readFile(stateSource, "utf8")).toContain(
-      "edit: createCell<PreviewedEdit | null>(null),",
     );
   });
 });

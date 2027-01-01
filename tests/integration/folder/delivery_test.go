@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -15,14 +16,13 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -66,9 +66,9 @@ func private(t *testing.T, path string) string {
 	return path
 }
 
-// The composed edit over the real owners: the settings file, the access store,
-// the publication, the mutation journal and the native writer.
-func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
+// Recovery over the real owners: the settings file, the access store,
+// the publication, the mutation journal and a saved pending document.
+func TestTheComposedOwnerObservesASavedEditWithoutAnOutcome(t *testing.T) {
 	ctx := context.Background()
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	must(t, err)
@@ -121,7 +121,6 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	records, err := mutationrepo.New(ctx, mutationrepo.Root{Path: journal, Device: uint64(found.Dev), Inode: found.Ino, OwnerUID: uint32(os.Geteuid())})
 	must(t, err)
 	t.Cleanup(func() { _ = records.Close() })
-	native := filesystem.New(house)
 	writer, err := filesystem.NewMutableWithFilePolicy(house, authority.LegacyProtectedFiles)
 	must(t, err)
 	mutations, err := container.WriteOwner(mutation.Deps{ID: mutation.RootOf(&struct{ int }{}), Identity: identity,
@@ -146,22 +145,18 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	})
 	must(t, err)
 
-	published := root
-	edits, err := mutations.Delivery(slots, published)
+	edits, err := mutations.Delivery(slots)
 	must(t, err)
 
-	browser := browse.New(browse.Deps{Publication: published, Native: func() client.Folders { return native },
-		Clock: func() clock.Clock { return access.Clock{} }})
-	content, err := browser.Snapshot(ctx,
-		capability.FolderScope{Generation: generation, WorkspaceID: liveWorkspace, RelativePath: "note.md"})
+	pending := delivery.Pending{Backend: delivery.Backend, OperationID: liveEdit, ProfileID: liveProfile, WorkspaceID: liveWorkspace, RelativePath: "note.md", ComputerGeneration: generation, BeforeSHA256: strings.Repeat("a", 64), SubmittedAt: "2026-10-04T00:00:00.123456789Z"}
+	_, err = slots.CompareAndSet(ctx, delivery.Change{Expected: before, Next: &pending})
 	must(t, err)
-	offered, err := edits.Apply(ctx, capability.FolderEdit{OperationID: liveEdit, Generation: generation, WorkspaceID: liveWorkspace,
-		RelativePath: "note.md", BeforeSHA256: content.SHA256, OldText: "old", NewText: "new"})
+	offered, err := edits.Observe(ctx, pending)
 	must(t, err)
-	if offered.Phase != "completed" || offered.Retention != "durable" || offered.Written == nil || offered.Written.Replacements != 1 {
-		t.Fatalf("%+v", offered)
+	if offered.Phase != "outcome_unknown" || offered.Receipt.ID == "" {
+		t.Fatalf("missing journal: %+v", offered)
 	}
-	if text, err := os.ReadFile(note); err != nil || string(text) != "an new line\n" {
+	if text, err := os.ReadFile(note); err != nil || string(text) != "an old line\n" {
 		t.Fatal(string(text), err)
 	}
 	pended, err := slots.Load(ctx)

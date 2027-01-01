@@ -7,14 +7,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { Client } from "../../apps/desktop/bridge/client";
 import { BridgeError } from "../../apps/desktop/bridge/errors";
-import { createFolderCommands } from "../../apps/desktop/configuration/computer/folder/commands";
 import { OwnerConfigurationService as ProductConfigurationService } from "../support/settings";
-import { DesktopGoCore } from "../../apps/desktop/core/host";
 import { launchSettings } from "../../apps/desktop/core/launch";
-import {
-  acquirePromotionLease,
-  releasePromotionLease,
-} from "../../apps/desktop/host/startup/lease";
 import {
   goCoreExecutable,
   RuledConfigurationService,
@@ -23,7 +17,7 @@ import {
 } from "../support/rules";
 import { launchFolders } from "../support/connection";
 import { firstSettings } from "../support/first-run";
-import { openAdmission, openAuthority } from "../support/desktop-admission";
+import { openAdmission } from "../support/desktop-admission";
 import {
   ProductSettingsStore,
   approving,
@@ -414,119 +408,6 @@ describe("Quit during a change", () => {
     expect(gate.working()).toBe(false);
     expect(gate.occupied("workspace-mutation")).toBe(false);
     expect(gate.acquire("workspace-mutation")).toBeNull();
-  });
-});
-
-describe("a guarded edit and another build", () => {
-  it("never hold the lease at once", async () => {
-    const root = await directory();
-    const userData = root;
-    const state = path.join(userData, "farol-state");
-    const work = await directory();
-    const note = path.join(work, "note.md");
-    await fs.writeFile(note, "before\n", { mode: 0o600 });
-    const identity = await fs.lstat(work, { bigint: true });
-    const rootIdentity = {
-      device: String(identity.dev),
-      inode: String(identity.ino),
-    };
-    const prepared = await served(state);
-    expect(
-      (
-        await prepared.addWorkspace(
-          { root: work, label: "Work", rootIdentity },
-          "write",
-        )
-      ).ok,
-    ).toBe(true);
-    const workspaceId = ready(prepared).computer.workspaces[0]!.workspaceId;
-    expect(
-      (
-        await prepared.recordComputerVerification(
-          workspaceId,
-          {
-            profile: "computer.local.write/1",
-            runtimeGeneration: "runtime-1",
-            buildId: "a".repeat(64),
-            protocol: "mutable-workspace/1",
-          },
-          { rootIdentity },
-        )
-      ).ok,
-    ).toBe(true);
-    await prepared.stopCore();
-    const { computerId } = ready(prepared).computer;
-    const core = await startSettingsCore(state, computerId, {
-      mutations: true,
-    });
-    try {
-      const service = new ProductConfigurationService(
-        new ProductSettingsStore({ root: state }),
-      );
-      await service.initialize();
-      const host = new DesktopGoCore(core.client, undefined, true);
-      service.attachDocuments(host.documents);
-      await host.publishCurrent();
-      const folders = createFolderCommands({
-        configuration: () => service,
-        configurationFailure: (error) => ({
-          ok: false,
-          error,
-          snapshot: service.snapshot(),
-        }),
-        folderLink: () => host.documents,
-        authority: openAuthority(),
-        desktopAdmission: admission(),
-        selectedWorkspace: async () => "cancelled",
-        pickedWorkspaceFile: async () => ({ path: note }),
-        getPreviewedEdit: () => null,
-        setPreviewedEdit: () => undefined,
-      });
-      const edit = async () => {
-        const previewed = await folders.configureAdmittedFolder({
-          kind: "computer.prepare-workspace-edit",
-          workspaceId,
-        });
-        if (
-          !previewed.ok ||
-          previewed.evidence?.kind !== "computer.workspace-edit-preview"
-        )
-          throw new Error("preview missing");
-        return folders.configureAdmittedFolder({
-          kind: "computer.apply-workspace-edit",
-          operationId: previewed.evidence.operationId,
-          oldText: "before",
-          newText: "after",
-        });
-      };
-
-      // An earlier build holds the same lease.
-      const competing = await acquirePromotionLease(
-        userData,
-        "next-build",
-        "promotion",
-      );
-      expect(competing).not.toBeNull();
-      expect((await edit()).ok).toBe(false);
-      await expect(fs.readFile(note, "utf8")).resolves.toBe("before\n");
-      await releasePromotionLease(competing!);
-
-      await expect(edit()).resolves.toMatchObject({
-        ok: true,
-        evidence: { kind: "computer.workspace-mutation", operation: "edit" },
-      });
-      await expect(fs.readFile(note, "utf8")).resolves.toBe("after\n");
-      // Go gave its hold up with the answer.
-      const after = await acquirePromotionLease(
-        userData,
-        "next-build",
-        "promotion",
-      );
-      expect(after).not.toBeNull();
-      await releasePromotionLease(after!);
-    } finally {
-      await stopSettingsCore(core);
-    }
   });
 });
 

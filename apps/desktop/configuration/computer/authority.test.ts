@@ -23,7 +23,6 @@ describe("the owner's commands over the authority", () => {
       expect(changesComputerAuthority(kind)).toBe(true);
     for (const kind of [
       "computer.choose-workspace",
-      "computer.apply-workspace-edit",
       "connector.start",
       "connector.stop",
       "connector.configure",

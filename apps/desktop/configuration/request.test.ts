@@ -6,7 +6,6 @@ const failure = (error: string) => ({ ok: false, error }) as never;
 function harness() {
   const state = { closed: false, leaving: false, ready: true, counted: 0 };
   const run = vi.fn(async () => ({ ok: true }) as never);
-  const deliver = vi.fn((_kind: string, result: unknown) => result as never);
   const { configureNewProductRequest } = createConfigurationRequest({
     configuration: () => (state.ready ? {} : null),
     desktopAdmission: {
@@ -23,9 +22,8 @@ function harness() {
     },
     configurationFailure: failure,
     configureAdmittedProduct: run,
-    deliverConfigurationReply: deliver,
   });
-  return { state, run, deliver, ask: configureNewProductRequest };
+  return { state, run, ask: configureNewProductRequest };
 }
 
 describe("one Settings request", () => {
@@ -91,10 +89,9 @@ describe("one Settings request", () => {
       }),
     ).resolves.toEqual({ ok: false, error: "SETTINGS_INPUT_INVALID" });
     expect(h.run).not.toHaveBeenCalled();
-    expect(h.deliver).not.toHaveBeenCalled();
   });
 
-  it("runs once while it is counted, and publishes its reply", async () => {
+  it("runs once while it is counted, and returns its reply", async () => {
     const h = harness();
     h.run.mockImplementation(async () => {
       expect(h.state.counted).toBe(1);
@@ -104,7 +101,6 @@ describe("one Settings request", () => {
       ok: true,
     });
     expect(h.run).toHaveBeenCalledTimes(1);
-    expect(h.deliver).toHaveBeenCalledWith("model.rollback", { ok: true });
     expect(h.state.counted).toBe(0);
   });
 
@@ -112,7 +108,6 @@ describe("one Settings request", () => {
     const h = harness();
     await h.ask({ kind: "chatgpt.present-browser" });
     expect(h.run).toHaveBeenCalledTimes(1);
-    expect(h.deliver).not.toHaveBeenCalled();
   });
 
   it("runs a support export without settings and as no request anything waits for", async () => {
@@ -125,7 +120,6 @@ describe("one Settings request", () => {
     await expect(h.ask({ kind: "support.export" })).resolves.toEqual({
       ok: true,
     });
-    expect(h.deliver).toHaveBeenCalledWith("support.export", { ok: true });
 
     // Without an engine too, where any other command is refused.
     h.state.closed = true;

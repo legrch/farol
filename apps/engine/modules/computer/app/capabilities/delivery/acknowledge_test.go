@@ -23,7 +23,7 @@ func TestDeliveryACKRefusals(t *testing.T) {
 	})
 	t.Run("replaced-pending", func(t *testing.T) {
 		f := deliveryUnder(t)
-		out, err := f.apply("one")
+		out, err := f.savedOffer()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -34,7 +34,7 @@ func TestDeliveryACKRefusals(t *testing.T) {
 	})
 	t.Run("not-written", func(t *testing.T) {
 		f := deliveryUnder(t)
-		out, err := f.apply("one")
+		out, err := f.savedOffer()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -56,7 +56,7 @@ func TestACKNeverClearsNewOrForeignPending(t *testing.T) {
 	for _, mode := range []string{"new", "same-id-new-sha", "same-id-new-time", "absent", "cas-race"} {
 		t.Run(mode, func(t *testing.T) {
 			s, store, o := setup(t)
-			p := begin(t, s, "op")
+			p := restore(t, s, "op")
 			r := offered(t, s, o, p)
 			switch mode {
 			case "new":
@@ -78,12 +78,12 @@ func TestACKNeverClearsNewOrForeignPending(t *testing.T) {
 			if mode == "cas-race" {
 				requireError(t, err, errNotWritten)
 				requireError(t, s.ack(context.Background(), r), errNotWritten)
-				if store.saves != 2 {
+				if store.saves != 1 {
 					t.Fatal("proven refusal retried")
 				}
 			} else {
 				requireError(t, err, errConflict)
-				if store.saves != 1 {
+				if store.saves != 0 {
 					t.Fatal("stale receipt saved")
 				}
 			}
@@ -96,7 +96,7 @@ func TestACKNeverClearsNewOrForeignPending(t *testing.T) {
 
 func TestLostACKPermanentlyFencesDespiteLaterReadback(t *testing.T) {
 	s, store, o := setup(t)
-	p := begin(t, s, "op")
+	p := restore(t, s, "op")
 	r := offered(t, s, o, p)
 	store.saveHook = func(_ context.Context, c delivery.Change) (delivery.Saved, error) {
 		out := store.commit(c)
@@ -112,22 +112,20 @@ func TestLostACKPermanentlyFencesDespiteLaterReadback(t *testing.T) {
 	}
 	loads := store.loads
 	requireError(t, s.ack(context.Background(), r), errFenced)
-	_, err := s.begin(context.Background(), selected(s, "next"), request())
-	requireError(t, err, errFenced)
 	requireError(t, s.freeze(context.Background()), errFenced)
-	if store.loads != loads || store.saves != 2 || o.executes != 1 {
+	if store.loads != loads || store.saves != 1 {
 		t.Fatal("lost ACK retried or reread to success")
 	}
 }
 
 func TestWarningACKRefusesLostInvalidationWithoutAnotherSave(t *testing.T) {
 	s, store, o := setup(t)
-	p := begin(t, s, "op")
-	o.out = p.Binding().Unknown()
-	if _, err := s.execute(context.Background(), p, reserved(p)); err != nil {
+	p := restore(t, s, "op")
+	o.out = p.Unknown()
+	if _, err := s.observe(context.Background(), p); err != nil {
 		t.Fatal(err)
 	}
-	r, err := s.offer(context.Background(), p.Binding())
+	r, err := s.offer(context.Background(), p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +137,7 @@ func TestWarningACKRefusesLostInvalidationWithoutAnotherSave(t *testing.T) {
 		t.Fatal("warning ACK erased pending without confirmed invalidation")
 	}
 	requireError(t, s.freeze(context.Background()), errEffectUnsettled)
-	_, err = s.offer(context.Background(), p.Binding())
+	_, err = s.offer(context.Background(), p)
 	requireError(t, err, errEffectUnsettled)
 	if store.saves != saves {
 		t.Fatal("retirement freeze allowed invalidation write")

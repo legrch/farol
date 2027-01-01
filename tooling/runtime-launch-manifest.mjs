@@ -258,24 +258,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
   ],
   embedded: [],
-  commands: [
-    {
-      id: "computer.folder.search",
-      file: "apps/desktop/configuration/computer/folder/find.ts",
-      symbol: "createFind.find",
-      command: "computer.search-workspace",
-      classification: "selected-go",
-      requiredCall: "ask",
-      requiredArgument: "search",
-      allowedCalls: [
-        "ask",
-        "ok",
-        "found.answer.matches.map",
-        "Number",
-        "ports.configurationFailure",
-      ],
-    },
-  ],
+  commands: [],
   resources: [
     {
       key: "tunnel-client",

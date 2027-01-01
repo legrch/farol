@@ -272,35 +272,3 @@ describe("selected file", () => {
     ).resolves.toBe("late.txt");
   });
 });
-
-describe("picked file", () => {
-  it("answers the absolute path chosen, inside the root or not", async () => {
-    const root = await scratch();
-    const chosen = path.join(root, "..", "elsewhere.txt");
-    const { commands, showOpenDialog } = build({
-      dialog: { canceled: false, filePaths: [chosen] },
-    });
-    // Go judges whether the path lies inside the folder.
-    await expect(commands.pickedWorkspaceFile(root, labels)).resolves.toEqual({
-      path: path.resolve(chosen),
-    });
-    expect(showOpenDialog).toHaveBeenCalledOnce();
-  });
-
-  it("is cancelled or invalid as the choice was", async () => {
-    const root = await scratch();
-    await expect(
-      build({
-        dialog: { canceled: true, filePaths: [] },
-      }).commands.pickedWorkspaceFile(root, labels),
-    ).resolves.toBe("cancelled");
-    await expect(
-      build({ window: null }).commands.pickedWorkspaceFile(root, labels),
-    ).resolves.toBe("invalid");
-    await expect(
-      build({
-        dialog: { canceled: false, filePaths: ["relative.txt"] },
-      }).commands.pickedWorkspaceFile(root, labels),
-    ).resolves.toBe("invalid");
-  });
-});

@@ -2,7 +2,6 @@ import { workspaceEditRefusalMessage } from "./delivery";
 import { SETTINGS_UNUSABLE } from "../settings/refusals";
 import { engineDown } from "../../../ipc/shell/runtime";
 import type { Intent } from "../../contract/intent";
-import { intention } from "../../command/dispatch/intents";
 import { Group } from "../../kit/group";
 import { type PageProps } from "../../command/dispatch/actions";
 
@@ -11,7 +10,6 @@ export function WorkspaceEditResults({
   settings,
   facade,
 }: Omit<PageProps, "actions">) {
-  const applyPrefix = intention("computer.apply-workspace-edit");
   const operations = new Set<string>();
   if (settings.computer.pendingEdit)
     operations.add(settings.computer.pendingEdit.operationId);
@@ -32,7 +30,6 @@ export function WorkspaceEditResults({
   // Reading a result and recording it both need the engine.
   const down = engineDown(snapshot.engine);
   return [...operations].map((operationId) => {
-    const applied = snapshot.intents[`${applyPrefix}${operationId}`];
     const observation = snapshot.intents[`observe:${operationId}`];
     const acknowledgement = snapshot.intents[`ack:${operationId}`];
     const awaitingDelivery = snapshot.workspaceEditDelivery === operationId;
@@ -40,20 +37,11 @@ export function WorkspaceEditResults({
       observation?.state === "refused" &&
       observation.code === "SETTINGS_UNAVAILABLE"
         ? SETTINGS_UNUSABLE
-        : workspaceEditRefusalMessage(observation?.code ?? applied?.code ?? "");
+        : workspaceEditRefusalMessage(observation?.code ?? "");
     return (
       <Group title="Workspace edit result" key={operationId}>
         <p className="description">
           Operation: <code>{operationId}</code>
-        </p>
-        <p role="status">
-          Edit submission: {stateLabel(applied)}.
-          {applied?.code && (
-            <>
-              {" "}
-              <code>{applied.code}</code>
-            </>
-          )}
         </p>
         {observation && (
           <p role="status">
@@ -117,8 +105,7 @@ export function WorkspaceEditResults({
         {!down && awaitingDelivery && (
           <>
             <p className="description">
-              Review the result above, then record its delivery before preparing
-              another edit.
+              Review the result above, then record its delivery.
             </p>
             <button
               type="button"

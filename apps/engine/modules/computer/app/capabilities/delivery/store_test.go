@@ -11,12 +11,12 @@ import (
 
 func TestInvalidationBeforeOfferingReceiptAndACKPreservesIt(t *testing.T) {
 	s, store, o := setup(t)
-	p := begin(t, s, "op")
+	p := restore(t, s, "op")
 	o.err = errors.New("execution response lost")
-	if _, err := s.execute(context.Background(), p, reserved(p)); err != nil {
+	if _, err := s.observe(context.Background(), p); err != nil {
 		t.Fatal(err)
 	}
-	before := p.Binding()
+	before := p
 	store.snapshot.Current.Generation++ // Older original binding still deliverable.
 	calls := 0
 	store.saveHook = func(_ context.Context, c delivery.Change) (delivery.Saved, error) {
@@ -62,9 +62,9 @@ func TestOnlyAnInvalidationMayMoveTheGenerationByOne(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, store, o := setup(t)
-			p := begin(t, s, "op")
-			o.out = p.Binding().Unknown()
-			if _, err := s.execute(context.Background(), p, reserved(p)); err != nil {
+			p := restore(t, s, "op")
+			o.out = p.Unknown()
+			if _, err := s.observe(context.Background(), p); err != nil {
 				t.Fatal(err)
 			}
 			store.saveHook = func(_ context.Context, c delivery.Change) (delivery.Saved, error) {
@@ -77,7 +77,7 @@ func TestOnlyAnInvalidationMayMoveTheGenerationByOne(t *testing.T) {
 				}
 				return store.commit(c), nil
 			}
-			r, err := s.offer(context.Background(), p.Binding())
+			r, err := s.offer(context.Background(), p)
 			if (err == nil && r != nil) != move.offered || s.publicationFence == move.offered {
 				t.Fatal("offer", r, err, s.publicationFence)
 			}
@@ -95,9 +95,9 @@ func TestInvalidationRefusalAmbiguityAndCancellationOfferNoReceipt(t *testing.T)
 	for _, mode := range []string{"not-written", "unknown-before", "lost-after", "wrong-readback", "cancel-before", "cancel-after", "foreign-pending"} {
 		t.Run(mode, func(t *testing.T) {
 			s, store, o := setup(t)
-			p := begin(t, s, "op")
-			o.out = p.Binding().Unknown()
-			if _, err := s.execute(context.Background(), p, reserved(p)); err != nil {
+			p := restore(t, s, "op")
+			o.out = p.Unknown()
+			if _, err := s.observe(context.Background(), p); err != nil {
 				t.Fatal(err)
 			}
 			ctx, cancel := context.WithCancel(context.Background())
@@ -133,7 +133,7 @@ func TestInvalidationRefusalAmbiguityAndCancellationOfferNoReceipt(t *testing.T)
 			if mode == "foreign-pending" {
 				store.snapshot.Pending.OperationID = fixtureID("new")
 			}
-			r, err := s.offer(ctx, p.Binding())
+			r, err := s.offer(ctx, p)
 			if r != nil || err == nil {
 				t.Fatal("uncertain/refused invalidation offered a receipt")
 			}
@@ -145,18 +145,18 @@ func TestInvalidationRefusalAmbiguityAndCancellationOfferNoReceipt(t *testing.T)
 				}
 			case "cancel-before":
 				requireError(t, err, context.Canceled)
-				if store.saves != 1 {
+				if store.saves != 0 {
 					t.Fatal("cancelled invalidation saved")
 				}
 			case "foreign-pending":
 				requireError(t, err, errConflict)
-				if store.saves != 1 {
+				if store.saves != 0 {
 					t.Fatal("foreign pending invalidated")
 				}
 			default:
 				requireError(t, err, errFenced)
 				saves := store.saves
-				_, err = s.offer(context.Background(), p.Binding())
+				_, err = s.offer(context.Background(), p)
 				requireError(t, err, errFenced)
 				requireError(t, s.freeze(context.Background()), errFenced)
 				if store.saves != saves {
@@ -169,17 +169,17 @@ func TestInvalidationRefusalAmbiguityAndCancellationOfferNoReceipt(t *testing.T)
 
 func TestAlreadyInvalidatedWarningDoesNotSaveAgain(t *testing.T) {
 	s, store, o := setup(t)
-	p := begin(t, s, "op")
-	o.out = p.Binding().Unknown()
-	if _, err := s.execute(context.Background(), p, reserved(p)); err != nil {
+	p := restore(t, s, "op")
+	o.out = p.Unknown()
+	if _, err := s.observe(context.Background(), p); err != nil {
 		t.Fatal(err)
 	}
 	store.snapshot.VerificationInvalidated = true
-	r, err := s.offer(context.Background(), p.Binding())
+	r, err := s.offer(context.Background(), p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if store.saves != 1 || r.Retention() != memoryOnly {
+	if store.saves != 0 || r.Retention() != memoryOnly {
 		t.Fatal("already confirmed invalidation saved again")
 	}
 	if err = s.ack(context.Background(), r); err != nil {
@@ -195,12 +195,12 @@ func TestAlreadyInvalidatedWarningDoesNotSaveAgain(t *testing.T) {
 // first, and no retirement passes for a clean one.
 func TestTheCheckOfAnotherFolderSettlesNothingOfThisOne(t *testing.T) {
 	s, store, o := setup(t)
-	p := begin(t, s, "op")
-	o.out = p.Binding().Unknown()
-	if _, err := s.execute(context.Background(), p, reserved(p)); err != nil {
+	p := restore(t, s, "op")
+	o.out = p.Unknown()
+	if _, err := s.observe(context.Background(), p); err != nil {
 		t.Fatal(err)
 	}
-	r, err := s.offer(context.Background(), p.Binding())
+	r, err := s.offer(context.Background(), p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,22 +208,17 @@ func TestTheCheckOfAnotherFolderSettlesNothingOfThisOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	store.check(fixtureID("elsewhere"))
-	_, err = s.begin(context.Background(), selected(s, "same folder"), request())
-	requireError(t, err, errEffectUnsettled)
 	requireError(t, s.freeze(context.Background()), errEffectUnsettled)
 	s.retired = false // The next look is another run of the same.
-	elsewhere := request()
-	elsewhere.WorkspaceID = fixtureID("elsewhere")
-	other, err := s.begin(context.Background(), selected(s, "other folder"), elsewhere)
-	if err != nil {
-		t.Fatal(err)
-	}
+	other := restore(t, s, "other folder")
+	other.WorkspaceID = fixtureID("elsewhere")
+	store.snapshot.Pending = &other
 	if err = s.ack(context.Background(), offered(t, s, o, other)); err != nil {
 		t.Fatal(err)
 	}
 	requireError(t, s.freeze(context.Background()), errEffectUnsettled)
 	s.retired = false
-	store.check(p.Binding().WorkspaceID)
+	store.check(p.WorkspaceID)
 	if err = s.freeze(context.Background()); err != nil {
 		t.Fatal(err)
 	}

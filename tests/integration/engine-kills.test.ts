@@ -101,7 +101,6 @@ type Flow = Readonly<{
 const FACTS = "computer.desktop.facts";
 const key = "fixture-runtime-key-0000000000000000";
 const before = "one\ntwo\n";
-const after = "one\none\ntwo\n";
 const note = (mac: Machine) =>
   fs.readFileSync(path.join(mac.at("one"), "note.md"), "utf8");
 const folders = (desk: Desk) =>
@@ -121,21 +120,6 @@ const add = (mac: Machine, desk: Desk) => {
 };
 const remove = (_: Machine, desk: Desk) =>
   desk.ask({ kind: "computer.remove-workspace", workspaceId: folder(desk) });
-async function edit(desk: Desk, line = "one"): Promise<Reply> {
-  const found = await desk.ask({
-    kind: "computer.prepare-workspace-edit",
-    workspaceId: folder(desk),
-  });
-  if (!found.ok || found.evidence?.kind !== "computer.workspace-edit-preview")
-    return found;
-  return desk.ask({
-    kind: "computer.apply-workspace-edit",
-    operationId: found.evidence.operationId,
-    oldText: `${line}\n`,
-    newText: `${line}\n${line}\n`,
-  });
-}
-/** The owner enters the key and connects. */
 const saves = (desk: Desk) => {
   const recovery = desk.recovery();
   return desk.ask({
@@ -216,26 +200,6 @@ const flows: Record<string, Flow> = {
       desk.connector().tunnelId !== tunnelId &&
       !desk.settings().setup.connect.outcomeUnknown,
   },
-  edit: {
-    through: [
-      "computer.folder.prepare",
-      "computer.folder.preview",
-      "computer.folder.apply",
-    ],
-    connected: true,
-    // An edit ends the check of its folder, and only a checked one is given back.
-    resumes: (mac) => note(mac) === before,
-    act: (_, desk) => edit(desk),
-    did: (mac) => note(mac) === after,
-    again: (_, desk) => edit(desk),
-  },
-  search: {
-    through: ["computer.folder.search"],
-    connected: true,
-    resumes: () => true,
-    act: (_, desk) => search(desk),
-    again: (_, desk) => search(desk),
-  },
   Quit: {
     through: ["computer.connector.stop", "core.fresh.close"],
     connected: true,
@@ -244,13 +208,6 @@ const flows: Record<string, Flow> = {
     did: (mac) => mac.clients().length === 0,
   },
 };
-const search = (desk: Desk) =>
-  desk.ask({
-    kind: "computer.search-workspace",
-    workspaceId: folder(desk),
-    relativePath: ".",
-    pattern: "two",
-  });
 
 /** A desktop whose owner has a folder and a connector, as the flow finds it. */
 async function ready(flow: Pick<Flow, "connected" | "prepare">) {
@@ -319,42 +276,6 @@ const back = (mac: Machine, desk: Desk): Promise<void> =>
       desk.core().connection.seen?.running === true,
   );
 
-/**
- * An edit without its result: the window offers to read it, then to go on.
- * Answers whether the result stays unknown.
- */
-async function settled(mac: Machine, desk: Desk): Promise<boolean> {
-  let unknown = false;
-  const left = desk.settings().computer.pendingEdit;
-  if (left) {
-    const { operationId } = left;
-    const found = await desk.ask({
-      kind: "computer.observe-workspace-edit",
-      operationId,
-    });
-    unknown = !found.ok && mappedOperationOutcome(found.error) === "unknown";
-    if (!unknown)
-      expect(note(mac), `the edit's result ${refusal(found)}`).toBe(
-        found.ok ? after : before,
-      );
-    const kept = await desk.ask({
-      kind: "computer.ack-workspace-edit",
-      operationId,
-    });
-    expect(refusal(kept), "the edit's end").toBeUndefined();
-  }
-  // Farol checks the folder of an unknown edit by itself, and gives back the
-  // connection it stopped for that.
-  if (unknown)
-    await waitFor(
-      "the folder's check",
-      () =>
-        !desk.settings().setup.computer.outcomeUnknown &&
-        desk.core().connection.seen?.running === true,
-    );
-  return unknown;
-}
-
 /** Everything that has to hold once the engine was killed at that place. */
 async function kill(flow: Flow, place: Place): Promise<void> {
   const { mac, desk } = await ready(flow);
@@ -402,7 +323,7 @@ async function kill(flow: Flow, place: Place): Promise<void> {
     expect(repeated, "sent again").toEqual([]);
     const { sends } = mac;
     expect(sends, "messages").toBeLessThanOrEqual(1);
-    expect([before, after], "the file").toContain(note(mac));
+    expect(note(mac)).toBe(before);
 
     // 2. The owner's Stop, or a change that needs one, holds.
     await shown(mac, last);
@@ -440,15 +361,8 @@ async function kill(flow: Flow, place: Place): Promise<void> {
     }
 
     // 5. The owner goes on without another start of the app.
-    const unknown = await settled(mac, last);
     if (flow.resumes?.(mac)) await back(mac, last);
-    if (unknown) {
-      // The lost edit is not known: a new one is of another line.
-      const had = note(mac);
-      const more = await edit(last, "two");
-      expect(refusal(more), "an edit after an unknown one").toBeUndefined();
-      expect(note(mac), "the file after it").toBe(`${had}two\n`);
-    } else if (flow.again && did !== true) {
+    if (flow.again && did !== true) {
       expect(mac.sends, "messages before his next").toBe(sends);
       expect(
         refusal(await flow.again(mac, last)),
@@ -499,8 +413,7 @@ async function places(flow: Flow): Promise<Place[]> {
     for (const { method, operationId, took } of link.sent.slice(from)) {
       const nth = (counts.get(method) ?? 0) + 1;
       counts.set(method, nth);
-      const reads = method === "computer.folder.search";
-      if ((operationId === undefined && !reads) || took === undefined) continue;
+      if (operationId === undefined || took === undefined) continue;
       found.push({ method, nth, how: "unread" });
       found.push({ method, nth, how: "unanswered" });
       if (method === FACTS) continue;
@@ -771,9 +684,10 @@ it(
       );
       await waitFor("the client's end", () => mac.clients().length === 0);
       const engines = desk.link.engines();
-      expect((await search(desk)).ok, "a command without an engine").toBe(
-        false,
-      );
+      expect(
+        (await desk.ask({ kind: "computer.choose-workspace" })).ok,
+        "a command without an engine",
+      ).toBe(false);
       expect(desk.link.engines(), "an engine nobody asked for").toBe(engines);
       // Try again starts one engine. Of the connector it starts none any more: its
       // own three starts are used up too, which only the owner's ends.

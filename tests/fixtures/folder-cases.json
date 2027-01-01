@@ -36,7 +36,11 @@
       "document": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"general\": {\n    \"openAtLaunch\": \"computer\",\n    \"sidebarDefault\": \"full\",\n    \"activityDetail\": \"summary\"\n  },\n  \"computer\": {\n    \"computerId\": \"00000000-0000-4000-8000-000000000002\",\n    \"generation\": 1,\n    \"name\": \"Fixture computer\",\n    \"commands\": \"workspace\",\n    \"workspaces\": [\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"root\": \"/farol-folders/a\",\n        \"label\": \"Demo project\",\n        \"access\": \"read\",\n        \"excludedPaths\": [],\n        \"rootIdentity\": {\n          \"device\": \"1\",\n          \"inode\": \"2\"\n        },\n        \"accessCheck\": {\n          \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n          \"computerGeneration\": 1,\n          \"verifiedAt\": \"2026-01-01T00:00:00.000Z\",\n          \"rootIdentity\": {\n            \"device\": \"1\",\n            \"inode\": \"2\"\n          }\n        },\n        \"gitMetadata\": {\n          \"gitDirectory\": \"/farol-folders/git/worktrees/a\",\n          \"commonDirectory\": \"/farol-folders/git\"\n        }\n      },\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-00000000000b\",\n        \"root\": \"/farol-folders/b\",\n        \"label\": \"Unbound\",\n        \"access\": \"read\",\n        \"excludedPaths\": []\n      },\n      {\n        \"workspaceId\": \"00000000-0000-4000-8000-00000000000c\",\n        \"root\": \"/farol-folders/c\",\n        \"label\": \"Bound\",\n        \"access\": \"read\",\n        \"excludedPaths\": [],\n        \"rootIdentity\": {\n          \"device\": \"1\",\n          \"inode\": \"30\"\n        },\n        \"accessCheck\": {\n          \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n          \"computerGeneration\": 1,\n          \"verifiedAt\": \"2026-01-01T00:00:00.000Z\",\n          \"rootIdentity\": {\n            \"device\": \"1\",\n            \"inode\": \"30\"\n          }\n        }\n      }\n    ],\n    \"pendingEdit\": null\n  },\n  \"nativeHosts\": {\n    \"generation\": 1,\n    \"codex\": null,\n    \"taskRoute\": null\n  },\n  \"connectors\": {\n    \"secureMcp\": {\n      \"generation\": 1,\n      \"profile\": \"farol\",\n      \"tunnelId\": \"tunnel_ui_fixture\",\n      \"tunnelClient\": {\n        \"executablePath\": \"/tmp/farol-onboarding-fixture/tunnel-client\",\n        \"executableSha256\": \"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\n        \"version\": \"1.0.0\",\n        \"protocol\": \"openai-tunnel-client/v1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"credential\": \"stored\",\n      \"runtime\": {\n        \"state\": \"ready\",\n        \"connectorGeneration\": 1,\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"computerGeneration\": 1,\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"observedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"confirmed\": {\n        \"tunnelId\": \"tunnel_ui_fixture\",\n        \"connectorGeneration\": 1,\n        \"confirmedAt\": \"2026-01-01T00:00:00.000Z\"\n      }\n    }\n  },\n  \"setup\": {\n    \"journey\": {\n      \"currentStep\": \"chatgpt\",\n      \"dismissed\": false\n    },\n    \"chatgpt\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.read/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"readonly-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"computer\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"verified\": {\n        \"profile\": \"computer.local.read/1\",\n        \"configRevision\": 1,\n        \"workspaceId\": \"00000000-0000-4000-8000-000000000001\",\n        \"runtimeGeneration\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"buildId\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n        \"protocol\": \"readonly-workspace/1\",\n        \"verifiedAt\": \"2026-01-01T00:00:00.000Z\"\n      },\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"connect\": {\n      \"visited\": true,\n      \"skipped\": false,\n      \"configured\": true,\n      \"reachable\": \"reachable\",\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"hosts\": {\n      \"visited\": false,\n      \"skipped\": false,\n      \"configured\": false,\n      \"reachable\": \"unknown\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    },\n    \"verify\": {\n      \"visited\": false,\n      \"skipped\": false,\n      \"configured\": false,\n      \"reachable\": \"unknown\",\n      \"verified\": null,\n      \"needsAction\": null,\n      \"unavailable\": null,\n      \"outcomeUnknown\": false\n    }\n  }\n}\n",
       "steps": []
     },
-    { "name": "document:broken", "document": "{", "steps": [] },
+    {
+      "name": "document:broken",
+      "document": "{",
+      "steps": []
+    },
     {
       "name": "a folder is picked and added once",
       "document": "ready",
@@ -48,7 +52,10 @@
               "state": "chosen",
               "root": "/farol-folders/new",
               "label": "new",
-              "identity": { "device": "1", "inode": "40" }
+              "identity": {
+                "device": "1",
+                "inode": "40"
+              }
             }
           },
           "disk": {
@@ -71,7 +78,9 @@
         },
         {
           "op": "add",
-          "a": { "selectionId": "00000000-0000-4000-9000-000000000001" },
+          "a": {
+            "selectionId": "00000000-0000-4000-9000-000000000001"
+          },
           "ids": ["00000000-0000-4000-8000-000000000101"],
           "r": "ok",
           "ev": {
@@ -83,7 +92,9 @@
         },
         {
           "op": "add",
-          "a": { "selectionId": "00000000-0000-4000-9000-000000000001" },
+          "a": {
+            "selectionId": "00000000-0000-4000-9000-000000000001"
+          },
           "r": "WORKSPACE_SELECTION_INVALID",
           "e": [],
           "d": "0d9a82655a5f5a59"
@@ -101,7 +112,10 @@
               "state": "chosen",
               "root": "/farol-folders/new",
               "label": "new",
-              "identity": { "device": "1", "inode": "40" }
+              "identity": {
+                "device": "1",
+                "inode": "40"
+              }
             }
           },
           "disk": {
@@ -150,7 +164,10 @@
               "state": "chosen",
               "root": "/farol-folders/a",
               "label": "a",
-              "identity": { "device": "1", "inode": "2" }
+              "identity": {
+                "device": "1",
+                "inode": "2"
+              }
             }
           },
           "ids": ["00000000-0000-4000-9000-000000000001"],
@@ -165,7 +182,9 @@
         },
         {
           "op": "add",
-          "a": { "selectionId": "00000000-0000-4000-9000-000000000001" },
+          "a": {
+            "selectionId": "00000000-0000-4000-9000-000000000001"
+          },
           "ids": ["00000000-0000-4000-8000-000000000101"],
           "r": "ok",
           "ev": {
@@ -183,28 +202,44 @@
       "steps": [
         {
           "op": "choose",
-          "a": { "picked": { "state": "cancelled" } },
+          "a": {
+            "picked": {
+              "state": "cancelled"
+            }
+          },
           "r": "WORKSPACE_PICKER_CANCELLED",
           "e": [],
           "d": "5d62106374bc6ae3"
         },
         {
           "op": "choose",
-          "a": { "picked": { "state": "invalid" } },
+          "a": {
+            "picked": {
+              "state": "invalid"
+            }
+          },
           "r": "WORKSPACE_SELECTION_INVALID",
           "e": [],
           "d": "5d62106374bc6ae3"
         },
         {
           "op": "add",
-          "a": { "picked": { "state": "cancelled" } },
+          "a": {
+            "picked": {
+              "state": "cancelled"
+            }
+          },
           "r": "WORKSPACE_PICKER_CANCELLED",
           "e": [],
           "d": "5d62106374bc6ae3"
         },
         {
           "op": "add",
-          "a": { "picked": { "state": "invalid" } },
+          "a": {
+            "picked": {
+              "state": "invalid"
+            }
+          },
           "r": "WORKSPACE_SELECTION_INVALID",
           "e": [],
           "d": "5d62106374bc6ae3"
@@ -216,7 +251,10 @@
               "state": "chosen",
               "root": "/farol-folders/new",
               "label": "new",
-              "identity": { "device": "1", "inode": "40" }
+              "identity": {
+                "device": "1",
+                "inode": "40"
+              }
             }
           },
           "disk": {
@@ -249,7 +287,10 @@
               "state": "chosen",
               "root": "/farol-folders/new",
               "label": "new",
-              "identity": { "device": "1", "inode": "40" }
+              "identity": {
+                "device": "1",
+                "inode": "40"
+              }
             }
           },
           "disk": {
@@ -277,25 +318,36 @@
               "state": "chosen",
               "root": "/farol-folders/new",
               "label": "new",
-              "identity": { "device": "1", "inode": "40" }
+              "identity": {
+                "device": "1",
+                "inode": "40"
+              }
             }
           },
-          "f": { "agent": true },
+          "f": {
+            "agent": true
+          },
           "r": "CODEX_HOST_TASK_IN_PROGRESS",
           "e": [],
           "d": "5d62106374bc6ae3"
         },
         {
           "op": "add",
-          "a": { "selectionId": "00000000-0000-4000-9000-000000000001" },
-          "f": { "agent": true },
+          "a": {
+            "selectionId": "00000000-0000-4000-9000-000000000001"
+          },
+          "f": {
+            "agent": true
+          },
           "r": "CODEX_HOST_TASK_IN_PROGRESS",
           "e": [],
           "d": "5d62106374bc6ae3"
         },
         {
           "op": "add",
-          "a": { "selectionId": "00000000-0000-4000-9000-000000000001" },
+          "a": {
+            "selectionId": "00000000-0000-4000-9000-000000000001"
+          },
           "ids": ["00000000-0000-4000-8000-000000000101"],
           "r": "ok",
           "ev": {
@@ -318,7 +370,10 @@
               "state": "chosen",
               "root": "/farol-folders/new",
               "label": "new",
-              "identity": { "device": "1", "inode": "40" }
+              "identity": {
+                "device": "1",
+                "inode": "40"
+              }
             }
           },
           "disk": {
@@ -329,14 +384,20 @@
               "real": "/farol-folders/new"
             }
           },
-          "during": { "facts": { "agent": true } },
+          "during": {
+            "facts": {
+              "agent": true
+            }
+          },
           "r": "CODEX_HOST_TASK_IN_PROGRESS",
           "e": [],
           "d": "5d62106374bc6ae3"
         },
         {
           "op": "add",
-          "a": { "selectionId": "00000000-0000-4000-8000-000000000999" },
+          "a": {
+            "selectionId": "00000000-0000-4000-8000-000000000999"
+          },
           "r": "WORKSPACE_SELECTION_INVALID",
           "e": [],
           "d": "5d62106374bc6ae3"
@@ -354,7 +415,10 @@
               "state": "chosen",
               "root": "/farol-folders/new",
               "label": "new",
-              "identity": { "device": "1", "inode": "40" }
+              "identity": {
+                "device": "1",
+                "inode": "40"
+              }
             }
           },
           "disk": {
@@ -377,14 +441,20 @@
         },
         {
           "op": "choose",
-          "a": { "picked": { "state": "cancelled" } },
+          "a": {
+            "picked": {
+              "state": "cancelled"
+            }
+          },
           "r": "WORKSPACE_PICKER_CANCELLED",
           "e": [],
           "d": "5d62106374bc6ae3"
         },
         {
           "op": "add",
-          "a": { "selectionId": "00000000-0000-4000-9000-000000000001" },
+          "a": {
+            "selectionId": "00000000-0000-4000-9000-000000000001"
+          },
           "r": "WORKSPACE_SELECTION_INVALID",
           "e": [],
           "d": "5d62106374bc6ae3"
@@ -402,7 +472,10 @@
               "state": "chosen",
               "root": "/farol-folders/new",
               "label": "new",
-              "identity": { "device": "1", "inode": "40" }
+              "identity": {
+                "device": "1",
+                "inode": "40"
+              }
             }
           },
           "disk": {
@@ -425,7 +498,9 @@
         },
         {
           "op": "add",
-          "a": { "selectionId": "00000000-0000-4000-9000-000000000001" },
+          "a": {
+            "selectionId": "00000000-0000-4000-9000-000000000001"
+          },
           "later": 300000,
           "r": "WORKSPACE_SELECTION_INVALID",
           "e": [],
@@ -438,7 +513,10 @@
               "state": "chosen",
               "root": "/farol-folders/new",
               "label": "new",
-              "identity": { "device": "1", "inode": "40" }
+              "identity": {
+                "device": "1",
+                "inode": "40"
+              }
             }
           },
           "ids": ["00000000-0000-4000-9000-000000000002"],
@@ -453,7 +531,9 @@
         },
         {
           "op": "add",
-          "a": { "selectionId": "00000000-0000-4000-9000-000000000002" },
+          "a": {
+            "selectionId": "00000000-0000-4000-9000-000000000002"
+          },
           "later": 299999,
           "ids": ["00000000-0000-4000-8000-000000000101"],
           "r": "ok",
@@ -477,7 +557,10 @@
               "state": "chosen",
               "root": "/farol-folders/new",
               "label": "new",
-              "identity": { "device": "1", "inode": "40" }
+              "identity": {
+                "device": "1",
+                "inode": "40"
+              }
             }
           },
           "disk": {
@@ -500,14 +583,18 @@
         },
         {
           "op": "add",
-          "a": { "selectionId": "00000000-0000-4000-8000-000000000005" },
+          "a": {
+            "selectionId": "00000000-0000-4000-8000-000000000005"
+          },
           "r": "WORKSPACE_SELECTION_INVALID",
           "e": [],
           "d": "5d62106374bc6ae3"
         },
         {
           "op": "add",
-          "a": { "selectionId": "00000000-0000-4000-9000-000000000001" },
+          "a": {
+            "selectionId": "00000000-0000-4000-9000-000000000001"
+          },
           "r": "WORKSPACE_SELECTION_INVALID",
           "e": [],
           "d": "5d62106374bc6ae3"
@@ -525,7 +612,10 @@
               "state": "chosen",
               "root": "/farol-folders/new",
               "label": "new",
-              "identity": { "device": "1", "inode": "40" }
+              "identity": {
+                "device": "1",
+                "inode": "40"
+              }
             }
           },
           "disk": {
@@ -548,7 +638,9 @@
         },
         {
           "op": "add",
-          "a": { "selectionId": "00000000-0000-4000-9000-000000000001" },
+          "a": {
+            "selectionId": "00000000-0000-4000-9000-000000000001"
+          },
           "disk": {
             "/farol-folders/new": {
               "device": "1",
@@ -568,7 +660,10 @@
               "state": "chosen",
               "root": "/farol-folders/new",
               "label": "new",
-              "identity": { "device": "1", "inode": "77" }
+              "identity": {
+                "device": "1",
+                "inode": "77"
+              }
             }
           },
           "ids": ["00000000-0000-4000-9000-000000000002"],
@@ -583,8 +678,12 @@
         },
         {
           "op": "add",
-          "a": { "selectionId": "00000000-0000-4000-9000-000000000002" },
-          "disk": { "/farol-folders/new": null },
+          "a": {
+            "selectionId": "00000000-0000-4000-9000-000000000002"
+          },
+          "disk": {
+            "/farol-folders/new": null
+          },
           "r": "WORKSPACE_ROOT_CHANGED",
           "e": ["measure:/farol-folders/new"],
           "d": "5d62106374bc6ae3"
@@ -602,7 +701,10 @@
               "state": "chosen",
               "root": "/farol-folders/a",
               "label": "a",
-              "identity": { "device": "1", "inode": "2" }
+              "identity": {
+                "device": "1",
+                "inode": "2"
+              }
             }
           },
           "ids": ["00000000-0000-4000-9000-000000000001"],
@@ -617,7 +719,9 @@
         },
         {
           "op": "add",
-          "a": { "selectionId": "00000000-0000-4000-9000-000000000001" },
+          "a": {
+            "selectionId": "00000000-0000-4000-9000-000000000001"
+          },
           "disk": {
             "/farol-folders/a": {
               "device": "1",
@@ -643,7 +747,10 @@
               "state": "chosen",
               "root": "/farol-folders/home/.ssh",
               "label": ".ssh",
-              "identity": { "device": "1", "inode": "50" }
+              "identity": {
+                "device": "1",
+                "inode": "50"
+              }
             }
           },
           "disk": {
@@ -666,7 +773,9 @@
         },
         {
           "op": "add",
-          "a": { "selectionId": "00000000-0000-4000-9000-000000000001" },
+          "a": {
+            "selectionId": "00000000-0000-4000-9000-000000000001"
+          },
           "ids": ["00000000-0000-4000-8000-000000000101"],
           "r": "WORKSPACE_SELECTION_PROTECTED",
           "e": ["measure:/farol-folders/home/.ssh", "add"],
@@ -685,7 +794,10 @@
               "state": "chosen",
               "root": "/farol-folders/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
               "label": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
-              "identity": { "device": "1", "inode": "51" }
+              "identity": {
+                "device": "1",
+                "inode": "51"
+              }
             }
           },
           "disk": {
@@ -708,7 +820,9 @@
         },
         {
           "op": "add",
-          "a": { "selectionId": "00000000-0000-4000-9000-000000000001" },
+          "a": {
+            "selectionId": "00000000-0000-4000-9000-000000000001"
+          },
           "r": "SETTINGS_INPUT_INVALID",
           "e": [
             "measure:/farol-folders/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
@@ -729,7 +843,10 @@
               "state": "chosen",
               "root": "/farol-folders/new",
               "label": "new",
-              "identity": { "device": "1", "inode": "40" }
+              "identity": {
+                "device": "1",
+                "inode": "40"
+              }
             }
           },
           "disk": {
@@ -752,8 +869,15 @@
         },
         {
           "op": "add",
-          "a": { "selectionId": "00000000-0000-4000-9000-000000000001" },
-          "faults": [{ "on": "add", "kind": "save" }],
+          "a": {
+            "selectionId": "00000000-0000-4000-9000-000000000001"
+          },
+          "faults": [
+            {
+              "on": "add",
+              "kind": "save"
+            }
+          ],
           "ids": ["00000000-0000-4000-8000-000000000101"],
           "r": "SETTINGS_WRITE_FAILED",
           "e": ["measure:/farol-folders/new", "add"],
@@ -772,7 +896,10 @@
               "state": "chosen",
               "root": "/farol-folders/new",
               "label": "new",
-              "identity": { "device": "1", "inode": "40" }
+              "identity": {
+                "device": "1",
+                "inode": "40"
+              }
             }
           },
           "disk": {
@@ -795,8 +922,15 @@
         },
         {
           "op": "add",
-          "a": { "selectionId": "00000000-0000-4000-9000-000000000001" },
-          "faults": [{ "on": "add", "kind": "readback" }],
+          "a": {
+            "selectionId": "00000000-0000-4000-9000-000000000001"
+          },
+          "faults": [
+            {
+              "on": "add",
+              "kind": "readback"
+            }
+          ],
           "ids": ["00000000-0000-4000-8000-000000000101"],
           "r": "SETTINGS_WRITE_FAILED",
           "e": ["measure:/farol-folders/new", "add"],
@@ -894,7 +1028,9 @@
             "kind": "computer.check-folder",
             "workspaceId": "00000000-0000-4000-8000-000000000001"
           },
-          "disk": { "/farol-folders/a": null },
+          "disk": {
+            "/farol-folders/a": null
+          },
           "r": "WORKSPACE_NOT_FOUND",
           "e": ["measure:/farol-folders/a", "check"],
           "d": "c2050930f478bb5b"
@@ -948,7 +1084,11 @@
             "kind": "computer.check-folder",
             "workspaceId": "00000000-0000-4000-8000-000000000001"
           },
-          "core": { "inspect": { "refused": "WORKSPACE_PATH_REFUSED" } },
+          "core": {
+            "inspect": {
+              "refused": "WORKSPACE_PATH_REFUSED"
+            }
+          },
           "r": "WORKSPACE_PATH_REFUSED",
           "e": [
             "measure:/farol-folders/a",
@@ -969,7 +1109,11 @@
             "kind": "computer.check-folder",
             "workspaceId": "00000000-0000-4000-8000-000000000001"
           },
-          "core": { "inspect": { "refused": "WORKSPACE_ROOT_CHANGED" } },
+          "core": {
+            "inspect": {
+              "refused": "WORKSPACE_ROOT_CHANGED"
+            }
+          },
           "r": "WORKSPACE_ROOT_CHANGED",
           "e": [
             "measure:/farol-folders/a",
@@ -990,7 +1134,11 @@
             "kind": "computer.check-folder",
             "workspaceId": "00000000-0000-4000-8000-000000000001"
           },
-          "core": { "inspect": { "refused": "COMPUTER_APPROVAL_NOT_FOUND" } },
+          "core": {
+            "inspect": {
+              "refused": "COMPUTER_APPROVAL_NOT_FOUND"
+            }
+          },
           "r": "WORKSPACE_READ_FAILED",
           "e": [
             "measure:/farol-folders/a",
@@ -1011,7 +1159,11 @@
             "kind": "computer.check-folder",
             "workspaceId": "00000000-0000-4000-8000-000000000001"
           },
-          "core": { "inspect": { "refused": "WORKSPACE_HELPER_FAILED" } },
+          "core": {
+            "inspect": {
+              "refused": "WORKSPACE_HELPER_FAILED"
+            }
+          },
           "r": "WORKSPACE_READ_FAILED",
           "e": [
             "measure:/farol-folders/a",
@@ -1032,7 +1184,11 @@
             "kind": "computer.check-folder",
             "workspaceId": "00000000-0000-4000-8000-000000000001"
           },
-          "core": { "inspect": { "refused": "something_else" } },
+          "core": {
+            "inspect": {
+              "refused": "something_else"
+            }
+          },
           "r": "WORKSPACE_READ_FAILED",
           "e": [
             "measure:/farol-folders/a",
@@ -1053,7 +1209,11 @@
             "kind": "computer.check-folder",
             "workspaceId": "00000000-0000-4000-8000-000000000001"
           },
-          "core": { "inspect": { "unknown": "connection_lost" } },
+          "core": {
+            "inspect": {
+              "unknown": "connection_lost"
+            }
+          },
           "r": "WORKSPACE_READ_FAILED",
           "e": [
             "measure:/farol-folders/a",
@@ -1174,7 +1334,9 @@
               }
             }
           },
-          "during": { "write": true },
+          "during": {
+            "write": true
+          },
           "r": "ok",
           "e": [
             "measure:/farol-folders/a",
@@ -1195,7 +1357,12 @@
             "kind": "computer.check-folder",
             "workspaceId": "00000000-0000-4000-8000-000000000001"
           },
-          "faults": [{ "on": "check", "kind": "save" }],
+          "faults": [
+            {
+              "on": "check",
+              "kind": "save"
+            }
+          ],
           "core": {
             "inspect": {
               "root": {
@@ -1225,8 +1392,15 @@
             "kind": "computer.check-folder",
             "workspaceId": "00000000-0000-4000-8000-000000000001"
           },
-          "faults": [{ "on": "check", "kind": "save" }],
-          "disk": { "/farol-folders/a": null },
+          "faults": [
+            {
+              "on": "check",
+              "kind": "save"
+            }
+          ],
+          "disk": {
+            "/farol-folders/a": null
+          },
           "r": "SETTINGS_WRITE_FAILED",
           "e": ["measure:/farol-folders/a", "check"],
           "d": "5d62106374bc6ae3"
@@ -1487,7 +1661,9 @@
               }
             }
           },
-          "during": { "write": true },
+          "during": {
+            "write": true
+          },
           "r": "AUTHORITY_CHANGE_IN_PROGRESS",
           "e": [
             "measure:/farol-folders/a",
@@ -1541,48 +1717,19 @@
           "d": "021fb596db81e6d0"
         },
         {
-          "op": "list",
-          "a": {
-            "kind": "computer.list-workspace",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "."
-          },
-          "r": "WORKSPACE_NOT_FOUND",
-          "e": [],
-          "d": "021fb596db81e6d0"
-        },
-        {
-          "op": "search",
-          "a": {
-            "kind": "computer.search-workspace",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": ".",
-            "pattern": "needle"
-          },
-          "r": "WORKSPACE_NOT_FOUND",
-          "e": [],
-          "d": "021fb596db81e6d0"
-        },
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/a/x"
-          },
-          "r": "SETTINGS_UNAVAILABLE",
-          "e": [],
-          "d": "021fb596db81e6d0"
-        },
-        {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "SETTINGS_UNAVAILABLE",
           "e": [],
           "d": "021fb596db81e6d0"
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "SETTINGS_UNAVAILABLE",
           "e": [],
           "d": "021fb596db81e6d0"
@@ -1594,7 +1741,10 @@
               "state": "chosen",
               "root": "/farol-folders/a",
               "label": "a",
-              "identity": { "device": "1", "inode": "2" }
+              "identity": {
+                "device": "1",
+                "inode": "2"
+              }
             }
           },
           "r": "SETTINGS_UNAVAILABLE",
@@ -1605,7 +1755,9 @@
           "op": "launch",
           "a": {},
           "r": "held",
-          "ev": { "drifts": [] },
+          "ev": {
+            "drifts": []
+          },
           "e": [],
           "d": "021fb596db81e6d0"
         }
@@ -1620,7 +1772,12 @@
           "a": {
             "kind": "computer.verify-workspace",
             "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "confirms": { "rootIdentity": { "device": "1", "inode": "2" } }
+            "confirms": {
+              "rootIdentity": {
+                "device": "1",
+                "inode": "2"
+              }
+            }
           },
           "core": {
             "inspect": {
@@ -1657,7 +1814,12 @@
           "a": {
             "kind": "computer.verify-workspace",
             "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "confirms": { "rootIdentity": { "device": "1", "inode": "2" } }
+            "confirms": {
+              "rootIdentity": {
+                "device": "1",
+                "inode": "2"
+              }
+            }
           },
           "disk": {
             "/farol-folders/a": {
@@ -1682,7 +1844,12 @@
           "a": {
             "kind": "computer.verify-workspace",
             "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "confirms": { "rootIdentity": { "device": "1", "inode": "2" } }
+            "confirms": {
+              "rootIdentity": {
+                "device": "1",
+                "inode": "2"
+              }
+            }
           },
           "disk": {
             "/farol-folders/a": {
@@ -1707,9 +1874,16 @@
           "a": {
             "kind": "computer.verify-workspace",
             "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "confirms": { "rootIdentity": { "device": "1", "inode": "2" } }
+            "confirms": {
+              "rootIdentity": {
+                "device": "1",
+                "inode": "2"
+              }
+            }
           },
-          "disk": { "/farol-folders/a": null },
+          "disk": {
+            "/farol-folders/a": null
+          },
           "r": "WORKSPACE_ROOT_CHANGED",
           "e": ["measure:/farol-folders/a"],
           "d": "5d62106374bc6ae3"
@@ -1725,7 +1899,12 @@
           "a": {
             "kind": "computer.verify-workspace",
             "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "confirms": { "rootIdentity": { "device": "1", "inode": "2" } }
+            "confirms": {
+              "rootIdentity": {
+                "device": "1",
+                "inode": "2"
+              }
+            }
           },
           "core": {
             "inspect": {
@@ -1766,7 +1945,12 @@
           "a": {
             "kind": "computer.verify-workspace",
             "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "confirms": { "rootIdentity": { "device": "1", "inode": "2" } }
+            "confirms": {
+              "rootIdentity": {
+                "device": "1",
+                "inode": "2"
+              }
+            }
           },
           "core": {
             "inspect": {
@@ -1790,7 +1974,12 @@
           "a": {
             "kind": "computer.verify-workspace",
             "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "confirms": { "rootIdentity": { "device": "1", "inode": "2" } }
+            "confirms": {
+              "rootIdentity": {
+                "device": "1",
+                "inode": "2"
+              }
+            }
           },
           "core": {
             "inspect": {
@@ -1855,7 +2044,9 @@
             "kind": "computer.verify-workspace",
             "workspaceId": "00000000-0000-4000-8000-000000000001"
           },
-          "disk": { "/farol-folders/a": null },
+          "disk": {
+            "/farol-folders/a": null
+          },
           "r": "WORKSPACE_VERIFICATION_FAILED",
           "e": ["measure:/farol-folders/a", "running", "withdraw"],
           "d": "809ede3cf9d44253"
@@ -1906,7 +2097,9 @@
             "kind": "computer.verify-workspace",
             "workspaceId": "00000000-0000-4000-8000-00000000000b"
           },
-          "disk": { "/farol-folders/b": null },
+          "disk": {
+            "/farol-folders/b": null
+          },
           "r": "WORKSPACE_VERIFICATION_FAILED",
           "e": ["measure:/farol-folders/b"],
           "d": "5d62106374bc6ae3"
@@ -1923,8 +2116,12 @@
             "kind": "computer.verify-workspace",
             "workspaceId": "00000000-0000-4000-8000-000000000001"
           },
-          "f": { "agent": true },
-          "disk": { "/farol-folders/a": null },
+          "f": {
+            "agent": true
+          },
+          "disk": {
+            "/farol-folders/a": null
+          },
           "r": "WORKSPACE_VERIFICATION_FAILED",
           "e": ["measure:/farol-folders/a"],
           "d": "5d62106374bc6ae3"
@@ -1941,8 +2138,12 @@
             "kind": "computer.verify-workspace",
             "workspaceId": "00000000-0000-4000-8000-000000000001"
           },
-          "f": { "connecting": true },
-          "disk": { "/farol-folders/a": null },
+          "f": {
+            "connecting": true
+          },
+          "disk": {
+            "/farol-folders/a": null
+          },
           "r": "WORKSPACE_VERIFICATION_FAILED",
           "e": ["measure:/farol-folders/a"],
           "d": "5d62106374bc6ae3"
@@ -1959,8 +2160,12 @@
             "kind": "computer.verify-workspace",
             "workspaceId": "00000000-0000-4000-8000-000000000001"
           },
-          "f": { "running": true },
-          "disk": { "/farol-folders/a": null },
+          "f": {
+            "running": true
+          },
+          "disk": {
+            "/farol-folders/a": null
+          },
           "r": "WORKSPACE_VERIFICATION_FAILED",
           "e": ["measure:/farol-folders/a", "running"],
           "d": "5d62106374bc6ae3"
@@ -1977,8 +2182,12 @@
             "kind": "computer.verify-workspace",
             "workspaceId": "00000000-0000-4000-8000-000000000001"
           },
-          "f": { "closed": true },
-          "disk": { "/farol-folders/a": null },
+          "f": {
+            "closed": true
+          },
+          "disk": {
+            "/farol-folders/a": null
+          },
           "r": "AUTHORITY_CHANGE_IN_PROGRESS",
           "e": ["measure:/farol-folders/a", "running", "withdraw"],
           "d": "5d62106374bc6ae3"
@@ -1995,8 +2204,15 @@
             "kind": "computer.verify-workspace",
             "workspaceId": "00000000-0000-4000-8000-000000000001"
           },
-          "faults": [{ "on": "withdraw", "kind": "save" }],
-          "disk": { "/farol-folders/a": null },
+          "faults": [
+            {
+              "on": "withdraw",
+              "kind": "save"
+            }
+          ],
+          "disk": {
+            "/farol-folders/a": null
+          },
           "r": "SETTINGS_WRITE_FAILED",
           "e": ["measure:/farol-folders/a", "running", "withdraw"],
           "d": "5d62106374bc6ae3"
@@ -2013,8 +2229,15 @@
             "kind": "computer.verify-workspace",
             "workspaceId": "00000000-0000-4000-8000-000000000001"
           },
-          "faults": [{ "on": "withdraw", "kind": "readback" }],
-          "disk": { "/farol-folders/a": null },
+          "faults": [
+            {
+              "on": "withdraw",
+              "kind": "readback"
+            }
+          ],
+          "disk": {
+            "/farol-folders/a": null
+          },
           "r": "SETTINGS_WRITE_FAILED",
           "e": ["measure:/farol-folders/a", "running", "withdraw"],
           "d": "809ede3cf9d44253"
@@ -2031,7 +2254,9 @@
             "kind": "computer.verify-workspace",
             "workspaceId": "00000000-0000-4000-8000-000000000001"
           },
-          "disk": { "/farol-folders/a": null },
+          "disk": {
+            "/farol-folders/a": null
+          },
           "r": "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
           "e": ["measure:/farol-folders/a", "running", "withdraw"],
           "d": "e81407272328e94c"
@@ -2048,7 +2273,9 @@
             "kind": "computer.verify-workspace",
             "workspaceId": "00000000-0000-4000-8000-00000000000b"
           },
-          "f": { "running": true },
+          "f": {
+            "running": true
+          },
           "r": "CONNECTOR_STOP_REQUIRED",
           "e": ["measure:/farol-folders/b", "running"],
           "d": "5d62106374bc6ae3"
@@ -2059,7 +2286,9 @@
             "kind": "computer.verify-workspace",
             "workspaceId": "00000000-0000-4000-8000-00000000000b"
           },
-          "f": { "connecting": true },
+          "f": {
+            "connecting": true
+          },
           "r": "CONNECTOR_STOP_REQUIRED",
           "e": ["measure:/farol-folders/b"],
           "d": "5d62106374bc6ae3"
@@ -2070,7 +2299,9 @@
             "kind": "computer.verify-workspace",
             "workspaceId": "00000000-0000-4000-8000-00000000000b"
           },
-          "f": { "agent": true },
+          "f": {
+            "agent": true
+          },
           "r": "CODEX_HOST_TASK_IN_PROGRESS",
           "e": ["measure:/farol-folders/b", "running"],
           "d": "5d62106374bc6ae3"
@@ -2087,7 +2318,12 @@
             "kind": "computer.verify-workspace",
             "workspaceId": "00000000-0000-4000-8000-00000000000b"
           },
-          "faults": [{ "on": "bind", "kind": "save" }],
+          "faults": [
+            {
+              "on": "bind",
+              "kind": "save"
+            }
+          ],
           "r": "SETTINGS_WRITE_FAILED",
           "e": ["measure:/farol-folders/b", "running", "bind"],
           "d": "5d62106374bc6ae3"
@@ -2104,7 +2340,11 @@
             "kind": "computer.verify-workspace",
             "workspaceId": "00000000-0000-4000-8000-000000000001"
           },
-          "core": { "inspect": { "refused": "WORKSPACE_ROOT_CHANGED" } },
+          "core": {
+            "inspect": {
+              "refused": "WORKSPACE_ROOT_CHANGED"
+            }
+          },
           "r": "WORKSPACE_ROOT_CHANGED",
           "e": [
             "measure:/farol-folders/a",
@@ -2126,7 +2366,11 @@
             "kind": "computer.verify-workspace",
             "workspaceId": "00000000-0000-4000-8000-000000000001"
           },
-          "core": { "inspect": { "refused": "WORKSPACE_NOT_FOUND" } },
+          "core": {
+            "inspect": {
+              "refused": "WORKSPACE_NOT_FOUND"
+            }
+          },
           "r": "WORKSPACE_NOT_FOUND",
           "e": [
             "measure:/farol-folders/a",
@@ -2148,7 +2392,11 @@
             "kind": "computer.verify-workspace",
             "workspaceId": "00000000-0000-4000-8000-000000000001"
           },
-          "core": { "inspect": { "refused": "WORKSPACE_PATH_REFUSED" } },
+          "core": {
+            "inspect": {
+              "refused": "WORKSPACE_PATH_REFUSED"
+            }
+          },
           "r": "WORKSPACE_PATH_REFUSED",
           "e": [
             "measure:/farol-folders/a",
@@ -2170,7 +2418,11 @@
             "kind": "computer.verify-workspace",
             "workspaceId": "00000000-0000-4000-8000-000000000001"
           },
-          "core": { "inspect": { "refused": "WORKSPACE_HELPER_FAILED" } },
+          "core": {
+            "inspect": {
+              "refused": "WORKSPACE_HELPER_FAILED"
+            }
+          },
           "r": "WORKSPACE_READ_FAILED",
           "e": [
             "measure:/farol-folders/a",
@@ -2190,7 +2442,11 @@
             "kind": "computer.verify-workspace",
             "workspaceId": "00000000-0000-4000-8000-000000000001"
           },
-          "core": { "inspect": { "refused": "WORKSPACE_REQUEST_CANCELLED" } },
+          "core": {
+            "inspect": {
+              "refused": "WORKSPACE_REQUEST_CANCELLED"
+            }
+          },
           "r": "WORKSPACE_READ_FAILED",
           "e": [
             "measure:/farol-folders/a",
@@ -2210,7 +2466,11 @@
             "kind": "computer.verify-workspace",
             "workspaceId": "00000000-0000-4000-8000-000000000001"
           },
-          "core": { "inspect": { "refused": "AUTHORITY_EXPIRED" } },
+          "core": {
+            "inspect": {
+              "refused": "AUTHORITY_EXPIRED"
+            }
+          },
           "r": "WORKSPACE_READ_FAILED",
           "e": [
             "measure:/farol-folders/a",
@@ -2351,7 +2611,11 @@
               }
             }
           },
-          "during": { "disk": { "/farol-folders/a": null } },
+          "during": {
+            "disk": {
+              "/farol-folders/a": null
+            }
+          },
           "r": "WORKSPACE_ROOT_CHANGED",
           "e": [
             "measure:/farol-folders/a",
@@ -2383,7 +2647,11 @@
               }
             }
           },
-          "during": { "facts": { "agent": true } },
+          "during": {
+            "facts": {
+              "agent": true
+            }
+          },
           "r": "CODEX_HOST_TASK_IN_PROGRESS",
           "e": [
             "measure:/farol-folders/a",
@@ -2414,7 +2682,11 @@
               }
             }
           },
-          "during": { "facts": { "connecting": true } },
+          "during": {
+            "facts": {
+              "connecting": true
+            }
+          },
           "r": "CONNECTOR_STOP_REQUIRED",
           "e": [
             "measure:/farol-folders/a",
@@ -2444,7 +2716,11 @@
               }
             }
           },
-          "during": { "facts": { "running": true } },
+          "during": {
+            "facts": {
+              "running": true
+            }
+          },
           "r": "CONNECTOR_STOP_REQUIRED",
           "e": [
             "measure:/farol-folders/a",
@@ -2466,7 +2742,9 @@
             "kind": "computer.verify-workspace",
             "workspaceId": "00000000-0000-4000-8000-000000000001"
           },
-          "f": { "running": true },
+          "f": {
+            "running": true
+          },
           "core": {
             "inspect": {
               "root": {
@@ -2497,7 +2775,12 @@
             "kind": "computer.verify-workspace",
             "workspaceId": "00000000-0000-4000-8000-000000000001"
           },
-          "faults": [{ "on": "verify", "kind": "save" }],
+          "faults": [
+            {
+              "on": "verify",
+              "kind": "save"
+            }
+          ],
           "core": {
             "inspect": {
               "root": {
@@ -2529,7 +2812,12 @@
             "kind": "computer.verify-workspace",
             "workspaceId": "00000000-0000-4000-8000-000000000001"
           },
-          "faults": [{ "on": "verify", "kind": "readback" }],
+          "faults": [
+            {
+              "on": "verify",
+              "kind": "readback"
+            }
+          ],
           "core": {
             "inspect": {
               "root": {
@@ -2552,1232 +2840,9 @@
       ]
     },
     {
-      "name": "an approved folder is read",
-      "document": "ready",
-      "steps": [
-        {
-          "op": "list",
-          "a": {
-            "kind": "computer.list-workspace",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "."
-          },
-          "core": {
-            "list": {
-              "root": {
-                "path": "/farol-folders/a",
-                "device": "1",
-                "inode": "2"
-              },
-              "entries": ["a.txt", "b"],
-              "truncated": false
-            }
-          },
-          "r": "ok",
-          "ev": {
-            "kind": "computer.workspace-list",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": ".",
-            "entries": ["a.txt", "b"],
-            "truncated": false
-          },
-          "e": ["list:1:00000000-0000-4000-8000-000000000001:."],
-          "d": "5d62106374bc6ae3"
-        },
-        {
-          "op": "search",
-          "a": {
-            "kind": "computer.search-workspace",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": ".",
-            "pattern": "needle"
-          },
-          "core": {
-            "search": {
-              "root": {
-                "path": "/farol-folders/a",
-                "device": "1",
-                "inode": "2"
-              },
-              "matches": [
-                {
-                  "path": "a.txt",
-                  "line": "3",
-                  "text": "needle",
-                  "truncated": false
-                }
-              ],
-              "resultLimited": false,
-              "scanLimited": true
-            }
-          },
-          "r": "ok",
-          "ev": {
-            "kind": "computer.workspace-search",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": ".",
-            "pattern": "needle",
-            "matches": [
-              {
-                "path": "a.txt",
-                "line": 3,
-                "text": "needle",
-                "truncated": false
-              }
-            ],
-            "resultLimited": false,
-            "scanLimited": true
-          },
-          "e": ["search:1:00000000-0000-4000-8000-000000000001:.:needle"],
-          "d": "5d62106374bc6ae3"
-        }
-      ]
-    },
-    {
-      "name": "what cannot be read",
-      "document": "ready",
-      "steps": [
-        {
-          "op": "list",
-          "a": {
-            "kind": "computer.list-workspace",
-            "workspaceId": "00000000-0000-4000-8000-0000000000ff",
-            "relativePath": "."
-          },
-          "r": "WORKSPACE_NOT_FOUND",
-          "e": [],
-          "d": "5d62106374bc6ae3"
-        },
-        {
-          "op": "list",
-          "a": {
-            "kind": "computer.list-workspace",
-            "workspaceId": "00000000-0000-4000-8000-00000000000c",
-            "relativePath": "."
-          },
-          "r": "WORKSPACE_VERIFICATION_REQUIRED",
-          "e": [],
-          "d": "5d62106374bc6ae3"
-        },
-        {
-          "op": "search",
-          "a": {
-            "kind": "computer.search-workspace",
-            "workspaceId": "00000000-0000-4000-8000-0000000000ff",
-            "relativePath": ".",
-            "pattern": "needle"
-          },
-          "r": "WORKSPACE_NOT_FOUND",
-          "e": [],
-          "d": "5d62106374bc6ae3"
-        },
-        {
-          "op": "search",
-          "a": {
-            "kind": "computer.search-workspace",
-            "workspaceId": "00000000-0000-4000-8000-00000000000c",
-            "relativePath": ".",
-            "pattern": "needle"
-          },
-          "r": "WORKSPACE_VERIFICATION_REQUIRED",
-          "e": [],
-          "d": "5d62106374bc6ae3"
-        }
-      ]
-    },
-    {
-      "name": "reads of a renumbered folder",
-      "document": "ready",
-      "steps": [
-        {
-          "op": "list",
-          "a": {
-            "kind": "computer.list-workspace",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "."
-          },
-          "core": {
-            "list": {
-              "root": {
-                "path": "/farol-folders/a",
-                "device": "9",
-                "inode": "2"
-              },
-              "entries": ["a.txt", "b"],
-              "truncated": false
-            }
-          },
-          "r": "ok",
-          "ev": {
-            "kind": "computer.workspace-list",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": ".",
-            "entries": ["a.txt", "b"],
-            "truncated": false
-          },
-          "e": ["list:1:00000000-0000-4000-8000-000000000001:."],
-          "d": "5d62106374bc6ae3"
-        },
-        {
-          "op": "search",
-          "a": {
-            "kind": "computer.search-workspace",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": ".",
-            "pattern": "needle"
-          },
-          "core": {
-            "search": {
-              "root": {
-                "path": "/farol-folders/a",
-                "device": "9",
-                "inode": "2"
-              },
-              "matches": [
-                {
-                  "path": "a.txt",
-                  "line": "3",
-                  "text": "needle",
-                  "truncated": false
-                }
-              ],
-              "resultLimited": false,
-              "scanLimited": true
-            }
-          },
-          "r": "WORKSPACE_ROOT_CHANGED",
-          "e": ["search:1:00000000-0000-4000-8000-000000000001:.:needle"],
-          "d": "5d62106374bc6ae3"
-        }
-      ]
-    },
-    {
-      "name": "reads of another root",
-      "document": "ready",
-      "steps": [
-        {
-          "op": "list",
-          "a": {
-            "kind": "computer.list-workspace",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "."
-          },
-          "core": {
-            "list": {
-              "root": {
-                "path": "/farol-folders/b",
-                "device": "1",
-                "inode": "2"
-              },
-              "entries": ["a.txt", "b"],
-              "truncated": false
-            }
-          },
-          "r": "WORKSPACE_ROOT_CHANGED",
-          "e": ["list:1:00000000-0000-4000-8000-000000000001:."],
-          "d": "5d62106374bc6ae3"
-        },
-        {
-          "op": "search",
-          "a": {
-            "kind": "computer.search-workspace",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": ".",
-            "pattern": "needle"
-          },
-          "core": {
-            "search": {
-              "root": {
-                "path": "/farol-folders/b",
-                "device": "1",
-                "inode": "2"
-              },
-              "matches": [
-                {
-                  "path": "a.txt",
-                  "line": "3",
-                  "text": "needle",
-                  "truncated": false
-                }
-              ],
-              "resultLimited": false,
-              "scanLimited": true
-            }
-          },
-          "r": "WORKSPACE_ROOT_CHANGED",
-          "e": ["search:1:00000000-0000-4000-8000-000000000001:.:needle"],
-          "d": "5d62106374bc6ae3"
-        }
-      ]
-    },
-    {
-      "name": "settings move during a read",
-      "document": "ready",
-      "steps": [
-        {
-          "op": "list",
-          "a": {
-            "kind": "computer.list-workspace",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "."
-          },
-          "core": {
-            "list": {
-              "root": {
-                "path": "/farol-folders/a",
-                "device": "1",
-                "inode": "2"
-              },
-              "entries": ["a.txt", "b"],
-              "truncated": false
-            }
-          },
-          "during": { "write": true },
-          "r": "ok",
-          "ev": {
-            "kind": "computer.workspace-list",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": ".",
-            "entries": ["a.txt", "b"],
-            "truncated": false
-          },
-          "e": ["list:1:00000000-0000-4000-8000-000000000001:."],
-          "d": "f6fbee7721a37beb"
-        }
-      ]
-    },
-    {
-      "name": "a read that is refused WORKSPACE_PATH_REFUSED",
-      "document": "ready",
-      "steps": [
-        {
-          "op": "list",
-          "a": {
-            "kind": "computer.list-workspace",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "."
-          },
-          "core": { "list": { "refused": "WORKSPACE_PATH_REFUSED" } },
-          "r": "WORKSPACE_PATH_REFUSED",
-          "e": ["list:1:00000000-0000-4000-8000-000000000001:."],
-          "d": "5d62106374bc6ae3"
-        },
-        {
-          "op": "search",
-          "a": {
-            "kind": "computer.search-workspace",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": ".",
-            "pattern": "needle"
-          },
-          "core": { "search": { "refused": "WORKSPACE_PATH_REFUSED" } },
-          "r": "WORKSPACE_PATH_REFUSED",
-          "e": ["search:1:00000000-0000-4000-8000-000000000001:.:needle"],
-          "d": "5d62106374bc6ae3"
-        }
-      ]
-    },
-    {
-      "name": "a read that is refused WORKSPACE_SEARCH_TIMEOUT",
-      "document": "ready",
-      "steps": [
-        {
-          "op": "list",
-          "a": {
-            "kind": "computer.list-workspace",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "."
-          },
-          "core": { "list": { "refused": "WORKSPACE_SEARCH_TIMEOUT" } },
-          "r": "WORKSPACE_READ_FAILED",
-          "e": ["list:1:00000000-0000-4000-8000-000000000001:."],
-          "d": "5d62106374bc6ae3"
-        },
-        {
-          "op": "search",
-          "a": {
-            "kind": "computer.search-workspace",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": ".",
-            "pattern": "needle"
-          },
-          "core": { "search": { "refused": "WORKSPACE_SEARCH_TIMEOUT" } },
-          "r": "WORKSPACE_SEARCH_TIMEOUT",
-          "e": ["search:1:00000000-0000-4000-8000-000000000001:.:needle"],
-          "d": "5d62106374bc6ae3"
-        }
-      ]
-    },
-    {
-      "name": "a read that is refused WORKSPACE_NOT_TEXT",
-      "document": "ready",
-      "steps": [
-        {
-          "op": "list",
-          "a": {
-            "kind": "computer.list-workspace",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "."
-          },
-          "core": { "list": { "refused": "WORKSPACE_NOT_TEXT" } },
-          "r": "WORKSPACE_READ_FAILED",
-          "e": ["list:1:00000000-0000-4000-8000-000000000001:."],
-          "d": "5d62106374bc6ae3"
-        },
-        {
-          "op": "search",
-          "a": {
-            "kind": "computer.search-workspace",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": ".",
-            "pattern": "needle"
-          },
-          "core": { "search": { "refused": "WORKSPACE_NOT_TEXT" } },
-          "r": "WORKSPACE_NOT_TEXT",
-          "e": ["search:1:00000000-0000-4000-8000-000000000001:.:needle"],
-          "d": "5d62106374bc6ae3"
-        }
-      ]
-    },
-    {
-      "name": "a read that is refused AUTHORITY_PATH_DENIED",
-      "document": "ready",
-      "steps": [
-        {
-          "op": "list",
-          "a": {
-            "kind": "computer.list-workspace",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "."
-          },
-          "core": { "list": { "refused": "AUTHORITY_PATH_DENIED" } },
-          "r": "WORKSPACE_READ_FAILED",
-          "e": ["list:1:00000000-0000-4000-8000-000000000001:."],
-          "d": "5d62106374bc6ae3"
-        },
-        {
-          "op": "search",
-          "a": {
-            "kind": "computer.search-workspace",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": ".",
-            "pattern": "needle"
-          },
-          "core": { "search": { "refused": "AUTHORITY_PATH_DENIED" } },
-          "r": "WORKSPACE_READ_FAILED",
-          "e": ["search:1:00000000-0000-4000-8000-000000000001:.:needle"],
-          "d": "5d62106374bc6ae3"
-        }
-      ]
-    },
-    {
-      "name": "a read that is unknown connection_lost",
-      "document": "ready",
-      "steps": [
-        {
-          "op": "list",
-          "a": {
-            "kind": "computer.list-workspace",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "."
-          },
-          "core": { "list": { "unknown": "connection_lost" } },
-          "r": "WORKSPACE_READ_FAILED",
-          "e": ["list:1:00000000-0000-4000-8000-000000000001:."],
-          "d": "5d62106374bc6ae3"
-        },
-        {
-          "op": "search",
-          "a": {
-            "kind": "computer.search-workspace",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": ".",
-            "pattern": "needle"
-          },
-          "core": { "search": { "unknown": "connection_lost" } },
-          "r": "WORKSPACE_READ_FAILED",
-          "e": ["search:1:00000000-0000-4000-8000-000000000001:.:needle"],
-          "d": "5d62106374bc6ae3"
-        }
-      ]
-    },
-    {
-      "name": "a read that is unknown WORKSPACE_NOT_TEXT",
-      "document": "ready",
-      "steps": [
-        {
-          "op": "list",
-          "a": {
-            "kind": "computer.list-workspace",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "."
-          },
-          "core": { "list": { "unknown": "WORKSPACE_NOT_TEXT" } },
-          "r": "WORKSPACE_READ_FAILED",
-          "e": ["list:1:00000000-0000-4000-8000-000000000001:."],
-          "d": "5d62106374bc6ae3"
-        },
-        {
-          "op": "search",
-          "a": {
-            "kind": "computer.search-workspace",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": ".",
-            "pattern": "needle"
-          },
-          "core": { "search": { "unknown": "WORKSPACE_NOT_TEXT" } },
-          "r": "WORKSPACE_READ_FAILED",
-          "e": ["search:1:00000000-0000-4000-8000-000000000001:.:needle"],
-          "d": "5d62106374bc6ae3"
-        }
-      ]
-    },
-    {
-      "name": "an edit is previewed and applied once",
-      "document": "write",
-      "steps": [
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/a/notes/a.txt"
-          },
-          "core": {
-            "snapshot": {
-              "root": {
-                "path": "/farol-folders/a",
-                "device": "1",
-                "inode": "2"
-              },
-              "workspaceId": "00000000-0000-4000-8000-000000000001",
-              "relativePath": "notes/a.txt",
-              "bytes": 12,
-              "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-            }
-          },
-          "ids": ["00000000-0000-4000-9000-000000000001"],
-          "r": "ok",
-          "ev": {
-            "kind": "computer.workspace-edit-preview",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "notes/a.txt",
-            "bytes": 12,
-            "beforeSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-            "expiresAt": "2026-10-04T09:10:00.000Z"
-          },
-          "e": [
-            "picker",
-            "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
-          ],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/a/notes/a.txt"
-          },
-          "r": "ok",
-          "ev": {
-            "kind": "computer.workspace-edit-preview",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "notes/a.txt",
-            "bytes": 12,
-            "beforeSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-            "expiresAt": "2026-10-04T09:10:00.000Z"
-          },
-          "e": [],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "core": {
-            "edit": {
-              "state": "offered",
-              "retention": "durable",
-              "receiptId": "1",
-              "result": {
-                "operationId": "00000000-0000-4000-8000-0000000000ee",
-                "workspaceId": "00000000-0000-4000-8000-000000000001",
-                "computerGeneration": "1",
-                "phase": "completed",
-                "publication": "durable",
-                "receipt": {
-                  "relativePath": "notes/a.txt",
-                  "operation": "edit",
-                  "bytes": "12",
-                  "replacements": 1,
-                  "beforeSHA256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-                  "afterSHA256": "9999999999999999999999999999999999999999999999999999999999999999"
-                }
-              }
-            }
-          },
-          "r": "ok",
-          "ev": {
-            "kind": "computer.workspace-mutation",
-            "operationId": "00000000-0000-4000-8000-0000000000ee",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "notes/a.txt",
-            "operation": "edit",
-            "bytes": 12,
-            "replacements": 1,
-            "beforeSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-            "afterSha256": "9999999999999999999999999999999999999999999999999999999999999999",
-            "resultRetention": "durable",
-            "redelivered": false
-          },
-          "e": [
-            "profile",
-            "edit:00000000-0000-4000-9000-000000000001|1|00000000-0000-4000-8000-000000000001|notes/a.txt|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|old|new",
-            "release"
-          ],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "core": {
-            "edit": {
-              "state": "offered",
-              "retention": "durable",
-              "receiptId": "1",
-              "result": {
-                "operationId": "00000000-0000-4000-8000-0000000000ee",
-                "workspaceId": "00000000-0000-4000-8000-000000000001",
-                "computerGeneration": "1",
-                "phase": "completed",
-                "publication": "durable",
-                "receipt": {
-                  "relativePath": "notes/a.txt",
-                  "operation": "edit",
-                  "bytes": "12",
-                  "replacements": 1,
-                  "beforeSHA256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-                  "afterSHA256": "9999999999999999999999999999999999999999999999999999999999999999"
-                }
-              }
-            }
-          },
-          "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
-          "e": [],
-          "d": "1454f3404b4c43e7"
-        }
-      ]
-    },
-    {
-      "name": "what cannot be previewed",
-      "document": "write",
-      "steps": [
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/a/notes/a.txt"
-          },
-          "f": { "editing": true },
-          "r": "WORKSPACE_MUTATION_IN_PROGRESS",
-          "e": [],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-0000000000ff",
-            "file": "/farol-folders/a/notes/a.txt"
-          },
-          "r": "WORKSPACE_NOT_FOUND",
-          "e": [],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-00000000000c",
-            "file": "/farol-folders/a/notes/a.txt"
-          },
-          "r": "WORKSPACE_VERIFICATION_REQUIRED",
-          "e": [],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": null
-          },
-          "r": "WORKSPACE_FILE_PICKER_CANCELLED",
-          "e": ["picker"],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/b/notes/a.txt"
-          },
-          "r": "WORKSPACE_FILE_SELECTION_INVALID",
-          "e": ["picker"],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/a"
-          },
-          "r": "WORKSPACE_FILE_SELECTION_INVALID",
-          "e": ["picker"],
-          "d": "1454f3404b4c43e7"
-        }
-      ]
-    },
-    {
-      "name": "a folder without write approval",
-      "document": "ready",
-      "steps": [
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/a/notes/a.txt"
-          },
-          "r": "WORKSPACE_WRITE_APPROVAL_REQUIRED",
-          "e": [],
-          "d": "5d62106374bc6ae3"
-        }
-      ]
-    },
-    {
-      "name": "an edit waits for its delivery",
-      "document": "pending",
-      "steps": [
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/a/notes/a.txt"
-          },
-          "r": "WORKSPACE_MUTATION_RESULT_PENDING",
-          "e": [],
-          "d": "3982537005f8e38f"
-        }
-      ]
-    },
-    {
-      "name": "a snapshot answering {\"refused\":\"WORKSPACE_NOT_TEXT\"}",
-      "document": "write",
-      "steps": [
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/a/notes/a.txt"
-          },
-          "core": { "snapshot": { "refused": "WORKSPACE_NOT_TEXT" } },
-          "r": "WORKSPACE_NOT_TEXT",
-          "e": [
-            "picker",
-            "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
-          ],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-8000-000000000998",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
-          "e": [],
-          "d": "1454f3404b4c43e7"
-        }
-      ]
-    },
-    {
-      "name": "a snapshot answering {\"refused\":\"AUTHORITY_PATH_DENIED\"}",
-      "document": "write",
-      "steps": [
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/a/notes/a.txt"
-          },
-          "core": { "snapshot": { "refused": "AUTHORITY_PATH_DENIED" } },
-          "r": "WORKSPACE_READ_FAILED",
-          "e": [
-            "picker",
-            "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
-          ],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-8000-000000000998",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
-          "e": [],
-          "d": "1454f3404b4c43e7"
-        }
-      ]
-    },
-    {
-      "name": "a snapshot answering {\"unknown\":\"connection_lost\"}",
-      "document": "write",
-      "steps": [
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/a/notes/a.txt"
-          },
-          "core": { "snapshot": { "unknown": "connection_lost" } },
-          "r": "WORKSPACE_READ_FAILED",
-          "e": [
-            "picker",
-            "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
-          ],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-8000-000000000998",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
-          "e": [],
-          "d": "1454f3404b4c43e7"
-        }
-      ]
-    },
-    {
-      "name": "a snapshot answering {\"root\":{\"path\":\"/farol-folders/a\",\"device\":\"9\",\"inode\":\"2\"}",
-      "document": "write",
-      "steps": [
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/a/notes/a.txt"
-          },
-          "core": {
-            "snapshot": {
-              "root": {
-                "path": "/farol-folders/a",
-                "device": "9",
-                "inode": "2"
-              },
-              "workspaceId": "00000000-0000-4000-8000-000000000001",
-              "relativePath": "notes/a.txt",
-              "bytes": 12,
-              "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-            }
-          },
-          "r": "WORKSPACE_ROOT_CHANGED",
-          "e": [
-            "picker",
-            "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
-          ],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-8000-000000000998",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
-          "e": [],
-          "d": "1454f3404b4c43e7"
-        }
-      ]
-    },
-    {
-      "name": "a snapshot answering {\"root\":{\"path\":\"/farol-folders/a\",\"device\":\"1\",\"inode\":\"2\"}",
-      "document": "write",
-      "steps": [
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/a/notes/a.txt"
-          },
-          "core": {
-            "snapshot": {
-              "root": {
-                "path": "/farol-folders/a",
-                "device": "1",
-                "inode": "2"
-              },
-              "workspaceId": "00000000-0000-4000-8000-000000000001",
-              "relativePath": "other",
-              "bytes": 12,
-              "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-            }
-          },
-          "r": "WORKSPACE_ROOT_CHANGED",
-          "e": [
-            "picker",
-            "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
-          ],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-8000-000000000998",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
-          "e": [],
-          "d": "1454f3404b4c43e7"
-        }
-      ]
-    },
-    {
-      "name": "settings move while a file is read",
-      "document": "write",
-      "steps": [
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/a/notes/a.txt"
-          },
-          "core": {
-            "snapshot": {
-              "root": {
-                "path": "/farol-folders/a",
-                "device": "1",
-                "inode": "2"
-              },
-              "workspaceId": "00000000-0000-4000-8000-000000000001",
-              "relativePath": "notes/a.txt",
-              "bytes": 12,
-              "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-            }
-          },
-          "during": { "write": true },
-          "ids": ["00000000-0000-4000-9000-000000000001"],
-          "r": "ok",
-          "ev": {
-            "kind": "computer.workspace-edit-preview",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "notes/a.txt",
-            "bytes": 12,
-            "beforeSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-            "expiresAt": "2026-10-04T09:10:00.000Z"
-          },
-          "e": [
-            "picker",
-            "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
-          ],
-          "d": "cabcf4104d253cea"
-        }
-      ]
-    },
-    {
-      "name": "a preview lasts ten minutes",
-      "document": "write",
-      "steps": [
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/a/notes/a.txt"
-          },
-          "core": {
-            "snapshot": {
-              "root": {
-                "path": "/farol-folders/a",
-                "device": "1",
-                "inode": "2"
-              },
-              "workspaceId": "00000000-0000-4000-8000-000000000001",
-              "relativePath": "notes/a.txt",
-              "bytes": 12,
-              "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-            }
-          },
-          "ids": ["00000000-0000-4000-9000-000000000001"],
-          "r": "ok",
-          "ev": {
-            "kind": "computer.workspace-edit-preview",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "notes/a.txt",
-            "bytes": 12,
-            "beforeSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-            "expiresAt": "2026-10-04T09:10:00.000Z"
-          },
-          "e": [
-            "picker",
-            "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
-          ],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "later": 600000,
-          "r": "WORKSPACE_MUTATION_PREVIEW_EXPIRED",
-          "e": [],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
-          "e": [],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/a/notes/a.txt"
-          },
-          "core": {
-            "snapshot": {
-              "root": {
-                "path": "/farol-folders/a",
-                "device": "1",
-                "inode": "2"
-              },
-              "workspaceId": "00000000-0000-4000-8000-000000000001",
-              "relativePath": "notes/a.txt",
-              "bytes": 12,
-              "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-            }
-          },
-          "ids": ["00000000-0000-4000-9000-000000000002"],
-          "r": "ok",
-          "ev": {
-            "kind": "computer.workspace-edit-preview",
-            "operationId": "00000000-0000-4000-9000-000000000002",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "notes/a.txt",
-            "bytes": 12,
-            "beforeSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-            "expiresAt": "2026-10-04T09:20:00.000Z"
-          },
-          "e": [
-            "picker",
-            "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
-          ],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-9000-000000000002",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "core": {
-            "edit": {
-              "state": "offered",
-              "retention": "durable",
-              "receiptId": "1",
-              "result": {
-                "operationId": "00000000-0000-4000-8000-0000000000ee",
-                "workspaceId": "00000000-0000-4000-8000-000000000001",
-                "computerGeneration": "1",
-                "phase": "completed",
-                "publication": "durable",
-                "receipt": {
-                  "relativePath": "notes/a.txt",
-                  "operation": "edit",
-                  "bytes": "12",
-                  "replacements": 1,
-                  "beforeSHA256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-                  "afterSHA256": "9999999999999999999999999999999999999999999999999999999999999999"
-                }
-              }
-            }
-          },
-          "later": 599999,
-          "r": "ok",
-          "ev": {
-            "kind": "computer.workspace-mutation",
-            "operationId": "00000000-0000-4000-8000-0000000000ee",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "notes/a.txt",
-            "operation": "edit",
-            "bytes": 12,
-            "replacements": 1,
-            "beforeSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-            "afterSha256": "9999999999999999999999999999999999999999999999999999999999999999",
-            "resultRetention": "durable",
-            "redelivered": false
-          },
-          "e": [
-            "profile",
-            "edit:00000000-0000-4000-9000-000000000002|1|00000000-0000-4000-8000-000000000001|notes/a.txt|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|old|new",
-            "release"
-          ],
-          "d": "1454f3404b4c43e7"
-        }
-      ]
-    },
-    {
-      "name": "an expired preview is replaced",
-      "document": "write",
-      "steps": [
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/a/notes/a.txt"
-          },
-          "core": {
-            "snapshot": {
-              "root": {
-                "path": "/farol-folders/a",
-                "device": "1",
-                "inode": "2"
-              },
-              "workspaceId": "00000000-0000-4000-8000-000000000001",
-              "relativePath": "notes/a.txt",
-              "bytes": 12,
-              "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-            }
-          },
-          "ids": ["00000000-0000-4000-9000-000000000001"],
-          "r": "ok",
-          "ev": {
-            "kind": "computer.workspace-edit-preview",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "notes/a.txt",
-            "bytes": 12,
-            "beforeSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-            "expiresAt": "2026-10-04T09:10:00.000Z"
-          },
-          "e": [
-            "picker",
-            "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
-          ],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/a/notes/a.txt"
-          },
-          "core": {
-            "snapshot": {
-              "root": {
-                "path": "/farol-folders/a",
-                "device": "1",
-                "inode": "2"
-              },
-              "workspaceId": "00000000-0000-4000-8000-000000000001",
-              "relativePath": "notes/a.txt",
-              "bytes": 12,
-              "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-            }
-          },
-          "later": 600000,
-          "ids": ["00000000-0000-4000-9000-000000000002"],
-          "r": "ok",
-          "ev": {
-            "kind": "computer.workspace-edit-preview",
-            "operationId": "00000000-0000-4000-9000-000000000002",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "notes/a.txt",
-            "bytes": 12,
-            "beforeSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-            "expiresAt": "2026-10-04T09:20:00.000Z"
-          },
-          "e": [
-            "picker",
-            "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
-          ],
-          "d": "1454f3404b4c43e7"
-        }
-      ]
-    },
-    {
       "name": "a preview of another folder is kept",
       "document": "twin",
       "steps": [
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/a/notes/a.txt"
-          },
-          "core": {
-            "snapshot": {
-              "root": {
-                "path": "/farol-folders/a",
-                "device": "1",
-                "inode": "2"
-              },
-              "workspaceId": "00000000-0000-4000-8000-000000000001",
-              "relativePath": "notes/a.txt",
-              "bytes": 12,
-              "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-            }
-          },
-          "ids": ["00000000-0000-4000-9000-000000000001"],
-          "r": "ok",
-          "ev": {
-            "kind": "computer.workspace-edit-preview",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "notes/a.txt",
-            "bytes": 12,
-            "beforeSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-            "expiresAt": "2026-10-04T09:10:00.000Z"
-          },
-          "e": [
-            "picker",
-            "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
-          ],
-          "d": "66d7aed9281c99ba"
-        },
         {
           "op": "verify",
           "a": {
@@ -3807,209 +2872,6 @@
             "verify"
           ],
           "d": "91b48d2923f9098d"
-        },
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-00000000000c",
-            "file": "/farol-folders/c/x"
-          },
-          "r": "WORKSPACE_MUTATION_IN_PROGRESS",
-          "e": [],
-          "d": "91b48d2923f9098d"
-        }
-      ]
-    },
-    {
-      "name": "a preview is cancelled once",
-      "document": "write",
-      "steps": [
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/a/notes/a.txt"
-          },
-          "core": {
-            "snapshot": {
-              "root": {
-                "path": "/farol-folders/a",
-                "device": "1",
-                "inode": "2"
-              },
-              "workspaceId": "00000000-0000-4000-8000-000000000001",
-              "relativePath": "notes/a.txt",
-              "bytes": 12,
-              "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-            }
-          },
-          "ids": ["00000000-0000-4000-9000-000000000001"],
-          "r": "ok",
-          "ev": {
-            "kind": "computer.workspace-edit-preview",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "notes/a.txt",
-            "bytes": 12,
-            "beforeSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-            "expiresAt": "2026-10-04T09:10:00.000Z"
-          },
-          "e": [
-            "picker",
-            "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
-          ],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "cancel",
-          "a": { "operationId": "00000000-0000-4000-8000-000000000007" },
-          "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
-          "e": [],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "cancel",
-          "a": { "operationId": "00000000-0000-4000-9000-000000000001" },
-          "r": "ok",
-          "e": [],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "cancel",
-          "a": { "operationId": "00000000-0000-4000-9000-000000000001" },
-          "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
-          "e": [],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
-          "e": [],
-          "d": "1454f3404b4c43e7"
-        }
-      ]
-    },
-    {
-      "name": "an apply that names another preview",
-      "document": "write",
-      "steps": [
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/a/notes/a.txt"
-          },
-          "core": {
-            "snapshot": {
-              "root": {
-                "path": "/farol-folders/a",
-                "device": "1",
-                "inode": "2"
-              },
-              "workspaceId": "00000000-0000-4000-8000-000000000001",
-              "relativePath": "notes/a.txt",
-              "bytes": 12,
-              "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-            }
-          },
-          "ids": ["00000000-0000-4000-9000-000000000001"],
-          "r": "ok",
-          "ev": {
-            "kind": "computer.workspace-edit-preview",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "notes/a.txt",
-            "bytes": 12,
-            "beforeSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-            "expiresAt": "2026-10-04T09:10:00.000Z"
-          },
-          "e": [
-            "picker",
-            "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
-          ],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-8000-000000000007",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
-          "e": [],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "f": { "editing": true },
-          "r": "WORKSPACE_MUTATION_IN_PROGRESS",
-          "e": [],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "core": {
-            "edit": {
-              "state": "offered",
-              "retention": "durable",
-              "receiptId": "1",
-              "result": {
-                "operationId": "00000000-0000-4000-8000-0000000000ee",
-                "workspaceId": "00000000-0000-4000-8000-000000000001",
-                "computerGeneration": "1",
-                "phase": "completed",
-                "publication": "durable",
-                "receipt": {
-                  "relativePath": "notes/a.txt",
-                  "operation": "edit",
-                  "bytes": "12",
-                  "replacements": 1,
-                  "beforeSHA256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-                  "afterSHA256": "9999999999999999999999999999999999999999999999999999999999999999"
-                }
-              }
-            }
-          },
-          "r": "ok",
-          "ev": {
-            "kind": "computer.workspace-mutation",
-            "operationId": "00000000-0000-4000-8000-0000000000ee",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "notes/a.txt",
-            "operation": "edit",
-            "bytes": 12,
-            "replacements": 1,
-            "beforeSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-            "afterSha256": "9999999999999999999999999999999999999999999999999999999999999999",
-            "resultRetention": "durable",
-            "redelivered": false
-          },
-          "e": [
-            "profile",
-            "edit:00000000-0000-4000-9000-000000000001|1|00000000-0000-4000-8000-000000000001|notes/a.txt|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|old|new",
-            "release"
-          ],
-          "d": "1454f3404b4c43e7"
         }
       ]
     },
@@ -4017,42 +2879,6 @@
       "name": "a preview of settings that moved on",
       "document": "write",
       "steps": [
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/a/notes/a.txt"
-          },
-          "core": {
-            "snapshot": {
-              "root": {
-                "path": "/farol-folders/a",
-                "device": "1",
-                "inode": "2"
-              },
-              "workspaceId": "00000000-0000-4000-8000-000000000001",
-              "relativePath": "notes/a.txt",
-              "bytes": 12,
-              "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-            }
-          },
-          "ids": ["00000000-0000-4000-9000-000000000001"],
-          "r": "ok",
-          "ev": {
-            "kind": "computer.workspace-edit-preview",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "notes/a.txt",
-            "bytes": 12,
-            "beforeSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-            "expiresAt": "2026-10-04T09:10:00.000Z"
-          },
-          "e": [
-            "picker",
-            "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
-          ],
-          "d": "1454f3404b4c43e7"
-        },
         {
           "op": "check",
           "a": {
@@ -4068,7 +2894,9 @@
               }
             }
           },
-          "disk": { "/farol-folders/a": null },
+          "disk": {
+            "/farol-folders/a": null
+          },
           "r": "WORKSPACE_NOT_FOUND",
           "e": ["measure:/farol-folders/a", "check"],
           "d": "a30f64ab4e092a7a"
@@ -4102,914 +2930,6 @@
             "verify"
           ],
           "d": "78511f86cb1210d2"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "r": "WORKSPACE_VERIFICATION_REQUIRED",
-          "e": [],
-          "d": "78511f86cb1210d2"
-        }
-      ]
-    },
-    {
-      "name": "no mutation owner",
-      "document": "write",
-      "steps": [
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/a/notes/a.txt"
-          },
-          "core": {
-            "snapshot": {
-              "root": {
-                "path": "/farol-folders/a",
-                "device": "1",
-                "inode": "2"
-              },
-              "workspaceId": "00000000-0000-4000-8000-000000000001",
-              "relativePath": "notes/a.txt",
-              "bytes": 12,
-              "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-            }
-          },
-          "ids": ["00000000-0000-4000-9000-000000000001"],
-          "r": "ok",
-          "ev": {
-            "kind": "computer.workspace-edit-preview",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "notes/a.txt",
-            "bytes": 12,
-            "beforeSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-            "expiresAt": "2026-10-04T09:10:00.000Z"
-          },
-          "e": [
-            "picker",
-            "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
-          ],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "core": { "profile": "unavailable" },
-          "r": "WORKSPACE_MUTATION_FAILED",
-          "e": ["profile"],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
-          "e": [],
-          "d": "1454f3404b4c43e7"
-        }
-      ]
-    },
-    {
-      "name": "an edit answering {\"state\":\"pending\"} \"\"",
-      "document": "write",
-      "steps": [
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/a/notes/a.txt"
-          },
-          "core": {
-            "snapshot": {
-              "root": {
-                "path": "/farol-folders/a",
-                "device": "1",
-                "inode": "2"
-              },
-              "workspaceId": "00000000-0000-4000-8000-000000000001",
-              "relativePath": "notes/a.txt",
-              "bytes": 12,
-              "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-            }
-          },
-          "ids": ["00000000-0000-4000-9000-000000000001"],
-          "r": "ok",
-          "ev": {
-            "kind": "computer.workspace-edit-preview",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "notes/a.txt",
-            "bytes": 12,
-            "beforeSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-            "expiresAt": "2026-10-04T09:10:00.000Z"
-          },
-          "e": [
-            "picker",
-            "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
-          ],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "core": { "edit": { "state": "pending" } },
-          "r": "WORKSPACE_MUTATION_IN_PROGRESS",
-          "e": [
-            "profile",
-            "edit:00000000-0000-4000-9000-000000000001|1|00000000-0000-4000-8000-000000000001|notes/a.txt|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|old|new",
-            "release"
-          ],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "core": {
-            "edit": {
-              "state": "offered",
-              "retention": "durable",
-              "receiptId": "1",
-              "result": {
-                "operationId": "00000000-0000-4000-8000-0000000000ee",
-                "workspaceId": "00000000-0000-4000-8000-000000000001",
-                "computerGeneration": "1",
-                "phase": "completed",
-                "publication": "durable",
-                "receipt": {
-                  "relativePath": "notes/a.txt",
-                  "operation": "edit",
-                  "bytes": "12",
-                  "replacements": 1,
-                  "beforeSHA256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-                  "afterSHA256": "9999999999999999999999999999999999999999999999999999999999999999"
-                }
-              }
-            }
-          },
-          "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
-          "e": [],
-          "d": "1454f3404b4c43e7"
-        }
-      ]
-    },
-    {
-      "name": "an edit answering {\"state\":\"offered\",\"retention\":\"memory_o \"WORKSPACE_EDIT_NOT_UNIQUE\"",
-      "document": "write",
-      "steps": [
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/a/notes/a.txt"
-          },
-          "core": {
-            "snapshot": {
-              "root": {
-                "path": "/farol-folders/a",
-                "device": "1",
-                "inode": "2"
-              },
-              "workspaceId": "00000000-0000-4000-8000-000000000001",
-              "relativePath": "notes/a.txt",
-              "bytes": 12,
-              "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-            }
-          },
-          "ids": ["00000000-0000-4000-9000-000000000001"],
-          "r": "ok",
-          "ev": {
-            "kind": "computer.workspace-edit-preview",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "notes/a.txt",
-            "bytes": 12,
-            "beforeSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-            "expiresAt": "2026-10-04T09:10:00.000Z"
-          },
-          "e": [
-            "picker",
-            "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
-          ],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "core": {
-            "edit": {
-              "state": "offered",
-              "retention": "memory_only",
-              "receiptId": "1",
-              "result": {
-                "operationId": "00000000-0000-4000-8000-0000000000ee",
-                "workspaceId": "00000000-0000-4000-8000-000000000001",
-                "computerGeneration": "1",
-                "phase": "failed",
-                "publication": "memory_only",
-                "failure": {
-                  "code": "WORKSPACE_EDIT_NOT_UNIQUE",
-                  "source": "operation-store"
-                }
-              }
-            }
-          },
-          "r": "WORKSPACE_EDIT_NOT_UNIQUE",
-          "e": [
-            "profile",
-            "edit:00000000-0000-4000-9000-000000000001|1|00000000-0000-4000-8000-000000000001|notes/a.txt|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|old|new",
-            "release"
-          ],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "core": {
-            "edit": {
-              "state": "offered",
-              "retention": "durable",
-              "receiptId": "1",
-              "result": {
-                "operationId": "00000000-0000-4000-8000-0000000000ee",
-                "workspaceId": "00000000-0000-4000-8000-000000000001",
-                "computerGeneration": "1",
-                "phase": "completed",
-                "publication": "durable",
-                "receipt": {
-                  "relativePath": "notes/a.txt",
-                  "operation": "edit",
-                  "bytes": "12",
-                  "replacements": 1,
-                  "beforeSHA256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-                  "afterSHA256": "9999999999999999999999999999999999999999999999999999999999999999"
-                }
-              }
-            }
-          },
-          "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
-          "e": [],
-          "d": "1454f3404b4c43e7"
-        }
-      ]
-    },
-    {
-      "name": "an edit answering {\"state\":\"offered\",\"retention\":\"memory_o \"COMPUTER_MUTATION_OPERATION_CONFLICT\"",
-      "document": "write",
-      "steps": [
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/a/notes/a.txt"
-          },
-          "core": {
-            "snapshot": {
-              "root": {
-                "path": "/farol-folders/a",
-                "device": "1",
-                "inode": "2"
-              },
-              "workspaceId": "00000000-0000-4000-8000-000000000001",
-              "relativePath": "notes/a.txt",
-              "bytes": 12,
-              "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-            }
-          },
-          "ids": ["00000000-0000-4000-9000-000000000001"],
-          "r": "ok",
-          "ev": {
-            "kind": "computer.workspace-edit-preview",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "notes/a.txt",
-            "bytes": 12,
-            "beforeSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-            "expiresAt": "2026-10-04T09:10:00.000Z"
-          },
-          "e": [
-            "picker",
-            "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
-          ],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "core": {
-            "edit": {
-              "state": "offered",
-              "retention": "memory_only",
-              "receiptId": "1",
-              "result": {
-                "operationId": "00000000-0000-4000-8000-0000000000ee",
-                "workspaceId": "00000000-0000-4000-8000-000000000001",
-                "computerGeneration": "1",
-                "phase": "failed",
-                "publication": "memory_only",
-                "failure": {
-                  "code": "COMPUTER_MUTATION_OPERATION_CONFLICT",
-                  "source": "operation-store"
-                }
-              }
-            }
-          },
-          "r": "WORKSPACE_MUTATION_CONFLICT",
-          "e": [
-            "profile",
-            "edit:00000000-0000-4000-9000-000000000001|1|00000000-0000-4000-8000-000000000001|notes/a.txt|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|old|new",
-            "release"
-          ],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "core": {
-            "edit": {
-              "state": "offered",
-              "retention": "durable",
-              "receiptId": "1",
-              "result": {
-                "operationId": "00000000-0000-4000-8000-0000000000ee",
-                "workspaceId": "00000000-0000-4000-8000-000000000001",
-                "computerGeneration": "1",
-                "phase": "completed",
-                "publication": "durable",
-                "receipt": {
-                  "relativePath": "notes/a.txt",
-                  "operation": "edit",
-                  "bytes": "12",
-                  "replacements": 1,
-                  "beforeSHA256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-                  "afterSHA256": "9999999999999999999999999999999999999999999999999999999999999999"
-                }
-              }
-            }
-          },
-          "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
-          "e": [],
-          "d": "1454f3404b4c43e7"
-        }
-      ]
-    },
-    {
-      "name": "an edit answering {\"state\":\"offered\",\"retention\":\"memory_o \"AUTHORITY_PATH_DENIED\"",
-      "document": "write",
-      "steps": [
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/a/notes/a.txt"
-          },
-          "core": {
-            "snapshot": {
-              "root": {
-                "path": "/farol-folders/a",
-                "device": "1",
-                "inode": "2"
-              },
-              "workspaceId": "00000000-0000-4000-8000-000000000001",
-              "relativePath": "notes/a.txt",
-              "bytes": 12,
-              "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-            }
-          },
-          "ids": ["00000000-0000-4000-9000-000000000001"],
-          "r": "ok",
-          "ev": {
-            "kind": "computer.workspace-edit-preview",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "notes/a.txt",
-            "bytes": 12,
-            "beforeSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-            "expiresAt": "2026-10-04T09:10:00.000Z"
-          },
-          "e": [
-            "picker",
-            "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
-          ],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "core": {
-            "edit": {
-              "state": "offered",
-              "retention": "memory_only",
-              "receiptId": "1",
-              "result": {
-                "operationId": "00000000-0000-4000-8000-0000000000ee",
-                "workspaceId": "00000000-0000-4000-8000-000000000001",
-                "computerGeneration": "1",
-                "phase": "failed",
-                "publication": "memory_only",
-                "failure": {
-                  "code": "AUTHORITY_PATH_DENIED",
-                  "source": "operation-store"
-                }
-              }
-            }
-          },
-          "r": "WORKSPACE_WRITE_APPROVAL_REQUIRED",
-          "e": [
-            "profile",
-            "edit:00000000-0000-4000-9000-000000000001|1|00000000-0000-4000-8000-000000000001|notes/a.txt|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|old|new",
-            "release"
-          ],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "core": {
-            "edit": {
-              "state": "offered",
-              "retention": "durable",
-              "receiptId": "1",
-              "result": {
-                "operationId": "00000000-0000-4000-8000-0000000000ee",
-                "workspaceId": "00000000-0000-4000-8000-000000000001",
-                "computerGeneration": "1",
-                "phase": "completed",
-                "publication": "durable",
-                "receipt": {
-                  "relativePath": "notes/a.txt",
-                  "operation": "edit",
-                  "bytes": "12",
-                  "replacements": 1,
-                  "beforeSHA256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-                  "afterSHA256": "9999999999999999999999999999999999999999999999999999999999999999"
-                }
-              }
-            }
-          },
-          "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
-          "e": [],
-          "d": "1454f3404b4c43e7"
-        }
-      ]
-    },
-    {
-      "name": "an edit answering {\"state\":\"offered\",\"retention\":\"memory_o \"WORKSPACE_HELPER_FAILED\"",
-      "document": "write",
-      "steps": [
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/a/notes/a.txt"
-          },
-          "core": {
-            "snapshot": {
-              "root": {
-                "path": "/farol-folders/a",
-                "device": "1",
-                "inode": "2"
-              },
-              "workspaceId": "00000000-0000-4000-8000-000000000001",
-              "relativePath": "notes/a.txt",
-              "bytes": 12,
-              "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-            }
-          },
-          "ids": ["00000000-0000-4000-9000-000000000001"],
-          "r": "ok",
-          "ev": {
-            "kind": "computer.workspace-edit-preview",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "notes/a.txt",
-            "bytes": 12,
-            "beforeSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-            "expiresAt": "2026-10-04T09:10:00.000Z"
-          },
-          "e": [
-            "picker",
-            "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
-          ],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "core": {
-            "edit": {
-              "state": "offered",
-              "retention": "memory_only",
-              "receiptId": "1",
-              "result": {
-                "operationId": "00000000-0000-4000-8000-0000000000ee",
-                "workspaceId": "00000000-0000-4000-8000-000000000001",
-                "computerGeneration": "1",
-                "phase": "failed",
-                "publication": "memory_only",
-                "failure": {
-                  "code": "WORKSPACE_HELPER_FAILED",
-                  "source": "operation-store"
-                }
-              }
-            }
-          },
-          "r": "WORKSPACE_MUTATION_FAILED",
-          "e": [
-            "profile",
-            "edit:00000000-0000-4000-9000-000000000001|1|00000000-0000-4000-8000-000000000001|notes/a.txt|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|old|new",
-            "release"
-          ],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "core": {
-            "edit": {
-              "state": "offered",
-              "retention": "durable",
-              "receiptId": "1",
-              "result": {
-                "operationId": "00000000-0000-4000-8000-0000000000ee",
-                "workspaceId": "00000000-0000-4000-8000-000000000001",
-                "computerGeneration": "1",
-                "phase": "completed",
-                "publication": "durable",
-                "receipt": {
-                  "relativePath": "notes/a.txt",
-                  "operation": "edit",
-                  "bytes": "12",
-                  "replacements": 1,
-                  "beforeSHA256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-                  "afterSHA256": "9999999999999999999999999999999999999999999999999999999999999999"
-                }
-              }
-            }
-          },
-          "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
-          "e": [],
-          "d": "1454f3404b4c43e7"
-        }
-      ]
-    },
-    {
-      "name": "an edit answering {\"state\":\"offered\",\"retention\":\"memory_o \"WORKSPACE_MUTATION_OUTCOME_UNKNOWN\"",
-      "document": "write",
-      "steps": [
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/a/notes/a.txt"
-          },
-          "core": {
-            "snapshot": {
-              "root": {
-                "path": "/farol-folders/a",
-                "device": "1",
-                "inode": "2"
-              },
-              "workspaceId": "00000000-0000-4000-8000-000000000001",
-              "relativePath": "notes/a.txt",
-              "bytes": 12,
-              "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-            }
-          },
-          "ids": ["00000000-0000-4000-9000-000000000001"],
-          "r": "ok",
-          "ev": {
-            "kind": "computer.workspace-edit-preview",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "notes/a.txt",
-            "bytes": 12,
-            "beforeSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-            "expiresAt": "2026-10-04T09:10:00.000Z"
-          },
-          "e": [
-            "picker",
-            "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
-          ],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "core": {
-            "edit": {
-              "state": "offered",
-              "retention": "memory_only",
-              "receiptId": "1",
-              "result": {
-                "operationId": "00000000-0000-4000-8000-0000000000ee",
-                "workspaceId": "00000000-0000-4000-8000-000000000001",
-                "computerGeneration": "1",
-                "phase": "outcome_unknown",
-                "publication": "memory_only",
-                "failure": {
-                  "code": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
-                  "source": "operation-store"
-                }
-              }
-            }
-          },
-          "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
-          "e": [
-            "profile",
-            "edit:00000000-0000-4000-9000-000000000001|1|00000000-0000-4000-8000-000000000001|notes/a.txt|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|old|new",
-            "release"
-          ],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "core": {
-            "edit": {
-              "state": "offered",
-              "retention": "durable",
-              "receiptId": "1",
-              "result": {
-                "operationId": "00000000-0000-4000-8000-0000000000ee",
-                "workspaceId": "00000000-0000-4000-8000-000000000001",
-                "computerGeneration": "1",
-                "phase": "completed",
-                "publication": "durable",
-                "receipt": {
-                  "relativePath": "notes/a.txt",
-                  "operation": "edit",
-                  "bytes": "12",
-                  "replacements": 1,
-                  "beforeSHA256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-                  "afterSHA256": "9999999999999999999999999999999999999999999999999999999999999999"
-                }
-              }
-            }
-          },
-          "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
-          "e": [],
-          "d": "1454f3404b4c43e7"
-        }
-      ]
-    },
-    {
-      "name": "an edit answering {\"refused\":\"settings_delivery_conflict\"} \"\"",
-      "document": "write",
-      "steps": [
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/a/notes/a.txt"
-          },
-          "core": {
-            "snapshot": {
-              "root": {
-                "path": "/farol-folders/a",
-                "device": "1",
-                "inode": "2"
-              },
-              "workspaceId": "00000000-0000-4000-8000-000000000001",
-              "relativePath": "notes/a.txt",
-              "bytes": 12,
-              "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-            }
-          },
-          "ids": ["00000000-0000-4000-9000-000000000001"],
-          "r": "ok",
-          "ev": {
-            "kind": "computer.workspace-edit-preview",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "notes/a.txt",
-            "bytes": 12,
-            "beforeSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-            "expiresAt": "2026-10-04T09:10:00.000Z"
-          },
-          "e": [
-            "picker",
-            "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
-          ],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "core": { "edit": { "refused": "settings_delivery_conflict" } },
-          "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
-          "e": [
-            "profile",
-            "edit:00000000-0000-4000-9000-000000000001|1|00000000-0000-4000-8000-000000000001|notes/a.txt|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|old|new",
-            "release"
-          ],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "core": {
-            "edit": {
-              "state": "offered",
-              "retention": "durable",
-              "receiptId": "1",
-              "result": {
-                "operationId": "00000000-0000-4000-8000-0000000000ee",
-                "workspaceId": "00000000-0000-4000-8000-000000000001",
-                "computerGeneration": "1",
-                "phase": "completed",
-                "publication": "durable",
-                "receipt": {
-                  "relativePath": "notes/a.txt",
-                  "operation": "edit",
-                  "bytes": "12",
-                  "replacements": 1,
-                  "beforeSHA256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-                  "afterSHA256": "9999999999999999999999999999999999999999999999999999999999999999"
-                }
-              }
-            }
-          },
-          "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
-          "e": [],
-          "d": "1454f3404b4c43e7"
-        }
-      ]
-    },
-    {
-      "name": "an edit answering {\"unknown\":\"connection_lost\"} \"\"",
-      "document": "write",
-      "steps": [
-        {
-          "op": "prepare",
-          "a": {
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "file": "/farol-folders/a/notes/a.txt"
-          },
-          "core": {
-            "snapshot": {
-              "root": {
-                "path": "/farol-folders/a",
-                "device": "1",
-                "inode": "2"
-              },
-              "workspaceId": "00000000-0000-4000-8000-000000000001",
-              "relativePath": "notes/a.txt",
-              "bytes": 12,
-              "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-            }
-          },
-          "ids": ["00000000-0000-4000-9000-000000000001"],
-          "r": "ok",
-          "ev": {
-            "kind": "computer.workspace-edit-preview",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "workspaceId": "00000000-0000-4000-8000-000000000001",
-            "relativePath": "notes/a.txt",
-            "bytes": 12,
-            "beforeSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-            "expiresAt": "2026-10-04T09:10:00.000Z"
-          },
-          "e": [
-            "picker",
-            "snapshot:1:00000000-0000-4000-8000-000000000001:notes/a.txt"
-          ],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "core": { "edit": { "unknown": "connection_lost" } },
-          "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
-          "e": [
-            "profile",
-            "edit:00000000-0000-4000-9000-000000000001|1|00000000-0000-4000-8000-000000000001|notes/a.txt|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|old|new",
-            "release"
-          ],
-          "d": "1454f3404b4c43e7"
-        },
-        {
-          "op": "apply",
-          "a": {
-            "kind": "computer.apply-workspace-edit",
-            "operationId": "00000000-0000-4000-9000-000000000001",
-            "oldText": "old",
-            "newText": "new"
-          },
-          "core": {
-            "edit": {
-              "state": "offered",
-              "retention": "durable",
-              "receiptId": "1",
-              "result": {
-                "operationId": "00000000-0000-4000-8000-0000000000ee",
-                "workspaceId": "00000000-0000-4000-8000-000000000001",
-                "computerGeneration": "1",
-                "phase": "completed",
-                "publication": "durable",
-                "receipt": {
-                  "relativePath": "notes/a.txt",
-                  "operation": "edit",
-                  "bytes": "12",
-                  "replacements": 1,
-                  "beforeSHA256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-                  "afterSHA256": "9999999999999999999999999999999999999999999999999999999999999999"
-                }
-              }
-            }
-          },
-          "r": "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND",
-          "e": [],
-          "d": "1454f3404b4c43e7"
         }
       ]
     },
@@ -5019,37 +2939,51 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-000000000007" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-000000000007"
+          },
           "r": "WORKSPACE_MUTATION_NOT_PENDING",
           "e": [],
           "d": "3982537005f8e38f"
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-000000000007" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-000000000007"
+          },
           "r": "WORKSPACE_MUTATION_NOT_PENDING",
           "e": [],
           "d": "3982537005f8e38f"
         },
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
-          "f": { "editing": true },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
+          "f": {
+            "editing": true
+          },
           "r": "WORKSPACE_MUTATION_IN_PROGRESS",
           "e": [],
           "d": "3982537005f8e38f"
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
-          "f": { "editing": true },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
+          "f": {
+            "editing": true
+          },
           "r": "WORKSPACE_MUTATION_IN_PROGRESS",
           "e": [],
           "d": "3982537005f8e38f"
         },
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "core": {
             "observe": {
               "state": "offered",
@@ -5091,8 +3025,12 @@
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
-          "core": { "ack": {} },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
+          "core": {
+            "ack": {}
+          },
           "r": "ok",
           "e": ["ack:00000000-0000-4000-8000-0000000000ee"],
           "d": "3982537005f8e38f"
@@ -5105,16 +3043,28 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
-          "core": { "observe": { "state": "pending" } },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
+          "core": {
+            "observe": {
+              "state": "pending"
+            }
+          },
           "r": "WORKSPACE_MUTATION_IN_PROGRESS",
           "e": ["observe:00000000-0000-4000-8000-0000000000ee"],
           "d": "3982537005f8e38f"
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
-          "core": { "ack": { "refused": "settings_delivery_offer_missing" } },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
+          "core": {
+            "ack": {
+              "refused": "settings_delivery_offer_missing"
+            }
+          },
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": ["ack:00000000-0000-4000-8000-0000000000ee"],
           "d": "3982537005f8e38f"
@@ -5127,7 +3077,9 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "core": {
             "observe": {
               "state": "offered",
@@ -5152,8 +3104,14 @@
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
-          "core": { "ack": { "refused": "settings_delivery_offer_missing" } },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
+          "core": {
+            "ack": {
+              "refused": "settings_delivery_offer_missing"
+            }
+          },
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": ["ack:00000000-0000-4000-8000-0000000000ee"],
           "d": "3982537005f8e38f"
@@ -5166,16 +3124,28 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
-          "core": { "observe": { "refused": "settings_delivery_conflict" } },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
+          "core": {
+            "observe": {
+              "refused": "settings_delivery_conflict"
+            }
+          },
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": ["observe:00000000-0000-4000-8000-0000000000ee"],
           "d": "3982537005f8e38f"
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
-          "core": { "ack": { "refused": "settings_delivery_offer_missing" } },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
+          "core": {
+            "ack": {
+              "refused": "settings_delivery_offer_missing"
+            }
+          },
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": ["ack:00000000-0000-4000-8000-0000000000ee"],
           "d": "3982537005f8e38f"
@@ -5188,14 +3158,18 @@
       "steps": [
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "WORKSPACE_MUTATION_NOT_PENDING",
           "e": [],
           "d": "ebf147cb4d7d7c02"
@@ -5208,14 +3182,18 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "WORKSPACE_MUTATION_NOT_ADMITTED",
           "e": [],
           "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
@@ -5228,15 +3206,23 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
-          "journal": [{ "at": "" }],
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
+          "journal": [
+            {
+              "at": ""
+            }
+          ],
           "r": "WORKSPACE_MUTATION_NOT_ADMITTED",
           "e": [],
           "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
@@ -5249,15 +3235,26 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
-          "journal": [{ "at": "" }, { "at": "mutations" }],
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
+          "journal": [
+            {
+              "at": ""
+            },
+            {
+              "at": "mutations"
+            }
+          ],
           "r": "WORKSPACE_MUTATION_NOT_ADMITTED",
           "e": [],
           "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
@@ -5270,10 +3267,16 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "journal": [
-            { "at": "" },
-            { "at": "mutations" },
+            {
+              "at": ""
+            },
+            {
+              "at": "mutations"
+            },
             {
               "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
               "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"completed\",\"outcome\":{\"receipt\":{\"kind\":\"workspace.mutation\",\"operation\":\"edit\",\"relativePath\":\"notes/a.txt\",\"bytes\":12,\"replacements\":1,\"beforeSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"afterSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"}}}}\n"
@@ -5298,7 +3301,9 @@
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
@@ -5311,10 +3316,16 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "journal": [
-            { "at": "" },
-            { "at": "mutations" },
+            {
+              "at": ""
+            },
+            {
+              "at": "mutations"
+            },
             {
               "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
               "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"completed\",\"outcome\":{\"receipt\":{\"kind\":\"workspace.mutation\",\"operation\":\"write\",\"relativePath\":\"notes/a.txt\",\"bytes\":12,\"replacements\":1,\"beforeSha256\":null,\"afterSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"}}}}\n"
@@ -5339,7 +3350,9 @@
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
@@ -5352,10 +3365,16 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "journal": [
-            { "at": "" },
-            { "at": "mutations" },
+            {
+              "at": ""
+            },
+            {
+              "at": "mutations"
+            },
             {
               "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
               "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"failed\",\"outcome\":{\"code\":\"WORKSPACE_MUTATION_CONFLICT\",\"source\":\"native-workspace\"}}}\n"
@@ -5367,7 +3386,9 @@
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
@@ -5380,10 +3401,16 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "journal": [
-            { "at": "" },
-            { "at": "mutations" },
+            {
+              "at": ""
+            },
+            {
+              "at": "mutations"
+            },
             {
               "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
               "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"failed\",\"outcome\":{\"code\":\"AUTHORITY_PATH_DENIED\",\"source\":\"computer-policy\"}}}\n"
@@ -5395,7 +3422,9 @@
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
@@ -5408,10 +3437,16 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "journal": [
-            { "at": "" },
-            { "at": "mutations" },
+            {
+              "at": ""
+            },
+            {
+              "at": "mutations"
+            },
             {
               "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
               "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"failed\",\"outcome\":{\"code\":\"WORKSPACE_HELPER_FAILED\",\"source\":\"operation-store\"}}}\n"
@@ -5423,7 +3458,9 @@
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
@@ -5436,10 +3473,16 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "journal": [
-            { "at": "" },
-            { "at": "mutations" },
+            {
+              "at": ""
+            },
+            {
+              "at": "mutations"
+            },
             {
               "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
               "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"prepared\",\"outcome\":null}}\n"
@@ -5451,7 +3494,9 @@
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "402af19d69b7b808"
@@ -5464,10 +3509,16 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "journal": [
-            { "at": "" },
-            { "at": "mutations" },
+            {
+              "at": ""
+            },
+            {
+              "at": "mutations"
+            },
             {
               "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
               "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"outcome_unknown\",\"outcome\":{\"code\":\"WORKSPACE_MUTATION_OUTCOME_UNKNOWN\",\"source\":\"operation-store\"}}}\n"
@@ -5479,7 +3530,9 @@
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "402af19d69b7b808"
@@ -5492,10 +3545,16 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "journal": [
-            { "at": "" },
-            { "at": "mutations" },
+            {
+              "at": ""
+            },
+            {
+              "at": "mutations"
+            },
             {
               "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
               "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-00000000000c\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"completed\",\"outcome\":{\"receipt\":{\"kind\":\"workspace.mutation\",\"operation\":\"edit\",\"relativePath\":\"notes/a.txt\",\"bytes\":12,\"replacements\":1,\"beforeSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"afterSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"}}}}\n"
@@ -5507,7 +3566,9 @@
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
@@ -5520,10 +3581,16 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "journal": [
-            { "at": "" },
-            { "at": "mutations" },
+            {
+              "at": ""
+            },
+            {
+              "at": "mutations"
+            },
             {
               "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
               "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":2,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"completed\",\"outcome\":{\"receipt\":{\"kind\":\"workspace.mutation\",\"operation\":\"edit\",\"relativePath\":\"notes/a.txt\",\"bytes\":12,\"replacements\":1,\"beforeSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"afterSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"}}}}\n"
@@ -5535,7 +3602,9 @@
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
@@ -5548,10 +3617,16 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "journal": [
-            { "at": "" },
-            { "at": "mutations" },
+            {
+              "at": ""
+            },
+            {
+              "at": "mutations"
+            },
             {
               "at": "mutations/8c95efb041437b65f4cec15ccb279f4435bd4b7c59b8af3f554b0b33de8d6255.json",
               "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"completed\",\"outcome\":{\"receipt\":{\"kind\":\"workspace.mutation\",\"operation\":\"edit\",\"relativePath\":\"notes/a.txt\",\"bytes\":12,\"replacements\":1,\"beforeSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"afterSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"}}}}\n"
@@ -5563,7 +3638,9 @@
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
@@ -5576,10 +3653,16 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "journal": [
-            { "at": "" },
-            { "at": "mutations" },
+            {
+              "at": ""
+            },
+            {
+              "at": "mutations"
+            },
             {
               "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
               "text": "{"
@@ -5591,7 +3674,9 @@
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
@@ -5604,10 +3689,16 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "journal": [
-            { "at": "" },
-            { "at": "mutations" },
+            {
+              "at": ""
+            },
+            {
+              "at": "mutations"
+            },
             {
               "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
               "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"completed\",\"outcome\":{\"receipt\":{\"kind\":\"workspace.mutation\",\"operation\":\"edit\",\"relativePath\":\"notes/a.txt\",\"bytes\":12,\"replacements\":1,\"beforeSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"afterSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"}},\"extra\":true}}\n"
@@ -5619,7 +3710,9 @@
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
@@ -5632,10 +3725,16 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "journal": [
-            { "at": "" },
-            { "at": "mutations" },
+            {
+              "at": ""
+            },
+            {
+              "at": "mutations"
+            },
             {
               "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
               "text": "{\"schemaVersion\":1,\"kind\":\"workspace_run\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"completed\",\"outcome\":{\"receipt\":{\"kind\":\"workspace.mutation\",\"operation\":\"edit\",\"relativePath\":\"notes/a.txt\",\"bytes\":12,\"replacements\":1,\"beforeSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"afterSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"}}}}\n"
@@ -5647,7 +3746,9 @@
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
@@ -5660,10 +3761,16 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "journal": [
-            { "at": "" },
-            { "at": "mutations" },
+            {
+              "at": ""
+            },
+            {
+              "at": "mutations"
+            },
             {
               "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
               "text": "{\"schemaVersion\":2,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"completed\",\"outcome\":{\"receipt\":{\"kind\":\"workspace.mutation\",\"operation\":\"edit\",\"relativePath\":\"notes/a.txt\",\"bytes\":12,\"replacements\":1,\"beforeSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"afterSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"}}}}\n"
@@ -5675,7 +3782,9 @@
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
@@ -5688,10 +3797,16 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "journal": [
-            { "at": "" },
-            { "at": "mutations" },
+            {
+              "at": ""
+            },
+            {
+              "at": "mutations"
+            },
             {
               "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
               "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"completed\",\"outcome\":null}}\n"
@@ -5703,7 +3818,9 @@
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
@@ -5716,10 +3833,16 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "journal": [
-            { "at": "" },
-            { "at": "mutations" },
+            {
+              "at": ""
+            },
+            {
+              "at": "mutations"
+            },
             {
               "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
               "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"failed\",\"outcome\":{\"code\":\"WORKSPACE_MUTATION_OUTCOME_UNKNOWN\",\"source\":\"operation-store\"}}}\n"
@@ -5731,7 +3854,9 @@
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
@@ -5744,10 +3869,16 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "journal": [
-            { "at": "" },
-            { "at": "mutations" },
+            {
+              "at": ""
+            },
+            {
+              "at": "mutations"
+            },
             {
               "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
               "text": ""
@@ -5759,7 +3890,9 @@
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
@@ -5772,10 +3905,16 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "journal": [
-            { "at": "" },
-            { "at": "mutations" },
+            {
+              "at": ""
+            },
+            {
+              "at": "mutations"
+            },
             {
               "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
               "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"completed\",\"outcome\":{\"receipt\":{\"kind\":\"workspace.mutation\",\"operation\":\"edit\",\"relativePath\":\"notes/a.txt\",\"bytes\":12,\"replacements\":1,\"beforeSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"afterSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"}}}}\n",
@@ -5801,7 +3940,9 @@
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
@@ -5814,10 +3955,16 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "journal": [
-            { "at": "" },
-            { "at": "mutations" },
+            {
+              "at": ""
+            },
+            {
+              "at": "mutations"
+            },
             {
               "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
               "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"completed\",\"outcome\":{\"receipt\":{\"kind\":\"workspace.mutation\",\"operation\":\"edit\",\"relativePath\":\"notes/a.txt\",\"bytes\":12,\"replacements\":1,\"beforeSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"afterSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"}}}}\n",
@@ -5830,7 +3977,9 @@
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
@@ -5843,10 +3992,16 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "journal": [
-            { "at": "" },
-            { "at": "mutations" },
+            {
+              "at": ""
+            },
+            {
+              "at": "mutations"
+            },
             {
               "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
               "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"completed\",\"outcome\":{\"receipt\":{\"kind\":\"workspace.mutation\",\"operation\":\"edit\",\"relativePath\":\"notes/a.txt\",\"bytes\":12,\"replacements\":1,\"beforeSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"afterSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"}}}}\n",
@@ -5859,7 +4014,9 @@
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
@@ -5872,10 +4029,16 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "journal": [
-            { "at": "" },
-            { "at": "mutations" },
+            {
+              "at": ""
+            },
+            {
+              "at": "mutations"
+            },
             {
               "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
               "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"completed\",\"outcome\":{\"receipt\":{\"kind\":\"workspace.mutation\",\"operation\":\"edit\",\"relativePath\":\"notes/a.txt\",\"bytes\":12,\"replacements\":1,\"beforeSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"afterSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"}}}}\n"
@@ -5891,7 +4054,9 @@
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
@@ -5904,10 +4069,16 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "journal": [
-            { "at": "" },
-            { "at": "mutations" },
+            {
+              "at": ""
+            },
+            {
+              "at": "mutations"
+            },
             {
               "at": "kept",
               "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"completed\",\"outcome\":{\"receipt\":{\"kind\":\"workspace.mutation\",\"operation\":\"edit\",\"relativePath\":\"notes/a.txt\",\"bytes\":12,\"replacements\":1,\"beforeSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"afterSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"}}}}\n"
@@ -5923,7 +4094,9 @@
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
@@ -5936,10 +4109,16 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "journal": [
-            { "at": "" },
-            { "at": "mutations" },
+            {
+              "at": ""
+            },
+            {
+              "at": "mutations"
+            },
             {
               "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json"
             }
@@ -5950,7 +4129,9 @@
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
@@ -5963,10 +4144,16 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "journal": [
-            { "at": "" },
-            { "at": "mutations" },
+            {
+              "at": ""
+            },
+            {
+              "at": "mutations"
+            },
             {
               "at": "mutations/697e1c683f05f177cad84e6c3603fb5393cee2069356b627735bb9a1db0ea83e.json",
               "text": "{\"schemaVersion\":1,\"kind\":\"workspace_mutation\",\"record\":{\"identity\":{\"operationId\":\"00000000-0000-4000-8000-0000000000ee\",\"ownerId\":\"owner-desktop\",\"sessionId\":\"desktop-computer-session\",\"taskId\":\"desktop-computer-task\",\"taskEpoch\":1,\"participantId\":\"desktop-main\"},\"workspaceId\":\"00000000-0000-4000-8000-000000000001\",\"requestDigest\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"phase\":\"completed\",\"outcome\":{\"receipt\":{\"kind\":\"workspace.mutation\",\"operation\":\"edit\",\"relativePath\":\"notes/a.txt\",\"bytes\":12,\"replacements\":1,\"beforeSha256\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\"afterSha256\":\"9999999999999999999999999999999999999999999999999999999999999999\"}}}}\n"
@@ -5982,7 +4169,9 @@
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
@@ -5995,15 +4184,27 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
-          "journal": [{ "at": "" }, { "at": "mutations", "mode": 488 }],
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
+          "journal": [
+            {
+              "at": ""
+            },
+            {
+              "at": "mutations",
+              "mode": 488
+            }
+          ],
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": [],
           "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
@@ -6016,15 +4217,27 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
-          "journal": [{ "at": "", "mode": 493 }, { "at": "mutations" }],
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
+          "journal": [
+            {
+              "at": "",
+              "mode": 493
+            },
+            {
+              "at": "mutations"
+            }
+          ],
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": [],
           "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
@@ -6037,11 +4250,20 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "journal": [
-            { "at": "" },
-            { "at": "kept" },
-            { "at": "mutations", "link": "kept" }
+            {
+              "at": ""
+            },
+            {
+              "at": "kept"
+            },
+            {
+              "at": "mutations",
+              "link": "kept"
+            }
           ],
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": [],
@@ -6049,7 +4271,9 @@
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
@@ -6062,11 +4286,20 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "journal": [
-            { "at": "../kept" },
-            { "at": "../kept/mutations" },
-            { "at": "", "link": "kept" }
+            {
+              "at": "../kept"
+            },
+            {
+              "at": "../kept/mutations"
+            },
+            {
+              "at": "",
+              "link": "kept"
+            }
           ],
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": [],
@@ -6074,7 +4307,9 @@
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
@@ -6087,15 +4322,24 @@
       "steps": [
         {
           "op": "observe",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
-          "journal": [{ "at": "", "text": "x" }],
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
+          "journal": [
+            {
+              "at": "",
+              "text": "x"
+            }
+          ],
           "r": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
           "e": [],
           "d": "b80c317fef3d477e"
         },
         {
           "op": "ack",
-          "a": { "operationId": "00000000-0000-4000-8000-0000000000ee" },
+          "a": {
+            "operationId": "00000000-0000-4000-8000-0000000000ee"
+          },
           "r": "ok",
           "e": ["clear", "release"],
           "d": "ebf147cb4d7d7c02"
@@ -6110,7 +4354,9 @@
           "op": "launch",
           "a": {},
           "r": "ok",
-          "ev": { "drifts": [] },
+          "ev": {
+            "drifts": []
+          },
           "e": [
             "measure:/farol-folders/a",
             "realpath:/farol-folders/a",
@@ -6143,7 +4389,9 @@
             }
           },
           "r": "ok",
-          "ev": { "drifts": ["device-renumbered", "different-object"] },
+          "ev": {
+            "drifts": ["device-renumbered", "different-object"]
+          },
           "e": [
             "measure:/farol-folders/a",
             "realpath:/farol-folders/a",
@@ -6161,11 +4409,16 @@
         {
           "op": "launch",
           "a": {},
-          "disk": { "/farol-folders/a": null },
+          "disk": {
+            "/farol-folders/a": null
+          },
           "r": "ok",
           "ev": {
             "drifts": ["unmeasured"],
-            "report": { "workspaces": 1, "withdrawn": true }
+            "report": {
+              "workspaces": 1,
+              "withdrawn": true
+            }
           },
           "e": [
             "measure:/farol-folders/a",
@@ -6182,7 +4435,10 @@
           "r": "ok",
           "ev": {
             "drifts": ["unmeasured"],
-            "report": { "workspaces": 1, "withdrawn": true }
+            "report": {
+              "workspaces": 1,
+              "withdrawn": true
+            }
           },
           "e": [
             "measure:/farol-folders/a",
@@ -6202,11 +4458,17 @@
         {
           "op": "launch",
           "a": {},
-          "disk": { "/farol-folders/a": null, "/farol-folders/c": null },
+          "disk": {
+            "/farol-folders/a": null,
+            "/farol-folders/c": null
+          },
           "r": "ok",
           "ev": {
             "drifts": ["unmeasured", "unmeasured"],
-            "report": { "workspaces": 2, "withdrawn": true }
+            "report": {
+              "workspaces": 2,
+              "withdrawn": true
+            }
           },
           "e": [
             "measure:/farol-folders/a",
@@ -6225,9 +4487,13 @@
         {
           "op": "launch",
           "a": {},
-          "disk": { "/farol-folders/b": null },
+          "disk": {
+            "/farol-folders/b": null
+          },
           "r": "ok",
-          "ev": { "drifts": [] },
+          "ev": {
+            "drifts": []
+          },
           "e": [
             "measure:/farol-folders/a",
             "realpath:/farol-folders/a",
@@ -6256,7 +4522,10 @@
           "r": "ok",
           "ev": {
             "drifts": [],
-            "report": { "workspaces": 1, "withdrawn": true }
+            "report": {
+              "workspaces": 1,
+              "withdrawn": true
+            }
           },
           "e": [
             "measure:/farol-folders/a",
@@ -6277,8 +4546,12 @@
         {
           "op": "launch",
           "a": {},
-          "f": { "agent": true },
-          "disk": { "/farol-folders/a": null },
+          "f": {
+            "agent": true
+          },
+          "disk": {
+            "/farol-folders/a": null
+          },
           "r": "held",
           "ev": {
             "drifts": ["unmeasured"],
@@ -6304,8 +4577,12 @@
         {
           "op": "launch",
           "a": {},
-          "f": { "connecting": true },
-          "disk": { "/farol-folders/a": null },
+          "f": {
+            "connecting": true
+          },
+          "disk": {
+            "/farol-folders/a": null
+          },
           "r": "held",
           "ev": {
             "drifts": ["unmeasured"],
@@ -6331,8 +4608,12 @@
         {
           "op": "launch",
           "a": {},
-          "f": { "running": true },
-          "disk": { "/farol-folders/a": null },
+          "f": {
+            "running": true
+          },
+          "disk": {
+            "/farol-folders/a": null
+          },
           "r": "held",
           "ev": {
             "drifts": ["unmeasured"],
@@ -6359,8 +4640,12 @@
         {
           "op": "launch",
           "a": {},
-          "f": { "closed": true },
-          "disk": { "/farol-folders/a": null },
+          "f": {
+            "closed": true
+          },
+          "disk": {
+            "/farol-folders/a": null
+          },
           "r": "held",
           "ev": {
             "drifts": ["unmeasured"],
@@ -6386,8 +4671,15 @@
         {
           "op": "launch",
           "a": {},
-          "faults": [{ "on": "withdraw", "kind": "save" }],
-          "disk": { "/farol-folders/a": null },
+          "faults": [
+            {
+              "on": "withdraw",
+              "kind": "save"
+            }
+          ],
+          "disk": {
+            "/farol-folders/a": null
+          },
           "r": "held",
           "ev": {
             "drifts": ["unmeasured"],
@@ -6415,8 +4707,15 @@
         {
           "op": "launch",
           "a": {},
-          "faults": [{ "on": "withdraw", "kind": "readback" }],
-          "disk": { "/farol-folders/a": null },
+          "faults": [
+            {
+              "on": "withdraw",
+              "kind": "readback"
+            }
+          ],
+          "disk": {
+            "/farol-folders/a": null
+          },
           "r": "held",
           "ev": {
             "drifts": ["unmeasured"],
@@ -6444,7 +4743,9 @@
         {
           "op": "launch",
           "a": {},
-          "disk": { "/farol-folders/a": null },
+          "disk": {
+            "/farol-folders/a": null
+          },
           "r": "held",
           "ev": {
             "drifts": ["unmeasured"],

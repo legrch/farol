@@ -58,9 +58,6 @@ func (s *owner) reconcile(ctx context.Context, pending delivery.Pending) (*attem
 	if a != nil && a.receipt != nil && a.receipt.acknowledged {
 		return a, nil
 	}
-	if a != nil && a.permit != nil && !a.permit.consumed {
-		return nil, errNotReady
-	}
 	snapshot, err := s.load(ctx)
 	if err != nil {
 		return nil, err

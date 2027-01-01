@@ -18,9 +18,6 @@ type FolderRecords interface {
 	SettingsRecord
 	// Clear acknowledges an undelivered edit of the historical journal.
 	Clear(ctx context.Context, operationID string) connector.Recorded
-	// Release ends the writer's hold of one admitted edit; without a hold it
-	// does nothing.
-	Release(ctx context.Context, operationID string)
 }
 
 // FolderCheckCommand checks access to one approved folder. CheckID correlates the
@@ -33,16 +30,6 @@ type FolderCheckCommand struct {
 
 // FolderCheckResult is its answer.
 type FolderCheckResult struct{ connector.Outcome }
-
-// FolderReads are the bounded reads of saved roots, with one account of those
-// that hang.
-type FolderReads interface {
-	// Read makes one read of root within bound. Its caller takes nothing from the
-	// read where it answers an error.
-	Read(ctx, bound context.Context, root string, read func(context.Context) error) error
-	// Hangs reports a read of root that was left to run.
-	Hangs(root string) bool
-}
 
 // FolderPublication is the root's publication as the folder commands use it. A
 // refusal, which alone proves that nothing happened, is a *domain.PublicationRefusal,
@@ -68,16 +55,12 @@ type FolderConnector interface {
 // the asked generation. A refusal of a lower owner is a *domain.FolderFailure.
 type FolderBrowser interface {
 	Inspect(context.Context, FolderScope) (*FolderInspection, error)
-	List(context.Context, FolderScope) (*FolderListing, error)
-	Search(context.Context, FolderScope) (*FolderMatches, error)
-	Snapshot(context.Context, FolderScope) (*FolderContent, error)
 }
 
-// FolderScope names what one read is of. Pattern is a search's.
+// FolderScope names what one read is of.
 type FolderScope struct {
 	Generation                uint64
 	WorkspaceID, RelativePath string
-	Pattern                   string
 }
 
 // FolderInspection is the physical access of an approved root. Git is nil where
@@ -88,39 +71,12 @@ type FolderInspection struct {
 	Git              *authority.GitMetadata
 }
 
-// FolderListing is one bounded directory listing.
-type FolderListing struct {
-	Root      workspace.Root
-	Entries   []string
-	Truncated bool
-}
-
-// FolderMatches are the bounded matches of one search.
-type FolderMatches struct {
-	Root                       workspace.Root
-	Matches                    []workspace.Match
-	ResultLimited, ScanLimited bool
-}
-
-// FolderContent identifies the raw bytes of one file and carries none.
-type FolderContent struct {
-	Root                      workspace.Root
-	WorkspaceID, RelativePath string
-	Bytes                     uint64
-	SHA256                    string
-}
-
 // EditUnsent marks a failure of FolderEdits which proves that no edit was sent
 // and nothing was written. Any other failure leaves both open.
 var EditUnsent = errors.New("folder edit was not sent")
 
-// FolderEdits is the owner of the one guarded edit: it saves the pending
-// publication, sends the edit once and offers what became of it. No method
-// repeats an edit.
+// FolderEdits delivers saved outcomes and accepts their receipts.
 type FolderEdits interface {
-	// Ready reports an owner that can take an edit.
-	Ready(context.Context) error
-	Apply(context.Context, FolderEdit) (*FolderOffer, error)
 	Observe(context.Context, delivery.Pending) (*FolderOffer, error)
 	Acknowledge(context.Context, FolderReceipt) error
 }

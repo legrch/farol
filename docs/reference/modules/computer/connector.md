@@ -834,21 +834,21 @@ the word for every start of the process, the launch's own included: nothing more
 is sent and a client that is not ready is waited for no longer. A start that had
 sent its client answers as one that a Quit overtook does.
 
-| Waiting                                                                                     | Ends by                     | Longest wait after the pipe's end       |
-| ------------------------------------------------------------------------------------------- | --------------------------- | --------------------------------------- |
-| `chat.browser.next` and the turns that wait for the page                                    | `PeerGone` of the exchange  | none                                    |
-| `computer.connector.observe`, `settings.document.next`, `tunnel.observe`, `member.observe`  | the request                 | none                                    |
-| `task.context.recover` and `task.context.delete` waiting for the execution fence            | the request                 | none                                    |
-| A check whose message is authorized, a question about a file                                | no request is held open     | none                                    |
-| A start: the client's readiness                                                             | `PeerGone`                  | none                                    |
-| A start: the client's probe and doctor                                                      | any withdrawal              | TERM at once, a kill after 1 s          |
-| A start: the publication and the open of the session                                        | their own bounds, kept      | 5 s each; the publication gate has none |
-| A start: the lifecycle's preparation                                                        | its own bound, kept         | 5 s                                     |
-| A start: the write of the client's profile                                                  | its own bound, kept         | 15 s, then the stop is unknown          |
-| A stop of the tunnel client                                                                 | the client's end, kept      | 500 ms of grace, then a kill            |
-| A stop with a member of the connector that has not left                                     | the member leaving, kept    | 5 s, then the stop is unconfirmed       |
-| `computer.folder.list`, `search`, `preview` and `check` reading a root on a disk that hangs | the read's own bound        | 20 s                                    |
-| The connector's session and what its socket runs                                            | `Shutdown` of the connector | 5 s                                     |
+| Waiting                                                                                    | Ends by                     | Longest wait after the pipe's end       |
+| ------------------------------------------------------------------------------------------ | --------------------------- | --------------------------------------- |
+| `chat.browser.next` and the turns that wait for the page                                   | `PeerGone` of the exchange  | none                                    |
+| `computer.connector.observe`, `settings.document.next`, `tunnel.observe`, `member.observe` | the request                 | none                                    |
+| `task.context.recover` and `task.context.delete` waiting for the execution fence           | the request                 | none                                    |
+| A check whose message is authorized, a question about a file                               | no request is held open     | none                                    |
+| A start: the client's readiness                                                            | `PeerGone`                  | none                                    |
+| A start: the client's probe and doctor                                                     | any withdrawal              | TERM at once, a kill after 1 s          |
+| A start: the publication and the open of the session                                       | their own bounds, kept      | 5 s each; the publication gate has none |
+| A start: the lifecycle's preparation                                                       | its own bound, kept         | 5 s                                     |
+| A start: the write of the client's profile                                                 | its own bound, kept         | 15 s, then the stop is unknown          |
+| A stop of the tunnel client                                                                | the client's end, kept      | 500 ms of grace, then a kill            |
+| A stop with a member of the connector that has not left                                    | the member leaving, kept    | 5 s, then the stop is unconfirmed       |
+| `computer.folder.check` reading a root on a disk that hangs                                | the read's own bound        | 20 s                                    |
+| The connector's session and what its socket runs                                           | `Shutdown` of the connector | 5 s                                     |
 
 A change of the authority, of the key or of a folder's record runs to its end
 whatever becomes of the request. All of this holds for a pipe that closed with a
@@ -1160,7 +1160,7 @@ process leaves unanswered, and starts that read as soon as it arrives
 (`Method.Ahead` in `pkg/envelope/envelope.go`). What waits keeps its order.
 
 A search holds one file of at most 8 MiB at a time and scans it where it was
-read, so the searches of the whole engine, the owner's folder search included,
+read, so the searches of the whole engine
 share eight places: one that finds none waits for its turn inside its lease. The
 wait counts against the lease: the scan ends at its five seconds or with the
 lease, whichever comes first, and no place is taken for less than a second.

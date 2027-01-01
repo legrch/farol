@@ -2,11 +2,8 @@ package folder
 
 import "time"
 
-// How long a picked folder and a previewed edit may still be used.
-const (
-	PickLifetime    = 5 * time.Minute
-	PreviewLifetime = 10 * time.Minute
-)
+// PickLifetime bounds the outstanding folder choice.
+const PickLifetime = 5 * time.Minute
 
 // How long one command waits for the folders it reads, and the launch check for
 // all of them: under the desktop's wait for the answer of a command that writes,

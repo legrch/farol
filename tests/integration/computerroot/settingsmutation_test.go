@@ -46,7 +46,7 @@ type writeOwner interface {
 	Edits() *edit.Capability
 	EditWriter(mutationcap.RootID) write.Writer
 	CommandWriter() command.Writer
-	Delivery(repo.DeliveryStore, capability.FolderPublication) (*delivery.Capability, error)
+	Delivery(repo.DeliveryStore) (*delivery.Capability, error)
 	Retire() error
 }
 
@@ -92,8 +92,8 @@ func (s *SettingsMutationIngress) observe(ctx context.Context, in settingsReadin
 
 func (s *SettingsMutationIngress) freezeForRetirement() error { return s.owned().Retire() }
 
-func newSettingsDelivery(mutations *SettingsMutationIngress, store repo.DeliveryStore, published capability.FolderPublication) (*delivery.Capability, error) {
-	return mutations.owned().Delivery(store, published)
+func newSettingsDelivery(mutations *SettingsMutationIngress, store repo.DeliveryStore) (*delivery.Capability, error) {
+	return mutations.owned().Delivery(store)
 }
 
 // Real root/app/contract and framed Server with injected journal and native
@@ -298,12 +298,12 @@ func TestSettingsMutationWithdrawalWhileNativeGuardWaits(t *testing.T) {
 	defer release()
 	s.dependencies.Native = held
 	type answer struct {
-		offer capability.FolderOffer
+		offer *mutation.Outcome
 		err   error
 	}
 	change := make(chan answer, 1)
 	go func() {
-		offer, err := root.apply(context.Background(), deliveryOperation, in)
+		offer, err := s.edit(context.Background(), deliveryOperation, in)
 		change <- answer{offer, err}
 	}()
 	select {
@@ -317,7 +317,7 @@ func TestSettingsMutationWithdrawalWhileNativeGuardWaits(t *testing.T) {
 	release()
 	select {
 	case late := <-change:
-		if late.err == nil && (late.offer.Phase == "" || late.offer.Phase == "completed") {
+		if late.err == nil && (late.offer == nil || late.offer.Phase == "" || late.offer.Phase == "completed") {
 			t.Fatalf("late mutation disclosed success %+v", late.offer)
 		}
 	case <-time.After(5 * time.Second):

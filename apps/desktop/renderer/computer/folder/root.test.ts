@@ -74,7 +74,7 @@ describe("workspace root change presentation (not native authority)", () => {
     const badVerify = { ...refused, id: verified.id };
     const goodProbe = {
       ...refused,
-      id: "settings:computer.list-workspace:workspace-a",
+      id: "settings:computer.verify-workspace:workspace-a",
       state: "applied",
       code: null,
     };

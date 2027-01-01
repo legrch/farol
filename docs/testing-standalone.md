@@ -197,8 +197,7 @@ Package:
 
 An optional `--dependency-root <absolute path>` selects already-installed
 dependencies. Packaged `--reopen` checks a same-profile successor. Add
-`--read-discard` for the file preview and cancellation, optionally with
-`--edit-snapshot` for Prepare and Cancel. A separate `--reopen --settings-idle-delay`
+`--read-discard` for the file preview and cancellation. A separate `--reopen --settings-idle-delay`
 checks responsiveness after a stall. `--window-close-reopen` exercises activation
 within a process. `--contract`, `--self-test` and `--check` run without native startup.
 

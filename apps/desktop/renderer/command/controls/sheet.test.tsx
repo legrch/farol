@@ -114,9 +114,6 @@ describe("Workspace edit results", () => {
       "section[aria-label='Workspace edit result']",
     )!;
     expect(group.textContent).toContain(operationId);
-    expect(group.textContent).toContain(
-      "Edit submission: Not observed in this window.",
-    );
     expect(s.button("Record result delivery")).toBeUndefined();
     await act(async () => s.button("Observe existing edit")!.click());
     expect(s.facade.observeWorkspaceEdit).toHaveBeenCalledExactlyOnceWith(
@@ -132,17 +129,10 @@ describe("Workspace edit results", () => {
           "pending",
           null,
         ),
-        [`settings:computer.apply-workspace-edit:${operationId}`]: intent(
-          `settings:computer.apply-workspace-edit:${operationId}`,
-          "refused",
-          "EDIT_REFUSED",
-        ),
       },
     });
     expect(s.button("Observe existing edit")!.disabled).toBe(true);
     expect(s.host.textContent).toContain("Observation: Checking….");
-    expect(s.host.textContent).toContain("Edit submission: Refused.");
-    expect(s.host.textContent).toContain("EDIT_REFUSED");
   });
   it("records delivery once and explains an unknown acknowledgement", async () => {
     const s = await sheet({ delivery: true });
