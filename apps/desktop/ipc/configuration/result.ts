@@ -231,6 +231,12 @@ const ReadPreviewSchema = z.strictObject({
 });
 export type ReadPreviewDecision = z.infer<typeof ReadPreviewSchema>;
 
+const DiscardSchema = z.strictObject({
+  operationId: IdentifierSchema,
+  next: z.enum(["again", "blocked"]),
+});
+export type DiscardDecision = z.infer<typeof DiscardSchema>;
+
 export const ProductConfigurationResultSchema = z
   .discriminatedUnion("ok", [
     z.strictObject({
@@ -249,6 +255,7 @@ export const ProductConfigurationResultSchema = z
       ok: z.literal(false),
       error: z.enum(failures.map(([code]) => code)),
       readPreview: ReadPreviewSchema.optional(),
+      discard: DiscardSchema.optional(),
       snapshot: ProductConfigurationSnapshotSchema,
       offered: IdentifierSchema.optional(),
       guide: FolderGuideResultSchema.optional(),
@@ -262,6 +269,27 @@ export const ProductConfigurationResultSchema = z
     }),
   ])
   .superRefine((result, context) => {
+    if (
+      !result.ok &&
+      result.discard &&
+      (effects.get(result.error) !== "refused" ||
+        result.readPreview ||
+        result.guide ||
+        result.connectorAttempt ||
+        result.connectorSetup ||
+        result.retryAtMillis !== undefined ||
+        (result.discard.next === "blocked"
+          ? result.error !== "CHATGPT_CONVERSATION_REFUSED" &&
+            result.error !== "CHATGPT_TASK_PREVIEW_NOT_FOUND"
+          : result.error !== "CHATGPT_TASK_IN_PROGRESS" &&
+            result.error !== "AUTHORITY_CHANGE_IN_PROGRESS" &&
+            result.error !== "SETTINGS_UNAVAILABLE"))
+    )
+      context.addIssue({
+        code: "custom",
+        path: ["discard"],
+        message: "Discard decision is inconsistent.",
+      });
     if (!result.ok && result.readPreview) {
       const { next } = result.readPreview;
       if (

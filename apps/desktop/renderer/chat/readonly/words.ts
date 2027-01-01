@@ -27,8 +27,6 @@ export function submissionSentence(submission: Intent | undefined): string {
   return "Submission was attempted. Check its result before continuing.";
 }
 
-const undiscarded =
-  "It is not known yet whether this preview was discarded. Choose Discard preview to check again. If this message stays, quit and reopen Farol.";
 const unprepared =
   "It is not known whether the file was prepared. Preparing sends nothing to ChatGPT. Choose the file again. If this message stays, quit and reopen Farol.";
 
@@ -40,7 +38,7 @@ function feedback(result: Intent, action: "Prepare" | "Discard"): string {
   if (result.code === "CONNECTOR_STOP_REQUIRED")
     return "Press Disconnect on Connect this Mac first, then choose the file again.";
   if (result.code === "CHATGPT_TASK_REQUIRES_REVIEW")
-    return action === "Discard" ? undiscarded : unprepared;
+    return action === "Discard" ? unknownResult : unprepared;
   if (result.state !== "applied")
     return (
       (result.code === "WORKSPACE_PATH_EXCLUDED" &&

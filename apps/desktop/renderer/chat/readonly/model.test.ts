@@ -29,6 +29,41 @@ it("offers only the verified read folder of this build", () => {
   expect(verifiedWorkspace(of({ buildId: "other" }), workspaceId)).toBeNull();
 });
 
+it("keeps a preview bound to its revision, build and assessed row", () => {
+  const snapshot = of(held);
+  const configuration = snapshot.configuration;
+  if (configuration?.status !== "ready" || !configuration.assessment)
+    throw new Error("Missing assessment");
+  const { assessment } = configuration;
+  const row = assessment.folders[0]!;
+  for (const change of [
+    { buildId: "other" },
+    { folders: [] },
+    { folders: [{ ...row, workspaceId: "other" }] },
+    { folders: [{ ...row, readCandidate: false }] },
+  ])
+    expect(
+      boundPreview({
+        ...snapshot,
+        configuration: {
+          ...configuration,
+          assessment: { ...assessment, ...change },
+        },
+      }),
+    ).toBeNull();
+  const absent = { status: "ready" as const, settings: configuration.settings };
+  expect(boundPreview({ ...snapshot, configuration: absent })).toBeNull();
+  expect(
+    boundPreview({
+      ...snapshot,
+      configuration: {
+        ...configuration,
+        settings: { ...configuration.settings, revision: 2 },
+      },
+    }),
+  ).toBeNull();
+});
+
 it("binds a preview only to an applied prepare of this window", () => {
   expect(boundPreview(of(held))).not.toBeNull();
   expect(boundPreview(of({ ...held, intents: {} }))).toBeNull();

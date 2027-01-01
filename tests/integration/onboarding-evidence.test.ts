@@ -1,17 +1,29 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { ProductSettingsStore, unordered } from "../support/settings";
+import { afterEach, afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ProductSettingsStore } from "../support/settings";
 import {
   RuledConfigurationService as ProductConfigurationService,
+  buildEngine,
   stopSettingsCores,
 } from "../support/rules";
 import { writeSettings, profileParent } from "../support/settings";
-import { folderAccessChecked } from "../../apps/desktop/ipc/computer/access";
 import {
   fixtureBuildId,
   guidedSettingsFixture,
 } from "../fixtures/guided-onboarding";
+
+let engine: ReturnType<typeof buildEngine>;
+let directory: string;
+beforeAll(async () => {
+  directory = await fs.mkdtemp(
+    path.join(profileParent(), "farol-evidence-core-"),
+  );
+  engine = buildEngine(directory, fixtureBuildId);
+}, 300_000);
+afterAll(async () => {
+  if (directory) await fs.rm(directory, { recursive: true, force: true });
+});
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -22,6 +34,13 @@ afterEach(async () => {
       .map((root) => fs.rm(root, { recursive: true, force: true })),
   );
 });
+// Even a refusal may restart the core and advance the publication counters.
+function evidence(service: ProductConfigurationService) {
+  const reply = service.snapshot();
+  if (reply.status !== "ready") throw new Error("Missing settings");
+  return { settings: reply.settings, assessment: reply.assessment };
+}
+
 async function fixture() {
   const root = await fs.realpath(
     await fs.mkdtemp(path.join(profileParent(), "farol-setup-evidence-")),
@@ -39,6 +58,7 @@ async function fixture() {
   const service = new ProductConfigurationService(store, {
     now: () => "2026-09-23T18:00:00.000Z",
   });
+  service.engine = engine;
   await service.initialize();
   return { root, store, service, settings };
 }
@@ -64,10 +84,12 @@ describe("durable setup evidence, without changing workspace authority", () => {
         throw new Error("fixture prior check failed");
       const before = prior.snapshot.settings;
       const confirms = (saved: typeof before) => {
+        const snapshot = service.snapshot();
         const folder = saved.computer.workspaces[0]!;
         return (
           folder.accessCheck?.checkId === issuedId &&
-          folderAccessChecked(saved, folder, fixtureBuildId) &&
+          snapshot.status === "ready" &&
+          snapshot.assessment?.folders[0]?.checked === true &&
           (kind === "folder access" ||
             (saved.setup.computer.verified?.workspaceId ===
               target.workspaceId &&
@@ -118,14 +140,15 @@ describe("durable setup evidence, without changing workspace authority", () => {
       );
       expect(confirms(issued!)).toBe(true);
       const restarted = new ProductConfigurationService(store);
+      restarted.engine = engine;
       await restarted.initialize();
       expect(restarted.snapshot()).toMatchObject({
         status: "ready",
         settings: issued,
       });
-      const frozen = service.snapshot();
+      const frozen = evidence(service);
       expect((await record("not-a-check-id")).ok).toBe(false);
-      expect(unordered(service.snapshot())).toEqual(unordered(frozen));
+      expect(evidence(service)).toEqual(frozen);
     },
   );
 
@@ -160,15 +183,18 @@ describe("durable setup evidence, without changing workspace authority", () => {
         folder.access,
       ]),
     );
-    const checked = result.snapshot.settings;
-    expect(
-      checked.computer.workspaces.map((folder) =>
-        folderAccessChecked(checked, folder, fixtureBuildId),
+    expect(result.snapshot.assessment?.folders).toEqual(
+      settings.computer.workspaces.map(({ workspaceId }) =>
+        expect.objectContaining({ workspaceId, checked: true }),
       ),
-    ).not.toContain(false);
+    );
     const reloaded = new ProductConfigurationService(store);
+    reloaded.engine = engine;
     await reloaded.initialize();
-    expect(unordered(reloaded.snapshot())).toEqual(unordered(result.snapshot));
+    expect(evidence(reloaded)).toEqual({
+      settings: result.snapshot.settings,
+      assessment: result.snapshot.assessment,
+    });
   });
   it("persists a failed check instead of falling back to a green legacy witness", async () => {
     const { service, settings, store } = await fixture();
@@ -186,13 +212,18 @@ describe("durable setup evidence, without changing workspace authority", () => {
     expect(persisted.setup.computer.verified).toEqual(
       settings.setup.computer.verified,
     );
-    expect(
-      folderAccessChecked(
-        persisted,
-        persisted.computer.workspaces[0]!,
-        fixtureBuildId,
-      ),
-    ).toBe(false);
+    expect(failed.snapshot).toMatchObject({
+      status: "ready",
+      assessment: {
+        folders: [
+          expect.objectContaining({
+            workspaceId: first.workspaceId,
+            checked: false,
+          }),
+          expect.anything(),
+        ],
+      },
+    });
   });
   // A stale device or inode is diagnostic under path-bound approval and is
   // covered by the renumbered-reboot tests below; generation and folder
@@ -205,7 +236,7 @@ describe("durable setup evidence, without changing workspace authority", () => {
       const identity = { ...first.rootIdentity! };
       if (field === "device") identity.device = "99";
       if (field === "inode") identity.inode = "99";
-      const before = service.snapshot();
+      const before = evidence(service);
       const result = await service.recordFolderAccessCheck(
         field === "unknown-folder"
           ? "00000000-0000-4000-8000-000000000088"
@@ -216,7 +247,7 @@ describe("durable setup evidence, without changing workspace authority", () => {
         true,
       );
       expect(result.ok).toBe(false);
-      expect(unordered(service.snapshot())).toEqual(unordered(before));
+      expect(evidence(service)).toEqual(before);
     },
   );
 });

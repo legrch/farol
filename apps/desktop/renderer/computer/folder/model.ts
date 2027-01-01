@@ -5,7 +5,7 @@ import type {
   ApprovedProductWorkspace,
   ProductSettings,
 } from "../../../ipc/configuration/contract";
-import { folderAccessChecked } from "../../../ipc/computer/access";
+import { folderAssessment } from "../../../ipc/computer/access";
 import { folderLimitNotice } from "./limit";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { changeRefusal } from "../../command/feedback/words";
@@ -61,16 +61,11 @@ function workspaceChecked(
   return (
     snapshot.status === "current" &&
     snapshot.runtime === "ready" &&
-    snapshot.configuration?.status === "ready" &&
-    !snapshot.configuration.settings.setup.computer.outcomeUnknown &&
-    Boolean(
-      snapshot.buildId &&
-      folderAccessChecked(
-        snapshot.configuration.settings,
-        workspace,
-        snapshot.buildId,
-      ),
-    )
+    folderAssessment(
+      snapshot.configuration,
+      workspace.workspaceId,
+      snapshot.buildId,
+    )?.checked === true
   );
 }
 

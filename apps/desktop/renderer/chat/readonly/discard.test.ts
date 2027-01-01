@@ -47,3 +47,31 @@ it.each([
   expect(await discard(f.facade, f.sending)).toEqual({ kind: "skipped" });
   expect(f.log).toEqual([]);
 });
+
+it("requires the operation and the intention of the bound preview before another click", async () => {
+  const id = `chat-readonly:discard:${bound}`;
+  const attempt = {
+    id,
+    state: "refused",
+    code: "CHATGPT_TASK_IN_PROGRESS",
+    discard: { operationId: "operation", next: "again" },
+  };
+  for (const foreign of [
+    { ...attempt, id: "other" },
+    { ...attempt, discard: { ...attempt.discard, operationId: "other" } },
+    { ...attempt, state: "unknown" },
+    { ...attempt, state: "pending" },
+    { ...attempt, discard: { ...attempt.discard, next: "blocked" } },
+  ]) {
+    const f = previewFixture({
+      ...held,
+      intents: { ...applied, [id]: foreign },
+    });
+    expect(await discard(f.facade, f.sending)).toEqual({ kind: "skipped" });
+    expect(f.log).toEqual([]);
+  }
+  const f = previewFixture({ ...held, intents: { ...applied, [id]: attempt } });
+  expect(await discard(f.facade, f.sending)).toMatchObject({
+    kind: "answered",
+  });
+});

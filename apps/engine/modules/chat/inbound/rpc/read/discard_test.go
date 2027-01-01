@@ -15,15 +15,26 @@ func TestADiscardIsAnsweredByItsKind(t *testing.T) {
 		err                error
 		status, code, data string
 	}{
-		{nil, "ok", "", "{}"},
+		{nil, "ok", "", `{"operationId":"` + id + `","next":"discarded"}`},
+		{failure.New(failure.Unknown, "CHATGPT_TASK_REQUIRES_REVIEW"), "unknown", "CHATGPT_TASK_REQUIRES_REVIEW", ""},
 		{failure.New(failure.Refused, "NO"), "refused", "NO", ""},
 		{failure.New(failure.Unknown, "LOST"), "unknown", "LOST", ""},
 		{failure.New(failure.Unavailable, "AWAY"), "unknown", "AWAY", ""},
 		{errors.New("private detail"), "unknown", unconfirmed, ""},
 	} {
-		owner := &owned{err: row.err}
+		owner := &owned{err: row.err, discarded: read.DiscardResult{ID: id, Next: "discarded"}}
 		if out := call(t, owner, "discard", "op", body); out.Status != row.status || out.Code != row.code || string(out.Data) != row.data || owner.said != (read.DiscardCommand{ID: id}) {
 			t.Error(row, out)
+		}
+	}
+}
+
+func TestDiscardNamesThePreviewAndItsRefusal(t *testing.T) {
+	for next, code := range map[string]string{"blocked": "CHATGPT_CONVERSATION_REFUSED", "again": "CHATGPT_TASK_IN_PROGRESS"} {
+		owner := &owned{discarded: read.DiscardResult{ID: id, Next: next, Code: code}}
+		out := call(t, owner, "discard", "op", wire.ChatReadonlyDiscard{OperationId: id})
+		if out.Status != "ok" || string(out.Data) != `{"operationId":"`+id+`","next":"`+next+`","code":"`+code+`"}` {
+			t.Error(next, out)
 		}
 	}
 }

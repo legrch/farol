@@ -8,12 +8,12 @@ import (
 
 func TestADiscardTakesTheIntentBackBeforeTheTask(t *testing.T) {
 	w := previewed(t)
-	if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil {
+	if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || *out != (DiscardResult{ID: id, Next: "discarded"}) {
 		t.Fatal(err)
 	}
 	w.heard("withdraw", "forget")
 	// One that is no longer held withdraws nothing.
-	if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil {
+	if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || *out != (DiscardResult{ID: id, Next: "discarded"}) {
 		t.Fatal(err)
 	}
 	w.heard("forget")
@@ -23,13 +23,13 @@ func TestAWithdrawalThatFailedIsAskedAgainUntilItIsKnown(t *testing.T) {
 	w := previewed(t)
 	w.fail["withdraw"] = errLost
 	for range 2 {
-		if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != domain.ErrReadReview {
+		if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); out != nil || err != domain.ErrReadReview {
 			t.Fatal(err)
 		}
 	}
 	w.heard("withdraw", "withdraw")
 	delete(w.fail, "withdraw")
-	if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil {
+	if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || *out != (DiscardResult{ID: id, Next: "discarded"}) {
 		t.Fatal(err)
 	}
 	w.heard("withdraw", "forget")
@@ -41,7 +41,7 @@ func TestAWithdrawalThatFailedIsAskedAgainUntilItIsKnown(t *testing.T) {
 func TestATaskThatWasNotForgottenIsStillDiscarded(t *testing.T) {
 	w := previewed(t)
 	w.fail["forget"] = errLost
-	if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil {
+	if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || *out != (DiscardResult{ID: id, Next: "discarded"}) {
 		t.Fatal(err)
 	}
 	w.said = nil

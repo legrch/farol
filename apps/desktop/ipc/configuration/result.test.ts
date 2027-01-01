@@ -110,3 +110,29 @@ it("never retires a preview on a lost reply or invites a send on an unrelated re
     ).toBe(false);
   }
 });
+
+it("keeps Discard separate from Send and rejects an uncertain or inconsistent retry", () => {
+  const operationId = "11111111-1111-4111-8111-111111111111";
+  const discard = { operationId, next: "again" };
+  const busy = { ...failure, error: "CHATGPT_TASK_IN_PROGRESS", discard };
+  const parse = (over: object) =>
+    ProductConfigurationReceiptSchema.safeParse({ ...busy, ...over }).success;
+  expect(parse({})).toBe(true);
+  expect(
+    parse({
+      error: "CHATGPT_CONVERSATION_REFUSED",
+      discard: { operationId, next: "blocked" },
+    }),
+  ).toBe(true);
+  expect(parse({ error: "CHATGPT_CONVERSATION_UNCONFIRMED" })).toBe(false);
+  expect(parse({ error: "CHATGPT_TASK_REQUIRES_REVIEW" })).toBe(false);
+  expect(
+    parse({
+      readPreview: { operationId, attemptId: operationId, next: "preserved" },
+    }),
+  ).toBe(false);
+  expect(parse({ discard: { operationId, next: "discarded" } })).toBe(false);
+  expect(parse({ discard: { operationId: "other", next: "again" } })).toBe(
+    false,
+  );
+});

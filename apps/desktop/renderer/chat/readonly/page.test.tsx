@@ -48,19 +48,25 @@ function configured(revision = 1) {
       rootIdentity: { device: "1", inode: "2" },
     },
   ];
-  const proof = {
-    profile: "farol",
-    configRevision: value.computer.generation,
-    workspaceId,
-    runtimeGeneration: "a".repeat(64),
-    buildId: "3".repeat(64),
-    protocol: "secure-mcp" as const,
-    verifiedAt: "2026-10-02T20:00:00.000Z",
+  return {
+    ...published(ProductSettingsSchema.parse(value)),
+    sequence: String(revision),
+    engineGeneration: 1,
+    assessment: {
+      buildId: "3".repeat(64),
+      runtimeCurrent: false,
+      confirmed: false,
+      connectorUncertain: false,
+      taskReady: true,
+      holds: {
+        ordinary: false,
+        recovering: false,
+        checking: false,
+        chat: false,
+      },
+      folders: [{ workspaceId, checked: true, readCandidate: true }],
+    },
   };
-  value.setup.computer.verified = proof;
-  value.setup.computer.reachable = "reachable";
-  value.setup.chatgpt.verified = { ...proof, workspaceId: null };
-  return published(ProductSettingsSchema.parse(value));
 }
 function preview(
   overrides: Partial<
@@ -512,7 +518,7 @@ describe("ChatReadonly bounded component", () => {
     h.answer("CHATGPT_TASK_REQUIRES_REVIEW");
     await h.click("Discard preview");
     await h.render("withdrawal");
-    expect(h.button("Discard preview").disabled).toBe(false);
+    expect(h.button("Discard preview").disabled).toBe(true);
     expect(h.button("Send to ChatGPT").disabled).toBe(true);
     await h.click("Send to ChatGPT");
     expect(h.attempts()).toHaveLength(0);
@@ -545,26 +551,57 @@ describe("ChatReadonly bounded component", () => {
     expect(h.host.textContent).not.toContain("send this preview again");
   });
 
+  it("allows another Discard only for a correlated busy refusal across remount", async () => {
+    const h = await approvedPreview();
+    h.decision("CHATGPT_CONVERSATION_BUSY", "busy");
+    await h.click("Send to ChatGPT");
+    vi.mocked(h.f.api.configure).mockResolvedValueOnce({
+      ok: false,
+      error: "CHATGPT_TASK_IN_PROGRESS",
+      discard: { operationId, next: "again" },
+      snapshot: h.configuration,
+    });
+    await h.click("Discard preview");
+    await h.render("restored");
+    expect(h.button("Send to ChatGPT").disabled).toBe(true);
+    expect(h.button("Discard preview").disabled).toBe(false);
+    await h.click("Discard preview");
+    expect(h.c.getSnapshot().readPreview).toBeNull();
+    expect(h.attempts()).toHaveLength(1);
+  });
+
   it.each([
-    "AUTHORITY_CHANGE_IN_PROGRESS",
-    "SETTINGS_UNAVAILABLE",
-    "CHATGPT_TASK_JOURNAL_FAILED",
-  ])(
-    "lets the owner discard after admission refused with %s",
-    async (error) => {
-      const h = await approvedPreview();
-      h.decision("CHATGPT_CONVERSATION_BUSY", "busy");
-      await h.click("Send to ChatGPT");
-      h.answer(error);
-      await h.click("Discard preview");
-      await h.render("restored");
-      expect(h.button("Send to ChatGPT").disabled).toBe(true);
-      expect(h.button("Discard preview").disabled).toBe(false);
-      await h.click("Discard preview");
-      expect(h.c.getSnapshot().readPreview).toBeNull();
-      expect(h.attempts()).toHaveLength(1);
-    },
-  );
+    [
+      "given",
+      {
+        error: "CHATGPT_CONVERSATION_REFUSED",
+        discard: { operationId, next: "blocked" },
+      },
+    ],
+    [
+      "foreign",
+      {
+        error: "CHATGPT_TASK_IN_PROGRESS",
+        discard: { operationId: otherOperationId, next: "again" },
+      },
+    ],
+    ["bare busy", { error: "CHATGPT_TASK_IN_PROGRESS" }],
+  ] as const)("holds a %s reply across remount", async (_reason, refusal) => {
+    const h = await approvedPreview();
+    vi.mocked(h.f.api.configure).mockResolvedValueOnce({
+      ok: false,
+      ...refusal,
+      snapshot: h.configuration,
+    });
+    await h.click("Discard preview");
+    await h.render("held");
+    expect(h.button("Discard preview").disabled).toBe(true);
+    await h.click("Discard preview");
+    expect(
+      h.calls().filter((c) => c.kind === "chatgpt.cancel-readonly-task"),
+    ).toHaveLength(1);
+    expect(h.c.getSnapshot().readPreview?.value.operationId).toBe(operationId);
+  });
 
   it("keeps only Discard after a same-build engine restart", async () => {
     const h = await approvedPreview();
@@ -818,37 +855,19 @@ describe("ChatReadonly bounded component", () => {
     await act(async () => details.querySelector("summary")!.click());
     expect(h.calls()).toHaveLength(1);
   });
-  it.each([
-    "write",
-    "unchecked",
-    "wrong-build",
-    "wrong-generation",
-    "wrong-identity",
-    "unverified-chatgpt",
-  ])("offers no folder when verification is %s", async (condition) => {
-    const configuration = configured();
-    const workspace = configuration.settings.computer.workspaces[0]!;
-    if (condition === "write") workspace.access = "write";
-    if (condition === "unchecked")
-      configuration.settings.setup.computer.verified = null;
-    if (condition === "wrong-build")
-      configuration.settings.setup.computer.verified!.buildId = "9".repeat(64);
-    if (condition === "wrong-generation")
-      configuration.settings.computer.generation++;
-    if (condition === "wrong-identity")
-      workspace.accessCheck = {
-        buildId: "3".repeat(64),
-        computerGeneration: 1,
-        rootIdentity: { device: "9", inode: "9" },
-        verifiedAt: "2026-10-02T20:00:00.000Z",
-      };
-    if (condition === "unverified-chatgpt")
-      configuration.settings.setup.chatgpt.verified = null;
-    const h = await mount(configuration);
-    expect(h.host.querySelectorAll("option")).toHaveLength(1);
-    await h.click("Choose file…");
-    expect(h.calls()).toEqual([]);
-  });
+  it.each(["wrong build", "no read candidate"])(
+    "offers no folder with %s",
+    async (condition) => {
+      const configuration = configured();
+      if (condition === "wrong build")
+        configuration.assessment.buildId = "9".repeat(64);
+      else configuration.assessment.folders[0]!.readCandidate = false;
+      const h = await mount(configuration);
+      expect(h.host.querySelectorAll("option")).toHaveLength(1);
+      await h.click("Choose file…");
+      expect(h.calls()).toEqual([]);
+    },
+  );
   it("rechecks live state if a click races a stale render", async () => {
     const h = await mount();
     await h.select();
@@ -1073,7 +1092,7 @@ describe("ChatReadonly bounded component", () => {
     expect(h.calls()).toHaveLength(2);
     expect(h.button("Discard preview").disabled).toBe(false);
   });
-  it("shows a discard whose outcome is unknown as unknown and asks again until it is confirmed", async () => {
+  it("keeps an unknown withdrawal visible without offering another Discard", async () => {
     const h = await mount();
     await h.select();
     await h.click("Choose file…");
@@ -1084,17 +1103,12 @@ describe("ChatReadonly bounded component", () => {
     });
     await h.click("Discard preview");
     expect(h.host.textContent).toContain(operationId);
-    expect(h.host.textContent).toContain(
-      "It is not known yet whether this preview was discarded.",
-    );
-    expect(h.host.textContent).not.toContain("refused");
+    expect(h.host.textContent).toContain("The result is unknown");
     expect(h.button("Choose file…").disabled).toBe(true);
     await h.render("remounted");
+    expect(h.button("Discard preview").disabled).toBe(true);
     await h.click("Discard preview");
-    expect(h.calls()).toHaveLength(3);
-    expect(h.calls()[2]).toEqual(h.calls()[1]);
-    expect(h.host.textContent).not.toContain(operationId);
-    expect(h.button("Choose file…").disabled).toBe(true);
+    expect(h.calls()).toHaveLength(2);
   });
   it("does not retry a refused Discard or interpret expiry as confirmed retirement", async () => {
     const h = await mount();
@@ -1116,6 +1130,7 @@ describe("ChatReadonly bounded component", () => {
     vi.mocked(h.f.api.configure).mockResolvedValueOnce({
       ok: false,
       error: "CHATGPT_TASK_PREVIEW_NOT_FOUND",
+      discard: { operationId, next: "blocked" },
       snapshot: h.configuration,
     });
     await h.click("Discard preview");

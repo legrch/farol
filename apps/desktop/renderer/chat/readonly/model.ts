@@ -1,5 +1,5 @@
 // What may be done with the preview of one file, without drawing.
-import { folderAccessChecked } from "../../../ipc/computer/access";
+import { folderAssessment } from "../../../ipc/computer/access";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { settings } from "../conversation/model";
@@ -30,19 +30,13 @@ export function sendableAgain(submission: Intent): boolean {
   );
 }
 
-/**
- * The engine answered that it does not know yet whether the preview is gone, or
- * that it was busy. It takes a preview back once, so asking again is no second
- * discard. A lost answer keeps its one attempt.
- */
-export function discardableAgain(attempt: Intent): boolean {
+/** Only a refusal for this exact preparation can offer another Discard. */
+export function discardableAgain(attempt: Intent, preview: Retained): boolean {
   return (
     attempt.state === "refused" &&
-    (attempt.code === "CHATGPT_TASK_REQUIRES_REVIEW" ||
-      attempt.code === "CHATGPT_TASK_IN_PROGRESS" ||
-      attempt.code === "AUTHORITY_CHANGE_IN_PROGRESS" ||
-      attempt.code === "SETTINGS_UNAVAILABLE" ||
-      attempt.code === "CHATGPT_TASK_JOURNAL_FAILED")
+    attempt.id === discardIntention(preview) &&
+    attempt.discard?.operationId === preview.value.operationId &&
+    attempt.discard.next === "again"
   );
 }
 
@@ -50,22 +44,17 @@ export function verifiedWorkspace(
   snapshot: WindowSnapshot,
   workspaceId: string,
 ) {
-  const value = settings(snapshot);
-  const workspace = value?.computer.workspaces.find(
-    (item) => item.workspaceId === workspaceId,
+  const row = folderAssessment(
+    snapshot.configuration,
+    workspaceId,
+    snapshot.buildId,
   );
-  const check = value?.setup.computer.verified;
-  // Mirror the existing prepare boundary, including its single verified folder.
-  // A saved access badge is presentation evidence, never an authority grant.
-  return value &&
-    workspace?.access === "read" &&
-    snapshot.buildId &&
-    check?.workspaceId === workspaceId &&
-    check.configRevision === value.computer.generation &&
-    folderAccessChecked(value, workspace, snapshot.buildId) &&
-    value.setup.chatgpt.verified
-    ? workspace
-    : null;
+  if (!row?.readCandidate) return null;
+  return (
+    settings(snapshot)?.computer.workspaces.find(
+      (workspace) => workspace.workspaceId === workspaceId,
+    ) ?? null
+  );
 }
 
 export function unresolvedPrepare(snapshot: WindowSnapshot): boolean {
@@ -158,7 +147,7 @@ export function previewControls(snapshot: WindowSnapshot) {
   const discardAttempt = current && snapshot.intents[discardIntention(current)];
   const discardAttempted = Boolean(
     submission?.readPreview?.next === "given" ||
-    (discardAttempt && !discardableAgain(discardAttempt)),
+    (discardAttempt && !discardableAgain(discardAttempt, current)),
   );
   const accountAttempted = (action: "inspect" | "approve") =>
     Boolean(current && snapshot.intents[accountIntention(action, current)]);

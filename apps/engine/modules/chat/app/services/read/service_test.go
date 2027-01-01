@@ -252,8 +252,8 @@ func TestACommandDuringAnotherIsRefusedAtOnce(t *testing.T) {
 		if err := w.approve(); err != domain.ErrPreviewBusy {
 			t.Error("approve", err)
 		}
-		if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != domain.ErrPreviewBusy {
-			t.Error("discard", err)
+		if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || *out != (DiscardResult{ID: id, Next: "again", Code: domain.ErrPreviewBusy.Code()}) {
+			t.Error("discard", out, err)
 		}
 		if _, err := w.submit(true); err != domain.ErrPreviewBusy {
 			t.Error("submit", err)

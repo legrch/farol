@@ -130,7 +130,12 @@ describe("the client of the read-only ChatGPT task", () => {
       "CHATGPT_TASK_REQUIRES_REVIEW",
     ],
     ["approve", {}, 16_000, "CHATGPT_ACCOUNT_APPROVAL_UNCONFIRMED"],
-    ["discard", {}, 16_000, "CHATGPT_TASK_REQUIRES_REVIEW"],
+    [
+      "discard",
+      { operationId, next: "discarded" },
+      16_000,
+      "CHATGPT_TASK_REQUIRES_REVIEW",
+    ],
     [
       "submit",
       { started, dropped: false },
@@ -189,4 +194,30 @@ describe("the client of the read-only ChatGPT task", () => {
       status,
     });
   });
+});
+
+it("takes only an exact, consistent withdrawal decision", async () => {
+  const busy = { operationId, next: "again", code: "CHATGPT_TASK_IN_PROGRESS" };
+  const given = {
+    operationId,
+    next: "blocked",
+    code: "CHATGPT_CONVERSATION_REFUSED",
+  };
+  for (const data of [busy, given])
+    await expect(fixture(data).bridge.discard(operationId)).resolves.toEqual({
+      status: "done",
+      value: data,
+    });
+  for (const data of [
+    {},
+    { ...busy, operationId: "0".repeat(36) },
+    { operationId, next: "again" },
+    { ...busy, next: "discarded" },
+    { ...given, next: "again" },
+    { ...busy, next: "blocked" },
+    { ...busy, next: "retry" },
+  ])
+    await expect(
+      fixture(data).bridge.discard(operationId),
+    ).resolves.toMatchObject({ status: "unknown" });
 });

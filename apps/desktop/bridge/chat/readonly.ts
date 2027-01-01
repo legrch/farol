@@ -3,6 +3,7 @@ import type { Client } from "../client.ts";
 import { askOnce, type LedgerAnswer } from "./operation.ts";
 import type {
   ChatReadonlyApprove,
+  ChatReadonlyDiscarded,
   ChatReadonlyPrepare,
   ChatReadonlyPrepared,
   ChatReadonlySubmit,
@@ -95,13 +96,27 @@ export class ReadonlyTaskBridge {
     );
   }
 
-  discard(operationId: string): Promise<LedgerAnswer<Empty>> {
+  discard(operationId: string): Promise<LedgerAnswer<ChatReadonlyDiscarded>> {
     return this.send(
       "discard",
       "ChatReadonlyDiscard",
       { operationId },
-      "Empty",
+      "ChatReadonlyDiscarded",
       "CHATGPT_TASK_REQUIRES_REVIEW",
+      (data) => {
+        const answer = data as ChatReadonlyDiscarded;
+        if (answer.operationId !== operationId) return null;
+        switch (answer.next) {
+          case "discarded":
+            return answer.code === undefined ? answer : null;
+          case "again":
+            return answer.code === "CHATGPT_TASK_IN_PROGRESS" ? answer : null;
+          case "blocked":
+            return answer.code === "CHATGPT_CONVERSATION_REFUSED"
+              ? answer
+              : null;
+        }
+      },
     );
   }
 

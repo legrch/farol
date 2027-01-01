@@ -181,7 +181,7 @@ describe("the Chat of an engine that is gone", () => {
       await expect(
         f.tasks.discardPreparedReadonlyTask(pending),
       ).resolves.toEqual(kept);
-    expect(f.discard).toHaveBeenCalledTimes(2);
+    expect(f.discard).toHaveBeenCalledOnce();
     f.lostChat.engineReplaced();
     expect(f.chatTask.readonlyTask.get()).toBeNull();
     await expect(f.ask(cancel)).resolves.toEqual({ ok: true, snapshot });
