@@ -17,7 +17,7 @@ func (c *Client) Supports(parent context.Context, b task.Binding) (task.Capabili
 		return task.Capabilities{}, domain.ErrIdentity
 	}
 	if c.blocked {
-		return task.Capabilities{}, domain.ErrUnknown
+		return task.Capabilities{}, domain.ErrUnavailable
 	}
 	if c.dispatchRecheck == nil || !c.selection.FullShell && !c.selection.StopOnly {
 		return task.Capabilities{}, domain.ErrUnsupported

@@ -158,12 +158,25 @@ func (read source) control(output string, c control) (codex.Witness, error) {
 	return codex.Witness{BaseSchemaSHA256: before.SchemaSHA256, SchemaSHA256: digest(files, c.kind, before.SchemaSHA256)}, nil
 }
 
+// A follow-up loads the stored thread under the same settings as a start.
+func resumes(client any, read schemas) bool {
+	params := read.of("ThreadResumeParams", "")
+	fields := child(params, "properties")
+	return requests(client, "thread/resume", "ThreadResumeParams", params) &&
+		child(params, "type") == any("object") && required(params, "threadId") &&
+		shaped(child(fields, "threadId"), "string") && shaped(child(fields, "excludeTurns"), "boolean") &&
+		shaped(child(fields, "cwd"), "string|null") && shaped(child(fields, "model"), "string|null") &&
+		shaped(child(fields, "sandbox"), "nullable-ref:SandboxMode") &&
+		shaped(child(fields, "approvalPolicy"), "nullable-ref:AskForApproval")
+}
+
 // followup: a completed parent is found through its turns, latest first.
 var followup = control{kind: codex.FollowupKind, lacking: codex.FollowupLacking,
-	files: []string{"ClientRequest.json", "v2/ThreadTurnsListParams.json", "v2/ThreadTurnsListResponse.json", "v2/TurnStartParams.json", "v2/TurnStartResponse.json"},
+	files: []string{"ClientRequest.json", "v2/ThreadTurnsListParams.json", "v2/ThreadTurnsListResponse.json",
+		"v2/ThreadResumeParams.json", "v2/ThreadResumeResponse.json", "v2/TurnStartParams.json", "v2/TurnStartResponse.json"},
 	proves: func(read schemas) bool {
 		client, turns := read["ClientRequest.json"], read.of("ThreadTurnsListParams", "")
-		return requests(client, "thread/turns/list", "ThreadTurnsListParams", turns) &&
+		return resumes(client, read) && requests(client, "thread/turns/list", "ThreadTurnsListParams", turns) &&
 			requests(client, "turn/start", "TurnStartParams", read.of("TurnStartParams", "")) &&
 			shaped(child(turns, "properties", "sortDirection"), "nullable-ref:SortDirection") &&
 			admits(child(turns, "definitions", "SortDirection"), "desc")

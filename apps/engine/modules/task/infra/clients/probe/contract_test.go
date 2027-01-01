@@ -13,14 +13,14 @@ import (
 
 const output = "codex-cli 0.153.4\n"
 
-// The proofs that the desktop's inspectors gave for the very same bytes. The
-// owner's saved proof of a host is one of these digests, so they must not move.
+// These digests pin the reduced fixture, including the resume shapes from
+// 0.180.0. Adding a method to ClientRequest changes the baseline of every proof.
 var desktop = codex.Probed{
-	Version: "0.153.4", Protocol: codex.Protocol, SchemaSHA256: "0edade1ef06e8eed602abda5671b7c4a49c1b1cdce3fd923ad2a5a4eecb23afc",
-	Handoff:   codex.Witness{BaseSchemaSHA256: "0edade1ef06e8eed602abda5671b7c4a49c1b1cdce3fd923ad2a5a4eecb23afc", SchemaSHA256: "5a0441f0dd116e65cce4e1cfc1e4a4b17a852bd6351386a3e8c7dcc4df293b4c"},
-	Followup:  codex.Witness{BaseSchemaSHA256: "5a0441f0dd116e65cce4e1cfc1e4a4b17a852bd6351386a3e8c7dcc4df293b4c", SchemaSHA256: "d69ef2375ec8ce20e17c3c5bb0096951a26adf1ea6781a425dfba578ea93812e"},
-	Message:   codex.Witness{BaseSchemaSHA256: "5a0441f0dd116e65cce4e1cfc1e4a4b17a852bd6351386a3e8c7dcc4df293b4c", SchemaSHA256: "93619cc3112d25dd3957bfbfa8805f220129a987b51c71ebd848aa44473d7872"},
-	Interrupt: codex.Witness{BaseSchemaSHA256: "5a0441f0dd116e65cce4e1cfc1e4a4b17a852bd6351386a3e8c7dcc4df293b4c", SchemaSHA256: "2caa57150d6a9a669fece147ca06fa1b9006406cb5f8be035610a7c159eba59b"},
+	Version: "0.153.4", Protocol: codex.Protocol, SchemaSHA256: "cc6e66c307e8b81c054cb5401938ac734d336d82aa6b5067a281d7f8efa07dbb",
+	Handoff:   codex.Witness{BaseSchemaSHA256: "cc6e66c307e8b81c054cb5401938ac734d336d82aa6b5067a281d7f8efa07dbb", SchemaSHA256: "bf2e88186ab602f6ff807c6ece0c9c5c9c6a4196572d14eae3ccfb6e74e5d354"},
+	Followup:  codex.Witness{BaseSchemaSHA256: "bf2e88186ab602f6ff807c6ece0c9c5c9c6a4196572d14eae3ccfb6e74e5d354", SchemaSHA256: "5124b45c480376d44fad22f4ef886211a8dd3b8752b5c88ea49dab3bf3c9a27b"},
+	Message:   codex.Witness{BaseSchemaSHA256: "bf2e88186ab602f6ff807c6ece0c9c5c9c6a4196572d14eae3ccfb6e74e5d354", SchemaSHA256: "6239a58bb6324f5d3e0832bbc45afe4b54173bd183bdbb274ed69ca2e7a8ba4b"},
+	Interrupt: codex.Witness{BaseSchemaSHA256: "bf2e88186ab602f6ff807c6ece0c9c5c9c6a4196572d14eae3ccfb6e74e5d354", SchemaSHA256: "77e2558c5e934aa2d5426924327a1635dcd3f924f09e3f87670fdd6d417f851f"},
 	// The recorded schema knows no unattended turn.
 	Unattended: codex.Witness{Code: codex.HandoffLacking},
 }
@@ -156,6 +156,18 @@ func TestControlsNameWhatIsLacking(t *testing.T) {
 	}
 }
 
+func TestResumeNeedsEverySentField(t *testing.T) {
+	for _, key := range []string{"threadId", "excludeTurns", "cwd", "model", "sandbox", "approvalPolicy"} {
+		g := compatible(t)
+		both(g, "ThreadResumeParams", "", func(schema any) {
+			record(child(schema, "properties"))[key] = map[string]any{"type": "integer"}
+		})
+		if got := witness(g.source().control(output, followup)); got.Code != codex.FollowupLacking {
+			t.Error(key, got)
+		}
+	}
+}
+
 func TestControlRefusesFilesThatMoved(t *testing.T) {
 	g, reads := compatible(t), 0
 	// Lacking and moved is moved: nothing is said of what Codex lacks.
@@ -204,6 +216,14 @@ func TestControlsRefuseEveryUnusableShape(t *testing.T) {
 		want    string
 		change  func(generated)
 	}{
+		"no resume method": {followup, codex.FollowupLacking, func(g generated) {
+			g["ClientRequest.json"]["oneOf"] = slices.DeleteFunc(list(g["ClientRequest.json"]["oneOf"]), func(candidate any) bool {
+				return includes(child(candidate, "properties", "method", "enum"), "thread/resume")
+			})
+		}},
+		"optional resume thread": {followup, codex.FollowupLacking, func(g generated) {
+			both(g, "ThreadResumeParams", "", func(schema any) { record(schema)["required"] = []any{} })
+		}},
 		"no descending order": {followup, codex.FollowupLacking, orders("enum", []any{"asc"})},
 		"an order of another": {followup, codex.FollowupLacking, orders("type", "integer")},
 		"an order that is a text": {followup, codex.FollowupLacking, func(g generated) {

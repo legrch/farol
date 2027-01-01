@@ -69,6 +69,44 @@
         "required": ["threadId"],
         "type": "object"
       },
+      "ThreadResumeParams": {
+        "properties": {
+          "approvalPolicy": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/AskForApproval"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cwd": {
+            "type": ["string", "null"]
+          },
+          "excludeTurns": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": ["string", "null"]
+          },
+          "sandbox": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/SandboxMode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "threadId": {
+            "type": "string"
+          }
+        },
+        "required": ["threadId"],
+        "type": "object"
+      },
       "ThreadStartParams": {
         "properties": {
           "allowProviderModelFallback": { "type": "boolean" },
@@ -189,6 +227,14 @@
         "properties": {
           "method": { "enum": ["project/list"], "type": "string" },
           "params": { "$ref": "#/definitions/ProjectListParams" }
+        },
+        "required": ["id", "method", "params"],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": { "enum": ["thread/resume"], "type": "string" },
+          "params": { "$ref": "#/definitions/ThreadResumeParams" }
         },
         "required": ["id", "method", "params"],
         "type": "object"
@@ -690,6 +736,179 @@
     },
     "properties": { "thread": { "$ref": "#/definitions/Thread" } },
     "required": ["thread"],
+    "type": "object"
+  },
+  "v2/ThreadResumeParams.json": {
+    "definitions": {
+      "AskForApproval": {
+        "enum": ["untrusted", "on-request"],
+        "type": "string"
+      },
+      "SandboxMode": {
+        "enum": ["read-only", "workspace-write"],
+        "type": "string"
+      }
+    },
+    "properties": {
+      "approvalPolicy": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/AskForApproval"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "cwd": {
+        "type": ["string", "null"]
+      },
+      "excludeTurns": {
+        "type": "boolean"
+      },
+      "model": {
+        "type": ["string", "null"]
+      },
+      "sandbox": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/SandboxMode"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "threadId": {
+        "type": "string"
+      }
+    },
+    "required": ["threadId"],
+    "type": "object"
+  },
+  "v2/ThreadResumeResponse.json": {
+    "definitions": {
+      "AbsolutePathBuf": {
+        "type": "string"
+      },
+      "AskForApproval": {
+        "enum": ["untrusted", "on-request"],
+        "type": "string"
+      },
+      "DynamicToolSpec": {
+        "type": "object"
+      },
+      "ReasoningEffort": {
+        "type": "string"
+      },
+      "SandboxMode": {
+        "enum": ["read-only", "workspace-write"],
+        "type": "string"
+      },
+      "SandboxPolicy": {
+        "oneOf": [
+          {
+            "properties": {
+              "networkAccess": {
+                "type": "boolean"
+              },
+              "type": {
+                "enum": ["readOnly"],
+                "type": "string"
+              }
+            },
+            "required": ["type"],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "networkAccess": {
+                "type": "boolean"
+              },
+              "type": {
+                "enum": ["workspaceWrite"],
+                "type": "string"
+              },
+              "writableRoots": {
+                "items": {
+                  "$ref": "#/definitions/AbsolutePathBuf"
+                },
+                "type": "array"
+              }
+            },
+            "required": ["type"],
+            "type": "object"
+          }
+        ]
+      },
+      "SortDirection": {
+        "enum": ["asc", "desc"],
+        "type": "string"
+      },
+      "Thread": {
+        "properties": {
+          "cwd": {
+            "$ref": "#/definitions/AbsolutePathBuf"
+          },
+          "id": {
+            "type": "string"
+          },
+          "model": {
+            "type": ["string", "null"]
+          },
+          "name": {
+            "type": ["string", "null"]
+          },
+          "parentThreadId": {
+            "type": ["string", "null"]
+          },
+          "projectId": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["id", "projectId", "cwd"],
+        "type": "object"
+      },
+      "TurnItemsView": {
+        "enum": ["notLoaded"],
+        "type": "string"
+      },
+      "UserInput": {
+        "oneOf": [
+          {
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "type": {
+                "enum": ["text"],
+                "type": "string"
+              }
+            },
+            "required": ["type", "text"],
+            "type": "object"
+          }
+        ]
+      }
+    },
+    "properties": {
+      "approvalPolicy": {
+        "$ref": "#/definitions/AskForApproval"
+      },
+      "cwd": {
+        "$ref": "#/definitions/AbsolutePathBuf"
+      },
+      "model": {
+        "type": "string"
+      },
+      "sandbox": {
+        "$ref": "#/definitions/SandboxPolicy"
+      },
+      "thread": {
+        "$ref": "#/definitions/Thread"
+      }
+    },
+    "required": ["thread", "cwd", "model", "sandbox", "approvalPolicy"],
     "type": "object"
   },
   "v2/ThreadStartParams.json": {

@@ -227,7 +227,7 @@ func (f *pipeFixture) response(r fixtureRequest) (any, bool) {
 		return map[string]any{"data": []any{map[string]any{"id": "catalogue-id", "model": b.Model, "displayName": "Fixture Model", "hidden": false, "supportedReasoningEfforts": []any{map[string]any{"reasoningEffort": "high"}}, "defaultReasoningEffort": "high"}}, "nextCursor": nil}, false
 	case "project/list":
 		return map[string]any{"data": []any{map[string]any{"id": b.ProjectID, "roots": []any{map[string]any{"path": b.Project.Path}}}}, "nextCursor": nil}, false
-	case "thread/start":
+	case "thread/start", "thread/resume":
 		kind := "readOnly"
 		if s.Sandbox == "workspace-write" {
 			kind = "workspaceWrite"

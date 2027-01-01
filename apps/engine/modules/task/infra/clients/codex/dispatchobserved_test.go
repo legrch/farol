@@ -151,7 +151,7 @@ func TestObservedProducerRefMismatchAndUnknownPublicationNeverReplay(t *testing.
 			if op.Settled || len(op.Events.Events) != expected {
 				t.Fatal("uncertain became success", op)
 			}
-			if _, err := c.Supports(context.Background(), c.selection.Binding); !errors.Is(err, domain.ErrUnknown) {
+			if _, err := c.Supports(context.Background(), c.selection.Binding); !errors.Is(err, domain.ErrUnavailable) {
 				t.Fatal("provider fence missing", err)
 			}
 		})
@@ -349,7 +349,7 @@ func TestObservedFollowupPublicationFailuresStayUnknownWithoutReplay(t *testing.
 					t.Fatal("uncertainty allowed another effect", again, err)
 				}
 			}
-			if _, err := c.Supports(context.Background(), c.selection.Binding); !errors.Is(err, domain.ErrUnknown) {
+			if _, err := c.Supports(context.Background(), c.selection.Binding); !errors.Is(err, domain.ErrUnavailable) {
 				t.Fatal("unknown capability fence missing", err)
 			}
 			after, _ := old.Lookup(context.Background(), "event-dispatch")

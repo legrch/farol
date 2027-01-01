@@ -87,7 +87,22 @@ func (c *Client) continueTurn(parent context.Context, d client.Dispatch, progres
 		return refused("CODEX_COMPLETED_PARENT_REQUIRED"), nil
 	}
 	if err := c.current(ctx, qualified.epoch); err != nil {
-		return refused("CODEX_SELECTION_CHANGED"), nil
+		return refused(codex.SelectionChanged), nil
+	}
+	// Loading subscribes this connection but starts no turn. Even a lost
+	// reply leaves a handed off task with no work sent.
+	m, err = c.mutationRPC(ctx, "thread/resume", map[string]any{
+		"threadId": i.Expected.ThreadID, "excludeTurns": true, "cwd": i.Binding.Writer.Path,
+		"model": i.Binding.Model, "sandbox": c.selection.Sandbox, "approvalPolicy": c.selection.ApprovalPolicy,
+	}, i, qualified)
+	if resumed, matches := c.selection.checkedThread(m); err != nil || !matches || resumed != i.Expected.ThreadID {
+		return c.unanswered(errNotWritten, i, i.Expected)
+	}
+	if latest, ok := c.followupTurns(ctx, i.Expected, task.Reference{}); !ok || latest != ended {
+		return refused("CODEX_COMPLETED_PARENT_REQUIRED"), nil
+	}
+	if err := c.current(ctx, qualified.epoch); err != nil {
+		return refused(codex.SelectionChanged), nil
 	}
 	ref := i.Expected
 	uncertain := func() (task.Receipt, error) { c.blocked = true; return unknown(ref), nil }

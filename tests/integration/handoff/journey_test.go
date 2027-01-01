@@ -150,7 +150,9 @@ func (m *machine) reached(threads, turns, corrections, stops int) {
 	m.t.Helper()
 	want := map[string]int{"thread/start": threads, "turn/start": turns, "turn/steer": corrections, "turn/interrupt": stops}
 	maps.DeleteFunc(want, func(_ string, times int) bool { return times == 0 })
-	if got := m.codex.mutations(); !maps.Equal(got, want) {
+	got := m.codex.mutations()
+	delete(got, "thread/resume") // Count loads separately from work.
+	if !maps.Equal(got, want) {
 		m.t.Fatal("Codex got ", got, ", want ", want)
 	}
 }
@@ -306,6 +308,45 @@ func TestTheShopKeepsFreeDeliveryAcrossADisconnect(t *testing.T) {
 	m.reached(1, 1, 0, 0)
 }
 
+func TestContinueLoadsAnIdleThread(t *testing.T) {
+	t.Parallel()
+	for _, fault := range []string{"success", "refused", "lost", "folder"} {
+		t.Run(fault, func(t *testing.T) {
+			m := ready(t, control)
+			made := m.create("create-1", "goal")
+			id := threadOf(made)
+			m.codex.finish(t, id, "first answer")
+			m.is(made, "create-1", "completed")
+			m.codex.unload(t, id, fault)
+			if fault == "lost" {
+				m.codex.drop("thread/resume")
+			}
+			body := following(made, "create-1", "next")
+			if fault == "success" {
+				next := m.mutation("task.handoff.continue", body, "continue-1", "ok")
+				if threadOf(next) != id || len(m.codex.turns(id)) != 2 {
+					t.Fatal(next)
+				}
+				m.reached(1, 2, 0, 0)
+			} else {
+				m.refused("task.handoff.continue", body, "continue-1", "TASK_NOT_SENT")
+				if stored := m.operation("continue-1"); stored.Receipt.State != "refused" || stored.Receipt.Code != "TASK_NOT_SENT" {
+					t.Fatal(stored)
+				}
+				if seen := m.is(made, "create-1", "completed"); !seen.Capabilities.Continue {
+					t.Fatal(seen)
+				}
+				m.reached(1, 1, 0, 0)
+				m.create("create-2", "use the free folder")
+				m.reached(2, 2, 0, 0)
+			}
+			if got := m.codex.mutations()["thread/resume"]; got != 1 {
+				t.Fatal("resumes", got)
+			}
+		})
+	}
+}
+
 func TestATaskIsCorrectedAndContinued(t *testing.T) {
 	t.Parallel()
 	m := ready(t, control)
@@ -333,6 +374,9 @@ func TestATaskIsCorrectedAndContinued(t *testing.T) {
 	// The same operations again only answer.
 	m.mutation("task.handoff.message", following(made, "create-1", "correction"), "message-1", "ok")
 	m.mutation("task.handoff.continue", following(made, "create-1", "next"), "continue-1", "ok")
+	if got := m.codex.mutations()["thread/resume"]; got != 1 {
+		t.Fatal("resumes of a loaded thread", got)
+	}
 	m.reached(1, 2, 1, 0)
 }
 

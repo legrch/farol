@@ -2,6 +2,7 @@ package codex
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
@@ -30,5 +31,44 @@ func TestRestrictedSelectionDoesNotLaunch(t *testing.T) {
 				t.Fatal(sandbox, request.Intent.Action, r, f.launches.Load(), f.checks.Load())
 			}
 		}
+	}
+}
+
+func TestSupportsNamesEachFailedCheck(t *testing.T) {
+	for _, tc := range []struct{ stage, code string }{
+		{"identity", "CODEX_SELECTION_CHANGED"},
+		{"connection", "CODEX_CONNECTION_LOST"},
+		{"model/list", "CODEX_MODELS_UNREADABLE"},
+		{"project/list", "CODEX_PROJECTS_UNREADABLE"},
+		{"account", "CODEX_ACCOUNT_CHANGED"},
+		{"lost", "CODEX_CONNECTION_LOST"},
+		{"selection", "CODEX_SELECTION_CHANGED"},
+	} {
+		t.Run(tc.stage, func(t *testing.T) {
+			c, f := newFixture(t)
+			f.valid.Store(tc.stage != "identity")
+			f.launchError = tc.stage == "connection"
+			f.handle = func(q fixtureRequest) (any, bool) {
+				if q.method == tc.stage {
+					return map[string]any{}, false
+				}
+				if q.method == "project/list" {
+					switch tc.stage {
+					case "account":
+						c.connection.epoch.Add(1)
+					case "lost":
+						c.connection.lost.Store(true)
+					case "selection":
+						f.valid.Store(false)
+					}
+				}
+				return f.response(q)
+			}
+			caps, err := c.Supports(context.Background(), c.selection.Binding)
+			var failure *domain.CodexFailure
+			if caps != (task.Capabilities{}) || !errors.Is(err, domain.ErrUnavailable) || errors.Is(err, domain.ErrUnknown) || !errors.As(err, &failure) || failure.Code != tc.code {
+				t.Fatal(caps, err)
+			}
+		})
 	}
 }

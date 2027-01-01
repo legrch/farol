@@ -77,7 +77,10 @@ answer `unavailable`. So do the `CODEX_DAEMON_*` codes, `CODEX_AGENT_PREPARING`,
 `CODEX_HOST_NOT_CONFIGURED`, `CODEX_HOST_RECHECK_REQUIRED` and the codes of the
 check of a Codex executable, each under its own code, also where
 `TASK_UNAVAILABLE` wraps it. `CODEX_DAEMON_START_UNKNOWN` is about the shared
-server, not about a task. Only the code is told. Every other Codex code
+server, not about a task. The checks before a send can also report
+`CODEX_SELECTION_CHANGED`, `CODEX_CONNECTION_LOST`, `CODEX_MODELS_UNREADABLE`,
+`CODEX_PROJECTS_UNREADABLE` or `CODEX_ACCOUNT_CHANGED` as unavailable.
+Only the code is told. Every other Codex code
 (task source, socket, proxy, route, observation) can come after a native effect
 and answers `TASK_OUTCOME_UNKNOWN`, as does anything joined with it. Message,
 continue and stop prepare it too, where they go over an agent's grant, and tell
@@ -300,14 +303,17 @@ grant is over.
 
 Farol asks the caller and the grant once more right before it writes to Codex. An
 effect that it keeps back there, or on the way there once it is stored, is refused
-with `TASK_NOT_SENT`: no byte of it left. After a create or a continue the folder
+with `TASK_NOT_SENT` before the work is sent. After a create or a continue the folder
 and the task are free again, and after a message or a stop the turn runs on and
 takes another one, also when the caller is gone for good by then. Where the
 control of the turn was closed while a message was being stored, the message is
 refused the same, and the turn takes no other one: it can be stopped, and a
 continue follows it once it ended. A create may
-leave an empty Codex thread, which nothing names any more. From the first byte on
-an answer that does not come is unknown.
+leave an empty Codex thread, which nothing names any more. A continue first
+loads the stored thread with `thread/resume`. If Codex refuses the load, its answer
+is lost or the settings differ, the operation is refused with `TASK_NOT_SENT`.
+The previous dispatch can be continued again and the folder is free. Once
+`turn/start` begins, a missing answer leaves the outcome unknown.
 
 A Stop of the connector ends the wait for such an answer, not the work: Codex
 runs on what it took. A change whose intent is not stored yet answers
@@ -405,7 +411,8 @@ What the status does not offer is `TASK_STATE_REFUSED`. A message steers the
 running turn, in the engine run that started it and while no outcome of the task
 was lost in that run. A message or a stop that is refused before it is stored
 costs the turn nothing. A continue starts the next turn after one that completed,
-failed or was interrupted, in any run.
+failed or was interrupted, in any run. Farol checks the latest turn before
+and after loading the thread, then asks once for the next turn.
 
 A stop is three facts:
 

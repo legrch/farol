@@ -67,7 +67,7 @@ func requireNoCancelRetry(t *testing.T, c *Client, f *pipeFixture, d client.Disp
 	if steered.State != task.Uncertain || created.State != task.Uncertain || len(f.seen("turn/interrupt")) != interrupts || len(f.seen("turn/steer")) != 0 || len(f.seen("thread/start")) != 0 || f.launches.Load() != launches {
 		t.Fatal("interrupt uncertainty permitted another effect or connection")
 	}
-	if _, err := c.Supports(context.Background(), c.selection.Binding); !errors.Is(err, domain.ErrUnknown) {
+	if _, err := c.Supports(context.Background(), c.selection.Binding); !errors.Is(err, domain.ErrUnavailable) {
 		t.Fatal("uncertain capability resurrected")
 	}
 }
