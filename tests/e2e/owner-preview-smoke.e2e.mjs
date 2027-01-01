@@ -279,15 +279,11 @@ export async function runOwnerPreviewSmoke(repositoryRoot, generation) {
                 window.url.startsWith(fixtureOrigin)),
           ),
       );
-      const update = await deadline(
-        page.evaluate(() => window.farol.installedUpdate({ kind: "status" })),
+      const { updateState } = await deadline(
+        page.evaluate(() => window.farol.bootstrap()),
         "update-status",
       );
-      assert.equal(
-        update.phase,
-        "unavailable",
-        "OWNER_PREVIEW_INSTALLED_UPDATER_MUST_BE_EXCLUDED",
-      );
+      assert.equal(updateState, null, "OWNER_PREVIEW_MUST_NOT_UPDATE");
       if (cycle === 0) {
         // Actual renderer preference key, consumed and presented on reopen.
         await deadline(

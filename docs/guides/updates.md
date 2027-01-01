@@ -1,6 +1,8 @@
 # Install a new version
 
-Farol does not update itself. To move to a newer release, replace the application; your data stays in your profile.
+The public build does not update itself yet. To move to a newer release, replace the application; your data stays in your profile.
+
+A copy that can update itself shows a row about updates under **Version** in **Settings → General**. Where you do not see that row, follow these steps.
 
 1. Finish active work, then quit Farol completely with **Command+Q**. Closing the window leaves it running.
 2. In Finder, delete **Farol** from **Applications**.

@@ -68,6 +68,14 @@ export function declaredOperationOutcomes(): Map<string, Set<string>> {
         file === "apps/desktop/engine/bridge/wire.ts")
     )
       return;
+    // How the update stands, as Settings shows it: no operation ends with it.
+    if (
+      value === "current" &&
+      (file === "apps/engine/modules/release/domain/update/update.go" ||
+        file === "apps/desktop/host/update/channel.ts" ||
+        file === "apps/desktop/ipc/shell/state.ts")
+    )
+      return;
     // Names of the system's own things, not codes a producer can return.
     const named = ["ACCESS_TOKEN", "O_NOFOLLOW", "O_CLOEXEC", "ABORT_ERR"];
     if (

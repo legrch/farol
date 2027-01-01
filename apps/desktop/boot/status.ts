@@ -109,15 +109,13 @@ export function composeStatus(
         ),
       chatGptConversationState: done.chatGptConversationState,
       currentWindowState: done.currentWindowState,
+      updateState: base.update.status,
     }));
   }
   let runtimeStatusCache: ReturnType<typeof createRuntimeStatus> | null = null;
 
   function bootstrap() {
-    return {
-      ...runtimeStatus().bootstrap(),
-      updateState: base.update.status(),
-    };
+    return runtimeStatus().bootstrap();
   }
 
   function brandImage() {

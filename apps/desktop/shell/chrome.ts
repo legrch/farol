@@ -98,6 +98,7 @@ export function createShellChrome(ports: ShellChromePorts) {
   }
 
   function installApplicationMenu(): void {
+    const updates = ports.update.status() ? checkForUpdates : null;
     ports.menu.setApplicationMenu(
       ports.menu.buildFromTemplate(
         applicationMenu({
@@ -106,7 +107,7 @@ export function createShellChrome(ports: ShellChromePorts) {
           sidebarShortcut: ports.navigationShortcuts().sidebar,
           actions: {
             about: requestAbout,
-            ...(ports.update.status() ? { checkForUpdates } : {}),
+            checkForUpdates: updates,
             settings: requestSettings,
             toggleSidebar: requestSidebar,
             quickSwitcher: () =>

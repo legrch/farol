@@ -52,7 +52,7 @@ describe("runtime status wiring in main", () => {
       " liveTaskRoutes: done.liveTaskRoutes, recoverableChatGptTask: cells.recovery.task.get, chatGptSignInOutcome: cells.signIn.outcome.get, chatGptSignInBlocked: done.chatGptSignInBlocked, nativeImage,",
     );
     expect(body).toContain(
-      " directory, env: process.env, versions: process.versions, productName: base.productName, bundleId: base.bundleId, activeDesktopIdentity, buildIdentity, demoMode, legacySetupTestMode, compiledGoCore: base.declarations.compiledGoCore, WORKSPACE_EDIT_ACK_HOLD_ENV, WORKSPACE_EDIT_ACK_HOLD_INVALID, e2eBudget, productTasksState: done.productTasksState, currentConnectionStatus: connectorHost.currentConnectionStatus, connectionRuntime: () => connectionRuntime( cells.desk.goCore.get(), cells.connector.startupChecking.get(), ), chatGptConversationState: done.chatGptConversationState, currentWindowState: done.currentWindowState, }",
+      " directory, env: process.env, versions: process.versions, productName: base.productName, bundleId: base.bundleId, activeDesktopIdentity, buildIdentity, demoMode, legacySetupTestMode, compiledGoCore: base.declarations.compiledGoCore, WORKSPACE_EDIT_ACK_HOLD_ENV, WORKSPACE_EDIT_ACK_HOLD_INVALID, e2eBudget, productTasksState: done.productTasksState, currentConnectionStatus: connectorHost.currentConnectionStatus, connectionRuntime: () => connectionRuntime( cells.desk.goCore.get(), cells.connector.startupChecking.get(), ), chatGptConversationState: done.chatGptConversationState, currentWindowState: done.currentWindowState, updateState: base.update.status, }",
     );
     expect(composition("services")).toContain(
       "const chatGptSignInBlocked = new ChatGptSignInBlockLedger();",
