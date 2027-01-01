@@ -150,6 +150,7 @@ export async function runtimeProcessSnapshots(application) {
   const context = await application.evaluate(
     ({ app }, runtimeNames) => ({
       mainPid: process.pid,
+      parentPid: process.ppid,
       utilityPids: app
         .getAppMetrics()
         .filter(
@@ -164,7 +165,8 @@ export async function runtimeProcessSnapshots(application) {
       (environment) => desktopIdentity(environment, "/").runtimeServiceName,
     ),
   );
-  if (context.mainPid !== application.process().pid)
+  // A package starts through its launcher, which is then the direct parent.
+  if (![context.mainPid, context.parentPid].includes(application.process().pid))
     throw new Error("E2E_RUNTIME_PRIMARY_CHANGED");
   return readRuntimeProcessSnapshots(context.mainPid, context.utilityPids);
 }

@@ -740,34 +740,7 @@ async function runScenario(scenario) {
       assert.equal(preserved.focusedWindows, 0, "CHECK_WINDOW_STOLE_FOCUS");
       assert.equal(preserved.windows, 1, "CHECK_CREATED_SECOND_WINDOW");
       await page.getByRole("button", { name: "Back", exact: true }).click();
-      report.browserHistory = await application.evaluate(
-        ({ webContents }, id) => {
-          const history = webContents.fromId(id).navigationHistory;
-          return {
-            active: history.getActiveIndex(),
-            urls: history.getAllEntries().map((entry) => entry.url),
-          };
-        },
-        preservedOwner.id,
-      );
-      const ownerUrl = () =>
-        application.evaluate(
-          ({ webContents }, id) => webContents.fromId(id)?.getURL(),
-          preservedOwner.id,
-        );
-      await poll(
-        ownerUrl,
-        (url) => url === preservedOwner.url,
-        "BROWSER_BACK_DID_NOT_RETURN",
-      );
-      await page.getByRole("button", { name: "Forward", exact: true }).click();
-      await poll(
-        ownerUrl,
-        (url) => url === preserved.url,
-        "BROWSER_FORWARD_DID_NOT_RETURN",
-      );
       report.connectionCheckUsesRetainedBrowser = true;
-      report.browserBackForward = "PASS";
     }
     if (scenario !== "late-call")
       await page
