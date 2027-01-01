@@ -2043,11 +2043,11 @@ host computer.connector.health false | refused invalid_ingress_request | refused
 host computer.connector.polling false | refused invalid_ingress_request | refused invalid_ingress_request
 host computer.connector.verification false | refused invalid_ingress_request | refused invalid_ingress_request
 ingress computer.settings.list true | refused invalid_ingress_request | refused invalid_ingress_request
-ingress computer.workspace.bootstrap false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE
-ingress computer.workspace.catalogue false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE
-ingress computer.workspace.list false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE
-ingress computer.workspace.read false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE
-ingress computer.workspace.search false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE
+ingress computer.workspace.bootstrap false | refused invalid_bootstrap_request | refused invalid_bootstrap_request
+ingress computer.workspace.catalogue false | refused invalid_catalogue_request | refused invalid_catalogue_request
+ingress computer.workspace.list false | refused invalid_list_request | refused invalid_list_request
+ingress computer.workspace.read false | refused invalid_read_request | refused invalid_read_request
+ingress computer.workspace.search false | refused invalid_search_request | refused invalid_search_request
 socket computer.connector.verification false | refused invalid_ingress_request | refused invalid_ingress_request
 socket computer.process.cancel true | refused invalid_ingress_request | refused invalid_ingress_request
 socket computer.process.input true | refused invalid_ingress_request | refused invalid_ingress_request

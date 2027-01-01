@@ -8,24 +8,23 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
-// Lease is the explicit operation-owned AccessRepository for existing app
-// services. No global/ambient current execution exists. Use one lease for every
-// admission and final disclosure phase of the same operation; never remint it.
-type Lease struct {
+// granted fixes one binding and one deadline. Every phase of the operation
+// checks this same grant against the current owners.
+type granted struct {
 	issuer  *Capability
 	binding authority.Binding
 	fixed   authority.ExecutionLease
 }
 
-var _ repo.AccessRepository = (*Lease)(nil)
+var _ repo.AccessRepository = (*granted)(nil)
 
-func (l *Lease) Deadline() time.Time {
+func (l *granted) Deadline() time.Time {
 	return l.fixed.Deadline()
 }
 
-func (l *Lease) Binding() authority.Binding { return l.binding }
+func (l *granted) Binding() authority.Binding { return l.binding }
 
-func (l *Lease) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
+func (l *granted) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
 	if l == nil || l.issuer == nil || inspect == nil {
 		return unavailable()
 	}

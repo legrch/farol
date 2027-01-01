@@ -32,6 +32,8 @@ import (
 const identityBody = `{"ownerId":"owner","sessionId":"session","taskId":"task","taskEpoch":"9007199254740993","participantId":"participant","turnId":"turn",` +
 	`"generation":"18446744073709551615","callId":"call"}`
 
+var testBinding = authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993}, ParticipantID: "participant", TurnID: "turn"}
+
 // naming adds fields to the identity.
 func naming(fields string) string { return strings.TrimSuffix(identityBody, "}") + "," + fields + "}" }
 
@@ -108,23 +110,97 @@ func failing(err error) answers {
 	}
 }
 
-// selects takes the lease of one operation, whatever its binding.
-type selects func(context.Context) (workspaces, error)
+// dispatch is a service double for the recorded exchanges. It counts
+// admission separately from the answer and can refuse before the answer.
+type dispatch func(context.Context, authority.Binding) (workspaces, error)
 
-// routed is the route whose lease selected takes, or one that has none.
-func routed(selected selects) Route {
-	if selected == nil {
-		return Route{}
+func (d dispatch) owner(ctx context.Context, expected authority.Binding, staying bool) (workspaces, error) {
+	use, err := d(ctx, expected)
+	if err != nil {
+		var decided *domain.WorkspaceFailure
+		if errors.As(err, &decided) {
+			return nil, err
+		}
+		return nil, &workspace.AdmissionError{Cause: err}
 	}
-	return Route{take: func(ctx context.Context, _ authority.Binding, _ authority.Capability) (workspaces, error) {
-		return selected(ctx)
-	}}
+	if staying && ctx.Err() != nil {
+		return nil, &domain.WorkspaceFailure{Code: "WORKSPACE_REQUEST_CANCELLED", Source: "transport", Retry: "never"}
+	}
+	if use == nil {
+		return nil, errUnavailable
+	}
+	return use, nil
 }
 
-// served is a method of the desktop, whatever its request.
+func (d dispatch) Read(ctx context.Context, q workspace.ReadQuery) (*workspace.ReadResult, error) {
+	use, err := d.owner(ctx, q.Expected, false)
+	if err != nil {
+		return nil, err
+	}
+	return use.Read(ctx, q)
+}
+
+func (d dispatch) List(ctx context.Context, q workspace.ListQuery) (*workspace.ListResult, error) {
+	use, err := d.owner(ctx, q.Expected, false)
+	if err != nil {
+		return nil, err
+	}
+	return use.List(ctx, q)
+}
+
+func (d dispatch) Search(ctx context.Context, q workspace.SearchQuery) (*workspace.SearchResult, error) {
+	use, err := d.owner(ctx, q.Expected, false)
+	if err != nil {
+		return nil, err
+	}
+	return use.Search(ctx, q)
+}
+
+func (d dispatch) Catalogue(ctx context.Context, q workspace.CatalogueQuery) (*workspace.CatalogueResult, error) {
+	use, err := d.owner(ctx, q.Expected, true)
+	if err != nil {
+		return nil, err
+	}
+	return use.Catalogue(ctx, q)
+}
+
+func (d dispatch) Bootstrap(ctx context.Context, q workspace.BootstrapQuery) (*workspace.BootstrapResult, error) {
+	use, err := d.owner(ctx, q.Expected, true)
+	if err != nil {
+		return nil, err
+	}
+	return use.Bootstrap(ctx, q)
+}
+
+func (d dispatch) AuthorizeReadDiagnostic(ctx context.Context, q workspace.AuthorizeReadDiagnosticQuery) (*workspace.AuthorizeReadDiagnosticResult, error) {
+	use, err := d.owner(ctx, q.Expected, false)
+	if err != nil {
+		return nil, err
+	}
+	return use.AuthorizeReadDiagnostic(ctx, q)
+}
+
+func (d dispatch) calls() Calls {
+	if d == nil {
+		return Calls{}
+	}
+	return Serve(d)
+}
+
+type selects func(context.Context) (workspaces, error)
+
+func routed(selected selects) Calls {
+	if selected == nil {
+		return Calls{}
+	}
+	return Serve(dispatch(func(ctx context.Context, _ authority.Binding) (workspaces, error) {
+		return selected(ctx)
+	}))
+}
+
 type served func(selects, wire.Context) envelope.Method
 
-func over(method func(Route, wire.Context) envelope.Method) served {
+func over(method func(Calls, wire.Context) envelope.Method) served {
 	return func(selected selects, peer wire.Context) envelope.Method {
 		return method(routed(selected), peer)
 	}

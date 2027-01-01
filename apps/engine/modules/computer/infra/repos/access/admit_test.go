@@ -15,8 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
@@ -29,6 +27,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	"github.com/legrch/farol/tests/support/workspacefixture"
+	"golang.org/x/sys/unix"
 )
 
 // Real disposable filesystem/state + published Computer contract. Task admission
@@ -87,10 +87,8 @@ type leasedReads interface {
 
 func leasedWorkspace(t *testing.T, f stateFixture, lease capability.ExecutionAccessRepository, n client.Workspace) leasedReads {
 	t.Helper()
-	s, err := workspacesvc.For(workspacesvc.New(workspacesvc.Deps{Workspace: n, Clock: f.clock}), lease)
-	if err != nil {
-		t.Fatal(err)
-	}
+	route := &workspacefixture.Route{Files: n, Access: lease}
+	s := workspacesvc.New(workspacesvc.Deps{Clock: f.clock, Route: route.Current})
 	return s
 }
 func bootstrapRequest(directory string) workspacesvc.BootstrapQuery {
@@ -354,18 +352,18 @@ func issuerLeases(t *testing.T, s *Repo, f stateFixture, ceiling connector.Execu
 	}
 	return issuer
 }
-func admittedLease(t *testing.T, s *execution.Capability, kind authority.Capability) *execution.Lease {
+func admittedLease(t *testing.T, s *execution.Capability, kind authority.Capability) capability.Execution {
 	t.Helper()
 	l, err := s.Admit(context.Background(), kind)
 	if err != nil || l == nil {
 		t.Fatalf("lease: %v", err)
 	}
-	return l.(*execution.Lease)
+	return l
 }
 func leaseRequest() workspacesvc.ReadQuery {
 	return workspacesvc.ReadQuery{WorkspaceID: "work", RelativePath: "README.md"}
 }
-func nativeLeaseRead(t *testing.T, f stateFixture, l *execution.Lease) {
+func nativeLeaseRead(t *testing.T, f stateFixture, l capability.Execution) {
 	t.Helper()
 	out, err := leasedWorkspace(t, f, l, filesystem.New(f.home)).Read(context.Background(), leaseRequest())
 	if err != nil || out == nil || out.Text != "disposable Brain/code read\n" {
@@ -493,7 +491,7 @@ func expectContextFailure(t *testing.T, err error, code string) {
 		t.Fatalf("want %s/never, got %v", code, err)
 	}
 }
-func nativeContext(t *testing.T, f stateFixture, l *execution.Lease) {
+func nativeContext(t *testing.T, f stateFixture, l capability.Execution) {
 	t.Helper()
 	out, err := leasedWorkspace(t, f, l, filesystem.New(f.home)).Catalogue(context.Background(), workspacesvc.CatalogueQuery{})
 	if err != nil || out == nil || len(out.Workspaces) != 1 {

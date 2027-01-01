@@ -18,10 +18,12 @@ import (
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/fake"
 	"github.com/legrch/farol/pkg/ipc"
 	desktopserver "github.com/legrch/farol/pkg/server"
 	"github.com/legrch/farol/tests/support/files"
 	"github.com/legrch/farol/tests/support/memorygrants"
+	"github.com/legrch/farol/tests/support/workspacefixture"
 )
 
 // catalogues answers with what fill adds to a plain answer.
@@ -135,7 +137,7 @@ func TestCatalogueAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 	}}
 	over(Catalogue(opened(t)))(func(context.Context) (workspaces, error) { return use, nil }, testPeer).
 		Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(identityBody)})
-	if want := (workspacesvc.CatalogueQuery{}); asked != want {
+	if want := (workspacesvc.CatalogueQuery{Expected: testBinding}); asked != want {
 		t.Fatalf("asked %+v", asked)
 	}
 }
@@ -427,10 +429,11 @@ func converse(t *testing.T, methods map[string]envelope.Method, requests ...wire
 
 // A service without a lease refuses: valid correlation on the wire makes none.
 func TestDiscoveryDoesNotCreateAnExecutionLease(t *testing.T) {
-	_, unleased := workspacesvc.For(workspacesvc.New(workspacesvc.Deps{}), nil)
+	route := &workspacefixture.Route{}
+	unleased := workspacesvc.New(workspacesvc.Deps{Clock: fake.Clock{}, Route: route.Current})
 	for _, found := range discoveries(t) {
 		calls := 0
-		out, err := found.serve(func(context.Context) (workspaces, error) { calls++; return nil, RouteFailure(unleased) }, testPeer).
+		out, err := found.serve(func(context.Context) (workspaces, error) { calls++; return unleased, nil }, testPeer).
 			Handle(context.Background(), envelope.Request{RequestID: "r", Body: json.RawMessage(found.body)})
 		if err != nil || out.Status != "refused" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || calls != 1 {
 			t.Fatal("wire manufactured an execution lease")

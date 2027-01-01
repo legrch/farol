@@ -12,6 +12,8 @@ import (
 )
 
 type BootstrapQuery struct {
+	Expected authority.Binding
+
 	WorkspaceID, RelativeDirectory string
 }
 
@@ -25,7 +27,14 @@ type BootstrapResult struct {
 
 // Bootstrap reads only the root-to-selected-directory instruction chain, twice.
 // All phases share this service's one fixed lease; instruction text grants nothing.
-func (s leased) Bootstrap(ctx context.Context, q BootstrapQuery) (*BootstrapResult, error) {
+func (service *Service) Bootstrap(ctx context.Context, q BootstrapQuery) (*BootstrapResult, error) {
+	s, err := service.take(ctx, q.Expected, authority.Read)
+	if err != nil {
+		return nil, err
+	}
+	if err := present(ctx); err != nil {
+		return nil, err
+	}
 	if _, valid := authority.Target("/", q.RelativeDirectory); !valid {
 		return nil, authority.Fail("COMPUTER_PATH_INVALID", "task-grant")
 	}
@@ -59,7 +68,7 @@ func (s leased) Bootstrap(ctx context.Context, q BootstrapQuery) (*BootstrapResu
 			if directory != "." {
 				path = directory + "/AGENTS.md"
 			}
-			read, err := s.Read(ctx, ReadQuery{WorkspaceID: q.WorkspaceID, RelativePath: path})
+			read, err := s.read(ctx, ReadQuery{WorkspaceID: q.WorkspaceID, RelativePath: path})
 			var instruction Instruction
 			if err != nil {
 				var failure *domain.AuthorityFailure

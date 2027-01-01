@@ -8,6 +8,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -94,4 +95,25 @@ func (w *Settings) Search(_ context.Context, in client.SearchRequest) (*client.S
 		w.After()
 	}
 	return &client.SearchResponse{Binding: &client.DirectoryBinding{Root: in.Workspace.Root, RelativePath: in.RelativePath, ApprovedRoot: in.Workspace.ApprovedRoot}, Matches: []workspace.Match{{Path: "note.md", Line: 1, Text: "match"}}}, nil
+}
+
+// Route supplies an access double for tests of the work done after admission.
+// It does not check the caller or issue real authority.
+type Route struct {
+	Files  client.Workspace
+	Access capability.ExecutionAccessRepository
+}
+
+func (r *Route) Current() (capability.ReadRoute, error) {
+	return r, nil
+}
+
+func (r *Route) Native() client.Workspace { return r.Files }
+
+func (r *Route) Select(context.Context, authority.Binding, authority.Capability) (capability.ExecutionAccessRepository, error) {
+	return r.Access, nil
+}
+
+func (r *Route) SelectCatalogue(context.Context, authority.Binding) (capability.ExecutionAccessRepository, error) {
+	return r.Access, nil
 }

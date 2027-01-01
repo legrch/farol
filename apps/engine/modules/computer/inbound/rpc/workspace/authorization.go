@@ -5,7 +5,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 )
@@ -13,24 +12,13 @@ import (
 // pathLimit is the longest path of a read, in bytes, as the wire has it.
 const pathLimit = 4096
 
-// Authorize is the diagnostic binding that the route's current authority grants
-// over one whole read, or "" for no authority. It opens nothing. It is no method
-// of a connection: the operations log answers a diagnostic lookup under it.
-func (r Route) Authorize(ctx context.Context, in *computerv1.ReadRequest) string {
-	return authorizeRead(ctx, r.take, in)
-}
-
-// authorizeRead asks under the lease that take gives for this one read. Whatever
-// refuses is no authority: a refusal is not told and starts no second call.
-func authorizeRead(ctx context.Context, take taking, in *computerv1.ReadRequest) string {
-	if take == nil || !whole(in) {
+// Authorize maps a whole-file diagnostic request to its binding. The
+// operation log treats any refusal as an absent binding.
+func (c Calls) Authorize(ctx context.Context, in *computerv1.ReadRequest) string {
+	if c.service == nil || !whole(in) {
 		return ""
 	}
-	service, err := take(ctx, bindingOf(in), authority.Read)
-	if err != nil || service == nil {
-		return ""
-	}
-	out, err := service.AuthorizeReadDiagnostic(ctx, workspace.AuthorizeReadDiagnosticQuery{WorkspaceID: in.GetWorkspaceId(), RelativePath: in.GetRelativePath()})
+	out, err := c.service.AuthorizeReadDiagnostic(ctx, workspace.AuthorizeReadDiagnosticQuery{Expected: bindingOf(in), WorkspaceID: in.GetWorkspaceId(), RelativePath: in.GetRelativePath()})
 	if err != nil {
 		return ""
 	}

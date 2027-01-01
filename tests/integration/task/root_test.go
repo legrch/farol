@@ -9,6 +9,7 @@ package task_test
 import (
 	"cmp"
 	"context"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -25,7 +26,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	publicationapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
+	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
@@ -61,7 +62,7 @@ type ComputerIngress struct {
 	operations *claim.Capability
 	claimLog   claimLog
 	route      *execution.Holder
-	typed      workspace.Typed
+	typed      workspacerpc.Typed
 
 	store               access.Held
 	native              computerclientport.Files
@@ -132,7 +133,8 @@ func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
 }
 
 func (s *ComputerIngress) Methods() map[string]envelope.Method {
-	return container.ComputerMethods(s.shared(), s.route, s.typed)
+	service := workspace.New(workspace.Deps{Clock: access.Clock{}, Route: s.route.Selected})
+	return container.ComputerMethods(s.shared(), service, s.typed)
 }
 
 // withdrawn is what one withdrawal left at this root, as a publication over it

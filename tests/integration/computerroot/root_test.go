@@ -12,6 +12,7 @@ package computerroot_test
 import (
 	"cmp"
 	"context"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"maps"
 	"strconv"
 	"sync"
@@ -31,7 +32,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
+	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -60,7 +61,7 @@ type ComputerIngress struct {
 	operations          *claim.Capability // claim set of this lifetime over mu
 	claimLog            claimLog
 	route               *execution.Holder
-	typed               workspace.Typed // the calls of the typed contract
+	typed               workspacerpc.Typed // the calls of the typed contract
 	// The late parts: trusted composition assigns them after the connector is
 	// built, and the connector reads them when it calls.
 	mutations *SettingsMutationIngress
@@ -139,7 +140,8 @@ func (s *ComputerIngress) Methods() map[string]envelope.Method {
 	if err != nil {
 		panic(err)
 	}
-	methods := container.ComputerMethods(s.shared(), s.route, s.typed)
+	service := workspace.New(workspace.Deps{Clock: access.Clock{}, Route: s.route.Selected})
+	methods := container.ComputerMethods(s.shared(), service, s.typed)
 	maps.Copy(methods, typed)
 	return methods
 }

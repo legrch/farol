@@ -52,15 +52,12 @@ func (n *discoveryNative) Inspect(ctx context.Context, r client.ListRequest) (*c
 	return out.Binding, nil
 }
 
-func discoveryFixture(t *testing.T) (leased, *authorities, *approvals, *discoveryNative, *testClock, CatalogueQuery) {
+func discoveryFixture(t *testing.T) (fixtureService, *authorities, *approvals, *discoveryNative, *testClock, CatalogueQuery) {
 	t.Helper()
 	_, p, a, _, c, _ := fixture(t)
 	n := &discoveryNative{}
 	binding := authority.Binding{Identity: p.p.Grant.Identity, ParticipantID: "critic", TurnID: "turn"}
-	s, err := For(New(Deps{Workspace: n, Clock: c}), selectedAccess{access: access{p: p, a: a}, binding: binding})
-	if err != nil {
-		t.Fatal(err)
-	}
+	s := fixed(n, c, &selectedAccess{access: access{p: p, a: a}, binding: binding})
 	return s, p, a, n, c, CatalogueQuery{}
 }
 func TestCatalogueSealedSubtreeIDsOnlyAndTwoCompletePasses(t *testing.T) {
@@ -78,7 +75,7 @@ func TestCatalogueSealedSubtreeIDsOnlyAndTwoCompletePasses(t *testing.T) {
 		t.Fatal("lost labels")
 	}
 }
-func twoWorkspaceCatalogue(t *testing.T) (leased, *discoveryNative, CatalogueQuery) {
+func twoWorkspaceCatalogue(t *testing.T) (fixtureService, *discoveryNative, CatalogueQuery) {
 	t.Helper()
 	s, p, a, n, _, r := discoveryFixture(t)
 	p.p.Grant.Workspaces = []authority.Scope{{WorkspaceID: "second", Root: "/second", Mode: authority.Subtree, Access: authority.ReadAccess}, p.p.Grant.Workspaces[0]}
@@ -254,7 +251,7 @@ func TestDiscoveryRequiresSelectedExecutionAndMatchingCaller(t *testing.T) {
 		{"AUTHORITY_OWNER_MISMATCH", "task-grant", func(b *authority.Binding) { b.OwnerID = "other" }},
 	} {
 		s, _, _, n, _, r := discoveryFixture(t)
-		test.change(&s.selected)
+		test.change(&s.Access.(*selectedAccess).binding)
 		out, err := s.Catalogue(context.Background(), r)
 		if out != nil || len(n.lists) != 0 {
 			t.Fatal("a foreign lease was admitted")
@@ -273,24 +270,24 @@ func TestNewForExecutionRejectsIncompleteBindingAndCapturesItOnce(t *testing.T) 
 		s, p, a, _, _, _ := discoveryFixture(t)
 		binding := s.selected
 		change(&binding)
-		_, err := For(s.Service, selectedAccess{access: access{p: p, a: a}, binding: binding})
-		expectFailure(t, err, "AUTHORITY_TASK_MISMATCH", "task-grant")
+		_, err := s.bind(s.Route, selectedAccess{access: access{p: p, a: a}, binding: binding}, nil)
+		expectAdmission(t, err, "AUTHORITY_TASK_MISMATCH", "task-grant")
 	}
-	s, p, a, _, c, r := discoveryFixture(t)
+	s, p, a, _, c, _ := discoveryFixture(t)
 	lease := &selectedAccess{access: access{p: p, a: a}, binding: s.selected}
-	for _, missing := range []*Service{nil, New(Deps{Clock: c}), New(Deps{Workspace: s.workspace})} {
-		_, err := For(missing, lease)
-		expectFailure(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
+	for _, missing := range []*Service{nil, New(Deps{Clock: c}), New(Deps{Route: s.Current})} {
+		_, err := missing.Catalogue(context.Background(), CatalogueQuery{})
+		expectAdmission(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
 	}
-	_, err := For(s.Service, nil)
-	expectFailure(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
+	_, err := s.bind(s.Route, nil, nil)
+	expectAdmission(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
 	// The captured binding cannot be changed by mutation of the lease value.
-	bound, err := For(s.Service, lease)
+	bound, err := s.bind(s.Route, lease, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	lease.binding.TurnID = "other"
-	if out, err := bound.Catalogue(context.Background(), r); err != nil || out == nil || bound.selected != s.selected {
+	if out, err := bound.catalogue(context.Background()); err != nil || out == nil || bound.selected != s.selected {
 		t.Fatal("binding value aliases caller")
 	}
 }

@@ -102,7 +102,7 @@ func TestListAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 	}}
 	over(List(opened(t)))(func(context.Context) (workspaces, error) { return use, nil }, testPeer).
 		Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(listBody)})
-	if want := (workspace.ListQuery{WorkspaceID: "workspace", RelativePath: "a <b>/🌊"}); asked != want {
+	if want := (workspace.ListQuery{Expected: testBinding, WorkspaceID: "workspace", RelativePath: "a <b>/🌊"}); asked != want {
 		t.Fatalf("asked %+v", asked)
 	}
 }
@@ -143,13 +143,13 @@ func listFixture(t *testing.T) (envelope.Method, *listNativeFixture, *memorygran
 	native := &listNativeFixture{result: client.ListResponse{Entries: []string{"AGENTS.md", "one space.md", "日本語.md", "folder/"}, Truncated: true}}
 	contract := contracted(t, discoveryAccess{Grants: store, binding: authority.Binding{Identity: participant.Grant.Identity, ParticipantID: "participant", TurnID: "turn"}}, native, now)
 	calls := new(int)
-	method := List(opened(t))(Route{take: func(_ context.Context, expected authority.Binding, _ authority.Capability) (workspaces, error) {
+	method := List(opened(t))(dispatch(func(_ context.Context, expected authority.Binding) (workspaces, error) {
 		*calls++
 		if expected.TaskEpoch != 9007199254740993 {
 			t.Fatal("counter narrowed")
 		}
 		return contract, nil
-	}}, wire.Context{ProfileId: "profile", BackendGeneration: "backend"})
+	}).calls(), wire.Context{ProfileId: "profile", BackendGeneration: "backend"})
 	request := wire.ComputerListRequest{OwnerId: "owner", SessionId: "session", TaskId: "task", TaskEpoch: "9007199254740993", ParticipantId: "participant", TurnId: "turn", Generation: "18446744073709551615", CallId: "call", WorkspaceId: "workspace", RelativePath: "."}
 	return method, native, store, request, calls
 }
@@ -230,10 +230,10 @@ func TestListWireNeverResolvesAfterCancelOrFactoryUnknown(t *testing.T) {
 	}
 	sentinel := errors.New("original admission unknown")
 	attempts := 0
-	method = List(opened(t))(Route{take: func(context.Context, authority.Binding, authority.Capability) (workspaces, error) {
+	method = List(opened(t))(dispatch(func(context.Context, authority.Binding) (workspaces, error) {
 		attempts++
 		return nil, sentinel
-	}}, wire.Context{ProfileId: "profile", BackendGeneration: "backend"})
+	}).calls(), wire.Context{ProfileId: "profile", BackendGeneration: "backend"})
 	out, err = method.Handle(context.Background(), envelope.Request{RequestID: "r", Body: raw})
 	if out != nil || !errors.Is(err, sentinel) || attempts != 1 {
 		t.Fatal("factory unknown changed or retried")

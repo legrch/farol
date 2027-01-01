@@ -11,6 +11,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
@@ -19,6 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/tests/support/files"
+	"github.com/legrch/farol/tests/support/workspacefixture"
 )
 
 // These are injected published-contract doubles, not real Chat owners.
@@ -320,7 +322,7 @@ type readFixture struct {
 	access    *snapshotFixture
 	clock     *controlledClock
 	execution *execution.Capability
-	lease     *execution.Lease
+	lease     capability.Execution
 	native    *workspaceFixture
 	reads     leasedReads
 }
@@ -367,11 +369,11 @@ func readonly(t *testing.T, operation string) readFixture {
 	// Startup outer TTL has expired; independently current injected owners
 	// permit time-only reissue. No real chat admission is inferred from this.
 	clock.now = clock.now.Add(2 * time.Second)
-	capability := authority.List
+	kind := authority.List
 	if operation == "read" {
-		capability = authority.Read
+		kind = authority.Read
 	}
-	lease, err := leased.Admit(context.Background(), capability)
+	lease, err := leased.Admit(context.Background(), kind)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -379,11 +381,9 @@ func readonly(t *testing.T, operation string) readFixture {
 		t.Fatal("lease lost fixed budget or selected binding")
 	}
 	native := &workspaceFixture{t: t, access: access, owner: f.owner}
-	service, err := workspacesvc.For(workspacesvc.New(workspacesvc.Deps{Workspace: native, Clock: clock}), lease)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return readFixture{f, access, clock, leased, lease.(*execution.Lease), native, service}
+	route := &workspacefixture.Route{Files: native, Access: lease}
+	service := workspacesvc.New(workspacesvc.Deps{Clock: clock, Route: route.Current})
+	return readFixture{f, access, clock, leased, lease, native, service}
 }
 func invoke(t *testing.T, f readFixture, operation string) (bool, error) {
 	t.Helper()

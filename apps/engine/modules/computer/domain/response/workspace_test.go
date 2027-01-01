@@ -41,6 +41,7 @@ func TestWorkspace(t *testing.T) {
 		"match on line 0":        {at(search, "ComputerSearchResponse", found("sub/a", "0")), "unknown " + invalidWorkspace},
 		"match past safe":        {at(search, "ComputerSearchResponse", found("sub/a", "9007199254740992")), "unknown " + invalidWorkspace},
 		"names":                  {at(list, "ComputerListResponse", names(`["a","b/"]`)), "ok"},
+		"non-string name":        {at(list, "ComputerListResponse", names(`["a",7]`)), "unknown " + invalidWorkspace},
 		"a name twice":           {at(list, "ComputerListResponse", names(`["a","a/"]`)), "unknown " + invalidWorkspace},
 		"a name with a path":     {at(list, "ComputerListResponse", names(`["a/b"]`)), "unknown " + invalidWorkspace},
 		"no names":               {at(list, "ComputerListResponse", names(`null`)), "unknown " + invalidWorkspace},

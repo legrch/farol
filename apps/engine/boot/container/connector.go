@@ -24,6 +24,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -221,7 +222,9 @@ func (c *Connector) Route(parts *root.Parts[map[string]envelope.Method], slot *s
 	}
 	parts.Route = route
 	id := c.identify()
-	served, authorize := workspacerpc.Slot(c.typed)(workspacerpc.RouteOf(route), workspacerpc.Peer(id.ProfileID, id.BackendGeneration))
+	service := workspacesvc.New(workspacesvc.Deps{Clock: c.Clock, Route: func() (computercapabilityport.ReadRoute, error) { return route, nil }})
+	calls := workspacerpc.Serve(service)
+	served, authorize := calls.Methods(workspacerpc.Peer(id.ProfileID, id.BackendGeneration), c.typed, true), calls.Authorize
 	renewal := &publication.Renewal{Owner: parts.Owner, Publication: slot.Publication(), Host: slot.Host(), Seal: ceiling}
 	route.BeforeAdmission = publication.For(c.root, renewal).BeforeAdmission
 	methods, err := connectorrpc.SocketMethods{

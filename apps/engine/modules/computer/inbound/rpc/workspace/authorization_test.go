@@ -28,15 +28,15 @@ func asRead(body wire.ComputerReadRequest) *computerv1.ReadRequest {
 func TestAuthorizeUsesTheCurrentGrantWithoutANativeRead(t *testing.T) {
 	contract, native, access, body := readContractFixture(t)
 	in := asRead(body)
-	if binding := authorizeRead(context.Background(), only(contract), in); len(binding) != 64 {
+	if binding := Serve(contract).Authorize(context.Background(), in); len(binding) != 64 {
 		t.Fatal("no authority", binding)
 	}
 	foreign, _, _, _ := readContractFixture(t, func(b *authority.Binding) { b.OwnerID = "other" })
-	if binding := authorizeRead(context.Background(), only(foreign), in); binding != "" {
+	if binding := Serve(foreign).Authorize(context.Background(), in); binding != "" {
 		t.Fatal("a foreign owner was granted", binding)
 	}
 	access.RevokeParticipant("participant")
-	if binding := authorizeRead(context.Background(), only(contract), in); binding != "" || native.calls != 0 {
+	if binding := Serve(contract).Authorize(context.Background(), in); binding != "" || native.calls != 0 {
 		t.Fatal("a revoked authority was granted", binding, native.calls)
 	}
 }
@@ -47,11 +47,11 @@ func TestWhateverRefusesIsNoAuthority(t *testing.T) {
 		"no owner": nil, "no answer": errors.New("no answer"), "refused": refuses("AUTHORITY_EXPIRED", "task-grant")(),
 	} {
 		asked := 0
-		resolve := func(context.Context, authority.Binding, authority.Capability) (workspaces, error) {
+		resolve := func(context.Context, authority.Binding) (workspaces, error) {
 			asked++
 			return nil, err
 		}
-		if binding := authorizeRead(context.Background(), resolve, asRead(body)); binding != "" || asked != 1 {
+		if binding := Serve(dispatch(resolve)).Authorize(context.Background(), asRead(body)); binding != "" || asked != 1 {
 			t.Error(name, binding, asked)
 		}
 	}
@@ -61,7 +61,7 @@ func TestWhateverRefusesIsNoAuthority(t *testing.T) {
 func TestAuthorizeAsksNobodyAboutAnotherRead(t *testing.T) {
 	contract, _, _, body := readContractFixture(t)
 	asked := 0
-	resolve := func(context.Context, authority.Binding, authority.Capability) (workspaces, error) {
+	resolve := func(context.Context, authority.Binding) (workspaces, error) {
 		asked++
 		return contract, nil
 	}
@@ -80,13 +80,13 @@ func TestAuthorizeAsksNobodyAboutAnotherRead(t *testing.T) {
 	} {
 		in := asRead(body)
 		change(in)
-		if binding := authorizeRead(context.Background(), resolve, in); binding != "" || asked != 0 {
+		if binding := Serve(dispatch(resolve)).Authorize(context.Background(), in); binding != "" || asked != 0 {
 			t.Error(name, binding, asked)
 		}
 	}
 	in := asRead(body)
 	in.RelativePath = strings.Repeat("p/", 2047) + "pp"
-	if authorizeRead(context.Background(), resolve, in); asked != 1 {
+	if Serve(dispatch(resolve)).Authorize(context.Background(), in); asked != 1 {
 		t.Error("the longest path was not asked about")
 	}
 }

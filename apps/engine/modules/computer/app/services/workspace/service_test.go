@@ -8,10 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/tests/support/files"
+	"github.com/legrch/farol/tests/support/workspacefixture"
 )
 
 // Test doubles prove policy/disclosure only, never native filesystem facts.
@@ -95,7 +98,7 @@ func (n *native) List(ctx context.Context, r client.ListRequest) (*client.ListRe
 	return n.list, n.err
 }
 
-func fixture(t *testing.T) (leased, *authorities, *approvals, *native, *testClock, ReadQuery) {
+func fixture(t *testing.T) (fixtureService, *authorities, *approvals, *native, *testClock, ReadQuery) {
 	t.Helper()
 	c := &testClock{now: time.Unix(1000, 0)}
 	a := &approvals{a: &authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Read, authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: c.now.Add(time.Hour)}}
@@ -110,10 +113,7 @@ func fixture(t *testing.T) (leased, *authorities, *approvals, *native, *testCloc
 	repo := &authorities{p: p}
 	n := &native{read: &client.ReadResponse{Text: "private text", Bytes: 12, SHA256: "digest"}, list: &client.ListResponse{Entries: []string{"readme"}}}
 	binding := authority.Binding{Identity: p.Grant.Identity, ParticipantID: "critic", TurnID: "turn"}
-	s, err := For(New(Deps{Workspace: n, Clock: c}), selectedAccess{access: access{p: repo, a: a}, binding: binding})
-	if err != nil {
-		t.Fatal(err)
-	}
+	s := fixed(n, c, &selectedAccess{access: access{p: repo, a: a}, binding: binding})
 	return s, repo, a, n, c, ReadQuery{WorkspaceID: "work", RelativePath: "readme"}
 }
 
@@ -133,7 +133,7 @@ func (unbound) BindReadDiagnostic(client.ReadRequest, client.ReadDiagnosticSnaps
 
 // diagnostic is the binding AuthorizeReadDiagnostic disclosed, empty when it
 // disclosed nothing.
-func diagnostic(s leased, r ReadQuery) (string, error) {
+func diagnostic(s fixtureService, r ReadQuery) (string, error) {
 	out, err := s.AuthorizeReadDiagnostic(context.Background(), AuthorizeReadDiagnosticQuery(r))
 	if out == nil {
 		return "", err
@@ -243,7 +243,7 @@ func TestReadRefusesBeforeNative(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			s, p, a, n, _, r := fixture(t)
-			test.change(p, a, &r, &s.selected)
+			test.change(p, a, &r, &s.Access.(*selectedAccess).binding)
 			result, err := s.Read(context.Background(), r)
 			if result != nil || n.reads != 0 {
 				t.Fatal("disclosed/reached native")
@@ -367,5 +367,169 @@ func TestRevocationAtFinalSnapshotAdmissionCannotDisclose(t *testing.T) {
 		if n.reads+n.lists != 1 {
 			t.Fatal("native operation retried")
 		}
+	}
+}
+
+type fixtureService struct {
+	*Service
+	*workspacefixture.Route
+	selected authority.Binding
+}
+
+func fixed(native client.Workspace, now clock.Clock, access capability.ExecutionAccessRepository) fixtureService {
+	route := &workspacefixture.Route{Files: native, Access: access}
+	return fixtureService{Service: New(Deps{Clock: now, Route: route.Current}), Route: route, selected: access.Binding()}
+}
+
+func expectAdmission(t *testing.T, err error, code, source string) {
+	t.Helper()
+	var decided *domain.WorkspaceFailure
+	if !errors.As(err, &decided) || decided.Code != code || decided.Source != source || decided.Retry != "never" {
+		t.Fatalf("got %v, want %s from %s without a retry", err, code, source)
+	}
+}
+
+// observed records the selection before any file client can run.
+type observed struct {
+	*workspacefixture.Route
+	expected   authority.Binding
+	kinds      []authority.Capability
+	catalogues int
+	refusal    error
+	after      func()
+}
+
+func (r *observed) Native() client.Workspace {
+	if r.refusal != nil {
+		panic("refused lease reached the file client")
+	}
+	return r.Files
+}
+
+func (r *observed) Select(_ context.Context, expected authority.Binding, kind authority.Capability) (capability.ExecutionAccessRepository, error) {
+	r.expected = expected
+	r.kinds = append(r.kinds, kind)
+	if r.after != nil {
+		r.after()
+	}
+	if r.refusal != nil {
+		return nil, r.refusal
+	}
+	return r.Access, nil
+}
+
+func (r *observed) SelectCatalogue(_ context.Context, expected authority.Binding) (capability.ExecutionAccessRepository, error) {
+	r.expected = expected
+	r.catalogues++
+	if r.after != nil {
+		r.after()
+	}
+	if r.refusal != nil {
+		return nil, r.refusal
+	}
+	return r.Access, nil
+}
+
+func TestEachCallSelectsOnceAndStopsAtARefusal(t *testing.T) {
+	base, _, _, _, now, q := fixture(t)
+	q.Expected = base.selected
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name string
+		kind authority.Capability
+		run  func(*Service) error
+	}{
+		{"read", authority.Read, func(s *Service) error { _, err := s.Read(ctx, q); return err }},
+		{"diagnostic", authority.Read, func(s *Service) error {
+			_, err := s.AuthorizeReadDiagnostic(ctx, AuthorizeReadDiagnosticQuery(q))
+			return err
+		}},
+		{"list", authority.List, func(s *Service) error { _, err := s.List(ctx, ListQuery{Expected: q.Expected}); return err }},
+		{"search", authority.Search, func(s *Service) error { _, err := s.Search(ctx, SearchQuery{Expected: q.Expected}); return err }},
+		{"bootstrap", authority.Read, func(s *Service) error { _, err := s.Bootstrap(ctx, BootstrapQuery{Expected: q.Expected}); return err }},
+		{"catalogue", "", func(s *Service) error { _, err := s.Catalogue(ctx, CatalogueQuery{Expected: q.Expected}); return err }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			route := &observed{Route: &workspacefixture.Route{Files: files.Unasked{}, Access: base.Access}, refusal: authority.Fail("AUTHORITY_EXPIRED", "task-grant")}
+			calls := 0
+			service := New(Deps{Clock: now, Route: func() (capability.ReadRoute, error) { calls++; return route, nil }})
+			err := tc.run(service)
+			expectAdmission(t, err, "AUTHORITY_EXPIRED", "task-grant")
+			if calls != 1 || route.expected != q.Expected || len(route.kinds)+route.catalogues != 1 {
+				t.Fatal("wrong number of attempts or caller", calls, route)
+			}
+			if tc.name == "catalogue" {
+				if route.catalogues != 1 {
+					t.Fatal("catalogue asked for an ordinary lease")
+				}
+			} else if len(route.kinds) != 1 || route.kinds[0] != tc.kind {
+				t.Fatal("wrong lease", route.kinds)
+			}
+		})
+	}
+}
+
+func TestReadUsesTheReplacementRouteAndItsFileClient(t *testing.T) {
+	first, _, _, a, now, q := fixture(t)
+	second, _, _, b, _, _ := fixture(t)
+	q.Expected = first.selected
+	active := first.Route
+	service := New(Deps{Clock: now, Route: func() (capability.ReadRoute, error) { return active, nil }})
+	for _, next := range []*workspacefixture.Route{first.Route, second.Route} {
+		active = next
+		if out, err := service.Read(context.Background(), q); err != nil || out == nil {
+			t.Fatal(out, err)
+		}
+	}
+	if a.reads != 1 || b.reads != 1 {
+		t.Fatal("wrong file client", a.reads, b.reads)
+	}
+}
+
+func TestDiscoveryChecksTheCallerAfterSelection(t *testing.T) {
+	base, _, _, native, now, _ := discoveryFixture(t)
+	for _, bootstrap := range []bool{false, true} {
+		ctx, cancel := context.WithCancel(context.Background())
+		route := &observed{Route: base.Route, after: cancel}
+		service := New(Deps{Clock: now, Route: func() (capability.ReadRoute, error) { return route, nil }})
+		var err error
+		if bootstrap {
+			_, err = service.Bootstrap(ctx, bootstrapRequest("."))
+		} else {
+			_, err = service.Catalogue(ctx, CatalogueQuery{})
+		}
+		cancel()
+		expectAdmission(t, err, "WORKSPACE_REQUEST_CANCELLED", "transport")
+		if len(native.lists)+len(native.reads) != 0 || len(route.kinds)+route.catalogues != 1 {
+			t.Fatal("cancelled admission reached files or repeated")
+		}
+	}
+}
+
+func TestCancellationBeforeSelectionDoesNotAskForARoute(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	service := New(Deps{Route: func() (capability.ReadRoute, error) {
+		t.Fatal("called after cancellation")
+		return nil, nil
+	}})
+	_, err := service.Read(ctx, ReadQuery{})
+	expectFailure(t, err, "WORKSPACE_REQUEST_CANCELLED", "native-workspace")
+}
+
+func TestRefusalDoesNotRetainTheRoute(t *testing.T) {
+	base, _, _, n, c, q := fixture(t)
+	q.Expected = base.selected
+	refused := &observed{Route: base.Route, refusal: authority.Fail("AUTHORITY_EXPIRED", "task-grant")}
+	var current capability.ReadRoute = refused
+	service := New(Deps{Clock: c, Route: func() (capability.ReadRoute, error) { return current, nil }})
+	_, err := service.Read(context.Background(), q)
+	expectAdmission(t, err, "AUTHORITY_EXPIRED", "task-grant")
+	if n.reads != 0 || len(refused.kinds) != 1 {
+		t.Fatal("retried or disclosed the refusal")
+	}
+	current = base.Route
+	if out, err := service.Read(context.Background(), q); err != nil || out == nil || n.reads != 1 || len(refused.kinds) != 1 {
+		t.Fatal(out, err, n.reads)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
@@ -90,5 +91,35 @@ func TestOnlyASearchDisclosesItsTimeout(t *testing.T) {
 		if !reflect.DeepEqual(tc.got, tc.want) {
 			t.Error(name, tc.got)
 		}
+	}
+}
+
+func TestRouteFailureStaysInTheWorkspaceVocabulary(t *testing.T) {
+	cause := errors.New("unclassified")
+	if RouteFailure(cause) != cause {
+		t.Fatal("unclassified failure was reclassified")
+	}
+	for _, tc := range []struct{ code, source, wantSource string }{
+		{"COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "approval-refresh", "authority-store"},
+		{"AUTHORITY_EXPIRED", "task-grant", "task-grant"},
+	} {
+		var classified *domain.WorkspaceFailure
+		if !errors.As(RouteFailure(authority.Fail(tc.code, tc.source)), &classified) || classified.Code != tc.code || classified.Source != tc.wantSource || classified.Retry != "never" {
+			t.Fatal(tc, classified)
+		}
+	}
+	withdrawn := RouteFailure(authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "connector-owner"))
+	var classified, unavailable *domain.WorkspaceFailure
+	if !errors.As(withdrawn, &classified) || !errors.As(Unavailable(), &unavailable) || *classified != *unavailable {
+		t.Fatal("connector withdrawal", withdrawn)
+	}
+}
+
+func TestNoRouteKeepsTheRefusalForInProcessReaders(t *testing.T) {
+	err := NoRoute(Unavailable().(*domain.WorkspaceFailure))
+	var result *failure.Error
+	var refusal *domain.WorkspaceFailure
+	if !errors.As(err, &result) || result.Kind() != failure.Unavailable || result.Code() != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || !errors.As(err, &refusal) || *refusal != *Unavailable().(*domain.WorkspaceFailure) {
+		t.Fatal(err)
 	}
 }

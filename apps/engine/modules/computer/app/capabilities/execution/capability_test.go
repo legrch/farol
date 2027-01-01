@@ -18,6 +18,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/tests/support/files"
 	"github.com/legrch/farol/tests/support/memorygrants"
+	"github.com/legrch/farol/tests/support/workspacefixture"
 )
 
 // A trusted task-owner projection is modeled here, not implemented as a second
@@ -102,16 +103,16 @@ func refused(t *testing.T, err error, code string) {
 	}
 }
 
-func lease(t *testing.T, f fixture, kind authority.Capability) *Lease {
+func lease(t *testing.T, f fixture, kind authority.Capability) *granted {
 	t.Helper()
 	admitted, err := f.issuer.Admit(context.Background(), kind)
 	if err != nil || admitted == nil {
 		t.Fatalf("admit: %v", err)
 	}
-	return admitted.(*Lease)
+	return admitted.(*granted)
 }
 
-func observe(l *Lease) error {
+func observe(l *granted) error {
 	return l.WithSnapshot(context.Background(), "main", func(authority.Snapshot) error { return nil })
 }
 
@@ -245,7 +246,7 @@ func TestAllCurrentChangesWinBeforeAndAfterLeaseAdmission(t *testing.T) {
 		for _, after := range []bool{false, true} {
 			t.Run(test.name+map[bool]string{false: " before", true: " after"}[after], func(t *testing.T) {
 				f := newFixture(t)
-				var l *Lease
+				var l *granted
 				if after {
 					l = lease(t, f, authority.Read)
 				}
@@ -277,7 +278,7 @@ func TestConcurrentRenewalCannotExtendIssuedLease(t *testing.T) {
 	deadline := first.Deadline()
 	f.clock.advance(10 * time.Second)
 	var wg sync.WaitGroup
-	leases := make(chan *Lease, 32)
+	leases := make(chan *granted, 32)
 	errs := make(chan error, 32)
 	for i := 0; i < 32; i++ {
 		wg.Go(func() {
@@ -285,7 +286,7 @@ func TestConcurrentRenewalCannotExtendIssuedLease(t *testing.T) {
 			if err != nil {
 				errs <- err
 			} else {
-				leases <- l.(*Lease)
+				leases <- l.(*granted)
 			}
 		})
 	}
@@ -410,10 +411,8 @@ func TestExistingReadUsesOneLeaseAcrossAdmissionIOAndDisclosure(t *testing.T) {
 			f := newFixture(t)
 			l := lease(t, f, authority.Read)
 			n := &native{hook: func() { test.change(f) }}
-			s, err := workspace.For(workspace.New(workspace.Deps{Workspace: n, Clock: f.clock}), l)
-			if err != nil {
-				t.Fatal(err)
-			}
+			route := &workspacefixture.Route{Files: n, Access: l}
+			s := workspace.New(workspace.Deps{Clock: f.clock, Route: route.Current})
 			out, err := s.Read(context.Background(), request())
 			if n.reads != 1 {
 				t.Fatal("read replayed")
@@ -447,7 +446,7 @@ func TestMissingDepsAndProofRefuseWithoutIO(t *testing.T) {
 		t.Fatal("body-only admission")
 	}
 	refused(t, err, "AUTHORITY_TASK_MISMATCH")
-	var l *Lease
+	var l *granted
 	refused(t, l.WithSnapshot(context.Background(), "main", func(authority.Snapshot) error { return nil }), "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
 }
 
@@ -456,10 +455,8 @@ func TestCancelledOrExpiredBeforeNativeIOIsNotReminted(t *testing.T) {
 	l := lease(t, f, authority.Read)
 	f.clock.advance(15 * time.Second)
 	n := &native{}
-	s, err := workspace.For(workspace.New(workspace.Deps{Workspace: n, Clock: f.clock}), l)
-	if err != nil {
-		t.Fatal(err)
-	}
+	route := &workspacefixture.Route{Files: n, Access: l}
+	s := workspace.New(workspace.Deps{Clock: f.clock, Route: route.Current})
 	out, err := s.Read(context.Background(), request())
 	if out != nil || n.reads != 0 {
 		t.Fatal("expired lease dispatched/reminted")

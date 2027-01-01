@@ -24,6 +24,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	"github.com/legrch/farol/tests/support/workspacefixture"
 	"golang.org/x/sys/unix"
 )
 
@@ -326,10 +327,8 @@ func (storeLease) Binding() authority.Binding {
 }
 func storeRead(t *testing.T, ctx context.Context, f stateFixture, s *Repo, native client.Workspace) (*workspace.ReadResult, error) {
 	t.Helper()
-	svc, err := workspace.For(workspace.New(workspace.Deps{Workspace: native, Clock: f.clock}), storeLease{s})
-	if err != nil {
-		t.Fatal(err)
-	}
+	route := &workspacefixture.Route{Files: native, Access: storeLease{s}}
+	svc := workspace.New(workspace.Deps{Clock: f.clock, Route: route.Current})
 	return svc.Read(ctx, workspace.ReadQuery{WorkspaceID: "work", RelativePath: "README.md"})
 }
 func TestRealFilesystemReadRechecksDurableOwnerBeforeDisclosureAndRestart(t *testing.T) {

@@ -28,9 +28,9 @@ import (
 	conversationapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/conversation"
 	intentapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/observation"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/evidence"
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -45,7 +45,7 @@ func readOnlyTask(state func(func(string) error) error, previews *preview.Capabi
 	err = state(func(string) error {
 		deps := read.Deps{
 			Previews: previews, Tasks: ready, Models: selection.New(),
-			Intents: intentpeer.New(intentapi.New(intent.Previews{Service: computer.intents}), workspace.ReadOver(computer.route.Selected), envelope.NewID),
+			Intents: intentpeer.New(intentapi.New(intent.Previews{Service: computer.intents}), workspace.New(computer.files).Read, envelope.NewID),
 			Sender:  chat.Live,
 			Clock:   systemclock.System{}, NewID: envelope.NewID,
 		}

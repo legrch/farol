@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
@@ -80,4 +81,21 @@ func DisclosedSearch(err error) error {
 // ContractInvalid refuses a found value that the module does not publish.
 func ContractInvalid() error {
 	return &domain.WorkspaceFailure{Code: "COMPUTER_CONTRACT_INVALID", Source: "contract", Retry: "never"}
+}
+
+// RouteFailure is a route's refusal in the workspace vocabulary. An unclassified
+// error stays itself.
+func RouteFailure(err error) error {
+	err = authority.RouteRefusal(err)
+	var refusal *domain.AuthorityFailure
+	if !errors.As(err, &refusal) || refusal == nil {
+		return err
+	}
+	return &domain.WorkspaceFailure{Code: refusal.Code, Source: refusal.Source, Retry: "never"}
+}
+
+// NoRoute reports a refusal before a route was selected. A selected
+// route's refusal instead belongs to the individual request.
+func NoRoute(refusal *domain.WorkspaceFailure) error {
+	return failure.Wrap(failure.Unavailable, refusal.Code, refusal)
 }

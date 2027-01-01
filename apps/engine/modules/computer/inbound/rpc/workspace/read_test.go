@@ -13,6 +13,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
@@ -21,15 +22,17 @@ import (
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/fake"
 	"github.com/legrch/farol/pkg/ipc"
 	desktopserver "github.com/legrch/farol/pkg/server"
 	"github.com/legrch/farol/tests/support/memorygrants"
+	"github.com/legrch/farol/tests/support/workspacefixture"
 )
 
 var testPeer = wire.Context{ProfileId: "test", BackendGeneration: "generation"}
 
 // open binds the read on a registry of its own.
-func open(t *testing.T, interceptors ...connect.ServerInterceptor) func(Route, wire.Context) envelope.Method {
+func open(t *testing.T, interceptors ...connect.ServerInterceptor) func(Calls, wire.Context) envelope.Method {
 	t.Helper()
 	return Read(opened(t, interceptors...))
 }
@@ -76,7 +79,7 @@ type readCase struct {
 	body              string
 	answer            readAnswer
 	admit             func() error
-	factory           func(taking) taking
+	factory           func(dispatch) dispatch
 	cancelled         bool
 	interrupted       bool // the use case answers after its caller left
 	admissions, calls int
@@ -126,10 +129,10 @@ func readCases() map[string]readCase {
 		})},
 		"answer outside the wire": {body: wholeBody, admissions: 1, calls: 1, answer: gives(func(out *workspacesvc.ReadResult) { out.SHA256 = "no digest" })},
 
-		"no factory": {body: wholeBody, answer: plain, factory: func(taking) taking { return nil }},
-		"no owner": {body: wholeBody, admissions: 1, answer: plain, factory: func(count taking) taking {
-			return func(ctx context.Context, binding authority.Binding, kind authority.Capability) (workspaces, error) {
-				_, err := count(ctx, binding, kind)
+		"no factory": {body: wholeBody, answer: plain, factory: func(dispatch) dispatch { return nil }},
+		"no owner": {body: wholeBody, admissions: 1, answer: plain, factory: func(count dispatch) dispatch {
+			return func(ctx context.Context, binding authority.Binding) (workspaces, error) {
+				_, err := count(ctx, binding)
 				return nil, err
 			}
 		}},
@@ -155,7 +158,7 @@ func readCases() map[string]readCase {
 	return cases
 }
 
-func (c readCase) run(t *testing.T, serve func(Route, wire.Context) envelope.Method) recorded {
+func (c readCase) run(t *testing.T, serve func(Calls, wire.Context) envelope.Method) recorded {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -166,7 +169,7 @@ func (c readCase) run(t *testing.T, serve func(Route, wire.Context) envelope.Met
 		return c.answer(ctx, query)
 	}}
 	admissions := 0
-	var resolve taking = func(context.Context, authority.Binding, authority.Capability) (workspaces, error) {
+	var resolve dispatch = func(context.Context, authority.Binding) (workspaces, error) {
 		admissions++
 		if c.admit != nil {
 			return nil, c.admit()
@@ -179,7 +182,7 @@ func (c readCase) run(t *testing.T, serve func(Route, wire.Context) envelope.Met
 	if c.cancelled {
 		cancel()
 	}
-	out, err := serve(Route{take: resolve}, testPeer).Handle(ctx, envelope.Request{RequestID: "request", Body: json.RawMessage(c.body)})
+	out, err := serve(resolve.calls(), testPeer).Handle(ctx, envelope.Request{RequestID: "request", Body: json.RawMessage(c.body)})
 	if admissions != c.admissions || use.calls != c.calls {
 		t.Errorf("%d admissions and %d calls, want %d and %d", admissions, use.calls, c.admissions, c.calls)
 	}
@@ -196,10 +199,10 @@ func TestReadGivesTheRecordedAnswers(t *testing.T) {
 // The use case is asked for exactly what the body named.
 func TestReadAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 	use := &readUse{answer: gives(func(*workspacesvc.ReadResult) {})}
-	resolve := func(context.Context, authority.Binding, authority.Capability) (workspaces, error) {
+	var resolve dispatch = func(context.Context, authority.Binding) (workspaces, error) {
 		return use, nil
 	}
-	out, err := open(t)(Route{take: resolve}, testPeer).Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(partBody(`"7"`, "2.62144e5"))})
+	out, err := open(t)(resolve.calls(), testPeer).Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(partBody(`"7"`, "2.62144e5"))})
 	if err != nil || out.Status != "ok" {
 		t.Fatal(out, err)
 	}
@@ -207,7 +210,7 @@ func TestReadAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 		t.Fatalf("range %+v", use.asked.Range)
 	}
 	use.asked.Range = nil
-	if want := (workspacesvc.ReadQuery{WorkspaceID: "workspace", RelativePath: "note.md"}); use.asked != want {
+	if want := (workspacesvc.ReadQuery{Expected: testBinding, WorkspaceID: "workspace", RelativePath: "note.md"}); use.asked != want {
 		t.Fatalf("asked %+v", use.asked)
 	}
 }
@@ -258,7 +261,7 @@ func TestReadRefusesACallWithoutItsCaller(t *testing.T) {
 func readFixture(t *testing.T, lease ...func(*authority.Binding)) (envelope.Method, *readWorkspace, *memorygrants.Grants, wire.ComputerReadRequest) {
 	t.Helper()
 	contract, native, store, body := readContractFixture(t, lease...)
-	return open(t)(Route{take: only(contract)}, wire.Context{ProfileId: "test", BackendGeneration: "generation"}), native, store, body
+	return open(t)(Serve(contract), wire.Context{ProfileId: "test", BackendGeneration: "generation"}), native, store, body
 }
 
 func TestReadMapsExactCorrelationAndUint64(t *testing.T) {
@@ -314,7 +317,7 @@ func TestReadRefusalPreservesOwnerSourceAndRetry(t *testing.T) {
 
 func TestReadNativeDiagnosticCrossesServiceContractAndWire(t *testing.T) {
 	contract, native, _, body := readContractFixture(t)
-	method := open(t)(Route{take: only(contract)}, wire.Context{ProfileId: "test", BackendGeneration: "generation"})
+	method := open(t)(Serve(contract), wire.Context{ProfileId: "test", BackendGeneration: "generation"})
 	native.err = &domain.AuthorityFailure{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Retry: "never", Stage: "policy", Reason: "policy_denied"}
 	out := invokeRead(t, method, body)
 	var result wire.ComputerReadRefusal
@@ -324,7 +327,7 @@ func TestReadNativeDiagnosticCrossesServiceContractAndWire(t *testing.T) {
 	if out.Status != "refused" || result.Stage == nil || *result.Stage != "policy" || result.Reason == nil || *result.Reason != "policy_denied" || result.Retry != "never" || native.calls != 1 {
 		t.Fatalf("diagnostic lost: %+v", result)
 	}
-	binding := authorizeRead(context.Background(), only(contract), asRead(body))
+	binding := Serve(contract).Authorize(context.Background(), asRead(body))
 	if result.DiagnosticBinding == nil || len(binding) != 64 || *result.DiagnosticBinding != binding || native.calls != 1 {
 		t.Fatal("authorization did not bind the original refusal without another read")
 	}
@@ -434,17 +437,16 @@ func TestOperationReadResolvesEachParsedRequestExactlyOnce(t *testing.T) {
 	second, nativeSecond, _, _ := readContractFixture(t)
 	body.Range = &wire.ComputerReadRange{Offset: "0", Length: 4}
 	calls := 0
-	method := open(t)(Route{take: func(_ context.Context, expected authority.Binding, kind authority.Capability) (workspaces, error) {
+	selected := first
+	service := workspacesvc.New(workspacesvc.Deps{Clock: fake.Clock{At: first.now}, Route: func() (capability.ReadRoute, error) {
 		calls++
-		if expected.TaskEpoch != 9007199254740993 || expected.OwnerID != body.OwnerId || kind != authority.Read {
-			t.Fatalf("lost parsed binding: %+v %s", expected, kind)
-		}
-		if calls == 1 {
-			return first, nil
-		}
-		return second, nil
-	}}, wire.Context{ProfileId: "test", BackendGeneration: "generation"})
+		return &checkedRead{Route: selected.route, t: t, owner: body.OwnerId}, nil
+	}})
+	method := open(t)(Serve(service), wire.Context{ProfileId: "test", BackendGeneration: "generation"})
 	for i := 1; i <= 2; i++ {
+		if i == 2 {
+			selected = second
+		}
 		data, _ := json.Marshal(body)
 		out, err := method.Handle(context.Background(), envelope.Request{RequestID: strconv.Itoa(i), Body: data})
 		var answered wire.ComputerReadResponse
@@ -460,10 +462,10 @@ func TestOperationReadResolvesEachParsedRequestExactlyOnce(t *testing.T) {
 func TestOperationReadMalformedOrCancelledNeverResolves(t *testing.T) {
 	_, _, _, body := readContractFixture(t)
 	calls := 0
-	method := open(t)(Route{take: func(context.Context, authority.Binding, authority.Capability) (workspaces, error) {
+	method := open(t)(dispatch(func(context.Context, authority.Binding) (workspaces, error) {
 		calls++
 		return nil, nil
-	}}, wire.Context{ProfileId: "test", BackendGeneration: "generation"})
+	}).calls(), wire.Context{ProfileId: "test", BackendGeneration: "generation"})
 	for _, raw := range []string{`{}`, `{"ownerId":"owner","root":"/private"}`, `{"ownerId":"owner","ownerId":"other"}`} {
 		out, err := method.Handle(context.Background(), envelope.Request{RequestID: "r", Body: json.RawMessage(raw)})
 		if err != nil || out == nil || out.Code != "invalid_read_request" {
@@ -486,9 +488,9 @@ func TestOperationReadUnavailableAndResolverRefusalDoNotDispatch(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			calls := 0
 			original := errors.New("admission outcome unknown")
-			var resolve taking
+			var resolve dispatch
 			if mode != "missing" {
-				resolve = func(context.Context, authority.Binding, authority.Capability) (workspaces, error) {
+				resolve = func(context.Context, authority.Binding) (workspaces, error) {
 					calls++
 					if mode == "refused" {
 						return nil, &domain.WorkspaceFailure{Code: "AUTHORITY_TASK_MISMATCH", Source: "task-grant", Retry: "never"}
@@ -500,7 +502,7 @@ func TestOperationReadUnavailableAndResolverRefusalDoNotDispatch(t *testing.T) {
 				}
 			}
 			data, _ := json.Marshal(body)
-			out, err := open(t)(Route{take: resolve}, peer).Handle(context.Background(), envelope.Request{RequestID: "r", Body: data})
+			out, err := open(t)(resolve.calls(), peer).Handle(context.Background(), envelope.Request{RequestID: "r", Body: data})
 			if mode == "unknown" {
 				if out != nil || !errors.Is(err, original) {
 					t.Fatalf("unknown replaced: %+v %v", out, err)
@@ -528,12 +530,25 @@ func TestOperationReadSelectedOwnerRefusalNeverReissuesContract(t *testing.T) {
 	contract, native, grant, body := readContractFixture(t)
 	grant.RevokeParticipant("participant")
 	calls := 0
-	method := open(t)(Route{take: func(context.Context, authority.Binding, authority.Capability) (workspaces, error) {
+	method := open(t)(dispatch(func(context.Context, authority.Binding) (workspaces, error) {
 		calls++
 		return contract, nil
-	}}, wire.Context{ProfileId: "test", BackendGeneration: "generation"})
+	}).calls(), wire.Context{ProfileId: "test", BackendGeneration: "generation"})
 	out := invokeRead(t, method, body)
 	if out.Status != "refused" || out.Code != "COMPUTER_PARTICIPANT_NOT_FOUND" || calls != 1 || native.calls != 0 {
 		t.Fatalf("refusal reminted lease or dispatched: %+v %d %d", out, calls, native.calls)
 	}
+}
+
+type checkedRead struct {
+	*workspacefixture.Route
+	t     *testing.T
+	owner string
+}
+
+func (r *checkedRead) Select(ctx context.Context, expected authority.Binding, kind authority.Capability) (capability.ExecutionAccessRepository, error) {
+	if expected.TaskEpoch != 9007199254740993 || expected.OwnerID != r.owner || kind != authority.Read {
+		r.t.Fatalf("lost parsed binding: %+v %s", expected, kind)
+	}
+	return r.Route.Select(ctx, expected, kind)
 }

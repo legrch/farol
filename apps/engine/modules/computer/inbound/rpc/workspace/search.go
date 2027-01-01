@@ -5,10 +5,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -25,19 +23,19 @@ var searching = operation[wire.ComputerSearchRequest, *computerv1.SearchResponse
 }
 
 // Search is the desktop method of the opened search.
-func Search(opened map[string]rpc.Method) func(Route, wire.Context) desktopenvelope.Method {
+func Search(opened map[string]rpc.Method) func(Calls, wire.Context) desktopenvelope.Method {
 	return serve(opened, "computer.workspace.search", searching)
 }
 
 // Search searches one folder under the lease of this operation.
 func (*Server) Search(ctx context.Context, in *computerv1.SearchRequest) (*computerv1.SearchResponse, error) {
-	service, call, err := lease(ctx, bindingOf(in), authority.Search)
+	call, err := callerOf(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out, err := service.Search(ctx, workspacesvc.SearchQuery{WorkspaceID: in.GetWorkspaceId(), RelativePath: in.GetRelativePath(), Pattern: in.GetPattern()})
+	out, err := call.service.Search(ctx, workspacesvc.SearchQuery{Expected: bindingOf(in), WorkspaceID: in.GetWorkspaceId(), RelativePath: in.GetRelativePath(), Pattern: in.GetPattern()})
 	if err != nil {
-		return nil, call.failed(workspace.DisclosedSearch(err))
+		return nil, call.answer(err, workspace.DisclosedSearch)
 	}
 	if len(out.Matches) > 100 {
 		return nil, errInvalid
@@ -94,4 +92,8 @@ func searchResult(out *computerv1.SearchResponse) (any, error) {
 	return wire.ComputerSearchResponse{OwnerId: out.GetOwnerId(), SessionId: out.GetSessionId(), TaskId: out.GetTaskId(), TaskEpoch: desktopenvelope.Decimal(out.GetTaskEpoch()),
 		ParticipantId: out.GetParticipantId(), TurnId: out.GetTurnId(), Generation: desktopenvelope.Decimal(out.GetGeneration()), CallId: out.GetCallId(), WorkspaceId: out.GetWorkspaceId(), RelativePath: out.GetRelativePath(),
 		Pattern: out.GetPattern(), Matches: encoded, ResultLimited: out.GetResultLimited(), ScanLimited: out.GetScanLimited(), Unshown: unshownResult(out.GetUnshown())}, nil
+}
+
+func control(r rune) bool {
+	return r < 32 || r == 127
 }

@@ -20,7 +20,7 @@ func TestReadDiagnosticBindsTheAdmission(t *testing.T) {
 	s, _, _, n, _, r := fixture(t)
 	var value client.ReadDiagnosticSnapshot
 	r.RelativePath = "note.md"
-	s.workspace = capturedBinding{n, &value}
+	s.Files = capturedBinding{n, &value}
 	if _, err := diagnostic(s, r); err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestAuthorizeReadDiagnosticDoesNotReadAndRechecksRevocation(t *testing.T) {
 // An unbound diagnostic is a refusal with no binding, never an empty success.
 func TestAuthorizeReadDiagnosticRefusesWhenBindingFails(t *testing.T) {
 	s, _, _, n, _, r := fixture(t)
-	s.workspace = unbound{n}
+	s.Files = unbound{n}
 	binding, err := diagnostic(s, r)
 	if binding != "" {
 		t.Fatal("binding disclosed despite failure", binding)

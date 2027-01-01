@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/pkg/fake"
 	"github.com/legrch/farol/tests/support/files"
 	"github.com/legrch/farol/tests/support/memorygrants"
+	"github.com/legrch/farol/tests/support/workspacefixture"
 )
 
 var searchBody = naming(`"workspaceId":"workspace","relativePath":"folder","pattern":"<a> & 🌊"`)
@@ -119,7 +120,7 @@ func TestSearchAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 	}}
 	over(Search(opened(t)))(func(context.Context) (workspaces, error) { return use, nil }, testPeer).
 		Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(searchBody)})
-	if want := (workspacesvc.SearchQuery{WorkspaceID: "workspace", RelativePath: "folder", Pattern: "<a> & 🌊"}); asked != want {
+	if want := (workspacesvc.SearchQuery{Expected: testBinding, WorkspaceID: "workspace", RelativePath: "folder", Pattern: "<a> & 🌊"}); asked != want {
 		t.Fatalf("asked %+v", asked)
 	}
 }
@@ -173,25 +174,9 @@ func searchFixture(t *testing.T) (envelope.Method, *searchNativeFixture, *memory
 		t.Fatal(err)
 	}
 	calls := new(int)
-	method := Search(opened(t))(Route{take: func(ctx context.Context, expected authority.Binding, kind authority.Capability) (workspaces, error) {
-		*calls++
-		if expected.TaskEpoch != 9007199254740993 || kind != authority.Search {
-			t.Fatal("counter narrowed")
-		}
-		admitted, err := issuer.Admit(ctx, authority.Search)
-		if err != nil {
-			var f *domain.AuthorityFailure
-			if errors.As(err, &f) {
-				return nil, &domain.WorkspaceFailure{Code: f.Code, Source: f.Source, Retry: "never"}
-			}
-			return nil, err
-		}
-		service, err := workspacesvc.For(workspacesvc.New(workspacesvc.Deps{Workspace: native, Clock: fake.Clock{At: now}}), admitted)
-		if err != nil {
-			return nil, err
-		}
-		return service, nil
-	}}, wire.Context{ProfileId: "profile", BackendGeneration: "backend"})
+	route := &checkedSearch{Route: workspacefixture.Route{Files: native}, issuer: issuer, t: t, calls: calls}
+	service := workspacesvc.New(workspacesvc.Deps{Clock: fake.Clock{At: now}, Route: route.Current})
+	method := Search(opened(t))(Serve(service), wire.Context{ProfileId: "profile", BackendGeneration: "backend"})
 	request := wire.ComputerSearchRequest{OwnerId: "owner", SessionId: "session", TaskId: "task", TaskEpoch: "9007199254740993", ParticipantId: "participant", TurnId: "turn", Generation: "18446744073709551615", CallId: "call", WorkspaceId: "workspace", RelativePath: ".", Pattern: "match"}
 	return method, native, store, request, calls
 }
@@ -284,10 +269,10 @@ func TestSearchWireNeverResolvesAfterCancelOrFactoryUnknown(t *testing.T) {
 	}
 	sentinel := errors.New("original admission unknown")
 	attempts := 0
-	method = Search(opened(t))(Route{take: func(context.Context, authority.Binding, authority.Capability) (workspaces, error) {
+	method = Search(opened(t))(dispatch(func(context.Context, authority.Binding) (workspaces, error) {
 		attempts++
 		return nil, sentinel
-	}}, wire.Context{ProfileId: "profile", BackendGeneration: "backend"})
+	}).calls(), wire.Context{ProfileId: "profile", BackendGeneration: "backend"})
 	out, err = method.Handle(context.Background(), envelope.Request{RequestID: "r", Body: raw})
 	if out != nil || !errors.Is(err, sentinel) || attempts != 1 {
 		t.Fatal("factory unknown changed or retried")
@@ -304,4 +289,23 @@ func TestSearchWireBoundsWholeEscapedResponse(t *testing.T) {
 	if out.Status != "refused" || out.Code != "output_bound" || strings.Contains(string(out.Data), "\\u003c") || native.calls != 1 {
 		t.Fatal("oversized escaped matches disclosed", out.Status, out.Code)
 	}
+}
+
+type checkedSearch struct {
+	workspacefixture.Route
+	issuer *execution.Capability
+	t      *testing.T
+	calls  *int
+}
+
+func (r *checkedSearch) Current() (capability.ReadRoute, error) {
+	return r, nil
+}
+
+func (r *checkedSearch) Select(ctx context.Context, expected authority.Binding, kind authority.Capability) (capability.ExecutionAccessRepository, error) {
+	(*r.calls)++
+	if expected.TaskEpoch != 9007199254740993 || kind != authority.Search {
+		r.t.Fatal("counter narrowed or wrong capability")
+	}
+	return r.issuer.Select(ctx, expected, kind)
 }

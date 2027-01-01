@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/outcome"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 const (
@@ -134,16 +135,18 @@ func instructed(data *document.Object, valid Shapes) bool {
 }
 
 func named(entries []any) bool {
-	seen := map[string]bool{}
-	for _, value := range entries {
-		entry, ok := value.(string)
-		name := strings.TrimSuffix(entry, "/")
-		if !ok || !mutation.RelativePath(name) || strings.Contains(name, "/") || len(name) > 255 || seen[name] {
+	if len(entries) > workspace.ListLimit {
+		return false
+	}
+	names := make([]string, len(entries))
+	for i, value := range entries {
+		name, ok := value.(string)
+		if !ok {
 			return false
 		}
-		seen[name] = true
+		names[i] = name
 	}
-	return len(entries) <= 500
+	return workspace.Names(names)
 }
 
 func found(matches []any, scope string, valid Shapes) bool {

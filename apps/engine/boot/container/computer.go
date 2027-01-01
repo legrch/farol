@@ -33,6 +33,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
+	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -133,7 +134,7 @@ type ComputerIngress struct {
 	peer                wire.Context
 	ownerID, computerID string
 	claimSet            *claim.Capability // claim set of this lifetime over the state lock
-	route               *execution.Holder
+	files               *workspacesvc.Service
 	typed               workspacerpc.Typed // the calls of the typed contract
 	taskCurrentSource   publicationpeer.Resolver
 	// The late parts: trusted composition assigns them after the connector is
@@ -272,7 +273,9 @@ func (s *ComputerIngress) compose() (err error) {
 	}
 	s.published = publicationapi.New(s.root)
 	s.browsing = Browsing(s.held, s.root)
-	s.intents, s.route, err = ComputerIntents(s.held, s.root, func() *claim.Capability { return s.claimSet })
+	var route *execution.Holder
+	s.intents, route, err = ComputerIntents(s.held, s.root, func() *claim.Capability { return s.claimSet })
+	s.files = workspacesvc.New(workspacesvc.Deps{Clock: access.Clock{}, Route: route.Selected})
 	return err
 }
 
@@ -331,20 +334,20 @@ func ComputerIntents(held access.Root, root *publicationcap.Capability, claims f
 		ClaimAdmission: claim.AdmissionClaim(claims, root.AdmissionBarred),
 		Store:          heldStore(held), Identity: held.Identity, Clock: access.Clock{}, Approvals: held.Approvals,
 		NewID: envelope.NewID, ValidID: envelope.ValidID, Unavailable: workspace.Unavailable, Issue: execution.Issue,
-		Route: execution.Admission(holder, func() repo.AccessRepository { return held.Store() }, held.Native, access.Clock{}, workspacerpc.RouteFailure)})
+		Route: execution.Admission(holder, func() repo.AccessRepository { return held.Store() }, held.Native, access.Clock{}, workspace.RouteFailure)})
 	return intents, holder, err
 }
 
 // Methods registers everything once before Server.New copies the registry.
 func (s *ComputerIngress) Methods() map[string]envelope.Method {
-	return ComputerMethods(s.held, s.route, s.typed)
+	return ComputerMethods(s.held, s.files, s.typed)
 }
 
 // ComputerMethods is the calls of the admitted route of a root. An approval is
 // published and withdrawn in process only, by the settings' writer. The holder
 // selects only a route minted by this root's known publication+actual admission;
 // body IDs and the presence of a registered read capability create no authority.
-func ComputerMethods(held access.Root, route *execution.Holder, typed workspacerpc.Typed) map[string]envelope.Method {
+func ComputerMethods(held access.Root, service *workspacesvc.Service, typed workspacerpc.Typed) map[string]envelope.Method {
 	id := held.Identity()
-	return workspacerpc.Selected(workspacerpc.Peer(id.ProfileID, id.BackendGeneration), typed, route.Selected)
+	return workspacerpc.Serve(service).Methods(workspacerpc.Peer(id.ProfileID, id.BackendGeneration), typed, false)
 }
