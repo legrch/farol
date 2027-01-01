@@ -107,6 +107,46 @@ func TestChatKeepsItsFenceWhenResumeFails(t *testing.T) {
 	}
 }
 
+func TestContinueChecksTheLoadedThread(t *testing.T) {
+	for _, tc := range []struct {
+		name, field string
+		value       any
+		starts      int
+	}{
+		{"no model", "model", nil, 1},
+		{"the same model", "model", "fixture-model", 1},
+		{"another model", "model", "other", 0},
+		{"another folder", "cwd", "/other/writer", 0},
+		{"another project", "projectId", "other", 0},
+		{"another thread", "id", "other", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, f := newFollowupFixture(t)
+			if tc.name == "the same model" {
+				tc.value = c.selection.Binding.Model
+			}
+			f.handle = func(q fixtureRequest) (any, bool) {
+				value, lost := followupResponse(f, q)
+				if q.method == "thread/resume" {
+					value.(map[string]any)["thread"].(map[string]any)[tc.field] = tc.value
+				}
+				return value, lost
+			}
+			d := followupDispatch(c.selection, "loaded")
+			r, err := c.Continue(context.Background(), d, func(task.Reference) error { return nil })
+			if err != nil || len(f.seen("turn/start")) != tc.starts {
+				t.Fatal(r, err, len(f.seen("turn/start")))
+			}
+			if want := (task.Receipt{State: task.Known, Reference: followupRef(), Lifecycle: task.Running}); tc.starts == 1 && r != want {
+				t.Fatal(r)
+			}
+			if tc.starts == 0 && r != unknown(d.Intent.Expected) {
+				t.Fatal(r)
+			}
+		})
+	}
+}
+
 func TestSourceOnlyFollowupQualificationBindsWholeSelection(t *testing.T) {
 	mutations := map[string]func(*FollowupQualification){
 		"kind":              func(q *FollowupQualification) { q.Witness.Kind = "baseline" },

@@ -325,6 +325,9 @@ func (s *appServer) answer(method string, params map[string]any) (map[string]any
 		if s.resumeFault == "folder" {
 			reply["cwd"] = found.cwd + "/other"
 		}
+		if s.resumeFault == "thread model" {
+			reply["thread"].(map[string]any)["model"] = "other"
+		}
 		if s.resumeFault == "thread folder" {
 			reply["thread"].(map[string]any)["cwd"] = found.cwd + "/other"
 		}

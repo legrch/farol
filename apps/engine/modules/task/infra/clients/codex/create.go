@@ -102,6 +102,10 @@ func (s Selection) checkedThread(m map[string]json.RawMessage) (string, bool) {
 	thread, ok := object(m, "thread")
 	id, haveID := str(thread, "id")
 	sandbox, haveSandbox := object(m, "sandbox")
+	// Codex may leave out the thread's own model, but not name another one.
+	if model := thread["model"]; len(model) != 0 && string(model) != "null" && !equals(thread, "model", s.Binding.Model) {
+		return "", false
+	}
 	if !ok || !haveID || !codex.Identifier(id) ||
 		!equals(thread, "projectId", s.Binding.ProjectID) || !equals(thread, "cwd", s.Binding.Writer.Path) || !equals(m, "cwd", s.Binding.Writer.Path) || !equals(m, "model", s.Binding.Model) ||
 		!equals(m, "approvalPolicy", s.ApprovalPolicy) || !haveSandbox || !equals(sandbox, "type", s.sandboxKind()) {

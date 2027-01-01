@@ -312,7 +312,7 @@ func TestTheShopKeepsFreeDeliveryAcrossADisconnect(t *testing.T) {
 
 func TestContinueLoadsAnIdleThread(t *testing.T) {
 	t.Parallel()
-	for _, fault := range []string{"success", "refused", "lost", "folder", "thread folder"} {
+	for _, fault := range []string{"success", "refused", "lost", "folder", "thread folder", "thread model"} {
 		t.Run(fault, func(t *testing.T) {
 			m := ready(t, control)
 			made := m.create("create-1", "goal")
