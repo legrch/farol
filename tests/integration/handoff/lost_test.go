@@ -166,7 +166,7 @@ func TestFreshCloseAfterContinue(t *testing.T) {
 				t.Fatalf("continue %+v", next)
 			}
 			m.reached(1, 2, 0, 0, 1)
-			m.chat.call("computer.member.leave", wire.ComputerMemberLeave{}, "")
+			m.chat.ask("computer.member.leave", wire.ComputerMemberLeave{}, "")
 			deadline := soon()
 			stopped := ok[wire.ComputerConnectorStopped](m.engine.line, "computer.connector.stop", "ComputerConnectorStopped",
 				wire.ComputerConnectorStop{Kind: "quit", DeadlineMillis: &deadline}, m.next("stop"))

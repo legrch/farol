@@ -38,6 +38,10 @@ describe("Quit trace: diagnostic, bounded, never in the Quit path", () => {
     const state = await root();
     const trace = createQuitTrace({ directory: state, pid: 42 });
     const detail = "cannot read /private/owner/session";
+    // Each level names the one below twice: read in full it never ends.
+    let shared = new AggregateError([new Error(detail)]);
+    for (let level = 0; level < 64; level += 1)
+      shared = new AggregateError([shared, shared]);
     const failures = [
       new BridgeError("unknown", "fresh_session_terminal_unconfirmed"),
       Object.assign(new Error(detail), {
@@ -56,6 +60,7 @@ describe("Quit trace: diagnostic, bounded, never in the Quit path", () => {
       Object.assign(new Error(detail), { code: detail }),
       new Error("first_code\n/private/owner/session"),
       new Error("a".repeat(65)),
+      shared,
     ];
     const receipt = await drainOwnedChildren(
       failures.map((error) => ({
@@ -87,6 +92,7 @@ describe("Quit trace: diagnostic, bounded, never in the Quit path", () => {
       "FRESH_SESSION_DRAIN_UNCONFIRMED",
       "backend_cleanup_unconfirmed",
       "CONNECTOR_STOP_UNCONFIRMED",
+      "unclassified",
       "unclassified",
       "unclassified",
       "unclassified",

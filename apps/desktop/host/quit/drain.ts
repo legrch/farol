@@ -83,7 +83,9 @@ type QuitStageObserver = (stage: QuitStage) => void;
 
 // Bridge and core failures carry a code. Local closers also throw fixed
 // identifiers as messages. Never search inside a sentence for an identifier.
-function closerCode(error: unknown): string | undefined {
+// Only the first members of a joined error are read, and none inside them, so
+// no error can hold up the Quit that reports it.
+function closerCode(error: unknown, joined = false): string | undefined {
   const identifier =
     /^(?:[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*|[a-z][a-z0-9]*(?:_[a-z0-9]+)*)$/u;
   const valid = (value: unknown): value is string =>
@@ -93,8 +95,9 @@ function closerCode(error: unknown): string | undefined {
     const code = "code" in error ? error.code : undefined;
     if (valid(code)) return code;
     if (error instanceof AggregateError) {
-      for (const member of error.errors) {
-        const found = closerCode(member);
+      if (joined) return;
+      for (const member of error.errors.slice(0, 16)) {
+        const found = closerCode(member, true);
         if (found) return found;
       }
       return;
