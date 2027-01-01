@@ -4,7 +4,7 @@ The native macOS launcher starts Electron immediately. In a package that support
 
 ## Which packages check
 
-The launcher links Cocoa and loads Sparkle 2.11.2 at runtime from `Contents/Frameworks/Sparkle.framework`. It uses the outer app as both the host and the application. The outer `Info.plist` supplies the feed URL, Ed25519 public key, signed feed and bundle identifier requirements, verification before extraction, explicit installation approval and atomic replacement. A signed feed failure expires immediately. The package disables automatic checks, automatic installation, pre-extraction key rotation and system profiling.
+The launcher links Cocoa and loads Sparkle 2.11.2 at runtime from `Contents/Frameworks/Sparkle.framework`. It uses the outer app as both the host and the application. The outer `Info.plist` supplies the feed URL, Ed25519 public key, signed feed and bundle identifier requirements, and verification before extraction. The patched framework itself demands an install request and an atomic swap, whatever the plist says. A signed feed failure expires immediately. The package disables automatic checks, automatic installation, pre-extraction key rotation and system profiling.
 
 The Sparkle delegate always returns the feed from the packaged plist, even if a saved preference names another feed. Before starting AppKit the launcher checks for executable regular files at `Versions/B/Sparkle`, `Versions/B/Autoupdate` and `Versions/B/Updater.app/Contents/MacOS/Updater` inside the framework.
 
@@ -22,6 +22,6 @@ The supervisor cancels an outstanding check. It approves replacement only if an 
 
 The desktop confirms and records all work before sending the exact drained Quit frame. It then deliberately sends itself `SIGKILL` to avoid hanging in Electron teardown. The launcher reaps the desktop before deciding and reports code zero for this exit.
 
-The patched installer requires explicit approval before it can replace the app after host termination. Dismissal, a launcher crash or termination of the launcher before approval leaves the current installation in place. The approved updater asks the launcher to terminate and performs an atomic swap after process exit. Farol stays closed until the next launch.
+The patched installer requires an explicit install request before it can replace the app after host termination. Dismissal, a launcher crash or termination of the launcher before approval leaves the current installation in place. The approved updater asks the launcher to terminate and performs an atomic swap after process exit. Farol stays closed until the next launch.
 
 A system request to quit before approval sends SIGTERM through the launcher's ordinary forwarding path. The native launcher catches SIGTERM and SIGINT before AppKit starts, forwards queued signals once the desktop runs and ignores signals after reaping it. It waits for the desktop's decision and then ends with the desktop's code, so a log-out is never held up. A check never asks the desktop to quit.

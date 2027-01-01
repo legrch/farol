@@ -23,8 +23,7 @@ static NSString *stringValue(id value) {
 
 static BOOL matchesPolicy(NSDictionary *info) {
     for (NSString *key in @[@"SUVerifyUpdateBeforeExtraction", @"SURequireSignedFeed",
-                            @"SURequireFeedBundleIdentifier", @"SURequireInstallApproval",
-                            @"SURequireAtomicInstall"]) {
+                            @"SURequireFeedBundleIdentifier"]) {
         if (info[key] != (__bridge id)kCFBooleanTrue) return NO;
     }
     for (NSString *key in @[@"SUEnableAutomaticChecks", @"SUAutomaticallyUpdate",

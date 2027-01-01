@@ -40,8 +40,6 @@ func TestOuterPolicyAndInstalledRelease(t *testing.T) {
  <key>SUVerifyUpdateBeforeExtraction</key><true/>
  <key>SURequireSignedFeed</key><true/>
  <key>SURequireFeedBundleIdentifier</key><true/>
- <key>SURequireInstallApproval</key><true/>
- <key>SURequireAtomicInstall</key><true/>
  <key>SUEnableAutomaticChecks</key><false/>
  <key>SUAutomaticallyUpdate</key><false/>
  <key>SUAllowsAutomaticUpdates</key><false/>
@@ -55,7 +53,7 @@ func TestOuterPolicyAndInstalledRelease(t *testing.T) {
 	}{
 		"complete":         {policy, true},
 		"wrong type":       {strings.Replace(policy, "<true/>", "<integer>1</integer>", 1), false},
-		"no approval":      {strings.Replace(policy, "SURequireInstallApproval", "MissingApproval", 1), false},
+		"no signed feed":   {strings.Replace(policy, "SURequireSignedFeed", "MissingPolicy", 1), false},
 		"automatic":        {strings.Replace(policy, "<false/>", "<true/>", 1), false},
 		"wrong expiration": {strings.Replace(policy, "<integer>0", "<integer>1", 1), false},
 		"no key":           {strings.Replace(policy, "SUPublicEDKey", "MissingKey", 1), false},
