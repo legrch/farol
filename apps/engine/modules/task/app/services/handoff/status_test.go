@@ -24,7 +24,7 @@ func TestStatusReadsWhatAnEndedTurnReportedOnlyWhenAsked(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
 	e.Codex.Reported = &task.TurnEvidence{CommandCount: 2}
-	asking := StatusQuery{TaskID: id, IncludeEvidence: true}
+	asking := StatusCommand{TaskID: id, IncludeEvidence: true}
 	asked := func() *StatusResult {
 		t.Helper()
 		out, err := e.call(handofffixture.Allowed).Status(context.Background(), asking)
@@ -88,7 +88,7 @@ func TestARunningTurnThatIsNotObservedSaysSo(t *testing.T) {
 	unseen := func(when string) {
 		t.Helper()
 		s := e.status(id)
-		out, err := e.call(handofffixture.Allowed).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"})
+		out, err := e.call(handofffixture.Allowed).Result(context.Background(), ResultCommand{TaskID: id, DispatchID: "op"})
 		if err != nil || s.Observed || out.Observed || s.Row.Lifecycle != task.Running || out.Lifecycle != task.Running {
 			t.Fatal(when, s, out, err)
 		}
@@ -121,7 +121,7 @@ func TestAnObservationEndsWithItsCall(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	ended := make(chan error, 1)
 	go func() {
-		_, err := e.call(handofffixture.Allowed).Status(ctx, StatusQuery{TaskID: id})
+		_, err := e.call(handofffixture.Allowed).Status(ctx, StatusCommand{TaskID: id})
 		ended <- err
 	}()
 	<-e.Codex.Hang
@@ -138,7 +138,7 @@ func TestAnObservationEndsWithItsCall(t *testing.T) {
 	ctx, cancel = context.WithCancel(context.Background())
 	e.Codex.End("op", task.Completed, "done")
 	e.Codex.Seen = cancel
-	_, _ = e.call(handofffixture.Allowed).Status(ctx, StatusQuery{TaskID: id})
+	_, _ = e.call(handofffixture.Allowed).Status(ctx, StatusCommand{TaskID: id})
 	e.Codex.Seen, e.Codex.Down = nil, true
 	if s := e.status(id); s.Row.Lifecycle != task.Completed || !s.Capabilities.Continue {
 		t.Fatal("what was seen is lost", s)
@@ -578,7 +578,7 @@ func TestCollectStopsWithTheProfileAndReopensWithoutSending(t *testing.T) {
 	for range cap(answers) {
 		go func() {
 			reader := c.over((&slotted{}).slot())
-			s, err := reader.Status(ctx, StatusQuery{TaskID: id})
+			s, err := reader.Status(ctx, StatusCommand{TaskID: id})
 			if err != nil {
 				t.Error(err)
 			}
@@ -617,20 +617,20 @@ func TestOnlyAnUnsettledRowOrEvidenceAsksForACodex(t *testing.T) {
 	e.status(id)
 	asked := w.Looks()
 	// Ended: a result asks nothing, and so does a status that offers nothing.
-	if out, err := call.Result(ctx, ResultQuery{TaskID: id, DispatchID: "op"}); err != nil || out.Text != "done" || !out.Observed || w.Looks() != asked {
+	if out, err := call.Result(ctx, ResultCommand{TaskID: id, DispatchID: "op"}); err != nil || out.Text != "done" || !out.Observed || w.Looks() != asked {
 		t.Fatal(out, err, w.Looks())
 	}
 	e.rights.Control = false
-	s, err := e.call(handofffixture.Allowed).Status(ctx, StatusQuery{TaskID: id})
+	s, err := e.call(handofffixture.Allowed).Status(ctx, StatusCommand{TaskID: id})
 	if err != nil || !s.Observed || w.Looks() != asked {
 		t.Fatal(s, err, w.Looks())
 	}
-	if _, err := e.call(handofffixture.Allowed).Status(ctx, StatusQuery{TaskID: id, IncludeEvidence: true}); err != nil || w.Looks() != asked+1 {
+	if _, err := e.call(handofffixture.Allowed).Status(ctx, StatusCommand{TaskID: id, IncludeEvidence: true}); err != nil || w.Looks() != asked+1 {
 		t.Fatal(err, w.Looks())
 	}
 	// A launch that may control asks once, to tell whether it can be continued.
 	e.rights.Control = true
-	if s, err := e.call(handofffixture.Allowed).Status(ctx, StatusQuery{TaskID: id}); err != nil || !s.Observed || !s.Capabilities.Continue || w.Looks() != asked+2 {
+	if s, err := e.call(handofffixture.Allowed).Status(ctx, StatusCommand{TaskID: id}); err != nil || !s.Observed || !s.Capabilities.Continue || w.Looks() != asked+2 {
 		t.Fatal(s, err, w.Looks())
 	}
 }
@@ -645,7 +645,7 @@ func TestWithoutACodexTheStoredRowAnswers(t *testing.T) {
 	if s.Observed || s.Row.Lifecycle != task.Running || s.Capabilities != (task.Capabilities{}) || !s.MayNeedApproval || len(e.Clients) != before {
 		t.Fatal(s)
 	}
-	if out, err := e.call(handofffixture.Allowed).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"}); err != nil || out.Observed || out.Lifecycle != task.Running {
+	if out, err := e.call(handofffixture.Allowed).Result(context.Background(), ResultCommand{TaskID: id, DispatchID: "op"}); err != nil || out.Observed || out.Lifecycle != task.Running {
 		t.Fatal(out, err)
 	}
 }
@@ -730,7 +730,7 @@ func TestOffersAreAskedAfterTheEvidence(t *testing.T) {
 		e.Codex.Reported = &task.TurnEvidence{CommandCount: 1}
 		_, over := e.shared()
 		e.Codex.Reading = func() { c.during(e, *over) }
-		out, err := e.call(handofffixture.Allowed).Status(context.Background(), StatusQuery{TaskID: id, IncludeEvidence: true})
+		out, err := e.call(handofffixture.Allowed).Status(context.Background(), StatusCommand{TaskID: id, IncludeEvidence: true})
 		if err != nil || out.Capabilities != c.want || len(e.Codex.Asked) != 1 {
 			t.Fatal(name, out, err)
 		}
@@ -811,7 +811,7 @@ func TestAPreparationThatOutlivesItsShareGivesTheStoredRow(t *testing.T) {
 	if w.Outlived || s.Observed || s.Row.Lifecycle != task.Running || s.Capabilities != (task.Capabilities{}) || !end.Equal(e.Now().Add(12*time.Second)) {
 		t.Fatal(w.Outlived, s, end)
 	}
-	if out, err := e.call(handofffixture.Allowed).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"}); err != nil || w.Outlived || out.Observed || out.Lifecycle != task.Running {
+	if out, err := e.call(handofffixture.Allowed).Result(context.Background(), ResultCommand{TaskID: id, DispatchID: "op"}); err != nil || w.Outlived || out.Observed || out.Lifecycle != task.Running {
 		t.Fatal(out, err, w.Outlived)
 	}
 }
@@ -829,7 +829,7 @@ func TestARouteThatIsWaitedForGivesTheStoredRow(t *testing.T) {
 			return context.WithTimeout(ctx, 50*time.Millisecond)
 		}
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-		out, err := e.call(handofffixture.Allowed).Status(ctx, StatusQuery{TaskID: id})
+		out, err := e.call(handofffixture.Allowed).Status(ctx, StatusCommand{TaskID: id})
 		if err != nil || ctx.Err() != nil || out.Row.Lifecycle != task.Running || out.Observed || out.Capabilities != (task.Capabilities{}) || !out.MayNeedApproval {
 			t.Error(control, out, err, ctx.Err())
 		}
@@ -876,7 +876,7 @@ func TestACallerThatLeftDuringTheLookIsToldNothing(t *testing.T) {
 		leave()
 		return domain.ErrUnavailable
 	}
-	if out, err := e.call(handofffixture.Allowed).Status(ctx, StatusQuery{TaskID: id}); out != nil || err != domain.ErrUnavailable {
+	if out, err := e.call(handofffixture.Allowed).Status(ctx, StatusCommand{TaskID: id}); out != nil || err != domain.ErrUnavailable {
 		t.Fatal(out, err)
 	}
 }

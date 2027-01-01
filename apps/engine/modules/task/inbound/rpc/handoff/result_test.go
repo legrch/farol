@@ -16,7 +16,7 @@ func TestAResultCarriesItsWholeText(t *testing.T) {
 			tasks := &scripted{ended: &handoff.ResultResult{TaskID: id24, DispatchID: "dispatch", Lifecycle: task.Completed, Retained: true, Observed: observed, Text: text}}
 			answers(t, call(t, methods(tasks), "task.handoff.result", "", map[string]string{"taskId": id24, "dispatchId": "dispatch"}, nil), "ok",
 				`{"taskId":"`+id24+`","dispatchId":"dispatch","lifecycle":"completed","retained":true,"observed":`+map[bool]string{true: "true", false: "false"}[observed]+`,"text":"`+told+`"}`)
-			if !reflect.DeepEqual(tasks.asked, handoff.ResultQuery{TaskID: id24, DispatchID: "dispatch"}) {
+			if !reflect.DeepEqual(tasks.asked, handoff.ResultCommand{TaskID: id24, DispatchID: "dispatch"}) {
 				t.Fatal(tasks.asked)
 			}
 		}

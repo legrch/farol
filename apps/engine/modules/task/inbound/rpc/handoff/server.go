@@ -21,8 +21,8 @@ import (
 type Tasks interface {
 	Catalogue(context.Context, handoff.CatalogueQuery) (*handoff.CatalogueResult, error)
 	List(context.Context, handoff.ListQuery) (*handoff.ListResult, error)
-	Status(context.Context, handoff.StatusQuery) (*handoff.StatusResult, error)
-	Result(context.Context, handoff.ResultQuery) (*handoff.ResultResult, error)
+	Status(context.Context, handoff.StatusCommand) (*handoff.StatusResult, error)
+	Result(context.Context, handoff.ResultCommand) (*handoff.ResultResult, error)
 	Operation(context.Context, handoff.OperationQuery) (*handoff.OperationResult, error)
 	Create(context.Context, handoff.CreateCommand) (*handoff.CreateResult, error)
 	Message(context.Context, handoff.MessageCommand) (*handoff.MessageResult, error)

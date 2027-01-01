@@ -300,7 +300,7 @@ func TestCollectAfterCallerLeaves(t *testing.T) {
 			}
 			e.Codex.End("op", task.Completed, "saved")
 			e.Answered("saved")
-			if out, err := c.Result(ctx, ResultQuery{TaskID: e.TaskID("op"), DispatchID: "op"}); err == nil || out != nil {
+			if out, err := c.Result(ctx, ResultCommand{TaskID: e.TaskID("op"), DispatchID: "op"}); err == nil || out != nil {
 				t.Fatal("withdrawn slot read a saved answer", out, err)
 			}
 		})

@@ -84,12 +84,12 @@ func (s *scripted) List(ctx context.Context, q handoff.ListQuery) (*handoff.List
 	s.asked = q
 	return cmp.Or(s.listed, &handoff.ListResult{}), s.ask(ctx)
 }
-func (s *scripted) Status(ctx context.Context, q handoff.StatusQuery) (*handoff.StatusResult, error) {
+func (s *scripted) Status(ctx context.Context, q handoff.StatusCommand) (*handoff.StatusResult, error) {
 	s.asked = q
 	s.evidence = q.IncludeEvidence
 	return cmp.Or(s.looked, &handoff.StatusResult{}), s.ask(ctx)
 }
-func (s *scripted) Result(ctx context.Context, q handoff.ResultQuery) (*handoff.ResultResult, error) {
+func (s *scripted) Result(ctx context.Context, q handoff.ResultCommand) (*handoff.ResultResult, error) {
 	s.asked = q
 	return cmp.Or(s.ended, &handoff.ResultResult{}), s.ask(ctx)
 }

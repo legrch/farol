@@ -14,7 +14,7 @@ func TestResultAndOperationComeFromTheJournal(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
 	result := func() (*ResultResult, error) {
-		return e.call(handofffixture.Allowed).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"})
+		return e.call(handofffixture.Allowed).Result(context.Background(), ResultCommand{TaskID: id, DispatchID: "op"})
 	}
 	if out, err := result(); err != nil || out.Retained || out.Lifecycle != task.Running {
 		t.Fatal(out, err)
@@ -41,7 +41,7 @@ func TestResultAndOperationComeFromTheJournal(t *testing.T) {
 		}
 		return nil
 	}
-	if out, err := e.call(caller).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"}); err == nil {
+	if out, err := e.call(caller).Result(context.Background(), ResultCommand{TaskID: id, DispatchID: "op"}); err == nil {
 		t.Fatal("disclosed after the caller went", out)
 	}
 }
@@ -66,7 +66,7 @@ func TestReadOnlyRecoveryAfterRestartChecksTheParticipantAtDisclosure(t *testing
 		return false, nil
 	}
 	call := e.call(handofffixture.Allowed)
-	q := ResultQuery{TaskID: id, DispatchID: "op"}
+	q := ResultCommand{TaskID: id, DispatchID: "op"}
 	if out, err := call.Result(ctx, q); out != nil || err != domain.ErrUnavailable || checks != 2 {
 		t.Fatal(out, err, checks)
 	}
@@ -74,7 +74,7 @@ func TestReadOnlyRecoveryAfterRestartChecksTheParticipantAtDisclosure(t *testing
 	if err != nil || len(page.Rows) != 1 || page.Rows[0].TaskID != id {
 		t.Fatal(page, err)
 	}
-	if out, err := call.Status(ctx, StatusQuery{TaskID: id, IncludeEvidence: true}); err != nil || out.EvidenceState != evidenceUnreadable || out.Row.Lifecycle != task.Completed || out.Capabilities != (task.Capabilities{}) {
+	if out, err := call.Status(ctx, StatusCommand{TaskID: id, IncludeEvidence: true}); err != nil || out.EvidenceState != evidenceUnreadable || out.Row.Lifecycle != task.Completed || out.Capabilities != (task.Capabilities{}) {
 		t.Fatal(out, err)
 	}
 	if out, err := call.Result(ctx, q); err != nil || !out.Retained || out.Text != "retained text" {
@@ -95,11 +95,11 @@ func TestReadOnlyProgressNeverOpensAProvider(t *testing.T) {
 	e = e.restart()
 	ctx := context.Background()
 	call := e.call(handofffixture.Allowed)
-	out, err := call.Status(ctx, StatusQuery{TaskID: id, IncludeEvidence: true})
+	out, err := call.Status(ctx, StatusCommand{TaskID: id, IncludeEvidence: true})
 	if err != nil || out.Observed || out.Row.Lifecycle != task.Running || out.Capabilities != (task.Capabilities{}) {
 		t.Fatal(out, err)
 	}
-	if out, err := call.Result(ctx, ResultQuery{TaskID: id, DispatchID: "op"}); err != nil || out.Retained || out.Observed {
+	if out, err := call.Result(ctx, ResultCommand{TaskID: id, DispatchID: "op"}); err != nil || out.Retained || out.Observed {
 		t.Fatal(out, err)
 	}
 	if e.Codex.Sent() != 1 || len(e.Clients) != 0 {
@@ -125,7 +125,7 @@ func TestCollectDistinguishesNeverKnownFromAnUnreadableAnswer(t *testing.T) {
 	if err != nil || op.Receipt != neverKnown {
 		t.Fatal(op, err)
 	}
-	out, err := call.Result(ctx, ResultQuery{TaskID: id, DispatchID: "op"})
+	out, err := call.Result(ctx, ResultCommand{TaskID: id, DispatchID: "op"})
 	if err != nil || out.Retained || !out.Observed || out.Lifecycle != task.Completed || e.Codex.Sent() != 2 || len(e.Clients) != 0 {
 		t.Fatal(out, err, e.Codex.Sent())
 	}
