@@ -75,12 +75,15 @@ export function createReadonlyHost(ports: ReadonlyHostPorts) {
     };
   }
 
-  // Go takes its read intent back first, and only then gives the task up.
+  // Go takes its read intent back first, and only then gives the task up. It
+  // does so once and answers a later question from what it knows, so after a lost
+  // reply it may be asked again.
   async function withdrawGoReadonlyAdmission(
     operationId: string,
   ): Promise<ReadonlyDiscard> {
     const review = {
       status: "kept",
+      next: "again",
       code: "CHATGPT_TASK_REQUIRES_REVIEW",
     } as const;
     try {
@@ -105,7 +108,7 @@ export function createReadonlyHost(ports: ReadonlyHostPorts) {
   ): Promise<ReadonlyDiscard> {
     const previous = readonlyDiscardAttempts.get(pending);
     if (previous) return previous;
-    // Keep a lost or blocked answer with its preview, including for cleanup.
+    // Keep a blocked answer with its preview, including for cleanup.
     const result = Promise.resolve().then(
       async (): Promise<ReadonlyDiscard> => {
         const answer = await withdrawGoReadonlyAdmission(pending.operationId);

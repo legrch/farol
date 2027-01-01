@@ -125,7 +125,7 @@ it("keeps Discard separate from Send and rejects an uncertain or inconsistent re
     }),
   ).toBe(true);
   expect(parse({ error: "CHATGPT_CONVERSATION_UNCONFIRMED" })).toBe(false);
-  expect(parse({ error: "CHATGPT_TASK_REQUIRES_REVIEW" })).toBe(false);
+  expect(parse({ error: "CHATGPT_TASK_REQUIRES_REVIEW" })).toBe(true);
   expect(
     parse({
       readPreview: { operationId, attemptId: operationId, next: "preserved" },

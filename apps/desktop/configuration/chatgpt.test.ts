@@ -176,6 +176,7 @@ const startedTurn = {
 const done = { status: "done" as const };
 const kept = {
   status: "kept" as const,
+  next: "again" as const,
   code: "CHATGPT_TASK_REQUIRES_REVIEW" as const,
 };
 const refused = (code = "CHATGPT_TASK_JOURNAL_FAILED") => ({

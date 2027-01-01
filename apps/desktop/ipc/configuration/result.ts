@@ -282,6 +282,7 @@ export const ProductConfigurationResultSchema = z
           ? result.error !== "CHATGPT_CONVERSATION_REFUSED" &&
             result.error !== "CHATGPT_TASK_PREVIEW_NOT_FOUND"
           : result.error !== "CHATGPT_TASK_IN_PROGRESS" &&
+            result.error !== "CHATGPT_TASK_REQUIRES_REVIEW" &&
             result.error !== "AUTHORITY_CHANGE_IN_PROGRESS" &&
             result.error !== "SETTINGS_UNAVAILABLE"))
     )

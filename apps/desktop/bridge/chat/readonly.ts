@@ -110,7 +110,10 @@ export class ReadonlyTaskBridge {
           case "discarded":
             return answer.code === undefined ? answer : null;
           case "again":
-            return answer.code === "CHATGPT_TASK_IN_PROGRESS" ? answer : null;
+            return answer.code === "CHATGPT_TASK_IN_PROGRESS" ||
+              answer.code === "CHATGPT_TASK_REQUIRES_REVIEW"
+              ? answer
+              : null;
           case "blocked":
             return answer.code === "CHATGPT_CONVERSATION_REFUSED"
               ? answer

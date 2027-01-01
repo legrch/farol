@@ -4,6 +4,7 @@ import { act } from "react";
 import { beforeAll, expect, it, vi } from "vitest";
 import { builtinEnvironments } from "vitest/runtime";
 import { folderSetup } from "../../apps/desktop/renderer/computer/folder/flow";
+import { published } from "../fixtures/steps";
 import { mount } from "../renderer/setup-fixture";
 import { build, buildDeskEngine, launch, machine } from "../support/desk";
 
@@ -58,6 +59,7 @@ it("checks the first workspace with read access when Go's settings notice beats 
       const h = await mount({
         step: "folders",
         value: desk.settings(),
+        publication: (settings) => published(settings, build.buildId),
         signIn: "authenticated",
         connectionRuntime: "stopped",
       });

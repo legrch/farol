@@ -14,8 +14,9 @@ type DiscardResult struct {
 	ID, Next, Code string
 }
 
-// Discard takes the intent back and then forgets the task. Only a busy slot
-// proves that a later click may try again. An uncertain withdrawal stays unknown.
+// Discard takes the intent back and then forgets the task. A busy slot and a
+// withdrawal that was not confirmed may be asked about again: the intent's owner
+// withdraws it once and answers every later question from what it knows.
 func (s *Service) Discard(ctx context.Context, cmd DiscardCommand) (*DiscardResult, error) {
 	held, err := s.parts.Previews.Take()
 	if err == domain.ErrPreviewBusy {
@@ -30,7 +31,7 @@ func (s *Service) Discard(ctx context.Context, cmd DiscardCommand) (*DiscardResu
 			return &DiscardResult{ID: cmd.ID, Next: "blocked", Code: domain.ErrConversationRefused.Code()}, nil
 		}
 		if err := s.discard(ctx, held); err != nil {
-			return nil, err
+			return &DiscardResult{ID: cmd.ID, Next: "again", Code: domain.ErrReadReview.Code()}, nil
 		}
 		held = nil
 		return &DiscardResult{ID: cmd.ID, Next: "discarded"}, nil

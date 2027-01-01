@@ -62,7 +62,7 @@ function scene() {
     discardPreparedReadonlyTask: async () => {
       base.events.push("discard");
       return state.kept
-        ? { status: "kept", code: state.kept }
+        ? { status: "kept", next: "again", code: state.kept }
         : { status: "done" };
     },
   });
@@ -161,7 +161,7 @@ describe("readonly slice", () => {
       operationId,
     });
     expect(failureOf(result)).toBe("CHATGPT_TASK_REQUIRES_REVIEW");
-    expect(result).not.toHaveProperty("discard");
+    expect(result).toMatchObject({ discard: { operationId, next: "again" } });
     expect(s.events).toEqual(["discard"]);
   });
 

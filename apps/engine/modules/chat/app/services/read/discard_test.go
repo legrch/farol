@@ -23,8 +23,8 @@ func TestAWithdrawalThatFailedIsAskedAgainUntilItIsKnown(t *testing.T) {
 	w := previewed(t)
 	w.fail["withdraw"] = errLost
 	for range 2 {
-		if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); out != nil || err != domain.ErrReadReview {
-			t.Fatal(err)
+		if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || *out != (DiscardResult{ID: id, Next: "again", Code: domain.ErrReadReview.Code()}) {
+			t.Fatal(out, err)
 		}
 	}
 	w.heard("withdraw", "withdraw")

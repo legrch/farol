@@ -536,9 +536,7 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
           reviewing.add(pending);
           const discarded = await discardPreparedReadonlyTask(pending);
           if (discarded.status !== "done")
-            return discarded.next
-              ? refusal(discarded.code, discarded.next)
-              : configurationFailure(discarded.code);
+            return refusal(discarded.code, discarded.next);
           if (
             conversation?.pending === pending &&
             goReadonlyConversation() === conversation

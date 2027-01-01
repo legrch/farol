@@ -39,6 +39,7 @@ type Confirmation = Readonly<{
 const done = { status: "done" as const };
 const review = {
   status: "kept" as const,
+  next: "again" as const,
   code: "CHATGPT_TASK_REQUIRES_REVIEW" as const,
 };
 
@@ -237,7 +238,7 @@ describe("what Go answers to a discard", () => {
     );
   });
 
-  it("holds an envelope refusal, a lost reply or a throw for review without another withdrawal", async () => {
+  it("is for review after an envelope refusal, a lost reply or a throw, and asks again", async () => {
     for (const answer of [
       answers("refused", "CHATGPT_TASK_IN_PROGRESS"),
       answers("unknown", "CHATGPT_CONVERSATION_REFUSED"),
@@ -256,7 +257,7 @@ describe("what Go answers to a discard", () => {
       await expect(host.discardPreparedReadonlyTask(pending)).resolves.toEqual(
         review,
       );
-      expect(fake.readonlyTask.discard).toHaveBeenCalledTimes(1);
+      expect(fake.readonlyTask.discard).toHaveBeenCalledTimes(2);
     }
   });
 });
@@ -322,15 +323,25 @@ describe("discardPreparedReadonlyTask", () => {
     expect(s.state.pending).toBe(replacement);
   });
 
-  it("shares an attempt and holds the exact preview after an unknown withdrawal", async () => {
+  it("shares an attempt under way, keeps the task after an unknown answer and asks again", async () => {
     const pending = readonlyTask();
-    const s = live({ pending }, answers("unknown", "lost"));
+    let known = false;
+    const s = live({ pending }, async (operationId) =>
+      known
+        ? { status: "done", value: { operationId, next: "discarded" } }
+        : { status: "unknown", code: "lost" },
+    );
     const first = s.host.discardPreparedReadonlyTask(pending);
     expect(s.host.discardPreparedReadonlyTask(pending)).toBe(first);
     await expect(first).resolves.toEqual(review);
-    expect(s.host.discardPreparedReadonlyTask(pending)).toBe(first);
     expect(s.fake.readonlyTask.discard).toHaveBeenCalledTimes(1);
     expect(s.state.pending).toBe(pending);
+    known = true;
+    await expect(s.host.discardPreparedReadonlyTask(pending)).resolves.toEqual(
+      done,
+    );
+    expect(s.fake.readonlyTask.discard).toHaveBeenCalledTimes(2);
+    expect(s.state.pending).toBeNull();
   });
 
   it("asks again after a refusal that is known to have changed nothing", async () => {

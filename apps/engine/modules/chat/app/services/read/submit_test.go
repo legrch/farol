@@ -92,8 +92,8 @@ func TestADropWhoseIntentStayedIsUnknown(t *testing.T) {
 func TestAPreviewThatWasGivenUpIsNeverSent(t *testing.T) {
 	w := approved(t)
 	w.fail["id"] = errLost
-	if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != domain.ErrReadReview {
-		t.Fatal(err)
+	if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || out.Next != "again" {
+		t.Fatal(out, err)
 	}
 	w.fail["id"], w.said = nil, nil
 	if out, err := w.submit(true); out != nil || err != domain.ErrReadReview {
