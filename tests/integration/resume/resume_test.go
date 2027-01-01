@@ -38,8 +38,8 @@ const (
 )
 
 type facts struct {
-	Running, Unresolved, Starting, Closed, Agent, Editing, Task, Slot, Authority *bool
-	Measured                                                                     json.RawMessage
+	Running, Unresolved, Starting, Closed, Agent, Task, Slot, Authority *bool
+	Measured                                                            json.RawMessage
 }
 
 type hook struct {
@@ -176,16 +176,15 @@ func (d *desktop) set(change facts) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	for name, value := range map[string]*bool{"running": change.Running, "unresolved": change.Unresolved,
-		"starting": change.Starting, "closed": change.Closed, "editing": change.Editing,
+		"starting": change.Starting, "closed": change.Closed,
 		"task": change.Task, "slot": change.Slot, "authority": change.Authority} {
 		if value != nil {
 			d.flags[name] = *value
 		}
 	}
-	// Two rows recorded a working Agent, which no desktop has. It held the run
-	// off as an edit under way does, and is replayed as one.
+	// Replay the two historical Agent holds as a busy connector slot.
 	if change.Agent != nil {
-		d.flags["editing"] = *change.Agent
+		d.flags["slot"] = *change.Agent
 	}
 	if change.Measured != nil {
 		d.inode = nil
@@ -198,7 +197,7 @@ func (d *desktop) set(change facts) {
 // Quiet answers over the facts that Facts reads and, as the recorded drain, is
 // no step of its own.
 func (d *desktop) Quiet() (func(), bool) {
-	busy := d.flag("closed") || d.flag("editing") || d.flag("task")
+	busy := d.flag("closed") || d.flag("task")
 	return func() {}, !busy
 }
 
@@ -515,7 +514,7 @@ func (d *desktop) Identify(context.Context, string) (authority.RootIdentity, boo
 }
 
 func (d *desktop) Facts() host.Facts {
-	return host.Facts{Closed: d.flag("closed"), Editing: d.flag("editing"), Task: d.flag("task")}
+	return host.Facts{Closed: d.flag("closed"), Task: d.flag("task")}
 }
 
 func (d *desktop) Changed() { d.note("changed") }

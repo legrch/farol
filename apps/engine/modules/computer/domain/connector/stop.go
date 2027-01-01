@@ -94,8 +94,6 @@ type Work struct {
 	PendingEdit bool
 	// Slot: another connector operation holds the connector.
 	Slot bool
-	// Editing: a workspace change is reserved.
-	Editing bool
 	// Starting: a connector start is under way.
 	Starting bool
 	// Authority: a change of the Computer's authority holds its reservation.
@@ -109,6 +107,6 @@ type Work struct {
 // Quiet reports that nothing is running or pending. A running connector is only
 // stopped when no task is using it either.
 func (w Work) Quiet() bool {
-	return !w.PendingEdit && !w.Slot && !w.Editing && !w.Starting && !w.Authority &&
+	return !w.PendingEdit && !w.Slot && !w.Starting && !w.Authority &&
 		!(w.Running && w.Task)
 }

@@ -11,7 +11,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -31,9 +30,7 @@ type world struct {
 	// journal and unreadable are what the historical journal answers.
 	journal    *capability.FolderRecorded
 	unreadable error
-	// facts is what the desktop pushed of itself.
-	facts folder.Facts
-	calls []string
+	calls      []string
 	// landed are the writes that reach the document though their answer is
 	// replaced.
 	landed map[string]bool
@@ -75,7 +72,7 @@ func opened(t *testing.T, name string) (*world, *Service) {
 	if w.doc == nil {
 		t.Fatal("no document", name)
 	}
-	return w, New(Deps{WithTimeout: context.WithTimeout, Records: w, Edits: w, Journal: w, Facts: func() folder.Facts { return w.facts }})
+	return w, New(Deps{WithTimeout: context.WithTimeout, Records: w, Edits: w, Journal: w})
 }
 
 func (w *world) note(call string) { w.calls = append(w.calls, call) }

@@ -100,7 +100,7 @@ func TestARefusedQuietStopsNothing(t *testing.T) {
 	}
 }
 
-// Tasks and edits stay off from before the stop until its record is written.
+// Tasks stay off from before the stop until its record is written.
 func TestTheQuietStandsOverTheStopAndItsRecord(t *testing.T) {
 	w := compose(t, marked(ready()))
 	w.state.Running = true
@@ -150,7 +150,6 @@ func TestWhatBeganWhileTheHoldsWereTakenIsNotStoppedUnder(t *testing.T) {
 		}},
 		"a start under way": {true, func(w *world) { w.set(func() { w.state.Starting = true }) }},
 		"a task":            {false, func(w *world) { w.set(func() { w.facts.Task = true }) }},
-		"a folder edit":     {false, func(w *world) { w.set(func() { w.facts.Editing = true }) }},
 		"a pending edit": {false, func(w *world) {
 			w.write(func(d *document.Object) *document.Object {
 				return revised(d).With("computer.pendingEdit", document.New(document.Pair{Key: "workspaceId", Value: "written"}))

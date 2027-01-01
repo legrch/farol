@@ -11,7 +11,7 @@ func TestAKindIsUnderWayWhileAnyEntryOfItIs(t *testing.T) {
 	c.Enter("one", host.ChatTask)
 	c.Enter("two", host.CodexTask)
 	c.Enter("three", host.CodexTask)
-	if got := c.Facts(); !got.Task || got.Editing {
+	if got := c.Facts(); !got.Task {
 		t.Fatalf("%+v", got)
 	}
 	c.Leave("one")
@@ -22,8 +22,7 @@ func TestAKindIsUnderWayWhileAnyEntryOfItIs(t *testing.T) {
 	c.Leave("three")
 	c.Leave("three")
 	c.Leave("never entered")
-	c.Enter("edit", host.Edit)
-	if got := c.Facts(); got.Task || !got.Editing {
+	if got := c.Facts(); got.Task {
 		t.Fatalf("%+v", got)
 	}
 }

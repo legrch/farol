@@ -1,7 +1,6 @@
 import type { DesktopFactsOwner, Entry } from "./computer/facts";
 
-export type DesktopWork =
-  "chatgpt-task" | "connector-task" | "codex-host-task" | "workspace-mutation";
+export type DesktopWork = "chatgpt-task" | "connector-task" | "codex-host-task";
 
 type Refused = Extract<Entry, { entered: false }>["code"];
 

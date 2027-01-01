@@ -225,7 +225,7 @@ document ([how the desktop asks](settings.md#how-the-desktop-asks)).
 | The key change, also inside save-and-connect                                  | `computer.custody.configure`, under the reservation of the custody service |
 | Health check and app choice                                                   | `computer.authority.hold`, kind `check`                                    |
 | Quit and a settings command under way                                         | `computer.desktop.facts`, pushed when they change                          |
-| ChatGPT tasks, Codex host tasks and page edits (`host/admission.ts`)          | `computer.desktop.enter` and `leave`                                       |
+| ChatGPT tasks and Codex host tasks (`host/admission.ts`)                      | `computer.desktop.enter` and `leave`                                       |
 
 `settings/request.ts` runs one command of the window: it is refused after
 Quit began, counted while it runs, and its answer is
@@ -290,8 +290,8 @@ same.
   closes the desktop's admission for good: it never opens again. Until the first
   push every answer is the careful one, so the desktop pushes before it opens
   admission.
-- `computer.desktop.enter` and `leave` begin and end a ChatGPT task, a Codex
-  host task or a workspace edit under the desktop's operation ID. The same ID
+- `computer.desktop.enter` and `leave` begin and end a ChatGPT task or a Codex
+  host task under the desktop's operation ID. The same ID
   asked again is the same entry, and leaving an unknown one is no error. The
   answer is `entered`, `busy` or `closed`; only `entered` entered anything.
 - A quiet drain takes `Quiet` under the same lock as the entries: only where

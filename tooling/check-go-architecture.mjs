@@ -4074,8 +4074,16 @@ export function checkGoArchitecture(root, options = {}) {
         declarations(tokens).functions.some(
           (fn) =>
             !fn.receiver &&
-            /^(?:Test(?!Main$)|Fuzz|Benchmark|Example)(?!\p{Ll})/u.test(
-              fn.name,
+            /^(?:Test|Fuzz|Benchmark|Example)(?!\p{Ll})/u.test(fn.name) &&
+            // TestMain(m *testing.M) sets the package up.
+            !(
+              fn.name === "TestMain" &&
+              tokens
+                .slice(...fn.params)
+                .some(
+                  ({ value }, at, all) =>
+                    value === "M" && all[at - 1]?.value === ".",
+                )
             ),
         )
       )

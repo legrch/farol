@@ -1,8 +1,8 @@
 // Package host is the one owner, in memory, of what only the desktop knows:
 // whether it admits anything, whether a configuration request is under way,
-// which tasks and edits are under way, and what a start needs of the running
+// which tasks are under way, and what a start needs of the running
 // app. The desktop pushes the whole of its part with a counter, and enters and
-// leaves each task and edit. The Go owners ask here instead of asking the
+// leaves each task. The Go owners ask here instead of asking the
 // desktop.
 //
 // Until the first push every question is answered as the careful one. All of
@@ -39,9 +39,9 @@ type Capability struct {
 	held    host.Snapshot
 	// quit stays once any push said so.
 	quit bool
-	// entries are the tasks and edits under way, by the desktop's operation.
+	// entries are the tasks under way, by the desktop's operation.
 	entries map[string]host.Kind
-	// quiet counts the drains that hold every task and edit off.
+	// quiet counts the drains that hold every task off.
 	quiet int
 }
 

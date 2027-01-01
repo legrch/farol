@@ -485,12 +485,6 @@ describe("setup.progress", () => {
       },
     ],
     [
-      "a workspace mutation is admitted",
-      (s: ReturnType<typeof scene>) => {
-        s.admission.reserveAdmitted("workspace-mutation");
-      },
-    ],
-    [
       "an authority change is active",
       (s: ReturnType<typeof scene>) => {
         s.state.authorityChanging = true;

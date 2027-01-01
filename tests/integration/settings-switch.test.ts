@@ -394,7 +394,7 @@ describe("Quit during a change", () => {
       return reply;
     };
     const gate = admission();
-    const reservation = gate.acquire("workspace-mutation");
+    const reservation = gate.acquire("codex-host-task");
     expect(reservation).not.toBeNull();
     const change = rail(service).finally(() => reservation!.release());
 
@@ -402,12 +402,12 @@ describe("Quit during a change", () => {
     gate.beginQuit();
     // The write has landed; Quit still sees the call in flight.
     expect(gate.working()).toBe(true);
-    expect(gate.occupied("workspace-mutation")).toBe(true);
+    expect(gate.occupied("codex-host-task")).toBe(true);
     answer();
     await expect(change).resolves.toMatchObject({ ok: true });
     expect(gate.working()).toBe(false);
-    expect(gate.occupied("workspace-mutation")).toBe(false);
-    expect(gate.acquire("workspace-mutation")).toBeNull();
+    expect(gate.occupied("codex-host-task")).toBe(false);
+    expect(gate.acquire("codex-host-task")).toBeNull();
   });
 });
 

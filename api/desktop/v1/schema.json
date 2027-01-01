@@ -6205,7 +6205,7 @@
       "fields": {
         "kind": {
           "type": "string",
-          "values": ["chatgpt-task", "codex-host-task", "workspace-mutation"]
+          "values": ["chatgpt-task", "codex-host-task"]
         },
         "operationId": { "type": "id" }
       }

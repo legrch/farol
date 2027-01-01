@@ -17,7 +17,6 @@ export function connectorHealth(
     | "quitInProgress"
     | "buildId"
     | "connectorTaskAdmission"
-    | "workspaceMutationAdmission"
     | "operationsStore"
   >,
 ) {
@@ -93,8 +92,7 @@ export function connectorHealth(
       !binding ||
       state?.status !== "ready" ||
       host.quitInProgress() ||
-      host.connectorTaskAdmission() ||
-      host.workspaceMutationAdmission()
+      host.connectorTaskAdmission()
     )
       return null;
     const settings = state.settings,

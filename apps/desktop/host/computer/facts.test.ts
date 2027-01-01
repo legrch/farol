@@ -169,7 +169,7 @@ describe("a task entered in Go", () => {
   ] as const)("is not begun where Go answers %s", async (answer, code) => {
     const h = harness();
     h.link().enter.mockResolvedValue(answer);
-    await expect(h.owner.enter("workspace-mutation")).resolves.toEqual({
+    await expect(h.owner.enter("codex-host-task")).resolves.toEqual({
       entered: false,
       code,
     });

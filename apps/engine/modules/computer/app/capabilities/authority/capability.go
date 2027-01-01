@@ -130,5 +130,5 @@ func (s *Capability) unknown(ctx context.Context, code string) Outcome {
 // the change is made.
 func (s *Capability) folderFacts(connecting bool) folder.Facts {
 	held := s.deps.Desktop.Facts()
-	return folder.Facts{Connecting: connecting, Closed: held.Closed, Editing: held.Editing}
+	return folder.Facts{Connecting: connecting, Closed: held.Closed}
 }

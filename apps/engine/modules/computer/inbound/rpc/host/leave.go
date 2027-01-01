@@ -12,7 +12,7 @@ var leaving = invocation.Call[wire.ComputerDesktopLeaveRequest, *computerv1.Desk
 	Response: "Empty",
 }
 
-// Leave ends a task or an edit.
+// Leave ends a task.
 func (s *Server) Leave(_ context.Context, in *computerv1.DesktopLeaveRequest) (*computerv1.DesktopLeaveResponse, error) {
 	s.owner.Leave(in.GetOperationId())
 	return &computerv1.DesktopLeaveResponse{}, nil

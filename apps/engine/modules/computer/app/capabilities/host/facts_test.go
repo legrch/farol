@@ -12,7 +12,7 @@ import (
 
 func TestBeforeTheFirstPushEveryAnswerIsTheCarefulOne(t *testing.T) {
 	c := New(nil)
-	careful := host.Facts{Closed: true, Configuring: true, Editing: true, Task: true}
+	careful := host.Facts{Closed: true, Configuring: true, Task: true}
 	if got := c.Facts(); !reflect.DeepEqual(got, careful) {
 		t.Fatalf("%+v", got)
 	}
@@ -53,7 +53,7 @@ func TestEveryOwnerReadsTheSameFacts(t *testing.T) {
 	}
 	release()
 	c.Enter("one", host.CodexTask)
-	if got := c.Facts(); got.Closed || got.Editing || !got.Task {
+	if got := c.Facts(); got.Closed || !got.Task {
 		t.Fatalf("%+v", got)
 	}
 	c.Leave("one")

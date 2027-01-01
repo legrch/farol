@@ -58,9 +58,9 @@ func (fx *fixture) unknownEdit(t *testing.T) {
 	must(t, os.WriteFile(path, raw, 0o600))
 }
 
-// editing tells the desktop's part and enters an edit, which keeps Farol from
-// checking a folder until the answered function leaves it.
-func (e *engine) editing(client tunnel) (leave func()) {
+// holding tells the desktop's part and holds the authority, which keeps Farol
+// from checking a folder until the answered function gives it back.
+func (e *engine) holding(client tunnel) (release func()) {
 	e.t.Helper()
 	e.recovers()
 	e.pushes++
@@ -68,14 +68,14 @@ func (e *engine) editing(client tunnel) (leave func()) {
 	e.ok("computer.desktop.facts", wire.ComputerDesktopFactsRequest{Counter: count,
 		Resources: &wire.ComputerDesktopResources{Executable: client.executable.Path, Directory: filepath.Join(e.fx.root, "tmp"),
 			Home: &client.host.Home, Temp: &client.host.Temp, Client: &client.executable}}, "push-"+count)
-	entered := data[wire.ComputerDesktopEnterResponse](e.t, "ComputerDesktopEnterResponse",
-		e.ok("computer.desktop.enter", wire.ComputerDesktopEnterRequest{Kind: "workspace-mutation", OperationId: "edit"}, "enter-edit"))
-	if entered.Admission != "entered" {
-		e.t.Fatal("the edit:", entered.Admission)
+	held := data[wire.ComputerAuthorityHeld](e.t, "ComputerAuthorityHeld",
+		e.ok("computer.authority.hold", wire.ComputerAuthorityHold{Kind: "check"}, "hold"))
+	if held.Status != "done" {
+		e.t.Fatalf("the hold: %s %s", held.Status, value(held.Code))
 	}
 	return func() {
 		e.t.Helper()
-		e.ok("computer.desktop.leave", wire.ComputerDesktopLeaveRequest{OperationId: "edit"}, "leave-edit")
+		e.ok("computer.authority.release", wire.ComputerAuthorityRelease{Id: *held.Id}, "release")
 	}
 }
 
@@ -146,14 +146,16 @@ func TestAFolderCheckKeepsToADisconnectThatWasNotSaved(t *testing.T) {
 
 	next := fx.start(t)
 	next.publish("publish-next")
-	leave := next.editing(client)
+	release := next.holding(client)
 	if got := next.resumes("launch", true); value(got.Outcome) != "waiting" {
-		t.Fatalf("the launch beside an edit: %s %s", got.Status, value(got.Outcome))
+		t.Fatalf("the launch beside a hold: %s %s", got.Status, value(got.Outcome))
 	}
 	next.stopsUnsaved(t, "disconnect")
-	leave()
+	release()
 	next.ok("computer.resume.signal", wire.ComputerResumeSignal{Kind: "answered"}, "answered")
-	for end := time.Now().Add(answerBound); next.connection().Folder != nil; time.Sleep(5 * time.Millisecond) {
+	// A check that meets the late save of the Disconnect is refused, and Farol
+	// makes it again after its delay of 30 seconds.
+	for end := time.Now().Add(30*time.Second + answerBound); next.connection().Folder != nil; time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatal("the folder was not checked:", value(next.connection().Folder))
 		}

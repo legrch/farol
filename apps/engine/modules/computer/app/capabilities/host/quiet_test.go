@@ -12,7 +12,6 @@ import (
 func TestQuietStandsOnlyOverNothingUnderWay(t *testing.T) {
 	for name, under := range map[string]func(*Capability){
 		"a task":    func(c *Capability) { c.Enter("one", host.ChatTask) },
-		"an edit":   func(c *Capability) { c.Enter("one", host.Edit) },
 		"configure": func(c *Capability) { c.Push(2, host.Snapshot{Configuring: true}) },
 		"Quit":      func(c *Capability) { c.Push(2, host.Snapshot{Quit: true}) },
 	} {

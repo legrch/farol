@@ -3230,7 +3230,7 @@ func (s *session) End() {}
       [`${turn}/turn_test.go`]: "package turn\nfunc helper() {}\n",
       [`${turn}/probe.go`]: behavior,
       [`${turn}/probe_test.go`]:
-        "package turn\nfunc TestProbe(t *testing.T) {}\n",
+        "package turn\nfunc TestMain(M *testing.T) {}\n",
       [`${turn}/read_darwin.go`]: behavior,
       [`${turn}/read_darwin_test.go`]:
         "package turn_test\nfunc FuzzRead(f *testing.F) {}\n",

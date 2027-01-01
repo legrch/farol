@@ -11,7 +11,6 @@ export type MenuBarAttachedPorts = Readonly<{
   captureConnectionStatus: () => ConnectionStatusCapture | null;
   connectionStatusCurrent: (capture: ConnectionStatusCapture) => boolean;
   configuration: () => Pick<ProductConfigurationService, "snapshot"> | null;
-  workspaceMutationOccupied: () => boolean;
 }>;
 
 export function menuBarAttached(
@@ -27,7 +26,6 @@ export function menuBarAttached(
       capture?.kind === "running" &&
       ports.connectionStatusCurrent(capture) &&
       snapshot?.status === "ready" &&
-      !ports.workspaceMutationOccupied() &&
       assessment !== undefined &&
       !assessment.connectorUncertain &&
       snapshot.settings.computer.pendingEdit === null &&

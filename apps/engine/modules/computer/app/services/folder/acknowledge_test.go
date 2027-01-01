@@ -80,7 +80,6 @@ func TestEditOffersMatchAcknowledgement(t *testing.T) {
 	ends := map[string]ending{
 		"lost":                      {},
 		"unsent":                    {},
-		"busy":                      {},
 		"result pending":            {},
 		"unavailable":               {},
 		"missing pending edit":      {},
@@ -114,8 +113,6 @@ func TestEditOffersMatchAcknowledgement(t *testing.T) {
 				offer = nil
 			case "unsent":
 				w.unsent = true
-			case "busy":
-				w.facts.Editing = true
 			case "result pending":
 
 				w, s = opened(t, "legacy")

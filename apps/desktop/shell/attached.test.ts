@@ -38,7 +38,6 @@ function ports(
     },
     connectionStatusCurrent: () => true,
     configuration: () => ({ snapshot: () => snapshot }) as never,
-    workspaceMutationOccupied: () => false,
     ...overrides,
   };
   return owners;
@@ -62,10 +61,6 @@ describe("menuBarAttached", () => {
   it.each([
     ["no running capture", { captureConnectionStatus: () => null }],
     ["a stale capture", { connectionStatusCurrent: () => false }],
-    [
-      "an occupied workspace mutation",
-      { workspaceMutationOccupied: () => true },
-    ],
     ["no configuration", { configuration: () => null }],
   ])("is not attached with %s", (_name, overrides) => {
     expect(menuBarAttached(ports([], overrides))("recent_transport")).toBe(

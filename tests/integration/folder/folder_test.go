@@ -54,10 +54,10 @@ type facts struct{ Agent, Connecting, Running, Closed, Editing *bool }
 
 type fault struct{ On, Kind string }
 
-// worked reports a row about a working Agent, which no desktop has. None of
+// retired reports a row about a working Agent or a window edit reservation. None of
 // them wrote anything or used up a pick, so the rows around them stand.
-func worked(step row) bool {
-	return step.F.Agent != nil || step.During != nil && step.During.Facts.Agent != nil
+func retired(step row) bool {
+	return step.F.Agent != nil || step.F.Editing != nil || step.During != nil && step.During.Facts.Agent != nil
 }
 
 type during struct {
@@ -162,7 +162,7 @@ func (d *desktop) apply(f facts) {
 		from *bool
 		into *bool
 	}{{f.Connecting, &d.facts.Connecting}, {f.Closed, &d.facts.Closed},
-		{f.Editing, &d.facts.Editing}, {f.Running, &d.running}} {
+		{f.Running, &d.running}} {
 		if one.from != nil {
 			*one.into = *one.from
 		}
@@ -422,7 +422,6 @@ func open(t *testing.T, text string) *desktop {
 	})
 	d.service = foldersvc.New(foldersvc.Deps{
 		Records: kept, Edits: d,
-		Facts:       func() folder.Facts { return d.facts },
 		Journal:     folderrepo.Repo{Root: filepath.Join(root, "mutations")},
 		WithTimeout: context.WithTimeout})
 	return d
@@ -665,7 +664,7 @@ func TestFolderRows(t *testing.T) {
 		t.Run(c.Name, func(t *testing.T) {
 			d := open(t, texts[c.Document])
 			for i, step := range c.Steps {
-				if worked(step) {
+				if retired(step) {
 					continue
 				}
 				d.step, d.events, d.facts, d.running = step, []string{}, folder.Facts{}, false
