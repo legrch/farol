@@ -36,13 +36,11 @@ export async function advance(
   ) {
     if (next) goTo(next);
     else
-      facade.navigate(
-        latest.setupReturn ?? {
-          area: "home",
-          homeView: "overview",
-          homeSelection: null,
-        },
-      );
+      facade.navigate({
+        area: "home",
+        homeView: "overview",
+        homeSelection: null,
+      });
     return;
   }
   const local = retained(latest);

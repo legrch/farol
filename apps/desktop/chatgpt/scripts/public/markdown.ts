@@ -19,11 +19,42 @@ export function publicMarkdownBlock(
     if (value.length > maximumCharacters) fail("CHATGPT_MARKDOWN_LIMIT");
     return value;
   };
-  // Escape text independently of its node boundaries: adjacent text/spans can
-  // assemble a list marker, thematic/setext line, or entity after traversal.
-  // Only text passes here; generated syntax, link destinations and code do not.
-  const escape = (value: string) =>
-    value.replace(/[\\`*_[\]<>#~&.!+)=\-]/gu, "\\$&");
+  // What a sign means is decided by the plain text before it alone: an answer is
+  // read while it grows, and what was given out must stay its beginning.
+  // At the opening, with only spaces and markers so far, a list, a quotation or
+  // an underline can begin; in the number that begins a run, a numbered list.
+  // Line breaks of the text are spaces, so no other place can begin one.
+  type Run = { previous: string; place: "opening" | "number" | "text" };
+  const start: Run = { previous: "", place: "opening" };
+  let run = start;
+  function escape(value: string): string {
+    let result = "";
+    for (const sign of value.replace(/\s+/gu, " ")) {
+      let { previous, place } = run;
+      if (sign === " " && previous === " ") continue;
+      const syntax = /[.)]/u.test(sign)
+        ? place === "number"
+        : /[\-+=>]/u.test(sign)
+          ? place === "opening"
+          : /[#_]/u.test(sign)
+            ? !/[\p{L}\p{N}]/u.test(previous)
+            : /[\\`*[\]<~&!]/u.test(sign);
+      result += syntax ? `\\${sign}` : sign;
+      // A code point split between text nodes is judged once it is whole.
+      previous =
+        /[\uD800-\uDBFF]/u.test(previous) && /[\uDC00-\uDFFF]/u.test(sign)
+          ? previous + sign
+          : sign;
+      if (!/[\uD800-\uDBFF]/u.test(previous)) {
+        if (/\p{N}/u.test(previous))
+          place = place === "text" ? "text" : "number";
+        else if (place !== "opening" || !/[ \-+=>]/u.test(previous))
+          place = "text";
+      }
+      run = { previous, place };
+    }
+    return result;
+  }
   const omitted = new Set([
     "SCRIPT",
     "STYLE",
@@ -64,9 +95,23 @@ export function publicMarkdownBlock(
   ]);
 
   function children(element: Element, depth: number, literal: boolean): string {
+    // Only spans share plain text with their parent. List items and table
+    // cells enter here directly, without passing through render.
+    if (!literal && element.tagName !== "SPAN") run = start;
     let result = "";
     for (const child of element.childNodes) {
-      const part = render(child, depth + 1, literal);
+      const before = run;
+      let part = render(child, depth + 1, literal);
+      if (
+        !literal &&
+        child.nodeType === 1 &&
+        (child as Element).tagName !== "SPAN"
+      ) {
+        // What gave out no syntax does not part the text around it.
+        const parted = /[^ ]/u.test(part);
+        run = parted ? start : before;
+        if (!parted) part = escape(part);
+      }
       if (!part) continue;
       const block =
         !literal &&
@@ -253,7 +298,7 @@ export function publicMarkdownBlock(
       const value = node.nodeValue ?? "";
       characters += value.length;
       if (characters > maximumCharacters) fail("CHATGPT_MARKDOWN_LIMIT");
-      return literal ? value : escape(value.replace(/\s+/gu, " "));
+      return literal ? value : escape(value);
     }
     if (node.nodeType === 8) return "";
     if (node.nodeType !== 1)

@@ -84,13 +84,13 @@ it("saves that setup is finished, then opens Home", async () => {
   });
 });
 
-it("goes through a finished setup without a check, and back where it came from", async () => {
-  const setupReturn = { area: "activity" };
-  const back = port("attachment", true, {
-    setupReturn,
-    connectionRuntime: "stopped",
+it("opens Home from the last step of finished setup without another check", async () => {
+  const last = port("attachment", true, { connectionRuntime: "stopped" });
+  await advance(last, "attachment");
+  expect(last.facade.navigate).toHaveBeenCalledWith({
+    area: "home",
+    homeView: "overview",
+    homeSelection: null,
   });
-  await advance(back, "attachment");
-  expect(back.facade.navigate.mock.calls).toEqual([[setupReturn]]);
-  expect(back.facade.configure).not.toHaveBeenCalled();
+  expect(last.facade.configure).not.toHaveBeenCalled();
 });

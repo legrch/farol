@@ -63,7 +63,7 @@ describe("public Markdown block conversion (synthetic DOM)", () => {
   });
   it("preserves literal Markdown punctuation as text", () => {
     expect(render(element("p", ["[fake](x) *text* <tag>"]))).toBe(
-      "\\[fake\\](x\\) \\*text\\* \\<tag\\>",
+      "\\[fake\\](x) \\*text\\* \\<tag>",
     );
     expect(render(element("p", ["# title"]))).toBe("\\# title");
     expect(render(element("p", ["1. literal"]))).toBe("1\\. literal");
@@ -77,10 +77,32 @@ describe("public Markdown block conversion (synthetic DOM)", () => {
     ["***", "\\*\\*\\*"],
     ["___", "\\_\\_\\_"],
     ["===", "\\=\\=\\="],
+    ["apps/main.go", "apps/main.go"],
+    ["my_name-2", "my_name-2"],
+    ["v1.2.3", "v1.2.3"],
+    ["a=b", "a=b"],
+    ["C#", "C#"],
+    ["done.", "done."],
+    ["a+b>c", "a+b>c"],
+    ["𐐀_字-٣#x", "𐐀_字-٣#x"],
+    ["𝟙. item", "𝟙\\. item"],
+    ["x𝟙) item", "x𝟙) item"],
     ["- item", "\\- item"],
     ["+ item", "\\+ item"],
     ["* item", "\\* item"],
     ["1. item", "1\\. item"],
+    ["1) item", "1\\) item"],
+    ["3.5", "3\\.5"],
+    ["a 12) item", "a 12) item"],
+    ["Python 3.14", "Python 3.14"],
+    ["a - b -> c", "a - b -> c"],
+    ["call()", "call()"],
+    ["2026-01-01", "2026-01-01"],
+    ["1 + 2 = 3", "1 + 2 = 3"],
+    ["1 2. text", "1 2. text"],
+    ["- - x", "\\- \\- x"],
+    [" - item", "\\- item"],
+    ["a-12. +34)", "a-12. +34)"],
     ["42) item", "42\\) item"],
     ["# title", "\\# title"],
     ["> quote", "\\> quote"],
@@ -90,7 +112,7 @@ describe("public Markdown block conversion (synthetic DOM)", () => {
     ["&amp;copy;", "\\&amp;copy;"],
     ["&lt;script&gt;", "\\&lt;script\\&gt;"],
     ["\\&copy;", "\\\\\\&copy;"],
-    ["[fake](x)", "\\[fake\\](x\\)"],
+    ["[fake](x)", "\\[fake\\](x)"],
     ["© 👋", "© 👋"],
   ])(
     "keeps literal %s safe across adjacent text and span nodes",
@@ -119,6 +141,37 @@ describe("public Markdown block conversion (synthetic DOM)", () => {
       ).toBe(expected);
     },
   );
+  it("keeps every growing prefix of plain text stable", () => {
+    const value =
+      "apps/main.go my_name-2 v1.2.3 a=b C# a+b>c done. 1. 1) 3.5 - item";
+    const whole = render(element("p", [value]));
+    for (let length = 0; length <= value.length; length++) {
+      const prefix = render(element("p", [value.slice(0, length)]));
+      expect(whole.startsWith(prefix)).toBe(true);
+    }
+  });
+  it("does not part the text around a wrapper that gives out nothing", () => {
+    for (const empty of [
+      element("em", []),
+      element("strong", [element("span", [])]),
+      element("em", ["hidden"], { hidden: "" }),
+    ])
+      expect(render(element("p", ["1", empty, ". item"]))).toBe("1\\. item");
+    expect(render(element("p", ["x ", element("em", [" "]), " #y - z"]))).toBe(
+      "x \\#y - z",
+    );
+  });
+  it("starts a fresh run on both sides of generated syntax", () => {
+    expect(render(element("p", ["x", element("em", ["a"]), "_b"]))).toBe(
+      "x*a*\\_b",
+    );
+    expect(render(element("p", ["x", element("strong", ["1."]), "-b"]))).toBe(
+      "x**1\\.**\\-b",
+    );
+    expect(render(element("p", ["x", element("br", []), "+b"]))).toBe(
+      "x  \n\\+b",
+    );
+  });
   it("escapes literal markers after generated line and block boundaries", () => {
     expect(
       render(
@@ -180,7 +233,7 @@ describe("public Markdown block conversion (synthetic DOM)", () => {
           href: "https://example.test/a-b?q=1&b=2",
         }),
       ),
-    ).toBe("[\\&copy; \\-\\-\\-](<https://example.test/a-b?q=1&b=2>)");
+    ).toBe("[\\&copy; ---](<https://example.test/a-b?q=1&b=2>)");
     expect(render(element("code", ["--- &copy; 1. item + ="]))).toBe(
       "`--- &copy; 1. item + =`",
     );

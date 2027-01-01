@@ -95,7 +95,6 @@ export type WindowSnapshot = Readonly<{
       { kind: "chatgpt.chat-account-preview" }
     >;
   }> | null;
-  setupReturn?: Destination | null;
   /** Something typed in Setup is not saved. */
   setupInputsChanged?: boolean;
   chatHistoryContext: ChatHistoryContext | null;
