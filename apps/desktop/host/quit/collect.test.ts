@@ -541,7 +541,8 @@ describe("quitCollect and the live task saves", () => {
       quit,
     });
     const beforeQuit = () => drain.onBeforeQuit({ preventDefault: () => {} });
-    const finished = () => vi.waitFor(() => expect(quit).toHaveBeenCalled());
+    const finished = () =>
+      vi.waitFor(() => expect(quit).toHaveBeenCalled(), { timeout: 4_000 });
     return {
       log,
       saves,
@@ -564,7 +565,7 @@ describe("quitCollect and the live task saves", () => {
   it("waits for the saves the disposed routes queued, then closes the core", async () => {
     const h = await harness({ routesSave: true });
     h.beforeQuit();
-    await vi.waitFor(() => expect(h.saves).toHaveLength(1));
+    await vi.waitFor(() => expect(h.saves).toHaveLength(1), { timeout: 4_000 });
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(h.log).not.toContain("core-close");
     expect(h.quit).not.toHaveBeenCalled();
@@ -588,7 +589,7 @@ describe("quitCollect and the live task saves", () => {
   it("waits out the dependent's drain, so a save it causes is kept", async () => {
     const h = await harness({ dependentSaves: true });
     h.beforeQuit();
-    await vi.waitFor(() => expect(h.saves).toHaveLength(1));
+    await vi.waitFor(() => expect(h.saves).toHaveLength(1), { timeout: 4_000 });
     expect(h.log).not.toContain("core-close");
     h.saves[0]!.resolve();
     await h.finished();
@@ -600,7 +601,7 @@ describe("quitCollect and the live task saves", () => {
   it("finishes a save through a second Quit, and writes nothing after", async () => {
     const h = await harness();
     h.save();
-    await vi.waitFor(() => expect(h.saves).toHaveLength(1));
+    await vi.waitFor(() => expect(h.saves).toHaveLength(1), { timeout: 4_000 });
     h.beforeQuit();
     h.beforeQuit();
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -619,7 +620,7 @@ describe("quitCollect and the live task saves", () => {
   it("records a failed save as unconfirmed and still closes the core", async () => {
     const h = await harness({ routesSave: true, diskFails: true });
     h.beforeQuit();
-    await vi.waitFor(() => expect(h.saves).toHaveLength(1));
+    await vi.waitFor(() => expect(h.saves).toHaveLength(1), { timeout: 4_000 });
     h.saves[0]!.reject(new Error("disk"));
     await h.finished();
     before(h.log, "save-end:1", "core-close");

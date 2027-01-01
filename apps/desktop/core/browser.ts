@@ -42,8 +42,8 @@ export function createCoreBrowser(
   ports: CoreBrowserPorts,
 ): (context: Readonly<Context>) => DesktopBrowserConnection {
   return (context) => {
-    // The hidden views this core's table opened. A slot gets a new one only
-    // after its last one was destroyed.
+    // The hidden views this core's table opened, one for each slot: a settled
+    // slot keeps its view.
     const opened = new Map<number, Pick<ChatGptRoute, "dispose">>();
     const connection = ports.createBrowser({
       context,

@@ -16,7 +16,6 @@ type Slot = {
   api: ChatGptPhysicalApi | undefined;
   busy: boolean;
   settled: boolean;
-  destroyed: boolean;
   uncertain: boolean;
 };
 type DesktopChatBrowserPorts = Readonly<{
@@ -103,17 +102,16 @@ export function createDesktopChatBrowser(
         old &&
         (old.busy ||
           old.uncertain ||
-          (!old.settled && !old.destroyed) ||
+          !old.settled ||
           BigInt(input.lease.slotGeneration) <=
             BigInt(old.lease.slotGeneration))
       )
         return refuse("host_browser_slot_unsettled");
       const slot: Slot = {
         lease: structuredClone(input.lease),
-        api: old?.destroyed ? undefined : old?.api,
+        api: old?.api,
         busy: false,
         settled: false,
-        destroyed: false,
         uncertain: false,
       };
       const browser = delegate();
@@ -145,31 +143,6 @@ export function createDesktopChatBrowser(
           )
         )
           slot.settled = true;
-        return reply;
-      }),
-    cancel: (input) =>
-      run(input.binding.lease, async (slot) => {
-        const reply = await delegate().cancel(input);
-        if (
-          validate("BrowserCancelled", reply) &&
-          isDeepStrictEqual(reply.binding.lease, slot.lease) &&
-          (reply.status === "confirmed-terminal" ||
-            reply.status === "already-terminal")
-        )
-          slot.settled = true;
-        else if (reply.status === "unknown") slot.uncertain = true;
-        return reply;
-      }),
-    dispose: (input) =>
-      run(input.lease, async (slot) => {
-        const reply = await delegate().dispose(input);
-        if (
-          validate("BrowserDisposed", reply) &&
-          reply.confirmed &&
-          isDeepStrictEqual(reply.lease, slot.lease)
-        )
-          slot.destroyed = true;
-        else slot.uncertain = true;
         return reply;
       }),
   };

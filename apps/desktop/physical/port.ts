@@ -55,9 +55,4 @@ export interface ChatGptPhysicalHostPort {
     surface: PhysicalSurface,
     input: PhysicalPageObservation,
   ): Promise<unknown>;
-  cancel(
-    surface: PhysicalSurface,
-    input: PhysicalPageObservation,
-  ): Promise<unknown>;
-  destroy(surface: PhysicalSurface, deadlineMillis: number): Promise<void>;
 }

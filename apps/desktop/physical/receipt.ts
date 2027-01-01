@@ -46,19 +46,3 @@ export const sendResultSchema = z.strictObject({
   evidenceId: id,
   code,
 });
-export const cancelSchema = z.union([
-  failureSchema,
-  z.strictObject({
-    state: z.enum(["requested", "unknown"]),
-    binding: bindingSchema,
-    code,
-  }),
-  z.strictObject({
-    state: z.enum(["confirmed-terminal", "already-terminal"]),
-    proof: z.strictObject({
-      binding: bindingSchema,
-      correlation: z.strictObject({ userTurnId: id, replyId: id }),
-      frame: PublicTurnFrameSchema,
-    }),
-  }),
-]);

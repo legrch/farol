@@ -51,21 +51,6 @@ type SendResponse struct {
 	Code           string
 }
 
-type CancelStatus string
-
-const (
-	CancelRequested CancelStatus = "requested"
-	CancelConfirmed CancelStatus = "confirmed-terminal"
-	AlreadyTerminal CancelStatus = "already-terminal"
-	CancelUnknown   CancelStatus = "unknown"
-)
-
-type CancelResponse struct {
-	Binding turn.Binding
-	Status  CancelStatus
-	Code    string
-}
-
 // Browser is implemented by Desktop through Core's generated bridge after K0.
 // It has no arbitrary script, eval, URL navigation, cookie or storage capability.
 // Every successful call returns a nonnil response; every error a nil response.
@@ -77,6 +62,4 @@ type Browser interface {
 	VerifySend(browser.VerifySendCommand) (*browser.SendVerification, error)
 	Send(browser.SendCommand) (*SendResponse, error)
 	Observe(browser.ObserveCommand) (*browser.ObserveResponse, error)
-	Cancel(browser.CancelCommand) (*CancelResponse, error)
-	Dispose(browser.DisposeCommand) (*browser.DisposedReply, error)
 }

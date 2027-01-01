@@ -13,7 +13,7 @@ import (
 // Unexported markers close the operation set of the Chat browser bridge. The
 // commands and replies are consumer-owned values, NOT a wire format: the typed
 // adapter explicitly maps them to the canonical generated schema. Commands are
-// VALUE structs. The typed adapter uses a type switch over these six types,
+// VALUE structs. The typed adapter uses a type switch over these four types,
 // rather than marshaling private structs or supplying arbitrary
 // methods/scripts/URLs. Replies must also be VALUE structs.
 type Command interface{ browserCommand() }
@@ -50,17 +50,6 @@ type ObserveCommand struct {
 	DeadlineMillis uint64
 }
 
-type CancelCommand struct {
-	Binding        turn.Binding
-	DeadlineMillis uint64
-}
-
-// DisposeCommand is tied to the lease even when no document was bound.
-type DisposeCommand struct {
-	Lease          turn.Reservation
-	DeadlineMillis uint64
-}
-
 func (PrepareCommand) browserCommand() {}
 
 func (VerifySendCommand) browserCommand() {}
@@ -68,7 +57,3 @@ func (VerifySendCommand) browserCommand() {}
 func (SendCommand) browserCommand() {}
 
 func (ObserveCommand) browserCommand() {}
-
-func (CancelCommand) browserCommand() {}
-
-func (DisposeCommand) browserCommand() {}

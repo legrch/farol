@@ -114,22 +114,22 @@ func TestBrowserExchangeMethods(t *testing.T) {
 		call(next, live, "", `{"deadlineMillis":"1"}`, "unavailable", "browser_exchange_unavailable", "")
 		call(next, live, "", soon(), "ok", "", `{}`)
 
-		done := beginBrowserCall(b, live, browser.DisposeCommand{Lease: command.Binding.Reservation, DeadlineMillis: command.DeadlineMillis})
+		done := beginBrowserCall(b, live, browser.ObserveCommand{Binding: command.Binding, Limit: 1, DeadlineMillis: command.DeadlineMillis})
 		out, err := next.Handle(live, envelope.Request{Body: json.RawMessage(`{"deadlineMillis":"` + envelope.Decimal(uint64(time.Now().Add(time.Second).UnixMilli())) + `"}`)})
 		if err != nil || out.Status != "ok" {
 			t.Fatal(out, err)
 		}
 		var result wire.BrowserNextResult
-		if err := json.Unmarshal(out.Data, &result); err != nil || result.Command == nil || result.Command.Kind != "dispose" {
+		if err := json.Unmarshal(out.Data, &result); err != nil || result.Command == nil || result.Command.Kind != "observe" {
 			t.Fatal("command not delivered", err)
 		}
-		var disposed wire.BrowserDispose
-		if err := json.Unmarshal(result.Command.Body, &disposed); err != nil {
+		var observe wire.BrowserObserve
+		if err := json.Unmarshal(result.Command.Body, &observe); err != nil {
 			t.Fatal(err)
 		}
-		raw, _ := json.Marshal(wire.BrowserDisposed{Lease: disposed.Lease, Confirmed: true})
+		raw, _ := json.Marshal(wire.BrowserObserved{Events: []wire.BrowserObservation{}})
 		id := result.Command.CommandId
-		encoded, _ := json.Marshal(wire.BrowserReply{CommandId: id, Kind: "dispose", Body: raw})
+		encoded, _ := json.Marshal(wire.BrowserReply{CommandId: id, Kind: "observe", Body: raw})
 		canceled, cancel := context.WithCancel(live)
 		cancel()
 		invalid(reply, live, "", string(encoded))

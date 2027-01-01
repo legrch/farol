@@ -11,7 +11,6 @@ import {
   physicalVerifySendScript,
   physicalSendScript,
   physicalObserveScript,
-  physicalCancelScript,
   type PhysicalPageSelection,
   type PhysicalPageSendInput,
   type PhysicalPageVerifyResponse,
@@ -19,7 +18,6 @@ import {
   type PhysicalPageObservation,
   type PhysicalPageObserveResponse,
   type PhysicalPageContentProfile,
-  type PhysicalPageCancelResponse,
   type PhysicalPagePrepareResponse,
 } from "./page";
 import { ChatGptPublicTurn, PublicTurnFrameSchema } from "../public/turn";
@@ -303,7 +301,6 @@ function page({
     stop: 0,
   };
   let onSend = () => {};
-  let onStop = () => {};
   let onEvent = () => {};
   let onHash = () => {};
   let hashCalls = 0;
@@ -325,7 +322,6 @@ function page({
       }
       if (this.getAttribute("data-testid") === "stop-button") {
         effects.stop++;
-        onStop();
       }
     }
   }
@@ -590,14 +586,6 @@ function page({
         policy,
       ]) as string,
     );
-  const cancel = (candidate: PhysicalPageObservation) =>
-    run<PhysicalPageCancelResponse>(
-      Reflect.apply(physicalCancelScript, undefined, [
-        candidate,
-        undefined,
-        policy,
-      ]) as string,
-    );
   return {
     policy,
     account: {
@@ -631,16 +619,12 @@ function page({
     sendWitness,
     submit,
     observe,
-    cancel,
     draft: (text: string) => {
       if (composer instanceof TextArea) composer.value = text;
       else composer.append(new SyntheticElement("SPAN", {}, text));
     },
     onSend: (fn: () => void) => {
       onSend = fn;
-    },
-    onStop: (fn: () => void) => {
-      onStop = fn;
     },
     onEvent: (fn: () => void) => {
       onEvent = fn;
@@ -667,7 +651,7 @@ function page({
 
 describe("physical PAGE review refinements: targeted synthetic RED regressions", () => {
   it.each(["http://127.0.0.1:38517", "http://localhost:38517"])(
-    "explicit dev loopback policy permits all five factories at %s",
+    "explicit dev loopback policy permits all four factories at %s",
     async (e2eOrigin) => {
       const p = page({ isHome: true, e2eOrigin });
       expect(
@@ -700,9 +684,11 @@ describe("physical PAGE review refinements: targeted synthetic RED regressions",
         frame: null,
       });
       p.addMessage("new-reply", "assistant", "Pending", "new-user", false);
-      p.stop.hidden = false;
-      expect(await p.cancel(current)).toMatchObject({ state: "requested" });
-      expect(p.effects).toMatchObject({ send: 1, stop: 1 });
+      expect(await p.observe(current)).toMatchObject({
+        correlation: { userTurnId: "new-user", replyId: "new-reply" },
+        frame: { terminal: false },
+      });
+      expect(p.effects).toMatchObject({ send: 1, stop: 0 });
     },
   );
   it.each([
@@ -765,11 +751,6 @@ describe("physical PAGE review refinements: targeted synthetic RED regressions",
         policy,
       ]),
       Reflect.apply(physicalObserveScript, undefined, [
-        observation,
-        undefined,
-        policy,
-      ]),
-      Reflect.apply(physicalCancelScript, undefined, [
         observation,
         undefined,
         policy,
@@ -1866,7 +1847,7 @@ describe("physical PAGE scripts: synthetic DOM source qualification only", () =>
       code: "PHYSICAL_CONTENT_UNQUALIFIED",
     });
   });
-  it("Cancel requests one scoped Stop after the required inline connector chip clears", async () => {
+  it("Observe correlates after the required inline connector chip clears", async () => {
     const p = page({ editable: true });
     const { observeInput } = await p.submit();
     p.addMessage("u2", "user", "Next\nline");
@@ -1882,124 +1863,23 @@ describe("physical PAGE scripts: synthetic DOM source qualification only", () =>
       frame: { terminal: false },
       observed: { connectorLabel: { state: "unknown", code: "not-exposed" } },
     });
-    expect(await p.cancel(observeInput)).toMatchObject({
-      state: "requested",
-      binding: p.binding,
-      code: "PHYSICAL_CANCEL_ACKNOWLEDGED",
-    });
-    expect(p.effects.stop).toBe(1);
-    expect(await p.cancel(observeInput)).toMatchObject({
-      state: "unknown",
-      code: "PHYSICAL_CANCEL_SPENT",
-    });
-    expect(p.effects.stop).toBe(1);
+    expect(p.effects.stop).toBe(0);
     expect(p.effects.send).toBe(1);
   });
-  it("Cancel proves already terminal without Stop after the required inline connector chip clears", async () => {
-    const p = page({ editable: true });
+  it("terminal needs all articles; an unrelated Stop changes nothing", async () => {
+    const p = page();
     const { observeInput } = await p.submit();
     p.addMessage("u2", "user", "Next\nline");
     p.addMessage("a2", "assistant", "Answer", "u2");
-    p.connector.remove();
-    expect(observeInput.submission.selection.requiredControls.connector).toBe(
-      true,
+    p.root.append(
+      new SyntheticElement("BUTTON", { "data-testid": "stop-button" }),
     );
-    expect(await p.cancel(observeInput)).toMatchObject({
-      state: "already-terminal",
-      proof: {
-        binding: p.binding,
-        correlation: { userTurnId: "u2", replyId: "a2" },
-        frame: { userId: "u2", terminal: true },
-      },
+    expect(await p.observe(observeInput)).toMatchObject({
+      frame: { terminal: true },
     });
-    expect(p.effects.stop).toBe(0);
-    expect(p.effects.send).toBe(1);
-  });
-  it("no Stop without full terminal proof is unknown; one acknowledged Stop is requested", async () => {
-    const p = page();
-    const { observeInput } = await p.submit();
-    p.addMessage("u2", "user", "Next\nline");
-    p.addMessage("a2", "assistant", "Pending", "u2", false);
-    expect(await p.cancel(observeInput)).toMatchObject({
-      state: "unknown",
-      code: "PHYSICAL_STOP_UNAVAILABLE",
-    });
-    expect(p.effects.stop).toBe(0);
-    p.stop.hidden = false;
-    expect(await p.cancel(observeInput)).toMatchObject({ state: "requested" });
-    expect(await p.cancel(observeInput)).toMatchObject({
-      state: "unknown",
-      code: "PHYSICAL_CANCEL_SPENT",
-    });
-    expect(p.effects.stop).toBe(1);
-  });
-  it("correlated current user can be stopped once before the first assistant renders", async () => {
-    const p = page();
-    const { observeInput } = await p.submit();
-    p.addMessage("u2", "user", "Next\nline");
-    p.stop.hidden = false;
-    expect(await p.cancel(observeInput)).toMatchObject({ state: "requested" });
-    expect(await p.cancel(observeInput)).toMatchObject({
-      state: "unknown",
-      code: "PHYSICAL_CANCEL_SPENT",
-    });
-    expect(p.effects.stop).toBe(1);
-  });
-  it.each([false, true])(
-    "Stop immediate terminal=%s uses actual scoped full frame; throws stay unknown",
-    async (terminal) => {
-      const p = page();
-      const { observeInput } = await p.submit();
-      p.addMessage("u2", "user", "Next\nline");
-      const assistant = p.addMessage("a2", "assistant", "Answer", "u2", false);
-      p.stop.hidden = false;
-      p.onStop(() => {
-        if (!terminal) throw new Error("private stop error");
-        assistant.attributes["data-is-streaming"] = "false";
-        assistant
-          .closest("article")!
-          .querySelector('[data-testid="copy-turn-action-button"]')!.hidden =
-          false;
-      });
-      expect(await p.cancel(observeInput)).toMatchObject(
-        terminal
-          ? {
-              state: "confirmed-terminal",
-              proof: {
-                correlation: { userTurnId: "u2", replyId: "a2" },
-                frame: { terminal: true },
-              },
-            }
-          : { state: "unknown", code: "PHYSICAL_CANCEL_UNKNOWN" },
-      );
-      expect(await p.cancel(observeInput)).toMatchObject({
-        state: terminal ? "already-terminal" : "unknown",
-      });
-      expect(p.effects.stop).toBe(1);
-    },
-  );
-  it("terminal needs all articles; unrelated Stop never proves completion or cancels another turn", async () => {
-    const p = page();
-    const { observeInput } = await p.submit();
-    p.addMessage("u2", "user", "Next\nline");
-    p.addMessage("a2", "assistant", "Answer", "u2");
-    const unrelated = new SyntheticElement("BUTTON", {
-      "data-testid": "stop-button",
-    });
-    p.root.append(unrelated);
-    expect(await p.cancel(observeInput)).toMatchObject({
-      state: "already-terminal",
-    });
-    expect(p.effects.stop).toBe(0);
     p.addMessage("a3", "assistant", "Still pending", "a2", false);
-    expect(await p.cancel(observeInput)).toMatchObject({
-      state: "unknown",
-      code: "PHYSICAL_STOP_UNAVAILABLE",
-    });
-    p.stop.hidden = false;
-    p.addMessage("u3", "user", "Other turn");
-    expect(await p.cancel(observeInput)).toMatchObject({
-      code: "PHYSICAL_CANCEL_TURN_STALE",
+    expect(await p.observe(observeInput)).toMatchObject({
+      frame: { terminal: false },
     });
     expect(p.effects.stop).toBe(0);
   });
@@ -2050,7 +1930,6 @@ describe("physical PAGE scripts: synthetic DOM source qualification only", () =>
       physicalPrepareProbeScript(p.binding),
       verifySource,
       physicalObserveScript(observation),
-      physicalCancelScript(observation),
     ];
     const sendSource = physicalSendScript({
       binding: p.binding,

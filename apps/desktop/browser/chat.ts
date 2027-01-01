@@ -8,15 +8,10 @@ import type {
   BrowserSent,
   BrowserObserve,
   BrowserObserved,
-  BrowserCancel,
-  BrowserCancelled,
-  BrowserDispose,
-  BrowserDisposed,
 } from "../bridge/wire.ts";
 import { BrowserLeases } from "./chat/lease.ts";
 import { BrowserSender } from "./chat/send.ts";
 import { observe } from "./chat/observe.ts";
-import { cancel } from "./chat/cancel.ts";
 import type { GoChatBrowserDependencies } from "./chat/session.ts";
 
 export type {
@@ -52,13 +47,5 @@ export class GoChatBrowserDriver implements BrowserDriver {
 
   observe(input: BrowserObserve): Promise<BrowserObserved> {
     return observe(this.leases, input);
-  }
-
-  cancel(input: BrowserCancel): Promise<BrowserCancelled> {
-    return cancel(this.leases, input);
-  }
-
-  dispose(input: BrowserDispose): Promise<BrowserDisposed> {
-    return this.leases.dispose(input);
   }
 }

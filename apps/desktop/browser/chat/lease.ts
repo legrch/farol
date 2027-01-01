@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { BridgeError } from "../../bridge/errors.ts";
-import { fail, fixtureOrigin, sameView, validView, validId } from "../check.ts";
+import { fail, fixtureOrigin, validId } from "../check.ts";
 import { prepareGuard, sessionGuard, type GuardView } from "../guard.ts";
 import { pin, qualify, type QualifiedControlTranslation } from "../control.ts";
 import type { OperationsRecorder } from "../../operations/recorder";
@@ -20,8 +20,6 @@ import type {
   BrowserBinding,
   BrowserPrepare,
   BrowserPrepared,
-  BrowserDispose,
-  BrowserDisposed,
 } from "../../bridge/wire.ts";
 import type {
   ChatGptPhysicalApi,
@@ -33,8 +31,6 @@ const physicalMethods: readonly (keyof ChatGptPhysicalApi)[] = [
   "verifySend",
   "send",
   "observe",
-  "cancel",
-  "dispose",
 ];
 function key(lease: BrowserLease): string {
   const i = lease.identity;
@@ -134,14 +130,9 @@ export class BrowserLeases {
     if (!s.binding || !isDeepStrictEqual(b, s.binding))
       fail("chat_browser_binding_mismatch");
   }
-  async exclusive<T>(
-    s: Session,
-    run: () => Promise<T>,
-    cleanup = false,
-  ): Promise<T> {
+  async exclusive<T>(s: Session, run: () => Promise<T>): Promise<T> {
     if (s.busy) fail("chat_browser_call_in_flight");
-    if (s.failed && !cleanup)
-      fail("chat_browser_observation_fenced", "unknown");
+    if (s.failed) fail("chat_browser_observation_fenced", "unknown");
     s.busy = true;
     try {
       return await run();
@@ -212,8 +203,6 @@ export class BrowserLeases {
       selection,
       verifyAttempted: false,
       sendAttempted: false,
-      cancelAttempted: false,
-      disposeAttempted: false,
       busy: false,
       failed: false,
       terminal: false,
@@ -274,47 +263,5 @@ export class BrowserLeases {
       shape("BrowserPrepared", result);
       return result;
     });
-  }
-  async dispose(input: BrowserDispose): Promise<BrowserDisposed> {
-    shape("BrowserDispose", input);
-    input = copy(input);
-    const deadline = this.deadline(input.deadlineMillis),
-      s = this.session(input.lease);
-    if (s.disposeAttempted) fail("chat_browser_dispose_consumed");
-    return this.exclusive(
-      s,
-      async () => {
-        s.disposeAttempted = true;
-        s.failed = true;
-        const origin = s.origin,
-          guard = this.guard(s, deadline, true);
-        if (!this.current(s, deadline))
-          fail("chat_browser_assignment_mismatch");
-        const binding = s.physical;
-        const reply = await s.assigned.api.dispose(
-          {
-            operationId: s.lease.identity.operationId,
-            binding: copy(binding),
-            deadlineMillis: deadline,
-          },
-          guard,
-        );
-        const confirmed =
-          this.current(s, deadline) &&
-          reply.state === "destroyed" &&
-          validView(reply.view, s.assigned.partition) &&
-          sameView(origin, reply.view) &&
-          validId(reply.destroyedWebContentsId);
-        if (confirmed) this.sessions.delete(key(s.lease));
-        return {
-          lease: copy(input.lease),
-          confirmed,
-          code: confirmed
-            ? "PHYSICAL_DESTROYED"
-            : "PHYSICAL_DESTRUCTION_UNCONFIRMED",
-        };
-      },
-      true,
-    );
   }
 }

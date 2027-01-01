@@ -236,40 +236,6 @@ describe("ChatGptRoute physical mechanics wiring (mock native port)", () => {
     Reflect.set(Reflect.get(h.route, "document"), "load", "loaded");
     expect(h.snapshot().documentGeneration).toBe(before.documentGeneration + 1);
   });
-  it("confirms disposal only from the captured WebContents destruction event/readback", async () => {
-    const h = fixture();
-    const binding = h.snapshot();
-    expect(
-      await h.route.chatPhysical().dispose(
-        {
-          operationId: "dispose",
-          binding,
-          deadlineMillis: Date.now() + 5_000,
-        },
-        () => true,
-      ),
-    ).toMatchObject({ state: "destroyed", destroyedWebContentsId: "73" });
-    expect(h.surface.destroy).toHaveBeenCalledOnce();
-    expect(h.contents.listenerCount("destroyed")).toBe(0);
-    expect(Reflect.get(h.route, "routeWindow")).toBeNull();
-  });
-  it("does not convert route disposal's void return into a destruction witness", async () => {
-    const h = fixture();
-    vi.spyOn(h.route, "dispose").mockImplementation(() => {
-      Reflect.set(h.route, "routeWindow", null);
-    });
-    const binding = h.snapshot();
-    expect(
-      await h.route
-        .chatPhysical()
-        .dispose(
-          { operationId: "dispose", binding, deadlineMillis: Date.now() + 20 },
-          () => true,
-        ),
-    ).toMatchObject({ state: "unconfirmed" });
-    expect(h.contents.listenerCount("destroyed")).toBe(0);
-    expect(h.surface.destroy).not.toHaveBeenCalled();
-  });
 });
 
 describe("closing a route's window", () => {

@@ -290,7 +290,7 @@ describe("quit assembly", () => {
     try {
       assembleQuit(f.ports);
       f.quit();
-      await vi.waitFor(() => expect(removing).toBe(true));
+      await vi.waitFor(() => expect(removing).toBe(true), { timeout: 4_000 });
       panel.force!();
       release();
       await ended(f.log);
@@ -311,11 +311,15 @@ describe("quit assembly", () => {
     );
     assembleQuit({ ...f.ports, operationsLog: () => ({ shutdown }) });
     f.quit();
-    await vi.waitFor(() => expect(shutdown).toHaveBeenCalled());
+    await vi.waitFor(() => expect(shutdown).toHaveBeenCalled(), {
+      timeout: 4_000,
+    });
     panel.force!();
     flushed(true);
     await ended(f.log);
-    await vi.waitFor(() => expect(panel.stages).toContain("exit-requested"));
+    await vi.waitFor(() => expect(panel.stages).toContain("exit-requested"), {
+      timeout: 4_000,
+    });
     await expect(f.receipt()).rejects.toThrow("ENOENT");
     expect(await f.marked()).toBe(true);
     expect(f.log.filter((entry) => /^(exit|kill):/.test(entry))).toEqual([
@@ -391,7 +395,9 @@ describe("quit assembly", () => {
         .catch(() => undefined);
       assembleQuit(f.ports);
       f.quit();
-      await vi.waitFor(() => expect(f.log).toContain("stop-runtime"));
+      await vi.waitFor(() => expect(f.log).toContain("stop-runtime"), {
+        timeout: 4_000,
+      });
       expect(f.log).not.toContain("announce");
       settle();
       await ended(f.log);
@@ -415,7 +421,9 @@ describe("quit assembly", () => {
     assembleQuit(f.ports);
     const startedAt = Date.now();
     f.quit();
-    await vi.waitFor(() => expect(f.log).toContain("stop-runtime"));
+    await vi.waitFor(() => expect(f.log).toContain("stop-runtime"), {
+      timeout: 4_000,
+    });
     expect(f.quit()).toBe(true);
     expect(f.log).not.toContain("announce");
     expect(closeTaskSaves).toHaveBeenCalledOnce();

@@ -83,8 +83,8 @@ actual strength: no claim about hidden model internals, quota or unspecified fie
 Requested/resolved/admitted/observed are independent immutable values.
 
 Normal root attachment proposal (owned by Lead): existing `farol serve` composition
-injects the bridge-backed Browser implementing Prepare, VerifySend, Send, Observe,
-Cancel and Dispose, plus the existing journal/result ports and the kernel digest of the turn intent.
+injects the bridge-backed Browser implementing Prepare, VerifySend, Send and Observe,
+plus the existing journal/result ports and the kernel digest of the turn intent.
 The same lifecycle.Capability stands behind `app/capabilities/turn`, which
 `app/services/turn` answers over, and `inbound/peers/conversation.New`. Root maps its current caller/config DTOs to the
 turn service's Create command, keeps the opaque handle it answers, drives Send and

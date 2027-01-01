@@ -38,7 +38,7 @@ message BrowserNextResult {
 
 message BrowserCommand {
   string command_id = 1;
-  // prepare, verify-send, send, observe, cancel or dispose.
+  // prepare, verify-send, send or observe.
   string kind = 2;
   // One JSON object in the shape of the kind.
   bytes body = 3;

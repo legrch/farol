@@ -49,18 +49,6 @@ func decode(kind string, raw []byte) (browser.Reply, error) {
 			events[i] = fromObservation(e)
 		}
 		return browser.ObserveResponse{Events: events, Gap: v.Gap}, nil
-	case "cancel":
-		var v wire.BrowserCancelled
-		if err := shaped("BrowserCancelled", &v); err != nil {
-			return nil, err
-		}
-		return browser.CancelledReply{Binding: fromBinding(v.Binding), Status: v.Status, Code: v.Code}, nil
-	case "dispose":
-		var v wire.BrowserDisposed
-		if err := shaped("BrowserDisposed", &v); err != nil {
-			return nil, err
-		}
-		return browser.DisposedReply{Lease: fromLease(v.Lease), Confirmed: v.Confirmed, Code: v.Code}, nil
 	}
 	return nil, errReplyInvalid
 }

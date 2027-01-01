@@ -18,8 +18,6 @@ func TestEveryCommandHasItsLeaseAndDeadline(t *testing.T) {
 		browser.VerifySendCommand{Binding: binding, DeadlineMillis: 102},
 		browser.SendCommand{Binding: binding, DeadlineMillis: 103},
 		browser.ObserveCommand{Binding: binding, DeadlineMillis: 104},
-		browser.CancelCommand{Binding: binding, DeadlineMillis: 105},
-		browser.DisposeCommand{Lease: lease, DeadlineMillis: 106},
 	} {
 		if got, deadline, ok := bounds(command); !ok || got != lease || deadline != uint64(101+i) {
 			t.Fatalf("%T: %v %d %t", command, got, deadline, ok)
@@ -36,8 +34,6 @@ func pinnedCommands() []browser.Command {
 		browser.VerifySendCommand{Required: selection.RequiredControls{Model: true}, Binding: pinnedBinding(), Requested: pinnedSelection("requested"), PreviousUserTurnID: "previous-user", PreviousReplyID: "previous-reply", IntentDigest: strings.Repeat("b", 64), DeadlineMillis: 102},
 		browser.SendCommand{Binding: pinnedBinding(), Verification: pinnedVerification(), IntentDigest: strings.Repeat("a", 64), Prompt: "Useful text", DeadlineMillis: 103},
 		browser.ObserveCommand{Binding: pinnedBinding(), AfterSequence: 9007199254740993, Limit: 128, DeadlineMillis: 104},
-		browser.CancelCommand{Binding: pinnedBinding(), DeadlineMillis: 105},
-		browser.DisposeCommand{Lease: pinnedLease(), DeadlineMillis: 106},
 	}
 }
 
@@ -71,6 +67,4 @@ var pinnedCommandBytes = []struct{ kind, body string }{
 	{"verify-send", `{"binding":` + pinnedBindingJSON + `,"requested":{"provider":"requested-provider","alias":"requested-alias","accountId":"requested-account","modelId":"requested-model","effort":"requested-effort","mode":"requested-mode","connectorId":"requested-connector","connectorGrantId":"requested-grant","toolsEnabled":true},"previousUserTurnId":"previous-user","previousReplyId":"previous-reply","intentDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","deadlineMillis":"102","required":{"model":true,"effort":false,"mode":false,"connector":false}}`},
 	{"send", `{"binding":` + pinnedBindingJSON + `,"verification":` + pinnedVerificationJSON + `,"intentDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","prompt":"Useful text","deadlineMillis":"103"}`},
 	{"observe", `{"binding":` + pinnedBindingJSON + `,"afterSequence":"9007199254740993","limit":128,"deadlineMillis":"104"}`},
-	{"cancel", `{"binding":` + pinnedBindingJSON + `,"deadlineMillis":"105"}`},
-	{"dispose", `{"lease":` + pinnedLeaseJSON + `,"deadlineMillis":"106"}`},
 }

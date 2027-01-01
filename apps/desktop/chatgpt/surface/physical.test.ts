@@ -38,7 +38,6 @@ const view = (surface: () => unknown, over: Partial<PhysicalPorts> = {}) =>
   createPhysicalView({
     live: liveRoute({ surface }),
     session: () => session,
-    dispose: () => {},
     ...over,
   });
 

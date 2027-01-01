@@ -73,9 +73,6 @@ export type PhysicalPageObserveResponse =
       observed: PhysicalPageObservedSelection;
       sourceProfile: "message-anchors-v1";
     }>;
-export type PhysicalPageCancelResponse = Awaited<
-  ReturnType<ChatGptPhysicalApi["cancel"]>
->;
 export type PhysicalPagePrepareResponse =
   | PhysicalFailure
   | Readonly<{
@@ -117,7 +114,7 @@ export type Request =
   | { action: "verify"; input: PageVerify }
   | { action: "send"; input: PageSend }
   | {
-      action: "observe" | "cancel";
+      action: "observe";
       input: PageObservation;
       contentProfile: PhysicalPageContentProfile;
     };
@@ -125,5 +122,4 @@ export type Response =
   | PhysicalPagePrepareResponse
   | PhysicalPageVerifyResponse
   | PhysicalPageSendResponse
-  | PhysicalPageObserveResponse
-  | PhysicalPageCancelResponse;
+  | PhysicalPageObserveResponse;

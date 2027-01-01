@@ -180,8 +180,6 @@ it("starts the normal host with fresh default settings before any workspace is c
     verifySend: forbidden,
     send: forbidden,
     observe: forbidden,
-    cancel: forbidden,
-    dispose: forbidden,
   };
   const host = await startDesktopGoCore({
     previousHostDrainConfirmed: true,
@@ -322,8 +320,6 @@ it("reopens the exact empty profile across actual graceful child lifetimes", asy
     verifySend: forbidden,
     send: forbidden,
     observe: forbidden,
-    cancel: forbidden,
-    dispose: forbidden,
   };
   let identity: string | undefined;
   let physical: string | undefined;
@@ -449,8 +445,6 @@ it("cleans a post-connect startup abort without publishing a retirement", async 
     verifySend: forbidden,
     send: forbidden,
     observe: forbidden,
-    cancel: forbidden,
-    dispose: forbidden,
   };
   const selected = {
     previousHostDrainConfirmed: true,
@@ -530,8 +524,6 @@ it("opens, as the desktop does, a profile the engine made for the saved Computer
         verifySend: forbidden,
         send: forbidden,
         observe: forbidden,
-        cancel: forbidden,
-        dispose: forbidden,
       },
       withdraw: () => undefined,
     }),
@@ -568,8 +560,6 @@ it("saves Go pending before one native edit and reopens to exact Go result ACK",
     verifySend: forbidden,
     send: forbidden,
     observe: forbidden,
-    cancel: forbidden,
-    dispose: forbidden,
   };
   const selected = {
     previousHostDrainConfirmed: true,
@@ -706,8 +696,6 @@ async function shellFolder(name: string) {
     verifySend: forbidden,
     send: forbidden,
     observe: forbidden,
-    cancel: forbidden,
-    dispose: forbidden,
   };
   let configuration = settingsOwner(stateRoot, home);
   await configuration.initialize();

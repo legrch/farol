@@ -117,15 +117,15 @@ func exerciseBrowserExchangeLifetimeBudget(t *testing.T) {
 	heldCall := nextBrowserCall(t, b)
 	var first wire.BrowserReply
 	for i := 0; i < 4100; i++ {
-		dispose := browser.DisposeCommand{Lease: held.Binding.Reservation, DeadlineMillis: uint64(time.Now().Add(10 * time.Second).UnixMilli())}
-		done := beginBrowserCall(b, context.Background(), dispose)
+		observe := browser.ObserveCommand{Binding: held.Binding, Limit: 1, DeadlineMillis: uint64(time.Now().Add(10 * time.Second).UnixMilli())}
+		done := beginBrowserCall(b, context.Background(), observe)
 		call := nextBrowserCall(t, b)
-		var body wire.BrowserDispose
-		if call.Kind != "dispose" || json.Unmarshal(call.Body, &body) != nil {
+		var body wire.BrowserObserve
+		if call.Kind != "observe" || json.Unmarshal(call.Body, &body) != nil {
 			t.Fatal("wrong canonical command")
 		}
-		raw, _ := json.Marshal(wire.BrowserDisposed{Lease: body.Lease, Confirmed: true, Code: ""})
-		reply := wire.BrowserReply{CommandId: call.ID, Kind: "dispose", Body: raw}
+		raw, _ := json.Marshal(wire.BrowserObserved{Events: []wire.BrowserObservation{}, Gap: false})
+		reply := wire.BrowserReply{CommandId: call.ID, Kind: "observe", Body: raw}
 		if i == 0 {
 			first = reply
 		}

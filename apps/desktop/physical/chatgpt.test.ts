@@ -72,14 +72,11 @@ const frame: PhysicalFrame = {
 
 function harness(initial: PhysicalBinding = home) {
   let binding = initial;
-  let destroyed = false;
   let pointer: object = {};
   let available = true;
   let clock = 1_000;
   const snapshot = (): PhysicalSurface | null =>
-    available
-      ? { handle: pointer, binding, isDestroyed: () => destroyed }
-      : null;
+    available ? { handle: pointer, binding, isDestroyed: () => false } : null;
   const port: ChatGptPhysicalHostPort = {
     qualified: vi.fn(() => true),
     snapshot: vi.fn(snapshot),
@@ -120,15 +117,6 @@ function harness(initial: PhysicalBinding = home) {
       sourceProfile: "message-anchors-v1",
       frame,
     })),
-    cancel: vi.fn(async (_s, input) => ({
-      state: "requested",
-      binding: input.binding,
-      code: "PHYSICAL_STOP_REQUESTED",
-    })),
-    destroy: vi.fn(async () => {
-      destroyed = true;
-      available = false;
-    }),
   };
   const api = new ChatGptPhysical(port, () => clock);
   const operation = {
@@ -177,9 +165,6 @@ function harness(initial: PhysicalBinding = home) {
     },
     expire: () => {
       clock = 10_001;
-    },
-    destroy: () => {
-      destroyed = true;
     },
   };
 }
@@ -425,163 +410,6 @@ describe("dedicated physical host facade", () => {
       correlation: { userTurnId: "user-new", replyId: null },
     });
   });
-  it("does not promote missing Stop to cancellation completion", async () => {
-    const h = harness();
-    await h.send();
-    vi.mocked(h.port.cancel).mockResolvedValue({
-      state: "unknown",
-      binding: home,
-      code: "PHYSICAL_STOP_MISSING",
-    });
-    expect(await h.api.cancel(h.operation, h.guard)).toMatchObject({
-      state: "unknown",
-    });
-    expect(await h.api.cancel(h.operation, h.guard)).toMatchObject({
-      state: "unknown",
-      code: "PHYSICAL_CANCEL_ALREADY_ATTEMPTED",
-    });
-    expect(h.port.cancel).toHaveBeenCalledOnce();
-  });
-  it("requires an exact full terminal frame for cancellation proof", async () => {
-    const h = harness();
-    await h.send();
-    vi.mocked(h.port.cancel).mockResolvedValue({
-      state: "already-terminal",
-      proof: {
-        binding: home,
-        correlation: { userTurnId: "user-new", replyId: "reply-new" },
-        frame: { ...frame, terminal: false },
-      },
-    });
-    expect(await h.api.cancel(h.operation, h.guard)).toMatchObject({
-      state: "unknown",
-      code: "PHYSICAL_CANCEL_TERMINAL_UNPROVEN",
-    });
-  });
-  it("confirms cancellation only with correlated terminal proof", async () => {
-    const h = harness();
-    await h.send();
-    vi.mocked(h.port.cancel).mockResolvedValue({
-      state: "already-terminal",
-      proof: {
-        binding: home,
-        correlation: { userTurnId: "user-new", replyId: "reply-new" },
-        frame,
-      },
-    });
-    expect(await h.api.cancel(h.operation, h.guard)).toMatchObject({
-      state: "already-terminal",
-    });
-  });
-  it("confirms disposal from the same native object even if disposal throws afterward", async () => {
-    const h = harness();
-    vi.mocked(h.port.destroy).mockImplementation(async () => {
-      h.destroy();
-      throw new Error("after native destroy");
-    });
-    expect(await h.api.dispose(h.operation, h.guard)).toMatchObject({
-      state: "destroyed",
-      destroyedWebContentsId: "42",
-    });
-  });
-  it("never treats void disposal or null binding as destruction proof", async () => {
-    const h = harness();
-    vi.mocked(h.port.destroy).mockImplementation(async () => {
-      h.hide();
-    });
-    expect(await h.api.dispose(h.operation, h.guard)).toMatchObject({
-      state: "unconfirmed",
-    });
-    expect(h.port.destroy).toHaveBeenCalledOnce();
-    expect(await h.api.dispose(h.operation, h.guard)).toMatchObject({
-      state: "refused",
-    });
-  });
-  it("fences a retained Send witness after unconfirmed native destruction", async () => {
-    const h = harness();
-    const witness = await h.witness();
-    vi.mocked(h.port.destroy).mockResolvedValue(undefined);
-    expect(await h.api.dispose(h.operation, h.guard)).toMatchObject({
-      state: "unconfirmed",
-      code: "PHYSICAL_DESTRUCTION_UNCONFIRMED",
-    });
-    expect(
-      await h.api.send(
-        {
-          ...h.operation,
-          witness,
-          intentDigest: h.verify.intentDigest,
-          prompt: "Synthetic prompt",
-        },
-        h.guard,
-      ),
-    ).toMatchObject({ state: "not-sent" });
-    expect(h.port.send).not.toHaveBeenCalled();
-    expect(h.port.destroy).toHaveBeenCalledOnce();
-  });
-  it("does not mint a late witness on a handle with unconfirmed destruction", async () => {
-    const h = harness();
-    const original = vi.mocked(h.port.verifySend).getMockImplementation()!;
-    let release!: () => void;
-    const pending = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    vi.mocked(h.port.verifySend).mockImplementation(async (surface, input) => {
-      await pending;
-      return original(surface, input);
-    });
-    const verifying = h.api.verifySend(h.verify, h.guard);
-    expect(h.port.verifySend).toHaveBeenCalledOnce();
-    vi.mocked(h.port.destroy).mockResolvedValue(undefined);
-    expect(await h.api.dispose(h.operation, h.guard)).toMatchObject({
-      state: "unconfirmed",
-    });
-    release();
-    expect(await verifying).toMatchObject({ state: "refused" });
-    expect(h.port.destroy).toHaveBeenCalledOnce();
-    expect(h.port.send).not.toHaveBeenCalled();
-  });
-  it("does not revive a disposed handle with late terminal observation or new preparation", async () => {
-    const h = harness(bound);
-    await h.send();
-    const original = vi.mocked(h.port.observe).getMockImplementation()!;
-    let release!: () => void;
-    const pending = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    vi.mocked(h.port.observe).mockImplementation(async (surface, input) => {
-      await pending;
-      return original(surface, input);
-    });
-    const observing = h.api.observe(h.operation, h.guard);
-    expect(h.port.observe).toHaveBeenCalledOnce();
-    vi.mocked(h.port.destroy).mockResolvedValue(undefined);
-    expect(await h.api.dispose(h.operation, h.guard)).toMatchObject({
-      state: "unconfirmed",
-    });
-    release();
-    expect(await observing).toMatchObject({
-      state: "unknown",
-      code: "PHYSICAL_OBSERVATION_BINDING_LOST",
-    });
-    expect(
-      await h.api.prepare(
-        {
-          operationId: "operation-two",
-          target: { kind: "new-saved" },
-          deadlineMillis: 10_000,
-        },
-        h.guard,
-      ),
-    ).toMatchObject({ state: "refused" });
-    expect(await h.api.verifySend(h.verify, h.guard)).toMatchObject({
-      state: "refused",
-    });
-    expect(h.port.send).toHaveBeenCalledOnce();
-    expect(h.port.destroy).toHaveBeenCalledOnce();
-    expect(h.port.load).not.toHaveBeenCalled();
-    expect(h.port.prepareProbe).not.toHaveBeenCalled();
-  });
   it("rejects expired deadlines and secret-bearing malformed page receipts", async () => {
     const h = harness();
     h.expire();
@@ -659,20 +487,21 @@ describe("dedicated physical host facade", () => {
   it("refuses a full-terminal claim with an incomplete semantic message", async () => {
     const h = harness();
     await h.send();
-    vi.mocked(h.port.cancel).mockResolvedValue({
-      state: "already-terminal",
-      proof: {
-        binding: home,
-        correlation: { userTurnId: "user-new", replyId: "reply-new" },
-        frame: {
-          ...frame,
-          messages: [{ ...frame.messages[0]!, complete: false }],
-        },
+    vi.mocked(h.port.observe).mockImplementationOnce(async (_s, input) => ({
+      state: "observed",
+      originBinding: input.submission.originBinding,
+      binding: input.binding,
+      correlation: { userTurnId: "user-new", replyId: "reply-new" },
+      observed,
+      sourceProfile: "message-anchors-v1",
+      frame: {
+        ...frame,
+        messages: [{ ...frame.messages[0]!, complete: false }],
       },
-    });
-    expect(await h.api.cancel(h.operation, h.guard)).toMatchObject({
-      state: "unknown",
-      code: "PHYSICAL_CANCEL_TERMINAL_UNPROVEN",
+    }));
+    expect(await h.api.observe(h.operation, h.guard)).toMatchObject({
+      state: "refused",
+      code: "PHYSICAL_CORRELATION_MISMATCH",
     });
   });
   it("refuses a first CID unless the provider user turn is proven", async () => {
@@ -771,29 +600,6 @@ describe("dedicated physical host facade", () => {
     expect(await sendOther("operation-C")).toMatchObject({ state: "not-sent" });
     expect(h.port.send).toHaveBeenCalledTimes(2);
   });
-  it("freezes exact native disposal identity before an awaited effect", async () => {
-    const h = harness();
-    let complete!: () => void;
-    vi.mocked(h.port.destroy).mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          complete = () => {
-            h.destroy();
-            resolve();
-          };
-        }),
-    );
-    const request = { ...h.operation, binding: { ...home } };
-    const result = h.api.dispose(request, h.guard);
-    Reflect.set(request.binding, "viewId", "99");
-    Reflect.set(request.binding, "viewGeneration", 99);
-    complete();
-    expect(await result).toMatchObject({
-      state: "destroyed",
-      destroyedWebContentsId: "42",
-      view: { viewId: "42", viewGeneration: 1 },
-    });
-  });
   it("detaches accepted correlation from a caller-modifiable Observe result", async () => {
     const h = harness();
     await h.send();
@@ -820,35 +626,6 @@ describe("dedicated physical host facade", () => {
       state: "refused",
       code: "PHYSICAL_CORRELATION_MISMATCH",
     });
-  });
-  it("detaches accepted provider IDs from a caller-modifiable Cancel proof", async () => {
-    const h = harness();
-    await h.send();
-    vi.mocked(h.port.cancel).mockResolvedValue({
-      state: "already-terminal",
-      proof: {
-        binding: home,
-        correlation: { userTurnId: "user-new", replyId: "reply-new" },
-        frame,
-      },
-    });
-    const proof = await h.api.cancel(h.operation, h.guard);
-    if (proof.state !== "already-terminal") throw new Error("missing proof");
-    Reflect.set(proof.proof.correlation, "userTurnId", "foreign");
-    expect(await h.api.observe(h.operation, h.guard)).toMatchObject({
-      state: "observed",
-      correlation: { userTurnId: "user-new" },
-    });
-  });
-  it("rechecks the original logical lease after native teardown", async () => {
-    const h = harness();
-    h.guard.mockReturnValueOnce(true).mockReturnValue(false);
-    expect(await h.api.dispose(h.operation, h.guard)).toMatchObject({
-      state: "unconfirmed",
-      code: "PHYSICAL_DISPOSE_AUTHORITY_LOST",
-    });
-    expect(h.guard).toHaveBeenCalledTimes(2);
-    expect(h.port.destroy).toHaveBeenCalledOnce();
   });
   it("accepts ordered assistant parents while rejecting foreign and forward parents", async () => {
     const h = harness();

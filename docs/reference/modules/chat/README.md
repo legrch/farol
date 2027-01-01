@@ -786,7 +786,7 @@ Desktop/Core agreement. It is not a second wire schema. Application/domain/contr
 must be explicitly mapped. Only Core owns the canonical generated Desktop bridge;
 React components consume Desktop's narrower window facade.
 
-Capabilities are Prepare, Send, bounded Observe, exact Cancel and prepared Dispose.
+Capabilities are Prepare, VerifySend, Send and bounded Observe.
 They bind the exact lease/document/conversation and carry the same absolute deadline
 budget. Send has transient prompt input and a digest, no arbitrary script or URL.
 Observe exposes selected semantic events, no cookie or storage dump. A page has at
@@ -796,8 +796,7 @@ must use `[A-Z][A-Z0-9_]*` and at most 120 ASCII bytes; raw exceptions, control
 characters and malformed UTF-8 are refused. `ValidateObserveResponse` in
 `domain/browser`
 rejects oversized pages, invalid UTF-8/kinds, wrong binding, non-contiguous sequence
-and gaps before application; Core independently bounds the encoded wire frame. Cancellation
-requested, confirmed terminal, already terminal and unknown are distinct.
+and gaps before application; Core independently bounds the encoded wire frame.
 
 An observation only reads. While another journal write is pending, or when the
 turn moved under the read, the owner answers `CHAT_LIFECYCLE_BUSY` and keeps its
@@ -817,8 +816,8 @@ and acknowledgements are never asked again.
 After K0, the application owner must freeze mappings with Desktop, validate every
 unknown boundary response, reject stale/gap events, require durable intent before
 Send and retained result before delivery, and classify IO errors without retry.
-It must explicitly map a validated Quiescent event to `QuiescenceEvidence`, or a
-confirmed prepared Dispose response to `DisposalEvidence`; the domain imports no
+It must explicitly map a validated Quiescent event to `QuiescenceEvidence`; no
+browser command gives `DisposalEvidence`, and the domain imports no
 browser DTOs. Tests supply synthetic positive and negative confirmations only.
 No hidden-window, transport disconnect or missing reply is quiescence evidence.
 

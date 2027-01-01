@@ -53,7 +53,6 @@ export async function physicalPage(
     submission: PageSubmission;
     correlation: PhysicalCorrelation | null;
     binding: PhysicalBinding;
-    cancelled: boolean;
   };
   type Store = {
     witnesses: Map<string, WitnessRecord>;
@@ -653,7 +652,6 @@ export async function physicalPage(
         submission,
         correlation: null,
         binding: input.binding,
-        cancelled: false,
       });
       clicked = true;
       send.click();
@@ -885,87 +883,22 @@ export async function physicalPage(
         submission,
         correlation,
         binding: input.binding,
-        cancelled: false,
       };
       store.operations.set(input.operationId, operation);
     } else {
       operation.correlation = correlation;
       operation.binding = input.binding;
     }
-    if (request.action === "observe")
-      return {
-        state: "observed",
-        originBinding: origin,
-        binding: input.binding,
-        correlation,
-        observed,
-        sourceProfile: "message-anchors-v1",
-        frame,
-      };
-
-    const terminalProof = () =>
-      userId !== null && replyId !== null && frame?.terminal
-        ? {
-            binding: input.binding,
-            correlation: { userTurnId: userId, replyId },
-            frame,
-          }
-        : null;
-    const terminal = terminalProof();
-    if (terminal) return { state: "already-terminal", proof: terminal };
-    if (operation.cancelled) return fail("PHYSICAL_CANCEL_SPENT", "unknown");
-    if (userId === null)
-      return fail("PHYSICAL_CORRELATION_UNAVAILABLE", "unknown");
-    // Stop belongs to the current composer only and the correlated latest turn.
-    if (
-      all.filter((node) => role(node) === "user").at(-1) &&
-      anchor(all.filter((node) => role(node) === "user").at(-1)!) !== userId
-    )
-      return fail("PHYSICAL_CANCEL_TURN_STALE", "unknown");
-    const { form } = currentComposer();
-    const stops = controls(stopSelector, form);
-    if (
-      stops.length !== 1 ||
-      !(stops[0] instanceof HTMLButtonElement) ||
-      stops[0].disabled ||
-      stops[0].getAttribute("aria-disabled") === "true"
-    )
-      return fail("PHYSICAL_STOP_UNAVAILABLE", "unknown");
-    transition();
-    operation.cancelled = true;
-    try {
-      stops[0].click();
-    } catch {
-      return fail("PHYSICAL_CANCEL_UNKNOWN", "unknown");
-    }
-    // Only immediate actual full correlated terminal proof confirms cancellation.
-    transition();
-    const now = messages();
-    if (!equal(now.map(anchor), snapshot))
-      return fail("PHYSICAL_CORRELATION_CHANGED", "unknown");
-    const currentUser = now.find(
-      (node) => role(node) === "user" && anchor(node) === userId,
-    );
-    if (!currentUser)
-      return fail("PHYSICAL_CORRELATION_UNAVAILABLE", "unknown");
-    const currentAfter = now.slice(now.indexOf(currentUser) + 1);
-    if (currentAfter.some((node) => role(node) !== "assistant"))
-      return fail("PHYSICAL_CANCEL_TURN_STALE", "unknown");
-    frame = currentAfter.length
-      ? readFrame(userId, currentAfter, request.contentProfile)
-      : null;
-    const proof = terminalProof();
-    return proof
-      ? { state: "confirmed-terminal", proof }
-      : {
-          state: "requested",
-          binding: input.binding,
-          code: "PHYSICAL_CANCEL_ACKNOWLEDGED",
-        };
+    return {
+      state: "observed",
+      originBinding: origin,
+      binding: input.binding,
+      correlation,
+      observed,
+      sourceProfile: "message-anchors-v1",
+      frame,
+    };
   } catch (error) {
-    return fail(
-      errorCode(error),
-      request.action === "cancel" ? "unknown" : "refused",
-    );
+    return fail(errorCode(error));
   }
 }

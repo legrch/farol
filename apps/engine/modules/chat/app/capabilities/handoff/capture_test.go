@@ -429,14 +429,6 @@ func (*completedBrowser) Observe(r browser.ObserveCommand) (*browser.ObserveResp
 	return &browser.ObserveResponse{Events: []browser.Observation{e}}, nil
 }
 
-func (*completedBrowser) Cancel(browser.CancelCommand) (*client.CancelResponse, error) {
-	panic("unexpected cancellation")
-}
-
-func (*completedBrowser) Dispose(browser.DisposeCommand) (*browser.DisposedReply, error) {
-	panic("unexpected disposal")
-}
-
 type completedResults struct {
 	root         journal.Root
 	records      map[string]repo.RetainRequest

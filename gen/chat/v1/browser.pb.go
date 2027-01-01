@@ -116,7 +116,7 @@ func (x *BrowserNextResult) GetCommand() *BrowserCommand {
 type BrowserCommand struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	CommandId string                 `protobuf:"bytes,1,opt,name=command_id,json=commandId,proto3" json:"command_id,omitempty"`
-	// prepare, verify-send, send, observe, cancel or dispose.
+	// prepare, verify-send, send or observe.
 	Kind string `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
 	// One JSON object in the shape of the kind.
 	Body          []byte `protobuf:"bytes,3,opt,name=body,proto3" json:"body,omitempty"`

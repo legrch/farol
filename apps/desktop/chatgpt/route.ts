@@ -131,7 +131,6 @@ export class ChatGptRoute {
     this.physical = createPhysicalView({
       live: this.live,
       session: () => this.routeSession,
-      dispose: () => this.dispose(),
     });
 
     this.conversationUrls = createConversationUrls<WebContents>({

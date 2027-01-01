@@ -15,7 +15,6 @@ import type {
   PhysicalSurface,
 } from "./port";
 import {
-  cancelSchema,
   failureSchema,
   rawObserveSchema,
   rawWitnessSchema,
@@ -29,7 +28,6 @@ import {
   verifySchema,
 } from "./request";
 import {
-  fullTerminal,
   refuse,
   same,
   sameView,
@@ -55,7 +53,6 @@ type SubmissionRecord = {
   surface: PhysicalSurface;
   binding: PhysicalBinding;
   correlation: PhysicalCorrelation;
-  cancelAttempted: boolean;
   terminal: boolean;
 };
 
@@ -65,7 +62,6 @@ export class ChatGptPhysical implements ChatGptPhysicalApi {
   private readonly witnesses = new Map<string, WitnessRecord>();
   private readonly attempted = new Set<string>();
   private readonly prepared = new Set<string>();
-  private readonly disposed = new Set<object>();
   private submission: SubmissionRecord | null = null;
   private mutating = false;
 
@@ -82,9 +78,6 @@ export class ChatGptPhysical implements ChatGptPhysicalApi {
         !surface ||
         !surface.handle ||
         typeof surface.handle !== "object" ||
-        // Attempted destruction fences this exact handle even if the host
-        // remains visible. Late read callbacks cannot mint or revive authority.
-        this.disposed.has(surface.handle) ||
         surface.isDestroyed()
       )
         return null;
@@ -336,7 +329,6 @@ export class ChatGptPhysical implements ChatGptPhysicalApi {
       surface,
       binding: request.binding,
       correlation: { userTurnId: null, replyId: null },
-      cancelAttempted: false,
       terminal: false,
       submission: {
         originBinding: request.binding,
@@ -493,105 +485,5 @@ export class ChatGptPhysical implements ChatGptPhysicalApi {
     } catch {
       return unknown("PHYSICAL_OBSERVATION_UNAVAILABLE");
     }
-  }
-
-  async cancel(
-    input: Parameters<ChatGptPhysicalApi["cancel"]>[0],
-    guard: PhysicalGuard,
-  ): ReturnType<ChatGptPhysicalApi["cancel"]> {
-    const owned = this.observationInput(input, guard);
-    if (!owned) return refuse("PHYSICAL_CANCEL_UNBOUND");
-    if (this.mutating || owned.record.cancelAttempted)
-      return unknown("PHYSICAL_CANCEL_ALREADY_ATTEMPTED");
-    owned.record.cancelAttempted = true;
-    this.mutating = true;
-    try {
-      const raw = await this.port.cancel(owned.surface, owned.page);
-      if (this.submission !== owned.record)
-        return unknown("PHYSICAL_CANCEL_STALE");
-      const current = this.current(
-        owned.surface,
-        guard,
-        owned.page.deadlineMillis,
-      );
-      if (!current || !same(current.binding, owned.surface.binding))
-        return unknown("PHYSICAL_CANCEL_BINDING_LOST");
-      const receipt = cancelSchema.safeParse(raw);
-      if (!receipt.success) return unknown("PHYSICAL_CANCEL_RECEIPT_INVALID");
-      const result = receipt.data;
-      if (
-        result.state === "confirmed-terminal" ||
-        result.state === "already-terminal"
-      ) {
-        if (
-          !same(result.proof.binding, current.binding) ||
-          !fullTerminal(result.proof.frame) ||
-          !validCorrelation(
-            {
-              ...owned.record.submission,
-              correlation: owned.record.correlation,
-            },
-            result.proof.correlation,
-            result.proof.frame,
-          )
-        )
-          return unknown("PHYSICAL_CANCEL_TERMINAL_UNPROVEN");
-        owned.record.correlation = structuredClone(result.proof.correlation);
-        owned.record.binding = structuredClone(current.binding);
-        owned.record.terminal = true;
-      } else if ("binding" in result && !same(result.binding, current.binding))
-        return unknown("PHYSICAL_CANCEL_BINDING_LOST");
-      return structuredClone(result);
-    } catch {
-      return unknown("PHYSICAL_CANCEL_UNCONFIRMED");
-    } finally {
-      this.mutating = false;
-    }
-  }
-
-  async dispose(
-    input: Parameters<ChatGptPhysicalApi["dispose"]>[0],
-    guard: PhysicalGuard,
-  ): ReturnType<ChatGptPhysicalApi["dispose"]> {
-    const parsed = boundSchema.safeParse(input);
-    if (!parsed.success || this.mutating)
-      return refuse("PHYSICAL_DISPOSE_INVALID");
-    const request = parsed.data;
-    const surface = this.capture(
-      request.binding,
-      guard,
-      request.deadlineMillis,
-    );
-    if (!surface || this.disposed.has(surface.handle))
-      return refuse("PHYSICAL_DISPOSE_UNBOUND");
-    const view = {
-      viewId: surface.binding.viewId,
-      viewGeneration: surface.binding.viewGeneration,
-      documentGeneration: surface.binding.documentGeneration,
-      partition: surface.binding.partition,
-    };
-    this.disposed.add(surface.handle);
-    this.mutating = true;
-    try {
-      await this.port.destroy(surface, request.deadlineMillis);
-    } catch {
-      /* Read back the same captured native object even after a throw. */
-    } finally {
-      this.mutating = false;
-    }
-    // Null route/snapshot is deliberately irrelevant to destruction proof.
-    if (!safeGuard(guard, request.binding))
-      return {
-        state: "unconfirmed",
-        view,
-        code: "PHYSICAL_DISPOSE_AUTHORITY_LOST",
-      };
-    return surface.isDestroyed()
-      ? { state: "destroyed", view, destroyedWebContentsId: view.viewId }
-      : {
-          state: "unconfirmed",
-          view,
-          code: "PHYSICAL_DESTRUCTION_UNCONFIRMED",
-        };
   }
 }

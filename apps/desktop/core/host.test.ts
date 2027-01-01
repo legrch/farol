@@ -347,14 +347,12 @@ beforeEach(async () => {
     computerId: vi.fn(() => settings.computer.computerId),
     browser: vi.fn(() => ({
       driver: Object.fromEntries(
-        ["prepare", "verifySend", "send", "observe", "cancel", "dispose"].map(
-          (method) => [
-            method,
-            vi.fn(async () => {
-              throw new Error(`Unexpected physical operation: ${method}`);
-            }),
-          ],
-        ),
+        ["prepare", "verifySend", "send", "observe"].map((method) => [
+          method,
+          vi.fn(async () => {
+            throw new Error(`Unexpected physical operation: ${method}`);
+          }),
+        ]),
       ) as unknown as BrowserDriver,
       withdraw: vi.fn(),
     })),

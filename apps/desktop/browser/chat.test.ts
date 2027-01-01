@@ -211,22 +211,6 @@ function fixture(
         frame: clone(publicFrame),
       };
     }),
-    cancel: vi.fn<ChatGptPhysicalApi["cancel"]>(async (input, guard) => {
-      expect(guard(input.binding)).toBe(true);
-      return {
-        state: "requested",
-        binding: clone(input.binding),
-        code: "stop_requested",
-      };
-    }),
-    dispose: vi.fn<ChatGptPhysicalApi["dispose"]>(async (input, guard) => {
-      expect(guard(input.binding)).toBe(true);
-      return {
-        state: "destroyed",
-        view: clone(input.binding),
-        destroyedWebContentsId: "contents",
-      };
-    }),
   };
   assignment = { lease: clone(lease), api, partition: home.partition };
   const lookup = vi.fn((exact: BrowserLease) => {
@@ -359,8 +343,6 @@ describe("Go Chat BrowserDriver — strict physical doubles, CPU only", () => {
     const f = fixture();
     expect(f.lookup).not.toHaveBeenCalled();
     expect(Object.keys(f.api).sort()).toEqual([
-      "cancel",
-      "dispose",
       "observe",
       "prepare",
       "send",
@@ -927,17 +909,6 @@ describe("Go Chat BrowserDriver — strict physical doubles, CPU only", () => {
       binding: { conversationId: "cid" },
     });
   });
-  it("scopes one Stop attempt without treating missing control as terminal", async () => {
-    const f = fixture();
-    await f.start();
-    const input = { binding: f.binding, deadlineMillis: "14000" };
-    expect(await f.driver.cancel(input)).toMatchObject({
-      status: "requested",
-      code: "PHYSICAL_STOP_REQUESTED",
-    });
-    await expect(f.driver.cancel(input)).rejects.toThrow("cancel_consumed");
-    expect(f.api.cancel).toHaveBeenCalledTimes(1);
-  });
   async function observedTurn() {
     const finish = vi.fn(),
       record = vi.fn();
@@ -953,141 +924,30 @@ describe("Go Chat BrowserDriver — strict physical doubles, CPU only", () => {
     return { f, finish, record };
   }
 
-  it.each(["confirmed-terminal", "already-terminal"] as const)(
-    "finishes the accepted turn once before slot reuse on %s",
-    async (state) => {
-      const { f, finish, record } = await observedTurn();
-      f.tick(42);
-      vi.mocked(f.api.cancel).mockResolvedValue({
-        state,
-        proof: {
-          binding: saved,
-          correlation: { userTurnId: "user", replyId: "reply" },
-          frame: frame(true),
-        },
-      });
-      const input = { binding: f.binding, deadlineMillis: "14000" };
-      await expect(f.driver.cancel(input)).resolves.toMatchObject({
-        status: state,
-      });
-      expect(finish).toHaveBeenCalledExactlyOnceWith(
-        {
-          answered: {
-            value: { outcome: state, code: "PHYSICAL_TERMINAL_CONFIRMED" },
-          },
-        },
-        null,
-        42,
-      );
-      // The page may still deliver the completed frame. It is the same turn.
-      f.setFrame(frame(true));
-      const late = await f.observe("1", 10);
-      expect(late.events.map(({ kind }) => kind)).toContain("completed");
-      expect(finish).toHaveBeenCalledOnce();
-      expect(
-        record.mock.calls.filter(
-          ([entry]) => entry.kind === "chatgpt.consult.turn",
-        ),
-      ).toEqual([]);
-      const newer = clone(lease);
-      newer.slotGeneration = "2";
-      f.replaceAssignment({ ...f.assignment(), lease: newer });
-      vi.mocked(f.lookup).mockImplementation(() => f.assignment());
-      f.prepareInput.lease = newer;
-      f.setOrigin({ ...home, documentGeneration: 2 });
-      expect((await f.prepare()).binding.lease).toEqual(newer);
-      expect(finish).toHaveBeenCalledOnce();
-    },
-  );
-  it("keeps the accepted turn pending when Stop is only requested", async () => {
-    const { f, finish } = await observedTurn();
-    await expect(
-      f.driver.cancel({ binding: f.binding, deadlineMillis: "14000" }),
-    ).resolves.toMatchObject({ status: "requested" });
+  it("finishes the accepted turn once before slot reuse", async () => {
+    const { f, finish, record } = await observedTurn();
     expect(finish).not.toHaveBeenCalled();
+    f.tick(42);
     f.setFrame(frame(true));
     await f.observe("1", 10);
-    expect(finish).toHaveBeenCalledOnce();
-  });
-  it("requires exact anchored terminal proof for cancellation", async () => {
-    const f = fixture();
-    await f.start();
-    await f.observe();
-    vi.mocked(f.api.cancel).mockResolvedValue({
-      state: "confirmed-terminal",
-      proof: {
-        binding: saved,
-        correlation: { userTurnId: "user", replyId: "reply" },
-        frame: frame(true),
-      },
-    });
+    expect(finish).toHaveBeenCalledExactlyOnceWith(
+      { answered: { value: { outcome: "completed" } } },
+      null,
+      42,
+    );
     expect(
-      await f.driver.cancel({ binding: f.binding, deadlineMillis: "14000" }),
-    ).toMatchObject({
-      status: "confirmed-terminal",
-      code: "PHYSICAL_TERMINAL_CONFIRMED",
-    });
-    const g = fixture();
-    await g.start();
-    await g.observe();
-    vi.mocked(g.api.cancel).mockResolvedValue({
-      state: "already-terminal",
-      proof: {
-        binding: saved,
-        correlation: { userTurnId: "other", replyId: "reply" },
-        frame: frame(true),
-      },
-    });
-    await expect(
-      g.driver.cancel({ binding: g.binding, deadlineMillis: "14000" }),
-    ).rejects.toThrow("terminal_unqualified");
-  });
-  it("confirms disposal only for the exact destroyed view", async () => {
-    const f = fixture();
-    await f.prepare();
-    const input = { lease, deadlineMillis: "14000" };
-    expect(await f.driver.dispose(input)).toMatchObject({
-      lease,
-      confirmed: true,
-      code: "PHYSICAL_DESTROYED",
-    });
-    await expect(f.driver.dispose(input)).rejects.toThrow("not_prepared");
-    expect(f.api.dispose).toHaveBeenCalledTimes(1);
-  });
-  it.each([
-    "viewId",
-    "viewGeneration",
-    "documentGeneration",
-    "partition",
-  ] as const)(
-    "does not confirm destruction of a different %s",
-    async (field) => {
-      const f = fixture();
-      await f.prepare();
-      const view = {
-        ...home,
-        [field]: field.includes("Generation") ? 2 : "different",
-      };
-      vi.mocked(f.api.dispose).mockResolvedValue({
-        state: "destroyed",
-        view: view as typeof home,
-        destroyedWebContentsId: "contents",
-      });
-      expect(
-        (await f.driver.dispose({ lease, deadlineMillis: "14000" })).confirmed,
-      ).toBe(false);
-      await expect(
-        f.driver.dispose({ lease, deadlineMillis: "14000" }),
-      ).rejects.toThrow("dispose_consumed");
-    },
-  );
-  it("never upgrades void destruction to confirmed", async () => {
-    const f = fixture();
-    await f.prepare();
-    vi.mocked(f.api.dispose).mockResolvedValue(undefined!);
-    await expect(
-      f.driver.dispose({ lease, deadlineMillis: "14000" }),
-    ).rejects.toThrow("physical_unknown");
+      record.mock.calls.filter(
+        ([entry]) => entry.kind === "chatgpt.consult.turn",
+      ),
+    ).toEqual([]);
+    const newer = clone(lease);
+    newer.slotGeneration = "2";
+    f.replaceAssignment({ ...f.assignment(), lease: newer });
+    vi.mocked(f.lookup).mockImplementation(() => f.assignment());
+    f.prepareInput.lease = newer;
+    f.setOrigin({ ...home, documentGeneration: 2 });
+    expect((await f.prepare()).binding.lease).toEqual(newer);
+    expect(finish).toHaveBeenCalledOnce();
   });
   it("refuses expired deadlines before physical calls", async () => {
     const f = fixture();
@@ -1227,7 +1087,7 @@ describe("Go Chat BrowserDriver — strict physical doubles, CPU only", () => {
       ).status,
     ).toBe("unknown");
   });
-  it("does not stop or destroy a route while the one physical Send is in flight", async () => {
+  it("neither repeats Send nor retires the route while it is in flight", async () => {
     const f = fixture();
     await f.prepare();
     await f.verify();
@@ -1241,16 +1101,19 @@ describe("Go Chat BrowserDriver — strict physical doubles, CPU only", () => {
       return original(input, guard);
     });
     const send = f.send();
-    await expect(
-      f.driver.dispose({ lease, deadlineMillis: "14000" }),
-    ).rejects.toThrow("call_in_flight");
-    await expect(
-      f.driver.cancel({ binding: f.binding, deadlineMillis: "14000" }),
-    ).rejects.toThrow("cancel_consumed");
-    expect(f.api.dispose).not.toHaveBeenCalled();
-    expect(f.api.cancel).not.toHaveBeenCalled();
+    await expect(f.send()).rejects.toThrow("send_witness_mismatch");
+    const assigned = f.assignment();
+    const newer = clone(lease);
+    newer.slotGeneration = "2";
+    f.replaceAssignment({ ...assigned, lease: newer });
+    vi.mocked(f.lookup).mockImplementation(() => f.assignment());
+    f.prepareInput.lease = newer;
+    await expect(f.prepare()).rejects.toThrow("slot_fenced");
+    expect(f.api.prepare).toHaveBeenCalledOnce();
+    f.replaceAssignment(assigned);
     release!();
-    await send;
+    expect((await send).status).toBe("submitted");
+    expect(f.api.send).toHaveBeenCalledOnce();
   });
   it("never rebinds an accepted Home operation to a second provider CID", async () => {
     const f = fixture();
@@ -1375,31 +1238,19 @@ describe("Go Chat BrowserDriver — strict physical doubles, CPU only", () => {
     f.prepareInput.lease = newer;
     await expect(f.prepare()).rejects.toThrow("slot_fenced");
   });
-  it("does not confirm a missing destroyed WebContents ID through string coercion", async () => {
+  it("fences other operations after an unconfirmed physical call", async () => {
     const f = fixture();
-    await f.prepare();
-    vi.mocked(f.api.dispose).mockResolvedValue({
-      state: "destroyed",
-      view: home,
-      destroyedWebContentsId: undefined!,
-    });
-    expect(
-      (await f.driver.dispose({ lease, deadlineMillis: "14000" })).confirmed,
-    ).toBe(false);
-  });
-  it("fences other operations after unconfirmed physical destruction", async () => {
-    const f = fixture();
-    await f.prepare();
-    vi.mocked(f.api.dispose).mockResolvedValue({
-      state: "unconfirmed",
-      view: home,
-      code: "destruction_unknown",
-    });
-    expect(
-      (await f.driver.dispose({ lease, deadlineMillis: "14000" })).confirmed,
-    ).toBe(false);
-    await expect(f.verify()).rejects.toThrow("observation_fenced");
-    expect(f.api.verifySend).not.toHaveBeenCalled();
+    await f.start();
+    vi.mocked(f.api.observe).mockRejectedValueOnce(new Error("lost"));
+    await expect(f.observe()).rejects.toThrow("physical_unknown");
+    await expect(f.observe()).rejects.toThrow("observation_fenced");
+    expect(f.api.observe).toHaveBeenCalledOnce();
+    const newer = clone(lease);
+    newer.slotGeneration = "2";
+    f.replaceAssignment({ ...f.assignment(), lease: newer });
+    vi.mocked(f.lookup).mockImplementation(() => f.assignment());
+    f.prepareInput.lease = newer;
+    await expect(f.prepare()).rejects.toThrow("slot_fenced");
   });
   it("preserves empty canonical mode and unknown optional mode for a route with no independent control", async () => {
     const f = fixture({ required: { ...required, mode: false } });

@@ -18,17 +18,6 @@ type SentReply struct {
 	VerificationID, Status, Code string
 }
 
-type CancelledReply struct {
-	Binding      turn.Binding
-	Status, Code string
-}
-
-type DisposedReply struct {
-	Lease     turn.Reservation
-	Confirmed bool
-	Code      string
-}
-
 func (PreparedReply) browserReply() {}
 
 func (VerifiedReply) browserReply() {}
@@ -39,7 +28,3 @@ func (SentReply) browserReply() {}
 // Events before it takes its own copy of them. Root must not mutate a reply
 // concurrently with returning it.
 func (ObserveResponse) browserReply() {}
-
-func (CancelledReply) browserReply() {}
-
-func (DisposedReply) browserReply() {}

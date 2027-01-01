@@ -6,7 +6,6 @@ import type {
   PhysicalWitness,
 } from "./api";
 import {
-  physicalCancelScript,
   physicalObserveScript,
   physicalPrepareProbeScript,
   physicalSendScript,
@@ -128,8 +127,6 @@ const scripts: Readonly<Record<string, string>> = {
   sendAccount: physicalSendScript(sendInput, accountPolicy),
   observe: physicalObserveScript(observation),
   observeSegments: physicalObserveScript(observation, segments),
-  cancel: physicalCancelScript(observation),
-  cancelAccount: physicalCancelScript(observation, undefined, accountPolicy),
 };
 
 describe("physical page script text", () => {
@@ -155,25 +152,21 @@ describe("physical page script text", () => {
         ]),
       ),
     ).toEqual({
-      cancel:
-        "49012:f57ec53808b83245d2b6623f7390d6db6d6148c3302c882ad812a8fead2aa4ff",
-      cancelAccount:
-        "58151:18d6910826c7f9725a5122df42191016367de7906f03a360745275de816d4e96",
       observe:
-        "49013:83d909a9981a30f1b980313fb4dfbbcc7da2657cdfde391d3e76249844df7888",
+        "46855:54a7e9ccb9e6f609612f0c73fbf26dd34d59134a2fc1ae9577c0f765c41db1d4",
       observeSegments:
-        "49049:cdca64b4fb6aa815b25ed8d1e27ef8e13ad6094be90854de8291563b53b37210",
+        "46891:5d0dafdcfd88408bbdef75ea31d74c9bf0701507f77a699de4f151fc462d6451",
       prepare:
-        "48119:7921a92f85bc17bb4f527c384895a1b914e9022bb7b41c6209468895f9107c12",
+        "45961:d2504824176f1d431ff08cca201de98fc5ed46eb6bf0df8445f55effa24376a5",
       prepareAccount:
-        "57240:b676a1ec6b51a0b860f012b1c6282c6b76065eeec686bf2cee5b080e10123683",
-      send: "49133:e5f1c423f739f01252ab2237818068b0748a39b1f0a39b5b6b107c427873c7d2",
+        "55082:503dcbf09e08d452627afa0aa94d1c7b47bf89a008d5be878517e80b2a5d9be3",
+      send: "46975:dd5439db1a423d00f3d8a626bf96c770444dc85f7ea2c51d333352c1e923f16c",
       sendAccount:
-        "58283:0ddb24d259be67d156a49a68fd366abaee1fde1996aba825f842bb4b1907bdba",
+        "56125:0d874f113b33df132376710bb12024731ec33ba3819f48d27869273058461d77",
       verify:
-        "48455:d155da7dfede020d9a7b4e64e74114cbfd83a63e8dbbb947eca3f23701d8c09c",
+        "46297:d30e13110940eea0cc23e69e036ea2ae50c7db49540cadd666f25a1d1f53a95a",
       verifyAccount:
-        "57605:d7a42e615252c550afaed07f68dcf778db6dacb89c69e16b0f287cc67abc99b8",
+        "55447:ea5f0b09b41666efd402b9c485906b7502b4de2ea4aca7c3d3734760c59a65cb",
     });
   });
 });
