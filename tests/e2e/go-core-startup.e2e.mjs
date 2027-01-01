@@ -1,3 +1,4 @@
+import { devImage, qualifyDevImage } from "../support/dev-image.mjs";
 import { confirmedGuide, folderGuide } from "./lib/folder-guide.ts";
 import { productBundleName } from "../../tooling/harness-identity.ts";
 import { desktopIdentity as harnessDesktopIdentity } from "../../tooling/harness-identity.ts";
@@ -7,7 +8,7 @@ import { desktopIdentity as harnessDesktopIdentity } from "../../tooling/harness
  *
  * node tests/e2e/go-core-startup.e2e.mjs --self-test
  * node tests/e2e/go-core-startup.e2e.mjs [--check|--run-native]
- *   --candidate-root /absolute/_output/build/app --source-sha <SHA>
+ *   --candidate-root /absolute/_output/dev-core/Contents/Resources/app --source-sha <SHA>
  *   --build-id <buildId> [--dependency-root /absolute/node_modules] [--reopen] [--read-discard]
  * --window-close-reopen adds a hidden same-process window close/activate/reopen
  * Ordinary Quit is recorded separately; unconfirmed profiles are quarantined.
@@ -749,10 +750,15 @@ async function native(selected, inputs, report, save) {
         selected.packaged,
         `Contents/MacOS/${harnessDesktopIdentity("preview", "/").applicationName}`,
       )
-    : path.join(
-        selected.dependencyRoot,
-        "electron/dist/Electron.app/Contents/MacOS/Electron",
-      );
+    : devImage(root).executable;
+  if (!selected.packaged) {
+    assert.equal(
+      selected.candidateRoot,
+      devImage(root).buildRoot,
+      "CANDIDATE_IS_NOT_THE_DEV_IMAGE",
+    );
+    report.image = await qualifyDevImage(root, selected.buildId);
+  }
   if (!selected.packaged)
     assertRuntimeObservation(
       await observeElectronRuntime(

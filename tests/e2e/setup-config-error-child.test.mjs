@@ -212,8 +212,13 @@ if (!process.argv.includes("--pure-node-fixture")) {
     const mocks = {
       "../../tooling/harness-identity.ts": { desktopIdentity },
       "node:http": { createServer: () => fixture },
-      // The installed Electron is not needed: nothing is launched.
-      "node:module": { createRequire: () => () => "/in-memory/electron" },
+      // No image is needed: nothing is launched.
+      "../support/dev-image.mjs": {
+        devImage: (root) => ({
+          buildRoot: `${root}/image/app`,
+          executable: `${root}/image/Electron`,
+        }),
+      },
       "node:fs/promises": {
         default: {
           realpath: async (value) => value,
@@ -228,8 +233,10 @@ if (!process.argv.includes("--pure-node-fixture")) {
       },
       "playwright-core": {
         _electron: {
-          launch: async () => {
+          launch: async ({ executablePath, args }) => {
             launchCalls += 1;
+            assert.equal(executablePath, "/in-memory/repo/image/Electron");
+            assert.equal(args[0], "/in-memory/repo/image/app/main.cjs");
             if (launchRejects) throw primary;
             return fake.application;
           },

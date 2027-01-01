@@ -26,13 +26,8 @@ unmerged checkpoint. Source and local refs are checked again before publication
 of the local pointer and before owner launch.
 
 `npm run preview:owner`, `preview:plan`, `preview:build` and `preview:run` route to
-the same helper. Prefer Task's clean-environment, owner-guarded entrypoints. The
-existing `npm run preview` deliberately retains its development-only meaning,
-so its active callers and [testing guidance](../testing.md) stay valid. An
-explicit `npm run preview:development` alias preserves that same command, and
-`task preview:development` retains the already admitted `npm run preview` command
-beneath the owner guard. Both still launch existing
-development build bytes without rebuilding. Frozen historical examples remain
+the same helper. Prefer Task's clean-environment, owner-guarded entrypoints. Farol Dev starts
+by `task dev` alone. Frozen historical examples remain
 historical. `task run` retains its canonical candidate contract.
 
 Build/run first require actual `desktopEnvironment("owner-preview")` admission,

@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
+import { createRequire } from "node:module";
 import path from "node:path";
 import {
   verifyBuildEntries,
@@ -10,6 +11,7 @@ import {
 } from "../../../tooling/build-contract.mjs";
 import { assertBuildIdentity } from "../../../tooling/build-identity-contract.mjs";
 import { qualifyGoBuild } from "../../e2e/qualified-go-build.mjs";
+import { devImage, qualifyDevImage } from "../dev-image.mjs";
 
 export const LINUX_APP = "_output/linux-app";
 
@@ -76,14 +78,21 @@ async function qualifyLinuxApp(buildRoot, source) {
 }
 
 /**
- * The application this platform's journeys drive: the production build on
+ * The application this platform's journeys drive: the image of `task dev` on
  * macOS, the test bundle on Linux.
  */
 export async function testedApp(root, source) {
   const linux = process.platform === "linux";
-  const buildRoot = path.join(root, linux ? LINUX_APP : "_output/build/app");
-  return {
+  const { buildRoot, executable } = linux
+    ? {
+        buildRoot: path.join(root, LINUX_APP),
+        executable: createRequire(import.meta.url)("electron"),
+      }
+    : devImage(root);
+  const build = await (linux ? qualifyLinuxApp : qualifyGoBuild)(
     buildRoot,
-    ...(await (linux ? qualifyLinuxApp : qualifyGoBuild)(buildRoot, source)),
-  };
+    source,
+  );
+  if (!linux) await qualifyDevImage(root, build.identity.buildId);
+  return { buildRoot, executable, ...build };
 }

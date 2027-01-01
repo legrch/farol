@@ -39,7 +39,7 @@ const SHARED_PRODUCT_CASES = Object.freeze([
   "ordinary-launch-has-no-synthetic-tasks",
   "isolated-start-order-legacy-then-next",
   "isolated-start-order-farol-then-legacy",
-  "connector-refuses-unheld-summary-fence",
+  "start-held-by-unreadable-execution-fence",
   "connector-start-admitted-when-fence-reconciled",
   "quit-terminates-exact-owned-processes",
 ]);

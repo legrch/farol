@@ -1,3 +1,4 @@
+import { devImage, qualifyDevImage } from "../support/dev-image.mjs";
 import { desktopIdentity as harnessDesktopIdentity } from "../../tooling/harness-identity.ts";
 // Exact built Electron startup against a held, real macOS promotion lease.
 // Disposable native HOME/profile only. No swap, updater open, account, connector
@@ -14,11 +15,10 @@ import {
   acquirePromotionLease,
   releasePromotionLease,
 } from "../../apps/desktop/host/startup/lease.ts";
-import { createRequire } from "node:module";
 
 assert.deepEqual(process.argv.slice(2), []);
 const root = process.cwd();
-const buildRoot = path.join(root, "_output/build/app");
+const { buildRoot, executable } = devImage(root);
 const source = sourceIdentity(root, ".");
 const build = JSON.parse(
   await fs.readFile(path.join(buildRoot, "build-manifest.json"), "utf8"),
@@ -36,6 +36,7 @@ assert.equal(
 assert.equal(build.dirty, false);
 assert.equal(build.inputExact, true);
 await verifyInputManifest(buildRoot, build);
+await qualifyDevImage(root, identity.buildId);
 const attemptId = randomUUID();
 const evidence = path.join(
   root,
@@ -85,7 +86,7 @@ let closed = false;
 try {
   await save();
   child = spawn(
-    createRequire(import.meta.url)("electron"),
+    executable,
     [
       path.join(buildRoot, "main.cjs"),
       `--user-data-dir=${userData}`,

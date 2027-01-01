@@ -1,4 +1,5 @@
 // Built React/Electron/Go with disposable fixtures. No real account or tunnel.
+import { devImage, qualifyDevImage } from "../support/dev-image.mjs";
 import assert from "node:assert/strict";
 import { parseOwnerLaunchResult } from "../../tooling/owner-launch-result.mjs";
 import { automaticHomeWitness } from "./lib/dev-dual-launch-witness.mjs";
@@ -60,18 +61,15 @@ assert.deepEqual(
 );
 const root = process.cwd();
 const source = sourceIdentity(root);
-const buildRoot = path.join(root, "_output/build/app");
+const { buildRoot, executable: executablePath } = devImage(root);
 let build = await qualifyGoBuild(buildRoot, source);
+let image = await qualifyDevImage(root, build.identity.buildId);
 const runtimeRoot = await fs.realpath(
   process.env.FAROL_RENDERER_TEST_ELECTRON_ROOT ??
     path.join(root, "node_modules/electron"),
 );
 const runtime = await observeElectronRuntime(runtimeRoot);
 assertRuntimeObservation(runtime);
-const executablePath = path.join(
-  runtimeRoot,
-  "dist/Electron.app/Contents/MacOS/Electron",
-);
 async function runScenario(scenario) {
   const expectedFinalSends = repeatAfterFinish ? 2 : 1;
   const trackQuits = finishReopen || repeatAfterFinish;
@@ -112,6 +110,7 @@ async function runScenario(scenario) {
     source,
     buildId: build.identity.buildId,
     runtime,
+    image,
     home,
     mode: "hidden",
     liveProvider: "NOT RUN",
@@ -147,6 +146,8 @@ async function runScenario(scenario) {
     admission,
     quitAttempted = false;
   let sendCount = 0;
+  // Presses that a draft in the composer held back.
+  let heldPresses = 0;
   const peers = [];
   const hash = (x) => createHash("sha256").update(x).digest("hex");
   async function bounded(promise, label, ms = 15000) {
@@ -284,7 +285,10 @@ async function runScenario(scenario) {
       }
     }
     const starts = entries.filter((e) => e.lifecycle?.phase === "started");
-    assert.ok(starts.length <= expectedFinalSends, "SETUP_PING_REPLAYED");
+    assert.ok(
+      starts.length <= expectedFinalSends + heldPresses,
+      "SETUP_PING_REPLAYED",
+    );
     if (starts.length === 0) return null;
     const latest = starts.at(-1);
     const done = entries.filter(
@@ -608,6 +612,7 @@ async function runScenario(scenario) {
       ),
       true,
     );
+    let held = null;
     const preservedOwner =
       scenario === "happy"
         ? await application.evaluate(async ({ webContents }, origin) => {
@@ -626,6 +631,43 @@ async function runScenario(scenario) {
             return { id: owner.id, url: owner.getURL() };
           }, new URL(fixture.url).origin)
         : null;
+    if (preservedOwner) {
+      // What the owner has typed is never left, sent or cleared.
+      heldPresses = 1;
+      await testAction.click();
+      held = await poll(
+        settledPing,
+        (v) => v !== null,
+        "SETUP_DRAFT_PRESS_UNSETTLED",
+      );
+      assert.equal(held.outcome, "refused");
+      assert.equal(held.code, "CHATGPT_COMPOSER_DRAFT_PRESENT");
+      assert.equal(sendCount, 0);
+      const draft = (clear) =>
+        application.evaluate(
+          ({ webContents }, { id, clear }) => {
+            const owner = webContents.fromId(id);
+            return owner.executeJavaScript(
+              `(() => { const field = document.getElementById('prompt-textarea');
+                const text = field.innerText; if (${clear}) field.innerText = ''; return text; })()`,
+            );
+          },
+          { id: preservedOwner.id, clear },
+        );
+      assert.deepEqual(
+        await application.evaluate(({ webContents }, id) => {
+          const owner = webContents.fromId(id);
+          return owner && { id: owner.id, url: owner.getURL() };
+        }, preservedOwner.id),
+        preservedOwner,
+        "REFUSED_PRESS_LEFT_THE_DRAFT",
+      );
+      assert.equal(await draft(true), "unsent fixture draft");
+      report.draftHeldPing = "PASS";
+      await page
+        .getByRole("button", { name: "Back to setup", exact: true })
+        .click();
+    }
     await testAction.click();
     if (scenario === "wrong-app") {
       const settled = await poll(
@@ -684,6 +726,12 @@ async function runScenario(scenario) {
       30000,
     );
     if (preservedOwner) {
+      const sent = await poll(
+        settledPing,
+        (v) => v !== null && v.lifecycle.id !== held.lifecycle.id,
+        "SETUP_SECOND_PRESS_UNSETTLED",
+      );
+      assert.equal(sent.outcome, "done");
       const preserved = await application.evaluate(
         async ({ webContents, BrowserWindow }, expected) => {
           const owner = webContents.fromId(expected.id);
@@ -708,24 +756,30 @@ async function runScenario(scenario) {
       assert.equal(preserved.visibleWindows, 0, "CHECK_WINDOW_BECAME_VISIBLE");
       assert.equal(preserved.focusedWindows, 0, "CHECK_WINDOW_STOLE_FOCUS");
       assert.equal(preserved.windows, 1, "CHECK_CREATED_SECOND_WINDOW");
-      await page.getByRole("button", { name: "Back", exact: true }).click();
-      const ownerUrl = () =>
-        application.evaluate(
-          ({ webContents }, id) => webContents.fromId(id)?.getURL(),
-          preservedOwner.id,
-        );
-      await poll(
-        ownerUrl,
-        (url) => url === preservedOwner.url,
-        "BROWSER_BACK_DID_NOT_RETURN",
-      );
-      await page.getByRole("button", { name: "Forward", exact: true }).click();
-      await poll(
-        ownerUrl,
-        (url) => url === preserved.url,
-        "BROWSER_FORWARD_DID_NOT_RETURN",
-      );
       report.connectionCheckUsesRetainedBrowser = true;
+      // The check replaces its page, so a second address gives the same view a
+      // history. Back and Forward travel it before the window's own places.
+      const further = new URL(preserved.url);
+      further.searchParams.set("visit", "2");
+      await application.evaluate(
+        ({ webContents }, { id, url }) => webContents.fromId(id).loadURL(url),
+        { id: preservedOwner.id, url: further.href },
+      );
+      for (const [name, expected] of [
+        ["Back", preserved.url],
+        ["Forward", further.href],
+      ]) {
+        await page.getByRole("button", { name, exact: true }).click();
+        await poll(
+          () =>
+            application.evaluate(
+              ({ webContents }, id) => webContents.fromId(id)?.getURL(),
+              preservedOwner.id,
+            ),
+          (url) => url === expected,
+          `BROWSER_${name.toUpperCase()}_DID_NOT_RETURN`,
+        );
+      }
       report.browserBackForward = "PASS";
     }
     if (scenario !== "late-call")
@@ -735,20 +789,14 @@ async function runScenario(scenario) {
     await page.getByText("✓ Everything works", { exact: true }).waitFor();
     assert.equal(sendCount, 1);
     // Current Setup completes once its checks are confirmed.
-    // Returning to the completed flow offers the originating page instead
-    // of a second Finish write.
+    // The completed step keeps its own test button and offers no second
+    // Finish write; the sidebar leads on.
     await poll(
       () => readSetupSettings(page),
       (v) => v.setup.journey.dismissed === true,
       "AUTO_SETUP_COMPLETION_NOT_SAVED",
     );
     assert.equal(await finish.count(), 0);
-    const returnToOrigin = page
-      .locator(".setup-wizard-footer")
-      .getByRole("button", {
-        name: /^Back to (?:Home|ChatGPT|Activity|Settings)$/u,
-      });
-    assert.equal(await returnToOrigin.isEnabled(), true);
     report.steps.attachment = "PASS";
     if (scenario === "renamed-app") {
       const replacement = "Changed Setup Fixture";
@@ -777,7 +825,6 @@ async function runScenario(scenario) {
         report: path.join(output, "report.json"),
       };
     }
-    await returnToOrigin.click();
     await page
       .locator(".rail")
       .getByRole("button", { name: "Home", exact: true })
@@ -887,6 +934,7 @@ async function runScenario(scenario) {
           assert.equal(code, 0, "AUTO_HOME_REBUILD_FAILED");
           assert.equal(signal, null);
           build = await qualifyGoBuild(buildRoot, source);
+          image = await qualifyDevImage(root, build.identity.buildId);
           assert.notEqual(
             build.identity.buildId,
             before,
@@ -896,6 +944,7 @@ async function runScenario(scenario) {
             source: source.commit,
             before,
             after: build.identity.buildId,
+            image,
           };
           await save();
         }
@@ -908,6 +957,10 @@ async function runScenario(scenario) {
           previous: admission,
         });
         await qualifyGoBuild(buildRoot, source);
+        assert.deepEqual(
+          await qualifyDevImage(root, build.identity.buildId),
+          image,
+        );
         application = await _electron.launch(launchOptions);
         const child = application.process();
         report.pid = child.pid;

@@ -54,8 +54,8 @@ no authenticated-incarnation or Go event acceptance is claimed.
 Source/component tests do not prove native focus, compositor occlusion, browser
 session lifetime, installed reload or live providers.
 R19 and final integration/installed portions require the exact integrated
-candidate. The built hidden harness exercises applicable R04, R25-R26,
-R29 and R32-R34 plus compact/resize portions of R37; a PASS must be read from
+candidate. The built hidden harness exercises applicable R04, R25-R26
+and R32-R34 plus compact/resize portions of R37; a PASS must be read from
 its actual execution receipt, not inferred from the existence of the harness. Existing permission/reverification/edit-delivery policy
 helpers remain authoritative. D5 retirement waits for replacement coverage.
 
@@ -199,9 +199,9 @@ profile, hidden window and loopback GET-only synthetic document. Native bounds,
 overlay occlusion and view identity are inspected in the owned child. Evidence
 is local `_output/evidence/react-shell`, and is not an installed/provider receipt.
 Fixture startup refusals are retained as failed tests, not native UI acceptance.
-That legacy harness still requires build schema 3; it was not used to qualify
-the current Go schema-4 build. The current Setup harness above owns the new
-normal/compact geometry witness.
+It starts the image of `task dev` and admits it whole, with its schema-4 build.
+Text composition (R29) has component tests only. The Setup harness above owns
+the normal/compact geometry witness.
 
 `tests/renderer` covers the React renderer. The Dev onboarding runner checks
 fresh and partially configured profiles. Configuration errors have a separate

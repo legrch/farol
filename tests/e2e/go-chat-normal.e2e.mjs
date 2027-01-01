@@ -4,7 +4,7 @@
  *
  * node tests/e2e/go-chat-normal.e2e.mjs --contract
  * node tests/e2e/go-chat-normal.e2e.mjs [--check|--build-only|--run-native]
- *   --candidate-root /absolute/clean/_output/build/app
+ *   --candidate-root /absolute/_output/dev-core/Contents/Resources/app
  *   --source-sha <independently accepted SHA> --build-id <accepted buildId>
  *
  * The Go binary is the exact attested candidate. This separate hidden Electron
@@ -483,7 +483,9 @@ async function nativeScenario({
   const stateRoot = path.join(owned, "profile-settings");
   await fs.mkdir(stateRoot, { mode: 0o700 });
   const workspaceRoot = fault ? null : path.join(owned, "approved-workspace");
-  const note = `Controlled Go Computer note ${randomUUID()}: a useful disposable file read.`;
+  // The answer is read as Markdown, which escapes the signs of its syntax: the
+  // note holds none, so that it comes back as it was written.
+  const note = `Controlled Go Computer note ${randomUUID().replaceAll("-", "")} a useful disposable file read`;
   if (workspaceRoot) {
     await fs.mkdir(workspaceRoot, { mode: 0o700 });
     await fs.writeFile(path.join(workspaceRoot, "note.md"), note, {
@@ -850,14 +852,24 @@ async function nativeScenario({
           5000,
           "HOST_CLOSE_UNKNOWN",
         );
-        assert.equal(
-          closed.hostCloseResolved,
-          true,
-          closed.harnessError ?? "GO_CHILD_TERMINAL_UNCONFIRMED",
-        );
-        assert.equal(closed.windowsDestroyed, true);
-        row.cleanup.hostCloseResolved = true;
-        row.cleanup.windowsDestroyed = true;
+        if (fault) {
+          // A turn that was sent and never came to rest holds the retirement:
+          // the engine confirms no clean end over it.
+          assert.equal(
+            closed.harnessError,
+            "core_retirement_prepare_unconfirmed",
+            "UNSETTLED_TURN_CLOSED_AS_CLEAN",
+          );
+          row.cleanup.retirementHeld = true;
+        } else {
+          assert.equal(
+            closed.hostCloseResolved,
+            true,
+            closed.harnessError ?? "GO_CHILD_TERMINAL_UNCONFIRMED",
+          );
+          assert.equal(closed.windowsDestroyed, true);
+          row.cleanup.hostCloseResolved = true;
+        }
       } catch (error) {
         row.status = "failed";
         row.cleanup.hostError = String(error);
@@ -920,8 +932,8 @@ async function nativeScenario({
     if (
       row.status !== "passed" ||
       !row.cleanup.exitObserved ||
-      !row.cleanup.hostCloseResolved ||
-      !row.cleanup.windowsDestroyed ||
+      !(fault ? row.cleanup.retirementHeld : row.cleanup.hostCloseResolved) ||
+      !row.native?.cleanup.windowsDestroyed ||
       !row.cleanup.siteClosed
     )
       throw new Error(`SCENARIO_FAILED_OR_CLEANUP_UNKNOWN:${name}`);

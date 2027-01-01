@@ -1,3 +1,4 @@
+import { devImage, qualifyDevImage } from "../support/dev-image.mjs";
 import { desktopIdentity as harnessDesktopIdentity } from "../../tooling/harness-identity.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -21,14 +22,12 @@ import {
 } from "./fixtures/chatgpt-site.mjs";
 
 import { openSetup, setupStep, setupAction } from "./current-react-setup.mjs";
-import { createRequire } from "node:module";
 
 const root = process.cwd();
 const useInstalledTunnelClient = process.argv.includes(
   "--installed-tunnel-client",
 );
-const buildRoot = path.join(root, "_output/build/app");
-const executable = createRequire(import.meta.url)("electron");
+const { buildRoot, executable } = devImage(root);
 // Drive exact built React bytes. This hidden lane proves DOM/application
 // integration through normal Go startup, not native focus, the OS folder dialog,
 // external ChatGPT attachment or a live provider. The ordinary Dev supplies the
@@ -56,6 +55,7 @@ const identity = JSON.parse(
   await fs.readFile(path.join(buildRoot, "build-identity.json"), "utf8"),
 );
 await verifyGoCoreArtifact(buildRoot, build.core, identity);
+await qualifyDevImage(root, identity.buildId);
 const attemptId = randomUUID();
 const evidenceRoot = path.join(root, "_output/evidence/react-setup", attemptId);
 await fs.mkdir(evidenceRoot, { recursive: true, mode: 0o700 });
@@ -425,7 +425,9 @@ try {
     await settingsPage(window, name);
   assert.deepEqual(
     await window
-      .locator('nav[aria-label="Settings navigation"] button')
+      .locator(
+        'nav[aria-label="Settings navigation"] button:not(.rail-footer button)',
+      )
       .allTextContents(),
     ["Back to Farol", "General", "Appearance", "Keyboard shortcuts"],
     "SETTINGS_NAVIGATION_CURRENT_CATEGORIES",

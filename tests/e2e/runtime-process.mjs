@@ -1,3 +1,4 @@
+import { nativeExecutableWitness } from "./lib/desktop-main-identity.mjs";
 import { desktopIdentity } from "../../tooling/harness-identity.ts";
 import { execFileSync } from "node:child_process";
 
@@ -146,7 +147,33 @@ export function readRuntimeProcessSnapshots(mainPid, utilityPids = []) {
   return selectRuntimeProcesses(table(mainPid), mainPid, utilityPids);
 }
 
-export async function runtimeProcessSnapshots(application) {
+/**
+ * The started process is the desktop itself. A package starts through its
+ * launcher, which stays as the parent: then the kernel must name the desktop's
+ * own executable and that parent.
+ */
+export function assertRuntimePrimary(
+  mainPid,
+  startedPid,
+  packagedExecutable = null,
+  witness = nativeExecutableWitness,
+) {
+  if (packagedExecutable === null) {
+    if (mainPid !== startedPid) throw new Error("E2E_RUNTIME_PRIMARY_CHANGED");
+    return;
+  }
+  const native = mainPid === startedPid ? null : witness(mainPid);
+  if (
+    native?.parentPid !== startedPid ||
+    native.executable !== packagedExecutable
+  )
+    throw new Error("E2E_RUNTIME_PRIMARY_CHANGED");
+}
+
+export async function runtimeProcessSnapshots(
+  application,
+  packagedExecutable = null,
+) {
   const context = await application.evaluate(
     ({ app }, runtimeNames) => ({
       mainPid: process.pid,
@@ -164,7 +191,10 @@ export async function runtimeProcessSnapshots(application) {
       (environment) => desktopIdentity(environment, "/").runtimeServiceName,
     ),
   );
-  if (context.mainPid !== application.process().pid)
-    throw new Error("E2E_RUNTIME_PRIMARY_CHANGED");
+  assertRuntimePrimary(
+    context.mainPid,
+    application.process().pid,
+    packagedExecutable,
+  );
   return readRuntimeProcessSnapshots(context.mainPid, context.utilityPids);
 }

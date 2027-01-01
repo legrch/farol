@@ -1,3 +1,4 @@
+import { devImage, qualifyDevImage } from "../support/dev-image.mjs";
 import { confirmedGuide, folderGuide } from "./lib/folder-guide.ts";
 import { desktopIdentity as harnessDesktopIdentity } from "../../tooling/harness-identity.ts";
 /**
@@ -45,13 +46,12 @@ import {
   custodyAfterStart,
   journalSaysNothing,
 } from "./fixtures/fresh-startup-witness.ts";
-import { createRequire } from "node:module";
 
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../..",
 );
-const buildRoot = path.join(root, "_output/build/app");
+const { buildRoot, executable } = devImage(root);
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const contract = {
   schema: "farol-writable-recovery-native/2",
@@ -77,7 +77,7 @@ const contract = {
     "Startup checks access and preserves stored journals.",
     "Hidden windows; no focus, real picker, provider/control plane, installed profile, reboot, interrupted-effect or Shell qualification",
     "Exact observed direct child absence is not arbitrary descendant settlement or an original Go terminal/ACK receipt after host SIGKILL",
-    "Historical Desktop prepared/readonly/null metadata is seeded only after the disposable original host/direct Go child are absent; it is not production or original historical state",
+    "Historical Desktop dispatch_intent/readonly/null metadata is seeded only after the disposable original host/direct Go child are absent; it is not production or original historical state",
     "Original Chat disk custody is checked; no original saved-answer UI read or legacy-operation replay is performed",
     "Ambiguous or refused startup fails this scenario; no automatic recovery or retry",
   ],
@@ -332,6 +332,7 @@ async function main(pins) {
   const source = sourceIdentity(root);
   assert.equal(source.commit, pins["--source-sha"], "SOURCE_PIN_MISMATCH");
   const build = await qualifyGoBuild(buildRoot, source);
+  await qualifyDevImage(root, build.identity.buildId);
   assert.equal(
     build.identity.buildId,
     pins["--build-id"],
@@ -562,7 +563,7 @@ async function scenario({
     launch.namespacesBefore = await freshChatNamespaces(stateRoot);
     app = child = ended = page = undefined;
     app = await electron.launch({
-      executablePath: createRequire(import.meta.url)("electron"),
+      executablePath: executable,
       args: [path.join(buildRoot, "main.cjs"), "--preview-window-mode=hidden"],
       timeout: 15000,
       env: {
@@ -877,7 +878,7 @@ async function scenario({
           schema: 1,
           operationId,
           kind: "readonly",
-          phase: "prepared",
+          phase: "dispatch_intent",
           createdAt: timestamp,
           updatedAt: timestamp,
           result: null,

@@ -210,7 +210,7 @@ function settings() {
     const stat = fs.lstatSync(config.workspaceRoot, { bigint: true });
     assert.ok(stat.isDirectory() && !stat.isSymbolicLink());
     workspaces.push({
-      workspaceId: "controlled-workspace",
+      workspaceId: randomUUID(),
       root: config.workspaceRoot,
       label: "Disposable controlled workspace",
       access: "read",
@@ -228,6 +228,8 @@ function settings() {
     unavailable: null,
     outcomeUnknown: false,
   };
+  // The app entry has no confirmation of its own.
+  const { verified: _verified, ...connect } = readiness;
   return ProductSettingsSchema.parse({
     schema: 1,
     revision: 1,
@@ -246,7 +248,7 @@ function settings() {
     setup: {
       chatgpt: readiness,
       computer: readiness,
-      connect: readiness,
+      connect,
       hosts: readiness,
       verify: readiness,
     },
@@ -288,7 +290,7 @@ async function computerPreview(relativePath: string) {
   assert.ok(host, "HOST_NOT_STARTED");
   const { operationId, answer } = await previewForIntent(
     host,
-    "controlled-workspace",
+    currentSettings().computer.workspaces[0]!.workspaceId,
     relativePath,
   );
   if (answer.status !== "done") return { answer };

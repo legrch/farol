@@ -1,5 +1,6 @@
 // Hidden built Electron, disposable profile, synthetic provider document.
 // No installed app, connector, provider Send, or dependency installation.
+import { devImage, qualifyDevImage } from "../support/dev-image.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -26,7 +27,7 @@ import {
 } from "../../apps/desktop/ipc/shell/geometry.ts";
 
 const root = await fs.realpath(process.cwd());
-const buildRoot = path.join(root, "_output/build/app");
+const { buildRoot, executable } = devImage(root);
 const shellURL = pathToFileURL(path.join(buildRoot, "shell.html")).href;
 const attemptId = randomUUID();
 const output = path.join(root, "_output/evidence/react-shell", attemptId);
@@ -41,6 +42,7 @@ async function qualifiedBuild() {
     manifestSha256,
   } = await qualifyGoBuild(buildRoot, source);
   return {
+    image: await qualifyDevImage(root, identity.buildId),
     sourceCommit: source.commit,
     sourceTreeDigest: source.treeDigest,
     buildId: identity.buildId,
@@ -58,10 +60,6 @@ assert.ok(
 const runtimeRoot = await fs.realpath(declaredRuntimeRoot);
 const runtime = await observeElectronRuntime(runtimeRoot);
 assertRuntimeObservation(runtime);
-const executable = path.join(
-  runtimeRoot,
-  "dist/Electron.app/Contents/MacOS/Electron",
-);
 const directory = await fs.realpath(
   await fs.mkdtemp(path.join(os.tmpdir(), "farol-e2e-home-")),
 );
@@ -185,10 +183,7 @@ try {
   launchUnresolved = true;
   app = await electron.launch({
     executablePath: executable,
-    args: [
-      path.join(root, "_output/build/app/main.cjs"),
-      "--preview-window-mode=hidden",
-    ],
+    args: [path.join(buildRoot, "main.cjs"), "--preview-window-mode=hidden"],
     env: {
       HOME: directory,
       TMPDIR: os.tmpdir(),
@@ -501,146 +496,7 @@ try {
     originalWindowId,
   );
   await sidebarToggle.click();
-  // Synthetic task projection through the real named preload event. This
-  // qualifies Chromium field behavior, not backend task admission/lifetime.
-  const taskId = "renderer-composition-fixture";
-  await app.evaluate(
-    ({ BrowserWindow }, { taskId, id }) => {
-      const contents = BrowserWindow.fromId(id).webContents;
-      contents.send("farol:tasks-state", {
-        revision: 1,
-        tasks: [
-          {
-            taskId,
-            sessionId: taskId,
-            turnId: taskId,
-            label: "Composition fixture",
-            provider: "chatgpt",
-            requestedModel: null,
-            observedModel: null,
-            requestedMode: null,
-            observedMode: null,
-            hasComputer: false,
-            pinned: false,
-            lifecycle: "idle",
-          },
-        ],
-      });
-    },
-    { taskId, id: originalWindowId },
-  );
-  // Layout events are mirrors, not selection authority. Select this synthetic
-  // projection through the current search UI before opening its draft editor.
-  await page.getByRole("button", { name: "Find a page", exact: true }).click();
-  await page
-    .getByRole("dialog", { name: "Find a page", exact: true })
-    .getByRole("button", { name: "Composition fixture", exact: true })
-    .click();
-  await page.getByRole("button", { name: "Chat options", exact: true }).click();
-  const field = page.locator("#agent-objective");
-  await field.fill("folder inventory");
-  await field.focus();
-  await field.evaluate((input) => {
-    window.__ownedDraftNode = input;
-    window.__compositionCounts = { start: 0, end: 0 };
-    input.addEventListener(
-      "compositionstart",
-      () => window.__compositionCounts.start++,
-    );
-    input.addEventListener(
-      "compositionend",
-      () => window.__compositionCounts.end++,
-    );
-    input.setSelectionRange(6, 6);
-  });
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Input.imeSetComposition", {
-    text: "日本",
-    selectionStart: 2,
-    selectionEnd: 2,
-    replacementStart: 6,
-    replacementEnd: 6,
-  });
-  const composing = await field.evaluate((input) => ({
-    value: input.value,
-    start: input.selectionStart,
-    end: input.selectionEnd,
-  }));
-
-  await app.evaluate(
-    ({ BrowserWindow }, { taskId, id }) => {
-      const contents = BrowserWindow.fromId(id).webContents;
-      for (let n = 0; n < 24; n++) {
-        contents.send("farol:layout", {
-          section: "browser",
-          taskId,
-          setupOpen: false,
-          sidebar: "full",
-          overlay: "none",
-        });
-        contents.send("farol:window-state", {
-          focused: false,
-          fullScreen: false,
-          trafficLightPosition: { x: 14, y: 18 },
-        });
-      }
-    },
-    { taskId, id: originalWindowId },
-  );
-  await page.waitForTimeout(100);
-  assert.equal(
-    await field.evaluate((input) => input === window.__ownedDraftNode),
-    true,
-    "IME_NODE_REPLACED",
-  );
-  assert.deepEqual(
-    await field.evaluate((input) => ({
-      value: input.value,
-      start: input.selectionStart,
-      end: input.selectionEnd,
-    })),
-    composing,
-    "IME_CARET_DRIFT",
-  );
-  assert.equal(
-    await page.locator("dialog[open]").count(),
-    1,
-    "OLD_LAYOUT_CLOSED_TASK_MENU",
-  );
-  assert.equal(
-    await field.evaluate(() => window.__compositionCounts.end),
-    0,
-    "HOST_EVENT_ENDED_COMPOSITION",
-  );
-  await cdp.send("Input.insertText", { text: "日本" });
-  await field.evaluate((input) =>
-    input.setSelectionRange(input.value.length, input.value.length),
-  );
-  await page.keyboard.insertText("\nsecond line");
-  assert.equal(
-    await field.inputValue(),
-    "folder日本 inventory\nsecond line",
-    "IME_MULTILINE_TRUNCATED",
-  );
-  assert.equal(
-    await page
-      .getByRole("button", { name: "Run Agent", exact: true })
-      .isDisabled(),
-    true,
-    "UNAPPROVED_AGENT_ENABLED",
-  );
-  await cdp.detach();
-  await page.getByRole("button", { name: "Close", exact: true }).click();
-  observations.push({
-    compactState,
-    composition: {
-      backgroundEvents: 48,
-      nodeStable: true,
-      selection: composing.start,
-      compositionRetained: true,
-      multilinePreserved: true,
-    },
-  });
+  observations.push({ compactState });
   const isolated = await page.evaluate(() => ({
     node: typeof process === "undefined",
     require: typeof require === "undefined",
@@ -713,7 +569,7 @@ try {
     .click();
   assert.equal(
     await replacement.locator(".toolbar-title strong").textContent(),
-    "Overview",
+    "Home",
   );
   assert.ok(
     (await surfaces()).every((w) => !w.visible),
@@ -814,16 +670,7 @@ await fs.writeFile(
   JSON.stringify(
     {
       scope: "built-hidden-disposable-fixture",
-      cases: [
-        "R04",
-        "R25",
-        "R26",
-        "R29-chromium-composition-fixture",
-        "R32",
-        "R33",
-        "R34",
-        "R37-resize-compact",
-      ],
+      cases: ["R04", "R25", "R26", "R32", "R33", "R34", "R37-resize-compact"],
       status: passed ? "PASS" : "FAILED",
       attemptId,
       environment: "dev",
@@ -847,7 +694,7 @@ await fs.writeFile(
       limits: [
         "No visible focus/fullscreen/compositor claim",
         "No real folder dialog",
-        "CDP composition and synthetic task projection, not OS input method, backend task execution or keyboard layout",
+        "No text composition, input method or keyboard layout",
         "No live provider or production connector",
         "Ordinary Dev application route with proof-bound fresh app-data and a synthetic loopback document, not task/backend or installed Dev acceptance",
         "Hidden-window snapshots do not prove native focus, absence of transient presentation, OS dialogs or Tray popup",

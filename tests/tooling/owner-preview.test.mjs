@@ -240,7 +240,6 @@ test("Task and npm migrations preserve an explicitly named development caller", 
     new URL("../../Taskfile.yml", import.meta.url),
     "utf8",
   );
-  assert.match(tasks, /preview:development:[\s\S]*?-- npm run preview\n/u);
   for (const action of ["plan", "build", "run", "build-run"])
     assert.ok(
       tasks.includes(`tooling/owner-preview.mjs ${action} {{.CLI_ARGS}}`),
@@ -248,10 +247,8 @@ test("Task and npm migrations preserve an explicitly named development caller", 
   const { scripts } = JSON.parse(
     fs.readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
   );
-  assert.equal(scripts.preview, "electron _output/build/app/main.cjs");
   assert.equal(
     scripts["preview:owner"],
     "node tooling/owner-preview.mjs build-run",
   );
-  assert.equal(scripts["preview:development"], "node tooling/dev.mjs");
 });

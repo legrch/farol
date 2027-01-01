@@ -6,7 +6,6 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import fs from "node:fs/promises";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { _electron } from "playwright-core";
@@ -48,7 +47,10 @@ export async function until(read, label, timeoutMs = 20_000) {
 export async function runLiveTaskLane(lane, journey) {
   const root = process.cwd();
   const source = sourceIdentity(root);
-  const { buildRoot, manifest, identity } = await testedApp(root, source);
+  const { buildRoot, executable, manifest, identity } = await testedApp(
+    root,
+    source,
+  );
   const artifact = {
     artifactSha256: await treeDigest(buildRoot),
     sourceCommit: manifest.sourceCommit,
@@ -84,7 +86,11 @@ export async function runLiveTaskLane(lane, journey) {
     attempt.recordFailure(name, error);
   };
   try {
-    profile = await openProfile(buildRoot, temporary, disposable);
+    profile = await openProfile(
+      { buildRoot, executable },
+      temporary,
+      disposable,
+    );
     report = { schema: 1, ...artifact, ...(await journey(profile)) };
     clean = report.status === "PASS";
     const missing = missingCases(lane, report.cases, report.notRun);
@@ -113,7 +119,7 @@ export async function runLiveTaskLane(lane, journey) {
   return { status: terminal.status, report };
 }
 
-async function openProfile(buildRoot, temporary, disposable) {
+async function openProfile({ buildRoot, executable }, temporary, disposable) {
   const { home } = disposable;
   const appData = path.join(home, "app-data");
   await fs.mkdir(appData, { mode: 0o700 });
@@ -149,7 +155,7 @@ async function openProfile(buildRoot, temporary, disposable) {
     assert.equal(running, null, "E2E_ONE_APPLICATION_AT_A_TIME");
     const application = await disposable.start(() =>
       _electron.launch({
-        executablePath: createRequire(import.meta.url)("electron"),
+        executablePath: executable,
         args: [
           path.join(buildRoot, "main.cjs"),
           "--preview-window-mode=hidden",
