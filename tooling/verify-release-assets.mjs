@@ -8,7 +8,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
-function regular(file, maximum) {
+export function regular(file, maximum) {
   const info = fs.lstatSync(file);
   if (
     !info.isFile() ||
@@ -20,6 +20,23 @@ function regular(file, maximum) {
   return info;
 }
 
+export const releaseRepository = "legrch/farol";
+
+export function archiveName(version) {
+  return `${productName}-${version}-darwin-arm64.zip`;
+}
+
+export function signedRelease(manifest, team = SIGNING_TEAM_ID) {
+  return (
+    manifest.schema === "farol.github-release/2" &&
+    manifest.signing === "developer-id" &&
+    manifest.notarized === true &&
+    typeof team === "string" &&
+    /^[A-Z0-9]{10}$/u.test(team) &&
+    manifest.teamId === team
+  );
+}
+
 export async function verifyReleaseAssets(
   directory,
   { version, head, team = SIGNING_TEAM_ID },
@@ -29,22 +46,16 @@ export async function verifyReleaseAssets(
   const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
   if (!manifest || typeof manifest !== "object")
     throw Error("RELEASE_ASSET_IDENTITY_INVALID");
-  const archive = `${productName}-${version}-darwin-arm64.zip`;
+  const archive = archiveName(version);
   const unsigned =
     manifest.schema === "farol.github-release/1" &&
     manifest.signing === "unsigned" &&
     manifest.notarized === false &&
     !Object.hasOwn(manifest, "teamId");
-  const signed =
-    manifest.schema === "farol.github-release/2" &&
-    manifest.signing === "developer-id" &&
-    manifest.notarized === true &&
-    typeof team === "string" &&
-    /^[A-Z0-9]{10}$/u.test(team) &&
-    manifest.teamId === team;
+  const signed = signedRelease(manifest, team);
   if (
     !(unsigned || signed) ||
-    manifest.repository !== "legrch/farol" ||
+    manifest.repository !== releaseRepository ||
     manifest.version !== version ||
     manifest.sourceCommit !== head ||
     manifest.sourceDirty !== false ||
@@ -79,7 +90,10 @@ export async function verifyReleaseAssets(
   return [archive, "farol-release.json", "SHA256SUMS"];
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
   if (process.argv.length !== 3)
     throw Error("RELEASE_ASSET_DIRECTORY_REQUIRED");
   const { version } = JSON.parse(fs.readFileSync("package.json", "utf8"));

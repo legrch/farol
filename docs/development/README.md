@@ -13,6 +13,7 @@ This is the engineering entrypoint. Ordinary users should start with [installati
 - [Computer MCP golden transcripts](mcp-golden.md) — the recorded behaviour of the MCP server and how to hold another server to it.
 - [Runtime dependency verification](runtime-dependencies.md) — selected Go owners, remaining interpreter paths and regression checks.
 - [Package publication preparation](../release-publication.md) — accepted bytes and offline release assets.
+- [Sparkle appcast](appcast.md) — make and check the signed update feed offline.
 - [Documentation layout](documentation.md) and [checks](../tools/README.md) — canonical homes, placement exceptions, links, commands and formatting.
 - [Architecture and contracts](../reference/README.md) — source ownership and implementation references.
 - [Architecture decisions](../decisions/README.md) — accepted records such as application operation shapes and naming.
