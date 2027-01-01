@@ -584,9 +584,14 @@ app.whenReady().then(async()=>{const w=new BrowserWindow({width:1100,height:760,
   await page.getByRole("button", { name: "General", exact: true }).click();
   assert.equal(await page.locator(".settings-update").count(), 0);
   for (const [state, version, text, button] of [
-    ["idle", "", "Farol checks for updates every day.", "Check for Updates"],
-    ["blocked", "", "Farol can't update from this folder.", null],
-    ["ready", "9.9.9", "Farol 9.9.9 is ready.", "Restart and Update"],
+    [
+      "idle",
+      "",
+      `${productName} checks for updates every day.`,
+      "Check for Updates",
+    ],
+    ["blocked", "", `${productName} can't update from this folder.`, null],
+    ["ready", "9.9.9", `${productName} 9.9.9 is ready.`, "Restart and Update"],
   ]) {
     await page.evaluate((value) => window.shellRailTest.emit("update", value), {
       state,
