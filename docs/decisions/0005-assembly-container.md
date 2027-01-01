@@ -127,7 +127,9 @@ Settings step, and the Codex read in its own step.
 
 ### 5. Shutdown
 
-Both protocols stay explicit in the root and are different on purpose.
+The order of both is owned by Chat's capability `app/capabilities/drain`. The
+container names the owners of the run to it and orders nothing (amended
+2026-12-31). The two are different on purpose.
 
 |                 | Close                                     | Retirement freeze                                             |
 | --------------- | ----------------------------------------- | ------------------------------------------------------------- |
@@ -263,7 +265,7 @@ working for the areas that have not moved. The checker admits
 4. Storage, Chat, Computer, settings and Task areas, one after another: they
    share the start sequence.
 5. The serve root, then removal of the old struct and the last boot tests
-   (amended 2026-12-31: the container's protocol tests stay, section 7).
+   (the tests are gone since 2026-12-31, section 7).
 
 Native retirement and recovery lanes run on an exact committed build before the
 last step is accepted.

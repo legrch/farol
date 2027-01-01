@@ -43,7 +43,7 @@ identities. See [identity cutover](docs/identity-cutover.md).
   delegate to their own app with independent DTOs and explicit mapping.
 - Shared Go code lives in the root `pkg/`, flat `pkg/<word>` kits for module
   `infra`, adapters and boot, and in the engine's kernel, the values of
-  `apps/engine/kernel/domain`. Every shared package needs at least two real consumers with
+  `apps/engine/kernel/domain` and the clock and the lock of `apps/engine/kernel/app/pkg`. Every shared package needs at least two real consumers with
   identical semantics and no business type. Shared implementations own no
   mutable cross-consumer singleton state.
 - Go names, test pairing, the shape of `boot` and operation shapes follow
