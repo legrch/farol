@@ -100,7 +100,7 @@ func TestAPublicationCarriesTheProofsNobodyAskedFor(t *testing.T) {
 
 	// The next engine: another writer over the same file and publication.
 	tasks, d := &carrying{}, &desktop{t: t}
-	next := settingscap.New(settingscap.Deps{Documents: c.file, Held: c.file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Models: d,
+	next := settingscap.New(settingscap.Deps{BuildID: "build", Documents: c.file, Held: c.file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Models: d,
 		Delivery: true, WithTimeout: context.WithTimeout, NewID: func() string { return composedComputer }, Now: time.Now,
 		Codex: probepeer.Client{Task: probeapi.New(probe.New(probe.Deps{Probe: client}))}})
 	next.Initialize(t.Context(), false)

@@ -204,7 +204,7 @@ func process(
 		BackendGeneration: "backend", HostLifetimeID: "host"})
 	file, err := settingsrepo.Open(filepath.Join(root, "state"))
 	must(t, err)
-	configured := settingscap.New(settingscap.Deps{Documents: written{file, f}, NewID: func() string { return id("aa") }})
+	configured := settingscap.New(settingscap.Deps{BuildID: buildID, Documents: written{file, f}, NewID: func() string { return id("aa") }})
 	_ = configured.Initialize(context.Background(), false)
 	must(t, err)
 	ids := 0
