@@ -2,17 +2,17 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { createConnectorStops } from "../../connector/stops";
+import { createConnectorStops } from "../../computer/connector/stops";
 import type { CollectPorts } from "./collect";
 import { createCleanups } from "./cleanups";
-import { createOperationLedger } from "../../chat/task/ledger";
-import { createPreparedTasks } from "../../chat/task/prepared";
+import { createOperationLedger } from "../../chat/preview/ledger";
+import { createPreparedTasks } from "../../chat/preview/prepared";
 import { done, preparedBridge } from "../../../../tests/support/prepared";
 import { quitCollect } from "./collect";
 import { recordQuit } from "./record";
-import { writeQuitReceipt } from "../../quit/store";
-import { removeRunMarker, writeOwnedRunMarker } from "../../recovery/marker";
-import { createQuitDrain, type QuitDrainReceipt } from "../../quit/drain";
+import { writeQuitReceipt } from "./store";
+import { removeRunMarker, writeOwnedRunMarker } from "../recovery/marker";
+import { createQuitDrain, type QuitDrainReceipt } from "./drain";
 import { remoteOwner, TestRegistry } from "../../../../tests/support/tasks";
 
 // Quit's collection over recording owners: which closers come out, in what

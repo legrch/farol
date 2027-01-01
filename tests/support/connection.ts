@@ -1,11 +1,11 @@
-import { ConnectionBridge } from "../../apps/desktop/bridge/computer/connection";
-import type { Client } from "../../apps/desktop/bridge/client";
+import { ConnectionBridge } from "../../apps/desktop/engine/bridge/computer/connection";
+import type { Client } from "../../apps/desktop/engine/bridge/client";
 import type {
   ComputerConnectorObserved,
   Context,
   Json,
   Outcome,
-} from "../../apps/desktop/bridge/wire";
+} from "../../apps/desktop/engine/bridge/wire";
 
 /**
  * The desktop's own link to the connector over a scripted Go, which starts and

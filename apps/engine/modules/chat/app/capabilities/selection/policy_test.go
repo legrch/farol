@@ -48,7 +48,7 @@ func resolvedFixture(t *testing.T, p selection.TaskPolicy, request selection.Mod
 }
 
 func TestResolverSemanticVectors(t *testing.T) {
-	// Semantic equivalents of apps/desktop/bridge/task/settings.ts resolver vectors:
+	// Semantic equivalents of apps/desktop/engine/bridge/task/settings.ts resolver vectors:
 	// configured defaults, explicit overrides, absent effort, future executors.
 	for _, tc := range []struct {
 		name                           string

@@ -1,0 +1,234 @@
+import { ChatGptRoute } from "../../chatgpt/route";
+import type { ChatGptRouteOptions } from "../../chatgpt/options";
+import { TaskMutationGate } from "./gate";
+import {
+  ProductTaskCommandResultSchema,
+  type ProductTaskCommandResult,
+} from "../../ipc/task/task";
+import { channels } from "../../ipc/channels";
+import type { ShellOverlay, SurfaceSection } from "../../ipc/shell/state";
+import type { DesktopGoCore } from "../../engine/host";
+import { observeOperation } from "../../operations/observe";
+import { createProductTasksState } from "../../shell/demo";
+import { tasksOf } from "./owner";
+import { assembleTaskDispatch, type DispatchAssemblyPorts } from "./dispatch";
+import { createRemoteTaskOwner } from "./remote";
+import { createTaskRoutes, type TaskRoutesPorts } from "./route";
+import { createTaskSurface, type TaskSurfacePorts } from "./surface";
+import { assembleTaskThread } from "./thread";
+
+// The task state and its hosts: the task owner and the tasks' routes, the
+// route, surface and command owners (each built once on first use) and what a
+// task's close takes with it. Main lends its own owners, one it declares later as a function,
+// and takes back what its other code calls.
+
+type RoutePorts = TaskRoutesPorts<ChatGptRoute>;
+type SurfacePorts = TaskSurfacePorts<ProductTaskCommandResult>;
+type DemoPorts = Parameters<typeof createProductTasksState>[0];
+export type TaskAssemblyPorts = Readonly<{
+  // Where an earlier version kept the inputs of its Agents.
+  agentInputs: () => string;
+  // The Go core, which owns the live tasks; null while there is none.
+  desktopGoCore: () => Pick<DesktopGoCore, "liveTasks"> | null;
+  env: Readonly<Record<string, string | undefined>>;
+  demoMode: boolean;
+  expectedTasks: DemoPorts["expectedTasks"];
+  activeDesktopIdentity: RoutePorts["activeDesktopIdentity"];
+  displayProductName: string;
+  runtimeEnvironment: string;
+  window: () => ReturnType<RoutePorts["window"]> &
+    ReturnType<SurfacePorts["currentWindow"]>;
+  chatGptHomeUrl: () => string;
+  chatGptE2eOrigin: () => string | null;
+  chatGptRoute: () => unknown;
+  desktopAdmission: () => ReturnType<
+    DispatchAssemblyPorts["desktopAdmission"]
+  > &
+    SurfacePorts["desktopAdmission"];
+  selectedTaskId: () => string;
+  setSelectedTaskId: (value: string) => void;
+  setSection: (value: SurfaceSection) => void;
+  setShellOverlay: (value: ShellOverlay) => void;
+  setSetupOpen: (value: boolean) => void;
+  taskSurfaceFailures: () => Map<string, string>;
+  applyLayout: () => void;
+  publishLayout: () => void;
+  focusForLayoutAfterRendererCommit: () => void;
+  publishTaskSurfaceStatus: SurfacePorts["publishTaskSurfaceStatus"];
+  chatGptWindowPresentationOption: RoutePorts["chatGptWindowPresentationOption"];
+  liveChatGptSurfaceFactory: RoutePorts["liveChatGptSurfaceFactory"];
+  chatGptTaskAdmissionReady: () => boolean;
+  operationsStore: () => Parameters<typeof observeOperation>[0];
+}>;
+
+export function assembleTasks(ports: TaskAssemblyPorts) {
+  const { env, demoMode, window, chatGptHomeUrl } = ports;
+
+  const liveTaskRoutes = new Map<string, ChatGptRoute>();
+  const managedChatGptRoutes = new Set<ChatGptRoute>();
+  const taskMutations = new TaskMutationGate();
+  // Every change of a task goes through this one owner, the Go registry.
+  const taskOwner = createRemoteTaskOwner({
+    registry: () => ports.desktopGoCore()?.liveTasks ?? null,
+    createLiveChatGptRoute,
+    liveTaskRoutes,
+    chatGptHomeUrl,
+    selectedTaskId: ports.selectedTaskId,
+    setSelectedTaskId: ports.setSelectedTaskId,
+    selectionMoved: () => {
+      ports.applyLayout();
+      ports.publishLayout();
+    },
+    publishTasksState,
+  });
+
+  // Not while the engine is lost, up to the end of its restart: the tasks are
+  // open on the new one before the context is.
+  const writable = () =>
+    taskOwner.writable() && !ports.desktopAdmission().engineDown();
+
+  function taskRoutes() {
+    return (taskRoutesCache ??= createTaskRoutes({
+      window,
+      chatGptHomeUrl,
+      chatGptE2eOrigin: ports.chatGptE2eOrigin,
+      managedChatGptRoutes,
+      owner: taskOwner,
+      activeDesktopIdentity: ports.activeDesktopIdentity,
+      channels,
+      displayProductName: ports.displayProductName,
+      runtimeEnvironment: ports.runtimeEnvironment,
+      chatGptWindowPresentationOption: ports.chatGptWindowPresentationOption,
+      liveChatGptSurfaceFactory: ports.liveChatGptSurfaceFactory,
+      openRoute: (options) => new ChatGptRoute(options),
+      env,
+    }));
+  }
+  let taskRoutesCache: ReturnType<
+    typeof createTaskRoutes<ChatGptRoute>
+  > | null = null;
+
+  function taskSurface() {
+    return (taskSurfaceCache ??= createTaskSurface<ProductTaskCommandResult>({
+      currentWindow: window,
+      demoMode,
+      channels,
+      desktopAdmission: ports.desktopAdmission(),
+      owner: taskOwner,
+      liveTaskRoutes,
+      taskSurfaceFailures: ports.taskSurfaceFailures(),
+      parseResult: (candidate) =>
+        ProductTaskCommandResultSchema.parse(candidate),
+      publishTaskSurfaceStatus: ports.publishTaskSurfaceStatus,
+      applyLayout: ports.applyLayout,
+      focusForLayoutAfterRendererCommit:
+        ports.focusForLayoutAfterRendererCommit,
+    }));
+  }
+  let taskSurfaceCache: ReturnType<
+    typeof createTaskSurface<ProductTaskCommandResult>
+  > | null = null;
+
+  function productTasksState() {
+    return (productTasksCache ??= createProductTasksState({
+      expectedTasks: ports.expectedTasks,
+      demoMode,
+      liveSnapshot: () => tasksOf(taskOwner),
+    })).productTasksState();
+  }
+  let productTasksCache: ReturnType<typeof createProductTasksState> | null =
+    null;
+
+  // The owner shows what it could not read as unavailable tasks, so its answer
+  // asks nothing more of the start.
+  async function initializeLiveTaskState(): Promise<void> {
+    await taskOwner.open();
+  }
+
+  // What came of it shows in the tasks; a connector start asks Go itself.
+  async function recoverTaskContexts(): Promise<void> {
+    await taskOwner.recover();
+  }
+
+  function closeLiveTaskSaves(deadlineAt: number): Promise<void> {
+    return taskOwner.seal(deadlineAt);
+  }
+
+  function createManagedChatGptRoute(
+    options: ChatGptRouteOptions,
+  ): ChatGptRoute {
+    return taskRoutes().managed(options);
+  }
+
+  function createLiveChatGptRoute(
+    taskId: string,
+    label: string,
+    initialUrl?: string,
+  ): ChatGptRoute {
+    return taskRoutes().live(taskId, label, initialUrl);
+  }
+
+  function publishTasksState(): void {
+    taskSurface().publishTasksState();
+  }
+
+  function taskFailure(
+    error: Extract<ProductTaskCommandResult, { ok: false }>["error"],
+  ): ProductTaskCommandResult {
+    return taskSurface().taskFailure(error);
+  }
+
+  function taskSuccess(taskId: string | null): ProductTaskCommandResult {
+    return taskSurface().taskSuccess(taskId);
+  }
+
+  async function openLiveTaskSurface(taskId: string): Promise<boolean> {
+    return taskSurface().openLiveTaskSurface(taskId);
+  }
+
+  const thread = assembleTaskThread({
+    owner: taskOwner,
+    liveTaskRoutes,
+    agentInputs: ports.agentInputs,
+  });
+
+  const { runProductTaskCommand } = assembleTaskDispatch({
+    taskFailure,
+    taskSuccess,
+    desktopAdmission: ports.desktopAdmission,
+    demoMode,
+    taskMutations,
+    owner: taskOwner,
+    writable,
+    liveTaskRoutes,
+    selectedTaskId: ports.selectedTaskId,
+    setSelectedTaskId: ports.setSelectedTaskId,
+    setSection: ports.setSection,
+    setShellOverlay: ports.setShellOverlay,
+    setSetupOpen: ports.setSetupOpen,
+    chatGptRoute: ports.chatGptRoute,
+    taskLifecycle: thread.taskLifecycle,
+    applyLayout: ports.applyLayout,
+    publishLayout: ports.publishLayout,
+    publishTasksState,
+    openLiveTaskSurface,
+    chatGptTaskAdmissionReady: ports.chatGptTaskAdmissionReady,
+    createLiveChatGptRoute,
+    operationsStore: ports.operationsStore,
+  });
+
+  return {
+    taskOwner,
+    liveTaskRoutes,
+    managedChatGptRoutes,
+    taskMutations,
+    productTasksState,
+    initializeLiveTaskState,
+    recoverTaskContexts,
+    closeLiveTaskSaves,
+    createManagedChatGptRoute,
+    taskFailure,
+    openLiveTaskSurface,
+    runProductTaskCommand,
+  };
+}

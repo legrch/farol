@@ -12,9 +12,9 @@ import {
   it,
   vi,
 } from "vitest";
-import type { Client } from "../../apps/desktop/bridge/client";
-import { spawnCore } from "../../apps/desktop/bridge/spawn";
-import { TaskRegistryBridge } from "../../apps/desktop/bridge/task/registry";
+import type { Client } from "../../apps/desktop/engine/bridge/client";
+import { spawnCore } from "../../apps/desktop/engine/bridge/spawn";
+import { TaskRegistryBridge } from "../../apps/desktop/engine/bridge/chat/registry";
 
 // The order of effects of the task state, as the assembled owners run it: what
 // reaches the live-task file, the cross-process lease, the window and a task's
@@ -144,7 +144,7 @@ import { createPromotionFence } from "../support/fence";
 import {
   assembleTasks,
   type TaskAssemblyPorts,
-} from "../../apps/desktop/task/assembly";
+} from "../../apps/desktop/chat/tabs/assembly";
 import { fakeRegistry, TestRegistry } from "../support/tasks";
 
 function summary(task: Record<string, unknown>) {

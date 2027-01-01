@@ -1,4 +1,4 @@
-import { BridgeError, RequestNotSentError } from "../bridge/errors";
+import { BridgeError, RequestNotSentError } from "../engine/bridge/errors";
 import { namesDigest, resolveOperationEntries } from "./target";
 import {
   OperationEntrySchema,

@@ -116,10 +116,10 @@ approval serves. All of it is one snapshot, taken when the sequence last moved. 
 publication with another fence means the one held before was withdrawn, also
 where no state saying so was read. The document travels as its own bytes in
 base64, so that the wire judges none of its numbers or its depth, and a document
-of the file's size fits one frame; only the desktop's schema reads it. The desktop (`bridge/computer/settings.ts`) applies a
+of the file's size fits one frame; only the desktop's schema reads it. The desktop (`engine/bridge/computer/settings.ts`) applies a
 state only when it
 is newer than the one shown, so a late answer never replaces a later write, and
-`configuration/product.ts` keeps the last one as the value `snapshot()` returns.
+`settings/product.ts` keeps the last one as the value `snapshot()` returns.
 It asks one change at a time and never a second time. A request that never left
 is refused with `SETTINGS_UNAVAILABLE`; any other missing answer is unknown and
 reads as `SETTINGS_WRITE_FAILED`, or the connector's unknown-outcome code, never

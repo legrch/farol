@@ -9,7 +9,7 @@ import {
 import { preventEmbeddedWindowDrag } from "../window/drag";
 import { WindowOpenCoordinator } from "../window/policy";
 import { observeRendererLifecycle } from "../window/lifecycle";
-import { createRuntimeStart } from "../runtime/start";
+import { createRuntimeStart } from "../host/runtime/start";
 import { desktopWindowState } from "../shell/state";
 import { mainWindow } from "../window/main";
 import { taskSurfaces } from "../window/surface";
@@ -77,7 +77,7 @@ export function composeViews(
     handleShortcut: done.handleShortcut,
     preventEmbeddedWindowDrag,
   });
-  // The local runtime step; see apps/desktop/runtime/start.ts.
+  // The local runtime step; see apps/desktop/host/runtime/start.ts.
   const startRuntime = createRuntimeStart({
     desktopAdmission: done.desktopAdmission,
     runtimeStopping: cells.run.stopping.get,

@@ -64,7 +64,7 @@ func (s *Server) Register(server *connect.Server) {
 // So submit withdraws a preview that is over off the reader. No observation can
 // be resumed then: the desktop admits no preview and no Send beside a running
 // conversation, whose page is the only one that is observed. Its tests hold it to
-// that in apps/desktop/configuration/chatgpt.test.ts ("the saved conversation
+// that in apps/desktop/settings/chatgpt.test.ts ("the saved conversation
 // between a preview and its Send").
 func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 	return invocation.Opened(opened, map[string]invocation.Served{

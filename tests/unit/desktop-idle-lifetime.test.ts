@@ -3,14 +3,14 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { expect, it, vi } from "vitest";
-import { Client } from "../../apps/desktop/bridge/client.ts";
-import { RequestNotSentError } from "../../apps/desktop/bridge/errors.ts";
-import { Decoder, frame } from "../../apps/desktop/bridge/frame.ts";
+import { Client } from "../../apps/desktop/engine/bridge/client.ts";
+import { RequestNotSentError } from "../../apps/desktop/engine/bridge/errors.ts";
+import { Decoder, frame } from "../../apps/desktop/engine/bridge/frame.ts";
 import type {
   ComputerConnectorHealthRequest,
   Request,
-} from "../../apps/desktop/bridge/wire.ts";
-import { SettingsDocuments } from "../../apps/desktop/bridge/computer/settings.ts";
+} from "../../apps/desktop/engine/bridge/wire.ts";
+import { SettingsDocuments } from "../../apps/desktop/engine/bridge/computer/settings.ts";
 
 const healthBody = {
   binding: {

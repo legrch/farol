@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { readChatGptAccount } from "../../observation/account";
-import type { PhysicalBinding } from "../../../physical/api";
+import type { PhysicalBinding } from "../../physical/api";
 import {
   readPublicAssistantMessages,
   publicContentVisible,
@@ -13,8 +13,8 @@ import {
   policySchema,
   sendSchema,
   verifySchema,
-} from "../../../physical/schema";
-import { physicalComposerDraft } from "../../../physical/draft";
+} from "../../physical/schema";
+import { physicalComposerDraft } from "../../physical/draft";
 import type {
   PageObservation,
   PhysicalPageContentProfile,
@@ -23,8 +23,8 @@ import type {
   Request,
   SendInput,
   VerifyInput,
-} from "../../../physical/model";
-import { physicalPage } from "../../../physical/page";
+} from "../../physical/model";
+import { physicalPage } from "../../physical/page";
 
 export { physicalComposerDraft };
 
@@ -41,7 +41,7 @@ export type {
   PhysicalPageSendResponse,
   PhysicalPageSubmission,
   PhysicalPageVerifyResponse,
-} from "../../../physical/model";
+} from "../../physical/model";
 const productionPolicy: PhysicalPagePolicy = { e2eOrigin: null };
 
 function script(request: Request, policy: PhysicalPagePolicy): string {

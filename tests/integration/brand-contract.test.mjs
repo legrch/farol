@@ -155,7 +155,10 @@ it("embeds exact approved native template pixels without expanding the package c
   expect(bundle?.source).toBe("sunrise-dock/farol-sunrise.icns");
 
   // The mark is chosen in the runtime status module, which main builds.
-  const desktop = await fs.readFile("apps/desktop/runtime/status.ts", "utf8");
+  const desktop = await fs.readFile(
+    "apps/desktop/host/runtime/status.ts",
+    "utf8",
+  );
   expect(desktop).toContain('activeDesktopIdentity.environment === "dev"');
   expect(desktop).toContain('"farol-dev-mark.png"');
   expect(desktop).toContain('"farol-mark.png"');

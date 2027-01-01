@@ -6,12 +6,12 @@ import {
   type Held,
   type HoldKind,
   type NotHeld,
-} from "../../bridge/computer/authority";
-import { followGuide } from "../../bridge/computer/guide";
+} from "../../engine/bridge/computer/authority";
+import { followGuide } from "../../engine/bridge/computer/guide";
 import {
   type SettingsDocuments,
   type PublicationEvidence,
-} from "../../bridge/computer/settings";
+} from "../../engine/bridge/computer/settings";
 import {
   maxFrameBytes,
   validate,
@@ -24,7 +24,7 @@ import {
   type ComputerAuthorityCodex,
   type ComputerAuthorityVerify,
   type SettingsDocumentChange,
-} from "../../bridge/wire";
+} from "../../engine/bridge/wire";
 import type { ProductConfigurationCommand } from "../../ipc/configuration/contract";
 import type { DesktopFactsOwner } from "./facts";
 

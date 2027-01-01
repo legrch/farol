@@ -16,7 +16,7 @@ const owned = (name: string) =>
 
 describe("task state in the composition", () => {
   it("observes only a command that parses", async () => {
-    expect(await flatSource(owned("task/dispatch.ts"))).toContain(
+    expect(await flatSource(owned("chat/tabs/dispatch.ts"))).toContain(
       'const parsed = ProductTaskCommandSchema.safeParse(value); if (!parsed.success) return taskCommands().run(parsed); return observeOperation( ports.operationsStore(), { source: "Codex", kind: `task.${parsed.data.kind}`, target: {} }, () => taskCommands().run(parsed), );',
     );
   });

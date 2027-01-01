@@ -14,19 +14,19 @@ import {
   vi,
 } from "vitest";
 
-import { changeAuthority } from "../../apps/desktop/bridge/computer/authority";
-import { ConnectionBridge } from "../../apps/desktop/bridge/computer/connection";
-import { DesktopFactsBridge } from "../../apps/desktop/bridge/computer/facts";
-import { createAuthorityCommands } from "../../apps/desktop/configuration/computer/authority";
+import { changeAuthority } from "../../apps/desktop/engine/bridge/computer/authority";
+import { ConnectionBridge } from "../../apps/desktop/engine/bridge/computer/connection";
+import { DesktopFactsBridge } from "../../apps/desktop/engine/bridge/computer/facts";
+import { createAuthorityCommands } from "../../apps/desktop/computer/authority";
 import { ProductSettingsStore } from "../support/settings";
 import { OwnerConfigurationService as ProductConfigurationService } from "../support/settings";
 import {
   launchSettings,
   restartSettings,
-} from "../../apps/desktop/core/launch";
+} from "../../apps/desktop/engine/launch";
 import { DesktopAdmission } from "../../apps/desktop/host/admission";
-import { startConnectorResume } from "../../apps/desktop/connector/launch";
-import { createConnectorStops } from "../../apps/desktop/connector/stops";
+import { startConnectorResume } from "../../apps/desktop/computer/connector/launch";
+import { createConnectorStops } from "../../apps/desktop/computer/connector/stops";
 import { createDesktopAuthority } from "../../apps/desktop/host/computer/authority";
 import { createDesktopFacts } from "../../apps/desktop/host/computer/facts";
 import type {

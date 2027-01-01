@@ -4,7 +4,7 @@ import {
   LEGACY_BUILD_ENTRIES,
 } from "../../tooling/build-contract.mjs";
 import { BRAND_RESOURCES } from "../../tooling/brand-contract.mjs";
-import { TUNNEL_CLIENT_ENTRIES } from "../../apps/desktop/connector/client.ts";
+import { TUNNEL_CLIENT_ENTRIES } from "../../apps/desktop/computer/connector/client.ts";
 import { GO_CORE_ENTRIES } from "../../tooling/go-core-artifact.mjs";
 import { TREE_DIGEST_VERSION } from "../../tooling/artifact-digest.mjs";
 import {

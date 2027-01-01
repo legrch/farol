@@ -6,7 +6,7 @@ import {
   RuledConfigurationService as ProductConfigurationService,
   stopSettingsCores,
 } from "../support/rules";
-import type { TaskModelPolicyResolver } from "../../apps/desktop/bridge/task/policy";
+import type { TaskModelPolicyResolver } from "../../apps/desktop/engine/bridge/task/policy";
 import { fixtureTaskModelPolicy, taskPolicy } from "../fixtures/task-policy";
 import { profileParent } from "../support/settings";
 

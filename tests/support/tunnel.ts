@@ -8,15 +8,15 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import type { Client } from "../../apps/desktop/bridge/client";
-import { unstatedProfile } from "../../apps/desktop/bridge/handshake";
-import { spawnCore } from "../../apps/desktop/bridge/spawn";
-import { TunnelBridge } from "../../apps/desktop/bridge/computer/tunnel";
-import type { Json } from "../../apps/desktop/bridge/wire";
+import type { Client } from "../../apps/desktop/engine/bridge/client";
+import { unstatedProfile } from "../../apps/desktop/engine/bridge/handshake";
+import { spawnCore } from "../../apps/desktop/engine/bridge/spawn";
+import { TunnelBridge } from "../../apps/desktop/engine/bridge/computer/tunnel";
+import type { Json } from "../../apps/desktop/engine/bridge/wire";
 import {
   SecureMcpConnectorRuntime,
   type ConnectorRuntimeLifecycleObservation,
-} from "../../apps/desktop/connector/remote";
+} from "../../apps/desktop/computer/connector/remote";
 import { connectStandIn, launchFiles, standIn } from "./connect";
 import { profileParent } from "./settings";
 

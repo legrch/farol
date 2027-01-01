@@ -1,5 +1,5 @@
 import type { ProductConfigurationResult } from "../ipc/configuration/contract";
-import type { PendingChatGptReadonlyTask } from "../configuration/chatgpt";
+import type { PendingChatGptReadonlyTask } from "../settings/chatgpt";
 import type { chatTaskCells } from "../host/state";
 import {
   createReadonlyHost,

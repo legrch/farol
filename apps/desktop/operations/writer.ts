@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { BridgeError, RequestNotSentError } from "../bridge/errors";
-import type { Json, Outcome } from "../bridge/wire";
+import { BridgeError, RequestNotSentError } from "../engine/bridge/errors";
+import type { Json, Outcome } from "../engine/bridge/wire";
 import { OperationsBuffer, type Labels, type Counters } from "./buffer";
 
 /** The Go core, which alone reads and writes the operations log. */

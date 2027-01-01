@@ -2,13 +2,13 @@ import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Client } from "../../apps/desktop/bridge/client.ts";
+import { Client } from "../../apps/desktop/engine/bridge/client.ts";
 import {
   BridgeError,
   RequestNotSentError,
-} from "../../apps/desktop/bridge/errors.ts";
-import { SettingsDocuments } from "../../apps/desktop/bridge/computer/settings.ts";
-import { Decoder, frame } from "../../apps/desktop/bridge/frame.ts";
+} from "../../apps/desktop/engine/bridge/errors.ts";
+import { SettingsDocuments } from "../../apps/desktop/engine/bridge/computer/settings.ts";
+import { Decoder, frame } from "../../apps/desktop/engine/bridge/frame.ts";
 import {
   validate,
   maxFrameBytes,
@@ -18,7 +18,7 @@ import {
   type Request,
   protocolMajor,
   protocolMinor,
-} from "../../apps/desktop/bridge/wire.ts";
+} from "../../apps/desktop/engine/bridge/wire.ts";
 
 // Real desktop Client and frame codec against a framed in-memory peer, with fake
 // time. Task methods stand for any effect that carries an absolute host budget.

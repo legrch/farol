@@ -8,7 +8,7 @@ import {
 import {
   validate,
   type TaskCodexSource,
-} from "../../apps/desktop/bridge/wire.ts";
+} from "../../apps/desktop/engine/bridge/wire.ts";
 
 // Trusted host mapping only. Saved source evidence issues no approval, Task
 // admission, account or native qualification. Root supplies profile/host/scratch

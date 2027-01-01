@@ -9,7 +9,7 @@ import {
   type ResolvedTaskModel,
   type TaskExecutionSettings,
   type TaskSelectionRequest,
-} from "../../apps/desktop/bridge/task/settings";
+} from "../../apps/desktop/engine/bridge/task/settings";
 
 export type TaskModelResolution =
   | Readonly<{ status: "ready"; selection: ResolvedTaskModel }>

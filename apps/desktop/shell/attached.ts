@@ -1,6 +1,6 @@
 import type { ConnectionStatusView } from "../ipc/computer/status";
-import type { ConnectionStatusCapture } from "../connector/capture";
-import type { ProductConfigurationService } from "../configuration/product";
+import type { ConnectionStatusCapture } from "../computer/connector/capture";
+import type { ProductConfigurationService } from "../settings/product";
 
 // Whether the menu bar may show the connector as attached: only while a recent
 // transport is live, the captured connection is still current, and settings

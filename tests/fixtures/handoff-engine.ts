@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import {
   validate,
   type ComputerConnectorBinding,
-} from "../../apps/desktop/bridge/wire.ts";
+} from "../../apps/desktop/engine/bridge/wire.ts";
 import { serveConnector, type Fields } from "./connector-engine.ts";
 
 export const handoffRevision = "0123456789abcdef0123456789abcdef01234567";

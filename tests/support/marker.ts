@@ -3,7 +3,7 @@ import type { z } from "zod";
 import {
   runMarkerPath,
   type RunMarkerSchema,
-} from "../../apps/desktop/recovery/marker";
+} from "../../apps/desktop/host/recovery/marker";
 
 // The marker in `stateRoot` as a previous run left it, in the writer's bytes.
 export async function leaveRunMarker(

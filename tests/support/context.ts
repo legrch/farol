@@ -5,7 +5,7 @@ import fs from "node:fs/promises";
 import { afterAll } from "vitest";
 import os from "node:os";
 import path from "node:path";
-import type { Client } from "../../apps/desktop/bridge/client";
+import type { Client } from "../../apps/desktop/engine/bridge/client";
 import { buildContextCore, startContextCore } from "../../tooling/context-core";
 
 // A first build of the core takes a while.

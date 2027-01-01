@@ -13,10 +13,7 @@ import { reads as archiveReads } from "../chat/archive/reads";
 import { ConversationDraftStore } from "../chat/conversation/draft";
 import { reads as historyReads } from "../chat/history/reads";
 import { returnToSetup } from "../chat/session/back";
-import {
-  acknowledgeDelivery,
-  observeDelivery,
-} from "../computer/folder/deliver";
+import { acknowledgeDelivery, observeDelivery } from "../computer/edit/deliver";
 import { sendTask } from "../task/send";
 import { createOwners } from "./owners";
 

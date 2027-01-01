@@ -37,7 +37,7 @@ Chat owns the live ChatGPT tabs (`domain/conversation`), their rules and
 `domain/turn/cancel.go`. The desktop calls `task.registry.*` to read and update the tabs. `host/startup/lease.ts`
 does the desktop's share of the promotion lease.
 
-`apps/desktop/bridge/task/registry.ts` is the client of those methods. It sends each
+`apps/desktop/engine/bridge/chat/registry.ts` is the client of those methods. It sends each
 command once and answers done, refused, unavailable or unknown; after an unknown
 it reads once and offers what it saw, without calling that durable. It holds the
 state in the product's shape and the registry's order, never takes an older
@@ -47,7 +47,7 @@ the desktop tests' fake of the registry, to the real service through
 `tests/fixtures/task-registry`, on macOS and Linux.
 
 Every change of a task in the desktop goes through one interface, `TaskOwner`
-(`apps/desktop/task/owner.ts`), and `apps/desktop/task/remote.ts` implements the
+(`apps/desktop/chat/tabs/owner.ts`), and `apps/desktop/chat/tabs/remote.ts` implements the
 desktop's owner of it over that client. A caller names a task by the `taskId`
 and `turnId` it took before its first await and handles all four answers. The remote owner keeps no rule of its own:
 
@@ -600,7 +600,7 @@ steps that take it, so one owner writes the ledger at a time.
 acknowledge; a launch without a state directory has none of them. What is
 prepared, sent and retained is written in process, in the shared journal by the
 prepared task's owner.
-`apps/desktop/chat/task/ledger.ts` is the one caller of it in the app:
+`apps/desktop/chat/preview/ledger.ts` is the one caller of it in the app:
 
 - a Send follows only a granted answer to the call that stored its intent; any
   other answer that is not a plain refusal drops the preview and is reported as
@@ -689,7 +689,7 @@ elsewhere nothing is staged. No failure names a file, and neither a prompt nor a
 file name reaches a log or a code. The path the picker answered crosses the wire
 once.
 
-`apps/desktop/chat/task/prepared.ts` is the desktop's side. It asks `recover` once for
+`apps/desktop/chat/preview/prepared.ts` is the desktop's side. It asks `recover` once for
 each engine, and Quit waits for that removal of copies (`attachment-staging`), so
 that a late failure is in the drain receipt; the core is closed all the same. It
 asks `current` for a read-only task: before the file picker opens, and when the
@@ -849,7 +849,7 @@ agreement with Desktop/Core; no generic invoke/eval route may fill that gap.
 
 | Existing source/test family                                                    | Go preparation evidence                                                                                          | Remaining cutover evidence                                                           |
 | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `task/remote.ts`                                                               | Five leases; sixth waits; same task cannot own two views; release needs settled lifecycle and exact delivery ACK | Real WebContentsView creation, navigation, document observation and close/drain      |
+| `chat/tabs/remote.ts`                                                          | Five leases; sixth waits; same task cannot own two views; release needs settled lifecycle and exact delivery ACK | Real WebContentsView creation, navigation, document observation and close/drain      |
 | `domain/operation`, `app/capabilities/ledger`, `chat-operation-ledger.test.ts` | Known result metadata survives undelivered observation; unknown is non-retryable and not reusable                | None: the Go ledger owns the format, private-file bounds, atomic writes and recovery |
 
 The queue deliberately adds waiting where the current registry returns capacity.

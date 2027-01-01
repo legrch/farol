@@ -6,7 +6,10 @@ import { ProductConfigurationResultSchema } from "../../apps/desktop/ipc/configu
 // Every code Ping names itself is one the window can be told, and only a lost
 // click is told as an unknown outcome.
 it("answers only declared codes, and unknown for the lost click alone", () => {
-  const source = readFileSync("apps/desktop/connector/ping.ts", "utf8");
+  const source = readFileSync(
+    "apps/desktop/computer/connector/ping.ts",
+    "utf8",
+  );
   const codes = new Set(
     source.match(
       /(?<=")(?:CONNECTION_CHECK|CONNECTOR|CHATGPT|SETTINGS)_[A-Z_]+(?=")/gu,

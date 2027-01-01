@@ -9,17 +9,17 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { Client } from "../../apps/desktop/bridge/client.ts";
-import { spawnCore } from "../../apps/desktop/bridge/spawn.ts";
+import type { Client } from "../../apps/desktop/engine/bridge/client.ts";
+import { spawnCore } from "../../apps/desktop/engine/bridge/spawn.ts";
 import {
   TaskRegistryBridge,
   type RegistryAnswer,
-} from "../../apps/desktop/bridge/task/registry.ts";
+} from "../../apps/desktop/engine/bridge/chat/registry.ts";
 
 import {
   createRemoteTaskOwner,
   type TaskRegistryClient,
-} from "../../apps/desktop/task/remote.ts";
+} from "../../apps/desktop/chat/tabs/remote.ts";
 import { liveTaskRecordSchema } from "../support/live-tasks";
 import { ProductTaskSchema } from "../../apps/desktop/ipc/task/task.ts";
 import { fakeRegistry, TestRegistry } from "../support/tasks.ts";

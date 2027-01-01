@@ -1,15 +1,18 @@
 import { isDeepStrictEqual } from "node:util";
-import { BridgeError } from "../bridge/errors.ts";
-import type { BrowserDriver } from "../bridge/chat/browser.ts";
+import { BridgeError } from "../engine/bridge/errors.ts";
+import type { BrowserDriver } from "../engine/bridge/chat/browser.ts";
 import {
   validate,
   type BrowserLease,
   type BrowserPrepare,
   type Context,
-} from "../bridge/wire.ts";
-import type { ChatGptPhysicalApi, PhysicalPartition } from "../physical/api.ts";
-import type { AssignedChatBrowser } from "../browser/chat.ts";
-import type { DesktopBrowserConnection } from "../core/host.ts";
+} from "../engine/bridge/wire.ts";
+import type {
+  ChatGptPhysicalApi,
+  PhysicalPartition,
+} from "../chatgpt/physical/api.ts";
+import type { AssignedChatBrowser } from "../chatgpt/driver/chat.ts";
+import type { DesktopBrowserConnection } from "../engine/host.ts";
 
 type Slot = {
   lease: BrowserLease;

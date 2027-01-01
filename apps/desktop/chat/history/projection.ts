@@ -1,6 +1,6 @@
 import { ReadConversationViewSchema } from "../../ipc/configuration/conversation.ts";
-import type { ReadConversationProjection } from "../../bridge/chat/conversation.ts";
-import { BridgeError } from "../../bridge/errors.ts";
+import type { ReadConversationProjection } from "../../engine/bridge/chat/conversation.ts";
+import { BridgeError } from "../../engine/bridge/errors.ts";
 
 export function projectReadConversation(
   operationId: string,

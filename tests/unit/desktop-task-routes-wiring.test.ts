@@ -3,14 +3,14 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { composition, everyStep, lends } from "../support/composition";
 
-// The ChatGPT route builders live in apps/desktop/task/route.ts and are tested
+// The ChatGPT route builders live in apps/desktop/chat/tabs/route.ts and are tested
 // there with injected ports. Nothing else checks which main-process state each
 // port reads, so a swapped getter would pass every other test. This asserts the
 // wiring as text; it executes nothing from the composition.
 
 const assemblySource = path.resolve(
   import.meta.dirname,
-  "../../apps/desktop/task/assembly.ts",
+  "../../apps/desktop/chat/tabs/assembly.ts",
 );
 
 // `source` is main, `owner` the assembly, `body` the builder there and `lent`

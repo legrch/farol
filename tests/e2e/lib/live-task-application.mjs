@@ -10,7 +10,7 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { _electron } from "playwright-core";
-import { parseQuitReceipt } from "../../../apps/desktop/quit/receipt.ts";
+import { parseQuitReceipt } from "../../../apps/desktop/host/quit/receipt.ts";
 import { treeDigest } from "../../../tooling/artifact-digest.mjs";
 import { openEvidenceAttempt } from "../../../tooling/evidence-attempt.mjs";
 import {

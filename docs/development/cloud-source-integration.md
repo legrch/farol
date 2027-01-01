@@ -37,14 +37,14 @@ those files without these selectors.
 ## Kernel locks on Linux
 
 The product takes its locks with the BSD flags of macOS `open(2)`, through
-`apps/desktop/lock/open.ts`. Tests on Linux resolve that one file to
-`apps/desktop/lock/linux.ts`, which opens and then locks with `/usr/bin/flock`:
+`apps/desktop/host/lock/open.ts`. Tests on Linux resolve that one file to
+`apps/desktop/host/lock/linux.ts`, which opens and then locks with `/usr/bin/flock`:
 `vitest.config.ts` does it for tests and `tests/support/linuxlock.mjs` for the
 plain Node processes they start. No option or environment variable selects it,
 and the build refuses an application bundle that contains it. A green Linux run
 is evidence about the logic above the lock, not about the lock macOS ships, so
 the native scope still runs every suite in `nativeLockFiles`, including those
-Cloud also runs. A change to `apps/desktop/lock`, the promotion lease, the execution
+Cloud also runs. A change to `apps/desktop/host/lock`, the promotion lease, the execution
 fence or the MCP lifetime lock needs that native run.
 
 ## Host resources

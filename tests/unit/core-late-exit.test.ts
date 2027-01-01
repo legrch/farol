@@ -2,10 +2,10 @@ import { EventEmitter } from "node:events";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { Client } from "../../apps/desktop/bridge/client";
-import { Decoder, frame } from "../../apps/desktop/bridge/frame";
-import type { Request } from "../../apps/desktop/bridge/wire";
-import { DesktopGoCore } from "../../apps/desktop/core/host";
+import { Client } from "../../apps/desktop/engine/bridge/client";
+import { Decoder, frame } from "../../apps/desktop/engine/bridge/frame";
+import type { Request } from "../../apps/desktop/engine/bridge/wire";
+import { DesktopGoCore } from "../../apps/desktop/engine/host";
 
 // The real client and the real core over a scripted child, which answers the
 // handshake alone and ends when the test says so. No process runs here.

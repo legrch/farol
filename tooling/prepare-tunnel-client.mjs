@@ -1,5 +1,5 @@
 import path from "node:path";
-import { TUNNEL_CLIENT } from "../apps/desktop/connector/client.ts";
+import { TUNNEL_CLIENT } from "../apps/desktop/computer/connector/client.ts";
 import {
   prepareTunnelClientInput,
   provisionTunnelClientInput,

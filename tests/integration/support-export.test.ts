@@ -7,23 +7,23 @@ import { realpathSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { exportSupport } from "../../apps/desktop/bridge/computer/evidence";
+import { exportSupport } from "../../apps/desktop/engine/bridge/computer/evidence";
 import {
   createConfigurationDispatch,
   type ConfigurationDispatchPorts,
-} from "../../apps/desktop/configuration/dispatch";
+} from "../../apps/desktop/settings/dispatch";
 import {
   createConfigurationRequest,
   type ConfigurationRequestPorts,
-} from "../../apps/desktop/configuration/request";
+} from "../../apps/desktop/settings/request";
 import { configurationFailures } from "../../apps/desktop/host/startup/failure";
-import { createSupportWithoutCore } from "../../apps/desktop/core/evidence";
-import type { SupportExportRequest } from "../../apps/desktop/bridge/wire";
+import { createSupportWithoutCore } from "../../apps/desktop/engine/evidence";
+import type { SupportExportRequest } from "../../apps/desktop/engine/bridge/wire";
 import {
   ProductSettingsStore,
   OwnerConfigurationService as ProductConfigurationService,
 } from "../support/settings";
-import { createConfigurationSupport } from "../../apps/desktop/configuration/support/commands";
+import { createConfigurationSupport } from "../../apps/desktop/settings/support/commands";
 import { OperationsStore } from "../../apps/desktop/operations/store";
 import { openAdmission } from "../support/desktop-admission";
 import {
@@ -32,8 +32,8 @@ import {
   stopSettingsCores,
 } from "../support/rules";
 import { scriptedSupportPorts } from "../support/support-configuration-ports";
-import { supportHostFacts } from "../../apps/desktop/configuration/support/facts";
-import { SecureMcpConnectorRuntime } from "../../apps/desktop/connector/remote";
+import { supportHostFacts } from "../../apps/desktop/settings/support/facts";
+import { SecureMcpConnectorRuntime } from "../../apps/desktop/computer/connector/remote";
 import {
   storedAgentVerification,
   storedLiveVerification,

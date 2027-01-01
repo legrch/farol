@@ -1,7 +1,7 @@
 // Which step owns what nobody confirmed.
 import { attemptOutgrown } from "../computer/connection/recovery";
-import { deliveredUnknownEdit } from "../computer/folder/delivery";
-import { onlyFileMark } from "../computer/folder/mark";
+import { deliveredUnknownEdit } from "../computer/edit/delivery";
+import { onlyFileMark } from "../computer/edit/mark";
 import { outcomeUnconfirmed } from "../command/feedback/unconfirmed";
 import type { Intent } from "../contract/intent";
 import type { WindowSnapshot } from "../contract/snapshot";

@@ -2,9 +2,9 @@ import type { BrowserWindow, IpcMainEvent, IpcMainInvokeEvent } from "electron";
 import { z } from "zod";
 import { isTrustedIpcSender } from "../window/sender";
 import type { ChatGptRoute } from "../chatgpt/route";
-import type { ProductConfigurationService } from "../configuration/product";
+import type { ProductConfigurationService } from "../settings/product";
 import { channels } from "../ipc/channels";
-import { connectionChecking } from "../connector/projection";
+import { connectionChecking } from "../computer/connector/projection";
 import {
   parseNavigationShortcuts,
   type NavigationShortcuts,
@@ -16,8 +16,8 @@ import {
 } from "../ipc/shell/state";
 import type { DesktopAdmission } from "../host/admission";
 import type { readChatHistoryView } from "../chat/history/history";
-import type { DesktopGoCore } from "../core/host";
-import type { EnginePort } from "../runtime/status";
+import type { DesktopGoCore } from "../engine/host";
+import type { EnginePort } from "../host/runtime/status";
 import type { OperationsStore } from "../operations/store";
 import type { readRetiredRepliesView } from "../chat/history/retired";
 

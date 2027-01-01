@@ -47,7 +47,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
   launches: [
     launch(
       "desktop.run-marker",
-      "apps/desktop/recovery/marker.ts",
+      "apps/desktop/host/recovery/marker.ts",
       "readProcessStart",
       "execFileSync",
       '"/bin/ps"',
@@ -81,7 +81,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.go-core",
-      "apps/desktop/bridge/spawn.ts",
+      "apps/desktop/engine/bridge/spawn.ts",
       "spawnCore",
       "spawn",
       "executable",
@@ -90,7 +90,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.terminal-go",
-      "apps/desktop/bridge/chat/recorder.ts",
+      "apps/desktop/engine/bridge/chat/recorder.ts",
       "recordTerminal",
       "spawn",
       "executable",
@@ -99,7 +99,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.support-export-go",
-      "apps/desktop/bridge/computer/evidence.ts",
+      "apps/desktop/engine/bridge/computer/evidence.ts",
       "writeSupport",
       "spawn",
       "executable",
@@ -250,7 +250,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     // development build only: the application bundle refuses its marker.
     launch(
       "development.linux-lock",
-      "apps/desktop/lock/linux.ts",
+      "apps/desktop/host/lock/linux.ts",
       "flockLock.take",
       "spawnSync",
       "options.tool",

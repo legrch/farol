@@ -5,9 +5,9 @@ import {
   codexTaskCurrentSource,
   codexTaskReadCurrentSource,
 } from "../fixtures/task-current-source-oracle.ts";
-import { validate } from "../../apps/desktop/bridge/wire.ts";
+import { validate } from "../../apps/desktop/engine/bridge/wire.ts";
 import { resolveOwnerTaskModel } from "../fixtures/owner-task-model.ts";
-import { TaskExecutionSettingsSchema } from "../../apps/desktop/bridge/task/settings.ts";
+import { TaskExecutionSettingsSchema } from "../../apps/desktop/engine/bridge/task/settings.ts";
 import {
   ProductSettingsSchema,
   type ProductSettings,

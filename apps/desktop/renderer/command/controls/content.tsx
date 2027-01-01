@@ -3,7 +3,7 @@ import { actionFeedback } from "../feedback/words";
 import { intention } from "../dispatch/intents";
 import { Command } from "./button";
 import { type Actions, type SettingsProps } from "../dispatch/actions";
-import { WorkspaceEditResults } from "../../computer/folder/results";
+import { WorkspaceEditResults } from "../../computer/edit/results";
 import { unresolvedActions } from "./unresolved";
 import { engineDown } from "../../../ipc/shell/runtime";
 

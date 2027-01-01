@@ -1,5 +1,5 @@
 // Shared synthetic f892 source/projection vectors. No provider/native authority.
-import { TaskExecutionSettingsSchema } from "../../apps/desktop/bridge/task/settings.ts";
+import { TaskExecutionSettingsSchema } from "../../apps/desktop/engine/bridge/task/settings.ts";
 import {
   ProductSettingsSchema,
   type ProductSettings,

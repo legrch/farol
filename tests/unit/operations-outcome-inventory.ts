@@ -87,7 +87,7 @@ export function declaredOperationOutcomes(): Map<string, Set<string>> {
           // The mapping itself is not a producer of codes.
           "apps/desktop/ipc/operations",
           "apps/desktop/operations",
-          "apps/desktop/quit",
+          "apps/desktop/host/quit",
         ].includes(file)
       )
         discover(file);
@@ -132,7 +132,7 @@ export function declaredOperationOutcomes(): Map<string, Set<string>> {
     // the log still holds, neither an operation outcome. Their generic values
     // must not be promoted into the operation result mapping.
     const nonOutcomeProperties: { start: number; end: number }[] = [];
-    if (file === "apps/desktop/bridge/wire.ts")
+    if (file === "apps/desktop/engine/bridge/wire.ts")
       walk(tree, (node) => {
         if (
           node.type === "TSInterfaceDeclaration" &&

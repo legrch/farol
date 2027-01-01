@@ -103,8 +103,8 @@ describe("co-located tests never reach the build", () => {
 // The application takes its locks with `open(2)`; the Linux stand-in exists
 // for tests only and reaches a bundle only if somebody substitutes it.
 describe("the Linux lock never reaches the application", () => {
-  const seam = path.join(root, "apps/desktop/lock/open.ts");
-  const linux = path.join(root, "apps/desktop/lock/linux.ts");
+  const seam = path.join(root, "apps/desktop/host/lock/open.ts");
+  const linux = path.join(root, "apps/desktop/host/lock/linux.ts");
   const substituted = {
     name: "substitute",
     setup(bundle) {
@@ -159,8 +159,8 @@ describe("the Linux lock never reaches the application", () => {
     "builds %s as %s with the macOS lock alone",
     async (entry, output, options) => {
       const { verdict, inputs } = await judge(entry, output, options, []);
-      expect(inputs).toContain("apps/desktop/lock/darwin.ts");
-      expect(inputs).not.toContain("apps/desktop/lock/linux.ts");
+      expect(inputs).toContain("apps/desktop/host/lock/darwin.ts");
+      expect(inputs).not.toContain("apps/desktop/host/lock/linux.ts");
       expect(verdict).toBe("accepted");
     },
   );
@@ -171,7 +171,7 @@ describe("the Linux lock never reaches the application", () => {
       const { verdict, inputs } = await judge(entry, output, options, [
         substituted,
       ]);
-      expect(inputs).toContain("apps/desktop/lock/linux.ts");
+      expect(inputs).toContain("apps/desktop/host/lock/linux.ts");
       expect(verdict).toBe(
         `BUILD_FORBIDDEN_INTEGRATION:${output}:FAROL_LINUX_LOCK`,
       );

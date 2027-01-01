@@ -14,9 +14,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import type { Client } from "../../apps/desktop/bridge/client";
-import { spawnCore } from "../../apps/desktop/bridge/spawn";
-import { CodexDiscoveryBridge } from "../../apps/desktop/bridge/task/discovery";
+import type { Client } from "../../apps/desktop/engine/bridge/client";
+import { spawnCore } from "../../apps/desktop/engine/bridge/spawn";
+import { CodexDiscoveryBridge } from "../../apps/desktop/engine/bridge/task/discovery";
 
 describe.runIf(process.platform === "linux")("Codex search over Go", () => {
   let root = "";

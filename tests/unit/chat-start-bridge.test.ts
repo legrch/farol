@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { ChatBridge } from "../../apps/desktop/bridge/chat/chat.ts";
-import type { Client } from "../../apps/desktop/bridge/client.ts";
+import { ChatBridge } from "../../apps/desktop/engine/bridge/chat/chat.ts";
+import type { Client } from "../../apps/desktop/engine/bridge/client.ts";
 import {
   validate,
   requiresOperationID,
@@ -9,7 +9,7 @@ import {
   type ChatStarted,
   type Json,
   type Outcome,
-} from "../../apps/desktop/bridge/wire.ts";
+} from "../../apps/desktop/engine/bridge/wire.ts";
 
 // Shared wire values only. The injected peer is not Go/provider qualification.
 const fixture = JSON.parse(

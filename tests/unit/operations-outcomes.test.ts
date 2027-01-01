@@ -14,7 +14,7 @@ import {
   ProductTaskCommandResultSchema,
   type ProductTaskCommandResult,
 } from "../../apps/desktop/ipc/task/task";
-import type { BackendLifecycleObservation } from "../../apps/desktop/bridge/lifecycle";
+import type { BackendLifecycleObservation } from "../../apps/desktop/engine/bridge/lifecycle";
 import { nativeRefusalReasons } from "../../apps/desktop/ipc/operations/refusal";
 
 type Mapped<T> = Exclude<T, OperationOutcomeCode> extends never ? true : false;
@@ -294,9 +294,11 @@ it("maps every declared TS contract/producer code and Go result kind exactly onc
     "apps/engine/modules/chat/domain/turn/turn.go",
   );
   expect(declared.get("chat_browser_send_reply_unknown")).toContain(
-    "apps/desktop/browser/chat/send.ts",
+    "apps/desktop/chatgpt/driver/chat/send.ts",
   );
-  expect(declared.get("refused")).toContain("apps/desktop/bridge/wire.ts");
+  expect(declared.get("refused")).toContain(
+    "apps/desktop/engine/bridge/wire.ts",
+  );
 });
 
 it("never assigns a terminal class to codes that declare uncertain outcomes", () => {

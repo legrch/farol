@@ -1,10 +1,10 @@
 import { powerMonitor } from "electron";
 import { ChatGptSignInBlockLedger } from "../chatgpt/profile/signin";
 import { engineDown } from "../ipc/shell/runtime";
-import { createOperationLedger } from "../chat/task/ledger";
-import { createPreparedTasks } from "../chat/task/prepared";
+import { createOperationLedger } from "../chat/preview/ledger";
+import { createPreparedTasks } from "../chat/preview/prepared";
 import { createRetainedConversation } from "../chat/history/retained";
-import { assembleConnector } from "../connector/assembly";
+import { assembleConnector } from "../computer/connector/assembly";
 import { DesktopAdmission } from "../host/admission";
 import type { AuthorityStep } from "./authority";
 import type { DesktopBase } from "./base";
@@ -45,7 +45,7 @@ export function composeServices(
     done.desktopFacts,
     () => cells.desk.goCore.get()?.hurry() ?? (() => undefined),
   );
-  // The connector host; see apps/desktop/connector/assembly. Supervision is
+  // The connector host; see apps/desktop/computer/connector/assembly. Supervision is
   // built here, where its status tracker always was, and reads each owner below
   // when a predicate runs.
   const connectorHost = assembleConnector({

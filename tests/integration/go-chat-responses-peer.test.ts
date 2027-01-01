@@ -2,11 +2,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { GoChatBrowserDriver } from "../../apps/desktop/browser/chat.ts";
+import { GoChatBrowserDriver } from "../../apps/desktop/chatgpt/driver/chat.ts";
 import type {
   ChatGptPhysicalApi,
   PhysicalBinding,
-} from "../../apps/desktop/physical/api.ts";
+} from "../../apps/desktop/chatgpt/physical/api.ts";
 import {
   buildGoChatResponsesPeer,
   startGoChatResponsesFixture,
@@ -18,7 +18,7 @@ import {
   type BrowserPrepare,
   type BrowserVerifySend,
   type Json,
-} from "../../apps/desktop/bridge/wire.ts";
+} from "../../apps/desktop/engine/bridge/wire.ts";
 
 // Actual common framing and production Chat services. The physical browser and
 // journal are controlled doubles; this does not qualify Electron or a provider.

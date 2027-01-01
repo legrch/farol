@@ -281,7 +281,7 @@ and file identity, `infra/clients/signature` the signature port,
 `inbound/rpc/codex` the wire. The request carries nothing; the answer names
 candidates and grants nothing. The search executes nothing: the check below stays the
 only authority on whether a chosen binary runs, and the desktop's owner
-confirmation (`apps/desktop/configuration/computer/reverify.ts`) stays.
+confirmation (`apps/desktop/computer/reverify.ts`) stays.
 
 One check of an executable has one owner here: `app/services/probe` owns the call
 and `infra/clients/probe` runs the program twice, in folders below

@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { ReadAccountConfirmation } from "./verification.ts";
-import { BridgeError } from "../../bridge/errors.ts";
-import type { LedgerAnswer } from "../../bridge/chat/operation.ts";
-import type { ChatReadonlyApprove, Empty } from "../../bridge/wire.ts";
+import { BridgeError } from "../../engine/bridge/errors.ts";
+import type { LedgerAnswer } from "../../engine/bridge/chat/operation.ts";
+import type { ChatReadonlyApprove, Empty } from "../../engine/bridge/wire.ts";
 import type { BoundChatGptAccountObservation } from "./observation.ts";
 import {
   ProductConfigurationCommandSchema,

@@ -1,5 +1,5 @@
 import { app, dialog } from "electron";
-import { createGracefulQuitSignals } from "../quit/signal";
+import { createGracefulQuitSignals } from "../host/quit/signal";
 import { runPrimaryStartup } from "../host/startup/primary";
 import { createBase, type DesktopBase, type DesktopInputs } from "./base";
 import { composeAuthority, type AuthorityStep } from "./authority";

@@ -6,12 +6,12 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
-import { Decoder, frame } from "../../apps/desktop/bridge/frame.ts";
+import { Decoder, frame } from "../../apps/desktop/engine/bridge/frame.ts";
 import {
   maxFrameBytes,
   protocolMajor,
   protocolMinor,
-} from "../../apps/desktop/bridge/wire.ts";
+} from "../../apps/desktop/engine/bridge/wire.ts";
 import { connectorRoot } from "./computer-mcp-process.ts";
 import { answerData, sha256 } from "./mcp-golden-engine.ts";
 

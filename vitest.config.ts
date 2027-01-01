@@ -3,10 +3,10 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 const lockSeam = fileURLToPath(
-  new URL("./apps/desktop/lock/open.ts", import.meta.url),
+  new URL("./apps/desktop/host/lock/open.ts", import.meta.url),
 );
 const linuxLock = fileURLToPath(
-  new URL("./apps/desktop/lock/linux.ts", import.meta.url),
+  new URL("./apps/desktop/host/lock/linux.ts", import.meta.url),
 );
 
 const electronInstalled = existsSync(
@@ -64,10 +64,10 @@ export default defineConfig({
       reportsDirectory: "_output/coverage",
       include: [
         "apps/desktop/host/deadline.ts",
-        "apps/desktop/lock/**/*.ts",
+        "apps/desktop/host/lock/**/*.ts",
         "apps/desktop/ipc/configuration/**/*.ts",
         "apps/desktop/ipc/shell/geometry.ts",
-        "apps/desktop/bridge/task/settings.ts",
+        "apps/desktop/engine/bridge/task/settings.ts",
       ],
       exclude: ["apps/desktop/**/*.test.ts"],
       thresholds: {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ReadConversationProjection } from "../../bridge/chat/conversation.ts";
+import type { ReadConversationProjection } from "../../engine/bridge/chat/conversation.ts";
 import { projectReadConversation } from "./projection.ts";
 
 const handle = {

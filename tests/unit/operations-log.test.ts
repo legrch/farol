@@ -1,9 +1,9 @@
 import { classifyConfigurationResponse } from "../../apps/desktop/renderer/command/outcome";
-import { nativeRefusalReason } from "../../apps/desktop/bridge/refusal";
+import { nativeRefusalReason } from "../../apps/desktop/engine/bridge/refusal";
 import type {
   ComputerConnectorProcessResult,
   Outcome,
-} from "../../apps/desktop/bridge/wire";
+} from "../../apps/desktop/engine/bridge/wire";
 import { createHash } from "node:crypto";
 import {
   ProductSettingsSchema,
@@ -26,7 +26,7 @@ import { OperationsStore } from "../../apps/desktop/operations/store";
 import {
   BridgeError,
   RequestNotSentError,
-} from "../../apps/desktop/bridge/errors";
+} from "../../apps/desktop/engine/bridge/errors";
 import {
   answered,
   fakeOperationsLog,

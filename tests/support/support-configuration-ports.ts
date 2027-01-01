@@ -1,4 +1,4 @@
-import type { ConfigurationSupportPorts } from "../../apps/desktop/configuration/support/commands";
+import type { ConfigurationSupportPorts } from "../../apps/desktop/settings/support/commands";
 
 // Test-only. Every port starts as one that fails loudly when a test did not
 // script it, so a handler can never reach main's state or a native owner by

@@ -19,7 +19,7 @@ type DesktopStatePaths = {
   readonly secureMcpLaunch: string;
   readonly secureMcpCredential: string;
   readonly workspaceMutations: string;
-  // Written by an earlier version only; see apps/desktop/task/input.ts.
+  // Written by an earlier version only; see apps/desktop/chat/tabs/input.ts.
   readonly productAgentInputs: string;
 };
 

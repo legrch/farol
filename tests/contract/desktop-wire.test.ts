@@ -9,12 +9,16 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
-import { Client } from "../../apps/desktop/bridge/client.ts";
-import { BridgeError } from "../../apps/desktop/bridge/errors.ts";
-import { spawnCore } from "../../apps/desktop/bridge/spawn.ts";
-import { Decoder, frame, parseJSON } from "../../apps/desktop/bridge/frame.ts";
-import { SettingsDocuments } from "../../apps/desktop/bridge/computer/settings.ts";
-import { TaskModelPolicyBridge } from "../../apps/desktop/bridge/task/policy.ts";
+import { Client } from "../../apps/desktop/engine/bridge/client.ts";
+import { BridgeError } from "../../apps/desktop/engine/bridge/errors.ts";
+import { spawnCore } from "../../apps/desktop/engine/bridge/spawn.ts";
+import {
+  Decoder,
+  frame,
+  parseJSON,
+} from "../../apps/desktop/engine/bridge/frame.ts";
+import { SettingsDocuments } from "../../apps/desktop/engine/bridge/computer/settings.ts";
+import { TaskModelPolicyBridge } from "../../apps/desktop/engine/bridge/task/policy.ts";
 import { resolveOwnerTaskModel } from "../fixtures/owner-task-model.ts";
 import { ProductSettingsStore } from "../support/settings.ts";
 import { RuledConfigurationService as ProductConfigurationService } from "../support/rules.ts";
@@ -26,7 +30,7 @@ import {
   schemaSHA256,
   validate,
   type Status,
-} from "../../apps/desktop/bridge/wire.ts";
+} from "../../apps/desktop/engine/bridge/wire.ts";
 import { profileParent } from "../support/settings.ts";
 
 let directory: string;

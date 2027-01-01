@@ -7,7 +7,7 @@ import {
   attemptOutgrown,
   recoverable,
 } from "../../computer/connection/recovery";
-import { deliveredUnknownEdit } from "../../computer/folder/delivery";
+import { deliveredUnknownEdit } from "../../computer/edit/delivery";
 import { keepsOwnAttempt } from "../../computer/check/attempt";
 
 /** The window's intentions that may hold something else up. */

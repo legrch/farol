@@ -4,7 +4,7 @@ import {
   type DesktopReservation,
   type DesktopWork,
 } from "../../apps/desktop/host/admission";
-import type { DesktopGoCore } from "../../apps/desktop/core/host";
+import type { DesktopGoCore } from "../../apps/desktop/engine/host";
 import {
   createDesktopAuthority,
   type DesktopAuthority,

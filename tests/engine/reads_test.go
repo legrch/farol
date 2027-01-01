@@ -17,7 +17,7 @@ import (
 )
 
 // leaseAnswer is how long the adapter's stream waits for a call that is
-// answered under its execution lease (apps/desktop/bridge/lane.ts). A call it
+// answered under its execution lease (apps/desktop/engine/bridge/lane.ts). A call it
 // gives up ends the stream, and with it every tool of the session.
 const leaseAnswer = 18 * time.Second
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   validate,
   requiresOperationID,
-} from "../../apps/desktop/bridge/wire.ts";
+} from "../../apps/desktop/engine/bridge/wire.ts";
 
 const source = JSON.parse(
   fs.readFileSync("tests/fixtures/desktop/browser-observation.json", "utf8"),

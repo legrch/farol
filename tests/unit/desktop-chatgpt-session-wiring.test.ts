@@ -10,7 +10,7 @@ import { composition, lends } from "../support/composition";
 
 const configurationAssemblySource = path.resolve(
   import.meta.dirname,
-  "../../apps/desktop/configuration/chatgpt/assembly.ts",
+  "../../apps/desktop/settings/chatgpt/assembly.ts",
 );
 const assemblySource = path.resolve(
   import.meta.dirname,
@@ -19,7 +19,7 @@ const assemblySource = path.resolve(
 
 const statusSource = path.resolve(
   import.meta.dirname,
-  "../../apps/desktop/runtime/status.ts",
+  "../../apps/desktop/host/runtime/status.ts",
 );
 
 // `source` is the chat step, `owner` the assembly, `body` the builder there and

@@ -1,0 +1,173 @@
+import {
+  ProductConfigurationCommandSchema,
+  type ProductConfigurationCommand,
+  type ProductConfigurationResult,
+} from "../ipc/configuration/contract";
+import { unbegun } from "../chat/preview/discard";
+import type { createConnectorPing } from "../computer/connector/ping";
+import {
+  configurationOperation,
+  configurationResultTarget,
+} from "../operations/configuration";
+import { observeOperation } from "../operations/observe";
+import type { OperationsStore } from "../operations/store";
+import type { ChatgptConfigurationCommand } from "./ports";
+import type { createConfigurationChatgpt } from "./chatgpt";
+import type {
+  ComputerConfigurationCommand,
+  createConfigurationComputer,
+} from "../computer/commands";
+import type { createConfigurationConnector } from "../computer/connector/commands";
+import type { createConfigurationHost } from "../computer/host";
+import type { createConfigurationModel } from "./model/commands";
+import type { createConfigurationSupport } from "./support/commands";
+
+// The product configuration command dispatch: how one Settings command is
+// parsed, observed, refused or routed to the factory that owns its kind. It
+// owns no state and builds no authority. Main keeps every owner: each
+// `configuration*` accessor and each other helper reaches this file as a
+// function port, read at the moment a command arrives and never when this is
+// built.
+
+export type ConfigurationDispatchPorts = Readonly<{
+  configuration: () => object | null;
+  configurationFailure: (
+    error: Extract<ProductConfigurationResult, { ok: false }>["error"],
+  ) => ProductConfigurationResult;
+  configureProductObserved: (
+    value: unknown,
+  ) => Promise<ProductConfigurationResult>;
+  operationsStore: () => OperationsStore;
+  connectorPing: () => Pick<ReturnType<typeof createConnectorPing>, "ping">;
+  configurationComputer: () => Pick<
+    ReturnType<typeof createConfigurationComputer>,
+    "configureAdmittedComputer"
+  >;
+  configurationChatgpt: () => Pick<
+    ReturnType<typeof createConfigurationChatgpt>,
+    "configureAdmittedChatgpt"
+  >;
+  configurationSupport: () => Pick<
+    ReturnType<typeof createConfigurationSupport>,
+    "configureAdmittedSupport"
+  >;
+  configurationConnector: () => Pick<
+    ReturnType<typeof createConfigurationConnector>,
+    "configureAdmittedConnector"
+  >;
+  configurationHost: () => Pick<
+    ReturnType<typeof createConfigurationHost>,
+    "configureAdmittedHost"
+  >;
+  configurationModel: () => Pick<
+    ReturnType<typeof createConfigurationModel>,
+    "configureAdmittedModel"
+  >;
+}>;
+
+function isComputerCommand(
+  command: ProductConfigurationCommand,
+): command is ComputerConfigurationCommand {
+  return command.kind.startsWith("computer.");
+}
+
+function isChatgptCommand(
+  command: ProductConfigurationCommand,
+): command is ChatgptConfigurationCommand {
+  return command.kind.startsWith("chatgpt.");
+}
+
+export function createConfigurationDispatch(ports: ConfigurationDispatchPorts) {
+  const {
+    configuration,
+    configurationFailure,
+    configureProductObserved,
+    operationsStore,
+    connectorPing,
+    configurationComputer,
+    configurationChatgpt,
+    configurationSupport,
+    configurationConnector,
+    configurationHost,
+    configurationModel,
+  } = ports;
+
+  function configureProduct(
+    value: unknown,
+  ): Promise<ProductConfigurationResult> {
+    const parsed = ProductConfigurationCommandSchema.safeParse(value);
+    if (!parsed.success) return configureProductObserved(value);
+    // These bounded queries have no effect to reconcile. Inconclusive status
+    // remains a diagnostic, never a durable unresolved operation.
+    if (
+      parsed.data.kind === "chatgpt.observe-sign-in" ||
+      (parsed.data.kind === "computer.guide-folder" && parsed.data.observe)
+    )
+      return configureProductObserved(parsed.data);
+    const metadata = configurationOperation(parsed.data);
+    return observeOperation(operationsStore(), metadata, () => {
+      const original = configureProductObserved(value);
+      void original.then(
+        (result) => {
+          try {
+            if (result.snapshot.status === "ready") {
+              const workspaces = result.snapshot.settings.computer.workspaces;
+              operationsStore().setWorkspaceLabels(workspaces);
+              Object.assign(metadata.target, configurationResultTarget(result));
+            }
+          } catch {
+            // Optional labels cannot replace the configuration result or notification.
+          }
+        },
+        () => undefined,
+      );
+      return original;
+    });
+  }
+
+  async function configureAdmittedProduct(
+    command: ProductConfigurationCommand,
+  ): Promise<ProductConfigurationResult> {
+    // The support report is wanted when the settings are not there.
+    if (!configuration() && command.kind !== "support.export")
+      return unbegun(command, configurationFailure("SETTINGS_UNAVAILABLE"));
+    if (command.kind === "connector.test-connection")
+      return connectorPing().ping(command.operationId);
+    if (isComputerCommand(command)) {
+      return configurationComputer().configureAdmittedComputer(command);
+    }
+    if (isChatgptCommand(command)) {
+      return configurationChatgpt().configureAdmittedChatgpt(command);
+    }
+    switch (command.kind) {
+      case "onboarding.open-help":
+      case "support.export":
+      case "general.update":
+      case "setup.progress":
+        return configurationSupport().configureAdmittedSupport(command);
+      case "connector.discover-client":
+      case "connector.save-and-connect":
+      case "connector.select-chatgpt-app":
+      case "connector.start":
+      case "connector.repair":
+      case "connector.check-health":
+      case "connector.stop":
+        return configurationConnector().configureAdmittedConnector(command);
+
+      case "host.select-codex":
+      case "host.discover-codex":
+      case "host.select-discovered-codex":
+      case "host.verify-codex":
+      case "host.clear-codex-tasks":
+      case "host.remove-codex":
+        return configurationHost().configureAdmittedHost(command);
+      case "model.rollback":
+        return configurationModel().configureAdmittedModel(command);
+    }
+  }
+
+  return {
+    configureProduct,
+    configureAdmittedProduct,
+  };
+}

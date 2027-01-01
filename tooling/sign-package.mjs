@@ -456,8 +456,9 @@ async function staple(run, app, stapled, signedTree) {
 
 const VENDOR = async () => ({
   runtimeTree: ELECTRON_RUNTIME.extractedTreeDigest,
-  "tunnel-client": (await import("../apps/desktop/connector/client.ts"))
-    .TUNNEL_CLIENT.sha256,
+  "tunnel-client": (
+    await import("../apps/desktop/computer/connector/client.ts")
+  ).TUNNEL_CLIENT.sha256,
 });
 
 /**

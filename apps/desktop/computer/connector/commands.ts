@@ -1,0 +1,270 @@
+import path from "node:path";
+import type { ProductConfigurationService } from "../../settings/product";
+import type { SecureMcpConnectorRuntime } from "./remote";
+import {
+  ProductConfigurationResultSchema,
+  type ProductConfigurationCommand,
+  type ProductConfigurationResult,
+} from "../../ipc/configuration/contract";
+import type { DesktopAdmission } from "../../host/admission";
+import type { DesktopAuthority } from "../../host/computer/authority";
+import { authorityFailure } from "../authority";
+import type { DesktopGoCore } from "../../engine/host";
+import { PollingObservationExpiredError } from "../../engine/bridge/errors";
+import { TUNNEL_CLIENT } from "./client";
+import type { ConnectorHealth } from "./health";
+import type { ConnectorCommands } from "./command";
+
+export type ConnectorSetupCommand = Extract<
+  ProductConfigurationCommand,
+  { kind: "connector.save-and-connect" }
+>;
+
+export type ConnectorConfigurationCommand = Exclude<
+  Extract<ProductConfigurationCommand, { kind: `connector.${string}` }>,
+  { kind: "connector.test-connection" }
+>;
+
+// These are the original identity-bearing owners. Reading them is lazy; the
+// module constructs no owner.
+export type ConfigurationConnectorPorts = Pick<
+  ConnectorHealth,
+  "observedConnectorHealth"
+> &
+  Readonly<{
+    configuration: () => ProductConfigurationService | null;
+    secureMcpConnectorRuntime: () => SecureMcpConnectorRuntime | null;
+    desktopGoCore: () => DesktopGoCore | null;
+    buildIdentity: () => Readonly<{ buildId: string }>;
+    desktopAdmission: Pick<
+      DesktopAdmission,
+      "occupied" | "reserveAdmitted" | "closed" | "withConfigurationRequest"
+    >;
+    authority: Pick<DesktopAuthority, "hold">;
+    connectorCommands: () => ConnectorCommands;
+    configurationFailure: (
+      code: Extract<ProductConfigurationResult, { ok: false }>["error"],
+    ) => ProductConfigurationResult;
+    e2eTunnelClientExecutable: () => string | undefined;
+    directory: string;
+    verifyTunnelClientExecutable: (
+      selected: string,
+    ) => Promise<ProductConfigurationResult>;
+  }>;
+
+const codes = ProductConfigurationResultSchema.options[1].shape.error;
+
+export function createConfigurationConnector(
+  ports: ConfigurationConnectorPorts,
+) {
+  const {
+    authority,
+    connectorCommands,
+    configuration,
+    secureMcpConnectorRuntime,
+    desktopGoCore,
+    buildIdentity,
+    desktopAdmission,
+    configurationFailure,
+    e2eTunnelClientExecutable,
+    directory,
+    verifyTunnelClientExecutable,
+    observedConnectorHealth,
+  } = ports;
+
+  // One check of this window, under its lane and Go's hold. Whatever becomes of
+  // the hold, the lane is given back.
+  async function underCheck(
+    work: () => Promise<ProductConfigurationResult>,
+  ): Promise<ProductConfigurationResult> {
+    const connectorAdmission =
+      desktopAdmission.reserveAdmitted("connector-task");
+    try {
+      const covered = await authority.hold("check");
+      if (!covered.held) return configurationFailure(authorityFailure(covered));
+      try {
+        return await work();
+      } finally {
+        await covered.release();
+      }
+    } finally {
+      connectorAdmission.release();
+    }
+  }
+
+  // Main retains parsed-command admission and its settings-availability guard.
+  async function configureAdmittedConnector(
+    command: ConnectorConfigurationCommand,
+  ): Promise<ProductConfigurationResult> {
+    switch (command.kind) {
+      case "connector.discover-client": {
+        try {
+          // The real UI still drives discovery. This exact E2E-only seam lets
+          // that button verify the synthetic CLI fixture instead of
+          // probing or starting any tunnel-client installed on the owner host.
+          const testExecutable = e2eTunnelClientExecutable();
+          if (testExecutable === "invalid") {
+            return configurationFailure("TUNNEL_CLIENT_SELECTION_INVALID");
+          }
+          if (testExecutable !== undefined) {
+            return verifyTunnelClientExecutable(testExecutable);
+          }
+          return verifyTunnelClientExecutable(
+            path.join(directory, TUNNEL_CLIENT.entry),
+          );
+        } catch {
+          return configurationFailure("TUNNEL_CLIENT_DISCOVERY_FAILED");
+        }
+      }
+      case "connector.save-and-connect":
+        // Combined requests enter only through the retained, reservation-owned route.
+        return configurationFailure("AUTHORITY_CHANGE_IN_PROGRESS");
+      case "connector.select-chatgpt-app": {
+        if (
+          desktopAdmission.occupied("chatgpt-task") ||
+          desktopAdmission.occupied("connector-task")
+        )
+          return configurationFailure("CHATGPT_TASK_IN_PROGRESS");
+        return underCheck(async () =>
+          ProductConfigurationResultSchema.parse(
+            await configuration()!.selectSecureMcpChatGptApp({
+              name: command.name,
+              tunnelId: command.tunnelId,
+              connectorGeneration: command.connectorGeneration,
+            }),
+          ),
+        );
+      }
+      case "connector.start":
+        return connectorCommands().start(false, command.resume);
+      case "connector.repair":
+        return connectorCommands().start(true);
+      case "connector.check-health": {
+        if (!secureMcpConnectorRuntime()!)
+          return configurationFailure("SETTINGS_UNAVAILABLE");
+        if (desktopAdmission.occupied("connector-task"))
+          return configurationFailure("CONNECTOR_ALREADY_RUNNING");
+        const originalConnector = secureMcpConnectorRuntime()!;
+        const originalCore = desktopGoCore();
+        const originalOwner = configuration()!;
+        return underCheck(async () => {
+          const before = configuration()!.snapshot();
+          if (before.status !== "ready")
+            return configurationFailure("SETTINGS_UNAVAILABLE");
+          const current = before.settings.connectors.secureMcp.runtime;
+          // Go says whether the runtime this window shows may be checked, what
+          // the sample found, and what follows from it.
+          const found = await observedConnectorHealth(
+            originalConnector,
+            current?.runtimeGeneration ?? "",
+          );
+          const sameOwners = () =>
+            configuration()! === originalOwner &&
+            secureMcpConnectorRuntime()! === originalConnector &&
+            desktopGoCore() === originalCore &&
+            originalCore?.backendAvailable === true;
+          if (found.healthy !== true && sameOwners())
+            return configurationFailure(
+              codes.safeParse(found.code).data ??
+                (found.healthy === null
+                  ? "CONNECTOR_APP_VERIFICATION_STATE_CHANGED"
+                  : "CONNECTOR_DOCTOR_FAILED"),
+            );
+          if (!current || found.healthy !== true)
+            return configurationFailure(
+              "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
+            );
+          // Nothing is shown of a session that is no longer the one checked.
+          const sameObservation = () => {
+            const latest = originalOwner.snapshot();
+            return (
+              sameOwners() &&
+              originalConnector.isRunning() &&
+              originalConnector.getTunnelObservation() === null &&
+              latest.status === "ready" &&
+              latest.settings.computer.generation ===
+                current.computerGeneration &&
+              latest.settings.connectors.secureMcp.generation ===
+                current.connectorGeneration &&
+              latest.settings.connectors.secureMcp.runtime?.state === "ready" &&
+              latest.settings.connectors.secureMcp.runtime.runtimeGeneration ===
+                current.runtimeGeneration
+            );
+          };
+          // The samples are judged in the session Go opened for this runtime.
+          if (
+            !sameObservation() ||
+            !originalCore?.currentComputerConnectorBinding()
+          )
+            return configurationFailure(
+              "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
+            );
+          const polling = await originalCore
+            .observeComputerConnectorPolling(found.polling.samples)
+            .catch((error: unknown) => {
+              if (error instanceof PollingObservationExpiredError) return null;
+              throw error;
+            });
+          if (!sameObservation())
+            return configurationFailure(
+              "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
+            );
+          if (polling === null)
+            return configurationFailure("CONNECTOR_POLLING_EXPIRED");
+          return ProductConfigurationResultSchema.parse({
+            ok: true,
+            snapshot: configuration()!.snapshot(),
+            evidence: {
+              kind: "connector.polling",
+              state: polling.state,
+              observedAtMillis: polling.observedAtMillis,
+              runtimeGeneration: current.runtimeGeneration,
+              connectorGeneration: polling.binding.connectorGeneration,
+              computerGeneration: current.computerGeneration,
+              buildId: current.buildId,
+            },
+          });
+        });
+      }
+      case "connector.stop":
+        return connectorCommands().stop(command.resume);
+    }
+    return configurationFailure("SETTINGS_INPUT_INVALID");
+  }
+  function connectorSetupRefusal(
+    command: ConnectorSetupCommand,
+    code: Extract<ProductConfigurationResult, { ok: false }>["error"],
+  ): Promise<ProductConfigurationResult> {
+    return Promise.resolve(
+      connectorCommands().setupRefusal(
+        { operationId: command.operationId, buildId: command.buildId },
+        code,
+      ),
+    );
+  }
+
+  async function configureSaveAndConnect(
+    command: ConnectorSetupCommand,
+  ): Promise<ProductConfigurationResult> {
+    return desktopAdmission.withConfigurationRequest(async () => {
+      // Go cannot see which build the window entered this in.
+      if (command.buildId !== buildIdentity().buildId)
+        return connectorSetupRefusal(
+          command,
+          "CONNECTOR_SETUP_BINDING_CHANGED",
+        );
+      if (!configuration())
+        return connectorSetupRefusal(command, "SETTINGS_UNAVAILABLE");
+      return connectorCommands().saveAndConnect(
+        command,
+        e2eTunnelClientExecutable(),
+      );
+    });
+  }
+
+  return Object.freeze({
+    configureAdmittedConnector,
+    connectorSetupRefusal,
+    configureSaveAndConnect,
+  });
+}

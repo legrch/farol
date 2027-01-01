@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ConnectionStatusCapture } from "../connector/capture";
+import type { ConnectionStatusCapture } from "../computer/connector/capture";
 import { menuBarAttached, type MenuBarAttachedPorts } from "./attached";
 
 const assessment = {

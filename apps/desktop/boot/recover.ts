@@ -1,8 +1,11 @@
 import { runDesktopStartupBoundary } from "../host/reason";
-import type { ProductConfigurationService } from "../configuration/product";
-import type { OperationLedger } from "../chat/task/ledger";
+import type { ProductConfigurationService } from "../settings/product";
+import type { OperationLedger } from "../chat/preview/ledger";
 import type { RetainedConversation } from "../chat/history/retained";
-import { recoverChatGptTask, recoveredOperations } from "../chat/task/recover";
+import {
+  recoverChatGptTask,
+  recoveredOperations,
+} from "../chat/preview/recover";
 import { startupRouteOptions } from "../chat/startup/route";
 import type { DesktopBase } from "./base";
 import type { DesktopSteps } from "./steps";

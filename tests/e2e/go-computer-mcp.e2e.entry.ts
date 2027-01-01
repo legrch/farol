@@ -14,10 +14,10 @@ import path from "node:path";
 import {
   startDesktopGoCore,
   type DesktopGoCore,
-} from "../../apps/desktop/core/host.ts";
-import type { BrowserDriver } from "../../apps/desktop/bridge/chat/browser.ts";
+} from "../../apps/desktop/engine/host.ts";
+import type { BrowserDriver } from "../../apps/desktop/engine/bridge/chat/browser.ts";
 import { parseCoreArtifactDeclaration } from "../../apps/desktop/resources/attested.ts";
-import type { Client } from "../../apps/desktop/bridge/client.ts";
+import type { Client } from "../../apps/desktop/engine/bridge/client.ts";
 import { readLaunch } from "../support/launch.ts";
 import {
   connectStandIn,

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { Json, Outcome } from "../../apps/desktop/bridge/wire";
+import type { Json, Outcome } from "../../apps/desktop/engine/bridge/wire";
 import type { OperationsLink } from "../../apps/desktop/operations/store";
 import { namesDigest } from "../../apps/desktop/operations/target";
 import {

@@ -7,7 +7,7 @@ import vm from "node:vm";
 import { stripTypeScriptTypes } from "node:module";
 import { parse } from "@babel/parser";
 import { expect, it } from "vitest";
-import { taskOf, tasksOf } from "../../apps/desktop/task/owner";
+import { taskOf, tasksOf } from "../../apps/desktop/chat/tabs/owner";
 import { remoteOwner, TestRegistry } from "../support/tasks";
 import { TaskSurfaceStatusSchema } from "../../apps/desktop/ipc/shell/surface";
 import type {
@@ -22,11 +22,11 @@ import type {
 // acceptance. The activity report is in the task route factory and the surface
 // helpers in the task surface factory; what they write is the owner's.
 const routeSource = fs.readFileSync(
-  new URL("../../apps/desktop/task/route.ts", import.meta.url),
+  new URL("../../apps/desktop/chat/tabs/route.ts", import.meta.url),
   "utf8",
 );
 const surfaceSource = fs.readFileSync(
-  new URL("../../apps/desktop/task/surface.ts", import.meta.url),
+  new URL("../../apps/desktop/chat/tabs/surface.ts", import.meta.url),
   "utf8",
 );
 const routeTree = parse(routeSource, {

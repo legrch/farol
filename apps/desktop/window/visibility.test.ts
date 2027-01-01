@@ -20,7 +20,7 @@ import {
 } from "../shell/navigation";
 import { navigationHost } from "../../../tests/support/navigation-host";
 import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
-import { taskOf } from "../task/owner";
+import { taskOf } from "../chat/tabs/owner";
 
 // Native-interface fakes and extracted production callbacks only. These tests
 // prove attachment/focus calls, not Electron pixels, macOS AX, or provider state.
@@ -315,7 +315,7 @@ const navigationNames = [
 // The surface load moved out of main into the task surface factory; its
 // function is read from there under the name the composition binds.
 const surfaceSource = readFileSync(
-  new URL("../../../apps/desktop/task/surface.ts", import.meta.url),
+  new URL("../../../apps/desktop/chat/tabs/surface.ts", import.meta.url),
   "utf8",
 );
 const surfaceNodes = parse(surfaceSource, {

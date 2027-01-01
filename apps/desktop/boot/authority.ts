@@ -1,6 +1,6 @@
 import { app } from "electron";
-import type { AuthorityCommands } from "../configuration/computer/authority";
-import { createAuthorityCommands } from "../configuration/computer/authority";
+import type { AuthorityCommands } from "../computer/authority";
+import { createAuthorityCommands } from "../computer/authority";
 import type { DesktopAdmission } from "../host/admission";
 import {
   createDesktopAuthority,

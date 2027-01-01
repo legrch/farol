@@ -5,7 +5,7 @@ import {
   type ReadAccountCommand,
 } from "./commands.ts";
 import { ReadAccountConfirmation } from "./verification.ts";
-import { BridgeError } from "../../bridge/errors.ts";
+import { BridgeError } from "../../engine/bridge/errors.ts";
 import type { ProductConfigurationResult } from "../../ipc/configuration/contract.ts";
 import { classifyConfigurationResponse } from "../../renderer/command/outcome.ts";
 

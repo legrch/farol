@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { validate } from "../../apps/desktop/bridge/wire.ts";
+import { validate } from "../../apps/desktop/engine/bridge/wire.ts";
 
 // The wire alone, on every platform. That Go gives the digest of the real file
 // is proven by tests/engine/content_test.go, and the two together over a pipe,

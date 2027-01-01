@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   validate,
   type TaskHandoffMutation,
-} from "../../apps/desktop/bridge/wire.ts";
+} from "../../apps/desktop/engine/bridge/wire.ts";
 
 // Generated shared-wire vectors only. No provider, native runtime or admission.
 describe("handed off Task common wire", () => {

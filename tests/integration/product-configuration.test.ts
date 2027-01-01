@@ -19,7 +19,7 @@ import {
   RuledConfigurationService as ProductConfigurationService,
   stopSettingsCores,
 } from "../support/rules";
-import type { SetupSignIn } from "../../apps/desktop/configuration/settings/input";
+import type { SetupSignIn } from "../../apps/desktop/settings/input";
 import {
   ProductSettingsStore,
   writeSettings,

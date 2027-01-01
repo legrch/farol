@@ -50,9 +50,11 @@ describe("Cloud source scope", () => {
     expect(() =>
       planTests(
         "native",
-        files.filter((file) => file !== "apps/desktop/lock/open.test.ts"),
+        files.filter((file) => file !== "apps/desktop/host/lock/open.test.ts"),
       ),
-    ).toThrow("TEST_SCOPE_DECLARATION_MISSING:apps/desktop/lock/open.test.ts");
+    ).toThrow(
+      "TEST_SCOPE_DECLARATION_MISSING:apps/desktop/host/lock/open.test.ts",
+    );
     expect(() =>
       planTests(
         "native",

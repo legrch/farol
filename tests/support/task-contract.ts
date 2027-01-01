@@ -3,7 +3,7 @@ import type {
   RegistryAnswer,
   TaskOwner,
   TaskRef,
-} from "../../apps/desktop/task/owner";
+} from "../../apps/desktop/chat/tabs/owner";
 
 // What every task owner answers, whoever holds the tasks: the local owner runs
 // it now, and the Go registry's client is to run it over a scripted peer. It

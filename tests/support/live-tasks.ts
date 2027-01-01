@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ProductTaskSchema } from "../../apps/desktop/ipc/task/task";
-import { conversationAddressSchema } from "../../apps/desktop/task/record";
+import { conversationAddressSchema } from "../../apps/desktop/chat/tabs/record";
 
 // The record shape `live-tasks.json` has on disk, as TypeScript reads it. The
 // Go registry (`apps/engine/modules/chat/infra/repos/registry`) parses and writes

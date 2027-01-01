@@ -1,6 +1,6 @@
-import { withinQuitDeadline, type OwnedCloser } from "../../quit/drain";
-import { goCoreQuitClosers } from "../../quit/closers";
-import type { DesktopGoCore } from "../../core/host";
+import { withinQuitDeadline, type OwnedCloser } from "./drain";
+import { goCoreQuitClosers } from "./closers";
+import type { DesktopGoCore } from "../../engine/host";
 import type { Cleanups } from "./cleanups";
 
 // Quit's collection step: every owned child the drain must wait for, gathered

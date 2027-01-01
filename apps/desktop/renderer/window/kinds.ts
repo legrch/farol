@@ -18,7 +18,7 @@ import {
   acknowledgeEdit,
   addFolder,
   observeEdit,
-} from "../computer/folder/adopt";
+} from "../computer/edit/adopt";
 import type { Begin, Command } from "../kit/steps";
 import { finishSteps } from "../pages/setup/completion";
 

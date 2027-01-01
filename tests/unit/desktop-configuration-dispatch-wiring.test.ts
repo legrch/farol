@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { composition, everyStep, lends } from "../support/composition";
 
 // The product configuration dispatch lives in
-// apps/desktop/configuration/dispatch.ts and is tested there with injected
+// apps/desktop/settings/dispatch.ts and is tested there with injected
 // ports. Nothing else checks which main-process owner each port reads, that
 // the E2E reply fault is still the one process-wide budget, or that every
 // consumer still reaches the dispatch through main's old names, so a swapped
@@ -13,11 +13,11 @@ import { composition, everyStep, lends } from "../support/composition";
 
 const configurationAssemblySource = path.resolve(
   import.meta.dirname,
-  "../../apps/desktop/configuration/assembly.ts",
+  "../../apps/desktop/settings/assembly.ts",
 );
 const dispatchSource = path.resolve(
   import.meta.dirname,
-  "../../apps/desktop/configuration/dispatch.ts",
+  "../../apps/desktop/settings/dispatch.ts",
 );
 
 function flat(text: string): string {

@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import {
   validate,
   type TaskCodexSource,
-} from "../../../apps/desktop/bridge/wire.ts";
+} from "../../../apps/desktop/engine/bridge/wire.ts";
 
 type Reply =
   | {

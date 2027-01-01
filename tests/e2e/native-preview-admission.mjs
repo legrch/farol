@@ -7,7 +7,7 @@ import path from "node:path";
 import {
   MAX_RUN_MARKER_BYTES,
   RunMarkerSchema,
-} from "../../apps/desktop/recovery/marker.ts";
+} from "../../apps/desktop/host/recovery/marker.ts";
 
 // The exception is confined to these hidden Setup fixtures. Production still
 // validates the same profile proof before selecting storage or instance locks.

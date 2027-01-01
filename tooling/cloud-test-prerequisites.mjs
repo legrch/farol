@@ -48,13 +48,13 @@ export const cloudMixedFiles = Object.freeze(
 );
 
 // Cloud runs these over the Linux stand-in for the macOS lock
-// (apps/desktop/lock), which is no evidence about the lock the application ships.
+// (apps/desktop/host/lock), which is no evidence about the lock the application ships.
 // The native scope therefore keeps running them: a file is in both.
 export const nativeLockFiles = Object.freeze([
-  "apps/desktop/lock/darwin.test.ts",
-  "apps/desktop/lock/linux.test.ts",
-  "apps/desktop/lock/open.test.ts",
-  "apps/desktop/runtime/lifecycle.test.ts",
+  "apps/desktop/host/lock/darwin.test.ts",
+  "apps/desktop/host/lock/linux.test.ts",
+  "apps/desktop/host/lock/open.test.ts",
+  "apps/desktop/host/runtime/lifecycle.test.ts",
   "apps/desktop/host/startup/lease.test.ts",
   "tests/integration/settings-switch.test.ts",
   "tests/integration/startup-promotion-lease-native.test.ts",

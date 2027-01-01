@@ -3,7 +3,7 @@
 // is the test's script. No Codex, journal or authority.
 import net from "node:net";
 import { isDeepStrictEqual } from "node:util";
-import { Decoder, frame } from "../../apps/desktop/bridge/frame.ts";
+import { Decoder, frame } from "../../apps/desktop/engine/bridge/frame.ts";
 import {
   maxFrameBytes,
   protocolMajor,
@@ -11,7 +11,7 @@ import {
   validate,
   type ComputerConnectorBinding,
   type Request,
-} from "../../apps/desktop/bridge/wire.ts";
+} from "../../apps/desktop/engine/bridge/wire.ts";
 
 export type Fields = Record<string, unknown>;
 /** One answer: data, a refusal or other failure, or none at all. */

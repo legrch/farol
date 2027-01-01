@@ -3,7 +3,7 @@ import { constants as fsConstants, closeSync, fstatSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { lockSupported, openLock, openLockSync } from "../../lock/open.ts";
+import { lockSupported, openLock, openLockSync } from "../lock/open.ts";
 
 // Farol 0.5.34 also locks this inode. Never unlink it.
 const FILE_NAME = "promotion.lease";

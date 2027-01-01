@@ -6,7 +6,7 @@ import { expect, it, vi } from "vitest";
 import {
   createQuitDrain,
   type QuitDrainReceipt,
-} from "../../apps/desktop/quit/drain";
+} from "../../apps/desktop/host/quit/drain";
 import { tunnelFixture } from "../support/tunnel";
 
 // Real processes owned by the real core: the fake client and what it spawns.

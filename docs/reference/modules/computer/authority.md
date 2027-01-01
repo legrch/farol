@@ -219,15 +219,15 @@ owner would have no way left to change the folders.
 `Apply` is a change of the Go settings owner, which is the only writer of the
 document ([how the desktop asks](settings.md#how-the-desktop-asks)).
 
-| In the desktop                                                                              | What it asks                                                               |
-| ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| A settings or folder command that changes authority (`configuration/computer/authority.ts`) | One `computer.authority.change`                                            |
-| The key change, also inside save-and-connect                                                | `computer.custody.configure`, under the reservation of the custody service |
-| Health check and app choice                                                                 | `computer.authority.hold`, kind `check`                                    |
-| Quit and a settings command under way                                                       | `computer.desktop.facts`, pushed when they change                          |
-| ChatGPT tasks, Codex host tasks and page edits (`host/admission.ts`)                        | `computer.desktop.enter` and `leave`                                       |
+| In the desktop                                                                | What it asks                                                               |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| A settings or folder command that changes authority (`computer/authority.ts`) | One `computer.authority.change`                                            |
+| The key change, also inside save-and-connect                                  | `computer.custody.configure`, under the reservation of the custody service |
+| Health check and app choice                                                   | `computer.authority.hold`, kind `check`                                    |
+| Quit and a settings command under way                                         | `computer.desktop.facts`, pushed when they change                          |
+| ChatGPT tasks, Codex host tasks and page edits (`host/admission.ts`)          | `computer.desktop.enter` and `leave`                                       |
 
-`configuration/request.ts` runs one command of the window: it is refused after
+`settings/request.ts` runs one command of the window: it is refused after
 Quit began, counted while it runs, and its answer is
 published once. `host/computer/authority.ts` pushes the facts first and asks only where Go
 has them. A refusal shows its own code, `busy` and a held reservation read as

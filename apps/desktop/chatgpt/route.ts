@@ -9,7 +9,7 @@ import { applyRouteTitle, routeTitle } from "./navigation/title";
 import { createRouteReset } from "./navigation/reset";
 import { createManualTargets, type ManualTargets } from "./navigation/target";
 import type { ChatGptSignInStatusObservation } from "./observation/observe";
-import type { ChatGptPhysicalApi } from "../physical/api";
+import type { ChatGptPhysicalApi } from "./physical/api";
 import { RouteDocument } from "./navigation/document";
 import type { LiveRoute } from "./surface/live";
 import {

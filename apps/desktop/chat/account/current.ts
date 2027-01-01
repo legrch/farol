@@ -1,10 +1,10 @@
 import { isDeepStrictEqual } from "node:util";
 import type { ChatGptRoute } from "../../chatgpt/route";
-import type { ProductConfigurationService } from "../../configuration/product";
-import type { PendingChatGptReadonlyTask } from "../../configuration/ports";
-import type { DesktopGoCore } from "../../core/host";
-import { taskFacts } from "../task/facts";
-import type { PreparedTasks } from "../task/prepared";
+import type { ProductConfigurationService } from "../../settings/product";
+import type { PendingChatGptReadonlyTask } from "../../settings/ports";
+import type { DesktopGoCore } from "../../engine/host";
+import { taskFacts } from "../preview/facts";
+import type { PreparedTasks } from "../preview/prepared";
 
 // Whether the account may be asked about for a pending read-only task. Only the
 // desktop knows that it is the same preview, on the same route and core, and

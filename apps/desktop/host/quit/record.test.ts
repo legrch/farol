@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createForceQuit } from "../../quit/force";
-import { createQuitTerminal } from "../../quit/terminal";
+import { createForceQuit } from "./force";
+import { createQuitTerminal } from "./terminal";
 import { recordQuit, type RecordPorts } from "./record";
 
 // Quit's record step over recording owners. The log is the order of every

@@ -14,8 +14,8 @@ import {
   terminateDesktopStartup,
   windowFailureReporter,
 } from "./reason";
-import { StartAbandoned } from "../bridge/abandon";
-import { BridgeError } from "../bridge/errors";
+import { StartAbandoned } from "../engine/bridge/abandon";
+import { BridgeError } from "../engine/bridge/errors";
 
 describe("startup notice interactivity", () => {
   it("allows the modal notice only for an interactive launch", () => {

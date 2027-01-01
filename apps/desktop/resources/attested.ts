@@ -8,21 +8,21 @@ export type {
   CoreBinaryBinding,
   CoreArtifactDeclaration,
 } from "./verifier.ts";
-import type { Client } from "../bridge/client.ts";
-import { BridgeError } from "../bridge/errors.ts";
-import type { NativeCoreLaunch } from "../bridge/launch.ts";
-import { spawnCore } from "../bridge/spawn.ts";
+import type { Client } from "../engine/bridge/client.ts";
+import { BridgeError } from "../engine/bridge/errors.ts";
+import type { NativeCoreLaunch } from "../engine/bridge/launch.ts";
+import { spawnCore } from "../engine/bridge/spawn.ts";
 import {
   protocolMajor,
   protocolMinor,
   validate,
   type CoreRetirementAcknowledged,
-} from "../bridge/wire.ts";
+} from "../engine/bridge/wire.ts";
 import {
   profileBinding,
   recordTerminal,
   type ProfileBinding,
-} from "../bridge/chat/recorder.ts";
+} from "../engine/bridge/chat/recorder.ts";
 
 export interface TrustedCoreExpectation extends CoreArtifactExpectation {
   readonly profileId: string;

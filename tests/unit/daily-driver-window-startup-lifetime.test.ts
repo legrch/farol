@@ -13,7 +13,7 @@ import type { DesktopEnvironment } from "../../apps/desktop/host/settings";
 // The surface load moved out of main into the task surface factory; its
 // function is read from there under the name main binds.
 const source = fs.readFileSync(
-  new URL("../../apps/desktop/task/surface.ts", import.meta.url),
+  new URL("../../apps/desktop/chat/tabs/surface.ts", import.meta.url),
   "utf8",
 );
 const tree = parse(source, { sourceType: "module", plugins: ["typescript"] });

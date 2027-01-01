@@ -23,7 +23,7 @@ the engine's own command, `farol computer-mcp`, which needs neither Electron nor
 JavaScript. There is no other Computer MCP server.
 
 Farol starts no runtime child. The local runtime step of startup
-(`apps/desktop/runtime/start.ts`) rechecks the installed execution resources and
+(`apps/desktop/host/runtime/start.ts`) rechecks the installed execution resources and
 marks the shell ready; a refused recheck fails startup there.
 The `--demo` argument shows static synthetic task pages from data URLs, with no
 server behind them.

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { BridgeError } from "../../bridge/errors";
+import { BridgeError } from "../../engine/bridge/errors";
 import { savedSettings, readySettings, chatStartupProfile } from "./profile";
 
 const base = {

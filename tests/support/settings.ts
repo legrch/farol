@@ -8,23 +8,23 @@ import os from "node:os";
 import path from "node:path";
 
 import { commanded } from "../engine/authority";
-import type { Client } from "../../apps/desktop/bridge/client";
-import { unstatedProfile } from "../../apps/desktop/bridge/handshake";
-import { spawnCore } from "../../apps/desktop/bridge/spawn";
+import type { Client } from "../../apps/desktop/engine/bridge/client";
+import { unstatedProfile } from "../../apps/desktop/engine/bridge/handshake";
+import { spawnCore } from "../../apps/desktop/engine/bridge/spawn";
 import {
   changeAuthority,
   type AuthorityReply,
-} from "../../apps/desktop/bridge/computer/authority";
-import { SettingsDocuments } from "../../apps/desktop/bridge/computer/settings";
-import type { SettingsDocumentState } from "../../apps/desktop/bridge/wire";
+} from "../../apps/desktop/engine/bridge/computer/authority";
+import { SettingsDocuments } from "../../apps/desktop/engine/bridge/computer/settings";
+import type { SettingsDocumentState } from "../../apps/desktop/engine/bridge/wire";
 import type {
   MutationResult,
   ProductConfigurationDependencies,
-} from "../../apps/desktop/configuration/settings/input";
+} from "../../apps/desktop/settings/input";
 import {
   ProductConfigurationService,
   type SettingsLink,
-} from "../../apps/desktop/configuration/product";
+} from "../../apps/desktop/settings/product";
 import type {
   ProductSettings,
   WorkspaceGitMetadata,

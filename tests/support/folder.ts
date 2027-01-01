@@ -4,12 +4,12 @@ import {
   type ProductConfigurationSnapshot,
 } from "../../apps/desktop/ipc/configuration/contract";
 import { guidedSettingsFixture } from "../fixtures/guided-onboarding";
-import { validate, type Json } from "../../apps/desktop/bridge/wire";
+import { validate, type Json } from "../../apps/desktop/engine/bridge/wire";
 import { createDesktopAuthority } from "../../apps/desktop/host/computer/authority";
 import {
   createFolderCommands,
   type FolderCommand,
-} from "../../apps/desktop/configuration/computer/folder/commands";
+} from "../../apps/desktop/computer/folder/commands";
 
 // The desktop's side of the folder commands over a scripted link to Go and no
 // real dialog. What Go judges is tested in Go; the whole path over a real core

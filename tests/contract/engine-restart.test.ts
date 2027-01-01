@@ -20,18 +20,18 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 
-import type { Client } from "../../apps/desktop/bridge/client.ts";
-import type { ClientEnd } from "../../apps/desktop/bridge/listeners.ts";
-import { spawnCore } from "../../apps/desktop/bridge/spawn.ts";
-import { Decoder } from "../../apps/desktop/bridge/frame.ts";
-import { TaskRegistryBridge } from "../../apps/desktop/bridge/task/registry.ts";
-import { SettingsDocuments } from "../../apps/desktop/bridge/computer/settings.ts";
-import type { Request } from "../../apps/desktop/bridge/wire.ts";
+import type { Client } from "../../apps/desktop/engine/bridge/client.ts";
+import type { ClientEnd } from "../../apps/desktop/engine/bridge/listeners.ts";
+import { spawnCore } from "../../apps/desktop/engine/bridge/spawn.ts";
+import { Decoder } from "../../apps/desktop/engine/bridge/frame.ts";
+import { TaskRegistryBridge } from "../../apps/desktop/engine/bridge/chat/registry.ts";
+import { SettingsDocuments } from "../../apps/desktop/engine/bridge/computer/settings.ts";
+import type { Request } from "../../apps/desktop/engine/bridge/wire.ts";
 import type { EngineState } from "../../apps/desktop/ipc/shell/runtime.ts";
 import {
   createReplacement,
   type Engine as Core,
-} from "../../apps/desktop/core/replace.ts";
+} from "../../apps/desktop/engine/replace.ts";
 import { createCell } from "../../apps/desktop/host/cell.ts";
 import { createSequence } from "../../apps/desktop/host/startup/sequence.ts";
 import { OperationsStore } from "../../apps/desktop/operations/store.ts";
