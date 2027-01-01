@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -39,10 +40,10 @@ func (c *Child) Handle() string { return c.handle }
 // by retention.
 func (c *Child) WaitForCompletion(ctx context.Context) error {
 	if ctx == nil || ctx.Err() != nil {
-		return &process.NativeFailure{}
+		return &domain.NativeFailure{}
 	}
 	if c == nil || c.done == nil {
-		return &process.NativeFailure{Unknown: true}
+		return &domain.NativeFailure{Unknown: true}
 	}
 	select {
 	case <-ctx.Done():
@@ -154,9 +155,9 @@ func window(data []byte, offset uint64) ([]byte, bool) {
 	}
 	return append([]byte(nil), data[int(offset):int(end)]...), true
 }
-func (c *Child) Read(ctx context.Context, request client.Window) (*process.Observation, error) {
+func (c *Child) Read(ctx context.Context, request process.Window) (*process.Observation, error) {
 	if ctx == nil || ctx.Err() != nil {
-		return nil, &process.NativeFailure{}
+		return nil, &domain.NativeFailure{}
 	}
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
@@ -164,11 +165,11 @@ func (c *Child) Read(ctx context.Context, request client.Window) (*process.Obser
 	request.StderrOffset = process.Position(request.StderrOffset, c.stderrDropped, uint64(len(c.stderr)), request.Tail)
 	out, ok := ringWindow(c.stdout, c.stdoutDropped, request.StdoutOffset)
 	if !ok {
-		return nil, &process.NativeFailure{}
+		return nil, &domain.NativeFailure{}
 	}
 	diagnostic, ok := ringWindow(c.stderr, c.stderrDropped, request.StderrOffset)
 	if !ok {
-		return nil, &process.NativeFailure{}
+		return nil, &domain.NativeFailure{}
 	}
 	var code *int
 	if c.code != nil {

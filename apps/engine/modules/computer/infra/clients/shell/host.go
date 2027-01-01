@@ -52,7 +52,7 @@ func fencedFactory(ctx context.Context, config Config, now clock.Clock, state wo
 		protectedState: &processclient.ProtectedBundle{Path: state.Path, Identity: authority.RootIdentity{Device: state.Device, Inode: state.Inode}}}
 	fenced := confinement.Config{RuntimeID: config.RuntimeID, System: system, Lifetime: ctx, Clock: now}
 	fenced.System.Tools = slices.Clone(system.Tools)
-	f.prepare = func(ctx context.Context, command processclient.Command, policy processclient.SeatbeltSelection, invocation process.Invocation) (client.Selected, error) {
+	f.prepare = func(ctx context.Context, command processclient.Command, policy processclient.SeatbeltSelection, invocation process.Invocation) (client.Prepared, error) {
 		return confinement.New(ctx, fenced, command, policy, invocation)
 	}
 	return f

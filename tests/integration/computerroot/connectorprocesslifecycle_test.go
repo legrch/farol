@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	processrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/process"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -146,7 +147,7 @@ func TestConnectorProcessLifecycleLostStartDisclosureRetainsOriginal(t *testing.
 	if start != nil || err == nil || child.spawns != 1 {
 		t.Fatal("fixture did not lose original disclosure")
 	}
-	var failure *process.Failure
+	var failure *domain.ProcessFailure
 	if !errors.As(err, &failure) || failure.Code != "PROCESS_OUTCOME_UNKNOWN" || !failure.Unknown {
 		t.Fatal("dispatched process was classified as refused", err)
 	}

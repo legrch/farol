@@ -5,7 +5,8 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 )
 
@@ -14,7 +15,7 @@ import (
 // descriptor. Application read admission must gate every call outside owners.
 type WorkspaceObservation struct {
 	selected client.ObservedWorkspace
-	observe  func(context.Context, client.Root) (client.Root, error)
+	observe  func(context.Context, workspace.Root) (workspace.Root, error)
 }
 
 var _ client.ObservationWorkspace = (*WorkspaceObservation)(nil)
@@ -30,14 +31,14 @@ func NewObservationWorkspace(original client.ObservedWorkspace) (*WorkspaceObser
 
 // The private boundary exists for CPU fixtures only. No caller/request can
 // install a mutable callback or select another measurement mechanism.
-func newObservationWorkspace(original client.ObservedWorkspace, observe func(context.Context, client.Root) (client.Root, error)) (*WorkspaceObservation, error) {
+func newObservationWorkspace(original client.ObservedWorkspace, observe func(context.Context, workspace.Root) (workspace.Root, error)) (*WorkspaceObservation, error) {
 	decimal := func(value string) bool {
 		n, err := strconv.ParseUint(value, 10, 64)
 		return err == nil && strconv.FormatUint(n, 10) == value
 	}
 	if observe == nil || !bindingID(original.WorkspaceID) || !absolutePolicyPath(original.Root) ||
 		!decimal(original.RootIdentity.Device) || !decimal(original.RootIdentity.Inode) {
-		return nil, &process.NativeFailure{}
+		return nil, &domain.NativeFailure{}
 	}
 	return &WorkspaceObservation{selected: original, observe: observe}, nil
 }
@@ -48,14 +49,14 @@ func newObservationWorkspace(original client.ObservedWorkspace, observe func(con
 // positive observation and causes no automatic retry, alternate path or effect.
 func (w *WorkspaceObservation) ObserveWorkspace(ctx context.Context) (*client.ObservedWorkspace, error) {
 	if w == nil || w.observe == nil || ctx == nil || ctx.Err() != nil {
-		return nil, &process.NativeFailure{}
+		return nil, &domain.NativeFailure{}
 	}
-	selected := client.Root{Path: w.selected.Root, Device: w.selected.RootIdentity.Device, Inode: w.selected.RootIdentity.Inode}
+	selected := workspace.Root{Path: w.selected.Root, Device: w.selected.RootIdentity.Device, Inode: w.selected.RootIdentity.Inode}
 	measured, err := w.observe(ctx, selected)
 	if err != nil || measured != selected || ctx.Err() != nil {
 		// Native errors/paths remain private. Observation refusal cannot be
 		// interpreted as a process outcome or permission to execute again.
-		return nil, &process.NativeFailure{}
+		return nil, &domain.NativeFailure{}
 	}
 	out := w.selected
 	return &out, nil

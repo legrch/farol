@@ -2,6 +2,7 @@ package process
 
 import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -38,13 +39,13 @@ func (s ConnectorScope) Readable(read ReadScope, binding authority.Binding) erro
 		return authority.Fail("AUTHORITY_OWNER_MISMATCH", "task-grant")
 	}
 	if !s.BelongsTo(read.ConnectionID) {
-		return &Failure{Code: "PROCESS_RESULT_UNAVAILABLE"}
+		return &domain.ProcessFailure{Code: "PROCESS_RESULT_UNAVAILABLE"}
 	}
 	if read.Host.ProfileID != s.Host.ProfileID || read.ComputerID != s.ComputerID {
 		return authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy")
 	}
 	if !Identifier(binding.SessionID) || !Identifier(binding.TaskID) || !Identifier(binding.ParticipantID) || !Identifier(binding.TurnID) || binding.TaskEpoch > 9007199254740991 {
-		return &Failure{Code: "PROCESS_INPUT_INVALID"}
+		return &domain.ProcessFailure{Code: "PROCESS_INPUT_INVALID"}
 	}
 	return nil
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
@@ -36,21 +37,21 @@ type Config struct {
 // New prepares one command and starts nothing. The approval, scopes and
 // exclusions decide as in the Seatbelt compiler; what Landlock cannot express
 // is refused instead of being left out.
-func New(ctx context.Context, config Config, command processclient.Command, selection processclient.SeatbeltSelection, invocation process.Invocation) (client.Selected, error) {
+func New(ctx context.Context, config Config, command processclient.Command, selection processclient.SeatbeltSelection, invocation process.Invocation) (client.Prepared, error) {
 	return prepare(ctx, config, command, selection, invocation, processclient.LiveRootIdentity)
 }
 
 // discard removes the private directory of a start that ran nothing. A directory
 // that holds anything stays, and so does one whose start is unknown.
 func discard(scratch string, err error) {
-	var native *process.NativeFailure
+	var native *domain.NativeFailure
 	if errors.As(err, &native) && native.Unknown || !privateDirectory(scratch) {
 		return
 	}
 	_ = os.Remove(scratch)
 }
 
-func prepare(ctx context.Context, config Config, command processclient.Command, selection processclient.SeatbeltSelection, invocation process.Invocation, identity func(string) (authority.RootIdentity, error)) (selected client.Selected, err error) {
+func prepare(ctx context.Context, config Config, command processclient.Command, selection processclient.SeatbeltSelection, invocation process.Invocation, identity func(string) (authority.RootIdentity, error)) (selected client.Prepared, err error) {
 	defer func() {
 		if err != nil {
 			discard(selection.Scratch, err)
@@ -107,7 +108,7 @@ type prepared struct {
 	attempted bool
 }
 
-var _ client.Selected = (*prepared)(nil)
+var _ client.Prepared = (*prepared)(nil)
 var _ client.PolicyBound = (*prepared)(nil)
 
 func (p *prepared) Seal() process.Seal { return p.seal }
@@ -211,9 +212,9 @@ func startFence(ctx context.Context, launch fence.Launch) (fencedProcess, error)
 
 // refused is a start that ran nothing, with its closed reason.
 func refused(reason string) error {
-	return &process.NativeFailure{Reason: process.ParseNativeRefusalReason(reason)}
+	return &domain.NativeFailure{Reason: domain.ParseNativeRefusalReason(reason)}
 }
 
 func unknown() error {
-	return &process.NativeFailure{Unknown: true}
+	return &domain.NativeFailure{Unknown: true}
 }

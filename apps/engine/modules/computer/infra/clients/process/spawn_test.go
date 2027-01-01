@@ -25,6 +25,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/pkg/fence"
 )
@@ -351,7 +352,7 @@ func TestStartedWatchdogClaimsNothingOfACommandThatNeverRan(t *testing.T) {
 		f.prepare(f.shell(": > started"))
 		if stop {
 			// The end of the channel may overtake the answer to the stop.
-			var failure *process.NativeFailure
+			var failure *domain.NativeFailure
 			if err := f.child.Kill(); err != nil && (!errors.As(err, &failure) || !failure.Unknown) {
 				t.Fatal(err)
 			}
@@ -519,7 +520,7 @@ func TestWatchdogStatusOfARefusedSignalIsUnknown(t *testing.T) {
 		command := exec.Command("/bin/sh", "-c", script)
 		must(t, command.Start())
 		err := (&nativeWatchdogProcess{command, syscall.Kill}).Wait()
-		var failure *process.NativeFailure
+		var failure *domain.NativeFailure
 		if (err != nil) != unknown || unknown && (!errors.As(err, &failure) || !failure.Unknown) {
 			t.Errorf("%s: %v", script, err)
 		}
@@ -728,7 +729,7 @@ func TestWatchdogIsNotStartedWithoutItsOwner(t *testing.T) {
 	cancel()
 	for _, ctx := range []context.Context{context.Background(), ended} {
 		helper, channel, err := startWatchdog(ctx, "/bin/sh", t.TempDir(), func() error { return refusal })
-		var failure *process.NativeFailure
+		var failure *domain.NativeFailure
 		if helper != nil || channel != nil || !errors.As(err, &failure) || failure.Unknown {
 			t.Fatal(helper, channel, err)
 		}
@@ -931,7 +932,7 @@ func TestWatchdogCancelsAFencedCommandForTheEngine(t *testing.T) {
 
 func TestWatchdogMissingProcess(t *testing.T) {
 	for _, p := range []*nativeWatchdogProcess{nil, {}, {command: &exec.Cmd{}}} {
-		var failure *process.NativeFailure
+		var failure *domain.NativeFailure
 		if p.killed() || !errors.As(p.Wait(), &failure) || !failure.Unknown {
 			t.Fatal("missing handle reported a known exit")
 		}

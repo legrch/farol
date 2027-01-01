@@ -24,6 +24,10 @@ type Spawn struct {
 // Prepared is a selected launch, never a lookup by body IDs. Spawn is one attempt.
 // Its producer owns the exact child, output, deadline and cancellation request.
 // It must not automatically signal again after a refused/unknown signal.
+// The prepared launch of one exact invocation holds its own copy of it. Seal is
+// a pure immutable value observation, never native IO. Its digest covers
+// runtime/session/model/admission, args/stdin and trusted
+// executable/environment/root policy. It never persists command text itself.
 type Prepared interface {
 	PolicyBound
 	Seal() process.Seal
@@ -47,18 +51,14 @@ type Child interface {
 	Cancel(context.Context) (*CancelReceipt, error)
 }
 
-// Selected is the prepared launch of one exact invocation, of which it holds its
-// own copy. Seal is a pure immutable value observation, never native IO.
-// Its digest covers runtime/session/model/admission, args/stdin and trusted
-// executable/environment/root policy. It never persists command text itself.
-type Selected interface {
-	Prepared
-}
-
 // PolicyBound is a pure comparison with the SAME current coherent authority
 // snapshot. It runs under WithSnapshot and must perform no IO, evidence lookup,
 // admission or renewal. A prepared restrictive profile cannot use another
 // participant's broader policy just because cwd is still permitted.
+// A producer of immutable launches answers it too. It makes them without
+// process/provider effects, journal publication or authority renewal; IO (if
+// needed for read-only preparation) runs outside owner callbacks. No unapproved
+// executor fallback.
 type PolicyBound interface {
 	MatchesPolicy(authority.Snapshot) bool
 }
@@ -84,23 +84,3 @@ type ObservationWorkspace interface {
 type ChildCompletion interface {
 	WaitForCompletion(context.Context) error
 }
-
-// Scope comes from the trusted selected runtime producer, never a request. It
-// is correlation/policy context, not admission or native qualification proof.
-type Scope struct {
-	RuntimeID, WorkspaceID, Root, Cwd string
-	RootIdentity                      authority.RootIdentity
-	Write                             bool
-}
-
-// InvocationPreparer is a producer of immutable launches, made without
-// process/provider effects, journal publication or authority renewal. IO (if
-// needed for read-only preparation) runs outside owner callbacks. No unapproved
-// executor fallback.
-type InvocationPreparer interface {
-	PolicyBound
-}
-
-// Window is process.Window for the process package, whose bytes are pinned to
-// its last qualification on a Mac. It goes with the next one.
-type Window = process.Window

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // CPU control/binding tests ONLY. Fake native facts are explicit measurements,
@@ -409,7 +409,7 @@ func TestRootScopedPlatformImmutableSelectionAndInvocation(t *testing.T) {
 	view.Binding.SessionID = "changed"
 	view.Confinement.ProfileSHA256 = strings.Repeat("9", 64)
 	copied := *q
-	if copied.InvocationSHA256() == "" || s.Binding() != binding || binding.AssuranceID != RootScopedPlatformAssurance || !digestValue(binding.SupportSHA256) || !digestValue(binding.SelectionSHA256) {
+	if copied.frozen.digest == "" || s.Binding() != binding || binding.AssuranceID != RootScopedPlatformAssurance || !digestValue(binding.SupportSHA256) || !digestValue(binding.SelectionSHA256) {
 		t.Fatal("missing immutable bindings")
 	}
 	if err := copied.ValidateBound(context.Background(), original, wrapped, deadline); err != nil {
@@ -715,7 +715,7 @@ func TestRootBindingsRefuseConflictingEffectiveOverlaps(t *testing.T) {
 					w[0], w[1] = w[1], w[0]
 				}
 				plan, err := compileSeatbelt(s, c)
-				var failure *process.NativeFailure
+				var failure *domain.NativeFailure
 				if plan != nil || !errors.As(err, &failure) || failure.Unknown {
 					t.Fatalf("conflict accepted: %s ownerRead=%v reverse=%v: %v", secondary, ownerRead, reverse, err)
 				}
@@ -1152,4 +1152,12 @@ func TestRootScopedShSelectorMetadataRequiresSelectedShell(t *testing.T) {
 	if err != nil || strings.Contains(old.source, "/private/var/select") {
 		t.Fatal("legacy policy changed", err)
 	}
+}
+
+// WrappedCommand is a copy of the command that a selection wraps.
+func (s *RootScopedPlatformSelection) WrappedCommand() Command {
+	if s == nil || s.frozen == nil {
+		return Command{}
+	}
+	return copyCommand(s.frozen.wrapped)
 }

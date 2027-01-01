@@ -16,6 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -393,7 +394,7 @@ type processTestSelected struct {
 	deadline time.Time
 }
 
-var _ client.Selected = (*processTestSelected)(nil)
+var _ client.Prepared = (*processTestSelected)(nil)
 
 func (p *processTestSelected) Seal() process.Seal { return p.seal }
 func (p *processTestSelected) Invocation() process.Invocation {
@@ -403,7 +404,7 @@ func (p *processTestSelected) Spawn(ctx context.Context, req client.Spawn) (clie
 	p.calls++
 	p.deadline = req.Deadline
 	if err := req.Check(ctx); err != nil {
-		return nil, &process.NativeFailure{}
+		return nil, &domain.NativeFailure{}
 	}
 	if p.err != nil {
 		return nil, p.err
@@ -474,7 +475,7 @@ func TestConnectorProcessServiceRetainedReservationCannotSpawnAgain(t *testing.T
 			r, m, s, i := processFixture()
 			e, p, now := processServiceFixture(i, s)
 			if mode == "lost-spawn-ack" {
-				p.err = &process.NativeFailure{Unknown: true}
+				p.err = &domain.NativeFailure{Unknown: true}
 			}
 			if mode == "lost-reserve-ack" {
 				m.createErr = errors.New("lost ack")
@@ -496,7 +497,7 @@ func TestConnectorProcessServiceRetainedReservationCannotSpawnAgain(t *testing.T
 					}
 				}
 			} else {
-				var f *process.Failure
+				var f *domain.ProcessFailure
 				if out != "" || !errors.As(first, &f) || !f.Unknown {
 					t.Fatal("original uncertainty lost", first)
 				}
@@ -515,7 +516,7 @@ func TestConnectorProcessServiceRetainedReservationCannotSpawnAgain(t *testing.T
 				t.Fatal(err)
 			}
 			out, err = restarted.Dispatch(context.Background())
-			var f *process.Failure
+			var f *domain.ProcessFailure
 			if out != "" || !errors.As(err, &f) || !f.Unknown || f.Code != "PROCESS_RESERVATION_UNKNOWN" {
 				t.Fatal("restart minted permission", out, err)
 			}

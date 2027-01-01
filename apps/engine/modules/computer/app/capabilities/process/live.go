@@ -119,7 +119,7 @@ func (s *live) check(ctx context.Context, lease capability.Execution, disclose f
 	})
 	if err != nil {
 		var known *domain.AuthorityFailure
-		var local *process.Failure
+		var local *domain.ProcessFailure
 		if errors.As(err, &known) || errors.As(err, &local) {
 			return err
 		}

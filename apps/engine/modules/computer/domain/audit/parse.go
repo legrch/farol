@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"unicode"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func parseTarget(raw json.RawMessage) (Target, bool) {
@@ -180,7 +180,7 @@ func ParseDetails(raw json.RawMessage) (Details, bool) {
 
 func nativeReason(raw json.RawMessage) (string, bool) {
 	value, _ := text(raw)
-	return string(process.ParseNativeRefusalReason(value)), true
+	return string(domain.ParseNativeRefusalReason(value)), true
 }
 
 var (

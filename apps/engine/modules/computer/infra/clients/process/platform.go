@@ -15,8 +15,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 const (
@@ -98,7 +98,7 @@ func NewRootScopedPlatformStrategy(ctx context.Context, support RootScopedPlatfo
 
 func newRootScopedPlatformStrategy(ctx context.Context, support RootScopedPlatformSupport, now clock.Clock, facts platformFactPort) (*RootScopedPlatformStrategy, error) {
 	if !validPlatformSupport(support) || facts == nil || now == nil {
-		return nil, &process.NativeFailure{Reason: process.RefusalConfinementPolicy}
+		return nil, &domain.NativeFailure{Reason: domain.RefusalConfinementPolicy}
 	}
 	support.Imports = slices.Clone(support.Imports)
 	support.Executables = slices.Clone(support.Executables)
@@ -106,7 +106,7 @@ func newRootScopedPlatformStrategy(ctx context.Context, support RootScopedPlatfo
 	support.GitRuntimeResources = cloneGitRuntime(support.GitRuntimeResources)
 	digest, err := platformDigest(support)
 	if err != nil {
-		return nil, &process.NativeFailure{Reason: process.RefusalConfinementPolicy}
+		return nil, &domain.NativeFailure{Reason: domain.RefusalConfinementPolicy}
 	}
 	s := &RootScopedPlatformStrategy{&platformSupport{descriptor: support, digest: digest, facts: facts, clock: now, ownerUID: facts.effectiveUID()}}
 	bundle, err := s.observeBundle(ctx)
@@ -126,7 +126,7 @@ func newRootScopedPlatformStrategy(ctx context.Context, support RootScopedPlatfo
 	s.frozen.gitRuntime = resources
 	if support.ProtectedBundle != nil {
 		if err := s.inspect(ctx); err != nil {
-			return nil, refusalAt(err, process.RefusalConfinementPolicy)
+			return nil, refusalAt(err, domain.RefusalConfinementPolicy)
 		}
 	}
 	return s, nil
@@ -203,7 +203,7 @@ func (s *RootScopedPlatformStrategy) Binding() PlatformStrategyBinding {
 
 func (s *RootScopedPlatformStrategy) observe(ctx context.Context) ([]platformFileFacts, error) {
 	refuse := func() ([]platformFileFacts, error) {
-		return nil, &process.NativeFailure{Reason: process.RefusalExecutableIntegrity}
+		return nil, &domain.NativeFailure{Reason: domain.RefusalExecutableIntegrity}
 	}
 	if s == nil || s.frozen == nil || ctx == nil || ctx.Err() != nil {
 		return refuse()
@@ -250,7 +250,7 @@ func (s *RootScopedPlatformStrategy) observe(ctx context.Context) ([]platformFil
 // Observe only the directory binding; no dependency tree walk or byte attestation.
 func (s *RootScopedPlatformStrategy) observeBundle(ctx context.Context) (*platformDirectoryFacts, error) {
 	if s == nil || s.frozen == nil || ctx == nil || ctx.Err() != nil {
-		return nil, &process.NativeFailure{Reason: process.RefusalDirectoryPolicy}
+		return nil, &domain.NativeFailure{Reason: domain.RefusalDirectoryPolicy}
 	}
 	bundle := s.frozen.descriptor.ProtectedBundle
 	if bundle == nil {
@@ -260,14 +260,14 @@ func (s *RootScopedPlatformStrategy) observeBundle(ctx context.Context) (*platfo
 	if err != nil || f.path != bundle.Path || f.identity != bundle.Identity ||
 		f.filesystem != "apfs" || !f.local || f.nested ||
 		(f.mount != "/" && !absolutePolicyPath(f.mount)) || ctx.Err() != nil {
-		return nil, &process.NativeFailure{Reason: process.RefusalDirectoryPolicy}
+		return nil, &domain.NativeFailure{Reason: domain.RefusalDirectoryPolicy}
 	}
 	return &f, nil
 }
 
 func (s *RootScopedPlatformStrategy) inspect(ctx context.Context) error {
 	if s == nil || s.frozen == nil || len(s.frozen.files) == 0 {
-		return &process.NativeFailure{Reason: process.RefusalExecutableIntegrity}
+		return &domain.NativeFailure{Reason: domain.RefusalExecutableIntegrity}
 	}
 	observed, err := s.observe(ctx)
 	bundle, bundleErr := s.observeBundle(ctx)
@@ -277,13 +277,13 @@ func (s *RootScopedPlatformStrategy) inspect(ctx context.Context) error {
 	}
 	resources, resourceErr := s.observeGitRuntime(ctx)
 	if err != nil || !slices.Equal(observed, s.frozen.files) {
-		return refusalAt(err, process.RefusalExecutableIntegrity)
+		return refusalAt(err, domain.RefusalExecutableIntegrity)
 	}
 	if bundleErr != nil || !bundleSame {
-		return refusalAt(bundleErr, process.RefusalDirectoryPolicy)
+		return refusalAt(bundleErr, domain.RefusalDirectoryPolicy)
 	}
 	if resourceErr != nil || !sameGitRuntimeObservation(resources, s.frozen.gitRuntime) {
-		return refusalAt(resourceErr, process.RefusalRuntimeIntegrity)
+		return refusalAt(resourceErr, domain.RefusalRuntimeIntegrity)
 	}
 	return nil
 }
@@ -314,7 +314,7 @@ type platformOriginalDeadline struct {
 // the SAME authority snapshot, measurement, reservation and one-start lifecycle.
 func (s *RootScopedPlatformStrategy) Select(ctx context.Context, policy SeatbeltSelection, original Command) (*RootScopedPlatformSelection, error) {
 	refuse := func() (*RootScopedPlatformSelection, error) {
-		return nil, &process.NativeFailure{Reason: process.RefusalConfinementPolicy}
+		return nil, &domain.NativeFailure{Reason: domain.RefusalConfinementPolicy}
 	}
 	if s == nil || s.frozen == nil || original.Binding == nil || original.Confinement == nil ||
 		policy.FilePolicy != authority.RootScopedFiles || policy.Git != RootScopedGit || policy.Network != authority.NoNetwork ||
@@ -340,7 +340,7 @@ func (s *RootScopedPlatformStrategy) Select(ctx context.Context, policy Seatbelt
 	policy.GitRuntimeResources = cloneGitRuntime(policy.GitRuntimeResources)
 	policy.HostRuntime = cloneHostRuntime(policy.HostRuntime)
 	if !s.mountBoundariesCurrent(ctx, policy, original) {
-		return nil, refusalAt(nil, process.RefusalFilesystemPolicy)
+		return nil, refusalAt(nil, domain.RefusalFilesystemPolicy)
 	}
 	original = copyCommand(original)
 	wrapped, err := platformWrappedCommand(policy, original)
@@ -394,7 +394,7 @@ func platformWrappedCommand(policy SeatbeltSelection, original Command) (Command
 	selected := &Seatbelt{selection: policy}
 	bound, err := selected.bind(original)
 	if err != nil || original.Confinement == nil || *original.Confinement != *bound.Confinement {
-		return Command{}, &process.NativeFailure{Reason: process.RefusalConfinementPolicy}
+		return Command{}, &domain.NativeFailure{Reason: domain.RefusalConfinementPolicy}
 	}
 	plan, err := compileSeatbelt(policy, original)
 	if err != nil {
@@ -404,7 +404,7 @@ func platformWrappedCommand(policy SeatbeltSelection, original Command) (Command
 	wrapped.Executable, wrapped.ExecutableSHA256 = seatbeltExecutable, policy.MechanismSHA256
 	wrapped.Args = append(append(slices.Clone(plan.arguments), original.Executable), original.Args...)
 	if !platformWrappedText(wrapped) {
-		return Command{}, &process.NativeFailure{Reason: process.RefusalConfinementPolicy}
+		return Command{}, &domain.NativeFailure{Reason: domain.RefusalConfinementPolicy}
 	}
 	return wrapped, nil
 }
@@ -415,19 +415,13 @@ func (s *RootScopedPlatformSelection) Binding() PlatformStrategyBinding {
 	}
 	return s.frozen.binding
 }
-func (s *RootScopedPlatformSelection) WrappedCommand() Command {
-	if s == nil || s.frozen == nil {
-		return Command{}
-	}
-	return copyCommand(s.frozen.wrapped)
-}
 
 // BindInvocation is called inside the ORIGINAL Spawn/StartLease. It is read-only
 // support/class inspection, not a child certificate or a release. Rebinding with
 // a different deadline refuses, including after copying or a failed inspection.
 func (s *RootScopedPlatformSelection) BindInvocation(ctx context.Context, original, wrapped Command, deadline time.Time) (*RootScopedPlatformQualification, error) {
 	refuse := func() (*RootScopedPlatformQualification, error) {
-		return nil, &process.NativeFailure{Reason: process.RefusalConfinementPolicy}
+		return nil, &domain.NativeFailure{Reason: domain.RefusalConfinementPolicy}
 	}
 	if s == nil || s.frozen == nil {
 		return refuse()
@@ -440,20 +434,20 @@ func (s *RootScopedPlatformSelection) BindInvocation(ctx context.Context, origin
 	sameTime := f.deadline.value.Equal(deadline)
 	f.deadline.mutex.Unlock()
 	if !sameTime || !f.current(ctx, deadline) || !samePlatformCommand(original, f.original) || !samePlatformCommand(wrapped, f.wrapped) {
-		return nil, refusalAt(nil, process.RefusalAdmissionPolicy)
+		return nil, refusalAt(nil, domain.RefusalAdmissionPolicy)
 	}
 	if err := f.strategy.inspect(ctx); err != nil {
 		return nil, err
 	}
 	directories, err := f.inspectDirectories(ctx)
 	if err != nil {
-		return nil, refusalAt(err, process.RefusalConfinementPolicy)
+		return nil, refusalAt(err, domain.RefusalConfinementPolicy)
 	}
 	if f.prepared == nil || !slices.Equal(directories, f.prepared) {
-		return nil, refusalAt(nil, process.RefusalDirectoryPolicy)
+		return nil, refusalAt(nil, domain.RefusalDirectoryPolicy)
 	}
 	if !f.current(ctx, deadline) {
-		return nil, refusalAt(nil, process.RefusalAdmissionPolicy)
+		return nil, refusalAt(nil, domain.RefusalAdmissionPolicy)
 	}
 	digest, err := platformDigest(struct {
 		Binding     PlatformStrategyBinding
@@ -482,14 +476,14 @@ type platformDirectoryBinding struct {
 
 func (s *platformSelection) inspectDirectories(ctx context.Context) ([]platformDirectoryBinding, error) {
 	refuse := func() ([]platformDirectoryBinding, error) {
-		return nil, &process.NativeFailure{Reason: process.RefusalConfinementPolicy}
+		return nil, &domain.NativeFailure{Reason: domain.RefusalConfinementPolicy}
 	}
 	if s.policy.HostRuntime != nil {
 		reader, ok := s.strategy.frozen.facts.(interface {
 			hostRuntime(context.Context, *HostRuntimePlan) error
 		})
 		if !ok || reader.hostRuntime(ctx, s.policy.HostRuntime) != nil {
-			return nil, refusalAt(nil, process.RefusalRuntimeIntegrity)
+			return nil, refusalAt(nil, domain.RefusalRuntimeIntegrity)
 		}
 	}
 	plan, err := compileSeatbelt(s.policy, s.original)
@@ -497,7 +491,7 @@ func (s *platformSelection) inspectDirectories(ctx context.Context) ([]platformD
 		return nil, err
 	}
 	if !s.strategy.mountBoundariesCurrent(ctx, s.policy, s.original) {
-		return nil, refusalAt(nil, process.RefusalFilesystemPolicy)
+		return nil, refusalAt(nil, domain.RefusalFilesystemPolicy)
 	}
 	type directory struct {
 		path     string
@@ -524,7 +518,7 @@ func (s *platformSelection) inspectDirectories(ctx context.Context) ([]platformD
 		}
 		approved, err := s.strategy.frozen.facts.directory(ctx, root.ApprovedRoot)
 		if err != nil || approved.path != root.ApprovedRoot || approved.identity.Device == "" {
-			return nil, refusalAt(nil, process.RefusalDirectoryPolicy)
+			return nil, refusalAt(nil, domain.RefusalDirectoryPolicy)
 		}
 		directories = append(directories, directory{root.ApprovedRoot, authority.RootIdentity{}, approved.identity.Device},
 			directory{root.ScopeRoot, authority.RootIdentity{}, approved.identity.Device})
@@ -536,16 +530,16 @@ func (s *platformSelection) inspectDirectories(ctx context.Context) ([]platformD
 		}
 		f, err := s.strategy.frozen.facts.directory(ctx, d.path)
 		if err == nil && f.path == d.path && (f.filesystem != "apfs" || !f.local || (s.policy.RootVolumeOnly && f.mount != "/" && f.mount != dataVolumePath) || (f.nested && !s.strategy.deniedMountFacts(f, s.policy.MountDenials))) {
-			return nil, &process.NativeFailure{FilesystemUnsupported: true}
+			return nil, &domain.NativeFailure{FilesystemUnsupported: true}
 		}
 		if err != nil || f.path != d.path ||
 			(f.mount != "/" && !absolutePolicyPath(f.mount)) ||
 			f.identity.Device != d.device || f.identity.Inode == "" || (d.identity != (authority.RootIdentity{}) && f.identity != d.identity) {
-			reason := process.RefusalDirectoryPolicy
+			reason := domain.RefusalDirectoryPolicy
 			if d.path == s.original.Root {
-				reason = process.RefusalWorkspaceRootIdentity
+				reason = domain.RefusalWorkspaceRootIdentity
 			} else if d.path == s.original.Cwd {
-				reason = process.RefusalCwdFence
+				reason = domain.RefusalCwdFence
 			}
 			return nil, refusalAt(nil, reason)
 		}
@@ -562,20 +556,13 @@ type platformInvocation struct {
 	digest      string
 }
 
-func (q *RootScopedPlatformQualification) InvocationSHA256() string {
-	if q == nil || q.frozen == nil {
-		return ""
-	}
-	return q.frozen.digest
-}
-
 // Qualify declares supported OS enforcement PLUS per-invocation measured binding.
 // It cannot prove policy installation from compilation/ready, revoke descendants,
 // renew a lease, run a probe or dispatch. The supervised boundary also rechecks
 // retained launch measurements and current authority before its one release.
 func (q *RootScopedPlatformQualification) Qualify(ctx context.Context, wrapped Command) error {
 	if q == nil || q.frozen == nil {
-		return &process.NativeFailure{Reason: process.RefusalConfinementPolicy}
+		return &domain.NativeFailure{Reason: domain.RefusalConfinementPolicy}
 	}
 	f := q.frozen
 	return q.ValidateBound(ctx, f.selected.original, wrapped, f.deadline)
@@ -584,7 +571,7 @@ func (q *RootScopedPlatformQualification) Qualify(ctx context.Context, wrapped C
 // ValidateBound checks the caller's SAME original, exact wrapper and original
 // deadline. It never silently reinterprets a wrapped command as the original.
 func (q *RootScopedPlatformQualification) ValidateBound(ctx context.Context, original, wrapped Command, deadline time.Time) error {
-	refuse := func() error { return &process.NativeFailure{Reason: process.RefusalConfinementPolicy} }
+	refuse := func() error { return &domain.NativeFailure{Reason: domain.RefusalConfinementPolicy} }
 	if q == nil || q.frozen == nil {
 		return refuse()
 	}
@@ -605,13 +592,13 @@ func (q *RootScopedPlatformQualification) ValidateBound(ctx context.Context, ori
 	}
 	directories, err := s.inspectDirectories(ctx)
 	if err != nil {
-		return refusalAt(err, process.RefusalConfinementPolicy)
+		return refusalAt(err, domain.RefusalConfinementPolicy)
 	}
 	if !slices.Equal(directories, f.directories) {
-		return refusalAt(nil, process.RefusalDirectoryPolicy)
+		return refusalAt(nil, domain.RefusalDirectoryPolicy)
 	}
 	if !s.current(ctx, f.deadline) {
-		return refusalAt(nil, process.RefusalAdmissionPolicy)
+		return refusalAt(nil, domain.RefusalAdmissionPolicy)
 	}
 	return nil
 }

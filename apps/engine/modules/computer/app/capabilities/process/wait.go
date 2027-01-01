@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -60,7 +61,7 @@ func (s *live) Wait(ctx context.Context) error {
 		s.completionFailure = fail("PROCESS_CANCELLED", false)
 	} else if err != nil {
 		s.completionFailure = boundary(err)
-		if failure := s.completionFailure.(*process.Failure); failure.Unknown {
+		if failure := s.completionFailure.(*domain.ProcessFailure); failure.Unknown {
 			s.uncertain = true
 		}
 	} else {

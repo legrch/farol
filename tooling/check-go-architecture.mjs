@@ -1862,13 +1862,8 @@ function domainErrorReports(row, file, tokens, dependencies) {
         row(`errors.go imports no package of a module: ${specifier}`);
     return;
   }
-  // A type that is an error: any type with the method `Error() string`. The
-  // types of computer/domain/process stay there: the Shell package pins their
-  // names.
-  const named = /\/modules\/computer\/domain\/process\/[^/]+$/u.test(file)
-    ? 0
-    : tokens.length;
-  for (let k = 0; k + 4 < named; k++) {
+  // A type that is an error: any type with the method `Error() string`.
+  for (let k = 0; k + 4 < tokens.length; k++) {
     if (tokens[k].value !== "func" || tokens[k + 1].value !== "(") continue;
     // The bracket that closes the receiver: a pointer receiver has one token
     // more than a value receiver.

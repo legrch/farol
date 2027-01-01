@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -51,7 +52,7 @@ func TestChildCompletionContextCancellation(t *testing.T) {
 
 func TestChildCompletionMissingNotificationFailsClosed(t *testing.T) {
 	for _, c := range []*Child{nil, {}} {
-		var failure *process.NativeFailure
+		var failure *domain.NativeFailure
 		if err := c.WaitForCompletion(context.Background()); !errors.As(err, &failure) || !failure.Unknown {
 			t.Fatal("missing notification did not remain unknown", err)
 		}

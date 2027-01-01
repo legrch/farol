@@ -3,6 +3,7 @@ package response
 import (
 	"encoding/base64"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/outcome"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -25,7 +26,7 @@ func Process(call Call, reply Reply, answers string, valid Shapes) Verdict {
 		}
 		verdict := Verdict{Status: reply.Status, Code: reply.Code}
 		if reply.Code == "PROCESS_NATIVE_REFUSED" {
-			verdict.NativeRefusalReason = string(process.ParseNativeRefusalReason(reply.NativeRefusalReason))
+			verdict.NativeRefusalReason = string(domain.ParseNativeRefusalReason(reply.NativeRefusalReason))
 		}
 		return verdict
 	}

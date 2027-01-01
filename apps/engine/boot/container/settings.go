@@ -22,8 +22,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	computerlaunch "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
 	custodyrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/custody"
@@ -162,7 +162,7 @@ func (r *container) startCustody(area *settingsArea, directory string) error {
 
 // readShell verifies the launch's trusted Shell support, or on Linux the host's
 // own, and selects it; a launch without usable support selects no Shell.
-func (a *settingsArea) readShell() (capability.ShellSelection, process.NativeRefusalReason) {
+func (a *settingsArea) readShell() (capability.ShellSelection, domain.NativeRefusalReason) {
 	computer := a.stores.computer
 	host := shell.Host(a.launch.Shell, shell.Launch{ChildLaunchID: a.launch.ChildLaunchID, Home: a.launch.Home, SettingsMutations: a.launch.SettingsMutations})
 	return shell.Selection(a.lifetime, host, access.Clock{}, filesystem.ProtectedRoot(computer.Path, computer.Device, computer.Inode), envelope.ValidID)

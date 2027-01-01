@@ -2,8 +2,6 @@ package process
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"os"
@@ -96,14 +94,6 @@ func cloneHostRuntime(p *HostRuntimePlan) *HostRuntimePlan {
 		return &HostRuntimePlan{}
 	}
 	return &HostRuntimePlan{&snapshot}
-}
-func sameHostRuntime(a, b *HostRuntimePlan) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	aa, e := a.MarshalJSON()
-	bb, f := b.MarshalJSON()
-	return e == nil && f == nil && string(aa) == string(bb)
 }
 func (p *HostRuntimePlan) valid() bool {
 	if p == nil || p.frozen == nil || p.frozen.Assurance != InstalledHostRuntimeAssurance || len(p.frozen.Nodes) > hostRuntimeMaxNodes {
@@ -485,15 +475,6 @@ func (b *hostRuntimeBuilder) finish() (*HostRuntimePlan, error) {
 	return p, nil
 }
 func sortedUnique(values []string) []string { slices.Sort(values); return slices.Compact(values) }
-func (p *HostRuntimePlan) digest() string {
-	bytes, err := p.MarshalJSON()
-	if err != nil {
-		return ""
-	}
-	sum := sha256.Sum256(bytes)
-	return hex.EncodeToString(sum[:])
-}
-
 func hostRuntimeCandidates() []string {
 	return []string{"/Library/Developer/CommandLineTools/usr/bin/git", "/Applications/Xcode.app/Contents/Developer/usr/bin/git", "/opt/homebrew/bin/git", "/usr/local/bin/git"}
 }

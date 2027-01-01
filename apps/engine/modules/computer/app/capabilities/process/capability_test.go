@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -115,7 +116,7 @@ func (p *prepared) Spawn(ctx context.Context, r client.Spawn) (client.Child, err
 		p.before()
 	}
 	if err := r.Check(ctx); err != nil {
-		return nil, &process.NativeFailure{}
+		return nil, &domain.NativeFailure{}
 	}
 	if p.err != nil {
 		return nil, p.err
@@ -234,7 +235,7 @@ func start(t *testing.T, s *live) {
 
 func unknown(t *testing.T, err error) {
 	t.Helper()
-	var failure *process.Failure
+	var failure *domain.ProcessFailure
 	if !errors.As(err, &failure) || !failure.Unknown {
 		t.Fatalf("not classified unknown: %v", err)
 	}
@@ -255,9 +256,9 @@ func (p *policyPrepared) MatchesPolicy(snapshot authority.Snapshot) bool {
 	return p.matches
 }
 
-func failureOf(t *testing.T, err error) *process.Failure {
+func failureOf(t *testing.T, err error) *domain.ProcessFailure {
 	t.Helper()
-	var failure *process.Failure
+	var failure *domain.ProcessFailure
 	if !errors.As(err, &failure) {
 		t.Fatalf("not a process failure: %v", err)
 	}
@@ -350,14 +351,14 @@ func workspaceFixture(s *live, e *startedExecution) *observedWorkspace {
 }
 
 func TestBoundaryPreservesClosedNativeRefusalReasons(t *testing.T) {
-	for _, reason := range []process.NativeRefusalReason{
-		process.RefusalAdmissionPolicy, process.RefusalConfinementPolicy, process.RefusalExecutableIntegrity,
-		process.RefusalWorkspaceRootIdentity, process.RefusalCwdFence, process.RefusalDirectoryPolicy,
-		process.RefusalFilesystemPolicy, process.RefusalRuntimeIntegrity, process.RefusalHelperPreflight, process.RefusalUnclassified,
+	for _, reason := range []domain.NativeRefusalReason{
+		domain.RefusalAdmissionPolicy, domain.RefusalConfinementPolicy, domain.RefusalExecutableIntegrity,
+		domain.RefusalWorkspaceRootIdentity, domain.RefusalCwdFence, domain.RefusalDirectoryPolicy,
+		domain.RefusalFilesystemPolicy, domain.RefusalRuntimeIntegrity, domain.RefusalHelperPreflight, domain.RefusalUnclassified,
 	} {
 		t.Run(string(reason), func(t *testing.T) {
-			var got *process.Failure
-			if !errors.As(boundary(&process.NativeFailure{Reason: reason}), &got) || got.Code != "PROCESS_NATIVE_REFUSED" || got.Unknown || got.NativeRefusalReason != reason {
+			var got *domain.ProcessFailure
+			if !errors.As(boundary(&domain.NativeFailure{Reason: reason}), &got) || got.Code != "PROCESS_NATIVE_REFUSED" || got.Unknown || got.NativeRefusalReason != reason {
 				t.Fatalf("reason lost: %#v", got)
 			}
 		})
@@ -365,13 +366,13 @@ func TestBoundaryPreservesClosedNativeRefusalReasons(t *testing.T) {
 }
 
 func TestBoundaryDoesNotDiscloseUnknownReasonOrReclassifyUnknownEffect(t *testing.T) {
-	for _, reason := range []process.NativeRefusalReason{"", "future_reason", "/outside/private token=fixture"} {
-		var got *process.Failure
-		errors.As(boundary(&process.NativeFailure{Reason: reason}), &got)
-		if got.NativeRefusalReason != process.RefusalUnclassified {
+	for _, reason := range []domain.NativeRefusalReason{"", "future_reason", "/outside/private token=fixture"} {
+		var got *domain.ProcessFailure
+		errors.As(boundary(&domain.NativeFailure{Reason: reason}), &got)
+		if got.NativeRefusalReason != domain.RefusalUnclassified {
 			t.Fatalf("untrusted reason escaped: %#v", got)
 		}
-		errors.As(boundary(&process.NativeFailure{Reason: reason, Unknown: true}), &got)
+		errors.As(boundary(&domain.NativeFailure{Reason: reason, Unknown: true}), &got)
 		if got.Code != "PROCESS_OUTCOME_UNKNOWN" || !got.Unknown || got.NativeRefusalReason != "" {
 			t.Fatalf("unknown effect changed: %#v", got)
 		}

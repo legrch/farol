@@ -20,8 +20,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -570,7 +570,7 @@ func retainedMeasurementFixture(t *testing.T, ctx context.Context) (*retainedLau
 }
 func assertMeasurementRefused(t *testing.T, err error) {
 	t.Helper()
-	var failure *process.NativeFailure
+	var failure *domain.NativeFailure
 	if !errors.As(err, &failure) || failure.Unknown {
 		t.Fatalf("expected known pre-dispatch refusal, got %v", err)
 	}
@@ -745,13 +745,13 @@ func TestRetainedMeasurementPartialCancellationAndCloseErrors(t *testing.T) {
 
 func TestRetainedMeasurementCloserCompatibilityIsIdempotent(t *testing.T) {
 	_, command, launch, fs := rootMeasurementFixture(t)
-	close, err := measureLaunchFiles(context.Background(), command, launch, fs)
-	if err != nil || close == nil {
+	measurement, err := retainLaunchFiles(context.Background(), command, launch, fs)
+	if err != nil || measurement == nil {
 		t.Fatal(err)
 	}
 	fs.assertCloses(t, 0)
-	close()
-	close()
+	measurement.Close()
+	measurement.Close()
 	fs.assertCloses(t, 1)
 }
 

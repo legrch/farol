@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -23,16 +24,13 @@ type Preparer struct {
 
 func NewPreparer(runtimeID string, template Command, qualification Qualification, now clock.Clock) (*Preparer, error) {
 	if !bindingID(runtimeID) || qualification == nil || now == nil || !validCommand(template) || len(template.Args) != 0 || len(template.Input) != 0 || template.Binding != nil {
-		return nil, &process.NativeFailure{}
+		return nil, &domain.NativeFailure{}
 	}
 	return &Preparer{runtimeID: runtimeID, template: copyCommand(template), qualification: qualification, clock: now}, nil
 }
-func (p *Preparer) Scope() client.Scope {
-	return client.Scope{RuntimeID: p.runtimeID, WorkspaceID: p.template.WorkspaceID, Root: p.template.Root, Cwd: p.template.Cwd, RootIdentity: p.template.RootIdentity, Write: p.template.Write}
-}
-func (p *Preparer) Prepare(ctx context.Context, invocation process.Invocation) (client.Selected, error) {
+func (p *Preparer) Prepare(ctx context.Context, invocation process.Invocation) (client.Prepared, error) {
 	if ctx == nil || ctx.Err() != nil || invocation.RuntimeID != p.runtimeID {
-		return nil, &process.NativeFailure{}
+		return nil, &domain.NativeFailure{}
 	}
 	invocation = invocation.Clone()
 	command := copyCommand(p.template)
@@ -45,16 +43,9 @@ func (p *Preparer) Prepare(ctx context.Context, invocation process.Invocation) (
 	}
 	return prepared, nil
 }
-func (p *Prepared) Invocation() process.Invocation {
-	if p.command.Binding == nil {
-		return process.Invocation{}
-	}
-	v := p.command.Binding
-	return process.Invocation{RuntimeID: v.RuntimeID, SessionID: v.SessionID, ModelID: v.ModelID, AdmissionID: v.AdmissionID, Arguments: append([]string(nil), p.command.Args...), Input: append([]byte(nil), p.command.Input...)}
-}
 
-var _ client.InvocationPreparer = (*Preparer)(nil)
-var _ client.Selected = (*Prepared)(nil)
+var _ client.PolicyBound = (*Preparer)(nil)
+var _ client.Prepared = (*Prepared)(nil)
 
 func bindingID(value string) bool {
 	if len(value) < 1 || len(value) > 160 {

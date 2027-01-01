@@ -10,6 +10,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -199,7 +200,7 @@ func TestConnectorProcessLatePublicationFenceWinsDuringObservation(t *testing.T)
 					t.Fatal("known publication prevented current read", err)
 				}
 			} else {
-				var failure *process.Failure
+				var failure *domain.ProcessFailure
 				if out != nil || !errors.As(err, &failure) || !failure.Unknown || ledgerSettled(s.mutations(), start.OperationID) {
 					t.Fatal("late unknown publication disclosed a live terminal result or lost its classification", err)
 				}
@@ -300,7 +301,7 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 				t.Fatal("lost ACK, withdrawal or cancellation disclosed output", fault)
 			}
 			if fault == "lost-ack" {
-				var failed *process.Failure
+				var failed *domain.ProcessFailure
 				if !errors.As(got.err, &failed) || !failed.Unknown {
 					t.Fatal("lost ACK classification changed", got.err)
 				}

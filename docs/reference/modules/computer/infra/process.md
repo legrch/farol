@@ -411,7 +411,7 @@ then compose `NewSeatbelt` with the actual independent `Qualification`. Use its
 `Environment(false)` on the empty-args/empty-stdin/unbound trusted template and
 the existing `NewSupervisedPreparer`.
 Prepare on the SAME selected instance with the existing runtime/session/model/
-admission binding, and return that exact `client.Selected` plus
+admission binding, and return that exact `client.Prepared` plus
 `NewObservationWorkspace` for the original root to the
 `capability.ShellSelection` that boot wires as `Deps.Shell`.
 Keep the existing reservation/result/reconnect owner and original deadline.
@@ -866,22 +866,29 @@ macOS route on Linux, not the Linux product route, which keeps the fence's own
 supervisor.
 
 **Current record.** `tooling/shell-platform.json` names
-`macos-26A434-arm64-engine-watchdog-v42`. Only names changed in the pinned files: the
-clock comes from the kernel, a measured folder is `client.Root`, and the view of the
-rights is `authority.Snapshot`. The launch, the profile and the watchdog are those of
-v40. On 31 December 2026, on the owner's Mac outside any sandbox, each of these
-passed on its first run:
+`macos-26A434-arm64-engine-watchdog-v43`. Functions that only tests called left the
+pinned files, and names changed: a measured folder is `workspace.Root`, a prepared
+launch is `client.Prepared`, and the errors are `domain.NativeFailure` and
+`domain.ProcessFailure`. The launch, the profile and the watchdog are those of v40.
+On 1 January 2027, on the owner's Mac outside any sandbox, each of these passed on
+its first run:
 
 - the first three commands below: 73, 276 and 2 tests;
 - `^TestNativeWorkspace` of `infra/clients/shell` with the tags of the third
   command: 2 tests;
 - `^TestNative(Workspace.*|InstalledPythonGit.*)$` of the adapter with the same
   tags: 8 tests;
+- `^TestNativeBrainLikeLauncher$` of the adapter with the same tags;
 - `task dev:test:tools`, once.
 
 The skipped tests are the helper entries that only another test starts, the
 probe of an installed bundle, which runs only with `FAROL_PROBE=1`, and two tests
 of the Linux fence.
+
+**Previous qualification.** The previous record was
+`macos-26A434-arm64-engine-watchdog-v42`, where only names changed: the clock came
+from the kernel and the view of the rights became `authority.Snapshot`. The same
+checks passed for it on 31 December 2026, each on its first run.
 
 **Previous qualification.** The previous record was
 `macos-26A434-arm64-engine-watchdog-v41`, where names changed too: imports,
@@ -955,8 +962,11 @@ go test -count=1 -v -tags farol_native_process ./apps/engine/boot/container -run
 The first two judge the program and the Seatbelt rules, the third a confined Bash
 under the watchdog with its output and its cancellation, the fourth two engines in
 turn with a real Shell command each. The fourth was removed on 31 December 2026
-with the tests of the container: a new qualification runs the first three and
-`task dev:test:tools`, which starts Shell through the built engine. `TestNativeSeatbeltCredentialAliases` stays excluded and
+with the tests of the container: a new qualification runs the first three,
+`^TestNativeBrainLikeLauncher$` with the tags of the third and `task dev:test:tools`,
+which starts Shell through the built engine. The launcher test holds the declared
+digests of the system tools against those of the qualified Mac; the cancellation
+test of the third command pins the sleep of whatever host it runs on. `TestNativeSeatbeltCredentialAliases` stays excluded and
 unqualified. Not covered: a real sleep of the Mac, a package and an installed
 application.
 

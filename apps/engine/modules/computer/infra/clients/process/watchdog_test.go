@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -503,7 +504,7 @@ func TestWatchdogFencePublishesUnknownBeforeHelperWait(t *testing.T) {
 					settlementReceive(t, marked.waiting)
 					cancel()
 					result := settlementReceive(t, pending)
-					var failure *process.NativeFailure
+					var failure *domain.NativeFailure
 					if !errors.As(result.err, &failure) || !failure.Unknown {
 						t.Fatal("unresolved helper fabricated a cancellation ACK", result)
 					}
@@ -684,11 +685,11 @@ func TestWatchdogRetainsSameInvocationAndSealsHelper(t *testing.T) {
 	f := newWatchdogFixture(t)
 	f.prepare(t)
 	first := f.preparer.selected
-	same, err := f.preparer.Prepare(context.Background(), first.Invocation())
+	same, err := f.preparer.Prepare(context.Background(), sampleInvocation())
 	if err != nil || same != first {
 		t.Fatal("replaced selection")
 	}
-	changed := first.Invocation()
+	changed := sampleInvocation()
 	changed.Input = []byte("changed")
 	if _, err = f.preparer.Prepare(context.Background(), changed); err == nil {
 		t.Fatal("input rebind")
@@ -696,7 +697,7 @@ func TestWatchdogRetainsSameInvocationAndSealsHelper(t *testing.T) {
 	if first.Seal().Digest == first.Prepared.Seal().Digest {
 		t.Fatal("helper omitted from reservation seal")
 	}
-	invalid := first.Invocation()
+	invalid := sampleInvocation()
 	invalid.Arguments = []string{string([]byte{0xff})}
 	if _, err := f.preparer.Prepare(context.Background(), invalid); err == nil {
 		t.Fatal("lossy JSON command selection")
@@ -1022,7 +1023,7 @@ func TestRootScopedPlatformWatchdogSealsSupportAndCannotUsePendingMarker(t *test
 	pf.descriptor.QualificationSHA256 = strings.Repeat("7", 64)
 	f.preparer.boundary.strategy = pf.strategy(t)
 	// A changed support selection cannot reuse the already selected reservation.
-	invocation := f.preparer.selected.Invocation()
+	invocation := sampleInvocation()
 	if _, err := f.preparer.Prepare(context.Background(), invocation); err == nil {
 		t.Fatal("changed support reused selected intent")
 	}
@@ -1061,7 +1062,7 @@ func TestRootScopedPlatformRejectsUnsupportedScopeBeforeReservation(t *testing.T
 			}
 			pf.facts.directories[pf.original.Root] = value
 			_, err := f.preparer.Prepare(context.Background(), process.Invocation(sampleInvocation()))
-			var native *process.NativeFailure
+			var native *domain.NativeFailure
 			if !errors.As(err, &native) || !native.FilesystemUnsupported || native.Unknown || f.reservation.calls != 0 || f.host.calls.Load() != 0 {
 				t.Fatal("unsupported filesystem reached reservation or lost its classification", err)
 			}
@@ -1557,4 +1558,21 @@ func TestWatchdogPendingStartCancellationUntilHandoff(t *testing.T) {
 			t.Fatal("lost original waiter or repeated start")
 		}
 	}
+}
+
+// RetainedHandle reads the handle of the start that the selected launch retains,
+// including a possible start of unknown outcome.
+func (p *SupervisedPreparer) RetainedHandle() string {
+	p.mutex.Lock()
+	selected := p.selected
+	p.mutex.Unlock()
+	if selected == nil {
+		return ""
+	}
+	selected.mutex.Lock()
+	defer selected.mutex.Unlock()
+	if selected.retained == nil {
+		return ""
+	}
+	return selected.retained.Handle()
 }

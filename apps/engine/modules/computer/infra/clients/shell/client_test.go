@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -96,7 +97,7 @@ func TestSelectRefusesBeforeAnyStepWithoutItsParts(t *testing.T) {
 func TestSelectionIsNoneWithoutQualifiedSupport(t *testing.T) {
 	root := workspace.Root{Path: "/Users/owner/.farol/computer", Device: "1", Inode: "9"}
 	for name, config := range map[string]*Config{"absent": nil, "unsupported": {RuntimeID: "runtime", Home: "/Users/owner"}} {
-		if selected, reason := Selection(context.Background(), config, fixedClock{}, root, validID); selected != nil || reason != process.RefusalConfinementPolicy {
+		if selected, reason := Selection(context.Background(), config, fixedClock{}, root, validID); selected != nil || reason != domain.RefusalConfinementPolicy {
 			t.Fatal(name, "composed a shell")
 		}
 	}
@@ -111,8 +112,8 @@ func TestNewKeepsTheNativeRefusal(t *testing.T) {
 	config.Support.Compiler = "unsupported"
 	state := workspace.Root{Path: "/Users/fixture/state", Device: "1", Inode: "9"}
 	_, err = New(t.Context(), *config, fixedClock{}, state, validID)
-	var failure *process.NativeFailure
-	if !errors.Is(err, ErrUnavailable) || !errors.As(err, &failure) || failure.Reason != process.RefusalConfinementPolicy {
+	var failure *domain.NativeFailure
+	if !errors.Is(err, ErrUnavailable) || !errors.As(err, &failure) || failure.Reason != domain.RefusalConfinementPolicy {
 		t.Fatalf("lost refusal: %v", err)
 	}
 }
@@ -229,7 +230,7 @@ func newSelectingWithApproval(t *testing.T, configure func(*authority.Approval))
 		s.allocations++
 		return Scratch{Path: "/private/tmp/farol-shell-cpu", Identity: authority.RootIdentity{Device: "1", Inode: "9"}}, nil
 	}
-	f.prepare = func(ctx context.Context, command processclient.Command, policy processclient.SeatbeltSelection, invocation process.Invocation) (client.Selected, error) {
+	f.prepare = func(ctx context.Context, command processclient.Command, policy processclient.SeatbeltSelection, invocation process.Invocation) (client.Prepared, error) {
 		if *s.lease.reading {
 			t.Fatal("preparation inside a snapshot")
 		}
@@ -406,7 +407,7 @@ func TestConnectorShellPreparationClassifiesPredispatchFacts(t *testing.T) {
 				tc.change(f, &request)
 			}
 			selected, observer, err := f.selectShell(context.Background(), request)
-			var failure *process.Failure
+			var failure *domain.ProcessFailure
 			if selected != nil || observer != nil || !errors.As(err, &failure) || failure.Code != tc.code || failure.Unknown {
 				t.Fatal("pre-dispatch fact lost", err)
 			}
@@ -417,29 +418,29 @@ func TestConnectorShellPreparationClassifiesPredispatchFacts(t *testing.T) {
 // The two native steps report through one classification: scratch is refused
 // before a preparation, and a refused preparation happens once.
 func TestConnectorShellPreparationSanitizesStepErrors(t *testing.T) {
-	refused := func(code string) error { return &process.Failure{Code: code} }
+	refused := func(code string) error { return &domain.ProcessFailure{Code: code} }
 	for _, tc := range []struct {
 		name          string
 		err           error
 		code, outcome string
 	}{
 		{"policy", fmt.Errorf("synthetic token=fixture-private /private/fixture: %w", refused("PROCESS_PREPARATION_POLICY_MISMATCH")), "PROCESS_PREPARATION_POLICY_MISMATCH", "refused"},
-		{"workspace", &process.Failure{Code: "PROCESS_PREPARATION_WORKSPACE_STALE"}, "PROCESS_PREPARATION_WORKSPACE_STALE", "refused"},
+		{"workspace", &domain.ProcessFailure{Code: "PROCESS_PREPARATION_WORKSPACE_STALE"}, "PROCESS_PREPARATION_WORKSPACE_STALE", "refused"},
 		{"scope", refused("PROCESS_PREPARATION_SCOPE_REFUSED"), "PROCESS_PREPARATION_SCOPE_REFUSED", "refused"},
 		{"changed-policy", refused("PROCESS_PREPARATION_AUTHORIZATION_CHANGED"), "PROCESS_PREPARATION_AUTHORIZATION_CHANGED", "refused"},
 		{"deadline", fmt.Errorf("synthetic token=fixture-private: %w", context.DeadlineExceeded), "PROCESS_PREPARATION_DEADLINE", "refused"},
 		{"cancelled", context.Canceled, "PROCESS_CANCELLED", "refused"},
 		{"authorization", authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "/private/fixture token=fixture-private"), "AUTHORITY_COMPUTER_MISMATCH", "refused"},
-		{"native-refused", &process.Failure{Code: "PROCESS_NATIVE_REFUSED"}, "PROCESS_NATIVE_REFUSED", "refused"},
-		{"unknown", &process.Failure{Code: "PROCESS_PREPARATION_UNKNOWN", Unknown: true}, "PROCESS_PREPARATION_UNKNOWN", "outcome_unknown"},
-		{"native-unknown", &process.NativeFailure{Unknown: true}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
-		{"native-filesystem", &process.NativeFailure{FilesystemUnsupported: true}, "PROCESS_FILESYSTEM_UNSUPPORTED", "refused"},
-		{"unknown-filesystem", &process.NativeFailure{Unknown: true, FilesystemUnsupported: true}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
+		{"native-refused", &domain.ProcessFailure{Code: "PROCESS_NATIVE_REFUSED"}, "PROCESS_NATIVE_REFUSED", "refused"},
+		{"unknown", &domain.ProcessFailure{Code: "PROCESS_PREPARATION_UNKNOWN", Unknown: true}, "PROCESS_PREPARATION_UNKNOWN", "outcome_unknown"},
+		{"native-unknown", &domain.NativeFailure{Unknown: true}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
+		{"native-filesystem", &domain.NativeFailure{FilesystemUnsupported: true}, "PROCESS_FILESYSTEM_UNSUPPORTED", "refused"},
+		{"unknown-filesystem", &domain.NativeFailure{Unknown: true, FilesystemUnsupported: true}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
 		{"raw-secret", errors.New("synthetic token=fixture-private command=private /private/fixture"), "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
-		{"contract-secret", &process.Failure{Code: "SECRET_TOKEN_FIXTURE_PRIVATE"}, "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
-		{"service-secret", &process.Failure{Code: "/private/fixture token=fixture-private"}, "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
+		{"contract-secret", &domain.ProcessFailure{Code: "SECRET_TOKEN_FIXTURE_PRIVATE"}, "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
+		{"service-secret", &domain.ProcessFailure{Code: "/private/fixture token=fixture-private"}, "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
 		{"authority-secret", authority.Fail("SECRET_TOKEN_FIXTURE_PRIVATE", "computer-policy"), "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
-		{"unlisted-unknown", &process.Failure{Code: "SECRET_TOKEN_FIXTURE_PRIVATE", Unknown: true}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
+		{"unlisted-unknown", &domain.ProcessFailure{Code: "SECRET_TOKEN_FIXTURE_PRIVATE", Unknown: true}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
 	} {
 		for step, preparations := range map[string]int{"scratch": 0, "prepare": 1} {
 			t.Run(tc.name+"/"+step, func(t *testing.T) {
@@ -447,13 +448,13 @@ func TestConnectorShellPreparationSanitizesStepErrors(t *testing.T) {
 				if step == "scratch" {
 					f.factory.scratch = func(context.Context) (Scratch, error) { return Scratch{}, tc.err }
 				} else {
-					f.factory.prepare = func(context.Context, processclient.Command, processclient.SeatbeltSelection, process.Invocation) (client.Selected, error) {
+					f.factory.prepare = func(context.Context, processclient.Command, processclient.SeatbeltSelection, process.Invocation) (client.Prepared, error) {
 						f.preparations++
 						return nil, tc.err
 					}
 				}
 				selected, observer, err := f.selectShell(context.Background(), shellFactoryRequest())
-				var failure *process.Failure
+				var failure *domain.ProcessFailure
 				if selected != nil || observer != nil || !errors.As(err, &failure) || failure.Code != tc.code || failure.Unknown != (tc.outcome == "outcome_unknown") || err.Error() != tc.code || f.preparations != preparations {
 					t.Fatal("classification was lost or leaked")
 				}
@@ -488,7 +489,7 @@ func TestConnectorShellCommandCarriesLiveRootWitnessNotSavedPair(t *testing.T) {
 	}
 	f = newSelecting(t)
 	f.factory.rootIdentity = func(string) (authority.RootIdentity, error) {
-		return authority.RootIdentity{}, &process.Failure{Code: "PROCESS_WORKSPACE_ROOT_IDENTITY"}
+		return authority.RootIdentity{}, &domain.ProcessFailure{Code: "PROCESS_WORKSPACE_ROOT_IDENTITY"}
 	}
 	if selected, _, err := f.selectShell(context.Background(), shellFactoryRequest()); err == nil || selected != nil || f.preparations != 0 {
 		t.Fatal("unmeasurable root reached preparation")

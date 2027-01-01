@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
@@ -41,7 +42,7 @@ func TestStartAdmitsOnceAndFinishesBeforeStartFailures(t *testing.T) {
 	h := newConnectorHarness(t)
 	cmd := named(h, "operation")
 	h.journal = &commandfixture.Journal{Reservation: h.owned.R}
-	c := For(New(h.d), h.slot, selection(nil, nil, &process.Failure{Code: "PROCESS_PREPARATION_WORKSPACE_STALE"})).ForStart(confirmed)
+	c := For(New(h.d), h.slot, selection(nil, nil, &domain.ProcessFailure{Code: "PROCESS_PREPARATION_WORKSPACE_STALE"})).ForStart(confirmed)
 	if _, err := c.Start(ctx, cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_PREPARATION_WORKSPACE_STALE" {
 		t.Fatal("refused preparation lost its code")
 	}

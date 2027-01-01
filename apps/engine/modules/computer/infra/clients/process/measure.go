@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"syscall"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Internal doubles exercise the native measurement sequence without IO/launch.
@@ -71,7 +71,7 @@ type directoryCheck struct {
 	private        bool
 	protected      bool
 	protectedFacts directoryFacts
-	reason         process.NativeRefusalReason
+	reason         domain.NativeRefusalReason
 }
 
 func (m *retainedLaunchMeasurement) Close() {
@@ -99,9 +99,9 @@ func (m *retainedLaunchMeasurement) checkDirectory(ctx context.Context, c direct
 		(!c.protected || (facts == c.protectedFacts && facts.mode.Perm()&0022 == 0 && (facts.uid == 0 || facts.uid == m.fs.effectiveUID())))
 }
 func (m *retainedLaunchMeasurement) Recheck(ctx context.Context) error {
-	refuse := func(reason process.NativeRefusalReason) error { m.Close(); return refusalAt(nil, reason) }
+	refuse := func(reason domain.NativeRefusalReason) error { m.Close(); return refusalAt(nil, reason) }
 	if m == nil || m.closed || ctx == nil || ctx.Err() != nil || m.context == nil || m.context.Err() != nil {
-		return refuse(process.RefusalAdmissionPolicy)
+		return refuse(domain.RefusalAdmissionPolicy)
 	}
 	// A new caller context cannot renew the original measurement lifetime.
 	bounded, cancel := context.WithCancel(ctx)
@@ -113,17 +113,17 @@ func (m *retainedLaunchMeasurement) Recheck(ctx context.Context) error {
 			checkHostRuntime(context.Context, *HostRuntimePlan) error
 		})
 		if !ok || reader.checkHostRuntime(bounded, m.hostRuntime) != nil {
-			return refuse(process.RefusalRuntimeIntegrity)
+			return refuse(domain.RefusalRuntimeIntegrity)
 		}
 	}
 	for _, pin := range m.executables {
 		if bounded.Err() != nil || m.context.Err() != nil || pin.recheck(bounded) != nil {
-			return refuse(process.RefusalExecutableIntegrity)
+			return refuse(domain.RefusalExecutableIntegrity)
 		}
 	}
 	for _, pin := range m.runtimeFiles {
 		if bounded.Err() != nil || m.context.Err() != nil || pin.recheck(bounded) != nil {
-			return refuse(process.RefusalRuntimeIntegrity)
+			return refuse(domain.RefusalRuntimeIntegrity)
 		}
 	}
 	for _, c := range m.directories {
@@ -132,24 +132,14 @@ func (m *retainedLaunchMeasurement) Recheck(ctx context.Context) error {
 		}
 	}
 	if bounded.Err() != nil || m.context.Err() != nil {
-		return refuse(process.RefusalAdmissionPolicy)
+		return refuse(domain.RefusalAdmissionPolicy)
 	}
 	return nil
 }
 
-// Compatibility for the existing dispatch callers: retain exactly the same
-// lifetime without adding a release join or changing authority checks.
-func measureLaunchFiles(ctx context.Context, command Command, launch *confinedLaunch, fs launchFilesystem) (func(), error) {
-	measurement, err := retainLaunchFiles(ctx, command, launch, fs)
-	if err != nil {
-		return nil, err
-	}
-	return measurement.Close, nil
-}
-
 func retainLaunchFiles(ctx context.Context, command Command, launch *confinedLaunch, fs launchFilesystem) (*retainedLaunchMeasurement, error) {
 	refuse := func() (*retainedLaunchMeasurement, error) {
-		return nil, refusalAt(nil, process.RefusalDirectoryPolicy)
+		return nil, refusalAt(nil, domain.RefusalDirectoryPolicy)
 	}
 	if ctx == nil || ctx.Err() != nil || launch == nil || fs == nil {
 		return refuse()
@@ -171,7 +161,7 @@ func retainLaunchFiles(ctx context.Context, command Command, launch *confinedLau
 			measurement.pins = append(measurement.pins, pin)
 		}
 		if err != nil || pin == nil {
-			return nil, refusalAt(err, process.RefusalExecutableIntegrity)
+			return nil, refusalAt(err, domain.RefusalExecutableIntegrity)
 		}
 		measurement.executables = append(measurement.executables, pin)
 	}
@@ -180,21 +170,21 @@ func retainLaunchFiles(ctx context.Context, command Command, launch *confinedLau
 			pinGitRuntimeFile(context.Context, ExecutablePin) (executableMeasurement, error)
 		})
 		if !ok {
-			return nil, refusalAt(nil, process.RefusalRuntimeIntegrity)
+			return nil, refusalAt(nil, domain.RefusalRuntimeIntegrity)
 		}
 		if launch.gitRuntimeResources.Python != nil {
 			reader, ok := fs.(interface {
 				pinPythonAlias(context.Context) (executableMeasurement, error)
 			})
 			if !ok {
-				return nil, refusalAt(nil, process.RefusalRuntimeIntegrity)
+				return nil, refusalAt(nil, domain.RefusalRuntimeIntegrity)
 			}
 			pin, err := reader.pinPythonAlias(ctx)
 			if pin != nil {
 				measurement.pins = append(measurement.pins, pin)
 			}
 			if err != nil || pin == nil {
-				return nil, refusalAt(nil, process.RefusalRuntimeIntegrity)
+				return nil, refusalAt(nil, domain.RefusalRuntimeIntegrity)
 			}
 			measurement.runtimeFiles = append(measurement.runtimeFiles, pin)
 		}
@@ -204,12 +194,12 @@ func retainLaunchFiles(ctx context.Context, command Command, launch *confinedLau
 				measurement.pins = append(measurement.pins, pin)
 			}
 			if err != nil || pin == nil {
-				return nil, refusalAt(nil, process.RefusalRuntimeIntegrity)
+				return nil, refusalAt(nil, domain.RefusalRuntimeIntegrity)
 			}
 			measurement.runtimeFiles = append(measurement.runtimeFiles, pin)
 		}
 	}
-	add := func(path string, identity authority.RootIdentity, private bool, parent directoryPin, relative string, reason process.NativeRefusalReason) directoryPin {
+	add := func(path string, identity authority.RootIdentity, private bool, parent directoryPin, relative string, reason domain.NativeRefusalReason) directoryPin {
 		if ctx.Err() != nil || !absolutePolicyPath(path) {
 			return nil
 		}
@@ -256,37 +246,37 @@ func retainLaunchFiles(ctx context.Context, command Command, launch *confinedLau
 	// Path-bound approval (owner decision 2026-11-22): command.RootIdentity
 	// is the live witness measured when this command was prepared, so a
 	// replacement since preparation refuses here and at the watchdog release.
-	root := add(command.Root, command.RootIdentity, false, nil, "", process.RefusalWorkspaceRootIdentity)
+	root := add(command.Root, command.RootIdentity, false, nil, "", domain.RefusalWorkspaceRootIdentity)
 	if root == nil {
-		return nil, refusalAt(nil, process.RefusalWorkspaceRootIdentity)
+		return nil, refusalAt(nil, domain.RefusalWorkspaceRootIdentity)
 	}
 	if !insidePolicy(command.Root, command.Cwd) {
-		return nil, refusalAt(nil, process.RefusalCwdFence)
+		return nil, refusalAt(nil, domain.RefusalCwdFence)
 	}
 	relative, err := filepath.Rel(command.Root, command.Cwd)
-	if err != nil || add(command.Cwd, authority.RootIdentity{}, false, root, relative, process.RefusalCwdFence) == nil {
-		return nil, refusalAt(nil, process.RefusalCwdFence)
+	if err != nil || add(command.Cwd, authority.RootIdentity{}, false, root, relative, domain.RefusalCwdFence) == nil {
+		return nil, refusalAt(nil, domain.RefusalCwdFence)
 	}
-	if add(launch.scratch, launch.scratchIdentity, true, nil, "", process.RefusalDirectoryPolicy) == nil {
+	if add(launch.scratch, launch.scratchIdentity, true, nil, "", domain.RefusalDirectoryPolicy) == nil {
 		return refuse()
 	}
 	if launch.protectedBundle != nil {
 		bundle := *launch.protectedBundle
 		if !validProtectedBundle(&bundle) || comparableOverlap(bundle.Path, launch.scratch) ||
-			add(bundle.Path, bundle.Identity, false, nil, "", process.RefusalDirectoryPolicy) == nil {
+			add(bundle.Path, bundle.Identity, false, nil, "", domain.RefusalDirectoryPolicy) == nil {
 			return refuse()
 		}
 	}
 	if launch.protectedState != nil {
 		state := *launch.protectedState
 		if !validProtectedBundle(&state) || comparableOverlap(state.Path, launch.scratch) ||
-			add(state.Path, state.Identity, true, nil, "", process.RefusalDirectoryPolicy) == nil {
+			add(state.Path, state.Identity, true, nil, "", domain.RefusalDirectoryPolicy) == nil {
 			return refuse()
 		}
 	}
 	if launch.gitRuntimeResources != nil {
 		for _, selected := range launch.gitRuntimeResources.resourceDirectories() {
-			pin := add(selected.Path, authority.RootIdentity{}, false, nil, "", process.RefusalRuntimeIntegrity)
+			pin := add(selected.Path, authority.RootIdentity{}, false, nil, "", domain.RefusalRuntimeIntegrity)
 			if pin == nil {
 				return refuse()
 			}
@@ -307,13 +297,13 @@ func retainLaunchFiles(ctx context.Context, command Command, launch *confinedLau
 			!insidePolicy(binding.ApprovedRoot, binding.ScopeRoot) || binding.RootIdentity.Device == "" || binding.RootIdentity.Inode == "" {
 			return refuse()
 		}
-		approved := add(binding.ApprovedRoot, authority.RootIdentity{}, false, nil, "", process.RefusalWorkspaceRootIdentity)
+		approved := add(binding.ApprovedRoot, authority.RootIdentity{}, false, nil, "", domain.RefusalWorkspaceRootIdentity)
 		if approved == nil {
-			return nil, refusalAt(nil, process.RefusalWorkspaceRootIdentity)
+			return nil, refusalAt(nil, domain.RefusalWorkspaceRootIdentity)
 		}
 		approvedPins[binding.ApprovedRoot] = approved
 		relative, err := filepath.Rel(binding.ApprovedRoot, binding.ScopeRoot)
-		if err != nil || add(binding.ScopeRoot, authority.RootIdentity{}, false, approved, relative, process.RefusalCwdFence) == nil {
+		if err != nil || add(binding.ScopeRoot, authority.RootIdentity{}, false, approved, relative, domain.RefusalCwdFence) == nil {
 			return refuse()
 		}
 	}
@@ -322,7 +312,7 @@ func retainLaunchFiles(ctx context.Context, command Command, launch *confinedLau
 		relative, err := filepath.Rel(binding.ApprovedRoot, binding.Path)
 		if parent == nil || !insidePolicy(binding.ApprovedRoot, binding.Path) || err != nil ||
 			binding.Identity.Device == "" || binding.Identity.Inode == "" ||
-			add(binding.Path, binding.Identity, false, parent, relative, process.RefusalDirectoryPolicy) == nil {
+			add(binding.Path, binding.Identity, false, parent, relative, domain.RefusalDirectoryPolicy) == nil {
 			return refuse()
 		}
 	}
@@ -342,15 +332,15 @@ func retainLaunchFiles(ctx context.Context, command Command, launch *confinedLau
 // refuses and an old result stays tied to its original directory.
 func LiveRootIdentity(path string) (authority.RootIdentity, error) {
 	if !absolutePolicyPath(path) {
-		return authority.RootIdentity{}, refusalAt(nil, process.RefusalWorkspaceRootIdentity)
+		return authority.RootIdentity{}, refusalAt(nil, domain.RefusalWorkspaceRootIdentity)
 	}
 	info, err := os.Lstat(path)
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return authority.RootIdentity{}, refusalAt(nil, process.RefusalWorkspaceRootIdentity)
+		return authority.RootIdentity{}, refusalAt(nil, domain.RefusalWorkspaceRootIdentity)
 	}
 	s, ok := info.Sys().(*syscall.Stat_t)
 	if !ok || s.Uid != uint32(os.Getuid()) || s.Ino == 0 {
-		return authority.RootIdentity{}, refusalAt(nil, process.RefusalWorkspaceRootIdentity)
+		return authority.RootIdentity{}, refusalAt(nil, domain.RefusalWorkspaceRootIdentity)
 	}
 	return authority.RootIdentity{Device: strconv.FormatUint(uint64(s.Dev), 10), Inode: strconv.FormatUint(uint64(s.Ino), 10)}, nil
 }

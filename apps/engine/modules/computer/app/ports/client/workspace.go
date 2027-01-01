@@ -119,7 +119,3 @@ type ReadDiagnosticSnapshot struct {
 	Mode                                               authority.Mode
 	Descriptor                                         Descriptor
 }
-
-// Root is workspace.Root for the process package, whose bytes are pinned to its
-// last qualification on a Mac. It goes with the next one.
-type Root = workspace.Root

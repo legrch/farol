@@ -10,6 +10,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -76,11 +77,11 @@ func identifier(v string) bool {
 }
 
 func refuse(code string) error {
-	return &process.Failure{Code: code}
+	return &domain.ProcessFailure{Code: code}
 }
 
 func uncertain() error {
-	return &process.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}
+	return &domain.ProcessFailure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}
 }
 
 // lease admits one READ lease on the slot's route.

@@ -6,29 +6,30 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
 func TestRefusalReasonsAreClosed(t *testing.T) {
-	for _, reason := range []NativeRefusalReason{RefusalAdmissionPolicy, RefusalConfinementPolicy, RefusalExecutableIntegrity, RefusalWorkspaceRootIdentity,
-		RefusalCwdFence, RefusalDirectoryPolicy, RefusalFilesystemPolicy, RefusalRuntimeIntegrity, RefusalHelperPreflight, RefusalUnclassified} {
-		if !reason.Valid() || ParseNativeRefusalReason(string(reason)) != reason {
+	for _, reason := range []domain.NativeRefusalReason{domain.RefusalAdmissionPolicy, domain.RefusalConfinementPolicy, domain.RefusalExecutableIntegrity, domain.RefusalWorkspaceRootIdentity,
+		domain.RefusalCwdFence, domain.RefusalDirectoryPolicy, domain.RefusalFilesystemPolicy, domain.RefusalRuntimeIntegrity, domain.RefusalHelperPreflight, domain.RefusalUnclassified} {
+		if !reason.Valid() || domain.ParseNativeRefusalReason(string(reason)) != reason {
 			t.Error(reason)
 		}
 	}
 	for _, value := range []string{"", "future_reason", "/outside/private token=fixture"} {
-		if NativeRefusalReason(value).Valid() || ParseNativeRefusalReason(value) != RefusalUnclassified {
+		if domain.NativeRefusalReason(value).Valid() || domain.ParseNativeRefusalReason(value) != domain.RefusalUnclassified {
 			t.Error("guessed", value)
 		}
 	}
-	if (&NativeFailure{Reason: "/outside/private"}).Error() != "PROCESS_NATIVE_UNAVAILABLE" {
+	if (&domain.NativeFailure{Reason: "/outside/private"}).Error() != "PROCESS_NATIVE_UNAVAILABLE" {
 		t.Error("the message carries the reason")
 	}
 }
 
 func TestBoundaryKeepsOnlyClosedFailures(t *testing.T) {
 	denied := authority.Fail("AUTHORITY_EXPIRED", "task-grant")
-	local := &Failure{Code: "PROCESS_HANDLE_MISMATCH"}
+	local := &domain.ProcessFailure{Code: "PROCESS_HANDLE_MISMATCH"}
 	if Classify(local) != error(local) || Classify(denied) != error(denied) {
 		t.Fatal("closed failure was replaced")
 	}
@@ -60,15 +61,15 @@ func TestPreparationKeepsOnlyClosedFactsOnce(t *testing.T) {
 		code    string
 		unknown bool
 	}{
-		"wrapped-policy": {fmt.Errorf("token /private: %w", &Failure{Code: "PROCESS_PREPARATION_POLICY_MISMATCH"}), "PROCESS_PREPARATION_POLICY_MISMATCH", false},
+		"wrapped-policy": {fmt.Errorf("token /private: %w", &domain.ProcessFailure{Code: "PROCESS_PREPARATION_POLICY_MISMATCH"}), "PROCESS_PREPARATION_POLICY_MISMATCH", false},
 		"deadline":       {fmt.Errorf("x: %w", context.DeadlineExceeded), "PROCESS_PREPARATION_DEADLINE", false},
 		"cancelled":      {context.Canceled, "PROCESS_CANCELLED", false},
 		"authority":      {authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "/private"), "AUTHORITY_COMPUTER_MISMATCH", false},
-		"native-unknown": {&NativeFailure{Unknown: true, FilesystemUnsupported: true}, "PROCESS_OUTCOME_UNKNOWN", true},
-		"native-fs":      {&NativeFailure{FilesystemUnsupported: true}, "PROCESS_FILESYSTEM_UNSUPPORTED", false},
+		"native-unknown": {&domain.NativeFailure{Unknown: true, FilesystemUnsupported: true}, "PROCESS_OUTCOME_UNKNOWN", true},
+		"native-fs":      {&domain.NativeFailure{FilesystemUnsupported: true}, "PROCESS_FILESYSTEM_UNSUPPORTED", false},
 		"raw":            {errors.New("command=private"), "PROCESS_PREPARATION_UNAVAILABLE", false},
-		"secret-code":    {&Failure{Code: "SECRET_TOKEN"}, "PROCESS_PREPARATION_UNAVAILABLE", false},
-		"secret-unknown": {&Failure{Code: "SECRET_TOKEN", Unknown: true}, "PROCESS_OUTCOME_UNKNOWN", true},
+		"secret-code":    {&domain.ProcessFailure{Code: "SECRET_TOKEN"}, "PROCESS_PREPARATION_UNAVAILABLE", false},
+		"secret-unknown": {&domain.ProcessFailure{Code: "SECRET_TOKEN", Unknown: true}, "PROCESS_OUTCOME_UNKNOWN", true},
 	} {
 		once := Preparation(tc.err, context.DeadlineExceeded, context.Canceled)
 		f := refused(t, once)
@@ -79,16 +80,16 @@ func TestPreparationKeepsOnlyClosedFactsOnce(t *testing.T) {
 			t.Fatal(name, "classifying twice changed the failure")
 		}
 	}
-	reason := refused(t, Preparation(&Failure{Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: "cwd_fence"}, context.DeadlineExceeded, context.Canceled))
+	reason := refused(t, Preparation(&domain.ProcessFailure{Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: "cwd_fence"}, context.DeadlineExceeded, context.Canceled))
 	if reason.NativeRefusalReason != "cwd_fence" {
 		t.Fatal("native refusal reason lost")
 	}
 }
 
 // refused is the process failure an error must carry.
-func refused(t *testing.T, err error) *Failure {
+func refused(t *testing.T, err error) *domain.ProcessFailure {
 	t.Helper()
-	var failure *Failure
+	var failure *domain.ProcessFailure
 	if !errors.As(err, &failure) {
 		t.Fatalf("not a process failure: %v", err)
 	}

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 // filled is the raw read end of a closed pipe holding data, owned by whoever
@@ -51,7 +51,7 @@ func TestShellDeadlineIsTwoSeconds(t *testing.T) {
 // Every refusal is the same settled process failure.
 func TestShellRefusalIsExact(t *testing.T) {
 	const line = "SHELL_LAUNCH_METADATA_INVALID\n"
-	want := process.Failure{Code: "SHELL_LAUNCH_METADATA_INVALID"}
+	want := domain.ProcessFailure{Code: "SHELL_LAUNCH_METADATA_INVALID"}
 	for name, c := range map[string]struct {
 		data      string
 		decodeErr error
@@ -68,7 +68,7 @@ func TestShellRefusalIsExact(t *testing.T) {
 			t.Error(name, code, diagnostics)
 		}
 		selection, err := decodeShell(s.dependencies(), []byte(c.data), checkedLaunch())
-		var failure *process.Failure
+		var failure *domain.ProcessFailure
 		if c.decoded && (selection != nil || !errors.As(err, &failure) || *failure != want) {
 			t.Error(name, selection, err)
 		}

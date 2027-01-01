@@ -9,7 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 // Records is the root's operation ledger: the connector's recovery ledger and
@@ -90,7 +90,7 @@ func (a *Attempt) Unran() bool {
 type Deps struct {
 	Writer   func() Writer
 	Identity func() client.ConnectorIdentity
-	Shell    func() (capability.ShellSelection, process.NativeRefusalReason)
+	Shell    func() (capability.ShellSelection, domain.NativeRefusalReason)
 }
 
 // Capability is the attempts of the edits over what one root holds, and the home

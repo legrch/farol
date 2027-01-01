@@ -4050,7 +4050,7 @@ func (f *Failure) Error() string { return f.Code }
         "ErrTyped is an error of the domain: it stands in domain/errors.go",
       ],
     ]);
-    // The Shell package pins the names of this one folder.
+    // No folder of a domain is excepted, the one of processes neither.
     const failure =
       'type Failure struct{}\nfunc (*Failure) Error() string { return "" }\n';
     const domain = "apps/engine/modules/computer/domain";
@@ -4062,6 +4062,10 @@ func (f *Failure) Error() string { return f.Code }
     ).toEqual([
       [
         `${domain}/folder/refusal.go`,
+        "Failure is an error of the domain: it stands in domain/errors.go",
+      ],
+      [
+        `${domain}/process/refusal.go`,
         "Failure is an error of the domain: it stands in domain/errors.go",
       ],
     ]);

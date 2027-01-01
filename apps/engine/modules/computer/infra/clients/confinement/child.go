@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/pkg/fence"
 )
@@ -199,7 +200,7 @@ func (c *child) wait() {
 // WaitForCompletion observes the end; it proves no clean result.
 func (c *child) WaitForCompletion(ctx context.Context) error {
 	if ctx == nil || ctx.Err() != nil {
-		return &process.NativeFailure{}
+		return &domain.NativeFailure{}
 	}
 	select {
 	case <-ctx.Done():
@@ -210,17 +211,17 @@ func (c *child) WaitForCompletion(ctx context.Context) error {
 
 func (c *child) Read(ctx context.Context, request process.Window) (*process.Observation, error) {
 	if ctx == nil || ctx.Err() != nil {
-		return nil, &process.NativeFailure{}
+		return nil, &domain.NativeFailure{}
 	}
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
 	stdout, ok := window(c.stdout, request.StdoutOffset)
 	if !ok {
-		return nil, &process.NativeFailure{}
+		return nil, &domain.NativeFailure{}
 	}
 	stderr, ok := window(c.stderr, request.StderrOffset)
 	if !ok {
-		return nil, &process.NativeFailure{}
+		return nil, &domain.NativeFailure{}
 	}
 	var code *int
 	if c.code != nil {
@@ -246,7 +247,7 @@ func window(data []byte, offset uint64) ([]byte, bool) {
 
 func (c *child) Cancel(ctx context.Context) (*client.CancelReceipt, error) {
 	if ctx == nil || ctx.Err() != nil {
-		return nil, &process.NativeFailure{}
+		return nil, &domain.NativeFailure{}
 	}
 	if answered := c.request(false); answered != nil {
 		select {

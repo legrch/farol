@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -60,7 +61,7 @@ func (s *live) read(ctx context.Context, requested string, asked process.Window,
 	observed, err := child.Read(ctx, process.Window(asked))
 	if err != nil {
 		classified := boundary(err)
-		if failure, ok := classified.(*process.Failure); ok && failure.Unknown {
+		if failure, ok := classified.(*domain.ProcessFailure); ok && failure.Unknown {
 			s.gate.Lock()
 			s.uncertain = true
 			s.gate.Unlock()

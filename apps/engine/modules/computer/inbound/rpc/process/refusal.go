@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -33,14 +32,14 @@ func refusal(err error) (*envelope.Outcome, error) {
 }
 
 func unknown() error {
-	return &process.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}
+	return &domain.ProcessFailure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}
 }
 
 // ProcessOutcome is the outcome of a failed command call. A process Failure
 // keeps its code, status and native refusal reason; an authority refusal keeps
 // its code; anything else is unknown.
 func ProcessOutcome(err error) *envelope.Outcome {
-	var local *process.Failure
+	var local *domain.ProcessFailure
 	if errors.As(err, &local) {
 		status := "refused"
 		if local.Unknown {
@@ -57,9 +56,9 @@ func ProcessOutcome(err error) *envelope.Outcome {
 
 // nativeRefusalReason maps only the native-refused public code. Unknown input
 // is diagnostic unclassified, never a retry or outcome assertion.
-func nativeRefusalReason(code string, reason process.NativeRefusalReason) string {
+func nativeRefusalReason(code string, reason domain.NativeRefusalReason) string {
 	if code != "PROCESS_NATIVE_REFUSED" {
 		return ""
 	}
-	return string(process.ParseNativeRefusalReason(string(reason)))
+	return string(domain.ParseNativeRefusalReason(string(reason)))
 }

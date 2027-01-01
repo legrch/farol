@@ -15,8 +15,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // measureLaunch uses the same physical measurement boundary for direct and
@@ -44,27 +44,27 @@ func (darwinLaunchFilesystem) resolve(path string) (string, error) {
 func (darwinLaunchFilesystem) effectiveUID() int { return os.Geteuid() }
 func (darwinLaunchFilesystem) pinExecutable(ctx context.Context, pin ExecutablePin) (executableMeasurement, error) {
 	if ctx == nil || ctx.Err() != nil || !absolutePolicyPath(pin.Path) {
-		return nil, &process.NativeFailure{Reason: process.RefusalExecutableIntegrity}
+		return nil, &domain.NativeFailure{Reason: domain.RefusalExecutableIntegrity}
 	}
 	file, err := os.OpenFile(pin.Path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return nil, &process.NativeFailure{Reason: process.RefusalExecutableIntegrity}
+		return nil, &domain.NativeFailure{Reason: domain.RefusalExecutableIntegrity}
 	}
 	before, err := file.Stat()
 	held := &darwinExecutableMeasurement{file: file, selected: pin, original: before, ownerUID: os.Geteuid(), named: func(path string) (os.FileInfo, error) {
 		physical, err := platformDescriptorPath(file.Fd())
 		if err != nil || physical != path {
-			return nil, &process.NativeFailure{Reason: process.RefusalExecutableIntegrity}
+			return nil, &domain.NativeFailure{Reason: domain.RefusalExecutableIntegrity}
 		}
 		resolved, err := filepath.EvalSymlinks(path)
 		if err != nil || resolved != path {
-			return nil, &process.NativeFailure{Reason: process.RefusalExecutableIntegrity}
+			return nil, &domain.NativeFailure{Reason: domain.RefusalExecutableIntegrity}
 		}
 		return os.Lstat(path)
 	}}
 	// Return partial ownership even on error; retainLaunchFiles closes it.
 	if err != nil {
-		return held, &process.NativeFailure{Reason: process.RefusalExecutableIntegrity}
+		return held, &domain.NativeFailure{Reason: domain.RefusalExecutableIntegrity}
 	}
 	return held, held.recheck(ctx)
 }
@@ -101,7 +101,7 @@ func (p *darwinExecutableMeasurement) unchanged(info os.FileInfo) bool {
 		(!p.dataOnly || stat.Gid == original.Gid && stat.Ctimespec == original.Ctimespec)
 }
 func (p *darwinExecutableMeasurement) recheck(ctx context.Context) error {
-	refuse := func() error { return &process.NativeFailure{Reason: process.RefusalExecutableIntegrity} }
+	refuse := func() error { return &domain.NativeFailure{Reason: domain.RefusalExecutableIntegrity} }
 	if ctx == nil || ctx.Err() != nil {
 		return refuse()
 	}
@@ -142,11 +142,11 @@ func (r *measurementContextReader) Read(b []byte) (int, error) {
 
 func (darwinLaunchFilesystem) openDirectory(path string) (directoryPin, error) {
 	if !absolutePolicyPath(path) {
-		return nil, &process.NativeFailure{Reason: process.RefusalDirectoryPolicy}
+		return nil, &domain.NativeFailure{Reason: domain.RefusalDirectoryPolicy}
 	}
 	fd, err := unix.Open("/", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return nil, &process.NativeFailure{Reason: process.RefusalDirectoryPolicy}
+		return nil, &domain.NativeFailure{Reason: domain.RefusalDirectoryPolicy}
 	}
 	root := &darwinDirectoryPin{os.NewFile(uintptr(fd), "/")}
 	defer root.Close()
@@ -159,11 +159,11 @@ func (d *darwinDirectoryPin) inspect(path string) (directoryFacts, error) {
 	info, err := d.Stat()
 	named, namedErr := os.Lstat(path)
 	if err != nil || namedErr != nil || !info.IsDir() || !named.IsDir() || named.Mode()&os.ModeSymlink != 0 || !os.SameFile(info, named) {
-		return directoryFacts{}, &process.NativeFailure{Reason: process.RefusalDirectoryPolicy}
+		return directoryFacts{}, &domain.NativeFailure{Reason: domain.RefusalDirectoryPolicy}
 	}
 	stat, ok := info.Sys().(*syscall.Stat_t)
 	if !ok {
-		return directoryFacts{}, &process.NativeFailure{Reason: process.RefusalDirectoryPolicy}
+		return directoryFacts{}, &domain.NativeFailure{Reason: domain.RefusalDirectoryPolicy}
 	}
 	return directoryFacts{authority.RootIdentity{Device: strconv.FormatUint(uint64(stat.Dev), 10), Inode: strconv.FormatUint(uint64(stat.Ino), 10)}, info.Mode(), int(stat.Uid)}, nil
 }
@@ -172,12 +172,12 @@ func (d *darwinDirectoryPin) inspect(path string) (directoryFacts, error) {
 // symlinks. An effective scope never reopens its approved ancestor by name.
 func (d *darwinDirectoryPin) openDirectory(relative string) (directoryPin, error) {
 	if relative == "" || filepath.IsAbs(relative) || filepath.Clean(relative) != relative {
-		return nil, &process.NativeFailure{Reason: process.RefusalDirectoryPolicy}
+		return nil, &domain.NativeFailure{Reason: domain.RefusalDirectoryPolicy}
 	}
 	parts := strings.Split(relative, "/")
 	for _, part := range parts {
 		if part == ".." || (part == "." && relative != ".") {
-			return nil, &process.NativeFailure{Reason: process.RefusalDirectoryPolicy}
+			return nil, &domain.NativeFailure{Reason: domain.RefusalDirectoryPolicy}
 		}
 	}
 	// '.' produces an independent close-on-exec handle when scope equals root.
@@ -189,7 +189,7 @@ func (d *darwinDirectoryPin) openDirectory(relative string) (directoryPin, error
 			_ = held.Close()
 		}
 		if err != nil {
-			return nil, &process.NativeFailure{Reason: process.RefusalDirectoryPolicy}
+			return nil, &domain.NativeFailure{Reason: domain.RefusalDirectoryPolicy}
 		}
 		held = os.NewFile(uintptr(fd), part)
 		parent = fd

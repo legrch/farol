@@ -17,6 +17,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
@@ -326,7 +327,7 @@ func TestConnectorProcessReleasesPublishedOutput(t *testing.T) {
 	if end := string(processEndBytes(t, s, "released", build, runtime)); !strings.Contains(end, `"text":"alpha-out"`) || !strings.Contains(end, `"text":"alpha-err"`) || !strings.Contains(end, `"text":"git status"`) || !strings.Contains(end, `"exitCode":7`) {
 		t.Fatal("audit details lost", end)
 	}
-	var refused *process.Failure
+	var refused *domain.ProcessFailure
 	if out, err := s.cancelProcess(ctx, connectorSlotHandle(t, s), "released-cancel", "released", start.Handle); out != nil || !errors.As(err, &refused) || refused.Code != "PROCESS_ALREADY_EXITED" {
 		t.Fatal("cancel of an exited command", out, err)
 	}
@@ -569,7 +570,7 @@ func TestConnectorProcessReleasedOutputFromTheJournal(t *testing.T) {
 	for _, at := range offsets {
 		after, err := read(at[0], at[1])
 		needed := at[0] < 150_000 && at[0]+process.WindowBytes > 131_072
-		var refused *process.Failure
+		var refused *domain.ProcessFailure
 		if needed && (after != nil || !errors.As(err, &refused) || refused.Code != "PROCESS_OUTCOME_UNKNOWN") {
 			t.Fatal("a damaged chunk answered", at, err)
 		}

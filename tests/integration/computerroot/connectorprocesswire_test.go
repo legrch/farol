@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
@@ -534,7 +535,7 @@ func TestConnectorNativeRefusalWirePreservesOnlyClosedReason(t *testing.T) {
 			want = "unclassified"
 		}
 		for _, err := range []error{
-			&process.Failure{Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: process.NativeRefusalReason(reason)},
+			&domain.ProcessFailure{Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: domain.NativeRefusalReason(reason)},
 		} {
 			out := processrpc.ProcessOutcome(err)
 			if out.Status != "refused" || out.Code != "PROCESS_NATIVE_REFUSED" || out.NativeRefusalReason != want {

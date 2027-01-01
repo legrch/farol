@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -177,7 +178,7 @@ func (*terminalChildDouble) Handle() string { return "owned-child" }
 
 func (c *terminalChildDouble) Cancel(context.Context) (*client.CancelReceipt, error) {
 	c.cancels++
-	return nil, &process.NativeFailure{Unknown: true}
+	return nil, &domain.NativeFailure{Unknown: true}
 }
 
 func (c *terminalChildDouble) Read(_ context.Context, w process.Window) (*process.Observation, error) {
@@ -221,11 +222,11 @@ func TestOwnedCompletionMissingUnknownAndCancelledNeverRetry(t *testing.T) {
 				f.child.wait = func(context.Context) error {
 					switch fault {
 					case "unknown":
-						return &process.NativeFailure{Unknown: true}
+						return &domain.NativeFailure{Unknown: true}
 					case "raw-error":
 						return errors.New("unknown notification")
 					case "refused":
-						return &process.NativeFailure{}
+						return &domain.NativeFailure{}
 					case "cancelled":
 						cancel()
 						return ctx.Err()
@@ -264,8 +265,8 @@ func TestOwnedCompletionRepeatsItsFailureCode(t *testing.T) {
 		wait        func(context.CancelFunc) error
 	}{
 		{"missing", "PROCESS_COMPLETION_UNAVAILABLE", nil},
-		{"unknown", "PROCESS_OUTCOME_UNKNOWN", func(context.CancelFunc) error { return &process.NativeFailure{Unknown: true} }},
-		{"refused", "PROCESS_NATIVE_REFUSED", func(context.CancelFunc) error { return &process.NativeFailure{} }},
+		{"unknown", "PROCESS_OUTCOME_UNKNOWN", func(context.CancelFunc) error { return &domain.NativeFailure{Unknown: true} }},
+		{"refused", "PROCESS_NATIVE_REFUSED", func(context.CancelFunc) error { return &domain.NativeFailure{} }},
 		{"late-cancel", "PROCESS_CANCELLED", func(cancel context.CancelFunc) error { cancel(); return nil }},
 	} {
 		t.Run(c.fault, func(t *testing.T) {

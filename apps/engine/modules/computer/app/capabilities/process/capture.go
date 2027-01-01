@@ -3,6 +3,7 @@ package process
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -37,7 +38,7 @@ func (s *live) Capture(ctx context.Context) (*process.Completion, error) {
 		observed, err := selected.child.Read(ctx, w)
 		if err != nil {
 			classified := boundary(err)
-			if classified.(*process.Failure).Unknown {
+			if classified.(*domain.ProcessFailure).Unknown {
 				return nil, s.terminalCaptureUnknown()
 			}
 			if ownerErr := s.ownedCaptureCurrent(ctx, selected); ownerErr != nil {
