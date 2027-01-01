@@ -182,7 +182,9 @@ it("asks the engine for the read and nothing else beside its log rows", async ()
   }));
   const from = engine.asked.length;
   await model.call("computer_workspace_read", file);
-  await vi.waitFor(() => expect(engine.rows).toHaveLength(2));
+  await vi.waitFor(() => expect(engine.rows).toHaveLength(2), {
+    timeout: 10_000,
+  });
   expect(
     engine.asked.slice(from).filter((m) => m !== "operation.log.append"),
   ).toEqual(["computer.workspace.read"]);

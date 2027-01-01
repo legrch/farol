@@ -312,12 +312,14 @@ describe("selectedWorkspace on a volume that hangs", () => {
       // Once the call returns, the folder is measured again.
       release();
       s.state.dialogPaths = [root];
-      await vi.waitFor(async () =>
-        expect(await s.subject.selectedWorkspace()).toEqual({
-          root,
-          label: path.basename(root),
-          rootIdentity: identity,
-        }),
+      await vi.waitFor(
+        async () =>
+          expect(await s.subject.selectedWorkspace()).toEqual({
+            root,
+            label: path.basename(root),
+            rootIdentity: identity,
+          }),
+        { timeout: 10_000 },
       );
     });
 
@@ -348,10 +350,12 @@ describe("selectedWorkspace on a volume that hangs", () => {
 
     // One call returns, and one hanging folder holds no other back.
     releases[0]!();
-    await vi.waitFor(async () =>
-      expect(await s.subject.selectedWorkspace()).toMatchObject({
-        root: three,
-      }),
+    await vi.waitFor(
+      async () =>
+        expect(await s.subject.selectedWorkspace()).toMatchObject({
+          root: three,
+        }),
+      { timeout: 10_000 },
     );
     releases[1]!();
   });

@@ -235,7 +235,18 @@
       "task",
       "transport"
     ],
-    "GO_PORT_VALUE": ["boot", "cmd", "command", "gen", "pkg", "transport"],
+    "GO_PORT_VALUE": [
+      "boot",
+      "chat",
+      "cmd",
+      "command",
+      "computer",
+      "gen",
+      "pkg",
+      "release",
+      "task",
+      "transport"
+    ],
     "GO_INBOUND_VALUE": [
       "boot",
       "cmd",

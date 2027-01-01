@@ -65,7 +65,7 @@ func TestFiveViewsSixthWaitsAndReuseNeedsAckAndSettlement(t *testing.T) {
 	}
 }
 
-func TestOwnerRequiredAndComputerCallHistoryRemainDistinct(t *testing.T) {
+func TestOnlyASentTurnResumesOnOutput(t *testing.T) {
 	s, _, browser, _ := holder(t)
 	h := admit(t, s, "1")
 	browser.prepareFault = "owner"
@@ -83,8 +83,10 @@ func TestOwnerRequiredAndComputerCallHistoryRemainDistinct(t *testing.T) {
 	applyOK(t, s, sent, accept(binding))
 	applyOK(t, s, sent, awaitOwner(binding))
 	expectCurrent(t, sent, true)
-	if _, err := applyOn(s, context.Background(), sent, delta(binding, 1)); !errors.Is(err, domain.ErrTurnTransition) {
-		t.Fatal("output crossed an owner wait", err)
+	applyOK(t, s, sent, delta(binding, 1))
+	view, err := s.queue.Snapshot(sent.fixed.Identity())
+	if err != nil || view.Phase != turn.Running || view.LastSequence != 1 {
+		t.Fatal("output did not resume the sent turn", view, err)
 	}
 }
 

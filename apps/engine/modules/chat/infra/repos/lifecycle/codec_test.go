@@ -28,7 +28,10 @@ const codecFixtureAnswer = "fixture transient answer"
 
 // Real Service and Repository, CPU-only storage/browser doubles. These fixtures
 // prove codec/lifecycle parity, never DOM controls, native durability or recovery.
-type providerCodecBrowser struct{ sends int }
+type providerCodecBrowser struct {
+	sends           int
+	waitAfterAccept bool
+}
 
 func (*providerCodecBrowser) Prepare(r browser.PrepareCommand) (*client.PrepareResponse, error) {
 	b := turn.Binding{Reservation: r.Lease, Document: turn.Document{ProviderState: turn.ProviderHome, ViewID: "fixture-view", ViewGeneration: r.Lease.Generation, DocumentGeneration: r.Lease.Generation}}
@@ -49,8 +52,15 @@ func (b *providerCodecBrowser) Send(r browser.SendCommand) (*client.SendResponse
 	b.sends++
 	return &client.SendResponse{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: client.Submitted}, nil
 }
-func (*providerCodecBrowser) Observe(r browser.ObserveCommand) (*browser.ObserveResponse, error) {
+func (b *providerCodecBrowser) Observe(r browser.ObserveCommand) (*browser.ObserveResponse, error) {
 	e := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user-" + r.Binding.Reservation.Identity.OperationID}
+	if b.waitAfterAccept && r.AfterSequence == 1 {
+		e.Kind = browser.AwaitingOwner
+		return &browser.ObserveResponse{Events: []browser.Observation{e}}, nil
+	}
+	if b.waitAfterAccept && r.AfterSequence > 1 {
+		r.AfterSequence--
+	}
 	switch r.AfterSequence {
 	case 0:
 		e.Kind = browser.Accepted
@@ -131,6 +141,39 @@ func completeCodecConversation(t *testing.T, c capability.LiveConversation) {
 	if err := acknowledgeOn(ctx, c, result.ResultID); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestJournalReadsDeltaAfterAwaitingOwner(t *testing.T) {
+	r, p, s, tab, c, _ := homeCodecOwner(t)
+	tab.waitAfterAccept = true
+	ctx := context.Background()
+	for range 2 {
+		if err := c.Observe(ctx, 100); err != nil {
+			t.Fatal(err)
+		}
+	}
+	completeCodecConversation(t, c)
+	want := r.owner.current.Writes
+	proof, err := retired(s, ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := journal.Scope{ProfileID: scope.ProfileID, BackendGeneration: "next"}
+	reader, err := successorFixture(p, proof, next, r.owner.limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	stored := reader.owner.predecessor.Writes
+	if !reflect.DeepEqual(stored, want) || tab.sends != 1 {
+		t.Fatal("successor read different writes or sent again", tab.sends)
+	}
+	for _, w := range stored {
+		if w.Entry.Kind == journal.Delta && w.Entry.Before.Phase == turn.AwaitingOwner && w.Entry.After.LastSequence == 3 {
+			return
+		}
+	}
+	t.Fatal("missing combined delta from awaiting owner")
 }
 
 func TestHomeAcceptedJournalRoundtripAndBoundFollowup(t *testing.T) {

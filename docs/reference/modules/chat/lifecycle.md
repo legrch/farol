@@ -314,6 +314,17 @@ invalid/unknown response publishes sticky Unknown if its settlement can be
 committed; otherwise the owner remains unresolved. Another Send is refused by
 the existing domain intent fence in either case.
 
+A page may report in the middle of an answer that it waits for the owner. The turn then
+publishes AwaitingOwner, and a repeated report writes nothing. Accepted, a new part of
+the answer, Completed, Refused and OutcomeUnknown say that the wait is over: the turn
+returns to the phase it had and takes the event in one step and one journal entry.
+Status, commentary and a repeated part move only the observation cursor. A wrong binding
+or sequence leaves the turn waiting. A turn that waits since before its Send does not go
+on by an event.
+
+Today the page script reports no such wait after a Send: a visible sign-in control ends
+the turn as refused with `PHYSICAL_BINDING_STALE`.
+
 When the pipe to the desktop ends, no page answer can come, so every wait for the
 page ends then and not at its deadline. What follows depends on whether a
 `chat.browser.next` poll was given the command:
