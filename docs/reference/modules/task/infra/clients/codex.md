@@ -232,8 +232,7 @@ equals no name that Git gave, and nothing is opened, run or stored by it.
 Follow-up of an ended turn uses `Task.Continue`, never `Message`. Trusted boot
 must supply `Options.Followup` with a `codex-followup-schema/v1` witness from
 `inspectCodexFollowupHostContract`. Its independent digest covers the descending
-`thread/turns/list` sort direction, the `thread/resume` request and response,
-and the baseline handoff snapshot. The
+`thread/turns/list` sort direction as well as the baseline handoff snapshot. The
 baseline create/status digest alone cannot qualify follow-up. Qualification is
 bound to the whole immutable selection, including executable, schema, host,
 profile, saved project, physical writer, model/effort, policies and grant times.
@@ -256,8 +255,9 @@ running or unrecognized parent status is refused. Continue always sends
 `thread/resume` with `excludeTurns: true` to load and subscribe to the thread,
 even if it is still loaded. It checks the returned thread ID and the same project,
 folder, model and policies as Create, then checks the latest parent and the
-selection again. A failed resume fences the client. A handed off task gets
-`TASK_NOT_SENT` because loading starts no work. A Chat delegation keeps its
+selection again. The follow-up witness does not cover `thread/resume`: a Codex
+that cannot load the thread fails here, before any work. A failed resume fences
+the client. A handed off task gets `TASK_NOT_SENT` because loading starts no work. A Chat delegation keeps its
 unknown receipt. After these checks, Continue sends exactly one `turn/start` on
 that thread, with pinned model/effort and policy, publishes the new exact pair,
 and requires the history prefix to be `[new turn, parent]`, the parent ended as

@@ -69,7 +69,7 @@ func TestACorrectionCodexNeverShowedIsNeverKnown(t *testing.T) {
 		t.Fatalf("the repeat %+v", again)
 	}
 	m.mutation("task.handoff.continue", following(made, "create-1", "next"), "continue-1", "ok")
-	m.reached(1, 2, 0, 0)
+	m.reached(1, 2, 0, 0, 1)
 }
 
 // The proofs are held in memory only. Until the next engine has had Codex checked
@@ -137,7 +137,7 @@ func TestALostContinueIsFoundAndNeverRepeated(t *testing.T) {
 			m.codex.finish(t, threadOf(made), "second answer")
 			m.is(made, "continue-1", "completed")
 			m.result(made, "continue-1", "second answer")
-			m.reached(1, 2, 0, 0)
+			m.reached(1, 2, 0, 0, 1)
 		})
 	}
 }

@@ -232,7 +232,7 @@ func (f *pipeFixture) response(r fixtureRequest) (any, bool) {
 		if s.Sandbox == "workspace-write" {
 			kind = "workspaceWrite"
 		}
-		return map[string]any{"thread": map[string]any{"id": "thread-exact", "projectId": b.ProjectID}, "cwd": b.Writer.Path, "model": b.Model, "approvalPolicy": s.ApprovalPolicy, "sandbox": map[string]any{"type": kind}}, false
+		return map[string]any{"thread": map[string]any{"id": "thread-exact", "projectId": b.ProjectID, "cwd": b.Writer.Path}, "cwd": b.Writer.Path, "model": b.Model, "approvalPolicy": s.ApprovalPolicy, "sandbox": map[string]any{"type": kind}}, false
 	case "turn/start":
 		return map[string]any{"turn": map[string]any{"id": "turn-exact"}}, false
 	case "thread/read":

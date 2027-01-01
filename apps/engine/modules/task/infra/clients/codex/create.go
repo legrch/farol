@@ -103,7 +103,7 @@ func (s Selection) checkedThread(m map[string]json.RawMessage) (string, bool) {
 	id, haveID := str(thread, "id")
 	sandbox, haveSandbox := object(m, "sandbox")
 	if !ok || !haveID || !codex.Identifier(id) ||
-		!equals(thread, "projectId", s.Binding.ProjectID) || !equals(m, "cwd", s.Binding.Writer.Path) || !equals(m, "model", s.Binding.Model) ||
+		!equals(thread, "projectId", s.Binding.ProjectID) || !equals(thread, "cwd", s.Binding.Writer.Path) || !equals(m, "cwd", s.Binding.Writer.Path) || !equals(m, "model", s.Binding.Model) ||
 		!equals(m, "approvalPolicy", s.ApprovalPolicy) || !haveSandbox || !equals(sandbox, "type", s.sandboxKind()) {
 		return "", false
 	}
