@@ -21,22 +21,21 @@ export function publicMarkdownBlock(
   };
   // What a sign means is decided by the plain text before it alone: an answer is
   // read while it grows, and what was given out must stay its beginning.
-  let previous = "";
-  // Only spaces, digits and markers so far: a list, a quotation or an underline
-  // can still begin. Line breaks of the text are spaces, so no other place can.
-  let opening = true;
-  function startRun(): void {
-    previous = "";
-    opening = true;
-  }
+  // At the opening, with only spaces and markers so far, a list, a quotation or
+  // an underline can begin; in the number that begins a run, a numbered list.
+  // Line breaks of the text are spaces, so no other place can begin one.
+  type Run = { previous: string; place: "opening" | "number" | "text" };
+  const start: Run = { previous: "", place: "opening" };
+  let run = start;
   function escape(value: string): string {
     let result = "";
     for (const sign of value.replace(/\s+/gu, " ")) {
+      let { previous, place } = run;
       if (sign === " " && previous === " ") continue;
       const syntax = /[.)]/u.test(sign)
-        ? opening && /\p{N}/u.test(previous)
+        ? place === "number"
         : /[\-+=>]/u.test(sign)
-          ? opening
+          ? place === "opening"
           : /[#_]/u.test(sign)
             ? !/[\p{L}\p{N}]/u.test(previous)
             : /[\\`*[\]<~&!]/u.test(sign);
@@ -46,8 +45,13 @@ export function publicMarkdownBlock(
         /[\uD800-\uDBFF]/u.test(previous) && /[\uDC00-\uDFFF]/u.test(sign)
           ? previous + sign
           : sign;
-      if (!/[\uD800-\uDBFF]/u.test(previous))
-        opening &&= /[ \p{N}\-+=>]/u.test(previous);
+      if (!/[\uD800-\uDBFF]/u.test(previous)) {
+        if (/\p{N}/u.test(previous))
+          place = place === "text" ? "text" : "number";
+        else if (place !== "opening" || !/[ \-+=>]/u.test(previous))
+          place = "text";
+      }
+      run = { previous, place };
     }
     return result;
   }
@@ -93,17 +97,22 @@ export function publicMarkdownBlock(
   function children(element: Element, depth: number, literal: boolean): string {
     // Only spans share plain text with their parent. List items and table
     // cells enter here directly, without passing through render.
-    if (!literal && element.tagName !== "SPAN") startRun();
+    if (!literal && element.tagName !== "SPAN") run = start;
     let result = "";
     for (const child of element.childNodes) {
-      const part = render(child, depth + 1, literal);
-      if (!part) continue;
+      const before = run;
+      let part = render(child, depth + 1, literal);
       if (
         !literal &&
         child.nodeType === 1 &&
         (child as Element).tagName !== "SPAN"
-      )
-        startRun();
+      ) {
+        // What gave out no syntax does not part the text around it.
+        const parted = /[^ ]/u.test(part);
+        run = parted ? start : before;
+        if (!parted) part = escape(part);
+      }
+      if (!part) continue;
       const block =
         !literal &&
         child.nodeType === 1 &&

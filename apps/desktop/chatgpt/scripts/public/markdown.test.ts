@@ -97,6 +97,10 @@ describe("public Markdown block conversion (synthetic DOM)", () => {
     ["Python 3.14", "Python 3.14"],
     ["a - b -> c", "a - b -> c"],
     ["call()", "call()"],
+    ["2026-01-01", "2026-01-01"],
+    ["1 + 2 = 3", "1 + 2 = 3"],
+    ["1 2. text", "1 2. text"],
+    ["- - x", "\\- \\- x"],
     [" - item", "\\- item"],
     ["a-12. +34)", "a-12. +34)"],
     ["42) item", "42\\) item"],
@@ -145,6 +149,17 @@ describe("public Markdown block conversion (synthetic DOM)", () => {
       const prefix = render(element("p", [value.slice(0, length)]));
       expect(whole.startsWith(prefix)).toBe(true);
     }
+  });
+  it("does not part the text around a wrapper that gives out nothing", () => {
+    for (const empty of [
+      element("em", []),
+      element("strong", [element("span", [])]),
+      element("em", ["hidden"], { hidden: "" }),
+    ])
+      expect(render(element("p", ["1", empty, ". item"]))).toBe("1\\. item");
+    expect(render(element("p", ["x ", element("em", [" "]), " #y - z"]))).toBe(
+      "x \\#y - z",
+    );
   });
   it("starts a fresh run on both sides of generated syntax", () => {
     expect(render(element("p", ["x", element("em", ["a"]), "_b"]))).toBe(
