@@ -325,7 +325,6 @@ export function createReadinessObserver<Surface extends ObservedSurface>(
           now < startedAt ||
           now >= deadlineAt ||
           !available() ||
-          read.sequence !== lookSequence ||
           after !== readSequence ||
           !documentCurrent(read)
         )
@@ -333,8 +332,11 @@ export function createReadinessObserver<Surface extends ObservedSurface>(
             "unconfirmed",
             answer?.observation.state ?? null,
           );
-        // A page seen signed out takes back every earlier positive answer.
+        // A page seen signed out takes back every earlier positive answer, even
+        // when a newer look has begun and this one gives no status.
         if (answer.observation.state === "signed_out") after = ++readSequence;
+        if (read.sequence !== lookSequence)
+          return unconfirmedReadiness("unconfirmed", answer.observation.state);
         const result: ChatGptSignInStatusObservation = Object.freeze({
           state: answer.observation.state,
           binding: Object.freeze({

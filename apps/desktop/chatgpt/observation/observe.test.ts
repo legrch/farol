@@ -430,6 +430,30 @@ describe("observe", () => {
     );
   });
 
+  it("takes back a check under way when the first of two looks saw the page signed out", async () => {
+    const check = deferred<unknown>();
+    const first = deferred<unknown>();
+    const second = deferred<unknown>();
+    const answers = [check.promise, first.promise, second.promise];
+    const world = rig(
+      fakeSurface({
+        answer: () => answers.shift() ?? Promise.resolve(NOTHING),
+      }),
+    );
+    const checked = world.observer.observe();
+    const looks = [
+      world.observer.observeSignInStatus(),
+      world.observer.observeSignInStatus(),
+    ];
+    first.resolve(SIGNED_OUT);
+    second.resolve(NOTHING);
+    for (const look of looks)
+      await expect(look).resolves.toEqual({ state: "unknown", binding: null });
+    check.resolve(AUTHENTICATED);
+    await expect(checked).resolves.toEqual(UNRECOGNIZED);
+    expect(world.observer.latest()).toBeNull();
+  });
+
   it("gives no status from a look that a check overtook", async () => {
     const look = deferred<unknown>();
     const answers = [look.promise, Promise.resolve(AUTHENTICATED)];
