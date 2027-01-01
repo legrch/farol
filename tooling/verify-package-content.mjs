@@ -1,3 +1,10 @@
+import { SIGNING_TEAM_ID } from "./signing-policy.mjs";
+import {
+  SIGNED_PACKAGE_SCHEMA,
+  assertSignedIdentity,
+  verifySignedPackage,
+  verifySignedTunnelClient,
+} from "./signed-package.mjs";
 import { GO_CORE_ENTRIES, verifyGoCoreArtifact } from "./go-core-artifact.mjs";
 import { SCRIPT_LAUNCHER, isDeclaredLauncher } from "./native-launcher.mjs";
 import {
@@ -26,7 +33,7 @@ import {
   verifyPackagedNativeHelper,
 } from "./native-helper-contract.mjs";
 import { assertResourceManifest } from "./resource-contract.mjs";
-import { packageLayout } from "./package-layout.mjs";
+import { packageLayout, GO_PACKAGE_SCHEMA } from "./package-layout.mjs";
 import { verifyBrandAssets } from "./brand-contract.mjs";
 import {
   ELECTRON_RUNTIME,
@@ -69,11 +76,22 @@ export async function verifyPackageContent({
   sourceResourceManifest,
   assertArtifactPath,
   onVerifiedGoCore,
+  team = SIGNING_TEAM_ID,
+  run,
+  derivativePath,
+  rawAppPath,
 }) {
   // Schema 4 manifests carry a version 1 tree digest, whose framing is
   // ambiguous.  Recognize them explicitly instead of reporting a mismatch.
   requireValue(artifact.schema !== 4, "PACKAGE_TREE_DIGEST_LEGACY");
-  const layout = packageLayout(artifact.schema);
+  const signed = artifact.schema === SIGNED_PACKAGE_SCHEMA;
+  if (signed) {
+    if (artifact.signing === undefined && artifact.notarized === undefined)
+      throw new Error("PACKAGE_MANIFEST_SCHEMA_INVALID");
+    assertSignedIdentity(artifact, team);
+  }
+  // Both generations use the branded Go package layout.
+  const layout = packageLayout(signed ? GO_PACKAGE_SCHEMA : artifact.schema);
   requireValue(
     artifact.treeDigestVersion === TREE_DIGEST_VERSION,
     "PACKAGE_TREE_DIGEST_VERSION_INVALID",
@@ -116,30 +134,42 @@ export async function verifyPackageContent({
     typeof artifact.sourceDirty === "boolean",
     "PACKAGE_DIRTY_STATE_INVALID",
   );
-  requireValue(
-    artifact.signing?.kind === "unsigned" &&
-      artifact.signing?.reason ===
-        (expectedChannel === "github-owner-beta"
-          ? "owner-beta-distribution"
-          : expectedChannel === "github-stable"
-            ? "stable-distribution"
-            : "local-development-preview") &&
-      artifact.signing?.runtimeBytes === "unmodified-vendor-bundle",
-    "PACKAGE_SIGNING_IDENTITY_INVALID",
-  );
-  requireValue(
-    /^[a-f0-9]{64}$/u.test(artifact.electronSourceSha256 ?? ""),
-    "PACKAGE_ELECTRON_SOURCE_INVALID",
-  );
-  requireValue(
-    artifact.notarized === false,
-    "PACKAGE_NOTARIZATION_CLAIM_INVALID",
-  );
+  if (!signed) {
+    requireValue(
+      artifact.signing?.kind === "unsigned" &&
+        !Object.hasOwn(artifact, "rawArtifactSha256") &&
+        !Object.hasOwn(artifact, "rawElectronTreeSha256") &&
+        Object.keys(artifact.signing).length === 3 &&
+        !Object.hasOwn(artifact, "teamId") &&
+        !Object.hasOwn(artifact.runtime ?? {}, "rawDistribution") &&
+        artifact.signing?.reason ===
+          (expectedChannel === "github-owner-beta"
+            ? "owner-beta-distribution"
+            : expectedChannel === "github-stable"
+              ? "stable-distribution"
+              : "local-development-preview") &&
+        artifact.signing?.runtimeBytes === "unmodified-vendor-bundle",
+      "PACKAGE_SIGNING_IDENTITY_INVALID",
+    );
+    requireValue(
+      /^[a-f0-9]{64}$/u.test(artifact.electronSourceSha256 ?? ""),
+      "PACKAGE_ELECTRON_SOURCE_INVALID",
+    );
+    requireValue(
+      artifact.notarized === false,
+      "PACKAGE_NOTARIZATION_CLAIM_INVALID",
+    );
+  }
   requireValue(
     artifact.updateChannel === expectedChannel,
     "PACKAGE_CHANNEL_INVALID",
   );
-  assertRuntimeClosure(artifact.runtime, ELECTRON_RUNTIME, runtimeRelativePath);
+  if (!signed)
+    assertRuntimeClosure(
+      artifact.runtime,
+      ELECTRON_RUNTIME,
+      runtimeRelativePath,
+    );
   requireValue(
     path.basename(appPath) === layout.appName,
     "PACKAGE_PATH_INVALID",
@@ -153,7 +183,14 @@ export async function verifyPackageContent({
   const contents = path.join(appPath, "Contents");
   requireValue(
     (await fs.readdir(contents)).sort().join("\0") ===
-      ["Frameworks", "Info.plist", "MacOS", "Resources"].join("\0"),
+      [
+        ...(signed ? ["CodeResources"] : []),
+        "Frameworks",
+        "Info.plist",
+        "MacOS",
+        "Resources",
+        ...(signed ? ["_CodeSignature"] : []),
+      ].join("\0"),
     "PACKAGE_CONTENTS_SET_INVALID",
   );
   requireValue(
@@ -237,7 +274,18 @@ export async function verifyPackageContent({
   await verifyBuildEntries(resources, embedded.entrySha256, entries);
   // Entry hashes alone are self-consistency. Bundled vendor bytes must also
   // match the independently reviewed upstream identity before any execution.
-  if (entries.includes("tunnel-client"))
+  const signedRuntimeDigest = signed
+    ? await verifySignedPackage({
+        artifact,
+        appPath,
+        team,
+        run,
+        derivativePath,
+        rawAppPath,
+      })
+    : undefined;
+  if (signed) await verifySignedTunnelClient(resources);
+  else if (entries.includes("tunnel-client"))
     await verifyBundledTunnelClient(resources);
   if (layout.core)
     await verifyRuntimeExecutableClosure({
@@ -263,7 +311,8 @@ export async function verifyPackageContent({
   );
   if (layout.core) {
     await verifyGoCoreArtifact(resources, embedded.core, buildIdentity);
-    verifyPackagedExecutableSignature(path.join(resources, "farol-backend"));
+    if (!signed)
+      verifyPackagedExecutableSignature(path.join(resources, "farol-backend"));
   }
   requireValue(
     buildIdentity.product === artifact.product &&
@@ -393,19 +442,27 @@ export async function verifyPackageContent({
       (launcherStat.mode & 0o777) === 0o755,
     "PACKAGE_LAUNCHER_MODE_INVALID",
   );
-  // The exact script, or the exact program that the build manifest declares.
   const launcher = await fs.readFile(launcherPath);
   const nativeLauncher = !launcher.equals(Buffer.from(SCRIPT_LAUNCHER));
-  requireValue(
-    nativeLauncher
-      ? layout.core &&
-          embedded.launcher !== undefined &&
-          isDeclaredLauncher(launcher, embedded.launcher)
-      : embedded.launcher === undefined,
-    "PACKAGE_LAUNCHER_INVALID",
-  );
-  if (nativeLauncher) verifyPackagedLauncherSignature(launcherPath);
-
+  if (signed) {
+    requireValue(
+      nativeLauncher &&
+        embedded.rawLauncher !== undefined &&
+        embedded.launcher === undefined,
+      "PACKAGE_LAUNCHER_INVALID",
+    );
+  } else {
+    // The exact script, or the exact program that the build manifest declares.
+    requireValue(
+      nativeLauncher
+        ? layout.core &&
+            embedded.launcher !== undefined &&
+            isDeclaredLauncher(launcher, embedded.launcher)
+        : embedded.launcher === undefined,
+      "PACKAGE_LAUNCHER_INVALID",
+    );
+    if (nativeLauncher) verifyPackagedLauncherSignature(launcherPath);
+  }
   const runtimeApp = path.join(appPath, runtimeRelativePath);
   const runtimePlist = path.join(runtimeApp, "Contents/Info.plist");
   requireValue(
@@ -416,7 +473,9 @@ export async function verifyPackageContent({
   // The trusted expectation is the reviewed vendor distribution pinned in the
   // runtime contract, not whatever `node_modules` currently holds.
   requireValue(
-    artifact.electronSourceSha256 === ELECTRON_RUNTIME.extractedTreeDigest,
+    (signed
+      ? artifact.rawElectronTreeSha256
+      : artifact.electronSourceSha256) === ELECTRON_RUNTIME.extractedTreeDigest,
     "PACKAGE_ELECTRON_SOURCE_MISMATCH",
   );
 
@@ -453,16 +512,21 @@ export async function verifyPackageContent({
     await fs.access(path.join(helperRoot, "Contents/MacOS", name));
   }
 
-  requireUnsigned(appPath);
-  // First the sealed runtime bytes must be the bytes the manifest says were
-  // copied; only then is what was copied compared with the reviewed
-  // distribution's version, identity and digest.
+  if (!signed) requireUnsigned(appPath);
+  // The reader bound the signed digest to this runtime and its pinned raw
+  // distribution. An unsigned runtime still has the distribution digest.
   const embeddedRuntime = await observeEmbeddedRuntime(runtimeApp);
   requireValue(
-    embeddedRuntime.extractedTreeDigest === artifact.electronSourceSha256,
+    embeddedRuntime.extractedTreeDigest ===
+      (signed ? signedRuntimeDigest : artifact.electronSourceSha256),
     "PACKAGE_RUNTIME_DIGEST_MISMATCH",
   );
-  assertEmbeddedRuntime(embeddedRuntime);
+  assertEmbeddedRuntime(
+    embeddedRuntime,
+    signed
+      ? { ...ELECTRON_RUNTIME, extractedTreeDigest: signedRuntimeDigest }
+      : ELECTRON_RUNTIME,
+  );
   execFileSync("/usr/bin/plutil", ["-lint", mainPlist], { stdio: "pipe" });
   // Hand out the exact declaration and identity the Go binary was verified
   // against, so a consumer never re-reads them from the mutable package path.
@@ -479,6 +543,7 @@ export async function verifyPackageContent({
     sourceTreeDigest: embedded.sourceTreeDigest,
     artifactSha256: actualDigest,
     signing: artifact.signing.kind,
+    ...(signed ? { teamId: team } : {}),
     notarized: artifact.notarized,
   };
 }

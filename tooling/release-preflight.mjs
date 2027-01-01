@@ -28,15 +28,14 @@ export function assertReleasePreflight(pkg, lock, resources) {
 }
 
 // A new version must advance the build number past every earlier release of
-// its channel, so that two releases never share one (0.5.27 shipped with
+// either channel, so that two releases never share one (0.5.27 shipped with
 // 0.5.26's build 82). Rebuilding the same version's own tag is excluded from
 // the comparison.
 export function assertBuildAdvances(pkg, releases) {
-  const { buildVersion, updateChannel } = releaseBuildFields(pkg);
+  const { buildVersion } = releaseBuildFields(pkg);
   let highest = 0n;
   for (const release of releases) {
     if (release.version === pkg.version) continue;
-    if (release.updateChannel !== updateChannel) continue;
     const build = BigInt(release.buildVersion);
     if (build > highest) highest = build;
   }

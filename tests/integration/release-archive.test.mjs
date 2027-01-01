@@ -157,6 +157,10 @@ while (true) fs.writeSync(${verifierFlood === "stdout" ? 1 : 2}, Buffer.alloc(40
     : ""
 }
 const actual = Object.fromEntries(['product', 'bundleId', 'version', 'buildVersion', 'sourceCommit', 'sourceTreeDigest', 'buildId', 'artifactSha256'].map(k => [k, a[k]]));
+if(a.schema===8){
+ if(!fs.existsSync(process.argv[7]))throw Error("missing private declaration");
+ actual.teamId="TESTTEAM01";
+}
 Object.assign(actual, {updateChannel: a.updateChannel, signing: a.signing.kind, notarized: a.notarized});
 ${mismatch ? `actual[${JSON.stringify(mismatch)}] = 'crossed physical identity';` : ""}
 ${mutateSource ? "fs.writeFileSync(path.join(root, '.gitignore'), '_output/\\n# changed during verification\\n');" : ""}
@@ -313,6 +317,62 @@ afterEach(async () => {
 });
 
 describe("release archive CLI fixture contract", () => {
+  it("uses the verified team for format 2 and keeps the declaration private", async () => {
+    const f = await fixture();
+    const a = f.artifact;
+    Object.assign(a, {
+      schema: 8,
+      version: "0.6.0",
+      buildVersion: "90",
+      updateChannel: "github-stable",
+      notarized: true,
+      rawArtifactSha256: "f".repeat(64),
+      rawElectronTreeSha256: a.electronSourceSha256,
+      signing: {
+        kind: "developer-id",
+        identifier: a.bundleId,
+        teamId: "TESTTEAM01",
+        runtimeBytes: "signed-vendor-derivative",
+        derivativeSha256: "c".repeat(64),
+        notarySubmissionId: "12345678-1234-1234-1234-123456789abc",
+      },
+    });
+    delete a.electronSourceSha256;
+    a.runtime.rawDistribution = a.runtime.distribution;
+    delete a.runtime.distribution;
+    a.runtime.layout = "nested-signed-vendor-derivative";
+    await fs.writeFile(f.artifactFile, JSON.stringify(a));
+    const directory = path.dirname(f.artifactFile);
+    await fs.writeFile(
+      path.join(directory, "signed-derivative.json"),
+      "fixture declaration",
+    );
+    const embeddedFile = path.join(
+      directory,
+      "Farol.app/Contents/Resources/app/build-manifest.json",
+    );
+    const embedded = JSON.parse(await fs.readFile(embeddedFile, "utf8"));
+    embedded.version = a.version;
+    await fs.writeFile(embeddedFile, JSON.stringify(embedded));
+    const result = prepare(f);
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
+    const { manifest } = JSON.parse(result.stdout);
+    expect(manifest).toMatchObject({
+      schema: "farol.github-release/2",
+      signing: "developer-id",
+      notarized: true,
+      teamId: "TESTTEAM01",
+    });
+    expect((await fs.readdir(f.output)).sort()).toEqual(
+      [
+        manifest.archiveName,
+        "farol-release.json",
+        "SHA256SUMS",
+        "private",
+      ].sort(),
+    );
+  });
   it("preserves owner-writable packaged modes in the released ZIP", async () => {
     const f = await fixture();
     for (const [name, mode] of [

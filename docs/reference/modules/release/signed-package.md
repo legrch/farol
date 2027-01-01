@@ -5,7 +5,7 @@ reader must check. Unsigned packages stay as they are until the owner switches. 
 build is either unsigned or signed.
 
 Marks: **[today]** is in the code now, **[part 2]** is still to be written in the
-installer, the release tools or the verifiers, **[certificate]** can be proven only
+installer or the VM reader, **[certificate]** can be proven only
 with a real certificate, Apple's notary service and a Mac.
 
 How an installed copy accepts a newer signed one is decided with the new update.
@@ -107,7 +107,7 @@ Stapling adds `Contents/CodeResources`. No signature covers that file, so the tr
 digest is taken after it, and never before. Nothing changes the app after step 13.
 
 `tooling/sign-package.mjs` does steps 1 to 13. Step 14 stays with
-`prepare-release-archive.py` **[part 2]**.
+`prepare-release-archive.py` **[today]**.
 
 **One owner.** The tool holds a lock beside its work folder from before the first look
 until the end; a second call gets `SIGNING_BUSY`. Each run works in a scratch folder of
@@ -157,7 +157,10 @@ describes the bytes before signing is called raw: `rawArtifactSha256`,
 Format 1 is always unsigned and format 2 is always signed and notarized; any other
 combination is invalid.
 
-These words choose what is checked. They never prove it.
+These words choose what is checked. They never prove it. The team is still
+unpinned, so the release tools refuse signed packages in production. The producer
+uses the private `signed-derivative.json` beside the app to check both the source
+and the restored copy. Only the declaration digest goes in the ZIP.
 
 ## Version of the first signed release
 
@@ -182,9 +185,9 @@ package or of a copy is trusted, the check therefore goes to all nested code:
 `codesign --verify --deep --strict` for the app, and the explicit requirement of every
 component in the table above. `--deep` is only for checking.
 
-The last two columns are **[part 2]**.
+The release tools check both formats. The VM reader and installer still need **[part 2]**.
 
-| Consumer                                                        | Checks today                                                    | Must check for a signed release                                                                           | Answers otherwise                  |
+| Consumer                                                        | Unsigned checks                                                 | Signed checks                                                                                             | Answers otherwise                  |
 | --------------------------------------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ---------------------------------- |
 | `tooling/verify-package-content.mjs`                            | `signing.kind` unsigned, no signature on the app, vendor digest | schema 8: policy check, declaration, stapled ticket, `_CodeSignature` and `CodeResources` in the contents | `PACKAGE_SIGNING_IDENTITY_INVALID` |
 | `tooling/prepare-release-archive.py` `read_artifact`, `prepare` | unsigned, `notarized: false`                                    | schema 8, the verifier's answer, format 2                                                                 | `RELEASE_IDENTITY_INVALID`         |

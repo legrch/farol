@@ -9,6 +9,8 @@ const [
   expectedVersion,
   expectedBuildVersion,
   expectedChannel,
+  derivativePath,
+  rawAppPath,
 ] = process.argv.slice(2);
 if (
   !artifactFile ||
@@ -22,6 +24,8 @@ if (
 const artifact = JSON.parse(await fs.readFile(artifactFile, "utf8"));
 const identity = await verifyPackageContent({
   artifact,
+  derivativePath,
+  rawAppPath,
   appPath,
   expectedVersion,
   expectedBuildVersion,

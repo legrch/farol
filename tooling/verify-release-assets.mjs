@@ -1,3 +1,4 @@
+import { SIGNING_TEAM_ID } from "./signing-policy.mjs";
 import { productName } from "./harness-identity.ts";
 // Check only the public handoff. The existing archive producer owns package
 // authentication, extraction and physical identity verification.
@@ -19,21 +20,36 @@ function regular(file, maximum) {
   return info;
 }
 
-export async function verifyReleaseAssets(directory, { version, head }) {
+export async function verifyReleaseAssets(
+  directory,
+  { version, head, team = SIGNING_TEAM_ID },
+) {
   const manifestPath = path.join(directory, "farol-release.json");
   regular(manifestPath, 16384);
   const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  if (!manifest || typeof manifest !== "object")
+    throw Error("RELEASE_ASSET_IDENTITY_INVALID");
   const archive = `${productName}-${version}-darwin-arm64.zip`;
+  const unsigned =
+    manifest.schema === "farol.github-release/1" &&
+    manifest.signing === "unsigned" &&
+    manifest.notarized === false &&
+    !Object.hasOwn(manifest, "teamId");
+  const signed =
+    manifest.schema === "farol.github-release/2" &&
+    manifest.signing === "developer-id" &&
+    manifest.notarized === true &&
+    typeof team === "string" &&
+    /^[A-Z0-9]{10}$/u.test(team) &&
+    manifest.teamId === team;
   if (
-    manifest.schema !== "farol.github-release/1" ||
+    !(unsigned || signed) ||
     manifest.repository !== "legrch/farol" ||
     manifest.version !== version ||
     manifest.sourceCommit !== head ||
     manifest.sourceDirty !== false ||
     manifest.platform !== "darwin" ||
     manifest.arch !== "arm64" ||
-    manifest.signing !== "unsigned" ||
-    manifest.notarized !== false ||
     manifest.archiveName !== archive ||
     !/^[a-f0-9]{64}$/u.test(manifest.archiveSha256 ?? "")
   )
