@@ -651,7 +651,7 @@ function page({
 
 describe("physical PAGE review refinements: targeted synthetic RED regressions", () => {
   it.each(["http://127.0.0.1:38517", "http://localhost:38517"])(
-    "explicit dev loopback policy permits all five factories at %s",
+    "explicit dev loopback policy permits all four factories at %s",
     async (e2eOrigin) => {
       const p = page({ isHome: true, e2eOrigin });
       expect(
@@ -684,6 +684,10 @@ describe("physical PAGE review refinements: targeted synthetic RED regressions",
         frame: null,
       });
       p.addMessage("new-reply", "assistant", "Pending", "new-user", false);
+      expect(await p.observe(current)).toMatchObject({
+        correlation: { userTurnId: "new-user", replyId: "new-reply" },
+        frame: { terminal: false },
+      });
       expect(p.effects).toMatchObject({ send: 1, stop: 0 });
     },
   );

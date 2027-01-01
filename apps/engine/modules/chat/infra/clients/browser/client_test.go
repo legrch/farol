@@ -156,21 +156,21 @@ func TestFourIndependentValueMappingsPreserveExactGenerationAndIntent(t *testing
 func TestInvalidInputRefusesBeforeExchange(t *testing.T) {
 	cases := map[string]func(*Client) error{
 		"profile": func(a *Client) error {
-			r := sendFixture()
+			r := browser.ObserveCommand{Binding: bindingFixture(), DeadlineMillis: deadline}
 			r.Binding.Reservation.Identity.ProfileID = "other"
-			_, err := a.Send(r)
+			_, err := a.Observe(r)
 			return err
 		},
 		"backend": func(a *Client) error {
-			r := sendFixture()
+			r := browser.ObserveCommand{Binding: bindingFixture(), DeadlineMillis: deadline}
 			r.Binding.Reservation.BackendGeneration = "other"
-			_, err := a.Send(r)
+			_, err := a.Observe(r)
 			return err
 		},
 		"ordinal": func(a *Client) error {
-			r := sendFixture()
+			r := browser.ObserveCommand{Binding: bindingFixture(), DeadlineMillis: deadline}
 			r.Binding.Reservation.Ordinal = 6
-			_, err := a.Send(r)
+			_, err := a.Observe(r)
 			return err
 		},
 		"generation": func(a *Client) error {

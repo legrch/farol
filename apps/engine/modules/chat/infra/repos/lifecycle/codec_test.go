@@ -28,10 +28,7 @@ const codecFixtureAnswer = "fixture transient answer"
 
 // Real Service and Repository, CPU-only storage/browser doubles. These fixtures
 // prove codec/lifecycle parity, never DOM controls, native durability or recovery.
-type providerCodecBrowser struct {
-	exactBrowser
-	sends int
-}
+type providerCodecBrowser struct{ sends int }
 
 func (*providerCodecBrowser) Prepare(r browser.PrepareCommand) (*client.PrepareResponse, error) {
 	b := turn.Binding{Reservation: r.Lease, Document: turn.Document{ProviderState: turn.ProviderHome, ViewID: "fixture-view", ViewGeneration: r.Lease.Generation, DocumentGeneration: r.Lease.Generation}}

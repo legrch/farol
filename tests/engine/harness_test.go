@@ -481,6 +481,7 @@ func (e *engine) record(t *testing.T, acknowledged wire.CoreRetirementAcknowledg
 	command.Stderr = &diagnostics
 	reply, err := command.StdoutPipe()
 	must(t, err)
+	began := time.Now()
 	must(t, command.Start())
 	must(t, receive.Close())
 	line, err := io.ReadAll(reply)
@@ -489,7 +490,8 @@ func (e *engine) record(t *testing.T, acknowledged wire.CoreRetirementAcknowledg
 	must(t, err)
 	must(t, confirm.Close())
 	if err := command.Wait(); err != nil {
-		t.Fatalf("the exit was not recorded: %v %s", err, diagnostics.String())
+		// The recorder gives itself two seconds: the time tells a slow machine from a refusal.
+		t.Fatalf("the exit was not recorded after %s: %v %s", time.Since(began), err, diagnostics.String())
 	}
 }
 

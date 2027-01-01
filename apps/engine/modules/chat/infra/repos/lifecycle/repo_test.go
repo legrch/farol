@@ -249,9 +249,7 @@ func TestCheapConstructorValidationPerformsNoNativeIO(t *testing.T) {
 	}
 }
 
-// Browser/retention fixtures provide exact values only; no DOM/native IO occurs.
-type exactBrowser struct{}
-
+// exactResults holds exact values only; no native IO occurs.
 type exactResults struct {
 	held map[string]repo.RetainRequest
 }
