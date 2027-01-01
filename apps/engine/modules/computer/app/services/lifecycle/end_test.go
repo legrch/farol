@@ -3,10 +3,12 @@
 package lifecycle
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
 
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
@@ -34,4 +36,17 @@ func TestAnEndedConnectionIsNoMember(t *testing.T) {
 	if err := m.Serve(ctx, Recording, false, nil); !errors.Is(err, domain.ErrLifecycleUnjoined) {
 		t.Fatal(err)
 	}
+}
+
+// confirm confirms the newest Stop; wait, where set, bounds the wait for the
+// members.
+func confirm(t *testing.T, s *lifecyclecap.Capability, wait time.Duration) error {
+	t.Helper()
+	bounded := ctx
+	if wait > 0 {
+		var cancel context.CancelFunc
+		bounded, cancel = context.WithTimeout(ctx, wait)
+		defer cancel()
+	}
+	return s.ConfirmStop(bounded, current(t, s))
 }

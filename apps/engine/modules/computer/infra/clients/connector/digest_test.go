@@ -1,25 +1,20 @@
 package connector
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 )
 
-// escaped is a text whose JSON spelling is the encoder's own.
-const escaped = "a<b>&c\u2028ж\xff"
-
-func text(t *testing.T, value any) string {
-	t.Helper()
-	raw, err := json.Marshal(value)
-	if err != nil {
-		t.Fatal(err)
+func TestDigestRefusesARecordThatJSONCannotEncode(t *testing.T) {
+	got, err := digested("record")
+	if err != nil || got != digest.Of([]byte(`"record"`)) {
+		t.Fatal(got, err)
 	}
-	return string(raw)
-}
-
-func sumOf(text string) string {
-	sum := sha256.Sum256([]byte(text))
-	return hex.EncodeToString(sum[:])
+	var unsupported *json.UnsupportedTypeError
+	if got, err = digested(make(chan int)); got != "" || !errors.As(err, &unsupported) {
+		t.Fatal(got, err)
+	}
 }

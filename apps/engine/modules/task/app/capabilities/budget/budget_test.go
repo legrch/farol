@@ -28,12 +28,3 @@ func (p *taskBudgetProviderTest) Supports(ctx context.Context, _ task.Binding) (
 func (p *taskBudgetProviderTest) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	return p.dispatch(ctx, d, progress)
 }
-
-type taskBudgetObservedTest struct {
-	client.Provider
-	dispatch func(context.Context, client.Dispatch, func(task.Reference) error, func(context.Context, task.ExecutionEvent) error) (task.Receipt, error)
-}
-
-func (p *taskBudgetObservedTest) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
-	return p.dispatch(ctx, d, progress, record)
-}

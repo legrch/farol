@@ -458,3 +458,17 @@ func (s *timed) Close(ctx context.Context, command connector.CloseCommand, ackno
 	s.left = append(s.left, time.Until(deadline))
 	return s.StartSessions.Close(ctx, command, acknowledge)
 }
+
+type closing struct {
+	closure connector.Closure
+	err     error
+}
+
+func (s *Capability) closeAside() <-chan closing {
+	done := make(chan closing, 1)
+	go func() {
+		closure, err := s.Close(context.Background(), capability.CloseOrder{})
+		done <- closing{closure, err}
+	}()
+	return done
+}

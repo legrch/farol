@@ -64,7 +64,6 @@ type membership struct {
 var (
 	ctx     = context.Background()
 	a       = strings.Repeat("a", 64)
-	b       = strings.Repeat("b", 64)
 	errDisk = errors.New("disk")
 )
 
@@ -105,19 +104,6 @@ func current(t *testing.T, s *lifecycle.Capability) connector.StartRevision {
 func prepare(t *testing.T, s *lifecycle.Capability) error {
 	t.Helper()
 	return s.Prepare(ctx, a, current(t, s))
-}
-
-// confirm confirms the newest Stop; wait, where set, bounds the wait for the
-// members.
-func confirm(t *testing.T, s *lifecycle.Capability, wait time.Duration) error {
-	t.Helper()
-	bounded := ctx
-	if wait > 0 {
-		var cancel context.CancelFunc
-		bounded, cancel = context.WithTimeout(ctx, wait)
-		defer cancel()
-	}
-	return s.ConfirmStop(bounded, current(t, s))
 }
 
 func stop(t *testing.T, s *lifecycle.Capability) {
@@ -225,15 +211,15 @@ func (o *open) Admit(_ context.Context, giveWay func(error)) (repo.FenceLock, er
 	return &admitted{open: o}, nil
 }
 
-// Serve runs one call of the member.
-func (m membership) Serve(ctx context.Context, class Class, saysOutcome bool, run func(context.Context, Under)) error {
-	_, err := For(m.Service, run).Serve(ctx, ServeCommand{Class: class, SaysOutcome: saysOutcome})
-	return err
-}
-
 func end(t *testing.T, c *Service) {
 	t.Helper()
 	if _, err := c.End(ctx, EndCommand{}); err != nil {
 		t.Error(err)
 	}
+}
+
+// Serve runs one call of the member.
+func (m membership) Serve(ctx context.Context, class Class, saysOutcome bool, run func(context.Context, Under)) error {
+	_, err := For(m.Service, run).Serve(ctx, ServeCommand{Class: class, SaysOutcome: saysOutcome})
+	return err
 }

@@ -77,3 +77,5 @@ func TestAStoredLineKeepsNoNameItsIdentityDoesNotProve(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+const identifier = "11111111-2222-4333-8444-555555555555"

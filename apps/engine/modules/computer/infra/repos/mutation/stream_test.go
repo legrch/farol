@@ -21,21 +21,6 @@ func openDescriptors(t *testing.T) int {
 	return len(entries)
 }
 
-func streamFixture(t *testing.T, records int, prepare ...func(mutations string)) (*nativeSettledObservation, Root, []settledBytes, SettledSelection) {
-	t.Helper()
-	selection, entries := settledHistoryFixture(t, records)
-	root := settledNativeFixtureForRecords(t, entries)
-	for _, f := range prepare {
-		f(filepath.Join(root.Path, "mutations"))
-	}
-	d, err := openNativeMode(context.Background(), root, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = d.close() })
-	return &nativeSettledObservation{d: d, ctx: context.Background()}, root, entries, selection
-}
-
 // stream hands every record to visit after the names pass, one at a time and in
 // the order of the listing, as an inspection of the history does.
 func (o *nativeSettledObservation) stream(visit func(key string, raw []byte) error) (map[string]recordStamp, error) {

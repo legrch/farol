@@ -2,26 +2,24 @@ package authority
 
 import (
 	"context"
-	"fmt"
-	"sync"
 	"testing"
-
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 )
 
-// world is the desktop as a hold asks it, beside the real slot.
-type world struct {
-	capability.Admissions
-	closed bool
-}
-
-func (w *world) Facts() host.Facts { return host.Facts{Closed: w.closed} }
-
-func open(t *testing.T) (*Service, *world) {
-	t.Helper()
-	w, ids := &world{}, 0
-	return New(Deps{Desktop: w, Slot: slot.New(&sync.Mutex{}), AfterFunc: context.AfterFunc,
-		NewID: func() string { ids++; return fmt.Sprintf("id-%d", ids) }}), w
+func TestAnOldConnectionCannotEndAReusedHoldName(t *testing.T) {
+	s, _ := open(t)
+	old, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	current, leave := context.WithCancel(t.Context())
+	defer leave()
+	released := 0
+	s.keep(current, "reused", func() { released++ })
+	s.end("reused", old.Done())
+	if released != 0 {
+		t.Fatal("the old connection released the new hold")
+	}
+	s.end("reused", current.Done())
+	s.end("reused", current.Done())
+	if released != 1 {
+		t.Fatalf("released %d times", released)
+	}
 }

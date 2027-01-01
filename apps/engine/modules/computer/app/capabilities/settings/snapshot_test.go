@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -187,3 +189,13 @@ func TestAnUnreadWriteOffersNoTask(t *testing.T) {
 		t.Fatal("not offered after the file was read", offers())
 	}
 }
+
+// stopRefusal is the access store's refusal under a pending original Stop,
+// which names it.
+type stopRefusal struct{}
+
+func (stopRefusal) Kind() failure.Kind { return failure.Refused }
+
+func (stopRefusal) Is(target error) bool { return target == domain.ErrStopPending }
+
+var errStop error = stopRefusal{}

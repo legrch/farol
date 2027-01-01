@@ -11,9 +11,6 @@ const modules = new Set(["computer", "task", "chat", "release"]);
 const engineRoot = "apps/engine";
 const kernelRoot = "apps/engine/kernel";
 const inEngine = (name) => path.posix.relative(engineRoot, name);
-// No kernel-to-module peer dependency is approved at K0. Add exact contract
-// package paths here only with a deliberate ownership decision.
-const kernelPeerContracts = new Set([]);
 // The typed inbound calls. Only modules/<module>/inbound/rpc, their kit, boot and the
 // generated contracts reach these libraries, and only the packages named here: a server,
 // telemetry or a transport of netgex or connect is admitted nowhere. The table
@@ -1789,19 +1786,11 @@ function classify(directory) {
   if (parts[0] === "pkg" && parts[1] === "ipc") return { kind: "ipc" };
   const kernel = path.posix.relative(kernelRoot, directory).split("/");
   if (["domain", "app", "infra"].includes(kernel[0])) {
-    // ADR-0002 admits the kernel's domain/<word>, app/pkg/<topic> and
-    // infra/peers only; other kernel paths keep their layer for import checks
-    // and fail GO_KERNEL_LAYOUT.
+    // Invalid shapes keep their layer for import checks.
     const layout =
       (kernel[0] === "domain" && kernel.length === 2) ||
-      (kernel[0] === "app" && kernel[1] === "pkg" && kernel.length === 3) ||
-      (kernel[0] === "infra" && kernel[1] === "peers" && kernel.length === 2);
-    return {
-      kind: "kernel",
-      layer: kernel[0],
-      peer: kernel[1] === "peers",
-      layout,
-    };
+      (kernel[0] === "app" && kernel[1] === "pkg" && kernel.length === 3);
+    return { kind: "kernel", layer: kernel[0], layout };
   }
   // A flat infrastructure kit is one admitted, non-catch-all word.
   if (
@@ -2845,13 +2834,7 @@ function localRule(from, to, target, source) {
       ? null
       : "GO_KIT_DEPENDENCY";
   if (from.kind === "kernel") {
-    if (to.kind === "module")
-      return from.layer === "infra" &&
-        from.peer &&
-        to.layer === "peers" &&
-        kernelPeerContracts.has(`${modulePath}/${target}`)
-        ? null
-        : "GO_KERNEL_TO_MODULE";
+    if (to.kind === "module") return "GO_KERNEL_TO_MODULE";
     if (from.layer === "domain")
       return to.kind === "kernel" && to.layer === "domain"
         ? null
@@ -2895,7 +2878,15 @@ function localRule(from, to, target, source) {
 // behavior outside boot, cmd and gen have their test, and boot holds its files
 // and its containers with no test data and no tests but those of a container:
 // beside its file, or container_test.go for what several of them share.
-function structureReports(files, bootTestdata, behavior, clauses, report) {
+function structureReports(
+  files,
+  bootTestdata,
+  behavior,
+  clauses,
+  tests,
+  report,
+  add,
+) {
   const directories = new Map();
   for (const file of files) {
     const name = goFileName(path.posix.basename(file));
@@ -2948,6 +2939,13 @@ function structureReports(files, bootTestdata, behavior, clauses, report) {
       )
         report("GO_TEST_ORPHAN", file, `No ${key}.go beside this test`);
     if (["cmd", "gen"].includes(scopeOf(directory))) continue;
+    for (const { file, key } of entry.tests)
+      if (entry.sources.has(key) && !packageNames.has(key) && !tests.has(file))
+        add(
+          "GO_TEST_HOLLOW",
+          file,
+          "Paired test file declares no test, fuzz target, benchmark or example",
+        );
     const tested = new Set(entry.tests.map(({ key }) => key));
     for (const [key, file] of entry.sources)
       if (behavior.get(file) && !tested.has(key))
@@ -3996,6 +3994,7 @@ export function checkGoArchitecture(root, options = {}) {
   );
   const edges = [];
   const behavior = new Map();
+  const tests = new Set();
   const clauses = new Map();
   const sources = [];
   const parsedFiles = [];
@@ -4061,16 +4060,26 @@ export function checkGoArchitecture(root, options = {}) {
         file,
         `The type ${made} of its New is named ${layer[1]}`,
       );
-    if (zone.kind === "kernel" && !zone.layout)
+    if (inside(directory, kernelRoot) && !zone.layout)
       add(
         "GO_KERNEL_LAYOUT",
         file,
-        `Kernel admits only ${kernelRoot}/domain/<word>, ${kernelRoot}/app/pkg/<topic> and ${kernelRoot}/infra/peers`,
+        `Kernel admits only ${kernelRoot}/domain/<word> and ${kernelRoot}/app/pkg/<topic>`,
       );
     if (!infraFolder(inEngine(path.posix.dirname(file)), false))
       report("GO_INFRA_SHAPE", path.posix.dirname(file), infraShape);
     // Tests may use filesystem doubles; they never grant production exceptions.
     if (file.endsWith("_test.go")) {
+      if (
+        declarations(tokens).functions.some(
+          (fn) =>
+            !fn.receiver &&
+            /^(?:Test(?!Main$)|Fuzz|Benchmark|Example)(?!\p{Ll})/u.test(
+              fn.name,
+            ),
+        )
+      )
+        tests.add(file);
       if (inPorts(file))
         report("GO_PORT_SHAPE", file, "Test file in a port package");
       continue;
@@ -4325,7 +4334,7 @@ export function checkGoArchitecture(root, options = {}) {
   for (const node of graph.keys()) visit(node);
   unreachedReports(packages, clauses, edges, add);
   kernelUserReports(packages, clauses, edges, add);
-  structureReports(files, bootTestdata, behavior, clauses, report);
+  structureReports(files, bootTestdata, behavior, clauses, tests, report, add);
   contractReports(sources, report);
   portValueReports(sources, report);
   inboundValueReports(sources, report);

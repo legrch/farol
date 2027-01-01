@@ -1,36 +1,21 @@
+//go:build darwin || linux
+
 package session
 
-import (
-	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
-)
+import "testing"
 
-func roundTripRetirement(v any, b session.Binding) ([]byte, error) {
-	r, err := DecodeRetirement(v, b)
-	if err != nil {
-		return nil, err
+func TestDecodeRetirementKeepsTheCursorWithItsEpoch(t *testing.T) {
+	r := Retirement{OperationID: "detach", Binding: binding, Epoch: 7, SourceCursor: "cursor-7"}
+	value := parsed(t, string(must(EncodeRetirement(r))(t)))
+	if got, err := DecodeRetirement(value, binding); err != nil || got != r {
+		t.Fatal(got, err)
 	}
-	return EncodeRetirement(r)
-}
-
-func looseRetirement(value any) Retirement {
-	f := members(value)
-	return Retirement{OperationID: str(f["operationId"]), Binding: looseBinding(f["binding"]), Epoch: number(f["epoch"]), SourceCursor: str(f["sourceCursor"])}
-}
-
-func retirementValue(r Retirement) codec.Object {
-	return codec.Object{
-		{Name: "schemaVersion", Value: 1.0}, {Name: "operationId", Value: r.OperationID},
-		{Name: "binding", Value: r.Binding.Value()}, {Name: "epoch", Value: float64(r.Epoch)},
-		{Name: "sourceCursor", Value: r.SourceCursor},
+	if _, err := DecodeRetirement(value, otherBinding("other")); err != retirementMismatch {
+		t.Fatal(err)
 	}
-}
-
-// EncodeRetirement writes the record as the versions that stored it did.
-func EncodeRetirement(retirement Retirement) ([]byte, error) {
-	read, ok := readRetirement(retirementValue(retirement))
-	if !ok {
-		return nil, Code(retirementCode + "_INVALID")
+	r.Epoch = 0
+	invalid := must(body(retirementCode, retirementKind, "retirement", retirementValue(r)))(t)
+	if _, err := DecodeRetirement(parsed(t, string(invalid)), binding); err != Code("CONTEXT_RETIREMENT_CORRUPT") {
+		t.Fatal(err)
 	}
-	return body(retirementCode, retirementKind, "retirement", retirementValue(read))
 }
