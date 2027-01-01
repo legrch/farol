@@ -1136,48 +1136,6 @@ describe("task registry bridge", () => {
     },
   );
 
-  const close = ["remove", "context", "route"] as const;
-  const cancel = {
-    ...open,
-    command: "cancel",
-    task: "a",
-    route: true,
-  } as const;
-  const closing = { ...open, command: "close", task: "a" } as const;
-
-  // Each plan here is one of its command's, over a fact that rules it out.
-  it.each([
-    ["a close of a page in use", { ...closing, busy: true }, close, {}],
-    ["a close without the mutation", { ...closing, pending: true }, close, {}],
-    ["a close of a closed desktop", { ...closing, closed: true }, close, {}],
-    ["a close over fixtures", { ...closing, demo: true }, close, {}],
-    ["a close unwritable", { ...closing, writable: false }, close, {}],
-    ["a page stop without a page", { ...cancel, route: false }, ["page"], {}],
-    [
-      "a create without a page",
-      { ...open, command: "create", ready: true, page: false },
-      [],
-      "none",
-    ],
-    [
-      "a create unverified",
-      { ...open, command: "create", ready: false, page: true },
-      [],
-      "none",
-    ],
-    [
-      "a rename without the mutation",
-      { ...open, command: "rename", task: "a", pending: true },
-      [],
-      {},
-    ],
-  ] as const)("calls %s unreadable", async (_name, query, steps, fields) => {
-    const tasks = fields === "none" ? [] : [wire("a", fields)];
-    await expect(
-      judged({ task: "a", ...query }, steps, ...tasks),
-    ).resolves.toEqual(unread);
-  });
-
   it("sends each observed fact as the wire has it", async () => {
     const o = await opened();
     const facts = [

@@ -483,7 +483,7 @@ func (h *harness) requireAdmissionFree() {
 type observedState struct {
 	current                         *Slot[parts]
 	closing, uncertain              bool
-	closed                          Closed[parts]
+	closed                          closedSlot[parts]
 	hasClosed, hasRetained          bool
 	opens                           int
 	digest, closedParent, operation string
@@ -581,7 +581,7 @@ func (h *harness) closeForRecovery() {
 	}); err != nil {
 		h.t.Fatal(err)
 	}
-	if closed := h.service.closed; closed == nil || !closed.OwnerStopped {
+	if closed := h.service.closed; closed == nil || !closed.ownerStopped {
 		h.t.Fatal("no closed origin")
 	}
 	h.calls.take()
@@ -600,5 +600,5 @@ func (h *harness) closedPublication() identity.Publication {
 	if h.service.closed == nil {
 		return identity.Publication{Fence: "1"}
 	}
-	return h.service.closed.Publication
+	return h.service.closed.publication
 }

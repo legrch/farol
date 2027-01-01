@@ -8,7 +8,7 @@ import (
 
 	approvalcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
 	selectioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
@@ -23,7 +23,7 @@ type fixture struct {
 	capture selection.Capture
 	source  model.BrowserSource
 	owner   *approvalcap.Capability
-	grant   client.AccountGrant
+	grant   capability.AccountGrant
 	clock   *clock
 }
 

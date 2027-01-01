@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 )
@@ -59,4 +59,4 @@ func (g *grant) WithCurrent(ctx context.Context, scope account.Scope, approvalID
 	return nil
 }
 
-var _ client.AccountGrant = (*grant)(nil)
+var _ capability.AccountGrant = (*grant)(nil)

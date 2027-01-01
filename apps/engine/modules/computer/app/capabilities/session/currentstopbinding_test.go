@@ -57,7 +57,7 @@ func TestStopsMapTheOriginalConnectorEvidence(t *testing.T) {
 	if err != nil || got != want {
 		t.Fatal(got, err)
 	}
-	h.service.current, h.service.closed = nil, &Closed[parts]{Binding: slotBinding}
+	h.service.current, h.service.closed = nil, &closedSlot[parts]{binding: slotBinding}
 	h.service.closedParentID, h.service.closedOperationID, h.service.closedDigest = "parent", "operation", "digest"
 	if err := stops.VerifyOriginalClose(context.Background(), capability.OriginalClose{ParentID: "parent", OperationID: "operation", ReceiptDigest: "digest", BackendGeneration: "backend", RuntimeID: "runtime"}); err != nil {
 		t.Fatal(err)

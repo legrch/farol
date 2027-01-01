@@ -1,38 +1,7 @@
 package client
 
-import (
-	"context"
-
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
-)
-
 // AccountClock is injected and sampled under the owner's Gate. Implementations
 // must perform no IO and must not reenter the owner.
 type AccountClock interface {
 	NowMillis() uint64
-}
-
-// AccountGrant is one explicit account approval as its owner retains it. The
-// inspection runs under that owner's gate against a fresh observation; a value
-// copy of the approval is not this grant.
-type AccountGrant interface {
-	WithCurrent(context.Context, account.Scope, string, approval.AccountObservation, func(account.Approval) error) error
-}
-
-// ApprovedAccount pairs a retained grant with the approval ID it was minted
-// for.
-type ApprovedAccount struct {
-	Grant      AccountGrant
-	ApprovalID string
-}
-
-// AccountOwner grants the approval that every turn of one conversation shares.
-type AccountOwner interface {
-	Approve(ctx context.Context, approvalID string, expectedRevision uint64, observation approval.AccountObservation) (AccountGrant, error)
-}
-
-// AccountOwners opens the approval owner of a new conversation.
-type AccountOwners interface {
-	Open(account.Scope, AccountClock) (AccountOwner, error)
 }

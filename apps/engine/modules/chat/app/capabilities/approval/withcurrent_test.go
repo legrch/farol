@@ -8,7 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 )
 
@@ -133,7 +133,7 @@ func TestFabricatedAndCopiedGrantsAreRefused(t *testing.T) {
 	minted := approve(t, s, "selected", 0)
 	copied := *minted
 	for name, c := range map[string]struct {
-		grant client.AccountGrant
+		grant capability.AccountGrant
 		want  error
 	}{
 		"unminted-grant": {&grant{}, domain.ErrApprovalInvalid},
@@ -141,7 +141,7 @@ func TestFabricatedAndCopiedGrantsAreRefused(t *testing.T) {
 		"typed-nil":      {(*grant)(nil), domain.ErrApprovalInvalid},
 	} {
 		t.Run(name, func(t *testing.T) {
-			retained := client.ApprovedAccount{Grant: c.grant, ApprovalID: "selected"}
+			retained := capability.ApprovedAccount{Grant: c.grant, ApprovalID: "selected"}
 			err := retained.Grant.WithCurrent(context.Background(), testScope, retained.ApprovalID, observation(), func(account.Approval) error {
 				t.Fatal("refused grant inspected")
 				return nil

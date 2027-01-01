@@ -286,7 +286,7 @@ func chatAccountAuthorizationObservation() approval.AccountObservation {
 	return approval.AccountObservation{State: s.State, Source: s.Source, PrincipalKey: s.PrincipalKey, ObservedAtMillis: s.ObservedAtMillis, ExpiresAtMillis: s.ExpiresAtMillis}
 }
 
-func chatAccountAuthorizationApproval(t *testing.T, scope account.Scope) (*client.ApprovedAccount, *approvalcap.Capability, *accountClock) {
+func chatAccountAuthorizationApproval(t *testing.T, scope account.Scope) (*capability.ApprovedAccount, *approvalcap.Capability, *accountClock) {
 	t.Helper()
 	clock := &accountClock{now: 1}
 	owner, err := approvalcap.New(scope, &sync.Mutex{}, clock)
@@ -300,10 +300,10 @@ func chatAccountAuthorizationApproval(t *testing.T, scope account.Scope) (*clien
 	if err != nil {
 		t.Fatal("explicit approval", err)
 	}
-	return &client.ApprovedAccount{Grant: grant, ApprovalID: approvalID}, owner, clock
+	return &capability.ApprovedAccount{Grant: grant, ApprovalID: approvalID}, owner, clock
 }
 
-func chatAccountAuthorizationCapture(t *testing.T, principal *client.ApprovedAccount, input conversation.Input) capability.SendAuthorization {
+func chatAccountAuthorizationCapture(t *testing.T, principal *capability.ApprovedAccount, input conversation.Input) capability.SendAuthorization {
 	t.Helper()
 	a, err := guard(unmodelled{consent.New(model.Client{})}, approved{account: *principal, model: "captured"}, input.Binding, input.Selection.AccountID)
 	if err != nil || a == nil {
@@ -380,7 +380,7 @@ func TestChatAccountAuthorizationConstructorRejectsInvalidCapture(t *testing.T) 
 			candidate := &copied
 			switch variant {
 			case "nil-account":
-				copied = client.ApprovedAccount{}
+				copied = capability.ApprovedAccount{}
 			case "nil-grant":
 				copied.Grant = nil
 			case "empty-approval-id":
@@ -806,7 +806,7 @@ func TestChatAccountAuthorizationReadsTheSnapshotBeforeTheAccountGate(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := chatAccountAuthorizationCapture(t, &client.ApprovedAccount{Grant: grant, ApprovalID: "ordered-approval"}, input)
+	a := chatAccountAuthorizationCapture(t, &capability.ApprovedAccount{Grant: grant, ApprovalID: "ordered-approval"}, input)
 	h := chatAccountAuthorizationPromote(t, f, input, capability.SendAuthorization(func(ctx context.Context, current capability.SendCurrent) error {
 		log = nil
 		err := a(ctx, current)

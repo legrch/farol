@@ -154,8 +154,8 @@ A service folder is one subject:
   one too: the door of ADR-0004 whose arguments are live objects.
 - A use case file reads from top to bottom: `Command` or `Query`, `Result`, the
   exported operation, then the private helpers and types used only by it.
-- A step shared by several use cases is a private method in a file named after
-  the step. What several subjects need is
+- A step shared by several use cases is a private method in `service.go`. What
+  several subjects need is
   `app/capabilities/<name>/capability.go`, with at least two consumers. A rule of
   the thing itself is domain.
 - A name of `app/services` or `app/capabilities` is exported only when another
@@ -469,8 +469,9 @@ judged. The files that `compilerInputs` of `tooling/shell-platform.json` pins ar
 left out, by that list itself: their bytes change only with a native
 qualification.
 
-The rules of a service folder (decision 4) report everywhere and block what is
-new: every offender of the day they landed has its exact baseline row.
+The rules of a service folder (decision 4) block everywhere, without an
+exception. `GO_CLIENT_FILE` and `GO_INTERNAL_EXPORT` still report: every offender
+of the day they landed has its exact baseline row, and a new one blocks.
 
 | Code                 | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

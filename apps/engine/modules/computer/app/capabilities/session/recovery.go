@@ -12,29 +12,29 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
-// Closed is the correlation for one successful Close in this backend
+// closedSlot is the correlation for one successful Close in this backend
 // lifetime, not a replacement operation journal. Only the inherited host can
 // present it. Go cannot prove delivery of the Close reply or client-side
 // UNKNOWN state; runtime/broker closure and client acknowledgement remain host
-// admission gates. Attachment is the closed slot's; Ledger is the mutation
-// ledger the Close named; Retired is set with OwnerStopped by an acknowledged
+// admission gates. attachment is the closed slot's; ledger is the mutation
+// ledger the Close named; retired is set with ownerStopped by an acknowledged
 // owner stop.
-type Closed[A any] struct {
-	Binding      identity.Binding
-	Publication  identity.Publication
-	OwnerID      string
-	ComputerID   string
-	Ledger       repo.ConnectorLedger
-	Attachment   A
-	Consumed     bool
-	OwnerStopped bool
-	Retired      bool
+type closedSlot[A any] struct {
+	binding      identity.Binding
+	publication  identity.Publication
+	ownerID      string
+	computerID   string
+	ledger       repo.ConnectorLedger
+	attachment   A
+	consumed     bool
+	ownerStopped bool
+	retired      bool
 	sequence     uint64
 }
 
-// Recovery is what a recovery Open of this closed slot checks.
-func (c Closed[A]) Recovery() client.ConnectorRecoveryOrigin {
-	return client.ConnectorRecoveryOrigin{Binding: c.Binding, Publication: c.Publication, OwnerID: c.OwnerID, ComputerID: c.ComputerID, Ledger: c.Ledger}
+// recovery is what a recovery Open of this closed slot checks.
+func (c closedSlot[A]) recovery() client.ConnectorRecoveryOrigin {
+	return client.ConnectorRecoveryOrigin{Binding: c.binding, Publication: c.publication, OwnerID: c.ownerID, ComputerID: c.computerID, Ledger: c.ledger}
 }
 
 // consumeRecovery consumes the closed origin for one recovery Open. A
@@ -42,20 +42,20 @@ func (c Closed[A]) Recovery() client.ConnectorRecoveryOrigin {
 // refused; a mismatch or a later refusal does not restore it. The Settings
 // connector generation is preserved across recovery; the runtime must
 // change.
-func (s *Capability[A]) consumeRecovery(cmd connector.OpenCommand) (*Closed[A], error) {
+func (s *Capability[A]) consumeRecovery(cmd connector.OpenCommand) (*closedSlot[A], error) {
 	if cmd.RecoveryFrom == nil {
 		return nil, nil
 	}
-	if s.closed == nil || s.closed.Consumed {
+	if s.closed == nil || s.closed.consumed {
 		return nil, s.unavailable()
 	}
-	s.closed.Consumed = true
+	s.closed.consumed = true
 	origin := *s.closed
 	id := s.home.Identity()
-	if *cmd.RecoveryFrom != origin.Binding || cmd.Publication != origin.Publication ||
-		origin.Binding.ProfileID != id.ProfileID || origin.Binding.BackendGeneration != id.BackendGeneration ||
-		origin.Binding.BuildID != id.BuildID || origin.OwnerID != id.OwnerID || origin.ComputerID != id.ComputerID ||
-		cmd.ConnectorGeneration != origin.Binding.ConnectorGeneration || cmd.RuntimeID == origin.Binding.RuntimeID {
+	if *cmd.RecoveryFrom != origin.binding || cmd.Publication != origin.publication ||
+		origin.binding.ProfileID != id.ProfileID || origin.binding.BackendGeneration != id.BackendGeneration ||
+		origin.binding.BuildID != id.BuildID || origin.ownerID != id.OwnerID || origin.computerID != id.ComputerID ||
+		cmd.ConnectorGeneration != origin.binding.ConnectorGeneration || cmd.RuntimeID == origin.binding.RuntimeID {
 		return nil, s.unavailable()
 	}
 	return &origin, nil
@@ -79,11 +79,11 @@ func (s *Capability[A]) reserveRecovery(ctx context.Context, origin client.Conne
 
 // checkRecovery rechecks a recovery Open's reserved ledger; an ordinary Open
 // has nothing to check.
-func (s *Capability[A]) checkRecovery(ctx context.Context, origin *Closed[A]) error {
+func (s *Capability[A]) checkRecovery(ctx context.Context, origin *closedSlot[A]) error {
 	if origin == nil {
 		return nil
 	}
-	return s.recheckRecovery(ctx, origin.Recovery())
+	return s.recheckRecovery(ctx, origin.recovery())
 }
 
 // recheckRecovery rechecks that the reserved ledger is still settled.

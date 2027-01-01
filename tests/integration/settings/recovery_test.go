@@ -738,7 +738,7 @@ func TestCommandConsentOrder(t *testing.T) {
 				release()
 				var answer *guide.ObserveResult
 				for until := time.Now().Add(5 * time.Second); time.Now().Before(until); {
-					answer, err = owner.Observe(t.Context(), guide.ObserveQuery{OperationID: choice.OperationID})
+					answer, err = owner.Observe(t.Context(), guide.ObserveCommand{OperationID: choice.OperationID})
 					must(t, err)
 					if answer.State != "running" {
 						break

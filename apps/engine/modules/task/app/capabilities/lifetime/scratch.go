@@ -3,6 +3,7 @@ package lifetime
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
@@ -30,7 +31,7 @@ func (c *Capability) Scratch(ctx context.Context) (repo.Scratch, error) {
 		c.scratch, c.missing = root, err
 		close(scratching)
 		c.mu.Unlock()
-	} else if !await(ctx, scratching) {
+	} else if !gate.Wait(ctx, scratching) {
 		return repo.Scratch{}, domain.ErrUnavailable
 	}
 	c.mu.Lock()

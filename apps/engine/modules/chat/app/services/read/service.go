@@ -30,7 +30,7 @@ type Deps struct {
 	Previews capability.Previews
 	Tasks    capability.Prepared
 	Intents  peer.ReadIntents
-	Models   client.ModelResolver
+	Models   capability.ModelResolver
 	Sender   capability.Sender
 	Clock    client.AccountClock
 	NewID    func() (string, error)

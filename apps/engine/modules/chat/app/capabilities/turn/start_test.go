@@ -50,14 +50,14 @@ func (s *steps) Resolve(selection.TaskPolicy, selection.ModelRequest, []selectio
 	return &selection.Capture{Selection: selection.Selection{AccountID: "account", ModelID: "model"}, Resolution: selection.ModelResolution{TranslationID: "translation", Resolved: selection.Selection{ModelID: "stale"}}, Required: selection.RequiredControls{Model: true}}, nil
 }
 
-func (s *steps) Open(account.Scope, client.AccountClock) (client.AccountOwner, error) {
+func (s *steps) Open(account.Scope, client.AccountClock) (capability.AccountOwner, error) {
 	if err := s.enter("open"); err != nil || s.empty == "open" {
 		return nil, err
 	}
 	return s, nil
 }
 
-func (s *steps) Approve(_ context.Context, id string, revision uint64, _ approval.AccountObservation) (client.AccountGrant, error) {
+func (s *steps) Approve(_ context.Context, id string, revision uint64, _ approval.AccountObservation) (capability.AccountGrant, error) {
 	if err := s.enter("approve"); err != nil || s.empty == "approve" {
 		return nil, err
 	}
@@ -198,7 +198,7 @@ func TestStartNeverAdmitsAConversationItGotNoCaptureFor(t *testing.T) {
 	// The capture is asked under the approval just minted and the facts it was
 	// minted on.
 	asked, scope := consents.asked, account.Scope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session"}
-	if asked.Account == nil || asked.Account.ApprovalID != "approval" || asked.Account.Grant != client.AccountGrant(s) || asked.Capture.Selection.ModelID != "model" || asked.Scope != scope || asked.Observation != cmd.Observation || asked.Clock != client.AccountClock(s) {
+	if asked.Account == nil || asked.Account.ApprovalID != "approval" || asked.Account.Grant != capability.AccountGrant(s) || asked.Capture.Selection.ModelID != "model" || asked.Scope != scope || asked.Observation != cmd.Observation || asked.Clock != client.AccountClock(s) {
 		t.Fatal("capture left the approved admission", asked)
 	}
 }

@@ -7,7 +7,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 )
@@ -85,7 +84,7 @@ func (c *Capability) approve(ctx context.Context, asked capability.TurnStart, ca
 	if grant == nil {
 		return nil, unanswered()
 	}
-	out := &approved{account: client.ApprovedAccount{Grant: grant, ApprovalID: approvalID}}
+	out := &approved{account: capability.ApprovedAccount{Grant: grant, ApprovalID: approvalID}}
 	out.model, err = c.parts.Consent.Capture(ctx, capability.CaptureModelCommand{Account: &out.account, Capture: capture, Scope: scope, Observation: asked.Observation, Clock: c.parts.Clock})
 	if err != nil {
 		return nil, &domain.TurnRefusal{Code: "chat_start_model_capture_invalid", Err: err}

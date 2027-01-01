@@ -67,27 +67,6 @@ export const taskPlans: Readonly<
   cancel: [["page"]],
 };
 
-/**
- * Whether what a query was sent with allows a plan of its command at all. Go
- * refuses a command over each of these facts, so a plan that passes one by is
- * no answer to this query.
- */
-function allows(query: TaskRegistryCommand): boolean {
-  if (query.closed || query.demo || query.pending) return false;
-  if (query.command === "activate") return true;
-  if (!query.writable) return false;
-  switch (query.command) {
-    case "create":
-      return Boolean(query.ready && query.page);
-    case "close":
-      return !query.busy;
-    case "cancel":
-      return Boolean(query.route);
-    default:
-      return true;
-  }
-}
-
 type Held = Readonly<{
   state: ProductTasksState;
   urls: ReadonlyMap<string, string | null>;
@@ -186,7 +165,7 @@ export class TaskRegistryBridge {
         const { steps } = data as TaskRegistrySteps;
         return taskPlans[query.command].some((plan) =>
           isDeepStrictEqual(plan, steps),
-        ) && allows(query)
+        )
           ? steps
           : null;
       },

@@ -291,9 +291,42 @@
       "release",
       "transport"
     ],
-    "GO_SERVICE_FILE": [],
-    "GO_USECASE_ORDER": [],
-    "GO_SERVICE_EXTRA": [],
+    "GO_SERVICE_FILE": [
+      "boot",
+      "chat",
+      "cmd",
+      "command",
+      "computer",
+      "gen",
+      "pkg",
+      "release",
+      "task",
+      "transport"
+    ],
+    "GO_USECASE_ORDER": [
+      "boot",
+      "chat",
+      "cmd",
+      "command",
+      "computer",
+      "gen",
+      "pkg",
+      "release",
+      "task",
+      "transport"
+    ],
+    "GO_SERVICE_EXTRA": [
+      "boot",
+      "chat",
+      "cmd",
+      "command",
+      "computer",
+      "gen",
+      "pkg",
+      "release",
+      "task",
+      "transport"
+    ],
     "GO_INTERNAL_EXPORT": [],
     "GO_ONE_LINE": [
       "boot",
@@ -407,11 +440,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/capabilities/resume",
       "detail": "No other production package uses Capability.Idle"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/session",
-      "detail": "No other production package uses Closed"
     },
     {
       "code": "GO_INTERNAL_EXPORT",

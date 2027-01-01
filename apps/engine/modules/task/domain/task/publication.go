@@ -10,11 +10,11 @@ import (
 // ReadRoute reports whether a host and private scratch may name a read of the
 // current publication. valid is the identifier rule of the host.
 func ReadRoute(valid func(string) bool, hostID, scratch string) bool {
-	return valid(hostID) && Text(scratch, 4096) && strings.TrimSpace(scratch) == scratch && cleanPath(scratch)
+	return valid(hostID) && Text(scratch, 4096) && strings.TrimSpace(scratch) == scratch && CleanAbsolutePath(scratch)
 }
 
-// cleanPath accepts a clean absolute path below the root.
-func cleanPath(p string) bool {
+// CleanAbsolutePath accepts a clean absolute path below the root.
+func CleanAbsolutePath(p string) bool {
 	if !strings.HasPrefix(p, "/") {
 		return false
 	}

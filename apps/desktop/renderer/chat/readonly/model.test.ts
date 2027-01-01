@@ -79,6 +79,15 @@ it("leaves nothing of a discarded preview and keeps every other", () => {
   expect(unresolvedPrepare(of({ intents: gone }))).toBe(false);
 });
 
+it.each(["CHATGPT_TASK_IN_PROGRESS", "CHATGPT_TASK_PREVIEW_PENDING"])(
+  "leaves the next prepare to the engine after %s",
+  (code) => {
+    const id = "chat-readonly:prepare:w:1:0";
+    const intents = { [id]: { id, state: "refused" as const, code } };
+    expect(unresolvedPrepare(of({ intents }))).toBe(false);
+  },
+);
+
 it("allows another send only after a settled busy refusal", () => {
   const busy = {
     id: "s",

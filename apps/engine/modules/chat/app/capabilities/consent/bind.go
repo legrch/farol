@@ -6,7 +6,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -50,7 +49,7 @@ var (
 // trusted creator must capture it before authorized admission; declaring an
 // account ID or observing a session cannot create the grant.
 type sendGuard struct {
-	account  client.ApprovedAccount
+	account  capability.ApprovedAccount
 	original turn.TurnBinding
 	selected string
 	model    *capturedModel

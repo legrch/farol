@@ -45,7 +45,7 @@ type CapturedModel interface{}
 
 // CaptureModelCommand is one capture under the account's retained grant.
 type CaptureModelCommand struct {
-	Account     *client.ApprovedAccount
+	Account     *ApprovedAccount
 	Capture     selection.Capture
 	Scope       account.Scope
 	Observation approval.AccountObservation
@@ -54,7 +54,7 @@ type CaptureModelCommand struct {
 
 // BindConversationCommand names the conversation a guard belongs to.
 type BindConversationCommand struct {
-	Account  *client.ApprovedAccount
+	Account  *ApprovedAccount
 	Original turn.TurnBinding
 	Selected string
 	Model    CapturedModel

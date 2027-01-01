@@ -3,7 +3,6 @@ package publication
 import (
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
@@ -52,7 +51,7 @@ func join(profile string, in Source, grant Grant) (*Publication, error) {
 		return nil, domain.ErrUnavailable
 	}
 	for _, p := range []string{in.Project.Path, in.Writer.Path, in.Project.GitCommonDirectory, in.Writer.GitCommonDirectory, in.ExecutablePath, in.SocketPath, in.ExpectedCodexHome} {
-		if !task.Text(p, 4096) || !canonical(p) {
+		if !task.Text(p, 4096) || !task.CleanAbsolutePath(p) {
 			return nil, domain.ErrUnavailable
 		}
 	}
@@ -118,17 +117,4 @@ func covering(in Source, q *Control, kind string) *Control {
 	}
 	witness := *q
 	return &witness
-}
-
-// canonical accepts a clean absolute path below the root.
-func canonical(p string) bool {
-	if !strings.HasPrefix(p, "/") {
-		return false
-	}
-	for _, segment := range strings.Split(p[1:], "/") {
-		if segment == "" || segment == "." || segment == ".." {
-			return false
-		}
-	}
-	return true
 }

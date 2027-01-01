@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
 	approvalcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 )
@@ -33,7 +33,7 @@ func (r AccountRefusal) Error() string {
 
 // approvals is what Account asks of the approval owner it opened.
 type approvals interface {
-	client.AccountOwner
+	capability.AccountOwner
 	Revoke(context.Context, uint64) (uint64, error)
 }
 
@@ -60,7 +60,7 @@ func NewAccount(scope AccountScope, gate AccountGate, clock AccountClock) (*Acco
 
 // AccountGrant is one approval's private live grant. It has no fields a
 // consumer can read and cannot be rebuilt from identifiers.
-type AccountGrant struct{ grant client.AccountGrant }
+type AccountGrant struct{ grant capability.AccountGrant }
 
 // Approve grants the observed principal at the expected revision.
 func (a *Account) Approve(ctx context.Context, approvalID string, expectedRevision uint64, observation AccountSnapshot) (*AccountGrant, error) {

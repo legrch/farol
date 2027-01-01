@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // AgentFacts is what one publication says to agents, with or without a saved
@@ -61,7 +62,7 @@ func (f AgentFacts) holding(path string) (GrantWorkspace, bool) {
 	var found GrantWorkspace
 	twice := false
 	for _, w := range f.Grant.Workspaces {
-		if !canonical(path) || !canonical(w.Root) || path != w.Root && !strings.HasPrefix(path, w.Root+"/") {
+		if !task.CleanAbsolutePath(path) || !task.CleanAbsolutePath(w.Root) || path != w.Root && !strings.HasPrefix(path, w.Root+"/") {
 			continue
 		}
 		switch {
