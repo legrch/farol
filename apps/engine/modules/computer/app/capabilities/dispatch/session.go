@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
@@ -49,7 +50,7 @@ type Session struct {
 	// when the watch has returned.
 	late, idle, watched chan struct{}
 
-	mu lock
+	mu gate.Lock
 	// closed refuses every new call. stopping says that a Stop closed it.
 	closed, stopping bool
 	// calls are those whose work has not ended.
@@ -213,19 +214,4 @@ func (s *Session) doubt() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.unresolved = true
-}
-
-// lock guards state: the one value in it is the right to use that state.
-type lock chan struct{}
-
-func newLock() lock {
-	return make(lock, 1)
-}
-
-func (l lock) Lock() {
-	l <- struct{}{}
-}
-
-func (l lock) Unlock() {
-	<-l
 }
