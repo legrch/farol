@@ -4078,7 +4078,12 @@ export function checkGoArchitecture(root, options = {}) {
             // TestMain(m *testing.M) sets the package up.
             !(
               fn.name === "TestMain" &&
-              tokens.slice(...fn.params).some(({ value }) => value === "M")
+              tokens
+                .slice(...fn.params)
+                .some(
+                  ({ value }, at, all) =>
+                    value === "M" && all[at - 1]?.value === ".",
+                )
             ),
         )
       )
