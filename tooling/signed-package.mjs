@@ -97,8 +97,10 @@ export function assertManifestTrue(manifest, entries) {
 export function rewriteHostDeclarations(text, changes) {
   const substituteTree = (input, from, to) => {
     const named = new RegExp(`(\\btreeSHA256:\\s*")${from.sha256}(")`, "gu");
+    const count = [...input.matchAll(named)].length;
+    requireValue(count > 0, "SIGNING_HOST_DECLARATION_MISSING");
+    requireValue(count === 1, "SIGNING_HOST_DECLARATION_AMBIGUOUS");
     const result = input.replace(named, `$1${to.sha256}$2`);
-    requireValue(result !== input, "SIGNING_HOST_DECLARATION_MISSING");
     requireValue(
       !result.includes(from.sha256),
       "SIGNING_HOST_DECLARATION_UNKNOWN",

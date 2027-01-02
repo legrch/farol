@@ -1114,6 +1114,10 @@ describe("the digests compiled into the host", () => {
   it.each([
     ["MISSING", `y = "${raw.sha256}"`],
     ["UNKNOWN", `treeSHA256: "${raw.sha256}", y = "${raw.sha256}"`],
+    [
+      "AMBIGUOUS",
+      `treeSHA256: "${raw.sha256}" }, { treeSHA256: "${raw.sha256}"`,
+    ],
   ])("are refused for a tree when one is %s", (code, text) => {
     expect(() =>
       rewriteHostDeclarations(text, [

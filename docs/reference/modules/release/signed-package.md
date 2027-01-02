@@ -82,7 +82,7 @@ signature in extended attributes, and a ZIP loses them.
 | ------------------------------------------------------------------ | ----------------------------------------------------------------------------- | ------------ |
 | `core-artifact.json`                                               | backend                                                                       | step 6       |
 | `main.cjs`, the host's compiled declarations                       | every other built entry, both signed programs, the tree of the signed runtime | step 6       |
-| `build-manifest.json` `core`, `entrySha256`                        | the same, and `main.cjs`                                                      | step 6, last |
+| `build-manifest.json` `core`, `entrySha256`                        | both signed programs and every built entry, `main.cjs` included               | step 6, last |
 | `build-manifest.json` `rawLauncher`                                | the launcher **before** signing                                               | step 6, last |
 | `_CodeSignature/CodeResources`, sealed by the launcher's signature | every file of the bundle                                                      | step 7       |
 | `signed-derivative.json` (beside the app)                          | raw and signed bytes, before the ticket                                       | step 9       |
