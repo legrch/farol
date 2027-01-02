@@ -33,6 +33,7 @@ import (
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
 	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	leaseclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/lease"
+	lockclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/lock"
 	shellclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
 	computerprobepeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/probe"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -341,15 +342,20 @@ func SettingsDocuments(held accessrepo.Root, root *publicationcap.Capability, so
 // SettingsMutations composes the Settings mutation owner of a root over a
 // qualified exclusive journal/native owner.
 func SettingsMutations(held accessrepo.Root, root *publicationcap.Capability, claimSet *claimcap.Capability, writes capabilityport.MutationOwners) (*ownercap.Capability, error) {
-	return WriteOwner(mutationcap.Deps{
+	// A root that was never opened is refused before its parts are checked.
+	if err := requireClaims(claimSet); err != nil {
+		return nil, err
+	}
+	return WriteOwner(complete(mutationcap.Deps{
 		ID:        mutationcap.RootOf(root),
 		Identity:  held,
 		Renew:     root,
 		Authority: root,
 		Clock:     held,
 		Fallback:  accessrepo.Clock{},
+		Gate:      lockclient.Client{},
 		Writes:    writes,
-	}, held, claimSet)
+	}), held, claimSet)
 }
 
 // SettingsCalls is the settings document. claim spends an effect's operation ID in

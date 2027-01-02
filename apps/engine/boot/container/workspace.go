@@ -20,7 +20,6 @@ import (
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/evidence"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
-	lockclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/lock"
 	evidencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/evidence"
 	taskcapabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
@@ -38,19 +37,26 @@ import (
 // and identifiers.
 func WriteOwner(base mutationcap.Deps, grant computercapabilityport.Operations, claims *claimcap.Capability) (*ownercap.Capability, error) {
 	// Check the pointer before the claims port hides a missing claim set.
-	if err := assembly.Require(assembly.Part{
-		Name:    "the root's claim set",
-		Present: claims != nil,
-	}); err != nil {
-		return nil, workspace.Unavailable()
+	if err := requireClaims(claims); err != nil {
+		return nil, err
 	}
-	base.Gate = lockclient.Client{}
 	return ownercap.New(complete(ownercap.Deps{
 		Root:   complete(base),
 		Claim:  grant,
 		Claims: claims,
 		IDs:    connectorrpc.Operations{},
 	}))
+}
+
+// requireClaims refuses a root without its claim set, as one never opened is.
+func requireClaims(claims *claimcap.Capability) error {
+	if err := assembly.Require(assembly.Part{
+		Name:    "the root's claim set",
+		Present: claims != nil,
+	}); err != nil {
+		return workspace.Unavailable()
+	}
+	return nil
 }
 
 // slotHandoff is the methods of the handoff for one connector slot, where the launch

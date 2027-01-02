@@ -26,3 +26,7 @@ func TestTell(t *testing.T) {
 		t.Fatalf("initial statuses %q", lines)
 	}
 }
+
+func TestTellNobodyTakesAnyStatus(t *testing.T) {
+	TellNobody(update.Status{State: update.Idle})
+}

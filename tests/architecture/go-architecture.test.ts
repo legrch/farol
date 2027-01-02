@@ -227,36 +227,46 @@ describe("the executable root Go architecture boundary", () => {
       "GO_KIT_DEPENDENCY",
     );
   });
-  it("makes boot hand every Deps to a constructor through complete", () => {
+  it("makes boot pass every Deps through complete", () => {
     const file = "apps/engine/boot/container/chat.go";
-    const built = (body: string) =>
+    const built = (source: string) =>
       check({
-        [file]: `package container\nfunc wire() {\n${body}\n}\n`,
+        [file]: `package container\n${source}\n`,
       }).report.violations.filter(({ code }) => code === "GO_UNCHECKED_PARTS");
+    const wire = (body: string) => built(`func wire() {\n${body}\n}`);
     for (const refused of [
       "chat.New(chat.Deps{Gate: gate})",
       "chat.NewEmpty(scope, &chat.Deps{})",
       "chat.New[Parts](chat.Deps[Parts]{})",
       "chat.New(wrap(chat.Deps{}))",
-      "outer.New(complete(outer.Deps{Log: inner.New(inner.Deps{})}))",
+      "chat.New(other.complete(chat.Deps{}))",
+      "outer.New(complete(outer.Deps{Log: inner.Deps{}}))",
+      "return chat.Deps{}",
+      "return &chat.Deps[Parts]{}",
+      "return []chat.Deps{{}}",
+      "Write(chat.Deps{})",
       "deps := chat.Deps{}\nchat.New(deps)",
-      "var deps = chat.Deps{}\ndeps.Gate = gate\nchat.New(ctx, &deps)",
+      "deps := chat.Deps{}\nBind(&deps)\nreturn complete(deps)",
+      "var deps = chat.Deps{}\ndeps.Gate = gate\nreturn deps",
+      "deps := chat.Deps{}\nchat.New(other.deps, deps.Gate)",
     ])
-      expect(built(refused), refused).toEqual([
+      expect(wire(refused), refused).toEqual([
         expect.objectContaining({ file }),
       ]);
+    expect(built("var shared = chat.Deps{}")).toHaveLength(1);
     for (const accepted of [
       "chat.New(complete(chat.Deps{Gate: gate}))",
       "chat.New(ctx, assembly.Complete(chat.Deps[Parts]{}), slot)",
-      "outer.New(complete(outer.Deps{Log: inner.New(complete(inner.Deps{}))}))",
-      "deps := chat.Deps{}\nchat.New(complete(deps))",
+      "return complete(outer.Deps{Log: complete(inner.Deps{})})",
+      "deps := chat.Deps{}\ndeps.Gate, deps.Log = parts()\nchat.New(complete(deps))",
+      "var deps = &chat.Deps{}\nreturn assembly.Complete(deps)",
       "deps := complete(chat.Deps{})\nchat.New(deps)",
-      "deps := chat.Deps{}\nchat.New(other.deps, deps.Gate)\nreturn deps",
       "// chat.New(chat.Deps{})",
       'log("chat.New(chat.Deps{})")',
-      "chat.Newest(chat.Deps{})",
     ])
-      expect(built(accepted), accepted).toEqual([]);
+      expect(wire(accepted), accepted).toEqual([]);
+    expect(built("func Role() chat.Deps {\n}")).toEqual([]);
+    expect(built("func Role() (int, *chat.Deps) {\n}")).toEqual([]);
     const literal = "package fixture\nfunc wire() { chat.New(chat.Deps{}) }\n";
     expect(
       check({ "apps/engine/modules/chat/app/services/turn/create.go": literal })

@@ -2641,70 +2641,69 @@ function depsLiteral(tokens, k) {
   return tokens[at]?.value === "{" ? at : -1;
 }
 
-// The parenthesis that closes a call of complete or assembly.Complete at k, and
-// -1 where no such call starts there.
-function completed(tokens, k) {
-  const plain = tokens[k]?.value === "complete" && tokens[k - 1]?.value !== ".";
-  const qualified =
-    tokens[k]?.value === "assembly" &&
-    tokens[k + 1]?.value === "." &&
-    tokens[k + 2]?.value === "Complete";
-  if (!plain && !qualified) return -1;
-  const at = plain ? k + 1 : k + 3;
-  return tokens[at]?.value === "(" ? closing(tokens, at) : -1;
+// The literal at k is the type of a result: a brace after it opens a body.
+function resultType(tokens, k) {
+  let j = k - 1;
+  while (["*", "[", "]"].includes(tokens[j]?.value)) j--;
+  return tokens[j]?.value === ")";
 }
 
-// A constructor x.New... of boot gets the Deps of its owner, as a literal or as
-// a variable made from one, through complete.
-function partsReports(file, tokens, functions, add) {
-  const made = functions
-    .filter(({ body }) => body)
-    .map(({ at, body: [start, end] }) => {
-      const names = new Set();
-      for (let k = start; k < end; k++) {
-        if (tokens[k].kind !== "identifier") continue;
-        let value = k + 1;
-        if (tokens[value]?.value === ":") value++;
-        if (tokens[value]?.value !== "=") continue;
-        value++;
-        if (tokens[value]?.value === "&") value++;
-        if (depsLiteral(tokens, value) !== -1) names.add(tokens[k].value);
-      }
-      return { at, end, names };
-    });
-  for (let i = 2; i < tokens.length; i++) {
-    const { kind, value } = tokens[i];
+// Whether the value that starts at k is the argument of complete or
+// assembly.Complete.
+function completeArgument(tokens, k) {
+  let j = k - 1;
+  if (tokens[j]?.value === "&") j--;
+  if (tokens[j]?.value !== "(") return false;
+  if (tokens[j - 1]?.value === "complete") return tokens[j - 2]?.value !== ".";
+  return (
+    tokens[j - 1]?.value === "Complete" &&
+    tokens[j - 2]?.value === "." &&
+    tokens[j - 3]?.value === "assembly"
+  );
+}
+
+// Whether the literal at k is the value of a variable that the function ending
+// at end passes through complete before it hands it on whole.
+function completedLater(tokens, k, brace, end) {
+  let j = k - 1;
+  if (tokens[j]?.value === "&") j--;
+  if (tokens[j]?.value !== "=") return false;
+  j--;
+  if (tokens[j]?.value === ":") j--;
+  const name = tokens[j];
+  if (name?.kind !== "identifier" || tokens[j - 1]?.value === ".") return false;
+  for (let use = closing(tokens, brace) + 1; use < end; use++) {
     if (
-      kind !== "identifier" ||
-      !/^New(?![\p{Ll}])/u.test(value) ||
-      tokens[i - 1].value !== "." ||
-      tokens[i - 2].kind !== "identifier"
+      tokens[use].value !== name.value ||
+      tokens[use - 1].value === "." ||
+      [".", ":", "="].includes(tokens[use + 1].value)
     )
       continue;
-    let open = i + 1;
-    if (tokens[open]?.value === "[") open = closing(tokens, open) + 1;
-    if (tokens[open]?.value !== "(") continue;
-    const end = closing(tokens, open);
-    const names = made.find((fn) => fn.at < i && i < fn.end)?.names;
-    for (let k = open + 1; k < end; k++) {
-      const checked = completed(tokens, k);
-      if (checked !== -1) {
-        k = checked;
-        continue;
-      }
-      const literal = depsLiteral(tokens, k);
-      const variable =
-        names?.has(tokens[k].value) &&
-        tokens[k - 1].value !== "." &&
-        ![".", ":"].includes(tokens[k + 1].value);
-      if (literal === -1 && !variable) continue;
-      add(
-        "GO_UNCHECKED_PARTS",
-        file,
-        `${tokens[i - 2].value}.${value} gets ${variable ? tokens[k].value : `${tokens[k].value}.Deps`} without complete`,
-      );
-      if (literal !== -1) k = closing(tokens, literal);
-    }
+    return completeArgument(tokens, use);
+  }
+  return false;
+}
+
+// Every Deps that boot makes passes through complete before it is handed on.
+function partsReports(file, tokens, functions, add) {
+  for (let k = 0; k < tokens.length; k++) {
+    const brace = depsLiteral(tokens, k);
+    if (
+      brace === -1 ||
+      tokens[k - 1]?.value === "." ||
+      resultType(tokens, k) ||
+      completeArgument(tokens, k)
+    )
+      continue;
+    const within = functions.find(
+      ({ body }) => body && body[0] < k && k < body[1],
+    );
+    if (within && completedLater(tokens, k, brace, within.body[1])) continue;
+    add(
+      "GO_UNCHECKED_PARTS",
+      file,
+      `${tokens[k].value}.Deps does not pass through complete`,
+    );
   }
 }
 

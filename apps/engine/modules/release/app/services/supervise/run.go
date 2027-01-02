@@ -15,10 +15,7 @@ type RunDesktopResult struct {
 func (s *Service) RunDesktop(ctx context.Context) (*RunDesktopResult, error) {
 	updater := s.deps.Updater
 	child := s.desktop
-	var place update.Place
-	if updater != nil {
-		place = updater.Place()
-	}
+	place := updater.Place()
 	if !update.Enabled(place) {
 		return &RunDesktopResult{Code: child.Run(func() {}).Code}, nil
 	}
@@ -128,3 +125,25 @@ func (s *Service) lookup(ctx context.Context) update.Status {
 		return update.Status{State: update.Current}
 	}
 }
+
+// NoUpdates is the updater of a launcher that ships no updates: its place
+// enables none, so nothing is checked, staged or installed.
+type NoUpdates struct{}
+
+// Place is the place of an app with no update framework, feed or key.
+func (NoUpdates) Place() update.Place {
+	return update.Place{}
+}
+
+// Check stages nothing.
+func (NoUpdates) Check(context.Context, func(update.Release) bool) (bool, error) {
+	return false, nil
+}
+
+// Install has nothing to install.
+func (NoUpdates) Install(context.Context, bool) error {
+	return nil
+}
+
+// Discard has nothing to drop.
+func (NoUpdates) Discard() {}

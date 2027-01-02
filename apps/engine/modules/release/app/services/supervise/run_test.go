@@ -237,3 +237,23 @@ func (wall) Timer(d time.Duration) (<-chan time.Time, func() bool) {
 	timer := time.NewTimer(d)
 	return timer.C, timer.Stop
 }
+
+var _ clientport.Updater = NoUpdates{}
+
+func TestNoUpdatesEnablesNothingAndStagesNothing(t *testing.T) {
+	updater := NoUpdates{}
+	if place := updater.Place(); place != (update.Place{}) || update.Enabled(place) {
+		t.Fatal("updates enabled", place)
+	}
+	staged, err := updater.Check(context.Background(), func(update.Release) bool {
+		t.Fatal("a release was offered")
+		return true
+	})
+	if staged || err != nil {
+		t.Fatal("staged", staged, err)
+	}
+	if err := updater.Install(context.Background(), true); err != nil {
+		t.Fatal(err)
+	}
+	updater.Discard()
+}

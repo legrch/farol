@@ -228,7 +228,8 @@ The checker refuses:
 - `boot/launcher` importing anything but the release launcher, its supervisor and
   clients, `pkg/assembly`, the clock and the command table
   ([ADR-0002](0002-uniform-names-tests-composition.md), decision 3);
-- in `boot`, `Deps` handed to a constructor without `complete` (`GO_UNCHECKED_PARTS`);
+- in `boot`, a `Deps` literal that does not pass through `complete`
+  (`GO_UNCHECKED_PARTS`);
 - in `boot/container`, a type that is not an unexported struct, except the five
   wiring structs that integration tests build, each in its own file;
 - in `boot/container`, a struct that declares a field of an area or of

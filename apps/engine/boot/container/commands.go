@@ -25,6 +25,7 @@ import (
 	evidencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/evidence"
 	profilerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/profile"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	supervisesvc "github.com/legrch/farol/apps/engine/modules/release/app/services/supervise"
 	launchercli "github.com/legrch/farol/apps/engine/modules/release/inbound/cli/launcher"
 	desktopclient "github.com/legrch/farol/apps/engine/modules/release/infra/clients/desktop"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -39,11 +40,15 @@ func ChatInspection(buildID string) inspectioncli.Deps {
 		BuildID:   buildID,
 		Now:       time.Now,
 	}))
-	dependencies := inspectioncli.Deps{Now: time.Now}
-	inspectioncli.Bind(&dependencies, func(reply func(recovery.Acknowledgement) error) inspectionsvc.Recorder {
+	var bound inspectioncli.Deps
+	inspectioncli.Bind(&bound, func(reply func(recovery.Acknowledgement) error) inspectionsvc.Recorder {
 		return inspectionsvc.For(service, reply)
 	})
-	return dependencies
+	return complete(inspectioncli.Deps{
+		Record:       bound.Record,
+		Confirmation: inspectioncli.Inherited,
+		Now:          time.Now,
+	})
 }
 
 // SupportReport is the role of the one-shot report, for a computer whose core
@@ -55,7 +60,7 @@ func SupportReport() evidencecli.Deps {
 		Files:    evidencerepo.Repo{},
 		Timers:   systemclock.System{},
 	}))
-	return evidencecli.Deps{Export: evidencerpc.Export(publisher)}
+	return complete(evidencecli.Deps{Export: evidencerpc.Export(publisher)})
 }
 
 // ComputerHost is the service of an engine without a desktop, which starts this
@@ -106,8 +111,15 @@ func ComputerProfiles() *profilesvc.Service {
 }
 
 func ReleaseLauncher() launchercli.Deps {
-	return launchercli.Deps{
+	return complete(launchercli.Deps{
 		Executable: os.Executable,
 		Launch:     desktopclient.Run,
-	}
+		Tell:       desktopclient.TellNobody,
+		Loop:       desktopclient.Loop,
+		Supervision: complete(supervisesvc.Deps{
+			Updater: supervisesvc.NoUpdates{},
+			Clock:   systemclock.System{},
+			Timers:  systemclock.System{},
+		}),
+	})
 }

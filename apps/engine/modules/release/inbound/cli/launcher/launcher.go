@@ -57,10 +57,7 @@ func New(dependencies Deps) command.Command {
 				}
 				return result.Code
 			}
-			if dependencies.Loop != nil {
-				return dependencies.Loop(run)
-			}
-			return run()
+			return dependencies.Loop(run)
 		},
 	}
 }
