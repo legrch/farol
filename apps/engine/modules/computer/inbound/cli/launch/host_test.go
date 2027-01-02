@@ -29,20 +29,6 @@ func (a *application) Close() error {
 	return a.closed
 }
 
-func TestHostServesTheZeroSetWithoutALaunch(t *testing.T) {
-	served, failed := []string{}, errors.New("serve failed")
-	err := Host(context.Background(), (*testLaunch)(nil), "generation", func(context.Context, testLaunch, string) (*application, error) {
-		t.Fatal("an absent launch opened an application")
-		return nil, nil
-	}, func(methods string) error {
-		served = append(served, methods)
-		return failed
-	})
-	if err != failed || !slices.Equal(served, []string{""}) {
-		t.Fatal(err, served)
-	}
-}
-
 func TestHostClosesEveryOpenedApplication(t *testing.T) {
 	opening, methods, serving, closing := errors.New("open"), errors.New("methods"), errors.New("serve"), errors.New("close")
 	for name, c := range map[string]struct {
@@ -78,7 +64,7 @@ func TestHostClosesEveryOpenedApplication(t *testing.T) {
 			methods: c.methods,
 			closed:  c.closed,
 		}
-		err := Host(ctx, &launch, "generation", func(got context.Context, l testLaunch, generation string) (*application, error) {
+		err := Host(ctx, launch, "generation", func(got context.Context, l testLaunch, generation string) (*application, error) {
 			if got != ctx || l != launch || generation != "generation" {
 				t.Fatal(name, "opened with other values")
 			}
@@ -138,7 +124,7 @@ func TestHostReportsUnknownBeforeContention(t *testing.T) {
 	} {
 		launch := checkedLaunch()
 		launch.StartupMode = tc.mode
-		err := Host(context.Background(), &launch, "generation", func(context.Context, testLaunch, string) (*application, error) {
+		err := Host(context.Background(), launch, "generation", func(context.Context, testLaunch, string) (*application, error) {
 			return nil, tc.cause
 		}, func(string) error { t.Fatal("served"); return nil })
 		var rejected *openingFailure

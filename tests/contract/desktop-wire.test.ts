@@ -233,7 +233,13 @@ describe("K0 real inherited-pipe process", () => {
       spawnCore(executable, unstatedProfile, "wrong-build", 15_000, ownState()),
     ).rejects.toMatchObject({ state: "refused" });
     await expect(
-      spawnCore(join(directory, "missing"), "test", "k0-test"),
+      spawnCore(
+        join(directory, "missing"),
+        "test",
+        "k0-test",
+        15_000,
+        ownState(),
+      ),
     ).rejects.toMatchObject({ state: "unavailable" });
     const child = spawn(executable, ["serve", ...nativeArguments(ownState())]);
     const client = new Client(child, true);

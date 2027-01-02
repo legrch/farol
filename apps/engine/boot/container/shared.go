@@ -40,8 +40,7 @@ import (
 type launchOwners struct {
 	fence    *fencecap.Capability
 	lifetime *lifecyclecap.Capability
-	// root is the lifetime as the members ask it; a launch without a state
-	// directory has none.
+	// root is the lifetime as the members ask it.
 	root  capabilityport.LaunchRoot
 	local *lifecyclecap.Capability
 }
@@ -97,15 +96,13 @@ func (r *container) openLaunchRoot(directory string) (err error) {
 	return err
 }
 
-// fences is the launch root's fence as the context owner raises it. A launch
-// without a state directory builds no context owner and never asks.
+// fences is the launch root's fence as the context owner raises it.
 func (l launchOwners) fences(string) (chatclientport.ContextFences, error) {
 	return chatfencepeer.New(computerfencepeer.New(l.fence)), nil
 }
 
-// ConnectorMembers admits connections to one slot under the shared fence. A launch
-// without a state directory has neither root nor fence and admits none, so this
-// owner is not checked for them.
+// ConnectorMembers admits connections to one slot under the shared fence. Without
+// a root and a fence it admits none, so this owner is not checked for them.
 func ConnectorMembers(root capabilityport.LaunchRoot, gate *fencecap.Capability) socket.Sessions {
 	return lifecyclerpc.Sessions(func() (lifecyclerpc.Membership, lifecyclerpc.Bind) {
 		member := lifecyclesvc.New(lifecyclesvc.Deps{
@@ -187,7 +184,6 @@ func (r *container) typed() (map[string]envelope.Method, error) {
 		BrowseCalls(SettingsReads(r.computer().ingress.root, r.computer().ingress.browsing)),
 		HostCalls(r.computer().desktopFacts),
 		SettingsCalls(r.computer().settings, claim),
-		// A launch without a settings document has no owner of the key either.
 		CustodyCalls(r.computer().custody, state, claim),
 		FoldersCalls(r.computer().approved, r.computer().folders, state, r.computer().folderGuide, claim),
 		AuthorityCalls(r.computer().authority, r.computer().holds, state, claim),

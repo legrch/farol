@@ -81,6 +81,11 @@ func launchFixture(t *testing.T, mutations bool) nativeLaunch {
 	if err := syscall.Lstat(root, &stat); err != nil {
 		t.Fatal(err)
 	}
+	// The state directory holds the settings document.
+	state := filepath.Join(root, "state")
+	if err := os.Mkdir(state, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	return nativeLaunch{
 		Profile: profile.Binding{
 			ProfileID: fixtureID(t),
@@ -88,10 +93,11 @@ func launchFixture(t *testing.T, mutations bool) nativeLaunch {
 			Device:    uint64(stat.Dev),
 			Inode:     stat.Ino,
 		},
-		OwnerID:    "owner",
-		ComputerID: fixtureID(t),
-		Home:       root,
-		StoreMode:  "create",
+		OwnerID:        "owner",
+		ComputerID:     fixtureID(t),
+		Home:           root,
+		StoreMode:      "create",
+		StateDirectory: state,
 	}
 }
 
@@ -134,31 +140,20 @@ func registeredMethods(t *testing.T, launch nativeLaunch) ([]string, map[string]
 	return names, lanes
 }
 
-// stateful gives a launch the state directory the desktop always names, which
-// holds the settings document.
-func stateful(t *testing.T, launch nativeLaunch) nativeLaunch {
-	t.Helper()
-	launch.StateDirectory = filepath.Join(launch.Profile.Root, "state")
-	if err := os.Mkdir(launch.StateDirectory, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	return launch
-}
-
 func TestRegisteredMethodSetMatchesTheGolden(t *testing.T) {
 	cases := []struct {
 		name   string
 		launch func(*testing.T) nativeLaunch
 		want   []string
 	}{
-		{"launch without a host lifetime", func(t *testing.T) nativeLaunch { return stateful(t, launchFixture(t, false)) }, legacyMethods},
+		{"launch without a host lifetime", func(t *testing.T) nativeLaunch { return launchFixture(t, false) }, legacyMethods},
 		{"retiring session with settings mutations", func(t *testing.T) nativeLaunch {
-			launch := stateful(t, launchFixture(t, true))
+			launch := launchFixture(t, true)
 			launch.HostLifetimeID, launch.ChildLaunchID, launch.SettingsMutations = "host-1", "child-1", true
 			return launch
 		}, retiringMethods},
 		{"fresh session with settings mutations", func(t *testing.T) nativeLaunch {
-			launch := stateful(t, launchFixture(t, true))
+			launch := launchFixture(t, true)
 			launch.StartupMode, launch.HostLifetimeID, launch.ChildLaunchID, launch.SettingsMutations = "fresh", "host-1", "child-1", true
 			return launch
 		}, freshMethods},
@@ -178,7 +173,7 @@ func TestRegisteredMethodSetMatchesTheGolden(t *testing.T) {
 
 func TestModelBuildAdmission(t *testing.T) {
 	for _, build := range []string{"", "dev", "preview", "owner-preview"} {
-		l := stateful(t, launchFixture(t, true))
+		l := launchFixture(t, true)
 		l.BuildEnvironment = build
 		names, _ := registeredMethods(t, l)
 		if slices.Contains(names, "task.model.rollback") != (build != "") {

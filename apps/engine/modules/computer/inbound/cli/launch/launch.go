@@ -37,9 +37,8 @@ type Launch[R Read, S any] struct {
 	SavedSettings              bool
 	CodexRead                  R
 	// StateDirectory is the one directory holding the native profile, the live
-	// tasks and the shared admission lease. serve always names one; a
-	// composition of its own may not.
-	StateDirectory   string `json:",omitempty"`
+	// tasks and the shared admission lease. Every launch has one.
+	StateDirectory   string
 	BuildEnvironment string `json:"-"`
 	AccountHome      string `json:"-"`
 	// Shell is set only by the bounded inherited-host decoder of serve. It is
@@ -58,14 +57,14 @@ func (l Launch[R, S]) Arguments(valid func(string) bool) error {
 	if l.Fresh() && (l.PreviousHostDrainConfirmed || l.HostLifetimeID == "" || l.ChildLaunchID == "") {
 		return refusal
 	}
-	if !validModel(l.StateDirectory != "", l.BuildEnvironment, l.AccountHome) {
+	if !validModel(l.BuildEnvironment, l.AccountHome) {
 		return refusal
 	}
 	var none R
 	if l.CodexRead != none && !l.CodexRead.Valid() {
 		return refusal
 	}
-	if l.StateDirectory != "" && !profile.ValidPath(l.StateDirectory) {
+	if !profile.ValidPath(l.StateDirectory) {
 		return refusal
 	}
 	if !valid(l.OwnerID) || l.ComputerID != "" && !valid(l.ComputerID) || !profile.ValidPath(l.Home) {
@@ -102,10 +101,9 @@ func (l Launch[R, S]) Fresh() bool {
 // Needs are the owners that only some launches need before they can serve. No
 // launch needs a live connection.
 type Needs struct {
-	// Session is a fresh session, State what lives in a state directory,
-	// Mutations the mutation storage and Read the coding tasks.
+	// Session is a fresh session, Mutations the mutation storage and Read the
+	// coding tasks.
 	Session   bool
-	State     bool
 	Mutations bool
 	Read      bool
 }
@@ -115,16 +113,9 @@ func (l Launch[R, S]) Required() Needs {
 	var none R
 	return Needs{
 		Session:   l.Fresh(),
-		State:     l.StateDirectory != "",
 		Mutations: l.SettingsMutations,
 		Read:      l.CodexRead != none,
 	}
-}
-
-// Mutations says whether this launch's profile takes mutations; a serve without
-// a launch has no profile that could.
-func (l *Launch[R, S]) Mutations() bool {
-	return l != nil && l.SettingsMutations
 }
 
 // Settings composes the Settings mutation route of this launch. A launch whose
@@ -136,15 +127,6 @@ func (l Launch[R, S]) Settings(compose func() error) error {
 	return compose()
 }
 
-// State composes what lives in this launch's state directory. A launch without
-// one composes nothing.
-func (l Launch[R, S]) State(compose func(directory string) error) error {
-	if l.StateDirectory == "" {
-		return nil
-	}
-	return compose(l.StateDirectory)
-}
-
 // Model supplies the profile facts only for a channel selected at launch.
 func (l Launch[R, S]) Model(compose func(build, home string)) {
 	if l.BuildEnvironment != "" {
@@ -152,10 +134,7 @@ func (l Launch[R, S]) Model(compose func(build, home string)) {
 	}
 }
 
-func validModel(native bool, build, account string) bool {
-	if !native {
-		return build == "" && account == ""
-	}
+func validModel(build, account string) bool {
 	if account != "" && (build != "preview" || !profile.ValidPath(account)) {
 		return false
 	}

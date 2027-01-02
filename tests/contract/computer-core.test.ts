@@ -282,7 +282,11 @@ darwin("K1 real TS Client -> Go transport -> Computer native read", () => {
 
   it("refuses missing backend and reads nothing before the owner approved a folder", async () => {
     await expect(
-      spawnCore(join(directory, "missing"), "test", "development"),
+      spawnCore(join(directory, "missing"), "test", "development", 10_000, {
+        stateDirectory: directory,
+        home: directory,
+        ownerId: "owner-desktop",
+      }),
     ).rejects.toMatchObject({ state: "unavailable" });
     // The native availability fixture has a scheduling budget under coverage.
     const state = realpathSync(mkdtempSync(join(directory, "state-")));

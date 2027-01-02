@@ -11,7 +11,7 @@ func TestFixtureServesOverAStateDirectoryAndEndsWithItsPipe(t *testing.T) {
 	_, output := io.Pipe()
 	done := make(chan int, 1)
 	go func() {
-		done <- run([]string{"serve", "--profile", "profile", "--state-directory", t.TempDir()}, input, output, io.Discard)
+		done <- run([]string{"serve", "--state-directory", t.TempDir()}, input, output, io.Discard)
 	}()
 	if err := send.Close(); err != nil {
 		t.Fatal(err)
@@ -29,7 +29,7 @@ func TestFixtureServesOverAStateDirectoryAndEndsWithItsPipe(t *testing.T) {
 func TestFixtureRefusesALaunchWithoutAStateDirectory(t *testing.T) {
 	input, _ := io.Pipe()
 	_, output := io.Pipe()
-	for _, args := range [][]string{{"serve", "--profile", "profile"}, {"--state-directory"}, {"--state-directory", "relative"}} {
+	for _, args := range [][]string{{"serve"}, {"--state-directory"}, {"--state-directory", "relative"}} {
 		if code := run(args, input, output, io.Discard); code != 2 {
 			t.Fatalf("%v: exit %d", args, code)
 		}

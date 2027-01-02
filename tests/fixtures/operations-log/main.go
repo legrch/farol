@@ -6,7 +6,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -28,7 +27,10 @@ import (
 
 const fixtureBuild = "operations-log-cpu"
 
-func compose(profile, directory string) (*desktopserver.Server, error) {
+// fixtureProfile is the profile the handshake names.
+const fixtureProfile = "profile"
+
+func compose(directory string) (*desktopserver.Server, error) {
 	if !filepath.IsAbs(directory) {
 		return nil, fmt.Errorf("state directory")
 	}
@@ -59,7 +61,7 @@ func compose(profile, directory string) (*desktopserver.Server, error) {
 	}
 	return desktopserver.New(desktopserver.Config{
 		BuildID:    fixtureBuild,
-		ProfileID:  profile,
+		ProfileID:  fixtureProfile,
 		Generation: generation,
 		Methods:    served.Host(),
 	})
@@ -78,7 +80,7 @@ func option(args []string, name string) string {
 func run(args []string, in io.ReadCloser, out io.WriteCloser, diagnostic io.Writer) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
-	server, err := compose(cmp.Or(option(args, "--profile"), "profile"), option(args, "--state-directory"))
+	server, err := compose(option(args, "--state-directory"))
 	if err != nil {
 		fmt.Fprintln(diagnostic, "fixture_composition_failed")
 		return 2

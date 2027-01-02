@@ -71,9 +71,8 @@ func (r *container) required(launch computerlaunchcli.Launch[*tasklaunchcli.Read
 			Present: r.computer().chatGPT != nil,
 		},
 		assembly.Part{
-			Name:     "a local connector",
-			Present:  r.computer().local != nil,
-			Optional: !needs.State,
+			Name:    "a local connector",
+			Present: r.computer().local != nil,
 		},
 		assembly.Part{
 			Name:    "a ChatGPT tab registry",
@@ -85,19 +84,16 @@ func (r *container) required(launch computerlaunchcli.Launch[*tasklaunchcli.Read
 			Optional: !needs.Session,
 		},
 		assembly.Part{
-			Name:     "a settings writer",
-			Present:  r.computer().settings != nil,
-			Optional: !needs.State,
+			Name:    "a settings writer",
+			Present: r.computer().settings != nil,
 		},
 		assembly.Part{
-			Name:     "a folder service",
-			Present:  r.computer().folders != nil,
-			Optional: !needs.State,
+			Name:    "a folder service",
+			Present: r.computer().folders != nil,
 		},
 		assembly.Part{
-			Name:     "a connection service",
-			Present:  r.computer().connection != nil,
-			Optional: !needs.State,
+			Name:    "a connection service",
+			Present: r.computer().connection != nil,
 		},
 		assembly.Part{
 			Name:     "a mutation owner",
@@ -105,24 +101,20 @@ func (r *container) required(launch computerlaunchcli.Launch[*tasklaunchcli.Read
 			Optional: !needs.Mutations,
 		},
 		assembly.Part{
-			Name:     "an operations ledger",
-			Present:  r.chat().operations != nil,
-			Optional: !needs.State,
+			Name:    "an operations ledger",
+			Present: r.chat().operations != nil,
 		},
 		assembly.Part{
-			Name:     "a conversation store",
-			Present:  r.chat().savedChat != nil,
-			Optional: !needs.State,
+			Name:    "a conversation store",
+			Present: r.chat().savedChat != nil,
 		},
 		assembly.Part{
-			Name:     "a prepared task owner",
-			Present:  r.chat().prepared != nil,
-			Optional: !needs.State,
+			Name:    "a prepared task owner",
+			Present: r.chat().prepared != nil,
 		},
 		assembly.Part{
-			Name:     "a read-only task owner",
-			Present:  r.chat().reads != nil,
-			Optional: !needs.State,
+			Name:    "a read-only task owner",
+			Present: r.chat().reads != nil,
 		},
 		assembly.Part{
 			Name:     "a task handoff",

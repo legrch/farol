@@ -55,12 +55,12 @@ func NewNativeRuntime(ctx context.Context, launch computerlaunchcli.Launch[*task
 func (r *container) start(ctx context.Context, launch computerlaunchcli.Launch[*tasklaunchcli.Read, *shellclient.Config], generation string) error {
 	// wire: the owners of the launch root that the connector and the context
 	// owner share.
-	err := launch.State(r.openLaunchRoot)
+	err := r.openLaunchRoot(launch.StateDirectory)
 	if err != nil {
 		return err
 	}
 	// wire: the context of task conversations, which a connector start asks too.
-	r.chat().contexts, err = Contexts(launch.State, r.launch.fences)
+	r.chat().contexts, err = Contexts(launch.StateDirectory, r.launch.fences)
 	if err != nil {
 		return err
 	}
@@ -169,12 +169,12 @@ func (r *container) start(ctx context.Context, launch computerlaunchcli.Launch[*
 		})
 		// wire: the owner of the ChatGPT tabs. Nothing is opened until the host asks.
 		computerChat := chatconversationpeer.New(computerconversationpeer.New(r.computer().settings))
-		r.chat().tabs, err = tabs(launch.State, r.buildID, r.chat().contexts, computerChat)
+		r.chat().tabs, err = tabs(launch.StateDirectory, r.buildID, r.chat().contexts, computerChat)
 		if err != nil {
 			return err
 		}
 		// wire: the ledger of one-shot ChatGPT operations and the owners beside it.
-		err = r.openOperations(launch.State, r.buildID)
+		err = r.openOperations(launch.StateDirectory, r.buildID)
 		if err != nil {
 			return err
 		}
@@ -185,7 +185,7 @@ func (r *container) start(ctx context.Context, launch computerlaunchcli.Launch[*
 		if err := r.required(launch); err != nil {
 			return err
 		}
-		return launch.State(r.startLocal)
+		return r.startLocal(launch.StateDirectory)
 	})
 }
 

@@ -35,10 +35,9 @@ func (r Read) Valid() bool {
 	return r.HostID == "codex" && profile.ValidPath(r.TrustedTemp)
 }
 
-// Decode takes the two flags as one optional pair, each given exactly once to a
-// native backend. Values alone do not qualify the native host, schema,
-// account or provider.
-func Decode(host, temp Flag, native bool) (*Read, error) {
+// Decode takes the two flags as one optional pair, each given exactly once.
+// Values alone do not qualify the native host, schema, account or provider.
+func Decode(host, temp Flag) (*Read, error) {
 	if host.Count == 0 && temp.Count == 0 {
 		return nil, nil
 	}
@@ -46,7 +45,7 @@ func Decode(host, temp Flag, native bool) (*Read, error) {
 		HostID:      host.Value,
 		TrustedTemp: temp.Value,
 	}
-	if !native || host.Count != 1 || temp.Count != 1 || !selected.Valid() {
+	if host.Count != 1 || temp.Count != 1 || !selected.Valid() {
 		return nil, errLaunchInvalid
 	}
 	return &selected, nil

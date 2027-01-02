@@ -2,8 +2,8 @@
 // entry. It serves the real task.registry and task.context methods over the real
 // registry, context owner and store, composed as boot composes them, so that the
 // desktop's bridge can be held to them where `farol serve` cannot start: its
-// native profile is macOS only. With a state directory it also serves the launch root
-// under it, answers what the desktop observes of it, and admits this one
+// native profile is macOS only. It also serves the launch root under its state
+// directory, answers what the desktop observes of it, and admits this one
 // connection as a member of it, whose only call is a stand-in for a workspace
 // read. The launch a member joins with is prepared as it joins, as a start in
 // the core prepares it. CONTEXT_SESSION_LEFT first lays what an earlier version
@@ -11,7 +11,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -48,6 +47,9 @@ import (
 // fixtureBuild is what a plain `go build` of the product calls itself, so that
 // a client names the two alike.
 const fixtureBuild = "development"
+
+// fixtureProfile is the profile the handshake names.
+const fixtureProfile = "profile"
 
 // Entries is the file under the state directory that grows by one byte for
 // each workspace read the launch root let through to its handler.
@@ -170,8 +172,7 @@ type silent struct{}
 
 func (silent) Println(...any) {}
 
-// live is the owner of the live tasks under a state directory, without one a
-// registry that is never open.
+// live is the owner of the live tasks under a state directory.
 func live(directory string, contexts *continuitycap.Capability) (*registrysvc.Service, error) {
 	parts := registrysvc.Deps{
 		Setup:    taskSetup{},
@@ -180,9 +181,6 @@ func live(directory string, contexts *continuitycap.Capability) (*registrysvc.Se
 		Log:      silent{},
 		Gate:     &sync.Mutex{},
 		Contexts: contexts,
-	}
-	if directory == "" {
-		return registrysvc.New(parts), nil
 	}
 	repository, err := registryrepo.New(directory)
 	if err != nil {
@@ -203,21 +201,16 @@ func admit(tasks *registrysvc.Service) error {
 	return err
 }
 
-// compose is the server and the one step that closes what it serves. Without a
-// state directory there is no store, as in `farol serve`.
-func compose(profile, directory string) (*desktopserver.Server, lifetime.Step, error) {
-	left := os.Getenv("CONTEXT_SESSION_LEFT")
-	if directory != "" {
-		if err := lay(directory, left); err != nil {
-			return nil, nil, err
-		}
+// compose is the server and the one step that closes what it serves.
+func compose(directory string) (*desktopserver.Server, lifetime.Step, error) {
+	if !filepath.IsAbs(directory) {
+		return nil, nil, errors.New("state directory")
 	}
-	contexts, err := container.Contexts(func(build func(string) error) error {
-		if directory == "" {
-			return nil
-		}
-		return build(directory)
-	}, launchroot.Fences)
+	left := os.Getenv("CONTEXT_SESSION_LEFT")
+	if err := lay(directory, left); err != nil {
+		return nil, nil, err
+	}
+	contexts, err := container.Contexts(directory, launchroot.Fences)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -225,7 +218,7 @@ func compose(profile, directory string) (*desktopserver.Server, lifetime.Step, e
 	if err != nil {
 		return nil, nil, err
 	}
-	if directory != "" && left != "" {
+	if left != "" {
 		if err := admit(tasks); err != nil {
 			return nil, nil, err
 		}
@@ -234,15 +227,13 @@ func compose(profile, directory string) (*desktopserver.Server, lifetime.Step, e
 	if err != nil {
 		return nil, nil, err
 	}
-	ended := func() {}
-	if directory != "" {
-		if ended, err = member(directory, methods); err != nil {
-			return nil, nil, err
-		}
+	ended, err := member(directory, methods)
+	if err != nil {
+		return nil, nil, err
 	}
 	server, err := desktopserver.New(desktopserver.Config{
 		BuildID:    fixtureBuild,
-		ProfileID:  profile,
+		ProfileID:  fixtureProfile,
 		Generation: "context-session-generation",
 		Methods:    methods,
 	})
@@ -271,7 +262,7 @@ func option(args []string, name string) string {
 }
 
 func run(args []string, in io.ReadCloser, out io.WriteCloser, diagnostic io.Writer) int {
-	server, closing, err := compose(cmp.Or(option(args, "--profile"), "profile"), option(args, "--state-directory"))
+	server, closing, err := compose(option(args, "--state-directory"))
 	if err != nil {
 		fmt.Fprintln(diagnostic, "fixture_composition_failed")
 		return 2

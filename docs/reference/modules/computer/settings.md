@@ -72,7 +72,7 @@ lower choice continues to limit the saved grant until the decision is resolved.
 
 `config.json` has one writer, in Go. `serve` opens the document in the launch's
 state directory, migrates it before the first command and attaches the authority
-of the approval it publishes; a launch without a state directory composes none.
+of the approval it publishes.
 The desktop writes nothing and judges nothing about the file.
 
 `inbound/rpc/settings` serves the calls over `api/proto/computer/v1/settings.proto`:

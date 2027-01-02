@@ -39,7 +39,6 @@ func (o *occurrences) Set(value string) error {
 type spy struct {
 	host    occurrences
 	temp    occurrences
-	native  bool
 	read    *readSelection
 	readErr error
 
@@ -54,21 +53,19 @@ type spy struct {
 
 	serves   int
 	ctx      context.Context
-	profile  string
 	launch   *testLaunch
 	in       io.ReadCloser
 	out      io.WriteCloser
 	serveErr error
 
 	checks   int
-	checked  string
 	checkErr error
 }
 
 func (s *spy) dependencies() Deps[occurrences, *occurrences, *readSelection, *shellSelection] {
 	return Deps[occurrences, *occurrences, *readSelection, *shellSelection]{
-		DecodeRead: func(host, temp occurrences, native bool) (*readSelection, error) {
-			s.host, s.temp, s.native = host, temp, native
+		DecodeRead: func(host, temp occurrences) (*readSelection, error) {
+			s.host, s.temp = host, temp
 			return s.read, s.readErr
 		},
 		DecodeShell: func(raw []byte, launch testLaunch) (*shellSelection, error) {
@@ -85,14 +82,14 @@ func (s *spy) dependencies() Deps[occurrences, *occurrences, *readSelection, *sh
 			s.refused = append(s.refused, code)
 			return nil
 		},
-		Serve: func(ctx context.Context, profileID string, launch *testLaunch, in io.ReadCloser, out io.WriteCloser) error {
+		Serve: func(ctx context.Context, launch testLaunch, in io.ReadCloser, out io.WriteCloser) error {
 			s.serves++
-			s.ctx, s.profile, s.launch, s.in, s.out = ctx, profileID, launch, in, out
+			s.ctx, s.launch, s.in, s.out = ctx, &launch, in, out
 			return s.serveErr
 		},
-		Check: func(_ context.Context, profileID string, in io.ReadCloser, out io.WriteCloser) error {
+		Check: func(_ context.Context, in io.ReadCloser, out io.WriteCloser) error {
 			s.checks++
-			s.checked, s.in, s.out = profileID, in, out
+			s.in, s.out = in, out
 			return s.checkErr
 		},
 	}
@@ -160,17 +157,17 @@ func TestNewNamesTheCommandAndAsksOnlyForDescriptorThree(t *testing.T) {
 			t.Fatal(fd, code, diagnostics.String())
 		}
 	}
-	if code := command.Run([]string{"--profile=p"}, &stream{}, &stream{}, &diagnostics); code != 0 || s.serves != 1 {
+	if code := command.Run(arguments(t), &stream{}, &stream{}, &diagnostics); code != 0 || s.serves != 1 {
 		t.Fatal(code, s.serves)
 	}
 }
 
-func TestServeWithoutAStateDirectoryHasNoLaunch(t *testing.T) {
-	s := &spy{read: &readSelection{}}
+func TestServeHandsTheServerItsStreamsAndAnUnboundedContext(t *testing.T) {
+	s := &spy{}
 	in, out := &stream{"in"}, &stream{"out"}
 	var diagnostics bytes.Buffer
-	code := serve(s.dependencies(), shellDescriptor, []string{"--profile", "p"}, in, out, &diagnostics)
-	if code != 0 || diagnostics.Len() != 0 || s.serves != 1 || s.profile != "p" || s.launch != nil || s.in != in || s.out != out || s.native || s.host.count != 0 || s.temp.count != 0 {
+	code := serve(s.dependencies(), shellDescriptor, arguments(t), in, out, &diagnostics)
+	if code != 0 || diagnostics.Len() != 0 || s.serves != 1 || s.in != in || s.out != out || s.host.count != 0 || s.temp.count != 0 {
 		t.Fatalf("%d %q %+v", code, diagnostics.String(), s)
 	}
 	// The server has no deadline and no cancellation of its own here.
@@ -229,8 +226,8 @@ func TestServeCarriesEveryFlagAndTheOpenedProfileIntoTheLaunch(t *testing.T) {
 		CodexRead:                  s.read,
 		StateDirectory:             state,
 	}
-	if *s.launch != want || s.profile != opened.Binding.ProfileID || !s.native || s.decoded != nil {
-		t.Fatalf("%q %+v", s.profile, s.launch)
+	if *s.launch != want || s.decoded != nil {
+		t.Fatalf("%+v", s.launch)
 	}
 	if s.host != (occurrences{"b", 2}) || s.temp != (occurrences{"/tmp", 1}) {
 		t.Fatal("read flags", s.host, s.temp)
@@ -255,7 +252,7 @@ func TestServeTakesTheRecordedComputer(t *testing.T) {
 	if code, diagnostics := run(next, shellDescriptor, args...); code != 0 {
 		t.Fatal(code, diagnostics)
 	}
-	if next.launch.ComputerID != first.launch.ComputerID || next.launch.StoreMode != "open" || next.profile != first.profile {
+	if next.launch.ComputerID != first.launch.ComputerID || next.launch.StoreMode != "open" || next.launch.Profile != first.launch.Profile {
 		t.Fatalf("%+v", next.launch)
 	}
 }
@@ -422,7 +419,7 @@ func TestCheckSettingsRefusesBeforeOpening(t *testing.T) {
 		}
 		before := tree(t, state)
 		s := &spy{saved: "1c1f9e6f-7d2b-4a1f-8e4c-2b3c4d5e6f70"}
-		status, _ := run(s, -1, "--profile=settings-check", "--check-settings="+state)
+		status, _ := run(s, -1, "--check-settings="+state)
 		if status != 1 || s.serves != 0 || s.checks != 0 || !slices.Equal(s.refused, []string{want}) || !slices.Equal(before, tree(t, state)) {
 			t.Error(schema, status, s.refused)
 		}
@@ -446,9 +443,9 @@ func TestCheckSettingsServesOnlyItsHandshake(t *testing.T) {
 	} {
 		s := &spy{checkErr: c.err}
 		state := private(t)
-		status, diagnostics := run(s, -1, "--profile=settings-check", "--check-settings="+state)
-		if status != c.status || diagnostics != c.diagnostics || s.checks != 1 || s.checked != "settings-check" || s.serves != 0 || len(s.refused) != 0 || len(tree(t, state)) != 1 {
-			t.Error(name, status, diagnostics, s.checks, s.checked, s.serves, s.refused)
+		status, diagnostics := run(s, -1, "--check-settings="+state)
+		if status != c.status || diagnostics != c.diagnostics || s.checks != 1 || s.serves != 0 || len(s.refused) != 0 || len(tree(t, state)) != 1 {
+			t.Error(name, status, diagnostics, s.checks, s.serves, s.refused)
 		}
 	}
 }
@@ -487,31 +484,39 @@ func TestServeRefusesBeforeTheDescriptorAndTheServer(t *testing.T) {
 			parseError:  true,
 			diagnostics: "flag provided but not defined: -settings-mutations\n",
 		},
-		"positional":              {args: asked("extra"), readRefused: true},
-		"nothing":                 {args: []string{"--shell-support-fd=3"}, readRefused: true},
-		"profile with a state":    {args: asked("--profile=p"), readRefused: true},
-		"startup mode":            {args: asked("--startup-mode=other"), readRefused: true},
-		"read before fresh":       {args: asked("--startup-mode=fresh"), readRefused: true, diagnostics: readRefused},
-		"fresh without host":      {args: asked("--startup-mode=fresh", "--child-launch=k")},
-		"fresh without child":     {args: asked("--startup-mode=fresh", "--host-lifetime=h")},
-		"fresh with drain":        {args: asked("--startup-mode=fresh", "--host-lifetime=h", "--child-launch=k", "--previous-host-drain-confirmed")},
-		"fresh without state":     {args: []string{"--profile=p", "--startup-mode=fresh", "--host-lifetime=h", "--child-launch=k"}},
-		"profile with the fd":     {args: []string{"--profile=p", "--shell-support-fd=3"}},
-		"profile with an owner":   {args: []string{"--profile=p", "--owner=o"}},
-		"profile with a computer": {args: []string{"--profile=p", "--computer=c"}},
-		"empty state":             {args: []string{"--state-directory=", "--shell-support-fd=3"}},
-		"relative state":          {args: []string{"--state-directory=state", "--shell-support-fd=3"}},
-		"unclean state":           {args: []string{"--state-directory=/state/../state", "--shell-support-fd=3"}},
-		"trailing slash state":    {args: []string{"--state-directory=/state/", "--shell-support-fd=3"}},
-		"control in state":        {args: []string{"--state-directory=/st\nate", "--shell-support-fd=3"}},
-		"profile build":           {args: []string{"--profile=p", "--build-environment=dev", "--shell-support-fd=3"}},
-		"empty build":             {args: asked("--build-environment=")},
-		"unknown build":           {args: asked("--build-environment=other")},
-		"duplicate build":         {args: asked("--build-environment=dev", "--build-environment=preview")},
-		"account without build":   {args: asked("--account-home=/owner")},
-		"account in dev":          {args: asked("--build-environment=dev", "--account-home=/owner")},
-		"account relative":        {args: asked("--build-environment=preview", "--account-home=relative")},
-		"repeated state":          {args: asked("--state-directory=/state")},
+		"positional": {args: asked("extra"), readRefused: true},
+		"nothing":    {args: []string{"--shell-support-fd=3"}, readRefused: true},
+		"removed profile": {
+			args:        asked("--profile=p"),
+			parseError:  true,
+			diagnostics: "flag provided but not defined: -profile\n",
+		},
+		"startup mode":           {args: asked("--startup-mode=other"), readRefused: true},
+		"read before fresh":      {args: asked("--startup-mode=fresh"), readRefused: true, diagnostics: readRefused},
+		"fresh without host":     {args: asked("--startup-mode=fresh", "--child-launch=k")},
+		"fresh without child":    {args: asked("--startup-mode=fresh", "--host-lifetime=h")},
+		"fresh with drain":       {args: asked("--startup-mode=fresh", "--host-lifetime=h", "--child-launch=k", "--previous-host-drain-confirmed")},
+		"empty state":            {args: []string{"--state-directory=", "--shell-support-fd=3"}},
+		"relative state":         {args: []string{"--state-directory=state", "--shell-support-fd=3"}},
+		"unclean state":          {args: []string{"--state-directory=/state/../state", "--shell-support-fd=3"}},
+		"trailing slash state":   {args: []string{"--state-directory=/state/", "--shell-support-fd=3"}},
+		"control in state":       {args: []string{"--state-directory=/st\nate", "--shell-support-fd=3"}},
+		"empty build":            {args: asked("--build-environment=")},
+		"unknown build":          {args: asked("--build-environment=other")},
+		"duplicate build":        {args: asked("--build-environment=dev", "--build-environment=preview")},
+		"account without build":  {args: asked("--account-home=/owner")},
+		"account in dev":         {args: asked("--build-environment=dev", "--account-home=/owner")},
+		"account relative":       {args: asked("--build-environment=preview", "--account-home=relative")},
+		"repeated state":         {args: asked("--state-directory=/state")},
+		"nothing at all":         {},
+		"check with a state":     {args: asked("--check-settings=" + state)},
+		"check with an owner":    {args: []string{"--check-settings=" + state, "--owner=o"}},
+		"check with the fd":      {args: []string{"--check-settings=" + state, "--shell-support-fd=3"}},
+		"check with a default":   {args: []string{"--check-settings=" + state, "--startup-mode=normal"}},
+		"check with an argument": {args: []string{"--check-settings=" + state, "extra"}},
+		"repeated check":         {args: []string{"--check-settings=" + state, "--check-settings=" + state}},
+		"empty check":            {args: []string{"--check-settings="}},
+		"relative check":         {args: []string{"--check-settings=state"}},
 	} {
 		s := &spy{}
 		if c.readRefused {
@@ -524,7 +529,7 @@ func TestServeRefusesBeforeTheDescriptorAndTheServer(t *testing.T) {
 		if c.parseError {
 			want = nil
 		}
-		if code != 2 || !slices.Equal(s.refused, want) || s.serves != 0 || s.decoded != nil || !strings.HasPrefix(diagnostics, c.diagnostics) || c.diagnostics == "" && diagnostics != "" {
+		if code != 2 || !slices.Equal(s.refused, want) || s.serves != 0 || s.checks != 0 || s.decoded != nil || !strings.HasPrefix(diagnostics, c.diagnostics) || c.diagnostics == "" && diagnostics != "" {
 			t.Error(name, code, diagnostics)
 		}
 		left := make([]byte, 16)
@@ -546,8 +551,8 @@ func TestTheServerContextReportsReadsOnTheDiagnostics(t *testing.T) {
 		s := &spy{}
 		var diagnostics bytes.Buffer
 		told := telling(s.dependencies(), &diagnostics)
-		if err := told.Serve(context.Background(), "p", nil, &stream{"in"}, &stream{"out"}); err != nil || s.serves != 1 || s.profile != "p" {
-			t.Fatal(err, s.serves, s.profile)
+		if err := told.Serve(context.Background(), testLaunch{OwnerID: "o"}, &stream{"in"}, &stream{"out"}); err != nil || s.serves != 1 || s.launch.OwnerID != "o" {
+			t.Fatal(err, s.serves)
 		}
 		stop := progress.Report(s.ctx)
 		progress.Add(s.ctx, 3)

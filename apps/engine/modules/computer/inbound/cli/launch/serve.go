@@ -34,10 +34,9 @@ type Profiles interface {
 
 // Deps are what the command needs from its caller.
 type Deps[F any, P Flag[F], R Read, S any] struct {
-	// DecodeRead takes the two Codex read flags as one optional pair. native
-	// reports whether a state directory was named. Its error text is the
-	// diagnostic line.
-	DecodeRead func(host, temp F, native bool) (R, error)
+	// DecodeRead takes the two Codex read flags as one optional pair. Its error
+	// text is the diagnostic line.
+	DecodeRead func(host, temp F) (R, error)
 	// DecodeShell turns the inherited payload into the launch's Shell selection.
 	DecodeShell func(raw []byte, launch Launch[R, S]) (S, error)
 	// ShellLimit bounds the inherited Shell payload in bytes.
@@ -49,12 +48,11 @@ type Deps[F any, P Flag[F], R Read, S any] struct {
 	Identifier func(string) bool
 	// Refuse answers the peer's handshake with why no profile is served.
 	Refuse func(in io.Reader, out io.Writer, code string) error
-	// Serve serves one profile until it ends; launch is nil without a state
-	// directory.
-	Serve func(ctx context.Context, profileID string, launch *Launch[R, S], in io.ReadCloser, out io.WriteCloser) error
+	// Serve serves the profile of one launch until it ends.
+	Serve func(ctx context.Context, launch Launch[R, S], in io.ReadCloser, out io.WriteCloser) error
 	// Check serves the handshake of a start that only checked the settings,
 	// until the peer closes its end.
-	Check func(ctx context.Context, profileID string, in io.ReadCloser, out io.WriteCloser) error
+	Check func(ctx context.Context, in io.ReadCloser, out io.WriteCloser) error
 }
 
 // New returns the serve command. Flag errors exit 2 without a handshake.
@@ -75,8 +73,8 @@ func New[F any, P Flag[F], R Read, S any](dependencies Deps[F, P, R, S]) command
 // history. A desktop that does not know the line leaves it unread.
 func telling[F any, P Flag[F], R Read, S any](dependencies Deps[F, P, R, S], diagnostics io.Writer) Deps[F, P, R, S] {
 	next := dependencies.Serve
-	dependencies.Serve = func(ctx context.Context, profileID string, launch *Launch[R, S], in io.ReadCloser, out io.WriteCloser) error {
-		return next(progress.To(ctx, diagnostics), profileID, launch, in, out)
+	dependencies.Serve = func(ctx context.Context, launch Launch[R, S], in io.ReadCloser, out io.WriteCloser) error {
+		return next(progress.To(ctx, diagnostics), launch, in, out)
 	}
 	return dependencies
 }
@@ -93,7 +91,6 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Deps[F, P, R, S], descr
 	flags.SetOutput(diagnostics)
 	var check once
 	flags.Var(&check, "check-settings", "check saved settings before recovery without opening a native profile")
-	id := flags.String("profile", "", "exact backend profile ID of a start without a state directory")
 	owner := flags.String("owner", "", "trusted current owner identity")
 	computer := flags.String("computer", "", "trusted current Computer identity; empty takes the one the profile or the settings record, else a new one")
 	home := flags.String("home", "", "explicit independent selected HOME")
@@ -113,36 +110,29 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Deps[F, P, R, S], descr
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
+	if check.count != 0 {
+		return checked(dependencies, flags, check, invalid, in, out, diagnostics)
+	}
 	if flags.NArg() != 0 {
 		return invalid()
 	}
-	// A state directory is what makes a start native, and it names the profile
-	// itself. Given at all, it is one absolute, clean path.
-	native := state.count != 0
-	if !build.optional() || !account.optional() ||
-		!validModel(native, build.value, account.value) {
+	if !build.optional() || !account.optional() || !validModel(build.value, account.value) {
 		return invalid()
 	}
-	if native && (state.count != 1 || *id != "" || !nativeprofile.ValidPath(state.value)) {
+	// The state directory names the profile. It is given once, as an absolute,
+	// clean path.
+	if state.count != 1 || !nativeprofile.ValidPath(state.value) {
 		return invalid()
-	}
-	if !native && (*id == "" || *owner != "" || *computer != "" || *home != "" || *hostLifetime != "" || *childLaunch != "" || *previousDrain || *shellFD != 0) {
-		return invalid()
-	}
-	if !native && !dependencies.Identifier(*id) {
-		fmt.Fprintln(diagnostics, "farol backend: invalid Identity")
-		_ = dependencies.Refuse(in, out, nativeprofile.Invalid.Error())
-		return 1
 	}
 	if (*startupMode != "normal" && *startupMode != "fresh") || (*shellFD != 0 && *shellFD != shellDescriptor) {
 		return invalid()
 	}
-	codexRead, err := dependencies.DecodeRead(codexReadHost, codexReadTemp, native)
+	codexRead, err := dependencies.DecodeRead(codexReadHost, codexReadTemp)
 	if err != nil {
 		fmt.Fprintln(diagnostics, err)
 		return invalid()
 	}
-	if *startupMode == "fresh" && (!native || *hostLifetime == "" || *childLaunch == "" || *previousDrain) {
+	if *startupMode == "fresh" && (*hostLifetime == "" || *childLaunch == "" || *previousDrain) {
 		return invalid()
 	}
 	// The Shell payload is taken before the profile is opened, so that the
@@ -154,50 +144,46 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Deps[F, P, R, S], descr
 			return invalid()
 		}
 	}
-	// Inspect the profile and settings before crash history moves.
-	// A successful check answers the handshake and ends the start there.
-	if check.count != 0 {
-		if check.count != 1 || native || *id != "settings-check" || !nativeprofile.ValidPath(check.value) {
-			return invalid()
-		}
-		if _, err := dependencies.Profiles().InspectProfile(context.Background(), profilesvc.InspectProfileQuery{StateDirectory: check.value}); err != nil {
-			return refuse(dependencies.Refuse, err, in, out, diagnostics)
-		}
-		return ended(dependencies.Refuse, dependencies.Check(context.Background(), *id, in, out), in, out, diagnostics)
+	launch := Launch[R, S]{
+		OwnerID:                    *owner,
+		ComputerID:                 *computer,
+		Home:                       *home,
+		BuildEnvironment:           build.value,
+		AccountHome:                account.value,
+		StartupMode:                *startupMode,
+		HostLifetimeID:             *hostLifetime,
+		ChildLaunchID:              *childLaunch,
+		PreviousHostDrainConfirmed: *previousDrain,
+		CodexRead:                  codexRead,
+		StateDirectory:             state.value,
 	}
-	var launch *Launch[R, S]
-	if native {
-		launch = &Launch[R, S]{
-			OwnerID:                    *owner,
-			ComputerID:                 *computer,
-			Home:                       *home,
-			BuildEnvironment:           build.value,
-			AccountHome:                account.value,
-			StartupMode:                *startupMode,
-			HostLifetimeID:             *hostLifetime,
-			ChildLaunchID:              *childLaunch,
-			PreviousHostDrainConfirmed: *previousDrain,
-			CodexRead:                  codexRead,
-			StateDirectory:             state.value,
-		}
-		if err := open(launch, dependencies.Identifier, dependencies.Profiles()); err != nil {
-			return refuse(dependencies.Refuse, err, in, out, diagnostics)
-		}
-		*id = launch.Profile.ProfileID
+	if err := open(&launch, dependencies.Identifier, dependencies.Profiles()); err != nil {
+		return refuse(dependencies.Refuse, err, in, out, diagnostics)
 	}
 	// A profile without mutation storage has no Shell; its payload is dropped.
-	if payload != nil && launch != nil && launch.SettingsMutations {
-		if launch.Shell, err = decodeShell(dependencies, payload, *launch); err != nil {
+	if payload != nil && launch.SettingsMutations {
+		if launch.Shell, err = decodeShell(dependencies, payload, launch); err != nil {
 			fmt.Fprintln(diagnostics, err)
 			return invalid()
 		}
 	}
-	if native {
-		if err := nativeprofile.Admit(launch.Profile); err != nil {
-			return refuse(dependencies.Refuse, err, in, out, diagnostics)
-		}
+	if err := nativeprofile.Admit(launch.Profile); err != nil {
+		return refuse(dependencies.Refuse, err, in, out, diagnostics)
 	}
-	return ended(dependencies.Refuse, dependencies.Serve(context.Background(), *id, launch, in, out), in, out, diagnostics)
+	return ended(dependencies.Refuse, dependencies.Serve(context.Background(), launch, in, out), in, out, diagnostics)
+}
+
+// checked is a start that only checks the saved settings. The flag stands alone.
+// The profile and settings are inspected before crash history moves; a check that
+// passes answers the handshake and ends the start there.
+func checked[F any, P Flag[F], R Read, S any](dependencies Deps[F, P, R, S], flags *flag.FlagSet, check once, invalid func() int, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+	if check.count != 1 || flags.NFlag() != 1 || flags.NArg() != 0 || !nativeprofile.ValidPath(check.value) {
+		return invalid()
+	}
+	if _, err := dependencies.Profiles().InspectProfile(context.Background(), profilesvc.InspectProfileQuery{StateDirectory: check.value}); err != nil {
+		return refuse(dependencies.Refuse, err, in, out, diagnostics)
+	}
+	return ended(dependencies.Refuse, dependencies.Check(context.Background(), in, out), in, out, diagnostics)
 }
 
 // ended is the exit code of a served connection. A failed opening also answers

@@ -83,9 +83,9 @@ func (r *container) task() *taskOwners {
 	return &r.tasks
 }
 
-// ServeMethods is the part of the serve registry that needs no native runtime, so
-// a launch-less serve has it too: Task's model policy, model catalogue and search
-// for Codex, and the desktop's calls of tunnel.
+// ServeMethods is the part of the serve registry that needs no native runtime:
+// Task's model policy, model catalogue and search for Codex, and the desktop's
+// calls of tunnel.
 func ServeMethods(conduit *tunnelcap.Capability, desktop *tunnelsvc.Service) (map[string]envelope.Method, error) {
 	decoder := policyclient.JSONDecoder{}
 	return invocation.Open(CodexCalls(codexDiscovery(nil)), TunnelCalls(desktop, conduit), PolicyCalls(policysvc.New(complete(policysvc.Deps{

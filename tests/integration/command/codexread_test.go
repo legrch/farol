@@ -14,41 +14,34 @@ import (
 
 func TestCodexReadLaunchAtomicPairAndOccurrenceCounts(t *testing.T) {
 	for _, test := range []struct {
-		name   string
-		args   []string
-		native bool
-		valid  bool
+		name  string
+		args  []string
+		valid bool
 	}{
 		{name: "absent", valid: true},
-		{name: "native-absent", native: true, valid: true},
 		{
-			name:   "selected",
-			args:   []string{"--codex-read-host", "codex", "--codex-read-temp", "/app/tmp"},
-			native: true,
-			valid:  true,
+			name:  "selected",
+			args:  []string{"--codex-read-host", "codex", "--codex-read-temp", "/app/tmp"},
+			valid: true,
 		},
-		{name: "equals", args: []string{"--codex-read-temp=/app/tmp", "--codex-read-host=codex"}, native: true, valid: true},
-		{name: "host-only", args: []string{"--codex-read-host", "codex"}, native: true},
-		{name: "temp-only", args: []string{"--codex-read-temp", "/app/tmp"}, native: true},
-		{name: "empty-host", args: []string{"--codex-read-host=", "--codex-read-temp=/app/tmp"}, native: true},
-		{name: "empty-temp", args: []string{"--codex-read-host=codex", "--codex-read-temp="}, native: true},
-		{name: "empty-pair", args: []string{"--codex-read-host=", "--codex-read-temp="}, native: true},
+		{name: "equals", args: []string{"--codex-read-temp=/app/tmp", "--codex-read-host=codex"}, valid: true},
+		{name: "host-only", args: []string{"--codex-read-host", "codex"}},
+		{name: "temp-only", args: []string{"--codex-read-temp", "/app/tmp"}},
+		{name: "empty-host", args: []string{"--codex-read-host=", "--codex-read-temp=/app/tmp"}},
+		{name: "empty-temp", args: []string{"--codex-read-host=codex", "--codex-read-temp="}},
+		{name: "empty-pair", args: []string{"--codex-read-host=", "--codex-read-temp="}},
 		{
-			name:   "duplicate-host",
-			args:   []string{"--codex-read-host=codex", "--codex-read-host=codex", "--codex-read-temp=/app/tmp"},
-			native: true,
+			name: "duplicate-host",
+			args: []string{"--codex-read-host=codex", "--codex-read-host=codex", "--codex-read-temp=/app/tmp"},
 		},
 		{
-			name:   "duplicate-temp",
-			args:   []string{"--codex-read-host=codex", "--codex-read-temp=/app/tmp", "--codex-read-temp=/app/tmp"},
-			native: true,
+			name: "duplicate-temp",
+			args: []string{"--codex-read-host=codex", "--codex-read-temp=/app/tmp", "--codex-read-temp=/app/tmp"},
 		},
 		{
-			name:   "overwritten-host",
-			args:   []string{"--codex-read-host=foreign", "--codex-read-host=codex", "--codex-read-temp=/app/tmp"},
-			native: true,
+			name: "overwritten-host",
+			args: []string{"--codex-read-host=foreign", "--codex-read-host=codex", "--codex-read-temp=/app/tmp"},
 		},
-		{name: "nonnative", args: []string{"--codex-read-host=codex", "--codex-read-temp=/app/tmp"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			flags := flag.NewFlagSet("controlled-launch", flag.ContinueOnError)
@@ -58,7 +51,7 @@ func TestCodexReadLaunchAtomicPairAndOccurrenceCounts(t *testing.T) {
 			if err := flags.Parse(test.args); err != nil {
 				t.Fatal(err)
 			}
-			selected, err := launchcli.Decode(host, temp, test.native)
+			selected, err := launchcli.Decode(host, temp)
 			if (err == nil) != test.valid {
 				t.Fatal(selected, err)
 			}
@@ -83,20 +76,16 @@ func TestCodexReadLaunchRunRefusesArgumentsBeforeServe(t *testing.T) {
 		{"--codex-read-host", "codex"},
 		{"--codex-read-temp", "/app/tmp"},
 		{"--codex-read-host=", "--codex-read-temp="},
-		{"--codex-read-host=codex", "--codex-read-temp=/app/tmp"}, // No state directory.
-		{"--state-directory=/not-opened", "--codex-read-host=other", "--codex-read-temp=/app/tmp"},
-		{"--state-directory=/not-opened", "--codex-read-host=codex", "--codex-read-temp=/"},
-		{"--state-directory=/not-opened", "--codex-read-host=codex", "--codex-read-host=codex", "--codex-read-temp=/app/tmp"},
-		{"--state-directory=/not-opened", "--codex-read-host=codex", "--codex-read-temp=/app/tmp", "--codex-read-temp=/app/tmp"},
+		{"--codex-read-host=other", "--codex-read-temp=/app/tmp"},
+		{"--codex-read-host=codex", "--codex-read-temp=/"},
+		{"--codex-read-host=codex", "--codex-read-host=codex", "--codex-read-temp=/app/tmp"},
+		{"--codex-read-host=codex", "--codex-read-temp=/app/tmp", "--codex-read-temp=/app/tmp"},
 		{"--codex-read-host"},
 		{"--codex-read-unknown=codex"},
 		{"--codex-read-host=codex", "--codex-read-temp=/app/tmp", "unexpected"},
 	} {
 		var diagnostics, output bytes.Buffer
-		command := []string{"serve", "--profile=controlled"}
-		if strings.HasPrefix(args[0], "--state-directory") {
-			command = command[:1]
-		}
+		command := []string{"serve", "--state-directory=/not-opened"}
 		status := runEngine(append(command, args...), io.NopCloser(bytes.NewReader(nil)), codexReadLaunchOutput{&output}, &diagnostics)
 		if status != 2 || output.Len() != 0 || strings.Contains(diagnostics.String(), "farol backend:") {
 			t.Fatal("invalid launch reached serve", args, status, diagnostics.String())

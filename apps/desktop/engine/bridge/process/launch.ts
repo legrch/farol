@@ -46,6 +46,9 @@ export function copyNativeCodexReadLaunch(
   });
 }
 
+// A start that only checks the saved settings of a state directory.
+export type SettingsCheck = Readonly<{ checkSettings: string }>;
+
 // The engine opens the profile of the state directory itself, and names it in
 // its handshake.
 export interface NativeCoreLaunch {
@@ -119,6 +122,18 @@ export function refuseInvalidNative(native: NativeCoreLaunch): void {
         !id.test(native.childLaunchId)))
   )
     throw new BridgeError("refused", "invalid_native_launch");
+}
+
+// The native part of a start, or undefined for a settings check. One start is
+// never both: a check would pass over the guards of a launch.
+export function nativePart(
+  start: NativeCoreLaunch | SettingsCheck,
+): NativeCoreLaunch | undefined {
+  if (!("checkSettings" in start)) return start;
+  const fields = Reflect.ownKeys(start);
+  if (fields.length !== 1 || fields[0] !== "checkSettings")
+    throw new BridgeError("refused", "invalid_native_launch");
+  return undefined;
 }
 
 // Arguments that name the state directory and the native identity.

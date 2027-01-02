@@ -88,7 +88,7 @@ func legacyRoute(t *testing.T, launch nativeLaunch) (route map[string]any) {
 
 // The wire refuses an attempt to write a route through either settings entry.
 func TestNoWireCommandSavesARoute(t *testing.T) {
-	launch := stateful(t, launchFixture(t, false))
+	launch := launchFixture(t, false)
 	launch.OwnerID = "owner-desktop"
 	route := legacyRoute(t, launch)
 	s := beginOn(t, launch)
@@ -135,7 +135,7 @@ func TestNoWireCommandSavesARoute(t *testing.T) {
 
 // A saved profile can still supply a route until its owner clears it in Settings.
 func TestTheDesktopClearsASavedRoute(t *testing.T) {
-	launch := stateful(t, launchFixture(t, false))
+	launch := launchFixture(t, false)
 	launch.OwnerID = "owner-desktop"
 	route := legacyRoute(t, launch)
 	path := filepath.Join(launch.StateDirectory, "config.json")
@@ -190,7 +190,7 @@ func TestTheDesktopClearsASavedRoute(t *testing.T) {
 }
 
 func TestSavedRoutesRejectInvalidObservationIDs(t *testing.T) {
-	launch := stateful(t, launchFixture(t, false))
+	launch := launchFixture(t, false)
 	input := legacyRoute(t, launch)
 	value, err := json.Marshal(input)
 	if err != nil {

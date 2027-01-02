@@ -72,7 +72,7 @@ func checkAnswer(t *testing.T, state string) (wire.Response, int, string) {
 	var diagnostics bytes.Buffer
 	ended := make(chan int, 1)
 	go func() {
-		ended <- runEngine([]string{"serve", "--profile=settings-check", "--check-settings=" + state}, stdin, stdout, &diagnostics)
+		ended <- runEngine([]string{"serve", "--check-settings=" + state}, stdin, stdout, &diagnostics)
 		_ = stdout.Close()
 	}()
 	if err := ipc.WriteFrame(send, request); err != nil {

@@ -15,11 +15,13 @@ import {
   copyNativeCodexReadLaunch,
   copyShellMetadata,
   nativeArguments,
+  nativePart,
   refuseInvalidNative,
   refuseInvalidStartup,
   startupArguments,
   writeShellMetadata,
   type NativeCoreLaunch,
+  type SettingsCheck,
 } from "./launch.ts";
 import { protocolMajor, protocolMinor, validate } from "../wire.ts";
 
@@ -42,10 +44,10 @@ export async function spawnCore(
   executable: string,
   profileId: string,
   buildId: string,
-  timeoutMs = 2000,
-  native?: NativeCoreLaunch,
-  checkSettings?: string,
+  timeoutMs: number,
+  start: NativeCoreLaunch | SettingsCheck,
 ): Promise<Client> {
+  const native = nativePart(start);
   const codexRead = native ? copyNativeCodexReadLaunch(native) : undefined;
   refuseInvalidStartup(native);
   if (native?.abandon?.aborted) throw new StartAbandoned(true);
@@ -63,13 +65,11 @@ export async function spawnCore(
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > 30000)
     throw new BridgeError("refused", "invalid_deadline");
   const args = ["serve"];
-  if (native) {
-    refuseInvalidNative(native);
-    args.push(...nativeArguments(native));
-  } else args.push("--profile", profileId);
-  if (checkSettings !== undefined) {
-    if (native) throw new BridgeError("refused", "invalid_native_launch");
-    args.push("--check-settings", checkSettings);
+  if ("checkSettings" in start)
+    args.push("--check-settings", start.checkSettings);
+  else {
+    refuseInvalidNative(start);
+    args.push(...nativeArguments(start));
   }
   args.push(...startupArguments(native, codexRead));
   const shellMetadata = copyShellMetadata(native);

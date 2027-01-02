@@ -29,7 +29,7 @@ import (
 
 const desktopLauncherCommand = "run-desktop-launcher"
 
-const applicationUsage = "usage: farol serve --state-directory <path> --owner <id> --home <path>, serve --profile <id>, or run --state-directory <path> [--home <path>]\n"
+const applicationUsage = "usage: farol serve --state-directory <path> --owner <id> --home <path>, serve --check-settings <path>, or run --state-directory <path> [--home <path>]\n"
 
 // applicationCommands lists every one-shot command in dispatch order.
 var applicationCommands = []string{
@@ -156,7 +156,6 @@ const applicationServeFlags = "-account-home value\n    \taccount home where it 
 	"  -host-lifetime string\n    \ttrusted initiating host lifetime\n" +
 	"  -owner string\n    \ttrusted current owner identity\n" +
 	"  -previous-host-drain-confirmed\n    \ttrusted exact-profile previous host drain witness; never inferred from journal\n" +
-	"  -profile string\n    \texact backend profile ID of a start without a state directory\n" +
 	"  -shell-support-fd int\n    \toptional inherited trusted Shell metadata descriptor; only 3 is supported\n" +
 	"  -startup-mode string\n    \tnormal runtime or fresh start (default \"normal\")\n" +
 	"  -state-directory value\n    \tprivate state directory, whose native profile this engine opens and makes\n"
@@ -383,7 +382,6 @@ func TestApplicationRunPinsServeLaunchRefusals(t *testing.T) {
 	fresh := func(without []string, extra ...string) []string {
 		return serveNative(serveState, without, append(append([]string{"--startup-mode=fresh"}, lifetime...), extra...)...)
 	}
-	bare := func(extra ...string) []string { return append([]string{"serve", "--profile=p1"}, extra...) }
 	// Over a real state directory the launch's own checks and HOME come first.
 	opened := func(without []string, extra ...string) []string {
 		return serveNative(privateState(t), without, extra...)
@@ -392,7 +390,7 @@ func TestApplicationRunPinsServeLaunchRefusals(t *testing.T) {
 	rows := []row{
 		// The flag package's own refusals.
 		flagged("help", "", "-h"),
-		flagged("missing-value", "flag needs an argument: -profile\n", "--profile"),
+		flagged("missing-value", "flag needs an argument: -owner\n", "--owner"),
 		flagged("bad-int", "invalid value \"abc\" for flag -shell-support-fd: parse error\n", "--shell-support-fd=abc"),
 		flagged("bad-drain-bool", "invalid boolean value \"maybe\" for -previous-host-drain-confirmed: parse error\n", "--previous-host-drain-confirmed=maybe"),
 		flagged("no-root-flag", "flag provided but not defined: -profile-root\n", "--profile-root=/nonexistent"),
@@ -400,33 +398,31 @@ func TestApplicationRunPinsServeLaunchRefusals(t *testing.T) {
 		flagged("no-inode-flag", "flag provided but not defined: -profile-inode\n", "--profile-inode=2"),
 		flagged("no-store-mode-flag", "flag provided but not defined: -store-mode\n", "--store-mode=open"),
 		flagged("no-mutations-flag", "flag provided but not defined: -settings-mutations\n", "--settings-mutations"),
-		silent("positional", bare("extra")),
+		flagged("no-profile-flag", "flag provided but not defined: -profile\n", "--profile=p1"),
+		flagged("no-profile-flag-beside-state", "flag provided but not defined: -profile\n", native("--profile=p1")[1:]...),
 		silent("positional-after-native", native("extra")),
 
-		silent("no-profile", []string{"serve"}),
-		silent("empty-profile", []string{"serve", "--profile="}),
-		silent("profile-with-state", native("--profile=p1")),
-		backend("invalid-profile-without-state", []string{"serve", "--profile=bad id"}, "farol backend: invalid Identity\n"),
+		silent("nothing", []string{"serve"}),
 
-		silent("startup-empty", bare("--startup-mode=")),
+		silent("startup-empty", native("--startup-mode=")),
 		silent("startup-other", native("--startup-mode=Normal")),
 		silent("shell-fd-1", native("--shell-support-fd=1")),
 		silent("shell-fd-4", native("--shell-support-fd=4")),
 		silent("shell-fd-negative", native("--shell-support-fd=-1")),
 		backend("shell-fd-0", native("--shell-support-fd=0"), serveHomeRefused),
 
-		// Without a state directory every native-only flag is out of place.
-		silent("fresh-without-state", bare("--startup-mode=fresh", "--host-lifetime=host", "--child-launch=child")),
+		// The state directory is required.
+		silent("no-state", serveNative(serveState, without("state-directory"))),
+		silent("fresh-without-state", fresh(without("state-directory"))),
 		silent("empty-state", serveNative("", nil)),
 		silent("relative-state", serveNative("state", nil)),
 		silent("repeated-state", native("--state-directory="+serveState)),
-		silent("rootless-owner", bare("--owner=owner")),
-		silent("rootless-computer", bare("--computer=computer")),
-		silent("rootless-home", bare("--home=/nonexistent/home")),
-		silent("rootless-host-lifetime", bare("--host-lifetime=host")),
-		silent("rootless-child-launch", bare("--child-launch=child")),
-		silent("rootless-drain", bare("--previous-host-drain-confirmed")),
-		silent("rootless-shell", bare("--shell-support-fd=3")),
+
+		// A settings check stands alone.
+		silent("check-with-state", native("--check-settings="+serveState)),
+		silent("check-with-owner", []string{"serve", "--check-settings=" + serveState, "--owner=owner"}),
+		silent("check-twice", []string{"serve", "--check-settings=" + serveState, "--check-settings=" + serveState}),
+		silent("check-relative", []string{"serve", "--check-settings=state"}),
 
 		// The Codex pair is all or nothing, once each, with a state directory.
 		said("codex-host-only", native(half), serveCodexInvalid),
@@ -434,7 +430,7 @@ func TestApplicationRunPinsServeLaunchRefusals(t *testing.T) {
 		said("codex-other-host", native("--codex-read-host=other", "--codex-read-temp=/nonexistent/tmp"), serveCodexInvalid),
 		said("codex-root-temp", native(half, "--codex-read-temp=/"), serveCodexInvalid),
 		said("codex-twice", native(append(codex, half)...), serveCodexInvalid),
-		said("codex-without-state", bare(codex...), serveCodexInvalid),
+		silent("codex-without-state", serveNative(serveState, without("state-directory"), codex...)),
 		backend("codex-pair", native(codex...), serveHomeRefused),
 
 		// Refusal order.
@@ -442,7 +438,7 @@ func TestApplicationRunPinsServeLaunchRefusals(t *testing.T) {
 		silent("startup-before-codex", native("--startup-mode=other", half)),
 		silent("shell-fd-before-codex", native("--shell-support-fd=4", half)),
 		said("codex-before-fresh", fresh(nil, half), serveCodexInvalid),
-		silent("rootless-before-codex", bare("--owner=owner", half)),
+		silent("state-before-codex", serveNative(serveState, without("state-directory"), half)),
 
 		// A fresh start needs both lifetime identities and no drain witness. These
 		// are Run's own, silent refusals.
@@ -649,7 +645,8 @@ func TestApplicationRunLeavesDescriptorThreeUnread(t *testing.T) {
 		{"startup-mode", with("--startup-mode=other"), 2, ""},
 		{"codex-half", with("--codex-read-host=codex"), 2, serveCodexInvalid},
 		{"fresh-with-drain", with("--startup-mode=fresh", "--previous-host-drain-confirmed"), 2, ""},
-		{"profile", with("--profile=p1"), 2, ""},
+		{"profile", with("--profile=p1"), 2, "flag provided but not defined: -profile\nUsage of serve:\n  " + applicationServeFlags},
+		{"check-beside-a-launch", with("--check-settings=/state"), 2, ""},
 		{"second-state", with("--state-directory=/state"), 2, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {

@@ -80,8 +80,7 @@ func (r *container) computer() *computerOwners {
 }
 
 // connectionOwners are the owners of the connection's life and of the
-// authority, with their desktop routes. A launch without a state directory has
-// the facts alone.
+// authority, with their desktop routes.
 type connectionOwners struct {
 	// desktopFacts is what only the desktop knows, as it last pushed it.
 	desktopFacts *hostcap.Capability
@@ -198,11 +197,7 @@ func (a *computerArea) connector() (*Connector, error) {
 			_ = shared.Close(nil)
 			return nil, err
 		}
-		err = a.launch.State(func(string) error {
-			var slotErr error
-			owners.local, slotErr = NewLocalConnector(shared, ConnectorMembers(launch.local, launch.fence), grants, &owners.slotSettings, owners.store)
-			return slotErr
-		})
+		owners.local, err = NewLocalConnector(shared, ConnectorMembers(launch.local, launch.fence), grants, &owners.slotSettings, owners.store)
 		if err != nil {
 			_ = shared.Close(link)
 			return nil, err

@@ -600,9 +600,8 @@ steps that take it, so one owner writes the ledger at a time.
 ### The desktop side
 
 `inbound/rpc/operation` serves `chat.operation.*`, which recover, read and
-acknowledge; a launch without a state directory has none of them. What is
-prepared, sent and retained is written in process, in the shared journal by the
-prepared task's owner.
+acknowledge. What is prepared, sent and retained is written in process, in the
+shared journal by the prepared task's owner.
 `apps/desktop/chat/preview/ledger.ts` is the one caller of it in the app:
 
 - a Send follows only a granted answer to the call that stored its intent; any

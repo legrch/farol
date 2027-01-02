@@ -41,14 +41,9 @@ function fixture() {
       ...overrides,
     });
   const check = () =>
-    spawnCore(
-      goCoreExecutable(),
-      "settings-check",
-      "development",
-      15000,
-      undefined,
-      state,
-    );
+    spawnCore(goCoreExecutable(), "settings-check", "development", 15000, {
+      checkSettings: state,
+    });
   return { state, home, start, check };
 }
 

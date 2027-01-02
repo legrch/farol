@@ -180,10 +180,8 @@ export async function checkSavedSettings(
     binary: expected.binary,
     profileId: "settings-check",
   });
-  const client = await probe.start(
-    DESKTOP_CORE_STARTUP_TIMEOUT_MS,
-    undefined,
-    selection.stateRoot,
-  );
+  const client = await probe.start(DESKTOP_CORE_STARTUP_TIMEOUT_MS, {
+    checkSettings: selection.stateRoot,
+  });
   await client.close();
 }

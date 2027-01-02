@@ -8,7 +8,7 @@ import (
 )
 
 // usage answers every argument no command owns.
-const usage = "usage: farol " + Name + " --state-directory <path> --owner <id> --home <path>, " + Name + " --profile <id>, or run --state-directory <path> [--home <path>]"
+const usage = "usage: farol " + Name + " --state-directory <path> --owner <id> --home <path>, " + Name + " --check-settings <path>, or run --state-directory <path> [--home <path>]"
 
 // Dispatch runs the command of the table that the exact first argument selects
 // and returns its exit code. What no command owns, and everything where the

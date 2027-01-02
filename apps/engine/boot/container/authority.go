@@ -324,7 +324,7 @@ func HostCalls(facts *hostcap.Capability) invocation.Group {
 }
 
 // TunnelCalls is the connector's tunnel client as the desktop reads it. Every serve
-// has it, one without a launch too.
+// has it.
 func TunnelCalls(conduit *tunnelsvc.Service, checker *tunnelcap.Capability) invocation.Group {
 	return invocation.Group{
 		Register: func(registered *connect.Server) { tunnelrpc.New(conduit, checker).Register(registered) },

@@ -18,16 +18,11 @@ type Application[M any] interface {
 	Close() error
 }
 
-// Host serves what one launch composes. A serve without a trusted launch has no
-// native application and serve receives the zero method set. Otherwise the
-// application is opened under ctx, serve receives its methods, and it is closed
-// on every exit after it opened, its close failure joined to the answer.
-func Host[R Read, S, M any, A Application[M]](ctx context.Context, launch *Launch[R, S], generation string, open func(context.Context, Launch[R, S], string) (A, error), serve func(M) error) (result error) {
-	var none M
-	if launch == nil {
-		return serve(none)
-	}
-	application, err := open(ctx, *launch, generation)
+// Host serves what one launch composes: the application is opened under ctx,
+// serve receives its methods, and it is closed on every exit after it opened,
+// its close failure joined to the answer.
+func Host[R Read, S, M any, A Application[M]](ctx context.Context, launch Launch[R, S], generation string, open func(context.Context, Launch[R, S], string) (A, error), serve func(M) error) (result error) {
+	application, err := open(ctx, launch, generation)
 	if err != nil {
 		code := refusalCode(err)
 		if code == "PROFILE_IN_USE" && launch.Fresh() {

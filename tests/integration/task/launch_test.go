@@ -20,7 +20,9 @@ func TestNativeCodexReadTrustedSelectionAndNilRemainInert(t *testing.T) {
 		}
 		// This validation runs before ANY native runtime construction.
 		client, desktop := container.Tunnel()
-		if r, err := container.NewNativeRuntime(context.Background(), role.Launch{CodexRead: &in}, "generation", boot.BuildID, client, desktop); r != nil || err == nil {
+		launch := role.First(t)
+		launch.CodexRead = &in
+		if r, err := container.NewNativeRuntime(context.Background(), launch, role.Generation, boot.BuildID, client, desktop); r != nil || err == nil {
 			t.Fatal("invalid selection reached native startup")
 		}
 	}
