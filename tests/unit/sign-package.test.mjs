@@ -796,6 +796,43 @@ describe("the signing stage", () => {
     }
   });
 
+  // The same loss, but the other run publishes and removes its own record, so the
+  // name is free again.
+  it("sends nothing when another run has published meanwhile", async () => {
+    let arrived;
+    let go;
+    const looked = new Promise((resolve) => (arrived = resolve));
+    const paused = new Promise((resolve) => (go = resolve));
+    const slow = scriptedSigner();
+    let looks = 0;
+    const ended = expect(
+      stage(slow, {
+        checkout: async () => {
+          if (++looks === 1) {
+            arrived();
+            await paused;
+          }
+          return checkout;
+        },
+      }),
+    ).rejects.toThrow("SIGNED_OUTPUT_EXISTS");
+    await looked;
+    await fs.rm(`${work}.lock`);
+    const quick = scriptedSigner();
+    await stage(quick);
+    const published = await treeDigest(output);
+    go();
+    await ended;
+    expect(
+      quick.count("notarytool", "submit") + slow.count("notarytool", "submit"),
+    ).toBe(1);
+    await expect(fs.lstat(recordFile())).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+    await expect(fs.lstat(work)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await treeDigest(output)).toBe(published);
+  });
+
   it("removes what an ended run left, unless its bytes were sent", async () => {
     const { pid } = spawnSync(process.execPath, ["-e", ""]);
     const of = (owner) => `run-${owner}-00000000-0000-4000-8000-000000000000`;
@@ -1097,6 +1134,42 @@ describe("a rehearsal", () => {
     }
     await absent(output, work);
   });
+
+  it.each([
+    [
+      "the declaration changed",
+      (result) =>
+        writeFileSync(path.join(result, "signed-derivative.json"), "{}"),
+    ],
+    [
+      "a file was added",
+      (result) => writeFileSync(path.join(result, "extra"), "extra"),
+    ],
+  ])(
+    "publishes nothing when %s after it was written",
+    async (_name, change) => {
+      const rename = fs.rename.bind(fs);
+      let done = false;
+      const moved = vi
+        .spyOn(fs, "rename")
+        .mockImplementation(async (from, to) => {
+          await rename(from, to);
+          if (String(to).endsWith("/result/signed-derivative.json")) {
+            change(path.dirname(to));
+            done = true;
+          }
+        });
+      try {
+        await expect(rehearse(scriptedSigner())).rejects.toThrow(
+          "SIGNED_APP_CHANGED",
+        );
+      } finally {
+        moved.mockRestore();
+      }
+      expect(done).toBe(true);
+      await absent(output, work);
+    },
+  );
 
   it.each([
     ["SIGNING_LOCK_LOST", "the lock is lost", () => (lockFault.lost = true)],

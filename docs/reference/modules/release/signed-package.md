@@ -147,7 +147,8 @@ has its final name only after step 13, so a half-done package cannot be taken fo
 ## Rehearsal
 
 `node tooling/sign-package.mjs --identity=… --rehearse` tries the real certificate
-before anything goes to Apple. It takes the same lock, reads the same unsigned package,
+before the app is submitted to Apple's notary service; signing still asks Apple for a
+secure timestamp. It takes the same lock, reads the same unsigned package,
 checks the same checkout and does steps 1 to 9. It never calls `notarytool` and takes no
 notary profile. The signed app and `signed-derivative.json` go to
 `_output/signing-rehearsal`, so that the app can be started.

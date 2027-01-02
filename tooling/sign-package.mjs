@@ -538,6 +538,16 @@ async function rehearseAlone(options) {
     await fs.rename(app, signedApp);
     await writeDurably(path.join(result, "signed-derivative.json"), derivative);
     await fs.mkdir(path.dirname(output), { recursive: true });
+    requireValue(
+      same((await fs.readdir(result)).sort(), [
+        "Farol.app",
+        "signed-derivative.json",
+      ]) &&
+        (await fs.readFile(path.join(result, "signed-derivative.json"))).equals(
+          Buffer.from(derivative, "utf8"),
+        ),
+      "SIGNED_APP_CHANGED",
+    );
     await lastLook({ app: signedApp, tree, assertSource, alone });
     requireValue(!(await exists(output)), "SIGNED_OUTPUT_EXISTS");
     await fs.rename(result, output);
@@ -574,6 +584,10 @@ async function signIn(options) {
       tree: sealed,
       admit: () =>
         lastLook({ app: signed.app, tree: sealed, assertSource, alone }),
+      // A run that lost its lock finds the record name free again once the
+      // other run has published and removed its own.
+      claimed: async () =>
+        requireValue(!(await exists(output)), "SIGNED_OUTPUT_EXISTS"),
     });
   settle({ run, profile }, record);
   // These bytes are bound, and these bytes are published.
