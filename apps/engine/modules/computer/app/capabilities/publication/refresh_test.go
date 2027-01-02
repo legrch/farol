@@ -854,7 +854,7 @@ func TestRefreshPollEndingAsItTakesAGateIsNotAttempted(t *testing.T) {
 			} else {
 				h.svc.projection = ending(&h.projection)
 			}
-			bounded, stop := h.svc.bound(context.Background(), pollBound)
+			bounded, stop := h.svc.waits.bound(context.Background(), pollBound)
 			defer stop()
 			ctx = bounded
 			out := &refreshResult{}

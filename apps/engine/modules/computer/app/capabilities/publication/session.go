@@ -56,14 +56,14 @@ func (s Session[A]) HoldWithdrawal(ctx context.Context, run func(context.Context
 		gate.Lock()
 		defer gate.Unlock()
 	} else {
-		limited, stop := s.Publications.bound(parent, admissionLimit)
-		held := s.Publications.enter(limited, gate, true)
+		limited, stop := s.Publications.waits.bound(parent, admissionLimit)
+		held := s.Publications.waits.enter(limited, gate, true)
 		stop()
 		if held {
 			defer gate.Unlock()
 		}
 	}
-	own, done := s.Publications.bound(parent, readbackBound)
+	own, done := s.Publications.waits.bound(parent, readbackBound)
 	defer done()
 	return run(own)
 }
