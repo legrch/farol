@@ -90,8 +90,9 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 		ProfileID:         profile,
 		BackendGeneration: backend,
 	}, lifecyclecap.Deps{
-		Gate:    &sync.Mutex{},
-		Journal: journalRepo,
+		Gate:             &sync.Mutex{},
+		Journal:          journalRepo,
+		ResultBytesLimit: lifecyclecap.OutputBytesLimit,
 	})
 	if err != nil {
 		t.Fatal(err)
