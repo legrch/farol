@@ -20,7 +20,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/fault"
 	"github.com/legrch/farol/pkg/fake"
+	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/tests/support/computerfixture"
 )
 
@@ -65,13 +67,14 @@ func fixture() (*Repo, *memory, *mutation.State) {
 	}
 	return newRepository(m), m, s
 }
-func (m *memory) check() error {
+
+func (m *memory) Check() error {
 	m.checks++
 	return m.checkErr
 }
 
 // keys: this double lists nothing; historyMemory does.
-func (m *memory) read(key string) ([]byte, error) {
+func (m *memory) Read(key string) ([]byte, error) {
 	m.reads++
 	v := bytes.Clone(m.files[key])
 	if m.afterRead != nil {
@@ -79,10 +82,11 @@ func (m *memory) read(key string) ([]byte, error) {
 	}
 	return v, m.readErr
 }
-func (m *memory) create(key string, raw []byte) error {
+
+func (m *memory) Create(key string, raw []byte) error {
 	m.creates++
 	if _, ok := m.files[key]; ok {
-		return errExists
+		return fault.ErrExists
 	}
 	if m.createErr == nil || m.visibleBeforeError {
 		m.files[key] = bytes.Clone(raw)
@@ -95,7 +99,8 @@ func (m *memory) create(key string, raw []byte) error {
 	}
 	return m.createErr
 }
-func (m *memory) replace(key string, raw, previous []byte) error {
+
+func (m *memory) Replace(key string, raw, previous []byte) error {
 	m.replaces++
 	if !bytes.Equal(m.files[key], previous) {
 		return errors.New("crossed preimage")
@@ -108,10 +113,12 @@ func (m *memory) replace(key string, raw, previous []byte) error {
 	}
 	return m.replaceErr
 }
-func (m *memory) close() error {
+
+func (m *memory) Close() error {
 	m.closes++
 	return m.closeErr
 }
+
 func completed(t *testing.T, s *mutation.State) *mutation.State {
 	t.Helper()
 	r, err := s.Complete(mutation.Receipt{
@@ -125,13 +132,15 @@ func completed(t *testing.T, s *mutation.State) *mutation.State {
 	}
 	return r
 }
+
 func code(t *testing.T, err error, want string) {
 	t.Helper()
-	var f *Failure
+	var f *fault.Failure
 	if !errors.As(err, &f) || f.Code != want {
 		t.Fatalf("got %v, want %s", err, want)
 	}
 }
+
 func admitted(t *testing.T, r *Repo, s *mutation.State) {
 	t.Helper()
 	a, err := r.AdmitMutation(context.Background(), s)
@@ -139,6 +148,7 @@ func admitted(t *testing.T, r *Repo, s *mutation.State) {
 		t.Fatalf("admit: %#v %v", a, err)
 	}
 }
+
 func TestFreshExistingSaveAndReadOnlyLoad(t *testing.T) {
 	r, m, s := fixture()
 	ctx := context.Background()
@@ -213,7 +223,9 @@ type cpuLease struct {
 }
 
 func (l *cpuLease) Binding() authority.Binding { return l.binding }
-func (l *cpuLease) Deadline() time.Time        { return l.deadline }
+
+func (l *cpuLease) Deadline() time.Time { return l.deadline }
+
 func (l *cpuLease) WithSnapshot(_ context.Context, params repoport.WithSnapshotParams) error {
 	id := params.ParticipantID
 	inspect := params.Inspect
@@ -251,6 +263,7 @@ func (n *cpuNative) Mutate(ctx context.Context, r clientport.MutateParams) (*mut
 		AfterSHA256:  "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437",
 	}, nil
 }
+
 func appFixture(t *testing.T) (func() (*mutation.ConnectorOutcome, error), func() func() (*mutation.ConnectorOutcome, error), *Repo, *memory, *cpuNative) {
 	t.Helper()
 	r, m, s := fixture()
@@ -368,6 +381,7 @@ func appFixture(t *testing.T) (func() (*mutation.ConnectorOutcome, error), func(
 	}
 	return restart(), restart, r, m, native
 }
+
 func TestAppRetainsKnownCompletionAfterLostSaveAck(t *testing.T) {
 	for _, visible := range []bool{false, true} {
 		execute, restart, _, m, native := appFixture(t)
@@ -387,6 +401,7 @@ func TestAppRetainsKnownCompletionAfterLostSaveAck(t *testing.T) {
 		}
 	}
 }
+
 func TestAppLostAdmissionAckNeverDispatchesOrReadmits(t *testing.T) {
 	execute, _, _, m, native := appFixture(t)
 	m.createErr = errors.New("lost admit ack")
@@ -398,6 +413,7 @@ func TestAppLostAdmissionAckNeverDispatchesOrReadmits(t *testing.T) {
 		}
 	}
 }
+
 func TestAppKnownDurableResultSurvivesInjectedSuccessorWithoutEffects(t *testing.T) {
 	execute, restart, _, m, native := appFixture(t)
 	result, err := execute()
@@ -408,5 +424,136 @@ func TestAppKnownDurableResultSurvivesInjectedSuccessorWithoutEffects(t *testing
 	result, err = observer()
 	if err != nil || result.Phase != "completed" || native.calls != 1 || m.creates != 1 || m.replaces != 1 {
 		t.Fatal("existing terminal redispatched", err)
+	}
+}
+
+// fixture uses injected memory storage only; no native constructor or effects.
+func connectorV3Fixture(t *testing.T) (*Repo, *memory, *mutation.State) {
+	t.Helper()
+	r, m, _ := fixture()
+	b := mutation.Binding{
+		Identity: mutation.Identity{
+			Scope:       mutation.ScopeConnector,
+			OperationID: "op",
+			OwnerID:     "owner",
+			ProfileID:   "profile",
+			ComputerID:  "computer",
+		},
+		ComputerGeneration: 7,
+		WorkspaceID:        "work",
+		RelativePath:       "file.md",
+		RequestDigest:      strings.Repeat("a", 64),
+		Connector: mutation.ConnectorOrigin{
+			Client:              identity.ChatGPT,
+			BuildID:             "build",
+			BackendGeneration:   "backend",
+			RuntimeID:           "runtime",
+			ConnectorGeneration: 2,
+			SessionID:           "session",
+			TaskID:              "task",
+			ParticipantID:       "participant",
+			TurnID:              "turn",
+			CallID:              "call",
+			TaskEpoch:           3,
+			Generation:          4,
+			Operation:           mutation.WriteKind,
+		},
+	}
+	s, err := mutation.NewPrepared(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r, m, s
+}
+
+// The codes a record may hold for release 0.5.34, copied from that tag:
+// git show v0.5.34:modules/computer/domain/mutation/failure.go
+var previousReleaseCodes = []string{
+	"WORKSPACE_INVALID_REQUEST", "WORKSPACE_POLICY_TOO_LARGE", "WORKSPACE_MUTATION_CANCELLED", "WORKSPACE_HELPER_UNTRUSTED",
+	"WORKSPACE_INTERPRETER_UNTRUSTED", "WORKSPACE_PATH_REFUSED", "WORKSPACE_ROOT_CHANGED", "WORKSPACE_NOT_FOUND",
+	"WORKSPACE_NOT_A_FILE", "WORKSPACE_FILE_TOO_LARGE", "WORKSPACE_MUTATION_CONFLICT", "WORKSPACE_NOT_TEXT",
+	"WORKSPACE_EDIT_NO_MATCH", "WORKSPACE_EDIT_NOT_UNIQUE", "WORKSPACE_EDIT_OVERLAP", "WORKSPACE_HELPER_FAILED",
+	"WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+	"COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "COMPUTER_PARTICIPANT_NOT_FOUND", "COMPUTER_APPROVAL_NOT_FOUND",
+	"AUTHORITY_OWNER_MISMATCH", "AUTHORITY_TASK_MISMATCH", "AUTHORITY_COMPUTER_MISMATCH", "AUTHORITY_EXPIRED",
+	"AUTHORITY_INFLATION_DENIED", "AUTHORITY_CAPABILITY_DENIED", "AUTHORITY_PATH_DENIED", "AUTHORITY_NETWORK_DENIED",
+	"AUTHORITY_COMMAND_DENIED", "AUTHORITY_MUTATION_OWNERSHIP_DENIED",
+}
+
+// journals are the three record formats an edit is journaled in.
+func journals(t *testing.T) map[string]func() (*Repo, *memory, *mutation.State) {
+	return map[string]func() (*Repo, *memory, *mutation.State){
+		"task":      fixture,
+		"owner":     func() (*Repo, *memory, *mutation.State) { return ownerFixture(t) },
+		"connector": func() (*Repo, *memory, *mutation.State) { return connectorV3Fixture(t) },
+	}
+}
+
+func ownerFixture(t *testing.T) (*Repo, *memory, *mutation.State) {
+	t.Helper()
+	r, m, _ := fixture()
+	b := mutation.Binding{
+		Identity: mutation.Identity{
+			Scope:       mutation.ScopeOwnerSettings,
+			OperationID: "op",
+			OwnerID:     "owner",
+			ProfileID:   "profile",
+			ComputerID:  "computer",
+		},
+		ComputerGeneration: 7,
+		WorkspaceID:        "work",
+		RelativePath:       "file.md",
+		RequestDigest:      strings.Repeat("a", 64),
+	}
+	s, err := mutation.NewPrepared(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r, m, s
+}
+
+func TestNewRefusesAnUnboundRootBeforeOpeningStorage(t *testing.T) {
+	good := Root{
+		Path:   "/bound/root",
+		Device: 1,
+		Inode:  2,
+	}
+	if !validRoot(good) {
+		t.Fatal("canonical bound root refused")
+	}
+	for name, change := range map[string]func(*Root){
+		"relative":  func(r *Root) { r.Path = "bound" },
+		"slash":     func(r *Root) { r.Path = "/" },
+		"unclean":   func(r *Root) { r.Path = "/bound/../root" },
+		"control":   func(r *Root) { r.Path = "/bound\nroot" },
+		"no device": func(r *Root) { r.Device = 0 },
+		"no inode":  func(r *Root) { r.Inode = 0 },
+	} {
+		root := good
+		change(&root)
+		if validRoot(root) {
+			t.Error(name, "accepted")
+		}
+		if repository, err := New(context.Background(), root); repository != nil || err == nil {
+			t.Error(name, "opened")
+		}
+	}
+}
+
+func TestRootOfNamesEveryFieldOfTheComputerRoot(t *testing.T) {
+	root := RootOf(profile.Root{
+		Path:      "/computer",
+		ProfileID: "profile",
+		Device:    41,
+		Inode:     43,
+		OwnerUID:  507,
+	})
+	if root != (Root{
+		Path:     "/computer",
+		Device:   41,
+		Inode:    43,
+		OwnerUID: 507,
+	}) {
+		t.Fatalf("computer root = %+v", root)
 	}
 }

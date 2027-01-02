@@ -3,6 +3,9 @@ package mutation
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/fault"
+
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -15,38 +18,38 @@ import (
 func (r *Repo) LoadProcessTerminal(ctx context.Context, params repoport.LoadProcessTerminalParams) (*process.Completion, error) {
 	id := params.Identity
 	if id.Scope != mutation.ScopeConnector || !params.Client.Valid() {
-		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
+		return nil, fault.NewFailure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
-	key, err := recordKey(id)
+	key, err := document.RecordKey(id)
 	if err != nil {
 		return nil, err
 	}
 	if r == nil {
-		return nil, unavailable()
+		return nil, fault.Unavailable()
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err = r.ready(ctx); err != nil {
 		return nil, err
 	}
-	raw, err := r.disk.read(key)
+	raw, err := r.disk.Read(key)
 	if err != nil {
-		return nil, unavailable()
+		return nil, fault.Unavailable()
 	}
 	if raw == nil {
 		return nil, r.ready(ctx)
 	}
-	if scope, intent, err := decodeProcess(raw); err == nil {
-		if processIdentity(scope, intent.OperationID) != id {
-			return nil, failure("WORKSPACE_MUTATION_BINDING_MISMATCH")
+	if scope, intent, err := document.DecodeProcess(raw); err == nil {
+		if document.ProcessIdentity(scope, intent.OperationID) != id {
+			return nil, fault.NewFailure("WORKSPACE_MUTATION_BINDING_MISMATCH")
 		}
 		return nil, r.ready(ctx)
 	}
-	if version, _ := declared(raw); version == 3 {
-		if record, err := decode(raw); err == nil && record.Binding().Identity == id {
-			return nil, &Failure{
+	if version, _ := document.Declared(raw); version == 3 {
+		if record, err := document.Decode(raw); err == nil && record.Binding().Identity == id {
+			return nil, &fault.Failure{
 				Code:  "WORKSPACE_MUTATION_STATE_CORRUPT",
-				owner: record.Binding().Connector.Client,
+				Owner: record.Binding().Connector.Client,
 			}
 		}
 	}

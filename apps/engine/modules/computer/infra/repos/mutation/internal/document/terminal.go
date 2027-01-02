@@ -1,9 +1,11 @@
-package mutation
+package document
 
 import (
 	"bytes"
 	"encoding/json"
 	"unicode/utf8"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/fault"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -38,7 +40,7 @@ type processTerminalObservation struct {
 	TimedOut           bool                    `json:"timedOut"`
 	AuthorityLost      bool                    `json:"authorityLost"`
 }
-type processOutputDigest struct {
+type ProcessOutputDigest struct {
 	Offset uint64 `json:"offset"`
 	Bytes  uint32 `json:"bytes"`
 	SHA256 string `json:"sha256"`
@@ -48,10 +50,10 @@ type processTerminalRecord struct {
 	Intent      processIntent              `json:"intent"`
 	Phase       string                     `json:"phase"`
 	Observation processTerminalObservation `json:"observation"`
-	Stdout      []processOutputDigest      `json:"stdout"`
-	Stderr      []processOutputDigest      `json:"stderr"`
+	Stdout      []ProcessOutputDigest      `json:"stdout"`
+	Stderr      []ProcessOutputDigest      `json:"stderr"`
 }
-type processTerminalEnvelope struct {
+type ProcessTerminalEnvelope struct {
 	Version uint8                 `json:"schemaVersion"`
 	Kind    string                `json:"kind"`
 	Record  processTerminalRecord `json:"record"`
@@ -63,14 +65,14 @@ type processOutputRecord struct {
 	SHA256 string `json:"sha256"`
 	Data   []byte `json:"data"`
 }
-type processOutputEnvelope struct {
+type ProcessOutputEnvelope struct {
 	Version uint8               `json:"schemaVersion"`
 	Kind    string              `json:"kind"`
 	Record  processOutputRecord `json:"record"`
 }
-type processOutputPublication struct {
-	key string
-	raw []byte
+type ProcessOutputPublication struct {
+	Key string `json:"-"`
+	Raw []byte `json:"-"`
 }
 
 func processCanonical(value any) ([]byte, error) {
@@ -78,15 +80,15 @@ func processCanonical(value any) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(raw) > maxRecordBytes {
-		return nil, failure("WORKSPACE_MUTATION_STATE_OVERSIZED")
+	if len(raw) > MaxRecordBytes {
+		return nil, fault.NewFailure("WORKSPACE_MUTATION_STATE_OVERSIZED")
 	}
 	return raw, nil
 }
 
 // The explicit namespace prevents output records from sharing per-operation
 // identities. Parent, stream, offset and content all participate in the key.
-func processOutputKey(parent, stream string, d processOutputDigest) string {
+func ProcessOutputKey(parent, stream string, d ProcessOutputDigest) string {
 	raw, _ := json.Marshal([]any{"process-output-v5", parent, stream, d.Offset, d.SHA256})
 	return digest.Of(raw) + ".json"
 }
@@ -123,23 +125,23 @@ func (o processTerminalObservation) observation() process.Observation {
 		AuthorityLost:      o.AuthorityLost,
 	}
 }
-func encodeProcessTerminal(v process.Completion) ([]byte, []processOutputPublication, error) {
+func EncodeProcessTerminal(v process.Completion) ([]byte, []ProcessOutputPublication, error) {
 	if !v.Valid() {
-		return nil, nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
+		return nil, nil, fault.NewFailure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
-	reserved, err := encodeProcess(v.Scope, v.Intent)
+	reserved, err := EncodeProcess(v.Scope, v.Intent)
 	if err != nil {
 		return nil, nil, err
 	}
 	var original processEnvelope
-	if decodeStrict(reserved, &original) != nil {
-		return nil, nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
+	if DecodeStrict(reserved, &original) != nil {
+		return nil, nil, fault.NewFailure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
-	parent, err := recordKey(processIdentity(v.Scope, v.Intent.OperationID))
+	parent, err := RecordKey(ProcessIdentity(v.Scope, v.Intent.OperationID))
 	if err != nil {
 		return nil, nil, err
 	}
-	e := processTerminalEnvelope{
+	e := ProcessTerminalEnvelope{
 		Version: 5,
 		Kind:    "workspace_connector_process_terminal",
 		Record: processTerminalRecord{
@@ -153,28 +155,28 @@ func encodeProcessTerminal(v process.Completion) ([]byte, []processOutputPublica
 		e.Version = 6
 		e.Record.Phase = string(v.State())
 	}
-	var chunks []processOutputPublication
+	var chunks []ProcessOutputPublication
 	for _, stream := range []struct {
 		name string
 		data []byte
-		list *[]processOutputDigest
+		list *[]ProcessOutputDigest
 	}{{"stdout", v.Observation.Stdout, &e.Record.Stdout}, {"stderr", v.Observation.Stderr, &e.Record.Stderr}} {
-		*stream.list = make([]processOutputDigest, 0, (len(stream.data)+processOutputChunkBytes-1)/processOutputChunkBytes)
+		*stream.list = make([]ProcessOutputDigest, 0, (len(stream.data)+processOutputChunkBytes-1)/processOutputChunkBytes)
 		for offset := 0; offset < len(stream.data); offset += processOutputChunkBytes {
 			data := stream.data[offset:min(offset+processOutputChunkBytes, len(stream.data))]
-			d := processOutputDigest{uint64(offset), uint32(len(data)), digest.Of(data)}
-			raw, err := processCanonical(processOutputEnvelope{5, "workspace_connector_process_output", processOutputRecord{parent, stream.name, d.Offset, d.SHA256, data}})
+			d := ProcessOutputDigest{uint64(offset), uint32(len(data)), digest.Of(data)}
+			raw, err := processCanonical(ProcessOutputEnvelope{5, "workspace_connector_process_output", processOutputRecord{parent, stream.name, d.Offset, d.SHA256, data}})
 			if err != nil {
 				return nil, nil, err
 			}
 			*stream.list = append(*stream.list, d)
-			chunks = append(chunks, processOutputPublication{processOutputKey(parent, stream.name, d), raw})
+			chunks = append(chunks, ProcessOutputPublication{ProcessOutputKey(parent, stream.name, d), raw})
 		}
 	}
 	raw, err := processCanonical(e)
 	return raw, chunks, err
 }
-func validProcessDigests(list []processOutputDigest, size uint64) bool {
+func validProcessDigests(list []ProcessOutputDigest, size uint64) bool {
 	if size > process.MaximumOutput || list == nil || len(list) != int((size+processOutputChunkBytes-1)/processOutputChunkBytes) {
 		return false
 	}
@@ -190,15 +192,15 @@ func validProcessDigests(list []processOutputDigest, size uint64) bool {
 
 // Decode validates the bounded layout before output allocation and the complete
 // value before chunk IO. Canonical comparison refuses missing, extra and duplicate fields.
-func decodeProcessTerminal(raw []byte) (*process.Completion, *processTerminalEnvelope, error) {
-	corrupt := func() (*process.Completion, *processTerminalEnvelope, error) {
-		return nil, nil, failure("WORKSPACE_MUTATION_STATE_CORRUPT")
+func DecodeProcessTerminal(raw []byte) (*process.Completion, *ProcessTerminalEnvelope, error) {
+	corrupt := func() (*process.Completion, *ProcessTerminalEnvelope, error) {
+		return nil, nil, fault.NewFailure("WORKSPACE_MUTATION_STATE_CORRUPT")
 	}
-	if len(raw) == 0 || len(raw) > maxRecordBytes || !utf8.Valid(raw) {
+	if len(raw) == 0 || len(raw) > MaxRecordBytes || !utf8.Valid(raw) {
 		return corrupt()
 	}
-	var e processTerminalEnvelope
-	if decodeStrict(raw, &e) != nil || (e.Version != 5 && e.Version != 6) || e.Kind != "workspace_connector_process_terminal" {
+	var e ProcessTerminalEnvelope
+	if DecodeStrict(raw, &e) != nil || (e.Version != 5 && e.Version != 6) || e.Kind != "workspace_connector_process_terminal" {
 		return corrupt()
 	}
 	// v5 keeps its exact old meaning/bytes. Only v6 can carry the explicit
@@ -211,7 +213,7 @@ func decodeProcessTerminal(raw []byte) (*process.Completion, *processTerminalEnv
 	if err != nil {
 		return corrupt()
 	}
-	scope, intent, err := decodeProcess(original)
+	scope, intent, err := DecodeProcess(original)
 	if err != nil {
 		return corrupt()
 	}
@@ -235,14 +237,14 @@ func decodeProcessTerminal(raw []byte) (*process.Completion, *processTerminalEnv
 	}
 	return v, &e, nil
 }
-func decodeProcessOutput(raw []byte, parent, stream string, d processOutputDigest) ([]byte, error) {
-	corrupt := func() ([]byte, error) { return nil, failure("WORKSPACE_MUTATION_STATE_CORRUPT") }
-	if len(raw) == 0 || len(raw) > maxRecordBytes || !utf8.Valid(raw) || !validProcessParent(parent) ||
+func DecodeProcessOutput(raw []byte, parent, stream string, d ProcessOutputDigest) ([]byte, error) {
+	corrupt := func() ([]byte, error) { return nil, fault.NewFailure("WORKSPACE_MUTATION_STATE_CORRUPT") }
+	if len(raw) == 0 || len(raw) > MaxRecordBytes || !utf8.Valid(raw) || !validProcessParent(parent) ||
 		(stream != "stdout" && stream != "stderr") || d.Bytes == 0 || d.Bytes > processOutputChunkBytes || !mutation.SHA256(d.SHA256) {
 		return corrupt()
 	}
-	var e processOutputEnvelope
-	if decodeStrict(raw, &e) != nil || e.Version != 5 || e.Kind != "workspace_connector_process_output" {
+	var e ProcessOutputEnvelope
+	if DecodeStrict(raw, &e) != nil || e.Version != 5 || e.Kind != "workspace_connector_process_output" {
 		return corrupt()
 	}
 	r := e.Record

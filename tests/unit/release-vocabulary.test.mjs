@@ -84,9 +84,9 @@ it.each([
   ],
   [
     "computer-journal",
-    "apps/engine/modules/computer/infra/repos/mutation/codec.go",
-    "package mutation",
-    'package mutation\nvar _ = "aNewMember"',
+    "apps/engine/modules/computer/infra/repos/mutation/internal/document/codec.go",
+    "package document",
+    'package document\nvar _ = "aNewMember"',
   ],
 ])("reports a change of %s made in %s", (store, file, from, to) => {
   let edits = 0;

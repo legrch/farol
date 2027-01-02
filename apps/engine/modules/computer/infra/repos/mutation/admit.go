@@ -5,6 +5,9 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/fault"
+
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -14,20 +17,20 @@ import (
 // is returned as Existing, letting the owning app classify its exact conflict.
 func (r *Repo) AdmitMutation(ctx context.Context, state *mutation.State) (repoport.MutationAdmission, error) {
 	var out repoport.MutationAdmission
-	raw, err := encode(state)
+	raw, err := document.Encode(state)
 	if err != nil {
 		return out, err
 	}
 	if state.Phase() != mutation.Prepared {
-		return out, failure("WORKSPACE_MUTATION_ADMISSION_NOT_PREPARED")
+		return out, fault.NewFailure("WORKSPACE_MUTATION_ADMISSION_NOT_PREPARED")
 	}
 	id := state.Binding().Identity
-	key, err := recordKey(id)
+	key, err := document.RecordKey(id)
 	if err != nil {
 		return out, err
 	}
 	if r == nil {
-		return out, unavailable()
+		return out, fault.Unavailable()
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -44,26 +47,26 @@ func (r *Repo) AdmitMutation(ctx context.Context, state *mutation.State) (repopo
 	if existing.Status != "" {
 		return existing, nil
 	}
-	err = r.disk.create(key, bytes.Clone(raw))
-	if errors.Is(err, errExists) {
+	err = r.disk.Create(key, bytes.Clone(raw))
+	if errors.Is(err, fault.ErrExists) {
 		// A racing publication is never this writer's fresh permit.
 		existing, err = r.existingEdit(key, id)
-		if err == nil && existing.Status != "" && ctx.Err() == nil && r.disk.check() == nil {
+		if err == nil && existing.Status != "" && ctx.Err() == nil && r.disk.Check() == nil {
 			return existing, nil
 		}
 		// Even a nil-error missing observation cannot confirm this create.
 		// Do not fall through to a later read that could mint a fresh permit.
 		r.fenced = true
-		return out, unknown()
+		return out, fault.Unknown()
 	}
-	if err != nil || ctx.Err() != nil || r.disk.check() != nil {
+	if err != nil || ctx.Err() != nil || r.disk.Check() != nil {
 		r.fenced = true
-		return out, unknown()
+		return out, fault.Unknown()
 	}
 	observed, observedRaw, err := r.load(key, id)
-	if err != nil || observed == nil || !bytes.Equal(observedRaw, raw) || ctx.Err() != nil || r.disk.check() != nil {
+	if err != nil || observed == nil || !bytes.Equal(observedRaw, raw) || ctx.Err() != nil || r.disk.Check() != nil {
 		r.fenced = true
-		return out, unknown()
+		return out, fault.Unknown()
 	}
 	return repoport.MutationAdmission{
 		Status: repoport.MutationAdmitted,

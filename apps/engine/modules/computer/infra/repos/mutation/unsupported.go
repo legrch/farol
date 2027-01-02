@@ -5,12 +5,10 @@ package mutation
 import (
 	"context"
 	"errors"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/fault"
 )
 
-func openNative(context.Context, Root) (storage, error) {
-	return nil, failure("WORKSPACE_MUTATION_STORE_UNSUPPORTED")
-}
-
-func (*Repository) freshHistory(context.Context, SettledSelection) (bool, error) {
-	return false, errors.Join(errProcessSafetyUnconfirmed, unavailable())
+func (*Repo) freshHistory(context.Context, SettledSelection) (bool, error) {
+	return false, errors.Join(errProcessSafetyUnconfirmed, fault.Unavailable())
 }

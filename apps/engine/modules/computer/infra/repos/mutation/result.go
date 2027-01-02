@@ -5,40 +5,38 @@ import (
 	"context"
 	"encoding/hex"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/fault"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-// A valid stored exit remains separate from the positive owned-group witness.
-func processTerminalGroupConfirmed(result *process.Completion) bool {
-	return result != nil && result.Observation.GroupCleanup == process.CleanupConfirmed
-}
-
 // PublishProcessTerminal shares the existing repository's storage, lock, fence
 // and Close lifetime. It never admits, spawns, renews or repairs an operation.
 // The returned digest acknowledges only a known durable complete final readback.
 func (r *Repo) PublishProcessTerminal(ctx context.Context, result process.Completion) (string, error) {
 	if !result.Valid() {
-		return "", failure("WORKSPACE_MUTATION_STATE_INVALID")
+		return "", fault.NewFailure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
 	result = result.Clone()
-	raw, chunks, err := encodeProcessTerminal(result)
+	raw, chunks, err := document.EncodeProcessTerminal(result)
 	if err != nil {
 		return "", err
 	}
-	reserved, err := encodeProcess(result.Scope, result.Intent)
+	reserved, err := document.EncodeProcess(result.Scope, result.Intent)
 	if err != nil {
 		return "", err
 	}
-	id := processIdentity(result.Scope, result.Intent.OperationID)
-	key, err := recordKey(id)
+	id := document.ProcessIdentity(result.Scope, result.Intent.OperationID)
+	key, err := document.RecordKey(id)
 	if err != nil {
 		return "", err
 	}
 	if r == nil {
-		return "", unavailable()
+		return "", fault.Unavailable()
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -49,27 +47,27 @@ func (r *Repo) PublishProcessTerminal(ctx context.Context, result process.Comple
 		Identity: id,
 		Client:   result.Scope.Host.Client,
 	}
-	previous, err := r.disk.read(key)
+	previous, err := r.disk.Read(key)
 	if err != nil {
-		return "", unavailable()
+		return "", fault.Unavailable()
 	}
 	if previous == nil {
 		if err = r.ready(ctx); err != nil {
 			return "", err
 		}
-		return "", failure("WORKSPACE_MUTATION_STATE_MISSING")
+		return "", fault.NewFailure("WORKSPACE_MUTATION_STATE_MISSING")
 	}
-	if _, _, err = decodeProcess(previous); err != nil {
-		terminal, _, decodeErr := decodeProcessTerminal(previous)
+	if _, _, err = document.DecodeProcess(previous); err != nil {
+		terminal, _, decodeErr := document.DecodeProcessTerminal(previous)
 		if decodeErr != nil {
 			return "", decodeErr
 		}
-		original, encodeErr := encodeProcess(terminal.Scope, terminal.Intent)
+		original, encodeErr := document.EncodeProcess(terminal.Scope, terminal.Intent)
 		if encodeErr != nil || !bytes.Equal(original, reserved) {
-			return "", failure("WORKSPACE_MUTATION_BINDING_MISMATCH")
+			return "", fault.NewFailure("WORKSPACE_MUTATION_BINDING_MISMATCH")
 		}
 		if !bytes.Equal(raw, previous) {
-			return "", failure("WORKSPACE_MUTATION_TERMINAL_IMMUTABLE")
+			return "", fault.NewFailure("WORKSPACE_MUTATION_TERMINAL_IMMUTABLE")
 		}
 		// An identical manifest alone is insufficient: all chunks must still
 		// match. A failed confirmation cannot be upgraded by a later reload.
@@ -79,7 +77,7 @@ func (r *Repo) PublishProcessTerminal(ctx context.Context, result process.Comple
 		return digest.Of(raw), nil
 	}
 	if !bytes.Equal(previous, reserved) {
-		return "", failure("WORKSPACE_MUTATION_BINDING_MISMATCH")
+		return "", fault.NewFailure("WORKSPACE_MUTATION_BINDING_MISMATCH")
 	}
 	if err = r.ready(ctx); err != nil {
 		return "", err
@@ -90,22 +88,22 @@ func (r *Repo) PublishProcessTerminal(ctx context.Context, result process.Comple
 		if r.ready(ctx) != nil {
 			return r.processPublicationUnknown()
 		}
-		if err = r.disk.create(chunk.key, bytes.Clone(chunk.raw)); err != nil || ctx.Err() != nil || r.disk.check() != nil {
+		if err = r.disk.Create(chunk.Key, bytes.Clone(chunk.Raw)); err != nil || ctx.Err() != nil || r.disk.Check() != nil {
 			return r.processPublicationUnknown()
 		}
-		observed, readErr := r.disk.read(chunk.key)
-		if readErr != nil || !bytes.Equal(observed, chunk.raw) || ctx.Err() != nil || r.disk.check() != nil {
+		observed, readErr := r.disk.Read(chunk.Key)
+		if readErr != nil || !bytes.Equal(observed, chunk.Raw) || ctx.Err() != nil || r.disk.Check() != nil {
 			return r.processPublicationUnknown()
 		}
 	}
 	if r.ready(ctx) != nil {
 		return r.processPublicationUnknown()
 	}
-	if err = r.disk.replace(key, bytes.Clone(raw), bytes.Clone(reserved)); err != nil || ctx.Err() != nil || r.disk.check() != nil {
+	if err = r.disk.Replace(key, bytes.Clone(raw), bytes.Clone(reserved)); err != nil || ctx.Err() != nil || r.disk.Check() != nil {
 		return r.processPublicationUnknown()
 	}
-	observed, err := r.disk.read(key)
-	if err != nil || !bytes.Equal(raw, observed) || ctx.Err() != nil || r.disk.check() != nil {
+	observed, err := r.disk.Read(key)
+	if err != nil || !bytes.Equal(raw, observed) || ctx.Err() != nil || r.disk.Check() != nil {
 		return r.processPublicationUnknown()
 	}
 	if checked, readErr := r.readProcessTerminal(ctx, key, owner, observed); readErr != nil || checked == nil || r.ready(ctx) != nil {
@@ -115,19 +113,19 @@ func (r *Repo) PublishProcessTerminal(ctx context.Context, result process.Comple
 }
 func (r *Repo) processPublicationUnknown() (string, error) {
 	r.fenced = true
-	return "", unknown()
+	return "", fault.Unknown()
 }
 
 // Caller holds r.mu. Every read is bounded and guarded; corruption never means
 // absence. A validated result held by another client answers as missing
 // before any output read. This helper never clears the writer's sticky fence.
 func (r *Repo) readProcessTerminal(ctx context.Context, key string, params repoport.LoadProcessTerminalParams, raw []byte) (*process.Completion, error) {
-	v, e, err := decodeProcessTerminal(raw)
+	v, e, err := document.DecodeProcessTerminal(raw)
 	if err != nil {
 		return nil, err
 	}
-	if processIdentity(v.Scope, v.Intent.OperationID) != params.Identity {
-		return nil, failure("WORKSPACE_MUTATION_BINDING_MISMATCH")
+	if document.ProcessIdentity(v.Scope, v.Intent.OperationID) != params.Identity {
+		return nil, fault.NewFailure("WORKSPACE_MUTATION_BINDING_MISMATCH")
 	}
 	if v.Scope.Host.Client != params.Client {
 		return nil, nil
@@ -135,17 +133,17 @@ func (r *Repo) readProcessTerminal(ctx context.Context, key string, params repop
 	for _, stream := range []struct {
 		name string
 		data []byte
-		list []processOutputDigest
+		list []document.ProcessOutputDigest
 	}{{"stdout", v.Observation.Stdout, e.Record.Stdout}, {"stderr", v.Observation.Stderr, e.Record.Stderr}} {
 		for _, d := range stream.list {
 			if err = r.ready(ctx); err != nil {
 				return nil, err
 			}
-			raw, readErr := r.disk.read(processOutputKey(key, stream.name, d))
+			raw, readErr := r.disk.Read(document.ProcessOutputKey(key, stream.name, d))
 			if readErr != nil {
-				return nil, unavailable()
+				return nil, fault.Unavailable()
 			}
-			data, decodeErr := decodeProcessOutput(raw, key, stream.name, d)
+			data, decodeErr := document.DecodeProcessOutput(raw, key, stream.name, d)
 			if decodeErr != nil {
 				return nil, decodeErr
 			}
@@ -165,42 +163,42 @@ func (r *Repo) readProcessTerminal(ctx context.Context, key string, params repop
 // still answers, and the fence stays. A cold read is LoadProcessTerminal.
 func (r *Repo) LoadProcessOutput(ctx context.Context, p repoport.LoadProcessOutputParams) ([][]byte, error) {
 	if p.Identity.Scope != mutation.ScopeConnector {
-		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
+		return nil, fault.NewFailure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
-	key, err := recordKey(p.Identity)
+	key, err := document.RecordKey(p.Identity)
 	if err != nil {
 		return nil, err
 	}
 	if r == nil {
-		return nil, unavailable()
+		return nil, fault.Unavailable()
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err = r.readable(ctx); err != nil {
 		return nil, err
 	}
-	raw, err := r.disk.read(key)
+	raw, err := r.disk.Read(key)
 	if err != nil {
-		return nil, unavailable()
+		return nil, fault.Unavailable()
 	}
 	if digest.Of(raw) != p.Digest {
-		return nil, failure("WORKSPACE_MUTATION_STATE_CORRUPT")
+		return nil, fault.NewFailure("WORKSPACE_MUTATION_STATE_CORRUPT")
 	}
 	out := make([][]byte, len(p.Chunks))
 	for i, c := range p.Chunks {
 		if err = r.readable(ctx); err != nil {
 			return nil, err
 		}
-		d := processOutputDigest{
+		d := document.ProcessOutputDigest{
 			Offset: c.Offset,
 			Bytes:  c.Bytes,
 			SHA256: hex.EncodeToString(c.SHA256[:]),
 		}
-		stored, readErr := r.disk.read(processOutputKey(key, c.Stream, d))
+		stored, readErr := r.disk.Read(document.ProcessOutputKey(key, c.Stream, d))
 		if readErr != nil {
-			return nil, unavailable()
+			return nil, fault.Unavailable()
 		}
-		if out[i], err = decodeProcessOutput(stored, key, c.Stream, d); err != nil {
+		if out[i], err = document.DecodeProcessOutput(stored, key, c.Stream, d); err != nil {
 			return nil, err
 		}
 	}

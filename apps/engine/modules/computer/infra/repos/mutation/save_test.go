@@ -2,10 +2,13 @@ package mutation
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation/internal/document"
 )
 
 func TestSaveUncertaintyDoesNotReclassifyOrRetry(t *testing.T) {
@@ -22,8 +25,8 @@ func TestSaveUncertaintyDoesNotReclassifyOrRetry(t *testing.T) {
 		if m.replaces != 1 {
 			t.Fatal("Save retried")
 		}
-		key, _ := recordKey(s.Binding().Identity)
-		seen, err := decode(m.files[key])
+		key, _ := document.RecordKey(s.Binding().Identity)
+		seen, err := document.Decode(m.files[key])
 		if err != nil || visible && seen.Phase() != mutation.Completed || !visible && seen.Phase() != mutation.Prepared {
 			t.Fatal("unknown bytes were repaired")
 		}
@@ -93,7 +96,7 @@ func TestTerminalImmutabilityBindingAndInvalidStorage(t *testing.T) {
 	})
 	code(t, r.SaveMutation(context.Background(), denied), "WORKSPACE_MUTATION_TERMINAL_IMMUTABLE")
 	code(t, r.SaveMutation(context.Background(), s), "WORKSPACE_MUTATION_TERMINAL_IMMUTABLE")
-	key, _ := recordKey(s.Binding().Identity)
+	key, _ := document.RecordKey(s.Binding().Identity)
 	m.files[key] = []byte("bad bytes")
 	_, err := r.LoadMutation(context.Background(), s.Binding().Identity)
 	code(t, err, "WORKSPACE_MUTATION_STATE_CORRUPT")
@@ -115,5 +118,54 @@ func TestV1UnsupportedTerminalDoesNotRewriteKnownRecord(t *testing.T) {
 	code(t, r.SaveMutation(context.Background(), f), "WORKSPACE_MUTATION_STATE_INVALID")
 	if m.replaces != 0 || r.fenced {
 		t.Fatal("format limit changed storage or publication state")
+	}
+}
+
+// A release older than a code refuses to start over a record that holds it, so
+// Save writes the refusal that release reads and the live answer keeps its own.
+func TestSaveWritesOnlyCodesThePreviousReleaseReads(t *testing.T) {
+	for name, open := range journals(t) {
+		t.Run(name, func(t *testing.T) {
+			r, m, prepared := open()
+			admitted(t, r, prepared)
+			final, err := prepared.Refuse(mutation.Failure{
+				Code:   "WORKSPACE_METADATA_NOT_KEPT",
+				Source: "native-workspace",
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx := context.Background()
+			if err := r.SaveMutation(ctx, final); err != nil {
+				t.Fatal(err)
+			}
+			key, err := document.RecordKey(final.Binding().Identity)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var saved struct {
+				Record struct {
+					Outcome struct {
+						Code string
+					}
+				}
+			}
+			if err := json.Unmarshal(m.files[key], &saved); err != nil {
+				t.Fatal(err)
+			}
+			if code := saved.Record.Outcome.Code; code != "WORKSPACE_PATH_REFUSED" || !slices.Contains(previousReleaseCodes, code) {
+				t.Fatal("saved", code)
+			}
+			if got := final.Failure().Code; got != "WORKSPACE_METADATA_NOT_KEPT" {
+				t.Fatal("the answer in memory changed", got)
+			}
+			loaded, err := r.LoadMutation(ctx, final.Binding().Identity)
+			if err != nil || loaded.Failure().Code != "WORKSPACE_PATH_REFUSED" {
+				t.Fatal("replay", loaded, err)
+			}
+			if err := r.SaveMutation(ctx, final); err != nil || m.replaces != 1 {
+				t.Fatal("the same answer wrote again", err, m.replaces)
+			}
+		})
 	}
 }

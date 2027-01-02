@@ -4,14 +4,14 @@ package mutation
 
 import (
 	"bytes"
-	"context"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
 
-	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
+
+	"github.com/legrch/farol/pkg/descriptor"
 )
 
 func settledNativeFixtureForRecords(t *testing.T, entries []settledBytes) Root {
@@ -100,22 +100,4 @@ func settledNativePreserved(t *testing.T, root string, before map[string]settled
 			t.Fatal("inspection changed or replaced an original", filepath.Base(path))
 		}
 	}
-}
-
-func streamFixture(t *testing.T, records int, prepare ...func(mutations string)) (*nativeSettledObservation, Root, []settledBytes, SettledSelection) {
-	t.Helper()
-	selection, entries := settledHistoryFixture(t, records)
-	root := settledNativeFixtureForRecords(t, entries)
-	for _, f := range prepare {
-		f(filepath.Join(root.Path, "mutations"))
-	}
-	d, err := openNativeMode(context.Background(), root, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = d.close() })
-	return &nativeSettledObservation{
-		d:   d,
-		ctx: context.Background(),
-	}, root, entries, selection
 }
