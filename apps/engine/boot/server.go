@@ -20,12 +20,38 @@ func refuse(in io.Reader, out io.Writer, code string) error {
 	return desktopserver.Refuse(in, out, BuildID, code)
 }
 
-func serve(ctx context.Context, profileID string, launch *computerlaunchcli.Launch[*tasklaunchcli.Read, *shellclient.Config], in io.ReadCloser, out io.WriteCloser) (result error) {
+// newGeneration tells one served connection from every other.
+func newGeneration() (string, error) {
 	var bytes [16]byte
 	if _, err := rand.Read(bytes[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(bytes[:]), nil
+}
+
+// check serves a start that only checked the settings: a handshake and the
+// status, with no profile and nothing composed.
+func check(ctx context.Context, profileID string, in io.ReadCloser, out io.WriteCloser) error {
+	generation, err := newGeneration()
+	if err != nil {
 		return computerlaunchcli.Unconfirmed(err)
 	}
-	generation := hex.EncodeToString(bytes[:])
+	server, err := desktopserver.New(desktopserver.Config{
+		BuildID:    BuildID,
+		ProfileID:  profileID,
+		Generation: generation,
+	})
+	if err != nil {
+		return computerlaunchcli.Unconfirmed(err)
+	}
+	return server.Serve(ctx, in, out)
+}
+
+func serve(ctx context.Context, profileID string, launch *computerlaunchcli.Launch[*tasklaunchcli.Read, *shellclient.Config], in io.ReadCloser, out io.WriteCloser) (result error) {
+	generation, err := newGeneration()
+	if err != nil {
+		return computerlaunchcli.Unconfirmed(err)
+	}
 	client, conduit := container.Tunnel()
 	// The anchor ends the tunnel's group when this process ends, however it
 	// ends; closing also joins the calls under way.

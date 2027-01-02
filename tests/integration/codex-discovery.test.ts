@@ -10,13 +10,14 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { Client } from "../../apps/desktop/engine/bridge/client";
+import { unstatedProfile } from "../../apps/desktop/engine/bridge/handshake";
 import { spawnCore } from "../../apps/desktop/engine/bridge/spawn";
 import { CodexDiscoveryBridge } from "../../apps/desktop/engine/bridge/task/discovery";
+import { profileParent } from "../support/settings";
 
 describe.runIf(process.platform === "linux")("Codex search over Go", () => {
   let root = "";
@@ -24,7 +25,11 @@ describe.runIf(process.platform === "linux")("Codex search over Go", () => {
   let installed = "";
 
   beforeAll(async () => {
-    root = await realpath(await mkdtemp(path.join(os.tmpdir(), "farol-find-")));
+    // The engine admits no home and no profile below a directory that others may
+    // write, which the shared temporary directory is.
+    root = await realpath(
+      await mkdtemp(path.join(profileParent(), "farol-find-")),
+    );
     const binary = path.join(root, "farol");
     execFileSync("go", ["build", "-o", binary, "./apps/engine/cmd/farol"], {
       cwd: path.resolve(import.meta.dirname, "../.."),
@@ -39,11 +44,17 @@ describe.runIf(process.platform === "linux")("Codex search over Go", () => {
     await mkdir(path.dirname(installed), { recursive: true });
     await writeFile(installed, "#!/bin/sh\nexit 0\n");
     await chmod(installed, 0o755);
+    const state = path.join(root, "state");
+    await mkdir(state, { mode: 0o700 });
     // The core reads the account's home from its environment.
     const home = process.env.HOME;
     process.env.HOME = path.join(root, "home");
     try {
-      client = await spawnCore(binary, "codex-search", "development", 15_000);
+      client = await spawnCore(binary, unstatedProfile, "development", 15_000, {
+        stateDirectory: state,
+        home: path.join(root, "home"),
+        ownerId: "owner-desktop",
+      });
     } finally {
       process.env.HOME = home;
     }

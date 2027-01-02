@@ -142,7 +142,7 @@ func retained(t *testing.T, abandoned role.Launch) map[string]string {
 // A signed-out packaged host still waits for the next settings state. Fresh
 // drain must end that wait before the host closes the inherited pipe.
 func TestFreshSessionEndsTheDocumentWaitBeforeDrainReply(t *testing.T) {
-	abandoned := role.Stateful(t, abandonedRun(t))
+	abandoned := abandonedRun(t)
 	abandoned.StartupMode, abandoned.SettingsMutations = "fresh", true
 	r := role.Start(t, abandoned, "fresh-idle-settings")
 	// wait asks for a settings state later than any.
@@ -252,7 +252,6 @@ func claimUnlocked(t *testing.T, path string) bool {
 func TestFreshSessionTakesTheLaunchRootBeforeItCreatesAnything(t *testing.T) {
 	abandoned := abandonedRun(t)
 	abandoned.StartupMode = "fresh"
-	abandoned = role.Stateful(t, abandoned)
 	root := filepath.Join(abandoned.StateDirectory, "secure-mcp-connector", "computer-authority")
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		t.Fatal(err)
@@ -560,7 +559,7 @@ func TestNativeFreshSessionWithALostClaimIsNotReportedDrained(t *testing.T) {
 		"during the drain": {during: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			abandoned := role.Stateful(t, abandonedRun(t))
+			abandoned := abandonedRun(t)
 			abandoned.StartupMode, abandoned.SettingsMutations = "fresh", true
 			runtime, err := role.Open(context.Background(), abandoned, "fresh-lost-claim")
 			if err != nil {

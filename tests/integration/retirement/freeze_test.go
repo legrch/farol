@@ -29,7 +29,7 @@ import (
 // retirement has a publication to end and a settings owner to freeze.
 func serving(t *testing.T) (role.Launch, *role.Runtime) {
 	t.Helper()
-	launch := role.Stateful(t, role.Mutable(t, role.First(t)))
+	launch := role.Mutable(t, role.First(t))
 	live := role.Start(t, launch, role.Generation)
 	published := role.Data[wire.SettingsDocumentAnswer](t, live.Call(t, "computer.settings.document.publish", "publish-1", wire.Empty{}))
 	if published.Status != "done" || published.State.Publication == nil {
@@ -119,7 +119,7 @@ func TestNativeRetirementFailedMiddleStepPublishesNothingAndCloseReleasesEveryth
 	} {
 		t.Run(route.name, func(t *testing.T) {
 			fresh := route.name == "fresh-close"
-			launch := role.Stateful(t, role.Mutable(t, role.First(t)))
+			launch := role.Mutable(t, role.First(t))
 			if fresh {
 				launch.StartupMode = "fresh"
 			}
@@ -436,7 +436,7 @@ func TestNativeRetirementPublishesNoOwedApproval(t *testing.T) {
 // refused after the approval was withdrawn for it.
 func owedApproval(t *testing.T) (role.Launch, *role.Runtime) {
 	t.Helper()
-	launch := role.Stateful(t, role.Mutable(t, role.First(t)))
+	launch := role.Mutable(t, role.First(t))
 	f := filepath.Join(role.Directory(t), "work")
 	if err := os.Mkdir(f, 0o700); err != nil {
 		t.Fatal(err)

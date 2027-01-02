@@ -79,7 +79,7 @@ func TestLocalConnectorRefusesBeforePublication(t *testing.T) {
 }
 
 func TestChatGPTOnlyLeavesTheLocalRootAbsent(t *testing.T) {
-	launch := role.Stateful(t, role.Mutable(t, role.First(t)))
+	launch := role.Mutable(t, role.First(t))
 	runtime := role.Start(t, launch, role.Generation)
 	absent := func() {
 		t.Helper()

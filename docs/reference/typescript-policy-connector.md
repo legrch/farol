@@ -32,7 +32,8 @@ installed app. See also [What a shipped launch reaches](reachable.md).
 | `fault.ts`                                                                   | Which reply an end-to-end test loses                                              | No: `FAROL_E2E` only                                                      | No                                                                | Stays: a test seam of the IPC boundary              |
 
 The desktop asks Go to run `serve --check-settings` before it archives an
-interrupted run. A build without a core skips the probe and shows
+interrupted run. A check that passes answers one handshake and the status, and
+composes nothing else. A build without a core skips the probe and shows
 `SETTINGS_NOT_FOUND`. Only tests use the store in `tests/support/settings.ts`.
 
 ## Connector

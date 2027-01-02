@@ -46,6 +46,7 @@ func mutableProfile(t *testing.T, owner, desktop string) role.Launch {
 		HostLifetimeID:    role.Host,
 		ChildLaunchID:     role.Child,
 		SettingsMutations: true,
+		StateDirectory:    filepath.Dir(root),
 	}
 }
 

@@ -57,7 +57,7 @@ type reader struct {
 // folder with note.md in it, and publishes that approval.
 func newReader(t *testing.T) *reader {
 	t.Helper()
-	launch := role.Stateful(t, role.Mutable(t, role.First(t)))
+	launch := role.Mutable(t, role.First(t))
 	folder := filepath.Join(role.Directory(t), "work")
 	if err := os.Mkdir(folder, 0700); err != nil {
 		t.Fatal(err)

@@ -92,13 +92,17 @@ func Directory(t *testing.T) string {
 	return directory
 }
 
-// First is the launch of a first run over a new, empty profile.
+// First is the launch of a first run over a new, empty profile, beside which is
+// the desktop's state directory: the settings document and the folder commands
+// are served over it. It admits no mutation, which Mutable does.
 func First(t *testing.T) Launch {
 	t.Helper()
 	root := filepath.Join(Directory(t), "profile")
 	for _, name := range []string{"", "computer", "chat", "task"} {
 		must(t, os.Mkdir(filepath.Join(root, name), 0700))
 	}
+	state := filepath.Join(filepath.Dir(root), "state")
+	must(t, os.Mkdir(state, 0700))
 	var stat syscall.Stat_t
 	must(t, syscall.Lstat(root, &stat))
 	return Launch{
@@ -114,6 +118,7 @@ func First(t *testing.T) Launch {
 		StoreMode:      "create",
 		HostLifetimeID: Host,
 		ChildLaunchID:  Child,
+		StateDirectory: state,
 	}
 }
 
@@ -122,15 +127,6 @@ func Mutable(t *testing.T, launch Launch) Launch {
 	t.Helper()
 	must(t, os.Mkdir(filepath.Join(launch.Profile.Root, "computer", "mutations"), 0700))
 	launch.SettingsMutations = true
-	return launch
-}
-
-// Stateful is launch with the desktop's state directory, over which the settings
-// document and the folder commands are served.
-func Stateful(t *testing.T, launch Launch) Launch {
-	t.Helper()
-	launch.StateDirectory = filepath.Join(filepath.Dir(launch.Profile.Root), "state")
-	must(t, os.Mkdir(launch.StateDirectory, 0700))
 	return launch
 }
 

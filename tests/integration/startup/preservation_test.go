@@ -14,7 +14,7 @@ import (
 // The mutation lock is an empty directory. A process that dies after publishing
 // it leaves exactly this on disk. A normal start owns its removal.
 func TestAnOrdinaryStartReclaimsAnAbandonedMutationLock(t *testing.T) {
-	launch := role.Stateful(t, role.First(t))
+	launch := role.First(t)
 	if err := role.Start(t, launch, role.Generation).Close(); err != nil {
 		t.Fatal(err)
 	}

@@ -121,7 +121,7 @@ func TestNativeFreshSessionWritableReopenRetainsTheOriginalUnknown(t *testing.T)
 		"command reservation without an end": true,
 	} {
 		t.Run(name, func(t *testing.T) {
-			launch := role.Stateful(t, abandonedRun(t))
+			launch := abandonedRun(t)
 			if interrupted {
 				reserveCommand(t, launch)
 			}
