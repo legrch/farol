@@ -11,7 +11,11 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel/internal/executable"
 )
+
+// unsafeExecutable is the code of a file that is never run.
+const unsafeExecutable = "TUNNEL_CLIENT_EXECUTABLE_UNSAFE"
 
 // What the owner names may be an alias; what is run is the file itself.
 func TestNamedIsTheFileBehindThePathAndItsDigest(t *testing.T) {
@@ -31,12 +35,15 @@ func TestNamedIsTheFileBehindThePathAndItsDigest(t *testing.T) {
 		must(t, (&Client{}).Verify(context.Background(), *named))
 	}
 	for path, want := range map[string]error{
-		"tunnel-client":                    errSelectionInvalid,
-		file + "\x00":                      errSelectionInvalid,
-		directory:                          errExecutableUnsafe,
-		filepath.Join(directory, "absent"): errExecutableUnsafe,
+		"tunnel-client": executable.ErrSelectionInvalid,
+		file + "\x00":   executable.ErrSelectionInvalid,
 	} {
 		if named, err := (Programs{}).Named(path); named != nil || !errors.Is(err, want) || failure.Of(err) != failure.Refused {
+			t.Errorf("%q: %v %v", path, named, err)
+		}
+	}
+	for _, path := range []string{directory, filepath.Join(directory, "absent")} {
+		if named, err := (Programs{}).Named(path); named != nil || err == nil || err.Error() != unsafeExecutable || failure.Of(err) != failure.Refused {
 			t.Errorf("%q: %v %v", path, named, err)
 		}
 	}

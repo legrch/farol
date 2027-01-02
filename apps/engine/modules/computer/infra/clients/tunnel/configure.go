@@ -7,7 +7,19 @@ import (
 	"errors"
 	"syscall"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel/internal/argument"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel/internal/executable"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel/internal/place"
+)
+
+// configureUnknown is the code of a configuration whose outcome is unknown.
+const configureUnknown = "CONNECTOR_CONFIGURE_OUTCOME_UNKNOWN"
+
+var (
+	errConfigureFailed  = failure.New(failure.Refused, "CONNECTOR_CONFIGURE_FAILED")
+	errConfigureUnknown = failure.New(failure.Unknown, configureUnknown)
 )
 
 // Configure writes the profile with --force, once. A launch refused by the
@@ -27,20 +39,20 @@ func (s *Client) Configure(ctx context.Context, configuration clientport.TunnelC
 	if !admitted(ctx, configuration.Check) {
 		return errWithdrawn
 	}
-	if !absolute(configuration.Executable.Path) {
+	if !executable.Absolute(configuration.Executable.Path) {
 		return errExecutableInvalid
 	}
-	if err := validateProfile(configuration.TunnelID, configuration.CredentialReference); err != nil {
+	if err := argument.ValidateProfile(configuration.TunnelID, configuration.CredentialReference); err != nil {
 		return err
 	}
-	if err := ensureRoots(s.config.Root); err != nil {
+	if err := place.EnsureRoots(s.config.Root); err != nil {
 		return err
 	}
-	arguments, err := configureArguments(profileRoot(s.config.Root), configuration.TunnelID, configuration.CredentialReference, configuration.MCP)
+	arguments, err := argument.ConfigureArguments(place.ProfileRoot(s.config.Root), configuration.TunnelID, configuration.CredentialReference, configuration.MCP)
 	if err != nil {
 		return err
 	}
-	if err := verifyExecutable(configuration.Executable); err != nil {
+	if err := executable.Verify(configuration.Executable); err != nil {
 		return err
 	}
 	if !admitted(ctx, configuration.Check) || !admitted(ctx, configuration.Confirm) {

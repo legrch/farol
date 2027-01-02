@@ -30,7 +30,7 @@ const path = require("node:path");
 //   a compatibility surface. Init and run retain `help <subcommand>`.
 // - The exact argv shapes documented on each `run*` function below are
 //   what `configureArguments`, `doctorArguments` and `runArguments` in
-//   apps/engine/modules/computer/infra/clients/tunnel/command.go actually send.
+//   apps/engine/modules/computer/infra/clients/tunnel/internal/argument/argument.go actually send.
 //   Note `init`'s `--health-listen-addr` (hyphen) and `run`'s
 //   `--health.listen-addr` (dot) are genuinely different flag names in
 //   that source, not a typo here.
@@ -80,7 +80,7 @@ function parseFlags(argv) {
 
 // Writes `content` by creating a sibling temp file and renaming it onto
 // `targetPath`. `readHealthURL`
-// (apps/engine/modules/computer/infra/clients/tunnel/root.go) polls the health-url file
+// (apps/engine/modules/computer/infra/clients/tunnel/internal/place/root.go) polls the health-url file
 // straight off disk while `run` below is starting up; a plain write would
 // let it observe a half-written value, which its strict shape checks refuse.
 // A rename within the same directory is atomic on a local filesystem, so

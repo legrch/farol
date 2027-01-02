@@ -10,10 +10,12 @@ import (
 	"slices"
 	"strings"
 
+	"golang.org/x/sys/unix"
+
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel/internal/executable"
 	"github.com/legrch/farol/pkg/descriptor"
-	"golang.org/x/sys/unix"
 )
 
 var errBundle = errors.New("execution resources changed")
@@ -103,7 +105,7 @@ func (b Bundle) Verify(ctx context.Context, p clientport.VerifyBundleParams) err
 		return errBundle
 	}
 	for _, known := range b.executables {
-		if ctx.Err() != nil || verifyExecutable(known) != nil {
+		if ctx.Err() != nil || executable.Verify(known) != nil {
 			return errBundle
 		}
 	}
@@ -175,7 +177,7 @@ func bundledRuntimes(contents string) []string {
 // it is asked file by file.
 func unchanged(before, after unix.Stat_t) bool {
 	if before.Mode&unix.S_IFMT != unix.S_IFDIR {
-		return sameFile(before, after)
+		return executable.SameFile(before, after)
 	}
 	return descriptor.Same(before, after) && before.Mode == after.Mode &&
 		before.Uid == after.Uid && before.Gid == after.Gid

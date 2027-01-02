@@ -14,6 +14,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel/internal/executable"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel/internal/process"
 )
 
 // The check of a picked file: it is run only for its version and help texts,
@@ -26,7 +28,7 @@ const probeCommandTimeout = 5 * time.Second
 const longestVersion = 256
 
 // probePath lets a script client find its interpreter where installers put it.
-const probePath = "/opt/homebrew/bin:/usr/local/bin:" + safePath
+const probePath = "/opt/homebrew/bin:/usr/local/bin:" + executable.SafePath
 
 var (
 	errProbeFailed  = failure.New(failure.Refused, "TUNNEL_CLIENT_PROBE_FAILED")
@@ -52,29 +54,29 @@ var surfaces = []struct {
 // Probe verifies the picked file and asks it what it is. It returns the
 // canonical file and digest the answers came from.
 func (s *Client) Probe(ctx context.Context, selected tunnel.Selection) (*tunnel.Probed, error) {
-	if !absolute(selected.Path) {
-		return nil, errSelectionInvalid
+	if !executable.Absolute(selected.Path) {
+		return nil, executable.ErrSelectionInvalid
 	}
-	canonical, digest, err := pin(selected.Path)
+	canonical, digest, err := executable.Pin(selected.Path)
 	if err != nil {
 		return nil, err
 	}
 	if !utf8.ValidString(canonical) {
-		return nil, errSelectionInvalid
+		return nil, executable.ErrSelectionInvalid
 	}
 	if expected := selected.Expected; expected != nil && (expected.Path != canonical || expected.SHA256 != digest) {
-		return nil, errSelectionStale
+		return nil, executable.ErrSelectionStale
 	}
 	ask := func(arguments []string) (string, string, error) {
 		var stdout, stderr bytes.Buffer
-		_, err := s.system.run(ctx, command{
-			path:      canonical,
-			arguments: arguments,
-			directory: filepath.Dir(canonical),
-			timeout:   probeCommandTimeout,
-			stdout:    &stdout,
-			stderr:    &stderr,
-			environment: []string{
+		_, err := s.system.run(ctx, process.Command{
+			Path:      canonical,
+			Arguments: arguments,
+			Directory: filepath.Dir(canonical),
+			Timeout:   probeCommandTimeout,
+			Stdout:    &stdout,
+			Stderr:    &stderr,
+			Environment: []string{
 				"PATH=" + filepath.Dir(canonical) + ":" + probePath,
 				"NO_COLOR=1", "TERM=dumb", "LANG=en_US.UTF-8", "LC_ALL=en_US.UTF-8",
 			},
@@ -92,7 +94,15 @@ func (s *Client) Probe(ctx context.Context, selected tunnel.Selection) (*tunnel.
 	if version == "" {
 		return nil, errIncompatible
 	}
+	picked := tunnel.Executable{
+		Path:   canonical,
+		SHA256: digest,
+	}
 	for _, surface := range surfaces {
+		// The answers must all be those of the measured bytes.
+		if err := executable.Verify(picked); err != nil {
+			return nil, err
+		}
 		stdout, stderr, err := ask(surface.arguments)
 		if err != nil {
 			return nil, err
@@ -105,11 +115,8 @@ func (s *Client) Probe(ctx context.Context, selected tunnel.Selection) (*tunnel.
 		}
 	}
 	return &tunnel.Probed{
-		Executable: tunnel.Executable{
-			Path:   canonical,
-			SHA256: digest,
-		},
-		Version: version,
+		Executable: picked,
+		Version:    version,
 	}, nil
 }
 

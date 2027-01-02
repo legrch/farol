@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel/internal/executable"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel/internal/process"
 )
 
 // The version output of the reviewed client: semver first, with its build.
@@ -45,19 +47,19 @@ func newProbed(t *testing.T, answer func([]string) (string, string, error)) *pro
 		Anchor: []string{"/anchor"},
 	})
 	must(t, err)
-	p.supervisor.system.run = func(_ context.Context, run command) (bool, error) {
-		if run.path != target || run.directory != base || run.timeout != probeCommandTimeout {
+	p.supervisor.system.run = func(_ context.Context, run process.Command) (bool, error) {
+		if run.Path != target || run.Directory != base || run.Timeout != probeCommandTimeout {
 			t.Fatalf("command: %+v", run)
 		}
-		for _, variable := range run.environment {
+		for _, variable := range run.Environment {
 			if strings.HasPrefix(variable, "HOME=") || strings.HasPrefix(variable, "TUNNEL_CLIENT_") {
 				t.Fatal("a probe was given", variable)
 			}
 		}
-		p.asked = append(p.asked, run.arguments)
-		stdout, stderr, err := answer(run.arguments)
-		run.stdout.WriteString(stdout)
-		run.stderr.WriteString(stderr)
+		p.asked = append(p.asked, run.Arguments)
+		stdout, stderr, err := answer(run.Arguments)
+		run.Stdout.WriteString(stdout)
+		run.Stderr.WriteString(stderr)
 		return true, err
 	}
 	return p
@@ -97,6 +99,19 @@ func TestProbeAsksTheReviewedSurfacesOnce(t *testing.T) {
 		if !slices.EqualFunc(p.asked, asked, slices.Equal) {
 			t.Fatal(name, p.asked)
 		}
+	}
+}
+
+// A file that is replaced while it is asked is not asked again.
+func TestProbeAsksNoReplacedFile(t *testing.T) {
+	var p *probed
+	p = newProbed(t, func(arguments []string) (string, string, error) {
+		must(t, os.WriteFile(p.target, []byte("#!/bin/sh\nexit 1\n"), 0o755))
+		return reviewed(reviewedVersion)(arguments)
+	})
+	got, err := p.supervisor.Probe(context.Background(), tunnel.Selection{Path: p.selected})
+	if got != nil || !errors.Is(err, executable.ErrSelectionStale) || len(p.asked) != 1 {
+		t.Fatal(got, err, p.asked)
 	}
 }
 

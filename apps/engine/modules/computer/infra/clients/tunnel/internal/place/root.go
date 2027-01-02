@@ -1,6 +1,14 @@
 //go:build unix
 
-package tunnel
+// Package place knows where the connector keeps its profiles, state and runtime
+// files under one private root, and makes the checked reads and writes of those
+// files. A planted link or a foreign file is refused instead of followed. The pid
+// file is the client's own note: nothing here reads it.
+//
+// The lock file is held by the client of one start and by whatever it started,
+// not by this process, so it is taken for as long as any of them lives. It is
+// never removed: a new file of that name could be locked beside the held one.
+package place
 
 import (
 	"errors"
@@ -18,26 +26,19 @@ import (
 	"github.com/legrch/farol/pkg/durable"
 )
 
-// Where the connector keeps its profiles, state and runtime files under one
-// private root, and the checked reads and writes of those files. A planted
-// link or a foreign file is refused instead of followed. The pid file is the
-// client's own note: nothing here reads it.
-//
-// The lock file is held by the client of one start and by whatever it started,
-// not by this process, so it is taken for as long as any of them lives. It is
-// never removed: a new file of that name could be locked beside the held one.
-
 const maximumHealthURLBytes = 256
 
 var errUnsafe = failure.New(failure.Refused, "CONNECTOR_RUNTIME_UNSAFE")
 
 var loopbackURL = regexp.MustCompile(`^(?i:http)://127\.0\.0\.1:([0-9]+)/?$`)
 
-func profileRoot(root string) string {
+// ProfileRoot holds the profiles under root.
+func ProfileRoot(root string) string {
 	return filepath.Join(root, "profiles")
 }
 
-func stateRoot(root string) string {
+// StateRoot holds the state of the client under root.
+func StateRoot(root string) string {
 	return filepath.Join(root, "state")
 }
 
@@ -45,21 +46,24 @@ func runtimeRoot(root string) string {
 	return filepath.Join(root, "runtime")
 }
 
-func healthURLFile(root string) string {
+// HealthURLFile is where the client publishes its health address.
+func HealthURLFile(root string) string {
 	return filepath.Join(runtimeRoot(root), "health.url")
 }
 
-func pidFile(root string) string {
+// PidFile is where the client notes its process.
+func PidFile(root string) string {
 	return filepath.Join(runtimeRoot(root), "tunnel-client.pid")
 }
 
-func lockFile(root string) string {
+// LockFile is the file whose lock a client holds.
+func LockFile(root string) string {
 	return filepath.Join(root, "client.lock")
 }
 
-// tryLock locks the file without waiting. While another holds it there is no
+// TryLock locks the file without waiting. While another holds it there is no
 // file and no failure.
-func tryLock(path string) (*os.File, error) {
+func TryLock(path string) (*os.File, error) {
 	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0o600)
 	if err != nil {
 		return nil, errUnsafe
@@ -89,8 +93,9 @@ func owned(info fs.FileInfo) (links uint64, ok bool) {
 	return uint64(status.Nlink), true
 }
 
-func ensureRoots(root string) error {
-	for _, directory := range []string{root, profileRoot(root), stateRoot(root), runtimeRoot(root)} {
+// EnsureRoots makes the private directories under root.
+func EnsureRoots(root string) error {
+	for _, directory := range []string{root, ProfileRoot(root), StateRoot(root), runtimeRoot(root)} {
 		if durable.Private(directory) != nil {
 			return errUnsafe
 		}
@@ -98,7 +103,8 @@ func ensureRoots(root string) error {
 	return nil
 }
 
-func removeRuntimeFile(path string) error {
+// RemoveRuntimeFile removes a file of an earlier run, if it is a plain own one.
+func RemoveRuntimeFile(path string) error {
 	info, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -115,9 +121,9 @@ func removeRuntimeFile(path string) error {
 	return nil
 }
 
-// readHealthURL returns the loopback base URL the client published, "" while
+// ReadHealthURL returns the loopback base URL the client published, "" while
 // there is none, and a failure for a file that cannot be trusted.
-func readHealthURL(path string) (string, error) {
+func ReadHealthURL(path string) (string, error) {
 	info, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", nil

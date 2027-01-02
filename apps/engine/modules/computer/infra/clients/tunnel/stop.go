@@ -53,7 +53,7 @@ func (s *Client) end(r *run, grace, limit time.Duration) bool {
 	if r.gone.Load() {
 		return true
 	}
-	group := r.process.group
+	group := r.process.Group
 	if !r.reaped {
 		// A signal's error proves nothing either way; the question below does.
 		_ = s.system.signal(-group, syscall.SIGTERM)
@@ -70,7 +70,7 @@ func (s *Client) end(r *run, grace, limit time.Duration) bool {
 		if !s.anchorEnded(r, limit) {
 			return false
 		}
-		ended := r.process.reap()
+		ended := r.process.Reap()
 		r.reaped = true
 		s.reportReaped(r, ended)
 	}
@@ -90,12 +90,12 @@ func (s *Client) end(r *run, grace, limit time.Duration) bool {
 
 func (s *Client) anchorEnded(r *run, limit time.Duration) bool {
 	select {
-	case <-r.process.ended:
+	case <-r.process.Ended:
 		return true
 	default:
 	}
 	select {
-	case <-r.process.ended:
+	case <-r.process.Ended:
 		return true
 	case <-s.system.after(limit):
 		return false
