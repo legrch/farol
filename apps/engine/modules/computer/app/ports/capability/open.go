@@ -26,8 +26,12 @@ type ConnectorSettings interface {
 // host admission paths. HoldPublication runs fn holding the gate and
 // releases it when fn returns; entry is not cancellable. The lock order is
 // connector admission -> publication gate.
+// HoldWithdrawal gives a withdrawal the same gate through its readback. It
+// waits a bounded time only and runs fn without the gate after that: a holder
+// that hangs never keeps a right alive.
 type PublicationGate interface {
 	HoldPublication(fn func() error) error
+	HoldWithdrawal(ctx context.Context, fn func() error) error
 }
 
 // ConnectorParticipant is the participant owner one Open constructs: it

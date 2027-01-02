@@ -114,6 +114,10 @@ func (p *openPorts) HoldPublication(fn func() error) error {
 	return fn()
 }
 
+func (p *openPorts) HoldWithdrawal(_ context.Context, run func() error) error {
+	return p.HoldPublication(run)
+}
+
 func (p *openPorts) Identity() client.ConnectorIdentity { return p.identity }
 
 func (p *openPorts) Composition() client.ConnectorComposition { return p.composition }

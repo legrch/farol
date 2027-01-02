@@ -183,3 +183,46 @@ func TestHoldPublicationRunsUnderTheEffectsGate(t *testing.T) {
 		t.Fatal("effects left held")
 	}
 }
+
+// A withdrawal waits for an admission under way, its caller's end included.
+func TestHoldWithdrawalWaitsForTheEffectsGate(t *testing.T) {
+	h := newHarness(t)
+	h.timers.armed = make(chan time.Duration, 8)
+	h.effects.Lock()
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	held, done := false, make(chan error, 1)
+	go func() {
+		done <- Session[int]{Publications: h.svc}.HoldWithdrawal(ended, func() error { held = mutexHeld(&h.effects); return nil })
+	}()
+	if bound, retry := <-h.timers.armed, <-h.timers.armed; bound != admissionLimit || retry != gateRetry {
+		t.Fatal(bound, retry)
+	}
+	h.effects.Unlock()
+	h.timers.expire()
+	if err := <-done; err != nil || !held || mutexHeld(&h.effects) {
+		t.Fatal(err, held)
+	}
+}
+
+// A holder that hangs keeps no right alive: past the bound the withdrawal runs
+// without the gate and leaves the gate to its holder.
+func TestHoldWithdrawalRunsAfterTheBound(t *testing.T) {
+	h := newHarness(t)
+	h.timers.armed = make(chan time.Duration, 8)
+	h.effects.Lock()
+	refused, done := errors.New("refused"), make(chan error, 1)
+	go func() {
+		done <- Session[int]{Publications: h.svc}.HoldWithdrawal(context.Background(), func() error { return refused })
+	}()
+	<-h.timers.armed
+	<-h.timers.armed
+	h.timers.expireFirst()
+	if err := <-done; !errors.Is(err, refused) || !mutexHeld(&h.effects) {
+		t.Fatal(err)
+	}
+	h.effects.Unlock()
+	if err := (Session[int]{Publications: h.svc}).HoldWithdrawal(context.Background(), nil); !errors.Is(err, errUnavailable) {
+		t.Fatal(err)
+	}
+}

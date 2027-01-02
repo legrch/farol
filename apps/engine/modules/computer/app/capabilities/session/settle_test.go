@@ -4,12 +4,80 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
+
+func TestSettleKeepsPublicationWaitingUntilWithdrawalIsReadBack(t *testing.T) {
+	h := newHarness(t)
+	slot := h.open("first")
+	slot.participantID = slot.participant.Seal.ParticipantID
+	h.transport.closeErr = errors.New("lost close")
+	if _, err := h.close("close", nil); err == nil {
+		t.Fatal("expected an unfinished close")
+	}
+	h.transport.closeErr = nil
+	h.ports.live = &slot.participant.Seal
+	gate := &publicationGate{waiting: make(chan struct{}, 1), calls: h.calls}
+	h.service.gate = gate
+	committed := make(chan struct{})
+	readBack := make(chan struct{})
+	resume := sync.OnceFunc(func() { close(readBack) })
+	defer resume()
+	h.root.onWithdraw = func() {
+		h.ports.live = nil
+		close(committed)
+		<-readBack
+	}
+	h.calls.take()
+	settled := make(chan error, 1)
+	go func() {
+		settled <- h.service.Settle(context.Background(), false)
+	}()
+	select {
+	case <-committed:
+	case <-time.After(wait):
+		t.Fatal("withdrawal did not commit")
+	}
+	published := make(chan error, 1)
+	go func() {
+		published <- gate.HoldPublication(func() error {
+			h.calls.add("published")
+			return nil
+		})
+	}()
+	select {
+	case <-gate.waiting:
+		resume()
+	case <-published:
+		t.Fatal("publication entered before withdrawal readback")
+	case <-time.After(wait):
+		t.Fatal("publication did not reach the gate")
+	}
+	select {
+	case err := <-settled:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(wait):
+		t.Fatal("withdrawal did not finish")
+	}
+	select {
+	case err := <-published:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(wait):
+		t.Fatal("publication stayed blocked after readback")
+	}
+	snapshot := "snapshot " + slot.participantID
+	requireCalls(t, h.calls.take(), "stop restricted", "transport close", "gate", snapshot,
+		"withdraw retained "+slot.participantID, snapshot, "gate free", "gate", "published", "gate free")
+}
 
 // Settle lets go of a slot whose Open or Close ended unknown only where the
 // journal reads no live participant of it and no handler of its endpoint lives.

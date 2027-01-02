@@ -42,7 +42,7 @@ func TestOriginalStopCloseValidatesItsParentAndConsumesTheParticipant(t *testing
 		t.Fatal(err)
 	}
 	requireCalls(t, h.calls.take(), "validate stop parent build backend runtime 7", "claim close", "guard close", "detach first",
-		"renewal joined", "transport close", "owner withdraw stop parent", "approval 1", "disposition first", "acknowledge settled")
+		"renewal joined", "transport close", "gate", "owner withdraw stop parent", "gate free", "approval 1", "disposition first", "acknowledge settled")
 	if h.service.retained != nil || h.service.closedParentID != "parent" {
 		t.Fatal("original stop retained its participant or lost its parent")
 	}
@@ -150,7 +150,7 @@ func TestFailedCloseIsMemoizedWithoutSecondIO(t *testing.T) {
 		t.Fatal(err)
 	}
 	requireCalls(t, h.calls.take(), "stop restricted", "claim close", "guard close", "detach first", "renewal joined",
-		"transport close", "owner withdraw")
+		"transport close", "gate", "owner withdraw", "gate free")
 	if h.service.current != slot || !slot.Closing() || h.service.retained != nil {
 		t.Fatal("failed close dropped the slot or retained its participant")
 	}
@@ -179,7 +179,7 @@ func TestAFailedOriginalStopIsNeverAcknowledged(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	requireCalls(t, h.calls.take(), "validate stop parent build backend runtime 7", "claim close", "guard close", "detach first",
-		"renewal joined", "transport close", "owner withdraw stop parent")
+		"renewal joined", "transport close", "gate", "owner withdraw stop parent", "gate free")
 	kept := func(step string) {
 		t.Helper()
 		if h.service.current != slot || !slot.Closing() || h.service.closed != nil || h.service.closedDigest != "" || h.service.retained != nil {
@@ -304,10 +304,66 @@ func TestCloseReportsAnUnjoinedRenewal(t *testing.T) {
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal("unjoined renewal not reported", err)
 	}
-	requireCalls(t, h.calls.take(), "stop restricted", "claim close", "guard close", "detach stuck", "transport close", "owner withdraw")
+	requireCalls(t, h.calls.take(), "stop restricted", "claim close", "guard close", "detach stuck", "transport close", "gate", "owner withdraw", "gate free")
 	if h.service.current != slot || !slot.Closing() {
 		t.Fatal("unsettled close dropped the slot")
 	}
+}
+
+func TestCloseJoinsRenewalWaitingForPublicationBeforeWithdrawal(t *testing.T) {
+	h := newHarness(t)
+	gate := &publicationGate{waiting: make(chan struct{}, 1), calls: h.calls}
+	h.service.gate = gate
+	gate.mu.Lock()
+	slot := h.started("poll", func(ctx context.Context) {
+		_ = gate.HoldPublication(func() error {
+			h.calls.add("poll")
+			return ctx.Err()
+		})
+	})
+	cancelled := make(chan struct{})
+	cancel := slot.renewalCancel
+	slot.renewalCancel = func() {
+		cancel()
+		close(cancelled)
+	}
+	select {
+	case <-gate.waiting:
+	case <-time.After(wait):
+		gate.mu.Unlock()
+		t.Fatal("renewal did not wait for publication")
+	}
+	h.calls.take()
+	done := make(chan error, 1)
+	go func() {
+		_, err := h.close("close", func(cmd *connector.CloseCommand) {
+			cmd.Ordinary = false
+		})
+		done <- err
+	}()
+	select {
+	case <-cancelled:
+		gate.mu.Unlock()
+	case <-time.After(wait):
+		gate.mu.Unlock()
+		t.Fatal("Close waited for publication before cancelling the renewal")
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(wait):
+		t.Fatal("Close could not join the waiting renewal")
+	}
+	select {
+	case <-slot.renewalDone:
+	default:
+		t.Fatal("Close returned before the renewal")
+	}
+	requireCalls(t, h.calls.take(), "stop restricted", "claim close", "guard close", "detach poll",
+		"gate", "poll", "gate free", "transport close", "gate", "owner withdraw", "gate free",
+		"approval 1", "disposition poll", "acknowledge settled")
 }
 
 func TestCloseJoinsTheRenewal(t *testing.T) {

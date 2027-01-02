@@ -51,17 +51,24 @@ func (s *Capability[A]) abandon(ctx context.Context, slot *Slot[A]) error {
 	if err := slot.quiet(ctx); err != nil {
 		return err
 	}
+	return s.gate.HoldWithdrawal(ctx, func() error {
+		return s.reconcile(ctx, slot.participantID)
+	})
+}
+
+// Keep publication out until the journal confirms the withdrawal.
+func (s *Capability[A]) reconcile(ctx context.Context, id string) error {
 	own, done := s.ofItsOwn(ctx, revocationBound)
 	defer done()
-	live, err := s.participates(own, slot.participantID)
+	live, err := s.participates(own, id)
 	if err != nil {
 		return err
 	}
 	var revoked error
 	if live {
 		// The read back alone says how it went.
-		revoked = s.root.WithdrawConnector(own, slot.participantID)
-		live, err = s.participates(own, slot.participantID)
+		revoked = s.root.WithdrawConnector(own, id)
+		live, err = s.participates(own, id)
 	}
 	if err != nil || live {
 		return errors.Join(revoked, err, s.unavailable())

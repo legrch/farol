@@ -43,6 +43,27 @@ func (c *calls) take() []string {
 	return out
 }
 
+type publicationGate struct {
+	mu      sync.Mutex
+	waiting chan struct{}
+	calls   *calls
+}
+
+func (g *publicationGate) HoldPublication(run func() error) error {
+	if !g.mu.TryLock() {
+		g.waiting <- struct{}{}
+		g.mu.Lock()
+	}
+	defer g.mu.Unlock()
+	g.calls.add("gate")
+	defer g.calls.add("gate free")
+	return run()
+}
+
+func (g *publicationGate) HoldWithdrawal(_ context.Context, run func() error) error {
+	return g.HoldPublication(run)
+}
+
 type parts struct{ name string }
 
 type rootDouble struct {

@@ -204,13 +204,17 @@ func (s *Capability[A]) closeSlot(ctx context.Context, originalStopParent string
 	if slot.owner != nil {
 		switch {
 		case originalStopParent != "":
-			failures = append(failures, slot.owner.WithdrawOriginalStop(ctx, originalStopParent))
+			failures = append(failures, s.gate.HoldWithdrawal(ctx, func() error {
+				return slot.owner.WithdrawOriginalStop(ctx, originalStopParent)
+			}))
 		// Release only when every earlier close step acknowledged; otherwise
 		// the one durable revocation attempt below is kept, as before.
 		case retain && slot.participant != nil && errors.Join(failures...) == nil && slot.owner.Release(ctx) == nil:
 			released = true
 		default:
-			failures = append(failures, slot.owner.Withdraw(ctx))
+			failures = append(failures, s.gate.HoldWithdrawal(ctx, func() error {
+				return slot.owner.Withdraw(ctx)
+			}))
 		}
 	}
 	if retain && !released && slot.participant != nil {

@@ -42,7 +42,7 @@ func TestShutdownCancelsTheLifetimeBeforeWaitingForTheAdmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	after := slices.DeleteFunc(append(before, h.calls.take()...), func(call string) bool { return call == "renewal joined" })
-	requireCalls(t, after, "guard close", "detach first", "transport close", "owner withdraw")
+	requireCalls(t, after, "guard close", "detach first", "transport close", "gate", "owner withdraw", "gate free")
 }
 
 func TestShutdownRevokesARetainedParticipantOnceAndNeverRetries(t *testing.T) {
@@ -59,7 +59,7 @@ func TestShutdownRevokesARetainedParticipantOnceAndNeverRetries(t *testing.T) {
 	if err := h.service.Shutdown(context.Background()); !errors.Is(err, h.root.withdrawErr) {
 		t.Fatal("unacknowledged revocation not reported", err)
 	}
-	requireCalls(t, h.calls.take(), "withdraw retained participant-first")
+	requireCalls(t, h.calls.take(), "gate", "withdraw retained participant-first", "gate free")
 	h.root.withdrawErr = nil
 	if err := h.service.Shutdown(context.Background()); err == nil {
 		t.Fatal("a later shutdown forgot the unknown revocation")
@@ -80,7 +80,7 @@ func TestShutdownRevokesAndForgetsAnAcknowledgedRetainedParticipant(t *testing.T
 	if err := h.service.Shutdown(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	requireCalls(t, h.calls.take(), "withdraw retained participant-first")
+	requireCalls(t, h.calls.take(), "gate", "withdraw retained participant-first", "gate free")
 	if h.service.retained != nil {
 		t.Fatal("acknowledged revocation kept the participant")
 	}

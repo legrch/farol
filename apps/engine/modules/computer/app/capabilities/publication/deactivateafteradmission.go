@@ -42,5 +42,5 @@ func (s *Capability) bar() {
 	s.admissionBarred = true
 }
 
-// admissionLimit is how long DeactivateAfterAdmission waits for the gate.
+// admissionLimit is how long a withdrawal waits for the gate.
 const admissionLimit = 2 * time.Second
