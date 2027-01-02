@@ -278,6 +278,15 @@ describe("Shell nested runtime qualification", () => {
       false,
     ],
     [
+      "a renamed entry in its own folder, with its time put back",
+      async (f) => {
+        const { atime, mtime } = await fs.stat(f.app);
+        await fs.rename(path.join(f.app, "notes"), path.join(f.app, "other"));
+        await fs.utimes(f.app, atime, mtime);
+      },
+      false,
+    ],
+    [
       "other rights of its own folder",
       async (f) => fs.chmod(f.app, 0o700),
       false,
@@ -292,6 +301,8 @@ describe("Shell nested runtime qualification", () => {
     const f = await fixture();
     const folders = [f.app, path.join(f.app, "Contents"), f.runtime];
     for (const folder of folders) await fs.chmod(folder, 0o755);
+    await fs.writeFile(path.join(f.app, "notes"), "notes");
+    await fs.utimes(f.app, 1_700_000_000, 1_700_000_000);
     const original = fs.lstat.bind(fs);
     let changed = false;
     vi.spyOn(fs, "lstat").mockImplementation(async (file, options) => {
