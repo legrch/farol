@@ -35,6 +35,16 @@ versioned archive or a source of authority for other unknown output.
    `_output/package` candidate and the current Dev image. Do not keep copies of
    packages or of the installed application as an accumulating archive. UNKNOWN and unfinished operations retain their original evidence, never
    cleanup authority. Whoever wants an earlier version installs it.
+6. **One copy of the profile.** Before a local installation replaces
+   `/Applications/Farol.app`, copy the profile into
+   `~/Library/Application Support/Farol Profile Backups`. Leave out what Chromium
+   makes again: `Cache`, `Code Cache`, `GPUCache` and the `Dawn*` folders, at the
+   top and inside `Partitions/*`. `farol-state`, `farol-private`, the cookies and the local
+   storage stay in the copy: they hold the connection and the ChatGPT sign-in.
+   Once the new build has
+   started and its settings, sign-in and connection were read back, delete the
+   older `farol-*` copies there and keep only the newest. Until that check
+   passes, keep the previous copy too.
 
 ## Commands
 
