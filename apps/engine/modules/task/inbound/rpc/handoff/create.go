@@ -6,18 +6,18 @@ import (
 	budgetcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	taskv1 "github.com/legrch/farol/gen/task/v1"
+	"github.com/legrch/farol/gen/task/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var creating = invocation.Call[wire.TaskHandoffCreate, *taskv1.HandoffMutation]{
+var creating = invocation.Call[wire.TaskHandoffCreate, *task.HandoffMutation]{
 	Response: "TaskHandoffMutation",
 	Ended:    ended[wire.TaskHandoffCreate],
-	Status:   certain[*taskv1.HandoffMutation],
+	Status:   certain[*task.HandoffMutation],
 }
 
 // Create starts a task.
-func (s *Server) Create(ctx context.Context, in *taskv1.HandoffCreate) (*taskv1.HandoffMutation, error) {
+func (s *Server) Create(ctx context.Context, in *task.HandoffCreate) (*task.HandoffMutation, error) {
 	made, err := s.tasks.CreateHandoff(budgetcap.Ending(ctx, invocation.Ending(ctx)), handoffsvc.CreateHandoffCommand{
 		OperationID:      invocation.Operation(ctx),
 		DeadlineMillis:   in.GetDeadlineMillis(),

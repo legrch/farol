@@ -9,11 +9,12 @@ import (
 	"os"
 	"path/filepath"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/kernel/domain/id"
+	"github.com/legrch/farol/apps/engine/kernel/domain/opaque"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/profile"
-	"golang.org/x/sys/unix"
 )
 
 var (
@@ -59,7 +60,7 @@ func list(ctx context.Context, root int, visit func(string) error) error {
 // every claim is held on return or none is. The caller holds generation to the
 // wire "id" rule; the check here is only the floor of an opaque identifier.
 func Acquire(ctx context.Context, original profile.Root, generation string) (*Repo, error) {
-	if ctx == nil || ctx.Err() != nil || !id.Valid(generation) {
+	if ctx == nil || ctx.Err() != nil || !opaque.Valid(generation) {
 		return nil, errInputInvalid
 	}
 	s := &Repo{}

@@ -4,7 +4,7 @@ package farol.chat.v1;
 
 import "method/v1/name.proto";
 
-option go_package = "github.com/legrch/farol/gen/chat/v1;chatv1";
+option go_package = "github.com/legrch/farol/gen/chat/v1;chat";
 
 // The commands to the page that the desktop drives. The desktop asks for each one
 // and brings its reply back. A command is handed out at most once and takes one

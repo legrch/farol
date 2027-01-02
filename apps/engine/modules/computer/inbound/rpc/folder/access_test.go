@@ -12,8 +12,7 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -37,7 +36,7 @@ func TestGuideSpendsOnlyTheEnclosingOperationAndObservesWithoutAnEffect(t *testi
 	server := connect.NewServer()
 	New(nil, nil, nil, owner).Register(server)
 	opened, err := rpc.Bind(server, invocation.Name,
-		computerv1connect.FolderServiceGuideProcedure, computerv1connect.FolderServiceObserveGuideProcedure)
+		computer.FolderServiceGuideProcedure, computer.FolderServiceObserveGuideProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +68,7 @@ func TestGuideSpendsOnlyTheEnclosingOperationAndObservesWithoutAnEffect(t *testi
 }
 
 func TestGuideContinuationRequiresAKnownChange(t *testing.T) {
-	for _, invalid := range []*computerv1.FolderGuideRequest{
+	for _, invalid := range []*computer.FolderGuideRequest{
 		{Continues: new("")}, {Continues: new("change")},
 		{PreviousRuntime: new("runtime")}, {Continues: new("addition"), PreviousRuntime: new("")},
 	} {
@@ -77,7 +76,7 @@ func TestGuideContinuationRequiresAKnownChange(t *testing.T) {
 			t.Fatal(invalid)
 		}
 	}
-	for _, valid := range []*computerv1.FolderGuideRequest{
+	for _, valid := range []*computer.FolderGuideRequest{
 		{}, {Continues: new("addition")}, {Continues: new("removal"), PreviousRuntime: new("runtime")},
 	} {
 		if !validContinuation(valid) {
@@ -87,7 +86,7 @@ func TestGuideContinuationRequiresAKnownChange(t *testing.T) {
 }
 
 func TestGuideMapsConsentAndProgress(t *testing.T) {
-	in := &computerv1.FolderGuideRequest{
+	in := &computer.FolderGuideRequest{
 		OperationId:         "one",
 		WorkspaceId:         "w",
 		Access:              new("write"),
@@ -129,7 +128,7 @@ func TestGuideMapsConsentAndProgress(t *testing.T) {
 	}
 	got := choices(in)
 	in.FolderIds[0] = "changed"
-	if !reflect.DeepEqual(got, want) || choices(&computerv1.FolderGuideRequest{}).GitHistoryApproved != nil {
+	if !reflect.DeepEqual(got, want) || choices(&computer.FolderGuideRequest{}).GitHistoryApproved != nil {
 		t.Fatal(got)
 	}
 	answer := progress(access.Answer{

@@ -1,7 +1,7 @@
 package browser
 
 import (
-	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
+	"github.com/legrch/farol/apps/engine/kernel/domain/opaque"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"

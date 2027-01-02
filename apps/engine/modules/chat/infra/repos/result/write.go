@@ -8,10 +8,11 @@ import (
 	"io"
 	"os"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/pkg/descriptor"
-	"golang.org/x/sys/unix"
 )
 
 func (d *resultDisk) write(ctx context.Context, name string, raw []byte) error {

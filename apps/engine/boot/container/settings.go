@@ -49,8 +49,7 @@ import (
 	taskprobepeer "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/probe"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	configrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/config"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -194,13 +193,13 @@ func (r *container) startCustody(area *settingsArea, directory string) error {
 // readShell verifies the launch's trusted Shell support, or on Linux the host's
 // own, and selects it; a launch without usable support selects no Shell.
 func (a *settingsArea) readShell() (capabilityport.ShellSelector, domain.NativeRefusalReason) {
-	computer := a.stores.computer
+	store := a.stores.computer
 	host := shellclient.Host(a.launch.Shell, shellclient.Launch{
 		ChildLaunchID:     a.launch.ChildLaunchID,
 		Home:              a.launch.Home,
 		SettingsMutations: a.launch.SettingsMutations,
 	})
-	return shellclient.Selection(a.lifetime, host, accessrepo.Clock{}, filesystemclient.ProtectedRoot(computer.Path, computer.Device, computer.Inode), envelope.ValidID)
+	return shellclient.Selection(a.lifetime, host, accessrepo.Clock{}, filesystemclient.ProtectedRoot(store.Path, store.Device, store.Inode), envelope.ValidID)
 }
 
 // SettingsReads is the owner Settings listing over the parts a root holds when a
@@ -364,9 +363,9 @@ func SettingsCalls(area *settingscap.Capability, spend func(string) error) invoc
 	return invocation.Group{
 		Register: func(server *connect.Server) { settingsrpc.New(area).Register(server) },
 		Procedures: []string{
-			computerv1connect.SettingsServiceChangeProcedure,
-			computerv1connect.SettingsServicePublishProcedure,
-			computerv1connect.SettingsServiceNextProcedure,
+			computer.SettingsServiceChangeProcedure,
+			computer.SettingsServicePublishProcedure,
+			computer.SettingsServiceNextProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{settingsrpc.Methods(opened, spend)}
@@ -376,12 +375,12 @@ func SettingsCalls(area *settingscap.Capability, spend func(string) error) invoc
 
 // CustodyCalls is the connector key. Every answer carries what state reads; claim
 // spends an effect's operation ID.
-func CustodyCalls(keeper *custodycap.Capability, state func(context.Context) (*computerv1.SettingsState, error), spend func(string) error) invocation.Group {
+func CustodyCalls(keeper *custodycap.Capability, state func(context.Context) (*computer.SettingsState, error), spend func(string) error) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { custodyrpc.New(keeper, state).Register(server) },
 		Procedures: []string{
-			computerv1connect.CustodyServiceConfigureProcedure,
-			computerv1connect.CustodyServiceSettleProcedure,
+			computer.CustodyServiceConfigureProcedure,
+			computer.CustodyServiceSettleProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{custodyrpc.Methods(opened, spend)}

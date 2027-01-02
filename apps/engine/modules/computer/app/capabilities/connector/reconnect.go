@@ -14,7 +14,7 @@ func (c *Capability) Reconnect(ctx context.Context) (*authority.Binding, error) 
 	var result *authority.Binding
 	err := c.withCurrent(ctx, func(b *authority.Binding) error {
 		if b == nil {
-			return failure()
+			return outage()
 		}
 		value := *b
 		result = &value

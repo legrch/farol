@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: computer/v1/mutation.proto
 
-package computerv1
+package computer
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -981,7 +981,7 @@ const file_computer_v1_mutation_proto_rawDesc = "" +
 	"\x05Write\x12!.farol.computer.v1.ConnectorWrite\x1a,.farol.computer.v1.ConnectorMutationResponse\"\x1c\xca\xf3\x18\x18computer.workspace.write\x12s\n" +
 	"\x04Edit\x12 .farol.computer.v1.ConnectorEdit\x1a,.farol.computer.v1.ConnectorMutationResponse\"\x1b\xca\xf3\x18\x17computer.workspace.edit\x12y\n" +
 	"\x06Remove\x12\".farol.computer.v1.ConnectorRemove\x1a,.farol.computer.v1.ConnectorMutationResponse\"\x1d\xca\xf3\x18\x19computer.workspace.remove\x12\x84\x01\n" +
-	"\x04Read\x12(.farol.computer.v1.ConnectorMutationRead\x1a,.farol.computer.v1.ConnectorMutationResponse\"$\xca\xf3\x18 computer.workspace.mutation.readB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
+	"\x04Read\x12(.farol.computer.v1.ConnectorMutationRead\x1a,.farol.computer.v1.ConnectorMutationResponse\"$\xca\xf3\x18 computer.workspace.mutation.readB2Z0github.com/legrch/farol/gen/computer/v1;computerb\x06proto3"
 
 var (
 	file_computer_v1_mutation_proto_rawDescOnce sync.Once

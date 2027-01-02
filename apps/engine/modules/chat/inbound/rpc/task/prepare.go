@@ -5,20 +5,20 @@ import (
 
 	tasksvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var preparing = invocation.Call[wire.ChatTaskPrepare, *chatv1.TaskPrepared]{
+var preparing = invocation.Call[wire.ChatTaskPrepare, *chat.TaskPrepared]{
 	Response: "ChatTaskPrepared",
 	Ended:    left[wire.ChatTaskPrepare],
 }
 
 // Prepare is the one call that takes the selected paths. It runs beside the
 // other methods, so that none of them waits for a disk.
-func (s *Server) Prepare(ctx context.Context, in *chatv1.TaskPrepare) (*chatv1.TaskPrepared, error) {
+func (s *Server) Prepare(ctx context.Context, in *chat.TaskPrepare) (*chat.TaskPrepared, error) {
 	command := tasksvc.PrepareTaskCommand{
 		ID:        in.GetOperationId(),
 		Kind:      operation.Kind(in.GetKind()),
@@ -34,7 +34,7 @@ func (s *Server) Prepare(ctx context.Context, in *chatv1.TaskPrepare) (*chatv1.T
 		return nil, err
 	}
 	expires, _ := clock.Stamp(answer.Until)
-	return &chatv1.TaskPrepared{
+	return &chat.TaskPrepared{
 		ExpiresAt: expires,
 		Files:     files(answer.Files),
 	}, nil

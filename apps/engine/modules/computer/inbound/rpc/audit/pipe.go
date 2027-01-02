@@ -5,12 +5,12 @@ import (
 	"maps"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // Closer ends the log with its backend.
@@ -38,20 +38,20 @@ func Open(log interface {
 	Closer
 }) (Pipes, error) {
 	desktop, err := open(New(log, true),
-		computerv1connect.AuditServiceAppendProcedure,
-		computerv1connect.AuditServiceLabelProcedure,
-		computerv1connect.AuditServiceSnapshotProcedure,
-		computerv1connect.AuditServiceNoticeProcedure,
-		computerv1connect.AuditServiceFlushProcedure,
+		computer.AuditServiceAppendProcedure,
+		computer.AuditServiceLabelProcedure,
+		computer.AuditServiceSnapshotProcedure,
+		computer.AuditServiceNoticeProcedure,
+		computer.AuditServiceFlushProcedure,
 	)
 	if err != nil {
 		return Pipes{}, err
 	}
 	attached, err := open(New(log, false),
-		computerv1connect.AuditServiceAppendProcedure,
-		computerv1connect.AuditServiceLabelProcedure,
-		computerv1connect.AuditServiceLookupProcedure,
-		computerv1connect.AuditServiceFlushProcedure,
+		computer.AuditServiceAppendProcedure,
+		computer.AuditServiceLabelProcedure,
+		computer.AuditServiceLookupProcedure,
+		computer.AuditServiceFlushProcedure,
 	)
 	return Pipes{
 		Owner:    log,
@@ -76,7 +76,7 @@ func (p Pipes) Host() map[string]envelope.Method {
 }
 
 // SocketFor is what the process of one attachment calls, under its path authority.
-func (p Pipes) SocketFor(c identity.Client, authorize func(context.Context, *computerv1.ReadRequest) string) map[string]envelope.Method {
+func (p Pipes) SocketFor(c identity.Client, authorize func(context.Context, *computer.ReadRequest) string) map[string]envelope.Method {
 	if p.Owner == nil {
 		return nil
 	}

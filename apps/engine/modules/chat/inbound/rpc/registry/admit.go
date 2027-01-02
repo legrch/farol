@@ -3,14 +3,14 @@ package registry
 import (
 	"context"
 
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
 var admitting = altered[wire.Empty]()
 
 // Admit adds an idle task.
-func (s *Server) Admit(ctx context.Context, _ *chatv1.RegistryAdmit) (*chatv1.RegistryChange, error) {
+func (s *Server) Admit(ctx context.Context, _ *chat.RegistryAdmit) (*chat.RegistryChange, error) {
 	result, err := s.tasks.AdmitTask(ctx)
 	if err != nil {
 		return nil, err

@@ -10,15 +10,16 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 const (
@@ -74,8 +75,8 @@ func served(t *testing.T, owner Owner) map[string]envelope.Method {
 	t.Helper()
 	server := connect.NewServer()
 	New(owner).Register(server)
-	opened, err := rpc.Bind(server, invocation.Name, computerv1connect.SettingsServiceChangeProcedure,
-		computerv1connect.SettingsServicePublishProcedure, computerv1connect.SettingsServiceNextProcedure)
+	opened, err := rpc.Bind(server, invocation.Name, computer.SettingsServiceChangeProcedure,
+		computer.SettingsServicePublishProcedure, computer.SettingsServiceNextProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}

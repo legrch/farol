@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: computer/v1/owner.proto
 
-package computerv1
+package computer
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -349,7 +349,7 @@ const file_computer_v1_owner_proto_rawDesc = "" +
 	"\a_client2\xe8\x01\n" +
 	"\fOwnerService\x12j\n" +
 	"\x04List\x12'.farol.computer.v1.OwnedCommandsRequest\x1a .farol.computer.v1.OwnedCommands\"\x17\xca\xf3\x18\x13computer.owner.list\x12l\n" +
-	"\x04Stop\x12#.farol.computer.v1.OwnedCommandStop\x1a&.farol.computer.v1.OwnedCommandStopped\"\x17\xca\xf3\x18\x13computer.owner.stopB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
+	"\x04Stop\x12#.farol.computer.v1.OwnedCommandStop\x1a&.farol.computer.v1.OwnedCommandStopped\"\x17\xca\xf3\x18\x13computer.owner.stopB2Z0github.com/legrch/farol/gen/computer/v1;computerb\x06proto3"
 
 var (
 	file_computer_v1_owner_proto_rawDescOnce sync.Once

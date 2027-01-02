@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/netgex/rpc"
 
 	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
+	"github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -25,7 +25,7 @@ func New(page clientport.Mailbox) *Server {
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.
 func (s *Server) Register(server *connect.Server) {
-	chatv1connect.RegisterBrowserServiceHandler(server, s)
+	chat.RegisterBrowserServiceHandler(server, s)
 }
 
 // Methods are the desktop methods of the opened ones. The poll waits beside the

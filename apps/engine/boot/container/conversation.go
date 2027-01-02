@@ -26,7 +26,7 @@ import (
 	sessionrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/session"
 	taskrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/task"
 	turnrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/turn"
-	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
+	"github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -36,8 +36,8 @@ func ArchiveCalls(archived *archivesvc.Service) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { archiverpc.New(archived).Register(server) },
 		Procedures: []string{
-			chatv1connect.ArchiveServiceListProcedure,
-			chatv1connect.ArchiveServiceReadProcedure,
+			chat.ArchiveServiceListProcedure,
+			chat.ArchiveServiceReadProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{envelope.When(archived != nil, func() map[string]envelope.Method { return archiverpc.Methods(opened) })}
@@ -54,8 +54,8 @@ func HistoryCalls(kept *historysvc.Service) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { historyrpc.New(kept, transcript).Register(server) },
 		Procedures: []string{
-			chatv1connect.HistoryServiceListProcedure,
-			chatv1connect.HistoryServiceResultProcedure,
+			chat.HistoryServiceListProcedure,
+			chat.HistoryServiceResultProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{envelope.When(kept != nil, func() map[string]envelope.Method { return historyrpc.Methods(opened) })}
@@ -68,9 +68,9 @@ func OperationCalls(ledger *operationsvc.Service) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { operationrpc.New(ledger).Register(server) },
 		Procedures: []string{
-			chatv1connect.OperationServiceReadProcedure,
-			chatv1connect.OperationServiceAcknowledgeProcedure,
-			chatv1connect.OperationServiceRecoverProcedure,
+			chat.OperationServiceReadProcedure,
+			chat.OperationServiceAcknowledgeProcedure,
+			chat.OperationServiceRecoverProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{operationrpc.Methods(opened)}
@@ -83,8 +83,8 @@ func ConversationCalls(stored *conversationsvc.Service) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { conversationrpc.New(stored).Register(server) },
 		Procedures: []string{
-			chatv1connect.ConversationServiceRecoverProcedure,
-			chatv1connect.ConversationServiceRemoveProcedure,
+			chat.ConversationServiceRecoverProcedure,
+			chat.ConversationServiceRemoveProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{conversationrpc.Methods(opened)}
@@ -101,12 +101,12 @@ func TaskCalls(prepared *tasksvc.Service) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { taskrpc.New(prepared, tasks).Register(server) },
 		Procedures: []string{
-			chatv1connect.TaskServiceRecoverProcedure,
-			chatv1connect.TaskServiceCurrentProcedure,
-			chatv1connect.TaskServicePrepareProcedure,
-			chatv1connect.TaskServiceSubmitProcedure,
-			chatv1connect.TaskServiceFinishProcedure,
-			chatv1connect.TaskServiceCancelProcedure,
+			chat.TaskServiceRecoverProcedure,
+			chat.TaskServiceCurrentProcedure,
+			chat.TaskServicePrepareProcedure,
+			chat.TaskServiceSubmitProcedure,
+			chat.TaskServiceFinishProcedure,
+			chat.TaskServiceCancelProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{taskrpc.Methods(opened)}
@@ -119,8 +119,8 @@ func RetirementCalls(retiring *retirementsvc.Service) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { retirementrpc.New(retiring).Register(server) },
 		Procedures: []string{
-			chatv1connect.RetirementServicePrepareProcedure,
-			chatv1connect.RetirementServiceAcknowledgeProcedure,
+			chat.RetirementServicePrepareProcedure,
+			chat.RetirementServiceAcknowledgeProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{envelope.When(retiring != nil, func() map[string]envelope.Method { return retirementrpc.Methods(opened) })}
@@ -133,14 +133,14 @@ func TurnCalls(running *turnsvc.Service) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { turnrpc.New(running).Register(server) },
 		Procedures: []string{
-			chatv1connect.TurnServiceStartProcedure,
-			chatv1connect.TurnServiceCreateProcedure,
-			chatv1connect.TurnServiceObserveProcedure,
-			chatv1connect.TurnServiceStateProcedure,
-			chatv1connect.TurnServiceResultProcedure,
-			chatv1connect.TurnServiceEventsProcedure,
-			chatv1connect.TurnServiceAcknowledgeResultProcedure,
-			chatv1connect.TurnServiceAcknowledgeFrameProcedure,
+			chat.TurnServiceStartProcedure,
+			chat.TurnServiceCreateProcedure,
+			chat.TurnServiceObserveProcedure,
+			chat.TurnServiceStateProcedure,
+			chat.TurnServiceResultProcedure,
+			chat.TurnServiceEventsProcedure,
+			chat.TurnServiceAcknowledgeResultProcedure,
+			chat.TurnServiceAcknowledgeFrameProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{envelope.When(running != nil, func() map[string]envelope.Method { return turnrpc.Methods(opened) })}
@@ -161,10 +161,10 @@ func ReadCalls(reading *readsvc.Service) invocation.Group {
 			readrpc.New(readsvc.Submissions{Service: reading}, reads).Register(server)
 		},
 		Procedures: []string{
-			chatv1connect.ReadServicePrepareProcedure,
-			chatv1connect.ReadServiceApproveProcedure,
-			chatv1connect.ReadServiceDiscardProcedure,
-			chatv1connect.ReadServiceSubmitProcedure,
+			chat.ReadServicePrepareProcedure,
+			chat.ReadServiceApproveProcedure,
+			chat.ReadServiceDiscardProcedure,
+			chat.ReadServiceSubmitProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{readrpc.Methods(opened)}
@@ -177,8 +177,8 @@ func BrowserCalls(mailbox clientport.Mailbox) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { browserrpc.New(mailbox).Register(server) },
 		Procedures: []string{
-			chatv1connect.BrowserServiceNextProcedure,
-			chatv1connect.BrowserServiceReplyProcedure,
+			chat.BrowserServiceNextProcedure,
+			chat.BrowserServiceReplyProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{envelope.When(mailbox != nil, func() map[string]envelope.Method { return browserrpc.Methods(opened, mailbox) })}
@@ -191,8 +191,8 @@ func SessionCalls(fresh bool, attached *sessionsvc.Service) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { sessionrpc.New(attached).Register(server) },
 		Procedures: []string{
-			chatv1connect.SessionServiceStatusProcedure,
-			chatv1connect.SessionServiceCloseProcedure,
+			chat.SessionServiceStatusProcedure,
+			chat.SessionServiceCloseProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{
@@ -208,12 +208,12 @@ func RegistryCalls(tabs *registrysvc.Service) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { registryrpc.New(tabs).Register(server) },
 		Procedures: []string{
-			chatv1connect.RegistryServiceOpenProcedure, chatv1connect.RegistryServiceReadProcedure,
-			chatv1connect.RegistryServiceAdmitProcedure, chatv1connect.RegistryServiceCancelProcedure,
-			chatv1connect.RegistryServiceCancelledProcedure, chatv1connect.RegistryServiceObserveProcedure,
-			chatv1connect.RegistryServiceEditProcedure, chatv1connect.RegistryServiceCloseProcedure,
-			chatv1connect.RegistryServiceDrainProcedure, chatv1connect.RegistryServiceStepsProcedure,
-			chatv1connect.RegistryServiceRecoverContextsProcedure, chatv1connect.RegistryServiceDeleteContextProcedure,
+			chat.RegistryServiceOpenProcedure, chat.RegistryServiceReadProcedure,
+			chat.RegistryServiceAdmitProcedure, chat.RegistryServiceCancelProcedure,
+			chat.RegistryServiceCancelledProcedure, chat.RegistryServiceObserveProcedure,
+			chat.RegistryServiceEditProcedure, chat.RegistryServiceCloseProcedure,
+			chat.RegistryServiceDrainProcedure, chat.RegistryServiceStepsProcedure,
+			chat.RegistryServiceRecoverContextsProcedure, chat.RegistryServiceDeleteContextProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{registryrpc.Methods(opened)}

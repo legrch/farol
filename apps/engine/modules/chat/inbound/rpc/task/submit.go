@@ -4,18 +4,18 @@ import (
 	"context"
 
 	tasksvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var submitting = invocation.Call[wire.ChatTaskSubmit, *chatv1.TaskSubmitted]{
+var submitting = invocation.Call[wire.ChatTaskSubmit, *chat.TaskSubmitted]{
 	Response: "ChatTaskSubmitted",
 	Ended:    left[wire.ChatTaskSubmit],
 }
 
 // Submit is the call a Send of attachments waits for.
-func (s *Server) Submit(ctx context.Context, in *chatv1.TaskSubmit) (*chatv1.TaskSubmitted, error) {
+func (s *Server) Submit(ctx context.Context, in *chat.TaskSubmit) (*chat.TaskSubmitted, error) {
 	answer, err := s.tasks.SubmitTask(ctx, tasksvc.SubmitTaskCommand{
 		ID:    in.GetOperationId(),
 		Facts: facts(in.GetFacts()),
@@ -24,12 +24,12 @@ func (s *Server) Submit(ctx context.Context, in *chatv1.TaskSubmit) (*chatv1.Tas
 	if err != nil {
 		return nil, err
 	}
-	out := &chatv1.TaskSubmitted{
+	out := &chat.TaskSubmitted{
 		Granted: answer.Granted,
 		Code:    optional(answer.Verdict.Code),
 	}
 	if answer.Granted {
-		out.Send = &chatv1.TaskSend{
+		out.Send = &chat.TaskSend{
 			Prompt: answer.Message,
 			Files:  files(answer.Files),
 		}

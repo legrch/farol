@@ -5,12 +5,12 @@ import (
 	"encoding/json"
 	"strconv"
 
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var changing = invocation.Call[wire.ComputerAuthorityChange, *computerv1.AuthorityChanged]{
+var changing = invocation.Call[wire.ComputerAuthorityChange, *computer.AuthorityChanged]{
 	Replay: func(in *wire.ComputerAuthorityChange) bool {
 		var input struct {
 			Commands string `json:"commands"`
@@ -21,7 +21,7 @@ var changing = invocation.Call[wire.ComputerAuthorityChange, *computerv1.Authori
 }
 
 // ChangeAuthority makes the change of one command of the owner.
-func (s *Server) ChangeAuthority(ctx context.Context, in *computerv1.AuthorityChange) (*computerv1.AuthorityChanged, error) {
+func (s *Server) ChangeAuthority(ctx context.Context, in *computer.AuthorityChange) (*computer.AuthorityChanged, error) {
 	result, err := s.changes.Apply(ctx, asked(in))
 	if err != nil {
 		return nil, err
@@ -30,7 +30,7 @@ func (s *Server) ChangeAuthority(ctx context.Context, in *computerv1.AuthorityCh
 	if err != nil {
 		return nil, err
 	}
-	out := &computerv1.AuthorityChanged{
+	out := &computer.AuthorityChanged{
 		Status:      statuses[result.Status],
 		Code:        optional(result.Code),
 		Stopped:     result.ConnectorStopped,

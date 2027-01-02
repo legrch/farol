@@ -6,7 +6,7 @@ import (
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 )
 
 var statuses = map[authoritycap.Status]string{
@@ -24,13 +24,13 @@ func optional(text string) *string {
 
 // shown is the document an answer carries. The command is over, so a request that
 // ended meanwhile does not take its answer away.
-func (s *Server) shown(ctx context.Context) (*computerv1.SettingsState, error) {
+func (s *Server) shown(ctx context.Context) (*computer.SettingsState, error) {
 	return s.state(context.WithoutCancel(ctx))
 }
 
 // asked is one command as the desktop spells it. Whether it is one is its owner's to
 // say, who answers that with the settings.
-func asked(in *computerv1.AuthorityChange) authoritycap.ApplyCommand {
+func asked(in *computer.AuthorityChange) authoritycap.ApplyCommand {
 	out := authoritycap.ApplyCommand{Command: in.GetCommand()}
 	if change := in.GetChange(); change != nil {
 		out.Change = &authority.Change{
@@ -80,21 +80,21 @@ func asked(in *computerv1.AuthorityChange) authoritycap.ApplyCommand {
 
 // checked is what the check of a Codex came to, nil for a command that had none or
 // that was refused before one.
-func checked(result *authoritycap.ApplyResult) *computerv1.AuthorityCodexChecked {
+func checked(result *authoritycap.ApplyResult) *computer.AuthorityCodexChecked {
 	if result.Failed != "" {
-		return &computerv1.AuthorityCodexChecked{Code: optional(string(result.Failed))}
+		return &computer.AuthorityCodexChecked{Code: optional(string(result.Failed))}
 	}
 	found := result.Found
 	if found == nil {
 		return nil
 	}
 	has := found.Capabilities
-	return &computerv1.AuthorityCodexChecked{Evidence: &computerv1.AuthorityCodexEvidence{
+	return &computer.AuthorityCodexChecked{Evidence: &computer.AuthorityCodexEvidence{
 		Version:          found.Version,
 		Protocol:         found.Protocol,
 		ExecutableSha256: found.ExecutableSHA256,
 		SchemaSha256:     found.SchemaSHA256,
-		Capabilities: &computerv1.AuthorityCodexCapabilities{
+		Capabilities: &computer.AuthorityCodexCapabilities{
 			DynamicTools:          has.DynamicTools,
 			CorrelatedToolCalls:   has.CorrelatedToolCalls,
 			DescendantObservation: has.DescendantObservation,

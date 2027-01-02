@@ -4,22 +4,22 @@ import (
 	"context"
 
 	sessionsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var closing = invocation.Call[wire.CoreFreshClose, *chatv1.SessionClosed]{
+var closing = invocation.Call[wire.CoreFreshClose, *chat.SessionClosed]{
 	Response: "CoreFreshClosed",
 }
 
 // Close drains the session of an admitted request.
-func (s *Server) Close(ctx context.Context, _ *chatv1.SessionCloseRequest) (*chatv1.SessionClosed, error) {
+func (s *Server) Close(ctx context.Context, _ *chat.SessionCloseRequest) (*chat.SessionClosed, error) {
 	if err := s.owner.CloseSession(ctx, sessionsvc.CloseSessionCommand{}); err != nil {
 		return nil, err
 	}
-	return &chatv1.SessionClosed{Drained: true}, nil
+	return &chat.SessionClosed{Drained: true}, nil
 }
 
 // drained serves the close. It runs beside the other calls: the drain waits for

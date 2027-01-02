@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: computer/v1/audit.proto
 
-package computerv1
+package computer
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -935,7 +935,7 @@ const file_computer_v1_audit_proto_rawDesc = "" +
 	"\bSnapshot\x12..farol.computer.v1.OperationLogSnapshotRequest\x1a/.farol.computer.v1.OperationLogSnapshotResponse\"\x1a\xca\xf3\x18\x16operation.log.snapshot\x12\x8e\x01\n" +
 	"\x06Notice\x121.farol.computer.v1.OperationLogInterruptedRequest\x1a2.farol.computer.v1.OperationLogInterruptedResponse\"\x1d\xca\xf3\x18\x19operation.log.interrupted\x12{\n" +
 	"\x05Flush\x12+.farol.computer.v1.OperationLogFlushRequest\x1a,.farol.computer.v1.OperationLogFlushResponse\"\x17\xca\xf3\x18\x13operation.log.flush\x12\x7f\n" +
-	"\x06Lookup\x12,.farol.computer.v1.OperationLogLookupRequest\x1a-.farol.computer.v1.OperationLogLookupResponse\"\x18\xca\xf3\x18\x14operation.log.lookupB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
+	"\x06Lookup\x12,.farol.computer.v1.OperationLogLookupRequest\x1a-.farol.computer.v1.OperationLogLookupResponse\"\x18\xca\xf3\x18\x14operation.log.lookupB2Z0github.com/legrch/farol/gen/computer/v1;computerb\x06proto3"
 
 var (
 	file_computer_v1_audit_proto_rawDescOnce sync.Once

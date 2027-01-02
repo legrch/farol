@@ -11,7 +11,7 @@ import (
 	"github.com/legrch/netgex/rpc"
 
 	policysvc "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
-	"github.com/legrch/farol/gen/task/v1/taskv1connect"
+	"github.com/legrch/farol/gen/task/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -35,7 +35,7 @@ func New(owner Owner) *Server {
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.
 func (s *Server) Register(server *connect.Server) {
-	taskv1connect.RegisterPolicyServiceHandler(server, s)
+	task.RegisterPolicyServiceHandler(server, s)
 }
 
 // Methods are the desktop methods of the opened ones. Both are pure, so they run

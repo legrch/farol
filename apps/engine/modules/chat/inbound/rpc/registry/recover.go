@@ -3,7 +3,7 @@ package registry
 import (
 	"context"
 
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -12,7 +12,7 @@ var recovering = stated[wire.Empty]()
 // RecoverContexts answers the state once the tasks show their contexts. It may
 // wait for the execution fence, so it is served beside other requests, and its
 // answer may leave after a later revision's.
-func (s *Server) RecoverContexts(ctx context.Context, _ *chatv1.ContextRecover) (*chatv1.RegistryState, error) {
+func (s *Server) RecoverContexts(ctx context.Context, _ *chat.ContextRecover) (*chat.RegistryState, error) {
 	result, err := s.tasks.RecoverContexts(ctx)
 	if err != nil {
 		return nil, err

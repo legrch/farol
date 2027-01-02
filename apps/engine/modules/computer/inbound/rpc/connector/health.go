@@ -3,12 +3,12 @@ package connector
 import (
 	"context"
 
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var judging = invocation.Call[wire.ComputerConnectorHealthRequest, *computerv1.ConnectorHealthState]{
+var judging = invocation.Call[wire.ComputerConnectorHealthRequest, *computer.ConnectorHealthState]{
 	Response: "ComputerConnectorHealthState",
 	Ended:    ended[wire.ComputerConnectorHealthRequest],
 }
@@ -16,7 +16,7 @@ var judging = invocation.Call[wire.ComputerConnectorHealthRequest, *computerv1.C
 // Health judges the health the desktop read. The desktop's pipe alone has it: no
 // observation publishes authority, renews an approval, verifies a connector or
 // changes an unknown effect or its lifetime.
-func (s *Server) Health(ctx context.Context, in *computerv1.ComputerConnectorHealthRequest) (*computerv1.ConnectorHealthState, error) {
+func (s *Server) Health(ctx context.Context, in *computer.ComputerConnectorHealthRequest) (*computer.ConnectorHealthState, error) {
 	read, err := snapshot(in.GetSnapshot())
 	if err != nil {
 		return nil, err
@@ -25,7 +25,7 @@ func (s *Server) Health(ctx context.Context, in *computerv1.ComputerConnectorHea
 	if err != nil {
 		return nil, err
 	}
-	answer := &computerv1.ConnectorHealthState{
+	answer := &computer.ConnectorHealthState{
 		Binding:                    in.GetBinding(),
 		ExpectedInstanceId:         in.GetExpectedInstanceId(),
 		State:                      observed.State,

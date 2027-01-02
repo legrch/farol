@@ -8,7 +8,7 @@ import (
 	"reflect"
 	"time"
 
-	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
+	"github.com/legrch/farol/apps/engine/kernel/domain/opaque"
 	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"

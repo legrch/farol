@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: chat/v1/turn.proto
 
-package chatv1
+package chat
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -2326,7 +2326,7 @@ const file_chat_v1_turn_proto_rawDesc = "" +
 	"\x06Result\x12\x16.farol.chat.v1.TurnKey\x1a\x19.farol.chat.v1.TurnResult\"\x1c\xca\xf3\x18\x18chat.conversation.result\x12c\n" +
 	"\x06Events\x12 .farol.chat.v1.TurnEventsRequest\x1a\x19.farol.chat.v1.TurnFrames\"\x1c\xca\xf3\x18\x18chat.conversation.events\x12z\n" +
 	"\x11AcknowledgeResult\x12\x1c.farol.chat.v1.TurnResultAck\x1a%.farol.chat.v1.TurnResultAcknowledged\" \xca\xf3\x18\x1cchat.conversation.result.ack\x12v\n" +
-	"\x10AcknowledgeFrame\x12\x1b.farol.chat.v1.TurnFrameAck\x1a$.farol.chat.v1.TurnFrameAcknowledged\"\x1f\xca\xf3\x18\x1bchat.conversation.frame.ackB,Z*github.com/legrch/farol/gen/chat/v1;chatv1b\x06proto3"
+	"\x10AcknowledgeFrame\x12\x1b.farol.chat.v1.TurnFrameAck\x1a$.farol.chat.v1.TurnFrameAcknowledged\"\x1f\xca\xf3\x18\x1bchat.conversation.frame.ackB*Z(github.com/legrch/farol/gen/chat/v1;chatb\x06proto3"
 
 var (
 	file_chat_v1_turn_proto_rawDescOnce sync.Once

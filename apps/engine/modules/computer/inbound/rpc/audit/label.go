@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -24,14 +24,14 @@ func (l labels) MarshalJSON() ([]byte, error) {
 	}{l.OperationLogLabelsRequest, l.Workspaces != nil})
 }
 
-var labelling = invocation.Call[labels, *computerv1.OperationLogLabelsResponse]{
+var labelling = invocation.Call[labels, *computer.OperationLogLabelsResponse]{
 	Request:  "OperationLogLabelsRequest",
 	Response: "OperationLogLabelsResponse",
 }
 
 // Label takes the owner's workspace names from the desktop, and tells any peer
 // the current ones.
-func (s *Server) Label(ctx context.Context, in *computerv1.OperationLogLabelsRequest) (*computerv1.OperationLogLabelsResponse, error) {
+func (s *Server) Label(ctx context.Context, in *computer.OperationLogLabelsRequest) (*computer.OperationLogLabelsResponse, error) {
 	if in.GetTold() && !s.desktop {
 		return nil, errRequest
 	}
@@ -46,9 +46,9 @@ func (s *Server) Label(ctx context.Context, in *computerv1.OperationLogLabelsReq
 	if err != nil {
 		return nil, err
 	}
-	out := &computerv1.OperationLogLabelsResponse{Saved: saved}
+	out := &computer.OperationLogLabelsResponse{Saved: saved}
 	for _, each := range current {
-		out.Workspaces = append(out.Workspaces, &computerv1.OperationLogWorkspace{
+		out.Workspaces = append(out.Workspaces, &computer.OperationLogWorkspace{
 			Id:    each.WorkspaceID,
 			Label: each.Label,
 		})

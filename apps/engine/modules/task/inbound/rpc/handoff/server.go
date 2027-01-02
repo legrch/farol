@@ -13,7 +13,7 @@ import (
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/gen/task/v1/taskv1connect"
+	taskv1 "github.com/legrch/farol/gen/task/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -44,7 +44,7 @@ func New(tasks Tasks) *Server {
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.
 func (s *Server) Register(server *connect.Server) {
-	taskv1connect.RegisterHandoffServiceHandler(server, s)
+	taskv1.RegisterHandoffServiceHandler(server, s)
 }
 
 // Methods opens the connector methods granted to this launch.

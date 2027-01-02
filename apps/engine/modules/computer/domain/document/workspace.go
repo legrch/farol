@@ -67,14 +67,14 @@ var continuity = strict(nil,
 	field{"fileId", bounded(1<<64-1, false)},
 	field{"birthSeconds", bounded(1<<63-1, true)},
 	field{"birthNanoseconds", bounded(999_999_999, true)},
-	field{"enrollment", strict(nil, field{"operationId", identifier}, field{"selectedAt", timestamp}, field{"policySha256", digest})},
+	field{"enrollment", strict(nil, field{"operationId", identifier}, field{"selectedAt", timestamp}, field{"policySha256", sha})},
 )
 
 var volume = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 var accessCheck = strict(nil,
 	field{"checkId", optional(identifier)},
-	field{"buildId", digest},
+	field{"buildId", sha},
 	field{"computerGeneration", positive()},
 	field{"verifiedAt", timestamp},
 	field{"rootIdentity", rootIdentity},
@@ -132,7 +132,7 @@ func journal(more ...field) check {
 // pendingEdit reads the two journal shapes of one undelivered guarded edit.
 var pendingEdit = either(
 	journal(),
-	journal(field{"backend", exactly("go-owner-v2")}, field{"profileId", identifier}, field{"beforeSha256", digest}),
+	journal(field{"backend", exactly("go-owner-v2")}, field{"profileId", identifier}, field{"beforeSha256", sha}),
 )
 
 var computer = strict(func(c *Object) bool {

@@ -8,11 +8,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 )
 
 // Publish serves the approval anew.
-func (s *Server) Publish(ctx context.Context, in *computerv1.SettingsDocumentPublish) (*computerv1.SettingsAnswer, error) {
+func (s *Server) Publish(ctx context.Context, in *computer.SettingsDocumentPublish) (*computer.SettingsAnswer, error) {
 	left := settingscap.Left{Withheld: in.GetWithheld()}
 	if b := in.GetBarrier(); b != nil {
 		left.Barrier = &request.Barrier{
@@ -29,7 +29,7 @@ func (s *Server) Publish(ctx context.Context, in *computerv1.SettingsDocumentPub
 	result := s.owner.Publish(ctx, left)
 	out := answered(result.Outcome)
 	if len(result.Settled) > 0 || result.Overflow {
-		out.Settled = &computerv1.SettingsSettlement{
+		out.Settled = &computer.SettingsSettlement{
 			Ids:      result.Settled,
 			Overflow: result.Overflow,
 		}
@@ -37,7 +37,7 @@ func (s *Server) Publish(ctx context.Context, in *computerv1.SettingsDocumentPub
 	return out, nil
 }
 
-func observed(item *computerv1.SettingsOperation) request.Operation {
+func observed(item *computer.SettingsOperation) request.Operation {
 	op := request.Operation{
 		ID:     item.GetOperationId(),
 		Engine: item.GetEngine(),
@@ -92,7 +92,7 @@ func observed(item *computerv1.SettingsOperation) request.Operation {
 }
 
 // effect preserves the fields the owner used to admit the original command.
-func effect(in *computerv1.AuthorityChange) request.Effect {
+func effect(in *computer.AuthorityChange) request.Effect {
 	out := request.Effect{Command: in.GetCommand()}
 	if c := in.GetChange(); c != nil {
 		out.Change = &authority.Change{

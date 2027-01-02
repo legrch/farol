@@ -6,7 +6,7 @@ import "chat/v1/task.proto";
 import "chat/v1/turn.proto";
 import "method/v1/name.proto";
 
-option go_package = "github.com/legrch/farol/gen/chat/v1;chatv1";
+option go_package = "github.com/legrch/farol/gen/chat/v1;chat";
 
 // The read-only ChatGPT task, from the picked file to its one Send. The desktop
 // app picks the file, observes the account on the page and shows the preview;

@@ -41,8 +41,7 @@ import (
 	modelclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	resultrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
-	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
+	"github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -87,9 +86,9 @@ func served(t *testing.T, turns turns) (map[string]rpc.Method, map[string]envelo
 	server := connect.NewServer()
 	New(turns).Register(server)
 	opened, err := rpc.Bind(server, invocation.Name,
-		chatv1connect.TurnServiceStartProcedure, chatv1connect.TurnServiceCreateProcedure, chatv1connect.TurnServiceObserveProcedure,
-		chatv1connect.TurnServiceStateProcedure, chatv1connect.TurnServiceResultProcedure, chatv1connect.TurnServiceEventsProcedure,
-		chatv1connect.TurnServiceAcknowledgeResultProcedure, chatv1connect.TurnServiceAcknowledgeFrameProcedure)
+		chat.TurnServiceStartProcedure, chat.TurnServiceCreateProcedure, chat.TurnServiceObserveProcedure,
+		chat.TurnServiceStateProcedure, chat.TurnServiceResultProcedure, chat.TurnServiceEventsProcedure,
+		chat.TurnServiceAcknowledgeResultProcedure, chat.TurnServiceAcknowledgeFrameProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -895,7 +894,7 @@ func shown[Shown any](t *testing.T, message proto.Message) Shown {
 // picked is a selection of the wire as the domain holds it.
 func picked(t *testing.T, w wire.BrowserSelection) selection.Selection {
 	t.Helper()
-	message := &chatv1.TurnSelection{}
+	message := &chat.TurnSelection{}
 	if err := contract(w, message); err != nil {
 		t.Fatal(err)
 	}
@@ -904,7 +903,7 @@ func picked(t *testing.T, w wire.BrowserSelection) selection.Selection {
 
 func publishedResolution(t *testing.T, w wire.BrowserResolution) selection.ModelResolution {
 	t.Helper()
-	message := &chatv1.TurnResolution{}
+	message := &chat.TurnResolution{}
 	if err := contract(w, message); err != nil {
 		t.Fatal(err)
 	}

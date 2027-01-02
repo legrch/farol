@@ -8,7 +8,7 @@ import (
 	evidencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/evidence"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/evidence"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/ipc"
 )
@@ -25,7 +25,7 @@ func read(raw []byte) (evidencesvc.PublishReportCommand, bool) {
 	if err != nil {
 		return evidencesvc.PublishReportCommand{}, false
 	}
-	in := &computerv1.SupportExport{}
+	in := &computer.SupportExport{}
 	if protojson.Unmarshal(admitted, in) != nil {
 		return evidencesvc.PublishReportCommand{}, false
 	}
@@ -35,7 +35,7 @@ func read(raw []byte) (evidencesvc.PublishReportCommand, bool) {
 
 // command is the publication in asks for. A name that no writer of the log has
 // asks for none.
-func command(in *computerv1.SupportExport) (evidencesvc.PublishReportCommand, error) {
+func command(in *computer.SupportExport) (evidencesvc.PublishReportCommand, error) {
 	if !audit.Writer(in.GetWriter()) {
 		return evidencesvc.PublishReportCommand{}, errWriter
 	}

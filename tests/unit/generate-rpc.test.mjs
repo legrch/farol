@@ -22,7 +22,7 @@ it("holds the generated contracts of this checkout to their sources", () => {
 it.each([
   "api/proto/computer/v1/workspace.proto",
   "gen/computer/v1/workspace.pb.go",
-  "gen/computer/v1/computerv1connect/workspace.connect.go",
+  "gen/computer/v1/workspace.connect.go",
 ])("refuses a change of %s alone, and its loss", (name) => {
   const file = path.join(root, name);
   fs.appendFileSync(file, "\n");

@@ -10,7 +10,7 @@ import (
 
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -156,10 +156,10 @@ func TestOnlyAPublishedInstructionIsShown(t *testing.T) {
 			t.Errorf("%T became %v", entry, mapped)
 		}
 	}
-	for name, entry := range map[string]*computerv1.Instruction{
+	for name, entry := range map[string]*computer.Instruction{
 		"nothing":          nil,
 		"no outcome":       {},
-		"an empty outcome": {Outcome: &computerv1.Instruction_Read{}},
+		"an empty outcome": {Outcome: &computer.Instruction_Read{}},
 	} {
 		if shown, err := instructionResult(entry); shown != nil || err == nil {
 			t.Errorf("%s became %v", name, shown)

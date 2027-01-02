@@ -3,24 +3,24 @@ package launch
 import (
 	"context"
 
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var observing = invocation.Call[wire.Empty, *computerv1.LaunchState]{
+var observing = invocation.Call[wire.Empty, *computer.LaunchState]{
 	Response: "ComputerLaunchState",
 }
 
 // Observe says where the launch stands.
-func (s *Server) Observe(ctx context.Context, _ *computerv1.LaunchObserveRequest) (*computerv1.LaunchState, error) {
+func (s *Server) Observe(ctx context.Context, _ *computer.LaunchObserveRequest) (*computer.LaunchState, error) {
 	now, err := s.lifetime.Observe(ctx)
 	if err != nil {
 		return nil, err
 	}
 	// A fence that cannot be listed counts as holding a record.
 	recorded, err := s.fence.Standing(ctx)
-	state := &computerv1.LaunchState{
+	state := &computer.LaunchState{
 		LifecycleId:  now.Revision.Lifetime,
 		StopRevision: uint64(now.Revision.Stop),
 		Stopping:     now.Stopping,
@@ -29,7 +29,7 @@ func (s *Server) Observe(ctx context.Context, _ *computerv1.LaunchObserveRequest
 		Fenced:       err != nil || recorded,
 	}
 	if proof := now.Proof; proof != nil {
-		state.Proof = &computerv1.LaunchProof{
+		state.Proof = &computer.LaunchProof{
 			LifecycleId:         proof.Lifetime,
 			StopRevision:        uint64(proof.Stop),
 			PreparationRevision: uint64(proof.Preparation),

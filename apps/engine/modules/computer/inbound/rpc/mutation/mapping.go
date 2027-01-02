@@ -10,14 +10,14 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
 var errResultCrossed = errors.New("connector_mutation_result_crossed")
 
-func execution(in *computerv1.ConnectorExecution) identity.Execution {
+func execution(in *computer.ConnectorExecution) identity.Execution {
 	return identity.Execution{
 		OwnerID:       in.GetOwnerId(),
 		SessionID:     in.GetSessionId(),
@@ -29,8 +29,8 @@ func execution(in *computerv1.ConnectorExecution) identity.Execution {
 	}
 }
 
-func executionMessage(held identity.Execution) *computerv1.ConnectorExecution {
-	return &computerv1.ConnectorExecution{
+func executionMessage(held identity.Execution) *computer.ConnectorExecution {
+	return &computer.ConnectorExecution{
 		OwnerId:       held.OwnerID,
 		SessionId:     held.SessionID,
 		TaskId:        held.TaskID,
@@ -65,8 +65,8 @@ func target(op mutation.Operation) (string, mutation.Kind) {
 // particular, reconnect may read an older result but cannot rewrite its
 // host/call provenance. A result crossed with its request is an error. A nil
 // input is a read.
-func MutationResult(slot capabilityport.Slot, call, operation, workspace, path string, input mutation.Operation, out *mutation.ConnectorOutcome) (*computerv1.ConnectorMutationResponse, error) {
-	invalid := func() (*computerv1.ConnectorMutationResponse, error) {
+func MutationResult(slot capabilityport.Slot, call, operation, workspace, path string, input mutation.Operation, out *mutation.ConnectorOutcome) (*computer.ConnectorMutationResponse, error) {
+	invalid := func() (*computer.ConnectorMutationResponse, error) {
 		return nil, errResultCrossed
 	}
 	if slot == nil || out == nil || out.OperationID != operation || out.WorkspaceID != workspace || out.RelativePath != path || out.ComputerGeneration > mutation.MaxSafeInteger {
@@ -110,8 +110,8 @@ func MutationResult(slot capabilityport.Slot, call, operation, workspace, path s
 			return invalid()
 		}
 	}
-	origin := &computerv1.ConnectorMutationOrigin{
-		Binding: &computerv1.ConnectorBinding{
+	origin := &computer.ConnectorMutationOrigin{
+		Binding: &computer.ConnectorBinding{
 			BuildId:             text(binding.BuildID),
 			ProfileId:           text(binding.ProfileID),
 			BackendGeneration:   text(binding.BackendGeneration),
@@ -130,7 +130,7 @@ func MutationResult(slot capabilityport.Slot, call, operation, workspace, path s
 		CallId:    text(o.CallID),
 		Operation: text(string(o.Operation)),
 	}
-	result := &computerv1.ConnectorMutationResponse{
+	result := &computer.ConnectorMutationResponse{
 		Execution:          executionMessage(current),
 		CallId:             call,
 		OperationId:        operation,
@@ -155,13 +155,13 @@ func MutationResult(slot capabilityport.Slot, call, operation, workspace, path s
 			if v.BeforeSHA256 == nil || v.Bytes != 0 || v.Replacements != 0 || v.AfterSHA256 != "" {
 				return invalid()
 			}
-			result.RemoveReceipt = &computerv1.RemoveReceipt{
+			result.RemoveReceipt = &computer.RemoveReceipt{
 				Operation:    "remove",
 				RelativePath: v.RelativePath,
 				BeforeSha256: text(*v.BeforeSHA256),
 			}
 		} else {
-			result.Receipt = &computerv1.MutationReceipt{
+			result.Receipt = &computer.MutationReceipt{
 				Operation:    text(string(v.Operation)),
 				RelativePath: v.RelativePath,
 				Bytes:        v.Bytes,
@@ -178,7 +178,7 @@ func MutationResult(slot capabilityport.Slot, call, operation, workspace, path s
 		if v == nil || out.Receipt != nil || (out.Phase == "outcome_unknown") != (v.Code == "WORKSPACE_MUTATION_OUTCOME_UNKNOWN") {
 			return invalid()
 		}
-		result.Failure = &computerv1.MutationFailure{
+		result.Failure = &computer.MutationFailure{
 			Code:   text(v.Code),
 			Source: text(v.Source),
 			Retry:  "never",

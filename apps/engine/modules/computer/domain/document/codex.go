@@ -7,8 +7,8 @@ import (
 func binding(more ...field) check {
 	return strict(nil, append([]field{
 		{"executablePath", absolute},
-		{"executableSha256", digest},
-		{"baseSchemaSha256", digest},
+		{"executableSha256", sha},
+		{"baseSchemaSha256", sha},
 	}, more...)...)
 }
 
@@ -25,13 +25,13 @@ var taskEvidence = strict(consistentSource,
 		field{"status", exactly("supported")},
 		field{"contract", strict(nil,
 			field{"version", version}, field{"protocol", exactly("codex-app-server/v2")},
-			field{"schemaSha256", digest}, field{"projectBoundCreateStatus", exactly(true)})},
+			field{"schemaSha256", sha}, field{"projectBoundCreateStatus", exactly(true)})},
 	))},
 	field{"followup", either(unavailable, binding(
 		field{"status", exactly("supported")},
 		field{"contract", strict(nil,
 			field{"kind", exactly("codex-followup-schema/v1")}, field{"protocol", exactly("codex-app-server/v2")},
-			field{"baseSchemaSha256", digest}, field{"schemaSha256", digest})},
+			field{"baseSchemaSha256", sha}, field{"schemaSha256", sha})},
 	))},
 )
 
@@ -63,11 +63,11 @@ func consistentSource(source *Object) bool {
 
 // agentFields are what a check of a native agent reports.
 var agentFields = []field{
-	{"model", exactly("gpt-6-astra")}, {"executableSha256", digest}, {"schemaSha256", digest},
-	{"buildId", digest}, {"workspaceId", identifier}, {"computerGeneration", positive()},
+	{"model", exactly("gpt-6-astra")}, {"executableSha256", sha}, {"schemaSha256", sha},
+	{"buildId", sha}, {"workspaceId", identifier}, {"computerGeneration", positive()},
 	{"transport", exactly("codex-native-agent/spawn-prompt-sha256-v1")},
 	{"authorityRole", oneOf("agent", "critic")}, {"hostRole", nullable(sized(1, 160))},
-	{"delegationDigest", digest}, {"parentThreadSha256", digest}, {"childThreadSha256", digest},
+	{"delegationDigest", sha}, {"parentThreadSha256", sha}, {"childThreadSha256", sha},
 	{"boundedRunning", exactly(true)}, {"modelTurnsSubmitted", exactly(1.0)},
 	{"fallbackAllowed", exactly(false)}, {"descendantCount", exactly(0.0)},
 	{"resultRefProtocol", exactly("codex-app-server")}, {"resultRetention", exactly("durable")},
@@ -76,16 +76,16 @@ var agentFields = []field{
 }
 
 var localVerification = strict(nil,
-	field{"executableSha256", digest}, field{"schemaSha256", digest},
-	field{"buildId", digest}, field{"verifiedAt", timestamp},
+	field{"executableSha256", sha}, field{"schemaSha256", sha},
+	field{"buildId", sha}, field{"verifiedAt", timestamp},
 )
 
 var codex = strict(nil,
 	field{"executablePath", absolute},
-	field{"executableSha256", digest},
+	field{"executableSha256", sha},
 	field{"version", version},
 	field{"protocol", exactly("codex-app-server/v2")},
-	field{"schemaSha256", digest},
+	field{"schemaSha256", sha},
 	field{"verifiedAt", timestamp},
 	field{"localVerification", otherwise(null, nullable(localVerification))},
 	field{"taskSource", otherwise(null, nullable(strict(nil,
@@ -94,8 +94,8 @@ var codex = strict(nil,
 		field{"evidence", taskEvidence},
 	)))},
 	field{"liveVerification", otherwise(null, nullable(strict(nil,
-		field{"model", exactly("gpt-6-astra")}, field{"executableSha256", digest}, field{"schemaSha256", digest},
-		field{"buildId", digest}, field{"dynamicTool", exactly("farol_ping")}, field{"verifiedAt", timestamp},
+		field{"model", exactly("gpt-6-astra")}, field{"executableSha256", sha}, field{"schemaSha256", sha},
+		field{"buildId", sha}, field{"dynamicTool", exactly("farol_ping")}, field{"verifiedAt", timestamp},
 	)))},
 	field{"agentVerification", otherwise(null, nullable(strict(nil,
 		append(slices.Clone(agentFields), field{"verifiedAt", timestamp})...)))},

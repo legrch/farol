@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 )
 
 func TestListMapsOnlyAvailableFields(t *testing.T) {
@@ -23,7 +23,7 @@ func TestListMapsOnlyAvailableFields(t *testing.T) {
 		StartedAt:   124,
 		State:       process.OwnedUnknown,
 	}}}
-	result, err := serve(c).List(t.Context(), &computerv1.OwnedCommandsRequest{})
+	result, err := serve(c).List(t.Context(), &computer.OwnedCommandsRequest{})
 	if err != nil || result.More || len(result.Commands) != 2 {
 		t.Fatal(result, err)
 	}
@@ -41,7 +41,7 @@ func TestListKeepsBothClientsForTheSameID(t *testing.T) {
 		Client:      identity.ChatGPT,
 		OperationID: "same",
 	}}}
-	out, err := serve(c).List(t.Context(), &computerv1.OwnedCommandsRequest{})
+	out, err := serve(c).List(t.Context(), &computer.OwnedCommandsRequest{})
 	if err != nil || len(out.Commands) != 2 || out.Commands[0].Client != nil || out.Commands[1].GetClient() != "claude-local" {
 		t.Fatal(out, err)
 	}

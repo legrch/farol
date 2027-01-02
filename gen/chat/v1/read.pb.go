@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: chat/v1/read.proto
 
-package chatv1
+package chat
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -698,7 +698,7 @@ const file_chat_v1_read_proto_rawDesc = "" +
 	"\aPrepare\x12\x1a.farol.chat.v1.ReadPrepare\x1a\x1b.farol.chat.v1.ReadPrepared\"\x19\xca\xf3\x18\x15chat.readonly.prepare\x12]\n" +
 	"\aApprove\x12\x1a.farol.chat.v1.ReadApprove\x1a\x1b.farol.chat.v1.ReadApproved\"\x19\xca\xf3\x18\x15chat.readonly.approve\x12^\n" +
 	"\aDiscard\x12\x1a.farol.chat.v1.ReadDiscard\x1a\x1c.farol.chat.v1.ReadDiscarded\"\x19\xca\xf3\x18\x15chat.readonly.discard\x12[\n" +
-	"\x06Submit\x12\x19.farol.chat.v1.ReadSubmit\x1a\x1c.farol.chat.v1.ReadSubmitted\"\x18\xca\xf3\x18\x14chat.readonly.submitB,Z*github.com/legrch/farol/gen/chat/v1;chatv1b\x06proto3"
+	"\x06Submit\x12\x19.farol.chat.v1.ReadSubmit\x1a\x1c.farol.chat.v1.ReadSubmitted\"\x18\xca\xf3\x18\x14chat.readonly.submitB*Z(github.com/legrch/farol/gen/chat/v1;chatb\x06proto3"
 
 var (
 	file_chat_v1_read_proto_rawDescOnce sync.Once

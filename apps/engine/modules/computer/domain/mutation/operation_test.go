@@ -9,8 +9,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
-func digest(c string) string { return strings.Repeat(c, 64) }
-func hash(c string) *string  { v := digest(c); return &v }
+func sum(c string) string   { return strings.Repeat(c, 64) }
+func hash(c string) *string { v := sum(c); return &v }
 func expectCode(t *testing.T, err error, code, source string) {
 	t.Helper()
 	var f *domain.AuthorityFailure
@@ -39,7 +39,7 @@ func TestCreateOnlyAndExactHashPreconditions(t *testing.T) {
 	expectCode(t, CheckPrecondition(overwrite, hash("b")), "WORKSPACE_MUTATION_CONFLICT", "native-workspace")
 	edit := Edit{
 		RelativePath:   "README.md",
-		ExpectedSHA256: digest("a"),
+		ExpectedSHA256: sum("a"),
 		Edits: []TextEdit{{
 			OldText: "old",
 			NewText: "new",
@@ -56,7 +56,7 @@ func TestCreateOnlyAndExactHashPreconditions(t *testing.T) {
 func TestRemoveRequiresExactPathAndExistingPreimage(t *testing.T) {
 	op := Remove{
 		RelativePath:   "notes/a.md",
-		ExpectedSHA256: digest("a"),
+		ExpectedSHA256: sum("a"),
 	}
 	if err := CheckPrecondition(op, hash("a")); err != nil {
 		t.Fatal(err)
@@ -65,7 +65,7 @@ func TestRemoveRequiresExactPathAndExistingPreimage(t *testing.T) {
 	expectCode(t, CheckPrecondition(op, hash("b")), "WORKSPACE_MUTATION_CONFLICT", "native-workspace")
 	expectCode(t, ValidateInput(Remove{
 		RelativePath:   "../outside",
-		ExpectedSHA256: digest("a"),
+		ExpectedSHA256: sum("a"),
 	}), "COMPUTER_INVALID_REQUEST", "contract")
 	expectCode(t, ValidateInput(Remove{
 		RelativePath:   "file",
@@ -79,7 +79,7 @@ func TestRemoveRequiresExactPathAndExistingPreimage(t *testing.T) {
 	if !ValidNativeReceipt(receipt, op) {
 		t.Fatal("valid removal receipt refused")
 	}
-	receipt.AfterSHA256 = digest("a")
+	receipt.AfterSHA256 = sum("a")
 	if ValidStoredReceipt(receipt) {
 		t.Fatal("removed file claimed an after hash")
 	}
@@ -99,17 +99,17 @@ func TestInputPathHashAndEditBounds(t *testing.T) {
 		Content:      string([]byte{255}),
 	}, Edit{
 		RelativePath:   "a",
-		ExpectedSHA256: digest("a"),
+		ExpectedSHA256: sum("a"),
 	}, Edit{
 		RelativePath:   "a",
-		ExpectedSHA256: digest("a"),
+		ExpectedSHA256: sum("a"),
 		Edits: []TextEdit{{
 			OldText: "",
 			NewText: "new",
 		}},
 	}, Edit{
 		RelativePath:   "a",
-		ExpectedSHA256: digest("a"),
+		ExpectedSHA256: sum("a"),
 		Edits: []TextEdit{{
 			OldText: "same",
 			NewText: "same",
@@ -126,14 +126,14 @@ func TestInputPathHashAndEditBounds(t *testing.T) {
 	}
 	if err := ValidateInput(Edit{
 		RelativePath:   "a",
-		ExpectedSHA256: digest("a"),
+		ExpectedSHA256: sum("a"),
 		Edits:          edits,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	expectCode(t, ValidateInput(Edit{
 		RelativePath:   "a",
-		ExpectedSHA256: digest("a"),
+		ExpectedSHA256: sum("a"),
 		Edits: append(edits, TextEdit{
 			OldText: "old",
 			NewText: "new",
@@ -163,7 +163,7 @@ func TestInputUTF16AndNativeUTF8ByteLimitsRemainSeparate(t *testing.T) {
 	expectCode(t, ValidateNative(multi), "WORKSPACE_INVALID_REQUEST", "native-workspace")
 	edit := Edit{
 		RelativePath:   "a",
-		ExpectedSHA256: digest("a"),
+		ExpectedSHA256: sum("a"),
 		Edits: []TextEdit{{
 			OldText: strings.Repeat("x", MaxBytes/2),
 			NewText: strings.Repeat("y", MaxBytes/2),
@@ -184,13 +184,13 @@ func TestOperationCopiesDoNotAliasHashOrOrderedEdits(t *testing.T) {
 		ExpectedSHA256: hash("a"),
 	}
 	copy := original.Clone().(Write)
-	*original.ExpectedSHA256 = digest("b")
-	if *copy.ExpectedSHA256 != digest("a") {
+	*original.ExpectedSHA256 = sum("b")
+	if *copy.ExpectedSHA256 != sum("a") {
 		t.Fatal("hash alias")
 	}
 	edit := Edit{
 		RelativePath:   "a",
-		ExpectedSHA256: digest("a"),
+		ExpectedSHA256: sum("a"),
 		Edits: []TextEdit{{
 			OldText: "one",
 			NewText: "1",
@@ -214,7 +214,7 @@ func TestNativeReceiptShapeMatchesActiveAdapterWithoutInventedHashProof(t *testi
 		Operation:    WriteKind,
 		RelativePath: "a",
 		BeforeSHA256: hash("b"),
-		AfterSHA256:  digest("c"),
+		AfterSHA256:  sum("c"),
 	}
 	// TS parsing validates shape and correlation, not the before-hash relation.
 	if !ValidNativeReceipt(r, op) {
@@ -231,7 +231,7 @@ func TestNativeReceiptShapeMatchesActiveAdapterWithoutInventedHashProof(t *testi
 	}
 	edit := Edit{
 		RelativePath:   "a",
-		ExpectedSHA256: digest("a"),
+		ExpectedSHA256: sum("a"),
 		Edits:          []TextEdit{{OldText: "old", NewText: "new"}},
 	}
 	r.Operation = EditKind
@@ -262,7 +262,7 @@ func connectorV3Binding() Binding {
 		ComputerGeneration: 7,
 		WorkspaceID:        "work",
 		RelativePath:       "file.md",
-		RequestDigest:      digest("a"),
+		RequestDigest:      sum("a"),
 		Connector: ConnectorOrigin{
 			Client:              identity.ChatGPT,
 			BuildID:             "build",
@@ -432,7 +432,7 @@ func TestConnectorV3ExactOriginRequiredForTransitionAndRecovery(t *testing.T) {
 		Operation:    WriteKind,
 		RelativePath: b.RelativePath,
 		Bytes:        12,
-		AfterSHA256:  digest("b"),
+		AfterSHA256:  sum("b"),
 	}
 	failed := Failure{
 		Code:   "WORKSPACE_MUTATION_CONFLICT",
@@ -531,7 +531,7 @@ func TestConnectorV3CompletedReceiptMatchesOriginAndTarget(t *testing.T) {
 				Operation:    kind,
 				RelativePath: b.RelativePath,
 				Bytes:        12,
-				AfterSHA256:  digest("b"),
+				AfterSHA256:  sum("b"),
 			}
 			if kind == EditKind {
 				r.Replacements = 1
@@ -579,7 +579,7 @@ func ownerBinding() Binding {
 		ComputerGeneration: 7,
 		WorkspaceID:        "work",
 		RelativePath:       "README.md",
-		RequestDigest:      digest("a"),
+		RequestDigest:      sum("a"),
 	}
 }
 
@@ -681,9 +681,9 @@ func TestOwnerIdentityAndBindingBounds(t *testing.T) {
 			Identity:           ownerBinding().Identity,
 			ComputerGeneration: MaxSafeInteger + 1,
 			WorkspaceID:        "work",
-			RequestDigest:      digest("a"),
+			RequestDigest:      sum("a"),
 		},
-		{Identity: binding().Identity, ComputerGeneration: 1, WorkspaceID: "work", RequestDigest: digest("a")},
+		{Identity: binding().Identity, ComputerGeneration: 1, WorkspaceID: "work", RequestDigest: sum("a")},
 		{Identity: ownerBinding().Identity, WorkspaceID: "work", RequestDigest: "private diagnostic"},
 	} {
 		out, err := NewPrepared(b)
@@ -728,7 +728,7 @@ func TestOwnerStateAllPhasesRejectRebindingAndReopening(t *testing.T) {
 			for _, change := range []func(*Binding){
 				func(b *Binding) { b.ComputerGeneration++ },
 				func(b *Binding) { b.WorkspaceID = "other" },
-				func(b *Binding) { b.RequestDigest = digest("c") },
+				func(b *Binding) { b.RequestDigest = sum("c") },
 				func(b *Binding) { b.Identity.OperationID = "other" },
 				func(b *Binding) { b.Identity.OwnerID = "other" },
 				func(b *Binding) { b.Identity.ProfileID = "other" },

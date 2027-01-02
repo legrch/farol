@@ -10,15 +10,15 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
 // admitted is the facts of a body as a call hands them to a method.
-func admitted(t *testing.T, body wire.ChatTaskFacts) *chatv1.TaskFacts {
+func admitted(t *testing.T, body wire.ChatTaskFacts) *chat.TaskFacts {
 	t.Helper()
 	raw, err := json.Marshal(body)
-	out := &chatv1.TaskFacts{}
+	out := &chat.TaskFacts{}
 	if err != nil || protojson.Unmarshal(raw, out) != nil {
 		t.Fatal(string(raw), err)
 	}

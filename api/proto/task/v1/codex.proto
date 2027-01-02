@@ -4,7 +4,7 @@ package farol.task.v1;
 
 import "method/v1/name.proto";
 
-option go_package = "github.com/legrch/farol/gen/task/v1;taskv1";
+option go_package = "github.com/legrch/farol/gen/task/v1;task";
 
 // The local Codex. api/desktop/v1/schema.json decides which bodies are admitted. A
 // message has the name of its shape there without the word Task, and a request

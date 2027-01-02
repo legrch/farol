@@ -22,7 +22,7 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -53,7 +53,7 @@ func New(liveSession Session, slot sessioncap.SlotHandle) *Server {
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.
 func (s *Server) Register(server *connect.Server) {
-	computerv1connect.RegisterConnectorServiceHandler(server, s)
+	computer.RegisterConnectorServiceHandler(server, s)
 }
 
 // Methods are the desktop methods of the opened ones. None is served beside the

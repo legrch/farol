@@ -4,17 +4,17 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var appending = invocation.Call[wire.OperationLogAppendRequest, *computerv1.OperationLogAppendResponse]{
+var appending = invocation.Call[wire.OperationLogAppendRequest, *computer.OperationLogAppendResponse]{
 	Response: "OperationLogAppendResponse",
 }
 
 // Append makes a row of each event and stores it.
-func (s *Server) Append(ctx context.Context, in *computerv1.OperationLogAppendRequest) (*computerv1.OperationLogAppendResponse, error) {
+func (s *Server) Append(ctx context.Context, in *computer.OperationLogAppendRequest) (*computer.OperationLogAppendResponse, error) {
 	slot := attached(ctx)
 	items := make([]audit.Item, len(in.GetEntries()))
 	for n, item := range in.GetEntries() {
@@ -30,7 +30,7 @@ func (s *Server) Append(ctx context.Context, in *computerv1.OperationLogAppendRe
 	if err != nil {
 		return nil, err
 	}
-	return &computerv1.OperationLogAppendResponse{
+	return &computer.OperationLogAppendResponse{
 		Entries: entries,
 		Saved:   saved,
 	}, nil

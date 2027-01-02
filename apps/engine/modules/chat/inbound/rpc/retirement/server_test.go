@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/netgex/rpc"
 
 	retirementsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/retirement"
-	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
+	"github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -49,7 +49,7 @@ func served(t *testing.T, o *owner) map[string]envelope.Method {
 	t.Helper()
 	server := connect.NewServer()
 	New(o).Register(server)
-	opened, err := rpc.Bind(server, invocation.Name, chatv1connect.RetirementServicePrepareProcedure, chatv1connect.RetirementServiceAcknowledgeProcedure)
+	opened, err := rpc.Bind(server, invocation.Name, chat.RetirementServicePrepareProcedure, chat.RetirementServiceAcknowledgeProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}

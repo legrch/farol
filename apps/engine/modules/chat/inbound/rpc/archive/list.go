@@ -4,22 +4,22 @@ import (
 	"context"
 
 	archivesvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var listing = invocation.Call[wire.ChatArchiveListRequest, *chatv1.ArchivePage]{
+var listing = invocation.Call[wire.ChatArchiveListRequest, *chat.ArchivePage]{
 	Response: "ChatArchivePage",
 	Ended:    func(*wire.ChatArchiveListRequest) error { return archivesvc.Unavailable },
 }
 
-func (s *Server) List(ctx context.Context, in *chatv1.ArchiveListRequest) (*chatv1.ArchivePage, error) {
+func (s *Server) List(ctx context.Context, in *chat.ArchiveListRequest) (*chat.ArchivePage, error) {
 	page, err := s.archives.ListArchivedResults(ctx, archivesvc.ListArchivedResultsQuery{After: in.GetAfter()})
 	if err != nil {
 		return nil, err
 	}
-	out := &chatv1.ArchivePage{
+	out := &chat.ArchivePage{
 		Observation: page.Observation,
 		Next:        page.Next,
 		Unresolved:  page.Unresolved,

@@ -103,7 +103,7 @@ func TestOnlyACompletedDeliveredAndSettledTurnIsFollowable(t *testing.T) {
 
 // Only a turn whose message is known not to have left says so of its end.
 func TestATurnThatEndedWithoutItsMessageIsUnsent(t *testing.T) {
-	queued, err := New(identity("a"), digest)
+	queued, err := New(identity("a"), sum)
 	if err != nil {
 		t.Fatal(err)
 	}

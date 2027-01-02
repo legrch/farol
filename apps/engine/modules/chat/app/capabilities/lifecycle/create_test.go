@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"testing"
 
-	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
@@ -449,7 +449,7 @@ func TestIntentDigestInputBytes(t *testing.T) {
 		Target:  target,
 		Prompt:  "say <&> \u2028 проверка",
 	})
-	if err != nil || encodeErr != nil || string(encoded) != want || got != hexdigest.Of([]byte(want)) {
+	if err != nil || encodeErr != nil || string(encoded) != want || got != digest.Of([]byte(want)) {
 		t.Fatalf("changed bytes: Intent %s %v %v", encoded, err, encodeErr)
 	}
 }

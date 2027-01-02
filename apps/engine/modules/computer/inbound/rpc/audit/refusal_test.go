@@ -15,7 +15,7 @@ import (
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
@@ -284,7 +284,7 @@ func TestALookupGivenUpAsksNoMoreAndIsJoinedByTheClose(t *testing.T) {
 			}
 			log := openedWith(t, composed(store))
 			var asked atomic.Int32
-			granting := func(context.Context, *computerv1.ReadRequest) string {
+			granting := func(context.Context, *computer.ReadRequest) string {
 				asked.Add(1)
 				return strings.Repeat("a", 64)
 			}

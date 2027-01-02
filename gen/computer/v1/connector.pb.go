@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: computer/v1/connector.proto
 
-package computerv1
+package computer
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -388,7 +388,7 @@ const file_computer_v1_connector_proto_rawDesc = "" +
 	"\x10ConnectorService\x12\x83\x01\n" +
 	"\x06Health\x121.farol.computer.v1.ComputerConnectorHealthRequest\x1a'.farol.computer.v1.ConnectorHealthState\"\x1d\xca\xf3\x18\x19computer.connector.health\x12\x7f\n" +
 	"\aPolling\x12*.farol.computer.v1.ConnectorPollingRequest\x1a(.farol.computer.v1.ConnectorPollingState\"\x1e\xca\xf3\x18\x1acomputer.connector.polling\x12\x98\x01\n" +
-	"\x13ObserveVerification\x12-.farol.computer.v1.ConnectorVerificationQuery\x1a-.farol.computer.v1.ConnectorVerificationState\"#\xca\xf3\x18\x1fcomputer.connector.verificationB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
+	"\x13ObserveVerification\x12-.farol.computer.v1.ConnectorVerificationQuery\x1a-.farol.computer.v1.ConnectorVerificationState\"#\xca\xf3\x18\x1fcomputer.connector.verificationB2Z0github.com/legrch/farol/gen/computer/v1;computerb\x06proto3"
 
 var (
 	file_computer_v1_connector_proto_rawDescOnce sync.Once

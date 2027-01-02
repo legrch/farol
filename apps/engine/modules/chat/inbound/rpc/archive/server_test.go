@@ -17,7 +17,7 @@ import (
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	archivesvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
+	"github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -28,7 +28,7 @@ func served(t *testing.T, service archives) map[string]envelope.Method {
 	t.Helper()
 	server := connect.NewServer()
 	New(service).Register(server)
-	opened, err := rpc.Bind(server, invocation.Name, chatv1connect.ArchiveServiceListProcedure, chatv1connect.ArchiveServiceReadProcedure)
+	opened, err := rpc.Bind(server, invocation.Name, chat.ArchiveServiceListProcedure, chat.ArchiveServiceReadProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,8 +7,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/kernel/domain/opaque"
 )
 
 type Phase string
@@ -58,14 +58,14 @@ type Turn struct {
 	callCount    int
 }
 
-func New(identity Identity, digest string) (Turn, error) {
+func New(identity Identity, sum string) (Turn, error) {
 	question, err := Prepare(Run(identity))
-	if err != nil || !hexdigest.Valid(digest) {
+	if err != nil || !digest.Valid(sum) {
 		return Turn{}, domain.ErrTurnInvalid
 	}
 	return Turn{
 		question: question,
-		digest:   digest,
+		digest:   sum,
 		phase:    Admitted,
 	}, nil
 }

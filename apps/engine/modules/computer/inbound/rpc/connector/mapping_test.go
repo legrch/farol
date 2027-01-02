@@ -6,11 +6,12 @@ import (
 	"strconv"
 	"testing"
 
+	"google.golang.org/protobuf/encoding/protojson"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 type wireVerificationState = wire.ComputerConnectorVerificationState
@@ -75,7 +76,7 @@ func healthTestMillis(value uint64) *uint64 { return &value }
 func healthTestStatus(value uint32) *uint32 { return &value }
 
 // snapshotMessage is the wire's snapshot as the contract carries it.
-func snapshotMessage(t *testing.T, input *wire.ComputerConnectorHealthSnapshot) *computerv1.ConnectorHealthSnapshot {
+func snapshotMessage(t *testing.T, input *wire.ComputerConnectorHealthSnapshot) *computer.ConnectorHealthSnapshot {
 	t.Helper()
 	message, err := decodedSnapshot(input)
 	if err != nil {
@@ -84,7 +85,7 @@ func snapshotMessage(t *testing.T, input *wire.ComputerConnectorHealthSnapshot) 
 	return message
 }
 
-func decodedSnapshot(input *wire.ComputerConnectorHealthSnapshot) (*computerv1.ConnectorHealthSnapshot, error) {
+func decodedSnapshot(input *wire.ComputerConnectorHealthSnapshot) (*computer.ConnectorHealthSnapshot, error) {
 	if input == nil {
 		return nil, nil
 	}
@@ -92,7 +93,7 @@ func decodedSnapshot(input *wire.ComputerConnectorHealthSnapshot) (*computerv1.C
 	if err != nil {
 		return nil, err
 	}
-	message := new(computerv1.ConnectorHealthSnapshot)
+	message := new(computer.ConnectorHealthSnapshot)
 	return message, protojson.Unmarshal(raw, message)
 }
 

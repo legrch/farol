@@ -18,8 +18,7 @@ import (
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -82,20 +81,20 @@ func served(t *testing.T, owner *recorder) map[string]envelope.Method {
 		owner.outcome.Status = connector.RecordDone
 	}
 	server := connect.NewServer()
-	New(owner, owner, func(ctx context.Context) (*computerv1.SettingsState, error) {
+	New(owner, owner, func(ctx context.Context) (*computer.SettingsState, error) {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
 		owner.reads++
-		return &computerv1.SettingsState{
+		return &computer.SettingsState{
 			Sequence: "4",
 			Served:   "none",
 		}, owner.lost
 	}, nil).Register(server)
 	opened, err := rpc.Bind(server, invocation.Name,
-		computerv1connect.FolderServiceDiscardProcedure, computerv1connect.FolderServicePickProcedure,
-		computerv1connect.FolderServiceCheckProcedure,
-		computerv1connect.FolderServiceObserveProcedure, computerv1connect.FolderServiceAcknowledgeProcedure)
+		computer.FolderServiceDiscardProcedure, computer.FolderServicePickProcedure,
+		computer.FolderServiceCheckProcedure,
+		computer.FolderServiceObserveProcedure, computer.FolderServiceAcknowledgeProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}

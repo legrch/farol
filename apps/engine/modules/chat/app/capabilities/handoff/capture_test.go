@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
@@ -739,11 +739,11 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 					if err != nil || c == nil {
 						t.Fatal(err)
 					}
-					digest := hexdigest.Of(intended)
+					sum := digest.Of(intended)
 					if err != nil {
 						t.Fatal(err)
 					}
-					h, err := admitOn(actual, ctx, fixed, digest)
+					h, err := admitOn(actual, ctx, fixed, sum)
 					if err != nil {
 						t.Fatal(err)
 					}

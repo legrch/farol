@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: chat/v1/archive.proto
 
-package chatv1
+package chat
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -381,7 +381,7 @@ const file_chat_v1_archive_proto_rawDesc = "" +
 	"\x05bytes\x18\b \x01(\rR\x05bytes2\xcd\x01\n" +
 	"\x0eArchiveService\x12\\\n" +
 	"\x04List\x12!.farol.chat.v1.ArchiveListRequest\x1a\x1a.farol.chat.v1.ArchivePage\"\x15\xca\xf3\x18\x11chat.retired.list\x12]\n" +
-	"\x04Read\x12!.farol.chat.v1.ArchiveReadRequest\x1a\x1b.farol.chat.v1.ArchiveReply\"\x15\xca\xf3\x18\x11chat.retired.readB,Z*github.com/legrch/farol/gen/chat/v1;chatv1b\x06proto3"
+	"\x04Read\x12!.farol.chat.v1.ArchiveReadRequest\x1a\x1b.farol.chat.v1.ArchiveReply\"\x15\xca\xf3\x18\x11chat.retired.readB*Z(github.com/legrch/farol/gen/chat/v1;chatb\x06proto3"
 
 var (
 	file_chat_v1_archive_proto_rawDescOnce sync.Once

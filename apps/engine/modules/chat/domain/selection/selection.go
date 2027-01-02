@@ -3,7 +3,7 @@ package selection
 import (
 	"strings"
 
-	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
+	"github.com/legrch/farol/apps/engine/kernel/domain/opaque"
 )
 
 // Selection is pinned by authorized composition/caller before admission. IDs

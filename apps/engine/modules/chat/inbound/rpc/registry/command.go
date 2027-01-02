@@ -5,23 +5,23 @@ import (
 
 	registrysvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var judging = invocation.Call[wire.TaskRegistryCommand, *chatv1.RegistrySteps]{
+var judging = invocation.Call[wire.TaskRegistryCommand, *chat.RegistrySteps]{
 	Response: "TaskRegistrySteps",
 }
 
 // Steps says what the desktop does for a command, or why it does nothing. It
 // changes nothing, so it needs no operation identity.
-func (s *Server) Steps(ctx context.Context, in *chatv1.RegistryCommand) (*chatv1.RegistrySteps, error) {
+func (s *Server) Steps(ctx context.Context, in *chat.RegistryCommand) (*chat.RegistrySteps, error) {
 	result, err := s.tasks.ReadTaskSteps(ctx, registrysvc.ReadTaskStepsQuery{Command: command(in)})
 	if err != nil {
 		return nil, err
 	}
-	out := &chatv1.RegistrySteps{}
+	out := &chat.RegistrySteps{}
 	for _, step := range result.Steps {
 		out.Steps = append(out.Steps, string(step))
 	}
@@ -29,7 +29,7 @@ func (s *Server) Steps(ctx context.Context, in *chatv1.RegistryCommand) (*chatv1
 }
 
 // command reads a fact that the desktop does not send as not there.
-func command(in *chatv1.RegistryCommand) conversation.Command {
+func command(in *chat.RegistryCommand) conversation.Command {
 	return conversation.Command{
 		Verb:     conversation.Verb(in.GetCommand()),
 		Task:     in.GetTask(),

@@ -5,17 +5,17 @@ import (
 
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var reading = invocation.Call[wire.ComputerConnectorMutationRead, *computerv1.ConnectorMutationResponse]{
+var reading = invocation.Call[wire.ComputerConnectorMutationRead, *computer.ConnectorMutationResponse]{
 	Response: "ComputerConnectorMutationResponse",
 }
 
 // Read reads what became of one effect.
-func (s *Server) Read(ctx context.Context, in *computerv1.ConnectorMutationRead) (*computerv1.ConnectorMutationResponse, error) {
+func (s *Server) Read(ctx context.Context, in *computer.ConnectorMutationRead) (*computer.ConnectorMutationResponse, error) {
 	if err := s.check(ctx, execution(in.GetExecution())); err != nil {
 		return nil, err
 	}

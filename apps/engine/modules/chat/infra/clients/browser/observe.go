@@ -4,7 +4,7 @@ import (
 	"math"
 	"unicode/utf8"
 
-	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
+	"github.com/legrch/farol/apps/engine/kernel/domain/opaque"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 )
 

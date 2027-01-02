@@ -13,20 +13,20 @@ import (
 // root. This read has no journal IO and never enters positive WithCurrent.
 func (c *Capability) ObserveOwnerStoppedHealth(ctx context.Context, expectedInstanceID string) (*clientport.ConnectorHealth, error) {
 	if c == nil || ctx == nil || c.clock == nil || ctx.Err() != nil {
-		return nil, failure()
+		return nil, outage()
 	}
 	c.gate.Lock()
 	defer c.gate.Unlock()
 	if ctx.Err() != nil || c.phase != withdrawn || !c.withdrawalConfirmed || !c.ownerStopConfirmed || expectedInstanceID != c.launch.Host.RuntimeID {
-		return nil, failure()
+		return nil, outage()
 	}
 	now := c.clock.Now().UnixMilli()
 	if ctx.Err() != nil || now <= 0 {
-		return nil, failure()
+		return nil, outage()
 	}
 	observed := connection.ObserveOwnerStopped(uint64(now))
 	if observed.State != connection.StateStopped {
-		return nil, failure()
+		return nil, outage()
 	}
 	return &clientport.ConnectorHealth{
 		State:            string(observed.State),

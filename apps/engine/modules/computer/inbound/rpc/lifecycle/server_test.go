@@ -26,7 +26,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	fencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -44,8 +44,8 @@ var (
 func methodsOf(member *Server) (map[string]envelope.Method, error) {
 	server := connect.NewServer()
 	member.Register(server)
-	opened, err := rpc.Bind(server, invocation.Name, computerv1connect.MemberServiceJoinProcedure,
-		computerv1connect.MemberServiceLeaveProcedure, computerv1connect.MemberServiceObserveProcedure)
+	opened, err := rpc.Bind(server, invocation.Name, computer.MemberServiceJoinProcedure,
+		computer.MemberServiceLeaveProcedure, computer.MemberServiceObserveProcedure)
 	return Methods(opened), err
 }
 

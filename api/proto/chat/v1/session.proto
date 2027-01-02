@@ -4,7 +4,7 @@ package farol.chat.v1;
 
 import "method/v1/name.proto";
 
-option go_package = "github.com/legrch/farol/gen/chat/v1;chatv1";
+option go_package = "github.com/legrch/farol/gen/chat/v1;chat";
 
 // The one fresh session of a backend.
 //

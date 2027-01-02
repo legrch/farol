@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: computer/v1/evidence.proto
 
-package computerv1
+package computer
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -911,7 +911,7 @@ const file_computer_v1_evidence_proto_rawDesc = "" +
 	"\x05bytes\x18\x02 \x01(\rR\x05bytes\x12\x16\n" +
 	"\x06sha256\x18\x03 \x01(\tR\x06sha2562~\n" +
 	"\x0fEvidenceService\x12k\n" +
-	"\x06Export\x12 .farol.computer.v1.SupportExport\x1a\".farol.computer.v1.SupportExported\"\x1b\xca\xf3\x18\x17computer.support.exportB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
+	"\x06Export\x12 .farol.computer.v1.SupportExport\x1a\".farol.computer.v1.SupportExported\"\x1b\xca\xf3\x18\x17computer.support.exportB2Z0github.com/legrch/farol/gen/computer/v1;computerb\x06proto3"
 
 var (
 	file_computer_v1_evidence_proto_rawDescOnce sync.Once

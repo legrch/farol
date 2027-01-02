@@ -5,17 +5,17 @@ import (
 	"encoding/hex"
 
 	archivesvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var reading = invocation.Call[wire.ChatArchiveReadRequest, *chatv1.ArchiveReply]{
+var reading = invocation.Call[wire.ChatArchiveReadRequest, *chat.ArchiveReply]{
 	Response: "ChatArchiveReply",
 	Ended:    func(*wire.ChatArchiveReadRequest) error { return archivesvc.Unavailable },
 }
 
-func (s *Server) Read(ctx context.Context, in *chatv1.ArchiveReadRequest) (*chatv1.ArchiveReply, error) {
+func (s *Server) Read(ctx context.Context, in *chat.ArchiveReadRequest) (*chat.ArchiveReply, error) {
 	digest, ok := decodeDigest(in.GetDigest())
 	if !ok {
 		return nil, archivesvc.Invalid
@@ -27,7 +27,7 @@ func (s *Server) Read(ctx context.Context, in *chatv1.ArchiveReadRequest) (*chat
 	if err != nil {
 		return nil, err
 	}
-	return &chatv1.ArchiveReply{
+	return &chat.ArchiveReply{
 		Observation: reply.Observation,
 		Summary:     summary(reply.Summary),
 		Text:        reply.Text,

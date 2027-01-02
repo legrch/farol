@@ -4,13 +4,13 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/tests/support/commandfixture"
 )
 
 func TestStopAnswersForTheNamedCommand(t *testing.T) {
 	c := &commands{}
-	result, err := serve(c).Stop(t.Context(), &computerv1.OwnedCommandStop{CommandId: "original"})
+	result, err := serve(c).Stop(t.Context(), &computer.OwnedCommandStop{CommandId: "original"})
 	if err != nil || result.CommandId != "original" || !result.Ended || c.stopped.OperationID != "original" || c.stopped.Client != identity.ChatGPT {
 		t.Fatal(result, err)
 	}
@@ -19,7 +19,7 @@ func TestStopAnswersForTheNamedCommand(t *testing.T) {
 func TestStopRejectsAnyOtherPresentClient(t *testing.T) {
 	for _, client := range []string{"", "chatgpt", "other"} {
 		c := &commands{}
-		out, err := serve(c).Stop(t.Context(), &computerv1.OwnedCommandStop{
+		out, err := serve(c).Stop(t.Context(), &computer.OwnedCommandStop{
 			CommandId: "original",
 			Client:    &client,
 		})

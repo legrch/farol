@@ -3,7 +3,7 @@ package mutation
 import (
 	"testing"
 
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 )
 
 // Edit asks the check of the slot once and its owner once.
@@ -17,7 +17,7 @@ func TestEditAsksItsOwnerOnce(t *testing.T) {
 
 func TestEditRefusesWhatItDidByHand(t *testing.T) {
 	for _, edits := range []int{0, maximumEdits + 1} {
-		in := &computerv1.ConnectorEdit{Edits: make([]*computerv1.TextEdit, edits)}
+		in := &computer.ConnectorEdit{Edits: make([]*computer.TextEdit, edits)}
 		if out, err := (&Server{}).Edit(t.Context(), in); out != nil || err != errRequest {
 			t.Fatal(edits, out, err)
 		}

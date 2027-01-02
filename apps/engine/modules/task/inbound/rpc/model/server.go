@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/netgex/rpc"
 
 	modelsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
-	"github.com/legrch/farol/gen/task/v1/taskv1connect"
+	"github.com/legrch/farol/gen/task/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -26,7 +26,7 @@ func New(owner Owner) *Server {
 }
 
 func (s *Server) Register(server *connect.Server) {
-	taskv1connect.RegisterModelServiceHandler(server, s)
+	task.RegisterModelServiceHandler(server, s)
 }
 
 func Methods(opened map[string]rpc.Method, claim func(string) error) map[string]envelope.Method {

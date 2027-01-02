@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: chat/v1/browser.proto
 
-package chatv1
+package chat
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -295,7 +295,7 @@ const file_chat_v1_browser_proto_rawDesc = "" +
 	"\x0eBrowserReplied2\xca\x01\n" +
 	"\x0eBrowserService\x12[\n" +
 	"\x04Next\x12\x1a.farol.chat.v1.BrowserNext\x1a .farol.chat.v1.BrowserNextResult\"\x15\xca\xf3\x18\x11chat.browser.next\x12[\n" +
-	"\x05Reply\x12\x1b.farol.chat.v1.BrowserReply\x1a\x1d.farol.chat.v1.BrowserReplied\"\x16\xca\xf3\x18\x12chat.browser.replyB,Z*github.com/legrch/farol/gen/chat/v1;chatv1b\x06proto3"
+	"\x05Reply\x12\x1b.farol.chat.v1.BrowserReply\x1a\x1d.farol.chat.v1.BrowserReplied\"\x16\xca\xf3\x18\x12chat.browser.replyB*Z(github.com/legrch/farol/gen/chat/v1;chatb\x06proto3"
 
 var (
 	file_chat_v1_browser_proto_rawDescOnce sync.Once

@@ -6,8 +6,8 @@ import (
 	"io"
 	"unicode/utf8"
 
-	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/kernel/domain/opaque"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -182,7 +182,7 @@ func validate(value record, limits Limits) error {
 			return Invalid
 		}
 		if e.Kind == journal.PromoteConversation {
-			if promoted[i.OperationID] || before.Phase != turn.Admitted || before.Reserved || before.Bound || before.SendIntent || before.HasResult || before.OutstandingCallID != "" || e.After.Phase != turn.Pending || !hexdigest.Valid(e.IntentDigest) {
+			if promoted[i.OperationID] || before.Phase != turn.Admitted || before.Reserved || before.Bound || before.SendIntent || before.HasResult || before.OutstandingCallID != "" || e.After.Phase != turn.Pending || !digest.Valid(e.IntentDigest) {
 				return Invalid
 			}
 			promoted[i.OperationID] = true

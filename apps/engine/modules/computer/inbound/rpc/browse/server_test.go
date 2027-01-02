@@ -12,7 +12,7 @@ import (
 
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -58,7 +58,7 @@ func served(t *testing.T, owner listings) envelope.Method {
 	t.Helper()
 	server := connect.NewServer()
 	New(owner).Register(server)
-	opened, err := rpc.Bind(server, invocation.Name, computerv1connect.BrowseServiceListSettingsProcedure)
+	opened, err := rpc.Bind(server, invocation.Name, computer.BrowseServiceListSettingsProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}

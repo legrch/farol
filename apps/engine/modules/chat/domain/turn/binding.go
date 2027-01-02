@@ -1,7 +1,7 @@
 package turn
 
 import (
-	"github.com/legrch/farol/apps/engine/kernel/domain/id"
+	"github.com/legrch/farol/apps/engine/kernel/domain/opaque"
 )
 
 // TurnBinding is captured by the Chat owner when it actually admits and binds a
@@ -38,7 +38,7 @@ func (b TurnBinding) Identity() Identity {
 // turn has a generation. It does not ask for the task epoch.
 func (b TurnBinding) Named() bool {
 	for _, value := range []string{b.ProfileID, b.BackendGeneration, b.OwnerID, b.SessionID, b.TaskID, b.ParticipantID, b.TurnID, b.OperationID} {
-		if !id.Valid(value) {
+		if !opaque.Valid(value) {
 			return false
 		}
 	}

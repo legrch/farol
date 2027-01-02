@@ -10,12 +10,12 @@ import (
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	desktopenvelope "github.com/legrch/farol/pkg/envelope"
 )
 
-var searching = operation[wire.ComputerSearchRequest, *computerv1.SearchResponse]{
+var searching = operation[wire.ComputerSearchRequest, *computer.SearchResponse]{
 	name:     "Search",
 	invalid:  "invalid_search_request",
 	departed: "native-workspace",
@@ -37,7 +37,7 @@ func Search(opened map[string]rpc.Method) func(Calls, wire.Context) desktopenvel
 }
 
 // Search searches one folder under the lease of this operation.
-func (*Server) Search(ctx context.Context, in *computerv1.SearchRequest) (*computerv1.SearchResponse, error) {
+func (*Server) Search(ctx context.Context, in *computer.SearchRequest) (*computer.SearchResponse, error) {
 	call, err := callerOf(ctx)
 	if err != nil {
 		return nil, err
@@ -54,19 +54,19 @@ func (*Server) Search(ctx context.Context, in *computerv1.SearchRequest) (*compu
 	if len(out.Matches) > 100 {
 		return nil, errInvalid
 	}
-	matches := make([]*computerv1.SearchMatch, 0, len(out.Matches))
+	matches := make([]*computer.SearchMatch, 0, len(out.Matches))
 	for _, match := range out.Matches {
 		if !found(match, in.GetRelativePath()) {
 			return nil, errInvalid
 		}
-		matches = append(matches, &computerv1.SearchMatch{
+		matches = append(matches, &computer.SearchMatch{
 			Path:      match.Path,
 			Line:      match.Line,
 			Text:      match.Text,
 			Truncated: match.Truncated,
 		})
 	}
-	return &computerv1.SearchResponse{
+	return &computer.SearchResponse{
 		OwnerId:       in.GetOwnerId(),
 		SessionId:     in.GetSessionId(),
 		TaskId:        in.GetTaskId(),
@@ -108,7 +108,7 @@ func within(path, selected string) bool {
 	return selected == "." || path == selected || strings.HasPrefix(path, selected+"/")
 }
 
-func searchResult(out *computerv1.SearchResponse) (any, error) {
+func searchResult(out *computer.SearchResponse) (any, error) {
 	matches := make([]wire.ComputerSearchMatch, 0, len(out.GetMatches()))
 	for _, match := range out.GetMatches() {
 		shown := wire.ComputerSearchMatch{

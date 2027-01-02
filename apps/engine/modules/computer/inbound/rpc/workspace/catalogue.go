@@ -9,12 +9,12 @@ import (
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	desktopenvelope "github.com/legrch/farol/pkg/envelope"
 )
 
-var cataloguing = operation[wire.ComputerCatalogueRequest, *computerv1.CatalogueResponse]{
+var cataloguing = operation[wire.ComputerCatalogueRequest, *computer.CatalogueResponse]{
 	name:     "Catalogue",
 	invalid:  "invalid_catalogue_request",
 	departed: "transport",
@@ -36,7 +36,7 @@ func Catalogue(opened map[string]rpc.Method) func(Calls, wire.Context) desktopen
 }
 
 // Catalogue names the workspaces under the lease of this operation.
-func (*Server) Catalogue(ctx context.Context, in *computerv1.CatalogueRequest) (*computerv1.CatalogueResponse, error) {
+func (*Server) Catalogue(ctx context.Context, in *computer.CatalogueRequest) (*computer.CatalogueResponse, error) {
 	call, err := callerOf(ctx)
 	if err != nil {
 		return nil, err
@@ -48,7 +48,7 @@ func (*Server) Catalogue(ctx context.Context, in *computerv1.CatalogueRequest) (
 	if len(out.Workspaces) > 32 || !written(out.Consistency, out.Next) {
 		return nil, errInvalid
 	}
-	entries := make([]*computerv1.CatalogueEntry, 0, len(out.Workspaces))
+	entries := make([]*computer.CatalogueEntry, 0, len(out.Workspaces))
 	for _, entry := range out.Workspaces {
 		if entry.Refusal.Refused() {
 			entry.Refusal = publishedRefusal(entry.Refusal)
@@ -59,7 +59,7 @@ func (*Server) Catalogue(ctx context.Context, in *computerv1.CatalogueRequest) (
 		}
 		entries = append(entries, mapped)
 	}
-	return &computerv1.CatalogueResponse{
+	return &computer.CatalogueResponse{
 		OwnerId:       in.GetOwnerId(),
 		SessionId:     in.GetSessionId(),
 		TaskId:        in.GetTaskId(),
@@ -85,14 +85,14 @@ func publishedRefusal(in workspacesvc.CatalogueRefusal) workspacesvc.CatalogueRe
 	}
 }
 
-func catalogueEntry(entry workspacesvc.CatalogueEntry) (*computerv1.CatalogueEntry, error) {
-	mapped := &computerv1.CatalogueEntry{WorkspaceId: entry.WorkspaceID}
+func catalogueEntry(entry workspacesvc.CatalogueEntry) (*computer.CatalogueEntry, error) {
+	mapped := &computer.CatalogueEntry{WorkspaceId: entry.WorkspaceID}
 	// A refused entry has no verified root, and none is published.
 	if refusal := entry.Refusal; refusal.Refused() {
 		if entry.WritableByOthers || !written(entry.WorkspaceID, refusal.Code, refusal.Source, refusal.Stage, refusal.Reason) {
 			return nil, errInvalid
 		}
-		mapped.Refusal = &computerv1.CatalogueEntryRefusal{
+		mapped.Refusal = &computer.CatalogueEntryRefusal{
 			Code:   refusal.Code,
 			Source: refusal.Source,
 		}
@@ -118,20 +118,20 @@ func catalogueEntry(entry workspacesvc.CatalogueEntry) (*computerv1.CatalogueEnt
 
 // approvedRoot is root with its device and inode as numbers. A spelling the wire
 // does not know is no root.
-func approvedRoot(root workspace.Root) (*computerv1.ApprovedRoot, error) {
+func approvedRoot(root workspace.Root) (*computer.ApprovedRoot, error) {
 	device, deviceErr := strconv.ParseUint(root.Device, 10, 64)
 	inode, inodeErr := strconv.ParseUint(root.Inode, 10, 64)
 	if deviceErr != nil || inodeErr != nil || desktopenvelope.Decimal(device) != root.Device || desktopenvelope.Decimal(inode) != root.Inode || !written(root.Path) {
 		return nil, errInvalid
 	}
-	return &computerv1.ApprovedRoot{
+	return &computer.ApprovedRoot{
 		Path:   root.Path,
 		Device: device,
 		Inode:  inode,
 	}, nil
 }
 
-func catalogueResult(out *computerv1.CatalogueResponse) (any, error) {
+func catalogueResult(out *computer.CatalogueResponse) (any, error) {
 	entries := make([]wire.ComputerCatalogueEntry, 0, len(out.GetWorkspaces()))
 	for _, entry := range out.GetWorkspaces() {
 		shown := wire.ComputerCatalogueEntry{
@@ -176,7 +176,7 @@ func catalogueResult(out *computerv1.CatalogueResponse) (any, error) {
 	}, nil
 }
 
-func rootResult(root *computerv1.ApprovedRoot) wire.ComputerApprovedRoot {
+func rootResult(root *computer.ApprovedRoot) wire.ComputerApprovedRoot {
 	return wire.ComputerApprovedRoot{
 		Path:   root.GetPath(),
 		Device: desktopenvelope.Decimal(root.GetDevice()),

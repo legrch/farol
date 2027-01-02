@@ -4,7 +4,7 @@ package farol.computer.v1;
 
 import "method/v1/name.proto";
 
-option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
+option go_package = "github.com/legrch/farol/gen/computer/v1;computer";
 
 // What the desktop asks of one launch root: its state. The launch is prepared,
 // stopped and confirmed inside this process alone.

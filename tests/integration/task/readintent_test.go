@@ -30,7 +30,7 @@ import (
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	computerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/mapping"
@@ -92,9 +92,9 @@ func readIntentFixture(t *testing.T) (*chatComputerFixture, *ComputerIngress, in
 // of a Send, so that the conversation's own guard is what refuses.
 func unguardedReadIntentFixture(t *testing.T) (*chatComputerFixture, *ComputerIngress, intent.Receipt) {
 	t.Helper()
-	f, computer, a := admitReadIntent(t, func(chat *container.ChatIngress, computer *ComputerIngress) error {
-		return intentsvc.Share(computer.intents, container.IntentChat(chat.Facade, func(ctx context.Context, id string, binding conversationpeer.Binding, live *conversationpeer.Handle, _ func(context.Context) error) error {
-			return chat.Retain(ctx, id, binding, live, nil)
+	f, computer, a := admitReadIntent(t, func(ingress *container.ChatIngress, computer *ComputerIngress) error {
+		return intentsvc.Share(computer.intents, container.IntentChat(ingress.Facade, func(ctx context.Context, id string, binding conversationpeer.Binding, live *conversationpeer.Handle, _ func(context.Context) error) error {
+			return ingress.Retain(ctx, id, binding, live, nil)
 		}), computer.ownChatHost(), computer.publicationIdentity())
 	})
 	approveReadAccountFixture(t, computer, a)
@@ -347,9 +347,9 @@ func TestReadIntentCrossedReceiptCannotSelectActualOwner(t *testing.T) {
 func TestReadIntentHandleCollisionLeavesThePromotionStaged(t *testing.T) {
 	ctx := context.Background()
 	var occupied string
-	f, computer, a := admitReadIntent(t, func(chat *container.ChatIngress, computer *ComputerIngress) error {
-		shared := container.IntentChat(chat.Facade, func(ctx context.Context, _ string, binding conversationpeer.Binding, live *conversationpeer.Handle, beforeSend func(context.Context) error) error {
-			return chat.Retain(ctx, occupied, binding, live, beforeSend)
+	f, computer, a := admitReadIntent(t, func(ingress *container.ChatIngress, computer *ComputerIngress) error {
+		shared := container.IntentChat(ingress.Facade, func(ctx context.Context, _ string, binding conversationpeer.Binding, live *conversationpeer.Handle, beforeSend func(context.Context) error) error {
+			return ingress.Retain(ctx, occupied, binding, live, beforeSend)
 		})
 		return intentsvc.Share(computer.intents, shared, computer.ownChatHost(), computer.publicationIdentity())
 	})
@@ -1316,7 +1316,7 @@ func (s *ComputerIngress) resolveRead(ctx context.Context, operation string, in 
 	}
 	requested := in.Requested
 	resolver := intentsvc.Previews{Service: s.intents}.For(func() (peerport.IntentCatalogue, error) {
-		asked := &chatv1.ReadSubmit{}
+		asked := &chat.ReadSubmit{}
 		shown, err := json.Marshal(map[string]any{
 			"policy":   in.Policy,
 			"profiles": in.Profiles,
@@ -1513,9 +1513,9 @@ func (s *ComputerIngress) setAccountClock(clock peerport.IntentClock) {
 	s.approvals = clock
 }
 
-func (s *ComputerIngress) attachChat(t *testing.T, chat *lifecyclecap.Capability) {
+func (s *ComputerIngress) attachChat(t *testing.T, live *lifecyclecap.Capability) {
 	t.Helper()
-	if err := intentsvc.Attach(s.intents, container.IntentChat(conversationpeer.New(chat), nil)); err != nil {
+	if err := intentsvc.Attach(s.intents, container.IntentChat(conversationpeer.New(live), nil)); err != nil {
 		t.Fatal(err)
 	}
 }

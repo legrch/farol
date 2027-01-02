@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	modelsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
-	taskv1 "github.com/legrch/farol/gen/task/v1"
+	"github.com/legrch/farol/gen/task/v1"
 )
 
 type result modelsvc.RollbackModelResult
@@ -28,7 +28,7 @@ func TestReceipt(t *testing.T) {
 		Status: "unknown",
 		Code:   "MODEL_CONFIG_ROLLBACK_FAILED",
 	}} {
-		got, err := New(answer).Rollback(t.Context(), &taskv1.ModelRollback{})
+		got, err := New(answer).Rollback(t.Context(), &task.ModelRollback{})
 		if err != nil || got.Status != answer.Status || got.GetCode() != answer.Code || got.GetProviderBlockRestored() != answer.Block || got.GetProviderSelectionRestored() != answer.Selection || (got.Code == nil) != (answer.Status == "done") {
 			t.Fatal(got, err)
 		}

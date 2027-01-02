@@ -56,7 +56,7 @@ func liveFixture(t *testing.T, bound bool) (*Repo, *physicalFixture, *lifecyclec
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := admitOn(s, ctx, binding(), digest)
+	h, err := admitOn(s, ctx, binding(), sum)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestActualKnownCleanRetirementAdmitsOnlyEmptySuccessor(t *testing.T) {
 	if err != nil || freshRecord.Retirement != nil || len(freshRecord.Writes) != 0 || len(freshRecord.Incarnations) != 2 {
 		t.Fatal("history restored as live state", freshRecord, err)
 	}
-	if _, err := admitOn(newOwner, context.Background(), binding(), digest); !errors.Is(err, domain.LifecycleCode("CHAT_LIFECYCLE_MISMATCH")) {
+	if _, err := admitOn(newOwner, context.Background(), binding(), sum); !errors.Is(err, domain.LifecycleCode("CHAT_LIFECYCLE_MISMATCH")) {
 		t.Fatal("old incarnation admitted", err)
 	}
 	b := binding()
@@ -141,7 +141,7 @@ func TestActualKnownCleanRetirementAdmitsOnlyEmptySuccessor(t *testing.T) {
 	b.OperationID = "new-operation"
 	b.TurnID = "new-turn"
 	b.TurnGeneration++
-	current, err := admitOn(newOwner, context.Background(), b, digest)
+	current, err := admitOn(newOwner, context.Background(), b, sum)
 	if err != nil || current == nil {
 		t.Fatal(current, err)
 	}

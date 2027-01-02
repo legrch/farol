@@ -5,7 +5,7 @@ package farol.computer.v1;
 import "computer/v1/document.proto";
 import "method/v1/name.proto";
 
-option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
+option go_package = "github.com/legrch/farol/gen/computer/v1;computer";
 
 // The owner's look into an approved folder, under the publication in force. It
 // admits no Chat and no Task, and changes nothing but the time of the approval.

@@ -4,7 +4,7 @@ package farol.chat.v1;
 
 import "method/v1/name.proto";
 
-option go_package = "github.com/legrch/farol/gen/chat/v1;chatv1";
+option go_package = "github.com/legrch/farol/gen/chat/v1;chat";
 
 // The clean retirement of one backend. The desktop app asks for it before it
 // ends the backend for good.

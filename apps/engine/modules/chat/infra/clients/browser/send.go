@@ -3,7 +3,7 @@ package browser
 import (
 	"unicode/utf8"
 
-	kerneldigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 )
@@ -18,7 +18,7 @@ func (a *Client) Send(r browser.SendCommand) (*clientport.SendResult, error) {
 		PreviousReplyID:    v.PreviousReplyID,
 		IntentDigest:       r.IntentDigest,
 	}
-	if !a.validBinding(r.Binding) || !kerneldigest.Valid(r.IntentDigest) || len(r.Prompt) < 1 || len(r.Prompt) > MaxPromptBytes || !utf8.ValidString(r.Prompt) || !validPrevious(v.PreviousUserTurnID, v.PreviousReplyID) || !browser.ValidVerification(expected, &v) || v.Observed.ObservedAtMillis > a.clock.NowMillis() {
+	if !a.validBinding(r.Binding) || !digest.Valid(r.IntentDigest) || len(r.Prompt) < 1 || len(r.Prompt) > MaxPromptBytes || !utf8.ValidString(r.Prompt) || !validPrevious(v.PreviousUserTurnID, v.PreviousReplyID) || !browser.ValidVerification(expected, &v) || v.Observed.ObservedAtMillis > a.clock.NowMillis() {
 		return nil, Invalid
 	}
 	raw, err := a.call(r, r.DeadlineMillis)

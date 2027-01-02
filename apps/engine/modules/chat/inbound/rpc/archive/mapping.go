@@ -4,11 +4,11 @@ import (
 	"encoding/hex"
 
 	archivesvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/chat/v1"
 )
 
-func summary(value archivesvc.Summary) *chatv1.ArchiveSummary {
-	return &chatv1.ArchiveSummary{
+func summary(value archivesvc.Summary) *chat.ArchiveSummary {
+	return &chat.ArchiveSummary{
 		Key:               value.Key,
 		Digest:            hex.EncodeToString(value.Digest[:]),
 		BackendGeneration: value.BackendGeneration,

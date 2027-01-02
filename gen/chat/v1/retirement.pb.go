@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: chat/v1/retirement.proto
 
-package chatv1
+package chat
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -254,7 +254,7 @@ const file_chat_v1_retirement_proto_rawDesc = "" +
 	"ack_digest\x18\x03 \x01(\tR\tackDigest2\xf5\x01\n" +
 	"\x11RetirementService\x12k\n" +
 	"\aPrepare\x12 .farol.chat.v1.RetirementPrepare\x1a!.farol.chat.v1.RetirementPrepared\"\x1b\xca\xf3\x18\x17core.retirement.prepare\x12s\n" +
-	"\vAcknowledge\x12$.farol.chat.v1.RetirementAcknowledge\x1a%.farol.chat.v1.RetirementAcknowledged\"\x17\xca\xf3\x18\x13core.retirement.ackB,Z*github.com/legrch/farol/gen/chat/v1;chatv1b\x06proto3"
+	"\vAcknowledge\x12$.farol.chat.v1.RetirementAcknowledge\x1a%.farol.chat.v1.RetirementAcknowledged\"\x17\xca\xf3\x18\x13core.retirement.ackB*Z(github.com/legrch/farol/gen/chat/v1;chatb\x06proto3"
 
 var (
 	file_chat_v1_retirement_proto_rawDescOnce sync.Once

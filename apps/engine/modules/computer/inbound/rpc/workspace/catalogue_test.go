@@ -15,7 +15,7 @@ import (
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/fake"
@@ -197,7 +197,7 @@ func TestACatalogueEntryIsCheckedAgainstTheWire(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		_, err = catalogueResult(&computerv1.CatalogueResponse{Workspaces: []*computerv1.CatalogueEntry{entry}})
+		_, err = catalogueResult(&computer.CatalogueResponse{Workspaces: []*computer.CatalogueEntry{entry}})
 		return err
 	}
 	if err := show(refusal); err != nil {

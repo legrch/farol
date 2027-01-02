@@ -6,7 +6,7 @@ import "chat/v1/conversation.proto";
 import "chat/v1/operation.proto";
 import "method/v1/name.proto";
 
-option go_package = "github.com/legrch/farol/gen/chat/v1;chatv1";
+option go_package = "github.com/legrch/farol/gen/chat/v1;chat";
 
 // The prepared ChatGPT task. The desktop app shows the preview, picks the files
 // and drives the page between the calls. No answer and no code carries a prompt

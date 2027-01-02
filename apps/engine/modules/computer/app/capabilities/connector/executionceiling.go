@@ -16,7 +16,7 @@ func (c *Capability) ExecutionCeiling(ctx context.Context) (*connector.Execution
 	var result *connector.ExecutionCeiling
 	err := c.withCurrent(ctx, func(b *authority.Binding) error {
 		if b == nil {
-			return failure()
+			return outage()
 		}
 		result = &connector.ExecutionCeiling{
 			Participant: c.ceiling.Participant.Clone(),

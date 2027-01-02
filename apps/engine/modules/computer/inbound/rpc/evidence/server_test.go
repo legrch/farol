@@ -15,7 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	evidencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/evidence"
 	evidencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/evidence"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -44,7 +44,7 @@ func served(t *testing.T, p Publisher, claim func(string) error) map[string]enve
 	t.Helper()
 	server := connect.NewServer()
 	New(p).Register(server)
-	opened, err := rpc.Bind(server, invocation.Name, computerv1connect.EvidenceServiceExportProcedure)
+	opened, err := rpc.Bind(server, invocation.Name, computer.EvidenceServiceExportProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}

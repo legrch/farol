@@ -3,20 +3,20 @@ package turn
 import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/chat/v1"
 )
 
 // handle is a turn in the contract.
-func handle(id string, b turn.TurnBinding) *chatv1.TurnHandle {
-	return &chatv1.TurnHandle{
+func handle(id string, b turn.TurnBinding) *chat.TurnHandle {
+	return &chat.TurnHandle{
 		HandleId: id,
 		Binding:  Binding(b),
 	}
 }
 
 // Binding is the identity of a turn in the contract.
-func Binding(b turn.TurnBinding) *chatv1.TurnBinding {
-	return &chatv1.TurnBinding{
+func Binding(b turn.TurnBinding) *chat.TurnBinding {
+	return &chat.TurnBinding{
 		ProfileId:         b.ProfileID,
 		BackendGeneration: b.BackendGeneration,
 		OwnerId:           b.OwnerID,
@@ -31,7 +31,7 @@ func Binding(b turn.TurnBinding) *chatv1.TurnBinding {
 }
 
 // chosen maps a selection of the contract.
-func chosen(s *chatv1.TurnSelection) selection.Selection {
+func chosen(s *chat.TurnSelection) selection.Selection {
 	return selection.Selection{
 		Provider:         s.GetProvider(),
 		Alias:            s.GetAlias(),
@@ -45,8 +45,8 @@ func chosen(s *chatv1.TurnSelection) selection.Selection {
 	}
 }
 
-func selected(s selection.Selection) *chatv1.TurnSelection {
-	return &chatv1.TurnSelection{
+func selected(s selection.Selection) *chat.TurnSelection {
+	return &chat.TurnSelection{
 		Provider:         s.Provider,
 		Alias:            s.Alias,
 		AccountId:        s.AccountID,
@@ -60,7 +60,7 @@ func selected(s selection.Selection) *chatv1.TurnSelection {
 }
 
 // resolution maps a model resolution of the contract.
-func resolution(s *chatv1.TurnResolution) selection.ModelResolution {
+func resolution(s *chat.TurnResolution) selection.ModelResolution {
 	return selection.ModelResolution{
 		RequestedAlias:    s.GetRequestedAlias(),
 		RequestedExecutor: s.GetRequestedExecutor(),
@@ -72,8 +72,8 @@ func resolution(s *chatv1.TurnResolution) selection.ModelResolution {
 	}
 }
 
-func resolved(r selection.ModelResolution) *chatv1.TurnResolution {
-	return &chatv1.TurnResolution{
+func resolved(r selection.ModelResolution) *chat.TurnResolution {
+	return &chat.TurnResolution{
 		RequestedAlias:    r.RequestedAlias,
 		RequestedExecutor: r.RequestedExecutor,
 		RequestedEffort:   r.RequestedEffort,
@@ -84,7 +84,7 @@ func resolved(r selection.ModelResolution) *chatv1.TurnResolution {
 	}
 }
 
-func controls(c *chatv1.TurnControls) selection.RequiredControls {
+func controls(c *chat.TurnControls) selection.RequiredControls {
 	return selection.RequiredControls{
 		Model:     c.GetModel(),
 		Effort:    c.GetEffort(),
@@ -93,8 +93,8 @@ func controls(c *chatv1.TurnControls) selection.RequiredControls {
 	}
 }
 
-func controlled(c selection.RequiredControls) *chatv1.TurnControls {
-	return &chatv1.TurnControls{
+func controlled(c selection.RequiredControls) *chat.TurnControls {
+	return &chat.TurnControls{
 		Model:     c.Model,
 		Effort:    c.Effort,
 		Mode:      c.Mode,
@@ -104,8 +104,8 @@ func controlled(c selection.RequiredControls) *chatv1.TurnControls {
 
 // Evidence omits the admitted selection and the observed facts when their source
 // is unknown: an unknown source carries no claim to render.
-func Evidence(e selection.Evidence) *chatv1.TurnEvidence {
-	out := &chatv1.TurnEvidence{
+func Evidence(e selection.Evidence) *chat.TurnEvidence {
+	out := &chat.TurnEvidence{
 		PinnedSource:      e.PinnedSource,
 		Requested:         selected(e.Requested),
 		Resolution:        resolved(e.Resolution),
@@ -119,7 +119,7 @@ func Evidence(e selection.Evidence) *chatv1.TurnEvidence {
 	}
 	if e.ObservationSource != "unknown" {
 		v := e.Observed
-		out.Observed = &chatv1.TurnFacts{
+		out.Observed = &chat.TurnFacts{
 			Model:            fact(v.Model),
 			Effort:           fact(v.Effort),
 			Mode:             fact(v.Mode),
@@ -131,11 +131,11 @@ func Evidence(e selection.Evidence) *chatv1.TurnEvidence {
 }
 
 // fact reports a fact without a source as unknown.
-func fact(v selection.ControlFact) *chatv1.TurnFact {
+func fact(v selection.ControlFact) *chat.TurnFact {
 	if v.Source == "" {
 		v.Source = "unknown"
 	}
-	return &chatv1.TurnFact{
+	return &chat.TurnFact{
 		Source:  string(v.Source),
 		Value:   v.Value,
 		Literal: v.Literal,

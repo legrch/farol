@@ -4,17 +4,17 @@ import (
 	"context"
 
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var writing = invocation.Call[wire.ComputerConnectorProcessInput, *computerv1.ConnectorProcessWritten]{
+var writing = invocation.Call[wire.ComputerConnectorProcessInput, *computer.ConnectorProcessWritten]{
 	Response: "ComputerConnectorProcessWritten",
 	Ended:    ended[wire.ComputerConnectorProcessInput],
 }
 
-func (s *Server) Input(ctx context.Context, in *computerv1.ConnectorProcessInput) (*computerv1.ConnectorProcessWritten, error) {
+func (s *Server) Input(ctx context.Context, in *computer.ConnectorProcessInput) (*computer.ConnectorProcessWritten, error) {
 	id := invocation.Operation(ctx)
 	if id == in.GetOperationId() || in.GetText() == "" && !in.GetClose() {
 		return nil, errRequest
@@ -33,7 +33,7 @@ func (s *Server) Input(ctx context.Context, in *computerv1.ConnectorProcessInput
 	if err != nil {
 		return nil, err
 	}
-	return &computerv1.ConnectorProcessWritten{
+	return &computer.ConnectorProcessWritten{
 		Execution:        executionMessage(s.slot.Execution()),
 		CallId:           in.GetCallId(),
 		OperationId:      in.GetOperationId(),

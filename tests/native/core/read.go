@@ -15,6 +15,9 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+	"golang.org/x/sys/unix"
+
 	executioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -24,14 +27,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	desktopserver "github.com/legrch/farol/pkg/server"
 	"github.com/legrch/farol/tests/support/computerfixture"
 	"github.com/legrch/farol/tests/support/memorygrants"
-	"github.com/legrch/netgex/rpc"
-	"golang.org/x/sys/unix"
 )
 
 type clock struct {
@@ -189,7 +190,7 @@ func run() error {
 	}
 	registry := connect.NewServer()
 	workspacerpc.New().Register(registry)
-	opened, err := rpc.Bind(registry, workspacerpc.OuterName, computerv1connect.WorkspaceServiceReadProcedure)
+	opened, err := rpc.Bind(registry, workspacerpc.OuterName, computer.WorkspaceServiceReadProcedure)
 	if err != nil {
 		return err
 	}

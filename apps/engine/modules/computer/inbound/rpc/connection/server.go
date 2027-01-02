@@ -11,13 +11,13 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // Owner is the owner of the connection as the desktop reaches it.
@@ -39,11 +39,11 @@ var _ Owner = (*connectioncap.Capability)(nil)
 type Server struct {
 	owner Owner
 	// state is the settings document as its owner now shows it.
-	state func(context.Context) (*computerv1.SettingsState, error)
+	state func(context.Context) (*computer.SettingsState, error)
 }
 
 // New returns the server over owner, whose answers carry what state reads.
-func New(owner Owner, state func(context.Context) (*computerv1.SettingsState, error)) *Server {
+func New(owner Owner, state func(context.Context) (*computer.SettingsState, error)) *Server {
 	return &Server{
 		owner: owner,
 		state: state,
@@ -53,7 +53,7 @@ func New(owner Owner, state func(context.Context) (*computerv1.SettingsState, er
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.
 func (s *Server) Register(server *connect.Server) {
-	computerv1connect.RegisterConnectionServiceHandler(server, s)
+	computer.RegisterConnectionServiceHandler(server, s)
 }
 
 // Methods are the desktop methods of the opened ones. claim spends a command's
@@ -77,6 +77,6 @@ func Methods(opened map[string]rpc.Method, claim func(string) error, abandon fun
 
 // shown is the document an answer carries. The command is over, so a request that
 // ended meanwhile does not take its answer away.
-func (s *Server) shown(ctx context.Context) (*computerv1.SettingsState, error) {
+func (s *Server) shown(ctx context.Context) (*computer.SettingsState, error) {
 	return s.state(context.WithoutCancel(ctx))
 }

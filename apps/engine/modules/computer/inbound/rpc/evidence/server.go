@@ -12,7 +12,7 @@ import (
 	"github.com/legrch/netgex/rpc"
 
 	evidencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/evidence"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -35,7 +35,7 @@ func New(publisher Publisher) *Server {
 // Register puts the method on server. That publishes none: boot lists the
 // procedures it opens.
 func (s *Server) Register(server *connect.Server) {
-	computerv1connect.RegisterEvidenceServiceHandler(server, s)
+	computer.RegisterEvidenceServiceHandler(server, s)
 }
 
 // Methods is the desktop method of the opened one. claim consumes its operation

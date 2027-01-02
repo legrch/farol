@@ -25,7 +25,7 @@ import (
 	taskpublicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	childrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/child"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -88,7 +88,7 @@ func LaunchCalls(lifetime *lifecyclecap.Capability, gate *fencecap.Capability) i
 	return invocation.Group{
 		Register: func(server *connect.Server) { launchrpc.New(lifetime, gate).Register(server) },
 		Procedures: []string{
-			computerv1connect.LaunchServiceObserveProcedure,
+			computer.LaunchServiceObserveProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{launchrpc.Methods(opened)}
@@ -102,9 +102,9 @@ func MemberCalls(membership *lifecyclerpc.Server) (map[string]envelope.Method, e
 	return invocation.Open(invocation.Group{
 		Register: func(server *connect.Server) { membership.Register(server) },
 		Procedures: []string{
-			computerv1connect.MemberServiceJoinProcedure,
-			computerv1connect.MemberServiceLeaveProcedure,
-			computerv1connect.MemberServiceObserveProcedure,
+			computer.MemberServiceJoinProcedure,
+			computer.MemberServiceLeaveProcedure,
+			computer.MemberServiceObserveProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{lifecyclerpc.Methods(opened)}

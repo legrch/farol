@@ -5,7 +5,7 @@ package farol.computer.v1;
 import "computer/v1/workspace.proto";
 import "method/v1/name.proto";
 
-option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
+option go_package = "github.com/legrch/farol/gen/computer/v1;computer";
 
 // The operations log of one running core. It is served on the desktop's own pipe
 // and, in part, to the MCP process attached to a connector slot. That one writes

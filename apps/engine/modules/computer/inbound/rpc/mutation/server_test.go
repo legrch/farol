@@ -9,16 +9,17 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // An invented text in the place of a file's content.
@@ -87,8 +88,8 @@ func route(t *testing.T) *routed {
 		r.checked++
 		return r.fails
 	}).Register(server)
-	opened, err := rpc.Bind(server, invocation.Name, computerv1connect.MutationServiceWriteProcedure, computerv1connect.MutationServiceEditProcedure,
-		computerv1connect.MutationServiceRemoveProcedure, computerv1connect.MutationServiceReadProcedure)
+	opened, err := rpc.Bind(server, invocation.Name, computer.MutationServiceWriteProcedure, computer.MutationServiceEditProcedure,
+		computer.MutationServiceRemoveProcedure, computer.MutationServiceReadProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}

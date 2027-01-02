@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: computer/v1/host.proto
 
-package computerv1
+package computer
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -499,7 +499,7 @@ const file_computer_v1_host_proto_rawDesc = "" +
 	"\vHostService\x12s\n" +
 	"\x04Push\x12&.farol.computer.v1.DesktopFactsRequest\x1a'.farol.computer.v1.DesktopFactsResponse\"\x1a\xca\xf3\x18\x16computer.desktop.facts\x12t\n" +
 	"\x05Enter\x12&.farol.computer.v1.DesktopEnterRequest\x1a'.farol.computer.v1.DesktopEnterResponse\"\x1a\xca\xf3\x18\x16computer.desktop.enter\x12t\n" +
-	"\x05Leave\x12&.farol.computer.v1.DesktopLeaveRequest\x1a'.farol.computer.v1.DesktopLeaveResponse\"\x1a\xca\xf3\x18\x16computer.desktop.leaveB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
+	"\x05Leave\x12&.farol.computer.v1.DesktopLeaveRequest\x1a'.farol.computer.v1.DesktopLeaveResponse\"\x1a\xca\xf3\x18\x16computer.desktop.leaveB2Z0github.com/legrch/farol/gen/computer/v1;computerb\x06proto3"
 
 var (
 	file_computer_v1_host_proto_rawDescOnce sync.Once

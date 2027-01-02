@@ -5,7 +5,7 @@ package farol.chat.v1;
 import "chat/v1/turn.proto";
 import "method/v1/name.proto";
 
-option go_package = "github.com/legrch/farol/gen/chat/v1;chatv1";
+option go_package = "github.com/legrch/farol/gen/chat/v1;chat";
 
 // The two reads of the retained history: the completed replies of earlier
 // backends. Nothing here sends, follows, resumes or acknowledges a turn.

@@ -3,7 +3,7 @@ package connector_test
 import (
 	"testing"
 
-	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 )
 
 func TestWithdrawalNegativeBeforePersistenceAndLateCommitStaysUnavailable(t *testing.T) {
@@ -21,7 +21,7 @@ func TestWithdrawalNegativeBeforePersistenceAndLateCommitStaysUnavailable(t *tes
 	close(release)
 	// The withdrawal fenced the owner, but the journal acknowledged the late
 	// write, so the publication outcome is unknown, never a clean refusal.
-	if late := <-done; kernel.Of(late) != kernel.Unknown {
+	if late := <-done; failure.Of(late) != failure.Unknown {
 		t.Fatal("late acknowledged commit under a fence was not unknown", late)
 	}
 	if f.journal.p == nil {

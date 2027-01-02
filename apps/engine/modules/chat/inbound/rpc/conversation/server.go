@@ -20,8 +20,7 @@ import (
 	retainedcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/retained"
 	conversationsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
-	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
+	"github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -43,7 +42,7 @@ func New(conversations conversations) *Server {
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.
 func (s *Server) Register(server *connect.Server) {
-	chatv1connect.RegisterConversationServiceHandler(server, s)
+	chat.RegisterConversationServiceHandler(server, s)
 }
 
 // Methods are the desktop methods of the opened ones.
@@ -56,8 +55,8 @@ func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 
 // Message is what is known of the conversation in the contract. The prepared
 // task answers with it too.
-func Message(known conversation.Known) *chatv1.Saved {
-	return &chatv1.Saved{
+func Message(known conversation.Known) *chat.Saved {
+	return &chat.Saved{
 		View:       string(known.State),
 		Continuity: string(known.Continuity),
 		Refusal:    optional(string(known.Refusal)),

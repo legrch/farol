@@ -5,7 +5,7 @@ package farol.computer.v1;
 import "computer/v1/mutation.proto";
 import "method/v1/name.proto";
 
-option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
+option go_package = "github.com/legrch/farol/gen/computer/v1;computer";
 
 // The commands a connector slot serves on its socket, where the launch selected
 // a shell. A command is recorded under its operation ID in the commands' own

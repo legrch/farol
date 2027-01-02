@@ -4,7 +4,7 @@ package farol.computer.v1;
 
 import "method/v1/name.proto";
 
-option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
+option go_package = "github.com/legrch/farol/gen/computer/v1;computer";
 
 // The support report of this computer. The desktop app gives the file the owner
 // chose and what only it knows; the log and the settings are read by the core.

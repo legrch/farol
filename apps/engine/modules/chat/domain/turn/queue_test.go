@@ -20,7 +20,7 @@ func queue(t *testing.T) *Queue {
 func add(t *testing.T, q *Queue, n string) Identity {
 	t.Helper()
 	i := identity(n)
-	if _, err := q.Admit(i, digest); err != nil {
+	if _, err := q.Admit(i, sum); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := q.Enqueue(i); err != nil {
@@ -229,7 +229,7 @@ func TestDuplicateAdmissionConflictsAndIsObservationOnly(t *testing.T) {
 	if _, err := q.Dispatch(b); err != nil {
 		t.Fatal(err)
 	}
-	s, err := q.Admit(i, digest)
+	s, err := q.Admit(i, sum)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +241,7 @@ func TestDuplicateAdmissionConflictsAndIsObservationOnly(t *testing.T) {
 	}
 	other := i
 	other.TurnID = "different"
-	if _, err := q.Admit(other, digest); !errors.Is(err, domain.ErrTurnConflict) {
+	if _, err := q.Admit(other, sum); !errors.Is(err, domain.ErrTurnConflict) {
 		t.Fatal(err)
 	}
 	if _, err := q.Enqueue(i); !errors.Is(err, domain.ErrTurnTransition) {
@@ -299,7 +299,7 @@ func TestOneTaskCannotOwnTwoViews(t *testing.T) {
 	later.TurnID = "later-turn"
 	later.OperationID = "later-operation"
 	later.Generation++
-	if _, err := q.Admit(later, digest); err != nil {
+	if _, err := q.Admit(later, sum); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := q.Enqueue(later); err != nil {
@@ -335,12 +335,12 @@ func TestBoundsAndProfileIsolation(t *testing.T) {
 	q := queue(t)
 	foreign := identity("foreign")
 	foreign.ProfileID = "another-profile"
-	if _, err := q.Admit(foreign, digest); !errors.Is(err, domain.ErrTurnCorrelation) {
+	if _, err := q.Admit(foreign, sum); !errors.Is(err, domain.ErrTurnCorrelation) {
 		t.Fatal(err)
 	}
 	for n := 0; n < MaxRequests; n++ {
 		i := identity(fmt.Sprint(n))
-		if _, err := q.Admit(i, digest); err != nil {
+		if _, err := q.Admit(i, sum); err != nil {
 			t.Fatal(err)
 		}
 		if n < MaxPending {
@@ -352,11 +352,11 @@ func TestBoundsAndProfileIsolation(t *testing.T) {
 	if _, err := q.Enqueue(identity(fmt.Sprint(MaxPending))); !errors.Is(err, domain.ErrTurnCapacity) {
 		t.Fatal(err)
 	}
-	if _, err := q.Admit(identity("extra"), digest); !errors.Is(err, domain.ErrTurnCapacity) {
+	if _, err := q.Admit(identity("extra"), sum); !errors.Is(err, domain.ErrTurnCapacity) {
 		t.Fatal(err)
 	}
 	// Saturation cannot prevent exact observation of an already admitted operation.
-	if _, err := q.Admit(identity("0"), digest); err != nil {
+	if _, err := q.Admit(identity("0"), sum); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -367,7 +367,7 @@ func TestLogicalTurnAndNativeViewCannotBeDuplicated(t *testing.T) {
 	first := bind(t, q)
 	duplicate := i
 	duplicate.OperationID = "another-operation"
-	if _, err := q.Admit(duplicate, digest); !errors.Is(err, domain.ErrTurnConflict) {
+	if _, err := q.Admit(duplicate, sum); !errors.Is(err, domain.ErrTurnConflict) {
 		t.Fatalf("duplicate logical turn: %v", err)
 	}
 	add(t, q, "b")

@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: chat/v1/task.proto
 
-package chatv1
+package chat
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -1350,7 +1350,7 @@ const file_chat_v1_task_proto_rawDesc = "" +
 	"\aPrepare\x12\x1a.farol.chat.v1.TaskPrepare\x1a\x1b.farol.chat.v1.TaskPrepared\"\x15\xca\xf3\x18\x11chat.task.prepare\x12W\n" +
 	"\x06Submit\x12\x19.farol.chat.v1.TaskSubmit\x1a\x1c.farol.chat.v1.TaskSubmitted\"\x14\xca\xf3\x18\x10chat.task.submit\x12V\n" +
 	"\x06Finish\x12\x19.farol.chat.v1.TaskFinish\x1a\x1b.farol.chat.v1.TaskFinished\"\x14\xca\xf3\x18\x10chat.task.finish\x12W\n" +
-	"\x06Cancel\x12\x19.farol.chat.v1.TaskCancel\x1a\x1c.farol.chat.v1.TaskCancelled\"\x14\xca\xf3\x18\x10chat.task.cancelB,Z*github.com/legrch/farol/gen/chat/v1;chatv1b\x06proto3"
+	"\x06Cancel\x12\x19.farol.chat.v1.TaskCancel\x1a\x1c.farol.chat.v1.TaskCancelled\"\x14\xca\xf3\x18\x10chat.task.cancelB*Z(github.com/legrch/farol/gen/chat/v1;chatb\x06proto3"
 
 var (
 	file_chat_v1_task_proto_rawDescOnce sync.Once

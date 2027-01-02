@@ -174,7 +174,7 @@ func adapterFixture(t *testing.T) (*Client, *exchangeFixture, *clockFixture) {
 }
 
 const deadline = 1000000
-const digest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+const sum = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
 func verifyFixture() browser.VerifySendCommand {
 	return browser.VerifySendCommand{
@@ -188,7 +188,7 @@ func verifyFixture() browser.VerifySendCommand {
 		Requested:          selectionFixture(),
 		PreviousUserTurnID: "previous-user",
 		PreviousReplyID:    "previous-reply",
-		IntentDigest:       digest,
+		IntentDigest:       sum,
 		DeadlineMillis:     deadline,
 	}
 }
@@ -196,7 +196,7 @@ func sendFixture() browser.SendCommand {
 	r := verifyFixture()
 	return browser.SendCommand{
 		Binding:        r.Binding,
-		IntentDigest:   digest,
+		IntentDigest:   sum,
 		Prompt:         "fixture\ninput",
 		DeadlineMillis: deadline,
 		Verification: browser.SendVerification{
@@ -206,7 +206,7 @@ func sendFixture() browser.SendCommand {
 			Observed:           portFacts(r.Requested),
 			PreviousUserTurnID: r.PreviousUserTurnID,
 			PreviousReplyID:    r.PreviousReplyID,
-			IntentDigest:       digest,
+			IntentDigest:       sum,
 			EvidenceID:         "proof-operation",
 		},
 	}
@@ -234,7 +234,7 @@ func TestFourIndependentValueMappingsPreserveExactGenerationAndIntent(t *testing
 				RequestedEffort:   "",
 				RequestedMode:     "standard",
 				Resolved:          chosen,
-				ConfigSHA256:      digest,
+				ConfigSHA256:      sum,
 				TranslationID:     "default-to-low",
 			},
 		},
@@ -245,7 +245,7 @@ func TestFourIndependentValueMappingsPreserveExactGenerationAndIntent(t *testing
 		t.Fatalf("prepare=%+v %v", reply, err)
 	}
 	command := e.calls[0].(browser.PrepareCommand)
-	if command.DeadlineMillis != deadline || command.Lease.Identity.Generation != 9007199254740993 || command.Lease.Generation != 9007199254740995 || command.Target.Resolution.RequestedEffort != "" || command.Target.Resolution.ConfigSHA256 != digest || command.Target.Resolution.Resolved.ModelID != "cheap" || command.Target.Selection.ConnectorGrantID != "grant" || command.Target.PreviousReplyID != "previous-reply" {
+	if command.DeadlineMillis != deadline || command.Lease.Identity.Generation != 9007199254740993 || command.Lease.Generation != 9007199254740995 || command.Target.Resolution.RequestedEffort != "" || command.Target.Resolution.ConfigSHA256 != sum || command.Target.Resolution.Resolved.ModelID != "cheap" || command.Target.Selection.ConnectorGrantID != "grant" || command.Target.PreviousReplyID != "previous-reply" {
 		t.Fatal("prepare values lost or coerced")
 	}
 	proof, err := a.VerifySend(verifyFixture())
@@ -257,7 +257,7 @@ func TestFourIndependentValueMappingsPreserveExactGenerationAndIntent(t *testing
 		t.Fatalf("send=%+v %v", sent, err)
 	}
 	s := e.calls[2].(browser.SendCommand)
-	if s.Prompt != "fixture\ninput" || s.Verification.PreviousUserTurnID != "previous-user" || s.Binding.Document.DocumentGeneration != 9007199254740999 || s.IntentDigest != digest {
+	if s.Prompt != "fixture\ninput" || s.Verification.PreviousUserTurnID != "previous-user" || s.Binding.Document.DocumentGeneration != 9007199254740999 || s.IntentDigest != sum {
 		t.Fatal("send mapping changed exact values")
 	}
 	observed, err := a.Observe(browser.ObserveCommand{

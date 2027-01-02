@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: chat/v1/session.proto
 
-package chatv1
+package chat
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -196,7 +196,7 @@ const file_chat_v1_session_proto_rawDesc = "" +
 	"\adrained\x18\x01 \x01(\bR\adrained2\xd5\x01\n" +
 	"\x0eSessionService\x12b\n" +
 	"\x06Status\x12#.farol.chat.v1.SessionStatusRequest\x1a\x1c.farol.chat.v1.SessionStatus\"\x15\xca\xf3\x18\x11core.fresh.status\x12_\n" +
-	"\x05Close\x12\".farol.chat.v1.SessionCloseRequest\x1a\x1c.farol.chat.v1.SessionClosed\"\x14\xca\xf3\x18\x10core.fresh.closeB,Z*github.com/legrch/farol/gen/chat/v1;chatv1b\x06proto3"
+	"\x05Close\x12\".farol.chat.v1.SessionCloseRequest\x1a\x1c.farol.chat.v1.SessionClosed\"\x14\xca\xf3\x18\x10core.fresh.closeB*Z(github.com/legrch/farol/gen/chat/v1;chatb\x06proto3"
 
 var (
 	file_chat_v1_session_proto_rawDescOnce sync.Once

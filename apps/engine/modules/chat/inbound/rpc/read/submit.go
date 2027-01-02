@@ -11,17 +11,17 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var submitting = invocation.Call[wire.ChatReadonlySubmit, *chatv1.ReadSubmitted]{
+var submitting = invocation.Call[wire.ChatReadonlySubmit, *chat.ReadSubmitted]{
 	Response: "ChatReadonlySubmitted",
 }
 
 // Submit is the one call that sends the message.
-func (s *Server) Submit(ctx context.Context, in *chatv1.ReadSubmit) (*chatv1.ReadSubmitted, error) {
+func (s *Server) Submit(ctx context.Context, in *chat.ReadSubmit) (*chat.ReadSubmitted, error) {
 	operation, err := named(ctx)
 	if err != nil {
 		return nil, err
@@ -32,7 +32,7 @@ func (s *Server) Submit(ctx context.Context, in *chatv1.ReadSubmit) (*chatv1.Rea
 	}
 	// The digest is that of the model question alone. The lists keep their order
 	// in it.
-	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(&chatv1.ReadSubmit{
+	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(&chat.ReadSubmit{
 		Policy:    in.GetPolicy(),
 		Requested: in.GetRequested(),
 		Profiles:  in.GetProfiles(),
@@ -55,7 +55,7 @@ func (s *Server) Submit(ctx context.Context, in *chatv1.ReadSubmit) (*chatv1.Rea
 	if err != nil {
 		return nil, err
 	}
-	answer := &chatv1.ReadSubmitted{Dropped: out.Dropped}
+	answer := &chat.ReadSubmitted{Dropped: out.Dropped}
 	if out.Started == nil {
 		answer.Code = &out.Code
 		return answer, nil
@@ -68,9 +68,9 @@ func (s *Server) Submit(ctx context.Context, in *chatv1.ReadSubmit) (*chatv1.Rea
 // be answered for it, spelled as an answer is, fits the wire.
 func (s *Server) answerable(capture selection.Capture) bool {
 	// A handle of the wire's shape stands for the turn.
-	sample := &chatv1.TurnHandle{
+	sample := &chat.TurnHandle{
 		HandleId: "h",
-		Binding: &chatv1.TurnBinding{
+		Binding: &chat.TurnBinding{
 			ProfileId:         "p",
 			BackendGeneration: "b",
 			OwnerId:           "o",
@@ -88,11 +88,11 @@ func (s *Server) answerable(capture selection.Capture) bool {
 }
 
 // handle is the queued turn in the contract.
-func handle(turn read.Turn) *chatv1.TurnHandle {
+func handle(turn read.Turn) *chat.TurnHandle {
 	b := turn.Binding
-	return &chatv1.TurnHandle{
+	return &chat.TurnHandle{
 		HandleId: turn.HandleID,
-		Binding: &chatv1.TurnBinding{
+		Binding: &chat.TurnBinding{
 			ProfileId:         b.ProfileID,
 			BackendGeneration: b.BackendGeneration,
 			OwnerId:           b.OwnerID,

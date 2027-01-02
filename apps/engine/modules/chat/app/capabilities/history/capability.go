@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/id"
+	"github.com/legrch/farol/apps/engine/kernel/domain/opaque"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
@@ -43,7 +43,7 @@ type state struct {
 // inspection asks it again. The gate is dedicated to this
 // authority.
 func New(lifetime context.Context, scope capabilityport.HistoryReadScope, gate owner.Gate, root clientport.ProfileRoot) (*Capability, error) {
-	if lifetime == nil || lifetime.Err() != nil || !id.Valid(scope.ProfileID) || !id.Valid(scope.BackendGeneration) || !id.Valid(scope.OwnerID) || gate == nil {
+	if lifetime == nil || lifetime.Err() != nil || !opaque.Valid(scope.ProfileID) || !opaque.Valid(scope.BackendGeneration) || !opaque.Valid(scope.OwnerID) || gate == nil {
 		return nil, errAuthorityInvalid
 	}
 	if err := root.Qualify(); err != nil {

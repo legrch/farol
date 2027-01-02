@@ -10,22 +10,22 @@ import (
 
 func (c *Capability) ObservePolling(ctx context.Context, query clientport.ConnectorPollingObservation) (*clientport.ConnectorPolling, error) {
 	if ctx == nil {
-		return nil, failure()
+		return nil, outage()
 	}
 	const maximum = uint64(9007199254740991)
 	for _, value := range []*uint64{query.Cycles, query.Errors, query.LastSuccessMillis} {
 		if value != nil && *value > maximum {
-			return nil, failure()
+			return nil, outage()
 		}
 	}
 	var result *clientport.ConnectorPolling
 	err := c.withCurrent(ctx, func(binding *authority.Binding) error {
 		if binding == nil {
-			return failure()
+			return outage()
 		}
 		now := c.clock.Now().UnixMilli()
 		if ctx.Err() != nil || now <= 0 || uint64(now) > maximum {
-			return failure()
+			return outage()
 		}
 		state, age := connector.JudgePolling(query.LastSuccessMillis, uint64(now))
 		result = &clientport.ConnectorPolling{

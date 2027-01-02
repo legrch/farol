@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: chat/v1/registry.proto
 
-package chatv1
+package chat
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -1517,7 +1517,7 @@ const file_chat_v1_registry_proto_rawDesc = "" +
 	"\x05Drain\x12\x1c.farol.chat.v1.RegistryDrain\x1a\x1e.farol.chat.v1.RegistryDrained\"\x17\xca\xf3\x18\x13task.registry.drain\x12^\n" +
 	"\x05Steps\x12\x1e.farol.chat.v1.RegistryCommand\x1a\x1c.farol.chat.v1.RegistrySteps\"\x17\xca\xf3\x18\x13task.registry.steps\x12h\n" +
 	"\x0fRecoverContexts\x12\x1d.farol.chat.v1.ContextRecover\x1a\x1c.farol.chat.v1.RegistryState\"\x18\xca\xf3\x18\x14task.context.recover\x12f\n" +
-	"\rDeleteContext\x12\x1c.farol.chat.v1.ContextDelete\x1a\x1e.farol.chat.v1.ContextDeletion\"\x17\xca\xf3\x18\x13task.context.deleteB,Z*github.com/legrch/farol/gen/chat/v1;chatv1b\x06proto3"
+	"\rDeleteContext\x12\x1c.farol.chat.v1.ContextDelete\x1a\x1e.farol.chat.v1.ContextDeletion\"\x17\xca\xf3\x18\x13task.context.deleteB*Z(github.com/legrch/farol/gen/chat/v1;chatb\x06proto3"
 
 var (
 	file_chat_v1_registry_proto_rawDescOnce sync.Once

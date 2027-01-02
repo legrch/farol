@@ -5,11 +5,11 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 )
 
 func TestAPublicationKeepsEveryPart(t *testing.T) {
-	if got := recordOf(&computerv1.AuthorityPublication{
+	if got := recordOf(&computer.AuthorityPublication{
 		Fence:              "1",
 		StoreRevision:      "2",
 		SettingsRevision:   "3",

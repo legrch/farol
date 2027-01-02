@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/netgex/rpc"
 
 	ownersvc "github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
-	"github.com/legrch/farol/gen/task/v1/taskv1connect"
+	"github.com/legrch/farol/gen/task/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -31,7 +31,7 @@ func NewOwner(owned Owned) *Owner {
 
 // Register puts the owner's methods on server.
 func (o *Owner) Register(server *connect.Server) {
-	taskv1connect.RegisterOwnerServiceHandler(server, o)
+	task.RegisterOwnerServiceHandler(server, o)
 }
 
 // OwnerMethods are for the host pipe and no other: the connector serves a closed

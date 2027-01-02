@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
@@ -21,8 +21,8 @@ func TestPublicationFailureAfterAcknowledgementAndResumeClassification(t *testin
 		}
 	}
 	err := f.owner.Publish(ctx)
-	var failure *domain.AuthorityFailure
-	if !errors.As(err, &failure) || failure.Code != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" || kernel.Of(err) != kernel.Unknown {
+	var refusal *domain.AuthorityFailure
+	if !errors.As(err, &refusal) || refusal.Code != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" || failure.Of(err) != failure.Unknown {
 		t.Fatal("late guard loss after an acknowledged publication was not unknown", err)
 	}
 
@@ -37,10 +37,10 @@ func TestPublicationFailureAfterAcknowledgementAndResumeClassification(t *testin
 		t.Fatal(err)
 	}
 	err = owner.Resume(ctx)
-	if kernel.Of(err) != kernel.Refused || errors.As(err, &failure) && failure.Code == "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" {
+	if failure.Of(err) != failure.Refused || errors.As(err, &refusal) && refusal.Code == "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" {
 		t.Fatal("a read-only resume failure claimed a possible publication", err)
 	}
-	own := kernel.New(kernel.Unknown, "FIXTURE_OWN_UNKNOWN")
+	own := failure.New(failure.Unknown, "FIXTURE_OWN_UNKNOWN")
 	k := newFixture(t)
 	r = &lostResumeJournal{
 		journal: k.journal,
@@ -61,7 +61,7 @@ func TestPublicationFailureAfterAcknowledgementAndResumeClassification(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = owner.Resume(ctx); kernel.Of(err) != kernel.Refused {
+	if err = owner.Resume(ctx); failure.Of(err) != failure.Refused {
 		t.Fatal("resume readback mismatch stopped being a refusal", err)
 	}
 }

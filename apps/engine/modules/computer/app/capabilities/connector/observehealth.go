@@ -10,16 +10,16 @@ import (
 
 func (c *Capability) ObserveHealth(ctx context.Context, query clientport.ConnectorHealthObservation) (*clientport.ConnectorHealth, error) {
 	if ctx == nil || c == nil || c.clock == nil {
-		return nil, failure()
+		return nil, outage()
 	}
 	var result *clientport.ConnectorHealth
 	err := c.withCurrent(ctx, func(binding *authority.Binding) error {
 		if binding == nil {
-			return failure()
+			return outage()
 		}
 		now := c.clock.Now().UnixMilli()
 		if ctx.Err() != nil || now <= 0 || uint64(now) > 1<<53-1 {
-			return failure()
+			return outage()
 		}
 		observed := connection.Observe(connection.Facts{
 			NowMillis:          uint64(now),

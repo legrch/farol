@@ -4,22 +4,22 @@ import (
 	"bytes"
 	"context"
 
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var paging = invocation.Call[wire.OperationLogSnapshotRequest, *computerv1.OperationLogSnapshotResponse]{
+var paging = invocation.Call[wire.OperationLogSnapshotRequest, *computer.OperationLogSnapshotResponse]{
 	Response: "OperationLogSnapshotResponse",
 }
 
 // Snapshot answers one page of the retained log.
-func (s *Server) Snapshot(ctx context.Context, in *computerv1.OperationLogSnapshotRequest) (*computerv1.OperationLogSnapshotResponse, error) {
+func (s *Server) Snapshot(ctx context.Context, in *computer.OperationLogSnapshotRequest) (*computer.OperationLogSnapshotResponse, error) {
 	result, err := s.log.Snapshot(ctx, in.GetWriter(), in.GetKnown(), in.GetCursor())
 	if err != nil {
 		return nil, err
 	}
-	out := &computerv1.OperationLogSnapshotResponse{
+	out := &computer.OperationLogSnapshotResponse{
 		Revision:       result.Revision,
 		Names:          result.Names,
 		Unchanged:      result.Unchanged,

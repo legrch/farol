@@ -3,16 +3,17 @@ package audit
 import (
 	"context"
 
+	"github.com/legrch/netgex/rpc"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
-var looking = invocation.Call[wire.OperationLogLookupRequest, *computerv1.OperationLogLookupResponse]{
+var looking = invocation.Call[wire.OperationLogLookupRequest, *computer.OperationLogLookupResponse]{
 	Response: "OperationLogLookupResponse",
 }
 
@@ -20,7 +21,7 @@ type peerKey struct{}
 
 type peer struct {
 	client    identity.Client
-	authorize func(context.Context, *computerv1.ReadRequest) string
+	authorize func(context.Context, *computer.ReadRequest) string
 }
 
 // The server is shared. Each socket binds its own client and path authority
@@ -43,7 +44,7 @@ func attached(ctx context.Context) peer {
 
 // Lookup finds one retained read diagnostic. A call that carries no authority
 // finds nothing.
-func (s *Server) Lookup(ctx context.Context, in *computerv1.OperationLogLookupRequest) (*computerv1.OperationLogLookupResponse, error) {
+func (s *Server) Lookup(ctx context.Context, in *computer.OperationLogLookupRequest) (*computer.OperationLogLookupResponse, error) {
 	slot := attached(ctx)
 	var authorize func(context.Context) string
 	if slot.authorize != nil {
@@ -62,7 +63,7 @@ func (s *Server) Lookup(ctx context.Context, in *computerv1.OperationLogLookupRe
 	if err != nil {
 		return nil, err
 	}
-	out := &computerv1.OperationLogLookupResponse{Status: status}
+	out := &computer.OperationLogLookupResponse{Status: status}
 	if status == audit.Found {
 		out.Stage, out.Reason = &stage, &reason
 	}

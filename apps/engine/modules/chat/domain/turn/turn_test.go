@@ -23,11 +23,11 @@ func identity(n string) Identity {
 	}
 }
 
-var digest = strings.Repeat("a", 64)
+var sum = strings.Repeat("a", 64)
 
 func prepared(t *testing.T) (Turn, Binding) {
 	t.Helper()
-	turn, err := New(identity("a"), digest)
+	turn, err := New(identity("a"), sum)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +236,7 @@ func TestOwnerWaitDoesNotResetSend(t *testing.T) {
 
 func TestValidation(t *testing.T) {
 	for _, invalid := range []Identity{{}, func() Identity { i := identity("a"); i.Generation = 0; return i }(), func() Identity { i := identity("a"); i.TaskID = "has space"; return i }()} {
-		if _, err := New(invalid, digest); !errors.Is(err, domain.ErrTurnInvalid) {
+		if _, err := New(invalid, sum); !errors.Is(err, domain.ErrTurnInvalid) {
 			t.Fatal(err)
 		}
 	}

@@ -14,7 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	systemclock "github.com/legrch/farol/pkg/clock"
 
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -45,7 +45,7 @@ func ownerMethods(t *testing.T, c *commands) map[string]envelope.Method {
 	t.Helper()
 	server := connect.NewServer()
 	serve(c).Register(server)
-	opened, err := rpc.Bind(server, invocation.Name, computerv1connect.OwnerServiceListProcedure, computerv1connect.OwnerServiceStopProcedure)
+	opened, err := rpc.Bind(server, invocation.Name, computer.OwnerServiceListProcedure, computer.OwnerServiceStopProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}

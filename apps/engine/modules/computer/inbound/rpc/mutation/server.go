@@ -16,8 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -47,7 +46,7 @@ func New(writes func() mutationsvc.Slotted, slot capabilityport.Slot, check func
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.
 func (s *Server) Register(server *connect.Server) {
-	computerv1connect.RegisterMutationServiceHandler(server, s)
+	computer.RegisterMutationServiceHandler(server, s)
 }
 
 // Methods are the desktop methods of the opened ones. Each waits for the root
@@ -64,7 +63,7 @@ func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 
 // mutate runs one effect once, after the check that the slot still is the live
 // one. A refused write is told why.
-func (s *Server) mutate(ctx context.Context, current *computerv1.ConnectorExecution, call, workspace string, op mutation.Operation) (*computerv1.ConnectorMutationResponse, error) {
+func (s *Server) mutate(ctx context.Context, current *computer.ConnectorExecution, call, workspace string, op mutation.Operation) (*computer.ConnectorMutationResponse, error) {
 	if err := s.check(ctx, execution(current)); err != nil {
 		return nil, err
 	}

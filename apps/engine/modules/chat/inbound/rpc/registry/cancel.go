@@ -4,17 +4,17 @@ import (
 	"context"
 
 	registrysvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var cancelling = invocation.Call[wire.TaskRegistryRef, *chatv1.RegistryTicket]{
+var cancelling = invocation.Call[wire.TaskRegistryRef, *chat.RegistryTicket]{
 	Response: "TaskRegistryTicket",
 }
 
 // Cancel issues the ticket a Cancel needs before it touches the page.
-func (s *Server) Cancel(ctx context.Context, in *chatv1.RegistryRef) (*chatv1.RegistryTicket, error) {
+func (s *Server) Cancel(ctx context.Context, in *chat.RegistryRef) (*chat.RegistryTicket, error) {
 	result, err := s.tasks.CancelTask(ctx, registrysvc.CancelTaskCommand{
 		ID:     in.GetTaskId(),
 		TurnID: in.GetTurnId(),
@@ -22,7 +22,7 @@ func (s *Server) Cancel(ctx context.Context, in *chatv1.RegistryRef) (*chatv1.Re
 	if err != nil {
 		return nil, err
 	}
-	return &chatv1.RegistryTicket{
+	return &chat.RegistryTicket{
 		Revision: result.Revision,
 		Ticket:   result.Ticket,
 	}, nil

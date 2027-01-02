@@ -9,7 +9,7 @@ import (
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -58,8 +58,8 @@ func seconds(value float64) string {
 	return strings.TrimRight(strings.TrimRight(strconv.FormatFloat(value, 'f', 9, 64), "0"), ".")
 }
 
-func state(seen tunnel.Snapshot) *computerv1.TunnelState {
-	shown := &computerv1.TunnelState{
+func state(seen tunnel.Snapshot) *computer.TunnelState {
+	shown := &computer.TunnelState{
 		Running:           seen.Running,
 		Unresolved:        seen.Unresolved,
 		RuntimeGeneration: optional(seen.RuntimeGeneration),
@@ -67,7 +67,7 @@ func state(seen tunnel.Snapshot) *computerv1.TunnelState {
 		Revision:          seen.Revision,
 	}
 	if exit := seen.Exit; exit != nil {
-		shown.Exit = &computerv1.TunnelExit{
+		shown.Exit = &computer.TunnelExit{
 			Exited: exit.Exited,
 			Code:   status(exit.Code),
 			Signal: optional(exit.Signal),
@@ -76,11 +76,11 @@ func state(seen tunnel.Snapshot) *computerv1.TunnelState {
 	return shown
 }
 
-func done(end *tunnelsvc.Done) *computerv1.TunnelDone {
+func done(end *tunnelsvc.Done) *computer.TunnelDone {
 	if end == nil {
 		return nil
 	}
-	return &computerv1.TunnelDone{
+	return &computer.TunnelDone{
 		Job:           end.Job,
 		Status:        string(end.End),
 		Code:          optional(end.Code),
@@ -90,7 +90,7 @@ func done(end *tunnelsvc.Done) *computerv1.TunnelDone {
 	}
 }
 
-func report(told *tunnel.Report) *computerv1.TunnelReport {
+func report(told *tunnel.Report) *computer.TunnelReport {
 	if told == nil {
 		return nil
 	}
@@ -98,7 +98,7 @@ func report(told *tunnel.Report) *computerv1.TunnelReport {
 	if told.Unknown {
 		state = "outcome_unknown"
 	}
-	return &computerv1.TunnelReport{
+	return &computer.TunnelReport{
 		Source:            text(told.Source),
 		Event:             text(told.Event),
 		Code:              text(told.Code),
@@ -111,13 +111,13 @@ func report(told *tunnel.Report) *computerv1.TunnelReport {
 	}
 }
 
-func polling(read *tunnel.Polling) *computerv1.TunnelPolling {
+func polling(read *tunnel.Polling) *computer.TunnelPolling {
 	if read == nil {
 		return nil
 	}
-	return &computerv1.TunnelPolling{
+	return &computer.TunnelPolling{
 		RuntimeGeneration: text(read.RuntimeGeneration),
-		Samples: &computerv1.ConnectorPollingSamples{
+		Samples: &computer.ConnectorPollingSamples{
 			Cycles:            read.Cycles,
 			Errors:            read.Errors,
 			LastSuccessMillis: read.LastSuccessMillis,
@@ -127,11 +127,11 @@ func polling(read *tunnel.Polling) *computerv1.TunnelPolling {
 
 // health leaves out a snapshot the wire does not admit; the read then says only
 // which instance it was for.
-func health(read *tunnel.Health) *computerv1.TunnelHealth {
+func health(read *tunnel.Health) *computer.TunnelHealth {
 	if read == nil {
 		return nil
 	}
-	answer := &computerv1.TunnelHealth{
+	answer := &computer.TunnelHealth{
 		RuntimeGeneration:  text(read.RuntimeGeneration),
 		ExpectedInstanceId: text(read.ExpectedInstanceID),
 	}
@@ -144,13 +144,13 @@ func health(read *tunnel.Health) *computerv1.TunnelHealth {
 }
 
 // admitted asks the wire about the message as the desktop would read it.
-func admitted(shown *computerv1.ConnectorHealthSnapshot) bool {
+func admitted(shown *computer.ConnectorHealthSnapshot) bool {
 	raw, err := protojson.MarshalOptions{EmitDefaultValues: true}.Marshal(shown)
 	return err == nil && wire.Validate("ComputerConnectorHealthSnapshot", raw) == nil
 }
 
-func snapshot(read *connection.Sample) *computerv1.ConnectorHealthSnapshot {
-	result := &computerv1.ConnectorHealthSnapshot{
+func snapshot(read *connection.Sample) *computer.ConnectorHealthSnapshot {
+	result := &computer.ConnectorHealthSnapshot{
 		SnapshotAtMillis:       read.SnapshotAtMillis,
 		RuntimeInstanceId:      text(read.RuntimeInstanceID),
 		RuntimeStartedAtMillis: read.RuntimeStartedAtMillis,
@@ -161,14 +161,14 @@ func snapshot(read *connection.Sample) *computerv1.ConnectorHealthSnapshot {
 		Truncated:              read.Truncated,
 	}
 	if poll := read.ControlPlane; poll != nil {
-		result.ControlPlane = &computerv1.ConnectorControlHealth{
+		result.ControlPlane = &computer.ConnectorControlHealth{
 			Status:           text(poll.Status),
 			State:            text(poll.State),
 			Limited:          poll.Limited,
 			ObservedAtMillis: poll.ObservedAtMillis,
 		}
 		if d := poll.Details; d != nil {
-			result.ControlPlane.Details = &computerv1.ConnectorControlHealthDetails{
+			result.ControlPlane.Details = &computer.ConnectorControlHealthDetails{
 				LastAttemptMillis:     d.LastAttemptMillis,
 				LastSuccessMillis:     d.LastSuccessMillis,
 				LastErrorMillis:       d.LastErrorMillis,
@@ -184,14 +184,14 @@ func snapshot(read *connection.Sample) *computerv1.ConnectorHealthSnapshot {
 		}
 	}
 	if delivery := read.ResponseDelivery; delivery != nil {
-		result.ResponseDelivery = &computerv1.ConnectorDeliveryHealth{
+		result.ResponseDelivery = &computer.ConnectorDeliveryHealth{
 			Status:           text(delivery.Status),
 			State:            text(delivery.State),
 			Limited:          delivery.Limited,
 			ObservedAtMillis: delivery.ObservedAtMillis,
 		}
 		if d := delivery.Details; d != nil {
-			result.ResponseDelivery.Details = &computerv1.ConnectorDeliveryHealthDetails{
+			result.ResponseDelivery.Details = &computer.ConnectorDeliveryHealthDetails{
 				InProgress:          d.InProgress,
 				Attempts:            d.Attempts,
 				Retries:             d.Retries,

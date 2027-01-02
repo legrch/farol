@@ -3,19 +3,19 @@ package connection
 import (
 	"context"
 
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/exchange"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var observing = invocation.Call[wire.ComputerConnectorObserve, *computerv1.ConnectorObserved]{
+var observing = invocation.Call[wire.ComputerConnectorObserve, *computer.ConnectorObserved]{
 	Response: "ComputerConnectorObserved",
 }
 
 // Observe answers the state once it is later than the one asked about, or the
 // current one at the deadline.
-func (s *Server) Observe(ctx context.Context, in *computerv1.ConnectorObserve) (*computerv1.ConnectorObserved, error) {
+func (s *Server) Observe(ctx context.Context, in *computer.ConnectorObserve) (*computer.ConnectorObserved, error) {
 	until, err := exchange.Deadline(in.GetDeadlineMillis())
 	if err != nil {
 		return nil, invocation.ErrRequest
@@ -23,9 +23,9 @@ func (s *Server) Observe(ctx context.Context, in *computerv1.ConnectorObserve) (
 	waiting, done := context.WithDeadline(ctx, until)
 	defer done()
 	seen := s.owner.Watch(waiting, in.GetAfter())
-	reports := make([]*computerv1.ConnectorReport, 0, len(seen.Reports))
+	reports := make([]*computer.ConnectorReport, 0, len(seen.Reports))
 	for _, report := range seen.Reports {
-		reports = append(reports, &computerv1.ConnectorReport{
+		reports = append(reports, &computer.ConnectorReport{
 			Sequence:            report.Sequence,
 			Binding:             binding(report.Binding),
 			ComputerGeneration:  report.ComputerGeneration,
@@ -38,7 +38,7 @@ func (s *Server) Observe(ctx context.Context, in *computerv1.ConnectorObserve) (
 	if seen.OwnerStops > 0 {
 		stops = &seen.OwnerStops
 	}
-	return &computerv1.ConnectorObserved{
+	return &computer.ConnectorObserved{
 		Sequence:          seen.Sequence,
 		OwnerStops:        stops,
 		Step:              optional(string(seen.Step)),

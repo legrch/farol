@@ -16,7 +16,7 @@ import (
 	clauderepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/claude"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	profilerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/profile"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -67,7 +67,7 @@ func (r *container) startLocal(directory string) error {
 func localCalls(service *claudesvc.Service) invocation.Group {
 	return invocation.Group{
 		Register:   func(server *connect.Server) { clauderpc.New(service).Register(server) },
-		Procedures: []string{computerv1connect.ClaudeServiceObserveProcedure},
+		Procedures: []string{computer.ClaudeServiceObserveProcedure},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{clauderpc.Methods(opened)}
 		},

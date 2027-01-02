@@ -6,15 +6,15 @@ import (
 	"testing"
 	"time"
 
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
 func TestAnAnswerIsReadForACallerThatLeft(t *testing.T) {
 	gone, leave := context.WithCancel(t.Context())
 	leave()
-	server := New(nil, nil, func(ctx context.Context) (*computerv1.SettingsState, error) {
-		return &computerv1.SettingsState{}, ctx.Err()
+	server := New(nil, nil, func(ctx context.Context) (*computer.SettingsState, error) {
+		return &computer.SettingsState{}, ctx.Err()
 	}, nil)
 	if state, err := server.shown(gone); state == nil || err != nil {
 		t.Fatal(state, err)

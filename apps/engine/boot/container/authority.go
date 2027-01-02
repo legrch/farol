@@ -43,8 +43,7 @@ import (
 	profilerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/profile"
 	probesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/probe"
 	probeclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/probe"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -268,13 +267,13 @@ func (r *container) startConnection(area *authorityArea) error {
 
 // AuthorityCalls is the change of the Computer's authority and the holds that exclude
 // one. An answer carries what state reads; claim spends an effect's operation ID.
-func AuthorityCalls(change *authoritycap.Capability, holds *authoritysvc.Service, state func(context.Context) (*computerv1.SettingsState, error), claim func(string) error) invocation.Group {
+func AuthorityCalls(change *authoritycap.Capability, holds *authoritysvc.Service, state func(context.Context) (*computer.SettingsState, error), claim func(string) error) invocation.Group {
 	return invocation.Group{
 		Register: func(registered *connect.Server) { authorityrpc.New(change, holds, state).Register(registered) },
 		Procedures: []string{
-			computerv1connect.AuthorityServiceChangeAuthorityProcedure,
-			computerv1connect.AuthorityServiceHoldAuthorityProcedure,
-			computerv1connect.AuthorityServiceReleaseAuthorityProcedure,
+			computer.AuthorityServiceChangeAuthorityProcedure,
+			computer.AuthorityServiceHoldAuthorityProcedure,
+			computer.AuthorityServiceReleaseAuthorityProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{authorityrpc.Methods(opened, claim)}
@@ -284,18 +283,18 @@ func AuthorityCalls(change *authoritycap.Capability, holds *authoritysvc.Service
 
 // FoldersCalls are the owner's folder commands. The answer of a command carries
 // what state reads; claim spends an effect's operation ID.
-func FoldersCalls(approved *foldercap.Capability, folders *foldersvc.Service, state func(context.Context) (*computerv1.SettingsState, error), guided *guidesvc.Service,
+func FoldersCalls(approved *foldercap.Capability, folders *foldersvc.Service, state func(context.Context) (*computer.SettingsState, error), guided *guidesvc.Service,
 	claim func(string) error) invocation.Group {
 	return invocation.Group{
 		Register: func(registered *connect.Server) { folderrpc.New(approved, folders, state, guided).Register(registered) },
 		Procedures: []string{
-			computerv1connect.FolderServiceDiscardProcedure,
-			computerv1connect.FolderServicePickProcedure,
-			computerv1connect.FolderServiceCheckProcedure,
-			computerv1connect.FolderServiceGuideProcedure,
-			computerv1connect.FolderServiceObserveGuideProcedure,
-			computerv1connect.FolderServiceObserveProcedure,
-			computerv1connect.FolderServiceAcknowledgeProcedure,
+			computer.FolderServiceDiscardProcedure,
+			computer.FolderServicePickProcedure,
+			computer.FolderServiceCheckProcedure,
+			computer.FolderServiceGuideProcedure,
+			computer.FolderServiceObserveGuideProcedure,
+			computer.FolderServiceObserveProcedure,
+			computer.FolderServiceAcknowledgeProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{
@@ -311,9 +310,9 @@ func HostCalls(facts *hostcap.Capability) invocation.Group {
 	return invocation.Group{
 		Register: func(registered *connect.Server) { hostrpc.New(facts).Register(registered) },
 		Procedures: []string{
-			computerv1connect.HostServicePushProcedure,
-			computerv1connect.HostServiceEnterProcedure,
-			computerv1connect.HostServiceLeaveProcedure,
+			computer.HostServicePushProcedure,
+			computer.HostServiceEnterProcedure,
+			computer.HostServiceLeaveProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{envelope.When(facts != nil, func() map[string]envelope.Method { return hostrpc.Methods(opened) })}
@@ -327,8 +326,8 @@ func TunnelCalls(conduit *tunnelsvc.Service, checker *tunnelcap.Capability) invo
 	return invocation.Group{
 		Register: func(registered *connect.Server) { tunnelrpc.New(conduit, checker).Register(registered) },
 		Procedures: []string{
-			computerv1connect.TunnelServiceProbeProcedure,
-			computerv1connect.TunnelServiceObserveProcedure,
+			computer.TunnelServiceProbeProcedure,
+			computer.TunnelServiceObserveProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{tunnelrpc.Methods(opened)}

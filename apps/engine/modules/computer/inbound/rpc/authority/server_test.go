@@ -21,8 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	holdclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/hold"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -64,9 +63,9 @@ func (r *recorder) ReleaseHold(_ context.Context, command authoritysvc.ReleaseHo
 	return r.answered()
 }
 
-func (r *recorder) state(ctx context.Context) (*computerv1.SettingsState, error) {
+func (r *recorder) state(ctx context.Context) (*computer.SettingsState, error) {
 	r.reads++
-	return &computerv1.SettingsState{
+	return &computer.SettingsState{
 		Sequence: "1",
 		Served:   "none",
 	}, errors.Join(r.lost, ctx.Err())
@@ -75,12 +74,12 @@ func (r *recorder) state(ctx context.Context) (*computerv1.SettingsState, error)
 func (r *recorder) asked() int { return len(r.applied) + len(r.acquired) + len(r.released) }
 
 // opened are the methods over owner, opened as boot does.
-func opened(t *testing.T, changes Changes, holds reservations, state func(context.Context) (*computerv1.SettingsState, error)) map[string]envelope.Method {
+func opened(t *testing.T, changes Changes, holds reservations, state func(context.Context) (*computer.SettingsState, error)) map[string]envelope.Method {
 	t.Helper()
 	server := connect.NewServer()
 	New(changes, holds, state).Register(server)
-	methods, err := rpc.Bind(server, invocation.Name, computerv1connect.AuthorityServiceChangeAuthorityProcedure,
-		computerv1connect.AuthorityServiceHoldAuthorityProcedure, computerv1connect.AuthorityServiceReleaseAuthorityProcedure)
+	methods, err := rpc.Bind(server, invocation.Name, computer.AuthorityServiceChangeAuthorityProcedure,
+		computer.AuthorityServiceHoldAuthorityProcedure, computer.AuthorityServiceReleaseAuthorityProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,7 +276,7 @@ func TestAHoldWhoseAnswerIsLostIsGivenBack(t *testing.T) {
 	targetSlot, lost := slotcap.New(&sync.Mutex{}), errors.New("lost")
 	owner, held := holds(targetSlot)
 	taken := 0
-	methods := opened(t, new(recorder), owner, func(context.Context) (*computerv1.SettingsState, error) {
+	methods := opened(t, new(recorder), owner, func(context.Context) (*computer.SettingsState, error) {
 		if reserved(t, held) || targetSlot.Busy() {
 			taken++
 		}

@@ -6,7 +6,7 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
@@ -70,7 +70,7 @@ func Unconfirmed(cause error) error {
 // with the publication code and its cause stays reachable. An error that
 // already says unknown passes through, and nil stays nil.
 func AfterPublication(err error) error {
-	if err == nil || kernel.Marked(err) {
+	if err == nil || failure.Marked(err) {
 		return err
 	}
 	return Unconfirmed(err)

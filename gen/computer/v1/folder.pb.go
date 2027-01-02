@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: computer/v1/folder.proto
 
-package computerv1
+package computer
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -1117,7 +1117,7 @@ const file_computer_v1_folder_proto_rawDesc = "" +
 	"\aObserve\x12&.farol.computer.v1.FolderResultRequest\x1a'.farol.computer.v1.FolderMutationAnswer\"\x1b\xca\xf3\x18\x17computer.folder.observe\x12w\n" +
 	"\vAcknowledge\x12&.farol.computer.v1.FolderResultRequest\x1a\x1f.farol.computer.v1.FolderAnswer\"\x1f\xca\xf3\x18\x1bcomputer.folder.acknowledge\x12o\n" +
 	"\x05Guide\x12%.farol.computer.v1.FolderGuideRequest\x1a$.farol.computer.v1.FolderGuideAnswer\"\x19\xca\xf3\x18\x15computer.folder.guide\x12\x85\x01\n" +
-	"\fObserveGuide\x12,.farol.computer.v1.FolderObserveGuideRequest\x1a$.farol.computer.v1.FolderGuideAnswer\"!\xca\xf3\x18\x1dcomputer.folder.guide.observeB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
+	"\fObserveGuide\x12,.farol.computer.v1.FolderObserveGuideRequest\x1a$.farol.computer.v1.FolderGuideAnswer\"!\xca\xf3\x18\x1dcomputer.folder.guide.observeB2Z0github.com/legrch/farol/gen/computer/v1;computerb\x06proto3"
 
 var (
 	file_computer_v1_folder_proto_rawDescOnce sync.Once

@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: computer/v1/launch.proto
 
-package computerv1
+package computer
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -234,7 +234,7 @@ const file_computer_v1_launch_proto_rawDesc = "" +
 	"\x06fenced\x18\x06 \x01(\bR\x06fenced\x124\n" +
 	"\x05proof\x18\a \x01(\v2\x1e.farol.computer.v1.LaunchProofR\x05proof2\x80\x01\n" +
 	"\rLaunchService\x12o\n" +
-	"\aObserve\x12'.farol.computer.v1.LaunchObserveRequest\x1a\x1e.farol.computer.v1.LaunchState\"\x1b\xca\xf3\x18\x17computer.launch.observeB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
+	"\aObserve\x12'.farol.computer.v1.LaunchObserveRequest\x1a\x1e.farol.computer.v1.LaunchState\"\x1b\xca\xf3\x18\x17computer.launch.observeB2Z0github.com/legrch/farol/gen/computer/v1;computerb\x06proto3"
 
 var (
 	file_computer_v1_launch_proto_rawDescOnce sync.Once

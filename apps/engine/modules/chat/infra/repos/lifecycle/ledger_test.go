@@ -8,7 +8,7 @@ import (
 	"errors"
 	"testing"
 
-	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
@@ -20,7 +20,7 @@ func planRecordRaw(t *testing.T) []byte {
 		Scope             any
 		Revision          uint64
 		PublicationDigest string
-	}{scope, 0, digest}
+	}{scope, 0, sum}
 	operation := struct {
 		Source          any
 		OperationDigest string
@@ -28,7 +28,7 @@ func planRecordRaw(t *testing.T) []byte {
 		IntentDigest    string
 		WitnessDigest   string
 		Outcome         any `json:",omitempty"`
-	}{source, digest, digest, digest, digest, nil}
+	}{source, sum, sum, sum, sum, nil}
 	extension, err := json.Marshal([]any{operation})
 	if err != nil {
 		t.Fatal(err)
@@ -63,12 +63,12 @@ func storePlan(t *testing.T, r *Repo, p *physicalFixture, operation string, outc
 		Source: PlanHead{
 			Scope:             s.current.Scope,
 			Revision:          uint64(len(s.current.Writes)),
-			PublicationDigest: digest,
+			PublicationDigest: sum,
 		},
-		OperationDigest: hexdigest.Of([]byte(operation)),
-		BindingDigest:   digest,
-		IntentDigest:    digest,
-		WitnessDigest:   digest,
+		OperationDigest: digest.Of([]byte(operation)),
+		BindingDigest:   sum,
+		IntentDigest:    sum,
+		WitnessDigest:   sum,
 		Outcome:         outcome,
 	}
 	image := s.current
@@ -150,7 +150,7 @@ func TestPlanLedgerBoundsCanonicalAndOldBytesRemainExact(t *testing.T) {
 		func(b []byte) []byte { return bytes.Replace(b, []byte(`"plans":`), []byte(`"unrecognizedPlans":`), 1) },
 		func(b []byte) []byte { return bytes.Replace(b, []byte(`"version":3`), []byte(`"version":2`), 1) },
 		func(b []byte) []byte {
-			return bytes.Replace(b, []byte(`"WitnessDigest":"`+digest+`"`), []byte(`"WitnessDigest":"invalid"`), 1)
+			return bytes.Replace(b, []byte(`"WitnessDigest":"`+sum+`"`), []byte(`"WitnessDigest":"invalid"`), 1)
 		},
 		func(b []byte) []byte { return bytes.Replace(b, []byte(`"Revision":0`), []byte(`"Revision":1`), 1) },
 	} {
@@ -202,7 +202,7 @@ func TestPlanLedgerReadsOnlyClosedRemoteMetadata(t *testing.T) {
 	}
 	valid := PlanOutcome{
 		State:          "completed",
-		ResponseDigest: digest,
+		ResponseDigest: sum,
 		HTTPStatus:     200,
 	}
 	if err := stored(valid); err != nil {
@@ -250,8 +250,8 @@ func TestPlanLedgerCanonicalDuplicateNullAndPrivateFieldsAreRejected(t *testing.
 	}
 	for n, bad := range [][]byte{
 		bytes.Replace(raw, []byte(`,"plans":`), []byte(`,"plans":null,"plans":`), 1),
-		bytes.Replace(raw, []byte(`"WitnessDigest":"`+digest+`"`), []byte(`"WitnessDigest":"`+digest+`","Text":"private response"`), 1),
-		bytes.Replace(raw, []byte(`"WitnessDigest":"`+digest+`"`), []byte(`"WitnessDigest":"`+digest+`","Outcome":null`), 1),
+		bytes.Replace(raw, []byte(`"WitnessDigest":"`+sum+`"`), []byte(`"WitnessDigest":"`+sum+`","Text":"private response"`), 1),
+		bytes.Replace(raw, []byte(`"WitnessDigest":"`+sum+`"`), []byte(`"WitnessDigest":"`+sum+`","Outcome":null`), 1),
 	} {
 		if _, err := decode(bad, Limits{
 			Bytes:   1 << 20,

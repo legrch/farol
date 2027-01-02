@@ -16,7 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	turnrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/turn"
-	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
+	"github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -65,7 +65,7 @@ func served(t *testing.T, s History) map[string]envelope.Method {
 		Binding:  turnrpc.Binding,
 		Evidence: turnrpc.Evidence,
 	}).Register(server)
-	opened, err := rpc.Bind(server, invocation.Name, chatv1connect.HistoryServiceListProcedure, chatv1connect.HistoryServiceResultProcedure)
+	opened, err := rpc.Bind(server, invocation.Name, chat.HistoryServiceListProcedure, chat.HistoryServiceResultProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}

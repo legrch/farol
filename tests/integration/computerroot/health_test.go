@@ -20,7 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/mapping"
@@ -78,12 +78,12 @@ func healthString(value string) *string { return &value }
 
 // healthDirect asks the adapter for a health read without the closed wire schema,
 // so only its own conversion of the request can refuse it.
-func healthDirect(s *computerConnector, query wire.ComputerConnectorHealthRequest) (*computerv1.ConnectorHealthState, error) {
+func healthDirect(s *computerConnector, query wire.ComputerConnectorHealthRequest) (*computer.ConnectorHealthState, error) {
 	raw, err := json.Marshal(query)
 	if err != nil {
 		return nil, err
 	}
-	message := new(computerv1.ComputerConnectorHealthRequest)
+	message := new(computer.ComputerConnectorHealthRequest)
 	if err := protojson.Unmarshal(raw, message); err != nil {
 		return nil, err
 	}

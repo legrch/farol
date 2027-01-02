@@ -22,7 +22,7 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	fencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -35,7 +35,7 @@ func methodsOf(t *testing.T, lifetime Lifetime, raised Fence) map[string]envelop
 	t.Helper()
 	server := connect.NewServer()
 	New(lifetime, raised).Register(server)
-	opened, err := rpc.Bind(server, invocation.Name, computerv1connect.LaunchServiceObserveProcedure)
+	opened, err := rpc.Bind(server, invocation.Name, computer.LaunchServiceObserveProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}
