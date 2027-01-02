@@ -46,7 +46,7 @@ func quit(t *testing.T, runtime *role.Runtime, launch role.Launch, handoff strin
 // An established profile whose document is gone is not a first run: the runtime
 // of its next start writes and publishes nothing.
 func TestAnEstablishedProfileWithoutItsDocumentIsNotGivenADefault(t *testing.T) {
-	launch := role.Stateful(t, role.Mutable(t, role.First(t)))
+	launch := role.Mutable(t, role.First(t))
 	first := role.Start(t, launch, role.Generation)
 	if answer := published(t, first, "publish-established"); answer.Status != "done" || answer.State.Publication == nil {
 		t.Fatalf("no approval was published: %+v", answer)

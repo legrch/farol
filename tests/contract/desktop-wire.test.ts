@@ -12,6 +12,11 @@ import { performance } from "node:perf_hooks";
 import { Client } from "../../apps/desktop/engine/bridge/client.ts";
 import { BridgeError } from "../../apps/desktop/engine/bridge/errors.ts";
 import { spawnCore } from "../../apps/desktop/engine/bridge/spawn.ts";
+import { unstatedProfile } from "../../apps/desktop/engine/bridge/handshake.ts";
+import {
+  nativeArguments,
+  type NativeCoreLaunch,
+} from "../../apps/desktop/engine/bridge/launch.ts";
 import {
   Decoder,
   frame,
@@ -53,13 +58,24 @@ beforeAll(() => {
 }, 300_000);
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
+// A start over a private state directory of its own, as the desktop names one.
+// The engine makes its profile there and names it in its reply.
+function ownState(): NativeCoreLaunch {
+  return {
+    stateDirectory: mkdtempSync(join(directory, "state-")),
+    home: directory,
+    ownerId: "owner-desktop",
+  };
+}
+
 describe("K0 real inherited-pipe process", () => {
   it("selects Go Task model policy over the real pipe with legacy semantic parity", async () => {
     const client = await spawnCore(
       executable,
-      "task-policy-profile",
+      unstatedProfile,
       "k0-test",
       15_000,
+      ownState(),
     );
     try {
       const bridge = new TaskModelPolicyBridge(client);
@@ -129,7 +145,7 @@ describe("K0 real inherited-pipe process", () => {
       await client.closeAndObserve();
     }
   });
-  it("returns a measured exact process identity and explicit missing capabilities", async () => {
+  it("returns a measured exact process identity and refuses a read that names nothing", async () => {
     const started = performance.now();
     let client: Client | undefined;
     let phase = "spawn-and-handshake";
@@ -140,9 +156,10 @@ describe("K0 real inherited-pipe process", () => {
       const hello = vi.spyOn(Client.prototype, "handshake");
       client = await spawnCore(
         executable,
-        "disposable-profile",
+        unstatedProfile,
         "k0-test",
         15_000,
+        ownState(),
       );
       const identity = await hello.mock.results[0]!.value;
       hello.mockRestore();
@@ -178,8 +195,8 @@ describe("K0 real inherited-pipe process", () => {
       expect(() =>
         (capabilities as string[]).push("computer.settings.document.publish"),
       ).toThrow();
-      expect((await client.request("computer.workspace.read", {})).status).toBe(
-        "unavailable",
+      expect(await client.request("computer.workspace.read", {})).toMatchObject(
+        { status: "refused", code: "invalid_read_request" },
       );
       // A settled caller ID is not a lifetime fence: the call gets the next
       // wire sequence, and the reply maps back to the caller's ID.
@@ -213,12 +230,12 @@ describe("K0 real inherited-pipe process", () => {
   });
   it("refuses wrong build/profile/version and missing backend", async () => {
     await expect(
-      spawnCore(executable, "test", "wrong-build"),
+      spawnCore(executable, unstatedProfile, "wrong-build", 15_000, ownState()),
     ).rejects.toMatchObject({ state: "refused" });
     await expect(
       spawnCore(join(directory, "missing"), "test", "k0-test"),
     ).rejects.toMatchObject({ state: "unavailable" });
-    const child = spawn(executable, ["serve", "--profile", "test"]);
+    const child = spawn(executable, ["serve", ...nativeArguments(ownState())]);
     const client = new Client(child, true);
     try {
       expect(() => client.verifiedContext).toThrow("handshake_required");
@@ -229,7 +246,7 @@ describe("K0 real inherited-pipe process", () => {
             protocolMajor: 1,
             protocolMinor: 0,
             buildId: "k0-test",
-            profileId: "test",
+            profileId: unstatedProfile,
           },
           1000,
         ),
@@ -242,15 +259,20 @@ describe("K0 real inherited-pipe process", () => {
     }
   });
   it("carries a stale context refusal from the real backend, which writes no diagnostics", async () => {
-    const child = spawn(executable, ["serve", "--profile", "test"]);
+    const child = spawn(executable, ["serve", ...nativeArguments(ownState())]);
     let diagnostics = "";
     child.stderr.on("data", (chunk: Buffer) => {
       diagnostics += chunk.toString();
     });
     const decoder = new Decoder();
     const responses: unknown[] = [];
-    child.stdout.on("data", (chunk: Buffer) =>
-      decoder.push(chunk, (v) => responses.push(v)),
+    const answered = new Promise<unknown>((resolve) =>
+      child.stdout.on("data", (chunk: Buffer) =>
+        decoder.push(chunk, (v) => {
+          responses.push(v);
+          resolve(v);
+        }),
+      ),
     );
     const wireId = (sequence: number) =>
       `desktop-call:e0000000-0000-4000-8000-000000000001:${sequence}`;
@@ -264,18 +286,25 @@ describe("K0 real inherited-pipe process", () => {
             protocolMajor: 2,
             protocolMinor: 0,
             buildId: "k0-test",
-            profileId: "test",
+            profileId: unstatedProfile,
           },
         },
       }),
     );
+    // The engine names its profile in the reply.
+    const named = (await answered) as {
+      result: { context: { profileId: string } };
+    };
     child.stdin.write(
       frame({
         jsonrpc: "2.0",
         id: wireId(2),
         method: "core.status",
         params: {
-          context: { profileId: "test", backendGeneration: "old" },
+          context: {
+            profileId: named.result.context.profileId,
+            backendGeneration: "old",
+          },
           body: {},
         },
       }),

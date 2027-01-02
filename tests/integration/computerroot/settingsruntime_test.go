@@ -38,7 +38,7 @@ type editor struct {
 
 func newEditor(t *testing.T) *editor {
 	t.Helper()
-	launch := role.Stateful(t, role.Mutable(t, role.First(t)))
+	launch := role.Mutable(t, role.First(t))
 	folder := filepath.Join(role.Directory(t), "work")
 	e := &editor{
 		t:      t,

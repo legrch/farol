@@ -15,13 +15,18 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { Client } from "../../apps/desktop/engine/bridge/client";
+import { unstatedProfile } from "../../apps/desktop/engine/bridge/handshake";
 import { spawnCore } from "../../apps/desktop/engine/bridge/spawn";
 import { CodexDiscoveryBridge } from "../../apps/desktop/engine/bridge/task/discovery";
+import { profileParent } from "../support/settings";
 
 describe.runIf(process.platform === "linux")("Codex search over Go", () => {
   let root = "";
   let client: Client | undefined;
   let installed = "";
+  // Apart from the search's own files: a profile admits no ancestor that others
+  // may write, which the shared temporary directory is.
+  let state = "";
 
   beforeAll(async () => {
     root = await realpath(await mkdtemp(path.join(os.tmpdir(), "farol-find-")));
@@ -43,7 +48,14 @@ describe.runIf(process.platform === "linux")("Codex search over Go", () => {
     const home = process.env.HOME;
     process.env.HOME = path.join(root, "home");
     try {
-      client = await spawnCore(binary, "codex-search", "development", 15_000);
+      state = await realpath(
+        await mkdtemp(path.join(profileParent(), "farol-find-state-")),
+      );
+      client = await spawnCore(binary, unstatedProfile, "development", 15_000, {
+        stateDirectory: state,
+        home: path.join(root, "home"),
+        ownerId: "owner-desktop",
+      });
     } finally {
       process.env.HOME = home;
     }
@@ -51,6 +63,7 @@ describe.runIf(process.platform === "linux")("Codex search over Go", () => {
 
   afterAll(async () => {
     await client?.close();
+    if (state) await rm(state, { recursive: true, force: true });
     if (root) await rm(root, { recursive: true, force: true });
   });
 

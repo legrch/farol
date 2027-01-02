@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "../../apps/desktop/engine/bridge/client.ts";
 import { spawnCore } from "../../apps/desktop/engine/bridge/spawn.ts";
+import { unstatedProfile } from "../../apps/desktop/engine/bridge/handshake.ts";
 import { Decoder, frame } from "../../apps/desktop/engine/bridge/frame.ts";
 import {
   maxFrameBytes,
@@ -276,12 +277,19 @@ darwin("K1 real TS Client -> Go transport -> Computer native read", () => {
     expect(client.cleanupState).toBe("confirmed");
   });
 
-  it("refuses missing backend and keeps production Computer unavailable", async () => {
+  it("refuses missing backend and reads nothing before the owner approved a folder", async () => {
     await expect(
       spawnCore(join(directory, "missing"), "test", "development"),
     ).rejects.toMatchObject({ state: "unavailable" });
     // The native availability fixture has a scheduling budget under coverage.
-    const client = await spawnCore(production, "test", "development", 10_000);
+    const state = realpathSync(mkdtempSync(join(directory, "state-")));
+    const client = await spawnCore(
+      production,
+      unstatedProfile,
+      "development",
+      10_000,
+      { stateDirectory: state, home: state, ownerId: "owner-desktop" },
+    );
     try {
       expect(
         await client.request("computer.workspace.read", body(request), {
@@ -289,10 +297,11 @@ darwin("K1 real TS Client -> Go transport -> Computer native read", () => {
         }),
       ).toMatchObject({
         status: "unavailable",
-        code: "capability_unavailable",
+        code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
       });
     } finally {
       await client.close();
+      rmSync(state, { recursive: true, force: true });
     }
     expect(client.cleanupState).toBe("confirmed");
   }, 30_000);
