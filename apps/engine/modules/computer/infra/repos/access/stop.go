@@ -35,12 +35,12 @@ func (s *Repo) restoreStopLedger() error {
 	}
 	raw, err := s.disk.ReadStopLedger()
 	if marked && errors.Is(err, os.ErrNotExist) {
-		if s.disk.Finish(disk.StopJournal, document.StopLedgerMaxBytes, func(raw []byte) bool {
+		if err = s.disk.Finish(disk.StopJournal, document.StopLedgerMaxBytes, func(raw []byte) bool {
 			// A first ledger has one admission and nothing after it.
 			first, e := document.DecodeStopLedger(s.binding, raw)
 			return e == nil && len(first.Entries) == 1 && first.Entries[0].Phase == journal.StopAdmissionIntent
-		}) != nil {
-			return fault.Unavailable()
+		}); err != nil {
+			return err
 		}
 		raw, err = s.disk.ReadStopLedger()
 	}

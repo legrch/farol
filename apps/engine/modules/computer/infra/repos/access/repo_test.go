@@ -1474,3 +1474,32 @@ func TestOpeningSweepsWhatItsOwnWritesLeft(t *testing.T) {
 		t.Fatal("left", err)
 	}
 }
+
+// Creating a store refuses over what only a served profile leaves, through the
+// constructor that production calls.
+func TestCreateRefusesOverAServedProfile(t *testing.T) {
+	for name, content := range map[string]string{
+		lockName:                                    journalMarker,
+		transitionName:                              "{}",
+		stopLedgerName:                              "{}",
+		stopWitnessName:                             "{}",
+		"computer-connection-check.json":            "{}",
+		"computer-connection-check.present":         "{}",
+		"computer-connection-check-history.json":    "{}",
+		"computer-connection-check-history.present": "{}",
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := closeprobe.PrivateRoot(t)
+			if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if s, err := Create(root, testBinding, newClock()); err == nil {
+				s.Close()
+				t.Fatal("created over it")
+			}
+			if _, err := os.Lstat(filepath.Join(root, stateName)); !os.IsNotExist(err) {
+				t.Fatal("a store was made", err)
+			}
+		})
+	}
+}
