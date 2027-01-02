@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/reduction"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -115,7 +116,7 @@ func Left(operations []Operation, barrier *Barrier, unanswered []Asked, withheld
 			continue
 		}
 		if open.Kind == "commands" {
-			change = settings.ReduceCommands(change)
+			change = reduction.ReduceCommands(change)
 		}
 		changes = append(changes, change)
 	}

@@ -11,6 +11,8 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/reduction"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -62,18 +64,18 @@ type world struct {
 	published *document.Object
 	// carried is the measurement the last publication or amendment was given. amend
 	// fails telling it, and gone says that nobody took what was told.
-	carried *settings.Controls
+	carried *proof.Controls
 	amend   error
 	gone    bool
 	// bounded says the last withdrawal had a deadline of its own.
 	bounded bool
-	mark    mark
+	mark    markDisk
 }
 
 // mark is the mark of what is withheld, in memory: what it holds, the failures a
 // test gives it and what was asked of it.
-type mark struct {
-	held   settings.HeldAccess
+type markDisk struct {
+	held   reduction.HeldAccess
 	write  error
 	remove error
 	asked  []string
@@ -92,14 +94,14 @@ func verified(t *testing.T) *document.Object {
 	if err != nil {
 		t.Fatal(err)
 	}
-	proof, err := document.Decode([]byte(`{"profile":"readonly-computer/1","configRevision":1,"workspaceId":"` + folderID +
+	verified, err := document.Decode([]byte(`{"profile":"readonly-computer/1","configRevision":1,"workspaceId":"` + folderID +
 		`","runtimeGeneration":"r","buildId":"` + strings.Repeat("c", 64) + `","protocol":"p","verifiedAt":"2026-10-04T09:00:00.000Z"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	d, err := document.Parse(first.With("computer.workspaces", []any{folder}).
 		With("setup.computer.configured", true).With("setup.computer.reachable", "reachable").
-		With("setup.computer.verified", proof).With("computer.commands", "workspace").With("computer.filePolicy", "approved-roots-v1"))
+		With("setup.computer.verified", verified).With("computer.commands", "workspace").With("computer.filePolicy", "approved-roots-v1"))
 	if err != nil {
 		t.Fatal(err)
 	}

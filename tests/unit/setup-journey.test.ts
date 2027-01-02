@@ -37,7 +37,7 @@ describe("persisted startup entry", () => {
               },
             };
       const text = fs.readFileSync(
-        new URL("../../apps/desktop/boot/present.ts", import.meta.url),
+        new URL("../../apps/desktop/boot/window/present.ts", import.meta.url),
         "utf8",
       );
       // The presentation step hands the entry its saved settings and the whole

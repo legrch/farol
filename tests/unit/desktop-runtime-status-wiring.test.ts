@@ -11,7 +11,7 @@ import { composition, entry, everyStep, lends } from "../support/composition";
 // wiring as text; it executes nothing from the composition.
 
 async function read(): Promise<{ source: string; flat: string; body: string }> {
-  const source = composition("status");
+  const source = composition("window/status");
   const begin = source.indexOf("function runtimeStatus() {");
   expect(begin).toBeGreaterThanOrEqual(0);
   const body = source
@@ -75,7 +75,7 @@ describe("runtime status wiring in main", () => {
     );
     // The environment guard stays the module's own, never a copy.
     expect(source).toContain(
-      'import {\nWORKSPACE_EDIT_ACK_HOLD_ENV,\nWORKSPACE_EDIT_ACK_HOLD_INVALID,\ne2eBudget,\n} from "../settings/fault";',
+      'import {\nWORKSPACE_EDIT_ACK_HOLD_ENV,\nWORKSPACE_EDIT_ACK_HOLD_INVALID,\ne2eBudget,\n} from "../../settings/fault";',
     );
   });
 
@@ -112,13 +112,13 @@ describe("runtime status wiring in main", () => {
     const flat = (step: string) => composition(step).replace(/\s+/g, " ");
     const host = flat("host");
     // The IPC table takes the payload.
-    expect(flat("status")).toContain(
+    expect(flat("window/status")).toContain(
       " bootstrap, configureProduct: later.configureProduct,",
     );
     // The About panel, the Dock and the splash take the mark, the first and
     // last through the window chrome, which the host lends the one status.
     expect(host).toContain("brandImage: () => status.brandImage(),");
-    expect(flat("status")).toContain(
+    expect(flat("window/status")).toContain(
       "function brandImage() { return runtimeStatus().desktopBrandImage(); }",
     );
     expect(flat("startup")).toContain("app.dock?.setIcon(done.brandImage());");

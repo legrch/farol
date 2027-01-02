@@ -14,7 +14,8 @@ import (
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/reduction"
 	"github.com/legrch/farol/pkg/clock"
 )
 
@@ -49,9 +50,9 @@ func Complete[D any](deps D) D {
 
 type mark struct{}
 
-func (mark) ReadHeld() settings.HeldAccess      { return settings.HeldAccess{} }
-func (mark) SaveHeld(settings.HeldAccess) error { return nil }
-func (mark) DeleteHeld() error                  { return nil }
+func (mark) ReadHeld() reduction.HeldAccess      { return reduction.HeldAccess{} }
+func (mark) SaveHeld(reduction.HeldAccess) error { return nil }
+func (mark) DeleteHeld() error                   { return nil }
 
 // timers never expire.
 type timers struct{}
@@ -96,7 +97,7 @@ func (reservation) Changing() bool { return false }
 // probe checks no Codex.
 type probe struct{}
 
-func (probe) Check(context.Context, settings.CodexPick) (*peerport.CheckResult, error) {
+func (probe) Check(context.Context, proof.CodexPick) (*peerport.CheckResult, error) {
 	return nil, &domain.CodexFailure{Code: domain.CodexFailed}
 }
 

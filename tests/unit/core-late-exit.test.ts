@@ -3,7 +3,7 @@ import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Client } from "../../apps/desktop/engine/bridge/client";
-import { Decoder, frame } from "../../apps/desktop/engine/bridge/frame";
+import { Decoder, frame } from "../../apps/desktop/engine/bridge/channel/frame";
 import type { Request } from "../../apps/desktop/engine/bridge/wire";
 import { DesktopGoCore } from "../../apps/desktop/engine/host";
 

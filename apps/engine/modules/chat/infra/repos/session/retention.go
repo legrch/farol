@@ -64,5 +64,5 @@ func (s *Repo) prune(binding session.Binding, written string) error {
 	if len(removed) == 0 {
 		return nil
 	}
-	return s.disk.sync(s.layout.Checkpoints(binding))
+	return s.disk.Sync(s.layout.Checkpoints(binding))
 }

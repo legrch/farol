@@ -17,8 +17,8 @@ import type { ConnectionSeen } from "../../apps/desktop/engine/bridge/computer/c
 import {
   connectionChecking,
   connectionRuntime,
-} from "../../apps/desktop/computer/connector/projection";
-import { connectorStatus } from "../../apps/desktop/computer/connector/view";
+} from "../../apps/desktop/computer/connector/status/projection";
+import { connectorStatus } from "../../apps/desktop/computer/connector/status/view";
 import type { ConnectorSupervisorPorts } from "../../apps/desktop/computer/connector/host";
 import { menuBarReading, startMenuBar } from "../../apps/desktop/shell/menubar";
 import { createMenuBar } from "../../apps/desktop/shell/tray";

@@ -5,7 +5,7 @@ import { isTrustedIpcSender } from "../window/sender";
 import type { ChatGptRoute } from "../chatgpt/route";
 import type { ProductConfigurationService } from "../settings/product";
 import { channels } from "../ipc/channels";
-import { connectionChecking } from "../computer/connector/projection";
+import { connectionChecking } from "../computer/connector/status/projection";
 import {
   parseNavigationShortcuts,
   type NavigationShortcuts,

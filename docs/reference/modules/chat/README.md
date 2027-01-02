@@ -329,8 +329,10 @@ phase it led to is still read.
 it replaced wrote them, with the same operations in the same order of writes:
 session, admission lease, checkpoints and their retention, publication, deletion
 and the sweep of closed tasks; their schemas, digests and stored bytes are
-`internal/document` below it. Original sources, summaries, summary attempts and
-retirements are only read and removed: nothing writes them any more.
+`internal/document` below it, and the files on disk (their layout, budgets,
+bounded read and atomic write) are `internal/disk`. Original sources, summaries,
+summary attempts and retirements are only read and removed: nothing writes them
+any more.
 `app/ports/repo.ContextStore` is what the end of a compaction needs of it.
 Only the core opens that root: the desktop holds no reader or writer of it.
 

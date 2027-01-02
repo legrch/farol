@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { connectorCells } from "../../host/state";
 import { assembleConnector, type ConnectorAssemblyPorts } from "./assembly";
-import { createConnectorCommands } from "./command";
+import { createConnectorCommands } from "./command/command";
 import { createConnectorPing } from "./ping";
 import { openAdmission } from "../../../../tests/support/desktop-admission";
 
@@ -11,8 +11,8 @@ vi.mock("./ping", async (original) => {
   const real = await original<typeof import("./ping")>();
   return { ...real, createConnectorPing: vi.fn(real.createConnectorPing) };
 });
-vi.mock("./command", async (original) => {
-  const real = await original<typeof import("./command")>();
+vi.mock("./command/command", async (original) => {
+  const real = await original<typeof import("./command/command")>();
   return {
     ...real,
     createConnectorCommands: vi.fn(real.createConnectorCommands),

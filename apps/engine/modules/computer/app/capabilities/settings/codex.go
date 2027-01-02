@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -29,8 +30,8 @@ const codeUnconfigured = "CODEX_HOST_NOT_CONFIGURED"
 // Check is the check of a Codex as the owner of the authority has it made, and
 // what the settings then make of it. It runs the program without a turn, a lock or
 // the authority: whatever changes meanwhile is seen as its result is saved.
-func (s *Capability) Check(ctx context.Context, choice settings.CodexChoice) (capabilityport.CodexChecked, error) {
-	pick := settings.CodexPick{
+func (s *Capability) Check(ctx context.Context, choice proof.CodexChoice) (capabilityport.CodexChecked, error) {
+	pick := proof.CodexPick{
 		Path:     choice.Path,
 		Expected: choice.Expected,
 	}
@@ -57,10 +58,10 @@ func (s *Capability) Check(ctx context.Context, choice settings.CodexChoice) (ca
 	}}
 	var host settings.Host
 	if err == nil {
-		host, err = settings.HostOf(found, s.deps.BuildID)
+		host, err = proof.HostOf(found, s.deps.BuildID)
 	}
 	if err != nil {
-		failed := settings.FailureOf(err)
+		failed := proof.FailureOf(err)
 		out.Failed = failed.Code
 		if failed.Code == domain.CodexStale {
 			return out, ctx.Err()
@@ -68,12 +69,12 @@ func (s *Capability) Check(ctx context.Context, choice settings.CodexChoice) (ca
 		look, done := s.deps.Deadlines.WithTimeout(ctx, lookLimit)
 		canonical := s.deps.CodexFiles.Canonical(look, pick.Path)
 		done()
-		rule := settings.OfSavedHost(pick.Path, canonical, settings.RecordedOf(failed))
+		rule := settings.OfSavedHost(pick.Path, canonical, proof.RecordedOf(failed))
 		if choice.Path == "" {
-			rule = settings.StillOf(saved, rule)
+			rule = proof.StillOf(saved, rule)
 		} else {
 			// A pick that failed says nothing about what was chosen after it.
-			rule = settings.WhileOf(saved, rule)
+			rule = proof.WhileOf(saved, rule)
 		}
 		out.Unchanged = func(ctx context.Context) bool { return s.leaves(ctx, rule) }
 		change := request.Change{
@@ -91,7 +92,7 @@ func (s *Capability) Check(ctx context.Context, choice settings.CodexChoice) (ca
 	if !found.Handoff.Supported() {
 		host.MissingPath = s.missing(ctx)
 	}
-	rule := settings.StillOf(saved, settings.RecordHost(host, stamp(s.deps.Now())))
+	rule := proof.StillOf(saved, settings.RecordHost(host, stamp(s.deps.Now())))
 	change := request.Change{
 		Rule: rule,
 		Host: true,
@@ -118,11 +119,11 @@ func (s *Capability) announcing(change request.Change) func(context.Context) (un
 
 // examine has the pick checked within its bound. Where that or ctx ends first the
 // check is given up, and its program with it.
-func (s *Capability) examine(ctx context.Context, pick settings.CodexPick) (settings.Checked, *settings.SchemaRefusal, error) {
+func (s *Capability) examine(ctx context.Context, pick proof.CodexPick) (proof.Checked, *proof.SchemaRefusal, error) {
 	bounded, done := s.deps.Deadlines.WithTimeout(ctx, choiceLimit)
 	defer done()
-	var found settings.Checked
-	var refused *settings.SchemaRefusal
+	var found proof.Checked
+	var refused *proof.SchemaRefusal
 	var err error
 	over := make(chan struct{})
 	go func() {
@@ -146,12 +147,12 @@ func (s *Capability) examine(ctx context.Context, pick settings.CodexPick) (sett
 	case <-over:
 	case <-ending.Done():
 	}
-	return settings.Checked{}, nil, &domain.CodexFailure{Code: domain.CodexFailed}
+	return proof.Checked{}, nil, &domain.CodexFailure{Code: domain.CodexFailed}
 }
 
 // missing is the path of the saved Codex where no file is at it any more.
 func (s *Capability) missing(ctx context.Context) string {
-	saved := settings.SavedCodexOf(s.Current(ctx)).Path
+	saved := proof.SavedCodexOf(s.Current(ctx)).Path
 	if saved == "" {
 		return ""
 	}
@@ -166,7 +167,7 @@ func (s *Capability) missing(ctx context.Context) string {
 // chosen is the saved Codex as a check begins, nil where no document is known. It is
 // false where a write was never read back and the file still cannot be read: what is
 // shown then may be a Codex that the owner replaced or removed.
-func (s *Capability) chosen(ctx context.Context) (*settings.SavedCodex, bool) {
+func (s *Capability) chosen(ctx context.Context) (*proof.SavedCodex, bool) {
 	shown := s.Snapshot(ctx)
 	if shown.Unread {
 		leave := s.enter(ctx)
@@ -183,7 +184,7 @@ func (s *Capability) chosen(ctx context.Context) (*settings.SavedCodex, bool) {
 	if shown.Document == nil {
 		return nil, true
 	}
-	saved := settings.SavedCodexOf(shown.Document)
+	saved := proof.SavedCodexOf(shown.Document)
 	return &saved, true
 }
 

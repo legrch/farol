@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-// Source text of the desktop composition for the wiring tests. Each step is one
+// Source text of the desktop composition for the wiring tests, by its path below
+// boot: "chat" or "window/status". Each step is one
 // function, so one level of indentation is removed: a port object then starts
 // at column zero, as it did when the wiring was module code.
 
@@ -24,7 +25,10 @@ export function entry(): string {
 export function everyStep(): string {
   return [
     entry(),
-    ...readdirSync(path.dirname(compositionPath("host")))
+    ...readdirSync(path.dirname(compositionPath("host")), {
+      encoding: "utf8",
+      recursive: true,
+    })
       .filter((name) => name.endsWith(".ts") && name !== "run.ts")
       .map((name) => composition(name.slice(0, -3))),
   ].join("\n");

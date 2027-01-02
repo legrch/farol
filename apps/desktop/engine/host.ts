@@ -3,12 +3,12 @@ import { randomUUID } from "node:crypto";
 import type { BuildIdentity } from "../ipc/shell/identity";
 import { encodeShellLaunch } from "./bridge/computer/shell.ts";
 import { BridgeError } from "./bridge/errors.ts";
-import { unstatedProfile } from "./bridge/handshake.ts";
+import { unstatedProfile } from "./bridge/channel/handshake.ts";
 import {
   copyNativeCodexReadLaunch,
   type NativeCodexReadSelection,
-} from "./bridge/launch.ts";
-import type { BackendLifecycleObservation } from "./bridge/lifecycle.ts";
+} from "./bridge/process/launch.ts";
+import type { BackendLifecycleObservation } from "./bridge/process/lifecycle.ts";
 import type { Context } from "./bridge/wire.ts";
 import type { ProductSettings } from "../ipc/configuration/contract";
 import {

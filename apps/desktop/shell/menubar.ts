@@ -5,7 +5,7 @@ import type {
 import {
   connectionChecking,
   connectionRuntime,
-} from "../computer/connector/projection";
+} from "../computer/connector/status/projection";
 import {
   connectionFacts,
   connectionState,

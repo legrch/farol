@@ -67,8 +67,8 @@ func record(d *document.Object) (connector.Settings, error) {
 	return out, json.Unmarshal(document.Compact(facts), &out)
 }
 
-// as reads one object of a parsed input as the value of the same member names.
-func as[T any](object *document.Object) (value T, err error) {
+// As reads one object of a parsed input as the value of the same member names.
+func As[T any](object *document.Object) (value T, err error) {
 	if object == nil {
 		return value, domain.ErrSettingsNothing
 	}
@@ -250,7 +250,7 @@ func Patched(d, patch *document.Object) (*document.Object, error) {
 		return nil, domain.ErrSettingsInput
 	}
 	held := func(id string) bool {
-		_, at := folderAt(d.List("computer.workspaces"), id)
+		_, at := FolderAt(d.List("computer.workspaces"), id)
 		return at >= 0
 	}
 	removed, removes := patch.Member("removed")
@@ -290,7 +290,7 @@ func Patched(d, patch *document.Object) (*document.Object, error) {
 	}
 	for _, member := range patch.List("folders") {
 		change, _ := member.(*document.Object)
-		workspace, at := folderAt(workspaces, change.Text("workspaceId"))
+		workspace, at := FolderAt(workspaces, change.Text("workspaceId"))
 		if at < 0 {
 			return nil, domain.ErrFolderMissing
 		}
@@ -313,8 +313,8 @@ func Patched(d, patch *document.Object) (*document.Object, error) {
 	return narrowClaude(next, patch)
 }
 
-// folderAt finds a saved folder and its place, or -1.
-func folderAt(workspaces []any, id string) (*document.Object, int) {
+// FolderAt finds a saved folder and its place, or -1.
+func FolderAt(workspaces []any, id string) (*document.Object, int) {
 	for at, member := range workspaces {
 		if workspace, _ := member.(*document.Object); workspace.Text("workspaceId") == id {
 			return workspace, at

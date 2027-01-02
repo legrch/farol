@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	deliverycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -101,7 +102,7 @@ func pendEdit(t *testing.T, launch role.Launch) {
 		IDs:       fixtureIDs(func() string { return "00000000-0000-4000-8000-0000000000aa" }),
 	}))
 	_ = saved.Initialize(context.Background(), false)
-	held := saved.Deliveries(settings.Scope{
+	held := deliverycap.Record(saved, settings.Scope{
 		ProfileID: launch.Profile.ProfileID,
 		OwnerID:   launch.OwnerID,
 	})

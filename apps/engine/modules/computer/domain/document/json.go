@@ -21,6 +21,14 @@ type Pair struct {
 	Value any
 }
 
+// PairOf is the pair of a key and its value.
+func PairOf(key string, value any) Pair {
+	return Pair{
+		Key:   key,
+		Value: value,
+	}
+}
+
 // New makes an object with the members in the given order.
 func New(pairs ...Pair) *Object {
 	object := &Object{values: map[string]any{}}

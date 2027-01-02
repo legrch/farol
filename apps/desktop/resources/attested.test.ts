@@ -12,7 +12,7 @@ import {
 } from "./attested.ts";
 import type { Client } from "../engine/bridge/client.ts";
 import { BridgeError } from "../engine/bridge/errors.ts";
-import { spawnCore } from "../engine/bridge/spawn.ts";
+import { spawnCore } from "../engine/bridge/process/spawn.ts";
 
 import { recordTerminal } from "../engine/bridge/chat/recorder.ts";
 vi.mock("../engine/bridge/chat/recorder.ts", async (importOriginal) => ({
@@ -22,8 +22,10 @@ vi.mock("../engine/bridge/chat/recorder.ts", async (importOriginal) => ({
   recordTerminal: vi.fn(),
 }));
 
-vi.mock("../engine/bridge/spawn.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../engine/bridge/spawn.ts")>()),
+vi.mock("../engine/bridge/process/spawn.ts", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("../engine/bridge/process/spawn.ts")
+  >()),
   spawnCore: vi.fn(),
 }));
 

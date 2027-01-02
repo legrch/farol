@@ -6,6 +6,7 @@ import (
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/reduction"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -19,7 +20,7 @@ const roomRetry = 30 * time.Second
 func (s *Capability) judge() {
 	current := s.current()
 	withheld := !s.asked.None() && (current == nil || !s.asked.Covered(s.floored(current)))
-	var stays *settings.AccessStays
+	var stays *reduction.AccessStays
 	if withheld && current != nil {
 		stays = s.asked.Stays(s.floored(current))
 	}

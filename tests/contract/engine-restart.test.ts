@@ -22,8 +22,8 @@ import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 
 import type { Client } from "../../apps/desktop/engine/bridge/client.ts";
 import type { ClientEnd } from "../../apps/desktop/engine/bridge/listeners.ts";
-import { spawnCore } from "../../apps/desktop/engine/bridge/spawn.ts";
-import { Decoder } from "../../apps/desktop/engine/bridge/frame.ts";
+import { spawnCore } from "../../apps/desktop/engine/bridge/process/spawn.ts";
+import { Decoder } from "../../apps/desktop/engine/bridge/channel/frame.ts";
 import { TaskRegistryBridge } from "../../apps/desktop/engine/bridge/chat/registry.ts";
 import { SettingsDocuments } from "../../apps/desktop/engine/bridge/computer/settings.ts";
 import type { Request } from "../../apps/desktop/engine/bridge/wire.ts";

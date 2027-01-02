@@ -11,7 +11,7 @@ import { dependencyFences } from "../../apps/desktop/renderer/command/admission/
 import { recoverableKeyFence } from "../../apps/desktop/renderer/computer/connection/recovery";
 import { setupStepCheck } from "../../apps/desktop/renderer/pages/setup/gate";
 import { initial } from "../../apps/desktop/renderer/window/snapshot";
-import { createConnectorCommands } from "../../apps/desktop/computer/connector/command";
+import { createConnectorCommands } from "../../apps/desktop/computer/connector/command/command";
 import { openAdmission } from "../support/desktop-admission";
 import { deferred } from "./fixture";
 import {

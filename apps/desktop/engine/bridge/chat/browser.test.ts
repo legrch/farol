@@ -9,7 +9,7 @@ import {
 } from "./browser.ts";
 import { Client } from "../client.ts";
 import { BridgeError } from "../errors.ts";
-import { Decoder, frame } from "../frame.ts";
+import { Decoder, frame } from "../channel/frame.ts";
 import type {
   BrowserCommand,
   BrowserControlFact,

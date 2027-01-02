@@ -9,6 +9,7 @@ import (
 
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/disk"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 )
 
@@ -25,7 +26,7 @@ func (s *Repo) FindAttempt(ctx context.Context, p repoport.TraceParams) (*sessio
 	if !session.Named(p.OperationID) {
 		return nil, refused(attemptIDInvalid)
 	}
-	attempt, found, err := s.attempt(Keyed(s.layout.Attempts(p.Binding), p.OperationID), p.Binding)
+	attempt, found, err := s.attempt(disk.Keyed(s.layout.Attempts(p.Binding), p.OperationID), p.Binding)
 	if err == nil && found && attempt.OperationID != p.OperationID {
 		return nil, refused(attemptIDMismatch)
 	}
@@ -58,7 +59,7 @@ func (s *Repo) attempts(binding session.Binding) ([]session.Attempt, error) {
 	}
 	var out []session.Attempt
 	for _, name := range entries {
-		if !keyed(name) {
+		if !disk.IsKeyed(name) {
 			continue
 		}
 		attempt, found, err := s.attempt(filepath.Join(directory, name), binding)
@@ -81,7 +82,7 @@ func (s *Repo) DeleteAttempt(ctx context.Context, p repoport.TraceParams) error 
 		return refused(attemptIDInvalid)
 	}
 	defer s.owner(p.Binding)()
-	return s.remove(Keyed(s.layout.Attempts(p.Binding), p.OperationID))
+	return s.remove(disk.Keyed(s.layout.Attempts(p.Binding), p.OperationID))
 }
 
 // retirement reads the retirement of a context, or false when there is none.

@@ -207,7 +207,7 @@ K0 events admit only `changed` and `gap`, binding context, stream and decimal se
 A start can take long: a large store, a volume that answers late, a predecessor
 that still holds the store. Quit ends it instead of waiting it out. While the
 desktop checks its own resources nothing was written and nothing was spawned, so
-the start ends at once ([`abandon.ts`](../apps/desktop/engine/bridge/abandon.ts)). A
+the start ends at once ([`abandon.ts`](../apps/desktop/engine/bridge/process/abandon.ts)). A
 spawned engine that has not answered the handshake is sent SIGTERM, also while it
 still reads or has not taken its Shell metadata. The engine does not handle that
 signal: it ends where it is. Nothing was asked of it, and what
@@ -296,7 +296,7 @@ The late answer of such a question is known for what it is.
 The answer of any other call is final for somebody. That is every effect without a
 receiver, and the methods that are reads by their wire kind but hand something out
 once, record something, or have an owner that gives its channel up with the answer:
-`expiresAlone` in [`lane.ts`](../apps/desktop/engine/bridge/lane.ts) names them. Losing
+`expiresAlone` in [`lane.ts`](../apps/desktop/engine/bridge/channel/lane.ts) names them. Losing
 such a call ends the connection, and its outcome is unknown.
 
 Go serves one ordinary request after the other. A read without a receiver

@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
 )
 
 func TestFilePolicyRequiresTwoExplicitValidStrings(t *testing.T) {
@@ -83,9 +83,9 @@ func TestContradictionsCannotSettleAWithdrawal(t *testing.T) {
 		},
 		{
 			Command: `{"kind":"host.select-discovered-codex","path":"/a"}`,
-			Codex: &settings.CodexChoice{
+			Codex: &proof.CodexChoice{
 				Path: "/b",
-				Expected: &settings.Codex{
+				Expected: &proof.Codex{
 					ExecutablePath:   "/b",
 					ExecutableSHA256: "x",
 				},

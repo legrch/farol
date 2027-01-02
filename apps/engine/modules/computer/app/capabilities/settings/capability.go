@@ -19,6 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/reduction"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -83,7 +84,7 @@ type Outcome struct {
 	Error    string
 	Held     string
 	Withheld bool
-	Stays    *settings.AccessStays
+	Stays    *reduction.AccessStays
 	Served   settings.Served
 	// SourceChanged says a credential settlement found another durable document.
 	SourceChanged bool
@@ -150,7 +151,7 @@ type Capability struct {
 	holding string
 	// withheld is what the asked documents say of the held one; see judge.
 	withheld bool
-	stays    *settings.AccessStays // protected by mu
+	stays    *reduction.AccessStays // protected by mu
 	floor    uint64
 	fenced   bool
 	// sequence counts the states shown; changed is closed at each one.
@@ -162,7 +163,7 @@ type Capability struct {
 	// probing is the check that measures it without being asked.
 	probing probing
 	// leases are the holds of admitted edits. A hold ends without a turn.
-	leases map[string]peerport.DocumentLease
+	leases leases
 	// owed says a write withdrew the approval and published none. It is not
 	// tried while heldBack, as the file would give back what a write was to take
 	// away, nor before retry. One Restore of it at a time runs beside a caller
@@ -183,15 +184,11 @@ type Capability struct {
 	withdrawn bool
 	// asked are the reductions that are not known as saved: what is published
 	// gives no more than any of them; see held.go.
-	asked settings.Holds
-	// announced is the owner's reduction under way. recalled says the mark was
-	// read, onDisk what it was last given to say, and recorded that it does.
-	announced *settings.Reduction
-	recalled  bool
-	recorded  bool
-	onDisk    settings.HeldAccess
-	// marking is the call to the mark that is under way, or not yet taken in.
-	marking *marking
+	asked reduction.Holds
+	// announced is the owner's reduction under way.
+	announced *reduction.Reduction
+	// disk is what is known of the mark of what is held.
+	disk mark
 	// inherited says that asked holds a change of the engine before this one, or
 	// one that is not known: what is published may still be there.
 	inherited bool
@@ -220,6 +217,10 @@ func New(deps Deps) *Capability {
 		sequence: 1,
 		changed:  make(chan struct{}),
 		served:   settings.Served{Kind: settings.ServedNone},
-		leases:   map[string]peerport.DocumentLease{},
+		leases:   newLeases(),
+		disk: mark{
+			port:   deps.Held,
+			timers: deps.Timers,
+		},
 	}
 }

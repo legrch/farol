@@ -8,7 +8,7 @@ import type {
   DirectChatStart,
   GoReadonlyConversation,
 } from "../settings/chatgpt";
-import type { QuitTrace, QuitTracePhase } from "./quit/trace";
+import type { QuitTrace, QuitTracePhase } from "./quit/record/trace";
 import type { RuntimeReady } from "./runtime/start";
 import type { EngineState } from "../ipc/shell/runtime";
 import type { BrowserWindow, WebContentsView } from "electron";

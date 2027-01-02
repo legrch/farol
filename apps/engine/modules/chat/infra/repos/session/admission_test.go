@@ -11,6 +11,7 @@ import (
 
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/disk"
 	"github.com/legrch/farol/tests/support/retained"
 )
 
@@ -98,7 +99,7 @@ func TestRejectsChangesAgainstADurableAdmission(t *testing.T) {
 	}
 	// A conflict gave the lease back.
 	check(t, s.ReleaseGrant(ctx, granted(t, s)))
-	for _, epoch := range []int64{0, -1, largest + 1} {
+	for _, epoch := range []int64{0, -1, disk.Largest + 1} {
 		_, err := s.AdmitAttempt(ctx, session.Admission{
 			Binding:     binding,
 			SourceEpoch: epoch,
@@ -118,7 +119,7 @@ func TestAWithdrawnAdmissionTakesItsOriginal(t *testing.T) {
 	}{{"another compaction", "automatic-atlantic-1", false}, {"the same operation", asked.OperationID, true}} {
 		t.Run(c.name, func(t *testing.T) {
 			s := opened(t, root(t))
-			laid(t, Keyed(s.layout.Originals(binding), asked.OperationID), retained.Original(session.Original{
+			laid(t, disk.Keyed(s.layout.Originals(binding), asked.OperationID), retained.Original(session.Original{
 				OperationID:    asked.OperationID,
 				Binding:        binding,
 				Source:         asked.Source,
@@ -164,20 +165,20 @@ func TestAFailedAdmissionIsRefusedUntilARecordMayExist(t *testing.T) {
 			check(t, s.directory(s.layout.Epochs(binding)))
 			check(t, s.directory(s.layout.Boundaries(binding)))
 			seen := 0
-			s.disk.around = func(at string, do func() error) error {
+			s.disk = disk.Over(func(at string, do func() error) error {
 				if at == step {
 					if seen++; seen == nth+1 {
 						return fault
 					}
 				}
 				return do()
-			}
+			})
 			_, err := s.AdmitAttempt(ctx, session.Admission{
 				Binding:     binding,
 				SourceEpoch: 1,
 				Request:     asked,
 			})
-			s.disk.around = nil
+			s.disk = disk.Over(disk.Direct)
 			records := matching(files(t, dir), "admissions/")
 			switch {
 			case err == nil:
@@ -212,14 +213,14 @@ func TestAReleaseNeedsTheLeaseItGrants(t *testing.T) {
 		SessionKey: "x",
 		Token:      "x",
 	}), "CONTEXT_ADMISSION_LEASE_KEY_INVALID")
-	s.disk.around = func(step string, do func() error) error {
+	s.disk = disk.Over(func(step string, do func() error) error {
 		if step == "parent" {
 			return errors.New("no sync")
 		}
 		return do()
-	}
+	})
 	doubt(t, s.ReleaseGrant(ctx, grant), "no sync")
-	s.disk.around = nil
+	s.disk = disk.Over(disk.Direct)
 	refusal(t, s.ReleaseGrant(ctx, grant), "CONTEXT_ADMISSION_LEASE_MISSING")
 }
 
@@ -253,7 +254,7 @@ func TestALeaseThatCouldNotBeReleasedIsTakenBack(t *testing.T) {
 		unlock = held
 	}
 	created := 0
-	s.disk.around = func(step string, do func() error) error {
+	s.disk = disk.Over(func(step string, do func() error) error {
 		// The second record created is the first admission, after the lease.
 		if step == "create" {
 			if created++; created == 2 {
@@ -262,14 +263,14 @@ func TestALeaseThatCouldNotBeReleasedIsTakenBack(t *testing.T) {
 			}
 		}
 		return do()
-	}
+	})
 	_, err := s.AdmitAttempt(ctx, session.Admission{
 		Binding:     binding,
 		SourceEpoch: 1,
 		Request:     asked,
 	})
 	doubt(t, err, "")
-	s.disk.around = nil
+	s.disk = disk.Over(disk.Direct)
 	unlock()
 	retried(t, s)
 

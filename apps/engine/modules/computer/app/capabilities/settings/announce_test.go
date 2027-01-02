@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/reduction"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/tests/support/settingsfixture"
@@ -64,7 +65,7 @@ func relaunch(t *testing.T, w *world) *Capability {
 		t:      t,
 		file:   w.file,
 		served: true,
-		mark:   mark{held: w.mark.held},
+		mark:   markDisk{held: w.mark.held},
 	}
 	s, _ := started(t, next)
 	s.Publish(t.Context(), Left{})
@@ -264,7 +265,7 @@ func TestAnUnknownMarkEndsByHisWordAlone(t *testing.T) {
 	w := &world{
 		t:    t,
 		file: verified(t),
-		mark: mark{held: settings.HeldAccess{Unknown: true}},
+		mark: markDisk{held: reduction.HeldAccess{Unknown: true}},
 	}
 	s := relaunch(t, w)
 	for _, command := range []request.Change{removal, another(true), rename} {
@@ -282,7 +283,7 @@ func TestHisWordOutlivesAMarkThatCannotBeRemoved(t *testing.T) {
 	s, w := open(t, taken)
 	w.save = errPort
 	outcome(t, owned(t, s, removal), Refused, codeWriteFailed)
-	for name, held := range map[string]settings.HeldAccess{
+	for name, held := range map[string]reduction.HeldAccess{
 		"known":   w.mark.held,
 		"unknown": {Unknown: true},
 	} {
@@ -290,7 +291,7 @@ func TestHisWordOutlivesAMarkThatCannotBeRemoved(t *testing.T) {
 			w := &world{
 				t:    t,
 				file: taken,
-				mark: mark{held: held},
+				mark: markDisk{held: held},
 			}
 			s := relaunch(t, w)
 			withheld(t, s, w, true)
@@ -309,7 +310,7 @@ func TestHisWordOutlivesAMarkThatCannotBeRemoved(t *testing.T) {
 			w = &world{
 				t:    t,
 				file: taken,
-				mark: mark{held: held},
+				mark: markDisk{held: held},
 			}
 			s = relaunch(t, w)
 			w.save = errPort
@@ -332,14 +333,14 @@ func TestAStartComparesTheMarkWithTheFile(t *testing.T) {
 	w = &world{
 		t:    t,
 		file: made,
-		mark: mark{held: held},
+		mark: markDisk{held: held},
 	}
 	withheld(t, relaunch(t, w), w, false)
 	w = &world{
 		t:     t,
 		file:  saved,
 		loads: 1,
-		mark:  mark{held: held},
+		mark:  markDisk{held: held},
 	}
 	s = New(settingsfixture.Complete(Deps{
 		Documents: w,
@@ -394,17 +395,17 @@ func TestAStartEndsTheMarkOverMoreExclusionsThanAnApprovalHolds(t *testing.T) {
 	}
 	before := verified(t).With("setup.computer.verified", nil).With("computer.workspaces", folders)
 	after := before.With("computer.workspaces", folders[1:])
-	held := settings.HeldAccess{Reductions: []settings.Reduction{{Before: before, Lowered: after}}}
+	held := reduction.HeldAccess{Reductions: []reduction.Reduction{{Before: before, Lowered: after}}}
 	w := &world{
 		t:    t,
 		file: after,
-		mark: mark{held: held},
+		mark: markDisk{held: held},
 	}
 	withheld(t, relaunch(t, w), w, false)
 	w = &world{
 		t:    t,
 		file: before,
-		mark: mark{held: held},
+		mark: markDisk{held: held},
 	}
 	withheld(t, relaunch(t, w), w, true)
 }
@@ -414,7 +415,7 @@ func TestAStartEndsTheMarkOverMoreExclusionsThanAnApprovalHolds(t *testing.T) {
 func TestAMixedChangeThatWasSavedIsNotHeldByItsMark(t *testing.T) {
 	saved := afterChange(t, verified(t), excluding("/a/b"))
 	s, w := open(t, saved)
-	var held settings.HeldAccess
+	var held reduction.HeldAccess
 	w.on = map[string]func(){"saved": func() { held = w.mark.held }}
 	outcome(t, owned(t, s, excluding("/a/secrets")), Done, "")
 	w.mark.held = held
@@ -830,7 +831,7 @@ func TestAMarkThatStayedHoldsNothingThatWasGivenSince(t *testing.T) {
 	w = &world{
 		t:    t,
 		file: since,
-		mark: mark{held: held},
+		mark: markDisk{held: held},
 	}
 	withheld(t, relaunch(t, w), w, false)
 	// The folder that was taken away is held beside the new one.
@@ -838,7 +839,7 @@ func TestAMarkThatStayedHoldsNothingThatWasGivenSince(t *testing.T) {
 	w = &world{
 		t:    t,
 		file: both,
-		mark: mark{held: held},
+		mark: markDisk{held: held},
 	}
 	withheld(t, relaunch(t, w), w, true)
 }

@@ -3,8 +3,8 @@ package settings
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/reduction"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // Left is what the desktop's call for a publication carries of what was left open.
@@ -140,13 +140,13 @@ func (s *Capability) commit(ctx context.Context, w writing) Outcome {
 		s.settleMark()
 		refused := s.refused(codeWriteFailed)
 		// A removal that the disk has not answered may still take the mark away.
-		if s.marking != nil && s.heldAlone() {
+		if s.disk.marking != nil && s.heldAlone() {
 			refused.Code = heldHere[Refused]
 		}
 		return s.judged(refused)
 	}
 	outcome := s.store(ctx, w)
-	var asked *settings.Reduction
+	var asked *reduction.Reduction
 	if byOwner(ctx) {
 		asked, s.announced = s.announced, nil
 	}

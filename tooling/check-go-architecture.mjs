@@ -198,6 +198,7 @@ const words = new Set(
   cleanup custody guide remove stable stage
   hold host macho measure mount namespace path platform python scope spawn watchdog
   integration startup updater error detail selftest json codec
+  reduction proof sighting
   owner search observe operations list prepare retained preservation cancel runtime
   relaunch context write delivery publish execute operation anchor refusal
   bootstrap current start binding health retention snapshot submission verifier
@@ -4278,6 +4279,8 @@ export function checkGoArchitecture(root, options = {}) {
         add("GO_SYMLINK", name, "Source tree symlinks are not scanned");
         continue;
       }
+      // Finder writes it into a folder that somebody looks at; Git ignores it.
+      if (entry.isFile() && entry.name === ".DS_Store") continue;
       if (entry.isDirectory() && childWorktrees.has(name)) continue;
       if (
         entry.isDirectory() &&

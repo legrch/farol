@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/disk"
 	"github.com/legrch/farol/tests/support/retained"
 )
 
@@ -40,6 +41,83 @@ func otherBinding(task string) session.Binding {
 	other := binding
 	other.TaskID, other.SessionID = task, "session-"+task
 	return other
+}
+
+func must[T any](value T, err error) func(*testing.T) T {
+	return func(t *testing.T) T {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+}
+
+func check(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// root is a private directory, as the store's parent is.
+func root(t *testing.T) string {
+	t.Helper()
+	directory := t.TempDir()
+	check(t, os.Chmod(directory, 0o700))
+	return directory
+}
+
+// put leaves a file exactly as a test wants it, whatever the umask.
+func put(t *testing.T, path string, data string, mode os.FileMode) {
+	t.Helper()
+	check(t, os.WriteFile(path, []byte(data), 0o600))
+	check(t, os.Chmod(path, mode))
+}
+
+func listed(t *testing.T, directory string) []string {
+	t.Helper()
+	var names []string
+	for _, entry := range must(os.ReadDir(directory))(t) {
+		names = append(names, entry.Name())
+	}
+	return names
+}
+
+type entry struct {
+	path      string
+	text      string
+	mode      os.FileMode
+	directory bool
+}
+
+func snapshot(t *testing.T, directory string) []entry {
+	t.Helper()
+	var out []entry
+	var walk func(string)
+	walk = func(at string) {
+		for _, name := range listed(t, filepath.Join(directory, at)) {
+			relative := filepath.Join(at, name)
+			full := filepath.Join(directory, relative)
+			info := must(os.Lstat(full))(t)
+			if info.IsDir() {
+				out = append(out, entry{
+					path:      relative,
+					mode:      info.Mode().Perm(),
+					directory: true,
+				})
+				walk(relative)
+				continue
+			}
+			out = append(out, entry{
+				path: relative,
+				mode: info.Mode().Perm(),
+				text: string(must(os.ReadFile(full))(t)),
+			})
+		}
+	}
+	walk("")
+	return out
 }
 
 // opened is a store under dir, as a new process would open it.
@@ -174,7 +252,7 @@ func admit(t *testing.T, s *Repo, request session.Request) *flight {
 		current: current,
 		request: request,
 	}
-	laid(t, Keyed(s.layout.Originals(binding), request.OperationID), retained.Original(original(request)))
+	laid(t, disk.Keyed(s.layout.Originals(binding), request.OperationID), retained.Original(original(request)))
 	return f
 }
 
@@ -330,13 +408,13 @@ func TestNewDirectoriesAreDurableBeforeDone(t *testing.T) {
 	s := opened(t, dir)
 	var steps []string
 	fail := "parent"
-	s.disk.around = func(step string, do func() error) error {
+	s.disk = disk.Over(func(step string, do func() error) error {
 		steps = append(steps, step)
 		if step == fail {
 			return errors.New("no sync")
 		}
 		return do()
-	}
+	})
 	count := func() int {
 		n := 0
 		for _, step := range steps {
@@ -376,7 +454,7 @@ func TestNewDirectoriesAreDurableBeforeDone(t *testing.T) {
 	}
 	// Another store cannot know that they were synced.
 	again := opened(t, dir)
-	again.disk.around = s.disk.around
+	again.disk = s.disk
 	check(t, again.SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  session.New(binding),
 		Grant: nil,

@@ -18,6 +18,7 @@ import (
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
@@ -35,7 +36,7 @@ import (
 // last one said was measured.
 type carrying struct {
 	mu   sync.Mutex
-	last *settings.Controls
+	last *proof.Controls
 }
 
 func (c *carrying) Carry(_ context.Context, params peerport.CarryParams) (any, error) {
@@ -49,7 +50,7 @@ func (c *carrying) Carry(_ context.Context, params peerport.CarryParams) (any, e
 	return nil, nil
 }
 
-func (c *carrying) carried() *settings.Controls {
+func (c *carrying) carried() *proof.Controls {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.last

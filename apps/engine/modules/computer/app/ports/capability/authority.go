@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -57,7 +58,7 @@ type AuthorityRecords interface {
 type AuthorityCodex interface {
 	// Check runs the program, bounded, and waits for no change under way. Nothing is
 	// saved or told by it. An error says that ctx ended, and the program with it.
-	Check(context.Context, settings.CodexChoice) (CodexChecked, error)
+	Check(context.Context, proof.CodexChoice) (CodexChecked, error)
 }
 
 // CodexChecked is what a check found, and the one change it asks for.
@@ -65,7 +66,7 @@ type CodexChecked struct {
 	// Refused is why nothing ran: no Codex is saved, or the settings cannot be read.
 	Refused string
 	// Found is what was proven. Without it Failed says why nothing was.
-	Found  *settings.Checked
+	Found  *proof.Checked
 	Failed domain.CodexCode
 	// Report tells the log which schema proof refused, where one did.
 	Report func(context.Context)

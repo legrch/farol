@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -44,19 +43,12 @@ func (h Host) Replaces(d *document.Object) error {
 	return domain.ErrHostIncompatible
 }
 
-// step writes the common members of one setup step.
-func step(d *document.Object, id string, members ...document.Pair) *document.Object {
+// Stepped writes the common members of one setup step.
+func Stepped(d *document.Object, id string, members ...document.Pair) *document.Object {
 	for _, member := range members {
 		d = d.With("setup."+id+"."+member.Key, member.Value)
 	}
 	return d
-}
-
-func kv(key string, value any) document.Pair {
-	return document.Pair{
-		Key:   key,
-		Value: value,
-	}
 }
 
 // optional is a saved null for an empty text.
@@ -67,7 +59,8 @@ func optional(text string) any {
 	return text
 }
 
-func bumped(d *document.Object) *document.Object {
+// Bumped is d with its revision moved on.
+func Bumped(d *document.Object) *document.Object {
 	return d.With("revision", d.Count("revision")+1)
 }
 
@@ -85,9 +78,10 @@ func relying(d *document.Object) bool {
 	return at == 0 || at >= d.Count("nativeHosts.generation")
 }
 
-func verification(profile string, revision uint64, workspaceID any, runtime, build, protocol, at string) *document.Object {
-	return document.New(kv("profile", profile), kv("configRevision", float64(revision)), kv("workspaceId", workspaceID),
-		kv("runtimeGeneration", runtime), kv("buildId", build), kv("protocol", protocol), kv("verifiedAt", at))
+// Verification is the record of what proved one setup step.
+func Verification(profile string, revision uint64, workspaceID any, runtime, build, protocol, at string) *document.Object {
+	return document.New(document.PairOf("profile", profile), document.PairOf("configRevision", float64(revision)), document.PairOf("workspaceId", workspaceID),
+		document.PairOf("runtimeGeneration", runtime), document.PairOf("buildId", build), document.PairOf("protocol", protocol), document.PairOf("verifiedAt", at))
 }
 
 // RecordHost saves a checked host. A host or evidence that differs moves the
@@ -118,11 +112,11 @@ func RecordHost(host Host, now string) Change {
 		if !contract || !sameSource || current && !supported {
 			generation++
 		}
-		local := document.New(kv("executableSha256", host.ExecutableSHA256), kv("schemaSha256", host.SchemaSHA256),
-			kv("buildId", host.BuildID), kv("verifiedAt", now))
+		local := document.New(document.PairOf("executableSha256", host.ExecutableSHA256), document.PairOf("schemaSha256", host.SchemaSHA256),
+			document.PairOf("buildId", host.BuildID), document.PairOf("verifiedAt", now))
 		var source, live, agentCheck, kept any
 		if host.TaskSource != nil {
-			source = document.New(kv("hostGeneration", float64(generation)), kv("localVerification", local), kv("evidence", host.TaskSource))
+			source = document.New(document.PairOf("hostGeneration", float64(generation)), document.PairOf("localVerification", local), document.PairOf("evidence", host.TaskSource))
 		}
 		var liveCheck *document.Object
 		if contract && previous.Text("liveVerification.buildId") == host.BuildID {
@@ -141,24 +135,24 @@ func RecordHost(host Host, now string) Change {
 		case contract && sameSource:
 			kept = route
 		}
-		next := bumped(d).With("nativeHosts", document.New(
-			kv("generation", float64(generation)),
-			kv("codex", document.New(
-				kv("executablePath", host.ExecutablePath), kv("executableSha256", host.ExecutableSHA256),
-				kv("version", host.Version), kv("protocol", host.Protocol), kv("schemaSha256", host.SchemaSHA256),
-				kv("verifiedAt", now), kv("localVerification", local), kv("taskSource", source),
-				kv("liveVerification", live), kv("agentVerification", agentCheck))),
-			kv("taskRoute", kept),
+		next := Bumped(d).With("nativeHosts", document.New(
+			document.PairOf("generation", float64(generation)),
+			document.PairOf("codex", document.New(
+				document.PairOf("executablePath", host.ExecutablePath), document.PairOf("executableSha256", host.ExecutableSHA256),
+				document.PairOf("version", host.Version), document.PairOf("protocol", host.Protocol), document.PairOf("schemaSha256", host.SchemaSHA256),
+				document.PairOf("verifiedAt", now), document.PairOf("localVerification", local), document.PairOf("taskSource", source),
+				document.PairOf("liveVerification", live), document.PairOf("agentVerification", agentCheck))),
+			document.PairOf("taskRoute", kept),
 		))
 		var verified, needs any = nil, "Run the live Codex host check."
 		if liveCheck != nil {
-			verified = verification("codex.app-server.live/1", generation, nil, host.ExecutableSHA256,
+			verified = Verification("codex.app-server.live/1", generation, nil, host.ExecutableSHA256,
 				liveCheck.Text("buildId"), host.Protocol, liveCheck.Text("verifiedAt"))
 			needs = nil
 		}
-		next = step(next, "hosts", kv("visited", true), kv("skipped", false), kv("configured", true),
-			kv("reachable", "reachable"), kv("verified", verified), kv("needsAction", needs),
-			kv("unavailable", nil), kv("outcomeUnknown", false))
+		next = Stepped(next, "hosts", document.PairOf("visited", true), document.PairOf("skipped", false), document.PairOf("configured", true),
+			document.PairOf("reachable", "reachable"), document.PairOf("verified", verified), document.PairOf("needsAction", needs),
+			document.PairOf("unavailable", nil), document.PairOf("outcomeUnknown", false))
 		if agentCheck == nil {
 			agentNeeds := "Run the live Codex host check first."
 			if liveCheck != nil {
@@ -179,7 +173,7 @@ const versionWords = 80
 func HostFailed(failure, version string) Change {
 	return func(d *document.Object) (*document.Object, error) {
 		selected := d.At("nativeHosts.codex") != nil
-		next := bumped(d)
+		next := Bumped(d)
 		if selected {
 			next = next.With("nativeHosts.generation", d.Count("nativeHosts.generation")+1).
 				With("nativeHosts.codex.localVerification", nil).
@@ -196,9 +190,9 @@ func HostFailed(failure, version string) Change {
 				unavailable = "This Codex version (" + version + ") is not supported yet."
 			}
 		}
-		next = step(next, "hosts", kv("visited", true), kv("skipped", false), kv("configured", selected),
-			kv("reachable", reachable), kv("verified", nil), kv("needsAction", optional(needs)),
-			kv("unavailable", optional(unavailable)), kv("outcomeUnknown", false))
+		next = Stepped(next, "hosts", document.PairOf("visited", true), document.PairOf("skipped", false), document.PairOf("configured", selected),
+			document.PairOf("reachable", reachable), document.PairOf("verified", nil), document.PairOf("needsAction", optional(needs)),
+			document.PairOf("unavailable", optional(unavailable)), document.PairOf("outcomeUnknown", false))
 		return waiting(next, "Run the live Codex host check first.", false), nil
 	}
 }
@@ -222,11 +216,11 @@ func ClearHost(d *document.Object) (*document.Object, error) {
 	if d.At("nativeHosts.codex") == nil {
 		return d, nil
 	}
-	next := bumped(d).With("nativeHosts.generation", d.Count("nativeHosts.generation")+1).
+	next := Bumped(d).With("nativeHosts.generation", d.Count("nativeHosts.generation")+1).
 		With("nativeHosts.codex", nil).With("nativeHosts.taskRoute", nil)
-	next = step(next, "hosts", kv("visited", true), kv("skipped", false), kv("configured", false),
-		kv("reachable", "unknown"), kv("verified", nil), kv("needsAction", "Choose a Codex executable to verify."),
-		kv("unavailable", nil), kv("outcomeUnknown", false))
+	next = Stepped(next, "hosts", document.PairOf("visited", true), document.PairOf("skipped", false), document.PairOf("configured", false),
+		document.PairOf("reachable", "unknown"), document.PairOf("verified", nil), document.PairOf("needsAction", "Choose a Codex executable to verify."),
+		document.PairOf("unavailable", nil), document.PairOf("outcomeUnknown", false))
 	return waiting(next, "Choose and verify a Codex host first.", false), nil
 }
 
@@ -255,7 +249,7 @@ func ClearRoute(d *document.Object) (*document.Object, error) {
 	if d.At("nativeHosts.taskRoute") == nil {
 		return d, nil
 	}
-	return bumped(d).With("nativeHosts.taskRoute", nil), nil
+	return Bumped(d).With("nativeHosts.taskRoute", nil), nil
 }
 
 // Moment is a time as the settings file spells it.

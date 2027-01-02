@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/reduction"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -40,7 +41,7 @@ func (s *Capability) Retract(ctx context.Context, unknown bool) string {
 // retain holds a change of the owner that did not reach the writer, and
 // withdraws what is published, which grants what he took away. The approval is
 // owed, so that the next reading of the file judges it.
-func (s *Capability) retain(ctx context.Context, taken settings.Reduction) {
+func (s *Capability) retain(ctx context.Context, taken reduction.Reduction) {
 	s.asked = s.asked.With(taken, true)
 	s.settleMark()
 	s.inherited = true
@@ -63,7 +64,7 @@ func (s *Capability) retain(ctx context.Context, taken settings.Reduction) {
 func (s *Capability) miss(ctx context.Context, change settings.Change) {
 	saved, err := s.deps.Documents.LoadDocument()
 	if err != nil || saved == nil {
-		s.asked = s.asked.With(settings.Reduction{}, true)
+		s.asked = s.asked.With(reduction.Reduction{}, true)
 		s.holdBack()
 		return
 	}

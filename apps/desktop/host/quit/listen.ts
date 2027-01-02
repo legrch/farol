@@ -1,4 +1,8 @@
-import { createQuitTrace, type QuitTrace, type QuitTracePhase } from "./trace";
+import {
+  createQuitTrace,
+  type QuitTrace,
+  type QuitTracePhase,
+} from "./record/trace";
 
 /**
  * The first Quit listener of the process, so startup and recovery Quits are

@@ -15,20 +15,20 @@
 import { randomUUID } from "node:crypto";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { kindOf } from "./call.ts";
-import { Ending } from "./ending.ts";
+import { Ending } from "./process/ending.ts";
 import { BridgeError } from "./errors.ts";
-import { Decoder } from "./frame.ts";
+import { Decoder } from "./channel/frame.ts";
 import {
   lifecycleIdentity,
   type BackendLifecycleObservation,
   type ChildTerminalObservation,
-} from "./lifecycle.ts";
+} from "./process/lifecycle.ts";
 import { Listeners, type ClientEnd, type EventListener } from "./listeners.ts";
-import { PendingCalls } from "./pending.ts";
-import { Pipe } from "./pipe.ts";
+import { PendingCalls } from "./channel/pending.ts";
+import { Pipe } from "./channel/pipe.ts";
 import { watchReading } from "./reading.ts";
 import { normalizeNativeRefusalResponse } from "./refusal.ts";
-import { createSequencer } from "./sequence.ts";
+import { createSequencer } from "./channel/sequence.ts";
 import {
   validate,
   type Context,

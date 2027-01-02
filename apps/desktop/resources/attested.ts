@@ -10,8 +10,8 @@ export type {
 } from "./verifier.ts";
 import type { Client } from "../engine/bridge/client.ts";
 import { BridgeError } from "../engine/bridge/errors.ts";
-import type { NativeCoreLaunch } from "../engine/bridge/launch.ts";
-import { spawnCore } from "../engine/bridge/spawn.ts";
+import type { NativeCoreLaunch } from "../engine/bridge/process/launch.ts";
+import { spawnCore } from "../engine/bridge/process/spawn.ts";
 import {
   protocolMajor,
   protocolMinor,

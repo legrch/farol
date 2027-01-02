@@ -92,7 +92,7 @@ describe("configuration dispatch wiring in main", () => {
     expect(composition("host")).toContain(
       "configureProduct: (value) => configuration.configureProduct(value),",
     );
-    expect(composition("status")).toContain(
+    expect(composition("window/status")).toContain(
       "configureProduct: later.configureProduct,",
     );
     expect(source.match(/\n {6}configureAdmittedProduct,\n/g)).toHaveLength(1);

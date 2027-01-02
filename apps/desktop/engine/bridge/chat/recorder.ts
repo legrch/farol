@@ -4,7 +4,7 @@ import path from "node:path";
 import type { Writable } from "node:stream";
 import { isDeepStrictEqual } from "node:util";
 import { BridgeError } from "../errors.ts";
-import { parseJSON } from "../frame.ts";
+import { parseJSON } from "../channel/frame.ts";
 import {
   validate,
   type CoreRetirementAcknowledged,

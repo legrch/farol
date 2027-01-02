@@ -14,7 +14,7 @@ const panel = vi.hoisted(() => ({
   stages: [] as string[],
   force: null as null | (() => void),
 }));
-vi.mock("./panel", () => ({
+vi.mock("./notice/panel", () => ({
   QUIT_PANEL_SIZE: { width: 380, height: 270 },
   createQuitProgressWindow: (options: { onForce: () => void }) => {
     panel.stages = [];

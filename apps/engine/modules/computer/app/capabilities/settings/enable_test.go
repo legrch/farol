@@ -4,7 +4,7 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
 )
 
 // A change that waits for its turn has stated nothing yet: the one that holds the
@@ -45,7 +45,7 @@ func TestAMeasurementCountsOnlyWithItsWrittenRecord(t *testing.T) {
 	} {
 		s, w := open(t, verified(t))
 		enable(t, s)
-		before := &settings.Controls{ExecutableSHA256: otherDigest}
+		before := &proof.Controls{ExecutableSHA256: otherDigest}
 		s.measured.held, s.measured.served = before, before
 		seen := false
 		row.fail(w)

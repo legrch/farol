@@ -11,38 +11,38 @@ import (
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // found is a check of the Codex at path as overARoute saves it, which proves
 // neither control.
-func found(path, digest string) settings.Checked {
-	return settings.Checked{
-		Codex: settings.Codex{
+func found(path, digest string) proof.Checked {
+	return proof.Checked{
+		Codex: proof.Codex{
 			ExecutablePath:   path,
 			ExecutableSHA256: digest,
 		},
 		Version:      "1.2.3",
 		Protocol:     "codex-app-server/v2",
 		SchemaSHA256: strings.Repeat("b", 64),
-		Controls:     settings.Controls{ExecutableSHA256: digest},
+		Controls:     proof.Controls{ExecutableSHA256: digest},
 	}
 }
 
 // program is the check: it answers once it is let go, or gives up with its caller.
 type program struct {
-	answer  settings.Checked
-	refused *settings.SchemaRefusal
+	answer  proof.Checked
+	refused *proof.SchemaRefusal
 	fails   error
 	let     chan struct{}
 	runs    atomic.Int32
 	ended   atomic.Bool
-	asked   settings.CodexPick
+	asked   proof.CodexPick
 	bounded bool
 }
 
-func (p *program) Check(ctx context.Context, pick settings.CodexPick) (*peerport.CheckResult, error) {
+func (p *program) Check(ctx context.Context, pick proof.CodexPick) (*peerport.CheckResult, error) {
 	p.runs.Add(1)
 	defer p.ended.Store(true)
 	p.asked = pick
@@ -55,7 +55,7 @@ func (p *program) Check(ctx context.Context, pick settings.CodexPick) (*peerport
 		}, p.fails
 	case <-ctx.Done():
 		return &peerport.CheckResult{
-			Found:   settings.Checked{},
+			Found:   proof.Checked{},
 			Refused: p.refused,
 		}, ctx.Err()
 	}
@@ -69,7 +69,7 @@ type refusalRows struct {
 func (r *refusalRows) Write(_ context.Context, own audit.Own) { r.told = append(r.told, own) }
 
 // rowOf is the row of a refusal after a check that took so long.
-func rowOf(refusal settings.SchemaRefusal, took time.Duration) audit.Own {
+func rowOf(refusal proof.SchemaRefusal, took time.Duration) audit.Own {
 	return audit.CodexRefusal(refusal.Proof, refusal.Code, took)
 }
 
@@ -111,7 +111,7 @@ func TestAPublicationHasTheChosenCodexCheckedBesideIt(t *testing.T) {
 		if w.order() != "withdraw publish" || p.runs.Load() != 1 || p.ended.Load() || provenOf(t, s) != nil {
 			t.Fatal("not beside the publication", p.runs.Load())
 		}
-		if p.asked.Path != "/x/codex" || *p.asked.Expected != (settings.Codex{
+		if p.asked.Path != "/x/codex" || *p.asked.Expected != (proof.Codex{
 			ExecutablePath:   "/x/codex",
 			ExecutableSHA256: chosenDigest,
 		}) || !p.bounded {
@@ -309,12 +309,12 @@ func TestTheCheckPublishesOnce(t *testing.T) {
 // The refused proof is told with the time the check took, whether anything was
 // found beside it or not. A check that refused no proof tells nothing.
 func TestARefusedProofIsToldOnce(t *testing.T) {
-	lacks := &settings.SchemaRefusal{
+	lacks := &proof.SchemaRefusal{
 		Proof: "message",
 		Code:  "CODEX_HOST_MESSAGE_UNAVAILABLE",
 	}
 	for name, row := range map[string]struct {
-		refused *settings.SchemaRefusal
+		refused *proof.SchemaRefusal
 		fails   error
 	}{
 		"beside what was found": {lacks, nil},
@@ -367,14 +367,14 @@ func TestOnlyACheckOfTheVeryChosenCodexIsTaken(t *testing.T) {
 	}}
 	enable(t, s)
 	before := s.Snapshot(t.Context())
-	for name, differ := range map[string]func(*settings.Checked){
-		"another path":     func(c *settings.Checked) { c.ExecutablePath = "/y/codex" },
-		"another digest":   func(c *settings.Checked) { *c = found("/x/codex", otherDigest) },
-		"another version":  func(c *settings.Checked) { c.Version = "1.2.4" },
-		"another protocol": func(c *settings.Checked) { c.Protocol = "codex-app-server/v3" },
-		"another schema":   func(c *settings.Checked) { c.SchemaSHA256 = otherDigest },
-		"other controls":   func(c *settings.Checked) { c.Controls.ExecutableSHA256 = otherDigest },
-		"nothing":          func(c *settings.Checked) { *c = settings.Checked{} },
+	for name, differ := range map[string]func(*proof.Checked){
+		"another path":     func(c *proof.Checked) { c.ExecutablePath = "/y/codex" },
+		"another digest":   func(c *proof.Checked) { *c = found("/x/codex", otherDigest) },
+		"another version":  func(c *proof.Checked) { c.Version = "1.2.4" },
+		"another protocol": func(c *proof.Checked) { c.Protocol = "codex-app-server/v3" },
+		"another schema":   func(c *proof.Checked) { c.SchemaSHA256 = otherDigest },
+		"other controls":   func(c *proof.Checked) { c.Controls.ExecutableSHA256 = otherDigest },
+		"nothing":          func(c *proof.Checked) { *c = proof.Checked{} },
 	} {
 		other := good
 		differ(&other)

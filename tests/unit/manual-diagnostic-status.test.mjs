@@ -3,8 +3,8 @@ import vm from "node:vm";
 import { stripTypeScriptTypes } from "node:module";
 import { parse } from "@babel/parser";
 import { expect, it } from "vitest";
-import { ConnectionStatusTracker } from "../../apps/desktop/computer/connector/status.ts";
-import { connectorStatus } from "../../apps/desktop/computer/connector/view.ts";
+import { ConnectionStatusTracker } from "../../apps/desktop/computer/connector/status/status.ts";
+import { connectorStatus } from "../../apps/desktop/computer/connector/status/view.ts";
 import {
   connectionState,
   connectionTone,

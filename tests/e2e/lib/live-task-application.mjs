@@ -9,7 +9,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { _electron } from "playwright-core";
-import { parseQuitReceipt } from "../../../apps/desktop/host/quit/receipt.ts";
+import { parseQuitReceipt } from "../../../apps/desktop/host/quit/record/receipt.ts";
 import { treeDigest } from "../../../tooling/artifact-digest.mjs";
 import { openEvidenceAttempt } from "../../../tooling/evidence-attempt.mjs";
 import {

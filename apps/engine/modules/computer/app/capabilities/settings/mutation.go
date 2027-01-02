@@ -3,7 +3,6 @@ package settings
 import (
 	"context"
 
-	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -36,18 +35,8 @@ func (s *Capability) durable(expected *document.Object, changed *bool) func() er
 	}
 }
 
-func (s *Capability) hold(operation string, lease peerport.DocumentLease) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.leases[operation] = lease
-}
-
 func (s *Capability) release(ctx context.Context, operation string) {
-	s.mu.Lock()
-	lease, ok := s.leases[operation]
-	delete(s.leases, operation)
-	s.mu.Unlock()
-	if ok {
+	if lease := s.leases.take(operation); lease != nil {
 		lease.Release(context.WithoutCancel(ctx))
 	}
 }

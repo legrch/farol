@@ -15,7 +15,7 @@ import { ELECTRON_RUNTIME, signedRuntimeClosure } from "./runtime-contract.mjs";
 import {
   TUNNEL_CLIENT,
   TUNNEL_CLIENT_NOTICES,
-} from "../apps/desktop/computer/connector/client.ts";
+} from "../apps/desktop/computer/connector/command/client.ts";
 import {
   SIGNED_DERIVATIVE_SCHEMA,
   parseSignedDerivativeProvenance,

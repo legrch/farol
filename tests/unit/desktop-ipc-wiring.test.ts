@@ -15,7 +15,7 @@ const factorySource = path.resolve(
 );
 
 async function wrapper(): Promise<{ source: string; body: string }> {
-  const source = composition("status");
+  const source = composition("window/status");
   const header = "function installIpc(): void {";
   const begin = source.indexOf(header);
   expect(begin).toBeGreaterThanOrEqual(0);

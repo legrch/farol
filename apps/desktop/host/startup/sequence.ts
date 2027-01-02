@@ -3,7 +3,7 @@
 // Quit's drain waits here for the step in flight before it collects owners.
 // Nothing here retries or cancels a step, and Quit always waits for the one in
 // flight to settle. A step may itself end early once Quit begins, as the start of
-// the Go core does; see bridge/abandon.ts.
+// the Go core does; see bridge/process/abandon.ts.
 
 export type Sequence = Readonly<{
   /** Between steps: throws once Quit has begun, which ends startup there. */

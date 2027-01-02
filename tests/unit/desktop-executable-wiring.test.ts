@@ -9,7 +9,7 @@ import { composition, everyStep, lends } from "../support/composition";
 // wiring as text; it executes nothing from the composition.
 
 async function read(): Promise<{ source: string; flat: string; body: string }> {
-  const source = composition("status");
+  const source = composition("window/status");
   const begin = source.indexOf("function executableHost() {");
   expect(begin).toBeGreaterThanOrEqual(0);
   const body = source

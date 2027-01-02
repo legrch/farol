@@ -1,6 +1,6 @@
 import type { ConfigurationAssemblyPorts } from "./composition";
 export type { ConfigurationAssemblyPorts } from "./composition";
-import { connectionRuntime } from "../computer/connector/projection";
+import { connectionRuntime } from "../computer/connector/status/projection";
 import { assembleComputer } from "../computer/assembly";
 import { assembleChatgpt } from "./chatgpt/assembly";
 import { changesComputerAuthority, readsGuide } from "../computer/authority";
@@ -11,7 +11,7 @@ import type {
   ProductConfigurationCommand,
   ProductConfigurationResult,
 } from "../ipc/configuration/contract";
-import { createConfigurationConnector } from "../computer/connector/commands";
+import { createConfigurationConnector } from "../computer/connector/command/commands";
 import { createConfigurationDispatch } from "./dispatch";
 import { createConfigurationModel } from "./model/commands";
 import { createConfigurationObserved } from "./observed";

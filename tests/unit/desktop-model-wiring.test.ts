@@ -23,7 +23,7 @@ async function read(): Promise<{
   block: string;
   flat: string;
 }> {
-  const source = composition("status");
+  const source = composition("window/status");
   const begin = source.indexOf("\nconst modelHost = createModelHost({");
   expect(begin).toBeGreaterThanOrEqual(0);
   const block = source
@@ -77,7 +77,7 @@ describe("Codex host path wiring in main", () => {
     );
     expect(everyStep()).not.toContain("function selectedSupportExportTarget(");
     // The host's home also serves the connector code.
-    const source = composition("status");
+    const source = composition("window/status");
     const wrapper = (header: string, call: string) => {
       const begin = source.indexOf(header);
       expect(begin, header).toBeGreaterThanOrEqual(0);
@@ -120,7 +120,7 @@ describe("Codex host path wiring in main", () => {
   });
 
   it("creates the owner after the values it copies and before any startup step", () => {
-    const status = composition("status");
+    const status = composition("window/status");
     const created = status.indexOf("\nconst modelHost = createModelHost({");
     // The boot identity provides buildEnvironment and activeDesktopIdentity.
     const identity = status.indexOf("\n} = base.environment;");

@@ -6,7 +6,7 @@ import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
 } from "../../ipc/configuration/contract";
-import { TUNNEL_CLIENT } from "../../computer/connector/client";
+import { TUNNEL_CLIENT } from "../../computer/connector/command/client";
 
 // Which Codex and which tunnel client the owner names: the guarded E2E overrides
 // and the owner's file choice. Go checks a Codex that is named here and saves it;

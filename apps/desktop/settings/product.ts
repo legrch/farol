@@ -13,7 +13,10 @@ import type {
   SettingsReply,
 } from "../engine/bridge/computer/settings";
 import type { SettingsDocumentState } from "../engine/bridge/wire";
-import { notSaved, unrecordedEffect } from "../computer/connector/unrecorded";
+import {
+  notSaved,
+  unrecordedEffect,
+} from "../computer/connector/command/unrecorded";
 import type {
   TaskModelPolicyResolution,
   TaskModelPolicyResolver,

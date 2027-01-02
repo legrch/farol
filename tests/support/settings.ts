@@ -9,8 +9,8 @@ import path from "node:path";
 
 import { commanded } from "../engine/authority";
 import type { Client } from "../../apps/desktop/engine/bridge/client";
-import { unstatedProfile } from "../../apps/desktop/engine/bridge/handshake";
-import { spawnCore } from "../../apps/desktop/engine/bridge/spawn";
+import { unstatedProfile } from "../../apps/desktop/engine/bridge/channel/handshake";
+import { spawnCore } from "../../apps/desktop/engine/bridge/process/spawn";
 import {
   changeAuthority,
   type AuthorityReply,

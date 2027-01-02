@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Client } from "../../apps/desktop/engine/bridge/client.ts";
-import { spawnCore } from "../../apps/desktop/engine/bridge/spawn.ts";
+import { spawnCore } from "../../apps/desktop/engine/bridge/process/spawn.ts";
 import {
   TaskRegistryBridge,
   type RegistryAnswer,

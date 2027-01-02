@@ -16,6 +16,7 @@ import (
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/proof"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -196,7 +197,7 @@ func newDocumented(t *testing.T) *documented {
 	return d
 }
 
-func (d *documented) publish(t *testing.T, saved *document.Object, measured *settings.Controls) (bool, error) {
+func (d *documented) publish(t *testing.T, saved *document.Object, measured *proof.Controls) (bool, error) {
 	t.Helper()
 	publisher, err := d.Withdraw(t.Context())
 	if err != nil {
@@ -234,7 +235,7 @@ func TestOnlySuccessfulPublicationsAndAmendmentsWakeTheReader(t *testing.T) {
 	d.fails = nil
 	if done, err := d.Amend(t.Context(), peerport.AmendParams{
 		Saved:    saved,
-		Measured: &settings.Controls{ExecutableSHA256: "x"},
+		Measured: &proof.Controls{ExecutableSHA256: "x"},
 	}); !done || err != nil || wakes != 2 {
 		t.Fatal(done, err, wakes)
 	}

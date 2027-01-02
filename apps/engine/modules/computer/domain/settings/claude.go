@@ -36,13 +36,13 @@ func saveClaude(d *document.Object, grant claude.Grant) (*document.Object, error
 	}
 	folders := make([]any, len(grant.Folders))
 	for i, folder := range grant.Folders {
-		folders[i] = document.New(kv("workspaceId", folder.WorkspaceID), kv("access", string(folder.Access)))
+		folders[i] = document.New(document.PairOf("workspaceId", folder.WorkspaceID), document.PairOf("access", string(folder.Access)))
 	}
 	saved := document.New(
-		kv("generation", float64(grant.Generation)),
-		kv("enabled", grant.Enabled),
-		kv("folders", folders),
-		kv("commands", string(grant.Commands)),
+		document.PairOf("generation", float64(grant.Generation)),
+		document.PairOf("enabled", grant.Enabled),
+		document.PairOf("folders", folders),
+		document.PairOf("commands", string(grant.Commands)),
 	)
 	return d.With("connectors.claude", saved), nil
 }
