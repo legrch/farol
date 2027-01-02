@@ -62,7 +62,7 @@ import (
 // operationsLog is the log of this launch's state directory, with the reading
 // of process ends over it.
 func (a *storageArea) operationsLog(lifetime context.Context, ends peerport.ProcessEnds) *operationscap.Capability {
-	parts := auditcap.Deps{
+	log := auditcap.New(complete(auditcap.Deps{
 		Repository:  auditrepo.New(auditrepo.Folder(a.launch.StateDirectory), audit.Kept, time.Now),
 		Ends:        ends,
 		Clock:       accessrepo.Clock{},
@@ -70,9 +70,9 @@ func (a *storageArea) operationsLog(lifetime context.Context, ends peerport.Proc
 		Generation:  a.generation,
 		Gate:        &sync.Mutex{},
 		Interrupted: a.owned.computer(),
-	}
+	}))
 	return operationscap.New(lifetime, complete(operationscap.Deps{
-		Log:    auditcap.New(complete(parts)),
+		Log:    log,
 		Timers: systemclock.System{},
 		Gate:   &sync.Mutex{},
 		Now:    time.Now,

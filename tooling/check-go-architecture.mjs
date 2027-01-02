@@ -2648,11 +2648,10 @@ function resultType(tokens, k) {
   return tokens[j]?.value === ")";
 }
 
-// Whether the value that starts at k is the argument of complete or
-// assembly.Complete.
+// Whether the value that starts at k is itself the argument of complete or
+// assembly.Complete. A pointer is not: they take the struct.
 function completeArgument(tokens, k) {
-  let j = k - 1;
-  if (tokens[j]?.value === "&") j--;
+  const j = k - 1;
   if (tokens[j]?.value !== "(") return false;
   if (tokens[j - 1]?.value === "complete") return tokens[j - 2]?.value !== ".";
   return (
@@ -2662,30 +2661,8 @@ function completeArgument(tokens, k) {
   );
 }
 
-// Whether the literal at k is the value of a variable that the function ending
-// at end passes through complete before it hands it on whole.
-function completedLater(tokens, k, brace, end) {
-  let j = k - 1;
-  if (tokens[j]?.value === "&") j--;
-  if (tokens[j]?.value !== "=") return false;
-  j--;
-  if (tokens[j]?.value === ":") j--;
-  const name = tokens[j];
-  if (name?.kind !== "identifier" || tokens[j - 1]?.value === ".") return false;
-  for (let use = closing(tokens, brace) + 1; use < end; use++) {
-    if (
-      tokens[use].value !== name.value ||
-      tokens[use - 1].value === "." ||
-      [".", ":", "="].includes(tokens[use + 1].value)
-    )
-      continue;
-    return completeArgument(tokens, use);
-  }
-  return false;
-}
-
-// Every Deps that boot makes passes through complete before it is handed on.
-function partsReports(file, tokens, functions, add) {
+// Every Deps literal of boot stands in a call of complete.
+function partsReports(file, tokens, add) {
   for (let k = 0; k < tokens.length; k++) {
     const brace = depsLiteral(tokens, k);
     if (
@@ -2695,14 +2672,10 @@ function partsReports(file, tokens, functions, add) {
       completeArgument(tokens, k)
     )
       continue;
-    const within = functions.find(
-      ({ body }) => body && body[0] < k && k < body[1],
-    );
-    if (within && completedLater(tokens, k, brace, within.body[1])) continue;
     add(
       "GO_UNCHECKED_PARTS",
       file,
-      `${tokens[k].value}.Deps does not pass through complete`,
+      `${tokens[k].value}.Deps is not the argument of complete`,
     );
   }
 }
@@ -4608,7 +4581,7 @@ export function checkGoArchitecture(root, options = {}) {
           dependencies,
           report,
         );
-        partsReports(file, parsed.tokens, shape.functions, add);
+        partsReports(file, parsed.tokens, add);
       }
     }
     if (

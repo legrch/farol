@@ -227,7 +227,7 @@ describe("the executable root Go architecture boundary", () => {
       "GO_KIT_DEPENDENCY",
     );
   });
-  it("makes boot pass every Deps through complete", () => {
+  it("makes boot write every Deps inside complete", () => {
     const file = "apps/engine/boot/container/chat.go";
     const built = (source: string) =>
       check({
@@ -249,6 +249,10 @@ describe("the executable root Go architecture boundary", () => {
       "deps := chat.Deps{}\nBind(&deps)\nreturn complete(deps)",
       "var deps = chat.Deps{}\ndeps.Gate = gate\nreturn deps",
       "deps := chat.Deps{}\nchat.New(other.deps, deps.Gate)",
+      "deps := chat.Deps{}\nchat.New(complete(deps))",
+      "deps := chat.Deps{}\nif ok {\nreturn chat.New(complete(deps))\n}\nreturn chat.New(deps)",
+      "chat.New(complete(&chat.Deps{}))",
+      "return assembly.Complete(&chat.Deps{})",
     ])
       expect(wire(refused), refused).toEqual([
         expect.objectContaining({ file }),
@@ -258,8 +262,6 @@ describe("the executable root Go architecture boundary", () => {
       "chat.New(complete(chat.Deps{Gate: gate}))",
       "chat.New(ctx, assembly.Complete(chat.Deps[Parts]{}), slot)",
       "return complete(outer.Deps{Log: complete(inner.Deps{})})",
-      "deps := chat.Deps{}\ndeps.Gate, deps.Log = parts()\nchat.New(complete(deps))",
-      "var deps = &chat.Deps{}\nreturn assembly.Complete(deps)",
       "deps := complete(chat.Deps{})\nchat.New(deps)",
       "// chat.New(chat.Deps{})",
       'log("chat.New(chat.Deps{})")',

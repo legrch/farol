@@ -92,14 +92,15 @@ func ComputerServer() *dispatchcap.Capability {
 		Clock:  clock,
 		Logs:   logs,
 	}))
-	deps := dispatchcap.Deps{
+	current, root := clauderepo.Installed()
+	return dispatchcap.New(complete(dispatchcap.Deps{
 		Entry:     connectorclient.Entry{Timers: clock},
 		Tools:     tools,
 		Timers:    clock,
 		Deadlines: systemclock.System{},
-	}
-	deps.Current, deps.Root = clauderepo.Installed()
-	return dispatchcap.New(complete(deps))
+		Current:   current,
+		Root:      root,
+	}))
 }
 
 // ComputerProfiles is the service that opens the profile of a launch.

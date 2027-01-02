@@ -170,12 +170,12 @@ func (a *computerArea) ingress() (*ComputerIngress, error) {
 func (a *computerArea) connector() (*Connector, error) {
 	return a.connectors.Get(func() (*Connector, error) {
 		owners := a.owned.computer()
-		grants := grantcap.Deps{
+		grants := complete(grantcap.Deps{
 			Store:     accessrepo.NewPublication(func() accessrepo.Held { return owners.store }),
 			ProfileID: a.launch.Profile.ProfileID,
 			Clock:     accessrepo.Clock{},
-		}
-		journal, err := grantcap.New(complete(grants))
+		})
+		journal, err := grantcap.New(grants)
 		if err != nil {
 			return nil, err
 		}
