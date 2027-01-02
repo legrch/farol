@@ -296,6 +296,8 @@ it("takes an argument up to its limit and says what a refused one broke", async 
     edit(Array.from({ length: most }, () => pair(2))),
     edit([pair(argumentBytes)]),
     search("a".repeat(pattern)),
+    // The words promise bytes, and a letter may take two.
+    search("é".repeat(pattern / 2)),
   ]) {
     const before = model.asked.length;
     await model.call(name, args);
@@ -313,6 +315,7 @@ it("takes an argument up to its limit and says what a refused one broke", async 
     [edit([pair(argumentBytes + 1)]), "together may take at most 256 KiB"],
     [edit([{ oldText: "a", newText: "a" }]), "must differ from newText"],
     [search("a".repeat(pattern + 1)), String(pattern)],
+    [search("é".repeat(pattern / 2 + 1)), String(pattern)],
     [search("a", "../x"), "no . or .. part"],
     [search("a", "a//b"), "doubled /"],
     [search("a", "a\nb"), "control character"],
