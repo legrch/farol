@@ -11,20 +11,22 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // Deps are what a log needs. All are required.
 type Deps struct {
-	IDs    client.IDs
-	Timers client.Timers
+	IDs    clientport.IDs
+	Timers clientport.Timers
 	Clock  clock.Clock
 	// WithTimeout is context.WithTimeout.
 	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }
 
 // Capability opens the log for each connection.
-type Capability struct{ dependencies Deps }
+type Capability struct {
+	dependencies Deps
+}
 
 // New returns the entry over its dependencies.
 func New(dependencies Deps) *Capability {

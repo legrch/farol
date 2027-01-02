@@ -5,8 +5,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
@@ -29,7 +29,10 @@ type debt struct {
 // A later stop preserves the owner's answer. The caller holds mu.
 func (s *Capability) owe(owner bool, begun uint64) {
 	owner = owner || s.owed != nil && s.owed.owner
-	s.owed, s.waited, s.earlierClosed = &debt{owner: owner, since: begun}, true, false
+	s.owed, s.waited, s.earlierClosed = &debt{
+		owner: owner,
+		since: begun,
+	}, true, false
 }
 
 // cancelOwed drops the debt: a command of the owner speaks for itself, also
@@ -44,8 +47,8 @@ func (s *Capability) cancelOwed() {
 // started takes up the answer of a start that only waited for an earlier client:
 // its runtime is saved as unknown, which the Stop settles. A Stop that runs
 // beside it, or ran, decides for itself, and once done says that it closed.
-func (s *Capability) started(answer capability.ConnectionAnswer) {
-	if answer.Code != client.TunnelEarlierClient {
+func (s *Capability) started(answer capabilityport.ConnectionAnswer) {
+	if answer.Code != clientport.TunnelEarlierClient {
 		return
 	}
 	s.mu.Lock()
@@ -60,7 +63,10 @@ func (s *Capability) started(answer capability.ConnectionAnswer) {
 // a later run of the resume or in a recovery: its answer comes to nobody here.
 func (s *Capability) takeWaited() {
 	if begun := s.deps.Starts.Waited(); begun != 0 {
-		s.started(capability.ConnectionAnswer{Code: client.TunnelEarlierClient, Begun: begun})
+		s.started(capabilityport.ConnectionAnswer{
+			Code:  clientport.TunnelEarlierClient,
+			Begun: begun,
+		})
 	}
 }
 
@@ -114,10 +120,13 @@ func (s *Capability) askAgain() {
 	var saved connector.StopRecord
 	defer func() { s.deps.Resume.Stopped(saved) }()
 	// The start owner refuses it where a start did something since the answer.
-	halted := s.deps.Starts.Stop(s.ctx, capability.ConnectionStop{Owner: owed.owner, Since: &owed.since})
+	halted := s.deps.Starts.Stop(s.ctx, capabilityport.ConnectionStop{
+		Owner: owed.owner,
+		Since: &owed.since,
+	})
 	switch {
 	// An attempt under way may yet do nothing: that is asked about again.
-	case halted.Code == client.TunnelEarlierClient, halted.Code == string(domain.ErrConnectorRunning):
+	case halted.Code == clientport.TunnelEarlierClient, halted.Code == string(domain.ErrConnectorRunning):
 		s.asked(owed)
 	case halted.Status != Done:
 		s.paid(owed, false)

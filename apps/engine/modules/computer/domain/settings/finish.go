@@ -4,7 +4,10 @@ import "github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 
 // Reading is one read of the ChatGPT page: which document, and when among its
 // reads.
-type Reading struct{ DocumentGeneration, Sequence int64 }
+type Reading struct {
+	DocumentGeneration int64
+	Sequence           int64
+}
 
 // SignInCheck is the sign-in check the owner made in setup.
 type SignInCheck struct {
@@ -37,7 +40,10 @@ func (s SignIn) stands(buildID string) bool {
 
 // Steps holds the proofs of Setup in journey order.
 type Steps struct {
-	Signin, Folders, Connection, Attachment bool
+	Signin     bool
+	Folders    bool
+	Connection bool
+	Attachment bool
 }
 
 func (steps Steps) Complete() bool {

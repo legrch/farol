@@ -9,7 +9,9 @@ import (
 )
 
 type row struct {
-	name, within, reason string
+	name   string
+	within string
+	reason string
 }
 
 // admitted are the functions that stay without a production caller.

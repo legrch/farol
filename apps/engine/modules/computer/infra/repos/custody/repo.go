@@ -12,12 +12,13 @@ import (
 	"regexp"
 	"syscall"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"golang.org/x/sys/unix"
+
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/durable"
 	"github.com/legrch/farol/pkg/id"
-	"golang.org/x/sys/unix"
 )
 
 const name = "control-plane-api-key"
@@ -45,7 +46,7 @@ type Repo struct {
 	looked func()
 }
 
-var _ repo.CredentialFile = (*Repo)(nil)
+var _ repoport.CredentialFile = (*Repo)(nil)
 
 // The folder of the key sits beside the state directory, not under it.
 const (
@@ -63,7 +64,13 @@ func Open(root string) (*Repo, error) {
 	if !filepath.IsAbs(root) {
 		return nil, errRoot
 	}
-	return &Repo{root: filepath.Clean(root), commit: func() error { return nil }, rename: os.Rename, synced: durable.Directory, looked: func() {}}, nil
+	return &Repo{
+		root:   filepath.Clean(root),
+		commit: func() error { return nil },
+		rename: os.Rename,
+		synced: durable.Directory,
+		looked: func() {},
+	}, nil
 }
 
 func (f *Repo) path() string {
@@ -98,7 +105,11 @@ func (f *Repo) check() (bool, error) {
 // private is a regular file with one name that only its owner can reach.
 func private(info fs.FileInfo) bool {
 	held, ok := info.Sys().(*syscall.Stat_t)
-	return ok && descriptor.Plain(unix.Stat_t{Mode: held.Mode, Uid: held.Uid, Nlink: held.Nlink})
+	return ok && descriptor.Plain(unix.Stat_t{
+		Mode:  held.Mode,
+		Uid:   held.Uid,
+		Nlink: held.Nlink,
+	})
 }
 
 // Stored reports whether a key is saved: a private file which this process can
@@ -205,7 +216,7 @@ func (f *Repo) Store(value connector.Secret) (err error) {
 			_ = os.Remove(temporary)
 		}
 		if err != nil && !unsure {
-			err = fmt.Errorf("%w: %w", repo.CredentialKept, err)
+			err = fmt.Errorf("%w: %w", repoport.CredentialKept, err)
 		}
 	}()
 	if !value.Valid() {

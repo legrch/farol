@@ -20,17 +20,31 @@ func TestAChangeJudgedOverOneDocument(t *testing.T) {
 	same := func(before *document.Object) (*document.Object, error) { return before, nil }
 	refusing := func(*document.Object) (*document.Object, error) { return nil, domain.ErrFolderMissing }
 	for name, row := range map[string]struct {
-		change                    Change
-		formed, current, required bool
+		change   Change
+		formed   bool
+		current  bool
+		required bool
 	}{
-		"a rule":           {Change{Rule: same}, true, true, true},
-		"an edit":          {Change{Edit: same}, true, true, true},
-		"over":             {Change{Edit: same}.Over(revision), true, true, true},
-		"of no one kind":   {Change{Rule: same, Edit: same}, false, true, true},
-		"of nothing":       {Change{}, false, true, true},
-		"another revision": {Change{Edit: same, Revision: &wrong}, true, false, true},
-		"another approval": {Change{Edit: same, Generation: &other}, true, false, true},
-		"not held":         {Change{Edit: same, Require: func(*document.Object) bool { return false }}, true, true, false},
+		"a rule":  {Change{Rule: same}, true, true, true},
+		"an edit": {Change{Edit: same}, true, true, true},
+		"over":    {Change{Edit: same}.Over(revision), true, true, true},
+		"of no one kind": {Change{
+			Rule: same,
+			Edit: same,
+		}, false, true, true},
+		"of nothing": {Change{}, false, true, true},
+		"another revision": {Change{
+			Edit:     same,
+			Revision: &wrong,
+		}, true, false, true},
+		"another approval": {Change{
+			Edit:       same,
+			Generation: &other,
+		}, true, false, true},
+		"not held": {Change{
+			Edit:    same,
+			Require: func(*document.Object) bool { return false },
+		}, true, true, false},
 	} {
 		if row.change.Formed() != row.formed || row.change.Current(d) != row.current || row.change.Required(d) != row.required {
 			t.Error(name, row.change.Formed(), row.change.Current(d), row.change.Required(d))
@@ -40,10 +54,20 @@ func TestAChangeJudgedOverOneDocument(t *testing.T) {
 		change Change
 		code   string
 	}{
-		"holds":            {Change{Rule: same}, ""},
-		"the rule refuses": {Change{Rule: refusing, Closed: true}, "WORKSPACE_NOT_FOUND"},
-		"closed":           {Change{Rule: same, Closed: true}, "AUTHORITY_CHANGE_IN_PROGRESS"},
-		"not the answer":   {Change{Rule: same, Holds: func(_, _ *document.Object) bool { return false }, Closed: true}, "SETTINGS_UNAVAILABLE"},
+		"holds": {Change{Rule: same}, ""},
+		"the rule refuses": {Change{
+			Rule:   refusing,
+			Closed: true,
+		}, "WORKSPACE_NOT_FOUND"},
+		"closed": {Change{
+			Rule:   same,
+			Closed: true,
+		}, "AUTHORITY_CHANGE_IN_PROGRESS"},
+		"not the answer": {Change{
+			Rule:   same,
+			Holds:  func(_, _ *document.Object) bool { return false },
+			Closed: true,
+		}, "SETTINGS_UNAVAILABLE"},
 	} {
 		next, err := row.change.Ruled(d)
 		if row.code == "" {
@@ -76,8 +100,13 @@ func TestAChangeJudgedOverOneDocument(t *testing.T) {
 // authority are none of them.
 func TestOnlySevenKindsAreRecordable(t *testing.T) {
 	permitted := map[string]bool{
-		"general": true, "visitStep": true, "journey": true, "observeChatGpt": true,
-		"selectClient": true, "selectApp": true, "claude": true,
+		"general":        true,
+		"visitStep":      true,
+		"journey":        true,
+		"observeChatGpt": true,
+		"selectClient":   true,
+		"selectApp":      true,
+		"claude":         true,
 	}
 	for kind := range permitted {
 		if !(Change{Kind: kind}).Recordable() {

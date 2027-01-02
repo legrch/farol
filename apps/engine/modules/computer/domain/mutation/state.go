@@ -12,12 +12,19 @@ const ScopeConnector = "external-connector"
 // ConnectorOrigin retains the original execution correlation, never authority.
 // It is part of the immutable binding, not the stable profile operation key.
 type ConnectorOrigin struct {
-	Client                                           identity.Client
-	BuildID, BackendGeneration, RuntimeID            string
-	ConnectorGeneration                              uint64
-	SessionID, TaskID, ParticipantID, TurnID, CallID string
-	TaskEpoch, Generation                            uint64
-	Operation                                        Kind
+	Client              identity.Client
+	BuildID             string
+	BackendGeneration   string
+	RuntimeID           string
+	ConnectorGeneration uint64
+	SessionID           string
+	TaskID              string
+	ParticipantID       string
+	TurnID              string
+	CallID              string
+	TaskEpoch           uint64
+	Generation          uint64
+	Operation           Kind
 }
 
 func (o ConnectorOrigin) Valid() bool {
@@ -28,17 +35,23 @@ func (o ConnectorOrigin) Valid() bool {
 }
 
 type Identity struct {
-	OperationID, OwnerID, SessionID, TaskID string
-	TaskEpoch                               uint64
-	ParticipantID                           string
-	Scope, ProfileID, ComputerID            string
+	OperationID   string
+	OwnerID       string
+	SessionID     string
+	TaskID        string
+	TaskEpoch     uint64
+	ParticipantID string
+	Scope         string
+	ProfileID     string
+	ComputerID    string
 }
 type Binding struct {
-	Identity                   Identity
-	WorkspaceID, RequestDigest string
-	ComputerGeneration         uint64
-	RelativePath               string
-	Connector                  ConnectorOrigin
+	Identity           Identity
+	WorkspaceID        string
+	RequestDigest      string
+	ComputerGeneration uint64
+	RelativePath       string
+	Connector          ConnectorOrigin
 }
 
 // Receipt is what a completed edit did.
@@ -58,7 +71,8 @@ func (r Receipt) Clone() Receipt {
 
 // Failure is why an edit failed or its outcome is unknown.
 type Failure struct {
-	Code, Source string
+	Code   string
+	Source string
 }
 type Phase string
 
@@ -169,7 +183,12 @@ func Restore(b Binding, phase Phase, receipt *Receipt, failure *Failure) (*State
 	if !valid {
 		return nil, stateError("WORKSPACE_MUTATION_STATE_INVALID")
 	}
-	r := State{binding: b, phase: phase, receipt: receipt, failure: failure}
+	r := State{
+		binding: b,
+		phase:   phase,
+		receipt: receipt,
+		failure: failure,
+	}
 	copy := r.Clone()
 	return &copy, nil
 }
@@ -234,10 +253,18 @@ func equalState(a, b State) bool {
 
 // Recover returns only an existing result or an interrupted-preparation unknown
 // tombstone. There is deliberately no "execute again" recovery state.
-type Recovery interface{ recovery() }
-type CompletedRecovery struct{ Receipt Receipt }
-type FailedRecovery struct{ Failure Failure }
-type InterruptedRecovery struct{ Tombstone State }
+type Recovery interface {
+	recovery()
+}
+type CompletedRecovery struct {
+	Receipt Receipt
+}
+type FailedRecovery struct {
+	Failure Failure
+}
+type InterruptedRecovery struct {
+	Tombstone State
+}
 
 func (CompletedRecovery) recovery()   {}
 func (FailedRecovery) recovery()      {}
@@ -255,7 +282,10 @@ func (r State) Recover(expected Binding) (Recovery, error) {
 	case Failed, OutcomeUnknown:
 		return FailedRecovery{Failure: *r.Failure()}, nil
 	case Prepared:
-		tombstone, err := r.Refuse(Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"})
+		tombstone, err := r.Refuse(Failure{
+			Code:   "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+			Source: "operation-store",
+		})
 		if err != nil {
 			return nil, err
 		}

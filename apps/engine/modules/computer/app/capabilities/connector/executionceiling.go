@@ -18,7 +18,10 @@ func (c *Capability) ExecutionCeiling(ctx context.Context) (*connector.Execution
 		if b == nil {
 			return failure()
 		}
-		result = &connector.ExecutionCeiling{Participant: c.ceiling.Participant.Clone(), Approval: c.ceiling.Approval.Clone()}
+		result = &connector.ExecutionCeiling{
+			Participant: c.ceiling.Participant.Clone(),
+			Approval:    c.ceiling.Approval.Clone(),
+		}
 		return nil
 	})
 	if err != nil {

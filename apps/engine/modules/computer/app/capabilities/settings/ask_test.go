@@ -50,8 +50,15 @@ func finished(t *testing.T) *document.Object {
 // told and no request names.
 func TestARecordedFinishIsJudgedUnderTheRunningBuild(t *testing.T) {
 	build := strings.Repeat("c", 64)
-	finish := request.Asked{Kind: "journey", Input: []byte(signedInFinish("authenticated", build))}
-	for running, judged := range map[string]bool{build: true, strings.Repeat("b", 64): false, "": false} {
+	finish := request.Asked{
+		Kind:  "journey",
+		Input: []byte(signedInFinish("authenticated", build)),
+	}
+	for running, judged := range map[string]bool{
+		build:                   true,
+		strings.Repeat("b", 64): false,
+		"":                      false,
+	} {
 		s, _ := open(t, finished(t))
 		s.deps.BuildID = running
 		result := s.Ask(t.Context(), finish)
@@ -73,27 +80,40 @@ func TestOnlyWhatTheDesktopRecordsIsReadFromIt(t *testing.T) {
 	digest := strings.Repeat("a", 64)
 	const folder, identity = `"workspaceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"`, `"rootIdentity":{"device":"1","inode":"2"}`
 	recorded := map[string]string{
-		"claude":  `{"enabled":false,"folders":[],"commands":"none"}`,
-		"general": `{"openAtLaunch":"activity","sidebarDefault":"rail","activityDetail":"technical"}`, "visitStep": `{"step":"chatgpt"}`, "journey": `{"currentStep":"verify","dismissed":false,"signIn":null}`,
+		"claude":         `{"enabled":false,"folders":[],"commands":"none"}`,
+		"general":        `{"openAtLaunch":"activity","sidebarDefault":"rail","activityDetail":"technical"}`,
+		"visitStep":      `{"step":"chatgpt"}`,
+		"journey":        `{"currentStep":"verify","dismissed":false,"signIn":null}`,
 		"observeChatGpt": `{"observation":{"state":"signed_out"},"preserve":false}`,
 		"selectClient":   `{"executablePath":"/x","executableSha256":"` + digest + `","version":"1.0.0","protocol":"openai-tunnel-client/v1"}`,
 		"selectApp":      `{"name":"Farol","tunnelId":"tunnel_fixture","connectorGeneration":1}`,
 	}
 	applied := map[string]string{
-		"rename": `{"name":"A"}`, "remove": `{` + folder + `}`, "exclude": `{` + folder + `,"excludedPaths":[]}`,
-		"access": `{` + folder + `,"access":"write"}`, "history": `{` + folder + `,"approved":true}`, "commands": `{"commands":"workspace"}`,
-		"policy": `{"filePolicy":"approved-roots-v1"}`, "clearCodexHost": `{}`, "clearCodexRoute": `{}`, "keep": `{}`,
+		"rename":          `{"name":"A"}`,
+		"remove":          `{` + folder + `}`,
+		"exclude":         `{` + folder + `,"excludedPaths":[]}`,
+		"access":          `{` + folder + `,"access":"write"}`,
+		"history":         `{` + folder + `,"approved":true}`,
+		"commands":        `{"commands":"workspace"}`,
+		"policy":          `{"filePolicy":"approved-roots-v1"}`,
+		"clearCodexHost":  `{}`,
+		"clearCodexRoute": `{}`,
+		"keep":            `{}`,
 	}
 	others := map[string]string{
-		"add":    `{"id":"i","home":"/h","root":"/r","label":"l","access":"write",` + identity + `}`,
-		"verify": `{` + folder + `,"profile":"p","runtimeGeneration":"g","buildId":"` + digest + `","protocol":"p","checkedAt":"","verifiedAt":"",` + identity + `}`,
-		"bind":   `{` + folder + `,"expectedRevision":1,"expectedRoot":"/r",` + identity + `}`,
-		"check":  `{` + folder + `,"expectedGeneration":1,"buildId":"` + digest + `",` + identity + `,"success":true,"at":""}`,
-		"drift":  `{"drifted":[]}`, "uncertain": `{` + folder + `}`,
-		"observeRuntime": `{"state":"ready","runtimeGeneration":"` + digest + `","computerGeneration":1,"buildId":"` + digest + `"}`,
-		"publishStop":    `{"purpose":"stop"}`,
-		"selectTunnel":   `{"tunnelId":"tunnel_fixture"}`, "recordCredential": `{"credential":"stored"}`, "beginCredential": `{}`,
-		"completeCredential": `{"tunnelId":"tunnel_fixture","generation":1,"revision":2}`, "releaseCredential": `{"generation":1,"revision":2}`,
+		"add":                `{"id":"i","home":"/h","root":"/r","label":"l","access":"write",` + identity + `}`,
+		"verify":             `{` + folder + `,"profile":"p","runtimeGeneration":"g","buildId":"` + digest + `","protocol":"p","checkedAt":"","verifiedAt":"",` + identity + `}`,
+		"bind":               `{` + folder + `,"expectedRevision":1,"expectedRoot":"/r",` + identity + `}`,
+		"check":              `{` + folder + `,"expectedGeneration":1,"buildId":"` + digest + `",` + identity + `,"success":true,"at":""}`,
+		"drift":              `{"drifted":[]}`,
+		"uncertain":          `{` + folder + `}`,
+		"observeRuntime":     `{"state":"ready","runtimeGeneration":"` + digest + `","computerGeneration":1,"buildId":"` + digest + `"}`,
+		"publishStop":        `{"purpose":"stop"}`,
+		"selectTunnel":       `{"tunnelId":"tunnel_fixture"}`,
+		"recordCredential":   `{"credential":"stored"}`,
+		"beginCredential":    `{}`,
+		"completeCredential": `{"tunnelId":"tunnel_fixture","generation":1,"revision":2}`,
+		"releaseCredential":  `{"generation":1,"revision":2}`,
 	}
 	for _, kind := range kinds.Settings {
 		input, records := recorded[kind]
@@ -108,11 +128,18 @@ func TestOnlyWhatTheDesktopRecordsIsReadFromIt(t *testing.T) {
 		if applies != admission.Applied(kind) {
 			t.Error("applied by a command of the authority:", kind, !applies)
 		}
-		if _, err := (request.Asked{Kind: kind, Input: []byte(input)}).Command(""); err != nil {
+		if _, err := (request.Asked{
+			Kind:  kind,
+			Input: []byte(input),
+		}).Command(""); err != nil {
 			t.Fatal(kind, "is not the input the change reads:", err)
 		}
 		s, w := open(t, first(t))
-		ask := request.Asked{Kind: kind, Now: "2026-12-23T00:00:00.000Z", Input: []byte(input)}
+		ask := request.Asked{
+			Kind:  kind,
+			Now:   "2026-12-23T00:00:00.000Z",
+			Input: []byte(input),
+		}
 		if kind == "claude" {
 			ask.Revision = new(w.file.Count("revision"))
 		} else {
@@ -133,14 +160,20 @@ func TestOnlyWhatTheDesktopRecordsIsReadFromIt(t *testing.T) {
 
 func TestAnInvalidCommandPrecedesAValidRecord(t *testing.T) {
 	s, w := open(t, first(t))
-	general := request.Asked{Kind: "general", Now: "2026-12-25T00:00:00.000Z",
-		Input: []byte(`{"openAtLaunch":"activity","sidebarDefault":"rail","activityDetail":"technical"}`)}
+	general := request.Asked{
+		Kind:  "general",
+		Now:   "2026-12-25T00:00:00.000Z",
+		Input: []byte(`{"openAtLaunch":"activity","sidebarDefault":"rail","activityDetail":"technical"}`),
+	}
 	record := func() Outcome {
 		t.Helper()
 		result := s.Ask(t.Context(), general)
 		return result
 	}
-	result := s.Ask(t.Context(), request.Asked{Kind: "general", Input: []byte(`{}`)})
+	result := s.Ask(t.Context(), request.Asked{
+		Kind:  "general",
+		Input: []byte(`{}`),
+	})
 	outcome(t, result, Refused, "SETTINGS_INPUT_INVALID")
 	outcome(t, record(), Done, "")
 	if w.file.Text("general.openAtLaunch") != "activity" {

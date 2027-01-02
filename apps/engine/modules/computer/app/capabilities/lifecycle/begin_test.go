@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
@@ -76,7 +76,10 @@ func TestFreshHoldsTheLifetimeThroughTheAdmission(t *testing.T) {
 	other, _, _ := at(t, root)
 	admit := func(inner error) error {
 		return other.Begin(ctx, true, false, func(ctx2 context.Context) error {
-			if _, err := files.Repo.Lock(ctx2, repo.LockParams{Exclusive: false, Wait: 0}); !errors.Is(err, domain.ErrLifecycleMember) {
+			if _, err := files.Repo.Lock(ctx2, repoport.LockParams{
+				Exclusive: false,
+				Wait:      0,
+			}); !errors.Is(err, domain.ErrLifecycleMember) {
 				t.Fatal("a member could join during the admission", err)
 			}
 			return inner
@@ -111,7 +114,7 @@ func TestAFreshStartAsksForTheInheritedStopBeforeItArchives(t *testing.T) {
 	}
 	var asked []bool
 	pending := true
-	start := func(t *testing.T) capability.LaunchState {
+	start := func(t *testing.T) capabilityport.LaunchState {
 		t.Helper()
 		s, _, _ := at(t, root)
 		err := s.Begin(ctx, true, false, func(context.Context) error { return nil }, func(_ context.Context, proven bool) (bool, error) {

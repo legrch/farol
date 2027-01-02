@@ -14,7 +14,10 @@ func TestRemovalsThatPartlyHappenedAreUnknown(t *testing.T) {
 		func(s *Capability) error { err := s.Release(ctx, "t"); return err },
 		func(s *Capability) error { err := s.Reconcile(ctx, nil); return err },
 	} {
-		for removals, kind := range map[int]failure.Kind{0: failure.Refused, 1: failure.Unknown} {
+		for removals, kind := range map[int]failure.Kind{
+			0: failure.Refused,
+			1: failure.Unknown,
+		} {
 			s, repo, _ := fixture(t)
 			if err := errors.Join(raise(s, "1", "t"), raise(s, "2", "t")); err != nil {
 				t.Fatal(err)

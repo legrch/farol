@@ -46,8 +46,9 @@ func (c *mcpClient) answer(id int) json.RawMessage {
 	line, err := c.lines.ReadBytes('\n')
 	must(c.t, err)
 	var response struct {
-		ID            int
-		Result, Error json.RawMessage
+		ID     int
+		Result json.RawMessage
+		Error  json.RawMessage
 	}
 	must(c.t, json.Unmarshal(line, &response))
 	if response.ID != id || response.Error != nil || response.Result == nil {
@@ -59,10 +60,19 @@ func (c *mcpClient) answer(id int) json.RawMessage {
 // tool calls one tool and answers its text and whether it was refused.
 func (c *mcpClient) tool(id int, name string, arguments map[string]any) (string, bool) {
 	c.t.Helper()
-	c.send(map[string]any{"id": id, "method": "tools/call", "params": map[string]any{"name": name, "arguments": arguments}})
+	c.send(map[string]any{
+		"id":     id,
+		"method": "tools/call",
+		"params": map[string]any{
+			"name":      name,
+			"arguments": arguments,
+		},
+	})
 	var result struct {
 		IsError bool
-		Content []struct{ Text string }
+		Content []struct {
+			Text string
+		}
 	}
 	must(c.t, json.Unmarshal(c.answer(id), &result))
 	var text strings.Builder
@@ -113,10 +123,22 @@ func (fx *fixture) model(t *testing.T, before func(contract string)) *mcpClient 
 	must(t, err)
 	t.Cleanup(func() { _ = stream.Close() })
 	must(t, stream.SetDeadline(time.Now().Add(answerBound)))
-	c := &mcpClient{t: t, stream: stream, lines: bufio.NewReader(stream), contract: contract}
+	c := &mcpClient{
+		t:        t,
+		stream:   stream,
+		lines:    bufio.NewReader(stream),
+		contract: contract,
+	}
 
-	c.send(map[string]any{"id": 1, "method": "initialize", "params": map[string]any{"protocolVersion": "2025-06-18",
-		"capabilities": map[string]any{}, "clientInfo": map[string]any{"name": "stand-in", "version": "1.0.0"}}})
+	c.send(map[string]any{
+		"id":     1,
+		"method": "initialize",
+		"params": map[string]any{
+			"protocolVersion": "2025-06-18",
+			"capabilities":    map[string]any{},
+			"clientInfo":      map[string]any{"name": "stand-in", "version": "1.0.0"},
+		},
+	})
 	c.answer(1)
 	c.send(map[string]any{"method": "notifications/initialized"})
 
@@ -142,7 +164,9 @@ func relay(t *testing.T, contract string) <-chan string {
 	t.Helper()
 	raw, err := os.ReadFile(contract)
 	must(t, err)
-	var launch struct{ Opened wire.ComputerConnectorOpened }
+	var launch struct {
+		Opened wire.ComputerConnectorOpened
+	}
 	must(t, json.Unmarshal(raw, &launch))
 	address := launch.Opened.Endpoint.SocketPath
 	must(t, os.Rename(address, address+".far"))
@@ -225,17 +249,29 @@ func (c *mcpClient) ended() {
 func TestTheConfiguredMCPCommandServesTheApprovedFolderAndEndsWithTheConnector(t *testing.T) {
 	t.Parallel()
 	fx, e, c := modelClient(t, nil)
-	c.send(map[string]any{"id": 2, "method": "tools/list"})
+	c.send(map[string]any{
+		"id":     2,
+		"method": "tools/list",
+	})
 	if listed := string(c.answer(2)); !strings.Contains(listed, `"computer_workspace_read"`) {
 		t.Fatalf("the tools: %s", listed)
 	}
-	if text, refused := c.tool(3, "computer_workspace_bootstrap", map[string]any{"workspaceId": fx.folder, "relativeDirectory": "."}); refused {
+	if text, refused := c.tool(3, "computer_workspace_bootstrap", map[string]any{
+		"workspaceId":       fx.folder,
+		"relativeDirectory": ".",
+	}); refused {
 		t.Fatal("bootstrap:", text)
 	}
-	if text, refused := c.tool(4, "computer_workspace_read", map[string]any{"workspaceId": fx.folder, "relativePath": "notes.md"}); refused || !strings.Contains(text, "engine notes") {
+	if text, refused := c.tool(4, "computer_workspace_read", map[string]any{
+		"workspaceId":  fx.folder,
+		"relativePath": "notes.md",
+	}); refused || !strings.Contains(text, "engine notes") {
 		t.Fatal("read:", refused, text)
 	}
-	if text, refused := c.tool(5, "computer_workspace_read", map[string]any{"workspaceId": fx.folder, "relativePath": "leak.txt"}); !refused ||
+	if text, refused := c.tool(5, "computer_workspace_read", map[string]any{
+		"workspaceId":  fx.folder,
+		"relativePath": "leak.txt",
+	}); !refused ||
 		!strings.Contains(text, "WORKSPACE_PATH_REFUSED") || strings.Contains(text, "outside the folder") {
 		t.Fatal("a read out of the folder:", refused, text)
 	}
@@ -276,8 +312,12 @@ func TestAnEngineStoppedDuringAnMCPCallLeavesNoMCPProcess(t *testing.T) {
 				}
 			})
 			must(t, e.command.Process.Signal(syscall.SIGSTOP))
-			c.send(map[string]any{"id": 2, "method": "tools/call", "params": map[string]any{"name": "computer_workspace_read",
-				"arguments": map[string]any{"workspaceId": fx.folder, "relativePath": "notes.md"}}})
+			c.send(map[string]any{
+				"id":     2,
+				"method": "tools/call",
+				"params": map[string]any{"name": "computer_workspace_read",
+					"arguments": map[string]any{"workspaceId": fx.folder, "relativePath": "notes.md"}},
+			})
 			for bound := time.After(answerBound); ; {
 				select {
 				case method := <-passed:

@@ -42,7 +42,13 @@ func TestNativeConnectorMutationNormalRuntimeSocketAndReconnect(t *testing.T) {
 	e := fx.start(t)
 	e.approve(fx.workspace, "write")
 	c := e.connect()
-	write := wire.ComputerConnectorWrite{Execution: c.opened.Execution, CallId: "create", WorkspaceId: c.folder, RelativePath: "note.md", Content: created}
+	write := wire.ComputerConnectorWrite{
+		Execution:    c.opened.Execution,
+		CallId:       "create",
+		WorkspaceId:  c.folder,
+		RelativePath: "note.md",
+		Content:      created,
+	}
 	first := mutated(t, c.call("computer.workspace.write", write, "native-create"), "completed")
 	if first.Origin.Binding != c.opened.Endpoint.Binding || first.Receipt.BeforeSHA256 != nil {
 		t.Fatalf("the created file's receipt: %+v", first)
@@ -103,11 +109,21 @@ func TestNativeConnectorRemoveRetainsOriginalAndPreservesReplacement(t *testing.
 	e := fx.start(t)
 	e.approve(fx.workspace, "write")
 	c := e.connect()
-	created := mutated(t, c.call("computer.workspace.write", wire.ComputerConnectorWrite{Execution: c.opened.Execution, CallId: "create",
-		WorkspaceId: c.folder, RelativePath: "owned.md", Content: "owned"}, "create-owned"), "completed")
+	created := mutated(t, c.call("computer.workspace.write", wire.ComputerConnectorWrite{
+		Execution:    c.opened.Execution,
+		CallId:       "create",
+		WorkspaceId:  c.folder,
+		RelativePath: "owned.md",
+		Content:      "owned",
+	}, "create-owned"), "completed")
 	must(t, os.WriteFile(neighbor, []byte("keep"), 0600))
-	removed := mutated(t, c.call("computer.workspace.remove", wire.ComputerConnectorRemove{Execution: c.opened.Execution, CallId: "remove",
-		WorkspaceId: c.folder, RelativePath: "owned.md", ExpectedSHA256: created.Receipt.AfterSHA256}, "remove-owned"), "completed")
+	removed := mutated(t, c.call("computer.workspace.remove", wire.ComputerConnectorRemove{
+		Execution:      c.opened.Execution,
+		CallId:         "remove",
+		WorkspaceId:    c.folder,
+		RelativePath:   "owned.md",
+		ExpectedSHA256: created.Receipt.AfterSHA256,
+	}, "remove-owned"), "completed")
 	if removed.RemoveReceipt == nil || removed.RemoveReceipt.BeforeSHA256 != created.Receipt.AfterSHA256 || removed.Receipt != nil {
 		t.Fatalf("the removal's receipt: %+v", removed)
 	}

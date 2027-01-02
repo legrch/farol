@@ -5,11 +5,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 )
 
-func (s starts) Signal(_ context.Context, event capability.ConnectionEvent) {
+func (s starts) Signal(_ context.Context, event capabilityport.ConnectionEvent) {
 	s.note([]string{"", "suspended", "resumed", "changing", "stopping", "closed", "abandoned"}[event])
 }
 
@@ -43,7 +43,7 @@ func TestCloseWithdrawsGuideStart(t *testing.T) {
 	w := &world{starting: make(chan struct{})}
 	s := serve(t, w)
 	g := s
-	result := make(chan capability.GuideOutcome, 1)
+	result := make(chan capabilityport.GuideOutcome, 1)
 	go func() { result <- g.StartGuide(ctx, g.OwnerStops()) }()
 	<-w.starting
 	if err := s.Close(ctx); err != nil {

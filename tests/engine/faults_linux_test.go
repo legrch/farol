@@ -174,8 +174,18 @@ func (e *engine) addition(folder, access string) wire.ComputerAuthorityChange {
 	device, inode := identity(e.t, folder)
 	root, label := folder, "Project"
 	return wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace","access":"` + access + `"}`,
-		Add: &wire.ComputerAuthorityAdd{Access: &access, Picked: &wire.FolderPicked{Answer: "chosen", Root: &root, Label: &label,
-			Identity: &wire.FolderRootIdentity{Device: strconv.FormatUint(device, 10), Inode: strconv.FormatUint(inode, 10)}}}}
+		Add: &wire.ComputerAuthorityAdd{
+			Access: &access,
+			Picked: &wire.FolderPicked{
+				Answer: "chosen",
+				Root:   &root,
+				Label:  &label,
+				Identity: &wire.FolderRootIdentity{
+					Device: strconv.FormatUint(device, 10),
+					Inode:  strconv.FormatUint(inode, 10),
+				},
+			},
+		}}
 }
 
 // started is a first engine that serves the folder of the fixture.
@@ -211,86 +221,145 @@ func flows() []flow {
 		return func(e *engine, operation string) string { return e.commanded(operation, e.fx.access(access)) }
 	}
 	return []flow{
-		{name: "folder add", setup: func(t *testing.T, fx *fixture) *engine {
-			e := fx.start(t)
-			e.push(fx.standIn(t), false)
-			return e
-		}, act: func(e *engine, operation string) string {
-			return e.commanded(operation, e.addition(e.fx.workspace, "read"))
-		}, made: right("read")},
-		{name: "rename", setup: started("read"), act: func(e *engine, operation string) string {
-			return e.commanded(operation, command("computer.rename", "rename", map[string]any{"name": "Studio"}))
-		}, made: func(f settingsFile) bool { return f.Computer.Name == "Studio" }},
+		{
+			name: "folder add",
+			setup: func(t *testing.T, fx *fixture) *engine {
+				e := fx.start(t)
+				e.push(fx.standIn(t), false)
+				return e
+			},
+			act: func(e *engine, operation string) string {
+				return e.commanded(operation, e.addition(e.fx.workspace, "read"))
+			},
+			made: right("read"),
+		},
+		{
+			name:  "rename",
+			setup: started("read"),
+			act: func(e *engine, operation string) string {
+				return e.commanded(operation, command("computer.rename", "rename", map[string]any{"name": "Studio"}))
+			},
+			made: func(f settingsFile) bool { return f.Computer.Name == "Studio" },
+		},
 		{name: "widen", setup: started("read"), act: change("write"), made: right("write")},
 		{name: "narrow", setup: started("write"), act: change("read"), made: right("read"), takes: only("read")},
-		{name: "remove", setup: started("read"), act: func(e *engine, operation string) string {
-			return e.commanded(operation, e.fx.takeAway())
-		}, made: func(f settingsFile) bool { return len(f.Computer.Workspaces) == 0 }, takes: only()},
-		{name: "re-check", setup: started("read"), act: func(e *engine, operation string) string {
-			return e.commanded(operation, wire.ComputerAuthorityChange{
-				Command: `{"kind":"computer.verify-workspace","workspaceId":"` + e.fx.folder + `"}`,
-				Verify:  &wire.ComputerAuthorityVerify{WorkspaceId: e.fx.folder}})
-		}, made: func(f settingsFile) bool {
-			return len(f.Computer.Workspaces) == 1 && set(f.Computer.Workspaces[0].AccessCheck)
-		}},
-		{name: "connector choice", setup: started("read"), act: func(e *engine, operation string) string {
-			client := e.fx.standIn(e.t)
-			return e.recorded(operation, "selectClient", map[string]any{"executablePath": client.executable.Path,
-				"executableSha256": client.executable.Sha256, "version": "1.0.0", "protocol": "openai-tunnel-client/v1"})
-		}, made: func(f settingsFile) bool { return set(f.Connectors.SecureMcp.TunnelClient) }},
-		{name: "connector key", setup: func(t *testing.T, fx *fixture) *engine {
-			e := started("read")(t, fx)
-			e.choose(fx.standIn(t))
-			return e
-		}, act: func(e *engine, operation string) string {
-			typed := saved
-			typed.Recovery = e.recovery
-			outcome := e.call("computer.connector.connect", e.shownConnect(typed), operation)
-			if outcome.Status != "ok" {
-				return strings.TrimSpace(outcome.Status + " " + value(outcome.Code))
-			}
-			made := data[wire.ComputerConnectorConnected](e.t, "ComputerConnectorConnected", outcome)
-			e.recovery = made.Recovery
-			said := strings.TrimSpace(made.Status + " " + value(made.Code))
-			// A connect is refused at a step: from the connection on, what was
-			// typed is saved, and the window says so.
-			if made.Status == "refused" {
-				said += " at " + made.Step
-			}
-			return said
-		}, made: func(f settingsFile) bool {
-			return f.Connectors.SecureMcp.TunnelID != nil && f.Connectors.SecureMcp.Credential == "stored"
-		}},
-		{name: "codex choice", setup: started("read"), act: func(e *engine, operation string) string {
-			return e.commanded(operation, e.fx.codexChoice(e.t))
-		}, made: func(f settingsFile) bool { return set(f.NativeHosts.Codex) }},
-		{name: "codex removal", setup: func(t *testing.T, fx *fixture) *engine {
-			e := started("read")(t, fx)
-			e.authority("codex", fx.codexChoice(t))
-			return e
-		}, act: func(e *engine, operation string) string {
-			return e.commanded(operation, command("host.remove-codex", "clearCodexHost", map[string]any{}))
-		}, made: func(f settingsFile) bool { return !set(f.NativeHosts.Codex) }},
-		{name: "preferences", setup: started("read"), act: func(e *engine, operation string) string {
-			return e.recorded(operation, "general", map[string]any{"openAtLaunch": "activity", "sidebarDefault": "rail", "activityDetail": "technical"})
-		}, made: func(f settingsFile) bool { return f.General.OpenAtLaunch == "activity" }},
+		{
+			name:  "remove",
+			setup: started("read"),
+			act: func(e *engine, operation string) string {
+				return e.commanded(operation, e.fx.takeAway())
+			},
+			made:  func(f settingsFile) bool { return len(f.Computer.Workspaces) == 0 },
+			takes: only(),
+		},
+		{
+			name:  "re-check",
+			setup: started("read"),
+			act: func(e *engine, operation string) string {
+				return e.commanded(operation, wire.ComputerAuthorityChange{
+					Command: `{"kind":"computer.verify-workspace","workspaceId":"` + e.fx.folder + `"}`,
+					Verify:  &wire.ComputerAuthorityVerify{WorkspaceId: e.fx.folder}})
+			},
+			made: func(f settingsFile) bool {
+				return len(f.Computer.Workspaces) == 1 && set(f.Computer.Workspaces[0].AccessCheck)
+			},
+		},
+		{
+			name:  "connector choice",
+			setup: started("read"),
+			act: func(e *engine, operation string) string {
+				client := e.fx.standIn(e.t)
+				return e.recorded(operation, "selectClient", map[string]any{
+					"executablePath":   client.executable.Path,
+					"executableSha256": client.executable.Sha256,
+					"version":          "1.0.0",
+					"protocol":         "openai-tunnel-client/v1",
+				})
+			},
+			made: func(f settingsFile) bool { return set(f.Connectors.SecureMcp.TunnelClient) },
+		},
+		{
+			name: "connector key",
+			setup: func(t *testing.T, fx *fixture) *engine {
+				e := started("read")(t, fx)
+				e.choose(fx.standIn(t))
+				return e
+			},
+			act: func(e *engine, operation string) string {
+				typed := saved
+				typed.Recovery = e.recovery
+				outcome := e.call("computer.connector.connect", e.shownConnect(typed), operation)
+				if outcome.Status != "ok" {
+					return strings.TrimSpace(outcome.Status + " " + value(outcome.Code))
+				}
+				made := data[wire.ComputerConnectorConnected](e.t, "ComputerConnectorConnected", outcome)
+				e.recovery = made.Recovery
+				said := strings.TrimSpace(made.Status + " " + value(made.Code))
+				// A connect is refused at a step: from the connection on, what was
+				// typed is saved, and the window says so.
+				if made.Status == "refused" {
+					said += " at " + made.Step
+				}
+				return said
+			},
+			made: func(f settingsFile) bool {
+				return f.Connectors.SecureMcp.TunnelID != nil && f.Connectors.SecureMcp.Credential == "stored"
+			},
+		},
+		{
+			name:  "codex choice",
+			setup: started("read"),
+			act: func(e *engine, operation string) string {
+				return e.commanded(operation, e.fx.codexChoice(e.t))
+			},
+			made: func(f settingsFile) bool { return set(f.NativeHosts.Codex) },
+		},
+		{
+			name: "codex removal",
+			setup: func(t *testing.T, fx *fixture) *engine {
+				e := started("read")(t, fx)
+				e.authority("codex", fx.codexChoice(t))
+				return e
+			},
+			act: func(e *engine, operation string) string {
+				return e.commanded(operation, command("host.remove-codex", "clearCodexHost", map[string]any{}))
+			},
+			made: func(f settingsFile) bool { return !set(f.NativeHosts.Codex) },
+		},
+		{
+			name:  "preferences",
+			setup: started("read"),
+			act: func(e *engine, operation string) string {
+				return e.recorded(operation, "general", map[string]any{
+					"openAtLaunch":   "activity",
+					"sidebarDefault": "rail",
+					"activityDetail": "technical",
+				})
+			},
+			made: func(f settingsFile) bool { return f.General.OpenAtLaunch == "activity" },
+		},
 		// An approval that a refused write left unpublished is published again
 		// as the window asks.
-		{name: "restore", setup: func(t *testing.T, fx *fixture) *engine {
-			e := started("read")(t, fx)
-			must(t, os.Chmod(fx.state, 0o500))
-			defer func() { must(t, os.Chmod(fx.state, 0o700)) }()
-			if got := e.commanded("refused", fx.access("write")); got != "refused SETTINGS_WRITE_FAILED" {
-				t.Fatal("the write the folder refuses:", got)
-			}
-			return e
-		}, act: func(e *engine, _ string) string {
-			served, fault := "none", ""
-			for deadline := time.Now().Add(2 * time.Second); served != "granted" && time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
-				served, fault = e.served()
-			}
-			return strings.TrimSpace("served " + served + " " + fault)
-		}, made: right("read")},
+		{
+			name: "restore",
+			setup: func(t *testing.T, fx *fixture) *engine {
+				e := started("read")(t, fx)
+				must(t, os.Chmod(fx.state, 0o500))
+				defer func() { must(t, os.Chmod(fx.state, 0o700)) }()
+				if got := e.commanded("refused", fx.access("write")); got != "refused SETTINGS_WRITE_FAILED" {
+					t.Fatal("the write the folder refuses:", got)
+				}
+				return e
+			},
+			act: func(e *engine, _ string) string {
+				served, fault := "none", ""
+				for deadline := time.Now().Add(2 * time.Second); served != "granted" && time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+					served, fault = e.served()
+				}
+				return strings.TrimSpace("served " + served + " " + fault)
+			},
+			made: right("read"),
+		},
 	}
 }
 
@@ -324,7 +393,13 @@ func normally(t *testing.T, f flow) reference {
 		t.Fatalf("%s: the change was not made: %s", f.name, answer)
 	}
 	// What the checks ask of a case holds of a run with nothing failed.
-	checks{t: t, f: f, fx: fx, reference: out, said: "answered " + answer}.holds(e, "a normal run")
+	checks{
+		t:         t,
+		f:         f,
+		fx:        fx,
+		reference: out,
+		said:      "answered " + answer,
+	}.holds(e, "a normal run")
 	t.Logf("%s: answered %s, served %s", f.name, answer, out.served)
 	e.kill(t)
 	return out
@@ -388,7 +463,10 @@ func (c checks) holds(e *engine, when string) {
 // usable reports that the engine serves that folder now.
 func (e *engine) usable(folder string) bool {
 	e.t.Helper()
-	outcome := e.call("computer.settings.document.next", wire.SettingsDocumentNext{After: "0", DeadlineMillis: soon(time.Second)}, "")
+	outcome := e.call("computer.settings.document.next", wire.SettingsDocumentNext{
+		After:          "0",
+		DeadlineMillis: soon(time.Second),
+	}, "")
 	if outcome.Status != "ok" {
 		return false
 	}
@@ -396,8 +474,11 @@ func (e *engine) usable(folder string) bool {
 	if state.Publication == nil || folder == "" {
 		return false
 	}
-	return e.call("computer.settings.list", wire.ComputerSettingsListRequest{Publication: *state.Publication,
-		WorkspaceId: folder, RelativePath: "."}, "").Status == "ok"
+	return e.call("computer.settings.list", wire.ComputerSettingsListRequest{
+		Publication:  *state.Publication,
+		WorkspaceId:  folder,
+		RelativePath: ".",
+	}, "").Status == "ok"
 }
 
 func (c checks) made() bool {
@@ -487,7 +568,10 @@ func (c *checks) again(e *engine) bool {
 		(strings.Contains(said, "CONNECTOR_") || strings.Contains(said, "AUTHORITY_CHANGE_IN_PROGRESS")) {
 		until := soon(2 * time.Second)
 		e.asks++
-		stop := e.call("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner", DeadlineMillis: &until}, "stop-"+strconv.Itoa(e.asks))
+		stop := e.call("computer.connector.stop", wire.ComputerConnectorStop{
+			Kind:           "owner",
+			DeadlineMillis: &until,
+		}, "stop-"+strconv.Itoa(e.asks))
 		said = c.asked(e)
 		c.said += ", Stop " + stop.Status + ", then " + said
 		c.holds(e, "after a Stop and the change")
@@ -522,7 +606,12 @@ func failed(t *testing.T, f flow, base reference, at step, how failure, gaps *li
 		fx = newFixture(t)
 		faults := newDisk(t, fx)
 		e = f.setup(t, fx)
-		c = checks{t: t, f: f, fx: fx, reference: base}
+		c = checks{
+			t:         t,
+			f:         f,
+			fx:        fx,
+			reference: base,
+		}
 		faults.arm(&at, how)
 		said = c.press(e, "change")
 		served, _ = e.served()
@@ -871,8 +960,12 @@ func (e *engine) shake() bool {
 	body, err := json.Marshal(greeting())
 	must(e.t, err)
 	e.count++
-	raw, err := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: "desktop-call:c0000000-0000-4000-8000-000000000001:" + strconv.Itoa(e.count),
-		Method: "core.handshake", Params: wire.Call{Body: body}})
+	raw, err := json.Marshal(wire.Request{
+		Jsonrpc: "2.0",
+		Id:      "desktop-call:c0000000-0000-4000-8000-000000000001:" + strconv.Itoa(e.count),
+		Method:  "core.handshake",
+		Params:  wire.Call{Body: body},
+	})
 	must(e.t, err)
 	if ipc.WriteFrame(e.input, raw) != nil {
 		return false

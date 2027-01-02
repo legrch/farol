@@ -46,7 +46,11 @@ func TestASecretNeverPrintsItsValue(t *testing.T) {
 		hidden   Secret
 		pointer  *Secret
 	}
-	held := outer{Exported: secret, hidden: secret, pointer: &secret}
+	held := outer{
+		Exported: secret,
+		hidden:   secret,
+		pointer:  &secret,
+	}
 	encoded, err := json.Marshal(held)
 	if err != nil {
 		t.Fatal(err)
@@ -70,8 +74,13 @@ func TestASecretNeverPrintsItsValue(t *testing.T) {
 func TestSecretAndTunnelBounds(t *testing.T) {
 	long := strings.Repeat("k", 512)
 	for value, want := range map[string]bool{
-		strings.Repeat("k", 20): true, long: true, long + "k": false, strings.Repeat("k", 19): false,
-		strings.Repeat("k", 19) + " ": false, strings.Repeat("k", 19) + "\x7f": false, strings.Repeat("k", 19) + "é": false,
+		strings.Repeat("k", 20):          true,
+		long:                             true,
+		long + "k":                       false,
+		strings.Repeat("k", 19):          false,
+		strings.Repeat("k", 19) + " ":    false,
+		strings.Repeat("k", 19) + "\x7f": false,
+		strings.Repeat("k", 19) + "é":    false,
 		strings.Repeat("!", 10) + strings.Repeat("~", 10): true,
 	} {
 		if NewSecret(value).Valid() != want {
@@ -81,7 +90,13 @@ func TestSecretAndTunnelBounds(t *testing.T) {
 	if NewSecret("abc").Digest() != "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" {
 		t.Error("the digest is a SHA-256 in hexadecimal")
 	}
-	for value, want := range map[string]bool{"tunnel_fixture:1.a-B": true, "": false, "a b": false, "a/b": false, strings.Repeat("t", 161): false} {
+	for value, want := range map[string]bool{
+		"tunnel_fixture:1.a-B":   true,
+		"":                       false,
+		"a b":                    false,
+		"a/b":                    false,
+		strings.Repeat("t", 161): false,
+	} {
 		if ValidTunnelID(value) != want {
 			t.Errorf("tunnel %q: want %v", value, want)
 		}
@@ -129,7 +144,11 @@ func TestAnotherClientIsRefusedOverAnUnknownOutcomeAndUnderARunningOne(t *testin
 // None but the owner of the key ends an unknown key change.
 func TestNoRuleHidesAnUnknownKeyChange(t *testing.T) {
 	fenced := wrote(t, fresh())(BeginCredential(fresh()))
-	owners := map[string]bool{"Apply": true, "CompleteCredential": true, "ReleaseCredential": true}
+	owners := map[string]bool{
+		"Apply":              true,
+		"CompleteCredential": true,
+		"ReleaseCredential":  true,
+	}
 	for name, calls := range writers {
 		if owners[name] {
 			continue

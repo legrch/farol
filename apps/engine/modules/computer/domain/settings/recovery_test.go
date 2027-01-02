@@ -8,7 +8,11 @@ import (
 )
 
 func TestRecoveredPage(t *testing.T) {
-	for _, c := range []struct{ state, code, want string }{
+	for _, c := range []struct {
+		state string
+		code  string
+		want  string
+	}{
 		{"completed", "CHATGPT_PAGE_UNREACHABLE", "authenticated"},
 		{"not_authenticated", "CHATGPT_APP_SELECTION_MISSING", "signed_out"},
 		{"outcome_unknown", "CHATGPT_APP_SELECTION_LOST", "outcome_unknown"},

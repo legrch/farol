@@ -6,14 +6,18 @@ import (
 	"testing"
 
 	policycap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/policy"
 	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
 )
 
 func modelPolicy() *policycap.Capability {
-	return policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: policy.Supported()})
+	return policycap.New(policycap.Deps{
+		Decoder:   policyclient.JSONDecoder{},
+		Digester:  policyclient.SHA256Digester{},
+		Supported: policy.Supported(),
+	})
 }
 
 // lateCancel is live for the first observation only.
@@ -47,18 +51,18 @@ func TestTaskSourceModelResolverMapsTheCodexSelection(t *testing.T) {
 	if err != nil || got.Status != "config-missing" || got.Selection != nil {
 		t.Fatal(got, err)
 	}
-	for name, call := range map[string]func() (capability.TaskSourceModelResolution, error){
-		"nil context": func() (capability.TaskSourceModelResolution, error) {
+	for name, call := range map[string]func() (capabilityport.TaskSourceModelResolution, error){
+		"nil context": func() (capabilityport.TaskSourceModelResolution, error) {
 			return resolver.ResolveTaskSourceModel(nil, config)
 		},
-		"late cancel": func() (capability.TaskSourceModelResolution, error) {
+		"late cancel": func() (capabilityport.TaskSourceModelResolution, error) {
 			return resolver.ResolveTaskSourceModel(&lateCancel{Context: context.Background()}, config)
 		},
-		"absent owner": func() (capability.TaskSourceModelResolution, error) {
+		"absent owner": func() (capabilityport.TaskSourceModelResolution, error) {
 			return (*policycap.Capability)(nil).ResolveTaskSourceModel(context.Background(), config)
 		},
 	} {
-		if got, err := call(); !errors.Is(err, domain.ErrUnavailable) || got != (capability.TaskSourceModelResolution{}) {
+		if got, err := call(); !errors.Is(err, domain.ErrUnavailable) || got != (capabilityport.TaskSourceModelResolution{}) {
 			t.Fatal(name, got, err)
 		}
 	}

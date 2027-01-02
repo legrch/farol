@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -19,7 +19,7 @@ func (t *transportDouble) Close(context.Context) error {
 	return t.closeErr
 }
 
-func (h *harness) verifyClose(q capability.OriginalClose) error {
+func (h *harness) verifyClose(q capabilityport.OriginalClose) error {
 	return h.service.VerifyOriginalClose(context.Background(), q)
 }
 
@@ -29,20 +29,26 @@ func TestVerifyOriginalCloseMatchesOnlyTheExactAcknowledgement(t *testing.T) {
 	if _, err := h.close("close", func(c *connector.CloseCommand) { c.OriginalStopParent = "parent" }); err != nil {
 		t.Fatal(err)
 	}
-	exact := capability.OriginalClose{ParentID: "parent", OperationID: "close", ReceiptDigest: "digest-close", BackendGeneration: "backend", RuntimeID: "runtime"}
+	exact := capabilityport.OriginalClose{
+		ParentID:          "parent",
+		OperationID:       "close",
+		ReceiptDigest:     "digest-close",
+		BackendGeneration: "backend",
+		RuntimeID:         "runtime",
+	}
 	if err := h.verifyClose(exact); err != nil {
 		t.Fatal("exact acknowledgement refused", err)
 	}
-	for name, change := range map[string]func(*capability.OriginalClose){
-		"parent":         func(q *capability.OriginalClose) { q.ParentID = "other" },
-		"empty parent":   func(q *capability.OriginalClose) { q.ParentID = "" },
-		"operation":      func(q *capability.OriginalClose) { q.OperationID = "other" },
-		"empty op":       func(q *capability.OriginalClose) { q.OperationID = "" },
-		"digest":         func(q *capability.OriginalClose) { q.ReceiptDigest = "digest-other" },
-		"empty digest":   func(q *capability.OriginalClose) { q.ReceiptDigest = "" },
-		"backend":        func(q *capability.OriginalClose) { q.BackendGeneration = "other" },
-		"runtime":        func(q *capability.OriginalClose) { q.RuntimeID = "other" },
-		"everything off": func(q *capability.OriginalClose) { *q = capability.OriginalClose{} },
+	for name, change := range map[string]func(*capabilityport.OriginalClose){
+		"parent":         func(q *capabilityport.OriginalClose) { q.ParentID = "other" },
+		"empty parent":   func(q *capabilityport.OriginalClose) { q.ParentID = "" },
+		"operation":      func(q *capabilityport.OriginalClose) { q.OperationID = "other" },
+		"empty op":       func(q *capabilityport.OriginalClose) { q.OperationID = "" },
+		"digest":         func(q *capabilityport.OriginalClose) { q.ReceiptDigest = "digest-other" },
+		"empty digest":   func(q *capabilityport.OriginalClose) { q.ReceiptDigest = "" },
+		"backend":        func(q *capabilityport.OriginalClose) { q.BackendGeneration = "other" },
+		"runtime":        func(q *capabilityport.OriginalClose) { q.RuntimeID = "other" },
+		"everything off": func(q *capabilityport.OriginalClose) { *q = capabilityport.OriginalClose{} },
 	} {
 		q := exact
 		change(&q)
@@ -58,7 +64,13 @@ func TestVerifyOriginalCloseMatchesOnlyTheExactAcknowledgement(t *testing.T) {
 
 func TestVerifyOriginalCloseRefusesWithoutAClose(t *testing.T) {
 	h := newHarness(t)
-	q := capability.OriginalClose{ParentID: "parent", OperationID: "close", ReceiptDigest: "digest-close", BackendGeneration: "backend", RuntimeID: "runtime"}
+	q := capabilityport.OriginalClose{
+		ParentID:          "parent",
+		OperationID:       "close",
+		ReceiptDigest:     "digest-close",
+		BackendGeneration: "backend",
+		RuntimeID:         "runtime",
+	}
 	if err := h.verifyClose(q); !errors.Is(err, errUnavailable) {
 		t.Fatal("verified with no Close", err)
 	}

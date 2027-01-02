@@ -3,20 +3,20 @@ package container
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/drain"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
+	draincap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/drain"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	registrysvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	freshrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
+	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
+	resultrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
+	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
+	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -29,46 +29,46 @@ func (r *container) Close() error {
 
 // ending names the owners of this run to the drain capability. Each step reads
 // its owner when it is called, for owners are made after some steps are named.
-func (r *container) ending() *drain.Capability {
+func (r *container) ending() *draincap.Capability {
 	chats, computers, tasks := r.chat(), r.computer(), r.task()
-	return drain.New(drain.Deps{
+	return draincap.New(draincap.Deps{
 		Once:        func(release func() error) error { return r.lifetime.Close(release) },
 		WithTimeout: context.WithTimeout,
 		Stopped: func(closed error) {
 			_ = desktoplifetime.Owned(computers.shared, func(c *ConnectorParts) error { c.Stopped(closed); return nil })()
 		},
-		History:  drain.History{Revoke: func(context.Context) error { chats.historyAuthority.Close(); return nil }},
-		Lifetime: drain.Lifetime{Cancel: func(context.Context) error { return r.lifetime.Cancel() }},
-		Handoff: drain.Handoff{
+		History:  draincap.History{Revoke: func(context.Context) error { chats.historyAuthority.Close(); return nil }},
+		Lifetime: draincap.Lifetime{Cancel: func(context.Context) error { return r.lifetime.Cancel() }},
+		Handoff: draincap.Handoff{
 			Settle: func(ctx context.Context) error { tasks.handoff.Settle(ctx); return nil },
 			Retire: func(ctx context.Context) error { return tasks.handoff.Retire(ctx) },
 		},
-		Guide: drain.Guide{
+		Guide: draincap.Guide{
 			Seal: func(ctx context.Context) error {
-				return desktoplifetime.Owned(computers.folderGuide, func(s *guide.Service) error {
-					_, err := s.Close(ctx, guide.CloseCommand{SealOnly: true})
+				return desktoplifetime.Owned(computers.folderGuide, func(s *guidesvc.Service) error {
+					_, err := s.Close(ctx, guidesvc.CloseCommand{SealOnly: true})
 					return err
 				})()
 			},
 			Close: func(ctx context.Context) error {
-				return desktoplifetime.Owned(computers.folderGuide, func(s *guide.Service) error {
-					_, err := s.Close(ctx, guide.CloseCommand{})
+				return desktoplifetime.Owned(computers.folderGuide, func(s *guidesvc.Service) error {
+					_, err := s.Close(ctx, guidesvc.CloseCommand{})
 					return err
 				})()
 			},
 		},
-		Connection: drain.Connection{Close: func(ctx context.Context) error {
-			return desktoplifetime.Owned(computers.connection, func(s *connection.Capability) error { return s.Close(ctx) })()
+		Connection: draincap.Connection{Close: func(ctx context.Context) error {
+			return desktoplifetime.Owned(computers.connection, func(s *connectioncap.Capability) error { return s.Close(ctx) })()
 		}},
-		Settings: drain.Settings{
+		Settings: draincap.Settings{
 			StopOwnWork: func(ctx context.Context) error {
-				return desktoplifetime.Owned(computers.settings, func(s *settings.Capability) error { return s.StopOwnWork(ctx) })()
+				return desktoplifetime.Owned(computers.settings, func(s *settingscap.Capability) error { return s.StopOwnWork(ctx) })()
 			},
 			Retire: func(context.Context) error {
-				return desktoplifetime.Owned(computers.settings, (*settings.Capability).Retire)()
+				return desktoplifetime.Owned(computers.settings, (*settingscap.Capability).Retire)()
 			},
 		},
-		Publication: drain.Publication{
+		Publication: draincap.Publication{
 			Withdraw: func(context.Context) error {
 				return desktoplifetime.Owned(computers.ingress, func(s *ComputerIngress) error {
 					_, err := s.root.Withdraw()
@@ -77,53 +77,53 @@ func (r *container) ending() *drain.Capability {
 			},
 			Freeze: func(ctx context.Context) error { return computers.ingress.freezeForRetirement(ctx) },
 		},
-		Delivery:  drain.Delivery{Freeze: func(ctx context.Context) error { return computers.settingsDelivery.FreezeForRetirement(ctx) }},
-		Processes: drain.Processes{Drain: func(ctx context.Context) error { return computers.shared.Commands().DrainProcesses(ctx) }},
-		Mutations: drain.Mutations{Retire: func(context.Context) error { return computers.mutations.Retire() }},
-		Connector: drain.Connector{Shutdown: func(context.Context) error {
+		Delivery:  draincap.Delivery{Freeze: func(ctx context.Context) error { return computers.settingsDelivery.FreezeForRetirement(ctx) }},
+		Processes: draincap.Processes{Drain: func(ctx context.Context) error { return computers.shared.Commands().DrainProcesses(ctx) }},
+		Mutations: draincap.Mutations{Retire: func(context.Context) error { return computers.mutations.Retire() }},
+		Connector: draincap.Connector{Shutdown: func(context.Context) error {
 			return desktoplifetime.Owned(computers.shared, func(c *ConnectorParts) error {
 				return c.Close(computers.chatGPT, computers.local)
 			})()
 		}},
-		Chat: drain.Chat{
+		Chat: draincap.Chat{
 			Freeze: func(ctx context.Context) error {
-				return desktoplifetime.Owned(chats.lifecycle, func(s *lifecycle.Capability) error { return s.FreezeAdmissions(ctx) })()
+				return desktoplifetime.Owned(chats.lifecycle, func(s *lifecyclecap.Capability) error { return s.FreezeAdmissions(ctx) })()
 			},
-			Retire: func(ctx context.Context) (repo.CleanRetirement, error) { return chats.lifecycle.Retire(ctx) },
+			Retire: func(ctx context.Context) (repoport.CleanRetirement, error) { return chats.lifecycle.Retire(ctx) },
 		},
-		Browser: drain.Browser{Quiesce: func(context.Context) error { return chats.browser.QuiescePolling() }},
-		Contexts: drain.Contexts{Seal: func(ctx context.Context) error {
-			_, err := chats.tabs.SealContexts(ctx, registry.SealContextsCommand{})
+		Browser: draincap.Browser{Quiesce: func(context.Context) error { return chats.browser.QuiescePolling() }},
+		Contexts: draincap.Contexts{Seal: func(ctx context.Context) error {
+			_, err := chats.tabs.SealContexts(ctx, registrysvc.SealContextsCommand{})
 			return err
 		}},
-		Tabs: drain.Tabs{Close: func(ctx context.Context) error {
-			return desktoplifetime.Owned(chats.tabs, func(s *registry.Service) error {
-				_, err := s.Close(ctx, registry.CloseCommand{})
+		Tabs: draincap.Tabs{Close: func(ctx context.Context) error {
+			return desktoplifetime.Owned(chats.tabs, func(s *registrysvc.Service) error {
+				_, err := s.Close(ctx, registrysvc.CloseCommand{})
 				return err
 			})()
 		}},
-		Results: drain.Results{Close: func(context.Context) error { return desktoplifetime.Owned(chats.results, (*result.Repo).Close)() }},
-		Journal: drain.Journal{Close: func(context.Context) error {
+		Results: draincap.Results{Close: func(context.Context) error { return desktoplifetime.Owned(chats.results, (*resultrepo.Repo).Close)() }},
+		Journal: draincap.Journal{Close: func(context.Context) error {
 			return desktoplifetime.Owned(chats.records, (*lifecyclerepo.Repo).Close)()
 		}},
-		Tunnel: drain.Tunnel{Close: func(ctx context.Context) error {
-			return desktoplifetime.Owned(computers.desktopTunnel, func(s *tunnel.Service) error {
-				_, err := s.Close(ctx, tunnel.CloseCommand{})
+		Tunnel: draincap.Tunnel{Close: func(ctx context.Context) error {
+			return desktoplifetime.Owned(computers.desktopTunnel, func(s *tunnelsvc.Service) error {
+				_, err := s.Close(ctx, tunnelsvc.CloseCommand{})
 				return err
 			})()
 		}},
-		Store: drain.Store{Close: func(context.Context) error {
-			return desktoplifetime.Owned(computers.store, (*access.Repo).Close)()
+		Store: draincap.Store{Close: func(context.Context) error {
+			return desktoplifetime.Owned(computers.store, (*accessrepo.Repo).Close)()
 		}},
-		Claims: drain.Claims{
+		Claims: draincap.Claims{
 			Handoff: func(context.Context) error {
-				return desktoplifetime.Owned(chats.handoffRepo, (*handoff.Repo).Close)()
+				return desktoplifetime.Owned(chats.handoffRepo, (*handoffrepo.Repo).Close)()
 			},
-			Session: func(context.Context) error { return desktoplifetime.Owned(r.fresh, (*fresh.Repo).Close)() },
+			Session: func(context.Context) error { return desktoplifetime.Owned(r.fresh, (*freshrepo.Repo).Close)() },
 			Mutations: func(context.Context) error {
-				return desktoplifetime.Owned(computers.mutationStore, (*mutation.Repo).Close)()
+				return desktoplifetime.Owned(computers.mutationStore, (*mutationrepo.Repo).Close)()
 			},
 		},
-		Profile: drain.Profile{Close: func(context.Context) error { return desktoplifetime.Owned(r.profile, (*profile.Qualified).Close)() }},
+		Profile: draincap.Profile{Close: func(context.Context) error { return desktoplifetime.Owned(r.profile, (*profile.Qualified).Close)() }},
 	})
 }

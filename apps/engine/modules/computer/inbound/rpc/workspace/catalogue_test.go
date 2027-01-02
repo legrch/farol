@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -30,7 +30,10 @@ import (
 func catalogues(fill func(*workspacesvc.CatalogueResult)) answers {
 	return func(u *useCases) {
 		u.catalogue = func(workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error) {
-			out := &workspacesvc.CatalogueResult{Consistency: "twice-checked", Next: "bootstrap"}
+			out := &workspacesvc.CatalogueResult{
+				Consistency: "twice-checked",
+				Next:        "bootstrap",
+			}
 			fill(out)
 			return out, nil
 		}
@@ -53,18 +56,44 @@ func brokenRoots() map[string]workspace.Root {
 }
 
 func catalogueExchanges() map[string]exchange {
-	root := workspace.Root{Path: "/disposable/<a>", Device: "18446744073709551615", Inode: "0"}
+	root := workspace.Root{
+		Path:   "/disposable/<a>",
+		Device: "18446744073709551615",
+		Inode:  "0",
+	}
 	entries := func(found ...workspacesvc.CatalogueEntry) answers {
 		return catalogues(func(out *workspacesvc.CatalogueResult) { out.Workspaces = found })
 	}
-	usable := workspacesvc.CatalogueEntry{WorkspaceID: "workspace", Root: "/disposable/<a>", ApprovedRoot: root}
+	usable := workspacesvc.CatalogueEntry{
+		WorkspaceID:  "workspace",
+		Root:         "/disposable/<a>",
+		ApprovedRoot: root,
+	}
 	refused := func(code, source, stage, reason string) workspacesvc.CatalogueEntry {
-		return workspacesvc.CatalogueEntry{WorkspaceID: "refused", Root: "/disposable", ApprovedRoot: root, Refusal: workspacesvc.CatalogueRefusal{Code: code, Source: source, Stage: stage, Reason: reason}}
+		return workspacesvc.CatalogueEntry{
+			WorkspaceID:  "refused",
+			Root:         "/disposable",
+			ApprovedRoot: root,
+			Refusal: workspacesvc.CatalogueRefusal{
+				Code:   code,
+				Source: source,
+				Stage:  stage,
+				Reason: reason,
+			},
+		}
 	}
 	many := func(count int, path string) answers {
 		found := make([]workspacesvc.CatalogueEntry, count)
 		for i := range found {
-			found[i] = workspacesvc.CatalogueEntry{WorkspaceID: fmt.Sprintf("work%d", i), Root: path, ApprovedRoot: workspace.Root{Path: path, Device: "1", Inode: "2"}}
+			found[i] = workspacesvc.CatalogueEntry{
+				WorkspaceID: fmt.Sprintf("work%d", i),
+				Root:        path,
+				ApprovedRoot: workspace.Root{
+					Path:   path,
+					Device: "1",
+					Inode:  "2",
+				},
+			}
 		}
 		return entries(found...)
 	}
@@ -105,11 +134,17 @@ func catalogueExchanges() map[string]exchange {
 	cases := joined(exchanges(identityBody, plain), answered(identityBody, given), refusedBodies(plain, map[string]string{
 		"a workspace": naming(`"workspaceId":"workspace"`),
 	}), map[string]exchange{
-		"request ID outside the wire":      {body: identityBody, answer: plain, request: "bad id"},
-		"profile outside the wire":         {body: identityBody, answer: plain, profile: "bad profile"},
-		"operation ID on another body":     {body: "{}", answer: plain, operation: "operation"},
-		"cancelled with an operation ID":   {body: identityBody, answer: plain, operation: "operation", leaves: leavesBefore},
-		"cancelled at a refused admission": {body: identityBody, answer: plain, admit: refuses("AUTHORITY_EXPIRED", "task-grant"), leaves: leavesAtAdmission, admissions: 1},
+		"request ID outside the wire":    {body: identityBody, answer: plain, request: "bad id"},
+		"profile outside the wire":       {body: identityBody, answer: plain, profile: "bad profile"},
+		"operation ID on another body":   {body: "{}", answer: plain, operation: "operation"},
+		"cancelled with an operation ID": {body: identityBody, answer: plain, operation: "operation", leaves: leavesBefore},
+		"cancelled at a refused admission": {
+			body:       identityBody,
+			answer:     plain,
+			admit:      refuses("AUTHORITY_EXPIRED", "task-grant"),
+			leaves:     leavesAtAdmission,
+			admissions: 1,
+		},
 	})
 	return leavingAtAdmission(cases)
 }
@@ -136,7 +171,10 @@ func TestCatalogueAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 		return nil, errors.New("asked")
 	}}
 	over(Catalogue(opened(t)))(func(context.Context) (workspaces, error) { return use, nil }, testPeer).
-		Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(identityBody)})
+		Handle(context.Background(), envelope.Request{
+			RequestID: "request",
+			Body:      json.RawMessage(identityBody),
+		})
 	if want := (workspacesvc.CatalogueQuery{Expected: testBinding}); asked != want {
 		t.Fatalf("asked %+v", asked)
 	}
@@ -144,9 +182,17 @@ func TestCatalogueAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 
 // A refusal the module would never publish is not shown either.
 func TestACatalogueEntryIsCheckedAgainstTheWire(t *testing.T) {
-	refusal := workspacesvc.CatalogueRefusal{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Stage: "root", Reason: "unsafe_root"}
+	refusal := workspacesvc.CatalogueRefusal{
+		Code:   "WORKSPACE_PATH_REFUSED",
+		Source: "native-workspace",
+		Stage:  "root",
+		Reason: "unsafe_root",
+	}
 	show := func(refusal workspacesvc.CatalogueRefusal) error {
-		entry, err := catalogueEntry(workspacesvc.CatalogueEntry{WorkspaceID: "refused", Refusal: refusal})
+		entry, err := catalogueEntry(workspacesvc.CatalogueEntry{
+			WorkspaceID: "refused",
+			Refusal:     refusal,
+		})
 		if err != nil {
 			return err
 		}
@@ -172,7 +218,10 @@ func TestACatalogueEntryIsCheckedAgainstTheWire(t *testing.T) {
 
 func TestCatalogueRefusalIsReallowlistedAtTheBoundary(t *testing.T) {
 	type shown workspacesvc.CatalogueRefusal
-	for _, tc := range []struct{ in, want shown }{
+	for _, tc := range []struct {
+		in   shown
+		want shown
+	}{
 		{shown{"WORKSPACE_PATH_REFUSED", "native-workspace", "root", "unsafe_root"}, shown{"WORKSPACE_PATH_REFUSED", "native-workspace", "root", "unsafe_root"}},
 		{shown{"WORKSPACE_PATH_REFUSED", "native-workspace", "root", "/private/path"}, shown{"WORKSPACE_PATH_REFUSED", "native-workspace", "", ""}},
 		{shown{"WORKSPACE_NOT_FOUND", "native-workspace", "root", "unsafe_root"}, shown{"WORKSPACE_NOT_FOUND", "native-workspace", "", ""}},
@@ -187,8 +236,10 @@ func TestCatalogueRefusalIsReallowlistedAtTheBoundary(t *testing.T) {
 
 // discovery is one of the two calls that tell a caller where it may work.
 type discovery struct {
-	name, body, refusal string
-	serve               served
+	name    string
+	body    string
+	refusal string
+	serve   served
 }
 
 func discoveries(t *testing.T) []discovery {
@@ -208,14 +259,20 @@ func TestDiscoveryAdmitsNoAuthorityFromItsBody(t *testing.T) {
 			foreign = append(foreign, strings.TrimSuffix(found.body, "}")+`,"`+field+`":{}}`)
 		}
 		for _, body := range foreign {
-			out, err := method.Handle(context.Background(), envelope.Request{RequestID: "r", Body: json.RawMessage(body)})
+			out, err := method.Handle(context.Background(), envelope.Request{
+				RequestID: "r",
+				Body:      json.RawMessage(body),
+			})
 			if err != nil || out == nil || out.Status != "refused" || calls != 0 || wire.Validate(found.refusal, out.Data) != nil {
 				t.Fatalf("%s reached the factory: %v %+v calls=%d", body, err, out, calls)
 			}
 		}
 		// Nothing of a failure is kept for the next call.
 		for n := range 2 {
-			out, err := method.Handle(context.Background(), envelope.Request{RequestID: fmt.Sprintf("r%d", n), Body: json.RawMessage(found.body)})
+			out, err := method.Handle(context.Background(), envelope.Request{
+				RequestID: fmt.Sprintf("r%d", n),
+				Body:      json.RawMessage(found.body),
+			})
 			if out != nil || !errors.Is(err, sentinel) || calls != n+1 {
 				t.Fatal("factory failure was rewritten, cached or replayed")
 			}
@@ -234,10 +291,11 @@ func (a discoveryAccess) Binding() authority.Binding { return a.binding }
 
 type discoveryWorkspace struct {
 	files.Unasked
-	reads, lists int
+	reads int
+	lists int
 }
 
-func (n *discoveryWorkspace) Inspect(ctx context.Context, r client.ListRequest) (*client.DirectoryBinding, error) {
+func (n *discoveryWorkspace) Inspect(ctx context.Context, r clientport.ListRequest) (*clientport.DirectoryBinding, error) {
 	out, err := n.List(ctx, r)
 	if err != nil {
 		return nil, err
@@ -245,15 +303,27 @@ func (n *discoveryWorkspace) Inspect(ctx context.Context, r client.ListRequest) 
 	return out.Binding, nil
 }
 
-func (n *discoveryWorkspace) List(_ context.Context, r client.ListRequest) (*client.ListResponse, error) {
+func (n *discoveryWorkspace) List(_ context.Context, r clientport.ListRequest) (*clientport.ListResponse, error) {
 	n.lists++
-	return &client.ListResponse{Binding: &client.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot, Physical: discoveryWitness, ApprovedPhysical: discoveryWitness}}, nil
+	return &clientport.ListResponse{Binding: &clientport.DirectoryBinding{
+		RelativePath:     r.RelativePath,
+		Root:             r.Workspace.Root,
+		ApprovedRoot:     r.Workspace.ApprovedRoot,
+		Physical:         discoveryWitness,
+		ApprovedPhysical: discoveryWitness,
+	}}, nil
 }
-func (n *discoveryWorkspace) Read(_ context.Context, r client.ReadRequest) (*client.ReadResponse, error) {
+func (n *discoveryWorkspace) Read(_ context.Context, r clientport.ReadRequest) (*clientport.ReadResponse, error) {
 	n.reads++
 	switch r.RelativePath {
 	case "AGENTS.md":
-		return &client.ReadResponse{Text: "🌊", Bytes: 4, SHA256: strings.Repeat("a", 64), Physical: discoveryWitness, ApprovedPhysical: discoveryWitness}, nil
+		return &clientport.ReadResponse{
+			Text:             "🌊",
+			Bytes:            4,
+			SHA256:           strings.Repeat("a", 64),
+			Physical:         discoveryWitness,
+			ApprovedPhysical: discoveryWitness,
+		}, nil
 	case "a/AGENTS.md":
 		return nil, authority.Fail("WORKSPACE_NOT_FOUND", "native-workspace")
 	case "a/b/AGENTS.md":
@@ -265,12 +335,55 @@ func (n *discoveryWorkspace) Read(_ context.Context, r client.ReadRequest) (*cli
 func discoveryContract(t *testing.T) (workspaces, *discoveryWorkspace) {
 	t.Helper()
 	now := time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)
-	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 17, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "workspace", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "18446744073709551615", Inode: "9007199254740993"}}}, Capabilities: []authority.Capability{authority.Read, authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: now.Add(time.Hour)}
-	grant, err := authority.Derive(approval, authority.Admission{AuthorityID: "authority", Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993}, ComputerID: "computer", ComputerGeneration: 17, Policy: authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "workspace", Root: "/disposable", Mode: authority.Subtree, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.Read, authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: now.Add(time.Hour)}}, now)
+	approval := authority.Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: 17,
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID: "workspace",
+			Root:        "/disposable",
+			Access:      authority.ReadAccess,
+			RootIdentity: authority.RootIdentity{
+				Device: "18446744073709551615",
+				Inode:  "9007199254740993",
+			},
+		}},
+		Capabilities: []authority.Capability{authority.Read, authority.List},
+		Network:      authority.NoNetwork,
+		Commands:     authority.NoCommands,
+		ExpiresAt:    now.Add(time.Hour),
+	}
+	grant, err := authority.Derive(approval, authority.Admission{
+		AuthorityID: "authority",
+		Identity: authority.Identity{
+			OwnerID:   "owner",
+			SessionID: "session",
+			TaskID:    "task",
+			TaskEpoch: 9007199254740993,
+		},
+		ComputerID:         "computer",
+		ComputerGeneration: 17,
+		Policy: authority.Policy{
+			Workspaces: []authority.Scope{{
+				WorkspaceID: "workspace",
+				Root:        "/disposable",
+				Mode:        authority.Subtree,
+				Access:      authority.ReadAccess,
+			}},
+			Capabilities: []authority.Capability{authority.Read, authority.List},
+			Network:      authority.NoNetwork,
+			Commands:     authority.NoCommands,
+			ExpiresAt:    now.Add(time.Hour),
+		},
+	}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	participant, err := authority.Create(*grant, authority.ParticipantAdmission{ParticipantID: "participant", Role: authority.Main, MutationOwnership: authority.NoOwnership})
+	participant, err := authority.Create(*grant, authority.ParticipantAdmission{
+		ParticipantID:     "participant",
+		Role:              authority.Main,
+		MutationOwnership: authority.NoOwnership,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,7 +391,14 @@ func discoveryContract(t *testing.T) (workspaces, *discoveryWorkspace) {
 	store.PutApproval(approval)
 	store.PutParticipant(*participant)
 	native := &discoveryWorkspace{}
-	selected := discoveryAccess{Grants: store, binding: authority.Binding{Identity: grant.Identity, ParticipantID: "participant", TurnID: "turn"}}
+	selected := discoveryAccess{
+		Grants: store,
+		binding: authority.Binding{
+			Identity:      grant.Identity,
+			ParticipantID: "participant",
+			TurnID:        "turn",
+		},
+	}
 	return contracted(t, selected, native, now), native
 }
 
@@ -287,7 +407,10 @@ func TestDiscoveryOwningContractMapsExactCorrelationAndVariants(t *testing.T) {
 		contract, native := discoveryContract(t)
 		calls := 0
 		method := found.serve(func(context.Context) (workspaces, error) { calls++; return contract, nil }, testPeer)
-		out, err := method.Handle(context.Background(), envelope.Request{RequestID: "r", Body: json.RawMessage(found.body)})
+		out, err := method.Handle(context.Background(), envelope.Request{
+			RequestID: "r",
+			Body:      json.RawMessage(found.body),
+		})
 		if err != nil || out == nil || out.Status != "ok" || calls != 1 {
 			t.Fatalf("%d: %v %+v selections=%d", i, err, out, calls)
 		}
@@ -327,8 +450,15 @@ func TestDiscoveryBoundsTheWholeFrame(t *testing.T) {
 		use := &useCases{}
 		catalogues(func(out *workspacesvc.CatalogueResult) {
 			for i := range len(paths) / 2 {
-				out.Workspaces = append(out.Workspaces, workspacesvc.CatalogueEntry{WorkspaceID: fmt.Sprintf("work%d", i), Root: paths[2*i],
-					ApprovedRoot: workspace.Root{Path: paths[2*i+1], Device: "1", Inode: "2"}})
+				out.Workspaces = append(out.Workspaces, workspacesvc.CatalogueEntry{
+					WorkspaceID: fmt.Sprintf("work%d", i),
+					Root:        paths[2*i],
+					ApprovedRoot: workspace.Root{
+						Path:   paths[2*i+1],
+						Device: "1",
+						Inode:  "2",
+					},
+				})
 			}
 		})(use)
 		return use, nil
@@ -344,11 +474,23 @@ func TestDiscoveryBoundsTheWholeFrame(t *testing.T) {
 		if escapes != 0 {
 			t.Fatal("fixture capacity insufficient")
 		}
-		out, err := method.Handle(context.Background(), envelope.Request{RequestID: request, Body: json.RawMessage(identityBody)})
+		out, err := method.Handle(context.Background(), envelope.Request{
+			RequestID: request,
+			Body:      json.RawMessage(identityBody),
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		encoded, err := json.Marshal(wire.Response{Jsonrpc: "2.0", Id: &request, Result: &wire.Outcome{Status: out.Status, RequestId: request, Context: testPeer, Data: out.Data}})
+		encoded, err := json.Marshal(wire.Response{
+			Jsonrpc: "2.0",
+			Id:      &request,
+			Result: &wire.Outcome{
+				Status:    out.Status,
+				RequestId: request,
+				Context:   testPeer,
+				Data:      out.Data,
+			},
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -375,7 +517,14 @@ func TestDiscoveryKeepsAnUnknownOutcomeOnThePipe(t *testing.T) {
 			return nil, errors.New("private unknown factory error")
 		}, testPeer)
 		ask := func(operation *string, peer wire.Context) wire.Request {
-			return wire.Request{Method: found.name, Params: wire.Call{Context: &peer, OperationId: operation, Body: json.RawMessage(found.body)}}
+			return wire.Request{
+				Method: found.name,
+				Params: wire.Call{
+					Context:     &peer,
+					OperationId: operation,
+					Body:        json.RawMessage(found.body),
+				},
+			}
 		}
 		if got := converse(t, nil, ask(nil, testPeer)); got[0].Result.Status != "unavailable" {
 			t.Fatal("unregistered method was dispatched")
@@ -395,11 +544,19 @@ func TestDiscoveryKeepsAnUnknownOutcomeOnThePipe(t *testing.T) {
 // converse asks a server of methods one request after another.
 func converse(t *testing.T, methods map[string]envelope.Method, requests ...wire.Request) []wire.Response {
 	t.Helper()
-	server, err := desktopserver.New(desktopserver.Config{BuildID: "build", ProfileID: testPeer.ProfileId, Generation: testPeer.BackendGeneration, Methods: methods})
+	server, err := desktopserver.New(desktopserver.Config{
+		BuildID:    "build",
+		ProfileID:  testPeer.ProfileId,
+		Generation: testPeer.BackendGeneration,
+		Methods:    methods,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	hello := wire.Request{Method: "core.handshake", Params: wire.Call{Body: json.RawMessage(`{"protocolMajor":2,"protocolMinor":0,"buildId":"build","profileId":"test"}`)}}
+	hello := wire.Request{
+		Method: "core.handshake",
+		Params: wire.Call{Body: json.RawMessage(`{"protocolMajor":2,"protocolMinor":0,"buildId":"build","profileId":"test"}`)},
+	}
 	var input, output bytes.Buffer
 	for i, request := range append([]wire.Request{hello}, requests...) {
 		request.Jsonrpc, request.Id = "2.0", seq(uint64(i+1))
@@ -430,15 +587,24 @@ func converse(t *testing.T, methods map[string]envelope.Method, requests ...wire
 // A service without a lease refuses: valid correlation on the wire makes none.
 func TestDiscoveryDoesNotCreateAnExecutionLease(t *testing.T) {
 	route := &workspacefixture.Route{}
-	unleased := workspacesvc.New(workspacesvc.Deps{Clock: fake.Clock{}, Route: route.Current})
+	unleased := workspacesvc.New(workspacesvc.Deps{
+		Clock: fake.Clock{},
+		Route: route.Current,
+	})
 	for _, found := range discoveries(t) {
 		calls := 0
 		out, err := found.serve(func(context.Context) (workspaces, error) { calls++; return unleased, nil }, testPeer).
-			Handle(context.Background(), envelope.Request{RequestID: "r", Body: json.RawMessage(found.body)})
+			Handle(context.Background(), envelope.Request{
+				RequestID: "r",
+				Body:      json.RawMessage(found.body),
+			})
 		if err != nil || out.Status != "refused" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || calls != 1 {
 			t.Fatal("wire manufactured an execution lease")
 		}
-		var refused struct{ Source, Retry string }
+		var refused struct {
+			Source string
+			Retry  string
+		}
 		if json.Unmarshal(out.Data, &refused) != nil || refused.Source != "authority-store" || refused.Retry != "never" {
 			t.Fatal("lease prerequisite refusal lost")
 		}
@@ -450,7 +616,10 @@ func TestDiscoveryAsksNoContractOfAFailedSelection(t *testing.T) {
 	for _, found := range discoveries(t) {
 		contract, native := discoveryContract(t)
 		sentinel := errors.New("selection outcome unknown despite nonnil result")
-		request := envelope.Request{RequestID: "r", Body: json.RawMessage(found.body)}
+		request := envelope.Request{
+			RequestID: "r",
+			Body:      json.RawMessage(found.body),
+		}
 		out, err := found.serve(func(context.Context) (workspaces, error) { return contract, sentinel }, testPeer).Handle(context.Background(), request)
 		if out != nil || !errors.Is(err, sentinel) || native.reads != 0 || native.lists != 0 {
 			t.Fatal("factory failure invoked Computer")
@@ -464,4 +633,8 @@ func TestDiscoveryAsksNoContractOfAFailedSelection(t *testing.T) {
 }
 
 // discoveryWitness is the live root a port double reports for every open.
-var discoveryWitness = workspace.Root{Path: "/work", Device: "1", Inode: "2"}
+var discoveryWitness = workspace.Root{
+	Path:   "/work",
+	Device: "1",
+	Inode:  "2",
+}

@@ -15,6 +15,9 @@ const (
 // time authority, even if those fields are populated. The trusted observer hashes
 // BOTH provider user and account identity outside this policy.
 type AccountObservation struct {
-	State, Source, PrincipalKey       string
-	ObservedAtMillis, ExpiresAtMillis uint64
+	State            string
+	Source           string
+	PrincipalKey     string
+	ObservedAtMillis uint64
+	ExpiresAtMillis  uint64
 }

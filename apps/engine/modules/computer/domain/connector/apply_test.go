@@ -88,14 +88,18 @@ var writers = map[string]func(Settings) []func() (Delta, error){
 	"SelectApp": func(s Settings) []func() (Delta, error) {
 		return one(func() (Delta, error) {
 			return SelectApp(s, AppSelection{
-				Name: "other", TunnelID: *s.Connector.TunnelID, ConnectorGeneration: s.Connector.Generation,
+				Name:                "other",
+				TunnelID:            *s.Connector.TunnelID,
+				ConnectorGeneration: s.Connector.Generation,
 			})
 		})
 	},
 	"ObserveRuntime": func(s Settings) []func() (Delta, error) {
 		return one(func() (Delta, error) {
 			return ObserveRuntime(s, RuntimeObservation{
-				State: RuntimeReady, RuntimeGeneration: "next", ComputerGeneration: s.Computer.Generation,
+				State:              RuntimeReady,
+				RuntimeGeneration:  "next",
+				ComputerGeneration: s.Computer.Generation,
 			}, recordNow)
 		})
 	},
@@ -104,7 +108,10 @@ var writers = map[string]func(Settings) []func() (Delta, error){
 			func() (Delta, error) { return PublishStop(s, Stop{Purpose: StopRequested}, recordNow) },
 			func() (Delta, error) { return PublishStop(s, Stop{Purpose: StopForVerification}, recordNow) },
 			func() (Delta, error) {
-				return PublishStop(s, Stop{Purpose: StopRequested, Refusal: domain.ErrConnectorClientStale}, recordNow)
+				return PublishStop(s, Stop{
+					Purpose: StopRequested,
+					Refusal: domain.ErrConnectorClientStale,
+				}, recordNow)
 			},
 		}
 	},
@@ -128,11 +135,16 @@ func unknownProcesses() []Settings {
 						Revision: 5,
 						Computer: Computer{Generation: computer},
 						Connector: Connector{
-							Generation: generation, TunnelID: &tunnel, TunnelClient: &TunnelClient{},
-							Credential: CredentialStored, Confirmation: confirmation,
+							Generation:   generation,
+							TunnelID:     &tunnel,
+							TunnelClient: &TunnelClient{},
+							Credential:   CredentialStored,
+							Confirmation: confirmation,
 							Runtime: &Runtime{
 								RuntimeObservation: RuntimeObservation{
-									State: RuntimeUnknown, RuntimeGeneration: "runtime", ComputerGeneration: 1,
+									State:              RuntimeUnknown,
+									RuntimeGeneration:  "runtime",
+									ComputerGeneration: 1,
 								},
 								ConnectorGeneration: 2,
 							},
@@ -149,7 +161,13 @@ func unknownProcesses() []Settings {
 // Whatever an exported rule answers over an unknown process, the process is
 // still there afterwards and no start is admitted.
 func TestNoExportedRuleDropsAnUnknownProcess(t *testing.T) {
-	clear := StartGate{OriginalStopClear: true, Fence: &FenceRecovery{Status: "kept", Held: true}}
+	clear := StartGate{
+		OriginalStopClear: true,
+		Fence: &FenceRecovery{
+			Status: "kept",
+			Held:   true,
+		},
+	}
 	for name, calls := range writers {
 		for _, state := range unknownProcesses() {
 			for _, call := range calls(state) {
@@ -214,7 +232,13 @@ func TestEveryWritingRuleIsHeldToTheUnknownProcess(t *testing.T) {
 
 func TestDeltaWritesAClearedFieldAsNullAndOmitsTheRest(t *testing.T) {
 	tunnel := "tunnel-1"
-	before := Settings{Revision: 4, Connector: Connector{Generation: 2, TunnelID: &tunnel}}
+	before := Settings{
+		Revision: 4,
+		Connector: Connector{
+			Generation: 2,
+			TunnelID:   &tunnel,
+		},
+	}
 	after := before
 	after.Connector.TunnelID = nil
 	data, err := json.Marshal(diff(before, after))
@@ -276,10 +300,17 @@ func TestEveryRemovalIsWritten(t *testing.T) {
 	full := Settings{
 		Revision: 3,
 		Connector: Connector{
-			TunnelID: &text, TunnelClient: &TunnelClient{}, ChatGPTApp: &AppSelection{},
-			Runtime: &Runtime{}, Confirmation: &Confirmation{},
+			TunnelID:     &text,
+			TunnelClient: &TunnelClient{},
+			ChatGPTApp:   &AppSelection{},
+			Runtime:      &Runtime{},
+			Confirmation: &Confirmation{},
 		},
-		Connect: Readiness{NeedsAction: &text, Unavailable: &text, Recovery: text},
+		Connect: Readiness{
+			NeedsAction: &text,
+			Unavailable: &text,
+			Recovery:    text,
+		},
 	}
 	for name, remove := range map[string]func(*Settings){
 		"tunnel":       func(s *Settings) { s.Connector.TunnelID = nil },
@@ -311,7 +342,11 @@ func TestInvalidateAnswersLikeTheDesktop(t *testing.T) {
 }
 
 func TestInvalidateNamesOnlyWhatIsStale(t *testing.T) {
-	settings := Settings{Revision: 4, Connector: Connector{Generation: 2}, Computer: Computer{Generation: 1}}
+	settings := Settings{
+		Revision:  4,
+		Connector: Connector{Generation: 2},
+		Computer:  Computer{Generation: 1},
+	}
 	if !Invalidate(settings).Unchanged() {
 		t.Fatal("nothing is stale")
 	}

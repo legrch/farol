@@ -13,7 +13,11 @@ type OriginalStopValidator interface {
 
 type ValidateOriginalStopConnectorParams struct {
 	// ParentID is the ID of the original Stop; the rest names the connector.
-	ParentID, BuildID, BackendGeneration, RuntimeID, ConnectorGeneration string
+	ParentID            string
+	BuildID             string
+	BackendGeneration   string
+	RuntimeID           string
+	ConnectorGeneration string
 }
 
 // StopRestriction reports whether a durable original Stop is pending, which

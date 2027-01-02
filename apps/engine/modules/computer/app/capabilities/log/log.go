@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
@@ -21,7 +21,7 @@ const (
 // recorder is the log of one connection. It is safe for concurrent use.
 type recorder struct {
 	deps    Deps
-	member  client.Member
+	member  clientport.Member
 	binding identity.Binding
 	// writer names this process in the log.
 	writer string
@@ -38,12 +38,16 @@ type recorder struct {
 	queue  queue
 	// pumping says that a goroutine sends what waits. closed drops every further
 	// record.
-	pumping, closed bool
+	pumping bool
+	closed  bool
 }
 
 // ask gives the data of an ok answer.
 func (j *recorder) ask(ctx context.Context, method string, body *document.Object) (*document.Object, bool) {
-	answer, err := j.member.Call(ctx, client.MemberCall{Method: method, Body: document.Compact(body)})
+	answer, err := j.member.Call(ctx, clientport.MemberCall{
+		Method: method,
+		Body:   document.Compact(body),
+	})
 	if err != nil || answer.Status != statusOK {
 		return nil, false
 	}
@@ -53,5 +57,8 @@ func (j *recorder) ask(ctx context.Context, method string, body *document.Object
 }
 
 func pair(key string, value any) document.Pair {
-	return document.Pair{Key: key, Value: value}
+	return document.Pair{
+		Key:   key,
+		Value: value,
+	}
 }

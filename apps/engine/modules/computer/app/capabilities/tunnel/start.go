@@ -3,11 +3,11 @@ package tunnel
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // Start starts the client once.
-func (c *Capability) Start(ctx context.Context, start client.TunnelStart) (*client.TunnelStarted, error) {
+func (c *Capability) Start(ctx context.Context, start clientport.TunnelStart) (*clientport.TunnelStarted, error) {
 	owner, err := c.named()
 	if err != nil {
 		return nil, err

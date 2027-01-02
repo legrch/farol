@@ -6,27 +6,34 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 // pollingSample is what one Polling names.
 type pollingSample struct {
-	Binding                           identity.Binding
-	Cycles, Errors, LastSuccessMillis *uint64
+	Binding           identity.Binding
+	Cycles            *uint64
+	Errors            *uint64
+	LastSuccessMillis *uint64
 }
 
-func (h *harness) polling(q pollingSample) (*client.ConnectorPolling, error) {
+func (h *harness) polling(q pollingSample) (*clientport.ConnectorPolling, error) {
 	return h.pollingAt(context.Background(), q)
 }
 
-func (h *harness) pollingAt(ctx context.Context, q pollingSample) (*client.ConnectorPolling, error) {
+func (h *harness) pollingAt(ctx context.Context, q pollingSample) (*clientport.ConnectorPolling, error) {
 	return h.service.Polling(ctx, q.Binding, q.Cycles, q.Errors, q.LastSuccessMillis)
 }
 
 func (h *harness) namedPolling() pollingSample {
-	return pollingSample{Binding: h.binding, Cycles: millis(4), Errors: millis(5), LastSuccessMillis: millis(6)}
+	return pollingSample{
+		Binding:           h.binding,
+		Cycles:            millis(4),
+		Errors:            millis(5),
+		LastSuccessMillis: millis(6),
+	}
 }
 
 // The current slot answers through its own attachment, under the admission,
@@ -42,11 +49,21 @@ func TestPollingReadsTheCurrentSlotThroughItsOwnerUnderTheAdmission(t *testing.T
 		t.Fatal(err)
 	}
 	requireCalls(t, h.calls.take(), "observe polling current*")
-	want := &client.ConnectorPolling{State: "recent", ObservedAtMillis: 7, Cycles: millis(1), Errors: millis(2), AgeSeconds: millis(3)}
+	want := &clientport.ConnectorPolling{
+		State:            "recent",
+		ObservedAtMillis: 7,
+		Cycles:           millis(1),
+		Errors:           millis(2),
+		AgeSeconds:       millis(3),
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("result %+v; want %+v", got, want)
 	}
-	if h.observer.pollingQuery != (client.ConnectorPollingQuery{Cycles: q.Cycles, Errors: q.Errors, LastSuccessMillis: q.LastSuccessMillis}) {
+	if h.observer.pollingQuery != (clientport.ConnectorPollingQuery{
+		Cycles:            q.Cycles,
+		Errors:            q.Errors,
+		LastSuccessMillis: q.LastSuccessMillis,
+	}) {
 		t.Fatal("the observation was not asked the query", h.observer.pollingQuery)
 	}
 	h.requireAdmissionFree()
@@ -54,7 +71,7 @@ func TestPollingReadsTheCurrentSlotThroughItsOwnerUnderTheAdmission(t *testing.T
 		t.Fatalf("a polling read changed state: %+v -> %+v", before, after)
 	}
 	// Absent samples stay absent.
-	if _, err := h.polling(pollingSample{Binding: h.binding}); err != nil || h.observer.pollingQuery != (client.ConnectorPollingQuery{}) {
+	if _, err := h.polling(pollingSample{Binding: h.binding}); err != nil || h.observer.pollingQuery != (clientport.ConnectorPollingQuery{}) {
 		t.Fatal("a missing sample was invented", err)
 	}
 }

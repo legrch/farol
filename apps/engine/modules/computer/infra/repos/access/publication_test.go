@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -19,9 +19,13 @@ type wholeStore struct {
 
 func (s *wholeStore) Status(context.Context) (Status, error) {
 	s.reached = append(s.reached, "status")
-	return Status{Revision: 7, Generation: 3, ApprovalPresent: true}, s.failure
+	return Status{
+		Revision:        7,
+		Generation:      3,
+		ApprovalPresent: true,
+	}, s.failure
 }
-func (s *wholeStore) Admit(_ context.Context, p repo.ParticipantParams) (*authority.Participant, error) {
+func (s *wholeStore) Admit(_ context.Context, p repoport.ParticipantParams) (*authority.Participant, error) {
 	s.reached = append(s.reached, "admit")
 	if p.Revision != 7 || p.Admission.AuthorityID != "authority" {
 		return nil, errors.New("changed admission")
@@ -30,9 +34,13 @@ func (s *wholeStore) Admit(_ context.Context, p repo.ParticipantParams) (*author
 }
 func (s *wholeStore) WithOwnerApproval(_ context.Context, inspect func(Status, *authority.Approval) error) error {
 	s.reached = append(s.reached, "owner")
-	return inspect(Status{Revision: 8, Generation: 4, ApprovalPresent: true}, &authority.Approval{OwnerID: "owner"})
+	return inspect(Status{
+		Revision:        8,
+		Generation:      4,
+		ApprovalPresent: true,
+	}, &authority.Approval{OwnerID: "owner"})
 }
-func (s *wholeStore) UpdateApprovalWithPublication(context.Context, repo.ApprovalParams, func(func() error) error) error {
+func (s *wholeStore) UpdateApprovalWithPublication(context.Context, repoport.ApprovalParams, func(func() error) error) error {
 	s.reached = append(s.reached, "renew")
 	return s.failure
 }
@@ -46,22 +54,37 @@ func TestPublicationFollowsTheHeldStore(t *testing.T) {
 	held := NewPublication(func() Held { return current })
 	store := &wholeStore{failure: failure}
 	current = store
-	if got, err := held.Status(ctx); got != (repo.ApprovalStatus{Revision: 7, Generation: 3, ApprovalPresent: true}) || err != failure {
+	if got, err := held.Status(ctx); got != (repoport.ApprovalStatus{
+		Revision:        7,
+		Generation:      3,
+		ApprovalPresent: true,
+	}) || err != failure {
 		t.Fatal(got, err)
 	}
 	refused := errors.New("refused by inspect")
-	if err := held.WithOwnerApproval(ctx, func(status repo.ApprovalStatus, a *authority.Approval) error {
-		if status != (repo.ApprovalStatus{Revision: 8, Generation: 4, ApprovalPresent: true}) || a.OwnerID != "owner" {
+	if err := held.WithOwnerApproval(ctx, func(status repoport.ApprovalStatus, a *authority.Approval) error {
+		if status != (repoport.ApprovalStatus{
+			Revision:        8,
+			Generation:      4,
+			ApprovalPresent: true,
+		}) || a.OwnerID != "owner" {
 			t.Fatal(status, a)
 		}
 		return refused
 	}); err != refused {
 		t.Fatal(err)
 	}
-	if err := held.UpdateApprovalWithPublication(ctx, repo.ApprovalParams{Revision: 1, Approval: authority.Approval{}}, nil); err != failure {
+	if err := held.UpdateApprovalWithPublication(ctx, repoport.ApprovalParams{
+		Revision: 1,
+		Approval: authority.Approval{},
+	}, nil); err != failure {
 		t.Fatal(err)
 	}
-	if got, err := held.Admit(ctx, repo.ParticipantParams{Revision: 7, Admission: authority.Admission{AuthorityID: "authority"}, Participant: authority.ParticipantAdmission{ParticipantID: "participant"}}); got == nil || got.ParticipantID != "participant" || err != failure {
+	if got, err := held.Admit(ctx, repoport.ParticipantParams{
+		Revision:    7,
+		Admission:   authority.Admission{AuthorityID: "authority"},
+		Participant: authority.ParticipantAdmission{ParticipantID: "participant"},
+	}); got == nil || got.ParticipantID != "participant" || err != failure {
 		t.Fatal(got, err)
 	}
 	if strings.Join(store.reached, ",") != "status,owner,renew,admit" || len(earlier.reached) != 0 {

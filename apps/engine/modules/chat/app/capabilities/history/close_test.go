@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 )
 
 // Close through a copied handle waits for an active inspection on the shared
@@ -13,7 +13,11 @@ import (
 func TestCapabilityCloseWaitsForInspectionAndThenRefusesEverything(t *testing.T) {
 	gate := &watchedGate{attempts: make(chan struct{}, 16)}
 	var qualifications int
-	a, err := New(context.Background(), capability.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}, gate, func() error {
+	a, err := New(context.Background(), capabilityport.HistoryReadScope{
+		ProfileID:         "profile",
+		BackendGeneration: "current",
+		OwnerID:           "owner",
+	}, gate, func() error {
 		qualifications++
 		return nil
 	})
@@ -28,7 +32,7 @@ func TestCapabilityCloseWaitsForInspectionAndThenRefusesEverything(t *testing.T)
 	copied := *a
 	inside, release, inspected := make(chan struct{}), make(chan struct{}), make(chan error, 1)
 	go func() {
-		inspected <- l.WithCurrent(context.Background(), func(capability.HistoryReadScope) error {
+		inspected <- l.WithCurrent(context.Background(), func(capabilityport.HistoryReadScope) error {
 			close(inside)
 			<-release
 			return nil
@@ -39,7 +43,7 @@ func TestCapabilityCloseWaitsForInspectionAndThenRefusesEverything(t *testing.T)
 	closed := make(chan struct{})
 	go func() { copied.Close(); close(closed) }()
 	gate.attempted(t, "Close")
-	admitted := make(chan capability.HistoryReadLease, 1)
+	admitted := make(chan capabilityport.HistoryReadLease, 1)
 	go func() {
 		waiting, err := a.AdmitHistoryRead(context.Background())
 		if err != nil {
@@ -61,8 +65,8 @@ func TestCapabilityCloseWaitsForInspectionAndThenRefusesEverything(t *testing.T)
 	waiting := <-admitted
 	after := qualifications
 	ran := false
-	inspect := func(capability.HistoryReadScope) error { ran = true; return nil }
-	leases := []capability.HistoryReadLease{l}
+	inspect := func(capabilityport.HistoryReadScope) error { ran = true; return nil }
+	leases := []capabilityport.HistoryReadLease{l}
 	if waiting != nil {
 		leases = append(leases, waiting)
 	}

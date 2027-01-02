@@ -15,5 +15,9 @@ func (Digest) CloseDigest(r connector.CloseReceipt) (string, error) {
 }
 
 func closeOf(r connector.CloseReceipt) closeRecord {
-	return closeRecord{Recovery: r.Recovery, Binding: bindingRecord(r.Binding), Closed: true}
+	return closeRecord{
+		Recovery: r.Recovery,
+		Binding:  bindingRecord(r.Binding),
+		Closed:   true,
+	}
 }

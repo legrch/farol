@@ -8,7 +8,9 @@ import (
 
 // RecoverCommand names the loopback page of an end-to-end test, whose
 // conversations are then canonical as ChatGPT's are; empty for none.
-type RecoverCommand struct{ FixtureOrigin string }
+type RecoverCommand struct {
+	FixtureOrigin string
+}
 
 // RecoverResult is what the start shows. Address is the retained address it
 // opens, empty for the home page.
@@ -26,5 +28,9 @@ func (s *Service) Recover(ctx context.Context, cmd RecoverCommand) (*RecoverResu
 	if err != nil {
 		return nil, err
 	}
-	return &RecoverResult{Known: got.Known, Address: got.Address, SetAside: got.SetAside}, nil
+	return &RecoverResult{
+		Known:    got.Known,
+		Address:  got.Address,
+		SetAside: got.SetAside,
+	}, nil
 }

@@ -119,9 +119,11 @@ func gitResourceMaximum(path string) int64 {
 }
 
 type pythonAliasFacts struct {
-	identity                  authority.RootIdentity
-	target, changed, modified string
-	uid                       uint32
+	identity authority.RootIdentity
+	target   string
+	changed  string
+	modified string
+	uid      uint32
 }
 
 func samePythonAlias(a, b *pythonAliasFacts) bool {

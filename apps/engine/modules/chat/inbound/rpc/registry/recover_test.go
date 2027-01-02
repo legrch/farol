@@ -6,11 +6,11 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	registrysvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
+	leaseclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/clock"
@@ -18,14 +18,23 @@ import (
 )
 
 // contexts is a labelled double of what keeps the tasks' conversations.
-type contexts struct{ err error }
+type contexts struct {
+	err error
+}
 
-func (c *contexts) Recover(_ context.Context, tasks []string, _ bool) (capability.ContextRecovery, error) {
+func (c *contexts) Recover(_ context.Context, tasks []string, _ bool) (capabilityport.ContextRecovery, error) {
 	shown := map[string]conversation.ContextSummary{}
 	for _, task := range tasks {
-		shown[task] = conversation.ContextSummary{Presence: conversation.Reported, Epoch: 2, Phase: session.Active}
+		shown[task] = conversation.ContextSummary{
+			Presence: conversation.Reported,
+			Epoch:    2,
+			Phase:    session.Active,
+		}
 	}
-	return capability.ContextRecovery{Restored: true, Shown: shown}, c.err
+	return capabilityport.ContextRecovery{
+		Restored: true,
+		Shown:    shown,
+	}, c.err
 }
 
 func (c *contexts) Delete(context.Context, string) error { return c.err }
@@ -38,12 +47,20 @@ func keeping(t *testing.T, kept *contexts) host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	held, err := lease.NewAdmission(directory, "test-build")
+	held, err := leaseclient.NewAdmission(directory, "test-build")
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := registry.New(registry.Deps{Ready: func(context.Context) bool { return true }, Repository: repository, Lease: held, Now: clock.System{}.Now, NewID: id.Random{}.New,
-		Log: silent{}, Gate: &sync.Mutex{}, Contexts: kept})
+	service := registrysvc.New(registrysvc.Deps{
+		Ready:      func(context.Context) bool { return true },
+		Repository: repository,
+		Lease:      held,
+		Now:        clock.System{}.Now,
+		NewID:      id.Random{}.New,
+		Log:        silent{},
+		Gate:       &sync.Mutex{},
+		Contexts:   kept,
+	})
 	h := host{t, service, methods(t, service)}
 	t.Cleanup(h.stop)
 	return h

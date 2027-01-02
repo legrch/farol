@@ -20,8 +20,9 @@ const maximumQueued = 64 << 20
 // take the line, and never under the queue's lock. It is not called for a line
 // that the stream took.
 type queue struct {
-	out          io.Writer
-	broken, full func()
+	out    io.Writer
+	broken func()
+	full   func()
 
 	mu      sync.Mutex
 	changed *sync.Cond
@@ -31,7 +32,8 @@ type queue struct {
 	// writing is the function of the line being written, until it is called.
 	writing func()
 	// closed refuses further lines, stopped ends the writer.
-	closed, stopped bool
+	closed  bool
+	stopped bool
 	// telling is there once the writer took what a broken stream lost, and
 	// closed when each function of it was called.
 	telling chan struct{}
@@ -47,7 +49,12 @@ type queued struct {
 // line; what is left is then dropped. full is called once if a line does not
 // fit; what is queued is still written.
 func newQueue(out io.Writer, broken, full func()) *queue {
-	q := &queue{out: out, broken: broken, full: full, done: make(chan struct{})}
+	q := &queue{
+		out:    out,
+		broken: broken,
+		full:   full,
+		done:   make(chan struct{}),
+	}
 	q.changed = sync.NewCond(&q.mu)
 	go q.write()
 	return q

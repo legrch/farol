@@ -61,10 +61,17 @@ func TestPinRefusesWhatAnotherMayChange(t *testing.T) {
 	must(t, unix.Mkfifo(at("pipe"), 0o700))
 	must(t, os.WriteFile(at("empty"), nil, 0o700))
 	for name, want := range map[string]string{
-		"relative": codex.SelectionInvalid, "/a\x00b": codex.SelectionInvalid, "": codex.SelectionInvalid,
-		file("group", 0o770): codex.ExecutableUnsafe, file("world", 0o707): codex.ExecutableUnsafe, file("data", 0o600): codex.ExecutableUnsafe,
-		at("directory"): codex.ExecutableUnsafe, at("dangling"): codex.ExecutableUnsafe, at("nothing"): codex.ExecutableUnsafe,
-		at("pipe"): codex.ExecutableUnsafe, at("empty"): codex.ExecutableUnsafe,
+		"relative":           codex.SelectionInvalid,
+		"/a\x00b":            codex.SelectionInvalid,
+		"":                   codex.SelectionInvalid,
+		file("group", 0o770): codex.ExecutableUnsafe,
+		file("world", 0o707): codex.ExecutableUnsafe,
+		file("data", 0o600):  codex.ExecutableUnsafe,
+		at("directory"):      codex.ExecutableUnsafe,
+		at("dangling"):       codex.ExecutableUnsafe,
+		at("nothing"):        codex.ExecutableUnsafe,
+		at("pipe"):           codex.ExecutableUnsafe,
+		at("empty"):          codex.ExecutableUnsafe,
 	} {
 		if _, err := pin(context.Background(), name); code(err) != want {
 			t.Errorf("%q answered %v", name, err)
@@ -89,9 +96,19 @@ func TestSchemaFilesAreReadOnlyWhereTheyWereWritten(t *testing.T) {
 	must(t, os.Symlink("good.json", filepath.Join(root, "link.json")))
 	must(t, os.Symlink("v2", filepath.Join(root, "v3")))
 	put("v2/good.json", `{}`)
-	for name, want := range map[string]string{"good.json": "", "v2/good.json": "", "list.json": codex.SchemaInvalid, "text.json": codex.SchemaInvalid,
-		"empty.json": codex.SchemaUnsafe, "large.json": codex.SchemaUnsafe, "one.json": codex.SchemaUnsafe, "link.json": codex.SchemaUnsafe,
-		"v3/good.json": codex.SchemaUnsafe, "nothing.json": codex.SchemaUnsafe, "v2": codex.SchemaUnsafe} {
+	for name, want := range map[string]string{
+		"good.json":    "",
+		"v2/good.json": "",
+		"list.json":    codex.SchemaInvalid,
+		"text.json":    codex.SchemaInvalid,
+		"empty.json":   codex.SchemaUnsafe,
+		"large.json":   codex.SchemaUnsafe,
+		"one.json":     codex.SchemaUnsafe,
+		"link.json":    codex.SchemaUnsafe,
+		"v3/good.json": codex.SchemaUnsafe,
+		"nothing.json": codex.SchemaUnsafe,
+		"v2":           codex.SchemaUnsafe,
+	} {
 		if _, err := within(root)(name); code(err) != want {
 			t.Errorf("%s answered %v", name, err)
 		}

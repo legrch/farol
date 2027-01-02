@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/pkg/durable"
@@ -18,7 +18,7 @@ import (
 var errChanged = errors.New("SETTINGS_CONDITIONAL_SOURCE_CHANGED")
 
 // Save replaces the document.
-func (f *Repo) Save(p repo.SaveParams) (bool, error) {
+func (f *Repo) Save(p repoport.SaveParams) (bool, error) {
 	if f.unknown.Load() {
 		return false, domain.ErrSettingsWriteUnknown
 	}
@@ -137,11 +137,11 @@ func (f *Repo) holds(expected *document.Object) error {
 // is a replacement under the one writer, not a compare-and-swap of the file
 // system against strangers. Once the replacement was submitted, a failure is
 // unknown and no later write of this store is admitted.
-func (f *Repo) SaveConditional(p repo.SaveConditionalParams) repo.DocumentWrite {
+func (f *Repo) SaveConditional(p repoport.SaveConditionalParams) repoport.DocumentWrite {
 	if f.unknown.Load() {
-		return repo.DocumentWrite{Written: document.Unknown}
+		return repoport.DocumentWrite{Written: document.Unknown}
 	}
-	refused := repo.DocumentWrite{Written: document.NotWritten}
+	refused := repoport.DocumentWrite{Written: document.NotWritten}
 	before, err := document.Parse(p.Expected)
 	if err != nil {
 		return refused
@@ -150,26 +150,32 @@ func (f *Repo) SaveConditional(p repo.SaveConditionalParams) repo.DocumentWrite 
 	if err != nil || candidate.Count("revision") != before.Count("revision")+1 || f.holds(before) != nil {
 		return refused
 	}
-	attempted, err := f.Save(repo.SaveParams{Document: candidate, Fence: repo.DocumentFence{
-		BeforeWrite: func() error {
-			if err := f.holds(before); err != nil {
-				return err
-			}
-			if p.Fence.BeforeWrite != nil {
-				return p.Fence.BeforeWrite()
-			}
-			return nil
+	attempted, err := f.Save(repoport.SaveParams{
+		Document: candidate,
+		Fence: repoport.DocumentFence{
+			BeforeWrite: func() error {
+				if err := f.holds(before); err != nil {
+					return err
+				}
+				if p.Fence.BeforeWrite != nil {
+					return p.Fence.BeforeWrite()
+				}
+				return nil
+			},
+			BeforePublication: p.Fence.BeforePublication,
 		},
-		BeforePublication: p.Fence.BeforePublication,
-	}})
+	})
 	if err == nil {
 		var saved *document.Object
 		if saved, err = f.Load(); err == nil && saved != nil && document.Same(saved, candidate) {
-			return repo.DocumentWrite{Written: document.Committed, Document: saved}
+			return repoport.DocumentWrite{
+				Written:  document.Committed,
+				Document: saved,
+			}
 		}
 	} else if !attempted {
 		return refused
 	}
 	f.Fence()
-	return repo.DocumentWrite{Written: document.Unknown}
+	return repoport.DocumentWrite{Written: document.Unknown}
 }

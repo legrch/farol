@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/pkg/ipc"
 )
 
@@ -55,7 +55,7 @@ func TestACrossedAnswerIsNotTaken(t *testing.T) {
 
 // A signal between two steps is not followed by the next one.
 func TestNothingIsAskedAfterTheEndOfItsTime(t *testing.T) {
-	engine, said := connected(t, "serving", client.HostFacts{Home: "/home"})
+	engine, said := connected(t, "serving", clientport.HostFacts{Home: "/home"})
 	over, cancel := context.WithCancel(context.Background())
 	cancel()
 	if err := engine.Connect(over); !errors.Is(err, context.Canceled) {
@@ -76,7 +76,7 @@ func TestAnEngineThatDoesNotReadIsGivenUpInTime(t *testing.T) {
 	}
 	for _, request := range []func(context.Context) error{engine.Flush, func(ctx context.Context) error {
 		// More than the pipe holds.
-		return engine.Tell(ctx, client.HostFacts{Home: "/" + strings.Repeat("h", ipc.MaxFrameBytes/2)})
+		return engine.Tell(ctx, clientport.HostFacts{Home: "/" + strings.Repeat("h", ipc.MaxFrameBytes/2)})
 	}} {
 		limit, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 		if err := request(limit); !errors.Is(err, context.DeadlineExceeded) {
@@ -84,7 +84,7 @@ func TestAnEngineThatDoesNotReadIsGivenUpInTime(t *testing.T) {
 		}
 		cancel()
 	}
-	if err := engine.Disconnect(within(t), time.Now()); !errors.Is(err, client.ErrEngineSilent) {
+	if err := engine.Disconnect(within(t), time.Now()); !errors.Is(err, clientport.ErrEngineSilent) {
 		t.Fatal(err)
 	}
 	engine.CloseInput()

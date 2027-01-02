@@ -5,8 +5,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
@@ -23,7 +23,7 @@ import (
 // nothing was withdrawn or sent. The owner's Stop is told where no change is
 // under way that would finish it. A journal that cannot be read holds no Stop
 // back.
-func (s *Capability) Stop(ctx context.Context, command capability.ConnectionStop) capability.ConnectionStopped {
+func (s *Capability) Stop(ctx context.Context, command capabilityport.ConnectionStop) capabilityport.ConnectionStopped {
 	kept := context.WithoutCancel(ctx)
 	s.mu.Lock()
 	// Looked at under the lock which admits a start: none comes between.
@@ -37,7 +37,7 @@ func (s *Capability) Stop(ctx context.Context, command capability.ConnectionStop
 		}
 		if refusal != "" {
 			s.mu.Unlock()
-			return capability.ConnectionStopped{ConnectionAnswer: refused(refusal)}
+			return capabilityport.ConnectionStopped{ConnectionAnswer: refused(refusal)}
 		}
 	}
 	if other := s.stop; other != nil {
@@ -49,7 +49,10 @@ func (s *Capability) Stop(ctx context.Context, command capability.ConnectionStop
 		s.mu.Unlock()
 		end := haltUnconfirmed
 		if beside {
-			told := s.beginRow(kept, connectorOperation{kind: logStop, source: logOwner})
+			told := s.beginRow(kept, connectorOperation{
+				kind:   logStop,
+				source: logOwner,
+			})
 			defer func() { told(kept, stopEnd(end)) }()
 		}
 		select {
@@ -57,7 +60,7 @@ func (s *Capability) Stop(ctx context.Context, command capability.ConnectionStop
 			switch {
 			case other.result.Status == connector.RecordDone:
 				end = haltConfirmed
-			case other.result.Code == client.TunnelEarlierClient:
+			case other.result.Code == clientport.TunnelEarlierClient:
 				end = haltHeld
 				// The one that ran may not be the owner's, and his Stop saves the
 				// unknown runtime whichever of them halts.
@@ -67,10 +70,14 @@ func (s *Capability) Stop(ctx context.Context, command capability.ConnectionStop
 			}
 			return other.result
 		case <-ctx.Done():
-			return capability.ConnectionStopped{ConnectionAnswer: answer(connector.RecordUnknown, string(domain.ErrConnectorStopUnconfirmed))}
+			return capabilityport.ConnectionStopped{ConnectionAnswer: answer(connector.RecordUnknown, string(domain.ErrConnectorStopUnconfirmed))}
 		}
 	}
-	mine := &stopping{done: make(chan struct{}), source: stopSource(command), finishes: command.Since != nil}
+	mine := &stopping{
+		done:     make(chan struct{}),
+		source:   stopSource(command),
+		finishes: command.Since != nil,
+	}
 	s.stop = mine
 	begun := s.begun
 	s.mu.Unlock()
@@ -87,7 +94,7 @@ func (s *Capability) Stop(ctx context.Context, command capability.ConnectionStop
 }
 
 // stopSource is who the operations log says asked for it.
-func stopSource(c capability.ConnectionStop) string {
+func stopSource(c capabilityport.ConnectionStop) string {
 	if c.Owner && !c.Renewed && !c.Change && c.Since == nil {
 		return logOwner
 	}
@@ -95,7 +102,7 @@ func stopSource(c capability.ConnectionStop) string {
 }
 
 // stopEnded is why a Stop closes the session.
-func stopEnded(c capability.ConnectionStop) connector.SessionEnd {
+func stopEnded(c capabilityport.ConnectionStop) connector.SessionEnd {
 	switch {
 	case c.Change:
 		return connector.EndedByChange
@@ -108,7 +115,7 @@ func stopEnded(c capability.ConnectionStop) connector.SessionEnd {
 // stopping is the ordinary Stop under way. result is read once done is closed.
 type stopping struct {
 	done   chan struct{}
-	result capability.ConnectionStopped
+	result capabilityport.ConnectionStopped
 	// source is whose the row is and told says that it is open, both under the
 	// owner's mu.
 	source string
@@ -117,11 +124,11 @@ type stopping struct {
 	finishes bool
 }
 
-func (s *Capability) stopNow(until context.Context, command capability.ConnectionStop, mine *stopping) capability.ConnectionStopped {
+func (s *Capability) stopNow(until context.Context, command capabilityport.ConnectionStop, mine *stopping) capabilityport.ConnectionStopped {
 	kept := context.WithoutCancel(until)
 	// Looked at before anything: a refused Stop withdraws nothing.
 	if code := s.barred(kept, command.Owner); code != "" {
-		return capability.ConnectionStopped{ConnectionAnswer: refused(code)}
+		return capabilityport.ConnectionStopped{ConnectionAnswer: refused(code)}
 	}
 	s.mu.Lock()
 	s.gaveUp = false
@@ -136,25 +143,32 @@ func (s *Capability) stopNow(until context.Context, command capability.Connectio
 	s.withdraw()
 	if s.take(until) {
 		defer s.turn.Unlock()
-		asked := order{ordinary: mine, under: under, ended: stopEnded(command)}
+		asked := order{
+			ordinary: mine,
+			under:    under,
+			ended:    stopEnded(command),
+		}
 		switch _, end := s.ordered(until, asked, new(connector.StartRevision)); end {
 		case haltConfirmed:
-			return capability.ConnectionStopped{ConnectionAnswer: answer(connector.RecordDone, "")}
+			return capabilityport.ConnectionStopped{ConnectionAnswer: answer(connector.RecordDone, "")}
 		case haltLeft:
-			return capability.ConnectionStopped{ConnectionAnswer: answer(connector.RecordUnknown, string(end.unconfirmed())), Left: true}
+			return capabilityport.ConnectionStopped{
+				ConnectionAnswer: answer(connector.RecordUnknown, string(end.unconfirmed())),
+				Left:             true,
+			}
 		case haltHeld:
 			if command.Owner {
 				s.doubt(kept)
 			}
-			return capability.ConnectionStopped{ConnectionAnswer: answer(connector.RecordUnknown, string(end.unconfirmed()))}
+			return capabilityport.ConnectionStopped{ConnectionAnswer: answer(connector.RecordUnknown, string(end.unconfirmed()))}
 		case haltUntouched:
 			// A start under way was withdrawn: something did happen.
 			if !under {
-				return capability.ConnectionStopped{ConnectionAnswer: refused(domain.ErrConnectorStopUnconfirmed)}
+				return capabilityport.ConnectionStopped{ConnectionAnswer: refused(domain.ErrConnectorStopUnconfirmed)}
 			}
 		}
 	}
-	return capability.ConnectionStopped{ConnectionAnswer: answer(connector.RecordUnknown, string(domain.ErrConnectorStopUnconfirmed))}
+	return capabilityport.ConnectionStopped{ConnectionAnswer: answer(connector.RecordUnknown, string(domain.ErrConnectorStopUnconfirmed))}
 }
 
 // barred is why an original stop refuses this Stop, empty where none does.
@@ -184,7 +198,9 @@ func (s *Capability) doubt(ctx context.Context) {
 		return
 	}
 	s.deps.Records.Record(ctx, request.Runtime(connector.RuntimeObservation{
-		State: connector.RuntimeUnknown, RuntimeGeneration: runtime.RuntimeGeneration,
-		ComputerGeneration: held.Computer.Generation, BuildID: s.deps.BuildID,
+		State:              connector.RuntimeUnknown,
+		RuntimeGeneration:  runtime.RuntimeGeneration,
+		ComputerGeneration: held.Computer.Generation,
+		BuildID:            s.deps.BuildID,
 	}, s.deps.Now()))
 }

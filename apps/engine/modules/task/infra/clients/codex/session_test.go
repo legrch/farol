@@ -27,8 +27,14 @@ func TestCloseEndsEverythingTheProxyStarted(t *testing.T) {
 	wrapper := func(child, last string) string {
 		return "exec 3<&0\n" + child + "\n" + `echo $! >> "$0.started"` + "\n" + last
 	}
-	for ending, last := range map[string]string{"stays": "wait", "exits": "exit 0"} {
-		for name, child := range map[string]string{"success": standing, "success beside a stubborn one": stubborn + "\n" + `echo $! >> "$0.started"` + "\n" + standing} {
+	for ending, last := range map[string]string{
+		"stays": "wait",
+		"exits": "exit 0",
+	} {
+		for name, child := range map[string]string{
+			"success":                       standing,
+			"success beside a stubborn one": stubborn + "\n" + `echo $! >> "$0.started"` + "\n" + standing,
+		} {
 			t.Run(name+", the wrapper "+ending, func(t *testing.T) {
 				r := run(t, wrapper(child, last))
 				attached := r.attach()

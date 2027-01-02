@@ -23,7 +23,10 @@ func TestCheckSettings(t *testing.T) {
 		want  Refusal
 	}{
 		{State{}, Admitted},
-		{State{Frozen: true, Draining: true}, Admitted},
+		{State{
+			Frozen:   true,
+			Draining: true,
+		}, Admitted},
 		{State{Reserved: identity.ChatGPT}, Reserved},
 	} {
 		if got := CheckSettings(test.state); got != test.want {
@@ -45,7 +48,10 @@ func TestAdmitSettingsOrder(t *testing.T) {
 		{State{}, false, Capacity, Exhausted},
 		{State{}, true, Capacity, Exists},
 		{State{Reserved: identity.ChatGPT}, true, Capacity, Reserved},
-		{State{Frozen: true, Reserved: identity.ChatGPT}, true, Capacity, Frozen},
+		{State{
+			Frozen:   true,
+			Reserved: identity.ChatGPT,
+		}, true, Capacity, Frozen},
 	} {
 		if got := AdmitSettings(test.state, test.exists, test.size); got != test.want {
 			t.Fatal(test, got)
@@ -65,7 +71,10 @@ func TestAdmitConnectorMutationOrder(t *testing.T) {
 		{State{}, false, Capacity, Exhausted},
 		{State{}, true, Capacity, Exists},
 		{State{Reserved: identity.ChatGPT}, true, Capacity, Reserved},
-		{State{Frozen: true, Reserved: identity.ChatGPT}, true, Capacity, Frozen},
+		{State{
+			Frozen:   true,
+			Reserved: identity.ChatGPT,
+		}, true, Capacity, Frozen},
 	} {
 		if got := AdmitConnectorMutation(test.state, identity.ChatGPT, test.exists, test.size); got != test.want {
 			t.Fatal(test, got)
@@ -81,13 +90,25 @@ func TestAdmitConnectorProcessOrder(t *testing.T) {
 		size   int
 		want   Refusal
 	}{
-		{State{}, []Entry{{Client: identity.ChatGPT, Phase: Pending}, {Client: identity.ChatGPT, Phase: Settled}, {Missing: true}}, false, 0, Admitted},
+		{State{}, []Entry{{
+			Client: identity.ChatGPT,
+			Phase:  Pending,
+		}, {
+			Client: identity.ChatGPT,
+			Phase:  Settled,
+		}, {Missing: true}}, false, 0, Admitted},
 		{State{}, nil, false, Capacity - 1, Admitted},
 		{State{}, nil, false, Capacity, Exhausted},
 		{State{}, nil, true, Capacity, Exists},
 		{State{Reserved: identity.ChatGPT}, nil, true, Capacity, Reserved},
-		{State{Draining: true, Reserved: identity.ChatGPT}, nil, true, Capacity, Draining},
-		{State{Frozen: true, Draining: true}, nil, true, Capacity, Frozen},
+		{State{
+			Draining: true,
+			Reserved: identity.ChatGPT,
+		}, nil, true, Capacity, Draining},
+		{State{
+			Frozen:   true,
+			Draining: true,
+		}, nil, true, Capacity, Frozen},
 	} {
 		if got := AdmitConnectorProcess(test.state, identity.ChatGPT, entries(test.list...), test.exists, test.size, "one", true); got != test.want {
 			t.Fatal(test, got)
@@ -113,15 +134,45 @@ func TestStartBlocked(t *testing.T) {
 }
 
 func TestFullCommandCapacity(t *testing.T) {
-	own := &Process{Full: true, ParticipantID: "one"}
-	list := []Entry{{Client: identity.ChatGPT, Phase: Pending, Process: &Process{ParticipantID: "one"}}, {Client: identity.ChatGPT, Phase: Settled, Process: own}, {Client: identity.ChatGPT, Phase: Pending}, {Client: identity.ChatGPT, Phase: Pending, Process: &Process{ParticipantID: "two"}}}
+	own := &Process{
+		Full:          true,
+		ParticipantID: "one",
+	}
+	list := []Entry{{
+		Client:  identity.ChatGPT,
+		Phase:   Pending,
+		Process: &Process{ParticipantID: "one"},
+	}, {
+		Client:  identity.ChatGPT,
+		Phase:   Settled,
+		Process: own,
+	}, {
+		Client: identity.ChatGPT,
+		Phase:  Pending,
+	}, {
+		Client:  identity.ChatGPT,
+		Phase:   Pending,
+		Process: &Process{ParticipantID: "two"},
+	}}
 	for i := 0; i < MaximumCommandsPerParticipant; i++ {
 		if AdmitConnectorProcess(State{}, identity.ChatGPT, entries(list...), false, len(list), "one", true) != Admitted {
 			t.Fatal("counted an unrelated or settled attempt", i)
 		}
-		list = append(list, Entry{Client: identity.ChatGPT, Phase: Pending, Process: own})
+		list = append(list, Entry{
+			Client:  identity.ChatGPT,
+			Phase:   Pending,
+			Process: own,
+		})
 	}
-	list[len(list)-1] = Entry{Client: identity.ChatGPT, Phase: Unsettled, Process: &Process{Full: true, ParticipantID: "one", Unknown: true}}
+	list[len(list)-1] = Entry{
+		Client: identity.ChatGPT,
+		Phase:  Unsettled,
+		Process: &Process{
+			Full:          true,
+			ParticipantID: "one",
+			Unknown:       true,
+		},
+	}
 	if AdmitConnectorProcess(State{}, identity.ChatGPT, entries(list...), false, len(list), "one", true) != AtCapacity || AdmitConnectorProcess(State{}, identity.ChatGPT, entries(list...), false, len(list), "two", true) != Admitted {
 		t.Fatal("lost participant isolation or released an unknown attempt")
 	}
@@ -134,7 +185,14 @@ func TestWorkspaceCapacityIgnoresFullAllowance(t *testing.T) {
 	for _, full := range []bool{false, true} {
 		var list []Entry
 		for range MaximumCommandsPerParticipant {
-			list = append(list, Entry{Client: identity.ChatGPT, Phase: Pending, Process: &Process{ParticipantID: "one", Full: full}})
+			list = append(list, Entry{
+				Client: identity.ChatGPT,
+				Phase:  Pending,
+				Process: &Process{
+					ParticipantID: "one",
+					Full:          full,
+				},
+			})
 		}
 		if AdmitConnectorProcess(State{}, identity.ChatGPT, entries(list...), false, len(list), "one", false) != Admitted {
 			t.Fatal("workspace refused", full)
@@ -163,7 +221,10 @@ func TestConnectorReservationScope(t *testing.T) {
 
 func TestProcessDrainIsScopedAndIncludesUnknownAdmissions(t *testing.T) {
 	for _, owner := range []identity.Client{identity.ChatGPT, identity.ClaudeLocal} {
-		s := State{DrainingChatGPT: owner == identity.ChatGPT, DrainingClaudeLocal: owner == identity.ClaudeLocal}
+		s := State{
+			DrainingChatGPT:     owner == identity.ChatGPT,
+			DrainingClaudeLocal: owner == identity.ClaudeLocal,
+		}
 		for _, caller := range []identity.Client{identity.ChatGPT, identity.ClaudeLocal, "", "invalid"} {
 			want := Draining
 			if caller.Valid() && caller != owner {

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
@@ -17,7 +17,10 @@ func TestRetireFreezesTheLedgerAndAsksNothingOfNoOwner(t *testing.T) {
 	if err := o.Retire(); err != nil {
 		t.Fatal(err)
 	}
-	if refusal, _, err := o.AdmitEdit(context.Background(), repo.EditParams{Operation: "edit", Edit: ledger.Edit{}}); refusal != ledger.Frozen || err != nil {
+	if refusal, _, err := o.AdmitEdit(context.Background(), repoport.EditParams{
+		Operation: "edit",
+		Edit:      ledger.Edit{},
+	}); refusal != ledger.Frozen || err != nil {
 		t.Fatal("retirement left the ledger open", refusal, err)
 	}
 }

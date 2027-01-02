@@ -3,7 +3,7 @@ package task
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -27,16 +27,16 @@ func filesystemFolderBusy(image *filesystemImage, i task.Intent) bool {
 	}
 	return false
 }
-func (j *Filesystem) Admit(ctx context.Context, p repo.AdmitParams) (*repo.Admission, error) {
+func (j *Filesystem) Admit(ctx context.Context, p repoport.AdmitParams) (*repoport.Admission, error) {
 	return j.admit(ctx, p.Intent, p.Revision, p.Prepared, "")
 }
-func (j *Filesystem) AdmitStop(ctx context.Context, p repo.AdmitStopParams) (*repo.Admission, error) {
+func (j *Filesystem) AdmitStop(ctx context.Context, p repoport.AdmitStopParams) (*repoport.Admission, error) {
 	if p.Intent.Action != task.Cancel || !task.ID(p.Replaced) {
 		return nil, domain.ErrInvalid
 	}
 	return j.admit(ctx, p.Intent, p.Revision, p.Prepared, p.Replaced)
 }
-func (j *Filesystem) admit(ctx context.Context, i task.Intent, revision uint64, prepared task.Task, replaced string) (*repo.Admission, error) {
+func (j *Filesystem) admit(ctx context.Context, i task.Intent, revision uint64, prepared task.Task, replaced string) (*repoport.Admission, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	image, err := j.load(ctx)
@@ -47,9 +47,12 @@ func (j *Filesystem) admit(ctx context.Context, i task.Intent, revision uint64, 
 		if op.Intent != i {
 			return nil, domain.ErrConflict
 		}
-		return &repo.Admission{Operation: op.operation(), Snapshot: image.Tasks[i.TaskID]}, nil
+		return &repoport.Admission{
+			Operation: op.operation(),
+			Snapshot:  image.Tasks[i.TaskID],
+		}, nil
 	}
-	var admitted *repo.Admission
+	var admitted *repoport.Admission
 	size, operations := filesystemBounds(i.Action)
 	err = j.updateWithin(ctx, size, func(image *filesystemImage) (bool, error) {
 		if !i.Valid() || !i.Matches(prepared) {
@@ -59,7 +62,10 @@ func (j *Filesystem) admit(ctx context.Context, i task.Intent, revision uint64, 
 			if op.Intent != i {
 				return false, domain.ErrConflict
 			}
-			admitted = &repo.Admission{Operation: op.operation(), Snapshot: image.Tasks[i.TaskID]}
+			admitted = &repoport.Admission{
+				Operation: op.operation(),
+				Snapshot:  image.Tasks[i.TaskID],
+			}
 			return false, nil
 		}
 		if len(image.Operations) >= operations {
@@ -114,11 +120,18 @@ func (j *Filesystem) admit(ctx context.Context, i task.Intent, revision uint64, 
 		if before.Revision == ^uint64(0) {
 			return false, domain.ErrUnavailable
 		}
-		op := repo.OperationRecord{Intent: i, Receipt: task.Receipt{State: task.Uncertain}}
+		op := repoport.OperationRecord{
+			Intent:  i,
+			Receipt: task.Receipt{State: task.Uncertain},
+		}
 		before.Task, before.Pending = prepared, i.OperationID
 		before.Revision++
 		image.Tasks[i.TaskID], image.Operations[i.OperationID] = before, filesystemStored(op)
-		admitted = &repo.Admission{Operation: op, Snapshot: before, Claimed: true}
+		admitted = &repoport.Admission{
+			Operation: op,
+			Snapshot:  before,
+			Claimed:   true,
+		}
 		return true, nil
 	})
 	if err != nil {

@@ -4,16 +4,16 @@ package guide
 
 import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 )
 
 type Deps struct {
-	Settings   capability.SettingsRecord
-	Authority  capability.GuideAuthority
-	Folder     capability.GuideFolder
-	Connection capability.GuideConnection
-	Resume     capability.GuideResume
+	Settings   capabilityport.SettingsRecord
+	Authority  capabilityport.GuideAuthority
+	Folder     capabilityport.GuideFolder
+	Connection capabilityport.GuideConnection
+	Resume     capabilityport.GuideResume
 	BuildID    string
 	NewID      func() string
 }
@@ -36,5 +36,9 @@ type Service struct {
 }
 
 func New(deps Deps) *Service {
-	return &Service{deps: deps, mu: gate.New(), results: make(map[string]*run)}
+	return &Service{
+		deps:    deps,
+		mu:      gate.New(),
+		results: make(map[string]*run),
+	}
 }

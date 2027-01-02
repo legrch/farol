@@ -3,15 +3,15 @@ package observation
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // Refresh asks Codex about an unknown outcome and a running turn, and stores what
 // it saw. Observed says that the task is as it is now: it has ended, or its turn
 // was just seen. The caller holds the lifetime's turnstile.
-func (c *Capability) Refresh(ctx context.Context, grant *capability.HandoffGrant, before *repo.Snapshot) (now *repo.Snapshot, observed bool, err error) {
+func (c *Capability) Refresh(ctx context.Context, grant *capabilityport.HandoffGrant, before *repoport.Snapshot) (now *repoport.Snapshot, observed bool, err error) {
 	if before.Pending != "" {
 		settled, running, err := c.settle(ctx, grant, before)
 		if err != nil {
@@ -25,7 +25,10 @@ func (c *Capability) Refresh(ctx context.Context, grant *capability.HandoffGrant
 		return before, true, nil
 	}
 	var storeErr error
-	failed := c.d.Lifetime.Read(ctx, capability.HandoffScope{Grant: grant, Turn: before.Task.Admission().Binding.Current()}, func(ctx context.Context, turn capability.HandoffTurn, route capability.SelectedJournal) error {
+	failed := c.d.Lifetime.Read(ctx, capabilityport.HandoffScope{
+		Grant: grant,
+		Turn:  before.Task.Admission().Binding.Current(),
+	}, func(ctx context.Context, turn capabilityport.HandoffTurn, route capabilityport.SelectedJournal) error {
 		seen, err := look(ctx, turn, grant.Selection.Binding(), before.Task.Reference())
 		if err != nil {
 			return err
@@ -37,7 +40,10 @@ func (c *Capability) Refresh(ctx context.Context, grant *capability.HandoffGrant
 		// Read can reconnect on a provider failure. Never repeat a journal
 		// write whose outcome is unknown, or publish an unchanged poll.
 		if next != before.Task {
-			storeErr = route.Observe(context.WithoutCancel(ctx), repo.ObserveParams{Snapshot: *before, Task: next})
+			storeErr = route.Observe(context.WithoutCancel(ctx), repoport.ObserveParams{
+				Snapshot: *before,
+				Task:     next,
+			})
 		}
 		return nil
 	})

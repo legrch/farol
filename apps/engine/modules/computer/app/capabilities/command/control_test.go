@@ -3,7 +3,7 @@ package command
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -15,7 +15,12 @@ func cancelFixture(t *testing.T) (*harness, *Attempt) {
 	t.Helper()
 	h := newHarness(t)
 	f := commandfixture.NewOwned(t, nil, nil, true)
-	p := staged{Owner: h.slot, Origin: commandfixture.Scope(), Service: f.S, CollectionDone: make(chan struct{})}.Attempt()
+	p := staged{
+		Owner:          h.slot,
+		Origin:         commandfixture.Scope(),
+		Service:        f.S,
+		CollectionDone: make(chan struct{}),
+	}.Attempt()
 	h.stage("operation", p, true)
 	return h, p
 }
@@ -65,7 +70,10 @@ func TestCancelRefusesAnAcknowledgedExit(t *testing.T) {
 		_, err := h.capability().Control("operation", "owned-child", h.slot)
 		return commandfixture.FailureOf(t, err)
 	}
-	result := process.Completion{Scope: commandfixture.Scope(), Intent: process.Intent{OperationID: "operation"}}
+	result := process.Completion{
+		Scope:  commandfixture.Scope(),
+		Intent: process.Intent{OperationID: "operation"},
+	}
 	editAttempt(p, func(f *staged) { f.Result, f.Publication = &result, "digest" })
 	if f := refused(); f.Code != "PROCESS_OUTCOME_UNKNOWN" || len(h.l.Claims) != 0 {
 		t.Fatal("an invalid retained result was controlled", f)
@@ -101,24 +109,43 @@ func TestFullCommandsStayWithTheStartingClient(t *testing.T) {
 		if owner == identity.ChatGPT {
 			other.Client = identity.ClaudeLocal
 		}
-		foreign := &commandfixture.Slot{Served: other, Connection: other.ConnectionID()}
-		p := staged{Origin: origin, Service: h.owned.S, CollectionDone: make(chan struct{})}.Attempt()
+		foreign := &commandfixture.Slot{
+			Served:     other,
+			Connection: other.ConnectionID(),
+		}
+		p := staged{
+			Origin:         origin,
+			Service:        h.owned.S,
+			CollectionDone: make(chan struct{}),
+		}.Attempt()
 		p.full, p.inputOpen, p.handle = true, true, "child"
 		h.stage("operation", p, false)
 		c := h.capability()
-		if got, err := c.Find("operation", reader{Execution: h.slot.Lease, caller: owner, connection: origin.ConnectionID}); err != nil || got.Process != p.service {
+		if got, err := c.Find("operation", reader{
+			Execution:  h.slot.Lease,
+			caller:     owner,
+			connection: origin.ConnectionID,
+		}); err != nil || got.Process != p.service {
 			t.Fatal("owner lost its command", got, err)
 		}
 		if len(c.Jobs(origin.ConnectionID)) != 1 || len(c.Jobs(foreign.ConnectionID())) != 0 {
 			t.Fatal("job crossed clients")
 		}
-		if got, err := c.Write(capability.CommandWrite{OperationID: "operation", Handle: "child", ConnectionID: foreign.ConnectionID()}); got != nil || commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" {
+		if got, err := c.Write(capabilityport.CommandWrite{
+			OperationID:  "operation",
+			Handle:       "child",
+			ConnectionID: foreign.ConnectionID(),
+		}); got != nil || commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" {
 			t.Fatal("foreign input", got, err)
 		}
 		if got, err := c.Control("operation", "child", foreign); got != nil || commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" {
 			t.Fatal("foreign cancellation", got, err)
 		}
-		asked := reader{Execution: h.slot.Lease, caller: other.Client, connection: foreign.ConnectionID()}
+		asked := reader{
+			Execution:  h.slot.Lease,
+			caller:     other.Client,
+			connection: foreign.ConnectionID(),
+		}
 		for _, state := range []string{"running", "unknown", "released"} {
 			switch state {
 			case "unknown":

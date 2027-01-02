@@ -67,12 +67,15 @@ type Closure struct {
 	Recovery string
 	// OperationID names this close and Digest is that of its reply, which the
 	// original stop's journal compares.
-	OperationID, Digest string
+	OperationID string
+	Digest      string
 }
 
 // Process is the connector process as this process holds it.
 type Process struct {
-	Running, Unresolved, Starting bool
+	Running    bool
+	Unresolved bool
+	Starting   bool
 	// Ended: the end of the client was seen, while its group is still owned.
 	Ended bool
 	// Unrecorded: what is unresolved could not be recorded, so no Stop settles it.
@@ -129,8 +132,9 @@ type KeyBinding struct {
 
 // KeyRecovery names a key change that can still be settled.
 type KeyRecovery struct {
-	Generation, Revision uint64
-	TunnelID             *string
+	Generation uint64
+	Revision   uint64
+	TunnelID   *string
 }
 
 // Same reports that both name one recovery, or that neither names any.

@@ -5,7 +5,7 @@ import (
 	"io"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/ipc"
 )
@@ -65,8 +65,13 @@ func (s *session) deliver(raw []byte) error {
 		if !s.correlates(result, *response.Id, entry.operationID) {
 			return broken(codeCrossed)
 		}
-		got.answer = client.MemberAnswer{Status: result.Status, Code: value(result.Code), RefusalReason: value(result.RefusalReason),
-			NativeRefusalReason: value(result.NativeRefusalReason), Data: result.Data}
+		got.answer = clientport.MemberAnswer{
+			Status:              result.Status,
+			Code:                value(result.Code),
+			RefusalReason:       value(result.RefusalReason),
+			NativeRefusalReason: value(result.NativeRefusalReason),
+			Data:                result.Data,
+		}
 		s.unresolved = s.unresolved || entry.operationID != "" && uncertain(result)
 	} else {
 		// The server faults a request before any owner runs. A fault names no

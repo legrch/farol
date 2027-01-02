@@ -48,8 +48,18 @@ func TestBackpressureIsBoundedAndFrameACKAllowsContiguousReconnect(t *testing.T)
 		t.Run(fmt.Sprint(ack), func(t *testing.T) {
 			s, b, j, _ := conversationOwner(t)
 			c, _ := createPrepared(t, s)
-			c.handle.frames, _ = stream.New(stream.ScopeOf(c.handle.fixed), stream.Limits{Frames: 4, FrameBytes: 1024, Bytes: 4096})
-			block := browser.Observation{Kind: browser.AnswerDelta, UserTurnID: "user-1", ReplyID: "reply-1", SegmentID: "block", Text: "one"}
+			c.handle.frames, _ = stream.New(stream.ScopeOf(c.handle.fixed), stream.Limits{
+				Frames:     4,
+				FrameBytes: 1024,
+				Bytes:      4096,
+			})
+			block := browser.Observation{
+				Kind:       browser.AnswerDelta,
+				UserTurnID: "user-1",
+				ReplyID:    "reply-1",
+				SegmentID:  "block",
+				Text:       "one",
+			}
 			second := block
 			second.SegmentID = "second"
 			second.Text = "two"

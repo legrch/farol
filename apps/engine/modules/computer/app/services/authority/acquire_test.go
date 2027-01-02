@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
+	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -23,16 +23,22 @@ func acquire(t *testing.T, s *Service, connection context.Context) *AcquireResul
 
 func giveBack(t *testing.T, s *Service, connection context.Context, id string) {
 	t.Helper()
-	if _, err := s.Release(context.Background(), ReleaseCommand{ID: id, Connection: connection}); err != nil {
+	if _, err := s.Release(context.Background(), ReleaseCommand{
+		ID:         id,
+		Connection: connection,
+	}); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestTheCheckHoldsTheSlot(t *testing.T) {
 	s, w := open(t)
-	targetSlot, ctx := s.deps.Slot.(*slot.Capability), context.Background()
+	targetSlot, ctx := s.deps.Slot.(*slotcap.Capability), context.Background()
 	// Beside the service, over its slot, as composition has it.
-	held := reservation.New(reservation.Deps{Desktop: w, Slot: targetSlot})
+	held := reservationcap.New(reservationcap.Deps{
+		Desktop: w,
+		Slot:    targetSlot,
+	})
 	check := acquire(t, s, ctx)
 	if check.Status != connector.RecordDone || check.ID == "" || held.Changing() || !targetSlot.Busy() {
 		t.Fatalf("%+v", check)

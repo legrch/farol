@@ -39,7 +39,11 @@ func TestAnOpenNobodyClassifiedIsUnknown(t *testing.T) {
 		outcome := run(t, s, connector.StartByOwner)
 		request := w.opened[0]
 		// The attempt keeps its identities; it is never permission to open again.
-		want := connection.Attempt{RequestID: request.RequestID, OperationID: request.OperationID, Unknown: true}
+		want := connection.Attempt{
+			RequestID:   request.RequestID,
+			OperationID: request.OperationID,
+			Unknown:     true,
+		}
 		if outcome.Status != connector.RecordUnknown || outcome.Code != string(domain.ErrConnectorUnknown) ||
 			outcome.Attempt == nil || *outcome.Attempt != want || len(w.opened) != 1 {
 			t.Fatal(answer, outcome.Status, outcome.Code, outcome.Attempt)

@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -15,7 +15,7 @@ import (
 
 type ownerAuthority struct {
 	selected mutation.SettingsSelection
-	source   capability.CurrentOwnerApproval
+	source   capabilityport.CurrentOwnerApproval
 	initial  authority.Approval
 	clock    clock.Clock
 	deadline time.Time
@@ -42,8 +42,8 @@ func (s *ownerAuthority) live(ctx context.Context) error {
 	return nil
 }
 
-func (s *ownerAuthority) current(ctx context.Context, workspaceID, path string, expected *client.MutationDescriptor, disclose func() error) (client.MutationDescriptor, error) {
-	var descriptor client.MutationDescriptor
+func (s *ownerAuthority) current(ctx context.Context, workspaceID, path string, expected *clientport.MutationDescriptor, disclose func() error) (clientport.MutationDescriptor, error) {
+	var descriptor clientport.MutationDescriptor
 	if err := s.live(ctx); err != nil {
 		return descriptor, err
 	}
@@ -64,7 +64,16 @@ func (s *ownerAuthority) current(ctx context.Context, workspaceID, path string, 
 		if err := authority.AuthorizeOwnerWrite(a, workspaceID, w.Root+"/"+path, s.clock.Now()); err != nil {
 			return err
 		}
-		descriptor = client.MutationDescriptor{FilePolicy: a.FilePolicy, WorkspaceID: workspaceID, Root: w.Root, ApprovedRoot: workspace.Root{Path: w.Root, Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}}
+		descriptor = clientport.MutationDescriptor{
+			FilePolicy:  a.FilePolicy,
+			WorkspaceID: workspaceID,
+			Root:        w.Root,
+			ApprovedRoot: workspace.Root{
+				Path:   w.Root,
+				Device: w.RootIdentity.Device,
+				Inode:  w.RootIdentity.Inode,
+			},
+		}
 		for _, ex := range a.ExcludedPaths {
 			if ex.WorkspaceID == workspaceID && authority.Within(w.Root, ex.Path) && ex.Path != w.Root {
 				descriptor.DeniedPaths = append(descriptor.DeniedPaths, strings.TrimPrefix(ex.Path, w.Root+"/"))

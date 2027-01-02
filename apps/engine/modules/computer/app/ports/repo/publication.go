@@ -10,8 +10,9 @@ import (
 // approval state: its revision, the published generation and whether an
 // approval is present. It is a plain value copied at the Store boundary.
 type ApprovalStatus struct {
-	Revision, Generation uint64
-	ApprovalPresent      bool
+	Revision        uint64
+	Generation      uint64
+	ApprovalPresent bool
 }
 
 // PublicationStore is the access Store as the root publication owner uses

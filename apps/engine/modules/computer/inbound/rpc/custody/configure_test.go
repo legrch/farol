@@ -46,7 +46,10 @@ func TestOnlyTheNamedRecoverySettlesAFailedSettlement(t *testing.T) {
 	// The key is saved and the write after it fails.
 	r.keys.stored = func() { file.refuses = true }
 	key := marker
-	change := wire.ComputerCustodyConfigure{TunnelId: waitingTunnel, Key: &key}
+	change := wire.ComputerCustodyConfigure{
+		TunnelId: waitingTunnel,
+		Key:      &key,
+	}
 	_, answer := r.call("computer.custody.configure", "configure-1", change)
 	held := answer.Recovery
 	if answer.Status != "unknown" || held == nil || held.TunnelId == nil || *held.TunnelId != waitingTunnel ||
@@ -59,8 +62,11 @@ func TestOnlyTheNamedRecoverySettlesAFailedSettlement(t *testing.T) {
 	named := func(change func(*wire.ComputerCustodyRecovery)) wire.ComputerCustodyConfigure {
 		recovery := *held
 		change(&recovery)
-		return wire.ComputerCustodyConfigure{TunnelId: waitingTunnel, Key: &key,
-			Setup: &wire.ComputerCustodySetup{Recovery: &recovery}}
+		return wire.ComputerCustodyConfigure{
+			TunnelId: waitingTunnel,
+			Key:      &key,
+			Setup:    &wire.ComputerCustodySetup{Recovery: &recovery},
+		}
 	}
 	for label, change := range map[string]func(*wire.ComputerCustodyRecovery){
 		"generation":    func(r *wire.ComputerCustodyRecovery) { r.Generation = held.Revision },
@@ -74,7 +80,11 @@ func TestOnlyTheNamedRecoverySettlesAFailedSettlement(t *testing.T) {
 		}
 	}
 	// A setup that names no recovery is still a setup.
-	_, answer = r.call("computer.custody.configure", "named-none", wire.ComputerCustodyConfigure{TunnelId: waitingTunnel, Key: &key, Setup: &wire.ComputerCustodySetup{}})
+	_, answer = r.call("computer.custody.configure", "named-none", wire.ComputerCustodyConfigure{
+		TunnelId: waitingTunnel,
+		Key:      &key,
+		Setup:    &wire.ComputerCustodySetup{},
+	})
 	if answer.Status != "refused" || answer.Recovery == nil || !file.saved.Flag("setup.connect.outcomeUnknown") {
 		t.Fatal("no recovery named", answer.Status, said(answer.Code))
 	}
@@ -89,7 +99,10 @@ func TestOnlyTheNamedRecoverySettlesAFailedSettlement(t *testing.T) {
 func TestTheKeyLeavesTheMessageThatBroughtIt(t *testing.T) {
 	r := route(t)
 	key := marker
-	in := &computerv1.CustodyConfigure{TunnelId: change(nil).TunnelId, Key: &key}
+	in := &computerv1.CustodyConfigure{
+		TunnelId: change(nil).TunnelId,
+		Key:      &key,
+	}
 	r.keys.stored = func() {
 		if in.Key != nil || strings.Contains(fmt.Sprintf("%v %+v", in, in), marker) {
 			t.Error("the message still holds the key")

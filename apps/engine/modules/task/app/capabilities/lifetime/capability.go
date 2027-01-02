@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 )
 
 // Capability is the one Task lifetime of an engine run and the scratch it works in.
@@ -16,8 +16,8 @@ import (
 // one, so the journal is opened once. The run ends it once, after the last
 // handoff call.
 type Capability struct {
-	directory repo.ScratchDirectory
-	open      func() (capability.Profile, error)
+	directory repoport.ScratchDirectory
+	open      func() (capabilityport.Profile, error)
 	timeout   func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 	now       func() time.Time
 
@@ -27,7 +27,7 @@ type Capability struct {
 	// opening. Nothing is opened under mu: a filesystem that stalls must not
 	// hold the end of the run.
 	opening  chan struct{}
-	lifetime capability.Profile
+	lifetime capabilityport.Profile
 	err      error
 	ended    bool
 	// abandoned says that Retire stopped waiting for the opening, so whoever
@@ -35,20 +35,27 @@ type Capability struct {
 	abandoned bool
 	// left is set when a lifetime did not end cleanly: a client of it may run on.
 	// undrained is set when a call did not return: it may still use the scratch.
-	left, undrained bool
+	left      bool
+	undrained bool
 
 	// scratching is closed once scratch and missing are answered. The release
 	// takes it, and unreleased keeps what that release came to.
 	scratching chan struct{}
-	scratch    repo.Scratch
+	scratch    repoport.Scratch
 	missing    error
 	unreleased error
 }
 
-var _ capability.Lifetime = (*Capability)(nil)
+var _ capabilityport.Lifetime = (*Capability)(nil)
 
 // New opens nothing. timeout is context.WithTimeout and now time.Now,
 // injected because this layer may not reach them.
-func New(directory repo.ScratchDirectory, open func() (capability.Profile, error), timeout func(context.Context, time.Duration) (context.Context, context.CancelFunc), now func() time.Time) *Capability {
-	return &Capability{directory: directory, open: open, timeout: timeout, now: now, mu: gate.New()}
+func New(directory repoport.ScratchDirectory, open func() (capabilityport.Profile, error), timeout func(context.Context, time.Duration) (context.Context, context.CancelFunc), now func() time.Time) *Capability {
+	return &Capability{
+		directory: directory,
+		open:      open,
+		timeout:   timeout,
+		now:       now,
+		mu:        gate.New(),
+	}
 }

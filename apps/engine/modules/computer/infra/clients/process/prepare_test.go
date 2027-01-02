@@ -58,7 +58,10 @@ func nativeRootScopedSupervisorBash(t *testing.T, cancelSleep bool) {
 				stdout := append([]byte(nil), f.observed.stdout...)
 				stderr := append([]byte(nil), f.observed.stderr...)
 				f.observed.mutex.Unlock()
-				for name, data := range map[string][]byte{"stdout.snapshot": stdout, "stderr.snapshot": stderr} {
+				for name, data := range map[string][]byte{
+					"stdout.snapshot": stdout,
+					"stderr.snapshot": stderr,
+				} {
 					if writeErr := os.WriteFile(filepath.Join(base, name), data, 0600); writeErr != nil {
 						t.Error("retain synthetic output snapshot:", writeErr)
 					}
@@ -91,7 +94,10 @@ func nativeRootScopedSupervisorBash(t *testing.T, cancelSleep bool) {
 		info, err := os.Lstat(path)
 		must(t, err)
 		id := info.Sys().(*syscall.Stat_t)
-		return authority.RootIdentity{Device: strconv.FormatUint(uint64(id.Dev), 10), Inode: strconv.FormatUint(id.Ino, 10)}
+		return authority.RootIdentity{
+			Device: strconv.FormatUint(uint64(id.Dev), 10),
+			Inode:  strconv.FormatUint(id.Ino, 10),
+		}
 	}
 	hash := func(path string) string {
 		t.Helper()
@@ -112,13 +118,18 @@ func nativeRootScopedSupervisorBash(t *testing.T, cancelSleep bool) {
 	if cancelSleep {
 		raw, err := os.ReadFile("../../../../../../../tooling/shell-platform.json")
 		must(t, err)
-		var declaration struct{ Executables []ExecutablePin }
+		var declaration struct {
+			Executables []ExecutablePin
+		}
 		must(t, json.Unmarshal(raw, &declaration))
 		found := false
 		for _, pin := range declaration.Executables {
 			if pin.Path == "/bin/sleep" {
 				// Any Mac may run this: TestNativeBrainLikeLauncher compares the declared digest.
-				s.Executables = append(s.Executables, ExecutablePin{Path: pin.Path, SHA256: hash(pin.Path)})
+				s.Executables = append(s.Executables, ExecutablePin{
+					Path:   pin.Path,
+					SHA256: hash(pin.Path),
+				})
 				found = true
 			}
 		}
@@ -168,12 +179,23 @@ exit 7
 	must(t, os.WriteFile(filepath.Join(base, "stderr.expected"), wantErr, 0600))
 
 	f = newWatchdogTransport(t, func(ctx context.Context, image, directory string, check func() error) (watchdogProcess, watchdogChannel, error) {
-		return nativeWatchdogHost{}.Start(ctx, ExecutablePin{Path: image, SHA256: hash(image)}, directory, check)
+		return nativeWatchdogHost{}.Start(ctx, ExecutablePin{
+			Path:   image,
+			SHA256: hash(image),
+		}, directory, check)
 	})
 	deadline, _ := f.ctx.Deadline()
 	args := append(append(append([]string(nil), plan.arguments...), command.Executable), command.Args...)
-	prepare := watchdogPrepare{Type: "prepare", ID: f.child.id, Executable: seatbeltExecutable,
-		Args: args, Cwd: root, Environment: map[string]string{}, Stdin: "", Deadline: deadline.UnixMilli()}
+	prepare := watchdogPrepare{
+		Type:        "prepare",
+		ID:          f.child.id,
+		Executable:  seatbeltExecutable,
+		Args:        args,
+		Cwd:         root,
+		Environment: map[string]string{},
+		Stdin:       "",
+		Deadline:    deadline.UnixMilli(),
+	}
 	for _, entry := range command.Environment {
 		name, value, _ := strings.Cut(entry, "=")
 		prepare.Environment[name] = value
@@ -189,7 +211,10 @@ exit 7
 	if err := f.child.await(f.ctx, f.child.prepared); err != nil {
 		t.Fatal("original confined prepared frame", err)
 	}
-	if err := f.child.send(f.ctx, watchdogControl{Type: "start", ID: f.child.id}); err != nil {
+	if err := f.child.send(f.ctx, watchdogControl{
+		Type: "start",
+		ID:   f.child.id,
+	}); err != nil {
 		t.Fatal("single confined release", err)
 	}
 	if err := f.child.await(f.ctx, f.child.ready); err != nil {
@@ -285,8 +310,15 @@ func developerCommand(t *testing.T, homeWorkspace bool, script string, setup ...
 	must(t, err)
 	s.Home, s.Scratch, s.ScratchIdentity = home, scratch, identity(scratch)
 	s.RootVolumeOnly = true
-	s.ProtectedState = &ProtectedBundle{Path: state, Identity: identity(state)}
-	s.Login = Login{User: "fixture", Shell: "/bin/bash", Path: tools + ":" + os.Getenv("PATH")}
+	s.ProtectedState = &ProtectedBundle{
+		Path:     state,
+		Identity: identity(state),
+	}
+	s.Login = Login{
+		User:  "fixture",
+		Shell: "/bin/bash",
+		Path:  tools + ":" + os.Getenv("PATH"),
+	}
 	s.Executables = []ExecutablePin{pin("/bin/bash"), pin("/bin/sh")}
 	s.MechanismSHA256 = pin(seatbeltExecutable).SHA256
 	s.Snapshot.Participant.Grant.Workspaces[0].Root = root
@@ -369,7 +401,10 @@ func offlineModule(t *testing.T, root, cache string) {
 	must(t, os.WriteFile(version+".info", []byte(`{"Version":"v1.0.0","Time":"2026-01-01T00:00:00Z"}`), 0600))
 	var archive bytes.Buffer
 	w := zip.NewWriter(&archive)
-	for name, data := range map[string][]byte{"go.mod": mod, "dep.go": []byte("package dep\nconst Value = 42\n")} {
+	for name, data := range map[string][]byte{
+		"go.mod": mod,
+		"dep.go": []byte("package dep\nconst Value = 42\n"),
+	} {
 		f, err := w.Create("example.invalid/dep@v1.0.0/" + name)
 		must(t, err)
 		_, err = f.Write(data)

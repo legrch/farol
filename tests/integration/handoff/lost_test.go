@@ -77,7 +77,10 @@ func TestACorrectionCodexNeverShowedIsNeverKnown(t *testing.T) {
 // A check then finds the correction, or shows a Codex that keeps no IDs.
 func TestACorrectionIsNotGivenUpBeforeCodexIsCheckedAgain(t *testing.T) {
 	t.Parallel()
-	for name, keeps := range map[string]bool{"found by the next proof": true, "never known without it": false} {
+	for name, keeps := range map[string]bool{
+		"found by the next proof": true,
+		"never known without it":  false,
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			m := ready(t, control)
@@ -146,7 +149,9 @@ func TestALostContinueIsFoundAndNeverRepeated(t *testing.T) {
 // the second turn running on the scripted server.
 func TestFreshCloseAfterContinue(t *testing.T) {
 	for _, test := range []struct {
-		name, status, state string
+		name   string
+		status string
+		state  string
 	}{
 		{"reply lost", "unknown", "outcome_unknown"},
 		{"reply received", "ok", "known"},
@@ -169,7 +174,10 @@ func TestFreshCloseAfterContinue(t *testing.T) {
 			m.chat.ask("computer.member.leave", wire.ComputerMemberLeave{}, "")
 			deadline := soon()
 			stopped := ok[wire.ComputerConnectorStopped](m.engine.line, "computer.connector.stop", "ComputerConnectorStopped",
-				wire.ComputerConnectorStop{Kind: "quit", DeadlineMillis: &deadline}, m.next("stop"))
+				wire.ComputerConnectorStop{
+					Kind:           "quit",
+					DeadlineMillis: &deadline,
+				}, m.next("stop"))
 			if stopped.Status != "done" {
 				t.Fatal("connector stop ", stopped.Status, " ", text(stopped.Code))
 			}

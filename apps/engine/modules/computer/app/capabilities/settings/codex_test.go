@@ -9,7 +9,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -23,7 +23,10 @@ const unavailable = "CODEX_HOST_HANDOFF_UNAVAILABLE"
 // handing is found with a proven handoff and message.
 func handing(path, digest string) settings.Checked {
 	checked := found(path, digest)
-	checked.Handoff = settings.Proof{BaseSchemaSHA256: checked.SchemaSHA256, SchemaSHA256: strings.Repeat("e", 64)}
+	checked.Handoff = settings.Proof{
+		BaseSchemaSHA256: checked.SchemaSHA256,
+		SchemaSHA256:     strings.Repeat("e", 64),
+	}
 	checked.Followup = settings.Proof{Code: "CODEX_HOST_FOLLOWUP_UNAVAILABLE"}
 	checked.Controls = *measuredOf(digest, true)
 	return checked
@@ -64,7 +67,7 @@ func choosing(t *testing.T, saved *document.Object) (*Capability, *world, *progr
 	return s, w, p, at
 }
 
-func pick(t *testing.T, s *Capability, path string) capability.CodexChecked {
+func pick(t *testing.T, s *Capability, path string) capabilityport.CodexChecked {
 	t.Helper()
 	checked, err := s.Check(t.Context(), settings.CodexChoice{Path: path})
 	if err != nil {
@@ -73,7 +76,7 @@ func pick(t *testing.T, s *Capability, path string) capability.CodexChecked {
 	return checked
 }
 
-func applies(t *testing.T, checked capability.CodexChecked) connector.Recorded {
+func applies(t *testing.T, checked capabilityport.CodexChecked) connector.Recorded {
 	t.Helper()
 	recorded, err := checked.Apply(t.Context())
 	if err != nil {
@@ -82,7 +85,7 @@ func applies(t *testing.T, checked capability.CodexChecked) connector.Recorded {
 	return recorded
 }
 
-func saves(t *testing.T, checked capability.CodexChecked) *document.Object {
+func saves(t *testing.T, checked capabilityport.CodexChecked) *document.Object {
 	t.Helper()
 	recorded := applies(t, checked)
 	if recorded.Status != connector.RecordDone {
@@ -112,8 +115,14 @@ func TestAPickedCodexIsSavedWithWhatItProves(t *testing.T) {
 	if pick(t, s, "/y/codex"); len(at.asked) != 0 {
 		t.Fatal("looked", at.asked)
 	}
-	expected := &settings.Codex{ExecutablePath: "/x/codex", ExecutableSHA256: chosenDigest}
-	if _, err := s.Check(t.Context(), settings.CodexChoice{Path: "/x/codex", Expected: expected}); err != nil || p.asked.Expected != expected {
+	expected := &settings.Codex{
+		ExecutablePath:   "/x/codex",
+		ExecutableSHA256: chosenDigest,
+	}
+	if _, err := s.Check(t.Context(), settings.CodexChoice{
+		Path:     "/x/codex",
+		Expected: expected,
+	}); err != nil || p.asked.Expected != expected {
 		t.Fatal("the offered file was not named", err)
 	}
 }
@@ -125,7 +134,7 @@ func TestNothingIsHeldWhileTheProgramRuns(t *testing.T) {
 		s, w, p, _ := choosing(t, verified(t))
 		p.answer, p.let = handing("/x/codex", chosenDigest), make(chan struct{})
 		s.deps.Publication = func(context.Context) (func(), string) { return func() {}, "" }
-		over := make(chan capability.CodexChecked)
+		over := make(chan capabilityport.CodexChecked)
 		go func() { over <- pick(t, s, "/x/codex") }()
 		synctest.Wait()
 		if p.runs.Load() != 1 || !p.bounded || w.order() != "" {
@@ -141,7 +150,9 @@ func TestNothingIsHeldWhileTheProgramRuns(t *testing.T) {
 }
 
 // hung reads a file that nothing interrupts.
-type hung struct{ end chan struct{} }
+type hung struct {
+	end chan struct{}
+}
 
 func (h hung) Check(context.Context, settings.CodexPick) (settings.Checked, *settings.SchemaRefusal, error) {
 	<-h.end
@@ -198,7 +209,10 @@ func TestAPickIsRefusedOverALaterChoice(t *testing.T) {
 	choose := func(path string) func(*testing.T, *Capability) {
 		return func(t *testing.T, s *Capability) {
 			s.deps.Now = func() time.Time { return time.Date(2031, 1, 1, 0, 0, 0, 0, time.UTC) }
-			s.deps.Codex = &program{answer: handing(path, chosenDigest), let: closed()}
+			s.deps.Codex = &program{
+				answer: handing(path, chosenDigest),
+				let:    closed(),
+			}
 			saves(t, pick(t, s, path))
 		}
 	}
@@ -233,7 +247,10 @@ func TestAPickIsRefusedOverALaterChoice(t *testing.T) {
 // A check that came too late took nothing away, also where the writer was lost
 // meanwhile: the next engine holds nothing for it.
 func TestALateCheckOverALostWriterHoldsNothing(t *testing.T) {
-	for name, path := range map[string]string{"a pick": "/z/codex", "of the saved one": ""} {
+	for name, path := range map[string]string{
+		"a pick":           "/z/codex",
+		"of the saved one": "",
+	} {
 		s, w, p, _ := choosing(t, routed(t))
 		p.answer = handing("/z/codex", otherDigest)
 		late := pick(t, s, path)
@@ -367,7 +384,9 @@ func TestACodexThatProvesLessReplacesOnlyOneThatIsGone(t *testing.T) {
 		gone []string
 		done bool
 	}{
-		"another file": {"/y/codex", nil, false}, "over a missing one": {"/y/codex", []string{"/x/codex"}, true}, "the same file": {"/x/codex", nil, true},
+		"another file":       {"/y/codex", nil, false},
+		"over a missing one": {"/y/codex", []string{"/x/codex"}, true},
+		"the same file":      {"/x/codex", nil, true},
 	} {
 		s, _, p, at := choosing(t, proving(t))
 		p.answer, at.gone = lacking(row.path, otherDigest), row.gone
@@ -426,8 +445,18 @@ func TestAFailedCheckIsRecordedOnlyOfTheSavedCodex(t *testing.T) {
 		"no saved Codex":           {handedOver(t).With("nativeHosts.codex", nil), "/y/codex", "/y/codex", false},
 		"no document":              {nil, "/y/codex", "/y/codex", false},
 	} {
-		s := New(Deps{WithTimeout: context.WithTimeout, Now: time.Now, CodexFiles: &places{links: map[string]string{row.path: row.canonical}},
-			Codex: &program{fails: &domain.CodexFailure{Code: domain.CodexIncompatible, Version: "1.2.3"}, let: closed()}})
+		s := New(Deps{
+			WithTimeout: context.WithTimeout,
+			Now:         time.Now,
+			CodexFiles:  &places{links: map[string]string{row.path: row.canonical}},
+			Codex: &program{
+				fails: &domain.CodexFailure{
+					Code:    domain.CodexIncompatible,
+					Version: "1.2.3",
+				},
+				let: closed(),
+			},
+		})
 		s.held = row.saved
 		s.mark()
 		if got := pick(t, s, row.path).Unchanged(t.Context()); got != row.unchanged {
@@ -435,10 +464,14 @@ func TestAFailedCheckIsRecordedOnlyOfTheSavedCodex(t *testing.T) {
 		}
 	}
 	for code, says := range map[domain.CodexCode]string{
-		domain.CodexIncompatible: "This Codex version (1.2.3) is not supported yet.", domain.CodexUnsafe: "",
+		domain.CodexIncompatible: "This Codex version (1.2.3) is not supported yet.",
+		domain.CodexUnsafe:       "",
 	} {
 		s, _, p, _ := choosing(t, chosenCodex(t))
-		p.fails = &domain.CodexFailure{Code: code, Version: "1.2.3"}
+		p.fails = &domain.CodexFailure{
+			Code:    code,
+			Version: "1.2.3",
+		}
 		before := s.held
 		next := saves(t, pick(t, s, ""))
 		if revision(next) != revision(before)+1 || next.Text("nativeHosts.codex.executablePath") != "/x/codex" || next.Get("nativeHosts.codex.localVerification") != nil ||
@@ -461,8 +494,14 @@ func TestAContradictionIsAFailedCheck(t *testing.T) {
 // One check writes at most one row, of the proof that refused first, whether
 // something was found or not.
 func TestARefusedProofIsReportedWithItsTime(t *testing.T) {
-	refused := settings.SchemaRefusal{Proof: "message", Code: "LACKING"}
-	for name, fails := range map[string]error{"found": nil, "failed": &domain.CodexFailure{Code: domain.CodexIncompatible}} {
+	refused := settings.SchemaRefusal{
+		Proof: "message",
+		Code:  "LACKING",
+	}
+	for name, fails := range map[string]error{
+		"found":  nil,
+		"failed": &domain.CodexFailure{Code: domain.CodexIncompatible},
+	} {
 		synctest.Test(t, func(t *testing.T) {
 			s, _, p, _ := choosing(t, verified(t))
 			rows := &refusalRows{}
@@ -501,15 +540,28 @@ func TestTheControlsOfAPickCountOnlyWithItsRecord(t *testing.T) {
 // Named as an end of the Task route it is held against what was saved: another
 // Codex took the route away, and otherwise the route waits for the owner.
 func TestALostChoiceHoldsTheRouteUnlessItWasSaved(t *testing.T) {
-	lost := Left{Unanswered: []request.Asked{{Kind: "clearCodexRoute", Now: "2026-10-04T10:00:00.000Z", Input: []byte(`{}`)}}}
-	for name, saved := range map[string]bool{"saved": true, "not saved": false} {
+	lost := Left{Unanswered: []request.Asked{{
+		Kind:  "clearCodexRoute",
+		Now:   "2026-10-04T10:00:00.000Z",
+		Input: []byte(`{}`),
+	}}}
+	for name, saved := range map[string]bool{
+		"saved":     true,
+		"not saved": false,
+	} {
 		s, w := open(t, routed(t))
-		s.deps.Codex, s.deps.CodexFiles, s.deps.BuildID = &program{answer: handing("/y/codex", otherDigest), let: closed()}, &places{}, strings.Repeat("c", 64)
+		s.deps.Codex, s.deps.CodexFiles, s.deps.BuildID = &program{
+			answer: handing("/y/codex", otherDigest),
+			let:    closed(),
+		}, &places{}, strings.Repeat("c", 64)
 		if saved {
 			saves(t, pick(t, s, "/y/codex"))
 		}
 		next, _ := started(t, w)
-		p := &program{answer: handing("/y/codex", otherDigest), let: closed()}
+		p := &program{
+			answer: handing("/y/codex", otherDigest),
+			let:    closed(),
+		}
 		next.deps.Codex, next.deps.BuildID = p, strings.Repeat("c", 64)
 		next.Publish(t.Context(), lost)
 		shown := next.Snapshot(t.Context())

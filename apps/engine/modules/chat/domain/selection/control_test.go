@@ -10,8 +10,9 @@ func TestControlFactLiteralConformance(t *testing.T) {
 	// Keep these vectors aligned with apps/desktop/chatgpt/driver/chat.test.ts. This pins the
 	// existing Go domain; it does not qualify any actual provider controls.
 	type vector struct {
-		name, literal string
-		accepted      bool
+		name     string
+		literal  string
+		accepted bool
 	}
 	vectors := []vector{
 		{"empty", "", false},
@@ -25,7 +26,8 @@ func TestControlFactLiteralConformance(t *testing.T) {
 	}
 	for _, size := range []int{255, 256, 257, 512} {
 		for _, sample := range []struct {
-			name, literal string
+			name    string
+			literal string
 		}{
 			{"ASCII", strings.Repeat("x", size)},
 			{"UTF8-two-byte", strings.Repeat("é", size/2) + strings.Repeat("x", size%2)},
@@ -46,7 +48,11 @@ func TestControlFactLiteralConformance(t *testing.T) {
 	vectors = append(vectors, vector{"control-127", "A\u007fB", false})
 	for _, sample := range vectors {
 		t.Run(sample.name, func(t *testing.T) {
-			fact := ControlFact{Value: "model-pro", Literal: sample.literal, Source: FactPublicControl}
+			fact := ControlFact{
+				Value:   "model-pro",
+				Literal: sample.literal,
+				Source:  FactPublicControl,
+			}
 			if got := fact.Valid(); got != sample.accepted {
 				t.Fatalf("Valid() = %v, want %v", got, sample.accepted)
 			}
@@ -60,7 +66,11 @@ func TestControlFactLiteralConformance(t *testing.T) {
 func TestControlFactCanonicalValueBound(t *testing.T) {
 	for _, size := range []int{120, 121, 128} {
 		t.Run(fmt.Sprint(size), func(t *testing.T) {
-			fact := ControlFact{Value: strings.Repeat("x", size), Literal: "Model", Source: FactPublicControl}
+			fact := ControlFact{
+				Value:   strings.Repeat("x", size),
+				Literal: "Model",
+				Source:  FactPublicControl,
+			}
 			if got := fact.Valid(); got != (size <= 120) {
 				t.Fatalf("Valid() = %v for %d canonical bytes", got, size)
 			}
@@ -69,10 +79,30 @@ func TestControlFactCanonicalValueBound(t *testing.T) {
 }
 
 func TestControlFactsAreFieldScopedAndRequiredUnknownFailsClosed(t *testing.T) {
-	selected := Selection{Provider: "farol", Alias: "chatgpt", AccountID: "configured-account", ModelID: "canonical-model", Effort: "configured-default", Mode: "standard"}
-	required := RequiredControls{Model: true, Mode: true}
-	known := func(v, l string) ControlFact { return ControlFact{Value: v, Literal: l, Source: FactPublicControl} }
-	facts := Facts{Model: known("canonical-model", "Literal Model"), Mode: known("standard", "Standard"), ObservedAtMillis: 10}
+	selected := Selection{
+		Provider:  "farol",
+		Alias:     "chatgpt",
+		AccountID: "configured-account",
+		ModelID:   "canonical-model",
+		Effort:    "configured-default",
+		Mode:      "standard",
+	}
+	required := RequiredControls{
+		Model: true,
+		Mode:  true,
+	}
+	known := func(v, l string) ControlFact {
+		return ControlFact{
+			Value:   v,
+			Literal: l,
+			Source:  FactPublicControl,
+		}
+	}
+	facts := Facts{
+		Model:            known("canonical-model", "Literal Model"),
+		Mode:             known("standard", "Standard"),
+		ObservedAtMillis: 10,
+	}
 	if !facts.Matches(selected, required) {
 		t.Fatal("declared control set rejected")
 	}
@@ -88,7 +118,10 @@ func TestControlFactsAreFieldScopedAndRequiredUnknownFailsClosed(t *testing.T) {
 		"weaken-mode":     func(f *Facts, r *RequiredControls) { r.Mode = false },
 		"configured-echo": func(f *Facts, r *RequiredControls) { f.Model.Source = "configured" },
 		"unknown-value": func(f *Facts, r *RequiredControls) {
-			f.Effort = ControlFact{Source: FactUnknown, Value: "configured-default"}
+			f.Effort = ControlFact{
+				Source: FactUnknown,
+				Value:  "configured-default",
+			}
 		},
 		"literal-missing":         func(f *Facts, r *RequiredControls) { f.Model.Literal = "" },
 		"literal-control":         func(f *Facts, r *RequiredControls) { f.Model.Literal = "private\ntext" },
@@ -109,8 +142,26 @@ func TestControlFactsAreFieldScopedAndRequiredUnknownFailsClosed(t *testing.T) {
 }
 
 func TestUnspecifiedOptionalModeCanRemainIndependentlyObserved(t *testing.T) {
-	selection := Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "configured"}
-	facts := Facts{Model: ControlFact{Value: "model", Literal: "Actual Model", Source: FactPublicControl}, Mode: ControlFact{Value: "standard", Literal: "Standard", Source: FactPublicControl}, ObservedAtMillis: 1}
+	selection := Selection{
+		Provider:  "farol",
+		Alias:     "chatgpt",
+		AccountID: "account",
+		ModelID:   "model",
+		Effort:    "configured",
+	}
+	facts := Facts{
+		Model: ControlFact{
+			Value:   "model",
+			Literal: "Actual Model",
+			Source:  FactPublicControl,
+		},
+		Mode: ControlFact{
+			Value:   "standard",
+			Literal: "Standard",
+			Source:  FactPublicControl,
+		},
+		ObservedAtMillis: 1,
+	}
 	if !facts.Matches(selection, RequiredControls{Model: true}) || selection.Mode != "" {
 		t.Fatal("unrequested actual mode was hidden or policy rewritten")
 	}

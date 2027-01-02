@@ -3,7 +3,7 @@ package read
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 )
@@ -11,9 +11,10 @@ import (
 // ApproveCommand is the owner's explicit confirmation of the account the page
 // showed, for one preview.
 type ApproveCommand struct {
-	OperationID, ID string
-	PrincipalKey    string
-	Seen            approval.AccountObservation
+	OperationID  string
+	ID           string
+	PrincipalKey string
+	Seen         approval.AccountObservation
 }
 
 // ApproveResult reports the known confirmation.
@@ -31,7 +32,10 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResu
 		return nil, domain.ErrAccountUnconfirmed
 	}
 	if held.Approval == nil {
-		next := &capability.PreviewApproval{Principal: cmd.PrincipalKey, Seen: cmd.Seen}
+		next := &capabilityport.PreviewApproval{
+			Principal: cmd.PrincipalKey,
+			Seen:      cmd.Seen,
+		}
 		next.Err = s.parts.Intents.Approve(ctx, cmd.OperationID, held.Receipt, cmd.PrincipalKey, cmd.Seen)
 		held.Approval = next
 	}

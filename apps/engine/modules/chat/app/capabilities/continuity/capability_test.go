@@ -11,38 +11,77 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
 var (
 	bg      = context.Background()
 	binding = session.Binding{
-		OwnerID: "owner-1", TaskID: "thread-1", HostThreadID: "thread-1", SessionID: "thread-1",
-		ProviderProfileID: "profile-1", ModelID: "chatgpt-web/model-1", Mode: "model-1",
+		OwnerID:           "owner-1",
+		TaskID:            "thread-1",
+		HostThreadID:      "thread-1",
+		SessionID:         "thread-1",
+		ProviderProfileID: "profile-1",
+		ModelID:           "chatgpt-web/model-1",
+		Mode:              "model-1",
 	}
-	request = session.Request{OperationID: "operation-1", Source: session.RetainedAgent, SourceBoundary: "message-9"}
-	command = compactCommand{Binding: binding, Request: request}
-	failed  = errors.New("port failed")
+	request = session.Request{
+		OperationID:    "operation-1",
+		Source:         session.RetainedAgent,
+		SourceBoundary: "message-9",
+	}
+	command = compactCommand{
+		Binding: binding,
+		Request: request,
+	}
+	failed = errors.New("port failed")
 )
 
 func content() any {
-	return session.Content{Goal: "goal", NextSafeStep: "continue"}.Value()
+	return session.Content{
+		Goal:         "goal",
+		NextSafeStep: "continue",
+	}.Value()
 }
 
 func summarizer(engine, provider, boundary string) any {
 	return codec.Object{
-		{Name: "providerOperationId", Value: "provider-1"}, {Name: "sourceBoundary", Value: boundary},
-		{Name: "sourceCursor", Value: "cursor-1"}, {Name: "engine", Value: engine}, {Name: "provider", Value: provider},
-		{Name: "observedModel", Value: nil}, {Name: "observedEffort", Value: nil},
+		{
+			Name:  "providerOperationId",
+			Value: "provider-1",
+		}, {
+			Name:  "sourceBoundary",
+			Value: boundary,
+		},
+		{
+			Name:  "sourceCursor",
+			Value: "cursor-1",
+		}, {
+			Name:  "engine",
+			Value: engine,
+		}, {
+			Name:  "provider",
+			Value: provider,
+		},
+		{
+			Name:  "observedModel",
+			Value: nil,
+		}, {
+			Name:  "observedEffort",
+			Value: nil,
+		},
 	}
 }
 
 func completed() session.SummaryReceipt {
 	return session.SummaryReceipt{
-		Outcome: session.ReceiptCompleted, ProviderOperationID: "provider-1", SourceCursor: "cursor-1", Content: content(),
-		Summarizer: summarizer("current_chatgpt", "chatgpt-web", request.SourceBoundary),
+		Outcome:             session.ReceiptCompleted,
+		ProviderOperationID: "provider-1",
+		SourceCursor:        "cursor-1",
+		Content:             content(),
+		Summarizer:          summarizer("current_chatgpt", "chatgpt-web", request.SourceBoundary),
 	}
 }
 
@@ -94,11 +133,12 @@ func TestALaunchWithoutAStoreRecoversAndConcludesNothing(t *testing.T) {
 // down before the missing ones were raised, or something else stands.
 func TestNoFenceComesDownBeforeTheRecoveryConcluded(t *testing.T) {
 	for name, c := range map[string]struct {
-		run          bool
-		none         bool
-		tasks        stored
-		fail, unheld bool
-		follow       bool
+		run    bool
+		none   bool
+		tasks  stored
+		fail   bool
+		unheld bool
+		follow bool
 	}{
 		"not run":                     {},
 		"nothing stood":               {run: true, none: true, follow: true},
@@ -109,7 +149,11 @@ func TestNoFenceComesDownBeforeTheRecoveryConcluded(t *testing.T) {
 		"not even the sentinel holds": {run: true, fail: true, unheld: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			records := &fences{standing: !c.none, fail: c.fail, unheld: c.unheld}
+			records := &fences{
+				standing: !c.none,
+				fail:     c.fail,
+				unheld:   c.unheld,
+			}
 			var r *Capability
 			down := func() {
 				r.lower(context.Background(), "operation")
@@ -117,7 +161,10 @@ func TestNoFenceComesDownBeforeTheRecoveryConcluded(t *testing.T) {
 			}
 			during, tasks := 0, c.tasks
 			tasks.during = func() { down(); during = len(records.lowered) + len(records.released) }
-			r = launch(Deps{Tasks: tasks, Fences: records})
+			r = launch(Deps{
+				Tasks:  tasks,
+				Fences: records,
+			})
 			down()
 			if len(records.lowered)+len(records.released) != 0 {
 				t.Fatal("before it ran")
@@ -150,8 +197,11 @@ type memory struct {
 
 func newMemory() *memory {
 	return &memory{
-		sessions: map[session.Binding]session.Session{}, checkpoints: map[string]session.Envelope{},
-		originals: map[string]session.Original{}, admissions: map[string]session.Admission{}, leased: map[string]bool{},
+		sessions:    map[session.Binding]session.Session{},
+		checkpoints: map[string]session.Envelope{},
+		originals:   map[string]session.Original{},
+		admissions:  map[string]session.Admission{},
+		leased:      map[string]bool{},
 	}
 }
 
@@ -188,7 +238,7 @@ func (m *memory) Load(_ context.Context, b session.Binding) (session.Session, bo
 	return session.Session{}, false, nil
 }
 
-func (m *memory) Save(_ context.Context, p repo.ContextSaveParams) error {
+func (m *memory) Save(_ context.Context, p repoport.ContextSaveParams) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.enter("save"); err != nil {
@@ -202,7 +252,7 @@ func (m *memory) Save(_ context.Context, p repo.ContextSaveParams) error {
 	return nil
 }
 
-func (m *memory) DeleteCheckpoint(_ context.Context, p repo.DeleteCheckpointParams) error {
+func (m *memory) DeleteCheckpoint(_ context.Context, p repoport.DeleteCheckpointParams) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.enter("deleteCheckpoint"); err != nil {
@@ -221,7 +271,11 @@ func (m *memory) Admit(_ context.Context, p session.Admission) (session.Admitted
 	if m.leased[p.Binding.TaskID] {
 		return session.Admitted{}, nil
 	}
-	asked := session.Admission{Binding: p.Binding, SourceEpoch: p.SourceEpoch, Request: p.Request}
+	asked := session.Admission{
+		Binding:     p.Binding,
+		SourceEpoch: p.SourceEpoch,
+		Request:     p.Request,
+	}
 	for _, key := range []string{p.Binding.TaskID + "/" + strconv.FormatInt(p.SourceEpoch, 10), p.Binding.TaskID + "/" + p.Request.SourceBoundary} {
 		if admitted, ok := m.admissions[key]; ok {
 			if conflict := admitted.Conflict(asked); conflict != "" && !m.sessions[p.Binding].Abandoned(admitted) {
@@ -231,7 +285,13 @@ func (m *memory) Admit(_ context.Context, p session.Admission) (session.Admitted
 		m.admissions[key] = asked
 	}
 	m.leased[p.Binding.TaskID] = true
-	return session.Admitted{Grant: &session.Grant{SessionKey: p.Binding.TaskID, Token: "token"}, Admission: asked}, nil
+	return session.Admitted{
+		Grant: &session.Grant{
+			SessionKey: p.Binding.TaskID,
+			Token:      "token",
+		},
+		Admission: asked,
+	}, nil
 }
 
 func (m *memory) Release(_ context.Context, grant session.Grant) error {
@@ -257,7 +317,7 @@ func (m *memory) PutCheckpoint(_ context.Context, c session.Envelope) error {
 	return nil
 }
 
-func (m *memory) Source(_ context.Context, p repo.TraceParams) (session.Original, bool, error) {
+func (m *memory) Source(_ context.Context, p repoport.TraceParams) (session.Original, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.enter("source"); err != nil {
@@ -268,7 +328,9 @@ func (m *memory) Source(_ context.Context, p repo.TraceParams) (session.Original
 }
 
 // outside names what a compaction stores; fail names a call that fails.
-type outside struct{ fail map[string]error }
+type outside struct {
+	fail map[string]error
+}
 
 func (o *outside) Now() time.Time              { return time.UnixMilli(1000) }
 func (o *outside) Checkpoint() (string, error) { return "checkpoint-1", o.fail["id"] }
@@ -289,12 +351,12 @@ func (t *traces) err(call string) error {
 	return nil
 }
 
-func (t *traces) Attempt(_ context.Context, p repo.TraceParams) (session.Attempt, bool, error) {
+func (t *traces) Attempt(_ context.Context, p repoport.TraceParams) (session.Attempt, bool, error) {
 	a, ok := t.attempts[p.OperationID]
 	return a, ok, t.err("attempt")
 }
 
-func (t *traces) DeleteAttempt(_ context.Context, p repo.TraceParams) error {
+func (t *traces) DeleteAttempt(_ context.Context, p repoport.TraceParams) error {
 	if err := t.err("deleteAttempt"); err != nil {
 		return err
 	}
@@ -302,12 +364,12 @@ func (t *traces) DeleteAttempt(_ context.Context, p repo.TraceParams) error {
 	return nil
 }
 
-func (t *traces) Summary(_ context.Context, p repo.TraceParams) (session.Summary, bool, error) {
+func (t *traces) Summary(_ context.Context, p repoport.TraceParams) (session.Summary, bool, error) {
 	s, ok := t.summaries[p.OperationID]
 	return s, ok, t.err("summary")
 }
 
-func (t *traces) DeleteSummary(_ context.Context, p repo.TraceParams) error {
+func (t *traces) DeleteSummary(_ context.Context, p repoport.TraceParams) error {
 	t.effects = append(t.effects, "conclude")
 	if err := t.err("deleteSummary"); err != nil {
 		return err
@@ -372,12 +434,13 @@ func (s stored) Attempts(context.Context, session.Binding) ([]session.Attempt, e
 }
 
 type fences struct {
-	reconciled   [][]client.FencedSummary
-	raised       []string
-	lowered      []string
-	released     []string
-	fail, unheld bool
-	deaf         bool
+	reconciled [][]clientport.FencedSummary
+	raised     []string
+	lowered    []string
+	released   []string
+	fail       bool
+	unheld     bool
+	deaf       bool
 	// standing and unlisted are what Standing answers; listed counts it.
 	standing bool
 	unlisted error
@@ -415,7 +478,7 @@ func (f *fences) Standing(context.Context) (bool, error) {
 	return f.standing, f.unlisted
 }
 
-func (f *fences) Reconcile(_ context.Context, open []client.FencedSummary) error {
+func (f *fences) Reconcile(_ context.Context, open []clientport.FencedSummary) error {
 	if f.fail {
 		return failed
 	}
@@ -423,9 +486,11 @@ func (f *fences) Reconcile(_ context.Context, open []client.FencedSummary) error
 	return nil
 }
 
-type records struct{ count int }
+type records struct {
+	count int
+}
 
-func (r *records) PutRecovery(context.Context, repo.Recovery) error {
+func (r *records) PutRecovery(context.Context, repoport.Recovery) error {
 	r.count++
 	return nil
 }

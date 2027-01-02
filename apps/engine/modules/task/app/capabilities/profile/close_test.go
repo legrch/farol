@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -19,7 +19,7 @@ func TestCloseFencesRoutesThenClientsThenJournalAndKeepsOneOutcome(t *testing.T)
 	if _, err := f.run(t, f.scope("task"), task.Create); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.profile.Read(context.Background(), f.scope("other"), func(context.Context, capability.HandoffTurn, capability.SelectedJournal) error { return nil }); err != nil {
+	if err := f.profile.Read(context.Background(), f.scope("other"), func(context.Context, capabilityport.HandoffTurn, capabilityport.SelectedJournal) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	clientErr, journalErr := errors.New("client unknown"), errors.New("journal unknown")
@@ -66,7 +66,7 @@ func TestCloseFencesRoutesThenClientsThenJournalAndKeepsOneOutcome(t *testing.T)
 func TestCloseAnswersSuccessOnceAndRefusesAbsentLifetimes(t *testing.T) {
 	f := newHandoffFixture(t)
 	ctx := context.Background()
-	f.open = func(c client.ProfileClient) (client.ProfileClient, error) { return c, nil }
+	f.open = func(c clientport.ProfileClient) (clientport.ProfileClient, error) { return c, nil }
 	if _, err := f.run(t, f.scope("task"), task.Create); err != nil {
 		t.Fatal(err)
 	}
@@ -99,9 +99,9 @@ func TestCloseOfAnUnusedLifetimeClosesOnlyItsJournal(t *testing.T) {
 
 func TestCloseWithPendingEffectDoesNotRepeatCleanupOrDispatch(t *testing.T) {
 	f := newHandoffFixture(t)
-	f.found = &repo.OperationRecord{}
+	f.found = &repoport.OperationRecord{}
 	entered, resume := make(chan struct{}), make(chan struct{})
-	f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) {
+	f.apply = func(context.Context, capabilityport.HandoffEffect) (task.Receipt, error) {
 		close(entered)
 		<-resume
 		return task.Receipt{}, domain.ErrUnknown
@@ -109,7 +109,11 @@ func TestCloseWithPendingEffectDoesNotRepeatCleanupOrDispatch(t *testing.T) {
 	defer f.claim(t, "operation")()
 	done := make(chan error, 1)
 	go func() {
-		receipt, err := f.profile.Dispatch(context.Background(), f.scope("task"), capability.HandoffEffect{Action: task.Create, OperationID: "operation", TaskID: "task"})
+		receipt, err := f.profile.Dispatch(context.Background(), f.scope("task"), capabilityport.HandoffEffect{
+			Action:      task.Create,
+			OperationID: "operation",
+			TaskID:      "task",
+		})
 		if receipt.State != task.Uncertain {
 			t.Error("pending operation became known", receipt)
 		}
@@ -128,7 +132,7 @@ func TestCloseRetiresTheClientsOfAHandoff(t *testing.T) {
 	if _, err := f.run(t, f.scope("task"), task.Create); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.profile.Read(context.Background(), f.scope("task"), func(context.Context, capability.HandoffTurn, capability.SelectedJournal) error { return nil }); err != nil {
+	if err := f.profile.Read(context.Background(), f.scope("task"), func(context.Context, capabilityport.HandoffTurn, capabilityport.SelectedJournal) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.profile.Close(context.Background()); err != nil {

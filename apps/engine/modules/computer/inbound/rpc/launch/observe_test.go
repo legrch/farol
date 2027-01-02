@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -46,7 +46,10 @@ func TestTheDesktopObservesTheLaunch(t *testing.T) {
 	digest := strings.Repeat("a", 64)
 	err := p.lifetime.Prepare(ctx, digest, seen())
 	check(err)
-	member := lifecyclesvc.New(lifecyclesvc.Deps{Gate: &sync.Mutex{}, Root: p.lifetime})
+	member := lifecyclesvc.New(lifecyclesvc.Deps{
+		Gate: &sync.Mutex{},
+		Root: p.lifetime,
+	})
 	_, err = member.Admit(ctx, lifecyclesvc.AdmitCommand{Digest: digest})
 	check(err)
 	_, err = p.lifetime.BeginStop(ctx)
@@ -69,7 +72,10 @@ func TestTheDesktopObservesTheLaunch(t *testing.T) {
 // A desktop that would leave the context store alone asks this first.
 func TestTheDesktopSeesARecordInTheFence(t *testing.T) {
 	p := compose(t)
-	if err := p.fence.Raise(ctx, fence.Operation{ID: "summary", Task: "task"}); err != nil {
+	if err := p.fence.Raise(ctx, fence.Operation{
+		ID:   "summary",
+		Task: "task",
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if got, said := ask(t, p.methods(t), "computer.launch.observe"); got != "ok" || !strings.Contains(said, `"fenced":true`) {
@@ -78,12 +84,29 @@ func TestTheDesktopSeesARecordInTheFence(t *testing.T) {
 }
 
 func TestTheStateIsSpelledAsTheWireHasIt(t *testing.T) {
-	quiet := &owners{now: capability.LaunchState{Revision: connector.StartRevision{Lifetime: "lifetime"}}}
-	proven := &owners{recorded: true, now: capability.LaunchState{Stopping: true, Unconfirmed: true, Interrupted: true,
-		Revision: connector.StartRevision{Lifetime: "lifetime", Stop: 2},
-		Proof:    &capability.StopProof{Lifetime: "lifetime", Stop: 2, Preparation: 3}}}
+	quiet := &owners{now: capabilityport.LaunchState{Revision: connector.StartRevision{Lifetime: "lifetime"}}}
+	proven := &owners{
+		recorded: true,
+		now: capabilityport.LaunchState{
+			Stopping:    true,
+			Unconfirmed: true,
+			Interrupted: true,
+			Revision: connector.StartRevision{
+				Lifetime: "lifetime",
+				Stop:     2,
+			},
+			Proof: &capabilityport.StopProof{
+				Lifetime:    "lifetime",
+				Stop:        2,
+				Preparation: 3,
+			},
+		},
+	}
 	// A fence that cannot be listed counts as fenced.
-	unlisted := &owners{standing: errors.New("disk"), now: quiet.now}
+	unlisted := &owners{
+		standing: errors.New("disk"),
+		now:      quiet.now,
+	}
 	for want, o := range map[string]*owners{
 		`{"lifecycleId":"lifetime","stopRevision":"0","stopping":false,"unconfirmed":false,"interrupted":false,"fenced":false}`: quiet,
 		`{"lifecycleId":"lifetime","stopRevision":"2","stopping":true,"unconfirmed":true,"interrupted":true,"fenced":true,` +

@@ -13,17 +13,17 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/run"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	runsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/run"
 	"github.com/legrch/farol/pkg/clock"
 )
 
 // engine is one that serves, or refuses the handshake, and records its launch.
 type engine struct {
-	launches []client.EngineLaunch
+	launches []clientport.EngineLaunch
 	refusal  error
 	// told are the facts, unconnected how the connector's start fails.
-	told        []client.HostFacts
+	told        []clientport.HostFacts
 	unconnected error
 	// gone: it leaves as soon as it has served.
 	gone   bool
@@ -37,22 +37,25 @@ type engine struct {
 // leave ends the process, once.
 func (e *engine) leave() { e.once.Do(func() { close(e.exited) }) }
 
-func (e *engine) Start(launch client.EngineLaunch) (client.Engine, error) {
+func (e *engine) Start(launch clientport.EngineLaunch) (clientport.Engine, error) {
 	e.launches = append(e.launches, launch)
 	e.exited = make(chan struct{})
 	return e, nil
 }
-func (e *engine) Greet(context.Context) (client.EngineIdentity, error) {
+func (e *engine) Greet(context.Context) (clientport.EngineIdentity, error) {
 	if e.gone {
 		e.leave()
 	}
 	if e.greeted != nil {
 		e.greeted()
 	}
-	return client.EngineIdentity{ProfileID: "p", BuildID: "b"}, e.refusal
+	return clientport.EngineIdentity{
+		ProfileID: "p",
+		BuildID:   "b",
+	}, e.refusal
 }
 func (e *engine) Prepare(context.Context) error { return nil }
-func (e *engine) Tell(_ context.Context, facts client.HostFacts) error {
+func (e *engine) Tell(_ context.Context, facts clientport.HostFacts) error {
 	e.told = append(e.told, facts)
 	return nil
 }
@@ -64,9 +67,9 @@ func (e *engine) CloseInput() {
 	e.closed++
 	e.leave()
 }
-func (e *engine) Exited() <-chan struct{} { return e.exited }
-func (e *engine) Exit() client.EngineExit { return client.EngineExit{} }
-func (e *engine) Kill()                   {}
+func (e *engine) Exited() <-chan struct{}     { return e.exited }
+func (e *engine) Exit() clientport.EngineExit { return clientport.EngineExit{} }
+func (e *engine) Kill()                       {}
 
 // output is a stdout that takes the line, or a reader that is gone.
 type output struct {
@@ -88,7 +91,12 @@ func (o *output) Write(data []byte) (int, error) {
 func (*output) Close() error { panic("stdout was closed") }
 
 func execute(e *engine, out *output, args ...string) (int, string) {
-	command := New(run.New(run.Deps{Engines: e, Programs: programs{}, Timers: clock.System{}, Now: time.Now}))
+	command := New(runsvc.New(runsvc.Deps{
+		Engines:  e,
+		Programs: programs{},
+		Timers:   clock.System{},
+		Now:      time.Now,
+	}))
 	var diagnostics bytes.Buffer
 	code := command.Run(args, nil, out, &diagnostics)
 	return code, diagnostics.String()
@@ -102,7 +110,9 @@ func (programs) Named(path string) (*tunnel.Executable, error) {
 
 func TestTheConnectorIsStartedWhereAsked(t *testing.T) {
 	for want, args := range map[string][]string{
-		"none": nil, "saved": {"--connect"}, "/client": {"--connect", "--tunnel-client=/client"},
+		"none":    nil,
+		"saved":   {"--connect"},
+		"/client": {"--connect", "--tunnel-client=/client"},
 	} {
 		e := &engine{}
 		out := &output{wrote: func() { e.leave() }}
@@ -221,7 +231,9 @@ func TestAnUnwrittenLineEndsTheEngine(t *testing.T) {
 }
 
 // stuck is a stdout whose reader takes nothing.
-type stuck struct{ released chan struct{} }
+type stuck struct {
+	released chan struct{}
+}
 
 func (s stuck) Write([]byte) (int, error) { <-s.released; return 0, errors.New("released") }
 
@@ -229,13 +241,18 @@ func TestAStuckReaderHoldsBackNoEnd(t *testing.T) {
 	out := stuck{make(chan struct{})}
 	defer close(out.released)
 	fail := func(code int, word string) int { t.Log(word); return code }
-	service := func(e *engine) *run.Service { return run.New(run.Deps{Engines: e, Timers: clock.System{}}) }
-	if code := host(run.For(service(&engine{gone: true}), nil), run.StartCommand{}, context.Background(), out, fail); code != 1 {
+	service := func(e *engine) *runsvc.Service {
+		return runsvc.New(runsvc.Deps{
+			Engines: e,
+			Timers:  clock.System{},
+		})
+	}
+	if code := host(runsvc.For(service(&engine{gone: true}), nil), runsvc.StartCommand{}, context.Background(), out, fail); code != 1 {
 		t.Fatal("an engine that left:", code)
 	}
 	signalled, ask := context.WithCancel(context.Background())
 	e := &engine{greeted: func() { time.AfterFunc(50*time.Millisecond, ask) }}
-	if code := host(run.For(service(e), nil), run.StartCommand{}, signalled, out, fail); code != 0 || e.closed != 1 {
+	if code := host(runsvc.For(service(e), nil), runsvc.StartCommand{}, signalled, out, fail); code != 0 || e.closed != 1 {
 		t.Fatal("a signal:", code, e.closed)
 	}
 }

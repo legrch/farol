@@ -13,11 +13,13 @@ import (
 // The zero value denotes a non-conversation result. It is not a conversation
 // handle, current admission, reusable Send verification or delivery ACK.
 type Retained struct {
-	ProviderConversationID, ProviderUserTurnID, ProviderReplyID string
-	Requested                                                   selection.Selection
-	Observed                                                    selection.Facts
-	Evidence                                                    selection.Evidence
-	Complete                                                    bool
+	ProviderConversationID string
+	ProviderUserTurnID     string
+	ProviderReplyID        string
+	Requested              selection.Selection
+	Observed               selection.Facts
+	Evidence               selection.Evidence
+	Complete               bool
 }
 
 // Valid checks bounded, internally consistent historical values. It supplies
@@ -55,5 +57,9 @@ func (r Retained) Valid(result turn.Result, payload []byte) bool {
 	}
 	return r.Evidence.AdmissionSource == "chat-policy" && r.Evidence.Admitted == r.Requested &&
 		r.Evidence.ObservationSource == "field-facts" && opaque.Valid(r.Evidence.EvidenceID) &&
-		r.Observed.Matches(r.Requested, selection.RequiredControls{Model: true, Mode: r.Requested.Mode != "", Connector: r.Requested.ToolsEnabled})
+		r.Observed.Matches(r.Requested, selection.RequiredControls{
+			Model:     true,
+			Mode:      r.Requested.Mode != "",
+			Connector: r.Requested.ToolsEnabled,
+		})
 }

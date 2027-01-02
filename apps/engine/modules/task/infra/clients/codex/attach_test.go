@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
@@ -40,9 +40,16 @@ func TestAttachRefusesAnotherSocket(t *testing.T) {
 	check(os.Chmod(at("closed"), 0))
 	t.Cleanup(func() { _ = os.Chmod(at("closed"), 0o700) })
 	for path, want := range map[string]string{
-		"relative": codex.SocketInvalid, "/": codex.SocketInvalid, "/a\x00b": codex.SocketInvalid,
-		at("nothing"): codex.SocketNotFound, at("closed/s"): codex.SocketAccessDenied, at("file/s"): codex.SocketUnchecked,
-		at("alias"): codex.SocketAlias, at("file"): codex.SocketInvalid, at("open"): codex.SocketInvalid, at("through/s"): codex.SocketInvalid,
+		"relative":      codex.SocketInvalid,
+		"/":             codex.SocketInvalid,
+		"/a\x00b":       codex.SocketInvalid,
+		at("nothing"):   codex.SocketNotFound,
+		at("closed/s"):  codex.SocketAccessDenied,
+		at("file/s"):    codex.SocketUnchecked,
+		at("alias"):     codex.SocketAlias,
+		at("file"):      codex.SocketInvalid,
+		at("open"):      codex.SocketInvalid,
+		at("through/s"): codex.SocketInvalid,
 	} {
 		if path == at("closed/s") && os.Getuid() == 0 {
 			continue // Root is denied nothing.
@@ -68,7 +75,7 @@ func TestAttachStartsOnlyTheProvenExecutable(t *testing.T) {
 	if err := os.Symlink(r.host.Executable, link); err != nil {
 		t.Fatal(err)
 	}
-	attempt := func(name string, change func(*client.CodexHost)) {
+	attempt := func(name string, change func(*clientport.CodexHost)) {
 		t.Helper()
 		host := r.host
 		change(&host)
@@ -76,22 +83,22 @@ func TestAttachStartsOnlyTheProvenExecutable(t *testing.T) {
 			t.Error(name, err)
 		}
 	}
-	attempt("other bytes", func(h *client.CodexHost) { h.SHA256 = strings.Repeat("0", 64) })
-	attempt("no digest", func(h *client.CodexHost) { h.SHA256 = "" })
-	attempt("a link", func(h *client.CodexHost) { h.Executable = link })
-	attempt("no home", func(h *client.CodexHost) { h.Home = "home" })
+	attempt("other bytes", func(h *clientport.CodexHost) { h.SHA256 = strings.Repeat("0", 64) })
+	attempt("no digest", func(h *clientport.CodexHost) { h.SHA256 = "" })
+	attempt("a link", func(h *clientport.CodexHost) { h.Executable = link })
+	attempt("no home", func(h *clientport.CodexHost) { h.Home = "home" })
 	if err := os.Link(r.host.Executable, copied); err != nil {
 		t.Fatal(err)
 	}
-	attempt("a second name", func(*client.CodexHost) {})
+	attempt("a second name", func(*clientport.CodexHost) {})
 	if err := errors.Join(os.Remove(copied), os.Chmod(r.host.Executable, 0o770)); err != nil {
 		t.Fatal(err)
 	}
-	attempt("writable by a group", func(*client.CodexHost) {})
+	attempt("writable by a group", func(*clientport.CodexHost) {})
 	if err := os.Chmod(r.host.Executable, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	attempt("not executable", func(*client.CodexHost) {})
+	attempt("not executable", func(*clientport.CodexHost) {})
 	if _, err := os.Lstat(r.host.Executable + ".started"); err == nil {
 		t.Error("it was started")
 	}
@@ -99,7 +106,7 @@ func TestAttachStartsOnlyTheProvenExecutable(t *testing.T) {
 	if err := os.Chmod(r.host.Executable, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	attempt("no scratch root", func(*client.CodexHost) {})
+	attempt("no scratch root", func(*clientport.CodexHost) {})
 }
 
 func TestAttachNamesWhyTheProxyFailed(t *testing.T) {
@@ -112,25 +119,31 @@ func TestAttachNamesWhyTheProxyFailed(t *testing.T) {
 		given func(*running)
 		want  string
 	}{
-		"exits":                  {`exit 3`, nil, codex.ProxyExited},
-		"crashes":                {`kill -9 $$`, nil, codex.ProxyExited},
-		"no program":             {"", func(r *running) { r.bytes("#!/nothing/there\n") }, codex.ProxyLaunchFailed},
-		"slow":                   {`while :; do sleep 0.05; done`, quick, codex.ProxyTimeout},
-		"slow and stubborn":      {`trap '' TERM; while :; do sleep 0.05; done`, func(r *running) { quick(r); r.connections.bounds.ended = 100 * time.Millisecond }, codex.ProxyTimeout},
-		"never answers":          {"", func(r *running) { quick(r); initialize(nil)(r) }, codex.ProxyTimeout},
-		"another protocol":       {`echo hello; while :; do sleep 0.05; done`, nil, codex.ProxyProtocolError},
-		"closes its pipes":       {`exec >&- <&-; while :; do sleep 0.05; done`, nil, codex.ProxyProtocolError},
-		"goes silent":            {"", func(r *running) { delete(r.said, "initialize") }, codex.ProxyPipeFailed},
-		"another home":           {"", initialize(result(identityOf("/other", "unix", "macos", "a"))), codex.ProxyInvalidIdentity},
-		"another family":         {"", initialize(result(identityOf("/fixture/home", "windows", "macos", "a"))), codex.ProxyInvalidIdentity},
-		"another system":         {"", initialize(result(identityOf("/fixture/home", "unix", "linux", "a"))), codex.ProxyInvalidIdentity},
-		"no agent":               {"", initialize(result(identityOf("/fixture/home", "unix", "macos", nil))), codex.ProxyInvalidIdentity},
-		"refuses":                {"", initialize([]map[string]any{{"error": map[string]any{"code": -32600, "message": "private"}}}), codex.ProxyRPCError},
-		"refuses without code":   {"", initialize([]map[string]any{{"error": map[string]any{"message": "private"}}}), codex.ProxyProtocolError},
-		"answers something else": {"", initialize([]map[string]any{{"id": 99, "result": map[string]any{}}}), codex.ProxyProtocolError},
-		"answers nothing":        {"", initialize([]map[string]any{{}}), codex.ProxyProtocolError},
-		"no text":                {"", initialize([]byte{0x81, 1, 0xff}), codex.ProxyProtocolError},
-		"too much":               {"", initialize(append([]byte{0x81, 127, 0, 0, 0, 0, 1, 0, 0, 0}, make([]byte, headBytes)...)), codex.ProxyProtocolError},
+		"exits":             {`exit 3`, nil, codex.ProxyExited},
+		"crashes":           {`kill -9 $$`, nil, codex.ProxyExited},
+		"no program":        {"", func(r *running) { r.bytes("#!/nothing/there\n") }, codex.ProxyLaunchFailed},
+		"slow":              {`while :; do sleep 0.05; done`, quick, codex.ProxyTimeout},
+		"slow and stubborn": {`trap '' TERM; while :; do sleep 0.05; done`, func(r *running) { quick(r); r.connections.bounds.ended = 100 * time.Millisecond }, codex.ProxyTimeout},
+		"never answers":     {"", func(r *running) { quick(r); initialize(nil)(r) }, codex.ProxyTimeout},
+		"another protocol":  {`echo hello; while :; do sleep 0.05; done`, nil, codex.ProxyProtocolError},
+		"closes its pipes":  {`exec >&- <&-; while :; do sleep 0.05; done`, nil, codex.ProxyProtocolError},
+		"goes silent":       {"", func(r *running) { delete(r.said, "initialize") }, codex.ProxyPipeFailed},
+		"another home":      {"", initialize(result(identityOf("/other", "unix", "macos", "a"))), codex.ProxyInvalidIdentity},
+		"another family":    {"", initialize(result(identityOf("/fixture/home", "windows", "macos", "a"))), codex.ProxyInvalidIdentity},
+		"another system":    {"", initialize(result(identityOf("/fixture/home", "unix", "linux", "a"))), codex.ProxyInvalidIdentity},
+		"no agent":          {"", initialize(result(identityOf("/fixture/home", "unix", "macos", nil))), codex.ProxyInvalidIdentity},
+		"refuses": {"", initialize([]map[string]any{{"error": map[string]any{
+			"code":    -32600,
+			"message": "private",
+		}}}), codex.ProxyRPCError},
+		"refuses without code": {"", initialize([]map[string]any{{"error": map[string]any{"message": "private"}}}), codex.ProxyProtocolError},
+		"answers something else": {"", initialize([]map[string]any{{
+			"id":     99,
+			"result": map[string]any{},
+		}}), codex.ProxyProtocolError},
+		"answers nothing": {"", initialize([]map[string]any{{}}), codex.ProxyProtocolError},
+		"no text":         {"", initialize([]byte{0x81, 1, 0xff}), codex.ProxyProtocolError},
+		"too much":        {"", initialize(append([]byte{0x81, 127, 0, 0, 0, 0, 1, 0, 0, 0}, make([]byte, headBytes)...)), codex.ProxyProtocolError},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := run(t, tc.proxy)

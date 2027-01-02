@@ -34,12 +34,33 @@ func TestAdmitOrdersClaimTombstonesChatCaptureStoreAndCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.order(t, "known", "inactive", "id", "id", "status", "claim", "inactive", "shared-admit", "inactive", "current", "store-admit", "route", "status", "commit", "install")
-	want := intent.Receipt{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "id-1", TurnID: "turn", Generation: "1", OperationID: "admit", StoreRevision: "5"}
+	want := intent.Receipt{
+		OwnerID:       "owner",
+		SessionID:     "session",
+		TaskID:        "task",
+		TaskEpoch:     "1",
+		ParticipantID: "id-1",
+		TurnID:        "turn",
+		Generation:    "1",
+		OperationID:   "admit",
+		StoreRevision: "5",
+	}
 	p, err := w.service.lookup(want)
 	if out.Receipt != want || err != nil || p.admission == nil || p.issuer == nil || p.activation == nil || !w.active || w.poisoned != 0 {
 		t.Fatal(out.Receipt, err, w.poisoned)
 	}
-	binding := intent.Binding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "id-1", TurnID: "turn", OperationID: "admit", TurnGeneration: 1}
+	binding := intent.Binding{
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+		OwnerID:           "owner",
+		SessionID:         "session",
+		TaskID:            "task",
+		TaskEpoch:         1,
+		ParticipantID:     "id-1",
+		TurnID:            "turn",
+		OperationID:       "admit",
+		TurnGeneration:    1,
+	}
 	if p.binding != binding || w.owner(t).digest != "digest" {
 		t.Fatal(p.binding)
 	}

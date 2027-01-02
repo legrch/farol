@@ -8,21 +8,24 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/retirement"
+	"github.com/legrch/netgex/rpc"
+
+	retirementsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/retirement"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // Retirement is the consumer-owned view of the one retirement of a backend.
 type Retirement interface {
-	Prepare(context.Context, retirement.PrepareCommand) (*retirement.PrepareResult, error)
-	Acknowledge(context.Context, retirement.AcknowledgeCommand) (*retirement.AcknowledgeResult, error)
+	Prepare(context.Context, retirementsvc.PrepareCommand) (*retirementsvc.PrepareResult, error)
+	Acknowledge(context.Context, retirementsvc.AcknowledgeCommand) (*retirementsvc.AcknowledgeResult, error)
 }
 
 // Server holds the one retirement of a backend.
-type Server struct{ owner Retirement }
+type Server struct {
+	owner Retirement
+}
 
 // New returns the server over owner.
 func New(owner Retirement) *Server {

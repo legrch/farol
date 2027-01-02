@@ -31,5 +31,8 @@ func (s *Service) Current(ctx context.Context, q CurrentQuery) (*CurrentResult, 
 	if err != nil {
 		return nil, err
 	}
-	return &CurrentResult{Refusal: refusal, Verdict: verdict}, nil
+	return &CurrentResult{
+		Refusal: refusal,
+		Verdict: verdict,
+	}, nil
 }

@@ -103,7 +103,10 @@ func (fx *fixture) cut(t *testing.T, nth int) (made []string, answered bool) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	command := fx.serve("host-cut")
-	command.SysProcAttr = &syscall.SysProcAttr{Ptrace: true, Setpgid: true}
+	command.SysProcAttr = &syscall.SysProcAttr{
+		Ptrace:  true,
+		Setpgid: true,
+	}
 	input, err := command.StdinPipe()
 	must(t, err)
 	receive, send, err := os.Pipe()

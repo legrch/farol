@@ -93,8 +93,16 @@ func runWatchdog(arguments []string, effects watchdogEffects) int {
 	if syscall.Getrlimit(syscall.RLIMIT_NOFILE, &files) == nil {
 		_ = syscall.Setrlimit(syscall.RLIMIT_NOFILE, &files)
 	}
-	a := &watchdogAnchor{channel: channel, effects: effects, orders: make(chan []byte), output: make(chan watchdogPart),
-		exited: make(chan *os.ProcessState), failed: make(chan string), interrupted: make(chan struct{}), expired: make(chan struct{})}
+	a := &watchdogAnchor{
+		channel:     channel,
+		effects:     effects,
+		orders:      make(chan []byte),
+		output:      make(chan watchdogPart),
+		exited:      make(chan *os.ProcessState),
+		failed:      make(chan string),
+		interrupted: make(chan struct{}),
+		expired:     make(chan struct{}),
+	}
 	// Handlers, not an ignored disposition, which the command would inherit.
 	signals := make(chan os.Signal, 4)
 	signal.Notify(signals, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP, syscall.SIGQUIT)
@@ -366,10 +374,16 @@ func (a *watchdogAnchor) read(kind string, pipe io.Reader) {
 	for {
 		n, err := pipe.Read(buffer)
 		if n > 0 {
-			a.output <- watchdogPart{kind: kind, data: bytes.Clone(buffer[:n])}
+			a.output <- watchdogPart{
+				kind: kind,
+				data: bytes.Clone(buffer[:n]),
+			}
 		}
 		if err != nil {
-			a.output <- watchdogPart{kind: kind, err: err}
+			a.output <- watchdogPart{
+				kind: kind,
+				err:  err,
+			}
 			return
 		}
 	}
@@ -414,9 +428,15 @@ func (a *watchdogAnchor) settle(state *os.ProcessState) int {
 	}
 	switch {
 	case ok && status.Exited():
-		a.end = map[string]any{"code": status.ExitStatus(), "signal": nil}
+		a.end = map[string]any{
+			"code":   status.ExitStatus(),
+			"signal": nil,
+		}
 	case ok && status.Signaled():
-		a.end = map[string]any{"code": nil, "signal": int(status.Signal())}
+		a.end = map[string]any{
+			"code":   nil,
+			"signal": int(status.Signal()),
+		}
 	default:
 		return a.refuse(watchdogInvalidExit)
 	}
@@ -522,7 +542,10 @@ func (a *watchdogAnchor) tell(kind string, fields map[string]any) {
 }
 
 func (a *watchdogAnchor) frame(kind string, fields map[string]any) []byte {
-	message := map[string]any{"type": kind, "id": nil}
+	message := map[string]any{
+		"type": kind,
+		"id":   nil,
+	}
 	if a.order != nil {
 		message["id"] = a.order.id
 	}

@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 )
 
 // WithCurrent is a synchronous, no-IO guard. The inspect callback must be pure,
@@ -21,7 +21,7 @@ func (c *Capability) WithCurrent(ctx context.Context, inspect func(*TaskBinding)
 	calls := 0
 	var rejected error
 	var inspected error
-	err := c.owner.WithCurrent(ctx, func(current *capability.CurrentTurn) error {
+	err := c.owner.WithCurrent(ctx, func(current *capabilityport.CurrentTurn) error {
 		calls++
 		if calls != 1 {
 			rejected = Unavailable
@@ -59,14 +59,14 @@ func (c *Capability) WithCurrent(ctx context.Context, inspect func(*TaskBinding)
 	return nil
 }
 
-func (c *Capability) project(current *capability.CurrentTurn) (*TaskBinding, error) {
+func (c *Capability) project(current *capabilityport.CurrentTurn) (*TaskBinding, error) {
 	if current == nil {
 		return nil, nil
 	}
 	if current.Binding != c.fixed || current.Turn.Identity != c.fixed.Identity() {
 		return nil, Mismatch
 	}
-	if current.Persistence != capability.Committed {
+	if current.Persistence != capabilityport.Committed {
 		return nil, Unsettled
 	}
 	// A live phase restricts a real admission; it never creates one from
@@ -80,7 +80,12 @@ func (c *Capability) project(current *capability.CurrentTurn) (*TaskBinding, err
 	case !live:
 		return nil, nil
 	}
-	return &TaskBinding{OwnerID: c.fixed.OwnerID, SessionID: c.fixed.SessionID,
-		TaskID: c.fixed.TaskID, TaskEpoch: c.fixed.TaskEpoch,
-		ParticipantID: c.fixed.ParticipantID, TurnID: c.fixed.TurnID}, nil
+	return &TaskBinding{
+		OwnerID:       c.fixed.OwnerID,
+		SessionID:     c.fixed.SessionID,
+		TaskID:        c.fixed.TaskID,
+		TaskEpoch:     c.fixed.TaskEpoch,
+		ParticipantID: c.fixed.ParticipantID,
+		TurnID:        c.fixed.TurnID,
+	}, nil
 }

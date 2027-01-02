@@ -3,7 +3,7 @@ package ledger
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
@@ -40,7 +40,10 @@ func newView[P recorded[P], A comparable](l *book[P], a accessors[P, A]) (*view[
 	if l == nil || a.Attempt == nil || a.New == nil || a.Failure == nil || a.Fail == nil || a.Settle == nil || a.Claim == nil {
 		return nil, errDependencies
 	}
-	return &view[P, A]{l: l, a: a}, nil
+	return &view[P, A]{
+		l: l,
+		a: a,
+	}, nil
 }
 
 // Admit decides, inserts and releases the Gate in one critical section,
@@ -50,7 +53,7 @@ func newView[P recorded[P], A comparable](l *book[P], a accessors[P, A]) (*view[
 // An admission without an attempt or a Decide is a programming error: Admit
 // panics before it takes the Gate, so it never reports ledger.Admitted for a
 // record it did not insert, which a caller would then finish.
-func (v *view[P, A]) Admit(_ context.Context, cmd repo.LedgerAdmission[A]) (ledger.Refusal, error) {
+func (v *view[P, A]) Admit(_ context.Context, cmd repoport.LedgerAdmission[A]) (ledger.Refusal, error) {
 	var none A
 	if cmd.Attempt == none || cmd.Decide == nil {
 		panic(errNoRecord)
@@ -64,7 +67,7 @@ func (v *view[P, A]) Admit(_ context.Context, cmd repo.LedgerAdmission[A]) (ledg
 
 // decide runs Decide and inserts the admitted record in one critical section.
 // The Gate is released even when Decide panics.
-func (v *view[P, A]) decide(cmd repo.LedgerAdmission[A]) ledger.Refusal {
+func (v *view[P, A]) decide(cmd repoport.LedgerAdmission[A]) ledger.Refusal {
 	v.l.gate.Lock()
 	h := &held[P, A]{v: v}
 	defer func() {
@@ -83,7 +86,7 @@ func (v *view[P, A]) decide(cmd repo.LedgerAdmission[A]) ledger.Refusal {
 }
 
 // With runs fn once with the Gate held.
-func (v *view[P, A]) With(fn func(repo.LedgerHeld[A])) {
+func (v *view[P, A]) With(fn func(repoport.LedgerHeld[A])) {
 	v.l.gate.Lock()
 	h := &held[P, A]{v: v}
 	defer func() {
@@ -135,19 +138,19 @@ func (h *held[P, A]) Failure(id string) error {
 	return h.v.a.Failure(r)
 }
 
-func (h *held[P, A]) Finish(p repo.LedgerFinishParams) {
+func (h *held[P, A]) Finish(p repoport.LedgerFinishParams) {
 	if r, ok := h.record(p.ID); ok {
 		r.Finish(p.Outcome)
 	}
 }
 
-func (h *held[P, A]) Fail(p repo.FailParams) {
+func (h *held[P, A]) Fail(p repoport.FailParams) {
 	if r, ok := h.record(p.ID); ok {
 		h.v.a.Fail(r, p.Err)
 	}
 }
 
-func (h *held[P, A]) Settle(p repo.SettleParams) {
+func (h *held[P, A]) Settle(p repoport.SettleParams) {
 	if r, ok := h.record(p.ID); ok {
 		h.v.a.Settle(r, p.Settled)
 	}

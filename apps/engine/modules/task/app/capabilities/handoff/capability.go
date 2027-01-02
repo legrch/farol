@@ -10,7 +10,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -47,7 +47,7 @@ type Deps struct {
 	Rights task.HandoffRights
 	// Open opens the lifetime on the first call and answers its ports. launched is
 	// what every launch over them is told to.
-	Open  func(launched func()) (capability.HandoffParts, error)
+	Open  func(launched func()) (capabilityport.HandoffParts, error)
 	Clock clock.Clock
 	// WithDeadline is context.WithDeadline, injected because this layer may not
 	// reach it.
@@ -56,7 +56,9 @@ type Deps struct {
 	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 	// Agents ends the preparation and the reach under way, Daemon the commands
 	// of the daemon and Discovery the reads of the search for Codex.
-	Agents, Daemon, Discovery Step
+	Agents    Step
+	Daemon    Step
+	Discovery Step
 	// Lifetime ends the lifetime that was opened, if one was, and then asks join
 	// whether every call has returned.
 	Lifetime func(ctx context.Context, join func(context.Context) bool) error
@@ -66,15 +68,18 @@ type Deps struct {
 // of a nil one do nothing.
 type Capability struct {
 	rights  task.HandoffRights
-	parts   func() (*capability.HandoffParts, error)
+	parts   func() (*capabilityport.HandoffParts, error)
 	clock   clock.Clock
 	within  func(context.Context, time.Time) (context.Context, context.CancelFunc)
 	bounded func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 
-	agents, daemon, discovery Step
-	lifetime                  func(context.Context, func(context.Context) bool) error
+	agents    Step
+	daemon    Step
+	discovery Step
+	lifetime  func(context.Context, func(context.Context) bool) error
 
-	total, patience time.Duration
+	total    time.Duration
+	patience time.Duration
 
 	// mu guards the calls under way.
 	mu     gate.Lock
@@ -82,9 +87,10 @@ type Capability struct {
 	// used says that any call was taken.
 	used bool
 	// calls are all under way, changes those of them that may change something.
-	calls, changes underWay
-	wake           chan struct{}
-	stopReading    context.CancelFunc
+	calls       underWay
+	changes     underWay
+	wake        chan struct{}
+	stopReading context.CancelFunc
 
 	settling once
 	settled  bool          // every change ended within its wait
@@ -100,9 +106,21 @@ func New(d Deps) *Capability {
 	if d.Open == nil || d.Clock == nil || d.WithDeadline == nil || d.WithTimeout == nil {
 		return nil
 	}
-	c := &Capability{rights: d.Rights, clock: d.Clock, within: d.WithDeadline,
-		bounded: d.WithTimeout, agents: d.Agents, daemon: d.Daemon, discovery: d.Discovery, lifetime: d.Lifetime,
-		total: retireBudget, patience: changeBudget, mu: gate.New(), settling: once{gate: gate.New()}, ending: once{gate: gate.New()}}
-	c.parts = opened(func() (*capability.HandoffParts, error) { return c.build(d.Open) })
+	c := &Capability{
+		rights:    d.Rights,
+		clock:     d.Clock,
+		within:    d.WithDeadline,
+		bounded:   d.WithTimeout,
+		agents:    d.Agents,
+		daemon:    d.Daemon,
+		discovery: d.Discovery,
+		lifetime:  d.Lifetime,
+		total:     retireBudget,
+		patience:  changeBudget,
+		mu:        gate.New(),
+		settling:  once{gate: gate.New()},
+		ending:    once{gate: gate.New()},
+	}
+	c.parts = opened(func() (*capabilityport.HandoffParts, error) { return c.build(d.Open) })
 	return c
 }

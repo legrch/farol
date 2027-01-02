@@ -10,8 +10,9 @@ import (
 
 // Descriptor is the file that a descriptor refers to.
 type Descriptor struct {
-	Device, Inode uint64
-	Mode          uint32
+	Device uint64
+	Inode  uint64
+	Mode   uint32
 }
 
 // Descriptors are the open descriptors of the test process, by number.

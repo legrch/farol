@@ -125,7 +125,10 @@ func TestAbandonedTerminalIsNeverCompleted(t *testing.T) {
 				want = context.Canceled
 			}
 			if end == "early" {
-				s.guard = &cancellingGuard{Gate: s.guard, cancel: cancel}
+				s.guard = &cancellingGuard{
+					Gate:   s.guard,
+					cancel: cancel,
+				}
 			}
 			if end == "missing" {
 				confirm = nil

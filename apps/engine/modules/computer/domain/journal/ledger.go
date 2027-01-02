@@ -76,7 +76,10 @@ func (l StopLedger) Find(id string) (StopEntry, bool) {
 }
 
 func (l StopLedger) Clone() StopLedger {
-	out := StopLedger{Entries: make([]StopEntry, len(l.Entries)), Released: l.Released}
+	out := StopLedger{
+		Entries:  make([]StopEntry, len(l.Entries)),
+		Released: l.Released,
+	}
 	for i, e := range l.Entries {
 		out.Entries[i] = e.Clone()
 	}
@@ -102,7 +105,10 @@ func (l StopLedger) Begin(r StopRequest) (StopLedger, bool, error) {
 	if len(next.Entries) >= MaxStopEntries {
 		return StopLedger{}, false, domain.ErrStopCapacity
 	}
-	next.Entries = append(next.Entries, StopEntry{Request: r, Phase: StopAdmissionIntent})
+	next.Entries = append(next.Entries, StopEntry{
+		Request: r,
+		Phase:   StopAdmissionIntent,
+	})
 	if !next.Valid() {
 		return StopLedger{}, false, domain.ErrStopRefused
 	}

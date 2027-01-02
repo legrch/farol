@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -20,7 +20,7 @@ type connectorService struct {
 // Bind the stored Computer identity to each snapshot used by the original
 // engine, including the last check before native publication and disclosure.
 type connectorMutationLease struct {
-	capability.Execution
+	capabilityport.Execution
 	selected mutation.Selection
 }
 
@@ -88,7 +88,7 @@ func (s *connectorService) RefusedAsHeld() bool {
 
 // Observer allows the trusted root to supply a current read-only connector
 // guard after reconnect. The original write lease is never replaced or renewed.
-func (s *connectorService) Observer(current capability.CurrentMutationObservation) (capability.MutationObserver, error) {
+func (s *connectorService) Observer(current capabilityport.CurrentMutationObservation) (capabilityport.MutationObserver, error) {
 	if s == nil || s.engine == nil {
 		return nil, invalid()
 	}
@@ -101,7 +101,11 @@ func (s *connectorService) Observer(current capability.CurrentMutationObservatio
 }
 
 func connectorResponse(binding mutation.Binding, out *mutation.Outcome) *mutation.ConnectorOutcome {
-	return &mutation.ConnectorOutcome{Outcome: *out, RelativePath: binding.RelativePath, Origin: binding.Connector}
+	return &mutation.ConnectorOutcome{
+		Outcome:      *out,
+		RelativePath: binding.RelativePath,
+		Origin:       binding.Connector,
+	}
 }
 
 // connectorObserver reads retained metadata under current read authority. It
@@ -110,18 +114,22 @@ func connectorResponse(binding mutation.Binding, out *mutation.Outcome) *mutatio
 type connectorObserver struct {
 	owner    mutation.Owner
 	records  ownerRecords
-	current  capability.CurrentMutationObservation
+	current  capabilityport.CurrentMutationObservation
 	retained *engine
 }
 
 // newConnectorObserver is for a cold owner without a retained attempt. Root must
 // use the original attempt's Observer when that attempt exists: a disk reload
 // must never upgrade its lost acknowledgement or memory-only publication.
-func newConnectorObserver(owner mutation.Owner, records ownerRecords, current capability.CurrentMutationObservation) (*connectorObserver, error) {
+func newConnectorObserver(owner mutation.Owner, records ownerRecords, current capabilityport.CurrentMutationObservation) (*connectorObserver, error) {
 	if !owner.Valid() || records == nil || current == nil {
 		return nil, invalid()
 	}
-	return &connectorObserver{owner: owner, records: records, current: current}, nil
+	return &connectorObserver{
+		owner:   owner,
+		records: records,
+		current: current,
+	}, nil
 }
 
 func (s *connectorObserver) authorized(ctx context.Context, workspaceID, relativePath string, inspect func() error) error {
@@ -167,7 +175,7 @@ func (s *connectorObserver) Observe(ctx context.Context, workspaceID, relativePa
 	if record == nil {
 		record, err = s.records.Load(ctx, s.owner.Identity())
 		if err != nil {
-			var other repo.OtherKind
+			var other repoport.OtherKind
 			if !errors.As(err, &other) || !other.ForeignTo(s.current.Client()) {
 				return nil, storeUnavailable()
 			}

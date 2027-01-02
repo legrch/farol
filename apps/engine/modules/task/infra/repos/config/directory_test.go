@@ -6,10 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/model"
+	"golang.org/x/sys/unix"
+
+	modelsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/config"
-	"golang.org/x/sys/unix"
 )
 
 func TestAccountDirectory(t *testing.T) {
@@ -122,12 +123,12 @@ func TestAccountFIFO(t *testing.T) {
 	if err := unix.Mkfifo(home, 0600); err != nil {
 		t.Fatal(err)
 	}
-	var s *model.Service
+	var s *modelsvc.Service
 	ctx := t.Context()
-	done := make(chan *model.RollbackResult, 1)
+	done := make(chan *modelsvc.RollbackResult, 1)
 	go func() {
-		s = model.New(Open(config.Path("preview", root, "/state")))
-		r, _ := s.Rollback(ctx, model.RollbackCommand{})
+		s = modelsvc.New(Open(config.Path("preview", root, "/state")))
+		r, _ := s.Rollback(ctx, modelsvc.RollbackCommand{})
 		done <- r
 	}()
 	select {
@@ -145,7 +146,7 @@ func TestAccountFIFO(t *testing.T) {
 	if err := os.Remove(home); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := s.Rollback(ctx, model.RollbackCommand{}); err != nil || got.Status != "done" {
+	if got, err := s.Rollback(ctx, modelsvc.RollbackCommand{}); err != nil || got.Status != "done" {
 		t.Fatal("busy slot held", got, err)
 	}
 }

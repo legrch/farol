@@ -37,10 +37,11 @@ func (o *occurrences) Set(value string) error {
 
 // spy records what the command asks of its caller.
 type spy struct {
-	host, temp occurrences
-	native     bool
-	read       *readSelection
-	readErr    error
+	host    occurrences
+	temp    occurrences
+	native  bool
+	read    *readSelection
+	readErr error
 
 	raw      []byte
 	decoded  *testLaunch
@@ -89,7 +90,9 @@ func (s *spy) dependencies() Deps[occurrences, *occurrences, *readSelection, *sh
 }
 
 // stream fails the test run if the command itself uses it.
-type stream struct{ name string }
+type stream struct {
+	name string
+}
 
 func (*stream) Read([]byte) (int, error)  { panic("unexpected read") }
 func (*stream) Write([]byte) (int, error) { panic("unexpected write") }
@@ -168,8 +171,18 @@ func TestServeWithoutAStateDirectoryHasNoLaunch(t *testing.T) {
 }
 
 func TestBindingKeepsEveryField(t *testing.T) {
-	got := binding(profile.Binding{ProfileID: "p", Root: "/r", Device: 1, Inode: 2})
-	if got != (nativeprofile.Binding{ProfileID: "p", Root: "/r", Device: 1, Inode: 2}) {
+	got := binding(profile.Binding{
+		ProfileID: "p",
+		Root:      "/r",
+		Device:    1,
+		Inode:     2,
+	})
+	if got != (nativeprofile.Binding{
+		ProfileID: "p",
+		Root:      "/r",
+		Device:    1,
+		Inode:     2,
+	}) {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -191,8 +204,22 @@ func TestServeCarriesEveryFlagAndTheOpenedProfileIntoTheLaunch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := testLaunch{Profile: opened.Binding, OwnerID: "o", ComputerID: computer, Home: state, BuildEnvironment: "preview", AccountHome: "/owner",
-		StoreMode: "create", StartupMode: "normal", HostLifetimeID: "h", ChildLaunchID: "k", PreviousHostDrainConfirmed: true, SettingsMutations: true, CodexRead: s.read, StateDirectory: state}
+	want := testLaunch{
+		Profile:                    opened.Binding,
+		OwnerID:                    "o",
+		ComputerID:                 computer,
+		Home:                       state,
+		BuildEnvironment:           "preview",
+		AccountHome:                "/owner",
+		StoreMode:                  "create",
+		StartupMode:                "normal",
+		HostLifetimeID:             "h",
+		ChildLaunchID:              "k",
+		PreviousHostDrainConfirmed: true,
+		SettingsMutations:          true,
+		CodexRead:                  s.read,
+		StateDirectory:             state,
+	}
 	if *s.launch != want || s.profile != opened.Binding.ProfileID || !s.native || s.decoded != nil {
 		t.Fatalf("%q %+v", s.profile, s.launch)
 	}
@@ -252,20 +279,44 @@ func TestServeRefusesAProfileBeforeAnythingIsMade(t *testing.T) {
 		unread  bool
 		arrange func(state string) error
 	}{
-		"a state directory open to others": {code: nativeprofile.Storage, arrange: func(state string) error { return os.Chmod(state, 0o755) }},
-		"a newer profile": {code: nativeprofile.Newer, args: []string{"--owner=-bad"}, unread: true, arrange: func(state string) error {
-			return marker(state, `{"schema":"farol-native-profile/3"}`)
-		}},
-		"an invalid owner":                   {code: nativeprofile.Invalid, args: []string{"--owner=-bad"}},
-		"an invalid computer":                {code: nativeprofile.Invalid, args: []string{"--computer=-bad"}},
-		"a new computer that is no UUID":     {code: nativeprofile.Invalid, args: []string{"--computer=computer"}},
-		"a relative home":                    {code: nativeprofile.Invalid, args: []string{"--home=home"}},
-		"an absent home":                     {code: nativeprofile.PathRefused, args: []string{"--home=/farol-absent"}},
-		"half a host":                        {code: nativeprofile.Invalid, args: []string{"--host-lifetime=h"}},
-		"another computer than the settings": {code: nativeprofile.Code(domain.ErrProfileComputer.Error()), args: []string{"--computer=" + other}, saved: computer},
-		"another computer than the marker":   {code: nativeprofile.Code(domain.ErrProfileComputer.Error()), args: []string{"--computer=" + other}, arrange: recorded},
-		"settings and marker that differ":    {code: nativeprofile.Code(domain.ErrProfileComputer.Error()), saved: other, arrange: recorded},
-		"settings that cannot be read":       {code: nativeprofile.Code(domain.ErrProfileSettings.Error()), args: []string{"--computer=" + computer}, unread: true},
+		"a state directory open to others": {
+			code:    nativeprofile.Storage,
+			arrange: func(state string) error { return os.Chmod(state, 0o755) },
+		},
+		"a newer profile": {
+			code:   nativeprofile.Newer,
+			args:   []string{"--owner=-bad"},
+			unread: true,
+			arrange: func(state string) error {
+				return marker(state, `{"schema":"farol-native-profile/3"}`)
+			},
+		},
+		"an invalid owner":               {code: nativeprofile.Invalid, args: []string{"--owner=-bad"}},
+		"an invalid computer":            {code: nativeprofile.Invalid, args: []string{"--computer=-bad"}},
+		"a new computer that is no UUID": {code: nativeprofile.Invalid, args: []string{"--computer=computer"}},
+		"a relative home":                {code: nativeprofile.Invalid, args: []string{"--home=home"}},
+		"an absent home":                 {code: nativeprofile.PathRefused, args: []string{"--home=/farol-absent"}},
+		"half a host":                    {code: nativeprofile.Invalid, args: []string{"--host-lifetime=h"}},
+		"another computer than the settings": {
+			code:  nativeprofile.Code(domain.ErrProfileComputer.Error()),
+			args:  []string{"--computer=" + other},
+			saved: computer,
+		},
+		"another computer than the marker": {
+			code:    nativeprofile.Code(domain.ErrProfileComputer.Error()),
+			args:    []string{"--computer=" + other},
+			arrange: recorded,
+		},
+		"settings and marker that differ": {
+			code:    nativeprofile.Code(domain.ErrProfileComputer.Error()),
+			saved:   other,
+			arrange: recorded,
+		},
+		"settings that cannot be read": {
+			code:   nativeprofile.Code(domain.ErrProfileSettings.Error()),
+			args:   []string{"--computer=" + computer},
+			unread: true,
+		},
 	} {
 		args, state := native(t, append([]string{"--shell-support-fd=3"}, c.args...)...)
 		if c.arrange != nil {
@@ -347,7 +398,10 @@ func TestFlagErrorsDoNotWaitForAHandshake(t *testing.T) {
 }
 
 func TestCheckSettingsRefusesBeforeOpening(t *testing.T) {
-	for schema, want := range map[string]string{"2": "SETTINGS_COMPUTER_MISMATCH", "3": string(nativeprofile.Newer)} {
+	for schema, want := range map[string]string{
+		"2": "SETTINGS_COMPUTER_MISMATCH",
+		"3": string(nativeprofile.Newer),
+	} {
 		state := private(t)
 		root := filepath.Join(state, "go-core")
 		if err := os.Mkdir(root, 0700); err != nil {
@@ -380,10 +434,26 @@ func TestServeRefusesBeforeTheDescriptorAndTheServer(t *testing.T) {
 		readRefused bool
 		diagnostics string
 	}{
-		"parse":                   {args: asked("--unknown"), parseError: true, diagnostics: "flag provided but not defined: -unknown\n"},
-		"removed root":            {args: asked("--profile-root=/root"), parseError: true, diagnostics: "flag provided but not defined: -profile-root\n"},
-		"removed store mode":      {args: asked("--store-mode=open"), parseError: true, diagnostics: "flag provided but not defined: -store-mode\n"},
-		"removed mutations":       {args: asked("--settings-mutations"), parseError: true, diagnostics: "flag provided but not defined: -settings-mutations\n"},
+		"parse": {
+			args:        asked("--unknown"),
+			parseError:  true,
+			diagnostics: "flag provided but not defined: -unknown\n",
+		},
+		"removed root": {
+			args:        asked("--profile-root=/root"),
+			parseError:  true,
+			diagnostics: "flag provided but not defined: -profile-root\n",
+		},
+		"removed store mode": {
+			args:        asked("--store-mode=open"),
+			parseError:  true,
+			diagnostics: "flag provided but not defined: -store-mode\n",
+		},
+		"removed mutations": {
+			args:        asked("--settings-mutations"),
+			parseError:  true,
+			diagnostics: "flag provided but not defined: -settings-mutations\n",
+		},
 		"positional":              {args: asked("extra"), readRefused: true},
 		"nothing":                 {args: []string{"--shell-support-fd=3"}, readRefused: true},
 		"profile with a state":    {args: asked("--profile=p"), readRefused: true},

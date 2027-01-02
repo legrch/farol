@@ -7,7 +7,14 @@ import (
 )
 
 func admissionFixture() AdmissionBinding {
-	return AdmissionBinding{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn-1"}
+	return AdmissionBinding{
+		OwnerID:       "owner",
+		SessionID:     "session",
+		TaskID:        "task",
+		TaskEpoch:     1,
+		ParticipantID: "participant",
+		TurnID:        "turn-1",
+	}
 }
 
 func TestAdmissionBindingValidRequiresEveryIdentity(t *testing.T) {
@@ -74,8 +81,22 @@ func TestAdmissionBindingCurrentKeepsEveryIdentity(t *testing.T) {
 		want      CurrentBinding
 	}{
 		"none": {},
-		"whole": {AdmissionBinding{OwnerID: "o", SessionID: "s", TaskID: "t", TaskEpoch: 3, ParticipantID: "p", TurnID: "u"},
-			CurrentBinding{OwnerID: "o", SessionID: "s", TaskID: "t", TaskEpoch: 3, ParticipantID: "p", TurnID: "u"}},
+		"whole": {AdmissionBinding{
+			OwnerID:       "o",
+			SessionID:     "s",
+			TaskID:        "t",
+			TaskEpoch:     3,
+			ParticipantID: "p",
+			TurnID:        "u",
+		},
+			CurrentBinding{
+				OwnerID:       "o",
+				SessionID:     "s",
+				TaskID:        "t",
+				TaskEpoch:     3,
+				ParticipantID: "p",
+				TurnID:        "u",
+			}},
 	} {
 		if got := c.admission.Current(); got != c.want {
 			t.Error(name, got)
@@ -84,14 +105,21 @@ func TestAdmissionBindingCurrentKeepsEveryIdentity(t *testing.T) {
 }
 
 func TestATaskFollowsTheCurrentAdmission(t *testing.T) {
-	for _, c := range []struct{ current, next, want AdmissionState }{
+	for _, c := range []struct {
+		current AdmissionState
+		next    AdmissionState
+		want    AdmissionState
+	}{
 		{AdmissionRevoked, AdmissionActive, AdmissionRevoked},
 		{AdmissionRevoked, AdmissionClosed, AdmissionRevoked},
 		{AdmissionClosed, AdmissionActive, AdmissionClosed},
 		{AdmissionClosed, AdmissionRevoked, AdmissionRevoked},
 		{AdmissionActive, AdmissionClosed, AdmissionClosed},
 	} {
-		next := Task{id: "next", admission: ExecutionAdmission{State: c.next}}
+		next := Task{
+			id:        "next",
+			admission: ExecutionAdmission{State: c.next},
+		}
 		got := next.Following(Task{admission: ExecutionAdmission{State: c.current}})
 		if got.id != "next" || got.admission.State != c.want || next.admission.State != c.next {
 			t.Fatal(c, got.admission.State)
@@ -100,7 +128,10 @@ func TestATaskFollowsTheCurrentAdmission(t *testing.T) {
 }
 
 func TestRevokedLeavesTheTaskItIsCalledOn(t *testing.T) {
-	before := Task{id: "task", admission: ExecutionAdmission{State: AdmissionActive}}
+	before := Task{
+		id:        "task",
+		admission: ExecutionAdmission{State: AdmissionActive},
+	}
 	after := before.Revoked()
 	if after.admission.State != AdmissionRevoked || after.id != "task" || before.admission.State != AdmissionActive {
 		t.Fatal(before, after)
@@ -113,24 +144,50 @@ func TestAnAdmissionStandsUnlessItsRunContradictsIt(t *testing.T) {
 		run    Run
 		stands bool
 	}{
-		"no state":          {"", Run{Lifecycle: Running}, false},
-		"active, running":   {AdmissionActive, Run{Lifecycle: Running}, true},
-		"active, ended":     {AdmissionActive, Run{Lifecycle: Completed}, false},
-		"active, refused":   {AdmissionActive, Run{Lifecycle: Refused}, false},
-		"active, cancelled": {AdmissionActive, Run{Lifecycle: Running, CancelRequested: true}, false},
-		"closed, ended":     {AdmissionClosed, Run{Lifecycle: Completed}, true},
-		"revoked, refused":  {AdmissionRevoked, Run{Lifecycle: Refused}, true},
+		"no state":        {"", Run{Lifecycle: Running}, false},
+		"active, running": {AdmissionActive, Run{Lifecycle: Running}, true},
+		"active, ended":   {AdmissionActive, Run{Lifecycle: Completed}, false},
+		"active, refused": {AdmissionActive, Run{Lifecycle: Refused}, false},
+		"active, cancelled": {AdmissionActive, Run{
+			Lifecycle:       Running,
+			CancelRequested: true,
+		}, false},
+		"closed, ended":    {AdmissionClosed, Run{Lifecycle: Completed}, true},
+		"revoked, refused": {AdmissionRevoked, Run{Lifecycle: Refused}, true},
 	} {
-		if (Task{admission: ExecutionAdmission{State: c.state}, run: c.run}).AdmissionStands() != c.stands {
+		if (Task{
+			admission: ExecutionAdmission{State: c.state},
+			run:       c.run,
+		}).AdmissionStands() != c.stands {
 			t.Fatal(name)
 		}
 	}
 }
 
 func TestATaskIsRestoredAsItWasStored(t *testing.T) {
-	root := Root{Path: "/project", Device: "1", Inode: "2", GitCommonDirectory: "/project/.git"}
-	binding := Binding{Provider: Codex, ProfileID: "dev", HostID: "host", ProjectID: "project", WorkspaceID: "writer", Project: root, Writer: root, ModelAlias: "alias", Model: "model", ConfigDigest: "config"}
-	stored := Stored{ID: "task", Binding: binding, Run: Run{Lifecycle: Unknown}}
+	root := Root{
+		Path:               "/project",
+		Device:             "1",
+		Inode:              "2",
+		GitCommonDirectory: "/project/.git",
+	}
+	binding := Binding{
+		Provider:     Codex,
+		ProfileID:    "dev",
+		HostID:       "host",
+		ProjectID:    "project",
+		WorkspaceID:  "writer",
+		Project:      root,
+		Writer:       root,
+		ModelAlias:   "alias",
+		Model:        "model",
+		ConfigDigest: "config",
+	}
+	stored := Stored{
+		ID:      "task",
+		Binding: binding,
+		Run:     Run{Lifecycle: Unknown},
+	}
 	restored, err := Restore(stored)
 	made, _ := New("task", binding, Parent{})
 	if err != nil || restored != made {

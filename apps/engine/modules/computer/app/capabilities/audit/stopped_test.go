@@ -10,7 +10,13 @@ import (
 
 func TestTheCoreRecordsItsStopOnce(t *testing.T) {
 	store := &memory{}
-	s := New(Deps{Repository: store, Clock: &clock{start}, Limits: audit.Kept, Generation: "generation", Gate: &sync.Mutex{}})
+	s := New(Deps{
+		Repository: store,
+		Clock:      &clock{start},
+		Limits:     audit.Kept,
+		Generation: "generation",
+		Gate:       &sync.Mutex{},
+	})
 	ctx := context.Background()
 	if recorded, err := s.Stopped(ctx, true); err != nil || recorded || store.appends != 0 {
 		t.Fatal("an end without a start", recorded, err)

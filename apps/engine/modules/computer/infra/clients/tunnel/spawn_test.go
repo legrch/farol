@@ -14,7 +14,10 @@ import (
 )
 
 func TestSpawnClassifiesAStartThatRanNothing(t *testing.T) {
-	_, err := spawn([]string{"/nonexistent/anchor"}, command{path: "/bin/true", directory: "/"})
+	_, err := spawn([]string{"/nonexistent/anchor"}, command{
+		path:      "/bin/true",
+		directory: "/",
+	})
 	if !errors.Is(err, errNotStarted) || failure.Of(err) != failure.Refused {
 		t.Fatal(err)
 	}

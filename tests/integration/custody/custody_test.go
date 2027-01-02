@@ -19,11 +19,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
+	custodycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
@@ -38,7 +38,10 @@ const (
 	attempt = "00000000-0000-4000-8000-0000000000aa"
 )
 
-type fault struct{ On, Kind string }
+type fault struct {
+	On   string
+	Kind string
+}
 
 type write struct {
 	C       string
@@ -53,18 +56,22 @@ type row struct {
 	W      []write
 	R      string
 	E      []string
-	D, K   string
+	D      string
+	K      string
 	V      *held
 }
 
 type held struct {
-	Generation, Revision uint64
-	TunnelID             *string
+	Generation uint64
+	Revision   uint64
+	TunnelID   *string
 }
 
 type setup struct {
-	Document, Key       string
-	Running, Unresolved bool
+	Document   string
+	Key        string
+	Running    bool
+	Unresolved bool
 }
 
 type scenario struct {
@@ -78,17 +85,18 @@ var errSynthetic = errors.New("SYNTHETIC_FAILURE")
 
 // desktop is one process over one folder.
 type desktop struct {
-	t              *testing.T
-	root           string
-	setup          setup
-	owner          *settingscap.Capability
-	service        *custody.Capability
-	step           row
-	events         []string
-	save, readback bool
-	unreadable     bool
-	asking         func()
-	timers         client.Timers
+	t          *testing.T
+	root       string
+	setup      setup
+	owner      *settingscap.Capability
+	service    *custodycap.Capability
+	step       row
+	events     []string
+	save       bool
+	readback   bool
+	unreadable bool
+	asking     func()
+	timers     clientport.Timers
 }
 
 func must(t *testing.T, err error) {
@@ -108,7 +116,7 @@ type documents struct {
 	d *desktop
 }
 
-func (s documents) Save(p repo.SaveParams) (bool, error) {
+func (s documents) Save(p repoport.SaveParams) (bool, error) {
 	if s.d.save {
 		s.d.save = false
 		return false, errSynthetic
@@ -130,7 +138,7 @@ func (s documents) Load() (*document.Object, error) {
 
 // records notes each change of the connector record and arms its fault.
 type records struct {
-	capability.SettingsRecord
+	capabilityport.SettingsRecord
 	d *desktop
 }
 
@@ -144,8 +152,13 @@ func (r records) note(event string) {
 }
 
 // events names each change of the key.
-var events = map[string]string{"beginCredential": "begin", "completeCredential": "complete",
-	"releaseCredential": "release", "recordCredential": "credential", "selectTunnel": "tunnel"}
+var events = map[string]string{
+	"beginCredential":    "begin",
+	"completeCredential": "complete",
+	"releaseCredential":  "release",
+	"recordCredential":   "credential",
+	"selectTunnel":       "tunnel",
+}
 
 func (r records) Record(ctx context.Context, change request.Change) connector.Recorded {
 	r.note(events[change.Kind])
@@ -172,7 +185,7 @@ func (k keys) Store(value connector.Secret) error {
 	k.d.events = append(k.d.events, "key:store")
 	switch k.d.step.During {
 	case "key-kept":
-		return fmt.Errorf("%w: synthetic", repo.CredentialKept)
+		return fmt.Errorf("%w: synthetic", repoport.CredentialKept)
 	case "key-unknown":
 		must(k.d.t, k.Repo.Store(value))
 		return errSynthetic
@@ -194,7 +207,10 @@ func (d *desktop) ReserveKeyChange(context.Context) (func(), connector.Recorded)
 }
 
 func (d *desktop) State() connector.Process {
-	return connector.Process{Running: d.setup.Running, Unresolved: d.setup.Unresolved}
+	return connector.Process{
+		Running:    d.setup.Running,
+		Unresolved: d.setup.Unresolved,
+	}
 }
 
 // left is the proof that no client of an earlier core runs.
@@ -246,13 +262,19 @@ func (d *desktop) start() {
 	must(d.t, err)
 	key, err := custodyrepo.Open(d.path("private"))
 	must(d.t, err)
-	d.owner = settingscap.New(settingscap.Deps{BuildID: buildID, Documents: documents{file, d}, NewID: func() string { return attempt }})
+	d.owner = settingscap.New(settingscap.Deps{
+		BuildID:   buildID,
+		Documents: documents{file, d},
+		NewID:     func() string { return attempt },
+	})
 	_ = d.owner.Initialize(context.Background(), false)
 	must(d.t, err)
-	d.service = custody.New(custody.Deps{
+	d.service = custodycap.New(custodycap.Deps{
 		Authority: d,
-		Records:   records{d.owner, d}, Keys: keys{key, d},
-		Process: d, Left: d.left,
+		Records:   records{d.owner, d},
+		Keys:      keys{key, d},
+		Process:   d,
+		Left:      d.left,
 	})
 }
 
@@ -264,7 +286,7 @@ func (d *desktop) arg(name string, into any) bool {
 	return ok
 }
 
-func word(outcome capability.KeyAnswer) (string, connector.RecordStatus) {
+func word(outcome capabilityport.KeyAnswer) (string, connector.RecordStatus) {
 	if outcome.Status == connector.RecordDone {
 		return "ok", outcome.Status
 	}
@@ -283,7 +305,7 @@ func (d *desktop) run(ctx context.Context) (string, connector.RecordStatus, *con
 		d.write()
 		return "ok", 0, nil
 	case "configure", "setup":
-		command := capability.KeyRequest{}
+		command := capabilityport.KeyRequest{}
 		d.arg("tunnelId", &command.TunnelID)
 		var key *string
 		if d.arg("key", &key) && key != nil {
@@ -294,7 +316,11 @@ func (d *desktop) run(ctx context.Context) (string, connector.RecordStatus, *con
 			command.Named = true
 			var named *held
 			if d.arg("recovery", &named) {
-				command.Recovery = &connector.KeyRecovery{Generation: named.Generation, Revision: named.Revision, TunnelID: named.TunnelID}
+				command.Recovery = &connector.KeyRecovery{
+					Generation: named.Generation,
+					Revision:   named.Revision,
+					TunnelID:   named.TunnelID,
+				}
 			}
 		}
 		result := d.service.Change(ctx, command)
@@ -317,7 +343,12 @@ func (d *desktop) digest(parts ...string) string {
 func open(t *testing.T, given setup, text string) *desktop {
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	must(t, err)
-	d := &desktop{t: t, timers: &fake.Timers{}, root: root, setup: given}
+	d := &desktop{
+		t:      t,
+		timers: &fake.Timers{},
+		root:   root,
+		setup:  given,
+	}
 	for _, name := range []string{"state", "private"} {
 		must(t, os.Mkdir(d.path(name), 0o700))
 	}
@@ -332,7 +363,9 @@ func open(t *testing.T, given setup, text string) *desktop {
 func TestConnectorCredentialRows(t *testing.T) {
 	raw, err := os.ReadFile("../../fixtures/connector-credential-cases.json")
 	must(t, err)
-	var table struct{ Cases []scenario }
+	var table struct {
+		Cases []scenario
+	}
 	must(t, json.Unmarshal(raw, &table))
 	texts, replayed := map[string]string{}, 0
 	for _, c := range table.Cases {
@@ -371,7 +404,11 @@ func TestConnectorCredentialRows(t *testing.T) {
 				key = keyed
 				var got *held
 				if r := recovery; r != nil {
-					got = &held{Generation: r.Generation, Revision: r.Revision, TunnelID: r.TunnelID}
+					got = &held{
+						Generation: r.Generation,
+						Revision:   r.Revision,
+						TunnelID:   r.TunnelID,
+					}
 				}
 				if !reflect.DeepEqual(got, step.V) {
 					t.Fatalf("%s keeps %+v, the desktop %+v", at, got, step.V)
@@ -389,7 +426,9 @@ func prepared(t *testing.T) *desktop {
 	t.Helper()
 	raw, err := os.ReadFile("../../fixtures/connector-credential-cases.json")
 	must(t, err)
-	var table struct{ Cases []scenario }
+	var table struct {
+		Cases []scenario
+	}
 	must(t, json.Unmarshal(raw, &table))
 	at := slices.IndexFunc(table.Cases, func(c scenario) bool { return c.Name == "document:ready" })
 	return open(t, setup{Running: true}, table.Cases[at].Text)
@@ -400,13 +439,24 @@ func prepared(t *testing.T) *desktop {
 // the key the owner enters, and it is settled for the one after.
 func TestTheNextProcessSettlesALostKeyChange(t *testing.T) {
 	const lost, entered = "fixture-runtime-key-lost-0000000", "fixture-runtime-key-entered-0000"
-	for name, during := range map[string]string{"the key was replaced": "key-unknown", "the settlement was not saved": ""} {
+	for name, during := range map[string]string{
+		"the key was replaced":         "key-unknown",
+		"the settlement was not saved": "",
+	} {
 		t.Run(name, func(t *testing.T) {
 			d := prepared(t)
-			d.setup.Running, d.step = false, row{During: during, Faults: []fault{{On: "complete", Kind: "save"}}}
-			change := func(key string, named *connector.KeyRecovery) capability.KeyAnswer {
+			d.setup.Running, d.step = false, row{
+				During: during,
+				Faults: []fault{{On: "complete", Kind: "save"}},
+			}
+			change := func(key string, named *connector.KeyRecovery) capabilityport.KeyAnswer {
 				secret := connector.NewSecret(key)
-				return d.service.Change(context.Background(), capability.KeyRequest{TunnelID: "tunnel_entered", Key: &secret, Named: named != nil, Recovery: named})
+				return d.service.Change(context.Background(), capabilityport.KeyRequest{
+					TunnelID: "tunnel_entered",
+					Key:      &secret,
+					Named:    named != nil,
+					Recovery: named,
+				})
 			}
 			if out := change(lost, nil); out.Status != connector.RecordUnknown {
 				t.Fatal("the change was not cut off", out.Code)
@@ -414,7 +464,10 @@ func TestTheNextProcessSettlesALostKeyChange(t *testing.T) {
 			d.step, d.save = row{}, false
 			d.start()
 			fence := d.owner.Current(context.Background())
-			named := &connector.KeyRecovery{Generation: fence.Count("connectors.secureMcp.generation"), Revision: fence.Count("revision")}
+			named := &connector.KeyRecovery{
+				Generation: fence.Count("connectors.secureMcp.generation"),
+				Revision:   fence.Count("revision"),
+			}
 			if out := change(entered, nil); out.Status != connector.RecordRefused {
 				t.Fatal("a key that names no fence was taken", out.Code)
 			}
@@ -450,17 +503,26 @@ func TestConnectBindsTheFenceAfterTheClientCheck(t *testing.T) {
 	resume := make(chan struct{})
 	d.asking = func() { close(entered); <-resume }
 	key := connector.NewSecret("fixture-runtime-key-entered-0000")
-	change := capability.KeyChange{TunnelID: "tunnel_entered", Key: &key, Binding: connector.KeyBinding{
-		Revision: current.Count("revision"), ComputerID: current.Text("computer.computerId")}}
-	result := make(chan capability.KeyAnswer, 1)
+	change := capabilityport.KeyChange{
+		TunnelID: "tunnel_entered",
+		Key:      &key,
+		Binding: connector.KeyBinding{
+			Revision:   current.Count("revision"),
+			ComputerID: current.Text("computer.computerId"),
+		},
+	}
+	result := make(chan capabilityport.KeyAnswer, 1)
 	go func() { result <- d.service.Configure(t.Context(), change) }()
 	select {
 	case <-entered:
 	case early := <-result:
 		t.Fatal(early)
 	}
-	edited := d.owner.Ask(t.Context(), request.Asked{Kind: "general", Now: "2026-12-25T00:00:00.000Z",
-		Input: []byte(`{"openAtLaunch":"activity","sidebarDefault":"rail","activityDetail":"technical"}`)})
+	edited := d.owner.Ask(t.Context(), request.Asked{
+		Kind:  "general",
+		Now:   "2026-12-25T00:00:00.000Z",
+		Input: []byte(`{"openAtLaunch":"activity","sidebarDefault":"rail","activityDetail":"technical"}`),
+	})
 	close(resume)
 	got := <-result
 	if edited.Status != settingscap.Done || edited.Document.Count("revision") == current.Count("revision") {

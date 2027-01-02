@@ -12,8 +12,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -23,7 +23,9 @@ import (
 // RootID is a composing root as itself. It holds the root's pointer, so it
 // compares by identity: a connector of any other root, whatever that one's
 // values, is not joined to this owner.
-type RootID struct{ pointer any }
+type RootID struct {
+	pointer any
+}
 
 // RootOf identifies root; none has the zero value.
 func RootOf[R any](root *R) RootID {
@@ -44,14 +46,14 @@ type Deps struct {
 	// Renew refreshes the current approval; Authority resolves the settings
 	// authority of a publication.
 	Renew     func(context.Context) error
-	Authority func(context.Context, identity.Publication) (capability.CurrentOwnerApproval, error)
+	Authority func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error)
 	// Clock is the root's; Fallback serves a root without one.
 	Clock    func() clock.Clock
 	Fallback clock.Clock
 	// Gate gives each engine a lock of its own.
 	Gate func() gate.Gate
 	// Writes are the qualified journal and native owners.
-	Writes capability.MutationOwners
+	Writes capabilityport.MutationOwners
 }
 
 // Complete refuses a root without its own identity, without a function its
@@ -87,11 +89,13 @@ func (r *Deps) Held() (authority.PublicationIdentity, clock.Clock) {
 }
 
 // Capability is the engine of one edit over the owners of one root.
-type Capability struct{ d Deps }
+type Capability struct {
+	d Deps
+}
 
 var (
-	_ capability.MutationEngine = (*Capability)(nil)
-	_ capability.SettingsEngine = (*Capability)(nil)
+	_ capabilityport.MutationEngine = (*Capability)(nil)
+	_ capabilityport.SettingsEngine = (*Capability)(nil)
 )
 
 // New returns the engine over d.
@@ -123,7 +127,7 @@ func classify(err error) error {
 	return authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
 }
 
-func sameDescriptor(a, b client.MutationDescriptor) bool {
+func sameDescriptor(a, b clientport.MutationDescriptor) bool {
 	return a.FilePolicy == b.FilePolicy && a.WorkspaceID == b.WorkspaceID && a.Root == b.Root && a.ApprovedRoot == b.ApprovedRoot && slices.Equal(a.DeniedPaths, b.DeniedPaths) && slices.Equal(a.WriteDeniedPaths, b.WriteDeniedPaths)
 }
 

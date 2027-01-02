@@ -11,8 +11,18 @@ const (
 // Stopping is the start of the core's own stop.
 func Stopping(id, lifecycle string, at int64) Entry {
 	var duration int64
-	return Entry{ID: id, At: at, Source: stopSource, Kind: stopKind, Outcome: "pending", DurationMs: &duration,
-		Lifecycle: &Lifecycle{ID: lifecycle, Phase: "started"}}
+	return Entry{
+		ID:         id,
+		At:         at,
+		Source:     stopSource,
+		Kind:       stopKind,
+		Outcome:    "pending",
+		DurationMs: &duration,
+		Lifecycle: &Lifecycle{
+			ID:    lifecycle,
+			Phase: "started",
+		},
+	}
 }
 
 // Stopped is the end of the stop start began: done where every owner closed,
@@ -21,7 +31,10 @@ func Stopped(start Entry, id string, at int64, confirmed bool) Entry {
 	duration := max(0, at-start.At)
 	entry := start
 	entry.ID, entry.At, entry.DurationMs, entry.Outcome = id, at, &duration, "done"
-	entry.Lifecycle = &Lifecycle{ID: start.Lifecycle.ID, Phase: "observed"}
+	entry.Lifecycle = &Lifecycle{
+		ID:    start.Lifecycle.ID,
+		Phase: "observed",
+	}
 	if !confirmed {
 		code := unconfirmed
 		entry.Outcome, entry.Code = "unknown", &code

@@ -6,9 +6,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
@@ -25,7 +25,7 @@ func TestReadAnswersWhatIsStored(t *testing.T) {
 	if _, _, err := s.Read(gone); !errors.Is(err, ErrUnavailable) {
 		t.Fatal(err)
 	}
-	kept.loaded = func() error { return repo.ErrOperationUnsafe }
+	kept.loaded = func() error { return repoport.ErrOperationUnsafe }
 	if _, _, err := s.Read(background); !errors.Is(err, errUnsafe) {
 		t.Fatal(err)
 	}
@@ -36,8 +36,12 @@ func TestACancelledReadReturnsNoOperation(t *testing.T) {
 	cancel()
 	held := new(unused)
 	c, err := New(Deps{
-		Gate: &sync.Mutex{}, Records: held, Lease: held, Clock: held, Log: held,
-		SaveObservation: func(context.Context, peer.Observation) error { t.Fatal("unexpected observation"); return nil },
+		Gate:            &sync.Mutex{},
+		Records:         held,
+		Lease:           held,
+		Clock:           held,
+		Log:             held,
+		SaveObservation: func(context.Context, peerport.Observation) error { t.Fatal("unexpected observation"); return nil },
 	})
 	must(t, err)
 	if got, found, err := c.Read(ctx); err != ErrUnavailable || found || got != (operation.Record{}) {
@@ -47,8 +51,8 @@ func TestACancelledReadReturnsNoOperation(t *testing.T) {
 
 // A cancelled query must stop before any journal IO.
 type unused struct {
-	repo.Operations
-	client.Lease
-	client.Clock
-	client.Log
+	repoport.Operations
+	clientport.Lease
+	clientport.Clock
+	clientport.Log
 }

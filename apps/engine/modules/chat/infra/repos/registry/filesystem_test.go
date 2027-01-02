@@ -11,7 +11,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 )
 
 // spoilers turn a good file into something the app's own reader refuses to
@@ -46,7 +46,7 @@ func TestLoadRefusesAnUnsafeFile(t *testing.T) {
 			r, target := profile(t)
 			place(t, target, written(t, 1))
 			spoil(t, target)
-			if _, found, err := load(r, background); found || !errors.Is(err, repo.ErrRegistryUnsafe) {
+			if _, found, err := load(r, background); found || !errors.Is(err, repoport.ErrRegistryUnsafe) {
 				t.Fatal(found, err)
 			}
 		})
@@ -58,15 +58,15 @@ func TestTheDirectoryMustBeTheOwnersDirectory(t *testing.T) {
 		make func(*testing.T, string)
 		want error
 	}{
-		"a file": {func(t *testing.T, directory string) { must(t, os.WriteFile(directory, nil, 0o600)) }, repo.ErrRegistryUnsafe},
+		"a file": {func(t *testing.T, directory string) { must(t, os.WriteFile(directory, nil, 0o600)) }, repoport.ErrRegistryUnsafe},
 		"a symlink to a directory": {func(t *testing.T, directory string) {
 			must(t, os.Mkdir(directory+".real", 0o700))
 			must(t, os.Symlink(directory+".real", directory))
-		}, repo.ErrRegistryUnsafe},
+		}, repoport.ErrRegistryUnsafe},
 		"under a file": {func(t *testing.T, directory string) {
 			must(t, os.Remove(filepath.Dir(directory)))
 			must(t, os.WriteFile(filepath.Dir(directory), nil, 0o600))
-		}, repo.ErrRegistryUnreadable},
+		}, repoport.ErrRegistryUnreadable},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r, target := profile(t)
@@ -113,7 +113,10 @@ func TestTheStoredModeIgnoresTheMask(t *testing.T) {
 
 func TestTheReadBound(t *testing.T) {
 	data := written(t, 1)
-	for size, want := range map[int]error{maxBytes: nil, maxBytes + 1: repo.ErrRegistryCorrupt} {
+	for size, want := range map[int]error{
+		maxBytes:     nil,
+		maxBytes + 1: repoport.ErrRegistryCorrupt,
+	} {
 		r, target := profile(t)
 		place(t, target, append(bytes.Repeat([]byte{' '}, size-len(data)), data...))
 		if _, found, err := load(r, background); found != (want == nil) || !errors.Is(err, want) {

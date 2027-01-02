@@ -76,5 +76,8 @@ func NativeFailure(code string) Failure {
 			code = "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"
 		}
 	}
-	return Failure{Code: code, Source: "native-workspace"}
+	return Failure{
+		Code:   code,
+		Source: "native-workspace",
+	}
 }

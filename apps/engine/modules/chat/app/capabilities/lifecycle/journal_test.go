@@ -6,7 +6,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -85,20 +85,21 @@ func TestCancelledJournalReplyAndRevisionExhaustionFailClosed(t *testing.T) {
 	s, j, _, _ := holder(t)
 	h := admit(t, s, "1")
 	ctx, cancel := context.WithCancel(context.Background())
-	j.hook = func(repo.JournalWrite) { cancel() }
+	j.hook = func(repoport.JournalWrite) { cancel() }
 	if _, err := applyOn(s, ctx, h, enqueue()); !errors.Is(err, domain.ErrLifecycleCancelled) {
 		t.Fatal(err)
 	}
 	expectUnavailable(t, h)
 	for _, c := range []struct {
-		name            string
-		revision, fence uint64
+		name     string
+		revision uint64
+		fence    uint64
 	}{{"fence exhausted", 1, math.MaxUint64}, {"revision exhausted", math.MaxUint64, 0}} {
 		t.Run(c.name, func(t *testing.T) {
 			s, j, _, _ := holder(t)
 			h := admit(t, s, "1")
 			s.revision, s.fence = c.revision, c.fence
-			j.hook = func(repo.JournalWrite) { t.Fatal("journal write after counter exhaustion") }
+			j.hook = func(repoport.JournalWrite) { t.Fatal("journal write after counter exhaustion") }
 			if _, err := applyOn(s, context.Background(), h, enqueue()); !errors.Is(err, domain.ErrLifecycleUnsettled) {
 				t.Fatal("counter wrapped", err)
 			}
@@ -124,7 +125,7 @@ func TestUnknownSettlementJournalCannotRestorePositiveAfterKnownEffect(t *testin
 				b.sendHook = func(browser.SendCommand) { j.fault = "error" }
 			case "finish":
 				binding = running(t, s, h)
-				r.hook = func(repo.RetainRequest) { j.fault = "error" }
+				r.hook = func(repoport.RetainRequest) { j.fault = "error" }
 			case "cancel":
 				j.fault = "error"
 			}
@@ -135,7 +136,11 @@ func TestUnknownSettlementJournalCannotRestorePositiveAfterKnownEffect(t *testin
 			case "send":
 				_, err = sendOn(s, context.Background(), h, "prompt", 1000, "failed")
 			case "finish":
-				_, err = finishOn(s, context.Background(), h, binding, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("answer"))
+				_, err = finishOn(s, context.Background(), h, binding, turn.Result{
+					ID:      "result",
+					Outcome: turn.Completed,
+					Code:    "COMPLETED",
+				}, []byte("answer"))
 			case "cancel":
 				_, err = cancelOn(s, context.Background(), h, "cancel")
 			}
@@ -155,7 +160,7 @@ func commitCannotPublishAfterTheOriginalHandleIsReplaced(t *testing.T) {
 	s, j, _, _ := holder(t)
 	h := admit(t, s, "1")
 	copy := *h
-	j.hook = func(repo.JournalWrite) { s.handles[h.fixed.OperationID] = &copy }
+	j.hook = func(repoport.JournalWrite) { s.handles[h.fixed.OperationID] = &copy }
 	if _, err := h.transition(context.Background(), enqueue()); err != domain.ErrLifecycleUnsettled {
 		t.Fatal("the late receipt published over another handle", err)
 	}

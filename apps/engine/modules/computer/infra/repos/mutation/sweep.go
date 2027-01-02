@@ -124,7 +124,10 @@ func (d *disk) leftovers(ctx context.Context) (found []leftover, named bool) {
 			}
 			linked[key] = uint64(s.Ino)
 		}
-		found = append(found, leftover{name: name, found: s})
+		found = append(found, leftover{
+			name:  name,
+			found: s,
+		})
 	}
 	for _, key := range records {
 		var s unix.Stat_t

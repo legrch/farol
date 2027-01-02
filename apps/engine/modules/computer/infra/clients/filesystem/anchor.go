@@ -3,14 +3,16 @@ package filesystem
 import (
 	"strconv"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"golang.org/x/sys/unix"
+
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 type directoryPin struct {
-	parent, fd int
-	name       string
-	version    fileVersion
+	parent  int
+	fd      int
+	name    string
+	version fileVersion
 }
 type mutationWalk struct {
 	fs        mutationFS
@@ -45,7 +47,12 @@ func (w *mutationWalk) add(parent int, name string) (int, error) {
 			return -1, refusal("WORKSPACE_PATH_REFUSED")
 		}
 	}
-	w.pins = append(w.pins, directoryPin{parent: parent, fd: fd, name: name, version: v})
+	w.pins = append(w.pins, directoryPin{
+		parent:  parent,
+		fd:      fd,
+		name:    name,
+		version: v,
+	})
 	return fd, nil
 }
 func (w *mutationWalk) check() error {
@@ -63,7 +70,7 @@ func (w *mutationWalk) check() error {
 	}
 	return nil
 }
-func (m *Mutable) root(d client.MutationDescriptor) (*mutationWalk, int, error) {
+func (m *Mutable) root(d clientport.MutationDescriptor) (*mutationWalk, int, error) {
 	parts, err := components(d.Root, true, false)
 	if err != nil {
 		return nil, -1, err
@@ -105,7 +112,15 @@ func (m *Mutable) root(d client.MutationDescriptor) (*mutationWalk, int, error) 
 		m.fs.close(fd)
 		return nil, -1, refusal("WORKSPACE_ROOT_CHANGED")
 	}
-	walk := &mutationWalk{fs: m.fs, protected: m.protected, pins: []directoryPin{{fd: fd, parent: -1, version: version}}}
+	walk := &mutationWalk{
+		fs:        m.fs,
+		protected: m.protected,
+		pins: []directoryPin{{
+			fd:      fd,
+			parent:  -1,
+			version: version,
+		}},
+	}
 	for _, part := range parts {
 		fd, err = walk.add(fd, part)
 		if err != nil {

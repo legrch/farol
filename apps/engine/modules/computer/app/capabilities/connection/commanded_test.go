@@ -5,13 +5,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 func TestNothingIsStartedForACallerThatLeftDuringTheWithdrawal(t *testing.T) {
 	ctx, leave := context.WithCancel(context.Background())
-	w := &world{run: runSkipped, folders: fine(), looking: leave}
+	w := &world{
+		run:     runSkipped,
+		folders: fine(),
+		looking: leave,
+	}
 	if _, err := serve(t, w).Launch(ctx, LaunchCommand{MayStart: true}); err != nil {
 		t.Fatal(err)
 	}
@@ -25,9 +29,16 @@ func TestNothingIsStartedForACallerThatLeftDuringTheWithdrawal(t *testing.T) {
 // of the answer is lost.
 func TestAFailedSampleIsFollowedUpOnceTheCommandIsOver(t *testing.T) {
 	ctx := context.Background()
-	exited := connector.HealthSample{Runtime: "run", Seen: connector.ObserveTunnel("run", true, true)}
+	exited := connector.HealthSample{
+		Runtime: "run",
+		Seen:    connector.ObserveTunnel("run", true, true),
+	}
 	begin := func(t *testing.T) (*world, *Capability) {
-		w := &world{document: runs("ready"), busy: true, configuring: true}
+		w := &world{
+			document:    runs("ready"),
+			busy:        true,
+			configuring: true,
+		}
 		s := serve(t, w)
 		for range 2 {
 			if got, err := s.Judge(ctx, exited); err != nil || got.Refused != "CONNECTOR_TUNNEL_EXITED" {
@@ -77,7 +88,7 @@ type heard struct {
 	ended *error
 }
 
-func (h heard) Signal(ctx context.Context, _ capability.ConnectionEvent) { *h.ended = ctx.Err() }
+func (h heard) Signal(ctx context.Context, _ capabilityport.ConnectionEvent) { *h.ended = ctx.Err() }
 
 func TestTheWordOfACommandOutlivesItsCaller(t *testing.T) {
 	w := &world{}

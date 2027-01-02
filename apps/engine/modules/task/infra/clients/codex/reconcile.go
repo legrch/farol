@@ -18,7 +18,13 @@ func (c *Client) userMessages(ctx context.Context, threadID, turnID string, stop
 	cursors := map[string]bool{}
 	spent := paging(ctx)
 	for page := 0; page < evidencePageCount && (page == 0 || !spent()); page++ {
-		m, err := c.rpc(ctx, "thread/items/list", map[string]any{"threadId": threadID, "turnId": turnID, "cursor": cursor, "limit": evidencePageLimit, "sortDirection": "asc"})
+		m, err := c.rpc(ctx, "thread/items/list", map[string]any{
+			"threadId":      threadID,
+			"turnId":        turnID,
+			"cursor":        cursor,
+			"limit":         evidencePageLimit,
+			"sortDirection": "asc",
+		})
 		if err != nil {
 			return false, false, domain.ErrUnknown
 		}

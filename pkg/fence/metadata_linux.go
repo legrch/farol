@@ -45,7 +45,10 @@ type openedTree struct {
 }
 
 func newBroker(plan Plan, listener int) (*broker, error) {
-	b := &broker{listener: listener, calls: map[uint32]string{}}
+	b := &broker{
+		listener: listener,
+		calls:    map[uint32]string{},
+	}
 	m, ok := machineFor(runtime.GOARCH)
 	if !ok {
 		return nil, refuse(Confined)
@@ -68,7 +71,10 @@ func newBroker(plan Plan, listener int) (*broker, error) {
 // serve ends when no process holds the filter any more.
 func (b *broker) serve() {
 	for {
-		ready := []unix.PollFd{{Fd: int32(b.listener), Events: unix.POLLIN}}
+		ready := []unix.PollFd{{
+			Fd:     int32(b.listener),
+			Events: unix.POLLIN,
+		}}
 		if _, err := unix.Poll(ready, -1); err != nil && err != unix.EINTR {
 			return
 		}
@@ -82,7 +88,10 @@ func (b *broker) serve() {
 		if errno := b.control(unix.SECCOMP_IOCTL_NOTIF_RECV, unsafe.Pointer(&n)); errno != 0 {
 			continue // The caller died, or a signal interrupted the wait.
 		}
-		reply := answered{ID: n.ID, Error: -int32(b.answer(n))}
+		reply := answered{
+			ID:    n.ID,
+			Error: -int32(b.answer(n)),
+		}
 		_ = b.control(unix.SECCOMP_IOCTL_NOTIF_SEND, unsafe.Pointer(&reply))
 	}
 }
@@ -154,7 +163,10 @@ func (b *broker) resolve(n notice, c change) (int, []unix.Timespec, unix.Errno) 
 		if !c.follow {
 			flags |= unix.O_NOFOLLOW
 		}
-		object, err = unix.Openat2(from, name, &unix.OpenHow{Flags: flags, Resolve: unix.RESOLVE_NO_MAGICLINKS})
+		object, err = unix.Openat2(from, name, &unix.OpenHow{
+			Flags:   flags,
+			Resolve: unix.RESOLVE_NO_MAGICLINKS,
+		})
 		if err != nil {
 			if errno, ok := err.(unix.Errno); ok {
 				return -1, nil, errno
@@ -228,7 +240,11 @@ func (b *broker) read(caller string, c change) (string, []unix.Timespec, unix.Er
 	if c.times == 0 {
 		return name, now, 0
 	}
-	raw := make([]byte, map[timeUnit]int{nanoseconds: 32, microseconds: 32, seconds: 16}[c.unit])
+	raw := make([]byte, map[timeUnit]int{
+		nanoseconds:  32,
+		microseconds: 32,
+		seconds:      16,
+	}[c.unit])
 	if n, err := unix.Pread(memory, raw, int64(c.times)); err != nil || n != len(raw) {
 		return "", nil, unix.EFAULT
 	}
@@ -242,9 +258,15 @@ func (b *broker) read(caller string, c change) (string, []unix.Timespec, unix.Er
 			if word(2*index+1) < 0 || word(2*index+1) >= 1e6 {
 				return "", nil, unix.EINVAL
 			}
-			times = append(times, unix.Timespec{Sec: word(2 * index), Nsec: word(2*index+1) * 1000})
+			times = append(times, unix.Timespec{
+				Sec:  word(2 * index),
+				Nsec: word(2*index+1) * 1000,
+			})
 		default:
-			times = append(times, unix.Timespec{Sec: word(2 * index), Nsec: word(2*index + 1)})
+			times = append(times, unix.Timespec{
+				Sec:  word(2 * index),
+				Nsec: word(2*index + 1),
+			})
 		}
 	}
 	return name, times, 0

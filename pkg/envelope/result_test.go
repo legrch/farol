@@ -37,16 +37,25 @@ func (c *codedTest) FailureCode() string {
 	return c.Code
 }
 
-func refusal(code string) *codedTest { return &codedTest{Code: code, kind: failure.Refused} }
+func refusal(code string) *codedTest {
+	return &codedTest{
+		Code: code,
+		kind: failure.Refused,
+	}
+}
 
 // uncodedTest is classified but has no code, as release failure types are.
-type uncodedTest struct{ kind failure.Kind }
+type uncodedTest struct {
+	kind failure.Kind
+}
 
 func (u *uncodedTest) Error() string      { return "uncoded" }
 func (u *uncodedTest) Kind() failure.Kind { return u.kind }
 
 // unclassifiedTest carries a Code field and no classification.
-type unclassifiedTest struct{ Code string }
+type unclassifiedTest struct {
+	Code string
+}
 
 func (u *unclassifiedTest) Error() string { return u.Code }
 
@@ -75,7 +84,10 @@ func replacedIngressOutcome(value any, err error) (*Outcome, error) {
 	if err != nil {
 		var f *codedTest
 		if errors.As(err, &f) {
-			return &Outcome{Status: "refused", Code: f.Code}, nil
+			return &Outcome{
+				Status: "refused",
+				Code:   f.Code,
+			}, nil
 		}
 		return nil, err
 	}
@@ -83,7 +95,10 @@ func replacedIngressOutcome(value any, err error) (*Outcome, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Outcome{Status: "ok", Data: raw}, nil
+	return &Outcome{
+		Status: "ok",
+		Data:   raw,
+	}, nil
 }
 
 // summary names what a caller observes: the outcome, or whether the original
@@ -125,55 +140,95 @@ func TestResultMatchesTheReplacedAuthorityMapping(t *testing.T) {
 		{name: "wrapped twice", err: fmt.Errorf("y: %w", fmt.Errorf("x: %w", codedA))},
 		{name: "join of two coded refusals, first code wins", err: errors.Join(codedA, codedB)},
 		{
-			name: "typed-nil coded pointer inside a non-nil error", err: fmt.Errorf("x: %w", (*codedTest)(nil)),
-			intended: "the replaced mapper dereferenced a nil pointer; a nil classified node is Unknown", want: "unknown",
+			name:     "typed-nil coded pointer inside a non-nil error",
+			err:      fmt.Errorf("x: %w", (*codedTest)(nil)),
+			intended: "the replaced mapper dereferenced a nil pointer; a nil classified node is Unknown",
+			want:     "unknown",
 		},
 		{name: "plain error", err: errors.New("plain")},
 		{name: "unclassified struct error with a Code field", err: &unclassifiedTest{Code: "NOT_CLASSIFIED"}},
 		{
-			name: "failure.Error Refused", err: failure.New(failure.Refused, "KERNEL_REFUSED"),
-			intended: "the replaced mapper did not recognise *failure.Error", want: "refused:KERNEL_REFUSED:",
+			name:     "failure.Error Refused",
+			err:      failure.New(failure.Refused, "KERNEL_REFUSED"),
+			intended: "the replaced mapper did not recognise *failure.Error",
+			want:     "refused:KERNEL_REFUSED:",
 		},
 		{
-			name: "failure.Error Unavailable", err: failure.New(failure.Unavailable, "KERNEL_UNAVAILABLE"),
-			intended: "the replaced mapper did not recognise *failure.Error", want: "unavailable:KERNEL_UNAVAILABLE:",
+			name:     "failure.Error Unavailable",
+			err:      failure.New(failure.Unavailable, "KERNEL_UNAVAILABLE"),
+			intended: "the replaced mapper did not recognise *failure.Error",
+			want:     "unavailable:KERNEL_UNAVAILABLE:",
 		},
 		{name: "failure.Error Failed", err: failure.New(failure.Failed, "KERNEL_FAILED")},
 		{name: "failure.Error Unknown", err: failure.New(failure.Unknown, "KERNEL_UNKNOWN")},
 		{
-			name: "failure.Wrap over a plain cause", err: failure.Wrap(failure.Refused, "KERNEL_WRAPPED", errors.New("plain cause")),
-			intended: "the replaced mapper did not recognise *failure.Error", want: "refused:KERNEL_WRAPPED:",
+			name:     "failure.Wrap over a plain cause",
+			err:      failure.Wrap(failure.Refused, "KERNEL_WRAPPED", errors.New("plain cause")),
+			intended: "the replaced mapper did not recognise *failure.Error",
+			want:     "refused:KERNEL_WRAPPED:",
 		},
 		{
-			name: "graph over 128 nodes", err: deep,
-			intended: "a graph past the walk budget cannot be shown free of an unknown effect", want: "unknown",
+			name:     "graph over 128 nodes",
+			err:      deep,
+			intended: "a graph past the walk budget cannot be shown free of an unknown effect",
+			want:     "unknown",
 		},
-		{name: "classified store wrapper over an unclassified cause", err: fmt.Errorf("x: %w", &storeWrapperTest{cause: errors.New("native cause")})},
+		{
+			name: "classified store wrapper over an unclassified cause",
+			err:  fmt.Errorf("x: %w", &storeWrapperTest{cause: errors.New("native cause")}),
+		},
 		{name: "classified store wrapper without a cause", err: &storeWrapperTest{}},
-		{name: "classified store wrapper over a joined cause", err: &storeWrapperTest{cause: errors.Join(errors.New("a"), errors.New("b"))}},
 		{
-			name: "outcome-unknown store wrapper over an unclassified cause", err: &storeWrapperTest{unknown: true, cause: errors.New("native cause")},
-			intended: "an outcome-unknown commit was reported as refused; AGENTS.md forbids reinterpreting an unknown outcome", want: "unknown",
+			name: "classified store wrapper over a joined cause",
+			err:  &storeWrapperTest{cause: errors.Join(errors.New("a"), errors.New("b"))},
 		},
 		{
-			name: "outcome-unknown store wrapper without a cause", err: &storeWrapperTest{unknown: true},
-			intended: "an outcome-unknown commit was reported as refused; AGENTS.md forbids reinterpreting an unknown outcome", want: "unknown",
+			name: "outcome-unknown store wrapper over an unclassified cause",
+			err: &storeWrapperTest{
+				unknown: true,
+				cause:   errors.New("native cause"),
+			},
+			intended: "an outcome-unknown commit was reported as refused; AGENTS.md forbids reinterpreting an unknown outcome",
+			want:     "unknown",
 		},
 		{
-			name: "unknown-effect code classified Unknown, direct", err: &codedTest{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", kind: failure.Unknown},
-			intended: "an unknown effect is never a refusal (AGENTS.md, ADR-0002 §9)", want: "unknown",
+			name:     "outcome-unknown store wrapper without a cause",
+			err:      &storeWrapperTest{unknown: true},
+			intended: "an outcome-unknown commit was reported as refused; AGENTS.md forbids reinterpreting an unknown outcome",
+			want:     "unknown",
 		},
 		{
-			name: "unknown-effect code wrapped", err: fmt.Errorf("x: %w", &codedTest{Code: "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED", kind: failure.Unknown}),
-			intended: "an unknown effect is never a refusal (AGENTS.md, ADR-0002 §9)", want: "unknown",
+			name: "unknown-effect code classified Unknown, direct",
+			err: &codedTest{
+				Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+				kind: failure.Unknown,
+			},
+			intended: "an unknown effect is never a refusal (AGENTS.md, ADR-0002 §9)",
+			want:     "unknown",
 		},
 		{
-			name: "unknown-effect code joined with an ordinary refusal", err: errors.Join(codedA, &codedTest{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", kind: failure.Unknown}),
-			intended: "an unknown effect is never a refusal (AGENTS.md, ADR-0002 §9)", want: "unknown",
+			name: "unknown-effect code wrapped",
+			err: fmt.Errorf("x: %w", &codedTest{
+				Code: "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED",
+				kind: failure.Unknown,
+			}),
+			intended: "an unknown effect is never a refusal (AGENTS.md, ADR-0002 §9)",
+			want:     "unknown",
 		},
 		{
-			name: "join of a coded refusal and a plain error", err: errors.Join(codedA, errors.New("plain")),
-			intended: "ADR-0002 section 9 never reports a graph with an unclassified branch as a clean refusal", want: "unknown",
+			name: "unknown-effect code joined with an ordinary refusal",
+			err: errors.Join(codedA, &codedTest{
+				Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+				kind: failure.Unknown,
+			}),
+			intended: "an unknown effect is never a refusal (AGENTS.md, ADR-0002 §9)",
+			want:     "unknown",
+		},
+		{
+			name:     "join of a coded refusal and a plain error",
+			err:      errors.Join(codedA, errors.New("plain")),
+			intended: "ADR-0002 section 9 never reports a graph with an unclassified branch as a clean refusal",
+			want:     "unknown",
 		},
 	}
 	for _, row := range rows {
@@ -211,7 +266,10 @@ func TestResultMatchesTheReplacedAuthorityMapping(t *testing.T) {
 
 func TestResult(t *testing.T) {
 	plain := errors.New("plain")
-	unavailable := &codedTest{Code: "NOT_READY", kind: failure.Unavailable}
+	unavailable := &codedTest{
+		Code: "NOT_READY",
+		kind: failure.Unavailable,
+	}
 	cases := []struct {
 		name string
 		err  error
@@ -221,8 +279,14 @@ func TestResult(t *testing.T) {
 		{"unavailable with its code", fmt.Errorf("x: %w", unavailable), "unavailable:NOT_READY:"},
 		{"empty code is unknown", refusal(""), "unknown"},
 		{"empty kernel code is unknown", failure.New(failure.Refused, ""), "unknown"},
-		{"unknown kind is unknown", &codedTest{Code: "U", kind: failure.Unknown}, "unknown"},
-		{"failed kind is unknown", &codedTest{Code: "F", kind: failure.Failed}, "unknown"},
+		{"unknown kind is unknown", &codedTest{
+			Code: "U",
+			kind: failure.Unknown,
+		}, "unknown"},
+		{"failed kind is unknown", &codedTest{
+			Code: "F",
+			kind: failure.Failed,
+		}, "unknown"},
 		{"unknown cause under a refusal is unknown", failure.Wrap(failure.Refused, "R", failure.New(failure.Unknown, "U")), "unknown"},
 		{"first code disagrees with the graph kind", errors.Join(unavailable, refusal("R")), "unknown"},
 		{"first code agrees with the graph kind", errors.Join(refusal("R"), unavailable), "refused:R:"},
@@ -258,7 +322,10 @@ func (d describedTest) FailureData() json.RawMessage { return json.RawMessage(d.
 // The data a module gives its refusal reaches the caller with the code, and
 // never makes a refusal of an outcome that is not known.
 func TestResultCarriesTheDataOfARefusal(t *testing.T) {
-	refused := describedTest{codedTest: refusal("DENIED"), data: `{"why":"policy"}`}
+	refused := describedTest{
+		codedTest: refusal("DENIED"),
+		data:      `{"why":"policy"}`,
+	}
 	out, err := Result(nil, fmt.Errorf("read: %w", refused))
 	if err != nil || out.Status != "refused" || out.Code != "DENIED" || string(out.Data) != refused.data {
 		t.Fatal(out, err)
@@ -269,7 +336,13 @@ func TestResultCarriesTheDataOfARefusal(t *testing.T) {
 	for _, uncertain := range []error{
 		errors.Join(refused, errors.New("no answer")),
 		failure.Wrap(failure.Unknown, "unknown", refused),
-		describedTest{codedTest: &codedTest{Code: "DENIED", kind: failure.Failed}, data: refused.data},
+		describedTest{
+			codedTest: &codedTest{
+				Code: "DENIED",
+				kind: failure.Failed,
+			},
+			data: refused.data,
+		},
 	} {
 		if out, err := Result(nil, uncertain); out != nil || err != uncertain {
 			t.Fatal("an unknown outcome became an answer", out, err)

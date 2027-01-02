@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
@@ -47,7 +47,11 @@ func TestTheOwnerSeesTheirTasksWhateverIsGranted(t *testing.T) {
 func TestATurnCodexReportedAsEndedIsNotOfferedAStop(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
-	if err := e.Codex.Report("op", task.ExecutionEvent{EventID: "end", Kind: task.ProviderTerminal, ReportedLifecycle: task.Completed}); err != nil {
+	if err := e.Codex.Report("op", task.ExecutionEvent{
+		EventID:           "end",
+		Kind:              task.ProviderTerminal,
+		ReportedLifecycle: task.Completed,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	way := &handofffixture.OwnerWay{E: e.Engine}
@@ -64,7 +68,11 @@ func TestTheListOffersStopAfterARestartWithoutLookingForCodex(t *testing.T) {
 	e := start(t)
 	e.created("op")
 	e = e.restart()
-	way := &handofffixture.OwnerWay{E: e.Engine, Gone: true, Reachable: true}
+	way := &handofffixture.OwnerWay{
+		E:         e.Engine,
+		Gone:      true,
+		Reachable: true,
+	}
 	o := e.switchedOff().owner(way)
 	rows, err := rowsOf(context.Background(), o)
 	if err != nil || len(rows) != 1 || !rows[0].CanStop || way.Sought != 0 {
@@ -77,46 +85,67 @@ func TestTheListOffersStopAfterARestartWithoutLookingForCodex(t *testing.T) {
 	// A turn whose end was reported takes no stop, wherever Codex could be found.
 	e = start(t)
 	e.created("op")
-	if err := e.Codex.Report("op", task.ExecutionEvent{EventID: "end", Kind: task.ProviderTerminal, ReportedLifecycle: task.Completed}); err != nil {
+	if err := e.Codex.Report("op", task.ExecutionEvent{
+		EventID:           "end",
+		Kind:              task.ProviderTerminal,
+		ReportedLifecycle: task.Completed,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	e = e.restart()
-	rows, err = rowsOf(context.Background(), e.switchedOff().owner(&handofffixture.OwnerWay{E: e.Engine, Gone: true, Reachable: true}))
+	rows, err = rowsOf(context.Background(), e.switchedOff().owner(&handofffixture.OwnerWay{
+		E:         e.Engine,
+		Gone:      true,
+		Reachable: true,
+	}))
 	if err != nil || len(rows) != 1 || rows[0].CanStop {
 		t.Fatal(rows, err)
 	}
 }
 
 type listed struct {
-	capability.ProfileJournal
-	rows []repo.ProfileTask
+	capabilityport.ProfileJournal
+	rows []repoport.ProfileTask
 }
 
-func (l listed) List(context.Context) ([]repo.ProfileTask, error) { return l.rows, nil }
+func (l listed) List(context.Context) ([]repoport.ProfileTask, error) { return l.rows, nil }
 
 func TestTheOwnersListPutsWorkFirstThenTheLastHeardOf(t *testing.T) {
 	e := start(t)
-	stored := func(n int, lifecycle task.Lifecycle, seen uint64) repo.ProfileTask {
-		var found repo.ProfileTask
+	stored := func(n int, lifecycle task.Lifecycle, seen uint64) repoport.ProfileTask {
+		var found repoport.ProfileTask
 		found.Seen = seen
 		id := fmt.Sprintf("t-%024d", n)
 		run := task.Run{Lifecycle: lifecycle}
 		if lifecycle != task.Unknown {
-			run.DispatchID, run.Reference = "dispatch", task.Reference{ThreadID: "thread", TurnID: "turn"}
+			run.DispatchID, run.Reference = "dispatch", task.Reference{
+				ThreadID: "thread",
+				TurnID:   "turn",
+			}
 		}
-		found.Snapshot.Task = restored(t, task.Stored{Admission: owners(id), ID: id, Binding: e.Grant.Selection.Binding(), Run: run})
+		found.Snapshot.Task = restored(t, task.Stored{
+			Admission: owners(id),
+			ID:        id,
+			Binding:   e.Grant.Selection.Binding(),
+			Run:       run,
+		})
 		return found
 	}
-	rows := []repo.ProfileTask{stored(1, task.Completed, 0), stored(2, task.Completed, 10), stored(3, task.Running, 5),
+	rows := []repoport.ProfileTask{stored(1, task.Completed, 0), stored(2, task.Completed, 10), stored(3, task.Running, 5),
 		stored(4, task.Failed, 20), stored(5, task.Unknown, 0), stored(6, task.Completed, 0)}
 	other, chat := stored(7, task.Running, 99), stored(8, task.Running, 99)
 	other.Snapshot.Task = revised(t, other.Snapshot.Task, func(v *task.Stored) { v.Admission.Binding.OwnerID = "another" })
-	chat.Snapshot.Task = revised(t, chat.Snapshot.Task, func(v *task.Stored) { v.Parent = task.Parent{ThreadID: "thread", TurnID: "turn"} })
+	chat.Snapshot.Task = revised(t, chat.Snapshot.Task, func(v *task.Stored) {
+		v.Parent = task.Parent{
+			ThreadID: "thread",
+			TurnID:   "turn",
+		}
+	})
 	ended := stored(9, task.Running, 15)
 	ended.Reported = task.Completed
 	// A report ends only the running turn it was made of: not a turn about to
 	// start, though a message to the ended one may still be pending.
-	reported := func(n int, lifecycle task.Lifecycle, seen uint64, pending task.Action) repo.ProfileTask {
+	reported := func(n int, lifecycle task.Lifecycle, seen uint64, pending task.Action) repoport.ProfileTask {
 		found := stored(n, lifecycle, seen)
 		found.Reported, found.Pending, found.Snapshot.Pending = task.Completed, pending, "next"
 		return found

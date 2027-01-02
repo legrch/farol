@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -59,18 +59,21 @@ func (c *ownedCompletionDouble) Read(ctx context.Context, w process.Window) (*pr
 	return c.terminalChildDouble.Read(ctx, w)
 }
 
-func (c *ownedCompletionDouble) Cancel(context.Context) (*client.CancelReceipt, error) {
+func (c *ownedCompletionDouble) Cancel(context.Context) (*clientport.CancelReceipt, error) {
 	c.outsideGate()
 	c.cancels++
 	if c.beforeCancel != nil {
 		c.beforeCancel()
 	}
-	return &client.CancelReceipt{Handle: c.handle, Status: c.cancelStatus}, nil
+	return &clientport.CancelReceipt{
+		Handle: c.handle,
+		Status: c.cancelStatus,
+	}, nil
 }
 
 type ownedLaunchDouble struct {
 	seal  process.Seal
-	child client.Child
+	child clientport.Child
 	calls int
 	after func()
 }
@@ -80,7 +83,7 @@ func (*ownedLaunchDouble) MatchesPolicy(authority.Snapshot) bool { return true }
 
 func (p *ownedLaunchDouble) Seal() process.Seal { return p.seal }
 
-func (p *ownedLaunchDouble) Spawn(ctx context.Context, r client.Spawn) (client.Child, error) {
+func (p *ownedLaunchDouble) Spawn(ctx context.Context, r clientport.Spawn) (clientport.Child, error) {
 	if err := r.Check(ctx); err != nil {
 		return nil, err
 	}
@@ -128,9 +131,19 @@ func newOwnedFixture(t *testing.T, stdout, stderr []byte, startChild bool) owned
 	t.Helper()
 	_, clock, e, r, p := setup(t)
 	gate := &sync.Mutex{}
-	child := &ownedCompletionDouble{terminalChildDouble: &terminalChildDouble{stdout: stdout, stderr: stderr},
-		handle: "owned-child", gate: gate, cancelStatus: process.CancelStatusRequested}
-	launch := &ownedLaunchDouble{seal: p.seal, child: child}
+	child := &ownedCompletionDouble{
+		terminalChildDouble: &terminalChildDouble{
+			stdout: stdout,
+			stderr: stderr,
+		},
+		handle:       "owned-child",
+		gate:         gate,
+		cancelStatus: process.CancelStatusRequested,
+	}
+	launch := &ownedLaunchDouble{
+		seal:  p.seal,
+		child: child,
+	}
 	lease := &ownedExecutionDouble{startedExecution: e}
 	s, err := opened("operation", connectorScopeDouble(), lease, launch, r, gate, clock)
 	if err != nil {
@@ -167,16 +180,18 @@ func refuseOwned(t *testing.T, s *live) error {
 // Paged output, clocks, authority and physical roots are explicit doubles.
 // No process, native filesystem, persistence or provider qualification here.
 type terminalChildDouble struct {
-	stdout, stderr []byte
-	reads, cancels int
-	pageBytes      int
-	running        bool
-	mutate         func(int, *process.Observation)
+	stdout    []byte
+	stderr    []byte
+	reads     int
+	cancels   int
+	pageBytes int
+	running   bool
+	mutate    func(int, *process.Observation)
 }
 
 func (*terminalChildDouble) Handle() string { return "owned-child" }
 
-func (c *terminalChildDouble) Cancel(context.Context) (*client.CancelReceipt, error) {
+func (c *terminalChildDouble) Cancel(context.Context) (*clientport.CancelReceipt, error) {
 	c.cancels++
 	return nil, &domain.NativeFailure{Unknown: true}
 }
@@ -195,10 +210,21 @@ func (c *terminalChildDouble) Read(_ context.Context, w process.Window) (*proces
 		return data[offset:end]
 	}
 	code := 4
-	out := &process.Observation{Handle: c.Handle(), Root: process.RootExited, Waited: true, ExitCode: &code,
-		GroupCleanup: process.CleanupConfirmed, DescendantCleanup: process.CleanupConfirmed, OutputDrained: true,
-		Stdout: window(c.stdout, w.StdoutOffset), Stderr: window(c.stderr, w.StderrOffset),
-		StdoutOffset: w.StdoutOffset, StderrOffset: w.StderrOffset, StdoutBytes: uint64(len(c.stdout)), StderrBytes: uint64(len(c.stderr))}
+	out := &process.Observation{
+		Handle:            c.Handle(),
+		Root:              process.RootExited,
+		Waited:            true,
+		ExitCode:          &code,
+		GroupCleanup:      process.CleanupConfirmed,
+		DescendantCleanup: process.CleanupConfirmed,
+		OutputDrained:     true,
+		Stdout:            window(c.stdout, w.StdoutOffset),
+		Stderr:            window(c.stderr, w.StderrOffset),
+		StdoutOffset:      w.StdoutOffset,
+		StderrOffset:      w.StderrOffset,
+		StdoutBytes:       uint64(len(c.stdout)),
+		StderrBytes:       uint64(len(c.stderr)),
+	}
 	out.StdoutNext, out.StderrNext = w.StdoutOffset+uint64(len(out.Stdout)), w.StderrOffset+uint64(len(out.Stderr))
 	if c.running {
 		out.Root, out.Waited, out.ExitCode = process.RootRunning, false, nil
@@ -261,8 +287,9 @@ func TestOwnedCompletionMissingUnknownAndCancelledNeverRetry(t *testing.T) {
 // another wait.
 func TestOwnedCompletionRepeatsItsFailureCode(t *testing.T) {
 	for _, c := range []struct {
-		fault, code string
-		wait        func(context.CancelFunc) error
+		fault string
+		code  string
+		wait  func(context.CancelFunc) error
 	}{
 		{"missing", "PROCESS_COMPLETION_UNAVAILABLE", nil},
 		{"unknown", "PROCESS_OUTCOME_UNKNOWN", func(context.CancelFunc) error { return &domain.NativeFailure{Unknown: true} }},

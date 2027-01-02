@@ -3,8 +3,8 @@ package policy_test
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	policycap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 )
 
 func TestTaskSettingsIdentityMapsEveryPolicyStatus(t *testing.T) {
@@ -14,19 +14,37 @@ func TestTaskSettingsIdentityMapsEveryPolicyStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if digest.Kind != capability.TaskSettingsPolicyValid || digest.SHA256 == "" {
+	if digest.Kind != capabilityport.TaskSettingsPolicyValid || digest.SHA256 == "" {
 		t.Fatalf("fixture policy is not ready: %#v", digest)
 	}
 	cases := []struct {
 		name    string
-		service *policy.Capability
+		service *policycap.Capability
 		raw     []byte
-		want    capability.TaskSettingsPolicyIdentity
+		want    capabilityport.TaskSettingsPolicyIdentity
 		wantErr bool
 	}{
-		{name: "ready", service: service, raw: valid, want: capability.TaskSettingsPolicyIdentity{Kind: capability.TaskSettingsPolicyValid, SHA256: digest.SHA256}},
-		{name: "missing", service: service, raw: nil, want: capability.TaskSettingsPolicyIdentity{Kind: capability.TaskSettingsPolicyMissing}},
-		{name: "invalid", service: service, raw: []byte(`{}`), want: capability.TaskSettingsPolicyIdentity{Kind: capability.TaskSettingsPolicyInvalid}},
+		{
+			name:    "ready",
+			service: service,
+			raw:     valid,
+			want: capabilityport.TaskSettingsPolicyIdentity{
+				Kind:   capabilityport.TaskSettingsPolicyValid,
+				SHA256: digest.SHA256,
+			},
+		},
+		{
+			name:    "missing",
+			service: service,
+			raw:     nil,
+			want:    capabilityport.TaskSettingsPolicyIdentity{Kind: capabilityport.TaskSettingsPolicyMissing},
+		},
+		{
+			name:    "invalid",
+			service: service,
+			raw:     []byte(`{}`),
+			want:    capabilityport.TaskSettingsPolicyIdentity{Kind: capabilityport.TaskSettingsPolicyInvalid},
+		},
 		{name: "unavailable owner", service: nil, raw: valid, wantErr: true},
 	}
 	for _, c := range cases {

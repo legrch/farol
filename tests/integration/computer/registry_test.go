@@ -9,24 +9,30 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/dispatch"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/server"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
-	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/netgex/command"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	dispatchcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/dispatch"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	servercli "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/server"
+	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	"github.com/legrch/farol/pkg/clock"
 )
 
 // goServer is the Go server with the two tools of the recorded transcripts.
 func goServer() command.Command {
-	opener, err := dispatch.New(dispatch.Deps{Entry: connector.Entry{Timers: clock.System{}}, Tools: fixtures{}, Timers: clock.System{}, WithTimeout: context.WithTimeout})
+	opener, err := dispatchcap.New(dispatchcap.Deps{
+		Entry:       connectorclient.Entry{Timers: clock.System{}},
+		Tools:       fixtures{},
+		Timers:      clock.System{},
+		WithTimeout: context.WithTimeout,
+	})
 	if err != nil {
 		panic(err)
 	}
-	return server.New(opener)
+	return servercli.New(opener)
 }
 
 func serveUnderTest(args []string) int {
@@ -35,11 +41,13 @@ func serveUnderTest(args []string) int {
 
 type fixtures struct{}
 
-func (fixtures) Open(_ context.Context, session capability.ToolSession) (capability.ToolRegistry, func(context.Context), error) {
+func (fixtures) Open(_ context.Context, session capabilityport.ToolSession) (capabilityport.ToolRegistry, func(context.Context), error) {
 	return fixtureTools{session}, func(context.Context) {}, nil
 }
 
-type fixtureTools struct{ capability.ToolSession }
+type fixtureTools struct {
+	capabilityport.ToolSession
+}
 
 func (fixtureTools) List() []byte {
 	const schema, annotations = `"inputSchema":{"type":"object","$schema":"https://json-schema.org/draft/2020-12/schema","properties":`,
@@ -53,11 +61,14 @@ func (fixtureTools) List() []byte {
 
 func (t fixtureTools) Call(ctx context.Context, name string, arguments []byte) ([]byte, error) {
 	if name != "fixture_read" && name != "fixture_effect" {
-		return nil, capability.ErrUnknownTool
+		return nil, capabilityport.ErrUnknownTool
 	}
 	var given map[string]any
 	_ = json.Unmarshal(arguments, &given)
-	work := fixtureWork{session: t.ToolSession, name: name}
+	work := fixtureWork{
+		session: t.ToolSession,
+		name:    name,
+	}
 	for _, field := range []struct {
 		name string
 		into *string
@@ -78,7 +89,7 @@ func (t fixtureTools) Call(ctx context.Context, name string, arguments []byte) (
 	if _, more := given["more"]; more {
 		return invalid(name, `Unrecognized key: "more"`)
 	}
-	id, err := connector.IDs{}.NewID()
+	id, err := connectorclient.IDs{}.NewID()
 	if err != nil {
 		return nil, err
 	}
@@ -97,21 +108,33 @@ func invalid(name, problem string) ([]byte, error) {
 }
 
 type fixtureWork struct {
-	session                   capability.ToolSession
-	id, name, operation, text string
+	session   capabilityport.ToolSession
+	id        string
+	name      string
+	operation string
+	text      string
 }
 
-func (w fixtureWork) Effect() capability.ToolEffect {
+func (w fixtureWork) Effect() capabilityport.ToolEffect {
 	effect := w.operation != ""
-	return capability.ToolEffect{Effect: effect, Changes: effect, Family: w.name, OperationID: w.operation}
+	return capabilityport.ToolEffect{
+		Effect:      effect,
+		Changes:     effect,
+		Family:      w.name,
+		OperationID: w.operation,
+	}
 }
 
-func (w fixtureWork) Run(ctx context.Context, attempt capability.ToolAttempt) *document.Object {
+func (w fixtureWork) Run(ctx context.Context, attempt capabilityport.ToolAttempt) *document.Object {
 	method := "computer.workspace.list"
 	if w.operation != "" {
 		method = "computer.workspace.write"
 	}
-	got, err := w.session.Member.Call(ctx, client.MemberCall{Method: method, OperationID: w.operation, Body: document.Compact(document.New(pair("text", w.text)))})
+	got, err := w.session.Member.Call(ctx, clientport.MemberCall{
+		Method:      method,
+		OperationID: w.operation,
+		Body:        document.Compact(document.New(pair("text", w.text))),
+	})
 	var fault *failure.Error
 	switch {
 	case errors.As(err, &fault) && fault.Kind() == failure.Unknown:
@@ -135,11 +158,11 @@ func (w fixtureWork) Run(ctx context.Context, attempt capability.ToolAttempt) *d
 	return answer
 }
 
-func (w fixtureWork) Fail(attempt capability.ToolAttempt, status, code string) *document.Object {
+func (w fixtureWork) Fail(attempt capabilityport.ToolAttempt, status, code string) *document.Object {
 	return document.New(append(w.named(), pair("status", status), pair("code", code), pair("retry", "never"), pair("resent", attempt.Resent))...)
 }
 
-func (fixtureWork) Finish(_ context.Context, _ capability.ToolAttempt, answer *document.Object) *document.Object {
+func (fixtureWork) Finish(_ context.Context, _ capabilityport.ToolAttempt, answer *document.Object) *document.Object {
 	return answer
 }
 
@@ -153,4 +176,9 @@ func (w fixtureWork) named() []document.Pair {
 	return pairs
 }
 
-func pair(key string, value any) document.Pair { return document.Pair{Key: key, Value: value} }
+func pair(key string, value any) document.Pair {
+	return document.Pair{
+		Key:   key,
+		Value: value,
+	}
+}

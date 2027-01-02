@@ -21,7 +21,10 @@ func native(t *testing.T, request wire.Request, more string) []byte {
 // The reason is a diagnostic only: one that the wire does not know costs no
 // connection and no other effect.
 func TestAnUnfamiliarNativeReasonIsUnclassified(t *testing.T) {
-	for name, c := range map[string]struct{ more, want string }{
+	for name, c := range map[string]struct {
+		more string
+		want string
+	}{
 		"unfamiliar": {`,"nativeRefusalReason":"a_newer_reason"`, "unclassified"},
 		"a number":   {`,"nativeRefusalReason":7`, "unclassified"},
 		"missing":    {"", "unclassified"},

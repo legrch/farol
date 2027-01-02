@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -18,7 +18,10 @@ func TestALeaseOnlyShortensTheExecution(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer cancel()
-	for lease, want := range map[time.Duration]time.Duration{15 * time.Second: 13 * time.Second, time.Minute: 27 * time.Second} {
+	for lease, want := range map[time.Duration]time.Duration{
+		15 * time.Second: 13 * time.Second,
+		time.Minute:      27 * time.Second,
+	} {
 		leased := b.Until(total, now.Add(lease))
 		// The settlement of an effect outlives its call, and so does this limit.
 		execution, leave := b.Execution(context.WithoutCancel(leased))
@@ -32,7 +35,7 @@ func TestALeaseOnlyShortensTheExecution(t *testing.T) {
 	}
 	// Stored when the lease is nearly over: nothing is sent, and that is known.
 	late := b.Until(total, now.Add(time.Second))
-	receipt, err := b.Provider(&taskBudgetProviderTest{}).DispatchObserved(late, client.Dispatch{}, nil, nil)
+	receipt, err := b.Provider(&taskBudgetProviderTest{}).DispatchObserved(late, clientport.Dispatch{}, nil, nil)
 	if err != nil || receipt.State != task.Rejected || receipt.Code != "TASK_REQUEST_DEADLINE_EXPIRED" {
 		t.Fatal(receipt, err)
 	}

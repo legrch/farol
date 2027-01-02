@@ -26,8 +26,14 @@ func event(t *testing.T, kind, relative string) json.RawMessage {
 	if relative != "" {
 		target["relativePath"] = relative
 	}
-	raw, err := json.Marshal(map[string]any{"at": time.Now().UnixMilli(), "source": "ChatGPT", "kind": kind, "target": target,
-		"durationMs": 1, "answered": map[string]any{"value": map[string]any{"ok": true}}})
+	raw, err := json.Marshal(map[string]any{
+		"at":         time.Now().UnixMilli(),
+		"source":     "ChatGPT",
+		"kind":       kind,
+		"target":     target,
+		"durationMs": 1,
+		"answered":   map[string]any{"value": map[string]any{"ok": true}},
+	})
 	must(t, err)
 	return raw
 }
@@ -39,8 +45,15 @@ func (c *connector) cutOff(method string, body any, operation string) {
 	c.count++
 	raw, err := json.Marshal(body)
 	must(c.t, err)
-	request := wire.Request{Jsonrpc: "2.0", Id: fmt.Sprintf("desktop-call:c0000000-0000-4000-8000-000000000001:%d", c.count), Method: method,
-		Params: wire.Call{Context: c.ctx, Body: raw}}
+	request := wire.Request{
+		Jsonrpc: "2.0",
+		Id:      fmt.Sprintf("desktop-call:c0000000-0000-4000-8000-000000000001:%d", c.count),
+		Method:  method,
+		Params: wire.Call{
+			Context: c.ctx,
+			Body:    raw,
+		},
+	}
 	if operation != "" {
 		request.Params.OperationId = &operation
 	}
@@ -77,7 +90,10 @@ func TestAConnectorSessionIsServedRecordedAndStopped(t *testing.T) {
 	var rows []wire.OperationLogItem
 	record := func(kind, relative string) {
 		workspace := fx.folder
-		rows = append(rows, wire.OperationLogItem{WorkspaceId: &workspace, Event: event(t, kind, relative)})
+		rows = append(rows, wire.OperationLogItem{
+			WorkspaceId: &workspace,
+			Event:       event(t, kind, relative),
+		})
 	}
 	c.discover()
 	record("computer_workspace_catalogue", "")
@@ -85,7 +101,11 @@ func TestAConnectorSessionIsServedRecordedAndStopped(t *testing.T) {
 		t.Fatalf("read: %q", got.Text)
 	}
 	record("computer_workspace_read", "status.txt")
-	found := c.ok("computer.workspace.search", c.target(map[string]any{"workspaceId": fx.folder, "relativePath": ".", "pattern": "draft"}), "")
+	found := c.ok("computer.workspace.search", c.target(map[string]any{
+		"workspaceId":  fx.folder,
+		"relativePath": ".",
+		"pattern":      "draft",
+	}), "")
 	if !strings.Contains(string(found.Data), "status.txt") {
 		t.Fatalf("search: %s", found.Data)
 	}
@@ -97,7 +117,13 @@ func TestAConnectorSessionIsServedRecordedAndStopped(t *testing.T) {
 	leaking := json.RawMessage(strings.Replace(string(event(t, "computer_workspace_read", "status.txt")), `"target":{`, `"target":{"content":"status = published",`, 1))
 	workspace := fx.folder
 	kept := data[wire.OperationLogAppendResponse](t, "OperationLogAppendResponse", c.ok("operation.log.append",
-		wire.OperationLogAppendRequest{Writer: recorder, Entries: append(rows, wire.OperationLogItem{WorkspaceId: &workspace, Event: leaking})}, ""))
+		wire.OperationLogAppendRequest{
+			Writer: recorder,
+			Entries: append(rows, wire.OperationLogItem{
+				WorkspaceId: &workspace,
+				Event:       leaking,
+			}),
+		}, ""))
 	if strings.Join(kept.Entries, " ") != "kept kept kept kept refused" {
 		t.Fatalf("appended: %v", kept.Entries)
 	}
@@ -111,7 +137,10 @@ func TestAConnectorSessionIsServedRecordedAndStopped(t *testing.T) {
 		t.Fatalf("a member that left has a marker: %v", stayed)
 	}
 	must(t, os.WriteFile(file, []byte(before), 0600))
-	c.cutOff("computer.workspace.read", c.target(map[string]any{"workspaceId": fx.folder, "relativePath": "status.txt"}), "")
+	c.cutOff("computer.workspace.read", c.target(map[string]any{
+		"workspaceId":  fx.folder,
+		"relativePath": "status.txt",
+	}), "")
 	c.cutOff("computer.workspace.edit", c.edit("status.txt", digest(before), "draft", "published"), "edit-after-stop")
 	content(t, file, before)
 	if again, err := net.Dial("unix", c.opened.Endpoint.SocketPath); err == nil {
@@ -123,8 +152,13 @@ func TestAConnectorSessionIsServedRecordedAndStopped(t *testing.T) {
 	shown := data[wire.OperationLogSnapshotResponse](t, "OperationLogSnapshotResponse",
 		e.ok("operation.log.snapshot", wire.OperationLogSnapshotRequest{Writer: recorder}, ""))
 	var entries []struct {
-		ID, Kind, Outcome string
-		Target            struct{ Workspace, RelativePath string }
+		ID      string
+		Kind    string
+		Outcome string
+		Target  struct {
+			Workspace    string
+			RelativePath string
+		}
 	}
 	must(t, json.Unmarshal(shown.Entries, &entries))
 	calls := map[string]string{}
@@ -133,8 +167,12 @@ func TestAConnectorSessionIsServedRecordedAndStopped(t *testing.T) {
 			calls[entry.Kind] = entry.Target.Workspace + "/" + entry.Target.RelativePath
 		}
 	}
-	for kind, want := range map[string]string{"computer_workspace_catalogue": "Project/", "computer_workspace_read": "Project/status.txt",
-		"computer_workspace_search": "Project/", "computer_workspace_edit": "Project/status.txt"} {
+	for kind, want := range map[string]string{
+		"computer_workspace_catalogue": "Project/",
+		"computer_workspace_read":      "Project/status.txt",
+		"computer_workspace_search":    "Project/",
+		"computer_workspace_edit":      "Project/status.txt",
+	} {
 		if calls[kind] != want {
 			t.Errorf("%s reads %q, want %q in %s", kind, calls[kind], want, shown.Entries)
 		}

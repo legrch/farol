@@ -69,7 +69,15 @@ func TestConnectorSocketFailureClassificationDoesNotDiscloseHostDetails(t *testi
 		{syscall.EADDRINUSE, listenSocketAddressInUse},
 		{errors.New("PRIVATE-PATH-CANARY"), listenSocketListen},
 	} {
-		err := &net.OpError{Op: "listen", Net: "unix", Err: &os.PathError{Op: "bind", Path: "/PRIVATE-PATH-CANARY", Err: tc.err}}
+		err := &net.OpError{
+			Op:  "listen",
+			Net: "unix",
+			Err: &os.PathError{
+				Op:   "bind",
+				Path: "/PRIVATE-PATH-CANARY",
+				Err:  tc.err,
+			},
+		}
 		stage := socketFailure(err)
 		if stage != tc.stage {
 			t.Fatalf("wrong safe category: %d, want %d", stage, tc.stage)

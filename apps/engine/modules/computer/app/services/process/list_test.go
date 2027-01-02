@@ -16,10 +16,19 @@ func TestListAndControlCheckConnectionAndCurrentApproval(t *testing.T) {
 	if err != nil || len(out.Jobs) != 0 {
 		t.Fatal(out, err)
 	}
-	if _, err := on.Input(t.Context(), InputCommand{OperationID: "operation", Handle: pipe.Handle(), InputOperationID: "input", Text: "private"}); err == nil || pipe.writes != 0 {
+	if _, err := on.Input(t.Context(), InputCommand{
+		OperationID:      "operation",
+		Handle:           pipe.Handle(),
+		InputOperationID: "input",
+		Text:             "private",
+	}); err == nil || pipe.writes != 0 {
 		t.Fatal("foreign input")
 	}
-	cancel := CancelCommand{OperationID: "operation", Handle: pipe.Handle(), CancelOperationID: "stop"}
+	cancel := CancelCommand{
+		OperationID:       "operation",
+		Handle:            pipe.Handle(),
+		CancelOperationID: "stop",
+	}
 	if _, err := on.Cancel(t.Context(), cancel); err == nil || pipe.Cancels != 0 {
 		t.Fatal("foreign stop")
 	}

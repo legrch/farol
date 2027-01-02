@@ -9,7 +9,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
-type nativeBoundary struct{ qualification Qualification }
+type nativeBoundary struct {
+	qualification Qualification
+}
 
 func (nativeBoundary) Start(context.Context, Command, func(context.Context) error, io.Writer, io.Writer) (owned, error) {
 	return nil, &domain.NativeFailure{}

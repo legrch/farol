@@ -11,16 +11,26 @@ import (
 // ReadReceipt names one read intent that Computer admitted, exactly as it was
 // admitted. It is a name: it grants nothing.
 type ReadReceipt struct {
-	OwnerID, SessionID, TaskID, TaskEpoch, ParticipantID, TurnID, Generation string
-	OperationID, StoreRevision                                               string
+	OwnerID       string
+	SessionID     string
+	TaskID        string
+	TaskEpoch     string
+	ParticipantID string
+	TurnID        string
+	Generation    string
+	OperationID   string
+	StoreRevision string
 }
 
 // ReadAdmission asks for the intent of one preview over one folder.
 type ReadAdmission struct {
-	OperationID                          string
-	Publication                          read.Publication
-	SessionID, TaskID, TurnID, Workspace string
-	Digest                               string
+	OperationID string
+	Publication read.Publication
+	SessionID   string
+	TaskID      string
+	TurnID      string
+	Workspace   string
+	Digest      string
 }
 
 // ReadFile is the text of one file as the intent may read it.

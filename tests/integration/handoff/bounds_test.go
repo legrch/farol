@@ -14,7 +14,10 @@ import (
 // completed without it, and its folder takes the next task.
 func TestATurnWithoutAReadableTextEndsAndFreesTheFolder(t *testing.T) {
 	t.Parallel()
-	for name, bytes := range map[string]int{"over the result bound": 64<<10 + 1, "in a page over the transport bound": 9 << 20} {
+	for name, bytes := range map[string]int{
+		"over the result bound":              64<<10 + 1,
+		"in a page over the transport bound": 9 << 20,
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			m := ready(t, control)

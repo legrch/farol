@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
+	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
 	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	"github.com/legrch/farol/pkg/envelope"
@@ -20,14 +20,14 @@ import (
 
 // Which rule holds for a call goes by its name, and by whether it settles.
 func TestTheClassesOfTheCalls(t *testing.T) {
-	for class, names := range map[lifecycle.Class][]string{
-		lifecycle.Recording: {"operation.log.append", "operation.log.labels", "operation.log.flush"},
-		lifecycle.Searching: {"computer.workspace.search"},
-		lifecycle.Class(0):  {"computer.workspace.edit", "computer.workspace.write", "computer.workspace.remove", "computer.process.start", "operation.log.lookup", "computer.workspace.read", "computer.process.cancel", "task.handoff.create"},
+	for class, names := range map[lifecyclesvc.Class][]string{
+		lifecyclesvc.Recording: {"operation.log.append", "operation.log.labels", "operation.log.flush"},
+		lifecyclesvc.Searching: {"computer.workspace.search"},
+		lifecyclesvc.Class(0):  {"computer.workspace.edit", "computer.workspace.write", "computer.workspace.remove", "computer.process.start", "operation.log.lookup", "computer.workspace.read", "computer.process.cancel", "task.handoff.create"},
 	} {
 		for _, name := range names {
-			settling := lifecycle.Settling
-			if class == lifecycle.Recording || class == lifecycle.Searching {
+			settling := lifecyclesvc.Settling
+			if class == lifecyclesvc.Recording || class == lifecyclesvc.Searching {
 				settling = class
 			}
 			if got := classOf(name, envelope.Method{}); got != class {
@@ -45,11 +45,28 @@ func TestTheClassesOfTheCalls(t *testing.T) {
 func TestTheRestOfAMethodStays(t *testing.T) {
 	p := compose(t)
 	p.prepare(t, a)
-	shared := map[string]envelope.Method{"computer.workspace.read": {Shared: true, Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
-		return nil, errDisk
-	}}, "computer.workspace.search": {Concurrent: true, Lane: envelope.Lane{Name: "lane", Body: "Empty"}, Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
-		return &envelope.Outcome{Status: "refused", Code: "CODE", RefusalReason: "reason"}, nil
-	}}}
+	shared := map[string]envelope.Method{
+		"computer.workspace.read": {
+			Shared: true,
+			Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
+				return nil, errDisk
+			},
+		},
+		"computer.workspace.search": {
+			Concurrent: true,
+			Lane: envelope.Lane{
+				Name: "lane",
+				Body: "Empty",
+			},
+			Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
+				return &envelope.Outcome{
+					Status:        "refused",
+					Code:          "CODE",
+					RefusalReason: "reason",
+				}, nil
+			},
+		},
+	}
 	c := &connection{}
 	c.methods, c.end = p.owners().Session(t, shared)
 	defer c.end()
@@ -67,7 +84,7 @@ func TestTheRestOfAMethodStays(t *testing.T) {
 }
 
 func TestAConnectionWithoutAServerServesNothing(t *testing.T) {
-	methods, end := Sessions(func() *lifecycle.Service { return lifecycle.New(lifecycle.Deps{Gate: &sync.Mutex{}}) },
+	methods, end := Sessions(func() *lifecyclesvc.Service { return lifecyclesvc.New(lifecyclesvc.Deps{Gate: &sync.Mutex{}}) },
 		func(Membership) (map[string]envelope.Method, error) { return nil, errDisk })(map[string]envelope.Method{"computer.workspace.read": {}})
 	end()
 	if len(methods) != 0 {
@@ -139,7 +156,10 @@ func TestAStopIsNotConfirmedUnderAnEffectAndIsAfterIt(t *testing.T) {
 	expect(t, c.join(t, a), "ok")
 	done := c.hold(t)
 	p.stop(t)
-	out, err := c.methods["computer.member.observe"].Handle(ctx, envelope.Request{RequestID: "request", Body: []byte("{}")})
+	out, err := c.methods["computer.member.observe"].Handle(ctx, envelope.Request{
+		RequestID: "request",
+		Body:      []byte("{}"),
+	})
 	if err != nil || out.Status != "ok" || string(out.Data) != `{"stopping":true}` {
 		t.Fatal("the Stop did not reach the member", out, err)
 	}
@@ -232,19 +252,28 @@ func TestAStopEndsASearchUnderWay(t *testing.T) {
 // A call that settles is told of a Stop and ends by itself, its context intact. A
 // change says what became of it; what a read found is not given out.
 func TestAStopIsToldToACallThatSettles(t *testing.T) {
-	for operation, want := range map[string]string{"operation": "refused TASK_NOT_SENT", "": "unknown COMPUTER_MCP_STOPPING"} {
+	for operation, want := range map[string]string{
+		"operation": "refused TASK_NOT_SENT",
+		"":          "unknown COMPUTER_MCP_STOPPING",
+	} {
 		p := compose(t)
 		p.prepare(t, a)
 		c, entered := &connection{}, make(chan struct{})
 		c.methods, c.end = p.owners().Session(t, map[string]envelope.Method{
-			"task.handoff.create": {Settles: true, Handle: func(call context.Context, r envelope.Request) (*envelope.Outcome, error) {
-				close(entered)
-				<-r.Ending
-				if call.Err() != nil {
-					t.Error("the call was cut")
-				}
-				return &envelope.Outcome{Status: "refused", Code: "TASK_NOT_SENT"}, nil
-			}},
+			"task.handoff.create": {
+				Settles: true,
+				Handle: func(call context.Context, r envelope.Request) (*envelope.Outcome, error) {
+					close(entered)
+					<-r.Ending
+					if call.Err() != nil {
+						t.Error("the call was cut")
+					}
+					return &envelope.Outcome{
+						Status: "refused",
+						Code:   "TASK_NOT_SENT",
+					}, nil
+				},
+			},
 		})
 		expect(t, c.join(t, a), "ok")
 		answered := make(chan string, 1)
@@ -284,7 +313,10 @@ func TestAStopOfAnotherOwnerEndsASearchUnderWay(t *testing.T) {
 func TestAStoppedSearchStillSaysThatTheFenceWasNotGivenUp(t *testing.T) {
 	p := compose(t)
 	p.prepare(t, a)
-	_, answered := held(t, owners{lifetime: p.lifetime, fence: unreleased{}})
+	_, answered := held(t, owners{
+		lifetime: p.lifetime,
+		fence:    unreleased{},
+	})
 	p.stop(t)
 	finished(t, answered, "unknown COMPUTER_EXECUTION_FENCE_RELEASE_FAILED")
 }
@@ -314,7 +346,10 @@ func TestAMarkerThatCannotBeReadCountsAsAStop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := over(t, owners{lifetime: lifetime, fence: p.fence})
+	c := over(t, owners{
+		lifetime: lifetime,
+		fence:    p.fence,
+	})
 	expect(t, c.join(t, a), "ok")
 	lost = true
 	expect(t, c.write(t), "refused COMPUTER_MCP_STOPPING")
@@ -326,11 +361,12 @@ func TestAMarkerThatCannotBeReadCountsAsAStop(t *testing.T) {
 
 // waited admits only once it is let, so that something happens meanwhile.
 type waited struct {
-	*fence.Capability
-	asked, let chan struct{}
+	*fencecap.Capability
+	asked chan struct{}
+	let   chan struct{}
 }
 
-func (w waited) Admit(c context.Context, giveWay func(error)) (repo.FenceLock, error) {
+func (w waited) Admit(c context.Context, giveWay func(error)) (repoport.FenceLock, error) {
 	close(w.asked)
 	<-w.let
 	return w.Capability.Admit(c, giveWay)
@@ -340,7 +376,10 @@ func TestAStopDuringTheWaitForTheFenceDispatchesNothing(t *testing.T) {
 	p := compose(t)
 	p.prepare(t, a)
 	admission := waited{p.fence, make(chan struct{}), make(chan struct{})}
-	c := over(t, owners{lifetime: p.lifetime, fence: admission})
+	c := over(t, owners{
+		lifetime: p.lifetime,
+		fence:    admission,
+	})
 	expect(t, c.join(t, a), "ok")
 	answered := make(chan string, 1)
 	go func() { answered <- c.write(t) }()
@@ -363,12 +402,17 @@ type stuck struct{}
 
 func (stuck) Release() error { return errDisk }
 
-func (unreleased) Admit(context.Context, func(error)) (repo.FenceLock, error) { return stuck{}, nil }
+func (unreleased) Admit(context.Context, func(error)) (repoport.FenceLock, error) {
+	return stuck{}, nil
+}
 
 func TestAnAdmissionThatIsNotGivenUpLeavesTheOutcomeUnknown(t *testing.T) {
 	p := compose(t)
 	p.prepare(t, a)
-	c := over(t, owners{lifetime: p.lifetime, fence: unreleased{}})
+	c := over(t, owners{
+		lifetime: p.lifetime,
+		fence:    unreleased{},
+	})
 	expect(t, c.join(t, a), "ok")
 	expect(t, c.write(t), "unknown COMPUTER_EXECUTION_FENCE_RELEASE_FAILED")
 }

@@ -102,7 +102,14 @@ func resolve(policy selection.TaskPolicy, requested selection.ModelRequest, prof
 	if effort == "" {
 		return nil, effortUnsupported
 	}
-	chosen := selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: strings.Clone(accountID), ModelID: strings.Clone(p.ModelID), Effort: strings.Clone(effort), Mode: strings.Clone(p.Mode)}
+	chosen := selection.Selection{
+		Provider:  "farol",
+		Alias:     "chatgpt",
+		AccountID: strings.Clone(accountID),
+		ModelID:   strings.Clone(p.ModelID),
+		Effort:    strings.Clone(effort),
+		Mode:      strings.Clone(p.Mode),
+	}
 	if !chosen.Valid() || !p.Required.Valid(chosen) {
 		return nil, profileInvalid
 	}
@@ -110,12 +117,23 @@ func resolve(policy selection.TaskPolicy, requested selection.ModelRequest, prof
 	if err != nil {
 		return nil, configInvalid
 	}
-	resolution := selection.ModelResolution{RequestedAlias: strings.Clone(alias), RequestedExecutor: strings.Clone(executor), RequestedEffort: strings.Clone(fallback(requested.Effort, "")), RequestedMode: strings.Clone(fallback(requested.RequestedMode, "")), Resolved: chosen, TranslationID: strings.Clone(p.ID)}
+	resolution := selection.ModelResolution{
+		RequestedAlias:    strings.Clone(alias),
+		RequestedExecutor: strings.Clone(executor),
+		RequestedEffort:   strings.Clone(fallback(requested.Effort, "")),
+		RequestedMode:     strings.Clone(fallback(requested.RequestedMode, "")),
+		Resolved:          chosen,
+		TranslationID:     strings.Clone(p.ID),
+	}
 	resolution.ConfigSHA256 = hexdigest.Of(identity)
 	if !resolution.Valid(chosen) {
 		return nil, digestUnavailable
 	}
-	return &selection.Capture{Selection: chosen, Resolution: resolution, Required: p.Required}, nil
+	return &selection.Capture{
+		Selection:  chosen,
+		Resolution: resolution,
+		Required:   p.Required,
+	}, nil
 }
 
 func validPolicy(p selection.TaskPolicy) bool {

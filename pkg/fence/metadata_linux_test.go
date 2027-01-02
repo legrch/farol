@@ -22,7 +22,10 @@ func TestMetadataChangesStayBelowAWritableTree(t *testing.T) {
 			f := fenced(t).withProbe(t)
 			// Readable but not writable: Landlock lets the command open it.
 			f.plan.Roots = append(f.plan.Roots, identified(t, f.other, Read))
-			for link, target := range map[string]string{"link": "../other/secret", "directory": "../other"} {
+			for link, target := range map[string]string{
+				"link":      "../other/secret",
+				"directory": "../other",
+			} {
 				if err := os.Symlink(target, filepath.Join(f.work, link)); err != nil {
 					t.Fatal(err)
 				}

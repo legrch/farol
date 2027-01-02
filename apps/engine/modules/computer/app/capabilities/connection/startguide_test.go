@@ -7,15 +7,21 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 func TestGuideCannotReturnAConnectionAfterDisconnect(t *testing.T) {
 	ctx := context.Background()
-	success := capability.ConnectionAnswer{Status: Done}
-	w := &world{document: runs("ready"), start: success, stop: success, stopped: Done, state: connector.Process{Running: true}}
+	success := capabilityport.ConnectionAnswer{Status: Done}
+	w := &world{
+		document: runs("ready"),
+		start:    success,
+		stop:     success,
+		stopped:  Done,
+		state:    connector.Process{Running: true},
+	}
 	s := serve(t, w)
 	g := s
 	before := g.OwnerStops()
@@ -37,11 +43,14 @@ func TestGuideCannotReturnAConnectionAfterDisconnect(t *testing.T) {
 
 func TestGuideDisconnectDuringStartWithdrawsIt(t *testing.T) {
 	ctx := context.Background()
-	w := &world{starting: make(chan struct{}), stop: capability.ConnectionAnswer{Status: Unknown}}
+	w := &world{
+		starting: make(chan struct{}),
+		stop:     capabilityport.ConnectionAnswer{Status: Unknown},
+	}
 	s := serve(t, w)
 	g := s
 	before := g.OwnerStops()
-	result := make(chan capability.GuideOutcome, 1)
+	result := make(chan capabilityport.GuideOutcome, 1)
 	go func() { result <- g.StartGuide(ctx, before) }()
 	<-w.starting
 	s.Stop(ctx, StopCommand{By: connection.Owner})
@@ -69,7 +78,13 @@ func (r *returning) GivesBack() domain.ConnectorRefusal {
 
 func TestUnknownStartSpendsOneConfirmedStop(t *testing.T) {
 	ctx := t.Context()
-	w := &world{document: runs("ready"), state: connector.Process{Running: true}, start: capability.ConnectionAnswer{Status: Unknown}, stop: capability.ConnectionAnswer{Status: Done}, stopped: Done}
+	w := &world{
+		document: runs("ready"),
+		state:    connector.Process{Running: true},
+		start:    capabilityport.ConnectionAnswer{Status: Unknown},
+		stop:     capabilityport.ConnectionAnswer{Status: Done},
+		stopped:  Done,
+	}
 	g := serveWithResume(t, w, &returning{resumes: resumes{w}})
 	for range 2 {
 		if got := g.StopGuide(ctx); got.Status != "done" {

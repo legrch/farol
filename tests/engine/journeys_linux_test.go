@@ -43,9 +43,11 @@ type chat struct {
 }
 
 type said struct {
-	Status, Code, Message string
-	Data                  map[string]any
-	raw                   string
+	Status  string
+	Code    string
+	Message string
+	Data    map[string]any
+	raw     string
 }
 
 func (s said) text(name string) string {
@@ -68,7 +70,14 @@ func (c *chat) connected() {
 func (c *chat) sends(tool string, arguments map[string]any) int {
 	c.t.Helper()
 	c.model.asked++
-	c.model.send(c.t, map[string]any{"id": c.model.asked, "method": "tools/call", "params": map[string]any{"name": tool, "arguments": arguments}})
+	c.model.send(c.t, map[string]any{
+		"id":     c.model.asked,
+		"method": "tools/call",
+		"params": map[string]any{
+			"name":      tool,
+			"arguments": arguments,
+		},
+	})
 	asked, _ := json.Marshal(arguments)
 	c.waiting[c.model.asked] = tool + " " + clip(string(asked), 120)
 	return c.model.asked
@@ -83,8 +92,9 @@ func (c *chat) reply() bool {
 			return false
 		}
 		var reply struct {
-			ID            int
-			Result, Error json.RawMessage
+			ID     int
+			Result json.RawMessage
+			Error  json.RawMessage
 		}
 		must(c.t, json.Unmarshal(line, &reply))
 		if reply.Error != nil {
@@ -114,7 +124,9 @@ func (c *chat) answer(id int) said {
 	c.largest[c.journey] = max(c.largest[c.journey], len(raw))
 	var reply struct {
 		Structured said `json:"structuredContent"`
-		Content    []struct{ Text string }
+		Content    []struct {
+			Text string
+		}
 	}
 	must(c.t, json.Unmarshal(raw, &reply))
 	out := reply.Structured
@@ -167,7 +179,10 @@ func (c *chat) id() string {
 }
 
 func (c *chat) at(path string, extra map[string]any) map[string]any {
-	out := map[string]any{"workspaceId": c.folder, "relativePath": path}
+	out := map[string]any{
+		"workspaceId":  c.folder,
+		"relativePath": path,
+	}
 	for name, value := range extra {
 		out[name] = value
 	}
@@ -176,7 +191,11 @@ func (c *chat) at(path string, extra map[string]any) map[string]any {
 
 func (c *chat) write(path, content string) said {
 	c.t.Helper()
-	return c.call("computer_workspace_write", c.at(path, map[string]any{"operationId": c.id(), "content": content, "expectedSha256": nil}))
+	return c.call("computer_workspace_write", c.at(path, map[string]any{
+		"operationId":    c.id(),
+		"content":        content,
+		"expectedSha256": nil,
+	}))
 }
 
 func (c *chat) read(path string) said {
@@ -186,16 +205,27 @@ func (c *chat) read(path string) said {
 
 func (c *chat) edit(path, sha, old, replacement string) said {
 	c.t.Helper()
-	return c.call("computer_workspace_edit", c.at(path, map[string]any{"operationId": c.id(), "expectedSha256": sha,
-		"edits": []map[string]any{{"oldText": old, "newText": replacement}}}))
+	return c.call("computer_workspace_edit", c.at(path, map[string]any{
+		"operationId":    c.id(),
+		"expectedSha256": sha,
+		"edits":          []map[string]any{{"oldText": old, "newText": replacement}},
+	}))
 }
 
 func (c *chat) starts(command string, write bool) (said, map[string]any) {
 	c.t.Helper()
 	operation := c.id()
-	started := c.call("computer_shell_start", map[string]any{"operationId": operation, "workspaceId": c.folder,
-		"relativeCwd": ".", "command": command, "write": write})
-	return started, map[string]any{"operationId": operation, "handle": started.text("handle")}
+	started := c.call("computer_shell_start", map[string]any{
+		"operationId": operation,
+		"workspaceId": c.folder,
+		"relativeCwd": ".",
+		"command":     command,
+		"write":       write,
+	})
+	return started, map[string]any{
+		"operationId": operation,
+		"handle":      started.text("handle"),
+	}
 }
 
 // follows reads a command from where the last answer stopped until it ended and
@@ -205,8 +235,12 @@ func (c *chat) follows(target map[string]any) (said, string) {
 	var out, errs strings.Builder
 	offset, failed := 0, 0
 	for deadline := time.Now().Add(answerBound); ; {
-		read := c.call("computer_shell_read", map[string]any{"operationId": target["operationId"], "handle": target["handle"],
-			"stdoutOffset": offset, "stderrOffset": failed})
+		read := c.call("computer_shell_read", map[string]any{
+			"operationId":  target["operationId"],
+			"handle":       target["handle"],
+			"stdoutOffset": offset,
+			"stderrOffset": failed,
+		})
 		if read.Status != "ok" {
 			return read, out.String() + errs.String()
 		}
@@ -265,7 +299,11 @@ func TestAChatsJourneys(t *testing.T) {
 		checked("before-", folder)
 		input := `{"workspaceId":"` + folder + `","approved":true}`
 		e.authority("history-"+folder, wire.ComputerAuthorityChange{Command: `{"kind":"computer.update-git-history","workspaceId":"` + folder + `","approved":true}`,
-			Change: &wire.SettingsDocumentChange{Kind: "history", Now: "2026-12-23T00:00:00.000Z", Input: input}})
+			Change: &wire.SettingsDocumentChange{
+				Kind:  "history",
+				Now:   "2026-12-23T00:00:00.000Z",
+				Input: input,
+			}})
 	}
 	for _, folder := range folders {
 		checked("after-", folder)
@@ -274,7 +312,16 @@ func TestAChatsJourneys(t *testing.T) {
 	e.push(client, false)
 	e.choose(client)
 	e.connects("connect")
-	c := &chat{t: t, e: e, fx: fx, folder: fx.folder, calls: map[string]int{}, bytes: map[string]int{}, largest: map[string]int{}, seen: map[string]bool{}}
+	c := &chat{
+		t:       t,
+		e:       e,
+		fx:      fx,
+		folder:  fx.folder,
+		calls:   map[string]int{},
+		bytes:   map[string]int{},
+		largest: map[string]int{},
+		seen:    map[string]bool{},
+	}
 	c.connected()
 	began := time.Now()
 	defer func() {
@@ -286,11 +333,18 @@ func TestAChatsJourneys(t *testing.T) {
 
 	c.begins("start")
 	c.call("computer_workspace_catalogue", map[string]any{})
-	c.call("computer_workspace_bootstrap", map[string]any{"workspaceId": c.folder, "relativeDirectory": "."})
+	c.call("computer_workspace_bootstrap", map[string]any{
+		"workspaceId":       c.folder,
+		"relativeDirectory": ".",
+	})
 	c.call("computer_workspace_list", c.at(".", nil))
 
 	c.begins("new project")
-	files := map[string]string{"README.md": "# Sample\n", "package.json": "{\"name\": \"sample\"}\n", ".gitignore": "out/\n"}
+	files := map[string]string{
+		"README.md":    "# Sample\n",
+		"package.json": "{\"name\": \"sample\"}\n",
+		".gitignore":   "out/\n",
+	}
 	for n := range 15 {
 		files[fmt.Sprintf("src/user%02d.js", n)] = fmt.Sprintf("import { fetchUser } from './api.js';\nexport const load%d = () => fetchUser(%d);\n", n, n)
 	}
@@ -339,10 +393,14 @@ func TestAChatsJourneys(t *testing.T) {
 	}
 	change := func(n int) {
 		path := fmt.Sprintf("src/user%02d.js", n)
-		made := c.call("computer_workspace_edit", c.at(path, map[string]any{"operationId": c.id(), "expectedSha256": sha[path], "edits": []map[string]any{
-			{"oldText": "import { fetchUser }", "newText": "import { getUser }"},
-			{"oldText": "=> fetchUser(", "newText": "=> getUser("},
-		}}))
+		made := c.call("computer_workspace_edit", c.at(path, map[string]any{
+			"operationId":    c.id(),
+			"expectedSha256": sha[path],
+			"edits": []map[string]any{
+				{"oldText": "import { fetchUser }", "newText": "import { getUser }"},
+				{"oldText": "=> fetchUser(", "newText": "=> getUser("},
+			},
+		}))
 		if made.Status != "ok" {
 			t.Fatalf("edit %s: %s", path, made.raw)
 		}
@@ -375,7 +433,11 @@ func TestAChatsJourneys(t *testing.T) {
 	c.begins("cancel")
 	_, sleeping := c.starts("echo started; sleep 60; echo done", false)
 	c.call("computer_shell_read", sleeping)
-	c.call("computer_shell_cancel", map[string]any{"operationId": sleeping["operationId"], "handle": sleeping["handle"], "cancelOperationId": c.id()})
+	c.call("computer_shell_cancel", map[string]any{
+		"operationId":       sleeping["operationId"],
+		"handle":            sleeping["handle"],
+		"cancelOperationId": c.id(),
+	})
 	_, output = c.follows(sleeping)
 	if strings.Contains(output, "done") {
 		t.Fatal("the cancelled command finished")
@@ -401,20 +463,36 @@ func TestAChatsJourneys(t *testing.T) {
 	c.read("peek")
 
 	c.begins("lost answer")
-	again := c.at("docs/changelog.md", map[string]any{"operationId": c.id(), "content": "first\n", "expectedSha256": nil})
+	again := c.at("docs/changelog.md", map[string]any{
+		"operationId":    c.id(),
+		"content":        "first\n",
+		"expectedSha256": nil,
+	})
 	c.call("computer_workspace_write", again)
 	c.call("computer_workspace_write", again)
 	c.call("computer_mutation_read", c.at("docs/changelog.md", map[string]any{"operationId": again["operationId"]}))
-	edited := c.at("docs/changelog.md", map[string]any{"operationId": c.id(), "expectedSha256": digest("first\n"),
-		"edits": []map[string]any{{"oldText": "first", "newText": "second"}}})
+	edited := c.at("docs/changelog.md", map[string]any{
+		"operationId":    c.id(),
+		"expectedSha256": digest("first\n"),
+		"edits":          []map[string]any{{"oldText": "first", "newText": "second"}},
+	})
 	c.call("computer_workspace_edit", edited)
 	c.call("computer_workspace_edit", edited)
-	line := map[string]any{"operationId": c.id(), "workspaceId": c.folder, "relativeCwd": ".", "command": "echo once >>runs", "write": true}
+	line := map[string]any{
+		"operationId": c.id(),
+		"workspaceId": c.folder,
+		"relativeCwd": ".",
+		"command":     "echo once >>runs",
+		"write":       true,
+	}
 	started := c.call("computer_shell_start", line)
 	if repeated := c.call("computer_shell_start", line); repeated.text("handle") != started.text("handle") || started.text("handle") == "" {
 		t.Fatalf("the repeated start gives no handle: %s", repeated.raw)
 	}
-	c.follows(map[string]any{"operationId": line["operationId"], "handle": started.text("handle")})
+	c.follows(map[string]any{
+		"operationId": line["operationId"],
+		"handle":      started.text("handle"),
+	})
 	content(t, filepath.Join(fx.workspace, "runs"), "once\n")
 
 	c.begins("owner edited")
@@ -432,7 +510,13 @@ func TestAChatsJourneys(t *testing.T) {
 	c.call("computer_workspace_list", c.at("lib/util", nil))
 	c.call("computer_workspace_search", c.at("lib", map[string]any{"pattern": "part"}))
 	c.edit("lib/util/part01.js", digests["lib/util/part01.js"], "export", "const")
-	gone := c.call("computer_shell_start", map[string]any{"operationId": c.id(), "workspaceId": c.folder, "relativeCwd": "lib", "command": "ls", "write": false})
+	gone := c.call("computer_shell_start", map[string]any{
+		"operationId": c.id(),
+		"workspaceId": c.folder,
+		"relativeCwd": "lib",
+		"command":     "ls",
+		"write":       false,
+	})
 	if !strings.Contains(gone.Message, "relativeCwd") {
 		t.Fatalf("a command in a removed folder: %s", gone.raw)
 	}
@@ -483,8 +567,13 @@ func TestAChatsJourneys(t *testing.T) {
 		c.call("computer_workspace_search", c.at("private/key.txt", map[string]any{"pattern": "SECRET"})),
 		c.write("private/new.txt", "x\n"),
 		c.call("computer_workspace_list", c.at(".", nil)),
-		c.call("computer_shell_start", map[string]any{"operationId": c.id(), "workspaceId": other.folder, "relativeCwd": ".",
-			"command": "cat private/key.txt", "write": false}),
+		c.call("computer_shell_start", map[string]any{
+			"operationId": c.id(),
+			"workspaceId": other.folder,
+			"relativeCwd": ".",
+			"command":     "cat private/key.txt",
+			"write":       false,
+		}),
 	} {
 		if strings.Contains(answer.raw, "SECRET-VALUE") {
 			t.Fatal("the excluded file was disclosed")
@@ -542,8 +631,11 @@ func twoChats(c *chat) {
 	c.write("shared.md", "alpha\nbeta\n")
 	first, second := c.read("shared.md"), c.read("shared.md")
 	change := func(sha, old string) int {
-		return c.sends("computer_workspace_edit", c.at("shared.md", map[string]any{"operationId": c.id(), "expectedSha256": sha,
-			"edits": []map[string]any{{"oldText": old, "newText": strings.ToUpper(old)}}}))
+		return c.sends("computer_workspace_edit", c.at("shared.md", map[string]any{
+			"operationId":    c.id(),
+			"expectedSha256": sha,
+			"edits":          []map[string]any{{"oldText": old, "newText": strings.ToUpper(old)}},
+		}))
 	}
 	a, b := change(first.text("sha256"), "alpha"), change(second.text("sha256"), "beta")
 	one, two := c.answer(a), c.answer(b)
@@ -560,7 +652,11 @@ func twoChats(c *chat) {
 	content(t, filepath.Join(c.fx.workspace, "shared.md"), "ALPHA\nBETA\n")
 
 	create := func() int {
-		return c.sends("computer_workspace_write", c.at("plan.md", map[string]any{"operationId": c.id(), "content": "mine\n", "expectedSha256": nil}))
+		return c.sends("computer_workspace_write", c.at("plan.md", map[string]any{
+			"operationId":    c.id(),
+			"content":        "mine\n",
+			"expectedSha256": nil,
+		}))
 	}
 	a, b = create(), create()
 	one, two = c.answer(a), c.answer(b)
@@ -570,7 +666,10 @@ func twoChats(c *chat) {
 
 	// A read that waits for one chat's command holds up nothing of the other's.
 	_, slow := c.starts("sleep 4; echo ready", false)
-	held := c.sends("computer_shell_read", map[string]any{"operationId": slow["operationId"], "handle": slow["handle"]})
+	held := c.sends("computer_shell_read", map[string]any{
+		"operationId": slow["operationId"],
+		"handle":      slow["handle"],
+	})
 	began := time.Now()
 	c.read("shared.md")
 	c.call("computer_workspace_list", c.at(".", nil))
@@ -651,7 +750,11 @@ func takenAway(c *chat, checkStayed func()) {
 	t := c.t
 	t.Helper()
 	gone := c.folder
-	kept := c.at("kept.md", map[string]any{"operationId": c.id(), "content": "kept\n", "expectedSha256": nil})
+	kept := c.at("kept.md", map[string]any{
+		"operationId":    c.id(),
+		"content":        "kept\n",
+		"expectedSha256": nil,
+	})
 	c.call("computer_workspace_write", kept)
 	record := c.at("kept.md", map[string]any{"operationId": kept["operationId"]})
 
@@ -659,7 +762,11 @@ func takenAway(c *chat, checkStayed func()) {
 		t.Helper()
 		_, running := c.starts("echo started; sleep 60", false)
 		c.call("computer_shell_read", running)
-		held := c.sends("computer_shell_read", map[string]any{"operationId": running["operationId"], "handle": running["handle"], "stdoutOffset": 8})
+		held := c.sends("computer_shell_read", map[string]any{
+			"operationId":  running["operationId"],
+			"handle":       running["handle"],
+			"stdoutOffset": 8,
+		})
 		time.Sleep(500 * time.Millisecond)
 		began := time.Now()
 		take()
@@ -714,7 +821,10 @@ func takenAway(c *chat, checkStayed func()) {
 	if read := c.read("kept.md"); !strings.Contains(read.Message, "computer_workspace_catalogue") {
 		t.Errorf("a read in a removed folder: %s", read.raw)
 	}
-	c.call("computer_workspace_bootstrap", map[string]any{"workspaceId": gone, "relativeDirectory": "."})
+	c.call("computer_workspace_bootstrap", map[string]any{
+		"workspaceId":       gone,
+		"relativeDirectory": ".",
+	})
 	c.write("after.md", "x\n")
 	if refused, _ := c.runs("ls", false); !strings.Contains(refused.Message, "computer_workspace_catalogue") {
 		t.Errorf("a command in a removed folder: %s", refused.raw)

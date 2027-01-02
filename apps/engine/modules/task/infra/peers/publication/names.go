@@ -3,7 +3,7 @@ package publication
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	publicationpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -14,7 +14,7 @@ func (p Client) Names(ctx context.Context, hostID string, binding task.Binding) 
 		return false
 	}
 	named := false
-	err := p.published.WithCurrent(ctx, func(held publication.Current) error {
+	err := p.published.WithCurrent(ctx, func(held publicationpeer.Current) error {
 		current := Selected(held.Carried).Codex
 		if err := readable(held, current != nil); err != nil {
 			return err

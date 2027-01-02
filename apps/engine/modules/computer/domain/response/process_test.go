@@ -44,8 +44,16 @@ func TestProcess(t *testing.T) {
 		"cancelled":                  {stop("stop", "requested"), "ok"},
 		"another cancelled":          {stop("other", "requested"), bad},
 		"cancel unknown":             {stop("stop", "unknown"), "unknown PROCESS_CANCEL_UNKNOWN"},
-		"refused":                    {Process(start, Reply{Status: "refused", Code: "X"}, started, every), "refused X"},
-		"refused with data":          {Process(start, Reply{Status: "refused", Code: "X", Held: true, Data: document.New()}, started, every), bad},
+		"refused": {Process(start, Reply{
+			Status: "refused",
+			Code:   "X",
+		}, started, every), "refused X"},
+		"refused with data": {Process(start, Reply{
+			Status: "refused",
+			Code:   "X",
+			Held:   true,
+			Data:   document.New(),
+		}, started, every), bad},
 	})
 	for _, reason := range []string{
 		"admission_policy", "confinement_policy", "executable_integrity", "workspace_root_identity", "cwd_fence",
@@ -56,12 +64,20 @@ func TestProcess(t *testing.T) {
 		if reason == "" || reason == "future" || reason == "/private/path" {
 			want = "unclassified"
 		}
-		got := Process(start, Reply{Status: "refused", Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: reason}, started, every)
+		got := Process(start, Reply{
+			Status:              "refused",
+			Code:                "PROCESS_NATIVE_REFUSED",
+			NativeRefusalReason: reason,
+		}, started, every)
 		if got.NativeRefusalReason != want {
 			t.Errorf("%q: %q", reason, got.NativeRefusalReason)
 		}
 	}
-	if got := Process(start, Reply{Status: "refused", Code: "X", NativeRefusalReason: "cwd_fence"}, started, every); got.NativeRefusalReason != "" {
+	if got := Process(start, Reply{
+		Status:              "refused",
+		Code:                "X",
+		NativeRefusalReason: "cwd_fence",
+	}, started, every); got.NativeRefusalReason != "" {
 		t.Error("a reason beside another code")
 	}
 }

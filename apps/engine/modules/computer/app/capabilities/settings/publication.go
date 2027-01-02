@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
@@ -32,7 +32,7 @@ var errServed = errors.New("settings: the approval may still be served")
 // state from here on, whether or not a publication follows, and also where the
 // call failed, since it may have taken effect. Where it failed for anything but
 // a Stop, the engine holds by itself.
-func (s *Capability) withdraw(ctx context.Context) (peer.DocumentPublisher, error) {
+func (s *Capability) withdraw(ctx context.Context) (peerport.DocumentPublisher, error) {
 	publisher, err := s.authority.Withdraw(ctx)
 	if err != nil && !refusedByStop(err) && s.authority.Hold(context.WithoutCancel(ctx)) != nil {
 		err = errors.Join(err, errServed)

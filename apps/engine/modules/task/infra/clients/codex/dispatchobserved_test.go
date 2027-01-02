@@ -10,8 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -35,7 +35,18 @@ func TestObservedProducerToJournalAndScopedContract(t *testing.T) {
 			if err := sendEvent(conn, "item/completed", itemParams("claim", "agentMessage")); err != nil {
 				return err
 			}
-			plan := map[string]any{"threadId": "thread-exact", "turnId": "turn-exact", "explanation": "PRIVATE_PLAN", "plan": []any{map[string]any{"step": "PRIVATE_STEP", "status": "completed"}, map[string]any{"step": "PRIVATE_STEP", "status": "pending"}}}
+			plan := map[string]any{
+				"threadId":    "thread-exact",
+				"turnId":      "turn-exact",
+				"explanation": "PRIVATE_PLAN",
+				"plan": []any{map[string]any{
+					"step":   "PRIVATE_STEP",
+					"status": "completed",
+				}, map[string]any{
+					"step":   "PRIVATE_STEP",
+					"status": "pending",
+				}},
+			}
 			if err := sendEvent(conn, "turn/plan/updated", plan); err != nil {
 				return err
 			}
@@ -198,7 +209,10 @@ func TestObservedFollowupRetainsEarlyNewTurnAfterExactLineage(t *testing.T) {
 			t.Fatal("private body entered pending queue")
 		}
 		published++
-		return fresh.Progress(ctx, repo.ProgressParams{OperationID: d.Intent.OperationID, Lineage: ref})
+		return fresh.Progress(ctx, repoport.ProgressParams{
+			OperationID: d.Intent.OperationID,
+			Lineage:     ref,
+		})
 	}, fresh.RecordEvent)
 	if err != nil || receipt.State != task.Known || receipt.Reference != followupRef() || published != 1 {
 		t.Fatal("early progress lost follow-up", receipt, err, published)
@@ -245,7 +259,10 @@ func TestObservedFollowupRetiresOldRouteBeforeQualification(t *testing.T) {
 		return nil
 	}
 	r, err := c.DispatchObserved(context.Background(), d, func(ref task.Reference) error {
-		return fresh.Progress(context.Background(), repo.ProgressParams{OperationID: d.Intent.OperationID, Lineage: ref})
+		return fresh.Progress(context.Background(), repoport.ProgressParams{
+			OperationID: d.Intent.OperationID,
+			Lineage:     ref,
+		})
 	}, fresh.RecordEvent)
 	if err != nil || r.State != task.Known || r.Reference != followupRef() {
 		t.Fatal("late old route blocked selected follow-up", r, err)
@@ -306,7 +323,10 @@ func TestObservedFollowupPublicationFailuresStayUnknownWithoutReplay(t *testing.
 				if mode == "lineage" {
 					return domain.ErrUnknown
 				}
-				if err := fresh.Progress(context.Background(), repo.ProgressParams{OperationID: d.Intent.OperationID, Lineage: ref}); err != nil {
+				if err := fresh.Progress(context.Background(), repoport.ProgressParams{
+					OperationID: d.Intent.OperationID,
+					Lineage:     ref,
+				}); err != nil {
 					return err
 				}
 				if mode == "lineage-after-persist" {
@@ -370,7 +390,7 @@ func TestObservedFollowupPublicationFailuresStayUnknownWithoutReplay(t *testing.
 // The follow-up adapter uses the same concrete client/mapper and existing
 // eventJournal. The second journal stands for an already-admitted new intent;
 // Root/Owner/common-wire composition remains a separate integration check.
-func observedFollowupSetup(t *testing.T) (*Client, *pipeFixture, *eventJournal, client.Dispatch, *eventJournal) {
+func observedFollowupSetup(t *testing.T) (*Client, *pipeFixture, *eventJournal, clientport.Dispatch, *eventJournal) {
 	t.Helper()
 	c, f := newFollowupFixture(t)
 	f.handle = func(q fixtureRequest) (any, bool) {
@@ -384,7 +404,16 @@ func observedFollowupSetup(t *testing.T) (*Client, *pipeFixture, *eventJournal, 
 			if len(f.seen("turn/start")) < 2 {
 				return f.response(q)
 			}
-			return map[string]any{"data": []any{map[string]any{"id": "turn-followup", "status": "inProgress"}, map[string]any{"id": "turn-exact", "status": "completed"}}, "nextCursor": nil}, false
+			return map[string]any{
+				"data": []any{map[string]any{
+					"id":     "turn-followup",
+					"status": "inProgress",
+				}, map[string]any{
+					"id":     "turn-exact",
+					"status": "completed",
+				}},
+				"nextCursor": nil,
+			}, false
 		}
 		return f.response(q)
 	}
@@ -405,7 +434,11 @@ func observedFollowupSetup(t *testing.T) (*Client, *pipeFixture, *eventJournal, 
 	}
 	d := followupDispatch(c.selection, "observed-followup")
 	fresh := &eventJournal{}
-	if _, err := fresh.Admit(context.Background(), repo.AdmitParams{Intent: d.Intent, Revision: 0, Prepared: task.Task{}}); err != nil {
+	if _, err := fresh.Admit(context.Background(), repoport.AdmitParams{
+		Intent:   d.Intent,
+		Revision: 0,
+		Prepared: task.Task{},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	return c, f, old, d, fresh
@@ -420,7 +453,15 @@ func sendFollowupProgress(conn net.Conn) error {
 	if err := sendEvent(conn, "item/completed", tool); err != nil {
 		return err
 	}
-	plan := map[string]any{"threadId": "thread-exact", "turnId": "turn-followup", "explanation": "PRIVATE_PLAN", "plan": []any{map[string]any{"step": "PRIVATE_STEP", "status": "completed"}}}
+	plan := map[string]any{
+		"threadId":    "thread-exact",
+		"turnId":      "turn-followup",
+		"explanation": "PRIVATE_PLAN",
+		"plan": []any{map[string]any{
+			"step":   "PRIVATE_STEP",
+			"status": "completed",
+		}},
+	}
 	if err := sendEvent(conn, "turn/plan/updated", plan); err != nil {
 		return err
 	}

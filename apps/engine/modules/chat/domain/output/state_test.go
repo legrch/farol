@@ -55,13 +55,28 @@ func TestStableLogicalIdentityAndBoundedPrivateCandidate(t *testing.T) {
 }
 
 func TestStateCorrelatesAnEventWithTheHeldTurn(t *testing.T) {
-	accepted := State{userID: "user", accepted: true}
-	replying := State{userID: "user", replyID: "reply", accepted: true}
-	complete := State{userID: "user", replyID: "reply", accepted: true, complete: true}
+	accepted := State{
+		userID:   "user",
+		accepted: true,
+	}
+	replying := State{
+		userID:   "user",
+		replyID:  "reply",
+		accepted: true,
+	}
+	complete := State{
+		userID:   "user",
+		replyID:  "reply",
+		accepted: true,
+		complete: true,
+	}
 	for name, c := range map[string]struct {
-		state                State
-		user, reply          string
-		repeats, names, ends bool
+		state   State
+		user    string
+		reply   string
+		repeats bool
+		names   bool
+		ends    bool
 	}{
 		"nothing accepted":       {State{}, "other", "other", false, false, true},
 		"accepted, no reply yet": {accepted, "user", "reply", false, false, true},

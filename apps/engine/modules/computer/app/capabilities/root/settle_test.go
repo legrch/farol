@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
+	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 )
 
 func TestSettleClosesTheLogBeforeItEndsTheSession(t *testing.T) {
@@ -18,9 +18,12 @@ func TestSettleClosesTheLogBeforeItEndsTheSession(t *testing.T) {
 // A partially composed root can own a log before it has a session.
 func TestSettleClosesTheLogWithoutASession(t *testing.T) {
 	d := newFixture(t).dependencies()
-	d.Sessions = func() *session.Capability[*Parts[methods]] { return nil }
+	d.Sessions = func() *sessioncap.Capability[*Parts[methods]] { return nil }
 	var none *Capability[methods]
-	for name, c := range map[string]*Capability[methods]{"no session": New(d), "not composed": none} {
+	for name, c := range map[string]*Capability[methods]{
+		"no session":   New(d),
+		"not composed": none,
+	} {
 		closed := false
 		if err := c.Settle(context.Background(), func() { closed = true }); err != nil || !closed {
 			t.Fatal(name, err, closed)

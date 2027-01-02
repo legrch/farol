@@ -29,7 +29,13 @@ func ReadOnly(a Approval, ids []string, valid func(string) bool) (Policy, bool) 
 	if !hasList || !hasRead || len(ids) < 1 || len(ids) > 32 {
 		return Policy{}, false
 	}
-	policy := Policy{FilePolicy: a.FilePolicy, Capabilities: []Capability{List, Read}, Network: NoNetwork, Commands: NoCommands, ExpiresAt: a.ExpiresAt}
+	policy := Policy{
+		FilePolicy:   a.FilePolicy,
+		Capabilities: []Capability{List, Read},
+		Network:      NoNetwork,
+		Commands:     NoCommands,
+		ExpiresAt:    a.ExpiresAt,
+	}
 	selected := make(map[string]bool)
 	for _, id := range ids {
 		if !valid(id) || selected[id] {
@@ -39,7 +45,12 @@ func ReadOnly(a Approval, ids []string, valid func(string) bool) (Policy, bool) 
 		found := false
 		for _, w := range a.Workspaces {
 			if w.WorkspaceID == id {
-				policy.Workspaces = append(policy.Workspaces, Scope{WorkspaceID: id, Root: w.Root, Mode: Subtree, Access: ReadAccess})
+				policy.Workspaces = append(policy.Workspaces, Scope{
+					WorkspaceID: id,
+					Root:        w.Root,
+					Mode:        Subtree,
+					Access:      ReadAccess,
+				})
 				found = true
 				break
 			}

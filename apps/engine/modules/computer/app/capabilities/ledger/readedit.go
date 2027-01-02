@@ -3,16 +3,16 @@ package ledger
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
 // ReadEdit judges the operation's record for the observation of edit.
-func (r *Capability[M, P]) ReadEdit(_ context.Context, p repo.EditParams) (repo.SettingsRecord, error) {
-	var kept repo.SettingsRecord
+func (r *Capability[M, P]) ReadEdit(_ context.Context, p repoport.EditParams) (repoport.SettingsRecord, error) {
+	var kept repoport.SettingsRecord
 	found, read, err := r.ledger.readSettingsEdit(p.Operation, p.Edit, func(found *row[M, P]) { kept.Observer, kept.Failure = found.Observer, found.Failure })
 	if err != nil {
-		return repo.SettingsRecord{}, err
+		return repoport.SettingsRecord{}, err
 	}
 	kept.Found, kept.Read = found, read
 	return kept, nil

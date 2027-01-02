@@ -115,7 +115,10 @@ type StartOutcome struct {
 // happened is recorded as unknown, never as unreachable or refused, whatever
 // else the step reported.
 func ClassifyStart(fault StartFault) StartOutcome {
-	unknown := StartOutcome{Runtime: RuntimeUnknown, Refusal: domain.ErrConnectorUnknown}
+	unknown := StartOutcome{
+		Runtime: RuntimeUnknown,
+		Refusal: domain.ErrConnectorUnknown,
+	}
 	switch fault.Stage {
 	// Checking the client and reading the key have no effect to lose.
 	case StageVerify:
@@ -125,7 +128,10 @@ func ClassifyStart(fault StartFault) StartOutcome {
 		return StartOutcome{Refusal: domain.ErrConnectorClientUnsafe}
 	case StageCredential:
 		if fault.Code == "CONNECTOR_CREDENTIAL_MISSING" {
-			return StartOutcome{Credential: CredentialMissing, Refusal: domain.ErrConnectorCredential}
+			return StartOutcome{
+				Credential: CredentialMissing,
+				Refusal:    domain.ErrConnectorCredential,
+			}
 		}
 		return StartOutcome{Refusal: domain.ErrConnectorCredentialStore}
 	}
@@ -141,17 +147,29 @@ func ClassifyStart(fault StartFault) StartOutcome {
 	case StageOpen:
 		return classifyOpen(fault)
 	case StageConfigure:
-		return StartOutcome{Runtime: RuntimeUnreachable, Refusal: domain.ErrConnectorConfigure}
+		return StartOutcome{
+			Runtime: RuntimeUnreachable,
+			Refusal: domain.ErrConnectorConfigure,
+		}
 	case StageDoctor:
-		return StartOutcome{Runtime: RuntimeUnreachable, Refusal: domain.ErrConnectorDoctor}
+		return StartOutcome{
+			Runtime: RuntimeUnreachable,
+			Refusal: domain.ErrConnectorDoctor,
+		}
 	case StageLaunch:
-		return StartOutcome{Runtime: RuntimeUnreachable, Refusal: domain.ErrConnectorStart}
+		return StartOutcome{
+			Runtime: RuntimeUnreachable,
+			Refusal: domain.ErrConnectorStart,
+		}
 	case StageObserved:
 		switch fault.Observed {
 		case RuntimeReady:
 			return StartOutcome{Runtime: RuntimeReady}
 		case RuntimeUnreachable:
-			return StartOutcome{Runtime: RuntimeUnreachable, Refusal: domain.ErrConnectorUnreachable}
+			return StartOutcome{
+				Runtime: RuntimeUnreachable,
+				Refusal: domain.ErrConnectorUnreachable,
+			}
 		}
 	}
 	// A step or an observation this rule does not know may have had an effect.
@@ -174,7 +192,12 @@ func classifyOpen(fault StartFault) StartOutcome {
 
 // FaultOf is the open's end as the start rule classifies it.
 func FaultOf(e *domain.OpenError) StartFault {
-	return StartFault{Stage: StageOpen, Code: e.Code, Classified: e.Classified, Unknown: e.Unknown}
+	return StartFault{
+		Stage:      StageOpen,
+		Code:       e.Code,
+		Classified: e.Classified,
+		Unknown:    e.Unknown,
+	}
 }
 
 // Attempt names the coordinates of one connector start.

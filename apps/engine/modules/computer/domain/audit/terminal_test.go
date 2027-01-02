@@ -7,12 +7,28 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-var reference = Reference{Owner: "computer.process", OperationID: "op", BuildID: "build", RuntimeID: "runtime", Binding: "requested"}
+var reference = Reference{
+	Owner:       "computer.process",
+	OperationID: "op",
+	BuildID:     "build",
+	RuntimeID:   "runtime",
+	Binding:     "requested",
+}
 
 func settled() Fact {
 	code := uint32(0)
-	return Fact{OperationID: "op", BuildID: "build", RuntimeID: "runtime", ExitCode: &code,
-		Facts: Facts{RootWaited: true, OutputDrained: true, GroupCleanup: "confirmed", DescendantCleanup: "confirmed"}}
+	return Fact{
+		OperationID: "op",
+		BuildID:     "build",
+		RuntimeID:   "runtime",
+		ExitCode:    &code,
+		Facts: Facts{
+			RootWaited:        true,
+			OutputDrained:     true,
+			GroupCleanup:      "confirmed",
+			DescendantCleanup: "confirmed",
+		},
+	}
 }
 
 func TestOnlyASettledFactOfItsReferenceIsAdmitted(t *testing.T) {
@@ -73,9 +89,16 @@ func TestARepeatIsADuplicateOnlyWithTheSameExitAndFacts(t *testing.T) {
 
 func TestExcerptsAreWithheldOverTheCap(t *testing.T) {
 	long := strings.Repeat("\n", 2048)
-	excerpt := Excerpt{State: "filtered", Text: &long}
+	excerpt := Excerpt{
+		State: "filtered",
+		Text:  &long,
+	}
 	fact := settled()
-	fact.Details = &Details{Command: excerpt, Stdout: excerpt, Stderr: excerpt}
+	fact.Details = &Details{
+		Command: excerpt,
+		Stdout:  excerpt,
+		Stderr:  excerpt,
+	}
 	entry, ok := Terminal("i", 1, ChatGPT, reference, fact)
 	if !ok || entry.AuditDetails.Stdout.State != "withheld" || *entry.AuditDetails.Stdout.Reason != "entry_limit" || entry.AuditDetails.Stdout.Text != nil {
 		t.Fatalf("%+v %v", entry.AuditDetails, ok)
@@ -87,12 +110,37 @@ func TestExcerptsAreWithheldOverTheCap(t *testing.T) {
 
 func TestAnObservedEndKeepsItsFactsAndReadableExcerpts(t *testing.T) {
 	code := 2
-	excerpt := process.AuditExcerpt{State: "filtered", Text: "out"}
-	end := process.TerminalAudit{OperationID: "op", BuildID: "b", RuntimeID: "r", ExitCode: &code, ExitSignal: 9, RootWaited: true, OutputDrained: true,
-		GroupCleanup: "confirmed", DescendantCleanup: "unknown", TimedOut: true, AuthorityLost: true}
-	found, available := process.AuditDetails{Command: excerpt, Stdout: excerpt, Stderr: excerpt}, true
+	excerpt := process.AuditExcerpt{
+		State: "filtered",
+		Text:  "out",
+	}
+	end := process.TerminalAudit{
+		OperationID:       "op",
+		BuildID:           "b",
+		RuntimeID:         "r",
+		ExitCode:          &code,
+		ExitSignal:        9,
+		RootWaited:        true,
+		OutputDrained:     true,
+		GroupCleanup:      "confirmed",
+		DescendantCleanup: "unknown",
+		TimedOut:          true,
+		AuthorityLost:     true,
+	}
+	found, available := process.AuditDetails{
+		Command: excerpt,
+		Stdout:  excerpt,
+		Stderr:  excerpt,
+	}, true
 	fact := TerminalFact(end, found, available)
-	want := Facts{RootWaited: true, OutputDrained: true, GroupCleanup: "confirmed", DescendantCleanup: "unknown", TimedOut: true, AuthorityLost: true}
+	want := Facts{
+		RootWaited:        true,
+		OutputDrained:     true,
+		GroupCleanup:      "confirmed",
+		DescendantCleanup: "unknown",
+		TimedOut:          true,
+		AuthorityLost:     true,
+	}
 	if fact.OperationID != "op" || fact.BuildID != "b" || fact.RuntimeID != "r" || fact.Facts != want || *fact.ExitCode != 2 || fact.ExitSignal != 9 || fact.Damaged || fact.Details == nil || *fact.Details.Stdout.Text != "out" {
 		t.Fatalf("%+v", fact)
 	}
@@ -113,7 +161,10 @@ func TestAnObservedEndKeepsItsFactsAndReadableExcerpts(t *testing.T) {
 }
 
 func TestAnExcerptOmitsEmptyFields(t *testing.T) {
-	got := excerptOf(process.AuditExcerpt{State: "available", Text: "x"})
+	got := excerptOf(process.AuditExcerpt{
+		State: "available",
+		Text:  "x",
+	})
 	if got.State != "available" || got.Reason != nil || got.Text == nil || *got.Text != "x" {
 		t.Fatal("excerpt", got)
 	}

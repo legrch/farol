@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/owner"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	ownersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/owner"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -41,11 +41,17 @@ func stalledWatchdog() int {
 	channel := os.NewFile(3, "watchdog")
 	defer channel.Close()
 	decoder := json.NewDecoder(channel)
-	var frame struct{ Type, ID string }
+	var frame struct {
+		Type string
+		ID   string
+	}
 	if decoder.Decode(&frame) != nil || frame.Type == "" {
 		return 1
 	}
-	if json.NewEncoder(channel).Encode(map[string]string{"type": "prepared", "id": frame.ID}) != nil {
+	if json.NewEncoder(channel).Encode(map[string]string{
+		"type": "prepared",
+		"id":   frame.ID,
+	}) != nil {
 		return 2
 	}
 	if decoder.Decode(&frame) != nil || frame.Type != "start" || os.WriteFile("started", nil, 0600) != nil {
@@ -104,13 +110,25 @@ func TestConfiguredSessionOwnsOnlyItsCommands(t *testing.T) {
 	if list, err := on.List(ctx, processsvc.ListQuery{}); err != nil || len(list.Jobs) != 0 {
 		t.Fatal("foreign list", list, err)
 	}
-	if _, err := on.Read(ctx, processsvc.ReadQuery{OperationID: "job", Handle: handle}); err == nil || err.Error() != "PROCESS_RESULT_UNAVAILABLE" {
+	if _, err := on.Read(ctx, processsvc.ReadQuery{
+		OperationID: "job",
+		Handle:      handle,
+	}); err == nil || err.Error() != "PROCESS_RESULT_UNAVAILABLE" {
 		t.Fatal("foreign read", err)
 	}
-	if _, err := on.Input(ctx, processsvc.InputCommand{OperationID: "job", InputOperationID: "write", Handle: handle, Text: "foreign"}); err == nil {
+	if _, err := on.Input(ctx, processsvc.InputCommand{
+		OperationID:      "job",
+		InputOperationID: "write",
+		Handle:           handle,
+		Text:             "foreign",
+	}); err == nil {
 		t.Fatal("foreign input")
 	}
-	if _, err := on.Cancel(ctx, processsvc.CancelCommand{OperationID: "job", CancelOperationID: "stop", Handle: handle}); err == nil {
+	if _, err := on.Cancel(ctx, processsvc.CancelCommand{
+		OperationID:       "job",
+		CancelOperationID: "stop",
+		Handle:            handle,
+	}); err == nil {
 		t.Fatal("foreign cancellation")
 	}
 	select {
@@ -122,22 +140,33 @@ func TestConfiguredSessionOwnsOnlyItsCommands(t *testing.T) {
 
 // fullStart is the one full command of these tests.
 func fullStart(cwd string) processsvc.StartCommand {
-	return processsvc.StartCommand{OperationID: "job", CallID: "start", Full: true,
-		Input: process.ShellInput{Command: "exec /bin/cat", RelativeCwd: cwd, KeepStdinOpen: true}}
+	return processsvc.StartCommand{
+		OperationID: "job",
+		CallID:      "start",
+		Full:        true,
+		Input: process.ShellInput{
+			Command:       "exec /bin/cat",
+			RelativeCwd:   cwd,
+			KeepStdinOpen: true,
+		},
+	}
 }
 
 // confirmedStart is an execution nothing has crossed.
 func confirmedStart(context.Context) error { return nil }
 
-func fullSelection(t *testing.T, s *computerConnector, access *connectorJournalFixture, home string) capability.ShellSelection {
+func fullSelection(t *testing.T, s *computerConnector, access *connectorJournalFixture, home string) capabilityport.ShellSelection {
 	t.Helper()
-	return func(ctx context.Context, lease capability.Execution, _ process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+	return func(ctx context.Context, lease capabilityport.Execution, _ process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 		var snapshot authority.Snapshot
 		err := lease.WithSnapshot(ctx, lease.Binding().ParticipantID, func(v authority.Snapshot) error { snapshot = v; return nil })
 		if err != nil {
 			return nil, nil, err
 		}
-		launch, err := processclient.Full(s.Lifetime, access.clock, snapshot, process.ShellInput{Command: "exec /bin/cat", KeepStdinOpen: true}, home, "/bin/bash", []string{"HOME=" + home, "PATH=/bin:/usr/bin"})
+		launch, err := processclient.Full(s.Lifetime, access.clock, snapshot, process.ShellInput{
+			Command:       "exec /bin/cat",
+			KeepStdinOpen: true,
+		}, home, "/bin/bash", []string{"HOME=" + home, "PATH=/bin:/usr/bin"})
 		return launch, nil, err
 	}
 }
@@ -173,11 +202,19 @@ func TestFullSessionKeepsNativeCommandAcrossCleanClose(t *testing.T) {
 	if err != nil || len(list.Jobs) != 1 || list.Jobs[0].Handle != handle || list.Jobs[0].State != process.Running || first.Execution().ParticipantID != next.Execution().ParticipantID || j.scope.ConnectionID != next.ConnectionID() {
 		t.Fatal("resume", list, err)
 	}
-	if _, err := on.Input(ctx, processsvc.InputCommand{OperationID: "job", Handle: handle, InputOperationID: "write", Text: "hello\n"}); err != nil {
+	if _, err := on.Input(ctx, processsvc.InputCommand{
+		OperationID:      "job",
+		Handle:           handle,
+		InputOperationID: "write",
+		Text:             "hello\n",
+	}); err != nil {
 		t.Fatal("input", err)
 	}
 	for {
-		result, err := on.Read(ctx, processsvc.ReadQuery{OperationID: "job", Handle: handle})
+		result, err := on.Read(ctx, processsvc.ReadQuery{
+			OperationID: "job",
+			Handle:      handle,
+		})
 		if err != nil {
 			t.Fatal("read", err)
 		}
@@ -190,7 +227,11 @@ func TestFullSessionKeepsNativeCommandAcrossCleanClose(t *testing.T) {
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
-	if _, err := on.Cancel(ctx, processsvc.CancelCommand{OperationID: "job", Handle: handle, CancelOperationID: "stop"}); err != nil {
+	if _, err := on.Cancel(ctx, processsvc.CancelCommand{
+		OperationID:       "job",
+		Handle:            handle,
+		CancelOperationID: "stop",
+	}); err != nil {
 		t.Fatal("cancel", err)
 	}
 	awaitProcessCollectionDone(t, done)
@@ -203,7 +244,11 @@ func TestFullSessionKeepsNativeCommandAcrossCleanClose(t *testing.T) {
 // command, stops the native child and sees it go.
 func TestTheOwnerStopsANativeCommandWithoutAConnection(t *testing.T) {
 	s, access, journal, _ := fullSession(t)
-	s.mutations().dependencies.Repository = &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+	s.mutations().dependencies.Repository = &connectorProcessPublisherDouble{
+		connectorProcessJournalDouble: journal,
+		s:                             s,
+		digest:                        strings.Repeat("a", 64),
+	}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	home, err := filepath.EvalSymlinks(t.TempDir())
@@ -216,19 +261,23 @@ func TestTheOwnerStopsANativeCommandWithoutAConnection(t *testing.T) {
 	}
 	done := processCollectionDone(s, "job")
 	connectorClose(t, s)
-	commands := owner.New(owner.Deps{Commands: s.Commands(), Valid: envelope.ValidID, WithTimeout: context.WithTimeout})
-	list, err := commands.List(ctx, owner.ListQuery{})
+	commands := ownersvc.New(ownersvc.Deps{
+		Commands:    s.Commands(),
+		Valid:       envelope.ValidID,
+		WithTimeout: context.WithTimeout,
+	})
+	list, err := commands.List(ctx, ownersvc.ListQuery{})
 	if err != nil || len(list.Commands) != 1 {
 		t.Fatal("list", list, err)
 	}
 	if got := list.Commands[0]; got.OperationID != "job" || got.Folder != home || got.Text != "exec /bin/cat" || got.State != process.OwnedRunning || !got.CanStop {
 		t.Fatalf("%+v", got)
 	}
-	if out, err := commands.Stop(ctx, owner.StopCommand{OperationID: "job"}); err != nil || out.Ended {
+	if out, err := commands.Stop(ctx, ownersvc.StopCommand{OperationID: "job"}); err != nil || out.Ended {
 		t.Fatal("stop", out, err)
 	}
 	awaitProcessCollectionDone(t, done)
-	if list, err = commands.List(ctx, owner.ListQuery{}); err != nil || len(list.Commands) != 0 {
+	if list, err = commands.List(ctx, ownersvc.ListQuery{}); err != nil || len(list.Commands) != 0 {
 		t.Fatalf("after the stop %+v %v", list, err)
 	}
 }

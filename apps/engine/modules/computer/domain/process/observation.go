@@ -80,19 +80,30 @@ const (
 )
 
 type Observation struct {
-	Supervisor                                         SupervisorState
-	Handle                                             string
-	Root                                               RootState
-	Waited                                             bool
-	ExitCode                                           *int
-	ExitSignal                                         int
-	GroupCleanup, DescendantCleanup                    Cleanup
-	Stdout, Stderr                                     []byte
-	StdoutOffset, StderrOffset, StdoutNext, StderrNext uint64
+	Supervisor        SupervisorState
+	Handle            string
+	Root              RootState
+	Waited            bool
+	ExitCode          *int
+	ExitSignal        int
+	GroupCleanup      Cleanup
+	DescendantCleanup Cleanup
+	Stdout            []byte
+	Stderr            []byte
+	StdoutOffset      uint64
+	StderrOffset      uint64
+	StdoutNext        uint64
+	StderrNext        uint64
 	// Counts and offsets are relative to the retained stream.
-	StdoutDropped, StderrDropped                                                uint64
-	StdoutBytes, StderrBytes                                                    uint64
-	OutputLimitReached, OutputDrained, CancelRequested, TimedOut, AuthorityLost bool
+	StdoutDropped      uint64
+	StderrDropped      uint64
+	StdoutBytes        uint64
+	StderrBytes        uint64
+	OutputLimitReached bool
+	OutputDrained      bool
+	CancelRequested    bool
+	TimedOut           bool
+	AuthorityLost      bool
 	// EndedLeftRunning is a command that ended by itself and left processes
 	// running, which its supervisor ended. Only a supervisor that saw it says
 	// so; it is not stored, so false proves nothing.

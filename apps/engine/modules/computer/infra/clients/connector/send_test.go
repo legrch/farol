@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -49,7 +49,7 @@ func TestAnOperationUnderWayIsNamedBeforeTheLimit(t *testing.T) {
 
 // stalled holds the writer inside a large frame. finish takes the rest of it and
 // answers it.
-func stalled(t *testing.T, member client.Member, p *peer) (finish func()) {
+func stalled(t *testing.T, member clientport.Member, p *peer) (finish func()) {
 	t.Helper()
 	large := start(bounded(t), member, list(`{"v":"`+strings.Repeat("x", 900_000)+`"}`))
 	var header [4]byte

@@ -20,8 +20,19 @@ var bootstrapBody = naming(`"workspaceId":"workspace","relativeDirectory":"a <b>
 func bootstraps(fill func(*workspacesvc.BootstrapResult)) answers {
 	return func(u *useCases) {
 		u.bootstrap = func(workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error) {
-			out := &workspacesvc.BootstrapResult{Root: "/disposable/<a>", ApprovedRoot: workspace.Root{Path: "/disposable/<a>", Device: "18446744073709551615", Inode: "0"},
-				Scope: "subtree", Complete: true, Coverage: "selected chain", Consistency: "twice-read", Precedence: "root first"}
+			out := &workspacesvc.BootstrapResult{
+				Root: "/disposable/<a>",
+				ApprovedRoot: workspace.Root{
+					Path:   "/disposable/<a>",
+					Device: "18446744073709551615",
+					Inode:  "0",
+				},
+				Scope:       "subtree",
+				Complete:    true,
+				Coverage:    "selected chain",
+				Consistency: "twice-read",
+				Precedence:  "root first",
+			}
 			fill(out)
 			return out, nil
 		}
@@ -40,7 +51,11 @@ func bootstrapExchanges() map[string]exchange {
 		return found
 	}
 	read := func(text string) workspacesvc.Instruction {
-		return workspacesvc.ReadInstruction{RelativePath: "AGENTS.md", Text: text, Bytes: 4}
+		return workspacesvc.ReadInstruction{
+			RelativePath: "AGENTS.md",
+			Text:         text,
+			Bytes:        4,
+		}
 	}
 	plain := instructions(read("text"))
 	given := map[string]answers{
@@ -60,17 +75,25 @@ func bootstrapExchanges() map[string]exchange {
 		"longest text":            instructions(read(strings.Repeat("x", 65536))),
 		"answer over the frame":   instructions(append(many(32, strings.Repeat("<", 4096)), read(strings.Repeat("\x01", 65536)))...),
 
-		"text over its bound":             instructions(read(strings.Repeat("x", 65537))),
-		"text outside UTF-8":              instructions(read("\xff")),
-		"read without a path":             instructions(workspacesvc.ReadInstruction{Text: "text", Bytes: 4}),
-		"missing without a path":          instructions(workspacesvc.MissingInstruction{}),
-		"missing outside UTF-8":           instructions(workspacesvc.MissingInstruction{RelativePath: "\xff"}),
-		"unavailable without a path":      instructions(workspacesvc.UnavailableInstruction{Code: "WORKSPACE_NOT_TEXT"}),
-		"unavailable with a private code": instructions(workspacesvc.UnavailableInstruction{RelativePath: "AGENTS.md", Code: "PRIVATE_CODE"}),
-		"unavailable without a code":      instructions(workspacesvc.UnavailableInstruction{RelativePath: "AGENTS.md"}),
-		"an unknown instruction":          instructions(struct{ workspacesvc.Instruction }{}),
-		"nothing for an instruction":      instructions(workspacesvc.Instruction(nil)),
-		"broken after one":                instructions(read("text"), workspacesvc.MissingInstruction{}),
+		"text over its bound": instructions(read(strings.Repeat("x", 65537))),
+		"text outside UTF-8":  instructions(read("\xff")),
+		"read without a path": instructions(workspacesvc.ReadInstruction{
+			Text:  "text",
+			Bytes: 4,
+		}),
+		"missing without a path":     instructions(workspacesvc.MissingInstruction{}),
+		"missing outside UTF-8":      instructions(workspacesvc.MissingInstruction{RelativePath: "\xff"}),
+		"unavailable without a path": instructions(workspacesvc.UnavailableInstruction{Code: "WORKSPACE_NOT_TEXT"}),
+		"unavailable with a private code": instructions(workspacesvc.UnavailableInstruction{
+			RelativePath: "AGENTS.md",
+			Code:         "PRIVATE_CODE",
+		}),
+		"unavailable without a code": instructions(workspacesvc.UnavailableInstruction{RelativePath: "AGENTS.md"}),
+		"an unknown instruction": instructions(struct {
+			workspacesvc.Instruction
+		}{}),
+		"nothing for an instruction": instructions(workspacesvc.Instruction(nil)),
+		"broken after one":           instructions(read("text"), workspacesvc.MissingInstruction{}),
 
 		"another scope":              bootstraps(func(out *workspacesvc.BootstrapResult) { out.Scope = "exact" }),
 		"no root":                    bootstraps(func(out *workspacesvc.BootstrapResult) { out.Root = "" }),
@@ -104,21 +127,40 @@ func TestBootstrapAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 		return nil, errors.New("asked")
 	}}
 	over(Bootstrap(opened(t)))(func(context.Context) (workspaces, error) { return use, nil }, testPeer).
-		Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(bootstrapBody)})
-	if want := (workspacesvc.BootstrapQuery{Expected: testBinding, WorkspaceID: "workspace", RelativeDirectory: "a <b>/🌊"}); asked != want {
+		Handle(context.Background(), envelope.Request{
+			RequestID: "request",
+			Body:      json.RawMessage(bootstrapBody),
+		})
+	if want := (workspacesvc.BootstrapQuery{
+		Expected:          testBinding,
+		WorkspaceID:       "workspace",
+		RelativeDirectory: "a <b>/🌊",
+	}); asked != want {
 		t.Fatalf("asked %+v", asked)
 	}
 }
 
 // The variants are closed on both sides of the contract.
 func TestOnlyAPublishedInstructionIsShown(t *testing.T) {
-	for _, entry := range []workspacesvc.Instruction{nil, (*workspacesvc.ReadInstruction)(nil), &workspacesvc.MissingInstruction{RelativePath: "AGENTS.md"}, struct{ workspacesvc.Instruction }{},
-		workspacesvc.ReadInstruction{RelativePath: "AGENTS.md", Text: "\xff"}, workspacesvc.MissingInstruction{RelativePath: "\xff"}, workspacesvc.UnavailableInstruction{RelativePath: "AGENTS.md", Code: "\xff"}} {
+	for _, entry := range []workspacesvc.Instruction{nil, (*workspacesvc.ReadInstruction)(nil), &workspacesvc.MissingInstruction{RelativePath: "AGENTS.md"}, struct {
+		workspacesvc.Instruction
+	}{},
+		workspacesvc.ReadInstruction{
+			RelativePath: "AGENTS.md",
+			Text:         "\xff",
+		}, workspacesvc.MissingInstruction{RelativePath: "\xff"}, workspacesvc.UnavailableInstruction{
+			RelativePath: "AGENTS.md",
+			Code:         "\xff",
+		}} {
 		if mapped, err := instruction(entry); mapped != nil || err == nil {
 			t.Errorf("%T became %v", entry, mapped)
 		}
 	}
-	for name, entry := range map[string]*computerv1.Instruction{"nothing": nil, "no outcome": {}, "an empty outcome": {Outcome: &computerv1.Instruction_Read{}}} {
+	for name, entry := range map[string]*computerv1.Instruction{
+		"nothing":          nil,
+		"no outcome":       {},
+		"an empty outcome": {Outcome: &computerv1.Instruction_Read{}},
+	} {
 		if shown, err := instructionResult(entry); shown != nil || err == nil {
 			t.Errorf("%s became %v", name, shown)
 		}

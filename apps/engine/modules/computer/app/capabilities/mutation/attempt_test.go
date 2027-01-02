@@ -49,7 +49,10 @@ func TestARefusedAttemptHoldsNoEngine(t *testing.T) {
 	c := over(f.store, f.native, testDigest{}, &sync.Mutex{}, f.clock)
 	crossed := f.selection
 	crossed.Origin.TurnID = "other"
-	for name, selected := range map[string]mutation.Selection{"unselected": {}, "crossed": crossed} {
+	for name, selected := range map[string]mutation.Selection{
+		"unselected": {},
+		"crossed":    crossed,
+	} {
 		if attempt, err := c.Attempt(selected, f.lease); attempt != nil || err == nil {
 			t.Error(name, "made an engine", attempt, err)
 		}

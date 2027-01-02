@@ -20,7 +20,11 @@ var limits = []string{"", "a", "0", "00", "01", "7", "-1", "+1", "1.0", " 1", "9
 // for a digest, whose limit the members below have.
 func TestTheLimitsAreTheWires(t *testing.T) {
 	for _, value := range limits {
-		for name, valid := range map[string]func(string) bool{"id": ValidID, "decimal": ValidDecimal, "text": validText} {
+		for name, valid := range map[string]func(string) bool{
+			"id":      ValidID,
+			"decimal": ValidDecimal,
+			"text":    validText,
+		} {
 			if got, want := valid(value), envelope.ValidateValue(name, value) == nil; got != want {
 				t.Errorf("%s %q: %v, the wire says %v", name, value, got, want)
 			}
@@ -30,9 +34,30 @@ func TestTheLimitsAreTheWires(t *testing.T) {
 
 // Every member of a value has the limit its wire's member has.
 func TestEveryMemberHasItsWiresLimit(t *testing.T) {
-	binding := Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "7"}
-	execution := Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"}
-	publication := Publication{Fence: "1", StoreRevision: "2", SettingsRevision: "3", Generation: "4", ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publish"}
+	binding := Binding{
+		BuildID:             "build",
+		ProfileID:           "profile",
+		BackendGeneration:   "backend",
+		RuntimeID:           "runtime",
+		ConnectorGeneration: "7",
+	}
+	execution := Execution{
+		OwnerID:       "owner",
+		SessionID:     "session",
+		TaskID:        "task",
+		TaskEpoch:     "1",
+		ParticipantID: "participant",
+		TurnID:        "turn",
+		Generation:    "1",
+	}
+	publication := Publication{
+		Fence:              "1",
+		StoreRevision:      "2",
+		SettingsRevision:   "3",
+		Generation:         "4",
+		ApprovalDigest:     strings.Repeat("a", 64),
+		PublishOperationID: "publish",
+	}
 	for i, member := range []*string{&binding.BuildID, &binding.ProfileID, &binding.BackendGeneration, &binding.RuntimeID, &binding.ConnectorGeneration,
 		&execution.OwnerID, &execution.SessionID, &execution.TaskID, &execution.TaskEpoch, &execution.ParticipantID, &execution.TurnID, &execution.Generation,
 		&publication.Fence, &publication.StoreRevision, &publication.SettingsRevision, &publication.Generation, &publication.ApprovalDigest, &publication.PublishOperationID} {
@@ -43,12 +68,30 @@ func TestEveryMemberHasItsWiresLimit(t *testing.T) {
 				got  bool
 				wire any
 			}{
-				"ComputerConnectorBinding": {binding.Valid(), wire.ComputerConnectorBinding{BuildId: binding.BuildID, ProfileId: binding.ProfileID,
-					BackendGeneration: binding.BackendGeneration, RuntimeId: binding.RuntimeID, ConnectorGeneration: binding.ConnectorGeneration}},
-				"ComputerConnectorExecution": {execution.Valid(), wire.ComputerConnectorExecution{OwnerId: execution.OwnerID, SessionId: execution.SessionID, TaskId: execution.TaskID,
-					TaskEpoch: execution.TaskEpoch, ParticipantId: execution.ParticipantID, TurnId: execution.TurnID, Generation: execution.Generation}},
-				"ComputerAuthorityPublication": {publication.Valid(), wire.ComputerAuthorityPublication{Fence: publication.Fence, StoreRevision: publication.StoreRevision,
-					SettingsRevision: publication.SettingsRevision, Generation: publication.Generation, ApprovalDigest: publication.ApprovalDigest, PublishOperationId: publication.PublishOperationID}},
+				"ComputerConnectorBinding": {binding.Valid(), wire.ComputerConnectorBinding{
+					BuildId:             binding.BuildID,
+					ProfileId:           binding.ProfileID,
+					BackendGeneration:   binding.BackendGeneration,
+					RuntimeId:           binding.RuntimeID,
+					ConnectorGeneration: binding.ConnectorGeneration,
+				}},
+				"ComputerConnectorExecution": {execution.Valid(), wire.ComputerConnectorExecution{
+					OwnerId:       execution.OwnerID,
+					SessionId:     execution.SessionID,
+					TaskId:        execution.TaskID,
+					TaskEpoch:     execution.TaskEpoch,
+					ParticipantId: execution.ParticipantID,
+					TurnId:        execution.TurnID,
+					Generation:    execution.Generation,
+				}},
+				"ComputerAuthorityPublication": {publication.Valid(), wire.ComputerAuthorityPublication{
+					Fence:              publication.Fence,
+					StoreRevision:      publication.StoreRevision,
+					SettingsRevision:   publication.SettingsRevision,
+					Generation:         publication.Generation,
+					ApprovalDigest:     publication.ApprovalDigest,
+					PublishOperationId: publication.PublishOperationID,
+				}},
 			} {
 				if want := envelope.ValidateValue(shape, judged.wire) == nil; judged.got != want {
 					t.Error(fmt.Sprintf("%s member %d %q:", shape, i, value), judged.got, "the wire says", want)

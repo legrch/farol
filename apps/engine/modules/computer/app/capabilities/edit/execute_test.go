@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -19,25 +19,25 @@ func TestExecuteRunsEveryStepInOrderAndStopsAtTheFirstRefusal(t *testing.T) {
 	all := []string{"check", "renew", "bound", "admit op work note.md", "open", "execute", "finish"}
 	for _, test := range []struct {
 		name    string
-		fail    func(*editProbe, *capability.EditInput)
+		fail    func(*editProbe, *capabilityport.EditInput)
 		calls   []string
 		said    string
 		settled []bool
 	}{
-		{"complete", func(*editProbe, *capability.EditInput) {}, all, "", []bool{true}},
-		{"early refusal", func(p *editProbe, _ *capability.EditInput) { p.early = ledger.Reserved }, all[:1], usedCode, nil},
-		{"renewal", func(p *editProbe, _ *capability.EditInput) { p.renew = cause }, all[:2], "cause", nil},
-		{"bounds", func(p *editProbe, _ *capability.EditInput) { p.size = 1 << 20 }, all[:3], invalidCode, nil},
-		{"claim", func(p *editProbe, _ *capability.EditInput) { p.admit = cause }, all[:4], "cause", nil},
-		{"admission", func(p *editProbe, _ *capability.EditInput) { p.refusal = ledger.Frozen }, all[:4], usedCode, nil},
-		{"validation", func(_ *editProbe, in *capability.EditInput) { in.Operation.Edits[0].NewText = "old" },
+		{"complete", func(*editProbe, *capabilityport.EditInput) {}, all, "", []bool{true}},
+		{"early refusal", func(p *editProbe, _ *capabilityport.EditInput) { p.early = ledger.Reserved }, all[:1], usedCode, nil},
+		{"renewal", func(p *editProbe, _ *capabilityport.EditInput) { p.renew = cause }, all[:2], "cause", nil},
+		{"bounds", func(p *editProbe, _ *capabilityport.EditInput) { p.size = 1 << 20 }, all[:3], invalidCode, nil},
+		{"claim", func(p *editProbe, _ *capabilityport.EditInput) { p.admit = cause }, all[:4], "cause", nil},
+		{"admission", func(p *editProbe, _ *capabilityport.EditInput) { p.refusal = ledger.Frozen }, all[:4], usedCode, nil},
+		{"validation", func(_ *editProbe, in *capabilityport.EditInput) { in.Operation.Edits[0].NewText = "old" },
 			append(slices.Clone(all[:4]), "finish"), invalidCode, []bool{true}},
-		{"authority", func(p *editProbe, _ *capability.EditInput) { p.open = cause }, append(slices.Clone(all[:5]), "finish"), "cause", []bool{true}},
-		{"execution", func(p *editProbe, _ *capability.EditInput) { p.execute = cause }, all, "cause", []bool{false}},
+		{"authority", func(p *editProbe, _ *capabilityport.EditInput) { p.open = cause }, append(slices.Clone(all[:5]), "finish"), "cause", []bool{true}},
+		{"execution", func(p *editProbe, _ *capabilityport.EditInput) { p.execute = cause }, all, "cause", []bool{false}},
 		// The effect may have happened: an answer to another question settles
 		// nothing.
-		{"crossed answer", func(p *editProbe, _ *capability.EditInput) { p.answer.OperationID = "other" }, all, crossedCode, []bool{false}},
-		{"no answer", func(p *editProbe, _ *capability.EditInput) { p.answer = nil }, all, crossedCode, []bool{false}},
+		{"crossed answer", func(p *editProbe, _ *capabilityport.EditInput) { p.answer.OperationID = "other" }, all, crossedCode, []bool{false}},
+		{"no answer", func(p *editProbe, _ *capabilityport.EditInput) { p.answer = nil }, all, crossedCode, []bool{false}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			p, in := &editProbe{answer: editCompleted("durable")}, editInput()
@@ -63,7 +63,7 @@ func TestExecuteRunsEveryStepInOrderAndStopsAtTheFirstRefusal(t *testing.T) {
 			if len(p.retained) == 1 && (p.retained[0] != nil) != slices.Contains(p.calls, "execute") {
 				t.Fatal("retained observer", p.retained)
 			}
-			if len(p.retained) == 1 && p.retained[0] != nil && p.retained[0] != repo.SettingsObserver(editRetained{p}) {
+			if len(p.retained) == 1 && p.retained[0] != nil && p.retained[0] != repoport.SettingsObserver(editRetained{p}) {
 				t.Fatal("the record keeps the execution, with the edit", p.retained)
 			}
 		})
@@ -95,33 +95,33 @@ func TestExecuteSettlesOnlyADurableTerminal(t *testing.T) {
 // What has no form is refused before the ledger is asked. A bound of the whole
 // request is judged after the renewal and before the operation ID is consumed.
 func TestExecuteJudgesItsBoundsOnTheirSideOfTheRenewal(t *testing.T) {
-	text := func(old, next string) func(*capability.EditInput) {
-		return func(in *capability.EditInput) {
+	text := func(old, next string) func(*capabilityport.EditInput) {
+		return func(in *capabilityport.EditInput) {
 			in.Operation.Edits = []mutation.TextEdit{{OldText: old, NewText: next}}
 		}
 	}
-	edits := func(n int) func(*capability.EditInput) {
-		return func(in *capability.EditInput) {
+	edits := func(n int) func(*capabilityport.EditInput) {
+		return func(in *capabilityport.EditInput) {
 			in.Operation.Edits = slices.Repeat([]mutation.TextEdit{{OldText: "old", NewText: "new"}}, n)
 		}
 	}
 	most := strings.Repeat("x", 256*1024)
-	for name, change := range map[string]func(*capability.EditInput){
+	for name, change := range map[string]func(*capabilityport.EditInput){
 		"no edits":          edits(0),
 		"129 edits":         edits(129),
-		"workspace":         func(in *capability.EditInput) { in.WorkspaceID = "" },
-		"no path":           func(in *capability.EditInput) { in.Operation.RelativePath = "" },
-		"long path":         func(in *capability.EditInput) { in.Operation.RelativePath = strings.Repeat("я", 2049) },
-		"hash":              func(in *capability.EditInput) { in.Operation.ExpectedSHA256 = strings.Repeat("A", 64) },
+		"workspace":         func(in *capabilityport.EditInput) { in.WorkspaceID = "" },
+		"no path":           func(in *capabilityport.EditInput) { in.Operation.RelativePath = "" },
+		"long path":         func(in *capabilityport.EditInput) { in.Operation.RelativePath = strings.Repeat("я", 2049) },
+		"hash":              func(in *capabilityport.EditInput) { in.Operation.ExpectedSHA256 = strings.Repeat("A", 64) },
 		"nothing to find":   text("", "new"),
 		"long old text":     text(most+"x", "new"),
 		"long new text":     text("old", most+"x"),
-		"fence":             func(in *capability.EditInput) { in.Authority.Fence = "" },
-		"store revision":    func(in *capability.EditInput) { in.Authority.StoreRevision = "03" },
-		"settings revision": func(in *capability.EditInput) { in.Authority.SettingsRevision = "-1" },
-		"generation":        func(in *capability.EditInput) { in.Authority.Generation = "18446744073709551616" },
-		"digest":            func(in *capability.EditInput) { in.Authority.ApprovalDigest = "c" },
-		"publication":       func(in *capability.EditInput) { in.Authority.PublishOperationID = "" },
+		"fence":             func(in *capabilityport.EditInput) { in.Authority.Fence = "" },
+		"store revision":    func(in *capabilityport.EditInput) { in.Authority.StoreRevision = "03" },
+		"settings revision": func(in *capabilityport.EditInput) { in.Authority.SettingsRevision = "-1" },
+		"generation":        func(in *capabilityport.EditInput) { in.Authority.Generation = "18446744073709551616" },
+		"digest":            func(in *capabilityport.EditInput) { in.Authority.ApprovalDigest = "c" },
+		"publication":       func(in *capabilityport.EditInput) { in.Authority.PublishOperationID = "" },
 	} {
 		p, in := &editProbe{}, editInput()
 		change(&in)
@@ -135,12 +135,12 @@ func TestExecuteJudgesItsBoundsOnTheirSideOfTheRenewal(t *testing.T) {
 	}
 
 	renewed := []string{"check", "renew", "bound"}
-	for name, change := range map[string]func(*editProbe, *capability.EditInput){
-		"size": func(p *editProbe, _ *capability.EditInput) {
+	for name, change := range map[string]func(*editProbe, *capabilityport.EditInput){
+		"size": func(p *editProbe, _ *capabilityport.EditInput) {
 			p.size = 512*1024 - publicationSize(editInput().Authority) + 1
 		},
-		"unreadable size":   func(p *editProbe, _ *capability.EditInput) { p.bound = errors.New("cause") },
-		"unsafe generation": func(_ *editProbe, in *capability.EditInput) { in.Authority.Generation = "9007199254740992" },
+		"unreadable size":   func(p *editProbe, _ *capabilityport.EditInput) { p.bound = errors.New("cause") },
+		"unsafe generation": func(_ *editProbe, in *capabilityport.EditInput) { in.Authority.Generation = "9007199254740992" },
 	} {
 		p, in := &editProbe{}, editInput()
 		change(p, &in)
@@ -149,10 +149,10 @@ func TestExecuteJudgesItsBoundsOnTheirSideOfTheRenewal(t *testing.T) {
 		}
 	}
 
-	for name, change := range map[string]func(*editProbe, *capability.EditInput){
-		"128 edits": func(_ *editProbe, in *capability.EditInput) { edits(128)(in) },
-		"text":      func(_ *editProbe, in *capability.EditInput) { text(most, most[:1])(in) },
-		"size": func(p *editProbe, _ *capability.EditInput) {
+	for name, change := range map[string]func(*editProbe, *capabilityport.EditInput){
+		"128 edits": func(_ *editProbe, in *capabilityport.EditInput) { edits(128)(in) },
+		"text":      func(_ *editProbe, in *capabilityport.EditInput) { text(most, most[:1])(in) },
+		"size": func(p *editProbe, _ *capabilityport.EditInput) {
 			p.size = 512*1024 - publicationSize(editInput().Authority)
 		},
 	} {

@@ -3,17 +3,26 @@ package command
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/tests/support/commandfixture"
 )
 
 func TestWriteConsumesASequenceOnlyOfASentInput(t *testing.T) {
 	h := newHarness(t)
-	p := staged{Origin: commandfixture.Scope(), Service: h.owned.S, CollectionDone: make(chan struct{})}.Attempt()
+	p := staged{
+		Origin:         commandfixture.Scope(),
+		Service:        h.owned.S,
+		CollectionDone: make(chan struct{}),
+	}.Attempt()
 	p.full, p.inputOpen, p.handle = true, true, "owned-child"
 	h.stage("operation", p, false)
-	write := func(sequence uint32) (capability.CommandInput, error) {
-		return h.capability().Write(capability.CommandWrite{OperationID: "operation", Handle: "owned-child", ConnectionID: "configured", Sequence: sequence})
+	write := func(sequence uint32) (capabilityport.CommandInput, error) {
+		return h.capability().Write(capabilityport.CommandWrite{
+			OperationID:  "operation",
+			Handle:       "owned-child",
+			ConnectionID: "configured",
+			Sequence:     sequence,
+		})
 	}
 	refused := func(sequence uint32, unknown bool) {
 		t.Helper()
@@ -22,10 +31,13 @@ func TestWriteConsumesASequenceOnlyOfASentInput(t *testing.T) {
 		}
 	}
 	for _, step := range []struct {
-		sequence            uint32
-		sent, known, closed bool
-		next                uint32
-		open, lost          bool
+		sequence uint32
+		sent     bool
+		known    bool
+		closed   bool
+		next     uint32
+		open     bool
+		lost     bool
 	}{
 		{sequence: 0, next: 0, open: true},
 		{sequence: 0, sent: true, known: true, next: 1, open: true},

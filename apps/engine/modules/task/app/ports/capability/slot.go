@@ -16,10 +16,11 @@ type HandoffLease func(context.Context) (deadline time.Time, current func(contex
 // write lease, and whether its publication still names a task.
 type HandoffSlot struct {
 	// Client is fixed by the trusted host for the life of this slot.
-	Client      task.Client
-	Project     ProjectAccess
-	Read, Write HandoffLease
-	Published   func(context.Context) error
+	Client    task.Client
+	Project   ProjectAccess
+	Read      HandoffLease
+	Write     HandoffLease
+	Published func(context.Context) error
 	// Stopped is asked with the context of a call. It answers what tells whether a
 	// Stop stands against the connector that the call came over.
 	Stopped func(call context.Context) func(context.Context) bool

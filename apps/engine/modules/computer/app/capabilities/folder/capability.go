@@ -19,8 +19,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -28,16 +28,16 @@ import (
 
 // Deps are the owners around the folders.
 type Deps struct {
-	Records   capability.FolderRecords
-	Roots     repo.FolderRoots
-	Browser   capability.FolderBrowser
-	Connector capability.FolderConnector
+	Records   capabilityport.FolderRecords
+	Roots     repoport.FolderRoots
+	Browser   capabilityport.FolderBrowser
+	Connector capabilityport.FolderConnector
 	// Slot is the connector's one operation, which a verification takes for as
 	// long as it lasts; without one nothing is claimed.
-	Slot capability.CheckSlot
+	Slot capabilityport.CheckSlot
 	// Authority is held for as long as a withdrawal lasts. Every other change of
 	// what is approved is asked for by its owner, which then holds it.
-	Authority capability.ChangeReservation
+	Authority capabilityport.ChangeReservation
 	// Facts is what this process knows of the desktop, as a launch asks it.
 	Facts func() folder.Facts
 	// BuildID is the build this process is.
@@ -76,7 +76,12 @@ type Capability struct {
 
 // New composes the owner. Nothing is read or written.
 func New(deps Deps) *Capability {
-	return &Capability{deps: deps, mu: gate.New(), measuring: map[string]*measurement{}, left: map[*reading]bool{}}
+	return &Capability{
+		deps:      deps,
+		mu:        gate.New(),
+		measuring: map[string]*measurement{},
+		left:      map[*reading]bool{},
+	}
 }
 
 // pick is the one pending pick.
@@ -125,7 +130,10 @@ type reading struct {
 // begin makes one read beside the caller. It is called with mu held, and so is
 // settle, where there is one, as the read ends.
 func (s *Capability) begin(root string, read, settle func()) *reading {
-	r := &reading{root: root, over: make(chan struct{})}
+	r := &reading{
+		root: root,
+		over: make(chan struct{}),
+	}
 	go func() {
 		read()
 		s.mu.Lock()

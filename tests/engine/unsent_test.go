@@ -52,14 +52,21 @@ func TestAPageThatAttachesAfterTheDispatchIsGivenIt(t *testing.T) {
 	p.prepares()
 	p.verifies()
 	serve(p, "send", func(asked wire.BrowserSend) any {
-		return wire.BrowserSent{Binding: asked.Binding, VerificationId: asked.Verification.EvidenceId, Status: "submitted"}
+		return wire.BrowserSent{
+			Binding:        asked.Binding,
+			VerificationId: asked.Verification.EvidenceId,
+			Status:         "submitted",
+		}
 	})
 	p.done(asked)
 	p.observe(turn.HandleId, "accepted")
 	p.observe(turn.HandleId, "answer-delta")
 	p.observe(turn.HandleId, "completed")
 	result := data[wire.ChatResult](t, "ChatResult", p.e.ok("chat.conversation.result", wire.ChatHandleRequest{HandleId: turn.HandleId}, ""))
-	p.e.ok("chat.conversation.result.ack", wire.ChatResultAck{HandleId: turn.HandleId, ResultId: result.ResultId}, "result-ack")
+	p.e.ok("chat.conversation.result.ack", wire.ChatResultAck{
+		HandleId: turn.HandleId,
+		ResultId: result.ResultId,
+	}, "result-ack")
 	p.observe(turn.HandleId, "quiescent")
 	if p.sends != 1 {
 		t.Fatalf("%d sends", p.sends)

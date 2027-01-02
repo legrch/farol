@@ -4,12 +4,12 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
+	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 )
 
 func TestObserveGuideNeverStartsAnAbsentRun(t *testing.T) {
-	s := New(nil, nil, nil, guide.New(guide.Deps{}))
+	s := New(nil, nil, nil, guidesvc.New(guidesvc.Deps{}))
 	if _, err := s.ObserveGuide(context.Background(), &computerv1.FolderObserveGuideRequest{}); err == nil {
 		t.Fatal("missing operation")
 	}

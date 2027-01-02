@@ -4,7 +4,7 @@ import (
 	"context"
 	"slices"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // problem is the result of a call whose tool failed outside its work.
@@ -38,7 +38,13 @@ type Call struct {
 // Enter takes one call of a listed tool. From here on a session that closes
 // waits for its Run.
 func (s *Session) Enter(name string, arguments []byte) *Call {
-	call := &Call{session: s, name: name, arguments: arguments, placed: make(chan struct{}), told: make(chan struct{}, 1)}
+	call := &Call{
+		session:   s,
+		name:      name,
+		arguments: arguments,
+		placed:    make(chan struct{}),
+		told:      make(chan struct{}, 1),
+	}
 	call.ctx, call.cancel = context.WithCancel(context.WithValue(s.ctx, held{}, call))
 	call.entered = s.enter(call)
 	return call
@@ -172,11 +178,11 @@ func (s *Session) release(call *Call) {
 // tracked is the connection as the tools have it. What comes back for a call is
 // noted in the order it came.
 type tracked struct {
-	client.Member
+	clientport.Member
 	session *Session
 }
 
-func (t tracked) Call(ctx context.Context, asked client.MemberCall) (client.MemberAnswer, error) {
+func (t tracked) Call(ctx context.Context, asked clientport.MemberCall) (clientport.MemberAnswer, error) {
 	if call, _ := ctx.Value(held{}).(*Call); call != nil {
 		// A call that asks again has no outcome yet.
 		t.session.forget(call)

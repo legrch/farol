@@ -72,7 +72,10 @@ func parseRejection(raw json.RawMessage) (Rejection, bool) {
 	if !known || !listed {
 		return Rejection{}, false
 	}
-	out := Rejection{Kind: kind, Issues: []Issue{}}
+	out := Rejection{
+		Kind:   kind,
+		Issues: []Issue{},
+	}
 	for _, value := range issues {
 		issue, ok := members(value)
 		if !ok || !issue.closed([]string{"path", "code"}) {
@@ -83,7 +86,10 @@ func parseRejection(raw json.RawMessage) (Rejection, bool) {
 		if !pathOK || !codeOK {
 			return Rejection{}, false
 		}
-		out.Issues = append(out.Issues, Issue{Path: path, Code: code})
+		out.Issues = append(out.Issues, Issue{
+			Path: path,
+			Code: code,
+		})
 	}
 	return out, true
 }
@@ -95,8 +101,13 @@ func ParseCounters(raw []byte) (Counters, bool) {
 		return Counters{}, false
 	}
 	out := Counters{RecentRejections: []Rejection{}}
-	for key, target := range map[string]*int64{"unmappedCodes": &out.UnmappedCodes, "rejectedMetadata": &out.RejectedMetadata,
-		"writeFailures": &out.WriteFailures, "droppedEntries": &out.DroppedEntries, "unrecordedUncertainEntries": &out.UnrecordedUncertainEntries} {
+	for key, target := range map[string]*int64{
+		"unmappedCodes":              &out.UnmappedCodes,
+		"rejectedMetadata":           &out.RejectedMetadata,
+		"writeFailures":              &out.WriteFailures,
+		"droppedEntries":             &out.DroppedEntries,
+		"unrecordedUncertainEntries": &out.UnrecordedUncertainEntries,
+	} {
 		if value, present := in[key]; present {
 			parsed, ok := count(value)
 			if !ok {
@@ -130,8 +141,17 @@ func (c Counters) Empty() bool {
 // Unfit counts one event whose row does not fit the schema: it is refused and
 // lost, and its place in the schema is not named.
 func Unfit(event Observation) Counters {
-	out := Counters{RejectedMetadata: 1, DroppedEntries: 1,
-		RecentRejections: []Rejection{{Kind: event.Kind, Issues: []Issue{{Path: "(root)", Code: "custom"}}}}}
+	out := Counters{
+		RejectedMetadata: 1,
+		DroppedEntries:   1,
+		RecentRejections: []Rejection{{
+			Kind: event.Kind,
+			Issues: []Issue{{
+				Path: "(root)",
+				Code: "custom",
+			}},
+		}},
+	}
 	if event.Uncertain {
 		out.UnrecordedUncertainEntries = 1
 	}
@@ -211,8 +231,9 @@ type Held struct {
 	// Mark is the state of the log this was read from, empty where the read
 	// stands for no later one. While the state is that one, from the time of
 	// the read until Until, the log reads the same.
-	Mark        string
-	From, Until int64
+	Mark  string
+	From  int64
+	Until int64
 	// Delta is what a reader of the revision Since lacked of this read when it
 	// was last answered so.
 	Since string
@@ -339,7 +360,14 @@ func (read Held) Page(since string, offset int) *Page {
 	if since != "" {
 		entries = read.Delta
 	}
-	result := &Page{Revision: read.Revision, Names: read.Names, Since: since, Counters: read.Counters, Corrupt: read.Corrupt, Incomplete: read.Incomplete}
+	result := &Page{
+		Revision:   read.Revision,
+		Names:      read.Names,
+		Since:      since,
+		Counters:   read.Counters,
+		Corrupt:    read.Corrupt,
+		Incomplete: read.Incomplete,
+	}
 	size, end := 0, offset
 	for end < len(entries) && (end == offset || size+sent(entries[end]) <= pageRoom) {
 		size += sent(entries[end])

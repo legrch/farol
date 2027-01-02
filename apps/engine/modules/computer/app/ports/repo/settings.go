@@ -53,8 +53,10 @@ type SettingsRecord struct {
 
 // SettingsObservation is the exact original identity an observation reads.
 type SettingsObservation struct {
-	OperationID, Workspace, Path string
-	Generation                   uint64
+	OperationID string
+	Workspace   string
+	Path        string
+	Generation  uint64
 }
 
 // SettingsObserver reads the outcome of one original edit. It never repeats

@@ -10,16 +10,16 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	policycap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	sourcesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	sourceapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
+	sourcepeer "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
+	settingsclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 )
 
 const now int64 = 1791108000000
@@ -76,7 +76,10 @@ func resolve(t *testing.T, f map[string]any, clock int64) *sourcesvc.ResolveResu
 	t.Helper()
 	input := raw(t, f)
 	copy := append([]byte(nil), input...)
-	out, e := service().Resolve(context.Background(), sourcesvc.ResolveQuery{Settings: input, NowMillis: clock})
+	out, e := service().Resolve(context.Background(), sourcesvc.ResolveQuery{
+		Settings:  input,
+		NowMillis: clock,
+	})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -89,7 +92,10 @@ func resolve(t *testing.T, f map[string]any, clock int64) *sourcesvc.ResolveResu
 // published is the answer as Task's contract sends it on.
 func published(t *testing.T, f map[string]any) []byte {
 	t.Helper()
-	out, err := sourceapi.New(service()).Resolve(context.Background(), sourceapi.Request{Settings: raw(t, f), NowMillis: now})
+	out, err := sourcepeer.New(service()).Resolve(context.Background(), sourcepeer.Request{
+		Settings:  raw(t, f),
+		NowMillis: now,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,18 +126,61 @@ func TestEntireSourceShapeAndIndependentContract(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	want := &sourcesvc.ResolveResult{Status: sourcesvc.Available, Source: &source.CodexSource{
-		ProjectID: projectID, WorkspaceID: workspaceID, Project: task.Root{Path: "/fixture/project", Device: "1", Inode: "100", GitCommonDirectory: "/fixture/project/.git"},
-		Writer:     task.Root{Path: "/fixture/writer", Device: "18446744073709551615", Inode: "9007199254740993", GitCommonDirectory: "/fixture/project/.git"},
-		ModelAlias: "preferred", Model: "fixture-model-v4", Effort: model.Selection.Effort, ConfigDigest: model.Selection.ConfigSHA256,
-		ExecutablePath: "/fixture/bin/codex", ExecutableSHA256: sha("a"), Protocol: "codex-app-server/v2", BaseSchemaSHA256: sha("b"), HandoffSchemaSHA256: sha("c"),
-		Followup:   &publication.Control{Kind: "codex-followup-schema/v1", Protocol: "codex-app-server/v2", BaseSchemaSHA256: sha("c"), SchemaSHA256: sha("d")},
-		SocketPath: "/fixture/proxy.sock", ExpectedCodexHome: "/fixture/codex-home", Sandbox: "workspace-write", ApprovalPolicy: "on-request", GrantedAt: "2026-10-04T09:50:00.000Z", ExpiresAt: "2026-10-04T10:50:00.000Z",
-		HostGeneration: "7", ComputerGeneration: "11", GrantHostGeneration: "7", GrantComputerGeneration: "11", VerifiedWorkspaceID: workspaceID, VerifiedComputerGeneration: "11", Access: "write", ProjectBoundCreateStatus: true}}
+	want := &sourcesvc.ResolveResult{
+		Status: sourcesvc.Available,
+		Source: &source.CodexSource{
+			ProjectID:   projectID,
+			WorkspaceID: workspaceID,
+			Project: task.Root{
+				Path:               "/fixture/project",
+				Device:             "1",
+				Inode:              "100",
+				GitCommonDirectory: "/fixture/project/.git",
+			},
+			Writer: task.Root{
+				Path:               "/fixture/writer",
+				Device:             "18446744073709551615",
+				Inode:              "9007199254740993",
+				GitCommonDirectory: "/fixture/project/.git",
+			},
+			ModelAlias:          "preferred",
+			Model:               "fixture-model-v4",
+			Effort:              model.Selection.Effort,
+			ConfigDigest:        model.Selection.ConfigSHA256,
+			ExecutablePath:      "/fixture/bin/codex",
+			ExecutableSHA256:    sha("a"),
+			Protocol:            "codex-app-server/v2",
+			BaseSchemaSHA256:    sha("b"),
+			HandoffSchemaSHA256: sha("c"),
+			Followup: &publication.Control{
+				Kind:             "codex-followup-schema/v1",
+				Protocol:         "codex-app-server/v2",
+				BaseSchemaSHA256: sha("c"),
+				SchemaSHA256:     sha("d"),
+			},
+			SocketPath:                 "/fixture/proxy.sock",
+			ExpectedCodexHome:          "/fixture/codex-home",
+			Sandbox:                    "workspace-write",
+			ApprovalPolicy:             "on-request",
+			GrantedAt:                  "2026-10-04T09:50:00.000Z",
+			ExpiresAt:                  "2026-10-04T10:50:00.000Z",
+			HostGeneration:             "7",
+			ComputerGeneration:         "11",
+			GrantHostGeneration:        "7",
+			GrantComputerGeneration:    "11",
+			VerifiedWorkspaceID:        workspaceID,
+			VerifiedComputerGeneration: "11",
+			Access:                     "write",
+			ProjectBoundCreateStatus:   true,
+		},
+	}
 	if !reflect.DeepEqual(out, want) {
 		t.Fatalf("source mismatch\n%s\nwant\n%s", raw(t, out), raw(t, want))
 	}
-	c, e := sourceapi.New(service()).Resolve(context.Background(), sourceapi.Request{Settings: raw(t, f), NowMillis: now})
+	c, e := sourcepeer.New(service()).Resolve(context.Background(), sourcepeer.Request{
+		Settings:  raw(t, f),
+		NowMillis: now,
+	})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -145,8 +194,9 @@ func TestEntireSourceShapeAndIndependentContract(t *testing.T) {
 
 func TestOriginalRefusalVectors(t *testing.T) {
 	type change struct {
-		name, path string
-		value      any
+		name  string
+		path  string
+		value any
 	}
 	cases := []change{
 		{"missing policy", "tasks", nil}, {"invalid policy", "tasks", map[string]any{"defaultHarness": "missing"}},
@@ -182,7 +232,10 @@ func TestOriginalRefusalVectors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := fixture(t)
 			set(f, tc.path, tc.value)
-			o, e := service().Resolve(context.Background(), sourcesvc.ResolveQuery{Settings: raw(t, f), NowMillis: now})
+			o, e := service().Resolve(context.Background(), sourcesvc.ResolveQuery{
+				Settings:  raw(t, f),
+				NowMillis: now,
+			})
 			if e == nil {
 				absent(t, o)
 			} else if failure, ok := e.(*sourcesvc.Failure); !ok || failure.Code != sourcesvc.Invalid {
@@ -274,13 +327,19 @@ func TestOptionalFieldsAndSavedThreadReferences(t *testing.T) {
 	set(f, "computer.workspaces.0.access", "read")
 	set(f, "nativeHosts.route.execution.sandbox", "read-only")
 	positive(t, resolve(t, f, now))
-	for _, tc := range []struct{ thread, turn any }{{nil, "turn"}, {"not-a-thread", "turn"}, {threadID, ""}, {threadID, "latest turn"}, {threadID, "foreign/path"}, {threadID, nil}} {
+	for _, tc := range []struct {
+		thread any
+		turn   any
+	}{{nil, "turn"}, {"not-a-thread", "turn"}, {threadID, ""}, {threadID, "latest turn"}, {threadID, "foreign/path"}, {threadID, nil}} {
 		f := fixture(t)
 		if tc.thread != nil {
 			set(f, "nativeHosts.route.observeThreadId", tc.thread)
 		}
 		set(f, "nativeHosts.route.observeTurnId", tc.turn)
-		o, e := service().Resolve(context.Background(), sourcesvc.ResolveQuery{Settings: raw(t, f), NowMillis: now})
+		o, e := service().Resolve(context.Background(), sourcesvc.ResolveQuery{
+			Settings:  raw(t, f),
+			NowMillis: now,
+		})
 		if e == nil {
 			absent(t, o)
 		}
@@ -323,8 +382,9 @@ func TestGrantClockAndDateEdges(t *testing.T) {
 		})
 	}
 	for _, tc := range []struct {
-		grant         string
-		expiry, clock int64
+		grant  string
+		expiry int64
+		clock  int64
 	}{{"0000-01-01T00:00:00.000Z", 1, 0}, {"+010000-01-01T00:00:00.000Z", 253402300801000, 253402300800000}, {"9999-12-31T23:59:59.999Z", 253402300800000, 253402300799999}} {
 		f := fixture(t)
 		set(f, "nativeHosts.route.approvedAt", tc.grant)
@@ -335,15 +395,15 @@ func TestGrantClockAndDateEdges(t *testing.T) {
 
 func strconvInt(n int64) string { b, _ := json.Marshal(n); return string(b) }
 
-type decodeFunc func([]byte) (client.TaskCurrentSettingsFacts, error)
+type decodeFunc func([]byte) (clientport.TaskCurrentSettingsFacts, error)
 
-func (f decodeFunc) Decode(raw []byte) (client.TaskCurrentSettingsFacts, error) { return f(raw) }
+func (f decodeFunc) Decode(raw []byte) (clientport.TaskCurrentSettingsFacts, error) { return f(raw) }
 
-type resolveFunc func(context.Context, []byte) (capability.TaskSourceModelResolution, error)
+type resolveFunc func(context.Context, []byte) (capabilityport.TaskSourceModelResolution, error)
 
-func facts(t *testing.T) client.TaskCurrentSettingsFacts {
+func facts(t *testing.T) clientport.TaskCurrentSettingsFacts {
 	t.Helper()
-	f, e := (settings.JSONDecoder{}).Decode([]byte(fixtureJSON))
+	f, e := (settingsclient.JSONDecoder{}).Decode([]byte(fixtureJSON))
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -361,63 +421,98 @@ func errorCode(t *testing.T, o *sourcesvc.ResolveResult, e error, want string) {
 func TestPortsCancellationFailuresAndAliasing(t *testing.T) {
 	ctx := context.Background()
 	input := []byte(fixtureJSON)
-	for _, s := range []*sourcesvc.Service{nil, sourcesvc.New(nil, modelResolver()), sourcesvc.New(settings.JSONDecoder{}, nil)} {
-		o, e := s.Resolve(ctx, sourcesvc.ResolveQuery{Settings: input, NowMillis: now})
+	for _, s := range []*sourcesvc.Service{nil, sourcesvc.New(nil, modelResolver()), sourcesvc.New(settingsclient.JSONDecoder{}, nil)} {
+		o, e := s.Resolve(ctx, sourcesvc.ResolveQuery{
+			Settings:  input,
+			NowMillis: now,
+		})
 		errorCode(t, o, e, sourcesvc.Unavailable)
 	}
 	for _, clock := range []int64{-9007199254740992, 9007199254740992} {
-		o, e := service().Resolve(ctx, sourcesvc.ResolveQuery{Settings: input, NowMillis: clock})
+		o, e := service().Resolve(ctx, sourcesvc.ResolveQuery{
+			Settings:  input,
+			NowMillis: clock,
+		})
 		errorCode(t, o, e, sourcesvc.Invalid)
 	}
 	for _, b := range [][]byte{nil, []byte(`{"status":"settings-invalid","extra":true}`), []byte(`{"status":"settings-invalid","status":"settings-invalid"}`), bytes.Repeat([]byte(" "), sourcesvc.MaxSnapshotBytes+1)} {
-		o, e := service().Resolve(ctx, sourcesvc.ResolveQuery{Settings: b, NowMillis: now})
+		o, e := service().Resolve(ctx, sourcesvc.ResolveQuery{
+			Settings:  b,
+			NowMillis: now,
+		})
 		errorCode(t, o, e, sourcesvc.Invalid)
 	}
-	o, e := service().Resolve(ctx, sourcesvc.ResolveQuery{Settings: []byte(`{"status":"settings-invalid"}`), NowMillis: now})
+	o, e := service().Resolve(ctx, sourcesvc.ResolveQuery{
+		Settings:  []byte(`{"status":"settings-invalid"}`),
+		NowMillis: now,
+	})
 	if e != nil {
 		t.Fatal(e)
 	}
 	absent(t, o)
-	o, e = service().Resolve(nil, sourcesvc.ResolveQuery{Settings: input, NowMillis: now})
+	o, e = service().Resolve(nil, sourcesvc.ResolveQuery{
+		Settings:  input,
+		NowMillis: now,
+	})
 	errorCode(t, o, e, sourcesvc.Unavailable)
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
-	o, e = service().Resolve(canceled, sourcesvc.ResolveQuery{Settings: input, NowMillis: now})
+	o, e = service().Resolve(canceled, sourcesvc.ResolveQuery{
+		Settings:  input,
+		NowMillis: now,
+	})
 	errorCode(t, o, e, sourcesvc.Unavailable)
 	for _, where := range []string{"decoder", "resolver"} {
 		t.Run(where, func(t *testing.T) {
 			c, cancel := context.WithCancel(ctx)
 			defer cancel()
-			d := decodeFunc(func(b []byte) (client.TaskCurrentSettingsFacts, error) {
+			d := decodeFunc(func(b []byte) (clientport.TaskCurrentSettingsFacts, error) {
 				f := facts(t)
 				if where == "decoder" {
 					cancel()
 				}
 				return f, nil
 			})
-			r := resolveFunc(func(c context.Context, b []byte) (capability.TaskSourceModelResolution, error) {
+			r := resolveFunc(func(c context.Context, b []byte) (capabilityport.TaskSourceModelResolution, error) {
 				cancel()
 				return modelResolver().ResolveTaskSourceModel(c, b)
 			})
-			o, e := sourcesvc.New(d, r).Resolve(c, sourcesvc.ResolveQuery{Settings: input, NowMillis: now})
+			o, e := sourcesvc.New(d, r).Resolve(c, sourcesvc.ResolveQuery{
+				Settings:  input,
+				NowMillis: now,
+			})
 			errorCode(t, o, e, sourcesvc.Unavailable)
 		})
 	}
-	o, e = sourcesvc.New(decodeFunc(func([]byte) (client.TaskCurrentSettingsFacts, error) {
-		return client.TaskCurrentSettingsFacts{}, errors.New("decoder")
-	}), modelResolver()).Resolve(ctx, sourcesvc.ResolveQuery{Settings: input, NowMillis: now})
+	o, e = sourcesvc.New(decodeFunc(func([]byte) (clientport.TaskCurrentSettingsFacts, error) {
+		return clientport.TaskCurrentSettingsFacts{}, errors.New("decoder")
+	}), modelResolver()).Resolve(ctx, sourcesvc.ResolveQuery{
+		Settings:  input,
+		NowMillis: now,
+	})
 	errorCode(t, o, e, sourcesvc.Invalid)
 	for _, status := range []string{"config-missing", "config-invalid", "harness-missing", "harness-unsupported", "model-missing", "selection-invalid", "unavailable", "future", "ready"} {
 		for _, withSelection := range []bool{false, true} {
-			t.Run(status+map[bool]string{true: " selection", false: " empty"}[withSelection], func(t *testing.T) {
-				r := resolveFunc(func(context.Context, []byte) (capability.TaskSourceModelResolution, error) {
-					out := capability.TaskSourceModelResolution{Status: status}
+			t.Run(status+map[bool]string{
+				true:  " selection",
+				false: " empty",
+			}[withSelection], func(t *testing.T) {
+				r := resolveFunc(func(context.Context, []byte) (capabilityport.TaskSourceModelResolution, error) {
+					out := capabilityport.TaskSourceModelResolution{Status: status}
 					if withSelection {
-						out.Selection = &source.Selection{Harness: "codex", ModelAlias: "preferred", Model: "fixture-model-v4", ConfigSHA256: sha("f")}
+						out.Selection = &source.Selection{
+							Harness:      "codex",
+							ModelAlias:   "preferred",
+							Model:        "fixture-model-v4",
+							ConfigSHA256: sha("f"),
+						}
 					}
 					return out, nil
 				})
-				o, e := sourcesvc.New(settings.JSONDecoder{}, r).Resolve(ctx, sourcesvc.ResolveQuery{Settings: input, NowMillis: now})
+				o, e := sourcesvc.New(settingsclient.JSONDecoder{}, r).Resolve(ctx, sourcesvc.ResolveQuery{
+					Settings:  input,
+					NowMillis: now,
+				})
 				if status == "ready" && withSelection {
 					if e != nil {
 						t.Fatal(e)
@@ -434,23 +529,38 @@ func TestPortsCancellationFailuresAndAliasing(t *testing.T) {
 			})
 		}
 	}
-	r := resolveFunc(func(context.Context, []byte) (capability.TaskSourceModelResolution, error) {
-		return capability.TaskSourceModelResolution{}, errors.New("resolver")
+	r := resolveFunc(func(context.Context, []byte) (capabilityport.TaskSourceModelResolution, error) {
+		return capabilityport.TaskSourceModelResolution{}, errors.New("resolver")
 	})
-	o, e = sourcesvc.New(settings.JSONDecoder{}, r).Resolve(ctx, sourcesvc.ResolveQuery{Settings: input, NowMillis: now})
+	o, e = sourcesvc.New(settingsclient.JSONDecoder{}, r).Resolve(ctx, sourcesvc.ResolveQuery{
+		Settings:  input,
+		NowMillis: now,
+	})
 	errorCode(t, o, e, sourcesvc.Unavailable)
 	// Both ports may overwrite their owned byte copies. Caller bytes and decoded
 	// policy bytes must remain unchanged; result pointers must be independent.
 	f := facts(t)
 	snapshot := append([]byte(nil), f.Tasks...)
 	effort := "high"
-	d := decodeFunc(func(b []byte) (client.TaskCurrentSettingsFacts, error) { b[0] = '!'; return f, nil })
-	r = resolveFunc(func(_ context.Context, b []byte) (capability.TaskSourceModelResolution, error) {
+	d := decodeFunc(func(b []byte) (clientport.TaskCurrentSettingsFacts, error) { b[0] = '!'; return f, nil })
+	r = resolveFunc(func(_ context.Context, b []byte) (capabilityport.TaskSourceModelResolution, error) {
 		b[0] = '!'
-		return capability.TaskSourceModelResolution{Status: "ready", Selection: &source.Selection{Harness: "codex", ModelAlias: "preferred", Model: "fixture-model-v4", Effort: &effort, ConfigSHA256: sha("f")}}, nil
+		return capabilityport.TaskSourceModelResolution{
+			Status: "ready",
+			Selection: &source.Selection{
+				Harness:      "codex",
+				ModelAlias:   "preferred",
+				Model:        "fixture-model-v4",
+				Effort:       &effort,
+				ConfigSHA256: sha("f"),
+			},
+		}, nil
 	})
 	original := append([]byte(nil), input...)
-	o, e = sourcesvc.New(d, r).Resolve(ctx, sourcesvc.ResolveQuery{Settings: input, NowMillis: now})
+	o, e = sourcesvc.New(d, r).Resolve(ctx, sourcesvc.ResolveQuery{
+		Settings:  input,
+		NowMillis: now,
+	})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -466,10 +576,14 @@ func TestPortsCancellationFailuresAndAliasing(t *testing.T) {
 
 func TestInjectedMalformedPositiveFactsNeverPanic(t *testing.T) {
 	for _, tc := range []struct {
-		path, key string
-		value     any
+		path  string
+		key   string
+		value any
 	}{
-		{"route", "execution", []any{}}, {"route", "projectIdentity", map[string]any{"device": []any{}, "inode": "1"}}, {"route", "hostGeneration", task.SettingsNumber("1e99999999999999999999")},
+		{"route", "execution", []any{}}, {"route", "projectIdentity", map[string]any{
+			"device": []any{},
+			"inode":  "1",
+		}}, {"route", "hostGeneration", task.SettingsNumber("1e99999999999999999999")},
 		{"route", "observeThreadId", map[string]any{}}, {"route", "approvedAt", true}, {"route", "projectId", []any{}}, {"route", "harness", map[string]any{}},
 		{"host", "localVerification", []any{}}, {"host", "version", map[string]any{}}, {"host", "taskSource", map[string]any{}}, {"host", "schemaSha256", map[string]any{}},
 	} {
@@ -480,7 +594,10 @@ func TestInjectedMalformedPositiveFactsNeverPanic(t *testing.T) {
 				m = f.NativeHosts.Host
 			}
 			m[tc.key] = tc.value
-			o, e := sourcesvc.New(decodeFunc(func([]byte) (client.TaskCurrentSettingsFacts, error) { return f, nil }), modelResolver()).Resolve(context.Background(), sourcesvc.ResolveQuery{Settings: []byte("x"), NowMillis: now})
+			o, e := sourcesvc.New(decodeFunc(func([]byte) (clientport.TaskCurrentSettingsFacts, error) { return f, nil }), modelResolver()).Resolve(context.Background(), sourcesvc.ResolveQuery{
+				Settings:  []byte("x"),
+				NowMillis: now,
+			})
 			if e != nil {
 				t.Fatal(e)
 			}
@@ -490,7 +607,10 @@ func TestInjectedMalformedPositiveFactsNeverPanic(t *testing.T) {
 	for _, path := range []string{"relative", "/a//b", "/a/../b", "/a/./b", "/a/", "/a\x00b", "/"} {
 		f := facts(t)
 		f.NativeHosts.Route["socketPath"] = path
-		o, e := sourcesvc.New(decodeFunc(func([]byte) (client.TaskCurrentSettingsFacts, error) { return f, nil }), modelResolver()).Resolve(context.Background(), sourcesvc.ResolveQuery{Settings: nil, NowMillis: now})
+		o, e := sourcesvc.New(decodeFunc(func([]byte) (clientport.TaskCurrentSettingsFacts, error) { return f, nil }), modelResolver()).Resolve(context.Background(), sourcesvc.ResolveQuery{
+			Settings:  nil,
+			NowMillis: now,
+		})
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -507,7 +627,10 @@ func TestConcurrentIndependentReads(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for range 8 {
-				out, e := s.Resolve(context.Background(), sourcesvc.ResolveQuery{Settings: input, NowMillis: now})
+				out, e := s.Resolve(context.Background(), sourcesvc.ResolveQuery{
+					Settings:  input,
+					NowMillis: now,
+				})
 				if e != nil || out.Source == nil || out.Source.Model != "fixture-model-v4" {
 					t.Errorf("worker %d: %+v %v", i, out, e)
 					return
@@ -522,7 +645,8 @@ func TestConcurrentIndependentReads(t *testing.T) {
 
 func TestSharedPositiveChangesPreserveSavedSourceSemantics(t *testing.T) {
 	for _, tc := range []struct {
-		name, path    string
+		name          string
+		path          string
 		value         any
 		changesSource bool
 	}{
@@ -584,7 +708,10 @@ func TestMalformedInjectedWitnessesAndModelBindings(t *testing.T) {
 			f := facts(t)
 			root := map[string]any{"nativeHosts": map[string]any{"host": f.NativeHosts.Host, "route": f.NativeHosts.Route}}
 			set(root, tc.path, tc.value)
-			o, e := sourcesvc.New(decodeFunc(func([]byte) (client.TaskCurrentSettingsFacts, error) { return f, nil }), modelResolver()).Resolve(context.Background(), sourcesvc.ResolveQuery{Settings: nil, NowMillis: now})
+			o, e := sourcesvc.New(decodeFunc(func([]byte) (clientport.TaskCurrentSettingsFacts, error) { return f, nil }), modelResolver()).Resolve(context.Background(), sourcesvc.ResolveQuery{
+				Settings:  nil,
+				NowMillis: now,
+			})
 			if e != nil {
 				t.Fatal(e)
 			}
@@ -593,8 +720,13 @@ func TestMalformedInjectedWitnessesAndModelBindings(t *testing.T) {
 	}
 	for _, field := range []string{"harness", "alias", "model", "digest", "effort"} {
 		t.Run("model "+field, func(t *testing.T) {
-			r := resolveFunc(func(context.Context, []byte) (capability.TaskSourceModelResolution, error) {
-				s := &source.Selection{Harness: "codex", ModelAlias: "preferred", Model: "fixture-model-v4", ConfigSHA256: sha("f")}
+			r := resolveFunc(func(context.Context, []byte) (capabilityport.TaskSourceModelResolution, error) {
+				s := &source.Selection{
+					Harness:      "codex",
+					ModelAlias:   "preferred",
+					Model:        "fixture-model-v4",
+					ConfigSHA256: sha("f"),
+				}
 				switch field {
 				case "harness":
 					s.Harness = "other"
@@ -608,9 +740,15 @@ func TestMalformedInjectedWitnessesAndModelBindings(t *testing.T) {
 					v := "bad effort"
 					s.Effort = &v
 				}
-				return capability.TaskSourceModelResolution{Status: "ready", Selection: s}, nil
+				return capabilityport.TaskSourceModelResolution{
+					Status:    "ready",
+					Selection: s,
+				}, nil
 			})
-			o, e := sourcesvc.New(settings.JSONDecoder{}, r).Resolve(context.Background(), sourcesvc.ResolveQuery{Settings: []byte(fixtureJSON), NowMillis: now})
+			o, e := sourcesvc.New(settingsclient.JSONDecoder{}, r).Resolve(context.Background(), sourcesvc.ResolveQuery{
+				Settings:  []byte(fixtureJSON),
+				NowMillis: now,
+			})
 			errorCode(t, o, e, sourcesvc.Unavailable)
 		})
 	}
@@ -704,7 +842,10 @@ func TestChangedFollowupPreservesEarlierSettingsFence(t *testing.T) {
 // A malformed witness is refused as invalid; an old route keeps the saved pair.
 func TestRouteWriterWitnessReplacesStaleSavedPair(t *testing.T) {
 	f := fixture(t)
-	set(f, "nativeHosts.route.writerIdentity", map[string]any{"device": "16777233", "inode": "42"})
+	set(f, "nativeHosts.route.writerIdentity", map[string]any{
+		"device": "16777233",
+		"inode":  "42",
+	})
 	out := resolve(t, f, now)
 	positive(t, out)
 	if out.Source.Writer.Device != "16777233" || out.Source.Writer.Inode != "42" {
@@ -712,7 +853,10 @@ func TestRouteWriterWitnessReplacesStaleSavedPair(t *testing.T) {
 	}
 	bad := fixture(t)
 	set(bad, "nativeHosts.route.writerIdentity", map[string]any{"device": "x"})
-	o, e := service().Resolve(context.Background(), sourcesvc.ResolveQuery{Settings: raw(t, bad), NowMillis: now})
+	o, e := service().Resolve(context.Background(), sourcesvc.ResolveQuery{
+		Settings:  raw(t, bad),
+		NowMillis: now,
+	})
 	errorCode(t, o, e, "TASK_CURRENT_SOURCE_INVALID")
 	old := resolve(t, fixture(t), now)
 	positive(t, old)
@@ -875,7 +1019,11 @@ func TestWithdrawnCommandsKeepOnlyThePreviousFolderSelection(t *testing.T) {
 	}
 	journal := func(f map[string]any) *sourcesvc.ResolveResult {
 		t.Helper()
-		out, err := service().Resolve(t.Context(), sourcesvc.ResolveQuery{Settings: raw(t, f), NowMillis: now, JournalOnly: true})
+		out, err := service().Resolve(t.Context(), sourcesvc.ResolveQuery{
+			Settings:    raw(t, f),
+			NowMillis:   now,
+			JournalOnly: true,
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -905,12 +1053,18 @@ func TestWithdrawnCommandsKeepOnlyThePreviousFolderSelection(t *testing.T) {
 	}
 }
 
-func modelResolver() capability.TaskSourceModelResolver {
-	return policy.New(policy.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{"codex"}})
+func modelResolver() capabilityport.TaskSourceModelResolver {
+	return policycap.New(policycap.Deps{
+		Decoder:   policyclient.JSONDecoder{},
+		Digester:  policyclient.SHA256Digester{},
+		Supported: []string{"codex"},
+	})
 }
 
-func service() *sourcesvc.Service { return sourcesvc.New(settings.JSONDecoder{}, modelResolver()) }
+func service() *sourcesvc.Service {
+	return sourcesvc.New(settingsclient.JSONDecoder{}, modelResolver())
+}
 
-func (f resolveFunc) ResolveTaskSourceModel(ctx context.Context, raw []byte) (capability.TaskSourceModelResolution, error) {
+func (f resolveFunc) ResolveTaskSourceModel(ctx context.Context, raw []byte) (capabilityport.TaskSourceModelResolution, error) {
 	return f(ctx, raw)
 }

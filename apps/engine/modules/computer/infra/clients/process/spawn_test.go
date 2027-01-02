@@ -71,8 +71,21 @@ func TestChildGroupWitnessNeverPromotesDescendantsOrUnknownWait(t *testing.T) {
 	for _, bad := range []bool{false, true} {
 		code := 0
 		root := &ownedDouble{result: make(chan waited, 1)}
-		child := &Child{handle: "group-observation", process: root, supervisor: process.SupervisorRunning, root: process.RootRunning, done: make(chan struct{}), signalUnknown: bad}
-		root.result <- waited{result: exit{Code: &code, Waited: true, Drained: true, supervisorExited: true, groupGone: true}}
+		child := &Child{
+			handle:        "group-observation",
+			process:       root,
+			supervisor:    process.SupervisorRunning,
+			root:          process.RootRunning,
+			done:          make(chan struct{}),
+			signalUnknown: bad,
+		}
+		root.result <- waited{result: exit{
+			Code:             &code,
+			Waited:           true,
+			Drained:          true,
+			supervisorExited: true,
+			groupGone:        true,
+		}}
 		child.wait()
 		out, err := child.Read(context.Background(), process.Window{})
 		if err != nil || (out.GroupCleanup == process.CleanupConfirmed) == bad || out.DescendantCleanup != process.CleanupUnverified {
@@ -132,11 +145,26 @@ func newWatchdogTransport(t *testing.T, start watchdogStart) *watchdogTransport 
 }
 
 func watchTransport(ctx context.Context, t *testing.T, helper *nativeWatchdogProcess, channel watchdogChannel, directory string) *watchdogTransport {
-	f := &watchdogTransport{T: t, nativeWatchdogProcess: helper, ctx: ctx, directory: directory}
-	f.observed = &Child{handle: "transport", supervisor: process.SupervisorRunning, root: process.RootRunning,
-		group: process.CleanupPending, descendants: process.CleanupPending, done: make(chan struct{})}
+	f := &watchdogTransport{
+		T:                     t,
+		nativeWatchdogProcess: helper,
+		ctx:                   ctx,
+		directory:             directory,
+	}
+	f.observed = &Child{
+		handle:      "transport",
+		supervisor:  process.SupervisorRunning,
+		root:        process.RootRunning,
+		group:       process.CleanupPending,
+		descendants: process.CleanupPending,
+		done:        make(chan struct{}),
+	}
 	deadline, _ := ctx.Deadline()
-	f.witness = &witness{watchdogChannel: channel, group: helper.command.Process.Pid, over: make(chan struct{})}
+	f.witness = &witness{
+		watchdogChannel: channel,
+		group:           helper.command.Process.Pid,
+		over:            make(chan struct{}),
+	}
 	f.child = newWatchdogChild(f, f.witness, deadline, anchorClock{}, streamWriter{f.observed, false}, streamWriter{f.observed, true})
 	f.child.id, f.observed.process = anchorID, f.child
 	go f.child.receive()
@@ -168,9 +196,10 @@ type witness struct {
 }
 
 type sight struct {
-	from, to time.Time
-	text     string
-	members  []int
+	from    time.Time
+	to      time.Time
+	text    string
+	members []int
 }
 
 func (w *witness) Read(buffer []byte) (int, error) {
@@ -191,7 +220,11 @@ func (w *witness) Read(buffer []byte) (int, error) {
 		if event.Data != nil {
 			text = fmt.Sprintf("%s, %d characters of base64", text, len(*event.Data))
 		}
-		w.seen = append(w.seen, sight{from: now, to: now, text: text})
+		w.seen = append(w.seen, sight{
+			from: now,
+			to:   now,
+			text: text,
+		})
 		if w.stop.IsZero() && (event.Type == "stop-requested" || event.Type == "exit") {
 			w.stop = now
 			w.looking.Add(1)
@@ -199,7 +232,11 @@ func (w *witness) Read(buffer []byte) (int, error) {
 		}
 	}
 	if err != nil {
-		w.seen = append(w.seen, sight{from: now, to: now, text: "end of the channel: " + err.Error()})
+		w.seen = append(w.seen, sight{
+			from: now,
+			to:   now,
+			text: "end of the channel: " + err.Error(),
+		})
 		select {
 		case <-w.over:
 		default:
@@ -272,7 +309,10 @@ func (f *watchdogTransport) shell(script string) watchdogPrepare {
 func (f *watchdogTransport) run(prepare watchdogPrepare) {
 	f.Helper()
 	f.prepare(prepare)
-	must(f.T, f.child.send(f.ctx, watchdogControl{Type: "start", ID: anchorID}))
+	must(f.T, f.child.send(f.ctx, watchdogControl{
+		Type: "start",
+		ID:   anchorID,
+	}))
 	must(f.T, f.child.await(f.ctx, f.child.ready))
 }
 
@@ -396,9 +436,10 @@ func (f *watchdogTransport) member(last string) string {
 
 func TestStartedWatchdogEndsTheWholeGroup(t *testing.T) {
 	for name, test := range map[string]struct {
-		member         bool
-		script, output string
-		cancel         bool
+		member bool
+		script string
+		output string
+		cancel bool
 	}{
 		"cancelled":     {true, "wait", "ready\nfinal\n", true},
 		"left behind":   {true, "until [ -e up ]; do sleep 0.05; done; exit 7", "ready\nfinal\n", false},
@@ -516,7 +557,12 @@ until [ -s leaf ] && [ -s middle ]; do sleep 0.05; done; echo ready; wait`))
 }
 
 func TestWatchdogStatusOfARefusedSignalIsUnknown(t *testing.T) {
-	for script, unknown := range map[string]bool{"exit 0": false, "exit 2": false, "kill -KILL $$": false, "exit " + strconv.Itoa(watchdogSignalRefused): true} {
+	for script, unknown := range map[string]bool{
+		"exit 0":        false,
+		"exit 2":        false,
+		"kill -KILL $$": false,
+		"exit " + strconv.Itoa(watchdogSignalRefused): true,
+	} {
 		command := exec.Command("/bin/sh", "-c", script)
 		must(t, command.Start())
 		err := (&nativeWatchdogProcess{command, syscall.Kill}).Wait()
@@ -561,7 +607,10 @@ func TestWatchdogRefusalKeepsTheToldResultWhenItsReportIsLost(t *testing.T) {
 	t.Cleanup(cancel)
 	helper, err := startAnchorHelper(directory, nil, refuseKill, filepath.Join(directory, "signals"))
 	must(t, err)
-	channel := &quietChannel{watchdogChannel: helper.channel, lines: bufio.NewReader(helper.channel)}
+	channel := &quietChannel{
+		watchdogChannel: helper.channel,
+		lines:           bufio.NewReader(helper.channel),
+	}
 	f := watchTransport(ctx, t, &nativeWatchdogProcess{helper.command, syscall.Kill}, channel, directory)
 	f.run(f.shell("echo done; echo done >&2; exit 7"))
 	f.settle()
@@ -643,7 +692,10 @@ func TestEngineEndsWhoTheWatchdogsKillMissed(t *testing.T) {
 // A member that outlives the bound is told as it is. A signal that was refused to
 // the engine is not repeated.
 func TestEngineClaimsNoCleanupOfAMemberThatStays(t *testing.T) {
-	for name, answer := range map[string]error{"no effect": nil, "refused": syscall.EPERM} {
+	for name, answer := range map[string]error{
+		"no effect": nil,
+		"refused":   syscall.EPERM,
+	} {
 		t.Run(name, func(t *testing.T) {
 			f, signals := newBrokenTransport(t, killItself, func(int, syscall.Signal) error { return answer })
 			begin := time.Now()
@@ -758,7 +810,12 @@ func fencedCommand(arguments []string) int {
 	tree := func(path string, access fence.Access) fence.Tree {
 		var status syscall.Stat_t
 		_ = syscall.Lstat(path, &status) // The fence refuses what was not measured.
-		return fence.Tree{Path: path, Device: uint64(status.Dev), Inode: status.Ino, Access: access}
+		return fence.Tree{
+			Path:   path,
+			Device: uint64(status.Dev),
+			Inode:  status.Ino,
+			Access: access,
+		}
 	}
 	directory, err := os.Getwd()
 	if err != nil {
@@ -768,10 +825,23 @@ func fencedCommand(arguments []string) int {
 	if err != nil {
 		return refused
 	}
-	running, err := fence.Start(context.Background(), fence.Launch{Plan: fence.Plan{
-		Executable: system.Tools[0], Arguments: command[1:], Environment: os.Environ(), Cwd: directory, System: system.Trees, Files: system.Files,
-		Roots: []fence.Tree{tree(root, fence.Write)}, Scratch: tree(scratch, fence.Private), Budget: time.Minute,
-	}, Input: input, Stdout: os.Stdout, Stderr: os.Stderr, Check: func() error { return nil }})
+	running, err := fence.Start(context.Background(), fence.Launch{
+		Plan: fence.Plan{
+			Executable:  system.Tools[0],
+			Arguments:   command[1:],
+			Environment: os.Environ(),
+			Cwd:         directory,
+			System:      system.Trees,
+			Files:       system.Files,
+			Roots:       []fence.Tree{tree(root, fence.Write)},
+			Scratch:     tree(scratch, fence.Private),
+			Budget:      time.Minute,
+		},
+		Input:  input,
+		Stdout: os.Stdout,
+		Stderr: os.Stderr,
+		Check:  func() error { return nil },
+	})
 	if err != nil {
 		return refused
 	}
@@ -783,8 +853,10 @@ func fencedCommand(arguments []string) int {
 
 // fencedHost is the engine's start of a watchdog with the one exchange above.
 type fencedHost struct {
-	command, root, scratch string
-	engine                 ExecutablePin
+	command string
+	root    string
+	scratch string
+	engine  ExecutablePin
 }
 
 func (h *fencedHost) Start(ctx context.Context, engine ExecutablePin, directory string, check func() error) (watchdogProcess, watchdogChannel, error) {
@@ -845,7 +917,11 @@ func startFenced(t *testing.T, script string, input []byte) (*watchdogFixture, s
 	command.Environment = seatbeltEnvironment(selection, true)
 	f := newWatchdogFixtureFor(t, selection, command, &confinementEvidenceDouble{})
 	image := ownImage(t)
-	host := &fencedHost{command: command.Executable, root: root, scratch: scratch}
+	host := &fencedHost{
+		command: command.Executable,
+		root:    root,
+		scratch: scratch,
+	}
 	f.preparer.boundary.engine.Path, f.preparer.boundary.host = image, host
 
 	invocation := sampleInvocation()

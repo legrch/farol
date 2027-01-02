@@ -6,19 +6,39 @@ import (
 )
 
 func TestListingExpandsOnlyPrefixedNamesInOrder(t *testing.T) {
-	listing := Listing{Directory: "/versions", Prefix: "v", Suffix: "bin/codex", Source: SourceNPM}
+	listing := Listing{
+		Directory: "/versions",
+		Prefix:    "v",
+		Suffix:    "bin/codex",
+		Source:    SourceNPM,
+	}
 	names := []string{"v2", ".DS_Store", "system", "v10", "v/../x"}
 	got := listing.Expand(names)
-	want := []Place{{Path: "/versions/v10/bin/codex", Source: SourceNPM}, {Path: "/versions/v2/bin/codex", Source: SourceNPM}}
+	want := []Place{{
+		Path:   "/versions/v10/bin/codex",
+		Source: SourceNPM,
+	}, {
+		Path:   "/versions/v2/bin/codex",
+		Source: SourceNPM,
+	}}
 	if !slices.Equal(got, want) || names[0] != "v2" {
 		t.Fatal(got, names)
 	}
 }
 
 func TestJudgeOffersOnlyOpenAI(t *testing.T) {
-	identity := Identity{Size: 7, Digest: "d"}
-	signed := Judge(Place{Path: "/p"}, "/c", identity, Inspection{Verified: true, Trusted: true})
-	other := Judge(Place{Path: "/p"}, "/c", identity, Inspection{Verified: true, Team: "OTHER"})
+	identity := Identity{
+		Size:   7,
+		Digest: "d",
+	}
+	signed := Judge(Place{Path: "/p"}, "/c", identity, Inspection{
+		Verified: true,
+		Trusted:  true,
+	})
+	other := Judge(Place{Path: "/p"}, "/c", identity, Inspection{
+		Verified: true,
+		Team:     "OTHER",
+	})
 	if signed.Verdict != Offer || signed.Bytes != 7 || signed.Digest != "d" || signed.Identity != identity || other.Verdict != OwnerChoice {
 		t.Fatal(signed, other)
 	}

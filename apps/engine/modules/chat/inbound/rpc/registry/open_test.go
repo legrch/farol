@@ -192,10 +192,18 @@ func TestATaskOfASettledAgentObeysItsLifecycleAlone(t *testing.T) {
 	h := serve(t, directory)
 	h.ok("task.registry.open", `{}`, "TaskRegistryState", &wire.TaskRegistryState{})
 	ref := func(id, more string) string { return `{"taskId":"` + id + `","turnId":"u-` + id + `"` + more + `}` }
-	for command, facts := range map[string]string{"close": "", "cancel": `,"route":true`, "rename": ""} {
+	for command, facts := range map[string]string{
+		"close":  "",
+		"cancel": `,"route":true`,
+		"rename": "",
+	} {
 		var plan wire.TaskRegistrySteps
 		h.ok("task.registry.steps", `{"command":"`+command+`","task":"a","writable":true`+facts+`}`, "TaskRegistrySteps", &plan)
-		want := map[string][]string{"close": {"remove", "context", "route"}, "cancel": {"page"}, "rename": {}}[command]
+		want := map[string][]string{
+			"close":  {"remove", "context", "route"},
+			"cancel": {"page"},
+			"rename": {},
+		}[command]
 		if !slices.Equal(plan.Steps, want) {
 			t.Fatal(command, plan.Steps)
 		}

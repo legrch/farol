@@ -8,12 +8,13 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // StartCommand names what the engine serves.
 type StartCommand struct {
-	StateDirectory, Home string
+	StateDirectory string
+	Home           string
 	// Connect starts the connector that the profile has saved. Tunnel is the path
 	// of the tunnel client to save and run in place of its own, empty for that.
 	Connect bool
@@ -22,8 +23,9 @@ type StartCommand struct {
 
 // StartResult is one serving engine.
 type StartResult struct {
-	Session            *Session
-	ProfileID, BuildID string
+	Session   *Session
+	ProfileID string
+	BuildID   string
 }
 
 // Start starts an engine and waits until it serves. Ending ctx gives the start
@@ -36,7 +38,7 @@ func (h Host) Start(ctx context.Context, cmd StartCommand) (*StartResult, error)
 	if ctx.Err() != nil {
 		return nil, nil
 	}
-	facts := client.HostFacts{Home: cmd.Home}
+	facts := clientport.HostFacts{Home: cmd.Home}
 	if cmd.Tunnel != "" {
 		named, err := s.deps.Programs.Named(cmd.Tunnel)
 		if err != nil {
@@ -44,11 +46,19 @@ func (h Host) Start(ctx context.Context, cmd StartCommand) (*StartResult, error)
 		}
 		facts.Tunnel = named
 	}
-	engine, err := s.deps.Engines.Start(client.EngineLaunch{StateDirectory: cmd.StateDirectory, Home: cmd.Home, Diagnostics: h.diagnostics})
+	engine, err := s.deps.Engines.Start(clientport.EngineLaunch{
+		StateDirectory: cmd.StateDirectory,
+		Home:           cmd.Home,
+		Diagnostics:    h.diagnostics,
+	})
 	if err != nil {
 		return nil, failure.Wrap(failure.Unavailable, codeNotStarted, err)
 	}
-	session := &Session{engine: engine, timers: s.deps.Timers, now: s.deps.Now}
+	session := &Session{
+		engine: engine,
+		timers: s.deps.Timers,
+		now:    s.deps.Now,
+	}
 	identity, err := engine.Greet(ctx)
 	if err != nil {
 		return nil, session.unserved(ctx, failure.Of(err), err)
@@ -58,7 +68,11 @@ func (h Host) Start(ctx context.Context, cmd StartCommand) (*StartResult, error)
 			return nil, session.unconnected(ctx, err)
 		}
 	}
-	return &StartResult{Session: session, ProfileID: identity.ProfileID, BuildID: identity.BuildID}, nil
+	return &StartResult{
+		Session:   session,
+		ProfileID: identity.ProfileID,
+		BuildID:   identity.BuildID,
+	}, nil
 }
 
 // unconnected ends an engine that serves without its connector and answers why
@@ -67,7 +81,7 @@ func (s *Session) unconnected(ctx context.Context, cause error) error {
 	// Read before the end, which takes its time: a signal that comes during it
 	// does not undo a start that had failed.
 	gaveUp := ctx.Err() != nil && errors.Is(cause, ctx.Err())
-	if errors.Is(cause, client.ErrEngineSilent) {
+	if errors.Is(cause, clientport.ErrEngineSilent) {
 		return s.unserved(ctx, failure.Unknown, cause)
 	}
 	if _, err := s.End(context.WithoutCancel(ctx), EndCommand{}); err != nil || gaveUp {
@@ -94,7 +108,7 @@ func (s *Session) unserved(ctx context.Context, kind failure.Kind, cause error) 
 
 // refusal is why an engine did not serve: the code of its answer, else the one
 // it left behind, else that it ended or that it refused without one.
-func refusal(err error, engine client.Engine) string {
+func refusal(err error, engine clientport.Engine) string {
 	var said *failure.Error
 	answered := errors.As(err, &said)
 	if answered && codeForm.MatchString(said.Code()) {
@@ -114,7 +128,7 @@ func refusal(err error, engine client.Engine) string {
 }
 
 // connect asks for what a start needs and then for the one start.
-func (s *Session) connect(ctx context.Context, facts client.HostFacts) error {
+func (s *Session) connect(ctx context.Context, facts clientport.HostFacts) error {
 	if err := s.engine.Prepare(ctx); err != nil {
 		return err
 	}

@@ -8,20 +8,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-func (w *world) list(t *testing.T) (capability.Projects, error) {
+func (w *world) list(t *testing.T) (capabilityport.Projects, error) {
 	t.Helper()
 	return w.capability(t).Projects(context.Background())
 }
 
-func paths(result capability.Projects) (out []string) {
+func paths(result capabilityport.Projects) (out []string) {
 	for _, candidate := range result.Candidates {
 		out = append(out, candidate.Binding.ProjectID+" "+candidate.Binding.Project.Path)
 	}
@@ -34,16 +34,37 @@ func TestProjectsBindTheRepositoryToTheManagedProgramAndTheApproval(t *testing.T
 	if err != nil || len(got.Candidates) != 1 {
 		t.Fatal(got, err)
 	}
-	root := task.Root{Path: "/work/repo", Device: "1", Inode: "2", GitCommonDirectory: "/work/repo/.git"}
+	root := task.Root{
+		Path:               "/work/repo",
+		Device:             "1",
+		Inode:              "2",
+		GitCommonDirectory: "/work/repo/.git",
+	}
 	candidate := got.Candidates[0]
-	want := task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "host", ProjectID: "one", WorkspaceID: "work",
-		Project: root, Writer: root, ModelAlias: "default", Model: "model", Effort: "high", ConfigDigest: "digest"}
+	want := task.Binding{
+		Provider:     task.Codex,
+		ProfileID:    "profile",
+		HostID:       "host",
+		ProjectID:    "one",
+		WorkspaceID:  "work",
+		Project:      root,
+		Writer:       root,
+		ModelAlias:   "default",
+		Model:        "model",
+		Effort:       "high",
+		ConfigDigest: "digest",
+	}
 	if candidate.Binding != want || !candidate.Binding.Valid() || candidate.Program.Path != served.Path || candidate.Program.SHA256 != served.SHA256 ||
 		candidate.Socket != w.server.Socket || candidate.Server != w.server.ServerIdentity || candidate.HostGeneration != 5 || candidate.ComputerGeneration != 3 || !candidate.ExpiresAt.Equal(time.Unix(99, 0)) {
 		t.Fatal(candidate)
 	}
-	host := client.CodexHost{Executable: served.Path, SHA256: served.SHA256, Socket: w.server.Socket, Home: home,
-		Server: w.server.ServerIdentity}
+	host := clientport.CodexHost{
+		Executable: served.Path,
+		SHA256:     served.SHA256,
+		Socket:     w.server.Socket,
+		Home:       home,
+		Server:     w.server.ServerIdentity,
+	}
 	if len(w.attached) != 1 || w.attached[0] != host || w.count("model policy") != 1 || w.count("same") != 1 || w.count("close") != 1 {
 		t.Fatal(w.attached, w.calls)
 	}
@@ -60,7 +81,10 @@ func TestProjectsLeaveOutWhatIsNotFitAndKeepTheRest(t *testing.T) {
 	w.unfit["/work/unborn"], w.unfit["/work/linked"] = true, true
 	w.projects = []codex.Project{
 		{ID: "z", Roots: []string{"/work/b"}},
-		{ID: "a", Roots: []string{"/work/b/nested", "/work", "/workshop", "/work/vault/repo", "/twice/repo", "/work/unborn", "/work/linked"}},
+		{
+			ID:    "a",
+			Roots: []string{"/work/b/nested", "/work", "/workshop", "/work/vault/repo", "/twice/repo", "/work/unborn", "/work/linked"},
+		},
 		{ID: "dup", Roots: []string{"/work/self", "/work/self", "/work/shared"}},
 		{ID: "other", Roots: []string{"/work/shared"}},
 		{ID: "not.addressable", Roots: []string{"/work/dotted"}},
@@ -83,9 +107,15 @@ func TestProjectsAreListedInOrderHoweverMany(t *testing.T) {
 	w := newWorld()
 	w.projects = nil
 	for i := 100; i >= 0; i-- {
-		w.projects = append(w.projects, codex.Project{ID: fmt.Sprintf("p%03d", i), Roots: []string{fmt.Sprintf("/work/%03d", i)}})
+		w.projects = append(w.projects, codex.Project{
+			ID:    fmt.Sprintf("p%03d", i),
+			Roots: []string{fmt.Sprintf("/work/%03d", i)},
+		})
 	}
-	w.projects = append(w.projects, codex.Project{ID: "out", Roots: []string{"/out"}})
+	w.projects = append(w.projects, codex.Project{
+		ID:    "out",
+		Roots: []string{"/out"},
+	})
 	got, err := w.list(t)
 	if err != nil || len(got.Candidates) != 101 || got.Candidates[0].Binding.ProjectID != "p000" || got.Candidates[100].Binding.ProjectID != "p100" {
 		t.Fatal(got, err)

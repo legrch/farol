@@ -19,17 +19,29 @@ func stopStoreRequest(f stateFixture, n int) journal.StopRequest {
 		return fmt.Sprintf("00000000-0000-4000-8000-%012d", n*10+offset)
 	}
 	return journal.StopRequest{
-		OperationID: id(1), RequestDigest: strings.Repeat("a", 64),
-		CommandKind: "computer.update-access", CommandDigest: strings.Repeat("b", 64),
-		Purpose: "workspace-change", ProfileID: testBinding.ProfileID,
-		OwnerID: testBinding.OwnerID, ComputerID: testBinding.ComputerID,
-		WorkspaceID: "work", Root: f.workspace, ConsentDigest: strings.Repeat("c", 64),
-		ExpectedRevision: "1", ComputerGeneration: "3", ConnectorGeneration: "2",
-		SettingsDigest: strings.Repeat("d", 64),
-		BootUUID:       "22222222-2222-4222-8222-222222222222",
-		HostLifetimeID: "host", BackendGeneration: "backend", RuntimeID: "runtime",
-		BuildID:      strings.Repeat("e", 64),
-		StopEffectID: id(2), SettingsEffectID: id(3), CleanupEffectID: id(4),
+		OperationID:         id(1),
+		RequestDigest:       strings.Repeat("a", 64),
+		CommandKind:         "computer.update-access",
+		CommandDigest:       strings.Repeat("b", 64),
+		Purpose:             "workspace-change",
+		ProfileID:           testBinding.ProfileID,
+		OwnerID:             testBinding.OwnerID,
+		ComputerID:          testBinding.ComputerID,
+		WorkspaceID:         "work",
+		Root:                f.workspace,
+		ConsentDigest:       strings.Repeat("c", 64),
+		ExpectedRevision:    "1",
+		ComputerGeneration:  "3",
+		ConnectorGeneration: "2",
+		SettingsDigest:      strings.Repeat("d", 64),
+		BootUUID:            "22222222-2222-4222-8222-222222222222",
+		HostLifetimeID:      "host",
+		BackendGeneration:   "backend",
+		RuntimeID:           "runtime",
+		BuildID:             strings.Repeat("e", 64),
+		StopEffectID:        id(2),
+		SettingsEffectID:    id(3),
+		CleanupEffectID:     id(4),
 	}
 }
 func admittedStop(t *testing.T, f stateFixture, n int) journal.StopRequest {
@@ -196,18 +208,22 @@ func completeLinkedStopFixture(t *testing.T, f stateFixture, child journal.Reque
 	original.Phase = journal.StopEffectIntent
 	update(original)
 	original.Closure = &journal.StopClosure{
-		EffectID: r.StopEffectID, BackendGeneration: r.BackendGeneration,
-		RuntimeID:    r.RuntimeID,
-		LifecycleID:  "77777777-7777-4777-8777-777777777777",
-		StopRevision: "1", PreparationRevision: "0",
-		ClosureOperationID: "88888888-8888-4888-8888-888888888888",
-		ClosureDigest:      strings.Repeat("a", 64),
+		EffectID:            r.StopEffectID,
+		BackendGeneration:   r.BackendGeneration,
+		RuntimeID:           r.RuntimeID,
+		LifecycleID:         "77777777-7777-4777-8777-777777777777",
+		StopRevision:        "1",
+		PreparationRevision: "0",
+		ClosureOperationID:  "88888888-8888-4888-8888-888888888888",
+		ClosureDigest:       strings.Repeat("a", 64),
 	}
 	original.Phase = journal.StopAcknowledged
 	update(original)
 	original.SettingsIntent = &journal.StopSettingsPlan{
-		EffectID: r.SettingsEffectID, ExpectedRevision: r.ExpectedRevision,
-		ExpectedDigest: r.SettingsDigest, NextRevision: child.ExpectedRevision,
+		EffectID:            r.SettingsEffectID,
+		ExpectedRevision:    r.ExpectedRevision,
+		ExpectedDigest:      r.SettingsDigest,
+		NextRevision:        child.ExpectedRevision,
 		NextDigest:          strings.Repeat("b", 64),
 		ComputerGeneration:  r.ComputerGeneration,
 		ConnectorGeneration: r.ConnectorGeneration,
@@ -216,7 +232,8 @@ func completeLinkedStopFixture(t *testing.T, f stateFixture, child journal.Reque
 	original.Phase = journal.StoppedSettingsIntent
 	update(original)
 	original.SettingsAck = &journal.StopSettingsReceipt{
-		EffectID: r.SettingsEffectID, Revision: child.ExpectedRevision,
+		EffectID:            r.SettingsEffectID,
+		Revision:            child.ExpectedRevision,
 		DocumentDigest:      original.SettingsIntent.NextDigest,
 		ComputerGeneration:  r.ComputerGeneration,
 		ConnectorGeneration: r.ConnectorGeneration,
@@ -227,8 +244,10 @@ func completeLinkedStopFixture(t *testing.T, f stateFixture, child journal.Reque
 	original.Phase = journal.StopCleanupIntent
 	update(original)
 	original.CleanupAck = &journal.StopCleanupReceipt{
-		EffectID: r.CleanupEffectID, BackendGeneration: r.BackendGeneration,
-		RuntimeID: r.RuntimeID, Digest: strings.Repeat("d", 64),
+		EffectID:          r.CleanupEffectID,
+		BackendGeneration: r.BackendGeneration,
+		RuntimeID:         r.RuntimeID,
+		Digest:            strings.Repeat("d", 64),
 	}
 	original.Phase = journal.StopCleanupAcknowledged
 	update(original)
@@ -305,23 +324,50 @@ func stopAt(t *testing.T, f stateFixture, n int, phase journal.StopPhase) journa
 		func() { e.Phase = journal.StopEffectIntent },
 		func() {
 			e.Phase = journal.StopAcknowledged
-			e.Closure = &journal.StopClosure{EffectID: r.StopEffectID, BackendGeneration: r.BackendGeneration, RuntimeID: r.RuntimeID,
-				LifecycleID: r.BootUUID, StopRevision: "1", PreparationRevision: "0", ClosureOperationID: r.BootUUID, ClosureDigest: next}
+			e.Closure = &journal.StopClosure{
+				EffectID:            r.StopEffectID,
+				BackendGeneration:   r.BackendGeneration,
+				RuntimeID:           r.RuntimeID,
+				LifecycleID:         r.BootUUID,
+				StopRevision:        "1",
+				PreparationRevision: "0",
+				ClosureOperationID:  r.BootUUID,
+				ClosureDigest:       next,
+			}
 		},
 		func() {
 			e.Phase = journal.StoppedSettingsIntent
-			e.SettingsIntent = &journal.StopSettingsPlan{EffectID: r.SettingsEffectID, ExpectedRevision: r.ExpectedRevision, ExpectedDigest: r.SettingsDigest,
-				NextRevision: "2", NextDigest: next, ComputerGeneration: r.ComputerGeneration, ConnectorGeneration: r.ConnectorGeneration, ConsentDigest: r.ConsentDigest}
+			e.SettingsIntent = &journal.StopSettingsPlan{
+				EffectID:            r.SettingsEffectID,
+				ExpectedRevision:    r.ExpectedRevision,
+				ExpectedDigest:      r.SettingsDigest,
+				NextRevision:        "2",
+				NextDigest:          next,
+				ComputerGeneration:  r.ComputerGeneration,
+				ConnectorGeneration: r.ConnectorGeneration,
+				ConsentDigest:       r.ConsentDigest,
+			}
 		},
 		func() {
 			e.Phase = journal.StoppedSettingsAcknowledged
-			e.SettingsAck = &journal.StopSettingsReceipt{EffectID: r.SettingsEffectID, Revision: "2", DocumentDigest: next,
-				ComputerGeneration: r.ComputerGeneration, ConnectorGeneration: r.ConnectorGeneration, ConsentDigest: r.ConsentDigest}
+			e.SettingsAck = &journal.StopSettingsReceipt{
+				EffectID:            r.SettingsEffectID,
+				Revision:            "2",
+				DocumentDigest:      next,
+				ComputerGeneration:  r.ComputerGeneration,
+				ConnectorGeneration: r.ConnectorGeneration,
+				ConsentDigest:       r.ConsentDigest,
+			}
 		},
 		func() { e.Phase = journal.StopCleanupIntent },
 		func() {
 			e.Phase = journal.StopCleanupAcknowledged
-			e.CleanupAck = &journal.StopCleanupReceipt{EffectID: r.CleanupEffectID, BackendGeneration: r.BackendGeneration, RuntimeID: r.RuntimeID, Digest: next}
+			e.CleanupAck = &journal.StopCleanupReceipt{
+				EffectID:          r.CleanupEffectID,
+				BackendGeneration: r.BackendGeneration,
+				RuntimeID:         r.RuntimeID,
+				Digest:            next,
+			}
 		},
 		func() { e.Phase = journal.StopComplete },
 	}

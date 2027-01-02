@@ -22,7 +22,10 @@ func Task(method string, call Call, reply Reply, answers string, valid Shapes) V
 		reply.Status != "ok" && !Code(reply.Code) || reply.Held && !valid(answers, reply.Data) {
 		return unknown(unproven)
 	}
-	verdict := Verdict{Status: reply.Status, Code: reply.Code}
+	verdict := Verdict{
+		Status: reply.Status,
+		Code:   reply.Code,
+	}
 	data, _ := reply.Data.(*document.Object)
 	if !reply.Held {
 		return verdict

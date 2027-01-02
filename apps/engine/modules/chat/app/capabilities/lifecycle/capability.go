@@ -9,9 +9,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
 	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
@@ -20,28 +20,30 @@ import (
 
 type Deps struct {
 	Gate    owner.Gate
-	Journal repo.Journal
+	Journal repoport.Journal
 	// Browser is optional for admission-only assembly. Any browser assembly also
 	// requires Results, so an effective Send never lacks terminal retention.
 	// A missing capability refuses BEFORE withdrawal, persistence or any effect.
-	Browser client.Browser
-	Results repo.DurableResults
+	Browser clientport.Browser
+	Results repoport.DurableResults
 	// Trusted composition pins the accepted retention byte budget before admission.
 	ResultBytesLimit int
 	// Codec writes the frames and intents of conversations. Every browser
 	// assembly requires it.
-	Codec repo.LifecycleCodec
+	Codec repoport.LifecycleCodec
 }
 
 type Capability struct {
 	scope             journal.Scope
 	root              journal.Root
-	frozen, retiring  bool
+	frozen            bool
+	retiring          bool
 	retired           *retirementProof
 	deps              Deps
 	queue             *turn.Queue
 	handles           map[string]*handle
-	revision, fence   uint64
+	revision          uint64
+	fence             uint64
 	pending           *mutation
 	unknown           bool
 	usedVerifications map[string]bool
@@ -49,8 +51,8 @@ type Capability struct {
 }
 
 var (
-	_ capability.Conversations = (*Capability)(nil)
-	_ capability.ReadTurns     = (*Capability)(nil)
+	_ capabilityport.Conversations = (*Capability)(nil)
+	_ capabilityport.ReadTurns     = (*Capability)(nil)
 )
 
 // New claims one fresh empty journal before exposing a live owner. It does not
@@ -77,7 +79,15 @@ func New(ctx context.Context, scope journal.Scope, deps Deps) (*Capability, erro
 	if ctx.Err() != nil {
 		return nil, domain.ErrLifecycleCancelled
 	}
-	return &Capability{scope: scope, root: head.Root, deps: deps, queue: queue, handles: make(map[string]*handle), usedVerifications: make(map[string]bool), providerOwners: make(map[string]turn.TurnBinding)}, nil
+	return &Capability{
+		scope:             scope,
+		root:              head.Root,
+		deps:              deps,
+		queue:             queue,
+		handles:           make(map[string]*handle),
+		usedVerifications: make(map[string]bool),
+		providerOwners:    make(map[string]turn.TurnBinding),
+	}, nil
 }
 
 // The first text serving subset has explicit bounds, with no invented usage or
@@ -117,7 +127,11 @@ func (s *Capability) intentDigest(binding turn.TurnBinding, target conversation.
 	if s.deps.Codec == nil {
 		return "", domain.ErrLifecycleUnavailable
 	}
-	bytes, err := s.deps.Codec.TurnIntent(repo.TurnIntentParams{Binding: binding, Target: target, Prompt: prompt})
+	bytes, err := s.deps.Codec.TurnIntent(repoport.TurnIntentParams{
+		Binding: binding,
+		Target:  target,
+		Prompt:  prompt,
+	})
 	if err != nil {
 		return "", domain.ErrLifecycleInvalid
 	}

@@ -10,8 +10,9 @@ import (
 type ReadQuery struct {
 	Expected authority.Binding
 
-	WorkspaceID, RelativePath string
-	Range                     *workspace.Range
+	WorkspaceID  string
+	RelativePath string
+	Range        *workspace.Range
 }
 
 type ReadResult struct {
@@ -22,7 +23,8 @@ type ReadResult struct {
 	Page       *workspace.Page
 	// Physical and ApprovedPhysical are the live roots this read opened;
 	// internal, so one operation's phases stay on one directory tree.
-	Physical, ApprovedPhysical workspace.Root
+	Physical         workspace.Root
+	ApprovedPhysical workspace.Root
 }
 
 func (service *Service) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {

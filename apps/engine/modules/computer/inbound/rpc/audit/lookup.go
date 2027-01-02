@@ -51,8 +51,14 @@ func (s *Server) Lookup(ctx context.Context, in *computerv1.OperationLogLookupRe
 			return slot.authorize(ctx, in.GetRead())
 		}
 	}
-	status, stage, reason, err := s.log.Lookup(ctx, audit.LookupQuery{Client: slot.client, Writer: in.GetWriter(), Counters: in.GetDiagnostics(), RequestID: in.GetRequestId(),
-		WorkspaceID: in.GetRead().GetWorkspaceId(), RelativePath: in.GetRead().GetRelativePath()}, authorize)
+	status, stage, reason, err := s.log.Lookup(ctx, audit.LookupQuery{
+		Client:       slot.client,
+		Writer:       in.GetWriter(),
+		Counters:     in.GetDiagnostics(),
+		RequestID:    in.GetRequestId(),
+		WorkspaceID:  in.GetRead().GetWorkspaceId(),
+		RelativePath: in.GetRead().GetRelativePath(),
+	}, authorize)
 	if err != nil {
 		return nil, err
 	}

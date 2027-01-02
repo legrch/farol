@@ -75,7 +75,11 @@ func (s *Capability) bound(parent context.Context, d time.Duration) (context.Con
 		until = earlier
 	}
 	expired, stopTimer := s.timers.Timer(d)
-	b := &bounded{Context: parent, until: until, done: make(chan struct{})}
+	b := &bounded{
+		Context: parent,
+		until:   until,
+		done:    make(chan struct{}),
+	}
 	stop, joined := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(joined)

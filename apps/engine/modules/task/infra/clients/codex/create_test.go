@@ -22,7 +22,10 @@ func TestSourceOnlySelectedCreateAndObserve(t *testing.T) {
 		t.Fatal("constructor performed host operations")
 	}
 	caps, err := c.Supports(context.Background(), c.selection.Binding)
-	if err != nil || caps != (task.Capabilities{Create: true, Message: true}) {
+	if err != nil || caps != (task.Capabilities{
+		Create:  true,
+		Message: true,
+	}) {
 		t.Fatalf("capabilities: %+v %v", caps, err)
 	}
 	var refs []task.Reference
@@ -175,7 +178,13 @@ func TestSourceOnlyRPCErrorAfterPossibleMutationIsUnknown(t *testing.T) {
 		if q.method != "turn/start" {
 			return nil
 		}
-		raw, _ := json.Marshal(map[string]any{"id": q.id, "error": map[string]any{"code": -32603, "message": "synthetic source-only error"}})
+		raw, _ := json.Marshal(map[string]any{
+			"id": q.id,
+			"error": map[string]any{
+				"code":    -32603,
+				"message": "synthetic source-only error",
+			},
+		})
 		if err := fixtureSend(conn, 1, raw); err != nil {
 			return err
 		}
@@ -213,7 +222,14 @@ func TestSourceOnlyHandoffUsesTheExactReadOnlySandbox(t *testing.T) {
 			c.message = messageQualification(c.selection)
 			d := dispatch(c.selection, "create-once")
 			d.Intent.Parent = task.Parent{}
-			d.Intent.Admission = task.AdmissionBinding{OwnerID: "owner", SessionID: "session", TaskID: d.Intent.TaskID, TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn"}
+			d.Intent.Admission = task.AdmissionBinding{
+				OwnerID:       "owner",
+				SessionID:     "session",
+				TaskID:        d.Intent.TaskID,
+				TaskEpoch:     1,
+				ParticipantID: "participant",
+				TurnID:        "turn",
+			}
 			r, err := c.Create(context.Background(), d, func(task.Reference) error { return nil })
 			threads, turns := f.seen("thread/start"), f.seen("turn/start")
 			if mode != "ready" {

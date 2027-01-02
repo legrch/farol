@@ -14,18 +14,21 @@ import (
 type Operation struct {
 	ID string
 	Effect
-	Engine, Sent uint32
-	Guide        *access.Request
-	Receipt      *Receipt
+	Engine  uint32
+	Sent    uint32
+	Guide   *access.Request
+	Receipt *Receipt
 }
 
 // Receipt includes the response fields relevant to admission and persistence.
 type Receipt struct {
-	Answered                 uint32
-	Status, Code, CodexError string
-	Unrun                    bool
-	Withheld                 *bool
-	Guide                    *access.Answer
+	Answered   uint32
+	Status     string
+	Code       string
+	CodexError string
+	Unrun      bool
+	Withheld   *bool
+	Guide      *access.Answer
 }
 
 type choice struct {
@@ -35,14 +38,17 @@ type choice struct {
 }
 
 type decision struct {
-	choices         []choice
-	made, all, open bool
+	choices []choice
+	made    bool
+	all     bool
+	open    bool
 }
 
 // Barrier bounds unresolved operations the window could no longer carry.
 // Only the loss of their engine proves that all of them have ended.
 type Barrier struct {
-	Engine, Order uint32
+	Engine uint32
+	Order  uint32
 }
 
 // Outstanding compares decisions in send order. A later decision can settle
@@ -180,15 +186,27 @@ func (op Operation) read() (decision, bool) {
 	if op.Add != nil {
 		return d, true
 	}
-	a := Asked{Kind: "clearCodexRoute", Input: []byte("{}")}
+	a := Asked{
+		Kind:  "clearCodexRoute",
+		Input: []byte("{}"),
+	}
 	if op.Change != nil {
-		a = Asked{Kind: op.Change.Kind, Now: op.Change.Now, Revision: op.Change.Revision, Input: op.Change.Input}
+		a = Asked{
+			Kind:     op.Change.Kind,
+			Now:      op.Change.Now,
+			Revision: op.Change.Revision,
+			Input:    op.Change.Input,
+		}
 	}
 	input, err := a.input()
 	if err != nil || !admission.Applied(a.Kind) {
 		return decision{}, false
 	}
-	c := choice{ask: a, folder: input.Text("workspaceId"), withdraw: true}
+	c := choice{
+		ask:      a,
+		folder:   input.Text("workspaceId"),
+		withdraw: true,
+	}
 	switch a.Kind {
 	case "access":
 		if len(input.Keys()) != 2 {
@@ -244,16 +262,25 @@ func (op Operation) guided() (decision, bool) {
 		if err != nil {
 			raw = nil
 		}
-		d.choices = append(d.choices, choice{Asked{Kind: kind, Input: raw}, folder, withdraw})
+		d.choices = append(d.choices, choice{Asked{
+			Kind:  kind,
+			Input: raw,
+		}, folder, withdraw})
 	}
 	if q.Access != "" {
-		add("access", q.WorkspaceID, map[string]any{"workspaceId": q.WorkspaceID, "access": q.Access}, q.Access == "read")
+		add("access", q.WorkspaceID, map[string]any{
+			"workspaceId": q.WorkspaceID,
+			"access":      q.Access,
+		}, q.Access == "read")
 	}
 	if q.Commands != "" {
 		add("commands", "", map[string]any{"commands": q.Commands}, admission.WithdrawsCommands(q.Commands, q.PreviousCommands))
 	}
 	if q.GitHistoryApproved != nil {
-		add("history", q.WorkspaceID, map[string]any{"workspaceId": q.WorkspaceID, "approved": *q.GitHistoryApproved}, !*q.GitHistoryApproved)
+		add("history", q.WorkspaceID, map[string]any{
+			"workspaceId": q.WorkspaceID,
+			"approved":    *q.GitHistoryApproved,
+		}, !*q.GitHistoryApproved)
 	}
 	return d, true
 }

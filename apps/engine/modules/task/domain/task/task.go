@@ -27,14 +27,29 @@ const (
 )
 
 // Physical identities are measured by the authority adapter, never inferred here.
-type Root struct{ Path, Device, Inode, GitCommonDirectory string }
-type Binding struct {
-	Provider                                  Provider
-	ProfileID, HostID, ProjectID, WorkspaceID string
-	Project, Writer                           Root
-	ModelAlias, Model, Effort, ConfigDigest   string
+type Root struct {
+	Path               string
+	Device             string
+	Inode              string
+	GitCommonDirectory string
 }
-type Parent struct{ ThreadID, TurnID string }
+type Binding struct {
+	Provider     Provider
+	ProfileID    string
+	HostID       string
+	ProjectID    string
+	WorkspaceID  string
+	Project      Root
+	Writer       Root
+	ModelAlias   string
+	Model        string
+	Effort       string
+	ConfigDigest string
+}
+type Parent struct {
+	ThreadID string
+	TurnID   string
+}
 
 func (p Parent) Valid() bool {
 	return (p.ThreadID == "" && p.TurnID == "") || (ID(p.ThreadID) && ID(p.TurnID))
@@ -65,7 +80,12 @@ func Text(s string, limit int) bool {
 }
 
 // InvocationID is Farol-owned Claude process identity, not a provider turn ID.
-type Reference struct{ SessionID, ThreadID, TurnID, InvocationID string }
+type Reference struct {
+	SessionID    string
+	ThreadID     string
+	TurnID       string
+	InvocationID string
+}
 
 func (r Reference) Complete(p Provider) bool {
 	if p == Codex {
@@ -91,7 +111,13 @@ func (r Reference) Extend(next Reference, p Provider) bool {
 	return (r.SessionID == "" || r.SessionID == next.SessionID) && (r.ThreadID == "" || r.ThreadID == next.ThreadID) && (r.TurnID == "" || r.TurnID == next.TurnID) && (r.InvocationID == "" || r.InvocationID == next.InvocationID)
 }
 
-type Capabilities struct{ Create, Continue, Resume, Message, Cancel bool }
+type Capabilities struct {
+	Create   bool
+	Continue bool
+	Resume   bool
+	Message  bool
+	Cancel   bool
+}
 
 func (c Capabilities) Supports(a Action) bool {
 	switch a {
@@ -114,7 +140,12 @@ func (c Capabilities) Supports(a Action) bool {
 // answer could not be found again; a follow-up needs its own beside that one, and
 // a stop its own.
 func Proven(message, followup, interrupt bool) Capabilities {
-	return Capabilities{Create: message, Continue: message && followup, Message: message, Cancel: interrupt}
+	return Capabilities{
+		Create:   message,
+		Continue: message && followup,
+		Message:  message,
+		Cancel:   interrupt,
+	}
 }
 
 // Granted are the granted actions: none without the right to control.
@@ -145,7 +176,13 @@ type Stored struct {
 
 // Restore is only for a repository that reads a task it has kept.
 func Restore(s Stored) (Task, error) {
-	t := Task{admission: s.Admission, id: s.ID, binding: s.Binding, parent: s.Parent, run: s.Run}
+	t := Task{
+		admission: s.Admission,
+		id:        s.ID,
+		binding:   s.Binding,
+		parent:    s.Parent,
+		run:       s.Run,
+	}
 	if !t.valid() {
 		return Task{}, domain.ErrInvalid
 	}
@@ -228,7 +265,12 @@ func New(id string, binding Binding, parent Parent) (Task, error) {
 	if !ID(id) || !binding.Valid() || !parent.Valid() {
 		return Task{}, domain.ErrInvalid
 	}
-	return Task{id: id, binding: binding, parent: parent, run: Run{Lifecycle: Unknown}}, nil
+	return Task{
+		id:      id,
+		binding: binding,
+		parent:  parent,
+		run:     Run{Lifecycle: Unknown},
+	}, nil
 }
 
 // The journal checks links to other records and the canonical encoding.

@@ -2,7 +2,10 @@ package registry
 
 import "context"
 
-type CancelCommand struct{ ID, TurnID string }
+type CancelCommand struct {
+	ID     string
+	TurnID string
+}
 
 type CancelResult struct {
 	Revision uint64
@@ -31,5 +34,8 @@ func (s *Service) Cancel(_ context.Context, cmd CancelCommand) (*CancelResult, e
 		return nil, ErrUnavailable
 	}
 	s.tickets[cmd.ID] = issued{name, ticket}
-	return &CancelResult{Revision: s.state.Revision(), Ticket: name}, nil
+	return &CancelResult{
+		Revision: s.state.Revision(),
+		Ticket:   name,
+	}, nil
 }

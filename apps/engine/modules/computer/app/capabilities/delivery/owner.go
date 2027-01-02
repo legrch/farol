@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -32,11 +32,12 @@ const (
 // receipt binds the original pending, exact offered result and retention.
 // Pointer identity is authority: a copied receipt cannot authorize ACK.
 type receipt struct {
-	pending                 delivery.Pending
-	result                  mutation.Outcome
-	retention               retention
-	attempted, acknowledged bool
-	ackErr                  error
+	pending      delivery.Pending
+	result       mutation.Outcome
+	retention    retention
+	attempted    bool
+	acknowledged bool
+	ackErr       error
 }
 
 func (r *receipt) Binding() delivery.Pending {
@@ -75,21 +76,27 @@ type attempt struct {
 
 // owner holds the attempts of one lifetime.
 type owner struct {
-	identity                  delivery.Identity
-	store                     repo.DeliveryStore
-	outcomes                  capability.SettingsEdits
-	attempts                  map[string]*attempt
-	publicationFence, retired bool
+	identity         delivery.Identity
+	store            repoport.DeliveryStore
+	outcomes         capabilityport.SettingsEdits
+	attempts         map[string]*attempt
+	publicationFence bool
+	retired          bool
 }
 
 // newOwner injects all identity, storage, and outcome sources. The owner has
 // no lock: the delivery calls it under its Gate alone.
 // identity.Generation is ignored; current generation comes from a typed Load.
-func newOwner(identity delivery.Identity, store repo.DeliveryStore, outcomes capability.SettingsEdits) (*owner, error) {
+func newOwner(identity delivery.Identity, store repoport.DeliveryStore, outcomes capabilityport.SettingsEdits) (*owner, error) {
 	if !identity.Valid() || store == nil || outcomes == nil {
 		return nil, errInvalid
 	}
-	return &owner{identity: identity, store: store, outcomes: outcomes, attempts: make(map[string]*attempt)}, nil
+	return &owner{
+		identity: identity,
+		store:    store,
+		outcomes: outcomes,
+		attempts: make(map[string]*attempt),
+	}, nil
 }
 
 func (s *owner) retain(a *attempt, out *mutation.Outcome) {
@@ -108,5 +115,11 @@ func live(ctx context.Context) error {
 }
 
 func (s *owner) selection(p delivery.Pending) mutation.SettingsSelection {
-	return mutation.SettingsSelection{OperationID: p.OperationID, ProfileID: p.ProfileID, OwnerID: s.identity.OwnerID, ComputerID: s.identity.ComputerID, ComputerGeneration: p.ComputerGeneration}
+	return mutation.SettingsSelection{
+		OperationID:        p.OperationID,
+		ProfileID:          p.ProfileID,
+		OwnerID:            s.identity.OwnerID,
+		ComputerID:         s.identity.ComputerID,
+		ComputerGeneration: p.ComputerGeneration,
+	}
 }

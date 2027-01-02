@@ -29,5 +29,8 @@ type Capability struct {
 }
 
 func New(now func() time.Time, within Within) *Capability {
-	return &Capability{now: now, within: within}
+	return &Capability{
+		now:    now,
+		within: within,
+	}
 }

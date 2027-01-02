@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 )
 
 // The inspection asks whichever producer the Computer composes.
@@ -24,8 +24,14 @@ func TestProducersDiscoverGitAlike(t *testing.T) {
 		t.Fatal(err)
 	}
 	measured := imageFixtureRoot(t, work)
-	want := authority.GitMetadata{GitDirectory: filepath.Join(base, "work", ".git"), CommonDirectory: filepath.Join(base, "work", ".git")}
-	for name, folders := range map[string]client.Folders{"one policy": &filesystem.Client{}, "both policies": &Client{}} {
+	want := authority.GitMetadata{
+		GitDirectory:    filepath.Join(base, "work", ".git"),
+		CommonDirectory: filepath.Join(base, "work", ".git"),
+	}
+	for name, folders := range map[string]clientport.Folders{
+		"one policy":    &filesystemclient.Client{},
+		"both policies": &Client{},
+	} {
 		got, err := folders.GitMetadata(context.Background(), measured, true)
 		if err != nil || got == nil || *got != want {
 			t.Fatal(name, got, err)

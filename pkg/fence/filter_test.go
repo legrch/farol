@@ -133,11 +133,33 @@ func TestFilterAnswersEveryRule(t *testing.T) {
 				check(actionAllow, "ioctl", 3, request|0xffffffff<<32)
 			}
 			const noTerminal = actionError | 25
-			for name, request := range map[string]uint64{"FIOSETOWN": 0x8901, "SIOCSPGRP": 0x8902, "verity": 0x40806685,
-				"btrfs snapshot": 0x50009401, "btrfs create": 0x5000940e, "btrfs destroy": 0x5000940f, "btrfs snapshot 2": 0x50009417, "btrfs create 2": 0x50009418,
-				"btrfs flags": 0x4008941a, "btrfs destroy 2": 0x5000943f, "set flags": 0x40086602, "set flags 32": 0x40046602, "set attributes": 0x401c5820,
-				"version": 0x40087602, "deduplicate": 0xc0189436, "trim": 0xc0185879, "encryption": 0x800c6613, "type": 0x5412, "console": 0x541c,
-				"terminal": 0x540e, "TCSETS": 0x5402, "window": 0x5414, "foreground": 0x5410, "pidfd namespace": 0xff01, "none": 0} {
+			for name, request := range map[string]uint64{
+				"FIOSETOWN":        0x8901,
+				"SIOCSPGRP":        0x8902,
+				"verity":           0x40806685,
+				"btrfs snapshot":   0x50009401,
+				"btrfs create":     0x5000940e,
+				"btrfs destroy":    0x5000940f,
+				"btrfs snapshot 2": 0x50009417,
+				"btrfs create 2":   0x50009418,
+				"btrfs flags":      0x4008941a,
+				"btrfs destroy 2":  0x5000943f,
+				"set flags":        0x40086602,
+				"set flags 32":     0x40046602,
+				"set attributes":   0x401c5820,
+				"version":          0x40087602,
+				"deduplicate":      0xc0189436,
+				"trim":             0xc0185879,
+				"encryption":       0x800c6613,
+				"type":             0x5412,
+				"console":          0x541c,
+				"terminal":         0x540e,
+				"TCSETS":           0x5402,
+				"window":           0x5414,
+				"foreground":       0x5410,
+				"pidfd namespace":  0xff01,
+				"none":             0,
+			} {
 				if request != 0 {
 					check(noTerminal, "ioctl", 3, request)
 				}
@@ -175,7 +197,10 @@ func TestFilterAnswersEveryRule(t *testing.T) {
 			check(actionAllow, "prctl", 1)
 			check(denies, "prctl", 62)
 			// Reads, writes and the end of a process are not this filter's.
-			for _, number := range map[string][]uint32{"amd64": {0, 1, 60, 257}, "arm64": {56, 63, 64, 93}}[architecture] {
+			for _, number := range map[string][]uint32{
+				"amd64": {0, 1, 60, 257},
+				"arm64": {56, 63, 64, 93},
+			}[architecture] {
 				if got := evaluate(t, filter, m.architecture, number); got != actionAllow {
 					t.Error(architecture, "ordinary call", number, got)
 				}
@@ -224,7 +249,10 @@ func TestFilterNamesHaveNumbers(t *testing.T) {
 	if len(names) != len(callsAMD64) {
 		t.Error("a number without a rule", len(names), len(callsAMD64))
 	}
-	b := &builder{machine: machine{foreign: true, calls: map[string]uint32{}}}
+	b := &builder{machine: machine{
+		foreign: true,
+		calls:   map[string]uint32{},
+	}}
 	if b.call("chmod", answer(actionNotify)); b.missing != "chmod" {
 		t.Error("a missing number was not noticed")
 	}

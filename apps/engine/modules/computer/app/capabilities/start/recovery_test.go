@@ -7,7 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -21,13 +21,18 @@ func lost(t *testing.T) (*world, *Capability, transport) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return w, s, transport{Binding: *w.binding, Revision: held.Revision, ComputerGeneration: held.Computer.Generation,
-		ConnectorGeneration: held.Connector.Generation, RuntimeGeneration: held.Connector.Runtime.RuntimeGeneration}
+	return w, s, transport{
+		Binding:             *w.binding,
+		Revision:            held.Revision,
+		ComputerGeneration:  held.Computer.Generation,
+		ConnectorGeneration: held.Connector.Generation,
+		RuntimeGeneration:   held.Connector.Runtime.RuntimeGeneration,
+	}
 }
 
 // recovered is what a recovery answered.
 type recovered struct {
-	capability.ConnectionAnswer
+	capabilityport.ConnectionAnswer
 	Disposition string
 }
 
@@ -108,7 +113,10 @@ func TestARecoveryOfSomethingElseTouchesNothing(t *testing.T) {
 
 // Sleep pauses a recovery only between the recorded stop and the new open.
 func TestSleepPausesBetweenTheRecordedStopAndTheOpen(t *testing.T) {
-	for resumes, want := range map[bool]connector.RecordStatus{true: connector.RecordDone, false: connector.RecordUnknown} {
+	for resumes, want := range map[bool]connector.RecordStatus{
+		true:  connector.RecordDone,
+		false: connector.RecordUnknown,
+	} {
 		w, s, original := lost(t)
 		awake := true
 		w.hooks["close-session"] = func() { awake = false }
@@ -129,7 +137,7 @@ func TestSleepPausesBetweenTheRecordedStopAndTheOpen(t *testing.T) {
 // The observation of a recovery decides up to the launch. Once the client is
 // started the start goes to its recorded end, whatever expires meanwhile.
 func TestAnObservationThatExpiresAfterTheLaunchKeepsTheSuccessor(t *testing.T) {
-	for _, event := range []capability.ConnectionEvent{capability.ConnectionSuspended, capability.ConnectionChanging, capability.ConnectionStopping} {
+	for _, event := range []capabilityport.ConnectionEvent{capabilityport.ConnectionSuspended, capabilityport.ConnectionChanging, capabilityport.ConnectionStopping} {
 		w, s, _ := lost(t)
 		w.verdicts = repeated(connector.TransportExited, 1)
 		w.hooks["start"] = func() { signal(t, s, event) }
@@ -142,7 +150,7 @@ func TestAnObservationThatExpiresAfterTheLaunchKeepsTheSuccessor(t *testing.T) {
 		}
 		// Nobody has to stop it: it is supervised like any other.
 		delete(w.hooks, "start")
-		signal(t, s, capability.ConnectionResumed)
+		signal(t, s, capabilityport.ConnectionResumed)
 		w.verdicts = repeated(connector.TransportHealthy, 1)
 		observe(t, s)
 		if samples(w) != 2 {
@@ -152,7 +160,7 @@ func TestAnObservationThatExpiresAfterTheLaunchKeepsTheSuccessor(t *testing.T) {
 }
 
 func TestAnObservationThatExpiresBeforeTheLaunchStartsNothing(t *testing.T) {
-	for _, event := range []capability.ConnectionEvent{capability.ConnectionSuspended, capability.ConnectionChanging, capability.ConnectionStopping} {
+	for _, event := range []capabilityport.ConnectionEvent{capabilityport.ConnectionSuspended, capabilityport.ConnectionChanging, capabilityport.ConnectionStopping} {
 		w, s, _ := lost(t)
 		w.verdicts = repeated(connector.TransportExited, 1)
 		w.hooks["preparing"] = func() { signal(t, s, event) }

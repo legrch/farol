@@ -59,27 +59,52 @@ type watchdogEvent struct {
 }
 
 type watchdogChild struct {
-	full                                                           bool
-	mutex, writes                                                  sync.Mutex
-	process                                                        watchdogProcess
-	channel                                                        watchdogChannel
-	deadline                                                       time.Time
-	clock                                                          clock.Clock
-	stdout, stderr                                                 io.Writer
-	id                                                             string
-	prepared, ready, stopAck                                       chan struct{}
-	done, failed                                                   chan struct{}
-	closeOnce, failOnce                                            sync.Once
-	preparedSeen, readySeen, startSent, stopSent, stopSeen, waited bool
-	uncertain, rootExited, rootClosed, outputLimit                 bool
-	root                                                           exit
-	bytes                                                          int
-	cancel                                                         context.CancelFunc
+	full         bool
+	mutex        sync.Mutex
+	writes       sync.Mutex
+	process      watchdogProcess
+	channel      watchdogChannel
+	deadline     time.Time
+	clock        clock.Clock
+	stdout       io.Writer
+	stderr       io.Writer
+	id           string
+	prepared     chan struct{}
+	ready        chan struct{}
+	stopAck      chan struct{}
+	done         chan struct{}
+	failed       chan struct{}
+	closeOnce    sync.Once
+	failOnce     sync.Once
+	preparedSeen bool
+	readySeen    bool
+	startSent    bool
+	stopSent     bool
+	stopSeen     bool
+	waited       bool
+	uncertain    bool
+	rootExited   bool
+	rootClosed   bool
+	outputLimit  bool
+	root         exit
+	bytes        int
+	cancel       context.CancelFunc
 }
 
 func newWatchdogChild(helper watchdogProcess, channel watchdogChannel, deadline time.Time, now clock.Clock, stdout, stderr io.Writer) *watchdogChild {
-	return &watchdogChild{process: helper, channel: channel, deadline: deadline, clock: now, stdout: stdout, stderr: stderr,
-		prepared: make(chan struct{}), ready: make(chan struct{}), stopAck: make(chan struct{}), done: make(chan struct{}), failed: make(chan struct{})}
+	return &watchdogChild{
+		process:  helper,
+		channel:  channel,
+		deadline: deadline,
+		clock:    now,
+		stdout:   stdout,
+		stderr:   stderr,
+		prepared: make(chan struct{}),
+		ready:    make(chan struct{}),
+		stopAck:  make(chan struct{}),
+		done:     make(chan struct{}),
+		failed:   make(chan struct{}),
+	}
 }
 func (c *watchdogChild) close() {
 	c.closeOnce.Do(func() {
@@ -173,7 +198,10 @@ func (c *watchdogChild) Kill() error {
 	c.mutex.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	if c.send(ctx, watchdogControl{Type: "stop", ID: c.id}) != nil || c.await(ctx, c.stopAck) != nil {
+	if c.send(ctx, watchdogControl{
+		Type: "stop",
+		ID:   c.id,
+	}) != nil || c.await(ctx, c.stopAck) != nil {
 		c.fence()
 		return &domain.NativeFailure{Unknown: true}
 	}
@@ -288,7 +316,11 @@ func (c *watchdogChild) event(raw []byte) error {
 		if valid {
 			c.rootExited = true
 			c.rootClosed = event.Type == "close"
-			c.root = exit{Code: copyCode(event.Code), Waited: true, Drained: c.rootClosed && !c.outputLimit}
+			c.root = exit{
+				Code:    copyCode(event.Code),
+				Waited:  true,
+				Drained: c.rootClosed && !c.outputLimit,
+			}
 			if event.Signal != nil {
 				c.root.Signal = *event.Signal
 			}

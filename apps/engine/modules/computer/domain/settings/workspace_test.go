@@ -14,9 +14,17 @@ import (
 
 func TestAddDoesNotWriteIntoTheSavedList(t *testing.T) {
 	saved := make([]snapshot.Workspace, 1, 2)
-	saved[0] = snapshot.Workspace{WorkspaceID: "work", Root: "/work"}
+	saved[0] = snapshot.Workspace{
+		WorkspaceID: "work",
+		Root:        "/work",
+	}
 	state := State{Computer: snapshot.Computer{Workspaces: saved}}
-	d, err := Add(state, AddCommand{WorkspaceID: "new", Root: "/new", Access: authority.ReadAccess, Home: "/home/owner"})
+	d, err := Add(state, AddCommand{
+		WorkspaceID: "new",
+		Root:        "/new",
+		Access:      authority.ReadAccess,
+		Home:        "/home/owner",
+	})
 	if err != nil || d.Added == nil || d.Added.WorkspaceID != "new" {
 		t.Fatal(d, err)
 	}
@@ -39,8 +47,17 @@ func TestExcludeKeepsItsOwnCopy(t *testing.T) {
 }
 
 func TestAddKeepsItsOwnIdentity(t *testing.T) {
-	named := authority.RootIdentity{Device: "1", Inode: "2"}
-	d, err := Add(State{}, AddCommand{WorkspaceID: "new", Root: "/new", Access: authority.ReadAccess, Home: "/home/owner", RootIdentity: &named})
+	named := authority.RootIdentity{
+		Device: "1",
+		Inode:  "2",
+	}
+	d, err := Add(State{}, AddCommand{
+		WorkspaceID:  "new",
+		Root:         "/new",
+		Access:       authority.ReadAccess,
+		Home:         "/home/owner",
+		RootIdentity: &named,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,16 +79,27 @@ func TestARefusalCarriesNoChange(t *testing.T) {
 func TestAFullListOfFoldersRefusesAnother(t *testing.T) {
 	saved := make([]snapshot.Workspace, authority.ApprovedWorkspaces)
 	for i := range saved {
-		saved[i] = snapshot.Workspace{WorkspaceID: fmt.Sprint("w", i), Root: fmt.Sprint("/w", i)}
+		saved[i] = snapshot.Workspace{
+			WorkspaceID: fmt.Sprint("w", i),
+			Root:        fmt.Sprint("/w", i),
+		}
 	}
 	add := func(folders []snapshot.Workspace, root string) (Delta, error) {
 		return Add(State{Computer: snapshot.Computer{Workspaces: folders}},
-			AddCommand{WorkspaceID: "new", Root: root, Access: authority.ReadAccess, Home: "/home/owner"})
+			AddCommand{
+				WorkspaceID: "new",
+				Root:        root,
+				Access:      authority.ReadAccess,
+				Home:        "/home/owner",
+			})
 	}
 	if d, err := add(saved[1:], "/new"); err != nil || d.Added == nil {
 		t.Fatal("the last place was refused", err)
 	}
-	for _, full := range [][]snapshot.Workspace{saved, append(slices.Clone(saved), snapshot.Workspace{WorkspaceID: "more", Root: "/more"})} {
+	for _, full := range [][]snapshot.Workspace{saved, append(slices.Clone(saved), snapshot.Workspace{
+		WorkspaceID: "more",
+		Root:        "/more",
+	})} {
 		if d, err := add(full, "/new"); !errors.Is(err, domain.ErrFoldersFull) || d.Revision != nil {
 			t.Fatal(len(full), d, err)
 		}
@@ -99,8 +127,10 @@ func TestExclusionsAreBoundedInAll(t *testing.T) {
 		return Exclude(state, "a", paths("/a", asked))
 	}
 	for name, row := range map[string]struct {
-		mine, others, asked int
-		refused             bool
+		mine    int
+		others  int
+		asked   int
+		refused bool
 	}{
 		"up to the limit":                 {0, 20, 12, false},
 		"past the limit":                  {0, 20, 13, true},
@@ -120,15 +150,20 @@ func TestExclusionsAreBoundedInAll(t *testing.T) {
 // bind or by the owner's verification, adds it to what is served, so both are
 // held to the limits of a publication.
 func TestAFolderIsNotBoundPastWhatAPublicationHolds(t *testing.T) {
-	named := authority.RootIdentity{Device: "1", Inode: "2"}
+	named := authority.RootIdentity{
+		Device: "1",
+		Inode:  "2",
+	}
 	paths := func(n int) []string {
 		return slices.Repeat([]string{"/p"}, n)
 	}
 	for name, row := range map[string]struct {
 		// bound folders, the excluded paths of the first, and those of the
 		// folder without identity.
-		bound, others, own int
-		want               error
+		bound  int
+		others int
+		own    int
+		want   error
 	}{
 		"the last place":                     {31, 0, 0, nil},
 		"a full list":                        {32, 0, 0, domain.ErrFoldersFull},
@@ -140,18 +175,36 @@ func TestAFolderIsNotBoundPastWhatAPublicationHolds(t *testing.T) {
 	} {
 		folders := make([]snapshot.Workspace, row.bound)
 		for i := range folders {
-			folders[i] = snapshot.Workspace{WorkspaceID: fmt.Sprint("w", i), Root: fmt.Sprint("/w", i), RootIdentity: &named}
+			folders[i] = snapshot.Workspace{
+				WorkspaceID:  fmt.Sprint("w", i),
+				Root:         fmt.Sprint("/w", i),
+				RootIdentity: &named,
+			}
 		}
 		folders[0].ExcludedPaths = paths(row.others)
-		folders = append(folders, snapshot.Workspace{WorkspaceID: "old", Root: "/old", ExcludedPaths: paths(row.own)})
+		folders = append(folders, snapshot.Workspace{
+			WorkspaceID:   "old",
+			Root:          "/old",
+			ExcludedPaths: paths(row.own),
+		})
 		state := State{Computer: snapshot.Computer{Workspaces: folders}}
-		_, bind := Bind(state, BindCommand{WorkspaceID: "old", ExpectedRoot: "/old", RootIdentity: named})
-		_, verify := Verify(state, VerifyCommand{WorkspaceID: "old", RootIdentity: named})
+		_, bind := Bind(state, BindCommand{
+			WorkspaceID:  "old",
+			ExpectedRoot: "/old",
+			RootIdentity: named,
+		})
+		_, verify := Verify(state, VerifyCommand{
+			WorkspaceID:  "old",
+			RootIdentity: named,
+		})
 		if bind != row.want || verify != row.want {
 			t.Error(name, bind, verify)
 		}
 		// A folder that is bound already is judged as before.
-		if _, err := Verify(state, VerifyCommand{WorkspaceID: "w0", RootIdentity: named}); err != nil {
+		if _, err := Verify(state, VerifyCommand{
+			WorkspaceID:  "w0",
+			RootIdentity: named,
+		}); err != nil {
 			t.Error(name, "a bound folder", err)
 		}
 	}

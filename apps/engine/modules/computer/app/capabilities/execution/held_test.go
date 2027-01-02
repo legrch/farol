@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -48,7 +48,7 @@ func TestHolderServesOnlyAKnownInstalledRoute(t *testing.T) {
 	// A selection waits while the gate is held, as during a commit.
 	unknown = false
 	gate.Lock()
-	selected := make(chan capability.ReadRoute, 1)
+	selected := make(chan capabilityport.ReadRoute, 1)
 	go func() {
 		out, _ := holder.Selected()
 		selected <- out
@@ -68,7 +68,7 @@ func TestHolderServesOnlyAKnownInstalledRoute(t *testing.T) {
 func TestAdmissionReadsTheRootOnlyWhenAsked(t *testing.T) {
 	called := false
 	refused := errors.New("route refused")
-	admit := Admission(nil, func() repo.AccessRepository { called = true; return nil }, func() client.Files { return nil }, nil, func(error) error { return refused })
+	admit := Admission(nil, func() repoport.AccessRepository { called = true; return nil }, func() clientport.Files { return nil }, nil, func(error) error { return refused })
 	if called {
 		t.Fatal("read during construction")
 	}

@@ -6,15 +6,16 @@ import (
 	"errors"
 	"unicode/utf8"
 
+	"github.com/legrch/netgex/rpc"
+	"google.golang.org/protobuf/proto"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	desktopenvelope "github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/netgex/rpc"
-	"google.golang.org/protobuf/proto"
 )
 
 var (
@@ -71,7 +72,10 @@ func serve[Body any, Out proto.Message](opened map[string]rpc.Method, outer stri
 			if err != nil {
 				return desktopenvelope.Result(nil, err)
 			}
-			return &desktopenvelope.Outcome{Status: "ok", Data: data}, nil
+			return &desktopenvelope.Outcome{
+				Status: "ok",
+				Data:   data,
+			}, nil
 		}}
 	}
 }
@@ -115,7 +119,16 @@ func ask[Body any, Out proto.Message](ctx context.Context, method rpc.Method, o 
 	}
 	// The exact JSON response (including HTML/control escaping and envelope) is
 	// bounded before a frame is written. Native byte bounds alone do not suffice.
-	encoded, err := json.Marshal(wire.Response{Jsonrpc: "2.0", Id: &request.RequestID, Result: &wire.Outcome{Status: "ok", RequestId: request.RequestID, Context: peer, Data: data}})
+	encoded, err := json.Marshal(wire.Response{
+		Jsonrpc: "2.0",
+		Id:      &request.RequestID,
+		Result: &wire.Outcome{
+			Status:    "ok",
+			RequestId: request.RequestID,
+			Context:   peer,
+			Data:      data,
+		},
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -170,7 +183,7 @@ func callerOf(ctx context.Context) (call, error) {
 func (c call) answer(err error, disclose func(error) error) error {
 	var decided *domain.WorkspaceFailure
 	known := errors.As(err, &decided)
-	var admission *workspace.AdmissionError
+	var admission *workspacesvc.AdmissionError
 	switch {
 	case errors.As(err, &admission) && admission.Selection && known:
 		// Without a route no request was judged, so it is no refusal of this one.

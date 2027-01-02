@@ -10,14 +10,45 @@ import (
 )
 
 func request() ObserveCommand {
-	return ObserveCommand{Binding: turn.Binding{Reservation: turn.Reservation{Identity: turn.Identity{ProfileID: "fixture-profile", OwnerID: "fixture-owner", SessionID: "fixture-session", TaskID: "fixture-task", TurnID: "fixture-turn", OperationID: "fixture-operation", Generation: 7}, BackendGeneration: "fixture-backend", Ordinal: 1, Generation: 2}, Document: turn.Document{ViewID: "fixture-view", ViewGeneration: 3, DocumentGeneration: 4, ConversationID: "fixture-conversation"}}, AfterSequence: 8, DeadlineMillis: 1000}
+	return ObserveCommand{
+		Binding: turn.Binding{
+			Reservation: turn.Reservation{
+				Identity: turn.Identity{
+					ProfileID:   "fixture-profile",
+					OwnerID:     "fixture-owner",
+					SessionID:   "fixture-session",
+					TaskID:      "fixture-task",
+					TurnID:      "fixture-turn",
+					OperationID: "fixture-operation",
+					Generation:  7,
+				},
+				BackendGeneration: "fixture-backend",
+				Ordinal:           1,
+				Generation:        2,
+			},
+			Document: turn.Document{
+				ViewID:             "fixture-view",
+				ViewGeneration:     3,
+				DocumentGeneration: 4,
+				ConversationID:     "fixture-conversation",
+			},
+		},
+		AfterSequence:  8,
+		DeadlineMillis: 1000,
+	}
 }
 
 func response(count int, text string) *ObserveResponse {
 	req := request()
 	res := &ObserveResponse{}
 	for n := 0; n < count; n++ {
-		res.Events = append(res.Events, Observation{Binding: req.Binding, Sequence: req.AfterSequence + uint64(n) + 1, ObservedAtMillis: 900, Kind: AnswerDelta, Text: text})
+		res.Events = append(res.Events, Observation{
+			Binding:          req.Binding,
+			Sequence:         req.AfterSequence + uint64(n) + 1,
+			ObservedAtMillis: 900,
+			Kind:             AnswerDelta,
+			Text:             text,
+		})
 	}
 	return res
 }
@@ -103,9 +134,21 @@ func TestObservationCodesAreClassifiedMetadata(t *testing.T) {
 }
 
 func TestHomeAcceptedCIDIsSeparateFromImmutablePhysicalEcho(t *testing.T) {
-	binding := turn.Binding{Document: turn.Document{ProviderState: turn.ProviderHome, ConversationID: ""}}
-	request := ObserveCommand{Binding: binding, Limit: 1}
-	event := Observation{Binding: binding, Kind: Accepted, Sequence: 1, UserTurnID: "user", ProviderConversationID: "real-cid"}
+	binding := turn.Binding{Document: turn.Document{
+		ProviderState:  turn.ProviderHome,
+		ConversationID: "",
+	}}
+	request := ObserveCommand{
+		Binding: binding,
+		Limit:   1,
+	}
+	event := Observation{
+		Binding:                binding,
+		Kind:                   Accepted,
+		Sequence:               1,
+		UserTurnID:             "user",
+		ProviderConversationID: "real-cid",
+	}
 	if err := ValidateObserveResponse(request, &ObserveResponse{Events: []Observation{event}}); err != nil {
 		t.Fatal(err)
 	}

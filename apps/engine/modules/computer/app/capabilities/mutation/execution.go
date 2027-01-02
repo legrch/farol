@@ -6,9 +6,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -16,13 +16,13 @@ import (
 
 // engine is the engine of ONE selected attempt.
 type engine struct {
-	lease      capability.Execution
+	lease      capabilityport.Execution
 	owner      *ownerAuthority
 	gate       gate.Gate
 	clock      clock.Clock
-	repository repo.MutationRepository
-	native     client.MutableWorkspace
-	digester   client.MutationDigester
+	repository repoport.MutationRepository
+	native     clientport.MutableWorkspace
+	digester   clientport.MutationDigester
 	selected   authority.Binding
 	deadline   time.Time
 	attempt    folder.Attempt
@@ -32,7 +32,7 @@ type engine struct {
 
 // New captures a trusted, already selected ordinary lease. It does
 // not mint authority, select an owner by request ID, or renew an existing lease.
-func newEngine(lease capability.Execution, repository repo.MutationRepository, native client.MutableWorkspace, digester client.MutationDigester, lock gate.Gate, watch clock.Clock) (*engine, error) {
+func newEngine(lease capabilityport.Execution, repository repoport.MutationRepository, native clientport.MutableWorkspace, digester clientport.MutationDigester, lock gate.Gate, watch clock.Clock) (*engine, error) {
 	if lease == nil || repository == nil || native == nil || digester == nil || lock == nil || watch == nil {
 		return nil, invalid()
 	}
@@ -45,11 +45,23 @@ func newEngine(lease capability.Execution, repository repo.MutationRepository, n
 	if now.UnixMilli() <= 0 || uint64(now.UnixMilli()) > mutation.MaxSafeInteger || !now.Before(deadline) || deadline.UnixMilli() <= 0 || uint64(deadline.UnixMilli()) > mutation.MaxSafeInteger || deadline.After(now.Add(authority.OrdinaryExecutionLifetime)) {
 		return nil, authority.Fail("AUTHORITY_EXPIRED", "task-grant")
 	}
-	return &engine{lease: lease, selected: b, deadline: deadline, repository: repository, native: native, digester: digester, gate: lock, clock: watch}, nil
+	return &engine{
+		lease:      lease,
+		selected:   b,
+		deadline:   deadline,
+		repository: repository,
+		native:     native,
+		digester:   digester,
+		gate:       lock,
+		clock:      watch,
+	}, nil
 }
 
 func (s *engine) bind(edit folder.Edit, id mutation.Identity, generation uint64, origin mutation.ConnectorOrigin) (mutation.Binding, error) {
-	digest, err := s.digester.Digest(client.MutationDigestInput{WorkspaceID: edit.Workspace(), Operation: edit.Operation()})
+	digest, err := s.digester.Digest(clientport.MutationDigestInput{
+		WorkspaceID: edit.Workspace(),
+		Operation:   edit.Operation(),
+	})
 	if err != nil || !mutation.SHA256(digest) {
 		return mutation.Binding{}, authority.Fail("COMPUTER_MUTATION_FINGERPRINT_FAILED", "operation-store")
 	}
@@ -89,9 +101,9 @@ func (s *engine) executeBound(ctx context.Context, binding mutation.Binding, op 
 	if err != nil {
 		return finish(nil, "", unknown("operation-store"))
 	}
-	conflict := admitted.Status == repo.MutationExisting && admitted.Record != nil &&
+	conflict := admitted.Status == repoport.MutationExisting && admitted.Record != nil &&
 		admitted.Record.Binding().Identity == binding.Identity && admitted.Record.Binding() != binding
-	if admitted.Status == repo.MutationHeld || conflict {
+	if admitted.Status == repoport.MutationHeld || conflict {
 		// The journal held this operation before this attempt, which therefore
 		// admitted nothing and runs nothing.
 		s.gate.Lock()
@@ -103,7 +115,7 @@ func (s *engine) executeBound(ctx context.Context, binding mutation.Binding, op 
 		return finish(nil, "", unknown("operation-store"))
 	}
 	record := admitted.Record.Clone()
-	if admitted.Status == repo.MutationExisting {
+	if admitted.Status == repoport.MutationExisting {
 		if _, err := record.Recover(binding); err != nil {
 			return finish(nil, "", storeUnavailable())
 		}
@@ -111,7 +123,7 @@ func (s *engine) executeBound(ctx context.Context, binding mutation.Binding, op 
 		// rewriting/tombstoning it or dispatching another execution.
 		return finish(&record, "durable", nil)
 	}
-	if admitted.Status != repo.MutationAdmitted || record.Phase() != mutation.Prepared {
+	if admitted.Status != repoport.MutationAdmitted || record.Phase() != mutation.Prepared {
 		return finish(nil, "", unknown("operation-store"))
 	}
 	var native *mutation.Receipt
@@ -119,11 +131,15 @@ func (s *engine) executeBound(ctx context.Context, binding mutation.Binding, op 
 		_, err := s.current(ctx, binding.WorkspaceID, op.Path(), &descriptor, nil)
 		return err
 	}
-	request := client.MutationRequest{Workspace: descriptor, Operation: op.Clone(), BeforePublish: errGuard,
+	request := clientport.MutationRequest{
+		Workspace:     descriptor,
+		Operation:     op.Clone(),
+		BeforePublish: errGuard,
 		WithPublication: func(ctx context.Context, publish func() error) error {
 			_, err := s.current(ctx, binding.WorkspaceID, op.Path(), &descriptor, publish)
 			return err
-		}}
+		},
+	}
 	if err = errGuard(ctx); err == nil {
 		native, err = s.native.Mutate(ctx, request)
 	}

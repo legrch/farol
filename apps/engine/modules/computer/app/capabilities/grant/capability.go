@@ -7,8 +7,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
@@ -17,17 +17,17 @@ import (
 // Store. It has no mutable state, registry, liveness cache or second
 // persistence mechanism.
 type Capability struct {
-	store     repo.MemberStore
+	store     repoport.MemberStore
 	profileID string
 	clock     clock.Clock
 }
 
-var _ capability.ConnectorJournal = (*Capability)(nil)
+var _ capabilityport.ConnectorJournal = (*Capability)(nil)
 
 // Deps are what the participant is made of. ProfileID and Clock are those the
 // Store was opened with.
 type Deps struct {
-	Store     repo.MemberStore
+	Store     repoport.MemberStore
 	ProfileID string
 	Clock     clock.Clock
 }
@@ -37,7 +37,11 @@ func New(d Deps) (*Capability, error) {
 	if d.Store == nil || d.Clock == nil || d.ProfileID == "" {
 		return nil, unavailable()
 	}
-	return &Capability{store: d.Store, profileID: d.ProfileID, clock: d.Clock}, nil
+	return &Capability{
+		store:     d.Store,
+		profileID: d.ProfileID,
+		clock:     d.Clock,
+	}, nil
 }
 
 func unavailable() *domain.AuthorityFailure {

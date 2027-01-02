@@ -16,7 +16,8 @@ func widen(row map[string]any) map[string]any {
 		"revision":  row["revision"],
 		"computer":  map[string]any{"generation": computer["generation"], "workspaces": computer["workspaces"]},
 		"step":      map[string]any{"verified": computer["verified"]},
-		"connector": row["connector"], "connect": row["connect"],
+		"connector": row["connector"],
+		"connect":   row["connect"],
 	}
 }
 
@@ -59,7 +60,10 @@ func TestConnectorRowsThroughTheTable(t *testing.T) {
 		if !ran[kind] {
 			t.Error("no row through", kind)
 		}
-		if _, err := run(facts{}, change{Kind: kind, Input: []byte(`{"more":1}`)}); !errors.Is(err, domain.ErrPolicyInput) {
+		if _, err := run(facts{}, change{
+			Kind:  kind,
+			Input: []byte(`{"more":1}`),
+		}); !errors.Is(err, domain.ErrPolicyInput) {
 			t.Error(kind, err)
 		}
 	}

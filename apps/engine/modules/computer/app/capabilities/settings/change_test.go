@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -22,7 +22,10 @@ func TestWhatAChangeIsRefusedFor(t *testing.T) {
 		return func(*document.Object) (*document.Object, error) { return nil, err }
 	}
 	same := keep.Rule
-	moved := s.Change(t.Context(), request.Change{Edit: same, Revision: &stale})
+	moved := s.Change(t.Context(), request.Change{
+		Edit:     same,
+		Revision: &stale,
+	})
 	if moved.Status != Refused || moved.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || w.order() != "" {
 		t.Fatal("revision moved", moved)
 	}
@@ -31,13 +34,28 @@ func TestWhatAChangeIsRefusedFor(t *testing.T) {
 		status  Status
 		code    string
 	}{
-		"not held":        {request.Change{Require: func(*document.Object) bool { return false }, Edit: same}, Refused, "SETTINGS_INPUT_INVALID"},
-		"the rule":        {request.Change{Rule: ruling(domain.ErrFolderMissing)}, Refused, "WORKSPACE_NOT_FOUND"},
-		"no rule ruled":   {request.Change{Rule: ruling(errPort)}, Refused, "SETTINGS_UNAVAILABLE"},
-		"quit":            {request.Change{Rule: same, Closed: true}, Refused, "AUTHORITY_CHANGE_IN_PROGRESS"},
-		"not the answer":  {request.Change{Rule: same, Holds: func(_, _ *document.Object) bool { return false }}, Refused, "SETTINGS_UNAVAILABLE"},
-		"no proof":        {request.Change{Edit: same, Finishing: true}, Refused, "SETUP_INCOMPLETE"},
-		"nothing to save": {request.Change{Rule: same, SkipUnchanged: true}, Done, ""},
+		"not held": {request.Change{
+			Require: func(*document.Object) bool { return false },
+			Edit:    same,
+		}, Refused, "SETTINGS_INPUT_INVALID"},
+		"the rule":      {request.Change{Rule: ruling(domain.ErrFolderMissing)}, Refused, "WORKSPACE_NOT_FOUND"},
+		"no rule ruled": {request.Change{Rule: ruling(errPort)}, Refused, "SETTINGS_UNAVAILABLE"},
+		"quit": {request.Change{
+			Rule:   same,
+			Closed: true,
+		}, Refused, "AUTHORITY_CHANGE_IN_PROGRESS"},
+		"not the answer": {request.Change{
+			Rule:  same,
+			Holds: func(_, _ *document.Object) bool { return false },
+		}, Refused, "SETTINGS_UNAVAILABLE"},
+		"no proof": {request.Change{
+			Edit:      same,
+			Finishing: true,
+		}, Refused, "SETUP_INCOMPLETE"},
+		"nothing to save": {request.Change{
+			Rule:          same,
+			SkipUnchanged: true,
+		}, Done, ""},
 	} {
 		got := change(t, s, row.command)
 		if got.Status != row.status || got.Code != row.code || w.order() != "" {
@@ -71,11 +89,22 @@ func TestAProvenCodexStaysOverACheckOfAnotherFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	other := settings.Host{ExecutablePath: "/y/codex", SelectedPath: "/y/codex", ExecutableSHA256: hex("d"), Version: "1.2.4",
-		Protocol: "codex-app-server/v2", SchemaSHA256: hex("b"), BuildID: hex("c")}
+	other := settings.Host{
+		ExecutablePath:   "/y/codex",
+		SelectedPath:     "/y/codex",
+		ExecutableSHA256: hex("d"),
+		Version:          "1.2.4",
+		Protocol:         "codex-app-server/v2",
+		SchemaSHA256:     hex("b"),
+		BuildID:          hex("c"),
+	}
 	gone := other
 	gone.MissingPath = "/x/codex"
-	failed := request.Change{Rule: settings.OfSavedHost("/y/codex", "/y/codex", settings.HostFailed("unreachable", "")), SkipUnchanged: true, Host: true}
+	failed := request.Change{
+		Rule:          settings.OfSavedHost("/y/codex", "/y/codex", settings.HostFailed("unreachable", "")),
+		SkipUnchanged: true,
+		Host:          true,
+	}
 	for name, row := range map[string]struct {
 		by      func(*testing.T, *Capability, request.Change, ...stated) Outcome
 		command request.Change
@@ -83,10 +112,20 @@ func TestAProvenCodexStaysOverACheckOfAnotherFile(t *testing.T) {
 		code    string
 		written bool
 	}{
-		"it proves less":            {owned, request.Change{Rule: settings.RecordHost(other, now), Host: true}, Refused, "CODEX_HOST_INCOMPATIBLE", false},
-		"the saved file is gone":    {owned, request.Change{Rule: settings.RecordHost(gone, now), Host: true}, Done, "", true},
-		"its check failed":          {change, failed, Done, "", false},
-		"the saved one's check did": {change, request.Change{Rule: settings.HostFailed("unreachable", ""), SkipUnchanged: true, Host: true}, Done, "", true},
+		"it proves less": {owned, request.Change{
+			Rule: settings.RecordHost(other, now),
+			Host: true,
+		}, Refused, "CODEX_HOST_INCOMPATIBLE", false},
+		"the saved file is gone": {owned, request.Change{
+			Rule: settings.RecordHost(gone, now),
+			Host: true,
+		}, Done, "", true},
+		"its check failed": {change, failed, Done, "", false},
+		"the saved one's check did": {change, request.Change{
+			Rule:          settings.HostFailed("unreachable", ""),
+			SkipUnchanged: true,
+			Host:          true,
+		}, Done, "", true},
 	} {
 		s, w := open(t, saved)
 		w.served = true
@@ -103,7 +142,10 @@ func TestAProvenCodexStaysOverACheckOfAnotherFile(t *testing.T) {
 // A first Codex is taken over settings that name none, a first run's too. Over a
 // file that cannot be read none is: nobody can say what it proves.
 func TestAFirstCodexIsNoneOverAnUnreadFile(t *testing.T) {
-	p := &program{answer: lacking("/y/codex", otherDigest), let: closed()}
+	p := &program{
+		answer: lacking("/y/codex", otherDigest),
+		let:    closed(),
+	}
 	p.answer.Version = "1.2.4"
 	s, w := open(t, nil)
 	s.deps.Codex, s.deps.BuildID = p, hex("c")
@@ -139,8 +181,11 @@ func TestWhatAChangeStatesBesideIsKeptOnlyWhereItIsDone(t *testing.T) {
 		command request.Change
 		kept    bool
 	}{
-		"done":    {request.Change{Edit: same}, true},
-		"refused": {request.Change{Edit: same, Require: func(*document.Object) bool { return false }}, false},
+		"done": {request.Change{Edit: same}, true},
+		"refused": {request.Change{
+			Edit:    same,
+			Require: func(*document.Object) bool { return false },
+		}, false},
 	} {
 		order := []string{}
 		beside := func() func() {
@@ -165,7 +210,10 @@ func TestWhatAChangeStatesBesideIsKeptOnlyWhereItIsDone(t *testing.T) {
 // It is taken back under the same turn also where nobody knows what became of the
 // change, and by a writer that was lost before it, for the owner and for Farol.
 func TestWhatAChangeStatesBesideIsTakenBackOverALostWriter(t *testing.T) {
-	for name, ask := range map[string]func(*testing.T, *Capability, request.Change, ...stated) Outcome{"farol": change, "owner": owned} {
+	for name, ask := range map[string]func(*testing.T, *Capability, request.Change, ...stated) Outcome{
+		"farol": change,
+		"owner": owned,
+	} {
 		s, w := open(t, verified(t))
 		w.publish = errPort
 		order := []string{}
@@ -201,7 +249,10 @@ func TestWhatAChangeStatesBesideIsTakenBackOverALostWriter(t *testing.T) {
 func TestTakingBackWhatAChangeStatedIsShownOnce(t *testing.T) {
 	refuse := func(*document.Object) bool { return false }
 	same := keep.Rule
-	for name, ask := range map[string]func(*testing.T, *Capability, request.Change, ...stated) Outcome{"farol": change, "owner": owned} {
+	for name, ask := range map[string]func(*testing.T, *Capability, request.Change, ...stated) Outcome{
+		"farol": change,
+		"owner": owned,
+	} {
 		s, w := open(t, verified(t))
 		state := func() *Shown {
 			shown := s.Snapshot(t.Context())
@@ -217,7 +268,10 @@ func TestTakingBackWhatAChangeStatedIsShownOnce(t *testing.T) {
 		s.mu.Lock()
 		woken := s.changed
 		s.mu.Unlock()
-		got := ask(t, s, request.Change{Edit: same, Require: refuse}, stated{beside: beside})
+		got := ask(t, s, request.Change{
+			Edit:    same,
+			Require: refuse,
+		}, stated{beside: beside})
 		if got.Status != Refused || held || over != before || got.Sequence != before+1 || state().Sequence != got.Sequence {
 			t.Fatal(name, "refused", got.Status, before, over, got.Sequence, state().Sequence)
 		}
@@ -226,7 +280,10 @@ func TestTakingBackWhatAChangeStatedIsShownOnce(t *testing.T) {
 		default:
 			t.Fatal(name, "a waiting reader was not woken")
 		}
-		if got = ask(t, s, request.Change{Edit: same, Require: refuse}, stated{beside: func() func() { return nil }}); got.Status != Refused || got.Sequence != before+1 {
+		if got = ask(t, s, request.Change{
+			Edit:    same,
+			Require: refuse,
+		}, stated{beside: func() func() { return nil }}); got.Status != Refused || got.Sequence != before+1 {
 			t.Fatal(name, "nothing was stated", got.Status, got.Sequence)
 		}
 		// The change marks states itself before it is known to be lost.
@@ -242,7 +299,10 @@ func TestTakingBackWhatAChangeStatedIsShownOnce(t *testing.T) {
 func TestAdmissionKeepsTheDurableCheckOfASettlement(t *testing.T) {
 	s, w := open(t, verified(t))
 	w.file = w.file.With("revision", uint64(7))
-	got := change(t, s, request.Change{Edit: keep.Rule, Settle: true})
+	got := change(t, s, request.Change{
+		Edit:   keep.Rule,
+		Settle: true,
+	})
 	outcome(t, got, Refused, "SETTINGS_WRITE_FAILED")
 	if !got.SourceChanged || w.order() != "" || w.file.Count("revision") != 7 {
 		t.Fatal("a newer file was written over", got.SourceChanged)
@@ -253,7 +313,8 @@ func TestProofKeepsTheAdmissionOfAFinish(t *testing.T) {
 	s, w := open(t, verified(t))
 	got := change(t, s, request.Change{
 		Rule:      settings.Journey("verify", true),
-		Finishing: true, Proof: func(*document.Object) bool { return true },
+		Finishing: true,
+		Proof:     func(*document.Object) bool { return true },
 		// The proof holds and the desktop's admission was closed.
 		Closed: true,
 	})
@@ -266,7 +327,10 @@ func TestProofKeepsTheAdmissionOfAFinish(t *testing.T) {
 func TestAChangeIsOneRuleOrOneEdit(t *testing.T) {
 	s, w := open(t, verified(t))
 	same := keep.Rule
-	for name, command := range map[string]request.Change{"both": {Rule: same, Edit: same}, "neither": {}} {
+	for name, command := range map[string]request.Change{
+		"both":    {Rule: same, Edit: same},
+		"neither": {},
+	} {
 		got := change(t, s, command)
 		if got.Status != Refused || got.Code != "SETTINGS_INPUT_INVALID" || w.order() != "" {
 			t.Error(name, got.Status, got.Code)
@@ -279,7 +343,8 @@ func TestFinishProofExpiresBeforeReplacement(t *testing.T) {
 	before := w.file
 	var checks []string
 	writer := request.Change{
-		Edit: settings.Journey("verify", true), Finishing: true,
+		Edit:      settings.Journey("verify", true),
+		Finishing: true,
 		Proof: func(*document.Object) bool {
 			checks = append(checks, "proof")
 			return len(checks) == 1
@@ -294,7 +359,11 @@ func TestFinishProofExpiresBeforeReplacement(t *testing.T) {
 
 func claudeSave(revision uint64, enabled bool, commands string) request.Asked {
 	input := `{"enabled":` + strconv.FormatBool(enabled) + `,"folders":[{"workspaceId":"` + folderID + `","access":"read"}],"commands":"` + commands + `"}`
-	return request.Asked{Kind: "claude", Revision: &revision, Input: []byte(input)}
+	return request.Asked{
+		Kind:     "claude",
+		Revision: &revision,
+		Input:    []byte(input),
+	}
 }
 
 func TestClaudeSaveOverOneRevision(t *testing.T) {
@@ -303,7 +372,7 @@ func TestClaudeSaveOverOneRevision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = file.Save(repo.SaveParams{Document: saved}); err != nil {
+	if _, err = file.Save(repoport.SaveParams{Document: saved}); err != nil {
 		t.Fatal(err)
 	}
 	s, w := open(t, saved)
@@ -318,7 +387,11 @@ func TestClaudeSaveOverOneRevision(t *testing.T) {
 		t.Fatal(err)
 	}
 	outcome(t, s.Change(ctx, command), Refused, codeInvalid)
-	outcome(t, s.Ask(ctx, request.Asked{Kind: "claude", Revision: &revision, Input: []byte(`{"enabled":true,"folders":[],"commands":"none"}`)}), Refused, "CLAUDE_FOLDER_REQUIRED")
+	outcome(t, s.Ask(ctx, request.Asked{
+		Kind:     "claude",
+		Revision: &revision,
+		Input:    []byte(`{"enabled":true,"folders":[],"commands":"none"}`),
+	}), Refused, "CLAUDE_FOLDER_REQUIRED")
 	outcome(t, s.Ask(ctx, claudeSave(revision, true, "workspace")), Done, "")
 	read := func() *document.Object {
 		t.Helper()

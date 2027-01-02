@@ -10,8 +10,11 @@ import (
 
 func TestDocumentFailure(t *testing.T) {
 	for reason, want := range map[error]error{
-		domain.ErrSettingsUnsafe: domain.ErrSettingsUnsafe, domain.ErrSettingsCorrupt: domain.ErrSettingsCorrupt, domain.ErrSettingsTooLarge: domain.ErrSettingsCorrupt,
-		domain.ErrSettingsRename: domain.ErrSettingsRename, errors.New("/private/path"): domain.ErrProfileSettings,
+		domain.ErrSettingsUnsafe:    domain.ErrSettingsUnsafe,
+		domain.ErrSettingsCorrupt:   domain.ErrSettingsCorrupt,
+		domain.ErrSettingsTooLarge:  domain.ErrSettingsCorrupt,
+		domain.ErrSettingsRename:    domain.ErrSettingsRename,
+		errors.New("/private/path"): domain.ErrProfileSettings,
 	} {
 		if got := DocumentFailure(fmt.Errorf("read: %w", reason)); got != want {
 			t.Error(reason, got)

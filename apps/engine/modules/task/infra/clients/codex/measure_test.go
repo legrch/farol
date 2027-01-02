@@ -25,9 +25,13 @@ func TestNativeBoundaryRefusesAScratchReplacedWhileTheExecutableIsHashed(t *test
 	// The last consultation follows every check; the one before it is in the
 	// hashing loop, after the first look at the scratch.
 	replaced := false
-	swap := &steppingContext{Context: context.Background(), at: probe.calls - 1, step: func() {
-		replaced = os.Rename(s.ScratchRoot, s.ScratchRoot+".original") == nil && os.Mkdir(s.ScratchRoot, 0700) == nil
-	}}
+	swap := &steppingContext{
+		Context: context.Background(),
+		at:      probe.calls - 1,
+		step: func() {
+			replaced = os.Rename(s.ScratchRoot, s.ScratchRoot+".original") == nil && os.Mkdir(s.ScratchRoot, 0700) == nil
+		},
+	}
 	if err := boundary.Verify(swap, s); !replaced || !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal("scratch replaced during verification was accepted", replaced, err)
 	}

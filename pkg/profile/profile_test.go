@@ -31,16 +31,54 @@ type profileDouble struct {
 var _ OS = (*profileDouble)(nil)
 
 func newProfileDouble() (*profileDouble, Binding) {
-	binding := Binding{ProfileID: "Selected/profile:One", Root: "/profiles/selected", Device: 7, Inode: 3}
+	binding := Binding{
+		ProfileID: "Selected/profile:One",
+		Root:      "/profiles/selected",
+		Device:    7,
+		Inode:     3,
+	}
 	m := func(device, inode uint64, uid, mode uint32) Metadata {
-		return Metadata{Device: device, Inode: inode, UID: uid, Mode: DirectoryType | mode}
+		return Metadata{
+			Device: device,
+			Inode:  inode,
+			UID:    uid,
+			Mode:   DirectoryType | mode,
+		}
 	}
 	return &profileDouble{
-		metadata: map[int]Metadata{0: m(1, 1, 0, 0755), 1: m(7, 2, 0, 0755), 2: m(7, 3, 501, 0700), 3: m(7, 4, 501, 0700), 4: m(7, 5, 501, 0700), 5: m(7, 6, 501, 0700)},
-		entries:  map[profileEntry]int{{0, "profiles"}: 1, {1, "selected"}: 2, {2, "computer"}: 3, {2, "chat"}: 4, {2, "task"}: 5},
-		parents:  map[int]int{1: 0, 2: 1, 3: 2, 4: 2, 5: 2},
-		paths:    map[int]string{0: "/", 1: "/profiles", 2: binding.Root, 3: filepath.Join(binding.Root, "computer"), 4: filepath.Join(binding.Root, "chat"), 5: filepath.Join(binding.Root, "task")},
-		closeErr: map[int]error{}, openErr: map[int]error{}, statErr: map[int]error{},
+		metadata: map[int]Metadata{
+			0: m(1, 1, 0, 0755),
+			1: m(7, 2, 0, 0755),
+			2: m(7, 3, 501, 0700),
+			3: m(7, 4, 501, 0700),
+			4: m(7, 5, 501, 0700),
+			5: m(7, 6, 501, 0700),
+		},
+		entries: map[profileEntry]int{
+			{0, "profiles"}: 1,
+			{1, "selected"}: 2,
+			{2, "computer"}: 3,
+			{2, "chat"}:     4,
+			{2, "task"}:     5,
+		},
+		parents: map[int]int{
+			1: 0,
+			2: 1,
+			3: 2,
+			4: 2,
+			5: 2,
+		},
+		paths: map[int]string{
+			0: "/",
+			1: "/profiles",
+			2: binding.Root,
+			3: filepath.Join(binding.Root, "computer"),
+			4: filepath.Join(binding.Root, "chat"),
+			5: filepath.Join(binding.Root, "task"),
+		},
+		closeErr: map[int]error{},
+		openErr:  map[int]error{},
+		statErr:  map[int]error{},
 	}, binding
 }
 func (*profileDouble) Uid() uint32 { return 501 }
@@ -116,13 +154,34 @@ func TestProfileQualifiedRootsAndSharedCleanup(t *testing.T) {
 	}
 	alias := *q
 	computer, chat, err := alias.Roots()
-	wantComputer := Root{Path: "/profiles/selected/computer", ProfileID: binding.ProfileID, Device: 7, Inode: 4, OwnerUID: 501, Mode: 0700}
-	wantChat := Root{Path: "/profiles/selected/chat", ProfileID: binding.ProfileID, Device: 7, Inode: 5, OwnerUID: 501, Mode: 0700}
+	wantComputer := Root{
+		Path:      "/profiles/selected/computer",
+		ProfileID: binding.ProfileID,
+		Device:    7,
+		Inode:     4,
+		OwnerUID:  501,
+		Mode:      0700,
+	}
+	wantChat := Root{
+		Path:      "/profiles/selected/chat",
+		ProfileID: binding.ProfileID,
+		Device:    7,
+		Inode:     5,
+		OwnerUID:  501,
+		Mode:      0700,
+	}
 	if err != nil || computer != wantComputer || chat != wantChat || len(d.closed) != 0 {
 		t.Fatalf("roots/lifetime mismatch: %v %v %v", computer, chat, err)
 	}
 	taskRoot, err := alias.TaskRoot()
-	wantTask := Root{Path: "/profiles/selected/task", ProfileID: binding.ProfileID, Device: 7, Inode: 6, OwnerUID: 501, Mode: 0700}
+	wantTask := Root{
+		Path:      "/profiles/selected/task",
+		ProfileID: binding.ProfileID,
+		Device:    7,
+		Inode:     6,
+		OwnerUID:  501,
+		Mode:      0700,
+	}
 	if err != nil || taskRoot != wantTask || len(d.closed) != 0 {
 		t.Fatalf("Task root/lifetime mismatch: %v %v", taskRoot, err)
 	}

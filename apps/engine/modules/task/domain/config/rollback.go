@@ -9,16 +9,24 @@ import (
 )
 
 type Edit struct {
-	Text             string
-	Block, Selection bool
+	Text      string
+	Block     bool
+	Selection bool
 }
 
-type markers struct{ begin, end string }
+type markers struct {
+	begin string
+	end   string
+}
 
 var block = markers{"# BEGIN FAROL MANAGED BLOCK — do not edit by hand", "# END FAROL MANAGED BLOCK"}
 var selection = markers{"# BEGIN FAROL MANAGED MODEL_PROVIDER SELECTION — do not edit by hand", "# END FAROL MANAGED MODEL_PROVIDER SELECTION"}
 
-type region struct{ start, closing, end int }
+type region struct {
+	start   int
+	closing int
+	end     int
+}
 
 // Rollback follows the old selection-first order in memory. An invalid second
 // cut therefore leaves even a valid selection untouched on disk.
@@ -27,7 +35,10 @@ func Rollback(text string) (Edit, error) {
 	if err != nil {
 		return Edit{}, err
 	}
-	edit := Edit{Block: outer != nil, Selection: inner != nil}
+	edit := Edit{
+		Block:     outer != nil,
+		Selection: inner != nil,
+	}
 	nested := inner != nil && outer != nil && inner.start > outer.start && inner.end <= outer.end
 	if nested {
 		// Early builds put the selection in the block. First lift it in memory.

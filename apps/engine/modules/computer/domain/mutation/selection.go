@@ -3,7 +3,10 @@ package mutation
 // Owner is selected by the authenticated profile composition. Stable
 // operation identity survives a connector lifetime; it confers no authority.
 type Owner struct {
-	OperationID, OwnerID, ProfileID, ComputerID string
+	OperationID string
+	OwnerID     string
+	ProfileID   string
+	ComputerID  string
 }
 
 // Selection is the owner of one connector mutation, the Computer generation it
@@ -16,8 +19,13 @@ type Selection struct {
 
 // Identity is the stable identity of a connector's operation.
 func (s Owner) Identity() Identity {
-	return Identity{Scope: ScopeConnector, OperationID: s.OperationID,
-		OwnerID: s.OwnerID, ProfileID: s.ProfileID, ComputerID: s.ComputerID}
+	return Identity{
+		Scope:       ScopeConnector,
+		OperationID: s.OperationID,
+		OwnerID:     s.OwnerID,
+		ProfileID:   s.ProfileID,
+		ComputerID:  s.ComputerID,
+	}
 }
 
 // Valid reports that every identifier is one.
@@ -30,14 +38,22 @@ func (s Owner) Valid() bool {
 // renderer body. Generation binds the admitted attempt; it is never a new key.
 // ProfileID isolates the durable owner operation from other application profiles.
 type SettingsSelection struct {
-	OperationID, OwnerID, ProfileID, ComputerID string
-	ComputerGeneration                          uint64
+	OperationID        string
+	OwnerID            string
+	ProfileID          string
+	ComputerID         string
+	ComputerGeneration uint64
 }
 
 // Identity is the stable identity of the owner's operation.
 func (s SettingsSelection) Identity() Identity {
-	return Identity{Scope: ScopeOwnerSettings, OperationID: s.OperationID,
-		OwnerID: s.OwnerID, ProfileID: s.ProfileID, ComputerID: s.ComputerID}
+	return Identity{
+		Scope:       ScopeOwnerSettings,
+		OperationID: s.OperationID,
+		OwnerID:     s.OwnerID,
+		ProfileID:   s.ProfileID,
+		ComputerID:  s.ComputerID,
+	}
 }
 
 // Valid reports that every identifier is one and the generation a safe integer.

@@ -11,7 +11,9 @@ import (
 // again.
 
 // ReadQuery asks for the result of a retained turn.
-type ReadQuery struct{ Handle string }
+type ReadQuery struct {
+	Handle string
+}
 
 type ReadResult struct {
 	Binding turn.TurnBinding
@@ -24,5 +26,8 @@ func (s *Service) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &ReadResult{Binding: binding, Result: result}, nil
+	return &ReadResult{
+		Binding: binding,
+		Result:  result,
+	}, nil
 }

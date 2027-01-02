@@ -5,12 +5,12 @@ import (
 	"io"
 	"syscall"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/dispatch"
+	dispatchcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/dispatch"
 )
 
 // Local serves one local Claude client. A failed launch is reported on its
 // initialize request, even when the engine is absent.
-func Local(opener *dispatch.Capability, in io.ReadCloser, out io.Writer, diagnostics io.Writer) int {
+func Local(opener *dispatchcap.Capability, in io.ReadCloser, out io.Writer, diagnostics io.Writer) int {
 	// Each signal ends the server once; again it ends the process.
 	ended := make(chan struct{}, 2)
 	defer once(syscall.SIGINT, ended)()
@@ -23,14 +23,22 @@ func Local(opener *dispatch.Capability, in io.ReadCloser, out io.Writer, diagnos
 }
 
 func unavailable(signalled <-chan struct{}, in io.ReadCloser, out io.Writer, diagnostics io.Writer) int {
-	s := &server{unavailable: true, diagnostics: diagnostics}
+	s := &server{
+		unavailable: true,
+		diagnostics: diagnostics,
+	}
 	stopped := make(chan struct{}, 2)
 	stop := func() { stopped <- struct{}{} }
 	s.queue = newQueue(out, stop, stop)
 	// Keep the usual protocol before initialize, with no tools to run.
-	s.protocol = &protocol{schemas: newSchemas(), listed: `{"tools":[]}`,
-		send: func(line string, lost func()) { s.queue.put([]byte(line), lost) }, trouble: s.trouble,
-		call: func(id, name string, arguments []byte, current bool) { s.refuse(id) }, cancel: func(string) {}}
+	s.protocol = &protocol{
+		schemas: newSchemas(),
+		listed:  `{"tools":[]}`,
+		send:    func(line string, lost func()) { s.queue.put([]byte(line), lost) },
+		trouble: s.trouble,
+		call:    func(id, name string, arguments []byte, current bool) { s.refuse(id) },
+		cancel:  func(string) {},
+	}
 	drained := make(chan struct{})
 	go s.read(newReader(in, maximumLine), drained)
 	select {

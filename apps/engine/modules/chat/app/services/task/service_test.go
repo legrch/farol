@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
@@ -14,7 +14,10 @@ import (
 var (
 	ctx     = context.Background()
 	until   = time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
-	verdict = task.Verdict{Code: "code", Drop: true}
+	verdict = task.Verdict{
+		Code: "code",
+		Drop: true,
+	}
 	refused = errors.New("refused")
 	beside  = errors.New("beside")
 )
@@ -56,29 +59,45 @@ func (o *one) Prepare(_ context.Context, id, shown string, kind operation.Kind, 
 	return until, []task.File{{Name: "a"}}, nil
 }
 
-func (o *one) Submit(_ context.Context, id string, facts task.Facts, saved bool) (*capability.PreparedSubmission, error) {
+func (o *one) Submit(_ context.Context, id string, facts task.Facts, saved bool) (*capabilityport.PreparedSubmission, error) {
 	o.asked = []any{id, facts.Build, saved}
 	if o.err != nil {
 		return nil, o.err
 	}
-	return &capability.PreparedSubmission{Granted: true, Message: "message", Files: []task.File{{Name: "a"}}, Verdict: verdict,
-		Dropped: &capability.PreparedCancellation{Removed: true, Discard: beside}}, nil
+	return &capabilityport.PreparedSubmission{
+		Granted: true,
+		Message: "message",
+		Files:   []task.File{{Name: "a"}},
+		Verdict: verdict,
+		Dropped: &capabilityport.PreparedCancellation{
+			Removed: true,
+			Discard: beside,
+		},
+	}, nil
 }
 
-func (o *one) Finish(_ context.Context, ended capability.PreparedEnd) (*capability.PreparedFinish, error) {
+func (o *one) Finish(_ context.Context, ended capabilityport.PreparedEnd) (*capabilityport.PreparedFinish, error) {
 	o.asked = []any{ended}
 	if o.err != nil {
 		return nil, o.err
 	}
-	return &capability.PreparedFinish{Removed: true, SavedErr: beside, Record: operation.Record{ID: "id"}, RecordErr: beside}, nil
+	return &capabilityport.PreparedFinish{
+		Removed:   true,
+		SavedErr:  beside,
+		Record:    operation.Record{ID: "id"},
+		RecordErr: beside,
+	}, nil
 }
 
-func (o *one) Cancel(_ context.Context, id string, keepRecord bool) (*capability.PreparedCancellation, error) {
+func (o *one) Cancel(_ context.Context, id string, keepRecord bool) (*capabilityport.PreparedCancellation, error) {
 	o.asked = []any{id, keepRecord}
 	if o.err != nil {
 		return nil, o.err
 	}
-	return &capability.PreparedCancellation{Removed: true, Discard: beside}, nil
+	return &capabilityport.PreparedCancellation{
+		Removed: true,
+		Discard: beside,
+	}, nil
 }
 
 func TestThePreparedTaskIsRequired(t *testing.T) {

@@ -8,9 +8,13 @@ import (
 )
 
 // ReleaseCommand is the exact selection returned by the owner's list.
-type ReleaseCommand struct{ Target task.Release }
+type ReleaseCommand struct {
+	Target task.Release
+}
 
-type ReleaseResult struct{ ReleasedAt uint64 }
+type ReleaseResult struct {
+	ReleasedAt uint64
+}
 
 // Release cannot race the original dispatch. It opens no provider route,
 // changes no receipt and sends no stop.

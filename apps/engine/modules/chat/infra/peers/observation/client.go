@@ -5,23 +5,28 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/observation"
+	peerport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
+	observationpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/observation"
 )
 
 type contract interface {
-	Save(context.Context, observation.Request) (*observation.Response, error)
+	Save(context.Context, observationpeer.Request) (*observationpeer.Response, error)
 }
 
-type Client struct{ computer contract }
+type Client struct {
+	computer contract
+}
 
-func New(owner *observation.Server) *Client {
+func New(owner *observationpeer.Server) *Client {
 	return &Client{computer: owner}
 }
 
-func (p *Client) Save(ctx context.Context, seen peer.Observation) error {
-	answer, err := p.computer.Save(ctx, observation.Request{
-		State: seen.State, Code: seen.Code, Partition: seen.Partition, Updated: seen.Updated,
+func (p *Client) Save(ctx context.Context, seen peerport.Observation) error {
+	answer, err := p.computer.Save(ctx, observationpeer.Request{
+		State:     seen.State,
+		Code:      seen.Code,
+		Partition: seen.Partition,
+		Updated:   seen.Updated,
 	})
 	if err != nil {
 		return err

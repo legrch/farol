@@ -3,7 +3,7 @@ package effect
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -12,7 +12,7 @@ import (
 // tasks the grant does not show, of a Chat or another policy, too: two workers
 // in one folder are worse than telling that there is one. Nothing else is told.
 // The journal asks again when it stores the intent, for a Chat does not wait here.
-func (c *Capability) idle(ctx context.Context, client task.Client, grant *capability.HandoffGrant) error {
+func (c *Capability) idle(ctx context.Context, client task.Client, grant *capabilityport.HandoffGrant) error {
 	stored, err := c.d.Journal.List(ctx)
 	if err != nil {
 		return domain.ErrUnknown

@@ -16,9 +16,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/boot/container"
-	computerlaunch "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
-	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
+	computerlaunchcli "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
+	shellclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
+	tasklaunchcli "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -31,7 +31,7 @@ import (
 // reachable through the exported runtime and are not claimed here.
 
 // nativeLaunch is the trusted launch the runtime composes.
-type nativeLaunch = computerlaunch.Launch[*tasklaunch.Read, *shell.Config]
+type nativeLaunch = computerlaunchcli.Launch[*tasklaunchcli.Read, *shellclient.Config]
 
 func fixtureID(t *testing.T) string {
 	t.Helper()
@@ -82,7 +82,12 @@ func launchFixture(t *testing.T, mutations bool) nativeLaunch {
 		t.Fatal(err)
 	}
 	return nativeLaunch{
-		Profile:    profile.Binding{ProfileID: fixtureID(t), Root: root, Device: uint64(stat.Dev), Inode: stat.Ino},
+		Profile: profile.Binding{
+			ProfileID: fixtureID(t),
+			Root:      root,
+			Device:    uint64(stat.Dev),
+			Inode:     stat.Ino,
+		},
 		OwnerID:    "owner",
 		ComputerID: fixtureID(t),
 		Home:       root,

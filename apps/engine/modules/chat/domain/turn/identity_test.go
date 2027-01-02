@@ -26,9 +26,25 @@ func TestIdentityAndDocumentPredicates(t *testing.T) {
 			t.Fatal(c.name, c.got, c.want)
 		}
 	}
-	home := Document{ProviderState: ProviderHome, ViewID: "view", ViewGeneration: 1, DocumentGeneration: 1}
-	bound := Document{ProviderState: ProviderBound, ViewID: "view", ViewGeneration: 1, DocumentGeneration: 1, ConversationID: "conversation"}
-	legacy := Document{ViewID: "view", ViewGeneration: 1, DocumentGeneration: 1, ConversationID: "conversation"}
+	home := Document{
+		ProviderState:      ProviderHome,
+		ViewID:             "view",
+		ViewGeneration:     1,
+		DocumentGeneration: 1,
+	}
+	bound := Document{
+		ProviderState:      ProviderBound,
+		ViewID:             "view",
+		ViewGeneration:     1,
+		DocumentGeneration: 1,
+		ConversationID:     "conversation",
+	}
+	legacy := Document{
+		ViewID:             "view",
+		ViewGeneration:     1,
+		DocumentGeneration: 1,
+		ConversationID:     "conversation",
+	}
 	homeWithConversation := home
 	homeWithConversation.ConversationID = "conversation"
 	boundWithoutConversation := bound

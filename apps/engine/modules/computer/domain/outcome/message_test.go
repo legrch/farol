@@ -13,10 +13,28 @@ import (
 func TestUnofferedNamesTheSettingOnlyWhereItDecides(t *testing.T) {
 	const setting = "ask the owner, who sets Commands"
 	asks := map[string]map[authority.Commands]bool{
-		"computer_shell_cancel":    {authority.NoCommands: true, authority.VerificationCommands: true, authority.WorkspaceCommands: false, authority.FullCommands: false},
-		"computer_shell_list":      {authority.NoCommands: true, authority.VerificationCommands: true, authority.WorkspaceCommands: true, authority.FullCommands: false},
-		"coding_task_create":       {authority.NoCommands: false, authority.WorkspaceCommands: false, authority.FullCommands: false},
-		"coding_task_list":         {authority.NoCommands: false, authority.WorkspaceCommands: false, authority.FullCommands: false},
+		"computer_shell_cancel": {
+			authority.NoCommands:           true,
+			authority.VerificationCommands: true,
+			authority.WorkspaceCommands:    false,
+			authority.FullCommands:         false,
+		},
+		"computer_shell_list": {
+			authority.NoCommands:           true,
+			authority.VerificationCommands: true,
+			authority.WorkspaceCommands:    true,
+			authority.FullCommands:         false,
+		},
+		"coding_task_create": {
+			authority.NoCommands:        false,
+			authority.WorkspaceCommands: false,
+			authority.FullCommands:      false,
+		},
+		"coding_task_list": {
+			authority.NoCommands:        false,
+			authority.WorkspaceCommands: false,
+			authority.FullCommands:      false,
+		},
 		"computer_workspace_write": {authority.NoCommands: false, authority.FullCommands: false},
 	}
 	for _, tool := range catalogue.All() {
@@ -24,7 +42,10 @@ func TestUnofferedNamesTheSettingOnlyWhereItDecides(t *testing.T) {
 			if got := Unoffered(tool, catalogue.Offer{Commands: level}); strings.Contains(got, setting) != want {
 				t.Error(tool.Name, level, got)
 			}
-			withheld := Unoffered(tool, catalogue.Offer{Commands: level, ShellRefusal: "executable_integrity"})
+			withheld := Unoffered(tool, catalogue.Offer{
+				Commands:     level,
+				ShellRefusal: "executable_integrity",
+			})
 			if strings.Contains(withheld, setting) || strings.Contains(withheld, "Commands are off") {
 				t.Error("withheld", tool.Name, level, withheld)
 			}

@@ -6,9 +6,11 @@ import (
 )
 
 type token struct {
-	start, end     int
-	kind           byte
-	triple, closed bool
+	start  int
+	end    int
+	kind   byte
+	triple bool
+	closed bool
 }
 
 func lineEnd(s string, start int) int {
@@ -29,7 +31,11 @@ func quoted(s string, start int) token {
 	if strings.HasPrefix(s[start:], strings.Repeat(delimiter, 3)) {
 		delimiter = strings.Repeat(delimiter, 3)
 	}
-	t := token{start: start, kind: 's', triple: len(delimiter) == 3}
+	t := token{
+		start:  start,
+		kind:   's',
+		triple: len(delimiter) == 3,
+	}
 	for i := start + len(delimiter); i < len(s); i++ {
 		if !t.triple && s[i] == '\n' {
 			break
@@ -67,7 +73,11 @@ func scan(s string) []token {
 	var tokens []token
 	for i := 0; i < len(s); {
 		c := s[i]
-		t := token{start: i, end: i + 1, kind: c}
+		t := token{
+			start: i,
+			end:   i + 1,
+			kind:  c,
+		}
 		switch {
 		case c == ' ' || c == '\t' || c == '\r':
 			i++

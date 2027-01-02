@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -14,7 +14,11 @@ import (
 func TestTurnIntentsCarryEveryValue(t *testing.T) {
 	binding := turn.TurnBinding{OperationID: "operation"}
 	target := conversation.Target{ConversationID: "target"}
-	plain, err := (Codec{}).TurnIntent(repo.TurnIntentParams{Binding: binding, Target: target, Prompt: "prompt"})
+	plain, err := (Codec{}).TurnIntent(repoport.TurnIntentParams{
+		Binding: binding,
+		Target:  target,
+		Prompt:  "prompt",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

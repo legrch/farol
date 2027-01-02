@@ -3,9 +3,9 @@ package command
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
@@ -13,20 +13,20 @@ import (
 type input struct {
 	c       *call
 	attempt *Attempt
-	service capability.Process
+	service capabilityport.Process
 }
 
 // Write looks once at the ledger and claims the child's input for the next
 // sequence.
-func (r *Capability) Write(cmd capability.CommandWrite) (capability.CommandInput, error) {
+func (r *Capability) Write(cmd capabilityport.CommandWrite) (capabilityport.CommandInput, error) {
 	c, _ := r.read()
 	if c.d.Ledger == nil {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
 	var attempt *Attempt
-	var service capability.Process
+	var service capabilityport.Process
 	var err error
-	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
 		p, _ := original(held, cmd.OperationID)
 		switch {
 		case p == nil || ledger.StartBlocked(*held.State(), p.Client()) || !p.full || p.handle != cmd.Handle || !p.execution.Origin.BelongsTo(cmd.ConnectionID) || p.service == nil || held.Entry(cmd.OperationID).Phase != ledger.Unsettled:
@@ -43,11 +43,15 @@ func (r *Capability) Write(cmd capability.CommandWrite) (capability.CommandInput
 	if err != nil {
 		return nil, err
 	}
-	return &input{c: c, attempt: attempt, service: service}, nil
+	return &input{
+		c:       c,
+		attempt: attempt,
+		service: service,
+	}, nil
 }
 
 // Input is the input of the claimed child.
-func (x *input) Input(ctx context.Context, handle string) (client.ChildInput, error) {
+func (x *input) Input(ctx context.Context, handle string) (clientport.ChildInput, error) {
 	return x.service.Input(ctx, handle)
 }
 
@@ -55,7 +59,7 @@ func (x *input) Input(ctx context.Context, handle string) (client.ChildInput, er
 // outcome is not known fences the pipe.
 func (x *input) End(sent, known, closed bool) {
 	attempt := x.attempt
-	x.c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) {
+	x.c.d.Ledger.With(func(repoport.LedgerHeld[*Attempt]) {
 		if sent {
 			attempt.sequence++
 			attempt.inputUnknown = !known

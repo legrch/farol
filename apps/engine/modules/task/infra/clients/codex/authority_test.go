@@ -25,37 +25,98 @@ func authoritySnapshot() AuthoritySnapshot {
 	// Exact taskPolicyIdentity bytes for an explicit, single-model TS policy.
 	policy := `["farol-task-policy/1","codex",[["codex","selected",[["selected","fixture-model","high"]]]]]`
 	hash := sha256.Sum256([]byte(policy))
-	s := Selection{FullShell: true,
-		Binding: task.Binding{Provider: task.Codex, ProfileID: "cpu-profile", HostID: "cpu-host",
-			ProjectID: "saved-project", WorkspaceID: "writer", ModelAlias: "selected", Model: "fixture-model",
-			Effort: "high", ConfigDigest: hex.EncodeToString(hash[:]),
-			Project: task.Root{Path: "/cpu/project", Device: "1", Inode: "10", GitCommonDirectory: "/cpu/project/.git"},
-			Writer:  task.Root{Path: "/cpu/writer", Device: "1", Inode: "11", GitCommonDirectory: "/cpu/project/.git"}},
-		ExecutablePath: "/cpu/bin/codex", ExecutableSHA256: strings.Repeat("b", 64), SocketPath: "/cpu/codex.sock",
-		ExpectedCodexHome: "/cpu/provider-home", ScratchRoot: "/cpu/scratch", Protocol: "codex-app-server/v2",
-		SchemaSHA256: strings.Repeat("c", 64), Sandbox: "workspace-write", ApprovalPolicy: "on-request",
-		GrantedAt: start, ExpiresAt: start.Add(time.Hour),
+	s := Selection{
+		FullShell: true,
+		Binding: task.Binding{
+			Provider:     task.Codex,
+			ProfileID:    "cpu-profile",
+			HostID:       "cpu-host",
+			ProjectID:    "saved-project",
+			WorkspaceID:  "writer",
+			ModelAlias:   "selected",
+			Model:        "fixture-model",
+			Effort:       "high",
+			ConfigDigest: hex.EncodeToString(hash[:]),
+			Project: task.Root{
+				Path:               "/cpu/project",
+				Device:             "1",
+				Inode:              "10",
+				GitCommonDirectory: "/cpu/project/.git",
+			},
+			Writer: task.Root{
+				Path:               "/cpu/writer",
+				Device:             "1",
+				Inode:              "11",
+				GitCommonDirectory: "/cpu/project/.git",
+			},
+		},
+		ExecutablePath:    "/cpu/bin/codex",
+		ExecutableSHA256:  strings.Repeat("b", 64),
+		SocketPath:        "/cpu/codex.sock",
+		ExpectedCodexHome: "/cpu/provider-home",
+		ScratchRoot:       "/cpu/scratch",
+		Protocol:          "codex-app-server/v2",
+		SchemaSHA256:      strings.Repeat("c", 64),
+		Sandbox:           "workspace-write",
+		ApprovalPolicy:    "on-request",
+		GrantedAt:         start,
+		ExpiresAt:         start.Add(time.Hour),
 	}
-	return AuthoritySnapshot{State: AuthorityReady, Selection: s, HostGeneration: 3, ComputerGeneration: 7,
-		GrantHostGeneration: 3, GrantComputerGeneration: 7, Approved: true, Access: WorkspaceWrite,
-		VerifiedWorkspaceID: "writer", VerifiedComputerGeneration: 7,
-		Handoff: HandoffQualification{ExecutablePath: s.ExecutablePath, ExecutableSHA256: s.ExecutableSHA256,
-			Protocol: s.Protocol, SchemaSHA256: s.SchemaSHA256, HostGeneration: 3, ProjectBoundCreateStatus: true}}
+	return AuthoritySnapshot{
+		State:                      AuthorityReady,
+		Selection:                  s,
+		HostGeneration:             3,
+		ComputerGeneration:         7,
+		GrantHostGeneration:        3,
+		GrantComputerGeneration:    7,
+		Approved:                   true,
+		Access:                     WorkspaceWrite,
+		VerifiedWorkspaceID:        "writer",
+		VerifiedComputerGeneration: 7,
+		Handoff: HandoffQualification{
+			ExecutablePath:           s.ExecutablePath,
+			ExecutableSHA256:         s.ExecutableSHA256,
+			Protocol:                 s.Protocol,
+			SchemaSHA256:             s.SchemaSHA256,
+			HostGeneration:           3,
+			ProjectBoundCreateStatus: true,
+		},
+	}
 }
 
 func authorityFollowup(s Selection) FollowupQualification {
-	return FollowupQualification{Selection: s, Witness: FollowupSchemaWitness{
-		Kind: FollowupSchemaKind, Protocol: s.Protocol, BaseSchemaSHA256: s.SchemaSHA256, SchemaSHA256: strings.Repeat("d", 64)}}
+	return FollowupQualification{
+		Selection: s,
+		Witness: FollowupSchemaWitness{
+			Kind:             FollowupSchemaKind,
+			Protocol:         s.Protocol,
+			BaseSchemaSHA256: s.SchemaSHA256,
+			SchemaSHA256:     strings.Repeat("d", 64),
+		},
+	}
 }
 
 func authorityInterrupt(s Selection) InterruptQualification {
-	return InterruptQualification{Selection: s, Witness: InterruptSchemaWitness{
-		Kind: InterruptSchemaKind, Protocol: s.Protocol, BaseSchemaSHA256: s.SchemaSHA256, SchemaSHA256: strings.Repeat("f", 64)}}
+	return InterruptQualification{
+		Selection: s,
+		Witness: InterruptSchemaWitness{
+			Kind:             InterruptSchemaKind,
+			Protocol:         s.Protocol,
+			BaseSchemaSHA256: s.SchemaSHA256,
+			SchemaSHA256:     strings.Repeat("f", 64),
+		},
+	}
 }
 
 func authorityRequest(s AuthoritySnapshot) task.Selection {
 	b := s.Selection.Binding
-	return task.Selection{Provider: b.Provider, ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}
+	return task.Selection{
+		Provider:    b.Provider,
+		ProjectID:   b.ProjectID,
+		WorkspaceID: b.WorkspaceID,
+		ModelAlias:  b.ModelAlias,
+		Effort:      b.Effort,
+	}
 }
 
 // Mutable fixture state is locked so actual concurrent readers can be race-tested.
@@ -73,8 +134,12 @@ type authorityCPU struct {
 
 func authorityFixture(t *testing.T, s AuthoritySnapshot) (*SelectionAuthority, *authorityCPU) {
 	t.Helper()
-	f := &authorityCPU{snapshot: s, now: s.Selection.GrantedAt.Add(time.Minute)}
-	a, err := NewSelectionAuthority(SelectionAuthorityOptions{Selected: s,
+	f := &authorityCPU{
+		snapshot: s,
+		now:      s.Selection.GrantedAt.Add(time.Minute),
+	}
+	a, err := NewSelectionAuthority(SelectionAuthorityOptions{
+		Selected: s,
 		ReadCurrent: func(ctx context.Context) (AuthoritySnapshot, error) {
 			f.mu.Lock()
 			f.reads++
@@ -86,7 +151,8 @@ func authorityFixture(t *testing.T, s AuthoritySnapshot) (*SelectionAuthority, *
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			return f.snapshot, f.readErr
-		}, Verifier: authorityVerifier(func(ctx context.Context, actual Selection) error {
+		},
+		Verifier: authorityVerifier(func(ctx context.Context, actual Selection) error {
 			if actual != s.Selection {
 				return domain.ErrIdentity
 			}
@@ -98,11 +164,13 @@ func authorityFixture(t *testing.T, s AuthoritySnapshot) (*SelectionAuthority, *
 				hook(ctx)
 			}
 			return err
-		}), Now: func() time.Time {
+		}),
+		Now: func() time.Time {
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			return f.now
-		}})
+		},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -309,8 +377,12 @@ func TestSelectionAuthorityInterruptBindsFullOriginalSelection(t *testing.T) {
 	}
 	unbound := granted
 	unbound.Interrupt.Selection.SocketPath = "/cpu/other.sock"
-	if a, err := NewSelectionAuthority(SelectionAuthorityOptions{Selected: unbound, ReadCurrent: func(context.Context) (AuthoritySnapshot, error) { return unbound, nil },
-		Verifier: authorityVerifier(func(context.Context, Selection) error { return nil }), Now: time.Now}); a != nil || !errors.Is(err, domain.ErrUnavailable) {
+	if a, err := NewSelectionAuthority(SelectionAuthorityOptions{
+		Selected:    unbound,
+		ReadCurrent: func(context.Context) (AuthoritySnapshot, error) { return unbound, nil },
+		Verifier:    authorityVerifier(func(context.Context, Selection) error { return nil }),
+		Now:         time.Now,
+	}); a != nil || !errors.Is(err, domain.ErrUnavailable) {
 		t.Fatal("unbound interrupt grant accepted", err)
 	}
 	// A lifetime keeps the right it was sealed with: withdrawing stop is a
@@ -337,8 +409,9 @@ func TestSelectionAuthorityAdmitsAProofThatJoins(t *testing.T) {
 	moved := proven
 	moved.HostGeneration, moved.GrantHostGeneration, moved.Handoff.HostGeneration = moved.HostGeneration+1, moved.HostGeneration+1, moved.HostGeneration+1
 	for name, c := range map[string]struct {
-		sealed, current AuthoritySnapshot
-		refused         bool
+		sealed  AuthoritySnapshot
+		current AuthoritySnapshot
+		refused bool
 	}{
 		"joined":              {sealed: plain, current: proven},
 		"one joined":          {sealed: stopless, current: proven},
@@ -374,8 +447,12 @@ func TestSelectionAuthorityMessageBindsFullOriginalSelection(t *testing.T) {
 	}
 	unbound := proven
 	unbound.Message.Selection.SocketPath = "/cpu/other.sock"
-	if a, err := NewSelectionAuthority(SelectionAuthorityOptions{Selected: unbound, ReadCurrent: func(context.Context) (AuthoritySnapshot, error) { return unbound, nil },
-		Verifier: authorityVerifier(func(context.Context, Selection) error { return nil }), Now: time.Now}); a != nil || !errors.Is(err, domain.ErrUnavailable) {
+	if a, err := NewSelectionAuthority(SelectionAuthorityOptions{
+		Selected:    unbound,
+		ReadCurrent: func(context.Context) (AuthoritySnapshot, error) { return unbound, nil },
+		Verifier:    authorityVerifier(func(context.Context, Selection) error { return nil }),
+		Now:         time.Now,
+	}); a != nil || !errors.Is(err, domain.ErrUnavailable) {
 		t.Fatal("unbound message proof accepted", err)
 	}
 }
@@ -386,8 +463,12 @@ func TestSelectionAuthorityHoldsWhenProofsJoin(t *testing.T) {
 	ctx := context.Background()
 	plain := authoritySnapshot()
 	current := plain
-	a, err := NewSelectionAuthority(SelectionAuthorityOptions{Selected: plain, ReadCurrent: func(context.Context) (AuthoritySnapshot, error) { return current, nil },
-		Verifier: authorityVerifier(func(context.Context, Selection) error { return nil }), Now: func() time.Time { return plain.Selection.GrantedAt.Add(time.Minute) }})
+	a, err := NewSelectionAuthority(SelectionAuthorityOptions{
+		Selected:    plain,
+		ReadCurrent: func(context.Context) (AuthoritySnapshot, error) { return current, nil },
+		Verifier:    authorityVerifier(func(context.Context, Selection) error { return nil }),
+		Now:         func() time.Time { return plain.Selection.GrantedAt.Add(time.Minute) },
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

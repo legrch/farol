@@ -83,7 +83,10 @@ func TestAnchorRefusesToRunInSomeoneElsesGroup(t *testing.T) {
 }
 
 func TestExitReportNamesTheClientsEnd(t *testing.T) {
-	for script, want := range map[string]string{"exit 5": "exit 5", "kill -KILL $$": "signal SIGKILL"} {
+	for script, want := range map[string]string{
+		"exit 5":        "exit 5",
+		"kill -KILL $$": "signal SIGKILL",
+	} {
 		command := exec.Command("/bin/sh", "-c", script)
 		_ = command.Run()
 		if got := exitReport(command.ProcessState); got != want {

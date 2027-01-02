@@ -18,9 +18,9 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
+	filesystemclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
 )
 
 // Connections reads projects and models from the running Codex through a private proxy.
@@ -30,15 +30,28 @@ type Connections struct {
 	sockets controlSockets
 }
 
-type connectionBounds struct{ call, exited, ended, killed time.Duration }
+type connectionBounds struct {
+	call   time.Duration
+	exited time.Duration
+	ended  time.Duration
+	killed time.Duration
+}
 
-var _ client.CodexConnections = (*Connections)(nil)
+var _ clientport.CodexConnections = (*Connections)(nil)
 
 // NewConnections is inert. Each connection has a private folder of its own below
 // the scratch root while it lasts.
 func NewConnections(scratchRoot string) *Connections {
-	return &Connections{scratch: scratchRoot, sockets: socketsOf(uint32(os.Getuid())),
-		bounds: connectionBounds{call: callBudget, exited: 250 * time.Millisecond, ended: 1500 * time.Millisecond, killed: time.Second}}
+	return &Connections{
+		scratch: scratchRoot,
+		sockets: socketsOf(uint32(os.Getuid())),
+		bounds: connectionBounds{
+			call:   callBudget,
+			exited: 250 * time.Millisecond,
+			ended:  1500 * time.Millisecond,
+			killed: time.Second,
+		},
+	}
 }
 
 func failure(code string) error {
@@ -71,41 +84,44 @@ func unreachable(err error) string {
 
 // executable reads the file in full and answers its stamp: it has the proven
 // bytes, and is a file the agent may start.
-func executable(ctx context.Context, host client.CodexHost) (filesystem.Stamp, error) {
-	info, native, err := filesystem.Metadata(host.Executable)
+func executable(ctx context.Context, host clientport.CodexHost) (filesystemclient.Stamp, error) {
+	info, native, err := filesystemclient.Metadata(host.Executable)
 	if err != nil || !digest.Valid(host.SHA256) || !info.Mode().IsRegular() || native.Nlink != 1 || info.Mode().Perm()&0o111 == 0 ||
 		info.Mode().Perm()&0o022 != 0 || native.Uid != uint32(os.Getuid()) && native.Uid != 0 || info.Size() <= 0 {
-		return filesystem.Stamp{}, domain.ErrIdentity
+		return filesystemclient.Stamp{}, domain.ErrIdentity
 	}
 	before, err := stamped(host.Executable)
 	if err != nil {
-		return filesystem.Stamp{}, err
+		return filesystemclient.Stamp{}, err
 	}
 	boundary := nativeBoundary{read: &reading{}}
-	if err := boundary.measure(ctx, Selection{ExecutablePath: host.Executable, ExecutableSHA256: host.SHA256}, info); err != nil {
-		return filesystem.Stamp{}, err
+	if err := boundary.measure(ctx, Selection{
+		ExecutablePath:   host.Executable,
+		ExecutableSHA256: host.SHA256,
+	}, info); err != nil {
+		return filesystemclient.Stamp{}, err
 	}
 	if after, err := stamped(host.Executable); err != nil || after != before {
-		return filesystem.Stamp{}, domain.ErrIdentity
+		return filesystemclient.Stamp{}, domain.ErrIdentity
 	}
 	return before, nil
 }
 
-func stamped(path string) (filesystem.Stamp, error) {
+func stamped(path string) (filesystemclient.Stamp, error) {
 	var named unix.Stat_t
 	if err := unix.Lstat(path, &named); err != nil {
-		return filesystem.Stamp{}, err
+		return filesystemclient.Stamp{}, err
 	}
-	return filesystem.Identity(named), nil
+	return filesystemclient.Identity(named), nil
 }
 
 // connection is one proxy that is asked one thing at a time. Whatever goes wrong
 // on it ends it.
 type connection struct {
 	owner   *Connections
-	host    client.CodexHost
+	host    clientport.CodexHost
 	socket  controlSocket
-	stamp   filesystem.Stamp
+	stamp   filesystemclient.Stamp
 	folder  string
 	command *exec.Cmd
 	stream  *pipes
@@ -120,13 +136,13 @@ type connection struct {
 // private makes a folder of this account that no other may enter, or refuses the
 // one that is there.
 func private(folder string) error {
-	if !filesystem.Canonical(folder) {
+	if !filesystemclient.Canonical(folder) {
 		return domain.ErrIdentity
 	}
 	if err := os.MkdirAll(folder, 0o700); err != nil {
 		return err
 	}
-	info, native, err := filesystem.Metadata(folder)
+	info, native, err := filesystemclient.Metadata(folder)
 	if err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 || native.Uid != uint32(os.Getuid()) {
 		return domain.ErrIdentity
 	}
@@ -179,7 +195,11 @@ func (c *connection) tell(message map[string]any) error {
 func (c *connection) ask(method string, params map[string]any) (map[string]json.RawMessage, error) {
 	id := c.next
 	c.next++
-	if err := c.tell(map[string]any{"id": id, "method": method, "params": params}); err != nil {
+	if err := c.tell(map[string]any{
+		"id":     id,
+		"method": method,
+		"params": params,
+	}); err != nil {
 		return nil, err
 	}
 	for {
@@ -205,7 +225,13 @@ func (c *connection) ask(method string, params map[string]any) (map[string]json.
 			if consent(name) {
 				continue
 			}
-			if err := c.tell(map[string]any{"id": from, "error": map[string]any{"code": -32601, "message": "Method not available"}}); err != nil {
+			if err := c.tell(map[string]any{
+				"id": from,
+				"error": map[string]any{
+					"code":    -32601,
+					"message": "Method not available",
+				},
+			}); err != nil {
 				return nil, err
 			}
 		case !hasID:

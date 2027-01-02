@@ -11,12 +11,27 @@ import (
 func TestCurrentHandsTheValuesOn(t *testing.T) {
 	held := &one{}
 	s := over(t, held)
-	got, err := s.Current(ctx, CurrentQuery{Kind: operation.Readonly, Workspace: "w", ID: "id", Shown: "shown", Facts: task.Facts{Build: "build"}})
-	if err != nil || *got != (CurrentResult{Refusal: "refusal", Verdict: verdict}) || !slices.Equal(held.asked, []any{operation.Readonly, "w", "id", "shown", "build"}) {
+	got, err := s.Current(ctx, CurrentQuery{
+		Kind:      operation.Readonly,
+		Workspace: "w",
+		ID:        "id",
+		Shown:     "shown",
+		Facts:     task.Facts{Build: "build"},
+	})
+	if err != nil || *got != (CurrentResult{
+		Refusal: "refusal",
+		Verdict: verdict,
+	}) || !slices.Equal(held.asked, []any{operation.Readonly, "w", "id", "shown", "build"}) {
 		t.Fatal(got, held.asked, err)
 	}
 	held.err = refused
-	if got, err := s.Current(ctx, CurrentQuery{Kind: operation.Readonly, Workspace: "w", ID: "id", Shown: "shown", Facts: task.Facts{Build: "build"}}); got != nil || err != refused {
+	if got, err := s.Current(ctx, CurrentQuery{
+		Kind:      operation.Readonly,
+		Workspace: "w",
+		ID:        "id",
+		Shown:     "shown",
+		Facts:     task.Facts{Build: "build"},
+	}); got != nil || err != refused {
 		t.Fatal(got, err)
 	}
 }

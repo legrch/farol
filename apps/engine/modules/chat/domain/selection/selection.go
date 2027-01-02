@@ -10,10 +10,15 @@ import (
 // are opaque non-secret references, never cookies/authentication or entitlement.
 // The stable public route is farol/chatgpt; ModelID names the canonical mapped control; literal UI text stays in facts.
 type Selection struct {
-	Provider, Alias, AccountID, ModelID, Effort string
-	Mode                                        string
-	ToolsEnabled                                bool
-	ConnectorID, ConnectorGrantID               string
+	Provider         string
+	Alias            string
+	AccountID        string
+	ModelID          string
+	Effort           string
+	Mode             string
+	ToolsEnabled     bool
+	ConnectorID      string
+	ConnectorGrantID string
 }
 
 func (s Selection) Valid() bool {
@@ -40,9 +45,13 @@ func (s Selection) Valid() bool {
 // supplied by trusted composition. Zero means no resolution proof was supplied;
 // requested selection alone never becomes configured/provider-verified evidence.
 type ModelResolution struct {
-	RequestedAlias, RequestedExecutor, RequestedEffort, RequestedMode string
-	Resolved                                                          Selection
-	ConfigSHA256, TranslationID                                       string
+	RequestedAlias    string
+	RequestedExecutor string
+	RequestedEffort   string
+	RequestedMode     string
+	Resolved          Selection
+	ConfigSHA256      string
+	TranslationID     string
 }
 
 func (r ModelResolution) Valid(selection Selection) bool {
@@ -76,8 +85,10 @@ type Evidence struct {
 // ModelRequest is what a start asks for. Nil preserves omission; a pointer to an
 // empty string is an invalid request.
 type ModelRequest struct {
-	Harness, Model, Effort *string
-	RequestedMode          *string
+	Harness       *string
+	Model         *string
+	Effort        *string
+	RequestedMode *string
 }
 
 // BrowserProfile is trusted compiled capability metadata, never DOM text,
@@ -86,15 +97,20 @@ type ModelRequest struct {
 // DefaultEffort, when nonempty, is a resolved route value explicitly supported
 // by at least one pair. Requests/configured defaults match only Requested.
 type BrowserProfile struct {
-	ID, Executor, RuntimeModel, ModelID string
-	DefaultEffort, Mode                 string
-	Efforts                             []BrowserEffort
-	Required                            RequiredControls
+	ID            string
+	Executor      string
+	RuntimeModel  string
+	ModelID       string
+	DefaultEffort string
+	Mode          string
+	Efforts       []BrowserEffort
+	Required      RequiredControls
 }
 
 // BrowserEffort maps one requested effort to the route value.
 type BrowserEffort struct {
-	Requested, Resolved string
+	Requested string
+	Resolved  string
 }
 
 // Capture contains only detached scalar values. Later settings or profile edits

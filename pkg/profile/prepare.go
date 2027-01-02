@@ -180,8 +180,10 @@ func (o opener) provision(parent, root pinned, computerID string) error {
 // written one is for the full check. A cut one is named by its file, to be told
 // from any other.
 type marking struct {
-	written, cut  bool
-	device, inode uint64
+	written bool
+	cut     bool
+	device  uint64
+	inode   uint64
 }
 
 func (o opener) marked(root int) (marking, error) {
@@ -200,7 +202,11 @@ func (o opener) marked(root int) (marking, error) {
 	if json.Valid(raw) {
 		return marking{written: true}, nil
 	}
-	return marking{cut: true, device: uint64(stat.Dev), inode: stat.Ino}, nil
+	return marking{
+		cut:    true,
+		device: uint64(stat.Dev),
+		inode:  stat.Ino,
+	}, nil
 }
 
 // removeCut removes a cut marker only while it is still the file that was judged

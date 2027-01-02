@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 )
 
@@ -14,7 +14,10 @@ type Codec struct{}
 // Frame writes each frame as an object with sorted keys. The message item is
 // always output 0, with its one content part 0.
 func (Codec) Frame(e stream.ResponseEvent) ([]byte, error) {
-	frame := map[string]any{"type": e.Type, "sequence_number": e.Sequence}
+	frame := map[string]any{
+		"type":            e.Type,
+		"sequence_number": e.Sequence,
+	}
 	switch e.Type {
 	case "response.created", "response.completed", "response.failed":
 		if e.Response == nil {
@@ -43,15 +46,28 @@ func responseRecord(r stream.ResponseSnapshot, failed bool) map[string]any {
 	if r.Message != nil {
 		items = append(items, messageItem(*r.Message))
 	}
-	record := map[string]any{"id": r.ID, "object": "response", "model": r.Model, "status": r.Status, "output": items}
+	record := map[string]any{
+		"id":     r.ID,
+		"object": "response",
+		"model":  r.Model,
+		"status": r.Status,
+		"output": items,
+	}
 	if failed {
-		record["error"] = map[string]any{"code": r.ErrorCode, "message": r.ErrorCode}
+		record["error"] = map[string]any{
+			"code":    r.ErrorCode,
+			"message": r.ErrorCode,
+		}
 	}
 	return record
 }
 
 func textPart(text string) map[string]any {
-	return map[string]any{"type": "output_text", "text": text, "annotations": []any{}}
+	return map[string]any{
+		"type":        "output_text",
+		"text":        text,
+		"annotations": []any{},
+	}
 }
 
 func messageItem(m stream.ResponseMessage) map[string]any {
@@ -59,7 +75,13 @@ func messageItem(m stream.ResponseMessage) map[string]any {
 	if m.Text != "" {
 		content = append(content, textPart(m.Text))
 	}
-	return map[string]any{"id": m.ID, "type": "message", "role": "assistant", "status": m.Status, "content": content}
+	return map[string]any{
+		"id":      m.ID,
+		"type":    "message",
+		"role":    "assistant",
+		"status":  m.Status,
+		"content": content,
+	}
 }
 
-var _ repo.LifecycleCodec = Codec{}
+var _ repoport.LifecycleCodec = Codec{}

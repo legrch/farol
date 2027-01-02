@@ -13,23 +13,25 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	executioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 )
 
 // This bounded witness uses disposable native Store persistence and actual
 // Mutable link/swap. It does not qualify
 // boot activation/host guards, sockets, providers or an installed application.
-type nativePublicationApproval struct{ store *Repo }
+type nativePublicationApproval struct {
+	store *Repo
+}
 
 func (a nativePublicationApproval) WithCurrent(ctx context.Context, inspect func(*authority.Approval) error) error {
 	return a.store.WithOwnerApproval(ctx, func(_ Status, a *authority.Approval) error { return inspect(a) })
@@ -48,20 +50,23 @@ func (a *nativePublicationTask) WithCurrent(_ context.Context, inspect func(*aut
 }
 
 type nativePublicationRecords struct {
-	repo.MutationRepository
+	repoport.MutationRepository
 	record *mutation.State
 }
 
-func (j *nativePublicationRecords) Admit(_ context.Context, s *mutation.State) (repo.MutationAdmission, error) {
-	status := repo.MutationAdmitted
+func (j *nativePublicationRecords) Admit(_ context.Context, s *mutation.State) (repoport.MutationAdmission, error) {
+	status := repoport.MutationAdmitted
 	if j.record != nil {
-		status = repo.MutationExisting
+		status = repoport.MutationExisting
 	} else {
 		c := s.Clone()
 		j.record = &c
 	}
 	c := j.record.Clone()
-	return repo.MutationAdmission{Status: status, Record: &c}, nil
+	return repoport.MutationAdmission{
+		Status: status,
+		Record: &c,
+	}, nil
 }
 func (j *nativePublicationRecords) Load(_ context.Context, _ mutation.Identity) (*mutation.State, error) {
 	if j.record == nil {
@@ -77,7 +82,7 @@ func (j *nativePublicationRecords) Save(_ context.Context, s *mutation.State) er
 }
 
 type nativePublicationBoundary struct {
-	producer *filesystem.Mutable
+	producer *filesystemclient.Mutable
 	store    *Repo
 	t        *testing.T
 	revision uint64
@@ -88,7 +93,7 @@ type nativePublicationBoundary struct {
 	waitBeforeNext bool
 }
 
-func (n *nativePublicationBoundary) Mutate(ctx context.Context, r client.MutationRequest) (*mutation.Receipt, error) {
+func (n *nativePublicationBoundary) Mutate(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
 	n.calls++
 	guard := r.WithPublication
 	r.WithPublication = func(ctx context.Context, publish func() error) error {
@@ -129,39 +134,69 @@ func TestNativeMutationPublicationSerializesSoleStoreWithdrawal(t *testing.T) {
 				f.admission.Policy.Capabilities = []authority.Capability{authority.Write}
 				f.participant.MutationOwnership = authority.TaskOwnership
 				approve(t, f)
-				var op mutation.Operation = mutation.Write{RelativePath: "note.md", Content: "new"}
+				var op mutation.Operation = mutation.Write{
+					RelativePath: "note.md",
+					Content:      "new",
+				}
 				operation := mutation.WriteKind
 				if kind == "parents" {
-					op = mutation.Write{RelativePath: "nested/deeper/note.md", Content: "new"}
+					op = mutation.Write{
+						RelativePath: "nested/deeper/note.md",
+						Content:      "new",
+					}
 				}
 				if kind != "create" && kind != "parents" {
 					if err := os.WriteFile(filepath.Join(f.workspace, "note.md"), []byte("old"), 0600); err != nil {
 						t.Fatal(err)
 					}
 					hash := fmt.Sprintf("%x", sha256.Sum256([]byte("old")))
-					op = mutation.Write{RelativePath: "note.md", Content: "new", ExpectedSHA256: &hash}
+					op = mutation.Write{
+						RelativePath:   "note.md",
+						Content:        "new",
+						ExpectedSHA256: &hash,
+					}
 					if kind == "edit" {
 						operation = mutation.EditKind
-						op = mutation.Edit{RelativePath: "note.md", ExpectedSHA256: hash, Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}}
+						op = mutation.Edit{
+							RelativePath:   "note.md",
+							ExpectedSHA256: hash,
+							Edits: []mutation.TextEdit{{
+								OldText: "old",
+								NewText: "new",
+							}},
+						}
 					}
 				}
 				journal := &nativePublicationRecords{}
-				producer, err := filesystem.NewMutableWithFilePolicy(f.home, authority.LegacyProtectedFiles)
+				producer, err := filesystemclient.NewMutableWithFilePolicy(f.home, authority.LegacyProtectedFiles)
 				if err != nil {
 					t.Fatal(err)
 				}
-				native := &nativePublicationBoundary{producer: producer, store: f.store, t: t, waitBeforeNext: kind == "parents"}
+				native := &nativePublicationBoundary{
+					producer:       producer,
+					store:          f.store,
+					t:              t,
+					waitBeforeNext: kind == "parents",
+				}
 				engine := mutationcap.New(mutationcap.Deps{
-					Writes: capability.MutationOwners{Repository: struct {
-						repo.MutationRepository
-						repo.ProcessJournal
-					}{MutationRepository: journal}, Native: native, Digester: filesystem.Digester{}},
+					Writes: capabilityport.MutationOwners{
+						Repository: struct {
+							repoport.MutationRepository
+							repoport.ProcessJournal
+						}{MutationRepository: journal},
+						Native:   native,
+						Digester: filesystemclient.Digester{},
+					},
 					Gate:  func() gate.Gate { return &sync.Mutex{} },
 					Clock: func() clock.Clock { return f.clock },
 					Identity: func() authority.PublicationIdentity {
-						return authority.PublicationIdentity{ProfileID: testBinding.ProfileID, OwnerID: "owner", ComputerID: "computer"}
+						return authority.PublicationIdentity{
+							ProfileID:  testBinding.ProfileID,
+							OwnerID:    "owner",
+							ComputerID: "computer",
+						}
 					},
-					Authority: func(context.Context, identity.Publication) (capability.CurrentOwnerApproval, error) {
+					Authority: func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
 						return nativePublicationApproval{f.store}, nil
 					},
 				})
@@ -177,8 +212,15 @@ func TestNativeMutationPublicationSerializesSoleStoreWithdrawal(t *testing.T) {
 					}
 				} else {
 					p := admit(t, f)
-					binding := authority.Binding{Identity: p.Grant.Identity, ParticipantID: p.ParticipantID, TurnID: "turn"}
-					issuer, err := execution.New(f.store, &nativePublicationTask{binding: binding}, f.clock, connector.ExecutionCeiling{Participant: *p, Approval: f.approval})
+					binding := authority.Binding{
+						Identity:      p.Grant.Identity,
+						ParticipantID: p.ParticipantID,
+						TurnID:        "turn",
+					}
+					issuer, err := executioncap.New(f.store, &nativePublicationTask{binding: binding}, f.clock, connector.ExecutionCeiling{
+						Participant: *p,
+						Approval:    f.approval,
+					})
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -186,7 +228,30 @@ func TestNativeMutationPublicationSerializesSoleStoreWithdrawal(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					selected := mutation.Selection{Owner: mutation.Owner{OperationID: "op", OwnerID: "owner", ProfileID: testBinding.ProfileID, ComputerID: "computer"}, ComputerGeneration: 3, Origin: mutation.ConnectorOrigin{Client: identity.ChatGPT, BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1, SessionID: binding.SessionID, TaskID: binding.TaskID, TaskEpoch: binding.TaskEpoch, ParticipantID: binding.ParticipantID, TurnID: binding.TurnID, CallID: "call", Generation: 1, Operation: operation}}
+					selected := mutation.Selection{
+						Owner: mutation.Owner{
+							OperationID: "op",
+							OwnerID:     "owner",
+							ProfileID:   testBinding.ProfileID,
+							ComputerID:  "computer",
+						},
+						ComputerGeneration: 3,
+						Origin: mutation.ConnectorOrigin{
+							Client:              identity.ChatGPT,
+							BuildID:             "build",
+							BackendGeneration:   "backend",
+							RuntimeID:           "runtime",
+							ConnectorGeneration: 1,
+							SessionID:           binding.SessionID,
+							TaskID:              binding.TaskID,
+							TaskEpoch:           binding.TaskEpoch,
+							ParticipantID:       binding.ParticipantID,
+							TurnID:              binding.TurnID,
+							CallID:              "call",
+							Generation:          1,
+							Operation:           operation,
+						},
+					}
 					s, err := engine.Attempt(selected, lease)
 					if err != nil {
 						t.Fatal(err)

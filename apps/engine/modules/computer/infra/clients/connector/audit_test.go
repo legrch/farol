@@ -15,7 +15,21 @@ func TestAuditDetailsGoldenBytes(t *testing.T) {
 		value process.AuditDetails
 		want  string
 	}{
-		{"AuditFull", process.AuditDetails{Command: process.AuditExcerpt{State: "filtered", Text: "a<b>&c\u2028ж"}, Stdout: process.AuditExcerpt{State: "withheld", Reason: "entry_limit"}, Stderr: process.AuditExcerpt{State: "filtered-truncated", Reason: "reason", Text: "text"}}, `{"command":{"state":"filtered","text":"a\u003cb\u003e\u0026c\u2028ж"},"stdout":{"state":"withheld","reason":"entry_limit"},"stderr":{"state":"filtered-truncated","reason":"reason","text":"text"}}`},
+		{"AuditFull", process.AuditDetails{
+			Command: process.AuditExcerpt{
+				State: "filtered",
+				Text:  "a<b>&c\u2028ж",
+			},
+			Stdout: process.AuditExcerpt{
+				State:  "withheld",
+				Reason: "entry_limit",
+			},
+			Stderr: process.AuditExcerpt{
+				State:  "filtered-truncated",
+				Reason: "reason",
+				Text:   "text",
+			},
+		}, `{"command":{"state":"filtered","text":"a\u003cb\u003e\u0026c\u2028ж"},"stdout":{"state":"withheld","reason":"entry_limit"},"stderr":{"state":"filtered-truncated","reason":"reason","text":"text"}}`},
 		{"AuditZero", process.AuditDetails{}, `{"command":{"state":""},"stdout":{"state":""},"stderr":{"state":""}}`},
 	} {
 		got, err := json.Marshal(auditRecord(tc.value))

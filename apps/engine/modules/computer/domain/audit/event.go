@@ -73,16 +73,25 @@ func (i Item) Admits(entry Entry) bool {
 
 // Own is what a row of the engine's own says. Code is empty where there is none.
 type Own struct {
-	Source, Kind, Outcome, Code string
-	Took                        time.Duration
-	Lifecycle                   *Lifecycle
+	Source    string
+	Kind      string
+	Outcome   string
+	Code      string
+	Took      time.Duration
+	Lifecycle *Lifecycle
 }
 
 // Event is the event of the row, made at a time.
 func (o Own) Event(at time.Time) Event {
 	milliseconds := max(o.Took.Round(time.Millisecond).Milliseconds(), 0)
-	event := Event{At: at.UnixMilli(), DurationMs: milliseconds, Source: o.Source, Kind: o.Kind,
-		Stated: Statement{Outcome: o.Outcome}, Lifecycle: o.Lifecycle}
+	event := Event{
+		At:         at.UnixMilli(),
+		DurationMs: milliseconds,
+		Source:     o.Source,
+		Kind:       o.Kind,
+		Stated:     Statement{Outcome: o.Outcome},
+		Lifecycle:  o.Lifecycle,
+	}
 	if o.Code != "" {
 		event.Stated.Code = &o.Code
 	}
@@ -95,7 +104,13 @@ const codexSource = "Codex"
 // CodexRefusal is the row of a schema proof of the chosen Codex that refused
 // with code, after a check that took so long. Its kind names the proof.
 func CodexRefusal(proof, code string, took time.Duration) Own {
-	return Own{Source: codexSource, Kind: "host.codex-" + proof + "-schema", Outcome: SchemaRefused(code), Code: code, Took: took}
+	return Own{
+		Source:  codexSource,
+		Kind:    "host.codex-" + proof + "-schema",
+		Outcome: SchemaRefused(code),
+		Code:    code,
+		Took:    took,
+	}
 }
 
 // ended is what one event says of how its operation ended. Exactly one of the
@@ -152,7 +167,10 @@ func NamesRejection(kind string) bool {
 // against the owner's index, and nil where the operation had none.
 func Observed(raw []byte, workspace *string, labels []Label, id string) (Observation, bool) {
 	// An event that cannot be read may have been of anything.
-	out := Observation{Kind: unparsedKind, Uncertain: true}
+	out := Observation{
+		Kind:      unparsedKind,
+		Uncertain: true,
+	}
 	in, ok := members(raw)
 	if !ok {
 		return out, false
@@ -171,7 +189,11 @@ func Observed(raw []byte, workspace *string, labels []Label, id string) (Observa
 		"lifecycle", "execution", "reason", "stated", "answered", "thrown") {
 		return out, false
 	}
-	row := object{"id": Marshal(id), "outcome": Marshal(said.outcome), "code": []byte("null")}
+	row := object{
+		"id":      Marshal(id),
+		"outcome": Marshal(said.outcome),
+		"code":    []byte("null"),
+	}
 	if hasCode {
 		row["code"] = Marshal(said.code)
 	}
@@ -208,7 +230,11 @@ func executed(row object, raw json.RawMessage, said verdict, reason json.RawMess
 	}
 	row["schema"] = Marshal(executionSchema)
 	row["operationRef"], row["subjectRef"] = in["operationRef"], in["subjectRef"]
-	row["timing"] = encoded(object{"requestedAt": in["requestedAt"], "startedAt": []byte("null"), "endedAt": []byte("null")})
+	row["timing"] = encoded(object{
+		"requestedAt": in["requestedAt"],
+		"startedAt":   []byte("null"),
+		"endedAt":     []byte("null"),
+	})
 	row["exit"], row["executionFacts"] = []byte("null"), []byte("null")
 	if said.code == "PROCESS_NATIVE_REFUSED" && said.outcome == refused {
 		class, _ := nativeReason(reason)

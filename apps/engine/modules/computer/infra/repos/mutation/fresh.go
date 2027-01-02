@@ -55,8 +55,9 @@ type historyQualifier struct {
 // processOutputPart is one output chunk as a terminal names it (claims) or as
 // the chunk record describes itself (chunks). The two must agree exactly.
 type processOutputPart struct {
-	parent, stream string
-	digest         processOutputDigest
+	parent string
+	stream string
+	digest processOutputDigest
 }
 
 // processOutputClaim is a chunk a terminal names, under the key it must have.
@@ -155,7 +156,11 @@ func (q *historyQualifier) decoded(key string, raw []byte) (func() error, error)
 			chunks []processOutputDigest
 		}{{"stdout", terminal.Record.Stdout}, {"stderr", terminal.Record.Stderr}} {
 			for _, chunk := range stream.chunks {
-				claims = append(claims, processOutputClaim{processOutputKey(key, stream.name, chunk), processOutputPart{parent: key, stream: stream.name, digest: chunk}})
+				claims = append(claims, processOutputClaim{processOutputKey(key, stream.name, chunk), processOutputPart{
+					parent: key,
+					stream: stream.name,
+					digest: chunk,
+				}})
 			}
 		}
 		keep = func() error {
@@ -172,11 +177,19 @@ func (q *historyQualifier) decoded(key string, raw []byte) (func() error, error)
 			return nil, preservedRefusal()
 		}
 		r := envelope.Record
-		d := processOutputDigest{Offset: r.Offset, Bytes: uint32(len(r.Data)), SHA256: r.SHA256}
+		d := processOutputDigest{
+			Offset: r.Offset,
+			Bytes:  uint32(len(r.Data)),
+			SHA256: r.SHA256,
+		}
 		if _, err := decodeProcessOutput(raw, r.Parent, r.Stream, d); err != nil {
 			return nil, preservedRefusal()
 		}
-		part := processOutputPart{parent: r.Parent, stream: r.Stream, digest: d}
+		part := processOutputPart{
+			parent: r.Parent,
+			stream: r.Stream,
+			digest: d,
+		}
 		return func() error { q.chunk(key, part); return nil }, nil
 	default:
 		return nil, preservedRefusal()

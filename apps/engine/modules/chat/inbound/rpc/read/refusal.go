@@ -25,7 +25,13 @@ func refusal(err error) (*envelope.Outcome, error) {
 		code = own.Code()
 	}
 	if failure.Of(err) == failure.Refused {
-		return &envelope.Outcome{Status: "refused", Code: code}, nil
+		return &envelope.Outcome{
+			Status: "refused",
+			Code:   code,
+		}, nil
 	}
-	return &envelope.Outcome{Status: "unknown", Code: code}, nil
+	return &envelope.Outcome{
+		Status: "unknown",
+		Code:   code,
+	}, nil
 }

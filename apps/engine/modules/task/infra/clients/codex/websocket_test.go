@@ -32,7 +32,17 @@ func TestSourceOnlyFragmentedWebSocketAndInvalidFrames(t *testing.T) {
 	}
 	oversized := []byte{0x81, 127}
 	oversized = binary.BigEndian.AppendUint64(oversized, maxMessageBytes+1)
-	for name, raw := range map[string][]byte{"masked-server": {0x81, 0x80}, "binary": {0x82, 0}, "reserved": {0xc1, 0}, "bad-continuation": {0x80, 0}, "nonminimal-length": {0x81, 126, 0, 1}, "oversized": oversized, "bad-utf8": {0x81, 1, 255}, "fragmented-control": {0x09, 0}, "interleaved-message": {0x01, 1, 'x', 0x81, 1, 'y'}} {
+	for name, raw := range map[string][]byte{
+		"masked-server":       {0x81, 0x80},
+		"binary":              {0x82, 0},
+		"reserved":            {0xc1, 0},
+		"bad-continuation":    {0x80, 0},
+		"nonminimal-length":   {0x81, 126, 0, 1},
+		"oversized":           oversized,
+		"bad-utf8":            {0x81, 1, 255},
+		"fragmented-control":  {0x09, 0},
+		"interleaved-message": {0x01, 1, 'x', 0x81, 1, 'y'},
+	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := newWebsocket(&memoryStream{Reader: bytes.NewReader(raw)}).receive(); err == nil {
 				t.Fatal("invalid frame accepted")
@@ -53,7 +63,11 @@ func TestSourceOnlyWebSocketTellsAMessageOverTheBound(t *testing.T) {
 	}
 	// Its beginning is kept, across fragments too, and no more of it.
 	long := strings.Repeat("x", maxMessageBytes+1)
-	for name, first := range map[string]int{"whole": 0, "a short fragment": 5, "a long fragment": 2 * headBytes} {
+	for name, first := range map[string]int{
+		"whole":            0,
+		"a short fragment": 5,
+		"a long fragment":  2 * headBytes,
+	} {
 		var frames bytes.Buffer
 		if first > 0 {
 			if first < 126 {

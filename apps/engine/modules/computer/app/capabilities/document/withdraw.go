@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
@@ -16,7 +16,7 @@ var errApprovalInvalid = errors.New("COMPUTER_APPROVAL_INPUT_INVALID")
 
 // Withdraw stops serving the current approval under its own operation, once the
 // admission under way has ended or has taken too long.
-func (d *Capability) Withdraw(ctx context.Context) (peer.DocumentPublisher, error) {
+func (d *Capability) Withdraw(ctx context.Context) (peerport.DocumentPublisher, error) {
 	d.serve(settings.Served{Kind: settings.ServedNone})
 	operation, err := d.dependencies.NewID()
 	if err != nil {
@@ -26,13 +26,18 @@ func (d *Capability) Withdraw(ctx context.Context) (peer.DocumentPublisher, erro
 	if err != nil {
 		return nil, err
 	}
-	return withdrawn{documents: d, fence: strconv.FormatUint(fence, 10), revision: strconv.FormatUint(revision, 10)}, nil
+	return withdrawn{
+		documents: d,
+		fence:     strconv.FormatUint(fence, 10),
+		revision:  strconv.FormatUint(revision, 10),
+	}, nil
 }
 
 // withdrawn publishes over exactly the receipt of one withdrawal.
 type withdrawn struct {
-	documents       *Capability
-	fence, revision string
+	documents *Capability
+	fence     string
+	revision  string
 }
 
 // Publish serves the approval of the document read back. Folders that are saved
@@ -58,7 +63,10 @@ func (w withdrawn) Publish(ctx context.Context, saved *document.Object, measured
 	if err != nil {
 		return false, err
 	}
-	served := settings.Served{Kind: settings.ServedEmpty, Publication: &published}
+	served := settings.Served{
+		Kind:        settings.ServedEmpty,
+		Publication: &published,
+	}
 	if len(derived.Approval.Workspaces) > 0 {
 		served.Kind = settings.ServedGranted
 	}
@@ -71,7 +79,7 @@ func (w withdrawn) Publish(ctx context.Context, saved *document.Object, measured
 
 // prepare refuses the approval of another owner or Computer before the owner of
 // the tasks is asked for it.
-func (d *Capability) prepare(ctx context.Context, w withdrawn, approval authority.Approval, facts *peer.DocumentFacts, revision string) (*publication.Prepared, error) {
+func (d *Capability) prepare(ctx context.Context, w withdrawn, approval authority.Approval, facts *peerport.DocumentFacts, revision string) (*publication.Prepared, error) {
 	identity := d.dependencies.Root.Identity()
 	if approval.OwnerID != identity.OwnerID || approval.ComputerID != identity.ComputerID {
 		return nil, errApprovalInvalid
@@ -80,5 +88,12 @@ func (d *Capability) prepare(ctx context.Context, w withdrawn, approval authorit
 	if err != nil {
 		return nil, err
 	}
-	return &publication.Prepared{Approval: approval, Task: carried, Fence: w.fence, ExpectedRevision: w.revision, SettingsRevision: revision, Renewable: true}, nil
+	return &publication.Prepared{
+		Approval:         approval,
+		Task:             carried,
+		Fence:            w.fence,
+		ExpectedRevision: w.revision,
+		SettingsRevision: revision,
+		Renewable:        true,
+	}, nil
 }

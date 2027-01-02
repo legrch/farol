@@ -33,7 +33,10 @@ func TestOnlyTheNewestStopOfThisOwnerIsConfirmed(t *testing.T) {
 	if err := state.Confirm(state.Observed()); err != nil {
 		t.Fatal(err)
 	}
-	if proof, ok := state.Proof(); !ok || proof != (Confirmed{Stop: 2, Preparation: 1}) {
+	if proof, ok := state.Proof(); !ok || proof != (Confirmed{
+		Stop:        2,
+		Preparation: 1,
+	}) {
 		t.Fatal(proof, ok)
 	}
 	admit(t, &state)

@@ -19,8 +19,13 @@ func (r Registry) AdmitOwner(id, session, turn string) (Registry, error) {
 		ordinal++
 	}
 	return r.admit(Tab{
-		ID: id, SessionID: session, TurnID: turn, Label: prefix + strconv.Itoa(ordinal),
-		RequestedModel: accountDefault, RequestedMode: accountDefault, Lifecycle: Idle,
+		ID:             id,
+		SessionID:      session,
+		TurnID:         turn,
+		Label:          prefix + strconv.Itoa(ordinal),
+		RequestedModel: accountDefault,
+		RequestedMode:  accountDefault,
+		Lifecycle:      Idle,
 	})
 }
 
@@ -37,7 +42,10 @@ func (r Registry) admit(task Tab) (Registry, error) {
 	if taken(r.entries, task) {
 		return r, domain.ErrDuplicate
 	}
-	next := Registry{revision: r.revision + 1, entries: append(slices.Clone(r.entries), entry{task: task})}
+	next := Registry{
+		revision: r.revision + 1,
+		entries:  append(slices.Clone(r.entries), entry{task: task}),
+	}
 	return r.advance(next)
 }
 

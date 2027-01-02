@@ -3,7 +3,7 @@ package publication
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -13,7 +13,7 @@ import (
 // Current is the grant of the publication as it is now. Without the right to
 // see, without a current route, and for an approval policy that lets a turn run
 // without asking anybody, there is none.
-func (g Grants) Current(ctx context.Context) (*capability.HandoffGrant, error) {
+func (g Grants) Current(ctx context.Context) (*capabilityport.HandoffGrant, error) {
 	if !g.See || g.Scratch == nil || g.Verifier == nil || g.Now == nil {
 		return nil, domain.ErrUnavailable
 	}
@@ -45,14 +45,26 @@ func (g Grants) Current(ctx context.Context) (*capability.HandoffGrant, error) {
 	if selected.ApprovalPolicy != "untrusted" && selected.ApprovalPolicy != "on-request" {
 		return nil, domain.ErrUnavailable
 	}
-	authority, err := codexclient.NewSelectionAuthority(codexclient.SelectionAuthorityOptions{Selected: snapshot, ReadCurrent: read, Verifier: g.Verifier(), Now: g.Now})
+	authority, err := codexclient.NewSelectionAuthority(codexclient.SelectionAuthorityOptions{
+		Selected:    snapshot,
+		ReadCurrent: read,
+		Verifier:    g.Verifier(),
+		Now:         g.Now,
+	})
 	if err != nil {
 		return nil, domain.ErrUnavailable
 	}
 	if snapshot.State == codexclient.AuthorityJournal {
-		return &capability.HandoffGrant{
-			ComputerGeneration: snapshot.ComputerGeneration, Origin: origin, Selection: snapshot.Profile(), Authority: authority, RecheckJournal: authority.RecheckJournal,
-			Sandbox: selected.Sandbox, ApprovalPolicy: selected.ApprovalPolicy, ExpiresAt: selected.ExpiresAt, See: true,
+		return &capabilityport.HandoffGrant{
+			ComputerGeneration: snapshot.ComputerGeneration,
+			Origin:             origin,
+			Selection:          snapshot.Profile(),
+			Authority:          authority,
+			RecheckJournal:     authority.RecheckJournal,
+			Sandbox:            selected.Sandbox,
+			ApprovalPolicy:     selected.ApprovalPolicy,
+			ExpiresAt:          selected.ExpiresAt,
+			See:                true,
 		}, nil
 	}
 	g.Retained.retain(snapshot, saved, g.Now())
@@ -60,9 +72,17 @@ func (g Grants) Current(ctx context.Context) (*capability.HandoffGrant, error) {
 	if g.Create && !g.Control {
 		actions = task.Capabilities{Create: actions.Create}
 	}
-	return &capability.HandoffGrant{
-		ComputerGeneration: snapshot.ComputerGeneration, Origin: origin, Selection: snapshot.Profile(), Authority: authority, RecheckJournal: authority.RecheckJournal,
-		Sandbox: selected.Sandbox, ApprovalPolicy: selected.ApprovalPolicy, ExpiresAt: selected.ExpiresAt,
-		See: g.See, Control: g.Control || g.Create && actions.Create, Capabilities: actions,
+	return &capabilityport.HandoffGrant{
+		ComputerGeneration: snapshot.ComputerGeneration,
+		Origin:             origin,
+		Selection:          snapshot.Profile(),
+		Authority:          authority,
+		RecheckJournal:     authority.RecheckJournal,
+		Sandbox:            selected.Sandbox,
+		ApprovalPolicy:     selected.ApprovalPolicy,
+		ExpiresAt:          selected.ExpiresAt,
+		See:                g.See,
+		Control:            g.Control || g.Create && actions.Create,
+		Capabilities:       actions,
 	}, nil
 }

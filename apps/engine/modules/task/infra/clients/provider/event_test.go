@@ -14,7 +14,38 @@ import (
 )
 
 func eventSelection() CodexEventSelection {
-	return CodexEventSelection{Binding: task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "host", ProjectID: "project", WorkspaceID: "writer", Project: task.Root{Path: "/project", Device: "1", Inode: "1", GitCommonDirectory: "/git"}, Writer: task.Root{Path: "/writer", Device: "1", Inode: "2", GitCommonDirectory: "/git"}, ModelAlias: "selected", Model: "model", ConfigDigest: "digest"}, RunID: "run", DispatchID: "dispatch", StreamID: "stream", Generation: 1, Reference: task.Reference{ThreadID: "thread", TurnID: "turn"}}
+	return CodexEventSelection{
+		Binding: task.Binding{
+			Provider:    task.Codex,
+			ProfileID:   "profile",
+			HostID:      "host",
+			ProjectID:   "project",
+			WorkspaceID: "writer",
+			Project: task.Root{
+				Path:               "/project",
+				Device:             "1",
+				Inode:              "1",
+				GitCommonDirectory: "/git",
+			},
+			Writer: task.Root{
+				Path:               "/writer",
+				Device:             "1",
+				Inode:              "2",
+				GitCommonDirectory: "/git",
+			},
+			ModelAlias:   "selected",
+			Model:        "model",
+			ConfigDigest: "digest",
+		},
+		RunID:      "run",
+		DispatchID: "dispatch",
+		StreamID:   "stream",
+		Generation: 1,
+		Reference: task.Reference{
+			ThreadID: "thread",
+			TurnID:   "turn",
+		},
+	}
 }
 func TestCodexFactsDistinguishRuntimeReceiptsClaimsAndPlan(t *testing.T) {
 	var events []task.ExecutionEvent

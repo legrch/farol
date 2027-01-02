@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -62,7 +62,7 @@ func (s *Capability) Withdraw(ctx context.Context) connector.LaunchWithdrawal {
 			out.Drifts = append(out.Drifts, drift)
 		}
 		switch {
-		case errors.Is(err, repo.RootGone):
+		case errors.Is(err, repoport.RootGone):
 			found = append(found, *evidence)
 		case err != nil:
 			out.Unmeasured = append(out.Unmeasured, w.WorkspaceID)
@@ -99,7 +99,8 @@ type measurement struct {
 	*reading
 	identity authority.RootIdentity
 	// unmeasured is the failure of the identity, unreached of the path.
-	unmeasured, unreached error
+	unmeasured error
+	unreached  error
 }
 
 // measure is the look under way at a root, started where there is none. None is
@@ -115,7 +116,10 @@ func (s *Capability) measure(root string) *measurement {
 	if s.hangs(root) {
 		over := make(chan struct{})
 		close(over)
-		started.reading, started.unmeasured = &reading{root: root, over: over}, errNotRead
+		started.reading, started.unmeasured = &reading{
+			root: root,
+			over: over,
+		}, errNotRead
 		return started
 	}
 	s.measuring[root] = started

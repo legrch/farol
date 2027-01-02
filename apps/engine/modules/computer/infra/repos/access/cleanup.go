@@ -8,7 +8,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-type storeFailure struct{ cause error }
+type storeFailure struct {
+	cause error
+}
 
 func (e *storeFailure) Error() string {
 	return unavailable().Error()

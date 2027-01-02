@@ -27,7 +27,11 @@ const maxStateBytes = 1024 * 1024
 const maxParticipants = 256
 const maxReadStateBytes = 16 * 1024 * 1024
 
-type Binding struct{ ProfileID, OwnerID, ComputerID string }
+type Binding struct {
+	ProfileID  string
+	OwnerID    string
+	ComputerID string
+}
 type state struct {
 	Revision     uint64
 	Generation   uint64
@@ -127,7 +131,24 @@ func decodeState(b Binding, raw []byte) (state, error) {
 		if err != nil {
 			return s, err
 		}
-		p := authority.Participant{ParticipantID: v.ParticipantID, ParentParticipantID: v.ParentParticipantID, Role: v.Role, MutationOwnership: v.MutationOwnership, Grant: authority.Grant{Identity: authority.Identity{OwnerID: v.OwnerID, SessionID: v.SessionID, TaskID: v.TaskID, TaskEpoch: epoch}, AuthorityID: v.AuthorityID, ComputerID: v.ComputerID, ComputerGeneration: gen, Policy: decodePolicy(v.Policy)}}
+		p := authority.Participant{
+			ParticipantID:       v.ParticipantID,
+			ParentParticipantID: v.ParentParticipantID,
+			Role:                v.Role,
+			MutationOwnership:   v.MutationOwnership,
+			Grant: authority.Grant{
+				Identity: authority.Identity{
+					OwnerID:   v.OwnerID,
+					SessionID: v.SessionID,
+					TaskID:    v.TaskID,
+					TaskEpoch: epoch,
+				},
+				AuthorityID:        v.AuthorityID,
+				ComputerID:         v.ComputerID,
+				ComputerGeneration: gen,
+				Policy:             decodePolicy(v.Policy),
+			},
+		}
 		if id != p.ParticipantID || !validParticipant(p, b) || gen > s.Generation {
 			return s, unavailable()
 		}
@@ -162,7 +183,20 @@ func decodeState(b Binding, raw []byte) (state, error) {
 			if child.Grant.FilePolicy != ceiling.Grant.FilePolicy || child.Grant.ComputerGeneration != ceiling.Grant.ComputerGeneration || child.Grant.ComputerID != ceiling.Grant.ComputerID || child.Grant.ExpiresAt.After(ceiling.Grant.ExpiresAt) {
 				return s, unavailable()
 			}
-			narrowed, err := authority.Delegate(ceiling, authority.Delegation{ParticipantAdmission: authority.ParticipantAdmission{ParticipantID: child.ParticipantID, Role: child.Role, MutationOwnership: child.MutationOwnership}, Narrowing: &authority.Narrowing{Workspaces: child.Grant.Workspaces, ExcludedPaths: child.Grant.ExcludedPaths, Capabilities: child.Grant.Capabilities, Network: child.Grant.Network, Commands: child.Grant.Commands}})
+			narrowed, err := authority.Delegate(ceiling, authority.Delegation{
+				ParticipantAdmission: authority.ParticipantAdmission{
+					ParticipantID:     child.ParticipantID,
+					Role:              child.Role,
+					MutationOwnership: child.MutationOwnership,
+				},
+				Narrowing: &authority.Narrowing{
+					Workspaces:    child.Grant.Workspaces,
+					ExcludedPaths: child.Grant.ExcludedPaths,
+					Capabilities:  child.Grant.Capabilities,
+					Network:       child.Grant.Network,
+					Commands:      child.Grant.Commands,
+				},
+			})
 			if err != nil {
 				return s, refuse(err)
 			}

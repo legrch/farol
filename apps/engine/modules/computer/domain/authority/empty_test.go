@@ -18,17 +18,40 @@ func TestEmptyApprovalCannotAuthorizeEffects(t *testing.T) {
 	if !ownerApprovalValid(a) || !a.NoAccess() {
 		t.Fatal("explicit empty approval refused")
 	}
-	id := Identity{OwnerID: a.OwnerID, SessionID: "session", TaskID: "task", TaskEpoch: 1}
-	g, err := Derive(a, Admission{Identity: id, AuthorityID: "authority", ComputerID: a.ComputerID, ComputerGeneration: a.Generation, Policy: approvalPolicy(a)}, now)
+	id := Identity{
+		OwnerID:   a.OwnerID,
+		SessionID: "session",
+		TaskID:    "task",
+		TaskEpoch: 1,
+	}
+	g, err := Derive(a, Admission{
+		Identity:           id,
+		AuthorityID:        "authority",
+		ComputerID:         a.ComputerID,
+		ComputerGeneration: a.Generation,
+		Policy:             approvalPolicy(a),
+	}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := Create(*g, ParticipantAdmission{ParticipantID: "main", Role: Main, MutationOwnership: NoOwnership})
+	p, err := Create(*g, ParticipantAdmission{
+		ParticipantID:     "main",
+		Role:              Main,
+		MutationOwnership: NoOwnership,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, kind := range []Capability{List, Read, Search, Write, Verify, Shell, NetworkUse} {
-		if err := AuthorizeComputer(*p, a, Action{Identity: id, Operation: Operation{Kind: kind, WorkspaceID: "invented", Path: "/invented", Write: kind == Write}}, now); err == nil {
+		if err := AuthorizeComputer(*p, a, Action{
+			Identity: id,
+			Operation: Operation{
+				Kind:        kind,
+				WorkspaceID: "invented",
+				Path:        "/invented",
+				Write:       kind == Write,
+			},
+		}, now); err == nil {
 			t.Fatalf("empty approval authorized %s", kind)
 		}
 	}
@@ -37,10 +60,18 @@ func TestEmptyApprovalCannotAuthorizeEffects(t *testing.T) {
 			t.Fatal("empty approval authorized owner file access")
 		}
 	}
-	if _, err := Create(*g, ParticipantAdmission{ParticipantID: "writer", Role: Main, MutationOwnership: TaskOwnership}); err == nil {
+	if _, err := Create(*g, ParticipantAdmission{
+		ParticipantID:     "writer",
+		Role:              Main,
+		MutationOwnership: TaskOwnership,
+	}); err == nil {
 		t.Fatal("empty approval granted mutation ownership")
 	}
-	if _, err := Narrow(*g, Narrowing{Capabilities: []Capability{Read}, Network: NoNetwork, Commands: NoCommands}); err == nil {
+	if _, err := Narrow(*g, Narrowing{
+		Capabilities: []Capability{Read},
+		Network:      NoNetwork,
+		Commands:     NoCommands,
+	}); err == nil {
 		t.Fatal("empty grant gained file authority")
 	}
 }
@@ -88,11 +119,27 @@ func TestEmptyApprovalRenewalRetainsNoAccessAndCurrentConsent(t *testing.T) {
 }
 
 func TestFolderlessNeedsNoFolderOnEitherSide(t *testing.T) {
-	shellOnly := Approval{Commands: FullCommands, Network: ApprovedNetwork, Capabilities: []Capability{Shell}}
-	nothing := Approval{Commands: NoCommands, Network: NoNetwork}
+	shellOnly := Approval{
+		Commands:     FullCommands,
+		Network:      ApprovedNetwork,
+		Capabilities: []Capability{Shell},
+	}
+	nothing := Approval{
+		Commands: NoCommands,
+		Network:  NoNetwork,
+	}
 	foldered := Approval{Workspaces: []ApprovedWorkspace{{WorkspaceID: "work"}}}
-	empty := Participant{MutationOwnership: NoOwnership, Grant: Grant{Policy: Policy{Commands: NoCommands, Network: NoNetwork}}}
-	shell := Participant{MutationOwnership: TaskOwnership, Grant: Grant{Policy: approvalPolicy(shellOnly)}}
+	empty := Participant{
+		MutationOwnership: NoOwnership,
+		Grant: Grant{Policy: Policy{
+			Commands: NoCommands,
+			Network:  NoNetwork,
+		}},
+	}
+	shell := Participant{
+		MutationOwnership: TaskOwnership,
+		Grant:             Grant{Policy: approvalPolicy(shellOnly)},
+	}
 	unowned := shell
 	unowned.MutationOwnership = NoOwnership
 	for name, tc := range map[string]struct {
@@ -106,7 +153,10 @@ func TestFolderlessNeedsNoFolderOnEitherSide(t *testing.T) {
 		"shell on both sides":          {shellOnly, shell, true},
 		"shell participant, no access": {nothing, shell, false},
 		"shell without ownership":      {shellOnly, unowned, false},
-		"empty participant that owns":  {nothing, Participant{MutationOwnership: TaskOwnership, Grant: empty.Grant}, false},
+		"empty participant that owns": {nothing, Participant{
+			MutationOwnership: TaskOwnership,
+			Grant:             empty.Grant,
+		}, false},
 	} {
 		if got := Folderless(tc.approval, tc.participant); got != tc.want {
 			t.Fatal(name, got)

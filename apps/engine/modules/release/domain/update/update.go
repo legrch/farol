@@ -7,7 +7,8 @@ import (
 )
 
 type Release struct {
-	Version, Build string
+	Version string
+	Build   string
 }
 
 // Newer requires two independent advances, even across a major release.
@@ -53,7 +54,11 @@ func higher(next, current [3]uint64) bool {
 }
 
 type Place struct {
-	Framework, Feed, Key, Writable, Translocated bool
+	Framework    bool
+	Feed         bool
+	Key          bool
+	Writable     bool
+	Translocated bool
 }
 
 func Enabled(place Place) bool {

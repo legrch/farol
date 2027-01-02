@@ -3,7 +3,7 @@ package resume
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
@@ -24,14 +24,17 @@ type mark struct {
 }
 
 // pause is one wait. A delay after a failed check is not cut short.
-type pause struct{ delay bool }
+type pause struct {
+	delay bool
+}
 
 // reverified is what the step over the mark left to the run. The zero value: no
 // mark. An outcome ends the run. Otherwise the marked folder passed its check,
 // and restore says that a running connector was stopped for it.
 type reverified struct {
-	outcome         outcome
-	passed, restore bool
+	outcome outcome
+	passed  bool
+	restore bool
 }
 
 // marked is the document while it carries an unknown file mark, nil otherwise.
@@ -122,7 +125,10 @@ func (s *Capability) reverify() reverified {
 		}
 		restore := s.mark.Restore
 		s.drop()
-		return reverified{passed: true, restore: restore}
+		return reverified{
+			passed:  true,
+			restore: restore,
+		}
 	}
 	if s.mark == nil {
 		s.mark = &mark{Reverify: connector.Reverify{Check: connector.CheckingFolder}}
@@ -188,11 +194,14 @@ func (s *Capability) reverify() reverified {
 		return reverified{outcome: skipped}
 	}
 	// A drain whose record was refused is a failed attempt without a check.
-	answer := capability.ResumeAnswer{Status: connector.RecordRefused}
+	answer := capabilityport.ResumeAnswer{Status: connector.RecordRefused}
 	revision := before.Count("revision")
 	if stopped == drainDone {
-		answer = s.deps.Folders.Verify(s.ctx, capability.ResumeVerification{
-			WorkspaceID: folder.WorkspaceID, Revision: &revision, Confirms: &measured})
+		answer = s.deps.Folders.Verify(s.ctx, capabilityport.ResumeVerification{
+			WorkspaceID: folder.WorkspaceID,
+			Revision:    &revision,
+			Confirms:    &measured,
+		})
 	}
 	passed, unjudged := succeeded(answer.Status, answer.Code), false
 	if answer.Status == connector.RecordUnknown {
@@ -219,7 +228,10 @@ func (s *Capability) reverify() reverified {
 		restore := s.mark.Restore
 		s.drop()
 		s.changed()
-		return reverified{passed: true, restore: restore}
+		return reverified{
+			passed:  true,
+			restore: restore,
+		}
 	}
 	after := s.current()
 	s.mark.Failed(answer.Code, after == nil || after.Count("revision") != revision)
@@ -279,9 +291,11 @@ func (s *Capability) giveUp(decided *document.Object) reverified {
 			return s.wait()
 		}
 		recorded := s.deps.Checks.Record(context.WithoutCancel(s.ctx), request.Checked(settings.CheckCommand{
-			WorkspaceID: folder.WorkspaceID, ExpectedGeneration: state.Computer.Generation,
-			Expected: state.Evidence(state.Folder(folder.WorkspaceID)),
-			BuildID:  s.deps.BuildID, RootIdentity: *folder.RootIdentity,
+			WorkspaceID:        folder.WorkspaceID,
+			ExpectedGeneration: state.Computer.Generation,
+			Expected:           state.Evidence(state.Folder(folder.WorkspaceID)),
+			BuildID:            s.deps.BuildID,
+			RootIdentity:       *folder.RootIdentity,
 		}))
 		switch recorded.Status {
 		case connector.RecordRefused:

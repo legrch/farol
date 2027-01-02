@@ -3,7 +3,7 @@ package authority
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -43,8 +43,9 @@ type ChangeResult struct {
 	// ConnectorStopped and SettingsStopped say what a drain did before the
 	// change, whatever became of the change: the connector was confirmed
 	// stopped, and the stopped settings were written.
-	ConnectorStopped, SettingsStopped bool
-	capability.Held
+	ConnectorStopped bool
+	SettingsStopped  bool
+	capabilityport.Held
 }
 
 // Change admits one command and makes its change. Once admitted it runs to its
@@ -87,7 +88,7 @@ func (w Writer) change(ctx context.Context, cmd ChangeCommand, result *ChangeRes
 		result.Applied = true
 		asked := ctx
 		if unstopped {
-			asked = context.WithValue(ctx, capability.NothingStopped{}, true)
+			asked = context.WithValue(ctx, capabilityport.NothingStopped{}, true)
 		}
 		recorded, err := w.Apply(asked)
 		if err != nil {
@@ -95,7 +96,11 @@ func (w Writer) change(ctx context.Context, cmd ChangeCommand, result *ChangeRes
 		}
 		switch recorded.Status {
 		case Done, Refused, Unknown:
-			return Outcome{Status: recorded.Status, Code: recorded.Code, Document: recorded.Document}
+			return Outcome{
+				Status:   recorded.Status,
+				Code:     recorded.Code,
+				Document: recorded.Document,
+			}
 		}
 		// An answer that says nothing says nothing about the file.
 		return s.unknown(ctx, codeWrite)
@@ -118,7 +123,7 @@ func (w Writer) change(ctx context.Context, cmd ChangeCommand, result *ChangeRes
 	if !rule.Changes() {
 		return apply()
 	}
-	release, held := s.deps.Reservation.Take(capability.HolderChange, kind)
+	release, held := s.deps.Reservation.Take(capabilityport.HolderChange, kind)
 	if release == nil {
 		result.Held = held
 		return s.refused(ctx, codeTransition)
@@ -203,7 +208,7 @@ func (w Writer) change(ctx context.Context, cmd ChangeCommand, result *ChangeRes
 		var running bool
 		switch {
 		case runs:
-			_, err := s.halt(ctx, capability.OriginalHalt{})
+			_, err := s.halt(ctx, capabilityport.OriginalHalt{})
 			result.ConnectorStopped = err == nil
 			unstopped = err != nil || s.deps.Starts.State().Unresolved
 			running = unstopped
@@ -235,7 +240,9 @@ func (w Writer) change(ctx context.Context, cmd ChangeCommand, result *ChangeRes
 // byOwner has the change announced and made as the owner's write.
 func (w Writer) byOwner() Writer {
 	apply, announce := w.Apply, w.Announce
-	mark := func(ctx context.Context) context.Context { return context.WithValue(ctx, capability.ByOwner{}, true) }
+	mark := func(ctx context.Context) context.Context {
+		return context.WithValue(ctx, capabilityport.ByOwner{}, true)
+	}
 	w.Apply = func(ctx context.Context) (connector.Recorded, error) { return apply(mark(ctx)) }
 	if announce != nil {
 		w.Announce = func(ctx context.Context) func(bool) string { return announce(mark(ctx)) }
@@ -302,10 +309,10 @@ func (s *Capability) changing() bool {
 }
 
 // halt asks the start owner for its halt under the original stop.
-func (s *Capability) halt(ctx context.Context, halt capability.OriginalHalt) (capability.Halted, error) {
+func (s *Capability) halt(ctx context.Context, halt capabilityport.OriginalHalt) (capabilityport.Halted, error) {
 	halted, err := s.deps.Starts.Halt(ctx, halt)
 	if err != nil {
-		return capability.Halted{}, err
+		return capabilityport.Halted{}, err
 	}
 	s.deps.Ended(halted.Closure.Closed)
 	return halted, nil

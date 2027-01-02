@@ -11,7 +11,10 @@ import (
 func TestConnectorObservationCallbackMustSettleOnce(t *testing.T) {
 	for _, stage := range []int{1, 2} {
 		for _, mode := range []string{"zero", "double", "swallowed", "late-error"} {
-			t.Run(map[int]string{1: "preflight", 2: "final"}[stage]+"/"+mode, func(t *testing.T) {
+			t.Run(map[int]string{
+				1: "preflight",
+				2: "final",
+			}[stage]+"/"+mode, func(t *testing.T) {
 				f := newConnectorFixture(t)
 				f.store.record = connectorCompletedRecord(t, f)
 				guard := f.current(t)
@@ -77,7 +80,10 @@ func TestConnectorObservationCallbackMustSettleOnce(t *testing.T) {
 
 func TestConnectorObservationPreflightAndFinalAuthorityRevocation(t *testing.T) {
 	for _, stage := range []int{1, 2} {
-		t.Run(map[int]string{1: "preflight", 2: "final"}[stage], func(t *testing.T) {
+		t.Run(map[int]string{
+			1: "preflight",
+			2: "final",
+		}[stage], func(t *testing.T) {
 			f := newConnectorFixture(t)
 			f.store.record = connectorCompletedRecord(t, f)
 			guard := f.current(t)

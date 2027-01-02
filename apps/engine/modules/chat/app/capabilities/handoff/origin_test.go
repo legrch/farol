@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
@@ -21,13 +21,13 @@ func TestOriginReadsOnlyAfterTheAdmissionTheCheckAndTheKnownHead(t *testing.T) {
 	if origin.Scope() != consumption().Next || origin.Anchor().HeadDigest != m.head.Digest {
 		t.Fatal("origin lost its consumption", origin.Anchor())
 	}
-	if (*Origin)(nil).Anchor() != (repo.HistoryAnchor{}) {
+	if (*Origin)(nil).Anchor() != (repoport.HistoryAnchor{}) {
 		t.Fatal("an absent origin has an anchor")
 	}
 	reads := 0
-	read := func(store repo.HandoffHistoryStore) error {
+	read := func(store repoport.HandoffHistoryStore) error {
 		reads++
-		if store != repo.HandoffHistoryStore(m) || m.guard.TryLock() {
+		if store != repoport.HandoffHistoryStore(m) || m.guard.TryLock() {
 			t.Fatal("read outside the guard or of another store")
 		}
 		return nil

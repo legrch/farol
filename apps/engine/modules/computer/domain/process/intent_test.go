@@ -9,24 +9,35 @@ import (
 
 func TestConnectionRequiresProofForLegacyRecords(t *testing.T) {
 	for _, tc := range []struct {
-		stored, current string
-		want            bool
+		stored  string
+		current string
+		want    bool
 	}{
 		{"", string(identity.ChatGPT), false}, {string(identity.ChatGPT), string(identity.ChatGPT), false}, {"", "other", false}, {"", "", false},
 		{"other", "other", true}, {string(identity.ChatGPT), "other", false}, {"other", string(identity.ChatGPT), false},
 		{"invalid id", "invalid id", false},
 	} {
-		if (ConnectorScope{Host: connector.Host{Client: identity.ChatGPT}, ConnectionID: tc.stored}).BelongsTo(tc.current) != tc.want {
+		if (ConnectorScope{
+			Host:         connector.Host{Client: identity.ChatGPT},
+			ConnectionID: tc.stored,
+		}).BelongsTo(tc.current) != tc.want {
 			t.Fatal(tc)
 		}
 	}
 }
 
 func TestLegacyConnectionOnlyNamesTheOriginalClient(t *testing.T) {
-	host := connector.Host{Client: identity.ChatGPT, ProfileID: "profile", ConnectorGeneration: 7}
+	host := connector.Host{
+		Client:              identity.ChatGPT,
+		ProfileID:           "profile",
+		ConnectorGeneration: 7,
+	}
 	other := host
 	other.Client = identity.ClaudeLocal
-	scope := ConnectorScope{Host: host, ConnectionID: string(identity.ChatGPT)}
+	scope := ConnectorScope{
+		Host:         host,
+		ConnectionID: string(identity.ChatGPT),
+	}
 	if !scope.BelongsTo(host.ConnectionID()) || scope.BelongsTo(other.ConnectionID()) {
 		t.Fatal("legacy connection crossed clients")
 	}

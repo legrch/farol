@@ -8,7 +8,12 @@ import (
 
 func TestRootsOfAProjectAreItsOwnAlone(t *testing.T) {
 	listed := []Project{{"a", []string{"/one", "/two", "/two", "/shared"}}, {"b", []string{"/shared"}}, {"c", nil}}
-	for id, want := range map[string][]string{"a": {"/one"}, "b": {}, "c": nil, "d": nil} {
+	for id, want := range map[string][]string{
+		"a": {"/one"},
+		"b": {},
+		"c": nil,
+		"d": nil,
+	} {
 		if got := RootsOf(listed, id); !slices.Equal(got, want) {
 			t.Error(id, got)
 		}
@@ -30,8 +35,15 @@ func TestRouteWords(t *testing.T) {
 
 func TestProjectAddressableIsWhatAClientAccepts(t *testing.T) {
 	for id, want := range map[string]bool{
-		"a": true, "A-z_09": true, strings.Repeat("a", 120): true,
-		"": false, strings.Repeat("a", 121): false, "a.b": false, "a b": false, "a/b": false, "é": false,
+		"a":                      true,
+		"A-z_09":                 true,
+		strings.Repeat("a", 120): true,
+		"":                       false,
+		strings.Repeat("a", 121): false,
+		"a.b":                    false,
+		"a b":                    false,
+		"a/b":                    false,
+		"é":                      false,
 	} {
 		if (Project{ID: id}).Addressable() != want {
 			t.Error(id)

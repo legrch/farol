@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
@@ -67,7 +67,7 @@ type Repo struct {
 	unsettled map[string]time.Time
 }
 
-var _ repo.MutationJournal = (*Repo)(nil)
+var _ repoport.MutationJournal = (*Repo)(nil)
 
 func newRepository(d storage) *Repo {
 	return &Repo{disk: d}

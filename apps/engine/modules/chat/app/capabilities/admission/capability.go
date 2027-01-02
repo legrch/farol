@@ -3,7 +3,7 @@
 package admission
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -24,21 +24,24 @@ const (
 // TaskBinding is membership/correlation, not a Computer grant or execution lease.
 // Its values come only from the live owning admission under the callback gate.
 type TaskBinding struct {
-	OwnerID, SessionID, TaskID string
-	TaskEpoch                  uint64
-	ParticipantID, TurnID      string
+	OwnerID       string
+	SessionID     string
+	TaskID        string
+	TaskEpoch     uint64
+	ParticipantID string
+	TurnID        string
 }
 
 // Capability pins the original owner for each synchronous inspection.
 type Capability struct {
-	owner capability.BoundTurn
+	owner capabilityport.BoundTurn
 	fixed turn.TurnBinding
 }
 
 // New captures the owner handle and its immutable route correlation. Neither
 // construction nor Binding alone grants current admission; every phase calls
 // WithCurrent again. Trusted composition supplies the actual owning handle.
-func New(owner capability.BoundTurn) (*Capability, error) {
+func New(owner capabilityport.BoundTurn) (*Capability, error) {
 	if owner == nil {
 		return nil, Unavailable
 	}
@@ -46,5 +49,8 @@ func New(owner capability.BoundTurn) (*Capability, error) {
 	if !fixed.Named() {
 		return nil, Invalid
 	}
-	return &Capability{owner: owner, fixed: fixed}, nil
+	return &Capability{
+		owner: owner,
+		fixed: fixed,
+	}, nil
 }

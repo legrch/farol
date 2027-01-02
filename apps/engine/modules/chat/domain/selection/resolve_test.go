@@ -9,10 +9,46 @@ import (
 )
 
 func fixture() Snapshot {
-	return Snapshot{Scope: Scope{Route: Route{"openai", PlanInference, Plan}, AccountID: "account-a"}, Epoch: 1, Revision: "r1", ObservedAtMillis: 100, ExpiresAtMillis: 200, Source: SIWC, Complete: true, Entries: []Entry{
-		{Slug: "text", DisplayName: "Text", Efforts: []string{"balanced", "careful"}, DefaultEffort: "balanced", Capabilities: Capabilities{Text: Yes, Image: No, Tools: No, Revision: "product-v1", Provenance: "product-test-matrix"}},
-		{Slug: "vision", DisplayName: "Vision", Efforts: []string{"adaptive"}, DefaultEffort: "adaptive", Capabilities: Capabilities{Text: Yes, Image: Yes, Tools: Unknown, Revision: "product-v1", Provenance: "product-test-matrix"}},
-	}}
+	return Snapshot{
+		Scope: Scope{
+			Route:     Route{"openai", PlanInference, Plan},
+			AccountID: "account-a",
+		},
+		Epoch:            1,
+		Revision:         "r1",
+		ObservedAtMillis: 100,
+		ExpiresAtMillis:  200,
+		Source:           SIWC,
+		Complete:         true,
+		Entries: []Entry{
+			{
+				Slug:          "text",
+				DisplayName:   "Text",
+				Efforts:       []string{"balanced", "careful"},
+				DefaultEffort: "balanced",
+				Capabilities: Capabilities{
+					Text:       Yes,
+					Image:      No,
+					Tools:      No,
+					Revision:   "product-v1",
+					Provenance: "product-test-matrix",
+				},
+			},
+			{
+				Slug:          "vision",
+				DisplayName:   "Vision",
+				Efforts:       []string{"adaptive"},
+				DefaultEffort: "adaptive",
+				Capabilities: Capabilities{
+					Text:       Yes,
+					Image:      Yes,
+					Tools:      Unknown,
+					Revision:   "product-v1",
+					Provenance: "product-test-matrix",
+				},
+			},
+		},
+	}
 }
 
 func requireCode(t *testing.T, err error, code domain.SelectionCode) {
@@ -25,16 +61,30 @@ func requireCode(t *testing.T, err error, code domain.SelectionCode) {
 
 func TestDeterministicPreferenceAndExplicitRefusal(t *testing.T) {
 	s := fixture()
-	r, err := Resolve(s, s.Scope, 150, Request{Preferences: []Preference{{"text", "careful"}, {"vision", "adaptive"}}, Requirements: Requirements{Text: true, Image: true}})
+	r, err := Resolve(s, s.Scope, 150, Request{
+		Preferences: []Preference{{"text", "careful"}, {"vision", "adaptive"}},
+		Requirements: Requirements{
+			Text:  true,
+			Image: true,
+		},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if r.Pin().Model != "vision" || r.Pin().Effort != "adaptive" {
 		t.Fatalf("wrong preference binding: %+v", r.Pin())
 	}
-	_, err = Resolve(s, s.Scope, 150, Request{Slug: "text", Effort: "careful", Preferences: []Preference{{"vision", "adaptive"}}, Requirements: Requirements{Image: true}})
+	_, err = Resolve(s, s.Scope, 150, Request{
+		Slug:         "text",
+		Effort:       "careful",
+		Preferences:  []Preference{{"vision", "adaptive"}},
+		Requirements: Requirements{Image: true},
+	})
 	requireCode(t, err, domain.SelectionUnsupported)
-	_, err = Resolve(s, s.Scope, 150, Request{Slug: "missing", Preferences: []Preference{{"vision", "adaptive"}}})
+	_, err = Resolve(s, s.Scope, 150, Request{
+		Slug:        "missing",
+		Preferences: []Preference{{"vision", "adaptive"}},
+	})
 	requireCode(t, err, domain.SelectionUnavailable)
 }
 
@@ -76,7 +126,11 @@ func TestPolicyNegativeBoundaries(t *testing.T) {
 			s := fixture()
 			current := s.Scope
 			now := uint64(150)
-			r := Request{Slug: "text", Effort: "careful", Requirements: Requirements{Text: true}}
+			r := Request{
+				Slug:         "text",
+				Effort:       "careful",
+				Requirements: Requirements{Text: true},
+			}
 			tc.mutate(&s, &current, &now, &r)
 			_, err := Resolve(s, current, now, r)
 			requireCode(t, err, tc.code)
@@ -94,7 +148,11 @@ func cloneSnapshot(s Snapshot) Snapshot {
 
 func TestRecheckDoesNotRetargetRunningBinding(t *testing.T) {
 	s := fixture()
-	r, err := Resolve(s, s.Scope, 150, Request{Slug: "text", Effort: "careful", Requirements: Requirements{Text: true}})
+	r, err := Resolve(s, s.Scope, 150, Request{
+		Slug:         "text",
+		Effort:       "careful",
+		Requirements: Requirements{Text: true},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,8 +197,15 @@ func TestNonUniversalEffortAndUnknownCatalogue(t *testing.T) {
 	_, err := Resolve(s, s.Scope, 150, Request{Slug: "text"})
 	requireCode(t, err, domain.SelectionUnsupported)
 	s.Entries[0].Efforts = nil
-	s.Entries[0].Capabilities = Capabilities{Text: Unknown, Image: Unknown, Tools: Unknown}
-	_, err = Resolve(s, s.Scope, 150, Request{Slug: "text", Requirements: Requirements{Text: true}})
+	s.Entries[0].Capabilities = Capabilities{
+		Text:  Unknown,
+		Image: Unknown,
+		Tools: Unknown,
+	}
+	_, err = Resolve(s, s.Scope, 150, Request{
+		Slug:         "text",
+		Requirements: Requirements{Text: true},
+	})
 	requireCode(t, err, domain.SelectionUnsupported)
 	r, err := Resolve(s, s.Scope, 150, Request{Slug: "text"})
 	if err != nil || r.Pin().Effort != "" {
@@ -150,7 +215,10 @@ func TestNonUniversalEffortAndUnknownCatalogue(t *testing.T) {
 
 func TestCapturedSelectionSurvivesRequestAndCatalogueMutation(t *testing.T) {
 	s := fixture()
-	request := Request{Preferences: []Preference{{"text", "careful"}, {"vision", "adaptive"}}, Requirements: Requirements{Text: true}}
+	request := Request{
+		Preferences:  []Preference{{"text", "careful"}, {"vision", "adaptive"}},
+		Requirements: Requirements{Text: true},
+	}
 	resolved, err := Resolve(s, s.Scope, 150, request)
 	if err != nil {
 		t.Fatal(err)
@@ -169,11 +237,20 @@ func TestCapturedSelectionSurvivesRequestAndCatalogueMutation(t *testing.T) {
 	}
 }
 
-func pinScope(p Pin) Scope { return Scope{Route: p.Route, AccountID: p.AccountID} }
+func pinScope(p Pin) Scope {
+	return Scope{
+		Route:     p.Route,
+		AccountID: p.AccountID,
+	}
+}
 
 func TestRevocationReconnectNeverReplacesCapturedBinding(t *testing.T) {
 	s := fixture()
-	resolved, err := Resolve(s, s.Scope, 150, Request{Slug: "text", Effort: "careful", Requirements: Requirements{Text: true}})
+	resolved, err := Resolve(s, s.Scope, 150, Request{
+		Slug:         "text",
+		Effort:       "careful",
+		Requirements: Requirements{Text: true},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +262,11 @@ func TestRevocationReconnectNeverReplacesCapturedBinding(t *testing.T) {
 	reconnected.Epoch++
 	reconnected.Revision = "reconnected"
 	requireCode(t, RecheckBeforeStart(resolved, reconnected, reconnected.Scope, 151), domain.SelectionChanged)
-	newSelection, err := Resolve(reconnected, reconnected.Scope, 151, Request{Slug: "text", Effort: "careful", Requirements: Requirements{Text: true}})
+	newSelection, err := Resolve(reconnected, reconnected.Scope, 151, Request{
+		Slug:         "text",
+		Effort:       "careful",
+		Requirements: Requirements{Text: true},
+	})
 	if err != nil || newSelection.Pin() == original {
 		t.Fatalf("reconnect did not create an independent selection: %+v, %v", newSelection.Pin(), err)
 	}
@@ -209,7 +290,12 @@ func TestExplicitChoiceRejectionsDoNotUseEligiblePreferences(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := fixture()
-			r := Request{Slug: "text", Effort: "careful", Preferences: []Preference{{"vision", "adaptive"}}, Requirements: Requirements{Text: true}}
+			r := Request{
+				Slug:         "text",
+				Effort:       "careful",
+				Preferences:  []Preference{{"vision", "adaptive"}},
+				Requirements: Requirements{Text: true},
+			}
 			tc.change(&s, &r)
 			resolved, err := Resolve(s, s.Scope, 150, r)
 			requireCode(t, err, tc.code)
@@ -234,7 +320,10 @@ func TestPreferenceOrderIsIndependentOfCatalogueOrder(t *testing.T) {
 				break
 			}
 		}
-		resolved, err := Resolve(s, s.Scope, 150, Request{Preferences: prefs, Requirements: Requirements{Text: true}})
+		resolved, err := Resolve(s, s.Scope, 150, Request{
+			Preferences:  prefs,
+			Requirements: Requirements{Text: true},
+		})
 		if err != nil || resolved.Pin().Model != want {
 			t.Fatalf("iteration %d: preference order %v selected %+v: %v", i, prefs, resolved.Pin(), err)
 		}
@@ -246,9 +335,17 @@ func TestCompatibilityTruthTablePreservesUnknowns(t *testing.T) {
 	for _, text := range states {
 		for _, image := range states {
 			for _, tools := range states {
-				c := Capabilities{Text: text, Image: image, Tools: tools}
+				c := Capabilities{
+					Text:  text,
+					Image: image,
+					Tools: tools,
+				}
 				for mask := 0; mask < 8; mask++ {
-					r := Requirements{Text: mask&1 != 0, Image: mask&2 != 0, Tools: mask&4 != 0}
+					r := Requirements{
+						Text:  mask&1 != 0,
+						Image: mask&2 != 0,
+						Tools: mask&4 != 0,
+					}
 					want := Yes
 					for index, value := range []Knowledge{text, image, tools} {
 						if mask&(1<<index) == 0 {

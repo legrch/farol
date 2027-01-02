@@ -71,7 +71,10 @@ func TestContestedEngineTimeoutLeavesCleanupArmed(t *testing.T) {
 	must(t, err)
 	defer input.Close()
 	defer writer.Close()
-	second := &engine{input: writer, exited: make(chan struct{})}
+	second := &engine{
+		input:  writer,
+		exited: make(chan struct{}),
+	}
 	if second.waitForRefusal(0) || second.ended {
 		t.Fatal("gave up ownership before exit")
 	}
@@ -157,8 +160,18 @@ func (fx *fixture) another(t *testing.T) wire.ComputerAuthorityChange {
 	must(t, os.MkdirAll(root, 0700))
 	device, inode := identity(t, root)
 	return wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace","access":"` + access + `"}`,
-		Add: &wire.ComputerAuthorityAdd{Access: &access, Picked: &wire.FolderPicked{Answer: "chosen", Root: &root, Label: &label,
-			Identity: &wire.FolderRootIdentity{Device: strconv.FormatUint(device, 10), Inode: strconv.FormatUint(inode, 10)}}}}
+		Add: &wire.ComputerAuthorityAdd{
+			Access: &access,
+			Picked: &wire.FolderPicked{
+				Answer: "chosen",
+				Root:   &root,
+				Label:  &label,
+				Identity: &wire.FolderRootIdentity{
+					Device: strconv.FormatUint(device, 10),
+					Inode:  strconv.FormatUint(inode, 10),
+				},
+			},
+		}}
 }
 
 // changing serves and starts a change of the folders that cannot end soon: the
@@ -211,7 +224,10 @@ func (e *engine) takes(client tunnel) {
 // unfinished. The next one has proven that run over and is not bound by it.
 func TestTheNextCoreIsNotBoundByAStopItsPredecessorLeft(t *testing.T) {
 	t.Parallel()
-	for name, member := range map[string]bool{"a slow client": false, "a living member": true} {
+	for name, member := range map[string]bool{
+		"a slow client":   false,
+		"a living member": true,
+	} {
 		for _, later := range []time.Duration{0, 200 * time.Millisecond} {
 			t.Run(name+" "+later.String(), func(t *testing.T) {
 				t.Parallel()
@@ -375,7 +391,10 @@ func TestAReductionPassesTheStopThatRestrictsItsCore(t *testing.T) {
 // the profile over, whether its marker was already set aside as history or not.
 func TestAStopStaysWhileAShellCommandIsUnproven(t *testing.T) {
 	t.Parallel()
-	for name, prefix := range map[string]string{"a marker": "shell-", "its history": "unresolved-shell-"} {
+	for name, prefix := range map[string]string{
+		"a marker":    "shell-",
+		"its history": "unresolved-shell-",
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			fx, e, client := changing(t, false)
@@ -446,7 +465,10 @@ func TestNoLaunchResumesOverAStopNobodyFinished(t *testing.T) {
 		next := fx.start(t)
 		next.publish("publish-next")
 		next.push(client, false)
-		resumed := next.launches("launch", wire.ComputerResumeLaunch{PreviousRunClean: clean, Successor: &successor})
+		resumed := next.launches("launch", wire.ComputerResumeLaunch{
+			PreviousRunClean: clean,
+			Successor:        &successor,
+		})
 		if resumed.Status != "done" {
 			t.Fatalf("the launch: %s %s", resumed.Status, value(resumed.Code))
 		}
@@ -455,8 +477,9 @@ func TestNoLaunchResumesOverAStopNobodyFinished(t *testing.T) {
 	// Neither the successor of the killed core nor a launch after a clean run
 	// gives the connection back.
 	for i, run := range []struct {
-		clean, successor bool
-		want             string
+		clean     bool
+		successor bool
+		want      string
 	}{{false, true, "start-refused"}, {true, false, "skipped"}, {true, false, "skipped"}} {
 		next, outcome := launch(run.clean, run.successor)
 		if outcome != run.want || len(fx.runs(t)) != 1 || next.connection().Running {

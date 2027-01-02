@@ -10,8 +10,8 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -26,7 +26,7 @@ import (
 type connectorMutationUnsettled = mutationsvc.Unsettled
 
 func connectorMutationWireResult(slot *connectorSlot, call, operation, workspace, path string, input mutation.Operation, out *mutation.ConnectorOutcome) (*wire.ComputerConnectorMutationResponse, error) {
-	result, err := mutationrpc.MutationResult(session.PortOf(slot, nil), call, operation, workspace, path, input, out)
+	result, err := mutationrpc.MutationResult(sessioncap.PortOf(slot, nil), call, operation, workspace, path, input, out)
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +62,13 @@ func unopenedConnectorMutationFixture(t *testing.T) (*computerConnector, *connec
 }
 
 func connectorWriteFixture() mutationsvc.ConnectorCommand {
-	return mutationsvc.ConnectorCommand{WorkspaceID: "work", Operation: mutation.Write{RelativePath: "note.md", Content: "new"}}
+	return mutationsvc.ConnectorCommand{
+		WorkspaceID: "work",
+		Operation: mutation.Write{
+			RelativePath: "note.md",
+			Content:      "new",
+		},
+	}
 }
 
 // reconnectMutationFixture closes the endpoint's current slot and opens the
@@ -96,7 +102,10 @@ func TestConnectorMutationRootRetainsOneOriginalAcrossReconnect(t *testing.T) {
 	}
 	access.clock.now = access.clock.now.Add(16 * time.Second)
 	reopened := reconnectMutationFixture(t, s, in)
-	out, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationsvc.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
+	out, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationsvc.ConnectorObservation{
+		WorkspaceID:  "work",
+		RelativePath: "note.md",
+	})
 	if err != nil || out == nil || out.Origin != first.Origin || out.Receipt.AfterSHA256 != first.Receipt.AfterSHA256 || journal.admits != 1 || journal.saves != 1 || journal.loads != 0 || native.calls != 1 {
 		t.Fatal("reconnect changed result, reloaded memory or executed", out, err)
 	}
@@ -136,7 +145,10 @@ func TestConnectorMutationRootPreservesUncertaintyAfterClose(t *testing.T) {
 			if ledgerSize(s.mutations()) != 1 {
 				t.Fatal("connector close discarded mutation owner")
 			}
-			out, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationsvc.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
+			out, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationsvc.ConnectorObservation{
+				WorkspaceID:  "work",
+				RelativePath: "note.md",
+			})
 			switch fault {
 			case "admit-before", "admit-after":
 				if err == nil || out != nil || native.calls != 0 {
@@ -162,7 +174,10 @@ func TestConnectorMutationRootLateDisclosureCanObserveWithoutRenewal(t *testing.
 		t.Fatal("late disclosure treated as completed delivery", out, err)
 	}
 	reconnectMutationFixture(t, s, in)
-	out, err = s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationsvc.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
+	out, err = s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationsvc.ConnectorObservation{
+		WorkspaceID:  "work",
+		RelativePath: "note.md",
+	})
 	if err != nil || out == nil || out.Phase != "completed" || out.Publication != "durable" || out.Origin.RuntimeID != in.RuntimeId || journal.admits != 1 || journal.saves != 1 || journal.loads != 0 || native.calls != 1 {
 		t.Fatal("retained result unavailable or repeated", out, err)
 	}
@@ -173,7 +188,16 @@ func TestConnectorMutationRootLateDisclosureCanObserveWithoutRenewal(t *testing.
 
 func TestConnectorMutationRootSharesSettingsKeyAndRetirement(t *testing.T) {
 	s, _, journal, native, in := connectorMutationFixture(t)
-	edit := wire.ComputerSettingsEditRequest{Publication: in.Publication, WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("b", 64), Edits: []wire.ComputerTextEdit{{OldText: "old", NewText: "new"}}}
+	edit := wire.ComputerSettingsEditRequest{
+		Publication:    in.Publication,
+		WorkspaceId:    "work",
+		RelativePath:   "note.md",
+		ExpectedSHA256: strings.Repeat("b", 64),
+		Edits: []wire.ComputerTextEdit{{
+			OldText: "old",
+			NewText: "new",
+		}},
+	}
 	if _, err := s.mutations().edit(context.Background(), "settings", edit); err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +213,10 @@ func TestConnectorMutationRootSharesSettingsKeyAndRetirement(t *testing.T) {
 	if out, err := s.mutations().observe(context.Background(), settingsRead("connector", edit)); err == nil || out != nil {
 		t.Fatal("Settings observed connector as its own operation", out, err)
 	}
-	if out, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "settings", mutationsvc.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"}); err == nil || out != nil || journal.loads != 0 {
+	if out, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "settings", mutationsvc.ConnectorObservation{
+		WorkspaceID:  "work",
+		RelativePath: "note.md",
+	}); err == nil || out != nil || journal.loads != 0 {
 		t.Fatal("connector observed Settings as its own operation", out, err)
 	}
 	if ledgerSize(s.mutations()) != 2 || len(journal.records) != 2 || s.mutations().freezeForRetirement() != nil {
@@ -230,7 +257,10 @@ func TestConnectorMutationRootConcurrentDuplicateHasOneEffect(t *testing.T) {
 	}()
 	<-entered
 	out, duplicateErr := s.mutate(context.Background(), connectorSlotHandle(t, s), "original", "second-call", connectorWriteFixture())
-	pending, observeErr := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationsvc.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
+	pending, observeErr := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationsvc.ConnectorObservation{
+		WorkspaceID:  "work",
+		RelativePath: "note.md",
+	})
 	admissions, effects, loads := journal.admits, native.calls, journal.loads
 	close(release)
 	err := <-done
@@ -240,7 +270,7 @@ func TestConnectorMutationRootConcurrentDuplicateHasOneEffect(t *testing.T) {
 }
 
 type connectorColdLoadFixture struct {
-	repo.MutationJournal
+	repoport.MutationJournal
 	before func()
 }
 
@@ -270,7 +300,10 @@ func TestConnectorMutationRootColdReadReconcilesNewRetainedAttempt(t *testing.T)
 			wrapped.before = func() {
 				_, _ = s.mutate(context.Background(), slot, "original", "call", connectorWriteFixture())
 			}
-			out, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationsvc.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
+			out, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationsvc.ConnectorObservation{
+				WorkspaceID:  "work",
+				RelativePath: "note.md",
+			})
 			if fault == "admit-after" {
 				if err == nil || out != nil || native.calls != 0 {
 					t.Fatal("cold observer lost admission fence", out, err)
@@ -307,13 +340,25 @@ func TestConnectorMutationRootColdReadRefusesNewPendingOrSettingsAttempt(t *test
 				}()
 				<-entered
 			} else {
-				_, err := s.mutations().edit(context.Background(), "original", wire.ComputerSettingsEditRequest{Publication: in.Publication, WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("b", 64), Edits: []wire.ComputerTextEdit{{OldText: "old", NewText: "new"}}})
+				_, err := s.mutations().edit(context.Background(), "original", wire.ComputerSettingsEditRequest{
+					Publication:    in.Publication,
+					WorkspaceId:    "work",
+					RelativePath:   "note.md",
+					ExpectedSHA256: strings.Repeat("b", 64),
+					Edits: []wire.ComputerTextEdit{{
+						OldText: "old",
+						NewText: "new",
+					}},
+				})
 				if err != nil {
 					t.Fatal(err)
 				}
 			}
 		}
-		out, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationsvc.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
+		out, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationsvc.ConnectorObservation{
+			WorkspaceID:  "work",
+			RelativePath: "note.md",
+		})
 		if pending {
 			close(release)
 			if err := <-done; err != nil {
@@ -349,7 +394,10 @@ func TestConnectorMutationLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
 		t.Fatal("the settled mutation did not leave the full ledger", next, err)
 	}
 	seen, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "last-mutation",
-		mutationsvc.ConnectorObservation{WorkspaceID: last.WorkspaceID, RelativePath: last.RelativePath})
+		mutationsvc.ConnectorObservation{
+			WorkspaceID:  last.WorkspaceID,
+			RelativePath: last.RelativePath,
+		})
 	if err != nil || seen.Phase != "completed" || seen.Publication != "durable" {
 		t.Fatal("the mutation which left was not read from the journal", seen, err)
 	}
@@ -364,7 +412,11 @@ func TestConnectorMutationLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
 	var failure *domain.AuthorityFailure
 	var unsettled *connectorMutationUnsettled
 	if out != nil || !errors.As(err, &failure) || errors.As(err, &unsettled) ||
-		*failure != (domain.AuthorityFailure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}) {
+		*failure != (domain.AuthorityFailure{
+			Code:   "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+			Source: "operation-store",
+			Retry:  "never",
+		}) {
 		t.Fatal("full ledger did not return the connector mutation ceiling result", out, err)
 	}
 	if ledgerSize(s.mutations()) != 4096 || operationClaims(s.root) != claims || journal.admits != admits || native.calls != calls {
@@ -378,8 +430,11 @@ func TestConnectorMutationLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
 // mutate and observeMutation drive one connector mutation through the
 // mutation service, as the desktop methods do.
 func (s *computerConnector) mutate(ctx context.Context, slot *connectorSlot, operation, call string, command mutationsvc.ConnectorCommand) (*mutation.ConnectorOutcome, error) {
-	out, err := mutationsvc.For(s.Writes(), s.SlotPort(slot)).Mutate(ctx, mutationsvc.MutateCommand{OperationID: operation, CallID: call,
-		Request: command})
+	out, err := mutationsvc.For(s.Writes(), s.SlotPort(slot)).Mutate(ctx, mutationsvc.MutateCommand{
+		OperationID: operation,
+		CallID:      call,
+		Request:     command,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -387,7 +442,10 @@ func (s *computerConnector) mutate(ctx context.Context, slot *connectorSlot, ope
 }
 
 func (s *computerConnector) observeMutation(ctx context.Context, slot *connectorSlot, operation string, request mutationsvc.ConnectorObservation) (*mutation.ConnectorOutcome, error) {
-	out, err := mutationsvc.For(s.Writes(), s.SlotPort(slot)).Observe(ctx, mutationsvc.ObserveQuery{OperationID: operation, Request: request})
+	out, err := mutationsvc.For(s.Writes(), s.SlotPort(slot)).Observe(ctx, mutationsvc.ObserveQuery{
+		OperationID: operation,
+		Request:     request,
+	})
 	if err != nil {
 		return nil, err
 	}

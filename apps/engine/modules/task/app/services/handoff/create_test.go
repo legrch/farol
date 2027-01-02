@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/handoff"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	handoffcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/handoff"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -22,7 +22,7 @@ func TestCreateRepeatedConcurrentlyStartsOneWorker(t *testing.T) {
 	for range 16 {
 		wait.Go(func() {
 			out, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("op"))
-			if err == nil && out.Receipt.State != task.Known || err != nil && !errors.Is(err, capability.ErrHandoffHeld) {
+			if err == nil && out.Receipt.State != task.Known || err != nil && !errors.Is(err, capabilityport.ErrHandoffHeld) {
 				t.Error("neither the receipt nor in progress", out, err)
 			}
 		})
@@ -147,7 +147,12 @@ func TestCreateRequiresCommandsAndTheSelectedFolderAccess(t *testing.T) {
 					if q.Generation != 3 || q.WorkspaceID != "workspace" || q.Root != "/fixture/project" || q.Sandbox != publication.AgentSandbox {
 						return false, domain.ErrUnavailable
 					}
-					access := publication.AgentAccess{Allowed: true, Commands: commands, Read: true, Write: writable}
+					access := publication.AgentAccess{
+						Allowed:  true,
+						Commands: commands,
+						Read:     true,
+						Write:    writable,
+					}
 					return access.Covers(q.Sandbox), nil
 				}
 				call := e.call(handofffixture.Allowed)
@@ -222,7 +227,10 @@ func TestUnstartedCreateAfterGrantChange(t *testing.T) {
 				t.Fatal(out, err)
 			}
 			op, err := e.Store.Lookup(ctx, "lost")
-			if err != nil || !op.Settled || op.Receipt != (task.Receipt{State: task.Rejected, Code: task.NotStarted}) || e.Codex.Sent() != 2 {
+			if err != nil || !op.Settled || op.Receipt != (task.Receipt{
+				State: task.Rejected,
+				Code:  task.NotStarted,
+			}) || e.Codex.Sent() != 2 {
 				t.Fatal(op, err, e.Codex.Sent())
 			}
 		})
@@ -246,8 +254,8 @@ func TestCreateRefusesASecondWorkerInTheFolderUnderAnotherPolicy(t *testing.T) {
 // collected is one connector slot over a real run whose reader collects.
 type collected struct {
 	*Service
-	run  *handoff.Capability
-	over func(capability.HandoffSlot) *Service
+	run  *handoffcap.Capability
+	over func(capabilityport.HandoffSlot) *Service
 }
 
 func collecting(t *testing.T, e *engine, slot *slotted) collected {
@@ -257,19 +265,39 @@ func collecting(t *testing.T, e *engine, slot *slotted) collected {
 		t.Fatal(err)
 	}
 	grants := handofffixture.Fixed{Grant: *grant}
-	run := handoff.New(handoff.Deps{Rights: task.HandoffRights{See: true, Create: true}, Clock: e,
+	run := handoffcap.New(handoffcap.Deps{
+		Rights: task.HandoffRights{
+			See:    true,
+			Create: true,
+		},
+		Clock: e,
 		// The pause is that of the reader.
-		WithDeadline: e.Compressed(10 * time.Second), Lifetime: e.Retire,
-		WithTimeout: context.WithTimeout, Agents: idle, Daemon: idle, Discovery: idle,
-		Open: func(launched func()) (capability.HandoffParts, error) { return e.Ports(grants, launched), nil }})
+		WithDeadline: e.Compressed(10 * time.Second),
+		Lifetime:     e.Retire,
+		WithTimeout:  context.WithTimeout,
+		Agents:       idle,
+		Daemon:       idle,
+		Discovery:    idle,
+		Open:         func(launched func()) (capabilityport.HandoffParts, error) { return e.Ports(grants, launched), nil },
+	})
 	t.Cleanup(func() {
 		if err := run.Retire(context.Background()); err != nil {
 			t.Error(err)
 		}
 	})
-	d := Deps{Rights: task.HandoffRights{See: true, Create: true}, Run: run, Grants: grants, Budget: handofffixture.Deadlines(), Revisions: e, Clock: e,
-		WithDeadline: e.Compressed(10 * time.Second)}
-	over := func(slot capability.HandoffSlot) *Service {
+	d := Deps{
+		Rights: task.HandoffRights{
+			See:    true,
+			Create: true,
+		},
+		Run:          run,
+		Grants:       grants,
+		Budget:       handofffixture.Deadlines(),
+		Revisions:    e,
+		Clock:        e,
+		WithDeadline: e.Compressed(10 * time.Second),
+	}
+	over := func(slot capabilityport.HandoffSlot) *Service {
 		own := d
 		own.Slot = slot
 		return New(own)
@@ -300,7 +328,10 @@ func TestCollectAfterCallerLeaves(t *testing.T) {
 			}
 			e.Codex.End("op", task.Completed, "saved")
 			e.Answered("saved")
-			if out, err := c.Result(ctx, ResultCommand{TaskID: e.TaskID("op"), DispatchID: "op"}); err == nil || out != nil {
+			if out, err := c.Result(ctx, ResultCommand{
+				TaskID:     e.TaskID("op"),
+				DispatchID: "op",
+			}); err == nil || out != nil {
 				t.Fatal("withdrawn slot read a saved answer", out, err)
 			}
 		})

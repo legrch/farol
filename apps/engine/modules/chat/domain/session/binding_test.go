@@ -62,21 +62,34 @@ func TestRequestRows(t *testing.T) {
 // contexts that are still on disk.
 func TestNamesBindingsAsEarlierVersionsDid(t *testing.T) {
 	binding := Binding{
-		OwnerID: "owner-1", TaskID: "thread-1", HostThreadID: "thread-1", SessionID: "thread-1",
-		ProviderProfileID: "profile-1", ModelID: "chatgpt-web/model-1", Mode: "model-1",
+		OwnerID:           "owner-1",
+		TaskID:            "thread-1",
+		HostThreadID:      "thread-1",
+		SessionID:         "thread-1",
+		ProviderProfileID: "profile-1",
+		ModelID:           "chatgpt-web/model-1",
+		Mode:              "model-1",
 	}
 	named := func(model string) Binding { return ThreadBinding("owner-1", "profile-1", "thread-1", model) }
 	if got := named(binding.ModelID); got != binding {
 		t.Errorf("%+v", got)
 	}
-	for model, mode := range map[string]string{"plain": "plain", "a/": "default"} {
+	for model, mode := range map[string]string{
+		"plain": "plain",
+		"a/":    "default",
+	} {
 		if got := named(model); got.Mode != mode {
 			t.Errorf("%s: %s", model, got.Mode)
 		}
 	}
 	stored := Binding{
-		OwnerID: "owner-desktop", TaskID: "thread-1", HostThreadID: "thread-1", SessionID: "thread-1",
-		ProviderProfileID: "profile-isolated-farol", ModelID: "chatgpt", Mode: "chatgpt",
+		OwnerID:           "owner-desktop",
+		TaskID:            "thread-1",
+		HostThreadID:      "thread-1",
+		SessionID:         "thread-1",
+		ProviderProfileID: "profile-isolated-farol",
+		ModelID:           "chatgpt",
+		Mode:              "chatgpt",
 	}
 	if got := StoredBinding("thread-1"); got != stored {
 		t.Errorf("%+v", got)

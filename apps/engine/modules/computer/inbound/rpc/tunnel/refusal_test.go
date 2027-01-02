@@ -6,7 +6,10 @@ import (
 )
 
 func TestOnlyWhatTheOwnerDeclinedIsARefusal(t *testing.T) {
-	for status, err := range map[string]error{"refused": refused("CODE"), "unavailable": unavailable("CODE")} {
+	for status, err := range map[string]error{
+		"refused":     refused("CODE"),
+		"unavailable": unavailable("CODE"),
+	} {
 		if out, failed := refusal(err); failed != nil || out.Status != status || out.Code != "CODE" || err.Error() != status+": CODE" {
 			t.Fatal(out, failed)
 		}

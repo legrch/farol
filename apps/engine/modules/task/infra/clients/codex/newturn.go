@@ -51,7 +51,13 @@ func (c *Client) NewTurn(parent context.Context, b task.Binding, known task.Refe
 // must reach, or the one turn of a thread that had none. It names none when the
 // page holds no such single turn, and errs on a page that cannot be trusted.
 func (c *Client) onlyTurnAfter(ctx context.Context, known task.Reference) (string, error) {
-	m, err := c.rpc(ctx, "thread/turns/list", map[string]any{"threadId": known.ThreadID, "cursor": nil, "limit": 2, "sortDirection": "desc", "itemsView": "notLoaded"})
+	m, err := c.rpc(ctx, "thread/turns/list", map[string]any{
+		"threadId":      known.ThreadID,
+		"cursor":        nil,
+		"limit":         2,
+		"sortDirection": "desc",
+		"itemsView":     "notLoaded",
+	})
 	if err != nil {
 		return "", domain.ErrUnknown
 	}

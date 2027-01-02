@@ -7,8 +7,8 @@ import (
 	"math"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/turn"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	turncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/turn"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -61,7 +61,7 @@ func TestChatFollowRefusesATurnGenerationThatCannotAdvance(t *testing.T) {
 	binding.TurnGeneration = math.MaxUint64
 	live := f.staged(t, published(t, contracted(binding)))
 	ctx := context.Background()
-	if err := f.shared.Retain(ctx, id, contracted(binding), live, nil); err != capability.ErrHandleRefused {
+	if err := f.shared.Retain(ctx, id, contracted(binding), live, nil); err != capabilityport.ErrHandleRefused {
 		t.Fatal("an existing handle accepted another generation")
 	}
 	// Give the overflow fixture its own handle so the follow actually sees it.
@@ -95,11 +95,11 @@ func TestChatFollowRefusesAnotherSession(t *testing.T) {
 
 // refusing admits a turn and says of itself that it did not.
 type refusing struct {
-	capability.Conversations
+	capabilityport.Conversations
 	cause error
 }
 
-func (r refusing) Create(ctx context.Context, in conversation.Input) (capability.LiveConversation, error) {
+func (r refusing) Create(ctx context.Context, in conversation.Input) (capabilityport.LiveConversation, error) {
 	live, err := r.Conversations.Create(ctx, in)
 	if err != nil {
 		return nil, err
@@ -110,9 +110,12 @@ func (r refusing) Create(ctx context.Context, in conversation.Input) (capability
 // A failure that would refuse another call leaves this one unknown: its turn is
 // there, and the operation ID is spent.
 func TestAFailedAdmissionStaysUnknownOnTheWire(t *testing.T) {
-	for name, cause := range map[string]error{"refusal": refused("chat_start_invalid"), "handle": capability.ErrHandleRefused} {
+	for name, cause := range map[string]error{
+		"refusal": refused("chat_start_invalid"),
+		"handle":  capabilityport.ErrHandleRefused,
+	} {
 		t.Run(name, func(t *testing.T) {
-			f := newChatFixture(t, func(parts *turn.Deps) {
+			f := newChatFixture(t, func(parts *turncap.Deps) {
 				parts.Conversations = refusing{parts.Conversations, fmt.Errorf("wrapped: %w", cause)}
 			})
 			out, err := f.call(t, "chat.conversation.create", "operation", chatInput(false))
@@ -153,7 +156,10 @@ func TestCreateAnswersTheExactHandle(t *testing.T) {
 // An operation ID that the desktop cannot have minted admits nothing.
 func TestCreateAndStartRefuseAnUnusableOperation(t *testing.T) {
 	f := newChatStartFixture(t)
-	for name, body := range map[string]any{"create": chatInput(false), "start": chatStartInput()} {
+	for name, body := range map[string]any{
+		"create": chatInput(false),
+		"start":  chatStartInput(),
+	} {
 		out, err := f.call(t, "chat.conversation."+name, " ", body)
 		if out != nil || err == nil || err.Error() != "chat_ingress_refused" || len(f.records.entries) != 0 {
 			t.Fatal(name, out, err)

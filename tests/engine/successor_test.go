@@ -28,7 +28,10 @@ func TestASecondEngineWaitsForTheOneThatIsEnding(t *testing.T) {
 // not that something took too long, whether or not ChatGPT is connected to it.
 func TestASecondEngineIsRefusedByOneThatGoesOn(t *testing.T) {
 	t.Parallel()
-	for name, connected := range map[string]bool{"alone": false, "connected": true} {
+	for name, connected := range map[string]bool{
+		"alone":     false,
+		"connected": true,
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			fx := newFixture(t)

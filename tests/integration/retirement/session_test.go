@@ -5,10 +5,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
+	sessionsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
+	freshrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -17,9 +17,11 @@ import (
 // one attempt only for a well formed request with an operation identity, and
 // keeps it when the drain is unconfirmed.
 func TestFreshRoutesClaimOnlyAWellFormedClose(t *testing.T) {
-	service := session.New(session.Deps{
-		Gate: new(sync.Mutex), Claim: &fresh.Repo{}, Interrupted: func() bool { return true },
-		Drain: func(context.Context) error { t.Fatal("unheld claim reached drain"); return nil },
+	service := sessionsvc.New(sessionsvc.Deps{
+		Gate:        new(sync.Mutex),
+		Claim:       &freshrepo.Repo{},
+		Interrupted: func() bool { return true },
+		Drain:       func(context.Context) error { t.Fatal("unheld claim reached drain"); return nil },
 	})
 	open := func() map[string]envelope.Method {
 		methods, err := invocation.Open(container.SessionCalls(true, service))
@@ -33,7 +35,10 @@ func TestFreshRoutesClaimOnlyAWellFormedClose(t *testing.T) {
 	if len(methods) != 2 || status.Concurrent || !closing.Concurrent {
 		t.Fatal("fresh routes", len(methods), status.Concurrent, closing.Concurrent)
 	}
-	for _, request := range []envelope.Request{{OperationID: "operation", Body: []byte(`{}`)}, {Body: []byte(`{"extra":true}`)}} {
+	for _, request := range []envelope.Request{{
+		OperationID: "operation",
+		Body:        []byte(`{}`),
+	}, {Body: []byte(`{"extra":true}`)}} {
 		out, err := status.Handle(context.Background(), request)
 		if err != nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
 			t.Fatal("status admitted", out, err)
@@ -51,15 +56,30 @@ func TestFreshRoutesClaimOnlyAWellFormedClose(t *testing.T) {
 		}
 	}
 	refused(envelope.Request{Body: []byte(`{}`)})
-	refused(envelope.Request{OperationID: "operation", Body: []byte(`{"extra":true}`)})
+	refused(envelope.Request{
+		OperationID: "operation",
+		Body:        []byte(`{"extra":true}`),
+	})
 	// No claim is held, so the drain stops at its first check.
-	out, err = closing.Handle(context.Background(), envelope.Request{OperationID: "operation", Body: []byte(`{}`)})
+	out, err = closing.Handle(context.Background(), envelope.Request{
+		OperationID: "operation",
+		Body:        []byte(`{}`),
+	})
 	if err != nil || out.Status != "unknown" || out.Code != "FRESH_SESSION_DRAIN_UNCONFIRMED" || out.Data != nil {
 		t.Fatal("unconfirmed drain", out, err)
 	}
-	refused(envelope.Request{OperationID: "later", Body: []byte(`{}`)})
-	refused(envelope.Request{OperationID: "later", Body: []byte(`{}`)})
+	refused(envelope.Request{
+		OperationID: "later",
+		Body:        []byte(`{}`),
+	})
+	refused(envelope.Request{
+		OperationID: "later",
+		Body:        []byte(`{}`),
+	})
 	// A new method map is the same one attempt.
 	closing = open()["core.fresh.close"]
-	refused(envelope.Request{OperationID: "rebuilt", Body: []byte(`{}`)})
+	refused(envelope.Request{
+		OperationID: "rebuilt",
+		Body:        []byte(`{}`),
+	})
 }

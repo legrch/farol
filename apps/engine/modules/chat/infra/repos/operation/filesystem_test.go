@@ -10,14 +10,17 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
 // The journal's own directory is closed to others again.
 func TestADirectoryThatOthersCanReach(t *testing.T) {
 	r, state := ledger(t)
-	must(t, r.Save(background, repo.OperationSaveParams{Next: in(operation.Prepared), Hold: nil}))
+	must(t, r.Save(background, repoport.OperationSaveParams{
+		Next: in(operation.Prepared),
+		Hold: nil,
+	}))
 	directory := filepath.Join(state, "chatgpt-task-journal")
 	must(t, os.Chmod(directory, 0o755))
 	_, found, err := r.Load(background)
@@ -38,7 +41,7 @@ func TestADirectoryThatIsNone(t *testing.T) {
 		r, state := ledger(t)
 		must(t, os.MkdirAll(state, 0o700))
 		spoil(t, filepath.Join(state, "chatgpt-task-journal"))
-		if _, _, err := r.Load(background); !errors.Is(err, repo.ErrOperationUnsafe) {
+		if _, _, err := r.Load(background); !errors.Is(err, repoport.ErrOperationUnsafe) {
 			t.Error(name, err)
 		}
 	}
@@ -49,33 +52,36 @@ func TestOnlyAPrivateFileIsRead(t *testing.T) {
 		spoil func(t *testing.T, file string)
 		want  error
 	}{
-		"readable by others": {func(t *testing.T, file string) { must(t, os.Chmod(file, 0o604)) }, repo.ErrOperationUnsafe},
-		"a second link":      {func(t *testing.T, file string) { must(t, os.Link(file, file+".link")) }, repo.ErrOperationUnsafe},
+		"readable by others": {func(t *testing.T, file string) { must(t, os.Chmod(file, 0o604)) }, repoport.ErrOperationUnsafe},
+		"a second link":      {func(t *testing.T, file string) { must(t, os.Link(file, file+".link")) }, repoport.ErrOperationUnsafe},
 		"a symlink": {func(t *testing.T, file string) {
 			must(t, os.Rename(file, file+".real"))
 			must(t, os.Symlink(file+".real", file))
-		}, repo.ErrOperationUnsafe},
+		}, repoport.ErrOperationUnsafe},
 		"a directory": {func(t *testing.T, file string) {
 			must(t, os.Remove(file))
 			must(t, os.Mkdir(file, 0o700))
-		}, repo.ErrOperationUnsafe},
+		}, repoport.ErrOperationUnsafe},
 		// Refused without waiting for a writer.
 		"a pipe": {func(t *testing.T, file string) {
 			must(t, os.Remove(file))
 			must(t, unix.Mkfifo(file, 0o600))
-		}, repo.ErrOperationUnsafe},
+		}, repoport.ErrOperationUnsafe},
 		"past the read bound": {func(t *testing.T, file string) {
 			must(t, os.WriteFile(file, make([]byte, operation.RecordBytes+1), 0o600))
-		}, repo.ErrOperationCorrupt},
+		}, repoport.ErrOperationCorrupt},
 	} {
 		r, state := ledger(t)
-		must(t, r.Save(background, repo.OperationSaveParams{Next: in(operation.Prepared), Hold: nil}))
+		must(t, r.Save(background, repoport.OperationSaveParams{
+			Next: in(operation.Prepared),
+			Hold: nil,
+		}))
 		c.spoil(t, path(state))
 		if _, found, err := r.Load(background); found || !errors.Is(err, c.want) {
 			t.Error(name, err)
 		}
 		// Persist does not judge the content, only what it would sync.
-		if err := r.Persist(background); c.want == repo.ErrOperationUnsafe && !errors.Is(err, repo.ErrOperationUnknown) {
+		if err := r.Persist(background); c.want == repoport.ErrOperationUnsafe && !errors.Is(err, repoport.ErrOperationUnknown) {
 			t.Error(name, "persisted", err)
 		}
 	}
@@ -89,8 +95,11 @@ func TestADirectoryThatMovedIsNotWritten(t *testing.T) {
 		must(t, os.Mkdir(directory, 0o700))
 		return nil
 	})
-	err := r.Save(background, repo.OperationSaveParams{Next: in(operation.Prepared), Hold: nil})
-	if !errors.Is(err, repo.ErrOperationUnsaved) || !errors.Is(err, repo.ErrOperationUnsafe) || stored(t, state) != "" {
+	err := r.Save(background, repoport.OperationSaveParams{
+		Next: in(operation.Prepared),
+		Hold: nil,
+	})
+	if !errors.Is(err, repoport.ErrOperationUnsaved) || !errors.Is(err, repoport.ErrOperationUnsafe) || stored(t, state) != "" {
 		t.Fatal(err)
 	}
 }
@@ -107,8 +116,11 @@ func TestADirectoryThatMovesDuringTheCommit(t *testing.T) {
 				must(t, os.Mkdir(directory, 0o700))
 				return nil
 			})
-			err := r.Save(background, repo.OperationSaveParams{Next: in(operation.Intended), Hold: nil})
-			if !errors.Is(err, repo.ErrOperationUnknown) || errors.Is(err, repo.ErrOperationUnsaved) || stored(t, state) != "" {
+			err := r.Save(background, repoport.OperationSaveParams{
+				Next: in(operation.Intended),
+				Hold: nil,
+			})
+			if !errors.Is(err, repoport.ErrOperationUnknown) || errors.Is(err, repoport.ErrOperationUnsaved) || stored(t, state) != "" {
 				t.Error(step, err)
 			}
 		}
@@ -116,13 +128,16 @@ func TestADirectoryThatMovesDuringTheCommit(t *testing.T) {
 	for _, step := range []string{"flush", "sync"} {
 		r, state := ledger(t)
 		directory := filepath.Dir(path(state))
-		must(t, r.Save(background, repo.OperationSaveParams{Next: in(operation.Intended), Hold: nil}))
+		must(t, r.Save(background, repoport.OperationSaveParams{
+			Next: in(operation.Intended),
+			Hold: nil,
+		}))
 		fault(r, step, func() error {
 			must(t, os.Rename(directory, directory+".moved"))
 			must(t, os.Mkdir(directory, 0o700))
 			return nil
 		})
-		if err := r.Persist(background); !errors.Is(err, repo.ErrOperationUnknown) {
+		if err := r.Persist(background); !errors.Is(err, repoport.ErrOperationUnknown) {
 			t.Error("persist", step, err)
 		}
 	}

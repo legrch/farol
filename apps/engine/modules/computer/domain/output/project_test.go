@@ -51,11 +51,27 @@ func projectAudit(in captured, filter Filter, codec Size) process.AuditDetails {
 }
 
 func complete(command, stdout, stderr string) captured {
-	return captured{command: command, Capture: Capture{Stdout: []byte(stdout), Stderr: []byte(stderr), OutputDrained: true, StdoutNext: uint64(len(stdout)), StdoutBytes: uint64(len(stdout)), StderrNext: uint64(len(stderr)), StderrBytes: uint64(len(stderr))}}
+	return captured{
+		command: command,
+		Capture: Capture{
+			Stdout:        []byte(stdout),
+			Stderr:        []byte(stderr),
+			OutputDrained: true,
+			StdoutNext:    uint64(len(stdout)),
+			StdoutBytes:   uint64(len(stdout)),
+			StderrNext:    uint64(len(stderr)),
+			StderrBytes:   uint64(len(stderr)),
+		},
+	}
 }
 
 func TestProjectionSyntheticCorpus(t *testing.T) {
-	for _, test := range []struct{ name, value, state, want string }{
+	for _, test := range []struct {
+		name  string
+		value string
+		state string
+		want  string
+	}{
 		{"pwd", "/tmp/example\n", "filtered", "/tmp/example\n"},
 		{"git", " M file.txt\n", "filtered", " M file.txt\n"},
 		{"git-error", "fatal: not a git repository\n", "filtered", "fatal: not a git repository\n"},
@@ -142,18 +158,50 @@ func TestProjectionFilterFailureNeverReturnsInput(t *testing.T) {
 func TestProjectionBoundsTheMeasuredEntry(t *testing.T) {
 	const entryLimit = 12 * 1024
 	in := complete("pwd", "out", "err")
-	withheld := process.AuditExcerpt{State: "withheld", Reason: "entry_limit"}
-	command := process.AuditExcerpt{State: "filtered", Text: "pwd"}
-	stdout, stderr := process.AuditExcerpt{State: "filtered", Text: "out"}, process.AuditExcerpt{State: "filtered", Text: "err"}
+	withheld := process.AuditExcerpt{
+		State:  "withheld",
+		Reason: "entry_limit",
+	}
+	command := process.AuditExcerpt{
+		State: "filtered",
+		Text:  "pwd",
+	}
+	stdout, stderr := process.AuditExcerpt{
+		State: "filtered",
+		Text:  "out",
+	}, process.AuditExcerpt{
+		State: "filtered",
+		Text:  "err",
+	}
 	for name, test := range map[string]struct {
 		codec Size
 		want  process.AuditDetails
 	}{
-		"at the limit":    {(&sizes{entryLimit}).measure, process.AuditDetails{Command: command, Stdout: stdout, Stderr: stderr}},
-		"over once":       {(&sizes{entryLimit + 1, entryLimit}).measure, process.AuditDetails{Command: command, Stdout: withheld, Stderr: withheld}},
-		"still over":      {(&sizes{entryLimit + 1}).measure, process.AuditDetails{Command: withheld, Stdout: withheld, Stderr: withheld}},
-		"unmeasurable":    {unmeasured{}.measure, process.AuditDetails{Command: withheld, Stdout: withheld, Stderr: withheld}},
-		"without a codec": {nil, process.AuditDetails{Command: withheld, Stdout: withheld, Stderr: withheld}},
+		"at the limit": {(&sizes{entryLimit}).measure, process.AuditDetails{
+			Command: command,
+			Stdout:  stdout,
+			Stderr:  stderr,
+		}},
+		"over once": {(&sizes{entryLimit + 1, entryLimit}).measure, process.AuditDetails{
+			Command: command,
+			Stdout:  withheld,
+			Stderr:  withheld,
+		}},
+		"still over": {(&sizes{entryLimit + 1}).measure, process.AuditDetails{
+			Command: withheld,
+			Stdout:  withheld,
+			Stderr:  withheld,
+		}},
+		"unmeasurable": {unmeasured{}.measure, process.AuditDetails{
+			Command: withheld,
+			Stdout:  withheld,
+			Stderr:  withheld,
+		}},
+		"without a codec": {nil, process.AuditDetails{
+			Command: withheld,
+			Stdout:  withheld,
+			Stderr:  withheld,
+		}},
 	} {
 		if got := projectAudit(in, unchanged, test.codec); got != test.want {
 			t.Fatalf("%s: %+v", name, got)

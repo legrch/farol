@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // Digest makes the digests of the connector's evidence and of a published
@@ -14,8 +14,8 @@ import (
 type Digest struct{}
 
 var (
-	_ capability.CloseDigester = Digest{}
-	_ client.PublicationCodec  = Digest{}
+	_ capabilityport.CloseDigester = Digest{}
+	_ clientport.PublicationCodec  = Digest{}
 )
 
 type bindingRecord struct {

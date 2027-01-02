@@ -9,17 +9,29 @@ import (
 // generation, call ID, browser ordinal, provider status or a startup cache.
 // This independent application value is not a Computer or wire DTO.
 type TurnBinding struct {
-	ProfileID, BackendGeneration       string
-	OwnerID, SessionID, TaskID         string
-	TaskEpoch                          uint64
-	ParticipantID, TurnID, OperationID string
-	TurnGeneration                     uint64
+	ProfileID         string
+	BackendGeneration string
+	OwnerID           string
+	SessionID         string
+	TaskID            string
+	TaskEpoch         uint64
+	ParticipantID     string
+	TurnID            string
+	OperationID       string
+	TurnGeneration    uint64
 }
 
 // Identity is the logical turn of this admission.
 func (b TurnBinding) Identity() Identity {
-	return Identity{ProfileID: b.ProfileID, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID,
-		TurnID: b.TurnID, OperationID: b.OperationID, Generation: b.TurnGeneration}
+	return Identity{
+		ProfileID:   b.ProfileID,
+		OwnerID:     b.OwnerID,
+		SessionID:   b.SessionID,
+		TaskID:      b.TaskID,
+		TurnID:      b.TurnID,
+		OperationID: b.OperationID,
+		Generation:  b.TurnGeneration,
+	}
 }
 
 // Named reports that every identifier of the admission is well formed and its

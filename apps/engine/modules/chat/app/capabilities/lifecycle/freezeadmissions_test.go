@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -39,7 +39,12 @@ func TestFreezeRefusesNewEffectsButAllowsOriginalReplyAndCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	applyOK(t, s, h, acknowledge("cancel"))
-	applyOK(t, s, h, settle(turn.QuiescenceEvidence{Binding: b, ResultID: "cancel", Sequence: 14, Confirmed: true}))
+	applyOK(t, s, h, settle(turn.QuiescenceEvidence{
+		Binding:   b,
+		ResultID:  "cancel",
+		Sequence:  14,
+		Confirmed: true,
+	}))
 	applyOK(t, s, h, release(b.Reservation))
 	if _, err := retired(s, context.Background()); err != nil {
 		t.Fatal(err)
@@ -80,7 +85,7 @@ func TestFreezeBeforePhysicalSendRetainsKnownNotSent(t *testing.T) {
 			if boundary == "unguarded-verification" {
 				c, err = createOn(s, ctx, input("1"))
 			} else {
-				c, err = promoteAuthorized(ctx, s, admit(t, s, "1"), input("1"), sendAuthorizationFunc(func(ctx context.Context, current capability.SendCurrent) error {
+				c, err = promoteAuthorized(ctx, s, admit(t, s, "1"), input("1"), sendAuthorizationFunc(func(ctx context.Context, current capabilityport.SendCurrent) error {
 					if boundary == "before-final-guard" {
 						freeze()
 					}
@@ -135,7 +140,7 @@ func freezeDuringIntentWriteStopsTheBrowserBeforeHandoff(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			j.hook = func(w repo.JournalWrite) {
+			j.hook = func(w repoport.JournalWrite) {
 				if string(w.Entry.Kind) == kind {
 					if err := freezeOn(s, ctx); err != nil {
 						t.Fatal(err)

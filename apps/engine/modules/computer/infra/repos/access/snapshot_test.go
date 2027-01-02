@@ -7,12 +7,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	"golang.org/x/sys/unix"
+
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 )
 
 func TestNativeDiscoveryAcrossOuterExpiryFreshTurnReconnectAndColdRestore(t *testing.T) {
@@ -21,17 +22,17 @@ func TestNativeDiscoveryAcrossOuterExpiryFreshTurnReconnectAndColdRestore(t *tes
 	issuer := issuerLeases(t, f.store, f, ceiling, tasks)
 	first := admittedLease(t, issuer, authority.List)
 	f.clock.ms.Add(2000)
-	for _, l := range []capability.Execution{first, admittedLease(t, issuer, authority.List)} {
-		contract := leasedWorkspace(t, f, l, filesystem.New(f.home))
+	for _, l := range []capabilityport.Execution{first, admittedLease(t, issuer, authority.List)} {
+		contract := leasedWorkspace(t, f, l, filesystemclient.New(f.home))
 		if out, err := contract.Bootstrap(context.Background(), bootstrapRequest(".")); err != nil || out == nil || !out.Complete {
 			t.Fatalf("outer expiry bootstrap: %v", err)
 		}
-		if out, err := contract.Catalogue(context.Background(), workspace.CatalogueQuery{}); err != nil || out == nil {
+		if out, err := contract.Catalogue(context.Background(), workspacesvc.CatalogueQuery{}); err != nil || out == nil {
 			t.Fatalf("outer expiry catalogue: %v", err)
 		}
 	}
 	tasks.change(func(b *authority.Binding) { b.TurnID = "trusted-turn-2" })
-	n := &discoveryNative{Workspace: filesystem.New(f.home)}
+	n := &discoveryNative{Workspace: filesystemclient.New(f.home)}
 	out, err := leasedWorkspace(t, f, first, n).Bootstrap(context.Background(), bootstrapRequest("."))
 	if out != nil || len(n.inspections) != 0 {
 		t.Fatal("old turn entered native")
@@ -45,7 +46,7 @@ func TestNativeDiscoveryAcrossOuterExpiryFreshTurnReconnectAndColdRestore(t *tes
 		t.Fatalf("fresh trusted turn: %v", err)
 	}
 	store := restored(t, f)
-	old, err := leasedWorkspace(t, f, second, n).Catalogue(context.Background(), workspace.CatalogueQuery{})
+	old, err := leasedWorkspace(t, f, second, n).Catalogue(context.Background(), workspacesvc.CatalogueQuery{})
 	if old != nil {
 		t.Fatal("closed owner served cached collection")
 	}
@@ -87,13 +88,20 @@ func TestEveryMutationSerializesWithDisclosureSnapshot(t *testing.T) {
 					case "approval":
 						a := approval(f.approval)
 						a.ExpiresAt = a.ExpiresAt.Add(time.Hour)
-						err = f.store.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: 2, Approval: a})
+						err = f.store.UpdateApproval(context.Background(), repoport.ApprovalParams{
+							Revision: 2,
+							Approval: a,
+						})
 					case "approval-revoke":
 						err = f.store.RevokeApproval(context.Background(), 2)
 					case "participant":
 						id := f.participant
 						id.ParticipantID = "next"
-						_, err = f.store.Admit(context.Background(), repo.ParticipantParams{Revision: 2, Admission: f.admission, Participant: id})
+						_, err = f.store.Admit(context.Background(), repoport.ParticipantParams{
+							Revision:    2,
+							Admission:   f.admission,
+							Participant: id,
+						})
 					case "participant-revoke":
 						err = f.store.RevokeParticipant(context.Background(), "main")
 					}

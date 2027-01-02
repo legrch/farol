@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 )
 
 // returned is a join of calls that all came back.
@@ -29,7 +29,7 @@ func (o *opening) Error() string { return o.code }
 func (o *opening) Refused() bool { return o.refused }
 
 type ending struct {
-	capability.Profile
+	capabilityport.Profile
 	closes int
 	err    error
 }
@@ -38,9 +38,10 @@ func (e *ending) Close(context.Context) error { e.closes++; return e.err }
 
 // stalled is a lifetime whose opening and whose end wait for the test.
 type stalled struct {
-	capability.Profile
-	entered, release chan struct{}
-	closes           atomic.Int32
+	capabilityport.Profile
+	entered chan struct{}
+	release chan struct{}
+	closes  atomic.Int32
 }
 
 func (s *stalled) Close(context.Context) error {
@@ -71,30 +72,35 @@ func retiredWithin(t *testing.T, retire func(context.Context) error) error {
 // holding is a directory whose opening waits for the test.
 type holding struct {
 	working
-	entered, release chan struct{}
+	entered chan struct{}
+	release chan struct{}
 }
 
-func (h *holding) Open(context.Context) (repo.Scratch, error) {
+func (h *holding) Open(context.Context) (repoport.Scratch, error) {
 	close(h.entered)
 	<-h.release
-	return repo.Scratch{}, nil
+	return repoport.Scratch{}, nil
 }
 
 type working struct {
 	opens  int
 	err    error
-	closed []repo.ScratchJoins
+	closed []repoport.ScratchJoins
 }
 
-func (w *working) Open(ctx context.Context) (repo.Scratch, error) {
+func (w *working) Open(ctx context.Context) (repoport.Scratch, error) {
 	w.opens++
 	if ctx.Err() != nil {
-		return repo.Scratch{}, ctx.Err()
+		return repoport.Scratch{}, ctx.Err()
 	}
-	return repo.Scratch{Path: "/private/scratch", Device: 1, Inode: 2}, w.err
+	return repoport.Scratch{
+		Path:   "/private/scratch",
+		Device: 1,
+		Inode:  2,
+	}, w.err
 }
 
-func (w *working) Close(_ context.Context, joins repo.ScratchJoins) error {
+func (w *working) Close(_ context.Context, joins repoport.ScratchJoins) error {
 	w.closed = append(w.closed, joins)
 	return nil
 }
@@ -102,7 +108,7 @@ func (w *working) Close(_ context.Context, joins repo.ScratchJoins) error {
 // Nothing is opened by making the lifetime.
 func TestNewOpensNothing(t *testing.T) {
 	directory := &working{}
-	New(directory, func() (capability.Profile, error) { t.Fatal("opened by New"); return nil, nil }, context.WithTimeout, time.Now)
+	New(directory, func() (capabilityport.Profile, error) { t.Fatal("opened by New"); return nil, nil }, context.WithTimeout, time.Now)
 	if directory.opens != 0 {
 		t.Fatal("a scratch nobody asked for was opened")
 	}

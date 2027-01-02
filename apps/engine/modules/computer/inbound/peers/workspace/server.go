@@ -5,15 +5,17 @@ package workspace
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 )
 
 // workspaces is what this contract asks of the workspace service.
 type workspaces interface {
-	Read(context.Context, workspace.ReadQuery) (*workspace.ReadResult, error)
+	Read(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error)
 }
 
-type Server struct{ service workspaces }
+type Server struct {
+	service workspaces
+}
 
 func New(service workspaces) *Server {
 	return &Server{service: service}
@@ -21,7 +23,9 @@ func New(service workspaces) *Server {
 
 // Failure is safe to cross the module boundary. No raw native error is exposed.
 type Failure struct {
-	Code, Source, Retry string
+	Code   string
+	Source string
+	Retry  string
 	// Excluded says that an exclusion refuses the path.
 	Excluded bool
 }

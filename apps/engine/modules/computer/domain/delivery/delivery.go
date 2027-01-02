@@ -15,8 +15,10 @@ import (
 // Identity is selected by trusted composition. Generation is the current
 // computer publication, not a replacement for the original pending generation.
 type Identity struct {
-	ProfileID, OwnerID, ComputerID string
-	Generation                     uint64
+	ProfileID  string
+	OwnerID    string
+	ComputerID string
+	Generation uint64
 }
 
 // Valid reports an identity the delivery can serve: a profile and a computer as
@@ -35,10 +37,14 @@ func (i Identity) Same(other Identity) bool {
 // empty Backend is an edit of the historical journal, which this delivery never
 // owned.
 type Pending struct {
-	Backend                                           string // go-owner-v2 of this engine.
-	OperationID, ProfileID, WorkspaceID, RelativePath string
-	ComputerGeneration                                uint64
-	BeforeSHA256, SubmittedAt                         string // Raw SHA and injected UTC RFC3339 timestamp.
+	Backend            string // go-owner-v2 of this engine.
+	OperationID        string
+	ProfileID          string
+	WorkspaceID        string
+	RelativePath       string
+	ComputerGeneration uint64
+	BeforeSHA256       string
+	SubmittedAt        string // Raw SHA and injected UTC RFC3339 timestamp.
 }
 
 // Valid reports a pending edit in the stored form.
@@ -91,7 +97,13 @@ func (s Snapshot) Same(other Snapshot) bool {
 
 // After is what the replacement of s by next must read back.
 func (s Snapshot) After(next *Pending, invalidate bool, readback *Snapshot) Snapshot {
-	wanted := Snapshot{Revision: s.Revision + 1, Current: s.Current, Pending: next, VerificationInvalidated: s.VerificationInvalidated || invalidate, Checked: s.Checked}
+	wanted := Snapshot{
+		Revision:                s.Revision + 1,
+		Current:                 s.Current,
+		Pending:                 next,
+		VerificationInvalidated: s.VerificationInvalidated || invalidate,
+		Checked:                 s.Checked,
+	}
 	if invalidate {
 		wanted.Checked = ""
 	}
@@ -118,5 +130,9 @@ type Saved struct {
 
 // IdentityOf names the delivery owner before the store supplies a generation.
 func IdentityOf(root authority.PublicationIdentity) Identity {
-	return Identity{OwnerID: root.OwnerID, ProfileID: root.ProfileID, ComputerID: root.ComputerID}
+	return Identity{
+		OwnerID:    root.OwnerID,
+		ProfileID:  root.ProfileID,
+		ComputerID: root.ComputerID,
+	}
 }

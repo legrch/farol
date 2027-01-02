@@ -6,11 +6,11 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 )
 
 func TestOtherSystemsAreUnavailable(t *testing.T) {
-	if _, err := openFolder(t.TempDir()); !errors.Is(err, repo.ErrRegistryUnavailable) {
+	if _, err := openFolder(t.TempDir()); !errors.Is(err, repoport.ErrRegistryUnavailable) {
 		t.Fatal(err)
 	}
 }

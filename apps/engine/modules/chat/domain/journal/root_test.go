@@ -8,13 +8,30 @@ func TestValid(t *testing.T) {
 		in   Identity
 		want bool
 	}{
-		{"all set", Identity{Device: 1, Inode: 2, OwnerUID: 501}, true},
-		{"owner zero", Identity{Device: 1, Inode: 2}, true},
+		{"all set", Identity{
+			Device:   1,
+			Inode:    2,
+			OwnerUID: 501,
+		}, true},
+		{"owner zero", Identity{
+			Device: 1,
+			Inode:  2,
+		}, true},
 		{"zero value", Identity{}, false},
-		{"device zero", Identity{Inode: 2, OwnerUID: 501}, false},
-		{"inode zero", Identity{Device: 1, OwnerUID: 501}, false},
+		{"device zero", Identity{
+			Inode:    2,
+			OwnerUID: 501,
+		}, false},
+		{"inode zero", Identity{
+			Device:   1,
+			OwnerUID: 501,
+		}, false},
 		{"owner only", Identity{OwnerUID: 501}, false},
-		{"maximum", Identity{Device: ^uint64(0), Inode: ^uint64(0), OwnerUID: ^uint32(0)}, true},
+		{"maximum", Identity{
+			Device:   ^uint64(0),
+			Inode:    ^uint64(0),
+			OwnerUID: ^uint32(0),
+		}, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -33,7 +50,11 @@ func TestMatchesRetiredCopies(t *testing.T) {
 	for _, d := range values {
 		for _, i := range values {
 			for _, o := range owners {
-				a := Identity{Device: d, Inode: i, OwnerUID: o}
+				a := Identity{
+					Device:   d,
+					Inode:    i,
+					OwnerUID: o,
+				}
 				if got, want := a.Valid(), a.Device != 0 && a.Inode != 0; got != want {
 					t.Fatalf("Valid(%+v) = %v, retired = %v", a, got, want)
 				}

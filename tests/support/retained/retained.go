@@ -35,18 +35,40 @@ func compaction(o session.Operation) codec.Member {
 		}
 		return *s
 	}
-	return codec.Member{Name: "operation", Value: append(o.Request.Value(),
-		codec.Member{Name: "sourceEpoch", Value: float64(o.SourceEpoch)}, codec.Member{Name: "summaryDispatch", Value: string(o.SummaryDispatch)},
-		codec.Member{Name: "checkpointId", Value: optional(o.CheckpointID)}, codec.Member{Name: "hostContextRef", Value: optional(o.HostContextRef)})}
+	return codec.Member{
+		Name: "operation",
+		Value: append(o.Request.Value(),
+			codec.Member{
+				Name:  "sourceEpoch",
+				Value: float64(o.SourceEpoch),
+			}, codec.Member{
+				Name:  "summaryDispatch",
+				Value: string(o.SummaryDispatch),
+			},
+			codec.Member{
+				Name:  "checkpointId",
+				Value: optional(o.CheckpointID),
+			}, codec.Member{
+				Name:  "hostContextRef",
+				Value: optional(o.HostContextRef),
+			}),
+	}
 }
 
 func phase(p session.Phase) codec.Member {
-	return codec.Member{Name: "phase", Value: string(p)}
+	return codec.Member{
+		Name:  "phase",
+		Value: string(p),
+	}
 }
 
 // Begun is s with the compaction of request just opened.
 func Begun(s session.Session, request session.Request) session.Session {
-	return Stored(s, phase(session.Quiescing), compaction(session.Operation{Request: request, SourceEpoch: s.SourceEpoch(), SummaryDispatch: session.NotObserved}))
+	return Stored(s, phase(session.Quiescing), compaction(session.Operation{
+		Request:         request,
+		SourceEpoch:     s.SourceEpoch(),
+		SummaryDispatch: session.NotObserved,
+	}))
 }
 
 // Offered is s with its stored checkpoint offered to the host.
@@ -63,7 +85,10 @@ func Confirmed(s session.Session, reference string) session.Session {
 
 // Unknown is s stopped by code with the outcome of its compaction not known.
 func Unknown(s session.Session, code string) session.Session {
-	return Stored(s, phase(session.OutcomeUnknown), codec.Member{Name: "blockedCode", Value: code})
+	return Stored(s, phase(session.OutcomeUnknown), codec.Member{
+		Name:  "blockedCode",
+		Value: code,
+	})
 }
 
 // Attempt is the record of how far a summary request came.
@@ -75,37 +100,112 @@ func Attempt(a session.Attempt) []byte {
 		return *s
 	}
 	return record("context_summary_attempt", "attempt", codec.Object{
-		{Name: "schemaVersion", Value: 1.0}, {Name: "operationId", Value: a.OperationID},
-		{Name: "binding", Value: a.Binding.Value()}, {Name: "source", Value: string(a.Source)},
-		{Name: "sourceBoundary", Value: a.SourceBoundary}, {Name: "phase", Value: string(a.Phase)},
-		{Name: "conversationUrl", Value: optional(a.ConversationURL)},
-		{Name: "turnUserId", Value: optional(a.TurnUserID)},
-		{Name: "turnAssistantId", Value: optional(a.TurnAssistantID)},
+		{
+			Name:  "schemaVersion",
+			Value: 1.0,
+		}, {
+			Name:  "operationId",
+			Value: a.OperationID,
+		},
+		{
+			Name:  "binding",
+			Value: a.Binding.Value(),
+		}, {
+			Name:  "source",
+			Value: string(a.Source),
+		},
+		{
+			Name:  "sourceBoundary",
+			Value: a.SourceBoundary,
+		}, {
+			Name:  "phase",
+			Value: string(a.Phase),
+		},
+		{
+			Name:  "conversationUrl",
+			Value: optional(a.ConversationURL),
+		},
+		{
+			Name:  "turnUserId",
+			Value: optional(a.TurnUserID),
+		},
+		{
+			Name:  "turnAssistantId",
+			Value: optional(a.TurnAssistantID),
+		},
 	})
 }
 
 // Original is the record of the history a summary was asked from.
 func Original(o session.Original) []byte {
 	return record("context_source", "source", codec.Object{
-		{Name: "schemaVersion", Value: 1.0}, {Name: "operationId", Value: o.OperationID},
-		{Name: "binding", Value: o.Binding.Value()}, {Name: "source", Value: string(o.Source)},
-		{Name: "sourceBoundary", Value: o.SourceBoundary}, {Name: "variant", Value: string(o.Variant)},
-		{Name: "history", Value: o.History},
+		{
+			Name:  "schemaVersion",
+			Value: 1.0,
+		}, {
+			Name:  "operationId",
+			Value: o.OperationID,
+		},
+		{
+			Name:  "binding",
+			Value: o.Binding.Value(),
+		}, {
+			Name:  "source",
+			Value: string(o.Source),
+		},
+		{
+			Name:  "sourceBoundary",
+			Value: o.SourceBoundary,
+		}, {
+			Name:  "variant",
+			Value: string(o.Variant),
+		},
+		{
+			Name:  "history",
+			Value: o.History,
+		},
 	})
 }
 
 // Summary is the record of the content a summary gave.
 func Summary(s session.Summary) []byte {
 	return record("context_summary", "summary", codec.Object{
-		{Name: "schemaVersion", Value: 1.0}, {Name: "operationId", Value: s.OperationID},
-		{Name: "binding", Value: s.Binding.Value()}, {Name: "providerOperationId", Value: s.ProviderOperationID},
-		{Name: "sourceCursor", Value: s.SourceCursor}, {Name: "content", Value: s.Content.Value()},
+		{
+			Name:  "schemaVersion",
+			Value: 1.0,
+		}, {
+			Name:  "operationId",
+			Value: s.OperationID,
+		},
+		{
+			Name:  "binding",
+			Value: s.Binding.Value(),
+		}, {
+			Name:  "providerOperationId",
+			Value: s.ProviderOperationID,
+		},
+		{
+			Name:  "sourceCursor",
+			Value: s.SourceCursor,
+		}, {
+			Name:  "content",
+			Value: s.Content.Value(),
+		},
 	})
 }
 
 func record(kind, name string, value codec.Object) []byte {
 	return append(session.Encode(codec.Object{
-		{Name: "schemaVersion", Value: 1.0}, {Name: "kind", Value: kind}, {Name: name, Value: value},
+		{
+			Name:  "schemaVersion",
+			Value: 1.0,
+		}, {
+			Name:  "kind",
+			Value: kind,
+		}, {
+			Name:  name,
+			Value: value,
+		},
 	}), '\n')
 }
 

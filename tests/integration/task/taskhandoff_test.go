@@ -15,33 +15,33 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	budgetcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
+	turncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
+	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/tests/support/taskfixture"
 )
 
 type taskHandoffFixture struct {
 	*taskProfileTestFixture
-	grant capability.HandoffGrant
+	grant capabilityport.HandoffGrant
 	// caller is the participant of the call: its publication and lease.
-	caller    capability.HandoffCaller
+	caller    capabilityport.HandoffCaller
 	withdrawn atomic.Bool
 }
 
 // handoffBuild stands for the turns of composition, so that a test can wrap the
 // client of each.
-type handoffBuild func(capability.SelectedJournal, client.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error)
+type handoffBuild func(capabilityport.SelectedJournal, clientport.ProfileClient, peerport.Authority, bool) (capabilityport.HandoffTurn, error)
 
-func (b handoffBuild) Build(route capability.SelectedJournal, over client.ProfileClient, authority peer.Authority, effects bool) (capability.HandoffTurn, error) {
+func (b handoffBuild) Build(route capabilityport.SelectedJournal, over clientport.ProfileClient, authority peerport.Authority, effects bool) (capabilityport.HandoffTurn, error) {
 	return b(route, over, authority, effects)
 }
 
@@ -56,12 +56,40 @@ func taskHandoffOver(t *testing.T, over *taskProfileTestFixture) *taskHandoffFix
 	f := &taskHandoffFixture{taskProfileTestFixture: over}
 	f.profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 		selection := selected.Selection
-		return codexclient.New(codexclient.Options{Selection: selection, Followup: selected.Followup, Message: selected.Message, Boundary: f.task.Pipe, Now: func() time.Time { return selection.GrantedAt.Add(time.Minute) }, Recheck: grant, RecheckDispatch: dispatch})
+		return codexclient.New(codexclient.Options{
+			Selection:       selection,
+			Followup:        selected.Followup,
+			Message:         selected.Message,
+			Boundary:        f.task.Pipe,
+			Now:             func() time.Time { return selection.GrantedAt.Add(time.Minute) },
+			Recheck:         grant,
+			RecheckDispatch: dispatch,
+		})
 	}
-	message := codexclient.MessageQualification{Selection: f.input.Selection, Witness: codexclient.MessageSchemaWitness{Kind: codexclient.MessageSchemaKind, Protocol: f.input.Selection.Protocol, BaseSchemaSHA256: f.input.Selection.SchemaSHA256, SchemaSHA256: strings.Repeat("9", 64)}}
-	f.grant = capability.HandoffGrant{Origin: codex.ProfileOrigin{ProfileID: f.profile.peer.ProfileId, BackendGeneration: f.profile.peer.BackendGeneration, OwnerID: "owner"},
-		Selection: codexclient.ProfileSelection{Selection: f.input.Selection, Followup: f.input.Followup, Message: message},
-		Authority: f.task.Authority, See: true, Control: true}
+	message := codexclient.MessageQualification{
+		Selection: f.input.Selection,
+		Witness: codexclient.MessageSchemaWitness{
+			Kind:             codexclient.MessageSchemaKind,
+			Protocol:         f.input.Selection.Protocol,
+			BaseSchemaSHA256: f.input.Selection.SchemaSHA256,
+			SchemaSHA256:     strings.Repeat("9", 64),
+		},
+	}
+	f.grant = capabilityport.HandoffGrant{
+		Origin: codex.ProfileOrigin{
+			ProfileID:         f.profile.peer.ProfileId,
+			BackendGeneration: f.profile.peer.BackendGeneration,
+			OwnerID:           "owner",
+		},
+		Selection: codexclient.ProfileSelection{
+			Selection: f.input.Selection,
+			Followup:  f.input.Followup,
+			Message:   message,
+		},
+		Authority: f.task.Authority,
+		See:       true,
+		Control:   true,
+	}
 	f.caller = func(context.Context) error {
 		if f.withdrawn.Load() {
 			return domain.ErrUnavailable
@@ -80,10 +108,21 @@ func (f *taskHandoffFixture) send(t *testing.T, ctx context.Context, action task
 		t.Fatal(err)
 	}
 	defer release()
-	effect := capability.HandoffEffect{Action: action, OperationID: operation, TaskID: "task", Message: "handed off " + operation}
+	effect := capabilityport.HandoffEffect{
+		Action:      action,
+		OperationID: operation,
+		TaskID:      "task",
+		Message:     "handed off " + operation,
+	}
 	if action == task.Create {
 		b := f.input.Selection.Binding
-		effect.Selection = task.Selection{Provider: b.Provider, ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}
+		effect.Selection = task.Selection{
+			Provider:    b.Provider,
+			ProjectID:   b.ProjectID,
+			WorkspaceID: b.WorkspaceID,
+			ModelAlias:  b.ModelAlias,
+			Effort:      b.Effort,
+		}
 	} else {
 		effect.DispatchID = "create"
 	}
@@ -91,7 +130,10 @@ func (f *taskHandoffFixture) send(t *testing.T, ctx context.Context, action task
 	if action == task.Continue {
 		turnID = f.scope(2) // A follow-up is its own turn.
 	}
-	return f.profile.Dispatch(ctx, capability.HandoffScope{Turn: turnID, Grant: &grant}, effect)
+	return f.profile.Dispatch(ctx, capabilityport.HandoffScope{
+		Turn:  turnID,
+		Grant: &grant,
+	}, effect)
 }
 
 // keptBack requires that the stored operation says nothing of it was sent.
@@ -123,7 +165,11 @@ func (f *taskHandoffFixture) hooked(hook func(context.Context, task.Intent, func
 
 func TestTaskHandoffCloseDefeatsLateAdmissionWithoutProviderSend(t *testing.T) {
 	f := taskHandoffSetup(t, false)
-	j := &taskProfileBlockedAdmission{TaskRuntimeTestMemory: f.task.Store, entered: make(chan struct{}), release: make(chan struct{})}
+	j := &taskProfileBlockedAdmission{
+		TaskRuntimeTestMemory: f.task.Store,
+		entered:               make(chan struct{}),
+		release:               make(chan struct{}),
+	}
 	f.profile.journal.Journal = j
 	done := make(chan task.Receipt, 1)
 	go func() {
@@ -202,7 +248,10 @@ func TestTaskHandoffParticipantWithdrawalBetweenCreateWritesRetainsOriginalThrea
 func (f *taskHandoffFixture) observe(t *testing.T, at task.Reference) {
 	t.Helper()
 	grant := f.grant
-	err := f.profile.Read(context.Background(), capability.HandoffScope{Turn: f.scope(1), Grant: &grant}, func(ctx context.Context, turnID capability.HandoffTurn, route capability.SelectedJournal) error {
+	err := f.profile.Read(context.Background(), capabilityport.HandoffScope{
+		Turn:  f.scope(1),
+		Grant: &grant,
+	}, func(ctx context.Context, turnID capabilityport.HandoffTurn, route capabilityport.SelectedJournal) error {
 		before, err := route.Read(ctx, "task")
 		if err != nil {
 			return err
@@ -215,7 +264,10 @@ func (f *taskHandoffFixture) observe(t *testing.T, at task.Reference) {
 		if err != nil {
 			return err
 		}
-		return route.Observe(ctx, repo.ObserveParams{Snapshot: *before, Task: next})
+		return route.Observe(ctx, repoport.ObserveParams{
+			Snapshot: *before,
+			Task:     next,
+		})
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -230,7 +282,10 @@ func TestTaskHandoffParticipantWithdrawalDuringContinueHistoryPreventsNewTurn(t 
 		t.Fatal(created, err)
 	}
 	f.task.Pipe.Complete("turn-1")
-	f.observe(t, task.Reference{ThreadID: "thread-exact", TurnID: "turn-1"})
+	f.observe(t, task.Reference{
+		ThreadID: "thread-exact",
+		TurnID:   "turn-1",
+	})
 	launches := f.task.Pipe.Launches.Load()
 	var listed atomic.Bool
 	f.task.Pipe.Notifications = func(q taskfixture.TaskIngressTestRPC) [][]byte {
@@ -263,9 +318,15 @@ func TestTaskHandoffContinueLoadsTheThreadOnceAndStartsOneTurn(t *testing.T) {
 		t.Fatal(created, err)
 	}
 	f.task.Pipe.Complete("turn-1")
-	f.observe(t, task.Reference{ThreadID: "thread-exact", TurnID: "turn-1"})
+	f.observe(t, task.Reference{
+		ThreadID: "thread-exact",
+		TurnID:   "turn-1",
+	})
 	receipt, err := f.send(t, ctx, task.Continue, "follow")
-	if err != nil || receipt.State != task.Known || receipt.Reference != (task.Reference{ThreadID: "thread-exact", TurnID: "turn-2"}) {
+	if err != nil || receipt.State != task.Known || receipt.Reference != (task.Reference{
+		ThreadID: "thread-exact",
+		TurnID:   "turn-2",
+	}) {
 		t.Fatal(receipt, err)
 	}
 	f.wrote(t, 1, 2)
@@ -289,7 +350,10 @@ func TestTaskHandoffDispatchGuardRejectsCrossedOriginalIntent(t *testing.T) {
 				case "operation":
 					changed.OperationID = "other-operation"
 				case "parent":
-					changed.Parent = task.Parent{ThreadID: "other-thread", TurnID: "other-parent"}
+					changed.Parent = task.Parent{
+						ThreadID: "other-thread",
+						TurnID:   "other-parent",
+					}
 				case "digest":
 					changed.Digest = "other-digest"
 				case "action":
@@ -315,8 +379,8 @@ type taskHandoffBoundary struct{}
 // taskHandoffOrder observes the ports the write boundary crosses, in order. None
 // of them is called under the profile lock.
 type taskHandoffOrder struct {
-	repo.AdmissionJournal
-	peer.Authority
+	repoport.AdmissionJournal
+	peerport.Authority
 	t      *testing.T
 	f      *taskHandoffFixture
 	calls  []string
@@ -325,7 +389,12 @@ type taskHandoffOrder struct {
 }
 
 func taskHandoffObserve(t *testing.T, f *taskHandoffFixture) *taskHandoffOrder {
-	o := &taskHandoffOrder{AdmissionJournal: f.task.Store, Authority: f.task.Authority, t: t, f: f}
+	o := &taskHandoffOrder{
+		AdmissionJournal: f.task.Store,
+		Authority:        f.task.Authority,
+		t:                t,
+		f:                f,
+	}
 	f.profile.journal.Journal, f.grant.Authority = o, o
 	caller := f.caller
 	f.caller = func(ctx context.Context) error {
@@ -353,12 +422,12 @@ func (o *taskHandoffOrder) log(ctx context.Context, call string) {
 	}
 }
 
-func (o *taskHandoffOrder) Lookup(ctx context.Context, id string) (*repo.OperationRecord, error) {
+func (o *taskHandoffOrder) Lookup(ctx context.Context, id string) (*repoport.OperationRecord, error) {
 	o.log(ctx, "lookup")
 	return o.AdmissionJournal.Lookup(ctx, id)
 }
 
-func (o *taskHandoffOrder) Read(ctx context.Context, id string) (*repo.Snapshot, error) {
+func (o *taskHandoffOrder) Read(ctx context.Context, id string) (*repoport.Snapshot, error) {
 	o.log(ctx, "read")
 	return o.AdmissionJournal.Read(ctx, id)
 }
@@ -423,8 +492,13 @@ func TestTaskHandoffDispatchRecheckOrder(t *testing.T) {
 			case <-time.After(3 * time.Second):
 				t.Fatal("dispatch recheck not reached")
 			}
-			want := map[string]string{"create": "lookup recheck caller caller", "message": "lookup read recheck caller caller",
-				"fenced-by-authority": "lookup recheck caller", "closed-by-participant": "lookup recheck caller caller", "cancelled": ""}[cut]
+			want := map[string]string{
+				"create":                "lookup recheck caller caller",
+				"message":               "lookup read recheck caller caller",
+				"fenced-by-authority":   "lookup recheck caller",
+				"closed-by-participant": "lookup recheck caller caller",
+				"cancelled":             "",
+			}[cut]
 			if got := strings.Join(order.calls, " "); got != want {
 				t.Fatalf("dispatch recheck order %q, want %q", got, want)
 			}
@@ -447,9 +521,10 @@ func TestTaskHandoffDispatchRecheckOrder(t *testing.T) {
 // withdraws the route during it stops that write.
 func TestTaskHandoffWithholdsTheWriteWhenTheRouteBreaksDuringTheParticipantRead(t *testing.T) {
 	for _, c := range []struct {
-		name          string
-		writes, asked int
-		cut           func(*testing.T, *taskHandoffFixture)
+		name   string
+		writes int
+		asked  int
+		cut    func(*testing.T, *taskHandoffFixture)
 	}{
 		{"unreadable", 0, 2, func(_ *testing.T, f *taskHandoffFixture) { f.task.Store.Broken.Store(true) }},
 		{"fenced", 0, 2, func(t *testing.T, f *taskHandoffFixture) { f.route(t, f.scope(1)).Fence() }},
@@ -499,7 +574,10 @@ func TestTaskHandoffCloseOrderJoinsErrorsAndWaiterStaysUnknown(t *testing.T) {
 	if receipt, err := f.send(t, ctx, task.Create, "create"); err != nil || receipt.State != task.Known {
 		t.Fatal(receipt, err)
 	}
-	c, reference := f.profile.original, task.Reference{ThreadID: "thread-exact", TurnID: "turn-1"}
+	c, reference := f.profile.original, task.Reference{
+		ThreadID: "thread-exact",
+		TurnID:   "turn-1",
+	}
 	if _, err := c.Observe(ctx, f.input.Selection.Binding, reference); err != nil {
 		t.Fatal("connected original not observable", err)
 	}
@@ -542,7 +620,7 @@ func TestTaskHandoffCloseOrderJoinsErrorsAndWaiterStaysUnknown(t *testing.T) {
 // taskHandoffProvider replaces the qualification or the dispatch of the concrete
 // client the handoff composes its turn over.
 type taskHandoffProvider struct {
-	client.ProfileClient
+	clientport.ProfileClient
 	// support runs first and names the context the concrete client qualifies in.
 	support func(context.Context) (context.Context, error)
 	// qualify is told of each entry of Supports, and returns what is told of its
@@ -565,7 +643,7 @@ func (p taskHandoffProvider) Supports(ctx context.Context, b task.Binding) (capa
 	return p.ProfileClient.Supports(ctx, b)
 }
 
-func (p taskHandoffProvider) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (p taskHandoffProvider) DispatchObserved(ctx context.Context, d clientport.Dispatch, progress func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	if p.dispatch != nil {
 		return p.dispatch(ctx, progress)
 	}
@@ -574,7 +652,7 @@ func (p taskHandoffProvider) DispatchObserved(ctx context.Context, d client.Disp
 
 func (f *taskHandoffFixture) provider(wrapped taskHandoffProvider) {
 	build := f.profile.build
-	f.profile.build = func(route capability.SelectedJournal, over client.ProfileClient, authority peer.Authority, effects bool) (capability.HandoffTurn, error) {
+	f.profile.build = func(route capabilityport.SelectedJournal, over clientport.ProfileClient, authority peerport.Authority, effects bool) (capabilityport.HandoffTurn, error) {
 		wrapped.ProfileClient = over
 		return build(route, wrapped, authority, effects)
 	}
@@ -584,7 +662,7 @@ func (f *taskHandoffFixture) provider(wrapped taskHandoffProvider) {
 // with the end of that execution.
 func taskHandoffBudget(t *testing.T) (context.Context, time.Time, <-chan struct{}) {
 	t.Helper()
-	budgets := budget.New(time.Now, context.WithDeadline)
+	budgets := budgetcap.New(time.Now, context.WithDeadline)
 	deadline := time.Now().Add(2100 * time.Millisecond).Truncate(time.Millisecond)
 	ctx, cancel, err := budgets.Effect(context.Background(), strconv.FormatInt(deadline.UnixMilli(), 10))
 	if err != nil {
@@ -624,7 +702,11 @@ func (x *taskHandoffExpiry) within(parent context.Context, at time.Time) (contex
 	if !at.Equal(x.end) {
 		return context.WithDeadline(parent, at)
 	}
-	return &taskHandoffExpiry{Context: parent, end: x.end, over: x.over}, func() {}
+	return &taskHandoffExpiry{
+		Context: parent,
+		end:     x.end,
+		over:    x.over,
+	}, func() {}
 }
 
 func (x *taskHandoffExpiry) Deadline() (time.Time, bool) { return x.end, true }
@@ -639,12 +721,12 @@ func (x *taskHandoffExpiry) Err() error {
 }
 
 type taskHandoffSettlement struct {
-	repo.AdmissionJournal
+	repoport.AdmissionJournal
 	t        *testing.T
 	finished bool
 }
 
-func (j *taskHandoffSettlement) Finish(ctx context.Context, p repo.FinishParams) error {
+func (j *taskHandoffSettlement) Finish(ctx context.Context, p repoport.FinishParams) error {
 	if ctx.Err() != nil {
 		j.t.Error("the end of the execution cancelled settlement", ctx.Err())
 	}
@@ -656,10 +738,16 @@ func TestTaskHandoffDeadlineSettlementAndLostACKRetainOriginalOperation(t *testi
 	for _, mode := range []string{"ack-before-execution", "ack-after-execution", "lost-ack"} {
 		t.Run(mode, func(t *testing.T) {
 			f := taskHandoffSetup(t, false)
-			journal := &taskHandoffSettlement{AdmissionJournal: f.task.Store, t: t}
+			journal := &taskHandoffSettlement{
+				AdmissionJournal: f.task.Store,
+				t:                t,
+			}
 			f.profile.journal.Journal = journal
 			ctx, end, _ := taskHandoffBudget(t)
-			reference := task.Reference{ThreadID: "thread-exact", TurnID: "turn-1"}
+			reference := task.Reference{
+				ThreadID: "thread-exact",
+				TurnID:   "turn-1",
+			}
 			dispatched := 0
 			bounded := func(execution context.Context) (context.Context, error) {
 				if actual, ok := execution.Deadline(); !ok || !actual.Equal(end) {
@@ -667,24 +755,31 @@ func TestTaskHandoffDeadlineSettlementAndLostACKRetainOriginalOperation(t *testi
 				}
 				return execution, nil
 			}
-			f.provider(taskHandoffProvider{support: bounded, dispatch: func(execution context.Context, record func(task.Reference) error) (task.Receipt, error) {
-				dispatched++
-				_, _ = bounded(execution)
-				if err := record(reference); err != nil {
-					return task.Receipt{}, err
-				}
-				if mode != "ack-before-execution" {
-					select {
-					case <-execution.Done():
-					case <-time.After(3 * time.Second):
-						t.Error("the execution of the provider does not end")
+			f.provider(taskHandoffProvider{
+				support: bounded,
+				dispatch: func(execution context.Context, record func(task.Reference) error) (task.Receipt, error) {
+					dispatched++
+					_, _ = bounded(execution)
+					if err := record(reference); err != nil {
+						return task.Receipt{}, err
 					}
-				}
-				if mode == "lost-ack" {
-					return task.Receipt{}, execution.Err()
-				}
-				return task.Receipt{State: task.Known, Reference: reference, Lifecycle: task.Running}, nil
-			}})
+					if mode != "ack-before-execution" {
+						select {
+						case <-execution.Done():
+						case <-time.After(3 * time.Second):
+							t.Error("the execution of the provider does not end")
+						}
+					}
+					if mode == "lost-ack" {
+						return task.Receipt{}, execution.Err()
+					}
+					return task.Receipt{
+						State:     task.Known,
+						Reference: reference,
+						Lifecycle: task.Running,
+					}, nil
+				},
+			})
 			receipt, err := f.send(t, ctx, task.Create, "create")
 			if dispatched != 1 {
 				t.Fatal("not dispatched once", dispatched, receipt, err)
@@ -731,9 +826,12 @@ func TestTaskHandoffExpiredExecutionReachesNoAdmissionOrProvider(t *testing.T) {
 			}
 			// The execution ends 2 s, the part kept for settlement, before the total.
 			settlement := time.Now().Add(20 * time.Second).Truncate(time.Millisecond)
-			expiry := &taskHandoffExpiry{end: settlement.Add(-2 * time.Second), over: make(chan struct{})}
-			budgets := budget.New(expiry.now, expiry.within)
-			limited, err := turn.New(provider.NewProgress, budgets)
+			expiry := &taskHandoffExpiry{
+				end:  settlement.Add(-2 * time.Second),
+				over: make(chan struct{}),
+			}
+			budgets := budgetcap.New(expiry.now, expiry.within)
+			limited, err := turncap.New(providerclient.NewProgress, budgets)
 			if err != nil {
 				t.Fatal(err)
 			}

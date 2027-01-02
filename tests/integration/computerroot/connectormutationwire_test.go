@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
@@ -35,7 +35,11 @@ func connectorMutationInvoke(t *testing.T, s *computerConnector, method, operati
 	if handler.Handle == nil {
 		t.Fatal("missing registered mutation route", method)
 	}
-	out, err := handler.Handle(context.Background(), envelope.Request{RequestID: "request", OperationID: operation, Body: body})
+	out, err := handler.Handle(context.Background(), envelope.Request{
+		RequestID:   "request",
+		OperationID: operation,
+		Body:        body,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +48,13 @@ func connectorMutationInvoke(t *testing.T, s *computerConnector, method, operati
 
 func connectorWireWrite(t *testing.T, s *computerConnector) wire.ComputerConnectorWrite {
 	t.Helper()
-	return wire.ComputerConnectorWrite{Execution: connectorEndpointOf(t, s).current(t).Execution, CallId: "write-call", WorkspaceId: "work", RelativePath: "note.md", Content: "new"}
+	return wire.ComputerConnectorWrite{
+		Execution:    connectorEndpointOf(t, s).current(t).Execution,
+		CallId:       "write-call",
+		WorkspaceId:  "work",
+		RelativePath: "note.md",
+		Content:      "new",
+	}
 }
 
 func connectorWireResult(t *testing.T, out *envelope.Outcome) wire.ComputerConnectorMutationResponse {
@@ -63,7 +73,17 @@ func TestConnectorMutationWireRoundTripAndReadAfterReconnect(t *testing.T) {
 	if first.Origin.Binding != connectorEndpointOf(t, s).current(t).Endpoint.Binding || first.Origin.Execution != in.Execution || first.Origin.CallId != in.CallId || first.Receipt == nil || first.Receipt.Operation != "write" || first.Origin.Binding.ConnectorGeneration != "9007199254740993" {
 		t.Fatal("crossed original write")
 	}
-	edit := wire.ComputerConnectorEdit{Execution: in.Execution, CallId: "edit-call", WorkspaceId: in.WorkspaceId, RelativePath: in.RelativePath, ExpectedSHA256: first.Receipt.AfterSHA256, Edits: []wire.ComputerTextEdit{{OldText: "new", NewText: "edited"}}}
+	edit := wire.ComputerConnectorEdit{
+		Execution:      in.Execution,
+		CallId:         "edit-call",
+		WorkspaceId:    in.WorkspaceId,
+		RelativePath:   in.RelativePath,
+		ExpectedSHA256: first.Receipt.AfterSHA256,
+		Edits: []wire.ComputerTextEdit{{
+			OldText: "new",
+			NewText: "edited",
+		}},
+	}
 	second := connectorWireResult(t, connectorMutationInvoke(t, s, "computer.workspace.edit", "edit-operation", edit))
 	if second.Receipt == nil || second.Receipt.BeforeSHA256 == nil || *second.Receipt.BeforeSHA256 != first.Receipt.AfterSHA256 || second.Origin.Operation != "edit" || second.Receipt.Replacements != 1 {
 		t.Fatal("edit preimage lost")
@@ -72,7 +92,13 @@ func TestConnectorMutationWireRoundTripAndReadAfterReconnect(t *testing.T) {
 		t.Fatal("duplicate executed or became retryable")
 	}
 	reconnectMutationFixture(t, s, launch)
-	read := wire.ComputerConnectorMutationRead{Execution: connectorEndpointOf(t, s).current(t).Execution, CallId: "read-current", OperationId: "write-operation", WorkspaceId: in.WorkspaceId, RelativePath: in.RelativePath}
+	read := wire.ComputerConnectorMutationRead{
+		Execution:    connectorEndpointOf(t, s).current(t).Execution,
+		CallId:       "read-current",
+		OperationId:  "write-operation",
+		WorkspaceId:  in.WorkspaceId,
+		RelativePath: in.RelativePath,
+	}
 	result := connectorWireResult(t, connectorMutationInvoke(t, s, "computer.workspace.mutation.read", "", read))
 	if result.Execution != read.Execution || result.CallId != read.CallId || result.Origin != first.Origin || result.Execution == result.Origin.Execution || result.Receipt.AfterSHA256 != first.Receipt.AfterSHA256 || native.calls != 2 || journal.admits != 2 || journal.loads != 0 {
 		t.Fatal("retained observation rewrote original or executed again")
@@ -81,13 +107,25 @@ func TestConnectorMutationWireRoundTripAndReadAfterReconnect(t *testing.T) {
 
 func TestConnectorRemoveWireRetainsOriginalResultWithoutReplay(t *testing.T) {
 	s, _, journal, native, launch := connectorMutationFixture(t)
-	in := wire.ComputerConnectorRemove{Execution: connectorEndpointOf(t, s).current(t).Execution, CallId: "remove-call", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64)}
+	in := wire.ComputerConnectorRemove{
+		Execution:      connectorEndpointOf(t, s).current(t).Execution,
+		CallId:         "remove-call",
+		WorkspaceId:    "work",
+		RelativePath:   "note.md",
+		ExpectedSHA256: strings.Repeat("a", 64),
+	}
 	first := connectorWireResult(t, connectorMutationInvoke(t, s, "computer.workspace.remove", "remove-operation", in))
 	if first.Receipt != nil || first.RemoveReceipt == nil || first.RemoveReceipt.BeforeSHA256 != in.ExpectedSHA256 || first.Origin.Operation != "remove" {
 		t.Fatal("remove receipt was crossed or replaced")
 	}
 	reconnectMutationFixture(t, s, launch)
-	read := wire.ComputerConnectorMutationRead{Execution: connectorEndpointOf(t, s).current(t).Execution, CallId: "observe-call", OperationId: "remove-operation", WorkspaceId: "work", RelativePath: "note.md"}
+	read := wire.ComputerConnectorMutationRead{
+		Execution:    connectorEndpointOf(t, s).current(t).Execution,
+		CallId:       "observe-call",
+		OperationId:  "remove-operation",
+		WorkspaceId:  "work",
+		RelativePath: "note.md",
+	}
 	observed := connectorWireResult(t, connectorMutationInvoke(t, s, "computer.workspace.mutation.read", "", read))
 	if observed.RemoveReceipt == nil || *observed.RemoveReceipt != *first.RemoveReceipt || observed.Origin != first.Origin || native.calls != 1 || journal.admits != 1 {
 		t.Fatal("remove replayed or original receipt lost")
@@ -98,7 +136,13 @@ func TestConnectorRemoveRequiresWriteGrantAndApprovedTarget(t *testing.T) {
 	for _, mode := range []string{"read-only", "outside"} {
 		t.Run(mode, func(t *testing.T) {
 			s, access, journal, native, _ := connectorMutationFixture(t)
-			in := wire.ComputerConnectorRemove{Execution: connectorEndpointOf(t, s).current(t).Execution, CallId: "remove", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64)}
+			in := wire.ComputerConnectorRemove{
+				Execution:      connectorEndpointOf(t, s).current(t).Execution,
+				CallId:         "remove",
+				WorkspaceId:    "work",
+				RelativePath:   "note.md",
+				ExpectedSHA256: strings.Repeat("a", 64),
+			}
 			if mode == "read-only" {
 				access.approval.Workspaces[0].Access = authority.ReadAccess
 				access.PutApproval(access.approval)
@@ -116,13 +160,25 @@ func TestConnectorRemoveRequiresWriteGrantAndApprovedTarget(t *testing.T) {
 func TestConnectorRemoveLostPublicationStaysMemoryOnly(t *testing.T) {
 	s, _, journal, native, launch := connectorMutationFixture(t)
 	journal.saveFault = "after"
-	in := wire.ComputerConnectorRemove{Execution: connectorEndpointOf(t, s).current(t).Execution, CallId: "remove", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64)}
+	in := wire.ComputerConnectorRemove{
+		Execution:      connectorEndpointOf(t, s).current(t).Execution,
+		CallId:         "remove",
+		WorkspaceId:    "work",
+		RelativePath:   "note.md",
+		ExpectedSHA256: strings.Repeat("a", 64),
+	}
 	first := connectorWireResult(t, connectorMutationInvoke(t, s, "computer.workspace.remove", "remove-operation", in))
 	if first.Publication != "memory_only" || first.RemoveReceipt == nil {
 		t.Fatal("uncertain publication promoted")
 	}
 	reconnectMutationFixture(t, s, launch)
-	read := wire.ComputerConnectorMutationRead{Execution: connectorEndpointOf(t, s).current(t).Execution, CallId: "observe", OperationId: "remove-operation", WorkspaceId: in.WorkspaceId, RelativePath: in.RelativePath}
+	read := wire.ComputerConnectorMutationRead{
+		Execution:    connectorEndpointOf(t, s).current(t).Execution,
+		CallId:       "observe",
+		OperationId:  "remove-operation",
+		WorkspaceId:  in.WorkspaceId,
+		RelativePath: in.RelativePath,
+	}
 	observed := connectorWireResult(t, connectorMutationInvoke(t, s, "computer.workspace.mutation.read", "", read))
 	if observed.Publication != "memory_only" || observed.RemoveReceipt == nil || observed.Origin != first.Origin || native.calls != 1 || journal.admits != 1 {
 		t.Fatal("lost removal publication upgraded or replayed")
@@ -143,7 +199,13 @@ func TestConnectorMutationWireRejectsEveryCrossedExecution(t *testing.T) {
 		if out := connectorMutationInvoke(t, s, "computer.workspace.write", "operation", in); out.Status == "ok" || native.calls != 0 || journal.admits != 0 || ledgerSize(s.mutations()) != 0 {
 			t.Fatal("request selected different execution")
 		}
-		read := wire.ComputerConnectorMutationRead{Execution: in.Execution, CallId: "observe", OperationId: "operation", WorkspaceId: in.WorkspaceId, RelativePath: in.RelativePath}
+		read := wire.ComputerConnectorMutationRead{
+			Execution:    in.Execution,
+			CallId:       "observe",
+			OperationId:  "operation",
+			WorkspaceId:  in.WorkspaceId,
+			RelativePath: in.RelativePath,
+		}
 		if out := connectorMutationInvoke(t, s, "computer.workspace.mutation.read", "", read); out.Status == "ok" || journal.loads != 0 {
 			t.Fatal("foreign observation read journal")
 		}
@@ -171,13 +233,29 @@ func TestConnectorMutationWireRejectsMalformedBeforeOwner(t *testing.T) {
 				edits := []wire.ComputerTextEdit{}
 				if variant == "excess-edits" {
 					for i := 0; i < 257; i++ {
-						edits = append(edits, wire.ComputerTextEdit{OldText: "x", NewText: "y"})
+						edits = append(edits, wire.ComputerTextEdit{
+							OldText: "x",
+							NewText: "y",
+						})
 					}
 				}
-				input = wire.ComputerConnectorEdit{Execution: in.Execution, CallId: in.CallId, WorkspaceId: in.WorkspaceId, RelativePath: in.RelativePath, ExpectedSHA256: strings.Repeat("a", 64), Edits: edits}
+				input = wire.ComputerConnectorEdit{
+					Execution:      in.Execution,
+					CallId:         in.CallId,
+					WorkspaceId:    in.WorkspaceId,
+					RelativePath:   in.RelativePath,
+					ExpectedSHA256: strings.Repeat("a", 64),
+					Edits:          edits,
+				}
 			case "read-effect":
 				method = "computer.workspace.mutation.read"
-				input = wire.ComputerConnectorMutationRead{Execution: in.Execution, CallId: in.CallId, WorkspaceId: in.WorkspaceId, RelativePath: in.RelativePath, OperationId: "original"}
+				input = wire.ComputerConnectorMutationRead{
+					Execution:    in.Execution,
+					CallId:       in.CallId,
+					WorkspaceId:  in.WorkspaceId,
+					RelativePath: in.RelativePath,
+					OperationId:  "original",
+				}
 			}
 			raw, _ := json.Marshal(input)
 			switch variant {
@@ -188,7 +266,10 @@ func TestConnectorMutationWireRejectsMalformedBeforeOwner(t *testing.T) {
 			case "invalid-unicode":
 				raw = []byte(strings.Replace(string(raw), `"new"`, `"\ud800"`, 1))
 			}
-			out, err := connectorEndpointOf(t, s).methods[method].Handle(context.Background(), envelope.Request{OperationID: operation, Body: raw})
+			out, err := connectorEndpointOf(t, s).methods[method].Handle(context.Background(), envelope.Request{
+				OperationID: operation,
+				Body:        raw,
+			})
 			if err != nil || out == nil || out.Status == "ok" || journal.admits != 0 || journal.loads != 0 || native.calls != 0 || ledgerSize(s.mutations()) != 0 {
 				t.Fatal("invalid request reached owner", out, err)
 			}
@@ -223,13 +304,22 @@ func TestConnectorMutationWireKeepsLostPublicationAndClosedSlot(t *testing.T) {
 	}
 	old := connectorEndpointOf(t, s).methods["computer.workspace.write"]
 	reconnectMutationFixture(t, s, launch)
-	read := wire.ComputerConnectorMutationRead{Execution: connectorEndpointOf(t, s).current(t).Execution, CallId: "read", OperationId: "operation", WorkspaceId: in.WorkspaceId, RelativePath: in.RelativePath}
+	read := wire.ComputerConnectorMutationRead{
+		Execution:    connectorEndpointOf(t, s).current(t).Execution,
+		CallId:       "read",
+		OperationId:  "operation",
+		WorkspaceId:  in.WorkspaceId,
+		RelativePath: in.RelativePath,
+	}
 	result := connectorWireResult(t, connectorMutationInvoke(t, s, "computer.workspace.mutation.read", "", read))
 	if result.Publication != "memory_only" || result.Origin != first.Origin || journal.loads != 0 || native.calls != 1 || s.mutations().freezeForRetirement() == nil {
 		t.Fatal("lost ACK upgraded on reconnect")
 	}
 	data, _ := json.Marshal(in)
-	out, err := old.Handle(context.Background(), envelope.Request{OperationID: "stale-slot", Body: data})
+	out, err := old.Handle(context.Background(), envelope.Request{
+		OperationID: "stale-slot",
+		Body:        data,
+	})
 	if err != nil || out == nil || out.Status == "ok" || native.calls != 1 || journal.admits != 1 {
 		t.Fatal("closed slot admitted effect")
 	}
@@ -274,7 +364,13 @@ func TestConnectorMutationWireLateDisclosureIsUnknown(t *testing.T) {
 		t.Fatalf("possible effect misclassified: status=%s code=%s saves=%d native=%d", out.Status, out.Code, journal.saves, native.calls)
 	}
 	reconnectMutationFixture(t, s, launch)
-	read := wire.ComputerConnectorMutationRead{Execution: connectorEndpointOf(t, s).current(t).Execution, CallId: "observe", OperationId: "operation", WorkspaceId: in.WorkspaceId, RelativePath: in.RelativePath}
+	read := wire.ComputerConnectorMutationRead{
+		Execution:    connectorEndpointOf(t, s).current(t).Execution,
+		CallId:       "observe",
+		OperationId:  "operation",
+		WorkspaceId:  in.WorkspaceId,
+		RelativePath: in.RelativePath,
+	}
 	result := connectorWireResult(t, connectorMutationInvoke(t, s, "computer.workspace.mutation.read", "", read))
 	if result.Phase != "completed" || result.Publication != "durable" || result.Origin.CallId != in.CallId || native.calls != 1 || journal.loads != 0 {
 		t.Fatal("unknown delivery lost original completed result")
@@ -287,9 +383,19 @@ func TestConnectorMutationWireEditArrayBoundary(t *testing.T) {
 		in := connectorWireWrite(t, s)
 		edits := make([]wire.ComputerTextEdit, count)
 		for i := range edits {
-			edits[i] = wire.ComputerTextEdit{OldText: "old-" + envelope.Decimal(uint64(i)), NewText: "new-" + envelope.Decimal(uint64(i))}
+			edits[i] = wire.ComputerTextEdit{
+				OldText: "old-" + envelope.Decimal(uint64(i)),
+				NewText: "new-" + envelope.Decimal(uint64(i)),
+			}
 		}
-		edit := wire.ComputerConnectorEdit{Execution: in.Execution, CallId: in.CallId, WorkspaceId: in.WorkspaceId, RelativePath: in.RelativePath, ExpectedSHA256: strings.Repeat("a", 64), Edits: edits}
+		edit := wire.ComputerConnectorEdit{
+			Execution:      in.Execution,
+			CallId:         in.CallId,
+			WorkspaceId:    in.WorkspaceId,
+			RelativePath:   in.RelativePath,
+			ExpectedSHA256: strings.Repeat("a", 64),
+			Edits:          edits,
+		}
 		out := connectorMutationInvoke(t, s, "computer.workspace.edit", "operation", edit)
 		if count <= 256 {
 			if out.Status != "ok" || native.calls != 1 {
@@ -341,10 +447,26 @@ func readOnlyConnectorFixture(t *testing.T, change func(*authority.Approval)) (*
 // the original code and never-retry semantics, and nothing reaches the owner.
 func TestConnectorMutationWireExplainsReadOnlyWorkspace(t *testing.T) {
 	remove := func(s *computerConnector) (string, any) {
-		return "computer.workspace.remove", wire.ComputerConnectorRemove{Execution: connectorEndpointOf(t, s).current(t).Execution, CallId: "remove", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64)}
+		return "computer.workspace.remove", wire.ComputerConnectorRemove{
+			Execution:      connectorEndpointOf(t, s).current(t).Execution,
+			CallId:         "remove",
+			WorkspaceId:    "work",
+			RelativePath:   "note.md",
+			ExpectedSHA256: strings.Repeat("a", 64),
+		}
 	}
 	edit := func(s *computerConnector) (string, any) {
-		return "computer.workspace.edit", wire.ComputerConnectorEdit{Execution: connectorEndpointOf(t, s).current(t).Execution, CallId: "edit", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64), Edits: []wire.ComputerTextEdit{{OldText: "a", NewText: "b"}}}
+		return "computer.workspace.edit", wire.ComputerConnectorEdit{
+			Execution:      connectorEndpointOf(t, s).current(t).Execution,
+			CallId:         "edit",
+			WorkspaceId:    "work",
+			RelativePath:   "note.md",
+			ExpectedSHA256: strings.Repeat("a", 64),
+			Edits: []wire.ComputerTextEdit{{
+				OldText: "a",
+				NewText: "b",
+			}},
+		}
 	}
 	w := func(s *computerConnector) (string, any) { return "computer.workspace.write", connectorWireWrite(t, s) }
 	unapproved := func(s *computerConnector) (string, any) {
@@ -361,12 +483,22 @@ func TestConnectorMutationWireExplainsReadOnlyWorkspace(t *testing.T) {
 	// refusal comes from the mutation contract's own policy check.
 	mixed := func(a *authority.Approval) {
 		a.Capabilities = append(a.Capabilities, authority.Write)
-		a.Workspaces = append(a.Workspaces, authority.ApprovedWorkspace{WorkspaceID: "notes", Root: "/notes", Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "3"}})
+		a.Workspaces = append(a.Workspaces, authority.ApprovedWorkspace{
+			WorkspaceID: "notes",
+			Root:        "/notes",
+			Access:      authority.WriteAccess,
+			RootIdentity: authority.RootIdentity{
+				Device: "1",
+				Inode:  "3",
+			},
+		})
 	}
 	cases := []struct {
-		name, code, reason string
-		change             func(*authority.Approval)
-		request            func(*computerConnector) (string, any)
+		name    string
+		code    string
+		reason  string
+		change  func(*authority.Approval)
+		request func(*computerConnector) (string, any)
 	}{
 		{"write in a Read only workspace beside a writable one", "AUTHORITY_PATH_DENIED", "workspace_read_only", mixed, w},
 		{"edit in a Read only workspace beside a writable one", "AUTHORITY_PATH_DENIED", "workspace_read_only", mixed, edit},
@@ -395,17 +527,46 @@ func TestConnectorMutationWireExplainsReadOnlyWorkspace(t *testing.T) {
 // connectorMutationWireRequest is one request of each registered mutation
 // route: three effects and the retained-result read.
 type connectorMutationWireRequest struct {
-	method, operation string
-	body              any
+	method    string
+	operation string
+	body      any
 }
 
 func connectorMutationWireRequests(execution wire.ComputerConnectorExecution, prefix string) []connectorMutationWireRequest {
 	hash := strings.Repeat("a", 64)
 	return []connectorMutationWireRequest{
-		{"computer.workspace.write", prefix + "-write", wire.ComputerConnectorWrite{Execution: execution, CallId: "write-call", WorkspaceId: "work", RelativePath: "note.md", Content: "new"}},
-		{"computer.workspace.edit", prefix + "-edit", wire.ComputerConnectorEdit{Execution: execution, CallId: "edit-call", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: hash, Edits: []wire.ComputerTextEdit{{OldText: "a", NewText: "b"}}}},
-		{"computer.workspace.remove", prefix + "-remove", wire.ComputerConnectorRemove{Execution: execution, CallId: "remove-call", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: hash}},
-		{"computer.workspace.mutation.read", "", wire.ComputerConnectorMutationRead{Execution: execution, CallId: "read-call", OperationId: prefix + "-original", WorkspaceId: "work", RelativePath: "note.md"}},
+		{"computer.workspace.write", prefix + "-write", wire.ComputerConnectorWrite{
+			Execution:    execution,
+			CallId:       "write-call",
+			WorkspaceId:  "work",
+			RelativePath: "note.md",
+			Content:      "new",
+		}},
+		{"computer.workspace.edit", prefix + "-edit", wire.ComputerConnectorEdit{
+			Execution:      execution,
+			CallId:         "edit-call",
+			WorkspaceId:    "work",
+			RelativePath:   "note.md",
+			ExpectedSHA256: hash,
+			Edits: []wire.ComputerTextEdit{{
+				OldText: "a",
+				NewText: "b",
+			}},
+		}},
+		{"computer.workspace.remove", prefix + "-remove", wire.ComputerConnectorRemove{
+			Execution:      execution,
+			CallId:         "remove-call",
+			WorkspaceId:    "work",
+			RelativePath:   "note.md",
+			ExpectedSHA256: hash,
+		}},
+		{"computer.workspace.mutation.read", "", wire.ComputerConnectorMutationRead{
+			Execution:    execution,
+			CallId:       "read-call",
+			OperationId:  prefix + "-original",
+			WorkspaceId:  "work",
+			RelativePath: "note.md",
+		}},
 	}
 }
 
@@ -414,7 +575,11 @@ func connectorMutationWireHandle(ctx context.Context, methods map[string]envelop
 	if err != nil {
 		return nil, err
 	}
-	return methods[request.method].Handle(ctx, envelope.Request{RequestID: "request", OperationID: request.operation, Body: raw})
+	return methods[request.method].Handle(ctx, envelope.Request{
+		RequestID:   "request",
+		OperationID: request.operation,
+		Body:        raw,
+	})
 }
 
 func connectorMutationWireMethods(t *testing.T, s *computerConnector) map[string]envelope.Method {
@@ -478,7 +643,11 @@ func TestConnectorMutationWireRefusesUnusableSlotWithStoreUnavailable(t *testing
 			t.Run(scenario.name+"/"+shape.method, func(t *testing.T) {
 				s, _, journal, native, open := connectorMutationFixture(t)
 				mutations := s.mutations() // a scenario may detach the owner
-				a := arranged{ctx: context.Background(), methods: connectorMutationWireMethods(t, s), execution: connectorEndpointOf(t, s).current(t).Execution}
+				a := arranged{
+					ctx:       context.Background(),
+					methods:   connectorMutationWireMethods(t, s),
+					execution: connectorEndpointOf(t, s).current(t).Execution,
+				}
 				scenario.setup(t, s, open, &a)
 				var request connectorMutationWireRequest
 				for _, candidate := range connectorMutationWireRequests(a.execution, "refused") {
@@ -550,7 +719,10 @@ func TestConnectorMutationWireReleasesAdmissionBeforeAnyEffect(t *testing.T) {
 			t.Fatal(request.method, "ran an effect under the admission", probes)
 		}
 	}
-	probing := &mutationAdmissionProbe{chatMutationJournal: journal, probe: record}
+	probing := &mutationAdmissionProbe{
+		chatMutationJournal: journal,
+		probe:               record,
+	}
 	s.mutations().dependencies.Repository = probing
 	probes = nil
 	out, err := connectorMutationWireHandle(context.Background(), methods, connectorMutationWireRequests(execution, "unseen")[3])
@@ -593,11 +765,20 @@ func TestConnectorMutationWireWaitsForAdmission(t *testing.T) {
 		return fmt.Sprint(native.calls, journal.admits, journal.saves, journal.loads, ledgerSize(s.mutations()))
 	}
 	read := connectorMutationWireRequests(execution, "gate")[3]
-	read.body = wire.ComputerConnectorMutationRead{Execution: execution, CallId: "gate-read", OperationId: original.operation, WorkspaceId: "work", RelativePath: "note.md"}
+	read.body = wire.ComputerConnectorMutationRead{
+		Execution:    execution,
+		CallId:       "gate-read",
+		OperationId:  original.operation,
+		WorkspaceId:  "work",
+		RelativePath: "note.md",
+	}
 	for _, request := range []connectorMutationWireRequest{connectorMutationWireRequests(execution, "gate-live")[0], connectorMutationWireRequests(execution, "gate-live")[1], connectorMutationWireRequests(execution, "gate-live")[2], read} {
 		connectorGateExercise(t, s, request.method, state, func(ctx context.Context) connectorGateResult {
 			out, err := connectorMutationWireHandle(ctx, methods, request)
-			return connectorGateResult{out: out, err: err}
+			return connectorGateResult{
+				out: out,
+				err: err,
+			}
 		}, "outcome refused COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "outcome ok ")
 	}
 }
@@ -612,7 +793,14 @@ func TestConnectorMutationWireValidatesBeforeTakingAdmission(t *testing.T) {
 	requests := connectorMutationWireRequests(execution, "invalid")
 	invalid := []connectorMutationWireRequest{
 		{requests[0].method, "", requests[0].body},
-		{requests[1].method, requests[1].operation, wire.ComputerConnectorEdit{Execution: execution, CallId: "edit", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64), Edits: []wire.ComputerTextEdit{}}},
+		{requests[1].method, requests[1].operation, wire.ComputerConnectorEdit{
+			Execution:      execution,
+			CallId:         "edit",
+			WorkspaceId:    "work",
+			RelativePath:   "note.md",
+			ExpectedSHA256: strings.Repeat("a", 64),
+			Edits:          []wire.ComputerTextEdit{},
+		}},
 		{requests[2].method, requests[2].operation, json.RawMessage(`{"execution":{}}`)},
 		{requests[3].method, "unexpected-effect", requests[3].body},
 	}
@@ -633,7 +821,10 @@ func TestConnectorMutationWireValidatesBeforeTakingAdmission(t *testing.T) {
 		done := make(chan connectorGateResult, 1)
 		go func() {
 			out, err := connectorMutationWireHandle(context.Background(), methods, request)
-			done <- connectorGateResult{out: out, err: err}
+			done <- connectorGateResult{
+				out: out,
+				err: err,
+			}
 		}()
 		got := connectorGateResultOf(t, request.method, done)
 		if got.err != nil || got.out == nil || got.out.Status+" "+got.out.Code != free[i] || connectorGateCount() != 0 {
@@ -657,14 +848,28 @@ func connectorExactOutcome(t *testing.T, name string, got *envelope.Outcome, wan
 // A claim refusal leaves a settled record with that refusal, which a read of
 // the same operation returns again.
 func TestConnectorMutationWireExactOutcomePerRefusal(t *testing.T) {
-	unknown := envelope.Outcome{Status: "unknown", Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"}
-	refused := func(code string) envelope.Outcome { return envelope.Outcome{Status: "refused", Code: code} }
+	unknown := envelope.Outcome{
+		Status: "unknown",
+		Code:   "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+	}
+	refused := func(code string) envelope.Outcome {
+		return envelope.Outcome{
+			Status: "refused",
+			Code:   code,
+		}
+	}
 	invalid := refused("invalid_ingress_request")
 	mutated := func(s *computerConnector, id, path string, outcome ledger.Outcome) {
 		endAttempt(writesLedger(s.mutations()), id, unranMutation(t, s, path), outcome)
 	}
 	read := func(s *computerConnector, id, path string) wire.ComputerConnectorMutationRead {
-		return wire.ComputerConnectorMutationRead{Execution: connectorEndpointOf(t, s).current(t).Execution, CallId: "read-call", OperationId: id, WorkspaceId: "work", RelativePath: path}
+		return wire.ComputerConnectorMutationRead{
+			Execution:    connectorEndpointOf(t, s).current(t).Execution,
+			CallId:       "read-call",
+			OperationId:  id,
+			WorkspaceId:  "work",
+			RelativePath: path,
+		}
 	}
 	for _, tc := range []struct {
 		name    string
@@ -674,103 +879,206 @@ func TestConnectorMutationWireExactOutcomePerRefusal(t *testing.T) {
 		claimed bool
 		effects int
 	}{
-		{name: "write-effectless", request: func(s *computerConnector) (string, string, any) {
-			return "computer.workspace.write", "", connectorWireWrite(t, s)
-		}, want: invalid},
-		{name: "read-effect", request: func(s *computerConnector) (string, string, any) {
-			return "computer.workspace.mutation.read", "read-effect", read(s, "original", "note.md")
-		}, want: invalid},
-		{name: "edit-empty", request: func(s *computerConnector) (string, string, any) {
-			in := connectorWireWrite(t, s)
-			return "computer.workspace.edit", "edit-op", wire.ComputerConnectorEdit{Execution: in.Execution, CallId: "edit", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64), Edits: []wire.ComputerTextEdit{}}
-		}, want: invalid},
-		{name: "write-crossed-execution", request: func(s *computerConnector) (string, string, any) {
-			in := connectorWireWrite(t, s)
-			in.Execution.TurnId = "other"
-			return "computer.workspace.write", "crossed", in
-		}, want: refused("COMPUTER_AUTHORITY_STORE_UNAVAILABLE")},
-		{name: "read-crossed-execution", request: func(s *computerConnector) (string, string, any) {
-			in := read(s, "original", "note.md")
-			in.Execution.TurnId = "other"
-			return "computer.workspace.mutation.read", "", in
-		}, want: refused("COMPUTER_AUTHORITY_STORE_UNAVAILABLE")},
-		{name: "write-unapproved-workspace", request: func(s *computerConnector) (string, string, any) {
-			in := connectorWireWrite(t, s)
-			in.WorkspaceId = "unapproved"
-			return "computer.workspace.write", "unapproved", in
-		}, want: refused("AUTHORITY_PATH_DENIED"), claimed: true},
-		{name: "write-claimed-elsewhere", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			if err := s.root.claim("claimed"); err != nil {
-				t.Fatal(err)
-			}
-		}, request: func(s *computerConnector) (string, string, any) {
-			return "computer.workspace.write", "claimed", connectorWireWrite(t, s)
-		}, want: refused("COMPUTER_AUTHORITY_STORE_UNAVAILABLE"), claimed: true},
-		{name: "write-duplicate", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			endAttempt(commandsLedger(s.mutations()), "duplicate", new(command.Attempt), settled)
-			// The connector claims on a set of its own from here: a claim the
-			// duplicate reaches would stay in it.
-			probeConnectorClaims(t, s)
-		}, request: func(s *computerConnector) (string, string, any) {
-			return "computer.workspace.write", "duplicate", connectorWireWrite(t, s)
-		}, want: unknown},
-		{name: "write-frozen", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			if err := s.mutations().freezeForRetirement(); err != nil {
-				t.Fatal(err)
-			}
-		}, request: func(s *computerConnector) (string, string, any) {
-			return "computer.workspace.write", "frozen", connectorWireWrite(t, s)
-		}, want: unknown},
-		{name: "write-reserved", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			if !reserveRecovery(s) {
-				t.Fatal("the settled ledger refused the reservation")
-			}
-		}, request: func(s *computerConnector) (string, string, any) {
-			return "computer.workspace.write", "reserved", connectorWireWrite(t, s)
-		}, want: unknown},
-		{name: "write-draining", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			editLedgerState(s.mutations(), func(v *ledger.State) { v.Draining = true })
-		}, request: func(s *computerConnector) (string, string, any) {
-			return "computer.workspace.write", "draining", connectorWireWrite(t, s)
-		}, want: envelope.Outcome{Status: "ok"}, claimed: true, effects: 1},
-		{name: "write-unsettled", prepare: func(_ *computerConnector, journal *chatMutationJournal) {
-			journal.admitFault = "after"
-		}, request: func(s *computerConnector) (string, string, any) {
-			return "computer.workspace.write", "unsettled", connectorWireWrite(t, s)
-		}, want: unknown, claimed: true},
-		{name: "read-pending", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			admitAttempt(writesLedger(s.mutations()), "pending", unranMutation(t, s, "note.md"))
-		}, request: func(s *computerConnector) (string, string, any) {
-			return "computer.workspace.mutation.read", "", read(s, "pending", "note.md")
-		}, want: refused("COMPUTER_MUTATION_IN_PROGRESS")},
-		{name: "read-other-path", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			mutated(s, "other-path", "other.md", settled)
-		}, request: func(s *computerConnector) (string, string, any) {
-			return "computer.workspace.mutation.read", "", read(s, "other-path", "note.md")
-		}, want: refused("COMPUTER_MUTATION_OPERATION_CONFLICT")},
-		{name: "read-process-record", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			endAttempt(commandsLedger(s.mutations()), "process", new(command.Attempt), settled)
-		}, request: func(s *computerConnector) (string, string, any) {
-			return "computer.workspace.mutation.read", "", read(s, "process", "note.md")
-		}, want: refused("COMPUTER_MUTATION_OPERATION_CONFLICT")},
-		{name: "read-settings-record", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			endEdit(s.mutations(), "settings", settled)
-		}, request: func(s *computerConnector) (string, string, any) {
-			return "computer.workspace.mutation.read", "", read(s, "settings", "note.md")
-		}, want: refused("COMPUTER_MUTATION_OPERATION_CONFLICT")},
-		{name: "read-refused-record", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			mutated(s, "refused", "note.md", ledger.Outcome{Failure: authority.Fail("AUTHORITY_PATH_DENIED", "task-grant"), Settled: true})
-		}, request: func(s *computerConnector) (string, string, any) {
-			return "computer.workspace.mutation.read", "", read(s, "refused", "note.md")
-		}, want: refused("AUTHORITY_PATH_DENIED")},
-		{name: "read-ownerless-record", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			mutated(s, "ownerless", "note.md", settled)
-		}, request: func(s *computerConnector) (string, string, any) {
-			return "computer.workspace.mutation.read", "", read(s, "ownerless", "note.md")
-		}, want: refused("COMPUTER_INVALID_REQUEST")},
-		{name: "read-cold-absent", request: func(s *computerConnector) (string, string, any) {
-			return "computer.workspace.mutation.read", "", read(s, "absent", "note.md")
-		}, want: refused("COMPUTER_MUTATION_OPERATION_NOT_FOUND")},
+		{
+			name: "write-effectless",
+			request: func(s *computerConnector) (string, string, any) {
+				return "computer.workspace.write", "", connectorWireWrite(t, s)
+			},
+			want: invalid,
+		},
+		{
+			name: "read-effect",
+			request: func(s *computerConnector) (string, string, any) {
+				return "computer.workspace.mutation.read", "read-effect", read(s, "original", "note.md")
+			},
+			want: invalid,
+		},
+		{
+			name: "edit-empty",
+			request: func(s *computerConnector) (string, string, any) {
+				in := connectorWireWrite(t, s)
+				return "computer.workspace.edit", "edit-op", wire.ComputerConnectorEdit{
+					Execution:      in.Execution,
+					CallId:         "edit",
+					WorkspaceId:    "work",
+					RelativePath:   "note.md",
+					ExpectedSHA256: strings.Repeat("a", 64),
+					Edits:          []wire.ComputerTextEdit{},
+				}
+			},
+			want: invalid,
+		},
+		{
+			name: "write-crossed-execution",
+			request: func(s *computerConnector) (string, string, any) {
+				in := connectorWireWrite(t, s)
+				in.Execution.TurnId = "other"
+				return "computer.workspace.write", "crossed", in
+			},
+			want: refused("COMPUTER_AUTHORITY_STORE_UNAVAILABLE"),
+		},
+		{
+			name: "read-crossed-execution",
+			request: func(s *computerConnector) (string, string, any) {
+				in := read(s, "original", "note.md")
+				in.Execution.TurnId = "other"
+				return "computer.workspace.mutation.read", "", in
+			},
+			want: refused("COMPUTER_AUTHORITY_STORE_UNAVAILABLE"),
+		},
+		{
+			name: "write-unapproved-workspace",
+			request: func(s *computerConnector) (string, string, any) {
+				in := connectorWireWrite(t, s)
+				in.WorkspaceId = "unapproved"
+				return "computer.workspace.write", "unapproved", in
+			},
+			want:    refused("AUTHORITY_PATH_DENIED"),
+			claimed: true,
+		},
+		{
+			name: "write-claimed-elsewhere",
+			prepare: func(s *computerConnector, _ *chatMutationJournal) {
+				if err := s.root.claim("claimed"); err != nil {
+					t.Fatal(err)
+				}
+			},
+			request: func(s *computerConnector) (string, string, any) {
+				return "computer.workspace.write", "claimed", connectorWireWrite(t, s)
+			},
+			want:    refused("COMPUTER_AUTHORITY_STORE_UNAVAILABLE"),
+			claimed: true,
+		},
+		{
+			name: "write-duplicate",
+			prepare: func(s *computerConnector, _ *chatMutationJournal) {
+				endAttempt(commandsLedger(s.mutations()), "duplicate", new(commandcap.Attempt), settled)
+				// The connector claims on a set of its own from here: a claim the
+				// duplicate reaches would stay in it.
+				probeConnectorClaims(t, s)
+			},
+			request: func(s *computerConnector) (string, string, any) {
+				return "computer.workspace.write", "duplicate", connectorWireWrite(t, s)
+			},
+			want: unknown,
+		},
+		{
+			name: "write-frozen",
+			prepare: func(s *computerConnector, _ *chatMutationJournal) {
+				if err := s.mutations().freezeForRetirement(); err != nil {
+					t.Fatal(err)
+				}
+			},
+			request: func(s *computerConnector) (string, string, any) {
+				return "computer.workspace.write", "frozen", connectorWireWrite(t, s)
+			},
+			want: unknown,
+		},
+		{
+			name: "write-reserved",
+			prepare: func(s *computerConnector, _ *chatMutationJournal) {
+				if !reserveRecovery(s) {
+					t.Fatal("the settled ledger refused the reservation")
+				}
+			},
+			request: func(s *computerConnector) (string, string, any) {
+				return "computer.workspace.write", "reserved", connectorWireWrite(t, s)
+			},
+			want: unknown,
+		},
+		{
+			name: "write-draining",
+			prepare: func(s *computerConnector, _ *chatMutationJournal) {
+				editLedgerState(s.mutations(), func(v *ledger.State) { v.Draining = true })
+			},
+			request: func(s *computerConnector) (string, string, any) {
+				return "computer.workspace.write", "draining", connectorWireWrite(t, s)
+			},
+			want:    envelope.Outcome{Status: "ok"},
+			claimed: true,
+			effects: 1,
+		},
+		{
+			name: "write-unsettled",
+			prepare: func(_ *computerConnector, journal *chatMutationJournal) {
+				journal.admitFault = "after"
+			},
+			request: func(s *computerConnector) (string, string, any) {
+				return "computer.workspace.write", "unsettled", connectorWireWrite(t, s)
+			},
+			want:    unknown,
+			claimed: true,
+		},
+		{
+			name: "read-pending",
+			prepare: func(s *computerConnector, _ *chatMutationJournal) {
+				admitAttempt(writesLedger(s.mutations()), "pending", unranMutation(t, s, "note.md"))
+			},
+			request: func(s *computerConnector) (string, string, any) {
+				return "computer.workspace.mutation.read", "", read(s, "pending", "note.md")
+			},
+			want: refused("COMPUTER_MUTATION_IN_PROGRESS"),
+		},
+		{
+			name: "read-other-path",
+			prepare: func(s *computerConnector, _ *chatMutationJournal) {
+				mutated(s, "other-path", "other.md", settled)
+			},
+			request: func(s *computerConnector) (string, string, any) {
+				return "computer.workspace.mutation.read", "", read(s, "other-path", "note.md")
+			},
+			want: refused("COMPUTER_MUTATION_OPERATION_CONFLICT"),
+		},
+		{
+			name: "read-process-record",
+			prepare: func(s *computerConnector, _ *chatMutationJournal) {
+				endAttempt(commandsLedger(s.mutations()), "process", new(commandcap.Attempt), settled)
+			},
+			request: func(s *computerConnector) (string, string, any) {
+				return "computer.workspace.mutation.read", "", read(s, "process", "note.md")
+			},
+			want: refused("COMPUTER_MUTATION_OPERATION_CONFLICT"),
+		},
+		{
+			name: "read-settings-record",
+			prepare: func(s *computerConnector, _ *chatMutationJournal) {
+				endEdit(s.mutations(), "settings", settled)
+			},
+			request: func(s *computerConnector) (string, string, any) {
+				return "computer.workspace.mutation.read", "", read(s, "settings", "note.md")
+			},
+			want: refused("COMPUTER_MUTATION_OPERATION_CONFLICT"),
+		},
+		{
+			name: "read-refused-record",
+			prepare: func(s *computerConnector, _ *chatMutationJournal) {
+				mutated(s, "refused", "note.md", ledger.Outcome{
+					Failure: authority.Fail("AUTHORITY_PATH_DENIED", "task-grant"),
+					Settled: true,
+				})
+			},
+			request: func(s *computerConnector) (string, string, any) {
+				return "computer.workspace.mutation.read", "", read(s, "refused", "note.md")
+			},
+			want: refused("AUTHORITY_PATH_DENIED"),
+		},
+		{
+			name: "read-ownerless-record",
+			prepare: func(s *computerConnector, _ *chatMutationJournal) {
+				mutated(s, "ownerless", "note.md", settled)
+			},
+			request: func(s *computerConnector) (string, string, any) {
+				return "computer.workspace.mutation.read", "", read(s, "ownerless", "note.md")
+			},
+			want: refused("COMPUTER_INVALID_REQUEST"),
+		},
+		{
+			name: "read-cold-absent",
+			request: func(s *computerConnector) (string, string, any) {
+				return "computer.workspace.mutation.read", "", read(s, "absent", "note.md")
+			},
+			want: refused("COMPUTER_MUTATION_OPERATION_NOT_FOUND"),
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _, journal, native, _ := connectorMutationFixture(t)
@@ -827,17 +1135,39 @@ func TestConnectorMutationWireUnknownOutcomeIsNeverRetried(t *testing.T) {
 					t.Fatal("uncertain publication promoted", result.Publication, result.Phase)
 				}
 			} else {
-				connectorExactOutcome(t, "first", first, envelope.Outcome{Status: "unknown", Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"})
+				connectorExactOutcome(t, "first", first, envelope.Outcome{
+					Status: "unknown",
+					Code:   "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+				})
 			}
 			journal.admitFault, journal.saveFault, native.after = "", "", nil
 			admits, saves, calls := journal.admits, journal.saves, native.calls
-			edit := wire.ComputerConnectorEdit{Execution: in.Execution, CallId: "edit", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64), Edits: []wire.ComputerTextEdit{{OldText: "new", NewText: "next"}}}
-			remove := wire.ComputerConnectorRemove{Execution: in.Execution, CallId: "remove", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64)}
+			edit := wire.ComputerConnectorEdit{
+				Execution:      in.Execution,
+				CallId:         "edit",
+				WorkspaceId:    "work",
+				RelativePath:   "note.md",
+				ExpectedSHA256: strings.Repeat("a", 64),
+				Edits: []wire.ComputerTextEdit{{
+					OldText: "new",
+					NewText: "next",
+				}},
+			}
+			remove := wire.ComputerConnectorRemove{
+				Execution:      in.Execution,
+				CallId:         "remove",
+				WorkspaceId:    "work",
+				RelativePath:   "note.md",
+				ExpectedSHA256: strings.Repeat("a", 64),
+			}
 			for _, retry := range []struct {
 				method string
 				body   any
 			}{{"computer.workspace.write", in}, {"computer.workspace.edit", edit}, {"computer.workspace.remove", remove}} {
-				connectorExactOutcome(t, retry.method, connectorMutationInvoke(t, s, retry.method, "uncertain", retry.body), envelope.Outcome{Status: "unknown", Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"})
+				connectorExactOutcome(t, retry.method, connectorMutationInvoke(t, s, retry.method, "uncertain", retry.body), envelope.Outcome{
+					Status: "unknown",
+					Code:   "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+				})
 			}
 			if journal.admits != admits || journal.saves != saves || native.calls != calls || ledgerSize(s.mutations()) != 1 {
 				t.Fatal("unknown outcome was retried", journal.admits, journal.saves, native.calls)
@@ -852,39 +1182,54 @@ func TestConnectorMutationWireUnknownOutcomeIsNeverRetried(t *testing.T) {
 // Capture the real attempt at admission. Refusing it leaves it without an
 // engine and spends no claim on the root whose read we are testing.
 type refusingLedger struct {
-	repo.Ledger[*write.Attempt]
-	attempt *write.Attempt
+	repoport.Ledger[*writecap.Attempt]
+	attempt *writecap.Attempt
 }
 
-func (l *refusingLedger) Admit(_ context.Context, a repo.LedgerAdmission[*write.Attempt]) (ledger.Refusal, error) {
+func (l *refusingLedger) Admit(_ context.Context, a repoport.LedgerAdmission[*writecap.Attempt]) (ledger.Refusal, error) {
 	l.attempt = a.Attempt
 	return ledger.Frozen, nil
 }
 
 // refusingRecords is an own ledger whose edit view is the refusing one.
 type refusingRecords struct {
-	repo.ConnectorLedger
+	repoport.ConnectorLedger
 	ledger *refusingLedger
 }
 
-func (r refusingRecords) Mutations() (repo.Ledger[*write.Attempt], error) { return r.ledger, nil }
+func (r refusingRecords) Mutations() (repoport.Ledger[*writecap.Attempt], error) {
+	return r.ledger, nil
+}
 
-func unranMutation(t *testing.T, s *computerConnector, path string) *write.Attempt {
+func unranMutation(t *testing.T, s *computerConnector, path string) *writecap.Attempt {
 	t.Helper()
 	l := new(refusingLedger)
 	deps, _, _ := chatMutationDependencies()
-	writes := write.New(write.Deps{Writer: func() write.Writer {
-		return write.Writer{Records: refusingRecords{ledger: l}, Joined: true}
+	writes := writecap.New(writecap.Deps{Writer: func() writecap.Writer {
+		return writecap.Writer{
+			Records: refusingRecords{ledger: l},
+			Joined:  true,
+		}
 	}})
-	c := mutationsvc.New(mutationsvc.Deps{Writes: writes, Valid: envelope.ValidID,
-		Identity: func() client.ConnectorIdentity { return client.ConnectorIdentity{} },
-		Digester: func() client.MutationDigester { return deps.Digester },
+	c := mutationsvc.New(mutationsvc.Deps{
+		Writes:   writes,
+		Valid:    envelope.ValidID,
+		Identity: func() clientport.ConnectorIdentity { return clientport.ConnectorIdentity{} },
+		Digester: func() clientport.MutationDigester { return deps.Digester },
 		Clock:    s.root.publicationClock,
-		Engine:   func() capability.MutationEngine { return mutationcap.New(mutationcap.Deps{}) },
+		Engine:   func() capabilityport.MutationEngine { return mutationcap.New(mutationcap.Deps{}) },
 	})
 	slot := s.SlotPort(connectorSlotHandle(t, s))
 	_, err := mutationsvc.For(c, slot).Mutate(context.Background(), mutationsvc.MutateCommand{
-		OperationID: "capture", CallID: "call", Request: mutationsvc.ConnectorCommand{WorkspaceID: "work", Operation: mutation.Write{RelativePath: path, Content: "new"}},
+		OperationID: "capture",
+		CallID:      "call",
+		Request: mutationsvc.ConnectorCommand{
+			WorkspaceID: "work",
+			Operation: mutation.Write{
+				RelativePath: path,
+				Content:      "new",
+			},
+		},
 	})
 	if err == nil || l.attempt == nil || !l.attempt.Unran() || l.attempt.Workspace() != "work" || l.attempt.Path() != path {
 		t.Fatal("missing refused mutation", err)

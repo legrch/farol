@@ -3,13 +3,17 @@ package command
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // auditQuery names one original operation by its build and runtime.
-type auditQuery struct{ OperationID, BuildID, RuntimeID string }
+type auditQuery struct {
+	OperationID string
+	BuildID     string
+	RuntimeID   string
+}
 
 // ProcessEnd is how one process of this lifetime ended, for the operations log.
 // It answers false for an end this owner has not observed.
@@ -18,7 +22,11 @@ func (r *Capability) ProcessEnd(ctx context.Context, reference audit.Reference) 
 		return audit.Fact{}, false
 	}
 	c, _ := r.read()
-	query := auditQuery{OperationID: reference.OperationID, BuildID: reference.BuildID, RuntimeID: reference.RuntimeID}
+	query := auditQuery{
+		OperationID: reference.OperationID,
+		BuildID:     reference.BuildID,
+		RuntimeID:   reference.RuntimeID,
+	}
 	end, observed := c.audit(query)
 	if !observed {
 		return audit.Fact{}, false
@@ -50,7 +58,7 @@ func (c *call) published(q auditQuery) (*process.Completion, *Attempt, *released
 	var result *process.Completion
 	var p *Attempt
 	var kept *released
-	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
 		attempt, _ := held.Attempt(q.OperationID)
 		if attempt == nil || attempt.execution.Publication == "" || !attempt.execution.Original(q.OperationID) {
 			return

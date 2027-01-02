@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
@@ -15,7 +15,10 @@ import (
 func mappedPolicy(t *testing.T, policy wire.ChatModelPolicy, profiles []wire.ChatBrowserModelProfile) (selection.TaskPolicy, []selection.BrowserProfile, error) {
 	t.Helper()
 	in := &chatv1.TurnStart{}
-	if err := contract(map[string]any{"policy": policy, "profiles": profiles}, in); err != nil {
+	if err := contract(map[string]any{
+		"policy":   policy,
+		"profiles": profiles,
+	}, in); err != nil {
 		t.Fatal(err)
 	}
 	return modelPolicy(in.GetPolicy(), in.GetProfiles())
@@ -52,10 +55,11 @@ func TestChatModelPolicyBoundsItsWireArrays(t *testing.T) {
 		return out
 	}
 	for _, test := range []struct {
-		name            string
-		harnesses, size int
-		profiles        []wire.ChatBrowserModelProfile
-		valid           bool
+		name      string
+		harnesses int
+		size      int
+		profiles  []wire.ChatBrowserModelProfile
+		valid     bool
 	}{
 		{"one", 1, 1, profiles(1), true},
 		{"maximum", 16, 64, profiles(128), true},
@@ -69,7 +73,10 @@ func TestChatModelPolicyBoundsItsWireArrays(t *testing.T) {
 		{"no-effort", 1, 1, efforts(0), false},
 		{"efforts", 1, 1, efforts(33), false},
 	} {
-		policy := wire.ChatModelPolicy{DefaultHarness: "harness-0", Harnesses: harnesses(test.harnesses)}
+		policy := wire.ChatModelPolicy{
+			DefaultHarness: "harness-0",
+			Harnesses:      harnesses(test.harnesses),
+		}
 		for i := range policy.Harnesses {
 			policy.Harnesses[i].Models = models(test.size)
 		}
@@ -100,17 +107,58 @@ func TestChatModelPolicyRefusesANameTwice(t *testing.T) {
 
 func TestChatModelPolicyKeepsEveryMappedValue(t *testing.T) {
 	effort := "effort"
-	policy := wire.ChatModelPolicy{DefaultHarness: "harness", Harnesses: []wire.ChatHarnessPolicy{{Name: "harness", DefaultModel: "alias", Models: []wire.ChatConfiguredModel{{Alias: "alias", Model: "runtime", DefaultEffort: &effort}}}}}
-	profiles := []wire.ChatBrowserModelProfile{{Id: "id", Executor: "executor", RuntimeModel: "runtime", ModelId: "canonical", DefaultEffort: "default", Mode: "mode",
-		Efforts: []wire.ChatModelEffort{{Requested: "requested", Resolved: "resolved"}}}}
+	policy := wire.ChatModelPolicy{
+		DefaultHarness: "harness",
+		Harnesses: []wire.ChatHarnessPolicy{{
+			Name:         "harness",
+			DefaultModel: "alias",
+			Models: []wire.ChatConfiguredModel{{
+				Alias:         "alias",
+				Model:         "runtime",
+				DefaultEffort: &effort,
+			}},
+		}},
+	}
+	profiles := []wire.ChatBrowserModelProfile{{
+		Id:            "id",
+		Executor:      "executor",
+		RuntimeModel:  "runtime",
+		ModelId:       "canonical",
+		DefaultEffort: "default",
+		Mode:          "mode",
+		Efforts:       []wire.ChatModelEffort{{Requested: "requested", Resolved: "resolved"}},
+	}}
 	profiles[0].Required.Model, profiles[0].Required.Mode = true, true
 	gotPolicy, gotProfiles, err := mappedPolicy(t, policy, profiles)
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantPolicy := selection.TaskPolicy{DefaultHarness: "harness", Harnesses: map[string]selection.TaskHarness{"harness": {DefaultModel: "alias", Models: map[string]selection.TaskModel{"alias": {Model: "runtime", DefaultEffort: &effort}}}}}
-	wantProfiles := []selection.BrowserProfile{{ID: "id", Executor: "executor", RuntimeModel: "runtime", ModelID: "canonical", DefaultEffort: "default", Mode: "mode",
-		Efforts: []selection.BrowserEffort{{Requested: "requested", Resolved: "resolved"}}, Required: selection.RequiredControls{Model: true, Mode: true}}}
+	wantPolicy := selection.TaskPolicy{
+		DefaultHarness: "harness",
+		Harnesses: map[string]selection.TaskHarness{"harness": {
+			DefaultModel: "alias",
+			Models: map[string]selection.TaskModel{"alias": {
+				Model:         "runtime",
+				DefaultEffort: &effort,
+			}},
+		}},
+	}
+	wantProfiles := []selection.BrowserProfile{{
+		ID:            "id",
+		Executor:      "executor",
+		RuntimeModel:  "runtime",
+		ModelID:       "canonical",
+		DefaultEffort: "default",
+		Mode:          "mode",
+		Efforts: []selection.BrowserEffort{{
+			Requested: "requested",
+			Resolved:  "resolved",
+		}},
+		Required: selection.RequiredControls{
+			Model: true,
+			Mode:  true,
+		},
+	}}
 	if !reflect.DeepEqual(gotPolicy, wantPolicy) || !reflect.DeepEqual(gotProfiles, wantProfiles) {
 		t.Fatalf("%+v %+v", gotPolicy, gotProfiles)
 	}
@@ -123,10 +171,13 @@ func TestChatModelPolicyKeepsEveryMappedValue(t *testing.T) {
 func TestConfigureReadOnlyAppliesAnAdmittedQuestion(t *testing.T) {
 	in := &chatv1.ReadSubmit{}
 	source := startModel()
-	if err := contract(map[string]any{"policy": source.Policy, "profiles": source.Profiles}, in); err != nil {
+	if err := contract(map[string]any{
+		"policy":   source.Policy,
+		"profiles": source.Profiles,
+	}, in); err != nil {
 		t.Fatal(err)
 	}
-	var cmd read.SubmitCommand
+	var cmd readsvc.SubmitCommand
 	if err := ConfigureRead(in, &cmd); err != nil {
 		t.Fatal(err)
 	}

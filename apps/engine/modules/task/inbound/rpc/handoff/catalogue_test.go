@@ -5,17 +5,26 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 func TestACatalogueIsTheListedProjects(t *testing.T) {
-	project := &handoff.Project{ProjectID: "project", WorkspaceID: "workspace", Folder: "/fixture/\xffproject", Provider: task.Codex, Model: "model",
-		Sandbox: "read-only", ApprovalPolicy: "untrusted", ExpiresAt: time.Unix(2000, 5).In(time.FixedZone("east", 3600)), See: true}
-	projects := []handoff.Project{*project}
+	project := &handoffsvc.Project{
+		ProjectID:      "project",
+		WorkspaceID:    "workspace",
+		Folder:         "/fixture/\xffproject",
+		Provider:       task.Codex,
+		Model:          "model",
+		Sandbox:        "read-only",
+		ApprovalPolicy: "untrusted",
+		ExpiresAt:      time.Unix(2000, 5).In(time.FixedZone("east", 3600)),
+		See:            true,
+	}
+	projects := []handoffsvc.Project{*project}
 	project = &projects[0]
-	tasks := &scripted{catalogued: &handoff.CatalogueResult{Projects: projects}}
+	tasks := &scripted{catalogued: &handoffsvc.CatalogueResult{Projects: projects}}
 	ask := func() string {
 		out := call(t, methods(tasks), "task.handoff.catalogue", "", struct{}{}, nil)
 		if out.Status != "ok" || out.Code != "" {
@@ -29,28 +38,40 @@ func TestACatalogueIsTheListedProjects(t *testing.T) {
 	if got := ask(); got != want {
 		t.Fatal(got)
 	}
-	project.Revision, project.Control, project.Capabilities = head, true, task.Capabilities{Create: true, Continue: true, Resume: true, Message: true, Cancel: true}
+	project.Revision, project.Control, project.Capabilities = head, true, task.Capabilities{
+		Create:   true,
+		Continue: true,
+		Resume:   true,
+		Message:  true,
+		Cancel:   true,
+	}
 	if got := ask(); !strings.Contains(got, `"folder":"/fixture/�project","revision":"`+head+`","provider"`) || !strings.Contains(got, `"see":true,"control":true,"capabilities":{"create":true,"continue":true,"resume":true,"message":true,"cancel":true}`) {
 		t.Fatal(got)
 	}
 	// An agent's policy, its effort and a full list are told.
 	project.ApprovalPolicy, project.Effort = "never", "high"
-	tasks.catalogued = &handoff.CatalogueResult{Projects: []handoff.Project{*project, *project}, Partial: true}
+	tasks.catalogued = &handoffsvc.CatalogueResult{
+		Projects: []handoffsvc.Project{*project, *project},
+		Partial:  true,
+	}
 	if got := ask(); !strings.Contains(got, `"approvalPolicy":"never"`) || strings.Count(got, `"effort":"high"`) != 2 || !strings.HasSuffix(got, `],"partial":true}`) {
 		t.Fatal(got)
 	}
-	tasks.catalogued = &handoff.CatalogueResult{Projects: projects}
+	tasks.catalogued = &handoffsvc.CatalogueResult{Projects: projects}
 	// A policy that the wire does not name is not told.
 	project.ApprovalPolicy = "on-failure"
 	said(t, call(t, methods(tasks), "task.handoff.catalogue", "", struct{}{}, nil), "unknown", "TASK_OUTCOME_UNKNOWN")
 	// An empty catalogue names its list, never null, and why it is empty.
-	tasks.catalogued = &handoff.CatalogueResult{Reason: domain.ErrUnsupported.Error()}
+	tasks.catalogued = &handoffsvc.CatalogueResult{Reason: domain.ErrUnsupported.Error()}
 	if got := ask(); got != `{"projects":[],"reason":"TASK_CAPABILITY_UNAVAILABLE"}` {
 		t.Fatal(got)
 	}
 	// A reason is not told beside a project.
 	project.ApprovalPolicy = "untrusted"
-	tasks.catalogued = &handoff.CatalogueResult{Projects: projects, Reason: domain.ErrUnsupported.Error()}
+	tasks.catalogued = &handoffsvc.CatalogueResult{
+		Projects: projects,
+		Reason:   domain.ErrUnsupported.Error(),
+	}
 	if got := ask(); strings.Contains(got, `"reason"`) {
 		t.Fatal(got)
 	}

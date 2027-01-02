@@ -3,7 +3,7 @@ package read
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -18,11 +18,14 @@ func (s *Server) Discard(ctx context.Context, in *chatv1.ReadDiscard) (*chatv1.R
 	if _, err := named(ctx); err != nil {
 		return nil, err
 	}
-	out, err := s.reads.Discard(ctx, read.DiscardCommand{ID: in.GetOperationId()})
+	out, err := s.reads.Discard(ctx, readsvc.DiscardCommand{ID: in.GetOperationId()})
 	if err != nil {
 		return nil, err
 	}
-	answer := &chatv1.ReadDiscarded{OperationId: out.ID, Next: out.Next}
+	answer := &chatv1.ReadDiscarded{
+		OperationId: out.ID,
+		Next:        out.Next,
+	}
 	if out.Code != "" {
 		answer.Code = &out.Code
 	}

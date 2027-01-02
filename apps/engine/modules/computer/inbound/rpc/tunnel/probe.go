@@ -19,10 +19,19 @@ func (s *Server) Probe(ctx context.Context, in *computerv1.TunnelProbe) (*comput
 	at := in.GetHost()
 	selection := tunnel.Selection{Path: in.GetExecutablePath()}
 	if in.ExpectedPath != nil || in.ExpectedSha256 != nil {
-		selection.Expected = &tunnel.Executable{Path: in.GetExpectedPath(), SHA256: in.GetExpectedSha256()}
+		selection.Expected = &tunnel.Executable{
+			Path:   in.GetExpectedPath(),
+			SHA256: in.GetExpectedSha256(),
+		}
 	}
 	probed, err := s.owner.Probe(ctx, tunnelsvc.ProbeCommand{
-		Host: tunnel.Host{Root: at.GetRoot(), Home: at.GetHome(), Temp: at.GetTemp()}, Selection: selection})
+		Host: tunnel.Host{
+			Root: at.GetRoot(),
+			Home: at.GetHome(),
+			Temp: at.GetTemp(),
+		},
+		Selection: selection,
+	})
 	if err != nil {
 		return nil, err
 	}

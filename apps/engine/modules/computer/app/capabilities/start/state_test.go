@@ -5,8 +5,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
@@ -27,8 +27,14 @@ func TestStateSaysWhatIsUnderWayAndWhatIsOpen(t *testing.T) {
 	if outcome := run(t, s, connector.StartByOwner); outcome.Status != connector.RecordDone {
 		t.Fatal(outcome.Code)
 	}
-	session := connector.Session{Binding: *w.binding, Open: true}
-	if during != (connector.Process{Starting: true}) || state(t, s) != (connector.Process{Running: true, Session: session}) {
+	session := connector.Session{
+		Binding: *w.binding,
+		Open:    true,
+	}
+	if during != (connector.Process{Starting: true}) || state(t, s) != (connector.Process{
+		Running: true,
+		Session: session,
+	}) {
 		t.Fatalf("%+v %+v", during, state(t, s))
 	}
 	w.unresolved = true
@@ -51,12 +57,21 @@ func TestASessionIsToldWithItsOwnTunnelAlone(t *testing.T) {
 		defer w.mu.Unlock()
 		switch looks++; looks {
 		case 1:
-			w.running, w.binding, w.ended = false, nil, connector.Session{Binding: old, Ended: connector.EndedByLoss}
+			w.running, w.binding, w.ended = false, nil, connector.Session{
+				Binding: old,
+				Ended:   connector.EndedByLoss,
+			}
 		case 2, 3:
 			w.running, w.binding = true, &next
 		}
 	}
-	if got := state(t, s); got != (connector.Process{Running: true, Session: connector.Session{Binding: next, Open: true}}) {
+	if got := state(t, s); got != (connector.Process{
+		Running: true,
+		Session: connector.Session{
+			Binding: next,
+			Open:    true,
+		},
+	}) {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -65,8 +80,8 @@ func TestASessionIsToldWithItsOwnTunnelAlone(t *testing.T) {
 func TestASessionKeepsWhyItEnded(t *testing.T) {
 	ctx := context.Background()
 	for want, end := range map[connector.SessionEnd]func(*world, *Capability){
-		connector.EndedByOwner: func(_ *world, s *Capability) { stop(t, s, ctx, capability.ConnectionStop{Owner: true}) },
-		connector.EndedByQuit:  func(_ *world, s *Capability) { stop(t, s, ctx, capability.ConnectionStop{}) },
+		connector.EndedByOwner: func(_ *world, s *Capability) { stop(t, s, ctx, capabilityport.ConnectionStop{Owner: true}) },
+		connector.EndedByQuit:  func(_ *world, s *Capability) { stop(t, s, ctx, capabilityport.ConnectionStop{}) },
 		connector.EndedByChange: func(w *world, s *Capability) {
 			w.reserved, w.claimed = true, true
 			if result := s.Drain(ctx); result.Status != connector.RecordDone {
@@ -78,7 +93,10 @@ func TestASessionKeepsWhyItEnded(t *testing.T) {
 		w.running = true
 		binding := *w.binding
 		end(w, s)
-		if got := state(t, s); got != (connector.Process{Session: connector.Session{Binding: binding, Ended: want}}) {
+		if got := state(t, s); got != (connector.Process{Session: connector.Session{
+			Binding: binding,
+			Ended:   want,
+		}}) {
 			t.Fatalf("%s: %+v", want, got)
 		}
 	}
@@ -93,7 +111,10 @@ func TestALostSessionIsToldAsLost(t *testing.T) {
 	if result := recovery(t, s, original); result.Status != connector.RecordDone {
 		t.Fatal(result.Status, result.Code)
 	}
-	if want := (connector.Session{Binding: original.Binding, Ended: connector.EndedByLoss}); between.Session != want || between.Running {
+	if want := (connector.Session{
+		Binding: original.Binding,
+		Ended:   connector.EndedByLoss,
+	}); between.Session != want || between.Running {
 		t.Fatalf("%+v", between)
 	}
 	if after := state(t, s); !after.Session.Open || after.Session.Binding == original.Binding || after.Session.Ended != "" {
@@ -111,12 +132,12 @@ func TestARuntimeThatCouldNotBeRecordedIsUnresolved(t *testing.T) {
 }
 
 type quietTunnel struct {
-	capability.StartTunnel
+	capabilityport.StartTunnel
 	state tunnel.State
 }
 
 type lastSession struct {
-	capability.StartSession
+	capabilityport.StartSession
 	last connector.Session
 }
 
@@ -126,7 +147,14 @@ func (t quietTunnel) State() tunnel.State { return t.state }
 
 func TestStateTellsAnEndedClientFromItsOwnedGroup(t *testing.T) {
 	for _, exit := range []*tunnel.Exit{nil, {}, {Exited: true}} {
-		s := New(Deps{Slot: slot.New(&sync.Mutex{}), Session: lastSession{}, Tunnel: quietTunnel{state: tunnel.State{Running: true, Exit: exit}}})
+		s := New(Deps{
+			Slot:    slotcap.New(&sync.Mutex{}),
+			Session: lastSession{},
+			Tunnel: quietTunnel{state: tunnel.State{
+				Running: true,
+				Exit:    exit,
+			}},
+		})
 		if got := s.State(); !got.Running || got.Ended != (exit != nil) {
 			t.Fatalf("%+v: %+v", exit, got)
 		}
@@ -140,7 +168,10 @@ func TestAClientThatEndedStillRuns(t *testing.T) {
 		"a known end":       {Running: true, Exit: &tunnel.Exit{Exited: true}},
 		"an end nobody saw": {Running: true, Exit: &tunnel.Exit{}},
 	} {
-		s := New(Deps{Session: lastSession{}, Tunnel: quietTunnel{state: state}})
+		s := New(Deps{
+			Session: lastSession{},
+			Tunnel:  quietTunnel{state: state},
+		})
 		if !s.State().Running {
 			t.Error(name)
 		}

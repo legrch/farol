@@ -3,16 +3,16 @@ package connector
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 )
 
-func (c *Capability) ObserveHealth(ctx context.Context, query client.ConnectorHealthQuery) (*client.ConnectorHealth, error) {
+func (c *Capability) ObserveHealth(ctx context.Context, query clientport.ConnectorHealthQuery) (*clientport.ConnectorHealth, error) {
 	if ctx == nil || c == nil || c.clock == nil {
 		return nil, failure()
 	}
-	var result *client.ConnectorHealth
+	var result *clientport.ConnectorHealth
 	err := c.withCurrent(ctx, func(binding *authority.Binding) error {
 		if binding == nil {
 			return failure()
@@ -22,10 +22,14 @@ func (c *Capability) ObserveHealth(ctx context.Context, query client.ConnectorHe
 			return failure()
 		}
 		observed := connection.Observe(connection.Facts{
-			NowMillis: uint64(now), Current: true, ExpectedInstanceID: query.ExpectedInstanceID,
+			NowMillis:          uint64(now),
+			Current:            true,
+			ExpectedInstanceID: query.ExpectedInstanceID,
 		}, query.Snapshot)
-		result = &client.ConnectorHealth{
-			State: string(observed.State), Reason: string(observed.Reason), LocalReady: observed.LocalReady,
+		result = &clientport.ConnectorHealth{
+			State:                      string(observed.State),
+			Reason:                     string(observed.Reason),
+			LocalReady:                 observed.LocalReady,
 			ObservedAtMillis:           healthCopyMillis(observed.ObservedAtMillis),
 			ValidUntilMillis:           healthCopyMillis(observed.ValidUntilMillis),
 			LastPollSuccessMillis:      healthCopyMillis(observed.LastPollSuccessMillis),
@@ -41,6 +45,6 @@ func (c *Capability) ObserveHealth(ctx context.Context, query client.ConnectorHe
 }
 
 // ObserveHealth is the owner's health observation of one slot.
-func (s Session[A]) ObserveHealth(ctx context.Context, attachment A, query client.ConnectorHealthQuery) (*client.ConnectorHealth, error) {
+func (s Session[A]) ObserveHealth(ctx context.Context, attachment A, query clientport.ConnectorHealthQuery) (*clientport.ConnectorHealth, error) {
 	return s.owner(attachment).ObserveHealth(ctx, query)
 }

@@ -3,7 +3,7 @@ package stop
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
 
@@ -25,7 +25,11 @@ type bootReader interface {
 }
 
 type Scope struct {
-	ProfileID, OwnerID, ComputerID, BackendGeneration, HostLifetimeID string
+	ProfileID         string
+	OwnerID           string
+	ComputerID        string
+	BackendGeneration string
+	HostLifetimeID    string
 }
 
 // Capability is the durable original-stop protocol. It records the one Stop and
@@ -33,12 +37,17 @@ type Scope struct {
 type Capability struct {
 	store     records
 	boot      bootReader
-	connector capability.StopConnectorEvidence
+	connector capabilityport.StopConnectorEvidence
 	scope     Scope
 }
 
-func New(store records, boot bootReader, connector capability.StopConnectorEvidence, scope Scope) *Capability {
-	return &Capability{store: store, boot: boot, connector: connector, scope: scope}
+func New(store records, boot bootReader, connector capabilityport.StopConnectorEvidence, scope Scope) *Capability {
+	return &Capability{
+		store:     store,
+		boot:      boot,
+		connector: connector,
+		scope:     scope,
+	}
 }
 
-var _ capability.StartStops = (*Capability)(nil)
+var _ capabilityport.StartStops = (*Capability)(nil)

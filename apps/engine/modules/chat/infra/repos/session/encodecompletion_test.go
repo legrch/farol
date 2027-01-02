@@ -10,7 +10,15 @@ import (
 )
 
 func TestCompletionMustNameTheAdmittedOperation(t *testing.T) {
-	c := Completion{Admission: session.Admission{Binding: binding, SourceEpoch: 2, Request: asked}, CheckpointID: "second", CheckpointSHA256: strings.Repeat("a", 64)}
+	c := Completion{
+		Admission: session.Admission{
+			Binding:     binding,
+			SourceEpoch: 2,
+			Request:     asked,
+		},
+		CheckpointID:     "second",
+		CheckpointSHA256: strings.Repeat("a", 64),
+	}
 	value := parsed(t, string(must(EncodeCompletion(c))(t)))
 	if got, err := DecodeCompletion(value, binding, asked.OperationID); err != nil || got != c {
 		t.Fatal(got, err)

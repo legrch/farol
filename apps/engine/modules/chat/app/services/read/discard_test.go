@@ -8,12 +8,18 @@ import (
 
 func TestADiscardTakesTheIntentBackBeforeTheTask(t *testing.T) {
 	w := previewed(t)
-	if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || *out != (DiscardResult{ID: id, Next: "discarded"}) {
+	if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || *out != (DiscardResult{
+		ID:   id,
+		Next: "discarded",
+	}) {
 		t.Fatal(err)
 	}
 	w.heard("withdraw", "forget")
 	// One that is no longer held withdraws nothing.
-	if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || *out != (DiscardResult{ID: id, Next: "discarded"}) {
+	if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || *out != (DiscardResult{
+		ID:   id,
+		Next: "discarded",
+	}) {
 		t.Fatal(err)
 	}
 	w.heard("forget")
@@ -23,13 +29,20 @@ func TestAWithdrawalThatFailedIsAskedAgainUntilItIsKnown(t *testing.T) {
 	w := previewed(t)
 	w.fail["withdraw"] = errLost
 	for range 2 {
-		if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || *out != (DiscardResult{ID: id, Next: "again", Code: domain.ErrReadReview.Code()}) {
+		if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || *out != (DiscardResult{
+			ID:   id,
+			Next: "again",
+			Code: domain.ErrReadReview.Code(),
+		}) {
 			t.Fatal(out, err)
 		}
 	}
 	w.heard("withdraw", "withdraw")
 	delete(w.fail, "withdraw")
-	if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || *out != (DiscardResult{ID: id, Next: "discarded"}) {
+	if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || *out != (DiscardResult{
+		ID:   id,
+		Next: "discarded",
+	}) {
 		t.Fatal(err)
 	}
 	w.heard("withdraw", "forget")
@@ -41,7 +54,10 @@ func TestAWithdrawalThatFailedIsAskedAgainUntilItIsKnown(t *testing.T) {
 func TestATaskThatWasNotForgottenIsStillDiscarded(t *testing.T) {
 	w := previewed(t)
 	w.fail["forget"] = errLost
-	if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || *out != (DiscardResult{ID: id, Next: "discarded"}) {
+	if out, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil || *out != (DiscardResult{
+		ID:   id,
+		Next: "discarded",
+	}) {
 		t.Fatal(err)
 	}
 	w.said = nil

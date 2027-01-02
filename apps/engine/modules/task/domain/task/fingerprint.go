@@ -26,8 +26,9 @@ func canonical(intent Intent, message, expectedDispatchID string) []byte {
 		return bytes
 	}
 	bytes, _ := json.Marshal(struct {
-		Intent                      Intent
-		Message, ExpectedDispatchID string
+		Intent             Intent
+		Message            string
+		ExpectedDispatchID string
 	}{intent, message, expectedDispatchID})
 	return bytes
 }

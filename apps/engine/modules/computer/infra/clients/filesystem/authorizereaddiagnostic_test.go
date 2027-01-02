@@ -4,13 +4,16 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 func TestDiagnosticPolicyChecksScopeWithoutOpeningTarget(t *testing.T) {
 	d := fixture(t)
 	w := New(d.Root + "-home")
-	request := client.ReadRequest{Workspace: d, RelativePath: "missing.md"}
+	request := clientport.ReadRequest{
+		Workspace:    d,
+		RelativePath: "missing.md",
+	}
 	if err := w.AuthorizeReadDiagnostic(context.Background(), request); err != nil {
 		t.Fatalf("policy tried to open missing target: %v", err)
 	}

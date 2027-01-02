@@ -11,7 +11,10 @@ import (
 )
 
 func TestARefusedAnswerCarriesItsCode(t *testing.T) {
-	want := Outcome{Status: connector.RecordRefused, Code: "CONNECTOR_START_FAILED"}
+	want := Outcome{
+		Status: connector.RecordRefused,
+		Code:   "CONNECTOR_START_FAILED",
+	}
 	if got := Refused(domain.ErrConnectorStart); got != want {
 		t.Fatal(got)
 	}
@@ -31,7 +34,13 @@ func TestConnectAgreesWithDesktopSetupCodes(t *testing.T) {
 		if want == "unknown" {
 			status = connector.RecordUnknown
 		}
-		result := Connected{Step: StepSavedConnection, Outcome: Outcome{Status: connector.RecordRefused, Code: code}}
+		result := Connected{
+			Step: StepSavedConnection,
+			Outcome: Outcome{
+				Status: connector.RecordRefused,
+				Code:   code,
+			},
+		}
 		// A write with a confirmed refusal has its own code on the wire.
 		if code == "SETTINGS_WRITE_FAILED" {
 			result.Status = connector.RecordUnknown
@@ -46,9 +55,10 @@ func TestConnectAgreesWithDesktopSetupCodes(t *testing.T) {
 // Every answered row of the former window receipt. A lost reply has no engine result.
 func TestConnectEffects(t *testing.T) {
 	for _, row := range []struct {
-		step                    Step
-		status                  connector.RecordStatus
-		credentials, connection string
+		step        Step
+		status      connector.RecordStatus
+		credentials string
+		connection  string
 	}{
 		{StepDiscovery, connector.RecordRefused, "not-started", "not-started"},
 		{StepStopping, connector.RecordRefused, "not-started", "not-started"},
@@ -73,7 +83,10 @@ func TestConnectEffects(t *testing.T) {
 		{StepConnected, connector.RecordDone, "saved", "connected"},
 		{StepSavedComplete, connector.RecordDone, "not-started", "connected"},
 	} {
-		result := Connected{Step: row.step, Outcome: Outcome{Status: row.status}}
+		result := Connected{
+			Step:    row.step,
+			Outcome: Outcome{Status: row.status},
+		}
 		effects := result.Effects()
 		key, link := effects.Credentials, effects.Connection
 		want := "cleared"

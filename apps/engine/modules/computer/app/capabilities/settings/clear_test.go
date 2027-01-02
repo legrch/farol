@@ -26,7 +26,10 @@ func TestClearAdvancesTheRevisionWithOrWithoutASavedRoute(t *testing.T) {
 	over := before.Count("revision")
 	clear := func() {
 		t.Helper()
-		apply, err := (commanding{s}).Applied(authority.Change{Kind: "clearCodexRoute", Input: []byte("{}")})
+		apply, err := (commanding{s}).Applied(authority.Change{
+			Kind:  "clearCodexRoute",
+			Input: []byte("{}"),
+		})
 		if err != nil {
 			t.Fatal(err)
 		}

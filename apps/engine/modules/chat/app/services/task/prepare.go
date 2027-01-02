@@ -33,5 +33,8 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 	if err != nil {
 		return nil, err
 	}
-	return &PrepareResult{Until: until, Files: files}, nil
+	return &PrepareResult{
+		Until: until,
+		Files: files,
+	}, nil
 }

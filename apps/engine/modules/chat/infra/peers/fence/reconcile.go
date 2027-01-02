@@ -3,15 +3,18 @@ package fence
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/fence"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	fencepeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/fence"
 )
 
-func (p *Client) Reconcile(ctx context.Context, open []client.FencedSummary) error {
-	unresolved := make([]fence.Phase, len(open))
+func (p *Client) Reconcile(ctx context.Context, open []clientport.FencedSummary) error {
+	unresolved := make([]fencepeer.Phase, len(open))
 	for i, summary := range open {
-		unresolved[i] = fence.Phase{OperationID: summary.OperationID, TaskID: summary.TaskID}
+		unresolved[i] = fencepeer.Phase{
+			OperationID: summary.OperationID,
+			TaskID:      summary.TaskID,
+		}
 	}
-	_, err := p.computer.Reconcile(ctx, fence.ReconcileRequest{Unresolved: unresolved})
+	_, err := p.computer.Reconcile(ctx, fencepeer.ReconcileRequest{Unresolved: unresolved})
 	return err
 }

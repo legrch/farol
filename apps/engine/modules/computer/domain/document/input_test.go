@@ -20,7 +20,11 @@ func admitted(t *testing.T, kind, input string) (string, error) {
 
 // The limits are the ones of the desktop's former schemas.
 func TestInput(t *testing.T) {
-	for _, row := range []struct{ kind, input, want string }{
+	for _, row := range []struct {
+		kind  string
+		input string
+		want  string
+	}{
 		{"rename", `{"name":"  Mac  "}`, `{"name":"Mac"}`},
 		{"completeCredential", `{"generation":-2,"tunnelId":"t:1"}`, `{"tunnelId":"t:1","generation":-2}`},
 		// A kind without a schema answers what came.
@@ -30,7 +34,10 @@ func TestInput(t *testing.T) {
 			t.Errorf("%s: %q %v", row.kind, got, err)
 		}
 	}
-	for _, row := range []struct{ kind, input string }{
+	for _, row := range []struct {
+		kind  string
+		input string
+	}{
 		{"rename", `{"name":1}`},
 		{"completeCredential", `{"tunnelId":"t","generation":9007199254740992}`},
 		{"exclude", `{"workspaceId":"w","excludedPaths":[` + strings.Repeat(`"a",`, 32) + `"a"]}`},

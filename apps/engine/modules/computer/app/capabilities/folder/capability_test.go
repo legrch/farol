@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -37,11 +37,12 @@ type world struct {
 	disk   map[string]authority.RootIdentity
 	linked map[string]bool
 	// failing and unreached are measurements that answer with an error.
-	failing, unreached map[string]error
-	running            bool
-	now                time.Time
-	ids                int
-	calls              []string
+	failing   map[string]error
+	unreached map[string]error
+	running   bool
+	now       time.Time
+	ids       int
+	calls     []string
 	// hung are roots whose measurement returns only when its channel closes, and
 	// looked counts the measurements that reached them.
 	hung   map[string]chan struct{}
@@ -77,17 +78,27 @@ func opened(t *testing.T, name string) (*world, *Capability) {
 		t.Fatal(err)
 	}
 	var table struct {
-		Cases []struct{ Name, Document string }
+		Cases []struct {
+			Name     string
+			Document string
+		}
 	}
 	if err := json.Unmarshal(raw, &table); err != nil {
 		t.Fatal(err)
 	}
-	w := &world{t: t, linked: map[string]bool{}, failing: map[string]error{}, unreached: map[string]error{}, recorded: map[string]connector.Recorded{},
-		now: time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC),
+	w := &world{
+		t:         t,
+		linked:    map[string]bool{},
+		failing:   map[string]error{},
+		unreached: map[string]error{},
+		recorded:  map[string]connector.Recorded{},
+		now:       time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC),
 		disk: map[string]authority.RootIdentity{
-			"/farol-folders/a": {Device: "1", Inode: "2"}, "/farol-folders/b": {Device: "1", Inode: "20"},
+			"/farol-folders/a": {Device: "1", Inode: "2"},
+			"/farol-folders/b": {Device: "1", Inode: "20"},
 			"/farol-folders/c": {Device: "1", Inode: "30"},
-		}}
+		},
+	}
 	for _, one := range table.Cases {
 		if one.Name == "document:"+name {
 			value, err := document.Decode([]byte(one.Document))
@@ -100,13 +111,22 @@ func opened(t *testing.T, name string) (*world, *Capability) {
 	if w.doc == nil {
 		t.Fatal("no document", name)
 	}
-	return w, New(Deps{WithTimeout: context.WithTimeout, Records: w, Roots: w, Browser: w, Connector: w, Authority: w, Facts: func() folder.Facts { return folder.Facts{} },
-		BuildID: strings.Repeat("a", 64), Home: "/farol-folders/home",
-		Now: func() time.Time { return w.now },
+	return w, New(Deps{
+		WithTimeout: context.WithTimeout,
+		Records:     w,
+		Roots:       w,
+		Browser:     w,
+		Connector:   w,
+		Authority:   w,
+		Facts:       func() folder.Facts { return folder.Facts{} },
+		BuildID:     strings.Repeat("a", 64),
+		Home:        "/farol-folders/home",
+		Now:         func() time.Time { return w.now },
 		NewID: func() string {
 			w.ids++
 			return "00000000-0000-4000-9000-" + strconv.Itoa(100000000000+w.ids)
-		}})
+		},
+	})
 }
 
 func (w *world) HoldChange(context.Context) (func(), bool) {
@@ -150,10 +170,17 @@ func (w *world) write(kind string, change settings.Change) connector.Recorded {
 	}
 	next, err := change(w.doc)
 	if err != nil {
-		return connector.Recorded{Status: connector.RecordRefused, Code: err.Error(), Document: w.doc}
+		return connector.Recorded{
+			Status:   connector.RecordRefused,
+			Code:     err.Error(),
+			Document: w.doc,
+		}
 	}
 	w.doc = next
-	return connector.Recorded{Status: connector.RecordDone, Document: next}
+	return connector.Recorded{
+		Status:   connector.RecordDone,
+		Document: next,
+	}
 }
 
 // named is how a change is noted.
@@ -169,7 +196,11 @@ func named(change request.Change) string {
 func (w *world) Record(_ context.Context, change request.Change) connector.Recorded {
 	if change.Closed || change.Revision != nil && *change.Revision != w.doc.Count("revision") {
 		w.note(named(change))
-		return connector.Recorded{Status: connector.RecordRefused, Code: "AUTHORITY_CHANGE_IN_PROGRESS", Document: w.doc}
+		return connector.Recorded{
+			Status:   connector.RecordRefused,
+			Code:     "AUTHORITY_CHANGE_IN_PROGRESS",
+			Document: w.doc,
+		}
 	}
 	return w.write(named(change), func(before *document.Object) (*document.Object, error) { return changes.Over(change, before) })
 }
@@ -193,14 +224,14 @@ func (w *world) Identity(root string) (authority.RootIdentity, error) {
 	}
 	identity, found := w.disk[root]
 	if !found {
-		return identity, repo.RootGone
+		return identity, repoport.RootGone
 	}
 	return identity, nil
 }
 
 func (w *world) Reachable(root string) error {
 	if w.linked[root] {
-		return repo.RootGone
+		return repoport.RootGone
 	}
 	return w.unreached[root]
 }
@@ -218,7 +249,11 @@ func (w *world) root(workspaceID string) workspace.Root {
 	}
 	saved := state.Folder(workspaceID)
 	identity := w.disk[saved.Root]
-	return workspace.Root{Path: saved.Root, Device: identity.Device, Inode: identity.Inode}
+	return workspace.Root{
+		Path:   saved.Root,
+		Device: identity.Device,
+		Inode:  identity.Inode,
+	}
 }
 
 func (w *world) read(ctx context.Context, kind string) error {
@@ -231,12 +266,12 @@ func (w *world) read(ctx context.Context, kind string) error {
 	return w.failed
 }
 
-func (w *world) Inspect(ctx context.Context, s capability.FolderScope) (*capability.FolderInspection, error) {
+func (w *world) Inspect(ctx context.Context, s capabilityport.FolderScope) (*capabilityport.FolderInspection, error) {
 	root := w.root(s.WorkspaceID)
 	if err := w.read(ctx, "inspect"); err != nil {
 		return nil, err
 	}
-	return &capability.FolderInspection{Root: root}, nil
+	return &capabilityport.FolderInspection{Root: root}, nil
 }
 
 func must[T any](t *testing.T) func(T, error) T {
@@ -310,14 +345,18 @@ func TestEveryRecordWriteIsDetachedAndBounded(t *testing.T) {
 	}
 	_, s := over("ready")
 	_, _ = s.Verify(ended, folder.Facts{}, authority.Verification{WorkspaceID: folderA})
-	_, _ = s.Check(ended, capability.FolderCheckCommand{WorkspaceID: folderA})
+	_, _ = s.Check(ended, capabilityport.FolderCheckCommand{WorkspaceID: folderA})
 	_, _ = s.Verify(ended, folder.Facts{}, authority.Verification{WorkspaceID: "00000000-0000-4000-8000-00000000000b"})
 	w, s := over("ready")
 	delete(w.disk, "/farol-folders/a")
 	s.Withdraw(present)
 	w, s = over("ready")
-	picked := must[*PickResult](t)(s.Pick(context.Background(), PickCommand{Picked: folder.Picked{Answer: folder.PickChosen, Root: "/farol-folders/c",
-		Label: "c", Identity: w.disk["/farol-folders/c"]}}))
+	picked := must[*PickResult](t)(s.Pick(context.Background(), PickCommand{Picked: folder.Picked{
+		Answer:   folder.PickChosen,
+		Root:     "/farol-folders/c",
+		Label:    "c",
+		Identity: w.disk["/farol-folders/c"],
+	}}))
 	_, _ = s.Add(ended, folder.Facts{}, authority.Addition{SelectionID: picked.SelectionID})
 	for _, kind := range []string{"add", "check", "bind", "verify", "withdraw"} {
 		if !writes[kind] {
@@ -368,7 +407,9 @@ func returned(t *testing.T, s *Capability) {
 }
 
 // taken counts the claims of the connector's slot that were not given back.
-type taken struct{ held int }
+type taken struct {
+	held int
+}
 
 func (s *taken) Check() (func(), bool) {
 	s.held++
@@ -401,7 +442,7 @@ func (w *world) onMeasurement(entered, mounted chan struct{}) {
 }
 
 func checkOf(t *testing.T, s *Capability) connector.Outcome {
-	return must[*capability.FolderCheckResult](t)(s.Check(context.Background(), capability.FolderCheckCommand{WorkspaceID: folderA})).Outcome
+	return must[*capabilityport.FolderCheckResult](t)(s.Check(context.Background(), capabilityport.FolderCheckCommand{WorkspaceID: folderA})).Outcome
 }
 
 func verifyOf(t *testing.T, s *Capability) connector.Outcome {
@@ -411,23 +452,36 @@ func verifyOf(t *testing.T, s *Capability) connector.Outcome {
 func TestEveryCommandAnswersAtItsBound(t *testing.T) {
 	ctx := context.Background()
 	refusal := func(code string) connector.Outcome {
-		return connector.Outcome{Status: connector.RecordRefused, Code: code}
+		return connector.Outcome{
+			Status: connector.RecordRefused,
+			Code:   code,
+		}
 	}
-	lost := connector.Outcome{Status: connector.RecordUnknown, Code: folder.CodeReadFailed}
+	lost := connector.Outcome{
+		Status: connector.RecordUnknown,
+		Code:   folder.CodeReadFailed,
+	}
 	for _, one := range []struct {
-		name, document, root string
-		hang                 func(w *world, entered, mounted chan struct{})
-		run                  func(*testing.T, *world, *Capability) connector.Outcome
-		late, next           connector.Outcome
+		name     string
+		document string
+		root     string
+		hang     func(w *world, entered, mounted chan struct{})
+		run      func(*testing.T, *world, *Capability) connector.Outcome
+		late     connector.Outcome
+		next     connector.Outcome
 	}{
 		{"add", "ready", "/farol-folders/c",
 			func(w *world, entered, mounted chan struct{}) {
 				w.entered, w.hung = entered, map[string]chan struct{}{"/farol-folders/c": mounted}
 			},
 			func(t *testing.T, w *world, s *Capability) connector.Outcome {
-				picked := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: folder.Picked{Answer: folder.PickChosen, Root: "/farol-folders/c",
-					Label: "c", Identity: w.disk["/farol-folders/c"]}}))
-				return must[capability.AuthorityAdded](t)(s.Add(ctx, folder.Facts{}, authority.Addition{SelectionID: picked.SelectionID})).Outcome()
+				picked := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: folder.Picked{
+					Answer:   folder.PickChosen,
+					Root:     "/farol-folders/c",
+					Label:    "c",
+					Identity: w.disk["/farol-folders/c"],
+				}}))
+				return must[capabilityport.AuthorityAdded](t)(s.Add(ctx, folder.Facts{}, authority.Addition{SelectionID: picked.SelectionID})).Outcome()
 			}, refusal(folder.CodeRootChanged), refusal(folder.CodeRootChanged)},
 		{"check while measuring", "ready", hungRoot, (*world).onMeasurement,
 			func(t *testing.T, _ *world, s *Capability) connector.Outcome { return checkOf(t, s) },
@@ -536,7 +590,10 @@ func TestAReadThatIsGivenUpIsToldToEnd(t *testing.T) {
 // answer is a refusal and nothing is recorded.
 func TestAnInspectionThatIsNotBegunRecordsNothing(t *testing.T) {
 	w, s := opened(t, "ready")
-	other := &reading{root: hungRoot, over: make(chan struct{})}
+	other := &reading{
+		root: hungRoot,
+		over: make(chan struct{}),
+	}
 	mark := func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()

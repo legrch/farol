@@ -27,13 +27,15 @@ var watchdogVariableName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 // watchdogOrder is one checked prepare: everything the watchdog runs.
 type watchdogOrder struct {
-	interactive         bool
-	full                bool
-	id, executable, cwd string
-	arguments           []string
-	variables           map[string]string
-	stdin               []byte
-	deadline            time.Time
+	interactive bool
+	full        bool
+	id          string
+	executable  string
+	cwd         string
+	arguments   []string
+	variables   map[string]string
+	stdin       []byte
+	deadline    time.Time
 }
 
 // watchdogFields are the top-level fields of one strict JSON object, nil for
@@ -99,8 +101,15 @@ func parseWatchdogPrepare(raw []byte, now time.Time) (watchdogOrder, bool) {
 		message.Deadline <= now.UnixMilli() || message.Deadline > now.UnixMilli()+budget {
 		return watchdogOrder{}, false
 	}
-	order := watchdogOrder{interactive: interactive, full: full, id: message.ID, executable: message.Executable, cwd: message.Cwd,
-		variables: map[string]string{}, deadline: time.UnixMilli(message.Deadline)}
+	order := watchdogOrder{
+		interactive: interactive,
+		full:        full,
+		id:          message.ID,
+		executable:  message.Executable,
+		cwd:         message.Cwd,
+		variables:   map[string]string{},
+		deadline:    time.UnixMilli(message.Deadline),
+	}
 	size := 0
 	for _, argument := range message.Args {
 		if argument == nil || strings.ContainsRune(*argument, 0) {

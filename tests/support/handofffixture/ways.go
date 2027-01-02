@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
@@ -20,14 +20,16 @@ type Ways struct {
 	mu sync.Mutex
 	// Refused is what the journal grant of a folder answers, Gone what the check
 	// of its folders does.
-	Refused, Gone map[string]error
+	Refused map[string]error
+	Gone    map[string]error
 	// Missing is why no Codex is found for a binding, nil where one is.
 	Missing func(task.Binding) error
 	// Stale is what the recheck of an execute grant answers.
 	Stale error
 	// Slow has the look for a Codex last until its context ends, and Outlived
 	// says that it did not end in time.
-	Slow, Outlived bool
+	Slow     bool
+	Outlived bool
 	// Journals counts the reading grants asked, Begins has what each look for a
 	// Codex may start and Free whether the turnstile was free then.
 	Journals int
@@ -39,17 +41,28 @@ type Ways struct {
 
 // Ways puts agents in the place of the engine's and takes the saved route away.
 func (e *Engine) Ways() *Ways {
-	w := &Ways{e: e, Refused: map[string]error{}, Gone: map[string]error{}}
+	w := &Ways{
+		e:       e,
+		Refused: map[string]error{},
+		Gone:    map[string]error{},
+	}
 	e.Agency.AgentGrants, e.Agency.AgentWork, e.Published = w, w, domain.ErrUnavailable
 	return w
 }
 
-func (w *Ways) read(binding task.Binding, control bool) *capability.HandoffGrant {
-	return &capability.HandoffGrant{Origin: w.e.Grant.Origin, Selection: Selection{Bound: binding}, Sandbox: "workspace-write", ApprovalPolicy: "never",
-		ExpiresAt: w.e.Grant.ExpiresAt, See: true, Control: control}
+func (w *Ways) read(binding task.Binding, control bool) *capabilityport.HandoffGrant {
+	return &capabilityport.HandoffGrant{
+		Origin:         w.e.Grant.Origin,
+		Selection:      Selection{Bound: binding},
+		Sandbox:        "workspace-write",
+		ApprovalPolicy: "never",
+		ExpiresAt:      w.e.Grant.ExpiresAt,
+		See:            true,
+		Control:        control,
+	}
 }
 
-func (w *Ways) Journal(_ context.Context, binding task.Binding) (*capability.HandoffGrant, error) {
+func (w *Ways) Journal(_ context.Context, binding task.Binding) (*capabilityport.HandoffGrant, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.Journals++
@@ -87,13 +100,18 @@ func (w *Ways) Stored(ctx context.Context, binding task.Binding, begin bool) (pu
 	return publication.Candidate{Binding: binding}, nil
 }
 
-func (w *Ways) Execute(_ context.Context, candidate publication.Candidate) (*capability.HandoffGrant, error) {
+func (w *Ways) Execute(_ context.Context, candidate publication.Candidate) (*capabilityport.HandoffGrant, error) {
 	w.mu.Lock()
 	w.Executed++
 	w.mu.Unlock()
 	grant := w.read(candidate.Binding, true)
 	grant.Authority = rechecked{w}
-	grant.Capabilities = task.Capabilities{Create: true, Continue: true, Message: true, Cancel: true}
+	grant.Capabilities = task.Capabilities{
+		Create:   true,
+		Continue: true,
+		Message:  true,
+		Cancel:   true,
+	}
 	return grant, nil
 }
 
@@ -104,7 +122,9 @@ func (w *Ways) Looks() int {
 	return len(w.Begins)
 }
 
-type rechecked struct{ w *Ways }
+type rechecked struct {
+	w *Ways
+}
 
 func (r rechecked) Resolve(context.Context, task.Selection) (task.Binding, error) {
 	return task.Binding{}, domain.ErrUnavailable
@@ -118,7 +138,7 @@ type OwnerWay struct {
 	Gone  bool
 	Asked int
 	// Only is the way that only stops, nil for none.
-	Only    *capability.HandoffGrant
+	Only    *capabilityport.HandoffGrant
 	Reduced int
 	// Reachable says that Codex can be looked for, and Sought counts every ask of
 	// the way that looks.
@@ -130,7 +150,7 @@ func (w *OwnerWay) Reaches() bool {
 	return w.Reachable
 }
 
-func (w *OwnerWay) Stopping(_ context.Context, binding task.Binding) (*capability.HandoffGrant, error) {
+func (w *OwnerWay) Stopping(_ context.Context, binding task.Binding) (*capabilityport.HandoffGrant, error) {
 	w.Sought++
 	if w.Only == nil || binding != w.Only.Selection.Binding() {
 		return nil, domain.ErrUnavailable
@@ -145,18 +165,24 @@ func (w *OwnerWay) StopsOnly() *OwnerWay {
 	grant := w.E.Grant
 	binding := grant.Selection.Binding()
 	grant.See, grant.Control, grant.Capabilities = true, true, task.Capabilities{Cancel: true}
-	grant.Selection, grant.Authority = Selection{Bound: binding, Approval: "stop only"}, Proofless{binding}
+	grant.Selection, grant.Authority = Selection{
+		Bound:    binding,
+		Approval: "stop only",
+	}, Proofless{binding}
 	w.Only = &grant
 	return w
 }
 
-func (w *OwnerWay) Owner(_ context.Context, binding task.Binding) (*capability.HandoffGrant, error) {
+func (w *OwnerWay) Owner(_ context.Context, binding task.Binding) (*capabilityport.HandoffGrant, error) {
 	w.Asked++
 	grant := w.E.Grant
 	if w.Gone || binding != grant.Selection.Binding() {
 		return nil, domain.ErrUnavailable
 	}
-	grant.See, grant.Control, grant.Authority = true, true, Approval{e: w.E, selected: grant.Selection}
+	grant.See, grant.Control, grant.Authority = true, true, Approval{
+		e:        w.E,
+		selected: grant.Selection,
+	}
 	return &grant, nil
 }
 
@@ -166,18 +192,34 @@ func ProjectID(binding task.Binding) string {
 }
 
 // Creating is the start of a task in the listed project of the saved route.
-func Creating(operationID string) capability.HandoffCreation {
-	return capability.HandoffCreation{OperationID: operationID, ProjectID: ProjectID(Grant().Selection.Binding()), Revision: Head, Message: "do the work"}
+func Creating(operationID string) capabilityport.HandoffCreation {
+	return capabilityport.HandoffCreation{
+		OperationID: operationID,
+		ProjectID:   ProjectID(Grant().Selection.Binding()),
+		Revision:    Head,
+		Message:     "do the work",
+	}
 }
 
 // Following is a message or a continue after the named turn.
-func Following(action task.Action, taskID, dispatchID, operationID string) capability.HandoffEffect {
-	return capability.HandoffEffect{Action: action, OperationID: operationID, TaskID: taskID, DispatchID: dispatchID, Message: "and this"}
+func Following(action task.Action, taskID, dispatchID, operationID string) capabilityport.HandoffEffect {
+	return capabilityport.HandoffEffect{
+		Action:      action,
+		OperationID: operationID,
+		TaskID:      taskID,
+		DispatchID:  dispatchID,
+		Message:     "and this",
+	}
 }
 
 // Stopping is a stop of the named turn.
-func Stopping(taskID, dispatchID, operationID string) capability.HandoffEffect {
-	return capability.HandoffEffect{Action: task.Cancel, OperationID: operationID, TaskID: taskID, DispatchID: dispatchID}
+func Stopping(taskID, dispatchID, operationID string) capabilityport.HandoffEffect {
+	return capabilityport.HandoffEffect{
+		Action:      task.Cancel,
+		OperationID: operationID,
+		TaskID:      taskID,
+		DispatchID:  dispatchID,
+	}
 }
 
 // Created starts a task, sees it known and has its running turn report once. A
@@ -192,7 +234,11 @@ func (e *Engine) Created(operationID string) string {
 	if e.Codex.Sent() == before {
 		return taskID
 	}
-	if err := e.Codex.Report(operationID, task.ExecutionEvent{EventID: "tool", Kind: task.ToolStarted, ItemID: "item"}); err != nil {
+	if err := e.Codex.Report(operationID, task.ExecutionEvent{
+		EventID: "tool",
+		Kind:    task.ToolStarted,
+		ItemID:  "item",
+	}); err != nil {
 		e.T.Fatal("the running turn lost its connection", err)
 	}
 	return taskID
@@ -208,7 +254,12 @@ func Elsewhere(t *testing.T) (e *Engine, first, second string) {
 	other := e.Grant
 	chosen := other.Selection.(Selection)
 	chosen.Bound.ProjectID = "another"
-	chosen.Bound.Project = task.Root{Path: "/fixture/other", Device: "1", Inode: "3", GitCommonDirectory: "/fixture/other/.git"}
+	chosen.Bound.Project = task.Root{
+		Path:               "/fixture/other",
+		Device:             "1",
+		Inode:              "3",
+		GitCommonDirectory: "/fixture/other/.git",
+	}
 	chosen.Bound.Writer = chosen.Bound.Project
 	other.Selection = chosen
 	e = e.Run(other)

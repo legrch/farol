@@ -7,8 +7,8 @@ import (
 	"context"
 
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -19,10 +19,10 @@ type Deps struct {
 	// Scope is the backend of a start without a predecessor; NewEmpty reads it,
 	// New takes the origin's own.
 	Scope     journal.Scope
-	Authority capability.HistoryReadAuthority
+	Authority capabilityport.HistoryReadAuthority
 	// Origin is the consumed predecessor.
-	Origin           capability.HandoffHistory
-	Results          repo.DurableResults
+	Origin           capabilityport.HandoffHistory
+	Results          repoport.DurableResults
 	ResultBytesLimit int
 }
 
@@ -38,7 +38,10 @@ func New(deps Deps) (*Service, error) {
 	if deps.Origin == nil || deps.Origin.Anchor().HeadDigest == ([32]byte{}) || deps.Authority == nil || deps.Results == nil || deps.ResultBytesLimit < 1 || deps.ResultBytesLimit > journal.MaxResultRecordBytes {
 		return nil, domain.ErrHandoffInvalid
 	}
-	return &Service{scope: deps.Origin.Scope(), deps: deps}, nil
+	return &Service{
+		scope: deps.Origin.Scope(),
+		deps:  deps,
+	}, nil
 }
 
 // NewEmpty is only for trusted known-first provisioning. It cannot inspect
@@ -50,31 +53,34 @@ func NewEmpty(deps Deps) (*Service, error) {
 	if !opaque.Valid(scope.ProfileID) || !opaque.Valid(scope.BackendGeneration) || deps.Authority == nil {
 		return nil, domain.ErrHandoffInvalid
 	}
-	return &Service{scope: scope, deps: Deps{Authority: deps.Authority}}, nil
+	return &Service{
+		scope: scope,
+		deps:  Deps{Authority: deps.Authority},
+	}, nil
 }
 
-func (r *Service) admit(ctx context.Context) (capability.HistoryReadLease, capability.HistoryReadScope, error) {
+func (r *Service) admit(ctx context.Context) (capabilityport.HistoryReadLease, capabilityport.HistoryReadScope, error) {
 	if r == nil || ctx == nil || ctx.Err() != nil {
-		return nil, capability.HistoryReadScope{}, domain.ErrHandoffInvalid
+		return nil, capabilityport.HistoryReadScope{}, domain.ErrHandoffInvalid
 	}
 	lease, err := r.deps.Authority.AdmitHistoryRead(ctx)
 	if err != nil {
-		return nil, capability.HistoryReadScope{}, err
+		return nil, capabilityport.HistoryReadScope{}, err
 	}
 	scope, err := historyScope(ctx, lease)
 	if err != nil || scope.ProfileID != r.scope.ProfileID || scope.BackendGeneration != r.scope.BackendGeneration {
-		return nil, capability.HistoryReadScope{}, domain.ErrHandoffRefused
+		return nil, capabilityport.HistoryReadScope{}, domain.ErrHandoffRefused
 	}
 	return lease, scope, nil
 }
 
-func historyScope(ctx context.Context, lease capability.HistoryReadLease) (capability.HistoryReadScope, error) {
-	var scope capability.HistoryReadScope
+func historyScope(ctx context.Context, lease capabilityport.HistoryReadLease) (capabilityport.HistoryReadScope, error) {
+	var scope capabilityport.HistoryReadScope
 	if ctx == nil || lease == nil {
 		return scope, domain.ErrHandoffInvalid
 	}
 	calls := 0
-	err := lease.WithCurrent(ctx, func(current capability.HistoryReadScope) error {
+	err := lease.WithCurrent(ctx, func(current capabilityport.HistoryReadScope) error {
 		calls++
 		if calls != 1 || !opaque.Valid(current.ProfileID) || !opaque.Valid(current.BackendGeneration) || !opaque.Valid(current.OwnerID) {
 			return domain.ErrHandoffRefused
@@ -83,12 +89,12 @@ func historyScope(ctx context.Context, lease capability.HistoryReadLease) (capab
 		return nil
 	})
 	if err != nil || calls != 1 || ctx.Err() != nil {
-		return capability.HistoryReadScope{}, domain.ErrHandoffRefused
+		return capabilityport.HistoryReadScope{}, domain.ErrHandoffRefused
 	}
 	return scope, nil
 }
 
-func (r *Service) current(ctx context.Context, lease capability.HistoryReadLease, expected capability.HistoryReadScope) error {
+func (r *Service) current(ctx context.Context, lease capabilityport.HistoryReadLease, expected capabilityport.HistoryReadScope) error {
 	if r.deps.Origin == nil {
 		now, err := historyScope(ctx, lease)
 		if err != nil || now != expected {
@@ -102,7 +108,7 @@ func (r *Service) current(ctx context.Context, lease capability.HistoryReadLease
 // Check after any wait for the handoff gate. Lock order is handoff then reader;
 // authority callbacks only copy scope and must not reenter either owner. No IO
 // occurs under the reader's callback, and a gate wait never renews a stale lease.
-func (r *Service) currentLocked(ctx context.Context, lease capability.HistoryReadLease, expected capability.HistoryReadScope) error {
+func (r *Service) currentLocked(ctx context.Context, lease capabilityport.HistoryReadLease, expected capabilityport.HistoryReadScope) error {
 	now, err := historyScope(ctx, lease)
 	if err != nil || now != expected {
 		return domain.ErrHandoffRefused
@@ -110,10 +116,13 @@ func (r *Service) currentLocked(ctx context.Context, lease capability.HistoryRea
 	return nil
 }
 
-func (r *Service) match(v repo.HistoryMatch, scope capability.HistoryReadScope) bool {
+func (r *Service) match(v repoport.HistoryMatch, scope capabilityport.HistoryReadScope) bool {
 	b := v.Origin.Binding
 	current := r.deps.Origin.Anchor().Consumption.NextBinding
 	return v.Anchor == r.deps.Origin.Anchor() && b.Valid() && opaque.Valid(v.Origin.HandoffID) && v.Origin.ReceiptDigest != ([32]byte{}) &&
 		b.ProfileID == scope.ProfileID && b.BackendGeneration != scope.BackendGeneration && b.BuildID == current.BuildID && b.ParentRoot == current.ParentRoot && b.ChatRoot == current.ChatRoot &&
-		v.Turn.Binding.OwnerID == scope.OwnerID && handoff.CompletedRetained(v.Turn, journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, b.ChatRoot, v.PreviousRevision)
+		v.Turn.Binding.OwnerID == scope.OwnerID && handoff.CompletedRetained(v.Turn, journal.Scope{
+		ProfileID:         b.ProfileID,
+		BackendGeneration: b.BackendGeneration,
+	}, b.ChatRoot, v.PreviousRevision)
 }

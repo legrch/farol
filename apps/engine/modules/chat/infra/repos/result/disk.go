@@ -26,18 +26,25 @@ const resultClaim = "chat-results.claim"
 const resultUnknown = "chat-results.unknown"
 
 type resultClaimRecord struct {
-	Version           uint32
-	ProfileID         string
-	Root, StorageRoot journal.Root
+	Version     uint32
+	ProfileID   string
+	Root        journal.Root
+	StorageRoot journal.Root
 }
 
 type resultDisk struct {
-	root                         Root
-	rootFD, dir, claim           int
-	rootMeta, dirMeta, claimMeta unix.Stat_t
-	childIdentity                journal.Root
-	closed, poisonAttempted      bool
-	closeErr, poisonErr          error
+	root            Root
+	rootFD          int
+	dir             int
+	claim           int
+	rootMeta        unix.Stat_t
+	dirMeta         unix.Stat_t
+	claimMeta       unix.Stat_t
+	childIdentity   journal.Root
+	closed          bool
+	poisonAttempted bool
+	closeErr        error
+	poisonErr       error
 }
 
 func (d *resultDisk) identity() journal.Root { return d.childIdentity }

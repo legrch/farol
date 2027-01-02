@@ -9,16 +9,21 @@ import (
 	"context"
 	"sync"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 )
 
 type key struct{}
 
 // gate is one held Settle: entered closes once it has the admission, and free
 // lets it go on.
-type gate struct{ entered, free chan struct{} }
+type gate struct {
+	entered chan struct{}
+	free    chan struct{}
+}
 
-type restriction struct{ repo.StopRestriction }
+type restriction struct {
+	repoport.StopRestriction
+}
 
 func (r restriction) StopRestricted(ctx context.Context) (bool, error) {
 	if held, ok := ctx.Value(key{}).(gate); ok {
@@ -31,7 +36,7 @@ func (r restriction) StopRestricted(ctx context.Context) (bool, error) {
 
 // Restriction is the composition's Stop restriction through which Hold holds the
 // admission. Without a restriction there is none.
-func Restriction(composed repo.StopRestriction) repo.StopRestriction {
+func Restriction(composed repoport.StopRestriction) repoport.StopRestriction {
 	if composed == nil {
 		return nil
 	}
@@ -47,7 +52,10 @@ type Session interface {
 // admission is free again. A context that is nil or has ended, or that ends
 // while waiting, is refused with the session's refusal and takes nothing.
 func Hold(ctx context.Context, session Session) (release func(), err error) {
-	held := gate{entered: make(chan struct{}), free: make(chan struct{})}
+	held := gate{
+		entered: make(chan struct{}),
+		free:    make(chan struct{}),
+	}
 	if ctx != nil {
 		ctx = context.WithValue(ctx, key{}, held)
 	}

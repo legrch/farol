@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 )
 
 // Budget keeps the absolute deadline of a call. What Codex may use of it ends
@@ -20,5 +20,5 @@ type Budget interface {
 	// Until keeps the execution of ctx inside a lease. It cancels nothing.
 	Until(ctx context.Context, lease time.Time) context.Context
 	// Provider keeps the selected provider inside the execution of each call.
-	Provider(selected client.Provider) client.Provider
+	Provider(selected clientport.Provider) clientport.Provider
 }

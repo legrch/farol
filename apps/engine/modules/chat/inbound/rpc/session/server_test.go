@@ -5,46 +5,47 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
+	"github.com/legrch/netgex/rpc"
+
+	sessionsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // owner records what reached the session.
 type owner struct {
-	commands    []session.CloseCommand
-	queries     []session.AdmittedQuery
+	commands    []sessionsvc.CloseCommand
+	queries     []sessionsvc.AdmittedQuery
 	reads       int
 	interrupted bool
 	admitted    bool
 	err         error
 }
 
-func (o *owner) Status(context.Context, session.StatusQuery) (*session.StatusResult, error) {
+func (o *owner) Status(context.Context, sessionsvc.StatusQuery) (*sessionsvc.StatusResult, error) {
 	o.reads++
 	if o.err != nil {
 		return nil, o.err
 	}
-	return &session.StatusResult{Interrupted: o.interrupted}, nil
+	return &sessionsvc.StatusResult{Interrupted: o.interrupted}, nil
 }
 
 // Close refuses a malformed request, as the session does.
-func (o *owner) Close(_ context.Context, cmd session.CloseCommand) (*session.CloseResult, error) {
+func (o *owner) Close(_ context.Context, cmd sessionsvc.CloseCommand) (*sessionsvc.CloseResult, error) {
 	o.commands = append(o.commands, cmd)
 	if cmd.Malformed {
-		return nil, session.Refused
+		return nil, sessionsvc.Refused
 	}
 	if o.err != nil {
 		return nil, o.err
 	}
-	return &session.CloseResult{}, nil
+	return &sessionsvc.CloseResult{}, nil
 }
 
-func (o *owner) Admitted(_ context.Context, query session.AdmittedQuery) (*session.AdmittedResult, error) {
+func (o *owner) Admitted(_ context.Context, query sessionsvc.AdmittedQuery) (*sessionsvc.AdmittedResult, error) {
 	o.queries = append(o.queries, query)
-	return &session.AdmittedResult{Admitted: o.admitted}, o.err
+	return &sessionsvc.AdmittedResult{Admitted: o.admitted}, o.err
 }
 
 // served are the methods over o, opened as boot does.
@@ -74,7 +75,10 @@ func TestACallerThatLeftDoesNotReachTheSession(t *testing.T) {
 	if out != nil || err == nil {
 		t.Fatal("status", out, err)
 	}
-	out, err = served(t, o)["core.fresh.close"].Handle(gone, envelope.Request{OperationID: "operation", Body: []byte(`{}`)})
+	out, err = served(t, o)["core.fresh.close"].Handle(gone, envelope.Request{
+		OperationID: "operation",
+		Body:        []byte(`{}`),
+	})
 	if err != nil || out.Status != "unknown" || out.Code != "FRESH_SESSION_DRAIN_UNCONFIRMED" {
 		t.Fatal("close", out, err)
 	}

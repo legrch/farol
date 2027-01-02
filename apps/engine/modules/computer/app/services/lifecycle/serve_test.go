@@ -95,7 +95,10 @@ func TestAStopUnderACall(t *testing.T) {
 
 // Another owner's Stop is only its marker: the look finds it.
 func TestAnotherOwnersStopReachesACallUnderWay(t *testing.T) {
-	for class, want := range map[Class]error{Searching: domain.ErrLifecycleStopping, Settling: domain.ErrLifecycleOvertaken} {
+	for class, want := range map[Class]error{
+		Searching: domain.ErrLifecycleStopping,
+		Settling:  domain.ErrLifecycleOvertaken,
+	} {
 		m := joined(t)
 		done := m.looking()
 		if err := m.Serve(ctx, class, false, func(ctx context.Context, under Under) {

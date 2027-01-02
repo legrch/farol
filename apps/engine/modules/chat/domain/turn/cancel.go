@@ -10,7 +10,10 @@ const (
 
 // Ticket names what a Cancel started on: the task and the admission that made
 // it.
-type Ticket struct{ TaskID, TurnID string }
+type Ticket struct {
+	TaskID string
+	TurnID string
+}
 
 // Valid reports whether the page gave a recognized cancellation answer.
 func (r CancelResult) Valid() bool {
@@ -19,8 +22,9 @@ func (r CancelResult) Valid() bool {
 
 // Cancellation is the answer a surviving page could not deliver to its engine.
 type Cancellation struct {
-	TaskID, TurnID string
-	Result         CancelResult
+	TaskID string
+	TurnID string
+	Result CancelResult
 }
 
 // Valid requires both the tab and the exact turn that received the click.

@@ -49,28 +49,37 @@ const (
 // Provenance must identify product evidence supplied independently of a catalogue.
 // A catalogue never proves capability support or live entitlement.
 type Capabilities struct {
-	Text, Image, Tools   Knowledge
-	Revision, Provenance string
+	Text       Knowledge
+	Image      Knowledge
+	Tools      Knowledge
+	Revision   string
+	Provenance string
 }
 type Entry struct {
-	Slug, DisplayName string
-	Hidden, Archived  bool
-	Efforts           []string
-	DefaultEffort     string
-	Capabilities      Capabilities
+	Slug          string
+	DisplayName   string
+	Hidden        bool
+	Archived      bool
+	Efforts       []string
+	DefaultEffort string
+	Capabilities  Capabilities
 }
 type Snapshot struct {
-	Scope                             Scope
-	Epoch                             uint64
-	Revision                          string
-	ObservedAtMillis, ExpiresAtMillis uint64
-	Source                            Source
-	Complete                          bool
-	Entries                           []Entry
+	Scope            Scope
+	Epoch            uint64
+	Revision         string
+	ObservedAtMillis uint64
+	ExpiresAtMillis  uint64
+	Source           Source
+	Complete         bool
+	Entries          []Entry
 }
 
 func deny(code domain.SelectionCode, detail string) error {
-	return &domain.SelectionError{Code: code, Detail: detail}
+	return &domain.SelectionError{
+		Code:   code,
+		Detail: detail,
+	}
 }
 
 func validString(s string, max int) bool {

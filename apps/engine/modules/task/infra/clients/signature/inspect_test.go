@@ -38,7 +38,11 @@ func TestInspectAsksTheSameThreeQuestions(t *testing.T) {
 			t.Fatal(bound)
 		}
 	}
-	if got != (codex.Inspection{Verified: true, Trusted: true, Team: "2DC432GLL2"}) {
+	if got != (codex.Inspection{
+		Verified: true,
+		Trusted:  true,
+		Team:     "2DC432GLL2",
+	}) {
 		t.Fatal(got)
 	}
 }

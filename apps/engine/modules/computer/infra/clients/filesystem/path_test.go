@@ -12,8 +12,9 @@ func TestPathPureIgnoreRules(t *testing.T) {
 		rules = append(rules, r)
 	}
 	for _, test := range []struct {
-		path      string
-		dir, want bool
+		path string
+		dir  bool
+		want bool
 	}{{"note.md", false, true}, {"README.md", false, false}, {"nested/README.md", false, false}, {"hidden", true, true}, {"hidden", false, false}, {"root.txt", false, true}, {"nested/root.txt", false, false}, {"nested/cache1.txt", false, true}} {
 		if got := searchIgnored(rules, test.path, test.dir); got != test.want {
 			t.Fatalf("ignore %s: %v", test.path, got)

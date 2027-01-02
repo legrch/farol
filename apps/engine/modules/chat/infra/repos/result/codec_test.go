@@ -13,7 +13,20 @@ import (
 )
 
 func codecResultFixture() resultRecord {
-	return resultRecord{Version: 1, Root: journal.Root{Device: 1, Inode: 2, OwnerUID: 3}, StorageRoot: journal.Root{Device: 1, Inode: 4, OwnerUID: 3}, Request: conversationResultFixture()}
+	return resultRecord{
+		Version: 1,
+		Root: journal.Root{
+			Device:   1,
+			Inode:    2,
+			OwnerUID: 3,
+		},
+		StorageRoot: journal.Root{
+			Device:   1,
+			Inode:    4,
+			OwnerUID: 3,
+		},
+		Request: conversationResultFixture(),
+	}
 }
 func TestResultCodecCanonicalClosedAndBinaryPayload(t *testing.T) {
 	r := codecResultFixture()
@@ -99,10 +112,68 @@ func TestResultCodecMaximumMetadataBoundAndInvalidRequests(t *testing.T) {
 	r.Request.Result.ID = id
 	r.Request.Result.Code = strings.Repeat("X", 120)
 	r.Request.Payload = bytes.Repeat([]byte("x"), 8192)
-	s := selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: id, ModelID: id, Effort: strings.Repeat("x", 40), Mode: "standard", ToolsEnabled: true, ConnectorID: id, ConnectorGrantID: id}
-	f := (selection.Facts{Model: selection.ControlFact{Value: id, Literal: strings.Repeat("<", 256), Source: selection.FactPublicControl}, Effort: selection.ControlFact{Value: s.Effort, Literal: strings.Repeat("<", 256), Source: selection.FactPublicControl}, Mode: selection.ControlFact{Value: s.Mode, Literal: strings.Repeat("<", 256), Source: selection.FactPublicControl}, Connector: selection.ControlFact{Value: id, Literal: strings.Repeat("<", 256), Source: selection.FactPublicControl}, ObservedAtMillis: 1}).Projection()
-	resolution := selection.ModelResolution{RequestedAlias: id, RequestedExecutor: id, RequestedEffort: id, RequestedMode: "standard", Resolved: s, ConfigSHA256: strings.Repeat("a", 64), TranslationID: id}
-	r.Request.Conversation = conversation.Retained{ProviderConversationID: id, ProviderUserTurnID: id, ProviderReplyID: id, Requested: s, Observed: f, Complete: true, Evidence: selection.Evidence{Requested: s, Admitted: s, Observed: f, Resolution: resolution, ResolutionSource: "configured", AdmissionSource: "chat-policy", ObservationSource: "field-facts", PinnedSource: "configured-pinned-scope", EvidenceID: id}}
+	s := selection.Selection{
+		Provider:         "farol",
+		Alias:            "chatgpt",
+		AccountID:        id,
+		ModelID:          id,
+		Effort:           strings.Repeat("x", 40),
+		Mode:             "standard",
+		ToolsEnabled:     true,
+		ConnectorID:      id,
+		ConnectorGrantID: id,
+	}
+	f := (selection.Facts{
+		Model: selection.ControlFact{
+			Value:   id,
+			Literal: strings.Repeat("<", 256),
+			Source:  selection.FactPublicControl,
+		},
+		Effort: selection.ControlFact{
+			Value:   s.Effort,
+			Literal: strings.Repeat("<", 256),
+			Source:  selection.FactPublicControl,
+		},
+		Mode: selection.ControlFact{
+			Value:   s.Mode,
+			Literal: strings.Repeat("<", 256),
+			Source:  selection.FactPublicControl,
+		},
+		Connector: selection.ControlFact{
+			Value:   id,
+			Literal: strings.Repeat("<", 256),
+			Source:  selection.FactPublicControl,
+		},
+		ObservedAtMillis: 1,
+	}).Projection()
+	resolution := selection.ModelResolution{
+		RequestedAlias:    id,
+		RequestedExecutor: id,
+		RequestedEffort:   id,
+		RequestedMode:     "standard",
+		Resolved:          s,
+		ConfigSHA256:      strings.Repeat("a", 64),
+		TranslationID:     id,
+	}
+	r.Request.Conversation = conversation.Retained{
+		ProviderConversationID: id,
+		ProviderUserTurnID:     id,
+		ProviderReplyID:        id,
+		Requested:              s,
+		Observed:               f,
+		Complete:               true,
+		Evidence: selection.Evidence{
+			Requested:         s,
+			Admitted:          s,
+			Observed:          f,
+			Resolution:        resolution,
+			ResolutionSource:  "configured",
+			AdmissionSource:   "chat-policy",
+			ObservationSource: "field-facts",
+			PinnedSource:      "configured-pinned-scope",
+			EvidenceID:        id,
+		},
+	}
 	raw, err := encodeResult(r)
 	if err != nil || len(raw) > journal.MaxResultRecordBytes {
 		t.Fatal("max record rejected", err)

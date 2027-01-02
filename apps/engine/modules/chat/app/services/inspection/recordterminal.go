@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
@@ -64,7 +64,10 @@ func (s Recorder) record(ctx context.Context, cmd RecordTerminalCommand) (result
 	if err != nil {
 		return err
 	}
-	store, err := s.service.deps.Stores.Handoffs(ctx, repo.HandoffsParams{Profile: cmd.Profile, Chat: chat})
+	store, err := s.service.deps.Stores.Handoffs(ctx, repoport.HandoffsParams{
+		Profile: cmd.Profile,
+		Chat:    chat,
+	})
 	if err != nil {
 		return err
 	}
@@ -89,18 +92,44 @@ func (s Recorder) record(ctx context.Context, cmd RecordTerminalCommand) (result
 	if in.Forced {
 		mode = handoff.ForcedStop
 	}
-	binding := handoff.Binding{ProfileID: cmd.Profile.ProfileID, BackendGeneration: in.BackendGeneration, BuildID: s.service.deps.BuildID, HostLifetimeID: in.HostLifetimeID, ChildLaunchID: in.ChildLaunchID,
-		ParentRoot: journal.Root{Device: cmd.Profile.Device, Inode: cmd.Profile.Inode, OwnerUID: chat.OwnerUID}, ChatRoot: journal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}}
+	binding := handoff.Binding{
+		ProfileID:         cmd.Profile.ProfileID,
+		BackendGeneration: in.BackendGeneration,
+		BuildID:           s.service.deps.BuildID,
+		HostLifetimeID:    in.HostLifetimeID,
+		ChildLaunchID:     in.ChildLaunchID,
+		ParentRoot: journal.Root{
+			Device:   cmd.Profile.Device,
+			Inode:    cmd.Profile.Inode,
+			OwnerUID: chat.OwnerUID,
+		},
+		ChatRoot: journal.Root{
+			Device:   chat.Device,
+			Inode:    chat.Inode,
+			OwnerUID: chat.OwnerUID,
+		},
+	}
 	return recorder.ObserveTerminal(ctx, handoff.Terminal{
-		Publication:    handoff.Publication{Binding: binding, HandoffID: in.HandoffID, ReceiptDigest: digest},
-		KnownACKDigest: ack, Kind: handoff.NormalExit, StopMode: mode,
-		ExitCode: code, Signal: in.Signal,
+		Publication: handoff.Publication{
+			Binding:       binding,
+			HandoffID:     in.HandoffID,
+			ReceiptDigest: digest,
+		},
+		KnownACKDigest: ack,
+		Kind:           handoff.NormalExit,
+		StopMode:       mode,
+		ExitCode:       code,
+		Signal:         in.Signal,
 	}, func(ctx context.Context) error {
 		var err error
 		if s.acknowledge == nil {
 			err = domain.ErrHandoffInvalid
 		} else {
-			err = s.acknowledge(recovery.Acknowledgement{HandoffID: in.HandoffID, ReceiptDigest: in.ReceiptDigest, AckDigest: in.AckDigest})
+			err = s.acknowledge(recovery.Acknowledgement{
+				HandoffID:     in.HandoffID,
+				ReceiptDigest: in.ReceiptDigest,
+				AckDigest:     in.AckDigest,
+			})
 		}
 		if deadline, ok := ctx.Deadline(); ok && !s.service.deps.Now().Before(deadline) {
 			err = errors.Join(err, context.DeadlineExceeded)

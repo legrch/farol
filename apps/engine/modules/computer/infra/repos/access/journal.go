@@ -43,7 +43,13 @@ func encodeJournal(binding Binding, value journal.Journal) ([]byte, error) {
 	if !value.Valid() {
 		return nil, unavailable()
 	}
-	raw, err := json.Marshal(journalDocument{Schema: journalSchema(value), ProfileID: binding.ProfileID, OwnerID: binding.OwnerID, ComputerID: binding.ComputerID, Entries: value.Entries})
+	raw, err := json.Marshal(journalDocument{
+		Schema:     journalSchema(value),
+		ProfileID:  binding.ProfileID,
+		OwnerID:    binding.OwnerID,
+		ComputerID: binding.ComputerID,
+		Entries:    value.Entries,
+	})
 	if err != nil || len(raw)+1 > transitionMaxBytes {
 		return nil, refuse(err)
 	}
@@ -101,14 +107,23 @@ func (d *disk) markJournal() error {
 		return nil
 	}
 	if n, e := unix.Pwrite(d.lock, []byte(journalMarker), 0); e != nil || n != 1 {
-		return &CommitFailure{Unknown: true, cause: e}
+		return &CommitFailure{
+			Unknown: true,
+			cause:   e,
+		}
 	}
 	if e := unix.Fsync(d.lock); e != nil {
-		return &CommitFailure{Unknown: true, cause: e}
+		return &CommitFailure{
+			Unknown: true,
+			cause:   e,
+		}
 	}
 	ok, e := d.journalMarked()
 	if e != nil || !ok {
-		return &CommitFailure{Unknown: true, cause: e}
+		return &CommitFailure{
+			Unknown: true,
+			cause:   e,
+		}
 	}
 	return nil
 }
@@ -178,14 +193,23 @@ func (d *disk) qualifyJournal(raw []byte) (err error) {
 		return refuse(e, statErr)
 	}
 	if err = d.syncSnapshot(fd); err != nil {
-		return &CommitFailure{Unknown: true, cause: err}
+		return &CommitFailure{
+			Unknown: true,
+			cause:   err,
+		}
 	}
 	if err = d.syncDirectory(d.dir); err != nil {
-		return &CommitFailure{Unknown: true, cause: err}
+		return &CommitFailure{
+			Unknown: true,
+			cause:   err,
+		}
 	}
 	last, e := d.readJournal()
 	if e != nil || !bytes.Equal(last, raw) {
-		return &CommitFailure{Unknown: true, cause: e}
+		return &CommitFailure{
+			Unknown: true,
+			cause:   e,
+		}
 	}
 	return nil
 }

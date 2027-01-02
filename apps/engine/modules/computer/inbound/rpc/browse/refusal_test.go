@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
+	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -18,11 +18,11 @@ func TestAFailureIsRefusedOnlyWhereTheRootIsKnown(t *testing.T) {
 		err  error
 		code string
 	}{
-		"read":              {&browse.Unread{Cause: authority.Fail("WORKSPACE_NOT_FOUND", "native-workspace")}, "WORKSPACE_NOT_FOUND"},
-		"read without code": {&browse.Unread{Cause: errors.New("private /path")}, "WORKSPACE_HELPER_FAILED"},
-		"read, private":     {&browse.Unread{Cause: authority.Fail("PRIVATE_/path", "native-workspace")}, "WORKSPACE_HELPER_FAILED"},
+		"read":              {&browsesvc.Unread{Cause: authority.Fail("WORKSPACE_NOT_FOUND", "native-workspace")}, "WORKSPACE_NOT_FOUND"},
+		"read without code": {&browsesvc.Unread{Cause: errors.New("private /path")}, "WORKSPACE_HELPER_FAILED"},
+		"read, private":     {&browsesvc.Unread{Cause: authority.Fail("PRIVATE_/path", "native-workspace")}, "WORKSPACE_HELPER_FAILED"},
 		// A failure of the reading is none of the root's, whatever it wraps.
-		"read, uncertain cause": {&browse.Unread{Cause: &domain.PublicationUncertain{Cause: unavailable}}, "WORKSPACE_HELPER_FAILED"},
+		"read, uncertain cause": {&browsesvc.Unread{Cause: &domain.PublicationUncertain{Cause: unavailable}}, "WORKSPACE_HELPER_FAILED"},
 		"unclaimed":             {&domain.PublicationRefusal{Cause: unavailable}, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
 		"unclaimed, no code":    {&domain.PublicationRefusal{Cause: errors.New("cause")}, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
 		"unclaimed, coded":      {&domain.PublicationRefusal{Cause: expired}, "AUTHORITY_EXPIRED"},
@@ -32,7 +32,7 @@ func TestAFailureIsRefusedOnlyWhereTheRootIsKnown(t *testing.T) {
 		"lost":                   {errors.New("lost"), ""},
 		"uncertain":              {&domain.PublicationUncertain{Cause: unavailable}, ""},
 		"uncertain, classified":  {&domain.PublicationUncertain{Cause: authority.Fail("WORKSPACE_REQUEST_CANCELLED", "authority-store")}, ""},
-		"uncertain, of a read":   {&domain.PublicationUncertain{Cause: &browse.Unread{Cause: expired}}, ""},
+		"uncertain, of a read":   {&domain.PublicationUncertain{Cause: &browsesvc.Unread{Cause: expired}}, ""},
 		"uncertain, a refusal":   {&domain.PublicationUncertain{Cause: &domain.PublicationRefusal{Cause: expired}}, ""},
 		"refusal of uncertainty": {&domain.PublicationRefusal{Cause: &domain.PublicationUncertain{Cause: expired}}, ""},
 	} {

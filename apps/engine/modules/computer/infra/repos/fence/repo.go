@@ -15,20 +15,24 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"golang.org/x/sys/unix"
+
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	"github.com/legrch/farol/pkg/descriptor"
-	"golang.org/x/sys/unix"
 )
 
 // Repo holds only paths: nothing is touched until a method asks.
 type Repo struct {
-	root, directory, mutation string
-	sync, close               func(int) error
+	root      string
+	directory string
+	mutation  string
+	sync      func(int) error
+	close     func(int) error
 }
 
-var _ repo.Fence = (*Repo)(nil)
+var _ repoport.Fence = (*Repo)(nil)
 
 // New takes the launch root.
 func New(root string) (*Repo, error) {
@@ -37,8 +41,11 @@ func New(root string) (*Repo, error) {
 	}
 	root = filepath.Clean(root)
 	return &Repo{
-		root: root, directory: filepath.Join(root, fence.Directory),
-		mutation: filepath.Join(root, fence.Mutation), sync: unix.Fsync, close: unix.Close,
+		root:      root,
+		directory: filepath.Join(root, fence.Directory),
+		mutation:  filepath.Join(root, fence.Mutation),
+		sync:      unix.Fsync,
+		close:     unix.Close,
 	}, nil
 }
 
@@ -125,7 +132,7 @@ func (r *Repo) Exists(name string) (bool, error) {
 	return err == nil, err
 }
 
-func (r *Repo) Rename(p repo.RenameParams) error {
+func (r *Repo) Rename(p repoport.RenameParams) error {
 	return r.change(func(dir int) (bool, error) {
 		err := unix.Renameat(dir, p.From, dir, p.To)
 		return err == nil, fence.Doubtful(err)

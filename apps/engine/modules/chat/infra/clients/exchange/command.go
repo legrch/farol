@@ -24,19 +24,42 @@ func encode(command browser.Command) (string, []byte, error) {
 	switch c := command.(type) {
 	case browser.PrepareCommand:
 		kind, name = "prepare", "BrowserPrepare"
-		value = wire.BrowserPrepare{Target: toTarget(c.Target), Lease: toLease(c.Lease), DeadlineMillis: strconv.FormatUint(c.DeadlineMillis, 10)}
+		value = wire.BrowserPrepare{
+			Target:         toTarget(c.Target),
+			Lease:          toLease(c.Lease),
+			DeadlineMillis: strconv.FormatUint(c.DeadlineMillis, 10),
+		}
 	case browser.VerifySendCommand:
 		kind, name = "verify-send", "BrowserVerifySend"
-		value = wire.BrowserVerifySend{Required: toRequired(c.Required), Binding: toBinding(c.Binding), Requested: toSelection(c.Requested), PreviousUserTurnId: c.PreviousUserTurnID, PreviousReplyId: c.PreviousReplyID, IntentDigest: c.IntentDigest, DeadlineMillis: strconv.FormatUint(c.DeadlineMillis, 10)}
+		value = wire.BrowserVerifySend{
+			Required:           toRequired(c.Required),
+			Binding:            toBinding(c.Binding),
+			Requested:          toSelection(c.Requested),
+			PreviousUserTurnId: c.PreviousUserTurnID,
+			PreviousReplyId:    c.PreviousReplyID,
+			IntentDigest:       c.IntentDigest,
+			DeadlineMillis:     strconv.FormatUint(c.DeadlineMillis, 10),
+		}
 	case browser.SendCommand:
 		kind, name = "send", "BrowserSend"
-		value = wire.BrowserSend{Binding: toBinding(c.Binding), Verification: toVerification(c.Verification), IntentDigest: c.IntentDigest, Prompt: c.Prompt, DeadlineMillis: strconv.FormatUint(c.DeadlineMillis, 10)}
+		value = wire.BrowserSend{
+			Binding:        toBinding(c.Binding),
+			Verification:   toVerification(c.Verification),
+			IntentDigest:   c.IntentDigest,
+			Prompt:         c.Prompt,
+			DeadlineMillis: strconv.FormatUint(c.DeadlineMillis, 10),
+		}
 	case browser.ObserveCommand:
 		if c.Limit < 1 || c.Limit > 128 {
 			return "", nil, errCommandInvalid
 		}
 		kind, name = "observe", "BrowserObserve"
-		value = wire.BrowserObserve{Binding: toBinding(c.Binding), AfterSequence: strconv.FormatUint(c.AfterSequence, 10), Limit: uint32(c.Limit), DeadlineMillis: strconv.FormatUint(c.DeadlineMillis, 10)}
+		value = wire.BrowserObserve{
+			Binding:        toBinding(c.Binding),
+			AfterSequence:  strconv.FormatUint(c.AfterSequence, 10),
+			Limit:          uint32(c.Limit),
+			DeadlineMillis: strconv.FormatUint(c.DeadlineMillis, 10),
+		}
 	default:
 		return "", nil, errCommandInvalid
 	}

@@ -6,7 +6,13 @@ import (
 )
 
 func TestObservationCompletionKeepsCleanupEvidenceApart(t *testing.T) {
-	base := Observation{Root: RootExited, Waited: true, OutputDrained: true, GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupConfirmed}
+	base := Observation{
+		Root:              RootExited,
+		Waited:            true,
+		OutputDrained:     true,
+		GroupCleanup:      CleanupConfirmed,
+		DescendantCleanup: CleanupConfirmed,
+	}
 	for name, test := range map[string]struct {
 		change func(*Observation)
 		want   State
@@ -46,8 +52,16 @@ func everyObservation(visit func(Observation)) {
 						for _, drained := range []bool{false, true} {
 							for _, exit := range []*int{nil, code(-1), code(0), code(255), code(256)} {
 								for _, signal := range []int{-1, 0, 1, 128, 129} {
-									visit(Observation{Supervisor: supervisor, Root: root, GroupCleanup: group, DescendantCleanup: descendant,
-										Waited: waited, OutputDrained: drained, ExitCode: exit, ExitSignal: signal})
+									visit(Observation{
+										Supervisor:        supervisor,
+										Root:              root,
+										GroupCleanup:      group,
+										DescendantCleanup: descendant,
+										Waited:            waited,
+										OutputDrained:     drained,
+										ExitCode:          exit,
+										ExitSignal:        signal,
+									})
 								}
 							}
 						}
@@ -128,7 +142,11 @@ func TestConsistentAnswersAsTheAdapterAndTheServiceDid(t *testing.T) {
 }
 
 func TestConsistentRefusesAnUnknownWord(t *testing.T) {
-	base := Observation{Root: RootRunning, GroupCleanup: CleanupPending, DescendantCleanup: CleanupPending}
+	base := Observation{
+		Root:              RootRunning,
+		GroupCleanup:      CleanupPending,
+		DescendantCleanup: CleanupPending,
+	}
 	if !base.Consistent(Running) || base.Consistent("other") || base.Consistent("") {
 		t.Fatal("state")
 	}
@@ -148,8 +166,16 @@ func TestConsistentRefusesAnUnknownWord(t *testing.T) {
 
 func TestSupervisorObservationValidation(t *testing.T) {
 	code := 0
-	base := Observation{Handle: "child", Supervisor: SupervisorExited, Root: RootExited, Waited: true,
-		ExitCode: &code, OutputDrained: true, GroupCleanup: CleanupUnverified, DescendantCleanup: CleanupUnverified}
+	base := Observation{
+		Handle:            "child",
+		Supervisor:        SupervisorExited,
+		Root:              RootExited,
+		Waited:            true,
+		ExitCode:          &code,
+		OutputDrained:     true,
+		GroupCleanup:      CleanupUnverified,
+		DescendantCleanup: CleanupUnverified,
+	}
 	if !base.Answers("child", Window{}) || base.Completed() != Exited {
 		t.Fatal("valid supervised result rejected")
 	}
@@ -174,8 +200,16 @@ func TestSupervisorObservationValidation(t *testing.T) {
 // proven, but it is not pending either.
 func TestAnEndedCommandUnderItsSupervisor(t *testing.T) {
 	code := 0
-	out := Observation{Handle: "child", Supervisor: SupervisorRunning, Root: RootExited, Waited: true,
-		ExitCode: &code, OutputDrained: true, GroupCleanup: CleanupUnverified, DescendantCleanup: CleanupUnverified}
+	out := Observation{
+		Handle:            "child",
+		Supervisor:        SupervisorRunning,
+		Root:              RootExited,
+		Waited:            true,
+		ExitCode:          &code,
+		OutputDrained:     true,
+		GroupCleanup:      CleanupUnverified,
+		DescendantCleanup: CleanupUnverified,
+	}
 	if !out.Answers("child", Window{}) {
 		t.Fatal("a known end rejected")
 	}
@@ -186,8 +220,14 @@ func TestAnEndedCommandUnderItsSupervisor(t *testing.T) {
 }
 
 func TestSliceCopiesBoundedWindows(t *testing.T) {
-	o := Observation{Stdout: bytes.Repeat([]byte{'a'}, WindowBytes+2), Stderr: []byte("err")}
-	stdout, stderr := o.Slice(Window{StdoutOffset: 1, StderrOffset: 3})
+	o := Observation{
+		Stdout: bytes.Repeat([]byte{'a'}, WindowBytes+2),
+		Stderr: []byte("err"),
+	}
+	stdout, stderr := o.Slice(Window{
+		StdoutOffset: 1,
+		StderrOffset: 3,
+	})
 	if len(stdout) != WindowBytes || len(stderr) != 0 {
 		t.Fatal("window bounds", len(stdout), len(stderr))
 	}
@@ -203,12 +243,32 @@ func TestDoubtfulAndLiveStates(t *testing.T) {
 		doubtful bool
 		live     State
 	}{
-		"running":            {Observation{Root: RootRunning, GroupCleanup: CleanupPending, DescendantCleanup: CleanupPending}, false, Running},
-		"unknown supervisor": {Observation{Supervisor: SupervisorUnknown, Root: RootRunning}, true, Running},
-		"unverified alone":   {Observation{Root: RootRunning, GroupCleanup: CleanupUnverified}, true, Unknown},
-		"ended undrained":    {Observation{Root: RootExited}, true, Unknown},
-		"under supervisor":   {Observation{Supervisor: SupervisorRunning, Root: RootExited, GroupCleanup: CleanupUnverified}, false, Running},
-		"confirmed":          {Observation{Root: RootExited, Waited: true, OutputDrained: true, GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupConfirmed}, false, Terminal},
+		"running": {Observation{
+			Root:              RootRunning,
+			GroupCleanup:      CleanupPending,
+			DescendantCleanup: CleanupPending,
+		}, false, Running},
+		"unknown supervisor": {Observation{
+			Supervisor: SupervisorUnknown,
+			Root:       RootRunning,
+		}, true, Running},
+		"unverified alone": {Observation{
+			Root:         RootRunning,
+			GroupCleanup: CleanupUnverified,
+		}, true, Unknown},
+		"ended undrained": {Observation{Root: RootExited}, true, Unknown},
+		"under supervisor": {Observation{
+			Supervisor:   SupervisorRunning,
+			Root:         RootExited,
+			GroupCleanup: CleanupUnverified,
+		}, false, Running},
+		"confirmed": {Observation{
+			Root:              RootExited,
+			Waited:            true,
+			OutputDrained:     true,
+			GroupCleanup:      CleanupConfirmed,
+			DescendantCleanup: CleanupConfirmed,
+		}, false, Terminal},
 	} {
 		if test.o.Doubtful() != test.doubtful || test.o.Live(false) != test.live || test.o.Live(true) != Unknown {
 			t.Error(name, test.o.Doubtful(), test.o.Live(false))
@@ -218,7 +278,12 @@ func TestDoubtfulAndLiveStates(t *testing.T) {
 
 func TestSameEndTellsEndsApart(t *testing.T) {
 	code, other := 0, 1
-	base := Observation{Handle: "child", Root: RootExited, ExitCode: &code, StdoutBytes: 3}
+	base := Observation{
+		Handle:      "child",
+		Root:        RootExited,
+		ExitCode:    &code,
+		StdoutBytes: 3,
+	}
 	same := base
 	equal := 0
 	same.ExitCode, same.Stdout = &equal, []byte("page")

@@ -8,13 +8,13 @@ import (
 	"testing"
 
 	policycap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/policy"
 	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
 )
 
-var _ client.TaskModelPolicyDecoder = policyclient.JSONDecoder{}
-var _ client.TaskModelPolicyDigester = policyclient.SHA256Digester{}
+var _ clientport.TaskModelPolicyDecoder = policyclient.JSONDecoder{}
+var _ clientport.TaskModelPolicyDigester = policyclient.SHA256Digester{}
 
 // Static fixtures derive from apps/desktop/engine/bridge/task/settings.ts and the independent Chat
 // golden vector. They prove local policy compatibility, not live execution.
@@ -31,7 +31,11 @@ func sum(canonical string) string {
 
 func TestCanonicalIdentityGolden(t *testing.T) {
 	for _, raw := range []string{defaultPolicy, reordered} {
-		s := policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{"browser"}})
+		s := policycap.New(policycap.Deps{
+			Decoder:   policyclient.JSONDecoder{},
+			Digester:  policyclient.SHA256Digester{},
+			Supported: []string{"browser"},
+		})
 		for _, request := range []string{`{}`, `{"model":"wide","effort":"max"}`, `{"model":"plain"}`} {
 			r := resolved(s, []byte(raw), []byte(request))
 			if r.Status != policy.Ready || r.ConfigSHA256 != goldenSHA256 || r.ConfigSHA256 != sum(canonical) {
@@ -39,7 +43,10 @@ func TestCanonicalIdentityGolden(t *testing.T) {
 			}
 		}
 	}
-	for _, replacement := range []struct{ from, to string }{
+	for _, replacement := range []struct {
+		from string
+		to   string
+	}{
 		{"fixture/future", "fixture/changed"},
 		{`"model":"fixture/future"`, `"model":"fixture/future","defaultEffort":"future"`},
 		{`"defaultHarness":"browser"`, `"defaultHarness":"future"`},
@@ -106,8 +113,9 @@ func TestStrictPolicyJSON(t *testing.T) {
 
 func TestWirePolicyCounts(t *testing.T) {
 	for _, tc := range []struct {
-		harnesses, models int
-		want              policy.Status
+		harnesses int
+		models    int
+		want      policy.Status
 	}{
 		{1, 1, policy.Ready}, {16, 64, policy.Ready},
 		{0, 1, policy.ConfigInvalid}, {17, 1, policy.ConfigInvalid},
@@ -122,7 +130,11 @@ func TestWirePolicyCounts(t *testing.T) {
 			harnesses[i] = fmt.Sprintf(`"h%d":{"defaultModel":"m0","models":{%s}}`, i, strings.Join(models, ","))
 		}
 		raw := fmt.Sprintf(`{"defaultHarness":"h0","harnesses":{%s}}`, strings.Join(harnesses, ","))
-		s := policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{"h0"}})
+		s := policycap.New(policycap.Deps{
+			Decoder:   policyclient.JSONDecoder{},
+			Digester:  policyclient.SHA256Digester{},
+			Supported: []string{"h0"},
+		})
 		if r := resolved(s, []byte(raw), []byte(`{}`)); r.Status != tc.want {
 			t.Fatalf("counts %d/%d: %+v", tc.harnesses, tc.models, r)
 		}

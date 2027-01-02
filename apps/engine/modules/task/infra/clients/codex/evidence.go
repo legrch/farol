@@ -14,7 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
+	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 )
 
 const (
@@ -104,7 +104,13 @@ func readEvidence(ctx context.Context, read historyRead, ref task.Reference, roo
 	out := task.TurnEvidence{}
 	missingExit, leftOut, more := false, false, true
 	for page := 0; more && page < evidencePageCount && (page == 0 || !spent()); page++ {
-		m, err := read(ctx, "thread/items/list", map[string]any{"threadId": ref.ThreadID, "turnId": ref.TurnID, "cursor": cursor, "limit": evidencePageLimit, "sortDirection": "asc"})
+		m, err := read(ctx, "thread/items/list", map[string]any{
+			"threadId":      ref.ThreadID,
+			"turnId":        ref.TurnID,
+			"cursor":        cursor,
+			"limit":         evidencePageLimit,
+			"sortDirection": "asc",
+		})
 		if err != nil {
 			return task.TurnEvidence{}, err
 		}
@@ -208,8 +214,11 @@ func itemEnded(item map[string]json.RawMessage) (completed, known bool) {
 
 // commandExit reads a stored command as execution events read an announced one.
 func commandExit(item map[string]json.RawMessage) task.ReportedCommand {
-	code, ok := provider.CommandExit(item)
-	return task.ReportedCommand{ReportedExitCode: code, HasExitCode: ok}
+	code, ok := providerclient.CommandExit(item)
+	return task.ReportedCommand{
+		ReportedExitCode: code,
+		HasExitCode:      ok,
+	}
 }
 
 // changedPaths reads the paths of one file change item: path and, for a move,

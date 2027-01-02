@@ -14,7 +14,11 @@ import (
 func found(t *testing.T, c *connector, relative string) []string {
 	t.Helper()
 	response := data[wire.ComputerSearchResponse](t, "ComputerSearchResponse", c.ok("computer.workspace.search",
-		c.target(map[string]any{"workspaceId": c.folder, "relativePath": relative, "pattern": "needle"}), ""))
+		c.target(map[string]any{
+			"workspaceId":  c.folder,
+			"relativePath": relative,
+			"pattern":      "needle",
+		}), ""))
 	var matches []wire.ComputerSearchMatch
 	must(t, json.Unmarshal(response.Matches, &matches))
 	paths := []string{}

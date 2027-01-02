@@ -4,12 +4,12 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 )
 
 func TestCapabilityIsAModelResolver(t *testing.T) {
-	var models capability.ModelResolver = New()
+	var models capabilityport.ModelResolver = New()
 	got, err := models.Resolve(policy(), selection.ModelRequest{}, profiles(), "fixture-account")
 	if err != nil || got == nil {
 		t.Fatal("port resolved nothing", got, err)

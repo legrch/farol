@@ -23,13 +23,16 @@ type FolderRecords interface {
 // FolderCheckCommand checks access to one approved folder. CheckID correlates the
 // check with its saved witness and may be empty.
 type FolderCheckCommand struct {
-	WorkspaceID, CheckID string
+	WorkspaceID string
+	CheckID     string
 	// Generation pins a guide check to the approval it was planned over.
 	Generation *uint64
 }
 
 // FolderCheckResult is its answer.
-type FolderCheckResult struct{ connector.Outcome }
+type FolderCheckResult struct {
+	connector.Outcome
+}
 
 // FolderPublication is the root's publication as the folder commands use it. A
 // refusal, which alone proves that nothing happened, is a *domain.PublicationRefusal,
@@ -59,8 +62,9 @@ type FolderBrowser interface {
 
 // FolderScope names what one read is of.
 type FolderScope struct {
-	Generation                uint64
-	WorkspaceID, RelativePath string
+	Generation   uint64
+	WorkspaceID  string
+	RelativePath string
 }
 
 // FolderInspection is the physical access of an approved root. Git is nil where
@@ -83,11 +87,13 @@ type FolderEdits interface {
 
 // FolderEdit is one previewed edit with the owner's text.
 type FolderEdit struct {
-	OperationID               string
-	Generation                uint64
-	WorkspaceID, RelativePath string
-	BeforeSHA256              string
-	OldText, NewText          string
+	OperationID  string
+	Generation   uint64
+	WorkspaceID  string
+	RelativePath string
+	BeforeSHA256 string
+	OldText      string
+	NewText      string
 }
 
 // FolderJournal reads what the desktop's own mutation journal, which this

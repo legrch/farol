@@ -10,7 +10,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -19,26 +19,32 @@ import (
 func TestEveryFailedOpenKeepsItsClass(t *testing.T) {
 	ctx := context.Background()
 	for name, test := range map[string]struct {
-		break_ func(*starting, *capability.OpenRequest)
+		break_ func(*starting, *capabilityport.OpenRequest)
 		want   domain.OpenError
 		// next is the code of the following open, empty where it is let through.
 		next string
 	}{
-		"no publication": {func(p *starting, _ *capability.OpenRequest) {
+		"no publication": {func(p *starting, _ *capabilityport.OpenRequest) {
 			p.publicationErr = errors.New("SECURE_MCP_WORKSPACE_REQUIRED")
 		},
 			domain.OpenError{Code: "SECURE_MCP_WORKSPACE_REQUIRED"}, ""},
-		"a request of no shape": {func(_ *starting, r *capability.OpenRequest) { r.IntentDigest = "short" },
+		"a request of no shape": {func(_ *starting, r *capabilityport.OpenRequest) { r.IntentDigest = "short" },
 			domain.OpenError{Code: codeInvalidOpen}, ""},
-		"refused before publication": {func(p *starting, _ *capability.OpenRequest) { p.ownerErr = errors.New("no owner") },
+		"refused before publication": {func(p *starting, _ *capabilityport.OpenRequest) { p.ownerErr = errors.New("no owner") },
 			domain.OpenError{Code: codeRefused}, ""},
 		// A refusal of the publication itself leaves the slot behind: the desktop
 		// cannot tell it from a lost one.
-		"a refused publication": {func(p *starting, _ *capability.OpenRequest) {
+		"a refused publication": {func(p *starting, _ *capabilityport.OpenRequest) {
 			p.publishErr = &domain.AuthorityFailure{Code: "COMPUTER_AUTHORITY_REFUSED"}
-		}, domain.OpenError{Code: "connector_open_unconfirmed", Unknown: true}, codeBusy},
-		"a lost publication": {func(p *starting, _ *capability.OpenRequest) { p.publishErr = errors.New("lost") },
-			domain.OpenError{Code: "connector_open_unconfirmed", Unknown: true}, codeBusy},
+		}, domain.OpenError{
+			Code:    "connector_open_unconfirmed",
+			Unknown: true,
+		}, codeBusy},
+		"a lost publication": {func(p *starting, _ *capabilityport.OpenRequest) { p.publishErr = errors.New("lost") },
+			domain.OpenError{
+				Code:    "connector_open_unconfirmed",
+				Unknown: true,
+			}, codeBusy},
 	} {
 		s, p := started(t)
 		request := startRequest("open", "first")
@@ -58,7 +64,7 @@ func TestEveryFailedOpenKeepsItsClass(t *testing.T) {
 		case test.next != "" && (openFailure(t, err) != (domain.OpenError{Code: test.next}) || p.count("publish") != published):
 			t.Fatal(name, "asked again", err)
 		}
-		closure, err := s.Close(ctx, capability.CloseOrder{})
+		closure, err := s.Close(ctx, capabilityport.CloseOrder{})
 		switch {
 		case test.want.Unknown && (!errors.Is(err, errCloseUnconfirmed) || closure.Closed || p.count("session closed") != 0):
 			t.Fatal(name, "a close over an unknown open", closure, err)
@@ -93,7 +99,7 @@ func TestAnOpenThatPublishedNothingBlocksNothing(t *testing.T) {
 		if _, err := s.Open(ctx, startRequest("open", "first")); openFailure(t, err) != (domain.OpenError{Code: test.code}) {
 			t.Fatal(name, err)
 		}
-		if closure, err := s.Close(ctx, capability.CloseOrder{Ended: connector.EndedByOwner}); err != nil || closure.Closed {
+		if closure, err := s.Close(ctx, capabilityport.CloseOrder{Ended: connector.EndedByOwner}); err != nil || closure.Closed {
 			t.Fatal(name, "the owner's Stop", closure, err)
 		}
 		p.settingsErr, p.refreshErr, p.ownerErr = nil, nil, nil
@@ -112,14 +118,14 @@ func TestTheOpenBeyondTheLimitBlocksNothing(t *testing.T) {
 		if _, err := s.Open(ctx, startRequest("open-"+strconv.Itoa(n), "run-"+strconv.Itoa(n))); err != nil {
 			t.Fatal(n, err)
 		}
-		if _, err := s.Close(ctx, capability.CloseOrder{}); err != nil {
+		if _, err := s.Close(ctx, capabilityport.CloseOrder{}); err != nil {
 			t.Fatal(n, err)
 		}
 	}
-	if _, err := s.Open(ctx, startRequest("beyond", "beyond")); openFailure(t, err) != (domain.OpenError{Code: capability.CodeStartLimit}) {
+	if _, err := s.Open(ctx, startRequest("beyond", "beyond")); openFailure(t, err) != (domain.OpenError{Code: capabilityport.CodeStartLimit}) {
 		t.Fatal(err)
 	}
-	if _, err := s.Close(ctx, capability.CloseOrder{Ended: connector.EndedByOwner}); err != nil {
+	if _, err := s.Close(ctx, capabilityport.CloseOrder{Ended: connector.EndedByOwner}); err != nil {
 		t.Fatal("the owner's Stop", err)
 	}
 	p.now = p.now.Add(openWindow)
@@ -134,7 +140,7 @@ func TestAnOpenWithoutItsLaunchContractIsUnknown(t *testing.T) {
 	if _, err := s.Open(context.Background(), startRequest("open", "first")); !openFailure(t, err).Unknown {
 		t.Fatal(err)
 	}
-	if _, err := s.Close(context.Background(), capability.CloseOrder{}); !errors.Is(err, errCloseUnconfirmed) {
+	if _, err := s.Close(context.Background(), capabilityport.CloseOrder{}); !errors.Is(err, errCloseUnconfirmed) {
 		t.Fatal(err)
 	}
 }
@@ -192,26 +198,44 @@ func TestNothingIsSentBesideAnOpenUnderWay(t *testing.T) {
 func TestAnOpenHandsTheSessionEveryField(t *testing.T) {
 	ctx := context.Background()
 	s, _ := started(t)
-	from := identity.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "before", ConnectorGeneration: "9007199254740993"}
-	sessions := &startSessions{open: openedAs(from), onClose: func(acknowledge func(string) (string, error)) error {
-		_, err := acknowledge("settled")
-		return err
-	}}
+	from := identity.Binding{
+		BuildID:             "build",
+		ProfileID:           "profile",
+		BackendGeneration:   "backend",
+		RuntimeID:           "before",
+		ConnectorGeneration: "9007199254740993",
+	}
+	sessions := &startSessions{
+		open: openedAs(from),
+		onClose: func(acknowledge func(string) (string, error)) error {
+			_, err := acknowledge("settled")
+			return err
+		},
+	}
 	s.Sessions = sessions
 	publication, _ := s.Publication(ctx, 3)
 	request := startRequest("operation", "before")
 	request.ConnectorGeneration = 9007199254740993
 	root := "/profile/launch"
-	want := connector.OpenCommand{OperationID: "operation", Publication: publication, RuntimeID: "before", ConnectorGeneration: "9007199254740993",
-		LaunchDigest: request.IntentDigest, LifecycleRoot: &root}
+	want := connector.OpenCommand{
+		OperationID:         "operation",
+		Publication:         publication,
+		RuntimeID:           "before",
+		ConnectorGeneration: "9007199254740993",
+		LaunchDigest:        request.IntentDigest,
+		LifecycleRoot:       &root,
+	}
 	opened, err := s.Open(ctx, request)
-	if err != nil || opened != (capability.Opened{LaunchFile: "/launch.json", LaunchSHA256: strings.Repeat("d", 64)}) {
+	if err != nil || opened != (capabilityport.Opened{
+		LaunchFile:   "/launch.json",
+		LaunchSHA256: strings.Repeat("d", 64),
+	}) {
 		t.Fatal(opened, err)
 	}
 	if len(sessions.got) != 1 || !reflect.DeepEqual(sessions.got[0], want) {
 		t.Fatalf("%+v", sessions.got)
 	}
-	if _, err := s.Close(ctx, capability.CloseOrder{}); err != nil {
+	if _, err := s.Close(ctx, capabilityport.CloseOrder{}); err != nil {
 		t.Fatal(err)
 	}
 	request.RuntimeID = ""

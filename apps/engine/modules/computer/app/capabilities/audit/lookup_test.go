@@ -15,17 +15,31 @@ var binding = strings.Repeat("a", 64)
 
 func diagnosed(t *testing.T, s *Capability, id int) {
 	t.Helper()
-	raw := entry(t, id, map[string]any{"source": "ChatGPT", "kind": "computer_workspace_read", "outcome": "refused", "code": "WORKSPACE_PATH_REFUSED",
-		"requestId": request, "diagnosticBinding": binding, "target": map[string]any{"relativePath": "a/b"},
-		"readDiagnostic": map[string]any{"stage": "target", "reason": "os_permission_denied"}})
+	raw := entry(t, id, map[string]any{
+		"source":            "ChatGPT",
+		"kind":              "computer_workspace_read",
+		"outcome":           "refused",
+		"code":              "WORKSPACE_PATH_REFUSED",
+		"requestId":         request,
+		"diagnosticBinding": binding,
+		"target":            map[string]any{"relativePath": "a/b"},
+		"readDiagnostic":    map[string]any{"stage": "target", "reason": "os_permission_denied"},
+	})
 	workspace := "ws"
-	if answers, _, err := s.Append(context.Background(), "", []audit.Item{{Event: raw, Workspace: &workspace}}, nil, nil); err != nil || answers[0] != audit.AppendKept {
+	if answers, _, err := s.Append(context.Background(), "", []audit.Item{{
+		Event:     raw,
+		Workspace: &workspace,
+	}}, nil, nil); err != nil || answers[0] != audit.AppendKept {
 		t.Fatal(answers, err)
 	}
 }
 
 // diagnosis is what a lookup answered.
-type diagnosis struct{ Status, Stage, Reason string }
+type diagnosis struct {
+	Status string
+	Stage  string
+	Reason string
+}
 
 type lookupCase struct {
 	audit.LookupQuery
@@ -34,7 +48,13 @@ type lookupCase struct {
 
 func looked(t *testing.T, s *Capability, change func(*lookupCase)) diagnosis {
 	t.Helper()
-	query := lookupCase{LookupQuery: audit.LookupQuery{Client: identity.ChatGPT, Writer: writer, RequestID: request, WorkspaceID: "ws", RelativePath: "a/b"},
+	query := lookupCase{LookupQuery: audit.LookupQuery{
+		Client:       identity.ChatGPT,
+		Writer:       writer,
+		RequestID:    request,
+		WorkspaceID:  "ws",
+		RelativePath: "a/b",
+	},
 		authorize: func(context.Context) string { return binding }}
 	if change != nil {
 		change(&query)
@@ -43,7 +63,11 @@ func looked(t *testing.T, s *Capability, change func(*lookupCase)) diagnosis {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return diagnosis{Status: status, Stage: stage, Reason: reason}
+	return diagnosis{
+		Status: status,
+		Stage:  stage,
+		Reason: reason,
+	}
 }
 
 func TestOnlyOneRetainedRefusalUnderTheSameAuthorityIsFound(t *testing.T) {
@@ -55,7 +79,11 @@ func TestOnlyOneRetainedRefusalUnderTheSameAuthorityIsFound(t *testing.T) {
 		t.Fatal(got)
 	}
 	diagnosed(t, s, 1)
-	if got := looked(t, s, nil); got != (diagnosis{Status: audit.Found, Stage: "target", Reason: "os_permission_denied"}) {
+	if got := looked(t, s, nil); got != (diagnosis{
+		Status: audit.Found,
+		Stage:  "target",
+		Reason: "os_permission_denied",
+	}) {
 		t.Fatal(got)
 	}
 	for name, c := range map[string]struct {

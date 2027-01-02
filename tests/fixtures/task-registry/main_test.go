@@ -26,7 +26,10 @@ func served(t *testing.T, set faultSettings, args ...string) (func(method, body 
 	call := func(method, body string) wire.Outcome {
 		t.Helper()
 		sequence++
-		params := wire.Call{Body: json.RawMessage(body), Context: context}
+		params := wire.Call{
+			Body:    json.RawMessage(body),
+			Context: context,
+		}
 		if method == "core.handshake" {
 			params.Context = nil
 		}
@@ -34,7 +37,12 @@ func served(t *testing.T, set faultSettings, args ...string) (func(method, body 
 			operation := "operation"
 			params.OperationId = &operation
 		}
-		request, err := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: "desktop-call:d0000000-0000-4000-8000-000000000001:" + strconv.Itoa(sequence), Method: method, Params: params})
+		request, err := json.Marshal(wire.Request{
+			Jsonrpc: "2.0",
+			Id:      "desktop-call:d0000000-0000-4000-8000-000000000001:" + strconv.Itoa(sequence),
+			Method:  method,
+			Params:  params,
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -51,7 +59,11 @@ func served(t *testing.T, set faultSettings, args ...string) (func(method, body 
 		}
 		return *response.Result
 	}
-	hello, _ := json.Marshal(wire.Handshake{ProtocolMajor: wire.ProtocolMajor, BuildId: fixtureBuild, ProfileId: "profile"})
+	hello, _ := json.Marshal(wire.Handshake{
+		ProtocolMajor: wire.ProtocolMajor,
+		BuildId:       fixtureBuild,
+		ProfileId:     "profile",
+	})
 	got := call("core.handshake", string(hello))
 	if got.Status != "ok" {
 		t.Fatal(got)
@@ -145,7 +157,10 @@ func TestAHeldRequestIsReadAndWaits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	set := faultSettings{faults: t.TempDir(), received: filepath.Join(directory, "received")}
+	set := faultSettings{
+		faults:   t.TempDir(),
+		received: filepath.Join(directory, "received"),
+	}
 	hold := filepath.Join(set.faults, "operation.log.append")
 	if err := os.WriteFile(hold, nil, 0o600); err != nil {
 		t.Fatal(err)

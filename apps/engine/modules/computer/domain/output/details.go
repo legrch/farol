@@ -11,14 +11,23 @@ func Details(result process.Completion, command CommandExcerpt, filter Filter, s
 	}
 	if result.Intent.Seal.Full {
 		unavailable := empty("unavailable", "filter_unavailable")
-		return process.AuditDetails{Command: unavailable, Stdout: unavailable, Stderr: unavailable}, true
+		return process.AuditDetails{
+			Command: unavailable,
+			Stdout:  unavailable,
+			Stderr:  unavailable,
+		}, true
 	}
 	o := result.Observation
 	return Project(Capture{
-		Stdout: o.Stdout, Stderr: o.Stderr,
-		OutputDrained: o.OutputDrained, OutputLimited: o.OutputLimitReached,
-		StdoutOffset: o.StdoutOffset, StderrOffset: o.StderrOffset,
-		StdoutNext: o.StdoutNext, StderrNext: o.StderrNext,
-		StdoutBytes: o.StdoutBytes, StderrBytes: o.StderrBytes,
+		Stdout:        o.Stdout,
+		Stderr:        o.Stderr,
+		OutputDrained: o.OutputDrained,
+		OutputLimited: o.OutputLimitReached,
+		StdoutOffset:  o.StdoutOffset,
+		StderrOffset:  o.StderrOffset,
+		StdoutNext:    o.StdoutNext,
+		StderrNext:    o.StderrNext,
+		StdoutBytes:   o.StdoutBytes,
+		StderrBytes:   o.StderrBytes,
 	}, command, filter, size), true
 }

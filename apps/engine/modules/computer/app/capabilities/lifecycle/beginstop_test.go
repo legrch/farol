@@ -5,7 +5,7 @@ package lifecycle
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 )
 
 // A waiting read answers a Stop of its owner at once, a Stop written by another
@@ -15,7 +15,7 @@ func TestAStopRaisesWhatAReaderHolds(t *testing.T) {
 	if err := prepare(s, a); err != nil {
 		t.Fatal(err)
 	}
-	observe := func() capability.LaunchState {
+	observe := func() capabilityport.LaunchState {
 		now, err := s.Observe(ctx)
 		if err != nil {
 			t.Fatal(err)

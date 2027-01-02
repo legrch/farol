@@ -9,7 +9,18 @@ import (
 )
 
 func binding() Binding {
-	return Binding{Identity: Identity{OperationID: "operation", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "main"}, WorkspaceID: "work", RequestDigest: digest("a")}
+	return Binding{
+		Identity: Identity{
+			OperationID:   "operation",
+			OwnerID:       "owner",
+			SessionID:     "session",
+			TaskID:        "task",
+			TaskEpoch:     7,
+			ParticipantID: "main",
+		},
+		WorkspaceID:   "work",
+		RequestDigest: digest("a"),
+	}
 }
 func prepared(t *testing.T) *State {
 	t.Helper()
@@ -20,7 +31,13 @@ func prepared(t *testing.T) *State {
 	return r
 }
 func receipt() Receipt {
-	return Receipt{Operation: WriteKind, RelativePath: "README.md", Bytes: 8, BeforeSHA256: hash("a"), AfterSHA256: digest("b")}
+	return Receipt{
+		Operation:    WriteKind,
+		RelativePath: "README.md",
+		Bytes:        8,
+		BeforeSHA256: hash("a"),
+		AfterSHA256:  digest("b"),
+	}
 }
 func expectState(t *testing.T, err error, code string) {
 	t.Helper()
@@ -63,7 +80,16 @@ func TestCompletedAndRefusedResultsRecoverWithoutReexecution(t *testing.T) {
 	if !ok || v.Receipt.AfterSHA256 != digest("b") {
 		t.Fatal("completed receipt lost")
 	}
-	for _, f := range []Failure{{Code: "WORKSPACE_MUTATION_CONFLICT", Source: "native-workspace"}, {Code: "AUTHORITY_EXPIRED", Source: "task-grant"}, {Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "native-workspace"}} {
+	for _, f := range []Failure{{
+		Code:   "WORKSPACE_MUTATION_CONFLICT",
+		Source: "native-workspace",
+	}, {
+		Code:   "AUTHORITY_EXPIRED",
+		Source: "task-grant",
+	}, {
+		Code:   "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+		Source: "native-workspace",
+	}} {
 		failed, err := prepared(t).Refuse(f)
 		if err != nil {
 			t.Fatal(err)
@@ -97,9 +123,15 @@ func TestTerminalStateCannotBeReopenedChangedOrRebound(t *testing.T) {
 		case Completed:
 			r, err = prepared(t).Complete(receipt())
 		case Failed:
-			r, err = prepared(t).Refuse(Failure{Code: "WORKSPACE_NOT_FOUND", Source: "native-workspace"})
+			r, err = prepared(t).Refuse(Failure{
+				Code:   "WORKSPACE_NOT_FOUND",
+				Source: "native-workspace",
+			})
 		case OutcomeUnknown:
-			r, err = prepared(t).Refuse(Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"})
+			r, err = prepared(t).Refuse(Failure{
+				Code:   "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+				Source: "operation-store",
+			})
 		}
 		if err != nil {
 			t.Fatal(err)
@@ -109,7 +141,11 @@ func TestTerminalStateCannotBeReopenedChangedOrRebound(t *testing.T) {
 		}
 		_, err = r.Apply(*prepared(t))
 		expectState(t, err, "WORKSPACE_MUTATION_TERMINAL_IMMUTABLE")
-		changed, err := prepared(t).Complete(Receipt{Operation: WriteKind, RelativePath: "other", AfterSHA256: digest("c")})
+		changed, err := prepared(t).Complete(Receipt{
+			Operation:    WriteKind,
+			RelativePath: "other",
+			AfterSHA256:  digest("c"),
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -122,7 +158,10 @@ func TestTerminalStateCannotBeReopenedChangedOrRebound(t *testing.T) {
 }
 func TestJournalRestoreRejectsImpossibleStatesAndPreservesSchemaLimits(t *testing.T) {
 	r := receipt()
-	f := Failure{Code: "WORKSPACE_NOT_FOUND", Source: "native-workspace"}
+	f := Failure{
+		Code:   "WORKSPACE_NOT_FOUND",
+		Source: "native-workspace",
+	}
 	for _, v := range []struct {
 		phase Phase
 		r     *Receipt
@@ -134,7 +173,10 @@ func TestJournalRestoreRejectsImpossibleStatesAndPreservesSchemaLimits(t *testin
 		}
 		expectState(t, err, "WORKSPACE_MUTATION_STATE_INVALID")
 	}
-	wrong := Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "task-grant"}
+	wrong := Failure{
+		Code:   "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+		Source: "task-grant",
+	}
 	out, err := Restore(binding(), OutcomeUnknown, nil, &wrong)
 	if out != nil {
 		t.Fatal("authority-sourced unknown")
@@ -178,7 +220,10 @@ func TestStateAndRecoveryCopiesCannotAlterStoredReceipt(t *testing.T) {
 	}
 }
 func TestNativeFailureClassificationPreservesUnknownAndNeverInventsRetry(t *testing.T) {
-	for _, v := range []struct{ in, out string }{{"WORKSPACE_RACE_DETECTED", "WORKSPACE_MUTATION_CONFLICT"}, {"WORKSPACE_REQUEST_CANCELLED", "WORKSPACE_MUTATION_CANCELLED"}, {"WORKSPACE_HELPER_FAILED", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"}, {"WORKSPACE_REQUEST_INTERRUPTED", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"}, {"unclassified private diagnostic", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"}, {"WORKSPACE_EDIT_OVERLAP", "WORKSPACE_EDIT_OVERLAP"}} {
+	for _, v := range []struct {
+		in  string
+		out string
+	}{{"WORKSPACE_RACE_DETECTED", "WORKSPACE_MUTATION_CONFLICT"}, {"WORKSPACE_REQUEST_CANCELLED", "WORKSPACE_MUTATION_CANCELLED"}, {"WORKSPACE_HELPER_FAILED", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"}, {"WORKSPACE_REQUEST_INTERRUPTED", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"}, {"unclassified private diagnostic", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"}, {"WORKSPACE_EDIT_OVERLAP", "WORKSPACE_EDIT_OVERLAP"}} {
 		got := NativeFailure(v.in)
 		if got.Code != v.out || got.Source != "native-workspace" {
 			t.Fatal("wrong mapping")

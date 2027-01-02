@@ -12,14 +12,14 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	budgetcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
+	turncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
+	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 )
 
@@ -27,20 +27,21 @@ import (
 // owner asks of it and does to the real file what a fault would.
 type disk struct {
 	*taskrepo.Filesystem
-	t             *testing.T
-	path          string
-	saved         []byte
-	reads, writes atomic.Int32
+	t      *testing.T
+	path   string
+	saved  []byte
+	reads  atomic.Int32
+	writes atomic.Int32
 	// publishing runs once, when the owner asks for its next publication.
 	publishing func()
 }
 
-func (m *disk) Lookup(ctx context.Context, id string) (*repo.OperationRecord, error) {
+func (m *disk) Lookup(ctx context.Context, id string) (*repoport.OperationRecord, error) {
 	m.reads.Add(1)
 	return m.Filesystem.Lookup(ctx, id)
 }
 
-func (m *disk) Read(ctx context.Context, id string) (*repo.Snapshot, error) {
+func (m *disk) Read(ctx context.Context, id string) (*repoport.Snapshot, error) {
 	m.reads.Add(1)
 	return m.Filesystem.Read(ctx, id)
 }
@@ -57,12 +58,12 @@ func (m *disk) publish(write func() error) error {
 	return err
 }
 
-func (m *disk) Admit(ctx context.Context, p repo.AdmitParams) (out *repo.Admission, err error) {
+func (m *disk) Admit(ctx context.Context, p repoport.AdmitParams) (out *repoport.Admission, err error) {
 	err = m.publish(func() error { out, err = m.Filesystem.Admit(ctx, p); return err })
 	return out, err
 }
 
-func (m *disk) AdmitStop(ctx context.Context, p repo.AdmitStopParams) (out *repo.Admission, err error) {
+func (m *disk) AdmitStop(ctx context.Context, p repoport.AdmitStopParams) (out *repoport.Admission, err error) {
 	err = m.publish(func() error {
 		out, err = m.Filesystem.AdmitStop(ctx, p)
 		return err
@@ -70,15 +71,15 @@ func (m *disk) AdmitStop(ctx context.Context, p repo.AdmitStopParams) (out *repo
 	return out, err
 }
 
-func (m *disk) Progress(ctx context.Context, p repo.ProgressParams) error {
+func (m *disk) Progress(ctx context.Context, p repoport.ProgressParams) error {
 	return m.publish(func() error { return m.Filesystem.Progress(ctx, p) })
 }
 
-func (m *disk) Finish(ctx context.Context, p repo.FinishParams) error {
+func (m *disk) Finish(ctx context.Context, p repoport.FinishParams) error {
 	return m.publish(func() error { return m.Filesystem.Finish(ctx, p) })
 }
 
-func (m *disk) Observe(ctx context.Context, p repo.ObserveParams) error {
+func (m *disk) Observe(ctx context.Context, p repoport.ObserveParams) error {
 	return m.publish(func() error { return m.Filesystem.Observe(ctx, p) })
 }
 
@@ -124,8 +125,9 @@ func (m *disk) doubt() {
 // The journal asks under its mutex.
 type parked struct {
 	context.Context
-	once             sync.Once
-	entered, release chan struct{}
+	once    sync.Once
+	entered chan struct{}
+	release chan struct{}
 }
 
 func (p *parked) Err() error {
@@ -150,18 +152,29 @@ func filesystemFixture(t *testing.T) (*taskrepo.Filesystem, *disk) {
 	if err := unix.Lstat(path, &st); err != nil {
 		t.Fatal(err)
 	}
-	j, err := taskrepo.OpenFilesystem(taskrepo.FilesystemRoot{ProfileID: "dev", Path: path, Device: uint64(st.Dev), Inode: uint64(st.Ino)})
+	j, err := taskrepo.OpenFilesystem(taskrepo.FilesystemRoot{
+		ProfileID: "dev",
+		Path:      path,
+		Device:    uint64(st.Dev),
+		Inode:     uint64(st.Ino),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// A case may have closed the journal itself.
 	t.Cleanup(func() { _ = j.Close() })
-	return j, &disk{Filesystem: j, t: t, path: path}
+	return j, &disk{
+		Filesystem: j,
+		t:          t,
+		path:       path,
+	}
 }
 
 var filesystemCtx = context.Background()
 
-type filesystemAuthority struct{ binding task.Binding }
+type filesystemAuthority struct {
+	binding task.Binding
+}
 
 func (a filesystemAuthority) Resolve(context.Context, task.Selection) (task.Binding, error) {
 	return a.binding, nil
@@ -169,54 +182,134 @@ func (a filesystemAuthority) Resolve(context.Context, task.Selection) (task.Bind
 
 func (filesystemAuthority) Recheck(context.Context, task.Binding) error { return nil }
 
-type filesystemProvider struct{ ref task.Reference }
+type filesystemProvider struct {
+	ref task.Reference
+}
 
 func (filesystemProvider) Supports(context.Context, task.Binding) (task.Capabilities, error) {
 	return task.Capabilities{Create: true}, nil
 }
 
-func (p filesystemProvider) DispatchObserved(_ context.Context, _ client.Dispatch, progress func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (p filesystemProvider) DispatchObserved(_ context.Context, _ clientport.Dispatch, progress func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	if err := progress(p.ref); err != nil {
 		return task.Receipt{}, err
 	}
-	return task.Receipt{State: task.Known, Reference: p.ref, Lifecycle: task.Running}, nil
+	return task.Receipt{
+		State:     task.Known,
+		Reference: p.ref,
+		Lifecycle: task.Running,
+	}, nil
 }
 
-func (p filesystemProvider) Observe(context.Context, task.Binding, task.Reference) (client.Observation, error) {
-	return client.Observation{Reference: p.ref, Lifecycle: task.Completed, Result: "final"}, nil
+func (p filesystemProvider) Observe(context.Context, task.Binding, task.Reference) (clientport.Observation, error) {
+	return clientport.Observation{
+		Reference: p.ref,
+		Lifecycle: task.Completed,
+		Result:    "final",
+	}, nil
 }
 
 func filesystemBinding(p task.Provider) task.Binding {
-	return task.Binding{Provider: p, ProfileID: "dev", HostID: "host", ProjectID: "project", WorkspaceID: "writer", Project: task.Root{Path: "/fixture/project", Device: "1", Inode: "2", GitCommonDirectory: "/fixture/project/.git"}, Writer: task.Root{Path: "/fixture/writer", Device: "1", Inode: "3", GitCommonDirectory: "/fixture/project/.git"}, ModelAlias: "selected", Model: "selected-model", Effort: "high", ConfigDigest: "config"}
+	return task.Binding{
+		Provider:    p,
+		ProfileID:   "dev",
+		HostID:      "host",
+		ProjectID:   "project",
+		WorkspaceID: "writer",
+		Project: task.Root{
+			Path:               "/fixture/project",
+			Device:             "1",
+			Inode:              "2",
+			GitCommonDirectory: "/fixture/project/.git",
+		},
+		Writer: task.Root{
+			Path:               "/fixture/writer",
+			Device:             "1",
+			Inode:              "3",
+			GitCommonDirectory: "/fixture/project/.git",
+		},
+		ModelAlias:   "selected",
+		Model:        "selected-model",
+		Effort:       "high",
+		ConfigDigest: "config",
+	}
 }
 
 func filesystemCreate(t *testing.T, p task.Provider) (task.Intent, task.Task) {
-	i := task.Intent{OperationID: "create", TaskID: "task", Action: task.Create, Binding: filesystemBinding(p), Parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"}, Admission: task.AdmissionBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "farol-turn"}, Digest: strings.Repeat("a", 64)}
-	return i, restored(t, task.Stored{ID: i.TaskID, Binding: i.Binding, Parent: i.Parent, Admission: task.ExecutionAdmission{Binding: i.Admission, State: task.AdmissionActive}, Run: task.Run{Lifecycle: task.Unknown}})
+	i := task.Intent{
+		OperationID: "create",
+		TaskID:      "task",
+		Action:      task.Create,
+		Binding:     filesystemBinding(p),
+		Parent: task.Parent{
+			ThreadID: "parent",
+			TurnID:   "parent-turn",
+		},
+		Admission: task.AdmissionBinding{
+			OwnerID:       "owner",
+			SessionID:     "authority-session",
+			TaskID:        "task",
+			TaskEpoch:     1,
+			ParticipantID: "participant",
+			TurnID:        "farol-turn",
+		},
+		Digest: strings.Repeat("a", 64),
+	}
+	return i, restored(t, task.Stored{
+		ID:      i.TaskID,
+		Binding: i.Binding,
+		Parent:  i.Parent,
+		Admission: task.ExecutionAdmission{
+			Binding: i.Admission,
+			State:   task.AdmissionActive,
+		},
+		Run: task.Run{Lifecycle: task.Unknown},
+	})
 }
 
 func filesystemReference(p task.Provider, id string) task.Reference {
 	if p == task.Codex {
-		return task.Reference{ThreadID: "thread", TurnID: id}
+		return task.Reference{
+			ThreadID: "thread",
+			TurnID:   id,
+		}
 	}
-	return task.Reference{SessionID: "session", InvocationID: id}
+	return task.Reference{
+		SessionID:    "session",
+		InvocationID: id,
+	}
 }
 
 func filesystemLaunch(t *testing.T, j *taskrepo.Filesystem, p task.Provider) task.Task {
 	t.Helper()
 	i, next := filesystemCreate(t, p)
-	a, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next})
+	a, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+		Intent:   i,
+		Revision: 0,
+		Prepared: next,
+	})
 	if err != nil || !a.Claimed {
 		t.Fatalf("admit: %+v %v", a, err)
 	}
 	ref := filesystemReference(p, i.OperationID)
-	if err := j.Progress(filesystemCtx, repo.ProgressParams{OperationID: i.OperationID, Lineage: ref}); err != nil {
+	if err := j.Progress(filesystemCtx, repoport.ProgressParams{
+		OperationID: i.OperationID,
+		Lineage:     ref,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	next = revised(t, next, func(v *task.Stored) {
 		v.Run.Reference, v.Run.Lifecycle, v.Run.DispatchID = ref, task.Running, i.OperationID
 	})
-	if err := j.Finish(filesystemCtx, repo.FinishParams{OperationID: i.OperationID, Receipt: task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}, Task: next}); err != nil {
+	if err := j.Finish(filesystemCtx, repoport.FinishParams{
+		OperationID: i.OperationID,
+		Receipt: task.Receipt{
+			State:     task.Known,
+			Reference: ref,
+			Lifecycle: task.Running,
+		},
+		Task: next,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	return next
@@ -233,17 +326,27 @@ func filesystemComplete(t *testing.T, j *taskrepo.Filesystem) task.Task {
 	if next.Admission().State != task.AdmissionRevoked {
 		next = revised(t, next, func(v *task.Stored) { v.Admission.State = task.AdmissionClosed })
 	}
-	if err := j.Observe(filesystemCtx, repo.ObserveParams{Snapshot: *before, Task: next}); err != nil {
+	if err := j.Observe(filesystemCtx, repoport.ObserveParams{
+		Snapshot: *before,
+		Task:     next,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	return next
 }
 
 func ownerSelection() task.CurrentBinding {
-	return task.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "farol-turn"}
+	return task.CurrentBinding{
+		OwnerID:       "owner",
+		SessionID:     "authority-session",
+		TaskID:        "task",
+		TaskEpoch:     1,
+		ParticipantID: "participant",
+		TurnID:        "farol-turn",
+	}
 }
 
-func reservationOwner(t *testing.T, store repo.AdmissionJournal) (*Capability, *Route, task.Intent, task.Task) {
+func reservationOwner(t *testing.T, store repoport.AdmissionJournal) (*Capability, *Route, task.Intent, task.Task) {
 	t.Helper()
 	i, next := filesystemCreate(t, task.Claude)
 	o, err := New(store, i.TaskID, &atomic.Pointer[task.Standing]{})
@@ -251,11 +354,22 @@ func reservationOwner(t *testing.T, store repo.AdmissionJournal) (*Capability, *
 		t.Fatal(err)
 	}
 	b := i.Admission
-	r, err := o.Select(task.CurrentBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID})
+	r, err := o.Select(task.CurrentBinding{
+		OwnerID:       b.OwnerID,
+		SessionID:     b.SessionID,
+		TaskID:        b.TaskID,
+		TaskEpoch:     b.TaskEpoch,
+		ParticipantID: b.ParticipantID,
+		TurnID:        b.TurnID,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := r.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next})
+	out, err := r.Admit(filesystemCtx, repoport.AdmitParams{
+		Intent:   i,
+		Revision: 0,
+		Prepared: next,
+	})
 	if err != nil || out == nil || !out.Claimed {
 		t.Fatalf("admit: %+v %v", out, err)
 	}
@@ -272,9 +386,9 @@ func reservationCurrent(t *testing.T, route *Route, want bool) {
 }
 
 // turnOver is the effect turn of the route, as composition builds one.
-func turnOver(t *testing.T, route *Route, authority peer.Authority, p client.Provider) capability.HandoffTurn {
+func turnOver(t *testing.T, route *Route, authority peerport.Authority, p clientport.Provider) capabilityport.HandoffTurn {
 	t.Helper()
-	turns, err := turn.New(provider.NewProgress, budget.New(time.Now, context.WithDeadline))
+	turns, err := turncap.New(providerclient.NewProgress, budgetcap.New(time.Now, context.WithDeadline))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -288,33 +402,44 @@ func turnOver(t *testing.T, route *Route, authority peer.Authority, p client.Pro
 // asClient is a provider as the client of a lifetime. A turn reaches nothing
 // else of it.
 type asClient struct {
-	client.ProfileClient
-	p client.Provider
+	clientport.ProfileClient
+	p clientport.Provider
 }
 
 func (c asClient) Supports(ctx context.Context, b task.Binding) (task.Capabilities, error) {
 	return c.p.Supports(ctx, b)
 }
 
-func (c asClient) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (c asClient) DispatchObserved(ctx context.Context, d clientport.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	return c.p.DispatchObserved(ctx, d, progress, record)
 }
 
-func (c asClient) Observe(ctx context.Context, b task.Binding, at task.Reference) (client.Observation, error) {
+func (c asClient) Observe(ctx context.Context, b task.Binding, at task.Reference) (clientport.Observation, error) {
 	return c.p.Observe(ctx, b, at)
 }
 
-func createEffect(message string) capability.HandoffEffect {
-	return capability.HandoffEffect{Action: task.Create, OperationID: "create", TaskID: "task", Message: message,
-		Selection: task.Selection{Provider: task.Codex, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}}
+func createEffect(message string) capabilityport.HandoffEffect {
+	return capabilityport.HandoffEffect{
+		Action:      task.Create,
+		OperationID: "create",
+		TaskID:      "task",
+		Message:     message,
+		Selection: task.Selection{
+			Provider:    task.Codex,
+			ProjectID:   "project",
+			WorkspaceID: "writer",
+			ModelAlias:  "selected",
+			Effort:      "high",
+		},
+	}
 }
 
 // observed stores what the provider says of a task's turn and returns the task.
 func observed(ctx context.Context, journal interface {
-	Read(context.Context, string) (*repo.Snapshot, error)
-	Observe(context.Context, repo.ObserveParams) error
+	Read(context.Context, string) (*repoport.Snapshot, error)
+	Observe(context.Context, repoport.ObserveParams) error
 }, p interface {
-	Observe(context.Context, task.Binding, task.Reference) (client.Observation, error)
+	Observe(context.Context, task.Binding, task.Reference) (clientport.Observation, error)
 }, id string) (task.Task, error) {
 	before, err := journal.Read(ctx, id)
 	if err != nil {
@@ -332,7 +457,10 @@ func observed(ctx context.Context, journal interface {
 	if err != nil {
 		return task.Task{}, err
 	}
-	return next, journal.Observe(ctx, repo.ObserveParams{Snapshot: *before, Task: next})
+	return next, journal.Observe(ctx, repoport.ObserveParams{
+		Snapshot: *before,
+		Task:     next,
+	})
 }
 
 type countingProvider struct {
@@ -340,7 +468,7 @@ type countingProvider struct {
 	sent *int
 }
 
-func (p countingProvider) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (p countingProvider) DispatchObserved(ctx context.Context, d clientport.Dispatch, progress func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	*p.sent++
 	return p.filesystemProvider.DispatchObserved(ctx, d, progress, event)
 }
@@ -354,18 +482,25 @@ type sinkProvider struct {
 	sink *executionSink
 }
 
-func (p sinkProvider) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (p sinkProvider) DispatchObserved(ctx context.Context, d clientport.Dispatch, progress func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	*p.sink = event
 	return p.filesystemProvider.DispatchObserved(ctx, d, progress, event)
 }
 
-func executionOwner(t *testing.T, store repo.AdmissionJournal, sink *executionSink) (*Capability, *Route, capability.HandoffTurn) {
+func executionOwner(t *testing.T, store repoport.AdmissionJournal, sink *executionSink) (*Capability, *Route, capabilityport.HandoffTurn) {
 	t.Helper()
 	o, err := New(store, "task", &atomic.Pointer[task.Standing]{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := o.Select(task.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "farol-turn"})
+	r, err := o.Select(task.CurrentBinding{
+		OwnerID:       "owner",
+		SessionID:     "authority-session",
+		TaskID:        "task",
+		TaskEpoch:     1,
+		ParticipantID: "participant",
+		TurnID:        "farol-turn",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -378,7 +513,19 @@ func executionOwner(t *testing.T, store repo.AdmissionJournal, sink *executionSi
 }
 
 func retainedEvent(t task.Task, n uint64) task.ExecutionEvent {
-	return task.ExecutionEvent{RunID: t.ID(), DispatchID: t.DispatchID(), EventID: "event", StreamID: "stream", Generation: 1, SourceSequence: n, TimestampMillis: 100, Kind: task.ToolStarted, Source: task.RuntimeEvidence, Reference: t.Reference(), ItemID: "item"}
+	return task.ExecutionEvent{
+		RunID:           t.ID(),
+		DispatchID:      t.DispatchID(),
+		EventID:         "event",
+		StreamID:        "stream",
+		Generation:      1,
+		SourceSequence:  n,
+		TimestampMillis: 100,
+		Kind:            task.ToolStarted,
+		Source:          task.RuntimeEvidence,
+		Reference:       t.Reference(),
+		ItemID:          "item",
+	}
 }
 
 func restored(t *testing.T, s task.Stored) task.Task {
@@ -393,7 +540,13 @@ func restored(t *testing.T, s task.Stored) task.Task {
 // revised is the task with some of its parts stored differently.
 func revised(t *testing.T, v task.Task, change func(*task.Stored)) task.Task {
 	t.Helper()
-	s := task.Stored{Admission: v.Admission(), ID: v.ID(), Binding: v.Binding(), Parent: v.Parent(), Run: v.Run()}
+	s := task.Stored{
+		Admission: v.Admission(),
+		ID:        v.ID(),
+		Binding:   v.Binding(),
+		Parent:    v.Parent(),
+		Run:       v.Run(),
+	}
 	change(&s)
 	return restored(t, s)
 }

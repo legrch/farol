@@ -19,5 +19,9 @@ type auditDetails struct {
 }
 
 func auditRecord(details process.AuditDetails) auditDetails {
-	return auditDetails{Command: auditExcerpt(details.Command), Stdout: auditExcerpt(details.Stdout), Stderr: auditExcerpt(details.Stderr)}
+	return auditDetails{
+		Command: auditExcerpt(details.Command),
+		Stdout:  auditExcerpt(details.Stdout),
+		Stderr:  auditExcerpt(details.Stderr),
+	}
 }

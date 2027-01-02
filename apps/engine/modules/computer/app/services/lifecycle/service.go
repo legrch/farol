@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // Deps are what one connection is admitted with.
@@ -17,9 +17,9 @@ type Deps struct {
 	Gate gate.Gate
 	// Root is nil where the launch has no root to admit to: every join is
 	// refused, and with it every call.
-	Root   capability.LaunchRoot
-	Fence  capability.ExecutionFence
-	Timers client.Timers
+	Root   capabilityport.LaunchRoot
+	Fence  capabilityport.ExecutionFence
+	Timers clientport.Timers
 	// Patience bounds one waiting read; zero is five seconds.
 	Patience time.Duration
 }
@@ -32,7 +32,7 @@ type Service struct {
 	deps Deps
 
 	// The gate guards the rest.
-	member capability.LaunchMember
+	member capabilityport.LaunchMember
 	left   bool
 	// calls are the calls under way that a departure would leave behind.
 	calls int

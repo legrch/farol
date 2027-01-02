@@ -16,7 +16,10 @@ func NewEdit(workspace string, op mutation.Operation) (Edit, error) {
 	if !mutation.Identifier(workspace, 120) || mutation.ValidateInput(op) != nil {
 		return Edit{}, authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
 	}
-	return Edit{workspace: workspace, operation: op.Clone()}, nil
+	return Edit{
+		workspace: workspace,
+		operation: op.Clone(),
+	}, nil
 }
 
 func (e Edit) Workspace() string { return e.workspace }
@@ -36,13 +39,20 @@ func (e Edit) Operation() mutation.Operation {
 // Binding records the original owner or connector selection. Changing the
 // workspace, path, generation or request does not create another operation ID.
 func (e Edit) Binding(id mutation.Identity, generation uint64, origin mutation.ConnectorOrigin, digest string) mutation.Binding {
-	return mutation.Binding{Identity: id, WorkspaceID: e.workspace, RelativePath: e.Path(),
-		ComputerGeneration: generation, Connector: origin, RequestDigest: digest}
+	return mutation.Binding{
+		Identity:           id,
+		WorkspaceID:        e.workspace,
+		RelativePath:       e.Path(),
+		ComputerGeneration: generation,
+		Connector:          origin,
+		RequestDigest:      digest,
+	}
 }
 
 // Mutation is the outcome of an edit as the owner is shown it.
 type Mutation struct {
-	OperationID, WorkspaceID string
+	OperationID string
+	WorkspaceID string
 	mutation.Receipt
 	ResultRetention string
 	Redelivered     bool

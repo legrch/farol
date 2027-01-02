@@ -3,10 +3,10 @@ package history
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 )
 
-func (h *Capability) AdmitHistoryRead(ctx context.Context) (capability.HistoryReadLease, error) {
+func (h *Capability) AdmitHistoryRead(ctx context.Context) (capabilityport.HistoryReadLease, error) {
 	if h == nil || h.state == nil {
 		return nil, errAuthorityUnavailable
 	}

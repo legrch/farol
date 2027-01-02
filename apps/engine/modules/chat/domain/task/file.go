@@ -18,10 +18,11 @@ const (
 
 // File is the private copy of one selected file.
 type File struct {
-	Name, MIME string
-	Bytes      int64
-	SHA256     string
-	Path       string
+	Name   string
+	MIME   string
+	Bytes  int64
+	SHA256 string
+	Path   string
 }
 
 // Selection refuses no file, too many, or one named twice.

@@ -111,7 +111,14 @@ func TestRowsCoverEveryCheckpointCode(t *testing.T) {
 func TestContentBudget(t *testing.T) {
 	content, _ := rowInput(t)
 	size := len(Encode(content.Value()))
-	for maximum, want := range map[int]error{size: nil, size - 1: domain.ErrCheckpointContentOversized, 0: domain.ErrCheckpointContentOversized, -1: domain.ErrCheckpointContentOversized, largest: nil, largest + 1: domain.ErrCheckpointContentOversized} {
+	for maximum, want := range map[int]error{
+		size:        nil,
+		size - 1:    domain.ErrCheckpointContentOversized,
+		0:           domain.ErrCheckpointContentOversized,
+		-1:          domain.ErrCheckpointContentOversized,
+		largest:     nil,
+		largest + 1: domain.ErrCheckpointContentOversized,
+	} {
 		if _, err := ValidateContent(content.Value(), maximum); err != want {
 			t.Errorf("%d: %v", maximum, err)
 		}
@@ -125,12 +132,23 @@ func TestContentBudget(t *testing.T) {
 func TestNewEnvelopeOwnsWhatItKeeps(t *testing.T) {
 	parent := "parent"
 	content := Content{
-		Goal: "g", ActiveConstraints: []string{"a"}, LatestCorrections: []string{"b"}, KeyDecisions: []string{"c"},
-		CompletedWork: []Evidence{{"done", []string{"ref"}}}, UnfinishedWork: []string{"d"}, UnresolvedQuestions: []string{"e"},
-		UnknownOutcomes: []Unresolved{{"op", "f"}}, ArtifactRefs: []Reference{{"g", "available"}},
-		AttachmentRefs: []Reference{{"h", "available"}}, NextSafeStep: "n",
+		Goal:                "g",
+		ActiveConstraints:   []string{"a"},
+		LatestCorrections:   []string{"b"},
+		KeyDecisions:        []string{"c"},
+		CompletedWork:       []Evidence{{"done", []string{"ref"}}},
+		UnfinishedWork:      []string{"d"},
+		UnresolvedQuestions: []string{"e"},
+		UnknownOutcomes:     []Unresolved{{"op", "f"}},
+		ArtifactRefs:        []Reference{{"g", "available"}},
+		AttachmentRefs:      []Reference{{"h", "available"}},
+		NextSafeStep:        "n",
 	}
-	s := Session{phase: Validated, epoch: 1, operation: &Operation{}}
+	s := Session{
+		phase:     Validated,
+		epoch:     1,
+		operation: &Operation{},
+	}
 	envelope, err := NewEnvelope(s, content, Metadata{ParentCheckpointID: &parent})
 	if err != nil {
 		t.Fatal(err)

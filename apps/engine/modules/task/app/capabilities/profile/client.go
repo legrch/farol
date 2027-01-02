@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -14,11 +14,11 @@ import (
 // authority only for the same scope and the same provider selection.
 type bound struct {
 	scope task.CurrentBinding
-	grant *capability.HandoffGrant
-	c     client.ProfileClient
+	grant *capabilityport.HandoffGrant
+	c     clientport.ProfileClient
 }
 
-func (b *bound) matches(in capability.HandoffScope) bool {
+func (b *bound) matches(in capabilityport.HandoffScope) bool {
 	return b.scope == in.Turn && b.grant.Selection == in.Grant.Selection
 }
 
@@ -43,13 +43,16 @@ type retirement struct {
 
 // prepare builds the inert turn under the gate. Only a complete route may
 // publish its client. The write guard retains this exact association.
-func (c *Capability) prepare(ctx context.Context, in capability.HandoffScope, slot **bound, route capability.SelectedJournal, auth authority, effects bool) (capability.HandoffTurn, error) {
+func (c *Capability) prepare(ctx context.Context, in capabilityport.HandoffScope, slot **bound, route capabilityport.SelectedJournal, auth authority, effects bool) (capabilityport.HandoffTurn, error) {
 	if c.d.Closed.Load() {
 		return nil, domain.ErrUnavailable
 	}
 	selected := *slot
 	if selected == nil {
-		selected = &bound{scope: in.Turn, grant: in.Grant}
+		selected = &bound{
+			scope: in.Turn,
+			grant: in.Grant,
+		}
 		if err := selected.open(ctx, c, effects); err != nil {
 			return nil, err
 		}
@@ -95,7 +98,7 @@ func (b *bound) open(ctx context.Context, c *Capability, effects bool) error {
 	return nil
 }
 
-func (c *Capability) release(ctx context.Context, attached client.ProfileClient) error {
+func (c *Capability) release(ctx context.Context, attached clientport.ProfileClient) error {
 	if attached == nil {
 		return nil
 	}
@@ -131,7 +134,7 @@ func (c *Capability) release(ctx context.Context, attached client.ProfileClient)
 
 // Only inert clients can be unregistered. Close them under the gate so the
 // lifetime cannot finish before their cleanup, even on a failed Open.
-func (c *Capability) closeUnregistered(ctx context.Context, attached client.ProfileClient) {
+func (c *Capability) closeUnregistered(ctx context.Context, attached clientport.ProfileClient) {
 	if attached == nil || c.clients[attached].purpose != "" {
 		return
 	}

@@ -23,25 +23,46 @@ const hostRuntimeMaxBytes int64 = 384 << 20
 // request or ambient PATH. A mutable installed environment has a distinct
 // assurance from the release-qualified base; it promises neither protected
 // ancestry nor atomic execution against another process of the same account.
-type HostRuntimePlan struct{ frozen *hostRuntimeSnapshot }
-type hostRuntimeSnapshot struct {
-	Assurance                                                    string
-	Installations                                                []hostRuntimeInstallation
-	Nodes                                                        []hostRuntimeNode
-	ExecFiles, ReadFiles, ReadTrees, DeniedTrees, MutableParents []string
-	Unavailable                                                  []hostRuntimeUnavailable
+type HostRuntimePlan struct {
+	frozen *hostRuntimeSnapshot
 }
-type hostRuntimeUnavailable struct{ Kind, Code string }
+type hostRuntimeSnapshot struct {
+	Assurance      string
+	Installations  []hostRuntimeInstallation
+	Nodes          []hostRuntimeNode
+	ExecFiles      []string
+	ReadFiles      []string
+	ReadTrees      []string
+	DeniedTrees    []string
+	MutableParents []string
+	Unavailable    []hostRuntimeUnavailable
+}
+type hostRuntimeUnavailable struct {
+	Kind string
+	Code string
+}
 
-type hostRuntimeInstallation struct{ Kind, Root, Image string }
+type hostRuntimeInstallation struct {
+	Kind  string
+	Root  string
+	Image string
+}
 type hostRuntimeNode struct {
-	Path, Kind, Device, Inode, Modified, Changed, SHA256, LinkTarget string
-	UID, GID                                                         uint32
-	Mode                                                             os.FileMode
-	Size                                                             int64
-	Links                                                            uint64
-	Listed                                                           bool
-	Entries                                                          []string
+	Path       string
+	Kind       string
+	Device     string
+	Inode      string
+	Modified   string
+	Changed    string
+	SHA256     string
+	LinkTarget string
+	UID        uint32
+	GID        uint32
+	Mode       os.FileMode
+	Size       int64
+	Links      uint64
+	Listed     bool
+	Entries    []string
 }
 type hostRuntimeFilesystem interface {
 	resolve(context.Context, string) (string, error)
@@ -171,7 +192,13 @@ func (p *HostRuntimePlan) recheck(ctx context.Context, fs hostRuntimeFilesystem)
 	return ctx.Err()
 }
 func newHostRuntimeBuilder(ctx context.Context, fs hostRuntimeFilesystem) *hostRuntimeBuilder {
-	return &hostRuntimeBuilder{context: ctx, fs: fs, snapshot: hostRuntimeSnapshot{Assurance: InstalledHostRuntimeAssurance}, nodes: map[string]hostRuntimeNode{}, visited: map[string]bool{}}
+	return &hostRuntimeBuilder{
+		context:  ctx,
+		fs:       fs,
+		snapshot: hostRuntimeSnapshot{Assurance: InstalledHostRuntimeAssurance},
+		nodes:    map[string]hostRuntimeNode{},
+		visited:  map[string]bool{},
+	}
 }
 func (b *hostRuntimeBuilder) check() error {
 	if b.context == nil || b.context.Err() != nil || b.fs == nil || len(b.nodes) > hostRuntimeMaxNodes || len(b.visited) > hostRuntimeMaxNodes*2 || b.bytes > hostRuntimeMaxBytes {
@@ -500,7 +527,10 @@ func hostRuntimeLayoutFor(physical string) (hostRuntimeLayout, []string, error) 
 }
 
 func gitLayout(root string) hostRuntimeLayout {
-	return hostRuntimeLayout{root: root, trees: []string{root + "/libexec/git-core", root + "/share/git-core/templates"}}
+	return hostRuntimeLayout{
+		root:  root,
+		trees: []string{root + "/libexec/git-core", root + "/share/git-core/templates"},
+	}
 }
 
 // Only Git and its runtime closure participate in installed tool measurement.

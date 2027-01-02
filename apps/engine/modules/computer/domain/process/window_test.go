@@ -14,7 +14,15 @@ func TestReleasedWindowIsCutFromTheChunksItNeeds(t *testing.T) {
 	}
 	digests := ChunkDigests(data)
 	total := uint64(len(data))
-	for offset, want := range map[uint64]int{0: 2, 1: 3, 32_767: 3, 32_768: 2, 100_000: 2, 149_999: 1, 150_000: 0} {
+	for offset, want := range map[uint64]int{
+		0:       2,
+		1:       3,
+		32_767:  3,
+		32_768:  2,
+		100_000: 2,
+		149_999: 1,
+		150_000: 0,
+	} {
 		chunks := WindowChunks("stdout", digests, total, offset)
 		if len(chunks) != want {
 			t.Fatal("chunks at", offset, len(chunks))
@@ -58,7 +66,10 @@ func TestWindowNamesAPartOutputCanHave(t *testing.T) {
 		withoutRoof bool
 	}{
 		{Window{Tail: true}, true, true},
-		{Window{Tail: true, StdoutOffset: 1}, false, false},
+		{Window{
+			Tail:         true,
+			StdoutOffset: 1,
+		}, false, false},
 		{Window{StdoutOffset: MaximumOutput}, true, true},
 		{Window{StderrOffset: MaximumOutput + 1}, false, true},
 		{Window{StdoutOffset: MaximumPosition + 1}, false, false},
@@ -67,8 +78,18 @@ func TestWindowNamesAPartOutputCanHave(t *testing.T) {
 			t.Error(test.window)
 		}
 	}
-	o := Observation{StdoutDropped: 10, StdoutBytes: 5, StderrBytes: WindowBytes + 3}
-	if got := (Window{StdoutOffset: 12, StderrOffset: 7}).Relative(o); got != (Window{StdoutOffset: 2, StderrOffset: 7}) {
+	o := Observation{
+		StdoutDropped: 10,
+		StdoutBytes:   5,
+		StderrBytes:   WindowBytes + 3,
+	}
+	if got := (Window{
+		StdoutOffset: 12,
+		StderrOffset: 7,
+	}).Relative(o); got != (Window{
+		StdoutOffset: 2,
+		StderrOffset: 7,
+	}) {
 		t.Error(got)
 	}
 	if got := (Window{Tail: true}).Relative(o); got != (Window{StderrOffset: 3}) {
@@ -80,16 +101,26 @@ func TestWindowNamesAPartOutputCanHave(t *testing.T) {
 // a tail never names an offset.
 func TestWindowAdmitsWhatAReadMayAsk(t *testing.T) {
 	for name, test := range map[string]struct {
-		window        Window
-		bounded, full bool
+		window  Window
+		bounded bool
+		full    bool
 	}{
-		"start":                   {Window{}, true, true},
-		"last retained":           {Window{StdoutOffset: MaximumOutput, StderrOffset: MaximumOutput}, true, true},
-		"stdout past retained":    {Window{StdoutOffset: MaximumOutput + 1}, false, true},
-		"stderr past retained":    {Window{StderrOffset: MaximumOutput + 1}, false, true},
-		"tail":                    {Window{Tail: true}, false, true},
-		"tail with stdout offset": {Window{Tail: true, StdoutOffset: 1}, false, false},
-		"tail with stderr offset": {Window{Tail: true, StderrOffset: 1}, false, false},
+		"start": {Window{}, true, true},
+		"last retained": {Window{
+			StdoutOffset: MaximumOutput,
+			StderrOffset: MaximumOutput,
+		}, true, true},
+		"stdout past retained": {Window{StdoutOffset: MaximumOutput + 1}, false, true},
+		"stderr past retained": {Window{StderrOffset: MaximumOutput + 1}, false, true},
+		"tail":                 {Window{Tail: true}, false, true},
+		"tail with stdout offset": {Window{
+			Tail:         true,
+			StdoutOffset: 1,
+		}, false, false},
+		"tail with stderr offset": {Window{
+			Tail:         true,
+			StderrOffset: 1,
+		}, false, false},
 	} {
 		if test.window.Admits(false) != test.bounded || test.window.Admits(true) != test.full {
 			t.Error(name)

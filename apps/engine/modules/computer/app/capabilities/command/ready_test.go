@@ -10,7 +10,10 @@ func TestReadyNeedsAReadableLedgerAndAJournal(t *testing.T) {
 	if !h.capability().Ready() {
 		t.Fatal("a ledger with its journal is not ready")
 	}
-	for name, records := range map[string]*rootRecords{"refused": {view: h.l, err: errors.New("no view")}, "no view": {}} {
+	for name, records := range map[string]*rootRecords{
+		"refused": {view: h.l, err: errors.New("no view")},
+		"no view": {},
+	} {
 		if rootOver(h, records).Ready() {
 			t.Fatal(name, "ready over a ledger nobody can read")
 		}

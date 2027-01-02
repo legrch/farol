@@ -5,8 +5,8 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
@@ -23,10 +23,12 @@ type drain struct {
 	// result is told what was stopped as it happens.
 	result *ChangeResult
 	// The settings the change was admitted over, as current reads them.
-	revision, computer, connector uint64
-	consent                       string
-	binding                       identity.Binding
-	request                       journal.StopRequest
+	revision  uint64
+	computer  uint64
+	connector uint64
+	consent   string
+	binding   identity.Binding
+	request   journal.StopRequest
 	// admitted says the journal was asked to hold the stop: from there a
 	// change that is not applied reads as unknown, not as refused.
 	admitted bool
@@ -83,16 +85,30 @@ func (s *Capability) drained(
 	if binding.ConnectorGeneration != strconv.FormatUint(saved.Count("connectors.secureMcp.generation"), 10) {
 		return s.refused(ctx, codeTransition)
 	}
-	d := &drain{s: s, result: result, binding: binding, consent: settings.ConsentDigest(saved), revision: saved.Count("revision"),
-		computer: saved.Count("computer.generation"), connector: saved.Count("connectors.secureMcp.generation")}
+	d := &drain{
+		s:         s,
+		result:    result,
+		binding:   binding,
+		consent:   settings.ConsentDigest(saved),
+		revision:  saved.Count("revision"),
+		computer:  saved.Count("computer.generation"),
+		connector: saved.Count("connectors.secureMcp.generation"),
+	}
 	number := func(n uint64) string { return strconv.FormatUint(n, 10) }
 	d.request = journal.StopRequest{
-		OperationID: s.deps.NewID(), CommandKind: command.Text("kind"), Purpose: "workspace-change",
-		RequestDigest: journal.RequestDigest(command, d.revision, d.computer, d.connector),
-		CommandDigest: journal.CommandDigest(command), SettingsDigest: settings.DocumentDigest(saved),
-		ConsentDigest: d.consent, ExpectedRevision: number(d.revision),
-		ComputerGeneration: number(d.computer), ConnectorGeneration: number(d.connector),
-		StopEffectID: s.deps.NewID(), SettingsEffectID: s.deps.NewID(), CleanupEffectID: s.deps.NewID(),
+		OperationID:         s.deps.NewID(),
+		CommandKind:         command.Text("kind"),
+		Purpose:             "workspace-change",
+		RequestDigest:       journal.RequestDigest(command, d.revision, d.computer, d.connector),
+		CommandDigest:       journal.CommandDigest(command),
+		SettingsDigest:      settings.DocumentDigest(saved),
+		ConsentDigest:       d.consent,
+		ExpectedRevision:    number(d.revision),
+		ComputerGeneration:  number(d.computer),
+		ConnectorGeneration: number(d.connector),
+		StopEffectID:        s.deps.NewID(),
+		SettingsEffectID:    s.deps.NewID(),
+		CleanupEffectID:     s.deps.NewID(),
 	}
 	if target != nil {
 		d.request.WorkspaceID, d.request.Root = target.Text("workspaceId"), target.Text("root")
@@ -185,7 +201,7 @@ func (d *drain) stop(ctx context.Context) step {
 	// The stop is recorded under the turn of the halt: an owner's Stop that runs
 	// now ends before it, and one asked after it finds it in the journal.
 	var admitted journal.StopRequest
-	halted, err := d.s.halt(ctx, capability.OriginalHalt{Parent: d.request.OperationID,
+	halted, err := d.s.halt(ctx, capabilityport.OriginalHalt{Parent: d.request.OperationID,
 		Admit: func(ctx context.Context) bool {
 			d.admitted = true
 			entry, first, err := deps.Stops.Begin(ctx, d.request)
@@ -206,9 +222,14 @@ func (d *drain) stop(ctx context.Context) step {
 	}
 	d.result.ConnectorStopped = true
 	return d.advance(ctx, journal.StopAcknowledged, &journal.StopClosure{
-		EffectID: d.request.StopEffectID, BackendGeneration: admitted.BackendGeneration, RuntimeID: admitted.RuntimeID,
-		LifecycleID: stopped.LifecycleID, StopRevision: stopped.StopRevision, PreparationRevision: stopped.PreparationRevision,
-		ClosureOperationID: closure.OperationID, ClosureDigest: closure.Digest,
+		EffectID:            d.request.StopEffectID,
+		BackendGeneration:   admitted.BackendGeneration,
+		RuntimeID:           admitted.RuntimeID,
+		LifecycleID:         stopped.LifecycleID,
+		StopRevision:        stopped.StopRevision,
+		PreparationRevision: stopped.PreparationRevision,
+		ClosureOperationID:  closure.OperationID,
+		ClosureDigest:       closure.Digest,
 	}, nil, nil, nil)
 }
 
@@ -216,10 +237,14 @@ func (d *drain) stop(ctx context.Context) step {
 // then records the cleanup and completes the original stop.
 func (d *drain) record(ctx context.Context) step {
 	deps := d.s.deps
-	recorded, receipt := deps.Records.Stop(ctx, capability.StoppedPublication{
+	recorded, receipt := deps.Records.Stop(ctx, capabilityport.StoppedPublication{
 		Selection: settings.Selection{
-			EffectID: d.request.SettingsEffectID, ExpectedRevision: d.revision, ExpectedDigest: d.request.SettingsDigest,
-			ComputerGeneration: d.computer, ConnectorGeneration: d.connector, ConsentDigest: d.consent,
+			EffectID:            d.request.SettingsEffectID,
+			ExpectedRevision:    d.revision,
+			ExpectedDigest:      d.request.SettingsDigest,
+			ComputerGeneration:  d.computer,
+			ConnectorGeneration: d.connector,
+			ConsentDigest:       d.consent,
 		},
 		At: deps.Now(),
 		Admit: func(ctx context.Context, plan journal.StopSettingsPlan) error {
@@ -244,9 +269,16 @@ func (d *drain) record(ctx context.Context) step {
 		return unconfirmed
 	}
 	id, effect := d.request.OperationID, d.request.CleanupEffectID
-	removal := journal.Removal{ParentOperationID: id, EffectID: effect}
-	cleanup := &journal.StopCleanupReceipt{EffectID: effect, BackendGeneration: d.binding.BackendGeneration,
-		RuntimeID: d.binding.RuntimeID, Digest: removal.Digest()}
+	removal := journal.Removal{
+		ParentOperationID: id,
+		EffectID:          effect,
+	}
+	cleanup := &journal.StopCleanupReceipt{
+		EffectID:          effect,
+		BackendGeneration: d.binding.BackendGeneration,
+		RuntimeID:         d.binding.RuntimeID,
+		Digest:            removal.Digest(),
+	}
 	if d.advance(ctx, journal.StopCleanupAcknowledged, nil, nil, nil, cleanup) != confirmed {
 		return unconfirmed
 	}
@@ -271,7 +303,7 @@ var errContinuity = errors.New("computer continuity status unavailable")
 // pendingContinuity reports a change of a folder's identity that still restricts
 // or is still recorded. A record that cannot be read is pending, and so is one
 // with a recorded delivery claim or with more than one change under way.
-func pendingContinuity(ctx context.Context, custody repo.ContinuityCustody) (bool, error) {
+func pendingContinuity(ctx context.Context, custody repoport.ContinuityCustody) (bool, error) {
 	if custody == nil || ctx == nil || ctx.Err() != nil {
 		return true, errContinuity
 	}

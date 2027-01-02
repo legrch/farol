@@ -6,15 +6,15 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/fence"
+	fencepeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/fence"
 )
 
-func (r *recorded) Standing(_ context.Context, request fence.StandingRequest) (*fence.StandingResponse, error) {
+func (r *recorded) Standing(_ context.Context, request fencepeer.StandingRequest) (*fencepeer.StandingResponse, error) {
 	r.said = append(r.said, request)
 	if r.err != nil {
 		return nil, r.err
 	}
-	return &fence.StandingResponse{Recorded: true}, nil
+	return &fencepeer.StandingResponse{Recorded: true}, nil
 }
 
 func TestStandingMapsTheRequestAndKeepsTheError(t *testing.T) {
@@ -26,7 +26,7 @@ func TestStandingMapsTheRequestAndKeepsTheError(t *testing.T) {
 			t.Fatal(standing, err)
 		}
 
-		if !reflect.DeepEqual(double.said, []any{fence.StandingRequest{}}) {
+		if !reflect.DeepEqual(double.said, []any{fencepeer.StandingRequest{}}) {
 			t.Fatal(double.said)
 		}
 	}

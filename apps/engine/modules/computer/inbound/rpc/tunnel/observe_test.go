@@ -10,10 +10,13 @@ import (
 
 func TestAnObservationAsksForWhatItsBodyNames(t *testing.T) {
 	for body, want := range map[string]any{
-		`{}`: tunnelsvc.ObserveCommand{}, `{"next":true}`: tunnelsvc.ObserveCommand{Next: true}, `{"health":true,"next":false}`: tunnelsvc.ObserveCommand{Health: true},
-		`{"polling":true}`: tunnelsvc.ObserveCommand{Polling: true},
+		`{}`:                           tunnelsvc.ObserveCommand{},
+		`{"next":true}`:                tunnelsvc.ObserveCommand{Next: true},
+		`{"health":true,"next":false}`: tunnelsvc.ObserveCommand{Health: true},
+		`{"polling":true}`:             tunnelsvc.ObserveCommand{Polling: true},
 		// The check stands for itself: nothing else of the body counts.
-		`{"ready":"run","polling":true,"next":true,"health":true}`: asked("run"), `{"ready":""}`: asked(""),
+		`{"ready":"run","polling":true,"next":true,"health":true}`: asked("run"),
+		`{"ready":""}`: asked(""),
 	} {
 		owner := &recorder{}
 		owner.checked.Verdict = connector.TransportHealthy
@@ -27,14 +30,27 @@ func TestAnObservationAsksForWhatItsBodyNames(t *testing.T) {
 // about the runtime.
 func TestACheckKeepsItsTwoRefusals(t *testing.T) {
 	count := uint64(3)
-	healthy := &recorder{checked: tunnel.Check{Evidence: true, Ready: true, Verdict: connector.TransportHealthy,
-		Polling: &tunnel.Polling{RuntimeGeneration: "run", Cycles: &count}}}
+	healthy := &recorder{checked: tunnel.Check{
+		Evidence: true,
+		Ready:    true,
+		Verdict:  connector.TransportHealthy,
+		Polling: &tunnel.Polling{
+			RuntimeGeneration: "run",
+			Cycles:            &count,
+		},
+	}}
 	answers(t, call(t, healthy, observe, `{"ready":"run"}`),
 		`{`+still+`,"ready":true,"verdict":"healthy","polling":{"runtimeGeneration":"run","samples":{"cycles":"3"}}}`)
 	unready := &recorder{checked: tunnel.Check{Verdict: connector.TransportUnreachable}}
 	answers(t, call(t, unready, observe, `{"ready":"run"}`), `{`+still+`,"ready":false,"verdict":"unreachable"}`)
-	for evidence, status := range map[bool]string{true: "unavailable", false: "refused"} {
-		owner := &recorder{checked: tunnel.Check{Refused: "CONNECTOR_DOCTOR_FAILED", Evidence: evidence}}
+	for evidence, status := range map[bool]string{
+		true:  "unavailable",
+		false: "refused",
+	} {
+		owner := &recorder{checked: tunnel.Check{
+			Refused:  "CONNECTOR_DOCTOR_FAILED",
+			Evidence: evidence,
+		}}
 		if out := call(t, owner, observe, `{"ready":"run"}`); out.Status != status || out.Code != "CONNECTOR_DOCTOR_FAILED" || out.Data != nil {
 			t.Fatal(evidence, out)
 		}

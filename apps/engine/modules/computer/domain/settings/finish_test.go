@@ -14,15 +14,32 @@ var (
 )
 
 func signedIn() SignIn {
-	return SignIn{State: "authenticated", Binding: &Reading{DocumentGeneration: 1, Sequence: 2},
-		Check: &SignInCheck{BuildID: runningBuild, Binding: Reading{DocumentGeneration: 1, Sequence: 1}}}
+	return SignIn{
+		State: "authenticated",
+		Binding: &Reading{
+			DocumentGeneration: 1,
+			Sequence:           2,
+		},
+		Check: &SignInCheck{
+			BuildID: runningBuild,
+			Binding: Reading{
+				DocumentGeneration: 1,
+				Sequence:           1,
+			},
+		},
+	}
 }
 
 // ready is a document in which every setup step has a current proof.
 func ready(t *testing.T) *document.Object {
 	t.Helper()
-	return made(t, Observe(Sighting{State: "authenticated", Profile: "chatgpt", RuntimeGeneration: "page", BuildID: runningBuild,
-		Protocol: "chatgpt-page"}, docTime, false), rich(t))
+	return made(t, Observe(Sighting{
+		State:             "authenticated",
+		Profile:           "chatgpt",
+		RuntimeGeneration: "page",
+		BuildID:           runningBuild,
+		Protocol:          "chatgpt-page",
+	}, docTime, false), rich(t))
 }
 
 func TestCompleteIsEveryStepOfTheRunningBuild(t *testing.T) {
@@ -176,7 +193,11 @@ func TestChangingTheAppEndsOnlyAttachment(t *testing.T) {
 		app.Name = "Office Mac"
 		return connector.SelectApp(s, app)
 	}), ready(t))
-	if got := Assess(changed, runningBuild); got != (Steps{Signin: true, Folders: true, Connection: true}) {
+	if got := Assess(changed, runningBuild); got != (Steps{
+		Signin:     true,
+		Folders:    true,
+		Connection: true,
+	}) {
 		t.Fatal(got)
 	}
 }

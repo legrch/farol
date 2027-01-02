@@ -7,15 +7,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
 func TestACallIsRecordedTwice(t *testing.T) {
 	o := newOwner()
 	j, _, _ := opened(t, o)
-	end := j.Begin(client.LogCall{Source: "ChatGPT", Kind: "computer_workspace_list", Target: client.JournalTarget{WorkspaceID: "w"}})
+	end := j.Begin(clientport.LogCall{
+		Source: "ChatGPT",
+		Kind:   "computer_workspace_list",
+		Target: clientport.JournalTarget{WorkspaceID: "w"},
+	})
 	end(ok())
 	writer, counts, stored := j.Flush(context.Background(), time.Minute)
 	if writer != j.writer || !stored || string(counts) != `{"unmappedCodes":0,"rejectedMetadata":0,"recentRejections":[],"writeFailures":0,"droppedEntries":0,"unrecordedUncertainEntries":0}` {
@@ -40,7 +44,7 @@ func TestACallWithoutAnIDIsCounted(t *testing.T) {
 	o := newOwner()
 	j, _, ids := opened(t, o)
 	ids.err = errors.New("no randomness")
-	j.Begin(client.LogCall{})(ok())
+	j.Begin(clientport.LogCall{})(ok())
 	_, counts, _ := j.Flush(context.Background(), time.Minute)
 	if len(o.bodies(methodAppend)) == 0 || !strings.Contains(string(counts), `"droppedEntries":1,"unrecordedUncertainEntries":1`) {
 		t.Errorf("%s", counts)
@@ -60,8 +64,22 @@ func decoded(t *testing.T, text string) *document.Object {
 }
 
 func TestACommandIsRecordedByReference(t *testing.T) {
-	l := lifecycle{id: "id", binding: bound, began: began, call: client.LogCall{Source: "ChatGPT", Kind: "computer_shell_cancel",
-		Target: client.JournalTarget{WorkspaceID: "w", RelativePath: ".", Command: "git"}, OperationID: "cancel", SubjectID: "start"}}
+	l := lifecycle{
+		id:      "id",
+		binding: bound,
+		began:   began,
+		call: clientport.LogCall{
+			Source: "ChatGPT",
+			Kind:   "computer_shell_cancel",
+			Target: clientport.JournalTarget{
+				WorkspaceID:  "w",
+				RelativePath: ".",
+				Command:      "git",
+			},
+			OperationID: "cancel",
+			SubjectID:   "start",
+		},
+	}
 	const target = `"source":"ChatGPT","kind":"computer_shell_cancel","target":{"relativePath":".","command":"git"}`
 	reference := func(id string) string {
 		return `{"owner":"computer.process","operationId":"` + id + `","buildId":"build","runtimeId":"runtime","backendGeneration":"backend","binding":"requested"}`
@@ -79,11 +97,15 @@ func TestACommandIsRecordedByReference(t *testing.T) {
 	if got := string(document.Compact(l.started())); !strings.Contains(got, `"operationRef":null,"subjectRef":{`) {
 		t.Error(got)
 	}
-	unstarted := decoded(t, `{"status":"refused","code":"`+capability.CodeUnstarted+`"}`)
-	if got := string(document.Compact(l.observed(unstarted, began))); !strings.Contains(got, `"stated":{"outcome":"refused","code":"`+capability.CodeUnstarted+`"}`) {
+	unstarted := decoded(t, `{"status":"refused","code":"`+capabilityport.CodeUnstarted+`"}`)
+	if got := string(document.Compact(l.observed(unstarted, began))); !strings.Contains(got, `"stated":{"outcome":"refused","code":"`+capabilityport.CodeUnstarted+`"}`) {
 		t.Error(got)
 	}
-	for reason, kept := range map[string]bool{"secret text": false, "": false, "cwd_fence": true} {
+	for reason, kept := range map[string]bool{
+		"secret text": false,
+		"":            false,
+		"cwd_fence":   true,
+	} {
 		answer := decoded(t, `{"status":"refused","nativeRefusalReason":"`+reason+`"}`)
 		if _, held := l.observed(answer, began).At("event").Member("reason"); held != kept {
 			t.Errorf("reason %q: %v", reason, held)
@@ -92,7 +114,7 @@ func TestACommandIsRecordedByReference(t *testing.T) {
 }
 
 func TestATargetNamesNoOtherCommand(t *testing.T) {
-	for want, from := range map[string]client.JournalTarget{
+	for want, from := range map[string]clientport.JournalTarget{
 		`{}`:                  {WorkspaceID: "w"},
 		`{"command":"other"}`: {Command: "deploy-secret"},
 		`{"handle":"unrecognized","start":"unknown"}`: {Unstarted: true},
@@ -101,7 +123,12 @@ func TestATargetNamesNoOtherCommand(t *testing.T) {
 			t.Errorf("%s, want %s", got, want)
 		}
 	}
-	for id, want := range map[string]string{"w": "w", "\xff": "[unrepresentable]", strings.Repeat("a", identifierUnits+1): "[unrepresentable]", strings.Repeat("a", identifierUnits): strings.Repeat("a", identifierUnits)} {
+	for id, want := range map[string]string{
+		"w":                                    "w",
+		"\xff":                                 "[unrepresentable]",
+		strings.Repeat("a", identifierUnits+1): "[unrepresentable]",
+		strings.Repeat("a", identifierUnits):   strings.Repeat("a", identifierUnits),
+	} {
 		if got := identified(id); got != want {
 			t.Errorf("%.40q for %.40q", got, id)
 		}

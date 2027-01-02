@@ -43,8 +43,14 @@ func TestAnEngineKeepsNothingOpenForWhatItWasAsked(t *testing.T) {
 		handle := data[wire.ComputerConnectorProcessStarted](t, "ComputerConnectorProcessStarted", started).Handle
 		until(t, "the end of "+line, func() bool {
 			read := data[wire.ComputerConnectorProcessResult](t, "ComputerConnectorProcessResult", c.ok("computer.process.read",
-				wire.ComputerConnectorProcessRead{Execution: c.opened.Execution, CallId: c.callID(), OperationId: name,
-					Handle: handle, StdoutOffset: "0", StderrOffset: "0"}, ""))
+				wire.ComputerConnectorProcessRead{
+					Execution:    c.opened.Execution,
+					CallId:       c.callID(),
+					OperationId:  name,
+					Handle:       handle,
+					StdoutOffset: "0",
+					StderrOffset: "0",
+				}, ""))
 			return read.State != "running"
 		})
 	}
@@ -63,8 +69,15 @@ func TestAnEngineKeepsNothingOpenForWhatItWasAsked(t *testing.T) {
 			content = strings.Replace(content, from, to, 1)
 			// Refused: the file is no longer what this names, and no such file.
 			c.call("computer.workspace.edit", c.edit("status.txt", digest("stale"), "a", "b"), "stale-"+id)
-			c.call("computer.workspace.read", c.target(map[string]any{"workspaceId": c.folder, "relativePath": "absent"}), "")
-			c.ok("computer.workspace.search", c.target(map[string]any{"workspaceId": c.folder, "relativePath": ".", "pattern": "status"}), "")
+			c.call("computer.workspace.read", c.target(map[string]any{
+				"workspaceId":  c.folder,
+				"relativePath": "absent",
+			}), "")
+			c.ok("computer.workspace.search", c.target(map[string]any{
+				"workspaceId":  c.folder,
+				"relativePath": ".",
+				"pattern":      "status",
+			}), "")
 			run("run-"+id, `echo "$TMPDIR" >>scratches; head -c 100000 /dev/zero`)
 		}
 		e.close(c, "stop-"+strconv.Itoa(asked))

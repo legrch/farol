@@ -18,14 +18,16 @@ import (
 const writerName = ".mutation-writer.lock"
 
 type pin struct {
-	fd, parent int
-	name       string
-	initial    unix.Stat_t
+	fd      int
+	parent  int
+	name    string
+	initial unix.Stat_t
 }
 type disk struct {
 	pins         []pin
 	root         Root
-	dir, lock    int
+	dir          int
+	lock         int
 	lockIdentity unix.Stat_t
 	// opened is a private test seam that counts the records a start opens.
 	opened func(key string)
@@ -41,7 +43,12 @@ func (d *disk) add(parent int, name string) error {
 		_ = unix.Close(fd)
 		return unavailable()
 	}
-	d.pins = append(d.pins, pin{fd: fd, parent: parent, name: name, initial: s})
+	d.pins = append(d.pins, pin{
+		fd:      fd,
+		parent:  parent,
+		name:    name,
+		initial: s,
+	})
 	return nil
 }
 func openNative(ctx context.Context, root Root) (storage, error) {
@@ -52,7 +59,11 @@ func openNativeMode(ctx context.Context, root Root, createWriter bool) (*disk, e
 	if root.OwnerUID != uint32(os.Geteuid()) {
 		return nil, unavailable()
 	}
-	d := &disk{root: root, dir: -1, lock: -1}
+	d := &disk{
+		root: root,
+		dir:  -1,
+		lock: -1,
+	}
 	fail := func() (*disk, error) { _ = d.close(); return nil, unavailable() }
 	fd, err := unix.Open("/", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
@@ -63,7 +74,11 @@ func openNativeMode(ctx context.Context, root Root, createWriter bool) (*disk, e
 		_ = unix.Close(fd)
 		return nil, unavailable()
 	}
-	d.pins = append(d.pins, pin{fd: fd, parent: -1, initial: s})
+	d.pins = append(d.pins, pin{
+		fd:      fd,
+		parent:  -1,
+		initial: s,
+	})
 	for _, name := range strings.Split(strings.TrimPrefix(root.Path, "/"), "/") {
 		if d.add(d.pins[len(d.pins)-1].fd, name) != nil {
 			return fail()
@@ -200,7 +215,10 @@ func (d *disk) stage(key string, raw []byte) (staged, error) {
 	if writeErr != nil || count != len(raw) || syncErr != nil || statErr != nil || closeErr != nil || !descriptor.Private(s, unix.S_IFREG, 0600, d.root.OwnerUID) || s.Size != int64(len(raw)) || d.check() != nil {
 		return staged{}, unknown()
 	}
-	return staged{name: name, version: s}, nil
+	return staged{
+		name:    name,
+		version: s,
+	}, nil
 }
 func (d *disk) checkStage(s staged) error {
 	var named unix.Stat_t

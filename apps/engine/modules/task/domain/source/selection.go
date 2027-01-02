@@ -8,8 +8,11 @@ import (
 
 // Selection is the complete saved model binding, never authority.
 type Selection struct {
-	Harness, ModelAlias, Model, ConfigSHA256 string
-	Effort                                   *string
+	Harness      string
+	ModelAlias   string
+	Model        string
+	ConfigSHA256 string
+	Effort       *string
 }
 
 var modelAliasPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:[-_.][a-z0-9]+)*$`)

@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	admissioncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -24,7 +24,10 @@ func TestStatusReadsWhatAnEndedTurnReportedOnlyWhenAsked(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
 	e.Codex.Reported = &task.TurnEvidence{CommandCount: 2}
-	asking := StatusCommand{TaskID: id, IncludeEvidence: true}
+	asking := StatusCommand{
+		TaskID:          id,
+		IncludeEvidence: true,
+	}
 	asked := func() *StatusResult {
 		t.Helper()
 		out, err := e.call(handofffixture.Allowed).Status(context.Background(), asking)
@@ -63,7 +66,10 @@ func TestStatusReadsWhatAnEndedTurnReportedOnlyWhenAsked(t *testing.T) {
 func TestStatusTellsWhatTheTaskCanDoNow(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
-	if s := e.status(id); s.Row.Lifecycle != task.Running || s.Capabilities != (task.Capabilities{Message: true, Cancel: true}) || !s.MayNeedApproval || !s.Reference.Complete(task.Codex) {
+	if s := e.status(id); s.Row.Lifecycle != task.Running || s.Capabilities != (task.Capabilities{
+		Message: true,
+		Cancel:  true,
+	}) || !s.MayNeedApproval || !s.Reference.Complete(task.Codex) {
 		t.Fatal(s)
 	}
 	e.Grant.Control = false
@@ -88,7 +94,10 @@ func TestARunningTurnThatIsNotObservedSaysSo(t *testing.T) {
 	unseen := func(when string) {
 		t.Helper()
 		s := e.status(id)
-		out, err := e.call(handofffixture.Allowed).Result(context.Background(), ResultCommand{TaskID: id, DispatchID: "op"})
+		out, err := e.call(handofffixture.Allowed).Result(context.Background(), ResultCommand{
+			TaskID:     id,
+			DispatchID: "op",
+		})
 		if err != nil || s.Observed || out.Observed || s.Row.Lifecycle != task.Running || out.Lifecycle != task.Running {
 			t.Fatal(when, s, out, err)
 		}
@@ -196,7 +205,10 @@ func TestACreateWithoutAThreadStartedNoWorker(t *testing.T) {
 		if s := e.status(out.TaskID); s.Row.Lifecycle != task.Refused || s.Row.Pending != "" {
 			t.Fatal(s)
 		}
-		if again, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("op")); err != nil || again.Receipt != (task.Receipt{State: task.Rejected, Code: task.NotStarted}) || e.Codex.Sent() != 2 {
+		if again, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("op")); err != nil || again.Receipt != (task.Receipt{
+			State: task.Rejected,
+			Code:  task.NotStarted,
+		}) || e.Codex.Sent() != 2 {
 			t.Fatal("the refused create ran", again, err)
 		}
 	}
@@ -207,7 +219,11 @@ func TestACreateWithoutAThreadStartedNoWorker(t *testing.T) {
 // answer: the operation stays unknown, is never sent again and keeps the folder.
 func TestALostTurnIsLookedForInItsThread(t *testing.T) {
 	for _, action := range []task.Action{task.Create, task.Continue} {
-		for name, found := range map[string]bool{"turn": true, "thread": false, "a turn of the owner": false} {
+		for name, found := range map[string]bool{
+			"turn":                true,
+			"thread":              false,
+			"a turn of the owner": false,
+		} {
 			for _, restarted := range []bool{false, true} {
 				e := start(t)
 				dispatch, unsettled, id := "", task.Unknown, e.TaskID("op")
@@ -237,7 +253,10 @@ func TestALostTurnIsLookedForInItsThread(t *testing.T) {
 				}
 				e.Codex.Lost = ""
 				if name == "a turn of the owner" {
-					e.Codex.Starts(task.Reference{ThreadID: "thread-" + id, TurnID: "another"}, "")
+					e.Codex.Starts(task.Reference{
+						ThreadID: "thread-" + id,
+						TurnID:   "another",
+					}, "")
 				}
 				if restarted {
 					e = e.restart()
@@ -304,7 +323,11 @@ func TestALostTurnIsLookedForOverANewClient(t *testing.T) {
 
 func TestALostStopIsSettledOnlyByTheEndOfItsTurn(t *testing.T) {
 	// A turn that ended otherwise says nothing of the stop: Codex may have taken it.
-	for end, want := range map[task.Lifecycle]task.ReceiptState{task.Interrupted: task.Known, task.Completed: task.Uncertain, task.Failed: task.Uncertain} {
+	for end, want := range map[task.Lifecycle]task.ReceiptState{
+		task.Interrupted: task.Known,
+		task.Completed:   task.Uncertain,
+		task.Failed:      task.Uncertain,
+	} {
 		e := start(t)
 		id := e.created("op")
 		e.Codex.Lost = "turn"
@@ -375,7 +398,10 @@ func TestALostMessageIsKnownWhereItsTurnShowsIt(t *testing.T) {
 // A history that could not be read, or was cut short, settles nothing: the next
 // reading may still show the message. A running turn can be stopped beside it.
 func TestAnUnreadHistoryNeverEndsALostMessage(t *testing.T) {
-	for lost, want := range map[string]task.ReceiptState{"turn": task.Known, "start": task.Uncertain} {
+	for lost, want := range map[string]task.ReceiptState{
+		"turn":  task.Known,
+		"start": task.Uncertain,
+	} {
 		e := start(t)
 		id := e.created("op")
 		e.Codex.Lost = lost
@@ -471,7 +497,11 @@ func TestNoReaderTakesANeverKnownEffectForARefusal(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		again, err := e.Store.Admit(context.Background(), repo.AdmitParams{Intent: stored.Intent, Revision: now.Revision, Prepared: now.Task})
+		again, err := e.Store.Admit(context.Background(), repoport.AdmitParams{
+			Intent:   stored.Intent,
+			Revision: now.Revision,
+			Prepared: now.Task,
+		})
 		if err != nil || again.Claimed {
 			t.Fatal(again, err)
 		}
@@ -480,12 +510,19 @@ func TestNoReaderTakesANeverKnownEffectForARefusal(t *testing.T) {
 		if err != nil || len(rows) != 1 || rows[0].Pending != "" || rows[0].Snapshot.Pending != "" {
 			t.Fatal("the list still waits for it", rows, err)
 		}
-		owner, err := admission.New(e.Store, id, &atomic.Pointer[task.Standing]{})
+		owner, err := admissioncap.New(e.Store, id, &atomic.Pointer[task.Standing]{})
 		if err != nil {
 			t.Fatal(err)
 		}
 		a := stored.Intent.Admission
-		route, err := owner.Select(task.CurrentBinding{OwnerID: a.OwnerID, SessionID: a.SessionID, TaskID: a.TaskID, TaskEpoch: a.TaskEpoch, ParticipantID: a.ParticipantID, TurnID: a.TurnID})
+		route, err := owner.Select(task.CurrentBinding{
+			OwnerID:       a.OwnerID,
+			SessionID:     a.SessionID,
+			TaskID:        a.TaskID,
+			TaskEpoch:     a.TaskEpoch,
+			ParticipantID: a.ParticipantID,
+			TurnID:        a.TurnID,
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -507,7 +544,13 @@ func TestNoReaderTakesANeverKnownEffectForARefusal(t *testing.T) {
 			t.Fatal(err)
 		}
 		told["Task service"] = read.Receipt
-		repeat, err := tasks.Apply(context.Background(), capability.HandoffEffect{Action: task.Message, OperationID: "steer", TaskID: id, Message: "and this", DispatchID: "op"})
+		repeat, err := tasks.Apply(context.Background(), capabilityport.HandoffEffect{
+			Action:      task.Message,
+			OperationID: "steer",
+			TaskID:      id,
+			Message:     "and this",
+			DispatchID:  "op",
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -617,7 +660,10 @@ func TestOnlyAnUnsettledRowOrEvidenceAsksForACodex(t *testing.T) {
 	e.status(id)
 	asked := w.Looks()
 	// Ended: a result asks nothing, and so does a status that offers nothing.
-	if out, err := call.Result(ctx, ResultCommand{TaskID: id, DispatchID: "op"}); err != nil || out.Text != "done" || !out.Observed || w.Looks() != asked {
+	if out, err := call.Result(ctx, ResultCommand{
+		TaskID:     id,
+		DispatchID: "op",
+	}); err != nil || out.Text != "done" || !out.Observed || w.Looks() != asked {
 		t.Fatal(out, err, w.Looks())
 	}
 	e.rights.Control = false
@@ -625,7 +671,10 @@ func TestOnlyAnUnsettledRowOrEvidenceAsksForACodex(t *testing.T) {
 	if err != nil || !s.Observed || w.Looks() != asked {
 		t.Fatal(s, err, w.Looks())
 	}
-	if _, err := e.call(handofffixture.Allowed).Status(ctx, StatusCommand{TaskID: id, IncludeEvidence: true}); err != nil || w.Looks() != asked+1 {
+	if _, err := e.call(handofffixture.Allowed).Status(ctx, StatusCommand{
+		TaskID:          id,
+		IncludeEvidence: true,
+	}); err != nil || w.Looks() != asked+1 {
 		t.Fatal(err, w.Looks())
 	}
 	// A launch that may control asks once, to tell whether it can be continued.
@@ -645,7 +694,10 @@ func TestWithoutACodexTheStoredRowAnswers(t *testing.T) {
 	if s.Observed || s.Row.Lifecycle != task.Running || s.Capabilities != (task.Capabilities{}) || !s.MayNeedApproval || len(e.Clients) != before {
 		t.Fatal(s)
 	}
-	if out, err := e.call(handofffixture.Allowed).Result(context.Background(), ResultCommand{TaskID: id, DispatchID: "op"}); err != nil || out.Observed || out.Lifecycle != task.Running {
+	if out, err := e.call(handofffixture.Allowed).Result(context.Background(), ResultCommand{
+		TaskID:     id,
+		DispatchID: "op",
+	}); err != nil || out.Observed || out.Lifecycle != task.Running {
 		t.Fatal(out, err)
 	}
 }
@@ -679,7 +731,10 @@ func TestEveryOfferedActionIsAdmittedByAChange(t *testing.T) {
 		}
 	}
 	// The agent's grant proves every action.
-	offers("route absent", task.Capabilities{Message: true, Cancel: true})
+	offers("route absent", task.Capabilities{
+		Message: true,
+		Cancel:  true,
+	})
 	if s := e.status(id); !s.Observed || w.Looks() == 0 {
 		t.Fatal(s, w.Looks())
 	}
@@ -687,7 +742,10 @@ func TestEveryOfferedActionIsAdmittedByAChange(t *testing.T) {
 	other := saved.Selection.(handofffixture.Selection)
 	other.Bound.ProjectID = "another"
 	e.Grant.Selection = other
-	offers("route of another project", task.Capabilities{Message: true, Cancel: true})
+	offers("route of another project", task.Capabilities{
+		Message: true,
+		Cancel:  true,
+	})
 	e.Grant.Selection = saved.Selection
 
 	e.Grant.Capabilities = task.Capabilities{Message: true}
@@ -697,7 +755,10 @@ func TestEveryOfferedActionIsAdmittedByAChange(t *testing.T) {
 	}
 	e.Grant.Capabilities = saved.Capabilities
 
-	offers("running", task.Capabilities{Message: true, Cancel: true})
+	offers("running", task.Capabilities{
+		Message: true,
+		Cancel:  true,
+	})
 	if _, err := call.Message(ctx, following(id, "op", "steer")); err != nil {
 		t.Fatal("the offered message", err)
 	}
@@ -730,7 +791,10 @@ func TestOffersAreAskedAfterTheEvidence(t *testing.T) {
 		e.Codex.Reported = &task.TurnEvidence{CommandCount: 1}
 		_, over := e.shared()
 		e.Codex.Reading = func() { c.during(e, *over) }
-		out, err := e.call(handofffixture.Allowed).Status(context.Background(), StatusCommand{TaskID: id, IncludeEvidence: true})
+		out, err := e.call(handofffixture.Allowed).Status(context.Background(), StatusCommand{
+			TaskID:          id,
+			IncludeEvidence: true,
+		})
 		if err != nil || out.Capabilities != c.want || len(e.Codex.Asked) != 1 {
 			t.Fatal(name, out, err)
 		}
@@ -811,7 +875,10 @@ func TestAPreparationThatOutlivesItsShareGivesTheStoredRow(t *testing.T) {
 	if w.Outlived || s.Observed || s.Row.Lifecycle != task.Running || s.Capabilities != (task.Capabilities{}) || !end.Equal(e.Now().Add(12*time.Second)) {
 		t.Fatal(w.Outlived, s, end)
 	}
-	if out, err := e.call(handofffixture.Allowed).Result(context.Background(), ResultCommand{TaskID: id, DispatchID: "op"}); err != nil || w.Outlived || out.Observed || out.Lifecycle != task.Running {
+	if out, err := e.call(handofffixture.Allowed).Result(context.Background(), ResultCommand{
+		TaskID:     id,
+		DispatchID: "op",
+	}); err != nil || w.Outlived || out.Observed || out.Lifecycle != task.Running {
 		t.Fatal(out, err, w.Outlived)
 	}
 }
@@ -891,7 +958,10 @@ func (d due) Deadline() (time.Time, bool) { return d.at, true }
 func TestALookLeavesTheCallerTimeToAnswer(t *testing.T) {
 	e := start(t)
 	end, _ := e.shared()
-	for given, want := range map[time.Duration]time.Duration{time.Minute: 12 * time.Second, 5 * time.Second: 3 * time.Second} {
+	for given, want := range map[time.Duration]time.Duration{
+		time.Minute:     12 * time.Second,
+		5 * time.Second: 3 * time.Second,
+	} {
 		_, cancel := e.call(handofffixture.Allowed).looking(due{context.Background(), e.Now().Add(given)})
 		cancel()
 		if !end.Equal(e.Now().Add(want)) {
@@ -901,7 +971,17 @@ func TestALookLeavesTheCallerTimeToAnswer(t *testing.T) {
 }
 
 func TestALaunchThatMayOnlySeeStartsNoServer(t *testing.T) {
-	for rights, begin := range map[task.HandoffRights]bool{{See: true}: false, {See: true, Create: true}: true, {See: true, Control: true}: true} {
+	for rights, begin := range map[task.HandoffRights]bool{
+		{See: true}: false,
+		{
+			See:    true,
+			Create: true,
+		}: true,
+		{
+			See:     true,
+			Control: true,
+		}: true,
+	} {
 		e := start(t)
 		id := e.created("op")
 		w := e.Ways()
@@ -913,9 +993,9 @@ func TestALaunchThatMayOnlySeeStartsNoServer(t *testing.T) {
 	}
 }
 
-type stagedGrants chan capability.HandoffGrant
+type stagedGrants chan capabilityport.HandoffGrant
 
-func (g stagedGrants) Current(ctx context.Context) (*capability.HandoffGrant, error) {
+func (g stagedGrants) Current(ctx context.Context) (*capabilityport.HandoffGrant, error) {
 	select {
 	case grant := <-g:
 		return &grant, nil
@@ -929,7 +1009,10 @@ func TestAStatusOffersTheControlsOfTheTasksOwnProject(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
 	w := e.Ways()
-	if s := e.status(id); s.Capabilities != (task.Capabilities{Message: true, Cancel: true}) {
+	if s := e.status(id); s.Capabilities != (task.Capabilities{
+		Message: true,
+		Cancel:  true,
+	}) {
 		t.Fatal("running", s.Capabilities)
 	}
 	e.Codex.End("op", task.Completed, "done")

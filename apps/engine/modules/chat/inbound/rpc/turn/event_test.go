@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/netgex/rpc"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
-	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
+	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -31,7 +31,10 @@ func TestPollingDuringAHeldWriteTakesNothingAndDeliversOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	events := func(after string) []wire.ChatFrame {
-		out, err := f.call(t, "chat.conversation.events", "", wire.ChatEventsRequest{HandleId: h.HandleId, AfterSequence: after})
+		out, err := f.call(t, "chat.conversation.events", "", wire.ChatEventsRequest{
+			HandleId:      h.HandleId,
+			AfterSequence: after,
+		})
 		return decoded[wire.ChatFrames](t, out, err).Frames
 	}
 	held, release, written := make(chan struct{}), make(chan struct{}), make(chan error, 1)
@@ -54,9 +57,16 @@ func TestPollingDuringAHeldWriteTakesNothingAndDeliversOnce(t *testing.T) {
 	read := wire.ChatHandleRequest{HandleId: h.HandleId}
 	for _, cycle := range []string{"held-1", "held-2"} {
 		step(t, f, cycle, h)
-		for method, body := range map[string]any{"events": wire.ChatEventsRequest{HandleId: h.HandleId, AfterSequence: "0"}, "state": read, "result": read} {
+		for method, body := range map[string]any{
+			"events": wire.ChatEventsRequest{
+				HandleId:      h.HandleId,
+				AfterSequence: "0",
+			},
+			"state":  read,
+			"result": read,
+		} {
 			out, err := f.call(t, "chat.conversation."+method, "", body)
-			if err != nil || out == nil || out.Status != "refused" || out.Code != string(conversation.Busy) {
+			if err != nil || out == nil || out.Status != "refused" || out.Code != string(conversationpeer.Busy) {
 				t.Fatal(method, out, err)
 			}
 		}
@@ -84,18 +94,28 @@ func TestPollingDuringAHeldWriteTakesNothingAndDeliversOnce(t *testing.T) {
 		t.Fatal(f.physical.sends, f.physical.observes, f.count("cancel"))
 	}
 	// Any other failure of the read stays a failure.
-	if out, err := f.call(t, "chat.conversation.events", "", wire.ChatEventsRequest{HandleId: h.HandleId, AfterSequence: "999"}); err == nil || out != nil {
+	if out, err := f.call(t, "chat.conversation.events", "", wire.ChatEventsRequest{
+		HandleId:      h.HandleId,
+		AfterSequence: "999",
+	}); err == nil || out != nil {
 		t.Fatal("a crossed cursor was answered", out, err)
 	}
 }
 
 func TestAFrameIsNamedByTheTypeInItsBytes(t *testing.T) {
-	frame, err := named(stream.Frame{Sequence: 9007199254740993, Kind: "delta", Data: []byte(`{"type":"response.created"}`)})
+	frame, err := named(stream.Frame{
+		Sequence: 9007199254740993,
+		Kind:     "delta",
+		Data:     []byte(`{"type":"response.created"}`),
+	})
 	if err != nil || frame.Sequence != 9007199254740993 || frame.Kind != "response.created" || string(frame.Data) != `{"type":"response.created"}` {
 		t.Fatal(frame, err)
 	}
 	for _, data := range []string{"", "{", `{"type":1}`, `{"type":"a","type":"b"}`} {
-		if frame, err := named(stream.Frame{Sequence: 1, Data: []byte(data)}); frame != nil || err != errFrameInvalid {
+		if frame, err := named(stream.Frame{
+			Sequence: 1,
+			Data:     []byte(data),
+		}); frame != nil || err != errFrameInvalid {
 			t.Fatal(data, frame, err)
 		}
 	}
@@ -120,8 +140,16 @@ func TestFramesAnswerTheExactJSON(t *testing.T) {
 		lost   bool
 	}{
 		"none": {nil, `{"frames":[]}`, false},
-		"one":  {[]*chatv1.TurnFrame{{Sequence: 18446744073709551615, Kind: "k", Data: []byte(`{"z":1.50,"type":"k","a":9007199254740991}`)}}, `{"frames":[{"sequence":"18446744073709551615","kind":"k","data":{"z":1.50,"type":"k","a":9007199254740991}}]}`, false},
-		"wide": {[]*chatv1.TurnFrame{{Sequence: 1, Kind: "k", Data: []byte(`{"a":9007199254740993}`)}}, `{"frames":[{"sequence":"1","kind":"k","data":{"a":9007199254740993}}]}`, true},
+		"one": {[]*chatv1.TurnFrame{{
+			Sequence: 18446744073709551615,
+			Kind:     "k",
+			Data:     []byte(`{"z":1.50,"type":"k","a":9007199254740991}`),
+		}}, `{"frames":[{"sequence":"18446744073709551615","kind":"k","data":{"z":1.50,"type":"k","a":9007199254740991}}]}`, false},
+		"wide": {[]*chatv1.TurnFrame{{
+			Sequence: 1,
+			Kind:     "k",
+			Data:     []byte(`{"a":9007199254740993}`),
+		}}, `{"frames":[{"sequence":"1","kind":"k","data":{"a":9007199254740993}}]}`, true},
 	} {
 		server := connect.NewServer()
 		chatv1connect.RegisterTurnServiceHandler(server, framed{frames: c.frames})

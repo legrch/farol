@@ -26,19 +26,19 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	registrysvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	leaseclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
+	operationscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	auditrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	"github.com/legrch/farol/pkg/clock"
@@ -59,11 +59,11 @@ func has(folder, name string) bool {
 
 // holding is the live tasks' repository whose saves the folder of faults holds.
 type holding struct {
-	repo.Registry
+	repoport.Registry
 	folder string
 }
 
-func (h holding) Own(ctx context.Context) (repo.Owned, bool, error) {
+func (h holding) Own(ctx context.Context) (repoport.Owned, bool, error) {
 	owned, busy, err := h.Registry.Own(ctx)
 	if owned == nil {
 		return owned, busy, err
@@ -72,11 +72,11 @@ func (h holding) Own(ctx context.Context) (repo.Owned, bool, error) {
 }
 
 type waiting struct {
-	repo.Owned
+	repoport.Owned
 	folder string
 }
 
-func (w waiting) Save(ctx context.Context, p repo.RegistrySaveParams) error {
+func (w waiting) Save(ctx context.Context, p repoport.RegistrySaveParams) error {
 	for has(w.folder, "hold") {
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -86,8 +86,8 @@ func (w waiting) Save(ctx context.Context, p repo.RegistrySaveParams) error {
 // alone is every owner around the settings document in a process that has none.
 type alone struct{}
 
-func (alone) Withdraw(context.Context) (peer.DocumentPublisher, error) { return alone{}, nil }
-func (alone) Hold(context.Context) error                               { return nil }
+func (alone) Withdraw(context.Context) (peerport.DocumentPublisher, error) { return alone{}, nil }
+func (alone) Hold(context.Context) error                                   { return nil }
 func (alone) Publish(context.Context, *document.Object, *settings.Controls) (bool, error) {
 	return true, nil
 }
@@ -109,8 +109,14 @@ func settingsDocument(ctx context.Context, directory, computer string) (map[stri
 	if err != nil {
 		return nil, err
 	}
-	writer := settingscap.New(settingscap.Deps{BuildID: "task-registry", Documents: file, History: alone{}, Tasks: alone{},
-		NewID: func() string { return computer }, WithTimeout: context.WithTimeout})
+	writer := settingscap.New(settingscap.Deps{
+		BuildID:     "task-registry",
+		Documents:   file,
+		History:     alone{},
+		Tasks:       alone{},
+		NewID:       func() string { return computer },
+		WithTimeout: context.WithTimeout,
+	})
 	writer.Attach(alone{})
 	writer.Initialize(ctx, false)
 	return invocation.Open(container.SettingsCalls(writer, invocation.Claims()))
@@ -119,9 +125,20 @@ func settingsDocument(ctx context.Context, directory, computer string) (map[stri
 // operationsLog is the operations log of a state directory. No process runs
 // here whose end it could read.
 func operationsLog(ctx context.Context, directory, generation string) (auditrpc.Pipes, error) {
-	served := auditcap.New(auditcap.Deps{Clock: access.Clock{}, Limits: audit.Kept,
-		Generation: generation, Gate: &sync.Mutex{}, Repository: auditrepo.New(auditrepo.Folder(directory), audit.Kept, time.Now)})
-	return auditrpc.Open(operations.New(ctx, operations.Deps{Log: served, Timers: clock.System{}, Gate: &sync.Mutex{}, Now: time.Now, Stored: true}))
+	served := auditcap.New(auditcap.Deps{
+		Clock:      accessrepo.Clock{},
+		Limits:     audit.Kept,
+		Generation: generation,
+		Gate:       &sync.Mutex{},
+		Repository: auditrepo.New(auditrepo.Folder(directory), audit.Kept, time.Now),
+	})
+	return auditrpc.Open(operationscap.New(ctx, operationscap.Deps{
+		Log:    served,
+		Timers: clock.System{},
+		Gate:   &sync.Mutex{},
+		Now:    time.Now,
+		Stored: true,
+	}))
 }
 
 // held keeps a request waiting while the folder names its method, or until the
@@ -143,7 +160,13 @@ func held(methods map[string]envelope.Method, folder string) map[string]envelope
 // compose is the server and the one step that closes what it serves. Without a
 // state directory nothing has a file, as in `farol serve`.
 func compose(ctx context.Context, profile, directory string, set faultSettings, diagnostic io.Writer) (*desktopserver.Server, lifetime.Step, error) {
-	parts := registry.Deps{Ready: func(context.Context) bool { return true }, Now: clock.System{}.Now, NewID: id.Random{}.New, Log: log.New(diagnostic, "", 0), Gate: &sync.Mutex{}}
+	parts := registrysvc.Deps{
+		Ready: func(context.Context) bool { return true },
+		Now:   clock.System{}.Now,
+		NewID: id.Random{}.New,
+		Log:   log.New(diagnostic, "", 0),
+		Gate:  &sync.Mutex{},
+	}
 	state := func(build func(string) error) error {
 		if directory == "" {
 			return nil
@@ -156,7 +179,7 @@ func compose(ctx context.Context, profile, directory string, set faultSettings, 
 			return err
 		}
 		parts.Repository = holding{files, set.faults}
-		parts.Lease, err = lease.NewAdmission(directory, fixtureBuild)
+		parts.Lease, err = leaseclient.NewAdmission(directory, fixtureBuild)
 		return err
 	})
 	if err != nil {
@@ -167,9 +190,9 @@ func compose(ctx context.Context, profile, directory string, set faultSettings, 
 	if err != nil {
 		return nil, nil, err
 	}
-	tasks := registry.New(parts)
+	tasks := registrysvc.New(parts)
 	var closing lifetime.Step = func() error {
-		_, err := tasks.Close(context.Background(), registry.CloseCommand{})
+		_, err := tasks.Close(context.Background(), registrysvc.CloseCommand{})
 		return err
 	}
 	var documents, logged map[string]envelope.Method
@@ -201,7 +224,12 @@ func compose(ctx context.Context, profile, directory string, set faultSettings, 
 	if err != nil {
 		return nil, nil, err
 	}
-	server, err := desktopserver.New(desktopserver.Config{BuildID: fixtureBuild, ProfileID: profile, Generation: generation, Methods: methods})
+	server, err := desktopserver.New(desktopserver.Config{
+		BuildID:    fixtureBuild,
+		ProfileID:  profile,
+		Generation: generation,
+		Methods:    methods,
+	})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -219,7 +247,10 @@ func option(args []string, name string) string {
 }
 
 // faultSettings are what a test asks of the fixture.
-type faultSettings struct{ faults, received string }
+type faultSettings struct {
+	faults   string
+	received string
+}
 
 // recorded is the pipe with a copy of what is read from it.
 type recorded struct {
@@ -260,6 +291,9 @@ func run(args []string, set faultSettings, in io.ReadCloser, out io.WriteCloser,
 }
 
 func main() {
-	set := faultSettings{faults: os.Getenv("TASK_REGISTRY_FAULTS"), received: os.Getenv("TASK_REGISTRY_RECEIVED")}
+	set := faultSettings{
+		faults:   os.Getenv("TASK_REGISTRY_FAULTS"),
+		received: os.Getenv("TASK_REGISTRY_RECEIVED"),
+	}
 	os.Exit(run(os.Args[1:], set, os.Stdin, os.Stdout, os.Stderr))
 }

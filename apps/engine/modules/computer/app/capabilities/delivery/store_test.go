@@ -53,8 +53,10 @@ func TestInvalidationBeforeOfferingReceiptAndACKPreservesIt(t *testing.T) {
 // writer's answer to this change.
 func TestOnlyAnInvalidationMayMoveTheGenerationByOne(t *testing.T) {
 	for name, move := range map[string]struct {
-		invalidation, ack uint64
-		offered, cleared  bool
+		invalidation uint64
+		ack          uint64
+		offered      bool
+		cleared      bool
 	}{
 		"moved with the invalidation": {invalidation: 1, offered: true, cleared: true},
 		"moved two on":                {invalidation: 2},

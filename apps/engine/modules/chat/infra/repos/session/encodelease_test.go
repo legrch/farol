@@ -8,7 +8,11 @@ import (
 )
 
 func TestLeaseRequiresHexadecimalOnlyForTheProcessInstance(t *testing.T) {
-	lease := Lease{ProcessID: 53, ProcessInstanceID: strings.Repeat("a", 32), Token: strings.Repeat("Z", 32)}
+	lease := Lease{
+		ProcessID:         53,
+		ProcessInstanceID: strings.Repeat("a", 32),
+		Token:             strings.Repeat("Z", 32),
+	}
 	value := parsed(t, string(must(EncodeLease(lease))(t)))
 	if got, err := DecodeLease(value); err != nil || got != lease {
 		t.Fatal(got, err)

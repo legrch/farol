@@ -5,8 +5,8 @@ package admission
 
 import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -24,7 +24,7 @@ const (
 // Task's journal must go through this object. No active state is restored merely
 // by construction, Read, Lookup or a provider observation after restart.
 type Capability struct {
-	store       repo.AdmissionJournal
+	store       repoport.AdmissionJournal
 	taskID      string
 	write       gate.Lock
 	gate        gate.Lock
@@ -35,7 +35,7 @@ type Capability struct {
 	closedEpoch uint64
 	// seen is the published copy of binding and closedEpoch, for the one reader
 	// that must not wait: not for the gate and not for a writer that publishes.
-	seen client.AdmissionStanding
+	seen clientport.AdmissionStanding
 }
 
 // change takes the gate for a writer of binding or closedEpoch. Its release
@@ -43,18 +43,27 @@ type Capability struct {
 func (o *Capability) change() (release func()) {
 	o.gate.Lock()
 	return func() {
-		o.seen.Store(&task.Standing{Binding: o.binding, ClosedEpoch: o.closedEpoch})
+		o.seen.Store(&task.Standing{
+			Binding:     o.binding,
+			ClosedEpoch: o.closedEpoch,
+		})
 		o.gate.Unlock()
 	}
 }
 
 // New makes the owner of one task. seen is an empty cell of this owner alone.
-func New(journal repo.AdmissionJournal, taskID string, seen client.AdmissionStanding) (*Capability, error) {
+func New(journal repoport.AdmissionJournal, taskID string, seen clientport.AdmissionStanding) (*Capability, error) {
 	if journal == nil || seen == nil {
 		return nil, domain.ErrUnavailable
 	}
 	if !task.ID(taskID) {
 		return nil, domain.ErrInvalid
 	}
-	return &Capability{store: journal, taskID: taskID, write: gate.New(), gate: gate.New(), seen: seen}, nil
+	return &Capability{
+		store:  journal,
+		taskID: taskID,
+		write:  gate.New(),
+		gate:   gate.New(),
+		seen:   seen,
+	}, nil
 }

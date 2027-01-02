@@ -84,8 +84,12 @@ func rootOf(t *testing.T, worktree, project string) task.Root {
 	if err := unix.Lstat(worktree, &s); err != nil {
 		t.Fatal(err)
 	}
-	return task.Root{Path: worktree, Device: strconv.FormatUint(uint64(s.Dev), 10), Inode: strconv.FormatUint(uint64(s.Ino), 10),
-		GitCommonDirectory: filepath.Join(project, ".git")}
+	return task.Root{
+		Path:               worktree,
+		Device:             strconv.FormatUint(uint64(s.Dev), 10),
+		Inode:              strconv.FormatUint(uint64(s.Ino), 10),
+		GitCommonDirectory: filepath.Join(project, ".git"),
+	}
 }
 
 func TestRevisionsReadWhatGitReads(t *testing.T) {
@@ -134,14 +138,20 @@ func TestRevisionsReadWhatGitReads(t *testing.T) {
 			return side
 		},
 	}
-	for format, init := range map[string][]string{"sha1": nil, "sha256": {"--object-format=sha256"}} {
+	for format, init := range map[string][]string{
+		"sha1":   nil,
+		"sha256": {"--object-format=sha256"},
+	} {
 		for name, prepare := range cases {
 			t.Run(format+" "+name, func(t *testing.T) {
 				project := newRepository(t, init...)
 				worktree := prepare(t, project)
 				want := run(t, worktree, "rev-parse", "HEAD")
 				got, err := Client{}.Head(context.Background(), rootOf(t, worktree, project))
-				if err != nil || got != want || len(got) != map[string]int{"sha1": 40, "sha256": 64}[format] {
+				if err != nil || got != want || len(got) != map[string]int{
+					"sha1":   40,
+					"sha256": 64,
+				}[format] {
 					t.Fatal("read another commit than Git", got, want, err)
 				}
 			})
@@ -238,7 +248,10 @@ func TestRevisionsAreUnavailableRatherThanGuessed(t *testing.T) {
 	cancel()
 	expired, stop := context.WithDeadline(context.Background(), time.Unix(0, 0))
 	defer stop()
-	for want, ctx := range map[error]context.Context{context.Canceled: cancelled, context.DeadlineExceeded: expired} {
+	for want, ctx := range map[error]context.Context{
+		context.Canceled:         cancelled,
+		context.DeadlineExceeded: expired,
+	} {
 		got, err := Client{}.Head(ctx, rootOf(t, project, project))
 		if got != "" || !errors.Is(err, domain.ErrUnavailable) || !errors.Is(err, want) {
 			t.Fatal("an ended context was not told", got, err)
@@ -248,8 +261,9 @@ func TestRevisionsAreUnavailableRatherThanGuessed(t *testing.T) {
 
 type steppingContext struct {
 	context.Context
-	calls, at int
-	step      func()
+	calls int
+	at    int
+	step  func()
 }
 
 func (c *steppingContext) Err() error {
@@ -285,9 +299,13 @@ func TestRevisionsReadAMovedRefOnceMore(t *testing.T) {
 	// looked for, after it was found absent, and after the answer was checked.
 	answers := map[string]int{}
 	for at := 1; at <= probe.calls; at++ {
-		got, err := Client{}.Head(&steppingContext{Context: context.Background(), at: at, step: func() {
-			writeMetadata(t, loose, moved+"\n")
-		}}, root)
+		got, err := Client{}.Head(&steppingContext{
+			Context: context.Background(),
+			at:      at,
+			step: func() {
+				writeMetadata(t, loose, moved+"\n")
+			},
+		}, root)
 		if err != nil || got != old && got != moved {
 			t.Fatal("a ref that moved once was not read again", at, got, err)
 		}

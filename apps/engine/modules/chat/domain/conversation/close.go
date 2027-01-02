@@ -14,5 +14,8 @@ func (r Registry) Close(id string) (Registry, error) {
 		return r, domain.ErrConversationMissing
 	}
 	entries := slices.Delete(slices.Clone(r.entries), i, i+1)
-	return r.advance(Registry{revision: r.revision + 1, entries: entries})
+	return r.advance(Registry{
+		revision: r.revision + 1,
+		entries:  entries,
+	})
 }

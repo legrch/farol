@@ -7,12 +7,14 @@ import (
 
 type Intent struct {
 	// Omit zero to preserve fingerprints of the existing unowned preparation.
-	Admission                   AdmissionBinding `json:",omitzero"`
-	OperationID, TaskID, Digest string
-	Action                      Action
-	Binding                     Binding
-	Parent                      Parent
-	Expected                    Reference
+	Admission   AdmissionBinding `json:",omitzero"`
+	OperationID string
+	TaskID      string
+	Digest      string
+	Action      Action
+	Binding     Binding
+	Parent      Parent
+	Expected    Reference
 	// ExactDispatchID is opt-in Cancel/Deliver scope. Expected already retains
 	// its full provider reference. Omit zero preserves all legacy journal bytes.
 	ExactDispatchID string `json:",omitzero"`
@@ -75,12 +77,18 @@ func (before Task) Prepare(intent Intent, selected AdmissionBinding) (Operation,
 		if before.admission != (ExecutionAdmission{}) {
 			return Operation{}, domain.ErrState
 		}
-		before.admission = ExecutionAdmission{Binding: selected, State: AdmissionActive}
+		before.admission = ExecutionAdmission{
+			Binding: selected,
+			State:   AdmissionActive,
+		}
 	case Continue, Resume:
 		if !before.CanAdvance(selected, "") {
 			return Operation{}, domain.ErrState
 		}
-		before.admission = ExecutionAdmission{Binding: selected, State: AdmissionActive}
+		before.admission = ExecutionAdmission{
+			Binding: selected,
+			State:   AdmissionActive,
+		}
 	default:
 		if before.admission.Binding != selected {
 			return Operation{}, domain.ErrIdentity
@@ -117,7 +125,10 @@ func (before Task) CheckPrepared(i Intent, prepared Task) error {
 	}
 	switch i.Action {
 	case Continue, Resume:
-		if !before.Allows(i.Action, Capabilities{Continue: true, Resume: true}) {
+		if !before.Allows(i.Action, Capabilities{
+			Continue: true,
+			Resume:   true,
+		}) {
 			return domain.ErrState
 		}
 		// An unowned follow-up selects no admission. The journal checks its
@@ -129,7 +140,10 @@ func (before Task) CheckPrepared(i Intent, prepared Task) error {
 			return domain.ErrState
 		}
 	case Message, Cancel:
-		if !before.Allows(i.Action, Capabilities{Message: true, Cancel: true}) {
+		if !before.Allows(i.Action, Capabilities{
+			Message: true,
+			Cancel:  true,
+		}) {
 			return domain.ErrState
 		}
 		if prepared.admission.Binding != before.admission.Binding {

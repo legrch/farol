@@ -7,7 +7,22 @@ import (
 )
 
 func TestTheIndexKeepsItsKeyOrder(t *testing.T) {
-	labels := []audit.Label{{WorkspaceID: "b", Label: "1"}, {WorkspaceID: "10", Label: "<x>"}, {WorkspaceID: "b", Label: "2"}, {WorkspaceID: "2", Label: "3"}, {WorkspaceID: "01", Label: "4"}}
+	labels := []audit.Label{{
+		WorkspaceID: "b",
+		Label:       "1",
+	}, {
+		WorkspaceID: "10",
+		Label:       "<x>",
+	}, {
+		WorkspaceID: "b",
+		Label:       "2",
+	}, {
+		WorkspaceID: "2",
+		Label:       "3",
+	}, {
+		WorkspaceID: "01",
+		Label:       "4",
+	}}
 	want := `{"2":"3","10":"<x>","b":"2","01":"4"}`
 	if got := string(encodeLabels(labels)); got != want {
 		t.Fatal(got)

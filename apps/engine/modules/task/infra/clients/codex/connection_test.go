@@ -22,7 +22,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
@@ -52,7 +52,7 @@ func TestStandInProxy(t *testing.T) {
 type running struct {
 	t           *testing.T
 	root        string
-	host        client.CodexHost
+	host        clientport.CodexHost
 	connections *Connections
 	listener    net.Listener
 	mu          sync.Mutex
@@ -68,8 +68,16 @@ func run(t *testing.T, proxy string) *running {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(root) })
-	r := &running{t: t, root: root, connections: NewConnections(filepath.Join(root, "scratch"))}
-	r.host = client.CodexHost{Executable: filepath.Join(root, "codex"), Socket: filepath.Join(root, "s"), Home: "/fixture/home"}
+	r := &running{
+		t:           t,
+		root:        root,
+		connections: NewConnections(filepath.Join(root, "scratch")),
+	}
+	r.host = clientport.CodexHost{
+		Executable: filepath.Join(root, "codex"),
+		Socket:     filepath.Join(root, "s"),
+		Home:       "/fixture/home",
+	}
 	r.said = map[string]func(map[string]any) any{
 		"initialize": func(map[string]any) any { return result(identityOf("/fixture/home", "unix", "macos", "stand-in")) },
 	}
@@ -175,10 +183,15 @@ func (r *running) seen() string {
 func result(value any) []map[string]any { return []map[string]any{{"result": value}} }
 
 func identityOf(home, family, system string, agent any) map[string]any {
-	return map[string]any{"codexHome": home, "platformFamily": family, "platformOs": system, "userAgent": agent}
+	return map[string]any{
+		"codexHome":      home,
+		"platformFamily": family,
+		"platformOs":     system,
+		"userAgent":      agent,
+	}
 }
 
-func (r *running) attach() client.CodexConnection {
+func (r *running) attach() clientport.CodexConnection {
 	r.t.Helper()
 	attached, err := r.connections.Attach(context.Background(), r.host)
 	if err != nil {
@@ -222,9 +235,18 @@ func TestConnectionReadsTheProjectList(t *testing.T) {
 			t.Error("limit ", params["limit"])
 		}
 		if params["cursor"] == nil {
-			return result(map[string]any{"data": []any{map[string]any{"id": "one", "roots": []any{map[string]any{"path": "/a"}}}}, "nextCursor": "2"})
+			return result(map[string]any{
+				"data": []any{map[string]any{
+					"id":    "one",
+					"roots": []any{map[string]any{"path": "/a"}},
+				}},
+				"nextCursor": "2",
+			})
 		}
-		return result(map[string]any{"data": []any{map[string]any{"id": "two", "roots": []any{}}}, "nextCursor": nil})
+		return result(map[string]any{
+			"data":       []any{map[string]any{"id": "two", "roots": []any{}}},
+			"nextCursor": nil,
+		})
 	}
 	attached := r.attach()
 	projects, err := attached.Projects(context.Background())
@@ -260,8 +282,25 @@ func (r *running) bytes(text string) {
 func TestConnectionLeavesTheOwnersQuestionsAlone(t *testing.T) {
 	r := run(t, "")
 	r.said["project/list"] = func(map[string]any) any {
-		return []map[string]any{{"id": "ask-1", "method": "execCommandApproval", "params": map[string]any{}}, {"id": 7, "method": "account/refresh", "params": map[string]any{}},
-			{"method": "turn/started", "params": map[string]any{}}, {"result": map[string]any{"data": []any{map[string]any{"id": "one", "roots": []any{}}}, "nextCursor": nil}}}
+		return []map[string]any{{
+			"id":     "ask-1",
+			"method": "execCommandApproval",
+			"params": map[string]any{},
+		}, {
+			"id":     7,
+			"method": "account/refresh",
+			"params": map[string]any{},
+		},
+			{
+				"method": "turn/started",
+				"params": map[string]any{},
+			}, {"result": map[string]any{
+				"data": []any{map[string]any{
+					"id":    "one",
+					"roots": []any{},
+				}},
+				"nextCursor": nil,
+			}}}
 	}
 	if _, err := r.attach().Projects(context.Background()); err != nil {
 		t.Fatal(err)

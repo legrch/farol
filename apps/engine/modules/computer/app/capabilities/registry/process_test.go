@@ -23,7 +23,11 @@ func TestLooksAtACommand(t *testing.T) {
 			began := s.clock.Now()
 			s.call(t, params.Text("name"), arguments(params), r.results[i])
 			waited := s.clock.Now().Sub(began)
-			within := map[string]bool{"< 1 s": waited < time.Second, "1 to 8 s": waited >= time.Second && waited < lookTime, "8 s or more": waited == lookTime}
+			within := map[string]bool{
+				"< 1 s":       waited < time.Second,
+				"1 to 8 s":    waited >= time.Second && waited < lookTime,
+				"8 s or more": waited == lookTime,
+			}
 			if !within[r.waits[i]] {
 				t.Errorf("%s: waited %v, recorded %s", name, waited, r.waits[i])
 			}
@@ -132,14 +136,22 @@ func TestACorrectedStartRunsOnceAfterASwitch(t *testing.T) {
 	const restricted = `"workspaceId":"work","relativeCwd":".","command":"true","write":false`
 	const unrestricted = `"relativeCwd":".","command":"true","access":"full"`
 	for _, tc := range []struct {
-		level                      authority.Commands
-		stale, fixed, sent, answer string
+		level  authority.Commands
+		stale  string
+		fixed  string
+		sent   string
+		answer string
 	}{
 		{authority.FullCommands, restricted, unrestricted, unrestricted, outcome.StartsFull},
 		{authority.WorkspaceCommands, unrestricted, restricted + `,"access":"workspace"`, restricted, outcome.StartsWorkspace},
 	} {
 		reply := object(decoded(t, []byte(`{"status":"ok","data":{`+commandExecution+`,"operationId":"op","handle":"handle"}}`)))
-		s := openCommands(t, commandMethods, []exchange{{method: commandMethods[0], operationID: "op", body: "{" + tc.sent + "," + commandExecution + "}", reply: reply}}, nil, tc.level)
+		s := openCommands(t, commandMethods, []exchange{{
+			method:      commandMethods[0],
+			operationID: "op",
+			body:        "{" + tc.sent + "," + commandExecution + "}",
+			reply:       reply,
+		}}, nil, tc.level)
 		raw, err := s.Call(t.Context(), "computer_shell_start", []byte(`{"operationId":"op",`+tc.stale+`}`))
 		if err != nil {
 			t.Fatal(err)
@@ -175,7 +187,11 @@ func TestAReadFitsTheModeInForce(t *testing.T) {
 		}
 	}
 	// The engine takes no tail at all from Workspace only.
-	s := openCommands(t, commandMethods, []exchange{{method: commandMethods[1], body: "{" + target + `,"stdoutOffset":"0","stderrOffset":"0",` + commandExecution + "}", err: context.DeadlineExceeded}}, nil, authority.WorkspaceCommands)
+	s := openCommands(t, commandMethods, []exchange{{
+		method: commandMethods[1],
+		body:   "{" + target + `,"stdoutOffset":"0","stderrOffset":"0",` + commandExecution + "}",
+		err:    context.DeadlineExceeded,
+	}}, nil, authority.WorkspaceCommands)
 	if _, err := s.Call(t.Context(), "computer_shell_read", []byte("{"+target+`,"tail":false}`)); err != nil || len(s.engine.asked) != 1 {
 		t.Fatal(err)
 	}
@@ -192,7 +208,10 @@ func TestASentStartIsNotCorrected(t *testing.T) {
 			right, wrong = unrestricted, restricted
 		}
 		reply := object(decoded(t, []byte(`{"status":"ok","data":{`+commandExecution+`,"operationId":"op","handle":"handle"}}`)))
-		for name, answered := range map[string]exchange{"lost": {err: context.DeadlineExceeded}, "started": {reply: reply}} {
+		for name, answered := range map[string]exchange{
+			"lost":    {err: context.DeadlineExceeded},
+			"started": {reply: reply},
+		} {
 			s := openCommands(t, commandMethods, []exchange{answered}, nil, level)
 			s.engine.anything = true
 			if _, err := s.Call(t.Context(), "computer_shell_start", []byte(`{"operationId":"op",`+right+`}`)); err != nil {
@@ -247,7 +266,12 @@ func TestAStartIsCheckedAndSentOnce(t *testing.T) {
 			fields = `"relativeCwd":"../outside","command":"true","access":"full"`
 		}
 		reply := object(decoded(t, []byte(`{"status":"ok","data":{`+commandExecution+`,"operationId":"op","handle":"handle"}}`)))
-		s := openCommands(t, commandMethods, []exchange{{method: commandMethods[0], operationID: "op", body: "{" + fields + "," + commandExecution + "}", reply: reply}}, nil, level)
+		s := openCommands(t, commandMethods, []exchange{{
+			method:      commandMethods[0],
+			operationID: "op",
+			body:        "{" + fields + "," + commandExecution + "}",
+			reply:       reply,
+		}}, nil, level)
 		for _, bad := range []string{"", `a\u0000`, strings.Repeat("é", 2049)} {
 			raw, err := s.Call(t.Context(), name, []byte(`{"operationId":"op","command":"true","relativeCwd":"`+bad+`","access":"full"}`))
 			if err != nil || !strings.Contains(string(raw), `"isError":true`) || len(s.engine.asked) != 0 {
@@ -272,7 +296,15 @@ func TestFullJobTools(t *testing.T) {
 	const execution = `"execution":{"ownerId":"owner","sessionId":"session","taskId":"task","taskEpoch":"1","participantId":"participant","turnId":"turn","generation":"1"},"callId":"<UUID_1>"`
 	const target = `"operationId":"op","handle":"h"`
 	const part = target + `,"sequence":0,"text":"abc","close":true`
-	for _, tc := range []struct{ name, method, id, args, body, reply, want string }{
+	for _, tc := range []struct {
+		name   string
+		method string
+		id     string
+		args   string
+		body   string
+		reply  string
+		want   string
+	}{
 		{"computer_shell_list", methods[3], "", "{}", "{" + execution + "}", `"jobs":[{` + target + `,"state":"running","startedAt":"100"}],"more":false`, `"state":"running"`},
 		{"computer_shell_input", methods[4], "send", "{" + part + `,"inputOperationId":"send"}`, "{" + part + "," + execution + "}", target + `,"inputOperationId":"send","nextSequence":1,"closed":true`, `"nextSequence":1`},
 	} {
@@ -280,7 +312,12 @@ func TestFullJobTools(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s := openCommands(t, methods, []exchange{{method: tc.method, operationID: tc.id, body: tc.body, reply: object(reply)}}, nil, authority.FullCommands)
+		s := openCommands(t, methods, []exchange{{
+			method:      tc.method,
+			operationID: tc.id,
+			body:        tc.body,
+			reply:       object(reply),
+		}}, nil, authority.FullCommands)
 		raw, err := s.Call(t.Context(), tc.name, []byte(tc.args))
 		if err != nil || !strings.Contains(string(raw), tc.want) || len(s.engine.asked) != 1 {
 			t.Fatal(tc.name, string(raw), err)

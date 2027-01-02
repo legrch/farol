@@ -16,11 +16,17 @@ func TestTheLastSessionIsTheOpenOrTheClosedOne(t *testing.T) {
 		t.Fatal(last)
 	}
 	s.closure, s.ended = &connector.CloseReceipt{Binding: closed}, connector.EndedByLoss
-	if last := s.Last(); last != (connector.Session{Binding: closed, Ended: connector.EndedByLoss}) {
+	if last := s.Last(); last != (connector.Session{
+		Binding: closed,
+		Ended:   connector.EndedByLoss,
+	}) {
 		t.Fatal(last)
 	}
 	s.current = &open
-	if last := s.Last(); last != (connector.Session{Binding: open, Open: true}) {
+	if last := s.Last(); last != (connector.Session{
+		Binding: open,
+		Open:    true,
+	}) {
 		t.Fatal(last)
 	}
 }

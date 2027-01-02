@@ -6,13 +6,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
-	publicationapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	approvalpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
+	publicationpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
+	sourcepeer "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
+	settingsclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 )
 
 // published settings with no route, in the closed form Computer says them in.
@@ -25,12 +25,12 @@ const agentHost = `{"executablePath":"/opt/codex","executableSha256":"digest","v
 
 // carriedFor is a publication of what Carry makes of the settings and the
 // approval, with no route joined.
-func carriedFor(t *testing.T, snapshot []byte, granted approval.Response) *scripted {
+func carriedFor(t *testing.T, snapshot []byte, granted approvalpeer.Response) *scripted {
 	t.Helper()
 	carrier := Carrier{Join: joinFunc(func(context.Context, *publication.Facts, publication.Grant) (*publication.Publication, error) {
 		return nil, nil
 	})}
-	carried, err := carrier.Carry(context.Background(), &source.Facts{Settings: snapshot}, granted)
+	carried, err := carrier.Carry(context.Background(), &sourcepeer.Facts{Settings: snapshot}, granted)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,23 +39,46 @@ func carriedFor(t *testing.T, snapshot []byte, granted approval.Response) *scrip
 	return given
 }
 
-func agentApproval() approval.Response {
-	return approval.Response{FullShell: true, Generation: 9, ExpiresAt: time.Unix(1900000000, 0),
-		Workspaces: []approval.Workspace{{WorkspaceID: "work", Root: "/work", Access: "write"}},
-		Excluded:   []string{"other"}}
+func agentApproval() approvalpeer.Response {
+	return approvalpeer.Response{
+		FullShell:  true,
+		Generation: 9,
+		ExpiresAt:  time.Unix(1900000000, 0),
+		Workspaces: []approvalpeer.Workspace{{WorkspaceID: "work", Root: "/work", Access: "write"}},
+		Excluded:   []string{"other"},
+	}
 }
 
 func agents(carried *scripted) Agents {
-	return Agents{Publication: New(carried, admitted), Settings: settings.JSONDecoder{},
-		Now: func() time.Time { return time.Unix(1000, 0) }}
+	return Agents{
+		Publication: New(carried, admitted),
+		Settings:    settingsclient.JSONDecoder{},
+		Now:         func() time.Time { return time.Unix(1000, 0) },
+	}
 }
 
 func TestFactsNeedNoRoute(t *testing.T) {
 	carried := carriedFor(t, agentSettings(`{"a":1}`, agentHost), agentApproval())
 	got, err := agents(carried).Facts(context.Background())
-	want := publication.AgentFacts{Grant: publication.Grant{FullShell: true, Generation: 9, ExpiresAt: time.Unix(1900000000, 0),
-		Workspaces: []publication.GrantWorkspace{{WorkspaceID: "work", Root: "/work", Access: "write"}}, Excluded: []string{"other"}},
-		HostGeneration: 4, Host: codex.Expected{Path: "/opt/codex", SHA256: "digest"}, Policy: []byte(`{"a":1}`)}
+	want := publication.AgentFacts{
+		Grant: publication.Grant{
+			FullShell:  true,
+			Generation: 9,
+			ExpiresAt:  time.Unix(1900000000, 0),
+			Workspaces: []publication.GrantWorkspace{{
+				WorkspaceID: "work",
+				Root:        "/work",
+				Access:      "write",
+			}},
+			Excluded: []string{"other"},
+		},
+		HostGeneration: 4,
+		Host: codex.Expected{
+			Path:   "/opt/codex",
+			SHA256: "digest",
+		},
+		Policy: []byte(`{"a":1}`),
+	}
 	if err != nil || !reflect.DeepEqual(got, want) || carried.visits != 1 {
 		t.Fatal(got, err, carried.visits)
 	}
@@ -109,8 +132,9 @@ func TestFactsRefuseAnExpiredApprovalUntilItIsRenewed(t *testing.T) {
 	reader.Now = func() time.Time { return now }
 	carried.current.ExpiresAt = time.Unix(2000, 0)
 	for _, step := range []struct {
-		at, expires int64
-		want        error
+		at      int64
+		expires int64
+		want    error
 	}{
 		{1999, 2000, nil}, {2000, 2000, domain.ErrUnavailable}, {2001, 2000, domain.ErrUnavailable},
 		{2001, 3000, nil}, {3000, 3000, domain.ErrUnavailable},
@@ -140,10 +164,10 @@ func TestFactsRefuseEachUnreadableVisit(t *testing.T) {
 		"unknown":     {func(s *scripted) { s.current.Unknown = true }, domain.ErrUnknown},
 		"exhausted":   {func(s *scripted) { s.current.Exhausted = true }, domain.ErrUnavailable},
 		"withdrawn":   {func(s *scripted) { s.current.Withdrawing = true }, domain.ErrUnavailable},
-		"unpublished": {func(s *scripted) { s.current = publicationapi.Current{Revision: 3} }, domain.ErrUnavailable},
+		"unpublished": {func(s *scripted) { s.current = publicationpeer.Current{Revision: 3} }, domain.ErrUnavailable},
 		"replaced":    {func(s *scripted) { s.current.Revision++ }, domain.ErrUnavailable},
 		"no facts":    {func(s *scripted) { s.current.Carried = &Selection{} }, domain.ErrUnavailable},
-		"incomplete":  {func(s *scripted) { s.incomplete = publicationapi.ErrUnavailable }, domain.ErrUnavailable},
+		"incomplete":  {func(s *scripted) { s.incomplete = publicationpeer.ErrUnavailable }, domain.ErrUnavailable},
 		"absent":      {func(s *scripted) { s.absent = true }, domain.ErrUnavailable},
 		"other owner": {func(s *scripted) { s.visited = func() { s.identity.OwnerID = "other" } }, domain.ErrIdentity},
 	} {
@@ -165,9 +189,18 @@ func TestFactsRefuseBeforeAVisitAndOnUnreadableSettings(t *testing.T) {
 	}{
 		"cancelled":  {agents(src), cancelled},
 		"no context": {agents(src), nil},
-		"no decoder": {Agents{Publication: New(src, admitted), Now: time.Now}, context.Background()},
-		"no root":    {Agents{Settings: settings.JSONDecoder{}, Now: time.Now}, context.Background()},
-		"no clock":   {Agents{Publication: New(src, admitted), Settings: settings.JSONDecoder{}}, context.Background()},
+		"no decoder": {Agents{
+			Publication: New(src, admitted),
+			Now:         time.Now,
+		}, context.Background()},
+		"no root": {Agents{
+			Settings: settingsclient.JSONDecoder{},
+			Now:      time.Now,
+		}, context.Background()},
+		"no clock": {Agents{
+			Publication: New(src, admitted),
+			Settings:    settingsclient.JSONDecoder{},
+		}, context.Background()},
 	} {
 		if _, err := c.reader.Facts(c.ctx); err != domain.ErrUnavailable {
 			t.Error(name, err)

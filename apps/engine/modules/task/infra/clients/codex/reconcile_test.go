@@ -23,7 +23,16 @@ func newLookupFixture(t *testing.T) (*Client, *pipeFixture) {
 }
 
 func userMessage(clientID any, text string) map[string]any {
-	return map[string]any{"id": "item-user", "type": "userMessage", "clientId": clientID, "content": []any{map[string]any{"type": "text", "text": text, "text_elements": []any{}}}}
+	return map[string]any{
+		"id":       "item-user",
+		"type":     "userMessage",
+		"clientId": clientID,
+		"content": []any{map[string]any{
+			"type":          "text",
+			"text":          text,
+			"text_elements": []any{},
+		}},
+	}
 }
 
 // openedWith lists the items of the asked turn.
@@ -31,9 +40,15 @@ func openedWith(q fixtureRequest, items ...map[string]any) any {
 	turnID, _ := str(q.params, "turnId")
 	rows := []any{}
 	for _, item := range items {
-		rows = append(rows, map[string]any{"turnId": turnID, "item": item})
+		rows = append(rows, map[string]any{
+			"turnId": turnID,
+			"item":   item,
+		})
 	}
-	return map[string]any{"data": rows, "nextCursor": nil}
+	return map[string]any{
+		"data":       rows,
+		"nextCursor": nil,
+	}
 }
 
 // A steer of a handed off task is named as its start is, and only where the ID
@@ -67,7 +82,15 @@ func TestSourceOnlyOnlyAProvenHandedOffSteerNamesItsMessage(t *testing.T) {
 }
 
 func messageQualification(s Selection) MessageQualification {
-	return MessageQualification{Selection: s, Witness: MessageSchemaWitness{Kind: MessageSchemaKind, Protocol: s.Protocol, BaseSchemaSHA256: s.SchemaSHA256, SchemaSHA256: strings.Repeat("9", 64)}}
+	return MessageQualification{
+		Selection: s,
+		Witness: MessageSchemaWitness{
+			Kind:             MessageSchemaKind,
+			Protocol:         s.Protocol,
+			BaseSchemaSHA256: s.SchemaSHA256,
+			SchemaSHA256:     strings.Repeat("9", 64),
+		},
+	}
 }
 
 // Only the start of a handed off task names its message, and only it needs the
@@ -107,7 +130,14 @@ func TestSourceOnlyOnlyHandedOffStartsNeedAndNameTheirMessage(t *testing.T) {
 					named := ""
 					if handed {
 						d.Intent.Parent = task.Parent{}
-						d.Intent.Admission = task.AdmissionBinding{OwnerID: "owner", SessionID: "session", TaskID: d.Intent.TaskID, TaskEpoch: 2, ParticipantID: "participant", TurnID: "farol-turn"}
+						d.Intent.Admission = task.AdmissionBinding{
+							OwnerID:       "owner",
+							SessionID:     "session",
+							TaskID:        d.Intent.TaskID,
+							TaskEpoch:     2,
+							ParticipantID: "participant",
+							TurnID:        "farol-turn",
+						}
 						named = `"clientUserMessageId":"op-send",`
 					}
 					r, err := c.Dispatch(context.Background(), d, func(task.Reference) error { return nil })
@@ -137,7 +167,13 @@ func TestSourceOnlyOnlyHandedOffStartsNeedAndNameTheirMessage(t *testing.T) {
 func TestSourceOnlyMessageQualificationBindsWholeSelection(t *testing.T) {
 	s := testSelection()
 	options := func(q MessageQualification) Options {
-		return Options{Selection: s, Message: q, Boundary: &pipeFixture{selection: s}, Now: time.Now, Recheck: func(context.Context, task.Binding) error { return nil }}
+		return Options{
+			Selection: s,
+			Message:   q,
+			Boundary:  &pipeFixture{selection: s},
+			Now:       time.Now,
+			Recheck:   func(context.Context, task.Binding) error { return nil },
+		}
 	}
 	if _, err := New(options(messageQualification(s))); err != nil {
 		t.Fatal(err)

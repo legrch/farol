@@ -15,9 +15,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
@@ -27,12 +27,12 @@ var errDependencies = errors.New("the read-only task service needs all its ports
 // Deps are a Service's ports; all are required.
 type Deps struct {
 	// Previews holds the one preview for one command at a time.
-	Previews capability.Previews
-	Tasks    capability.Prepared
-	Intents  peer.ReadIntents
-	Models   capability.ModelResolver
-	Sender   capability.Sender
-	Clock    client.AccountClock
+	Previews capabilityport.Previews
+	Tasks    capabilityport.Prepared
+	Intents  peerport.ReadIntents
+	Models   capabilityport.ModelResolver
+	Sender   capabilityport.Sender
+	Clock    clientport.AccountClock
 	NewID    func() (string, error)
 }
 
@@ -49,7 +49,7 @@ func New(parts Deps) (*Service, error) {
 	return &Service{parts: parts}, nil
 }
 
-func (s *Service) discard(ctx context.Context, held *capability.Preview) error {
+func (s *Service) discard(ctx context.Context, held *capabilityport.Preview) error {
 	if err := s.withdraw(ctx, held); err != nil {
 		return err
 	}
@@ -66,7 +66,7 @@ func (s *Service) forget(ctx context.Context, id string) {
 // withdraw takes the intent back. After a failure it may be asked again, and
 // the preview is not sent meanwhile: the intent's owner withdraws it once and
 // answers every later question from what it knows.
-func (s *Service) withdraw(ctx context.Context, held *capability.Preview) error {
+func (s *Service) withdraw(ctx context.Context, held *capabilityport.Preview) error {
 	held.Kept = true
 	operation, err := s.parts.NewID()
 	if err != nil {

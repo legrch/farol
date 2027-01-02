@@ -16,10 +16,11 @@ func TestClearAnswers(t *testing.T) {
 	stopped, stop := context.WithCancel(ctx)
 	stop()
 	for _, tc := range []struct {
-		name, answer string
-		kept         bool
-		ctx          context.Context
-		inject       func(r *Repo)
+		name   string
+		answer string
+		kept   bool
+		ctx    context.Context
+		inject func(r *Repo)
 	}{
 		{"cancelled", "refused", true, stopped, func(*Repo) {}},
 		{"unlink that did nothing", "refused", true, ctx, func(r *Repo) {

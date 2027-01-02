@@ -6,7 +6,7 @@ import (
 	"encoding/hex"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -45,7 +45,10 @@ func (r *Repo) PublishProcessTerminal(ctx context.Context, result process.Comple
 	if err = r.ready(ctx); err != nil {
 		return "", err
 	}
-	owner := repo.LoadProcessTerminalParams{Identity: id, Client: result.Scope.Host.Client}
+	owner := repoport.LoadProcessTerminalParams{
+		Identity: id,
+		Client:   result.Scope.Host.Client,
+	}
 	previous, err := r.disk.read(key)
 	if err != nil {
 		return "", unavailable()
@@ -118,7 +121,7 @@ func (r *Repo) processPublicationUnknown() (string, error) {
 // Caller holds r.mu. Every read is bounded and guarded; corruption never means
 // absence. A validated result held by another client answers as missing
 // before any output read. This helper never clears the writer's sticky fence.
-func (r *Repo) readProcessTerminal(ctx context.Context, key string, params repo.LoadProcessTerminalParams, raw []byte) (*process.Completion, error) {
+func (r *Repo) readProcessTerminal(ctx context.Context, key string, params repoport.LoadProcessTerminalParams, raw []byte) (*process.Completion, error) {
 	v, e, err := decodeProcessTerminal(raw)
 	if err != nil {
 		return nil, err
@@ -160,7 +163,7 @@ func (r *Repo) readProcessTerminal(ctx context.Context, key string, params repo.
 // the digest of every chunk, which prove what it returns: it writes nothing and
 // confirms no publication, so a writer fenced by an unrelated uncertain write
 // still answers, and the fence stays. A cold read is LoadProcessTerminal.
-func (r *Repo) LoadProcessOutput(ctx context.Context, p repo.LoadProcessOutputParams) ([][]byte, error) {
+func (r *Repo) LoadProcessOutput(ctx context.Context, p repoport.LoadProcessOutputParams) ([][]byte, error) {
 	if p.Identity.Scope != mutation.ScopeConnector {
 		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
@@ -188,7 +191,11 @@ func (r *Repo) LoadProcessOutput(ctx context.Context, p repo.LoadProcessOutputPa
 		if err = r.readable(ctx); err != nil {
 			return nil, err
 		}
-		d := processOutputDigest{Offset: c.Offset, Bytes: c.Bytes, SHA256: hex.EncodeToString(c.SHA256[:])}
+		d := processOutputDigest{
+			Offset: c.Offset,
+			Bytes:  c.Bytes,
+			SHA256: hex.EncodeToString(c.SHA256[:]),
+		}
 		stored, readErr := r.disk.read(processOutputKey(key, c.Stream, d))
 		if readErr != nil {
 			return nil, unavailable()

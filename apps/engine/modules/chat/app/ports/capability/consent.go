@@ -6,7 +6,7 @@ package capability
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
@@ -49,7 +49,7 @@ type CaptureModelCommand struct {
 	Capture     selection.Capture
 	Scope       account.Scope
 	Observation approval.AccountObservation
-	Clock       client.AccountClock
+	Clock       clientport.AccountClock
 }
 
 // BindConversationCommand names the conversation a guard belongs to.

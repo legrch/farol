@@ -3,7 +3,7 @@ package fence
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
@@ -77,7 +77,10 @@ func (s *Capability) preserve(name string) (interrupted, moved bool, err error) 
 	if taken {
 		return false, false, domain.ErrFenceShell
 	}
-	if err := s.files.Rename(repo.RenameParams{From: name, To: fence.History(name)}); err != nil {
+	if err := s.files.Rename(repoport.RenameParams{
+		From: name,
+		To:   fence.History(name),
+	}); err != nil {
 		return false, false, err
 	}
 	if err := s.files.Sync(); err != nil {

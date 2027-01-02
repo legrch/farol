@@ -60,7 +60,10 @@ func TestOnlyTheReadyRuntimeOfThePresentSettingsIsChecked(t *testing.T) {
 func TestASampleIsHealthyFailedOrNoEvidence(t *testing.T) {
 	still := func(*Settings) {}
 	seen := func(state, runtime string) *TunnelObservation {
-		return &TunnelObservation{State: state, RuntimeGeneration: runtime}
+		return &TunnelObservation{
+			State:             state,
+			RuntimeGeneration: runtime,
+		}
 	}
 	running := seen("running", "run")
 	for name, row := range map[string]struct {
@@ -68,23 +71,53 @@ func TestASampleIsHealthyFailedOrNoEvidence(t *testing.T) {
 		sample HealthSample
 		want   error
 	}{
-		"ready and polled":           {still, HealthSample{Seen: running, Ready: true, Polled: "run"}, nil},
-		"not ready":                  {still, HealthSample{Seen: running}, domain.ErrConnectorDoctor},
-		"no tunnel at all":           {still, HealthSample{}, domain.ErrConnectorDoctor},
-		"another runtime runs":       {still, HealthSample{Seen: seen("running", "other"), Ready: true, Polled: "other"}, domain.ErrConnectorDoctor},
-		"it exited":                  {still, HealthSample{Seen: seen("exited", "run")}, domain.ErrConnectorExited},
-		"it exited after it said so": {still, HealthSample{Seen: seen("exited", "run"), Ready: true, Polled: "run"}, domain.ErrConnectorExited},
-		"its end is unknown":         {still, HealthSample{Seen: seen("outcome_unknown", "run"), Ready: true, Polled: "run"}, domain.ErrConnectorUnknown},
-		"another runtime exited":     {still, HealthSample{Seen: seen("exited", "other"), Ready: true}, domain.ErrConnectorAppChanged},
+		"ready and polled": {still, HealthSample{
+			Seen:   running,
+			Ready:  true,
+			Polled: "run",
+		}, nil},
+		"not ready":        {still, HealthSample{Seen: running}, domain.ErrConnectorDoctor},
+		"no tunnel at all": {still, HealthSample{}, domain.ErrConnectorDoctor},
+		"another runtime runs": {still, HealthSample{
+			Seen:   seen("running", "other"),
+			Ready:  true,
+			Polled: "other",
+		}, domain.ErrConnectorDoctor},
+		"it exited": {still, HealthSample{Seen: seen("exited", "run")}, domain.ErrConnectorExited},
+		"it exited after it said so": {still, HealthSample{
+			Seen:   seen("exited", "run"),
+			Ready:  true,
+			Polled: "run",
+		}, domain.ErrConnectorExited},
+		"its end is unknown": {still, HealthSample{
+			Seen:   seen("outcome_unknown", "run"),
+			Ready:  true,
+			Polled: "run",
+		}, domain.ErrConnectorUnknown},
+		"another runtime exited": {still, HealthSample{
+			Seen:  seen("exited", "other"),
+			Ready: true,
+		}, domain.ErrConnectorAppChanged},
 		"the end of another is lost": {still, HealthSample{Seen: seen("outcome_unknown", "other")}, domain.ErrConnectorAppChanged},
-		"no counters":                {still, HealthSample{Seen: running, Ready: true}, domain.ErrConnectorAppChanged},
-		"counters of another":        {still, HealthSample{Seen: running, Ready: true, Polled: "other"}, domain.ErrConnectorAppChanged},
-		"the runtime was withdrawn":  {func(s *Settings) { s.Connector.Runtime = nil }, HealthSample{Seen: running}, domain.ErrConnectorAppChanged},
-		"the runtime was replaced":   {func(s *Settings) { s.Connector.Runtime.RuntimeGeneration = "next" }, HealthSample{Seen: running}, domain.ErrConnectorAppChanged},
-		"the folders changed":        {func(s *Settings) { s.Computer.Generation++ }, HealthSample{Seen: running}, domain.ErrConnectorAppChanged},
-		"the connector changed":      {func(s *Settings) { s.Connector.Generation++ }, HealthSample{Seen: running}, domain.ErrConnectorAppChanged},
+		"no counters": {still, HealthSample{
+			Seen:  running,
+			Ready: true,
+		}, domain.ErrConnectorAppChanged},
+		"counters of another": {still, HealthSample{
+			Seen:   running,
+			Ready:  true,
+			Polled: "other",
+		}, domain.ErrConnectorAppChanged},
+		"the runtime was withdrawn": {func(s *Settings) { s.Connector.Runtime = nil }, HealthSample{Seen: running}, domain.ErrConnectorAppChanged},
+		"the runtime was replaced":  {func(s *Settings) { s.Connector.Runtime.RuntimeGeneration = "next" }, HealthSample{Seen: running}, domain.ErrConnectorAppChanged},
+		"the folders changed":       {func(s *Settings) { s.Computer.Generation++ }, HealthSample{Seen: running}, domain.ErrConnectorAppChanged},
+		"the connector changed":     {func(s *Settings) { s.Connector.Generation++ }, HealthSample{Seen: running}, domain.ErrConnectorAppChanged},
 		"it became unknown meanwhile": {func(s *Settings) { s.Connector.Runtime.State = RuntimeUnknown },
-			HealthSample{Seen: running, Ready: true, Polled: "run"}, domain.ErrConnectorAppChanged},
+			HealthSample{
+				Seen:   running,
+				Ready:  true,
+				Polled: "run",
+			}, domain.ErrConnectorAppChanged},
 	} {
 		settings := observed(t, fresh(), RuntimeReady)
 		row.change(&settings)

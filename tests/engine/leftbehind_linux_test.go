@@ -51,17 +51,33 @@ func TestWhatACommandLeavesRunningEndsWithItAndItsAnswerSaysSo(t *testing.T) {
 	}
 
 	const line = "sleep 300 & echo $!; sleep 300"
-	start := c.ok("computer.process.start", wire.ComputerConnectorProcessStart{Execution: c.opened.Execution, CallId: c.callID(),
-		WorkspaceId: new(c.folder), RelativeCwd: ".", Command: line, Write: new(false)}, "stopped")
+	start := c.ok("computer.process.start", wire.ComputerConnectorProcessStart{
+		Execution:   c.opened.Execution,
+		CallId:      c.callID(),
+		WorkspaceId: new(c.folder),
+		RelativeCwd: ".",
+		Command:     line,
+		Write:       new(false),
+	}, "stopped")
 	command := data[wire.ComputerConnectorProcessStarted](t, "ComputerConnectorProcessStarted", start)
 	until(t, "the command names its child", func() bool {
 		read := data[wire.ComputerConnectorProcessResult](t, "ComputerConnectorProcessResult", c.ok("computer.process.read",
-			wire.ComputerConnectorProcessRead{Execution: c.opened.Execution, CallId: c.callID(), OperationId: "stopped", Handle: command.Handle,
-				StdoutOffset: "0", StderrOffset: "0"}, ""))
+			wire.ComputerConnectorProcessRead{
+				Execution:    c.opened.Execution,
+				CallId:       c.callID(),
+				OperationId:  "stopped",
+				Handle:       command.Handle,
+				StdoutOffset: "0",
+				StderrOffset: "0",
+			}, ""))
 		return read.StdoutBytes != "0"
 	})
-	c.ok("computer.process.cancel", wire.ComputerConnectorProcessCancel{Execution: c.opened.Execution, CallId: c.callID(),
-		OperationId: "stopped", Handle: command.Handle}, "stop-it")
+	c.ok("computer.process.cancel", wire.ComputerConnectorProcessCancel{
+		Execution:   c.opened.Execution,
+		CallId:      c.callID(),
+		OperationId: "stopped",
+		Handle:      command.Handle,
+	}, "stop-it")
 	result, stdout, _ := followed(t, c, "stopped", start)
 	said(line, result, stdout, false)
 }
@@ -73,8 +89,14 @@ func TestACommandIsRefusedWhereItsFolderIsNone(t *testing.T) {
 	fx, _, c := shell(t)
 	fx.write(t, "workspace/status.txt", before)
 	for i, cwd := range []string{"nowhere", "status.txt", "status.txt/under"} {
-		outcome := c.call("computer.process.start", wire.ComputerConnectorProcessStart{Execution: c.opened.Execution, CallId: c.callID(),
-			WorkspaceId: new(c.folder), RelativeCwd: cwd, Command: "true", Write: new(false)}, "cwd-"+strconv.Itoa(i))
+		outcome := c.call("computer.process.start", wire.ComputerConnectorProcessStart{
+			Execution:   c.opened.Execution,
+			CallId:      c.callID(),
+			WorkspaceId: new(c.folder),
+			RelativeCwd: cwd,
+			Command:     "true",
+			Write:       new(false),
+		}, "cwd-"+strconv.Itoa(i))
 		if outcome.Status != "refused" || value(outcome.Code) != "PROCESS_NATIVE_REFUSED" || value(outcome.NativeRefusalReason) != "cwd_fence" {
 			t.Errorf("%s: %s %s %s", cwd, outcome.Status, value(outcome.Code), value(outcome.NativeRefusalReason))
 		}
@@ -88,8 +110,9 @@ func TestGitReadsAWorktreesRepositoryOnlyFromAnApprovedFolder(t *testing.T) {
 	t.Parallel()
 	unopened := regexp.MustCompile(`(?m)^fatal: (?:gitfile does not point to a valid repository|not a git repository): [^']`)
 	for _, row := range []struct {
-		access         string
-		reads, commits bool
+		access  string
+		reads   bool
+		commits bool
 	}{{"", false, false}, {"read", true, false}, {"write", true, true}} {
 		fx := newFixture(t)
 		repository := filepath.Dir(fx.write(t, "library/a.txt", "one\n"))
@@ -115,8 +138,18 @@ func TestGitReadsAWorktreesRepositoryOnlyFromAnApprovedFolder(t *testing.T) {
 			device, inode := identity(t, repository)
 			root, label, access := repository, "Library", row.access
 			added := value(e.authority("approve-repository", wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace","access":"` + access + `"}`,
-				Add: &wire.ComputerAuthorityAdd{Access: &access, Picked: &wire.FolderPicked{Answer: "chosen", Root: &root, Label: &label,
-					Identity: &wire.FolderRootIdentity{Device: strconv.FormatUint(device, 10), Inode: strconv.FormatUint(inode, 10)}}}}).WorkspaceId)
+				Add: &wire.ComputerAuthorityAdd{
+					Access: &access,
+					Picked: &wire.FolderPicked{
+						Answer: "chosen",
+						Root:   &root,
+						Label:  &label,
+						Identity: &wire.FolderRootIdentity{
+							Device: strconv.FormatUint(device, 10),
+							Inode:  strconv.FormatUint(inode, 10),
+						},
+					},
+				}}).WorkspaceId)
 			for _, id := range []string{workspace, added} {
 				e.authority("check-"+id, wire.ComputerAuthorityChange{Command: `{"kind":"computer.verify-workspace","workspaceId":"` + id + `"}`,
 					Verify: &wire.ComputerAuthorityVerify{WorkspaceId: id}})
@@ -132,8 +165,14 @@ func TestGitReadsAWorktreesRepositoryOnlyFromAnApprovedFolder(t *testing.T) {
 			"git --git-dir=nowhere status",
 		} {
 			operation := "git-" + strconv.Itoa(i)
-			result, _, stderr := followed(t, c, operation, c.ok("computer.process.start", wire.ComputerConnectorProcessStart{Execution: c.opened.Execution,
-				CallId: c.callID(), WorkspaceId: new(c.folder), RelativeCwd: ".", Command: line, Write: new(i == 1)}, operation))
+			result, _, stderr := followed(t, c, operation, c.ok("computer.process.start", wire.ComputerConnectorProcessStart{
+				Execution:   c.opened.Execution,
+				CallId:      c.callID(),
+				WorkspaceId: new(c.folder),
+				RelativeCwd: ".",
+				Command:     line,
+				Write:       new(i == 1),
+			}, operation))
 			done := result.ExitCode != nil && *result.ExitCode == 0
 			if want := []bool{row.reads, row.commits, false}[i]; done != want || unopened.MatchString(stderr) != (i < 2 && !row.reads) {
 				t.Errorf("repository %q, %q: done %v, want %v: %s", row.access, line, done, want, stderr)

@@ -12,8 +12,9 @@ func TestARefusalHasTheStatusOfItsKindAndItsOwnCode(t *testing.T) {
 	other := errors.New("other")
 	refused := failure.New(failure.Refused, "REFUSED")
 	for name, row := range map[string]struct {
-		err          error
-		status, code string
+		err    error
+		status string
+		code   string
 	}{
 		"refused":     {refused, "refused", "REFUSED"},
 		"unavailable": {failure.New(failure.Unavailable, "UNAVAILABLE"), "unavailable", "UNAVAILABLE"},

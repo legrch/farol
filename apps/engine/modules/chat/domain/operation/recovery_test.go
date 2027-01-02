@@ -8,10 +8,11 @@ import (
 
 func TestRecoverNeverSendsAgain(t *testing.T) {
 	for _, c := range []struct {
-		held               Record
-		found              bool
-		phase              Phase
-		write, outstanding bool
+		held        Record
+		found       bool
+		phase       Phase
+		write       bool
+		outstanding bool
 	}{
 		{Record{}, false, "", false, false},
 		{in(Prepared), true, Acknowledged, true, false},
@@ -38,7 +39,10 @@ func TestRecoverNeverSendsAgain(t *testing.T) {
 		}
 	}
 	unknown, _, _ := Recover(in(Intended), true, now)
-	if unknown.Result != (Result{State: OutcomeUnknown, Code: Interrupted}) || !unknown.HasResult {
+	if unknown.Result != (Result{
+		State: OutcomeUnknown,
+		Code:  Interrupted,
+	}) || !unknown.HasResult {
 		t.Fatal(unknown)
 	}
 }
@@ -50,7 +54,10 @@ func TestAStartThatKeepsHistoryReopensOnlyWhatIsSettled(t *testing.T) {
 		t.Error("nothing stored", next, write, settled)
 	}
 	results := []State{"", Completed, SendRequested, NotAuthenticated, FailedBeforeSubmit, OutcomeUnknown}
-	for phase, want := range map[Phase]struct{ write, settled bool }{
+	for phase, want := range map[Phase]struct {
+		write   bool
+		settled bool
+	}{
 		Prepared:     {true, true},
 		Intended:     {false, false},
 		Retained:     {false, false},
@@ -113,7 +120,10 @@ func TestOnlyAMessageThatMayHaveLeftIsUnsettled(t *testing.T) {
 	}
 	// Without a result it is kept as interrupted, never as one that sent nothing.
 	next, _ := Dismiss(in(Intended), true, now)
-	if next.Result != (Result{State: OutcomeUnknown, Code: Interrupted}) {
+	if next.Result != (Result{
+		State: OutcomeUnknown,
+		Code:  Interrupted,
+	}) {
 		t.Error(next.Result)
 	}
 }

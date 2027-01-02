@@ -8,23 +8,24 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
+	"github.com/legrch/netgex/rpc"
+
+	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 type served struct {
 	t       *testing.T
-	owner   *host.Capability
+	owner   *hostcap.Capability
 	methods map[string]envelope.Method
 	calls   int
 }
 
 // methodsOf are the desktop methods over owner, opened as boot does.
-func methodsOf(t *testing.T, owner *host.Capability) map[string]envelope.Method {
+func methodsOf(t *testing.T, owner *hostcap.Capability) map[string]envelope.Method {
 	t.Helper()
 	server := connect.NewServer()
 	New(owner).Register(server)
@@ -37,8 +38,12 @@ func methodsOf(t *testing.T, owner *host.Capability) map[string]envelope.Method 
 }
 
 func serve(t *testing.T) *served {
-	owner := host.New(nil)
-	return &served{t: t, owner: owner, methods: methodsOf(t, owner)}
+	owner := hostcap.New(nil)
+	return &served{
+		t:       t,
+		owner:   owner,
+		methods: methodsOf(t, owner),
+	}
 }
 
 // call asks one method under a fresh operation ID.
@@ -50,7 +55,10 @@ func (s *served) call(method, body string) *envelope.Outcome {
 
 func (s *served) under(operation, method, body string) *envelope.Outcome {
 	s.t.Helper()
-	outcome, err := s.methods[method].Handle(context.Background(), envelope.Request{OperationID: operation, Body: json.RawMessage(body)})
+	outcome, err := s.methods[method].Handle(context.Background(), envelope.Request{
+		OperationID: operation,
+		Body:        json.RawMessage(body),
+	})
 	if err != nil || outcome == nil {
 		s.t.Fatal(method, outcome, err)
 	}
@@ -119,7 +127,7 @@ func TestAMalformedOrRepeatedRequestHasNoEffect(t *testing.T) {
 
 // Served in the order they were sent, none behind another.
 func TestTheMethodsAreOrderedAndTheirBodiesClosed(t *testing.T) {
-	methods := methodsOf(t, host.New(nil))
+	methods := methodsOf(t, hostcap.New(nil))
 	if len(methods) != 3 {
 		t.Fatal(methods)
 	}
@@ -133,8 +141,12 @@ func TestTheMethodsAreOrderedAndTheirBodiesClosed(t *testing.T) {
 // The operation ID is spent by the call that carried it, though no owner was
 // asked.
 func TestACallerThatLeftReachesNoOwner(t *testing.T) {
-	owner := host.New(nil)
-	s := &served{t: t, owner: owner, methods: methodsOf(t, owner)}
+	owner := hostcap.New(nil)
+	s := &served{
+		t:       t,
+		owner:   owner,
+		methods: methodsOf(t, owner),
+	}
 	gone, leave := context.WithCancel(t.Context())
 	leave()
 	for method, body := range map[string]string{
@@ -142,7 +154,10 @@ func TestACallerThatLeftReachesNoOwner(t *testing.T) {
 		"computer.desktop.enter": `{"kind":"chatgpt-task","operationId":"task"}`,
 		"computer.desktop.leave": `{"operationId":"task"}`,
 	} {
-		outcome, err := s.methods[method].Handle(gone, envelope.Request{OperationID: method, Body: json.RawMessage(body)})
+		outcome, err := s.methods[method].Handle(gone, envelope.Request{
+			OperationID: method,
+			Body:        json.RawMessage(body),
+		})
 		if outcome != nil || !errors.Is(err, context.Canceled) {
 			t.Fatal(method, outcome, err)
 		}

@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -15,7 +15,7 @@ import (
 // writing is one admitted change on its way to the file.
 type writing struct {
 	change settings.Change
-	fence  repo.DocumentFence
+	fence  repoport.DocumentFence
 	// fresh is a trusted host check, which the floor does not withdraw.
 	fresh  bool
 	proven bool
@@ -39,13 +39,18 @@ type saving struct {
 	w   writing
 	// original is the document as it is held, before is it as the floor leaves
 	// it, and candidate is what the change makes of before.
-	original, before, candidate *document.Object
-	publisher                   peer.DocumentPublisher
+	original  *document.Object
+	before    *document.Object
+	candidate *document.Object
+	publisher peerport.DocumentPublisher
 	// written: the change is saved and published, or said as held.
 	written bool
 	// called: the writer was asked. sent: the file may have been replaced.
 	// attempted: that, or a serving call may have taken effect.
-	called, sent, attempted, reading bool
+	called    bool
+	sent      bool
+	attempted bool
+	reading   bool
 	// held: that withdrawal failed, and is what the answer says.
 	held string
 }
@@ -59,8 +64,13 @@ func (s *Capability) store(ctx context.Context, w writing) Outcome {
 	s.mu.Lock()
 	floor := s.floor
 	s.mu.Unlock()
-	candidate, err := settings.Publication(before, w.change, settings.Write{Floor: floor, Fresh: w.fresh, Proven: w.proven, Settling: w.settling,
-		Unstopped: ctx.Value(capability.NothingStopped{}) != nil})
+	candidate, err := settings.Publication(before, w.change, settings.Write{
+		Floor:     floor,
+		Fresh:     w.fresh,
+		Proven:    w.proven,
+		Settling:  w.settling,
+		Unstopped: ctx.Value(capabilityport.NothingStopped{}) != nil,
+	})
 	switch {
 	case errors.Is(err, domain.ErrSettingsConnectorUnknown):
 		return s.refused(codeUncertain)
@@ -70,13 +80,23 @@ func (s *Capability) store(ctx context.Context, w writing) Outcome {
 	if byOwner(ctx) {
 		s.announced = nil
 		if settings.TakenByChoice(before, candidate) {
-			s.announced = &settings.Reduction{Before: before, Lowered: candidate}
+			s.announced = &settings.Reduction{
+				Before:  before,
+				Lowered: candidate,
+			}
 		}
 	}
 	if !w.keep {
 		s.record()
 	}
-	one := &saving{s: s, ctx: ctx, w: w, original: original, before: before, candidate: candidate}
+	one := &saving{
+		s:         s,
+		ctx:       ctx,
+		w:         w,
+		original:  original,
+		before:    before,
+		candidate: candidate,
+	}
 	defer one.end()
 	return one.answer(one.run())
 }
@@ -108,7 +128,10 @@ func (one *saving) run() error {
 		return err
 	}
 	one.called = true
-	one.sent, err = s.deps.Documents.Save(repo.SaveParams{Document: one.candidate, Fence: one.fence()})
+	one.sent, err = s.deps.Documents.Save(repoport.SaveParams{
+		Document: one.candidate,
+		Fence:    one.fence(),
+	})
 	one.attempted = one.attempted || one.sent
 	if err != nil {
 		return err
@@ -146,7 +169,7 @@ func (one *saving) withdraw(changed bool) error {
 		// write was to take away stays held after it. Access that is
 		// only taken away is saved all the same, unpublished.
 		s.keep(ctx, one.before, one.candidate)
-		if ctx.Value(capability.NothingStopped{}) == nil || !settings.Covers(one.before, one.candidate) {
+		if ctx.Value(capabilityport.NothingStopped{}) == nil || !settings.Covers(one.before, one.candidate) {
 			return err
 		}
 		one.publisher = nil
@@ -189,9 +212,9 @@ func (one *saving) unrecorded(failure error) {
 }
 
 // fence is what the file asks about while it is saved.
-func (one *saving) fence() repo.DocumentFence {
+func (one *saving) fence() repoport.DocumentFence {
 	s, w, original := one.s, one.w, one.original
-	return repo.DocumentFence{
+	return repoport.DocumentFence{
 		BeforeWrite: func() error {
 			if w.fence.BeforeWrite != nil {
 				if err := w.fence.BeforeWrite(); err != nil {

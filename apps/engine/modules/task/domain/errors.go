@@ -50,7 +50,11 @@ var (
 // check that refused a route, or the baseline check that found a Codex
 // incompatible. Version is the refused one, where it was read. No path, process
 // output or provider payload is in any of them.
-type CodexFailure struct{ Code, Detail, Version string }
+type CodexFailure struct {
+	Code    string
+	Detail  string
+	Version string
+}
 
 func (f *CodexFailure) Error() string {
 	if f == nil {
@@ -62,7 +66,9 @@ func (f *CodexFailure) Error() string {
 
 // TaskFailure carries a public task code as its text. Composition refuses with it
 // too, so a refusal keeps its code and type through every adapter.
-type TaskFailure struct{ Code string }
+type TaskFailure struct {
+	Code string
+}
 
 func (e *TaskFailure) Error() string { return e.Code }
 

@@ -9,10 +9,11 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
-	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	freshrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
+	"github.com/legrch/farol/pkg/descriptor"
 )
 
 // NewNative selects exactly create or open. Create never opens an existing child;
@@ -40,7 +41,12 @@ func openResultDisk(ctx context.Context, root Root, mode string) (*resultDisk, e
 	if err != nil || canonical != root.Path {
 		return nil, Refused
 	}
-	d := &resultDisk{root: root, rootFD: -1, dir: -1, claim: -1}
+	d := &resultDisk{
+		root:   root,
+		rootFD: -1,
+		dir:    -1,
+		claim:  -1,
+	}
 	mutated := false
 	failure := func(code Code) (*resultDisk, error) {
 		if mutated {
@@ -67,7 +73,7 @@ func openResultDisk(ctx context.Context, root Root, mode string) (*resultDisk, e
 	if mode == "create" {
 		// Before the first create: a fresh session owns the whole root. The lock
 		// goes with d.rootFD, which close releases after the claim.
-		if fresh.Share(ctx, d.rootFD) != nil {
+		if freshrepo.Share(ctx, d.rootFD) != nil {
 			if ctx.Err() != nil {
 				return failure(Unavailable)
 			}
@@ -86,7 +92,11 @@ func openResultDisk(ctx context.Context, root Root, mode string) (*resultDisk, e
 	if err != nil || !descriptor.Private(d.dirMeta, unix.S_IFDIR, 0700, root.Identity.OwnerUID) {
 		return failure(Refused)
 	}
-	d.childIdentity = journal.Root{Device: uint64(d.dirMeta.Dev), Inode: uint64(d.dirMeta.Ino), OwnerUID: d.dirMeta.Uid}
+	d.childIdentity = journal.Root{
+		Device:   uint64(d.dirMeta.Dev),
+		Inode:    uint64(d.dirMeta.Ino),
+		OwnerUID: d.dirMeta.Uid,
+	}
 	if !validRoots(root.Identity, d.childIdentity) || d.checkRoots(true) != nil {
 		return failure(Refused)
 	}

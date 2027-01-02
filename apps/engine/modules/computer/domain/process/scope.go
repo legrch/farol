@@ -11,10 +11,11 @@ import (
 // original operation identity. Different host/admission lifetimes are allowed;
 // owner/profile/computer and the original physical workspace must still match.
 type ReadScope struct {
-	ConnectionID        string
-	Host                connector.Host
-	OwnerID, ComputerID string
-	ComputerGeneration  uint64
+	ConnectionID       string
+	Host               connector.Host
+	OwnerID            string
+	ComputerID         string
+	ComputerGeneration uint64
 }
 
 // Valid reports that every part of the scope is a bounded identifier or counter.
@@ -28,7 +29,13 @@ func (s ReadScope) Valid() bool {
 
 // Valid reports that the scope of one call can be recorded.
 func (s ConnectorScope) Valid() bool {
-	read := ReadScope{ConnectionID: s.ConnectionID, Host: s.Host, OwnerID: s.OwnerID, ComputerID: s.ComputerID, ComputerGeneration: s.ComputerGeneration}
+	read := ReadScope{
+		ConnectionID:       s.ConnectionID,
+		Host:               s.Host,
+		OwnerID:            s.OwnerID,
+		ComputerID:         s.ComputerID,
+		ComputerGeneration: s.ComputerGeneration,
+	}
 	return read.Valid() && Identifier(s.CallID) && len(s.CallID) <= 120
 }
 

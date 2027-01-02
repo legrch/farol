@@ -7,8 +7,16 @@ import (
 )
 
 func TestSettleSettingsEditSettlesOnlyTheObservedEditUnderTheGate(t *testing.T) {
-	want := ledger.Edit{Workspace: "work", Path: "note.md", Generation: 3}
-	other := ledger.Edit{Workspace: "work", Path: "other.md", Generation: 3}
+	want := ledger.Edit{
+		Workspace:  "work",
+		Path:       "note.md",
+		Generation: 3,
+	}
+	other := ledger.Edit{
+		Workspace:  "work",
+		Path:       "other.md",
+		Generation: 3,
+	}
 	for _, test := range []struct {
 		name    string
 		record  *edited
@@ -17,10 +25,26 @@ func TestSettleSettingsEditSettlesOnlyTheObservedEditUnderTheGate(t *testing.T) 
 	}{
 		{"absent", nil, want, false},
 		{"connector scoped", &edited{record: &record{}}, want, false},
-		{"another edit", &edited{record: &record{}, edit: &other}, want, false},
-		{"another generation", &edited{record: &record{}, edit: &want}, ledger.Edit{Workspace: "work", Path: "note.md", Generation: 4}, false},
-		{"pending", &edited{record: &record{pending: true}, edit: &want}, want, false},
-		{"observed edit", &edited{record: &record{}, edit: &want}, want, true},
+		{"another edit", &edited{
+			record: &record{},
+			edit:   &other,
+		}, want, false},
+		{"another generation", &edited{
+			record: &record{},
+			edit:   &want,
+		}, ledger.Edit{
+			Workspace:  "work",
+			Path:       "note.md",
+			Generation: 4,
+		}, false},
+		{"pending", &edited{
+			record: &record{pending: true},
+			edit:   &want,
+		}, want, false},
+		{"observed edit", &edited{
+			record: &record{},
+			edit:   &want,
+		}, want, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			h, l := newEditedLedger(t)

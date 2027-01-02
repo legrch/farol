@@ -26,7 +26,11 @@ func (e *engine) linked(step string) {
 	var cases []struct {
 		Step     string
 		Saved    *string
-		Observed struct{ Running, Starting, Restoring bool }
+		Observed struct {
+			Running   bool
+			Starting  bool
+			Restoring bool
+		}
 	}
 	must(e.t, json.Unmarshal(raw, &cases))
 	for _, row := range cases {
@@ -38,11 +42,18 @@ func (e *engine) linked(step string) {
 		if row.Observed.Running {
 			until(e.t, "the client is this core's", func() bool { seen = e.connection(); return seen.Running })
 		}
-		got := struct{ Running, Starting, Restoring bool }{seen.Running, seen.Starting, seen.Restoring}
+		got := struct {
+			Running   bool
+			Starting  bool
+			Restoring bool
+		}{seen.Running, seen.Starting, seen.Restoring}
 		// Read, never publish: a publication of its own would end the consent
 		// that a recovery of the open session needs.
 		state := data[wire.SettingsDocumentState](e.t, "SettingsDocumentState", e.ok("computer.settings.document.next",
-			wire.SettingsDocumentNext{After: "0", DeadlineMillis: soon(time.Second)}, ""))
+			wire.SettingsDocumentNext{
+				After:          "0",
+				DeadlineMillis: soon(time.Second),
+			}, ""))
 		if state.Document == nil {
 			e.t.Fatalf("%s: no settings document: %+v", step, state)
 		}
@@ -51,7 +62,9 @@ func (e *engine) linked(step string) {
 		var held struct {
 			Connectors struct {
 				SecureMcp struct {
-					Runtime *struct{ State string }
+					Runtime *struct {
+						State string
+					}
 				}
 			}
 		}
@@ -81,8 +94,15 @@ func (fx *fixture) next(t *testing.T, client tunnel) *engine {
 // it.
 func (e *engine) askResume() string {
 	e.t.Helper()
-	return e.start("computer.resume.signal", wire.ComputerResumeSignal{Kind: "launch", Launch: &wire.ComputerResumeLaunch{
-		Environment: "installed", BuildEnvironment: "installed", PreviousRunClean: true, MayStart: true}}, "launch")
+	return e.start("computer.resume.signal", wire.ComputerResumeSignal{
+		Kind: "launch",
+		Launch: &wire.ComputerResumeLaunch{
+			Environment:      "installed",
+			BuildEnvironment: "installed",
+			PreviousRunClean: true,
+			MayStart:         true,
+		},
+	}, "launch")
 }
 
 // runsOn waits until the connector runs and nothing is under way or owed.

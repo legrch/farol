@@ -26,7 +26,12 @@ func decode(kind string, raw []byte) (browser.Reply, error) {
 		if err := shaped("BrowserPrepared", &v); err != nil {
 			return nil, err
 		}
-		return browser.PreparedReply{Saved: v.Saved, Readiness: v.Readiness, Binding: fromBinding(v.Binding), Code: v.Code}, nil
+		return browser.PreparedReply{
+			Saved:     v.Saved,
+			Readiness: v.Readiness,
+			Binding:   fromBinding(v.Binding),
+			Code:      v.Code,
+		}, nil
 	case "verify-send":
 		var v wire.BrowserVerified
 		if err := shaped("BrowserVerified", &v); err != nil {
@@ -38,7 +43,12 @@ func decode(kind string, raw []byte) (browser.Reply, error) {
 		if err := shaped("BrowserSent", &v); err != nil {
 			return nil, err
 		}
-		return browser.SentReply{Binding: fromBinding(v.Binding), VerificationID: v.VerificationId, Status: v.Status, Code: v.Code}, nil
+		return browser.SentReply{
+			Binding:        fromBinding(v.Binding),
+			VerificationID: v.VerificationId,
+			Status:         v.Status,
+			Code:           v.Code,
+		}, nil
 	case "observe":
 		var v wire.BrowserObserved
 		if err := shaped("BrowserObserved", &v); err != nil {
@@ -48,7 +58,10 @@ func decode(kind string, raw []byte) (browser.Reply, error) {
 		for i, e := range v.Events {
 			events[i] = fromObservation(e)
 		}
-		return browser.ObserveResponse{Events: events, Gap: v.Gap}, nil
+		return browser.ObserveResponse{
+			Events: events,
+			Gap:    v.Gap,
+		}, nil
 	}
 	return nil, errReplyInvalid
 }

@@ -14,8 +14,11 @@ import (
 
 func TestRootScopedPlatformNestedMountAliases(t *testing.T) {
 	for _, tc := range []struct {
-		name, root, mount, nested string
-		want                      bool
+		name   string
+		root   string
+		mount  string
+		nested string
+		want   bool
 	}{
 		{"logical-physical", "/Users/owner", dataVolumePath, dataVolumePath + "/Users/owner/volume", true},
 		{"physical-logical", dataVolumePath + "/Users/owner", dataVolumePath, "/Users/owner/volume", true},
@@ -163,7 +166,10 @@ func TestMountBoundaryPolicyIsFrozenAndDoesNotAcceptCallerDenials(t *testing.T) 
 }
 func TestNativeFailureFilesystemReasonDoesNotEraseUnknown(t *testing.T) {
 	for _, unknown := range []bool{false, true} {
-		f := &domain.NativeFailure{Unknown: unknown, FilesystemUnsupported: true}
+		f := &domain.NativeFailure{
+			Unknown:               unknown,
+			FilesystemUnsupported: true,
+		}
 		if f.Error() != "PROCESS_NATIVE_UNAVAILABLE" {
 			t.Fatal("native details leaked")
 		}

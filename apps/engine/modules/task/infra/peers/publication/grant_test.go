@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	publicationapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	publicationpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
 
 type directory struct {
@@ -18,63 +18,150 @@ type directory struct {
 	err   error
 }
 
-func (d *directory) Open(context.Context) (repo.Scratch, error) {
+func (d *directory) Open(context.Context) (repoport.Scratch, error) {
 	d.opens++
-	return repo.Scratch{Path: "/private/scratch", Device: 3, Inode: 4}, d.err
+	return repoport.Scratch{
+		Path:   "/private/scratch",
+		Device: 3,
+		Inode:  4,
+	}, d.err
 }
 
-type verified struct{ err error }
+type verified struct {
+	err error
+}
 
-func (v *verified) Verify(context.Context, codex.Selection) error { return v.err }
+func (v *verified) Verify(context.Context, codexclient.Selection) error { return v.err }
 
-func (v *verified) VerifyJournal(context.Context, codex.Selection) error { return v.err }
+func (v *verified) VerifyJournal(context.Context, codexclient.Selection) error { return v.err }
 
 // granting is a publication an owner approved, with the given policy.
 func granting(policy string) (*scripted, *Selection) {
-	root := task.Root{Path: "/fixture/project", Device: "1", Inode: "2", GitCommonDirectory: "/fixture/project/.git"}
-	snapshot := codex.Published(&publication.Publication{FullShell: true,
-		Binding:        task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "codex", ProjectID: "project", WorkspaceID: "workspace", Project: root, Writer: root, ModelAlias: "alias", Model: "model", Effort: "high", ConfigDigest: strings.Repeat("a", 64)},
-		ExecutablePath: "/fixture/codex", ExecutableSHA256: strings.Repeat("b", 64), SocketPath: "/fixture/socket", ExpectedCodexHome: "/fixture/home",
-		Protocol: "codex-app-server/v2", SchemaSHA256: strings.Repeat("c", 64), Sandbox: "workspace-write", ApprovalPolicy: policy,
-		GrantedAt: time.Unix(900, 0), ExpiresAt: time.Unix(2000, 0),
-		HostGeneration: 5, ComputerGeneration: 6, GrantHostGeneration: 5, GrantComputerGeneration: 6,
-		Access: "write", VerifiedWorkspaceID: "workspace", VerifiedComputerGeneration: 6,
+	root := task.Root{
+		Path:               "/fixture/project",
+		Device:             "1",
+		Inode:              "2",
+		GitCommonDirectory: "/fixture/project/.git",
+	}
+	snapshot := codexclient.Published(&publication.Publication{
+		FullShell: true,
+		Binding: task.Binding{
+			Provider:     task.Codex,
+			ProfileID:    "profile",
+			HostID:       "codex",
+			ProjectID:    "project",
+			WorkspaceID:  "workspace",
+			Project:      root,
+			Writer:       root,
+			ModelAlias:   "alias",
+			Model:        "model",
+			Effort:       "high",
+			ConfigDigest: strings.Repeat("a", 64),
+		},
+		ExecutablePath:             "/fixture/codex",
+		ExecutableSHA256:           strings.Repeat("b", 64),
+		SocketPath:                 "/fixture/socket",
+		ExpectedCodexHome:          "/fixture/home",
+		Protocol:                   "codex-app-server/v2",
+		SchemaSHA256:               strings.Repeat("c", 64),
+		Sandbox:                    "workspace-write",
+		ApprovalPolicy:             policy,
+		GrantedAt:                  time.Unix(900, 0),
+		ExpiresAt:                  time.Unix(2000, 0),
+		HostGeneration:             5,
+		ComputerGeneration:         6,
+		GrantHostGeneration:        5,
+		GrantComputerGeneration:    6,
+		Access:                     "write",
+		VerifiedWorkspaceID:        "workspace",
+		VerifiedComputerGeneration: 6,
 	})
 	carried := &Selection{Codex: snapshot}
-	return &scripted{identity: publicationapi.Identity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"},
-		current: publicationapi.Current{Published: true, Fence: "3", Revision: 3, Carried: carried}}, carried
+	return &scripted{identity: publicationpeer.Identity{
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+		OwnerID:           "owner",
+	},
+		current: publicationpeer.Current{
+			Published: true,
+			Fence:     "3",
+			Revision:  3,
+			Carried:   carried,
+		}}, carried
 }
 
 func grants(source *scripted) (Grants, *directory, *verified) {
 	opened, verifier := &directory{}, &verified{}
-	return Grants{Publication: New(source, admitted), HostID: "host", Scratch: opened.Open, Verifier: func() codex.SelectionVerifier { return verifier },
-		Now: func() time.Time { return time.Unix(1000, 0) }, See: true}, opened, verifier
+	return Grants{
+		Publication: New(source, admitted),
+		HostID:      "host",
+		Scratch:     opened.Open,
+		Verifier:    func() codexclient.SelectionVerifier { return verifier },
+		Now:         func() time.Time { return time.Unix(1000, 0) },
+		See:         true,
+	}, opened, verifier
 }
 
 func TestAStartIsOfferedOnlyWithTheProofThatItCanBeFoundAgain(t *testing.T) {
 	for name, c := range map[string]struct {
-		message, followup, interrupt bool
-		want                         task.Capabilities
+		message   bool
+		followup  bool
+		interrupt bool
+		want      task.Capabilities
 	}{
-		"nothing proven":        {want: task.Capabilities{Message: true}},
-		"a follow-up alone":     {followup: true, want: task.Capabilities{Message: true}},
-		"a stop":                {interrupt: true, want: task.Capabilities{Message: true, Cancel: true}},
-		"the message ID":        {message: true, want: task.Capabilities{Create: true, Message: true}},
-		"both proofs of a turn": {message: true, followup: true, want: task.Capabilities{Create: true, Continue: true, Message: true}},
+		"nothing proven":    {want: task.Capabilities{Message: true}},
+		"a follow-up alone": {followup: true, want: task.Capabilities{Message: true}},
+		"a stop": {
+			interrupt: true,
+			want: task.Capabilities{
+				Message: true,
+				Cancel:  true,
+			},
+		},
+		"the message ID": {
+			message: true,
+			want: task.Capabilities{
+				Create:  true,
+				Message: true,
+			},
+		},
+		"both proofs of a turn": {
+			message:  true,
+			followup: true,
+			want: task.Capabilities{
+				Create:   true,
+				Continue: true,
+				Message:  true,
+			},
+		},
 	} {
 		source, carried := granting("on-request")
 		x := carried.Codex.Selection
-		witness := func(kind string) codex.FollowupSchemaWitness {
-			return codex.FollowupSchemaWitness{Kind: kind, Protocol: x.Protocol, BaseSchemaSHA256: x.SchemaSHA256, SchemaSHA256: strings.Repeat("e", 64)}
+		witness := func(kind string) codexclient.FollowupSchemaWitness {
+			return codexclient.FollowupSchemaWitness{
+				Kind:             kind,
+				Protocol:         x.Protocol,
+				BaseSchemaSHA256: x.SchemaSHA256,
+				SchemaSHA256:     strings.Repeat("e", 64),
+			}
 		}
 		if c.message {
-			carried.Codex.Message = codex.MessageQualification{Selection: x, Witness: codex.MessageSchemaWitness(witness(codex.MessageSchemaKind))}
+			carried.Codex.Message = codexclient.MessageQualification{
+				Selection: x,
+				Witness:   codexclient.MessageSchemaWitness(witness(codexclient.MessageSchemaKind)),
+			}
 		}
 		if c.followup {
-			carried.Codex.Followup = codex.FollowupQualification{Selection: x, Witness: witness(codex.FollowupSchemaKind)}
+			carried.Codex.Followup = codexclient.FollowupQualification{
+				Selection: x,
+				Witness:   witness(codexclient.FollowupSchemaKind),
+			}
 		}
 		if c.interrupt {
-			carried.Codex.Interrupt = codex.InterruptQualification{Selection: x, Witness: codex.InterruptSchemaWitness(witness(codex.InterruptSchemaKind))}
+			carried.Codex.Interrupt = codexclient.InterruptQualification{
+				Selection: x,
+				Witness:   codexclient.InterruptSchemaWitness(witness(codexclient.InterruptSchemaKind)),
+			}
 		}
 		g, _, _ := grants(source)
 		grant, err := g.Current(context.Background())
@@ -87,7 +174,7 @@ func TestAStartIsOfferedOnlyWithTheProofThatItCanBeFoundAgain(t *testing.T) {
 			t.Fatal(name, "create must have its own proof and expose no other action", start, err)
 		}
 		// The clients opened under the grant hold the same proof.
-		if got := codex.SelectedProfile(grant.Selection); (got.Message != codex.MessageQualification{}) != c.message {
+		if got := codexclient.SelectedProfile(grant.Selection); (got.Message != codexclient.MessageQualification{}) != c.message {
 			t.Fatal(name, "the selection lost the proof")
 		}
 	}

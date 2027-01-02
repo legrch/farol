@@ -69,8 +69,15 @@ func TestTheQueueKeepsPlacesForEnds(t *testing.T) {
 }
 
 func TestABatchIsBounded(t *testing.T) {
-	for name, test := range map[string]struct{ entries, bytes, want int }{
-		"by count": {100, 1, batchEntries}, "by bytes": {3, batchBytes / 2, 2}, "one too large goes alone": {2, batchBytes + 1, 1}, "none": {0, 0, 0},
+	for name, test := range map[string]struct {
+		entries int
+		bytes   int
+		want    int
+	}{
+		"by count":                 {100, 1, batchEntries},
+		"by bytes":                 {3, batchBytes / 2, 2},
+		"one too large goes alone": {2, batchBytes + 1, 1},
+		"none":                     {0, 0, 0},
 	} {
 		q := queue{}
 		for range test.entries {
@@ -89,13 +96,28 @@ func TestABatchIsSentAgainOnlyWhereItWasNotTaken(t *testing.T) {
 		again  bool
 		counts string
 	}{
-		"never sent":      {reply{err: failure.New(failure.Unavailable, "backpressure")}, true, ""},
-		"no room":         {reply{status: "unavailable", code: "handler_backpressure"}, true, ""},
-		"lost":            {reply{err: failure.New(failure.Unknown, "response_timeout")}, false, `"writeFailures":1,"droppedEntries":1,"unrecordedUncertainEntries":1`},
-		"refused":         {reply{status: "refused", code: "no"}, false, `"writeFailures":1,"droppedEntries":1,"unrecordedUncertainEntries":1`},
-		"other away":      {reply{status: "unavailable", code: "other"}, false, `"writeFailures":1,"droppedEntries":1,"unrecordedUncertainEntries":1`},
-		"kept unwritten":  {reply{status: "ok", data: `{"entries":["unknown"],"saved":false}`}, false, ""},
-		"kept and stored": {reply{status: "ok", data: `{"entries":["kept"],"saved":true}`}, false, ""},
+		"never sent": {reply{err: failure.New(failure.Unavailable, "backpressure")}, true, ""},
+		"no room": {reply{
+			status: "unavailable",
+			code:   "handler_backpressure",
+		}, true, ""},
+		"lost": {reply{err: failure.New(failure.Unknown, "response_timeout")}, false, `"writeFailures":1,"droppedEntries":1,"unrecordedUncertainEntries":1`},
+		"refused": {reply{
+			status: "refused",
+			code:   "no",
+		}, false, `"writeFailures":1,"droppedEntries":1,"unrecordedUncertainEntries":1`},
+		"other away": {reply{
+			status: "unavailable",
+			code:   "other",
+		}, false, `"writeFailures":1,"droppedEntries":1,"unrecordedUncertainEntries":1`},
+		"kept unwritten": {reply{
+			status: "ok",
+			data:   `{"entries":["unknown"],"saved":false}`,
+		}, false, ""},
+		"kept and stored": {reply{
+			status: "ok",
+			data:   `{"entries":["kept"],"saved":true}`,
+		}, false, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			o := newOwner()
@@ -112,7 +134,10 @@ func TestABatchIsSentAgainOnlyWhereItWasNotTaken(t *testing.T) {
 			for _, body := range o.bodies(methodAppend) {
 				sent += len(body.List("entries"))
 			}
-			if want := map[bool]int{true: 2, false: 1}[test.again]; sent != want {
+			if want := map[bool]int{
+				true:  2,
+				false: 1,
+			}[test.again]; sent != want {
 				t.Errorf("sent %d times", sent)
 			}
 			if test.counts == "" {

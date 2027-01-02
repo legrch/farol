@@ -40,7 +40,11 @@ func TestFiveViewsSixthWaitsAndReuseNeedsAckAndSettlement(t *testing.T) {
 	}
 	applyOK(t, s, h, accept(binding))
 	applyOK(t, s, h, delta(binding, 1))
-	if _, err := finishOn(s, context.Background(), h, binding, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("answer")); err != nil {
+	if _, err := finishOn(s, context.Background(), h, binding, turn.Result{
+		ID:      "result",
+		Outcome: turn.Completed,
+		Code:    "COMPLETED",
+	}, []byte("answer")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := applyOn(s, context.Background(), h, release(binding.Reservation)); !errors.Is(err, domain.ErrTurnUnsettled) {
@@ -50,7 +54,12 @@ func TestFiveViewsSixthWaitsAndReuseNeedsAckAndSettlement(t *testing.T) {
 	if _, err := applyOn(s, context.Background(), h, release(binding.Reservation)); !errors.Is(err, domain.ErrTurnUnsettled) {
 		t.Fatal("ACK alone released slot", err)
 	}
-	applyOK(t, s, h, settle(turn.QuiescenceEvidence{Binding: binding, ResultID: "result", Sequence: 2, Confirmed: true}))
+	applyOK(t, s, h, settle(turn.QuiescenceEvidence{
+		Binding:   binding,
+		ResultID:  "result",
+		Sequence:  2,
+		Confirmed: true,
+	}))
 	applyOK(t, s, h, release(binding.Reservation))
 	next, err := prepareOn(s, context.Background(), 1000)
 	if err != nil || next.Reservation.Ordinal != binding.Reservation.Ordinal || next.Reservation.Generation != binding.Reservation.Generation+1 || next.Reservation.Identity.TaskID != handles[5].fixed.TaskID {
@@ -108,11 +117,20 @@ func TestLifecycleJournalExcludesPrivateTextThroughSlotRelease(t *testing.T) {
 	b := view.Binding
 	apply(accept(b))
 	apply(delta(b, 1))
-	if _, err := finishOn(s, context.Background(), h, b, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte(answer)); err != nil {
+	if _, err := finishOn(s, context.Background(), h, b, turn.Result{
+		ID:      "result",
+		Outcome: turn.Completed,
+		Code:    "COMPLETED",
+	}, []byte(answer)); err != nil {
 		t.Fatal(err)
 	}
 	apply(acknowledge("result"))
-	apply(settle(turn.QuiescenceEvidence{Binding: b, ResultID: "result", Sequence: 2, Confirmed: true}))
+	apply(settle(turn.QuiescenceEvidence{
+		Binding:   b,
+		ResultID:  "result",
+		Sequence:  2,
+		Confirmed: true,
+	}))
 	apply(release(b.Reservation))
 
 	want := []string{"admit", "enqueue", "reserve", "prepared", "dispatch", "send-settled", "accept", "delta", "finish", "acknowledge", "settle", "release"}

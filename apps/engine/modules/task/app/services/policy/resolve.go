@@ -6,7 +6,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/policy"
 )
 
-type ResolveQuery struct{ Config, Selection []byte }
+type ResolveQuery struct {
+	Config    []byte
+	Selection []byte
+}
 
 type ResolveResult policy.Resolution
 

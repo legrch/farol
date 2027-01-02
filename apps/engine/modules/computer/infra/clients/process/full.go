@@ -13,7 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -37,7 +37,7 @@ func (f *fullLaunch) MatchesPolicy(s authority.Snapshot) bool {
 
 // Full prepares an ordinary login command. The preparation never executes a
 // startup file, and no part of the environment is persisted except in the digest.
-func Full(lifetime context.Context, now clock.Clock, s authority.Snapshot, input process.ShellInput, cwd, shell string, environment []string) (client.Prepared, error) {
+func Full(lifetime context.Context, now clock.Clock, s authority.Snapshot, input process.ShellInput, cwd, shell string, environment []string) (clientport.Prepared, error) {
 	refused := &domain.NativeFailure{Reason: domain.RefusalAdmissionPolicy}
 	if lifetime == nil || lifetime.Err() != nil || now == nil || s.Participant == nil || s.Approval == nil ||
 		s.Participant.Grant.Commands != authority.FullCommands || s.Approval.Commands != authority.FullCommands ||
@@ -73,14 +73,41 @@ func Full(lifetime context.Context, now clock.Clock, s authority.Snapshot, input
 	if runtime.GOOS == "linux" {
 		engine = "/proc/self/exe"
 	}
-	command := copyCommand(Command{KeepStdinOpen: input.KeepStdinOpen, WorkspaceID: input.WorkspaceID, Cwd: cwd, Executable: shell, Args: []string{"-l", "-c", input.Command}, Environment: environment, Input: []byte(input.Stdin), Write: true})
+	command := copyCommand(Command{
+		KeepStdinOpen: input.KeepStdinOpen,
+		WorkspaceID:   input.WorkspaceID,
+		Cwd:           cwd,
+		Executable:    shell,
+		Args:          []string{"-l", "-c", input.Command},
+		Environment:   environment,
+		Input:         []byte(input.Stdin),
+		Write:         true,
+	})
 	id, err := fullDigest(command)
-	seal := process.Seal{Digest: id, Full: true, Write: true, Cwd: cwd, WorkspaceID: input.WorkspaceID}
+	seal := process.Seal{
+		Digest:      id,
+		Full:        true,
+		Write:       true,
+		Cwd:         cwd,
+		WorkspaceID: input.WorkspaceID,
+	}
 	if err != nil || !seal.Recordable() {
 		return nil, refused
 	}
-	boundary := &fullBoundary{watchdogBoundary{engine: ExecutablePin{Path: engine}, execution: lifetime, clock: now, host: fullHost{interactive: input.KeepStdinOpen}}}
-	prepared := &Prepared{command: command, seal: seal, boundary: boundary, clock: now, execution: lifetime, schedule: func(d time.Duration, f func()) timer { return time.AfterFunc(d, f) }}
+	boundary := &fullBoundary{watchdogBoundary{
+		engine:    ExecutablePin{Path: engine},
+		execution: lifetime,
+		clock:     now,
+		host:      fullHost{interactive: input.KeepStdinOpen},
+	}}
+	prepared := &Prepared{
+		command:   command,
+		seal:      seal,
+		boundary:  boundary,
+		clock:     now,
+		execution: lifetime,
+		schedule:  func(d time.Duration, f func()) timer { return time.AfterFunc(d, f) },
+	}
 	return &fullLaunch{prepared, s.Participant.Clone(), s.Approval.Clone()}, nil
 }
 
@@ -93,15 +120,19 @@ func fullDigest(command Command) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
-type fullHost struct{ interactive bool }
+type fullHost struct {
+	interactive bool
+}
 
 func (h fullHost) Start(ctx context.Context, engine ExecutablePin, cwd string, check func() error) (watchdogProcess, watchdogChannel, error) {
 	return startWithInput(ctx, engine.Path, cwd, check, h.interactive)
 }
 
-type fullBoundary struct{ watchdogBoundary }
+type fullBoundary struct {
+	watchdogBoundary
+}
 
-func (b *fullBoundary) StartLease(ctx context.Context, command Command, request client.Spawn, stdout, stderr io.Writer) (owned, error) {
+func (b *fullBoundary) StartLease(ctx context.Context, command Command, request clientport.Spawn, stdout, stderr io.Writer) (owned, error) {
 	now := b.clock.Now()
 	id, err := fullDigest(command)
 	if err != nil || request.Check == nil || !now.Before(request.Deadline) || request.Deadline.After(now.Add(authority.FullExecutionLifetime)) {
@@ -112,5 +143,11 @@ func (b *fullBoundary) StartLease(ctx context.Context, command Command, request 
 	if command.KeepStdinOpen {
 		kind = openPrepare
 	}
-	return b.supervise(ctx, bounded, cancel, command, request, stdout, stderr, watchdogLaunch{kind: kind, id: id, executable: command.Executable, args: command.Args, supervised: true})
+	return b.supervise(ctx, bounded, cancel, command, request, stdout, stderr, watchdogLaunch{
+		kind:       kind,
+		id:         id,
+		executable: command.Executable,
+		args:       command.Args,
+		supervised: true,
+	})
 }

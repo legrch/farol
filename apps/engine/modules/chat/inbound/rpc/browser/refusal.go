@@ -21,9 +21,15 @@ func refusal(err error) (*envelope.Outcome, error) {
 	case errors.Is(err, errRequest):
 		return envelope.InvalidRequest()
 	case errors.Is(err, errUnavailable):
-		return &envelope.Outcome{Status: "unavailable", Code: "browser_exchange_unavailable"}, nil
+		return &envelope.Outcome{
+			Status: "unavailable",
+			Code:   "browser_exchange_unavailable",
+		}, nil
 	case errors.Is(err, errRefused):
-		return &envelope.Outcome{Status: "refused", Code: "browser_reply_refused"}, nil
+		return &envelope.Outcome{
+			Status: "refused",
+			Code:   "browser_reply_refused",
+		}, nil
 	}
 	return nil, err
 }

@@ -16,7 +16,13 @@ func TestObserveReadsTheOriginalAttempt(t *testing.T) {
 		t.Fatal(err)
 	}
 	readable(h)
-	query := ObserveQuery{OperationID: "op", Request: ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"}}
+	query := ObserveQuery{
+		OperationID: "op",
+		Request: ConnectorObservation{
+			WorkspaceID:  "work",
+			RelativePath: "note.md",
+		},
+	}
 	out, err := For(h.c, h.slot).Observe(context.Background(), query)
 	if err != nil || out.Response.OperationID != "op" || out.Response.WorkspaceID != "work" {
 		t.Fatal("observed another operation")
@@ -32,16 +38,39 @@ func TestObserveRefusesFromTheLedger(t *testing.T) {
 	}{
 		"other-kind": {&mutationRecord{settled: true}, "COMPUTER_MUTATION_OPERATION_CONFLICT", nil},
 		// A refusal before the engine stays when the rest of the record left.
-		"rested refusal": {&mutationRecord{settled: true, rested: true, failure: refused}, "", refused},
-		"other-path":     {&mutationRecord{settled: true, attempt: attempted(t, "work", "other.md")}, "COMPUTER_MUTATION_OPERATION_CONFLICT", nil},
-		"pending":        {&mutationRecord{pending: true, attempt: attempted(t, "work", "note.md")}, "COMPUTER_MUTATION_IN_PROGRESS", nil},
-		"ownerless":      {&mutationRecord{settled: true, attempt: attempted(t, "work", "note.md")}, "COMPUTER_INVALID_REQUEST", nil},
-		"refused":        {&mutationRecord{settled: true, failure: refused, attempt: attempted(t, "work", "note.md")}, "", refused},
+		"rested refusal": {&mutationRecord{
+			settled: true,
+			rested:  true,
+			failure: refused,
+		}, "", refused},
+		"other-path": {&mutationRecord{
+			settled: true,
+			attempt: attempted(t, "work", "other.md"),
+		}, "COMPUTER_MUTATION_OPERATION_CONFLICT", nil},
+		"pending": {&mutationRecord{
+			pending: true,
+			attempt: attempted(t, "work", "note.md"),
+		}, "COMPUTER_MUTATION_IN_PROGRESS", nil},
+		"ownerless": {&mutationRecord{
+			settled: true,
+			attempt: attempted(t, "work", "note.md"),
+		}, "COMPUTER_INVALID_REQUEST", nil},
+		"refused": {&mutationRecord{
+			settled: true,
+			failure: refused,
+			attempt: attempted(t, "work", "note.md"),
+		}, "", refused},
 	} {
 		h := newMutationHarness(t)
 		readable(h)
 		h.l.records["op"] = tc.record
-		_, err := For(h.c, h.slot).Observe(context.Background(), ObserveQuery{OperationID: "op", Request: ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"}})
+		_, err := For(h.c, h.slot).Observe(context.Background(), ObserveQuery{
+			OperationID: "op",
+			Request: ConnectorObservation{
+				WorkspaceID:  "work",
+				RelativePath: "note.md",
+			},
+		})
 		if tc.raw != nil {
 			if err != tc.raw {
 				t.Fatal(name, err)
@@ -54,7 +83,13 @@ func TestObserveRefusesFromTheLedger(t *testing.T) {
 
 func TestObserveChecksItsInputFirst(t *testing.T) {
 	h := newMutationHarness(t)
-	_, err := For(h.c, h.slot).Observe(context.Background(), ObserveQuery{OperationID: "op", Request: ConnectorObservation{WorkspaceID: "work", RelativePath: "../x"}})
+	_, err := For(h.c, h.slot).Observe(context.Background(), ObserveQuery{
+		OperationID: "op",
+		Request: ConnectorObservation{
+			WorkspaceID:  "work",
+			RelativePath: "../x",
+		},
+	})
 	boundaryCode(t, err, "COMPUTER_INVALID_REQUEST")
 }
 
@@ -67,8 +102,17 @@ func TestObserveReadsARestedRecordFromTheJournal(t *testing.T) {
 		t.Fatal(err)
 	}
 	readable(h)
-	h.l.records["op"] = &mutationRecord{settled: true, rested: true}
-	out, err := For(h.c, h.slot).Observe(context.Background(), ObserveQuery{OperationID: "op", Request: ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"}})
+	h.l.records["op"] = &mutationRecord{
+		settled: true,
+		rested:  true,
+	}
+	out, err := For(h.c, h.slot).Observe(context.Background(), ObserveQuery{
+		OperationID: "op",
+		Request: ConnectorObservation{
+			WorkspaceID:  "work",
+			RelativePath: "note.md",
+		},
+	})
 	if err != nil || out.Response.Phase != first.Response.Phase || out.Response.Publication != "durable" {
 		t.Fatalf("the journal was not read: %+v %v", out, err)
 	}
@@ -84,7 +128,10 @@ func readable(h *mutationHarness) {
 // the earlier session's binding, so the send admits and runs nothing. It hides
 // nothing of that record from the session and leaves nothing to settle.
 func TestObserveReadsTheRecordAfterARefusedRepeat(t *testing.T) {
-	for name, other := range map[string]string{"the same file": "note.md", "another file": "other.md"} {
+	for name, other := range map[string]string{
+		"the same file": "note.md",
+		"another file":  "other.md",
+	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
 			h := newMutationHarness(t)
@@ -96,7 +143,10 @@ func TestObserveReadsTheRecordAfterARefusedRepeat(t *testing.T) {
 			// The later session has its own ledger over the same journal.
 			h.l.records = map[string]*mutationRecord{}
 			repeat := h.command("op")
-			repeat.CallID, repeat.Request.Operation = "later", mutation.Write{RelativePath: other, Content: "new"}
+			repeat.CallID, repeat.Request.Operation = "later", mutation.Write{
+				RelativePath: other,
+				Content:      "new",
+			}
 			var unsettled *Unsettled
 			if _, err := For(h.c, h.slot).Mutate(ctx, repeat); !errors.As(err, &unsettled) {
 				t.Fatal("the repeat was not answered as an unsettled outcome", err)
@@ -106,7 +156,13 @@ func TestObserveReadsTheRecordAfterARefusedRepeat(t *testing.T) {
 			if !h.l.records["op"].settled {
 				t.Fatal("a send that ran nothing is left to settle")
 			}
-			query := ObserveQuery{OperationID: "op", Request: ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"}}
+			query := ObserveQuery{
+				OperationID: "op",
+				Request: ConnectorObservation{
+					WorkspaceID:  "work",
+					RelativePath: "note.md",
+				},
+			}
 			out, err := For(h.c, h.slot).Observe(ctx, query)
 			if err != nil || out.Response.Origin != first.Response.Origin || out.Response.Phase != first.Response.Phase || out.Response.RelativePath != "note.md" {
 				t.Fatalf("the earlier record was not read: %+v %v", out, err)
@@ -141,7 +197,13 @@ func TestObservationRefusesAForeignIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id := mutation.Identity{Scope: mutation.ScopeConnector, OperationID: "op", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
+	id := mutation.Identity{
+		Scope:       mutation.ScopeConnector,
+		OperationID: "op",
+		OwnerID:     "owner",
+		ProfileID:   "profile",
+		ComputerID:  "computer",
+	}
 	called := false
 	inspect := func() error { called = true; return nil }
 	for _, change := range []func(*mutation.Identity){
@@ -206,7 +268,13 @@ func TestObserveHidesAnotherClientsEditBeforeItsTargetOrOutcome(t *testing.T) {
 					boundaryCode(t, repeated.Cause, "COMPUTER_MUTATION_OPERATION_CONFLICT")
 				}
 				for _, path := range []string{"note.md", "other.md"} {
-					query := ObserveQuery{OperationID: "op", Request: ConnectorObservation{WorkspaceID: "work", RelativePath: path}}
+					query := ObserveQuery{
+						OperationID: "op",
+						Request: ConnectorObservation{
+							WorkspaceID:  "work",
+							RelativePath: path,
+						},
+					}
 					got, err := For(h.c, &other).Observe(ctx, query)
 					if got != nil {
 						t.Fatal("disclosed a foreign edit", got)

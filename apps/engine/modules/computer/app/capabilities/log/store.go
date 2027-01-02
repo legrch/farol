@@ -3,7 +3,7 @@ package log
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -40,7 +40,10 @@ func (j *recorder) store(ctx context.Context, closing bool) bool {
 		if closing {
 			body = body.With("closing", true)
 		}
-		answer, err := j.member.Call(ctx, client.MemberCall{Method: methodFlush, Body: document.Compact(body)})
+		answer, err := j.member.Call(ctx, clientport.MemberCall{
+			Method: methodFlush,
+			Body:   document.Compact(body),
+		})
 		if untaken(answer, err) {
 			if !j.pause(ctx, flushAgain) {
 				return false

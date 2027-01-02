@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/id"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -18,7 +18,7 @@ import (
 // value than a capture this instance made, a nil pointer and another instance's
 // capture included, is refused and never read as no model, and a nil Capability
 // binds nothing.
-func (c *Capability) Bind(cmd capability.BindConversationCommand) (capability.SendGuard, error) {
+func (c *Capability) Bind(cmd capabilityport.BindConversationCommand) (capabilityport.SendGuard, error) {
 	if c == nil {
 		return nil, errAuthorizationInvalid
 	}
@@ -34,7 +34,12 @@ func (c *Capability) Bind(cmd capability.BindConversationCommand) (capability.Se
 	if principal == nil || principal.Grant == nil || !id.Valid(principal.ApprovalID) || !id.Valid(cmd.Selected) || original.TaskEpoch == 0 || original.TurnGeneration == 0 {
 		return nil, errAuthorizationInvalid
 	}
-	return &sendGuard{account: *principal, original: original, selected: cmd.Selected, model: model}, nil
+	return &sendGuard{
+		account:  *principal,
+		original: original,
+		selected: cmd.Selected,
+		model:    model,
+	}, nil
 }
 
 var (
@@ -49,7 +54,7 @@ var (
 // trusted creator must capture it before authorized admission; declaring an
 // account ID or observing a session cannot create the grant.
 type sendGuard struct {
-	account  capability.ApprovedAccount
+	account  capabilityport.ApprovedAccount
 	original turn.TurnBinding
 	selected string
 	model    *capturedModel
@@ -57,7 +62,7 @@ type sendGuard struct {
 
 // Authorize is the final Send guard. The Chat owner calls it once per physical
 // Send, before disclosure.
-func (c *sendGuard) Authorize(ctx context.Context, current capability.SendCurrent) error {
+func (c *sendGuard) Authorize(ctx context.Context, current capabilityport.SendCurrent) error {
 	if c == nil || ctx == nil || current == nil || c.account.Grant == nil {
 		return errAuthorizationInvalid
 	}

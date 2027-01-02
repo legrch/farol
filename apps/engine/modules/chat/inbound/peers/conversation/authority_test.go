@@ -6,12 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
-	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
+	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
+	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 )
 
 // These authorization tests use the real facade/owner with in-memory ports.
-type contractSendAuthorizationFunc = conversation.SendAuthorization
+type contractSendAuthorizationFunc = conversationpeer.SendAuthorization
 
 func TestFacadeCreateAuthorizedFinalHandleSendCannotBypass(t *testing.T) {
 	for _, kind := range []string{"allow", "skip", "snapshot-only", "refuse", "late-refusal", "late-nil-callback", "late-nil-context", "late-nil-snapshot-context", "valid-snapshot"} {
@@ -19,13 +19,13 @@ func TestFacadeCreateAuthorizedFinalHandleSendCannotBypass(t *testing.T) {
 			f, service, turns, b, i := sharedTurns(t)
 			ctx := context.Background()
 			calls := 0
-			var retained *conversation.SendCurrent
+			var retained *conversationpeer.SendCurrent
 			sentinel := errors.New("consumer refusal")
 			admitted, err := f.AdmitReadIntent(ctx, i.Binding, strings.Repeat("a", 64))
 			if err != nil {
 				t.Fatal(err)
 			}
-			h, err := f.StageReadIntent(ctx, admitted, i, contractSendAuthorizationFunc(func(ctx context.Context, current *conversation.SendCurrent) error {
+			h, err := f.StageReadIntent(ctx, admitted, i, contractSendAuthorizationFunc(func(ctx context.Context, current *conversationpeer.SendCurrent) error {
 				calls++
 				retained = current
 				if b.verifies != 1 || b.sends != 0 {
@@ -38,7 +38,7 @@ func TestFacadeCreateAuthorizedFinalHandleSendCannotBypass(t *testing.T) {
 					_, err := current.AccountSnapshot(ctx)
 					return err
 				}
-				inspect := func(binding *conversation.Binding) error {
+				inspect := func(binding *conversationpeer.Binding) error {
 					if binding == nil || *binding != i.Binding {
 						t.Fatal("binding mapping changed", binding)
 					}
@@ -58,7 +58,7 @@ func TestFacadeCreateAuthorizedFinalHandleSendCannotBypass(t *testing.T) {
 					return err
 				}
 				if kind == "late-refusal" {
-					_ = current.WithCurrent(ctx, func(*conversation.Binding) error { return sentinel })
+					_ = current.WithCurrent(ctx, func(*conversationpeer.Binding) error { return sentinel })
 				}
 				if kind == "late-nil-callback" {
 					_ = current.WithCurrent(ctx, nil)
@@ -86,7 +86,7 @@ func TestFacadeCreateAuthorizedFinalHandleSendCannotBypass(t *testing.T) {
 				t.Fatal("guarded Send failed", err)
 			}
 			called := false
-			err = retained.WithCurrent(ctx, func(*conversation.Binding) error { called = true; return nil })
+			err = retained.WithCurrent(ctx, func(*conversationpeer.Binding) error { called = true; return nil })
 			assertConversationFailure(t, err, "CHAT_LIFECYCLE_UNAVAILABLE")
 			if called {
 				t.Fatal("expired final Send capability invoked callback")
@@ -97,7 +97,7 @@ func TestFacadeCreateAuthorizedFinalHandleSendCannotBypass(t *testing.T) {
 				}
 				return
 			}
-			read, err := service.Read(ctx, turn.ReadQuery{Handle: "handle"})
+			read, err := service.Read(ctx, turnsvc.ReadQuery{Handle: "handle"})
 			if err != nil || read.Result.Code != "SEND_NOT_SENT" || read.Result.Outcome != "failed" || read.Result.Binding != toRetainBinding(i.Binding) || b.sends != 0 {
 				t.Fatal("refusal lost classification", read, err)
 			}
@@ -109,7 +109,7 @@ func TestFacadeCreateAuthorizedFinalHandleSendCannotBypass(t *testing.T) {
 }
 
 func TestFacadeAuthorizationTypedNilRefusedBeforeAdmission(t *testing.T) {
-	for name, a := range map[string]conversation.SendAuthorization{"function": contractSendAuthorizationFunc(nil)} {
+	for name, a := range map[string]conversationpeer.SendAuthorization{"function": contractSendAuthorizationFunc(nil)} {
 		t.Run(name, func(t *testing.T) {
 			f, b, i := fixture(t)
 			ctx := context.Background()

@@ -15,12 +15,35 @@ func TestTheChangeOfACommandOfTheAuthority(t *testing.T) {
 		refused bool
 		pinned  bool
 	}{
-		"a rename":                    {authority.Change{Kind: "rename", Input: []byte(`{"name":"A"}`), Revision: &revision, Generation: &generation}, false, true},
-		"a reduction is not pinned":   {authority.Change{Kind: "commands", Input: []byte(`{"commands":"none"}`), ReduceOnly: true, Generation: &generation}, false, false},
-		"only commands reduce":        {authority.Change{Kind: "rename", Input: []byte(`{"name":"A"}`), ReduceOnly: true}, true, false},
-		"not the authority's":         {authority.Change{Kind: "general", Input: []byte(`{}`)}, true, false},
-		"no change":                   {authority.Change{Kind: "rename", Input: []byte(`{}`)}, true, false},
-		"a route is forgotten by one": {authority.Change{Kind: "clearCodexRoute", Input: []byte(`{}`)}, false, false},
+		"a rename": {authority.Change{
+			Kind:       "rename",
+			Input:      []byte(`{"name":"A"}`),
+			Revision:   &revision,
+			Generation: &generation,
+		}, false, true},
+		"a reduction is not pinned": {authority.Change{
+			Kind:       "commands",
+			Input:      []byte(`{"commands":"none"}`),
+			ReduceOnly: true,
+			Generation: &generation,
+		}, false, false},
+		"only commands reduce": {authority.Change{
+			Kind:       "rename",
+			Input:      []byte(`{"name":"A"}`),
+			ReduceOnly: true,
+		}, true, false},
+		"not the authority's": {authority.Change{
+			Kind:  "general",
+			Input: []byte(`{}`),
+		}, true, false},
+		"no change": {authority.Change{
+			Kind:  "rename",
+			Input: []byte(`{}`),
+		}, true, false},
+		"a route is forgotten by one": {authority.Change{
+			Kind:  "clearCodexRoute",
+			Input: []byte(`{}`),
+		}, false, false},
 	} {
 		owned, err := Owned(row.change, "")
 		if row.refused {

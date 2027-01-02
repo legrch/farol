@@ -8,6 +8,9 @@ import "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 func (c *Capability) Admissions(busy func() bool) func() folder.Facts {
 	return func() folder.Facts {
 		held := c.Facts()
-		return folder.Facts{Closed: held.Closed, Connecting: busy()}
+		return folder.Facts{
+			Closed:     held.Closed,
+			Connecting: busy(),
+		}
 	}
 }

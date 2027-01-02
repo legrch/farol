@@ -3,12 +3,12 @@ package resume
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 )
 
 // Launch resumes the saved connection, once: a second call does nothing. It
 // comes last in startup.
-func (s *Capability) Launch(ctx context.Context, command capability.ConnectionLaunch) (string, error) {
+func (s *Capability) Launch(ctx context.Context, command capabilityport.ConnectionLaunch) (string, error) {
 	s.mu.Lock()
 	var turn *run
 	if s.launch == nil {

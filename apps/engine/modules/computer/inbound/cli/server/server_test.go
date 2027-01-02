@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/dispatch"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	dispatchcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/dispatch"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/pkg/clock"
@@ -34,30 +34,32 @@ type engine struct {
 	listed []byte
 }
 
-func (e *engine) Load(string) (client.MemberLaunch, error) { return client.MemberLaunch{}, e.fails }
-func (e *engine) Join(context.Context, string) error       { return nil }
-func (e *engine) Capabilities() []string                   { return nil }
-func (e *engine) Done() <-chan struct{}                    { return e.done }
-func (e *engine) Close() error                             { e.once.Do(func() { close(e.done) }); return nil }
+func (e *engine) Load(string) (clientport.MemberLaunch, error) {
+	return clientport.MemberLaunch{}, e.fails
+}
+func (e *engine) Join(context.Context, string) error { return nil }
+func (e *engine) Capabilities() []string             { return nil }
+func (e *engine) Done() <-chan struct{}              { return e.done }
+func (e *engine) Close() error                       { e.once.Do(func() { close(e.done) }); return nil }
 func (e *engine) Leave(_ context.Context, unresolved bool) (bool, error) {
 	return unresolved, nil
 }
-func (e *engine) Open(context.Context, connector.Endpoint) (client.Member, error) { return e, nil }
+func (e *engine) Open(context.Context, connector.Endpoint) (clientport.Member, error) { return e, nil }
 func (e *engine) Observe(_ context.Context, asked func()) (bool, error) {
 	asked()
 	<-e.done
 	return false, errors.New("ended")
 }
-func (e *engine) Call(context.Context, client.MemberCall) (client.MemberAnswer, error) {
-	return client.MemberAnswer{}, nil
+func (e *engine) Call(context.Context, clientport.MemberCall) (clientport.MemberAnswer, error) {
+	return clientport.MemberAnswer{}, nil
 }
 
 type tools struct {
 	*engine
-	gate capability.ToolGate
+	gate capabilityport.ToolGate
 }
 
-func (t tools) Open(_ context.Context, session capability.ToolSession) (capability.ToolRegistry, func(context.Context), error) {
+func (t tools) Open(_ context.Context, session capabilityport.ToolSession) (capabilityport.ToolRegistry, func(context.Context), error) {
 	return tools{t.engine, session.Gate}, func(context.Context) {}, nil
 }
 
@@ -72,9 +74,9 @@ func (t tools) List() []byte {
 func (t tools) Call(ctx context.Context, name string, arguments []byte) ([]byte, error) {
 	switch name {
 	case "unknown":
-		return nil, capability.ErrUnknownTool
+		return nil, capabilityport.ErrUnknownTool
 	case "arguments":
-		return nil, capability.ErrArguments
+		return nil, capabilityport.ErrArguments
 	case "broken":
 		return nil, errors.New("secret")
 	case "panics":
@@ -90,31 +92,52 @@ type work struct {
 }
 
 // The tools "effect" and "refused" change something.
-func (w work) Effect() capability.ToolEffect {
-	return capability.ToolEffect{Effect: w.tool == "effect" || w.tool == "refused"}
+func (w work) Effect() capabilityport.ToolEffect {
+	return capabilityport.ToolEffect{Effect: w.tool == "effect" || w.tool == "refused"}
 }
-func (w work) Run(context.Context, capability.ToolAttempt) *document.Object {
+func (w work) Run(context.Context, capabilityport.ToolAttempt) *document.Object {
 	w.engine.begun <- string(w.body)
 	<-w.engine.held
 	status := "ok"
 	if w.tool == "refused" {
 		status = "refused"
 	}
-	return document.New(document.Pair{Key: "status", Value: status}, document.Pair{Key: "asked", Value: string(w.body)})
+	return document.New(document.Pair{
+		Key:   "status",
+		Value: status,
+	}, document.Pair{
+		Key:   "asked",
+		Value: string(w.body),
+	})
 }
-func (work) Fail(_ capability.ToolAttempt, status, code string) *document.Object {
-	return document.New(document.Pair{Key: "status", Value: status}, document.Pair{Key: "code", Value: code})
+func (work) Fail(_ capabilityport.ToolAttempt, status, code string) *document.Object {
+	return document.New(document.Pair{
+		Key:   "status",
+		Value: status,
+	}, document.Pair{
+		Key:   "code",
+		Value: code,
+	})
 }
-func (work) Finish(_ context.Context, _ capability.ToolAttempt, answer *document.Object) *document.Object {
+func (work) Finish(_ context.Context, _ capabilityport.ToolAttempt, answer *document.Object) *document.Object {
 	return answer
 }
 
 func newEngine() *engine {
-	return &engine{done: make(chan struct{}), held: make(chan struct{}), begun: make(chan string, 1000)}
+	return &engine{
+		done:  make(chan struct{}),
+		held:  make(chan struct{}),
+		begun: make(chan string, 1000),
+	}
 }
 
 func (e *engine) run(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-	opener, err := dispatch.New(dispatch.Deps{Entry: e, Tools: tools{engine: e}, Timers: clock.System{}, WithTimeout: context.WithTimeout})
+	opener, err := dispatchcap.New(dispatchcap.Deps{
+		Entry:       e,
+		Tools:       tools{engine: e},
+		Timers:      clock.System{},
+		WithTimeout: context.WithTimeout,
+	})
 	if err != nil {
 		panic(err)
 	}
@@ -225,8 +248,13 @@ func TestNothingIsTakenAfterALineThatCannotBeAnswered(t *testing.T) {
 	} {
 		calls := 0
 		s := &server{queue: newQueue(io.Discard, func() {}, func() {})}
-		s.protocol = &protocol{schemas: newSchemas(), send: func(string, func()) {}, trouble: func() {},
-			call: func(string, string, []byte, bool) { calls++ }, cancel: func(string) {}}
+		s.protocol = &protocol{
+			schemas: newSchemas(),
+			send:    func(string, func()) {},
+			trouble: func() {},
+			call:    func(string, string, []byte, bool) { calls++ },
+			cancel:  func(string) {},
+		}
 		s.read(newReader(strings.NewReader(c.first+"\n"+call+"\n"), 180), make(chan struct{}))
 		s.queue.flush(time.Minute)
 		if calls != c.calls {

@@ -10,7 +10,10 @@ func TestACloneOfResourcesSharesNothing(t *testing.T) {
 	if (*Resources)(nil).Clone() != nil {
 		t.Fatal("a clone of nothing")
 	}
-	original := &Resources{Executable: "/run", Client: &tunnel.Executable{Path: "/client"}}
+	original := &Resources{
+		Executable: "/run",
+		Client:     &tunnel.Executable{Path: "/client"},
+	}
 	copied := original.Clone()
 	original.Executable, original.Client.Path = "/moved", "/moved"
 	if copied.Executable != "/run" || copied.Client.Path != "/client" {

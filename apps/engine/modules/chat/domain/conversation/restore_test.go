@@ -13,9 +13,11 @@ import (
 
 func TestRestoreTakesOnlyTheUnsettledAdmissionOnce(t *testing.T) {
 	for _, tc := range []struct {
-		from, want Lifecycle
-		result     turn.CancelResult
-		id, turn   string
+		from   Lifecycle
+		want   Lifecycle
+		result turn.CancelResult
+		id     string
+		turn   string
 	}{
 		{Running, Cancelled, turn.CancelConfirmed, "task-1", "turn-1"},
 		{TabCompleted, Unknown, turn.CancelUnknown, "task-1", "turn-1"},
@@ -27,7 +29,11 @@ func TestRestoreTakesOnlyTheUnsettledAdmissionOnce(t *testing.T) {
 	} {
 		task := owned(1)
 		task.Lifecycle = tc.from
-		got := ok(t)(Registry{}.Restore(Stored{Tasks: []Tab{task}}, turn.Cancellation{TaskID: tc.id, TurnID: tc.turn, Result: tc.result}))
+		got := ok(t)(Registry{}.Restore(Stored{Tasks: []Tab{task}}, turn.Cancellation{
+			TaskID: tc.id,
+			TurnID: tc.turn,
+			Result: tc.result,
+		}))
 		if got.Stored().Tasks[0].Lifecycle != tc.want {
 			t.Fatal(tc, got.Stored())
 		}
@@ -35,20 +41,35 @@ func TestRestoreTakesOnlyTheUnsettledAdmissionOnce(t *testing.T) {
 }
 
 func TestRestoresAStoredStateOnce(t *testing.T) {
-	stored := Stored{Revision: 9, Tasks: []Tab{owned(1), owned(2)}}
+	stored := Stored{
+		Revision: 9,
+		Tasks:    []Tab{owned(1), owned(2)},
+	}
 	r := ok(t)(Registry{}.Restore(stored))
 	if r.Revision() != 9 || !slices.Equal(r.Stored().Tasks, stored.Tasks) {
 		t.Fatalf("%d %+v", r.Revision(), r.Stored().Tasks)
 	}
-	refused(t, r, domain.ErrOccupied)(r.Restore(Stored{Revision: 10, Tasks: []Tab{owned(3)}}))
+	refused(t, r, domain.ErrOccupied)(r.Restore(Stored{
+		Revision: 10,
+		Tasks:    []Tab{owned(3)},
+	}))
 	// A registry that was used and emptied is not a new one.
 	emptied := ok(t)(admit(t, Registry{}, 1).Close("task-1"))
 	refused(t, emptied, domain.ErrOccupied)(emptied.Restore(Stored{}))
 }
 
 func TestRestoresAThreadsTaskWhoseIdentitiesAreEqual(t *testing.T) {
-	thread := Tab{ID: "thread-1", SessionID: "thread-1", TurnID: "turn-1", Label: "Codex task 1", Lifecycle: Idle}
-	r := ok(t)(Registry{}.Restore(Stored{Revision: 3, Tasks: []Tab{thread, owned(2)}}))
+	thread := Tab{
+		ID:        "thread-1",
+		SessionID: "thread-1",
+		TurnID:    "turn-1",
+		Label:     "Codex task 1",
+		Lifecycle: Idle,
+	}
+	r := ok(t)(Registry{}.Restore(Stored{
+		Revision: 3,
+		Tasks:    []Tab{thread, owned(2)},
+	}))
 	if held(r, "thread-1") != thread {
 		t.Fatalf("%+v", held(r, "thread-1"))
 	}
@@ -94,13 +115,20 @@ func TestAnOwingAgentRestoresAsUnknown(t *testing.T) {
 	for _, agent := range agents {
 		task := owned(1)
 		task.Agent = agent
-		r := ok(t)(Registry{}.Restore(Stored{Revision: 4, Tasks: []Tab{task}}))
+		r := ok(t)(Registry{}.Restore(Stored{
+			Revision: 4,
+			Tasks:    []Tab{task},
+		}))
 		want, revision := task, uint64(4)
 		if agent.Phase == AgentRunning || agent.Phase == AgentCompleted && agent.Delivery != DeliveryAcknowledged {
 			settled, revision = settled+1, 5
 			want.Agent = AgentSummary{
-				Presence: Reported, Binding: agent.Binding, Phase: AgentUnknown, WorkspaceID: agent.WorkspaceID,
-				Delivery: DeliveryNone, Enforcement: EnforcementNone,
+				Presence:    Reported,
+				Binding:     agent.Binding,
+				Phase:       AgentUnknown,
+				WorkspaceID: agent.WorkspaceID,
+				Delivery:    DeliveryNone,
+				Enforcement: EnforcementNone,
 			}
 		}
 		if got := held(r, "task-1"); got != want || r.Revision() != revision {
@@ -122,11 +150,17 @@ func TestRunningTurnsAndOwingAgentsAreOneStep(t *testing.T) {
 	running, owing, both := owned(1), owned(2), owned(3)
 	running.Lifecycle, both.Lifecycle = Running, Running
 	owing.Agent, both.Agent = summary(AgentRunning, DeliveryNone), summary(AgentCompleted, DeliveryPending)
-	r := ok(t)(Registry{}.Restore(Stored{Revision: 4, Tasks: []Tab{running, owing, both}}))
+	r := ok(t)(Registry{}.Restore(Stored{
+		Revision: 4,
+		Tasks:    []Tab{running, owing, both},
+	}))
 	if r.Revision() != 5 {
 		t.Fatal(r.Revision())
 	}
-	refused(t, Registry{}, domain.ErrRevision)(Registry{}.Restore(Stored{Revision: maxInteger, Tasks: []Tab{owing}}))
+	refused(t, Registry{}, domain.ErrRevision)(Registry{}.Restore(Stored{
+		Revision: maxInteger,
+		Tasks:    []Tab{owing},
+	}))
 }
 
 func TestRestoreRefusesAllOfABadState(t *testing.T) {
@@ -145,7 +179,10 @@ func TestRestoreRefusesAllOfABadState(t *testing.T) {
 		{Stored{Tasks: []Tab{owned(1), twin}}, domain.ErrDuplicate},
 		{Stored{Tasks: []Tab{owned(1), owned(2), owned(3), owned(4), owned(5), owned(6)}}, domain.ErrCapacity},
 		{Stored{Revision: maxInteger + 1}, domain.ErrRevision},
-		{Stored{Revision: maxInteger, Tasks: []Tab{busy}}, domain.ErrRevision},
+		{Stored{
+			Revision: maxInteger,
+			Tasks:    []Tab{busy},
+		}, domain.ErrRevision},
 	} {
 		refused(t, r, c.want)(r.Restore(c.stored))
 	}
@@ -157,9 +194,12 @@ func TestRestoreRefusesAllOfABadState(t *testing.T) {
 // to the codec.
 func valueCases() map[string]error {
 	cases := map[string]error{
-		"6 tasks": domain.ErrCapacity, "running task at the largest revision": domain.ErrRevision, "revision 2^53": domain.ErrRevision,
-		"duplicate taskId across tasks": domain.ErrDuplicate, "duplicate sessionId across tasks": domain.ErrDuplicate,
-		"duplicate turnId across tasks": domain.ErrDuplicate,
+		"6 tasks":                              domain.ErrCapacity,
+		"running task at the largest revision": domain.ErrRevision,
+		"revision 2^53":                        domain.ErrRevision,
+		"duplicate taskId across tasks":        domain.ErrDuplicate,
+		"duplicate sessionId across tasks":     domain.ErrDuplicate,
+		"duplicate turnId across tasks":        domain.ErrDuplicate,
 	}
 	for _, name := range []string{
 		"golden-empty", "golden-full", "golden-optional", "golden-longest", "5 tasks", "no tasks",
@@ -224,22 +264,31 @@ func fields(t *testing.T, document string) Stored {
 	for _, each := range root["tasks"].([]any) {
 		object := each.(map[string]any)
 		task := Tab{
-			ID: text(object, "taskId"), SessionID: text(object, "sessionId"), TurnID: text(object, "turnId"),
-			Label: text(object, "label"), RequestedModel: text(object, "requestedModel"),
-			ObservedModel: text(object, "observedModel"), RequestedMode: text(object, "requestedMode"),
-			ObservedMode: text(object, "observedMode"), HasComputer: object["hasComputer"].(bool),
-			Pinned: object["pinned"].(bool), Lifecycle: Lifecycle(text(object, "lifecycle")),
+			ID:              text(object, "taskId"),
+			SessionID:       text(object, "sessionId"),
+			TurnID:          text(object, "turnId"),
+			Label:           text(object, "label"),
+			RequestedModel:  text(object, "requestedModel"),
+			ObservedModel:   text(object, "observedModel"),
+			RequestedMode:   text(object, "requestedMode"),
+			ObservedMode:    text(object, "observedMode"),
+			HasComputer:     object["hasComputer"].(bool),
+			Pinned:          object["pinned"].(bool),
+			Lifecycle:       Lifecycle(text(object, "lifecycle")),
 			ConversationURL: text(object, "conversationUrl"),
 		}
 		if value, present := object["agent"]; present {
 			task.Agent.Presence = Cleared
 			if agent, reported := value.(map[string]any); reported {
 				task.Agent = AgentSummary{
-					Presence: Reported, Binding: text(agent, "assignmentBindingSha256"),
-					Phase: AgentPhase(text(agent, "phase")), WorkspaceID: text(agent, "workspaceId"),
+					Presence:        Reported,
+					Binding:         text(agent, "assignmentBindingSha256"),
+					Phase:           AgentPhase(text(agent, "phase")),
+					WorkspaceID:     text(agent, "workspaceId"),
 					Delivery:        Delivery(text(agent, "parentDelivery")),
 					Enforcement:     Enforcement(text(agent, "workspaceEnforcement")),
-					ResultAvailable: agent["resultAvailable"].(bool), Observation: Observation(text(agent, "observation")),
+					ResultAvailable: agent["resultAvailable"].(bool),
+					Observation:     Observation(text(agent, "observation")),
 				}
 			}
 		}
@@ -247,9 +296,11 @@ func fields(t *testing.T, document string) Stored {
 			task.Context.Presence = Cleared
 			if context, reported := value.(map[string]any); reported {
 				task.Context = ContextSummary{
-					Presence: Reported, Epoch: uint64(context["epoch"].(float64)),
-					Phase:  session.Phase(text(context, "phase")),
-					Source: session.Source(text(context, "source")), Code: text(context, "code"),
+					Presence: Reported,
+					Epoch:    uint64(context["epoch"].(float64)),
+					Phase:    session.Phase(text(context, "phase")),
+					Source:   session.Source(text(context, "source")),
+					Code:     text(context, "code"),
 				}
 			}
 		}

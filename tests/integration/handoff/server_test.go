@@ -28,7 +28,11 @@ import (
 // answers.
 type appServer struct {
 	// The host facts it reports. Set them before the first connection.
-	home, projectID, projectPath, model, effort string
+	home        string
+	projectID   string
+	projectPath string
+	model       string
+	effort      string
 
 	listener net.Listener
 	serving  sync.WaitGroup
@@ -58,14 +62,19 @@ type peer struct {
 }
 
 type thread struct {
-	id, projectID, cwd, model string
+	id        string
+	projectID string
+	cwd       string
+	model     string
 
 	unloaded bool
 	turns    []*servedTurn
 }
 
 type servedTurn struct {
-	id, status, final string
+	id     string
+	status string
+	final  string
 	// clientID is what the sender of the first input called it, and named that of
 	// each later one that was given a name.
 	clientID string
@@ -75,7 +84,10 @@ type servedTurn struct {
 	worked []map[string]any
 }
 
-type hold struct{ arrived, release chan struct{} }
+type hold struct {
+	arrived chan struct{}
+	release chan struct{}
+}
 
 // counted is a hold on the request that left counts down to.
 type counted struct {
@@ -85,7 +97,11 @@ type counted struct {
 }
 
 // delayed is a request the server has accepted and applies only when told to.
-type delayed struct{ arrived, release, applied chan struct{} }
+type delayed struct {
+	arrived chan struct{}
+	release chan struct{}
+	applied chan struct{}
+}
 
 func serve(t *testing.T, socket string, s *appServer) {
 	t.Helper()
@@ -222,9 +238,13 @@ func (s *appServer) converse(p *peer, released <-chan struct{}) {
 		reply := map[string]any{"id": message.ID}
 		result, err := s.answer(message.Method, message.Params)
 		if message.Method == "thread/resume" && err == nil {
-			if p.send(map[string]any{"method": "thread/status/changed", "params": map[string]any{
-				"threadId": message.Params["threadId"], "status": map[string]any{"type": "idle"},
-			}}) != nil {
+			if p.send(map[string]any{
+				"method": "thread/status/changed",
+				"params": map[string]any{
+					"threadId": message.Params["threadId"],
+					"status":   map[string]any{"type": "idle"},
+				},
+			}) != nil {
 				return
 			}
 		}
@@ -232,7 +252,10 @@ func (s *appServer) converse(p *peer, released <-chan struct{}) {
 			close(late.applied)
 		}
 		if err != nil {
-			reply["error"] = map[string]any{"code": -32600, "message": err.Error()}
+			reply["error"] = map[string]any{
+				"code":    -32600,
+				"message": err.Error(),
+			}
 		} else {
 			reply["result"] = result
 		}
@@ -293,17 +316,36 @@ func (s *appServer) answer(method string, params map[string]any) (map[string]any
 	case "initialize":
 		// "macos" on every system: the client accepts nothing else. A run on
 		// Linux is no evidence of a Linux app server.
-		return map[string]any{"codexHome": s.home, "platformFamily": "unix", "platformOs": "macos", "userAgent": "app-server-stand-in"}, nil
+		return map[string]any{
+			"codexHome":      s.home,
+			"platformFamily": "unix",
+			"platformOs":     "macos",
+			"userAgent":      "app-server-stand-in",
+		}, nil
 	case "model/list":
-		return page(params, []any{map[string]any{"id": "catalogue-" + s.model, "model": s.model, "displayName": "Stand-in model", "hidden": false,
-			"supportedReasoningEfforts": []any{map[string]any{"reasoningEffort": s.effort}}, "defaultReasoningEffort": s.effort}}), nil
+		return page(params, []any{map[string]any{
+			"id":                        "catalogue-" + s.model,
+			"model":                     s.model,
+			"displayName":               "Stand-in model",
+			"hidden":                    false,
+			"supportedReasoningEfforts": []any{map[string]any{"reasoningEffort": s.effort}},
+			"defaultReasoningEffort":    s.effort,
+		}}), nil
 	case "project/list":
-		return page(params, []any{map[string]any{"id": s.projectID, "roots": []any{map[string]any{"path": s.projectPath}}}}), nil
+		return page(params, []any{map[string]any{
+			"id":    s.projectID,
+			"roots": []any{map[string]any{"path": s.projectPath}},
+		}}), nil
 	case "thread/start":
 		if text("projectId") != s.projectID {
 			return nil, errors.New("unknown project")
 		}
-		started := &thread{id: "thread-" + strconv.Itoa(len(s.threads)+1), projectID: s.projectID, cwd: text("cwd"), model: text("model")}
+		started := &thread{
+			id:        "thread-" + strconv.Itoa(len(s.threads)+1),
+			projectID: s.projectID,
+			cwd:       text("cwd"),
+			model:     text("model"),
+		}
 		s.threads = append(s.threads, started)
 		return s.loaded(started, text("sandbox"), text("approvalPolicy")), nil
 	}
@@ -339,7 +381,12 @@ func (s *appServer) answer(method string, params map[string]any) (map[string]any
 		if active != nil {
 			return nil, errors.New("a turn is active")
 		}
-		started := &servedTurn{id: found.id + "-turn-" + strconv.Itoa(len(found.turns)+1), status: "inProgress", inputs: inputs(params), clientID: text("clientUserMessageId")}
+		started := &servedTurn{
+			id:       found.id + "-turn-" + strconv.Itoa(len(found.turns)+1),
+			status:   "inProgress",
+			inputs:   inputs(params),
+			clientID: text("clientUserMessageId"),
+		}
 		found.turns = append(found.turns, started)
 		return map[string]any{"turn": started.describe()}, nil
 	case "turn/steer":
@@ -387,14 +434,32 @@ func (s *appServer) answer(method string, params map[string]any) (map[string]any
 				if name != "" {
 					clientID = name
 				}
-				rows = append(rows, map[string]any{"turnId": each.id, "item": map[string]any{"id": each.id + "-input-" + strconv.Itoa(n+1), "type": "userMessage", "clientId": clientID,
-					"content": []any{map[string]any{"type": "text", "text": input, "text_elements": []any{}}}}})
+				rows = append(rows, map[string]any{
+					"turnId": each.id,
+					"item": map[string]any{
+						"id":       each.id + "-input-" + strconv.Itoa(n+1),
+						"type":     "userMessage",
+						"clientId": clientID,
+						"content":  []any{map[string]any{"type": "text", "text": input, "text_elements": []any{}}},
+					},
+				})
 			}
 			for _, item := range each.worked {
-				rows = append(rows, map[string]any{"turnId": each.id, "item": item})
+				rows = append(rows, map[string]any{
+					"turnId": each.id,
+					"item":   item,
+				})
 			}
 			if each.status == "completed" {
-				rows = append(rows, map[string]any{"turnId": each.id, "item": map[string]any{"id": each.id + "-final", "type": "agentMessage", "phase": "final_answer", "text": each.final}})
+				rows = append(rows, map[string]any{
+					"turnId": each.id,
+					"item": map[string]any{
+						"id":    each.id + "-final",
+						"type":  "agentMessage",
+						"phase": "final_answer",
+						"text":  each.final,
+					},
+				})
 			}
 		}
 		return page(params, rows), nil
@@ -415,7 +480,10 @@ func page(params map[string]any, rows []any) map[string]any {
 	if to < len(rows) {
 		next = strconv.Itoa(to)
 	}
-	return map[string]any{"data": rows[from:to], "nextCursor": next}
+	return map[string]any{
+		"data":       rows[from:to],
+		"nextCursor": next,
+	}
 }
 
 func inputs(params map[string]any) (texts []string) {
@@ -429,13 +497,26 @@ func inputs(params map[string]any) (texts []string) {
 }
 
 func (s *appServer) loaded(found *thread, sandbox, approval string) map[string]any {
-	kind := map[string]string{"read-only": "readOnly", "workspace-write": "workspaceWrite"}[sandbox]
-	return map[string]any{"thread": s.describe(found), "cwd": found.cwd, "model": found.model,
-		"approvalPolicy": approval, "sandbox": map[string]any{"type": kind}}
+	kind := map[string]string{
+		"read-only":       "readOnly",
+		"workspace-write": "workspaceWrite",
+	}[sandbox]
+	return map[string]any{
+		"thread":         s.describe(found),
+		"cwd":            found.cwd,
+		"model":          found.model,
+		"approvalPolicy": approval,
+		"sandbox":        map[string]any{"type": kind},
+	}
 }
 
 func (s *appServer) describe(t *thread) map[string]any {
-	return map[string]any{"id": t.id, "projectId": t.projectID, "cwd": t.cwd, "model": t.model}
+	return map[string]any{
+		"id":        t.id,
+		"projectId": t.projectID,
+		"cwd":       t.cwd,
+		"model":     t.model,
+	}
 }
 
 func (s *appServer) find(id string) *thread {
@@ -454,7 +535,12 @@ func (t *thread) active() *servedTurn {
 	return nil
 }
 
-func (t *servedTurn) describe() map[string]any { return map[string]any{"id": t.id, "status": t.status} }
+func (t *servedTurn) describe() map[string]any {
+	return map[string]any{
+		"id":     t.id,
+		"status": t.status,
+	}
+}
 
 // The script. Every control acts on the server only: no engine takes part.
 
@@ -519,7 +605,12 @@ func (s *appServer) startByHand(t *testing.T, threadID, text string) {
 	if found == nil || found.active() != nil {
 		t.Fatal("no idle thread to type into", threadID)
 	}
-	found.turns = append(found.turns, &servedTurn{id: found.id + "-turn-" + strconv.Itoa(len(found.turns)+1), status: "inProgress", inputs: []string{text}, clientID: "codex-window-message"})
+	found.turns = append(found.turns, &servedTurn{
+		id:       found.id + "-turn-" + strconv.Itoa(len(found.turns)+1),
+		status:   "inProgress",
+		inputs:   []string{text},
+		clientID: "codex-window-message",
+	})
 }
 
 // work has the active turn of a thread report one successful command and one
@@ -534,9 +625,19 @@ func (s *appServer) work(t *testing.T, threadID, path string) {
 	}
 	turn := found.active()
 	turn.worked = append(turn.worked,
-		map[string]any{"id": turn.id + "-command", "type": "commandExecution", "status": "completed", "exitCode": 0, "command": "go test ./..."},
-		map[string]any{"id": turn.id + "-change", "type": "fileChange", "status": "completed",
-			"changes": []any{map[string]any{"path": path, "kind": map[string]any{"type": "update"}, "diff": "-a\n+b\n"}}})
+		map[string]any{
+			"id":       turn.id + "-command",
+			"type":     "commandExecution",
+			"status":   "completed",
+			"exitCode": 0,
+			"command":  "go test ./...",
+		},
+		map[string]any{
+			"id":      turn.id + "-change",
+			"type":    "fileChange",
+			"status":  "completed",
+			"changes": []any{map[string]any{"path": path, "kind": map[string]any{"type": "update"}, "diff": "-a\n+b\n"}},
+		})
 }
 
 // grow has the active turn of a thread report that many more items.
@@ -550,7 +651,10 @@ func (s *appServer) grow(t *testing.T, threadID string, items int) {
 	}
 	turn := found.active()
 	for range items {
-		turn.worked = append(turn.worked, map[string]any{"id": turn.id + "-reasoning-" + strconv.Itoa(len(turn.worked)+1), "type": "reasoning"})
+		turn.worked = append(turn.worked, map[string]any{
+			"id":   turn.id + "-reasoning-" + strconv.Itoa(len(turn.worked)+1),
+			"type": "reasoning",
+		})
 	}
 }
 
@@ -615,8 +719,11 @@ func (s *appServer) askApproval(t *testing.T, threadID string) {
 	if active == nil {
 		t.Fatal("no active turn to ask for on", threadID)
 	}
-	sent := s.broadcast(map[string]any{"id": "approval-" + active.id, "method": "item/commandExecution/requestApproval",
-		"params": map[string]any{"threadId": threadID, "turnId": active.id, "itemId": active.id + "-command"}})
+	sent := s.broadcast(map[string]any{
+		"id":     "approval-" + active.id,
+		"method": "item/commandExecution/requestApproval",
+		"params": map[string]any{"threadId": threadID, "turnId": active.id, "itemId": active.id + "-command"},
+	})
 	if sent != 1 {
 		t.Fatal("the approval request did not reach the one client", sent)
 	}
@@ -624,11 +731,17 @@ func (s *appServer) askApproval(t *testing.T, threadID string) {
 
 // changeAccount tells every connected client that the signed-in account changed.
 func (s *appServer) changeAccount() {
-	s.broadcast(map[string]any{"method": "account/updated", "params": map[string]any{}})
+	s.broadcast(map[string]any{
+		"method": "account/updated",
+		"params": map[string]any{},
+	})
 }
 
 func (s *appServer) tell(method string, threadID, turn any) {
-	s.broadcast(map[string]any{"method": method, "params": map[string]any{"threadId": threadID, "turn": turn}})
+	s.broadcast(map[string]any{
+		"method": method,
+		"params": map[string]any{"threadId": threadID, "turn": turn},
+	})
 }
 
 // broadcast sends to every connected client and counts the sends that succeeded.

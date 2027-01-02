@@ -3,8 +3,8 @@ package handoff
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -12,17 +12,20 @@ import (
 // ResultCommand asks for the text of one dispatch. What it sees of a running turn
 // it also stores.
 type ResultCommand struct {
-	TaskID, DispatchID string
+	TaskID     string
+	DispatchID string
 }
 
 // ResultResult is of one dispatch, also after a later one. Text is final only
 // when Retained, which a completed turn whose text could not be read is not.
 // Observed is that of StatusResult.
 type ResultResult struct {
-	TaskID, DispatchID string
-	Lifecycle          task.Lifecycle
-	Retained, Observed bool
-	Text               string
+	TaskID     string
+	DispatchID string
+	Lifecycle  task.Lifecycle
+	Retained   bool
+	Observed   bool
+	Text       string
 }
 
 func (s *Service) Result(ctx context.Context, cmd ResultCommand) (*ResultResult, error) {
@@ -40,11 +43,11 @@ func (s *Service) Result(ctx context.Context, cmd ResultCommand) (*ResultResult,
 }
 
 // answered is the answer of the dispatch of a row that may be told under reader.
-func (s *Service) answered(ctx context.Context, one call, reader *capability.HandoffGrant, found *repo.Snapshot, cmd ResultCommand) (*ResultResult, error) {
+func (s *Service) answered(ctx context.Context, one call, reader *capabilityport.HandoffGrant, found *repoport.Snapshot, cmd ResultCommand) (*ResultResult, error) {
 	// An ended row asks no Codex.
 	looking, end := s.looking(ctx)
 	defer end()
-	var observing *capability.HandoffGrant
+	var observing *capabilityport.HandoffGrant
 	if found.Task.Unsettled(found.Pending) {
 		observing = s.witnessing(looking, one, found.Task.Binding())
 	}
@@ -62,7 +65,10 @@ func (s *Service) answered(ctx context.Context, one call, reader *capability.Han
 	if !op.Settled {
 		return nil, domain.ErrUnknown
 	}
-	out := &ResultResult{TaskID: cmd.TaskID, DispatchID: cmd.DispatchID}
+	out := &ResultResult{
+		TaskID:     cmd.TaskID,
+		DispatchID: cmd.DispatchID,
+	}
 	if op.Receipt.State == task.Rejected {
 		out.Lifecycle, out.Observed = task.Refused, true
 	} else {

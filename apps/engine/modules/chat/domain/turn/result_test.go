@@ -13,7 +13,11 @@ func TestKnownResultSurvivesLostDeliveryAndUnknownIsSticky(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result := Result{ID: "result-a", Outcome: Completed, Code: "COMPLETED"}
+	result := Result{
+		ID:      "result-a",
+		Outcome: Completed,
+		Code:    "COMPLETED",
+	}
 	turn, err = turn.Finish(b, result)
 	if err != nil {
 		t.Fatal(err)
@@ -31,15 +35,28 @@ func TestKnownResultSurvivesLostDeliveryAndUnknownIsSticky(t *testing.T) {
 	if _, err := turn.Acknowledge(turn.identity(), "foreign"); !errors.Is(err, domain.ErrTurnCorrelation) {
 		t.Fatal(err)
 	}
-	if _, err := turn.Finish(b, Result{ID: "different", Outcome: Completed, Code: "COMPLETED"}); !errors.Is(err, domain.ErrTurnConflict) {
+	if _, err := turn.Finish(b, Result{
+		ID:      "different",
+		Outcome: Completed,
+		Code:    "COMPLETED",
+	}); !errors.Is(err, domain.ErrTurnConflict) {
 		t.Fatal(err)
 	}
 	unknown, b := running(t)
-	unknown, err = unknown.Finish(b, Result{ID: "unknown-a", Outcome: UnknownOutcome, Code: "SEND_REPLY_LOST"})
+	unknown, err = unknown.Finish(b, Result{
+		ID:      "unknown-a",
+		Outcome: UnknownOutcome,
+		Code:    "SEND_REPLY_LOST",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := unknown.Settle(QuiescenceEvidence{Binding: b, ResultID: "unknown-a", Sequence: 1, Confirmed: true}); !errors.Is(err, domain.ErrTurnUnsettled) {
+	if _, err := unknown.Settle(QuiescenceEvidence{
+		Binding:   b,
+		ResultID:  "unknown-a",
+		Sequence:  1,
+		Confirmed: true,
+	}); !errors.Is(err, domain.ErrTurnUnsettled) {
 		t.Fatal(err)
 	}
 	if _, err := unknown.Finish(b, result); !errors.Is(err, domain.ErrTurnConflict) {

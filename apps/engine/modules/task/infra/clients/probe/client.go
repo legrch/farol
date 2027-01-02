@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
@@ -33,17 +33,22 @@ const (
 
 // Client probes in private folders below one scratch root, and removes each.
 type Client struct {
-	root            string
-	version, schema limits
-	now             func() time.Time
+	root    string
+	version limits
+	schema  limits
+	now     func() time.Time
 }
 
-var _ client.CodexPick = (*Client)(nil)
+var _ clientport.CodexPick = (*Client)(nil)
 
 // New is inert. The scratch root is created by the first probe.
 func New(scratchRoot string) *Client {
-	return &Client{root: scratchRoot, version: limits{versionTime, outputBytes, endGrace},
-		schema: limits{schemaTime, outputBytes, endGrace}, now: time.Now}
+	return &Client{
+		root:    scratchRoot,
+		version: limits{versionTime, outputBytes, endGrace},
+		schema:  limits{schemaTime, outputBytes, endGrace},
+		now:     time.Now,
+	}
 }
 
 // NewCheck is the probe of a check of a Codex. It works below the folder of the
@@ -91,10 +96,18 @@ func (c *Client) examine(ctx context.Context, name string, before pinned) (codex
 	if err != nil {
 		return codex.Probed{}, incompatible(err, output)
 	}
-	found := codex.Probed{Path: before.path, SHA256: before.sha256, Version: versionOf(output), Protocol: codex.Protocol, SchemaSHA256: base,
-		Handoff: witness(files.handoff(output)), Followup: witness(files.control(output, followup)),
-		Message: witness(files.control(output, message)), Interrupt: witness(files.control(output, interrupt)),
-		Unattended: witness(files.control(output, unattended))}
+	found := codex.Probed{
+		Path:         before.path,
+		SHA256:       before.sha256,
+		Version:      versionOf(output),
+		Protocol:     codex.Protocol,
+		SchemaSHA256: base,
+		Handoff:      witness(files.handoff(output)),
+		Followup:     witness(files.control(output, followup)),
+		Message:      witness(files.control(output, message)),
+		Interrupt:    witness(files.control(output, interrupt)),
+		Unattended:   witness(files.control(output, unattended)),
+	}
 	// The schema does not say what Codex does with the turn that an interrupt names.
 	if found.Interrupt.Supported() && !codex.Interrupts(found.Version) {
 		found.Interrupt = codex.Witness{Code: codex.InterruptLacking}
@@ -128,7 +141,11 @@ func incompatible(err error, output string) error {
 	if errors.As(err, &failed) {
 		detail = failed.Code
 	}
-	return &domain.CodexFailure{Code: codex.Incompatible, Detail: detail, Version: versionOf(output)}
+	return &domain.CodexFailure{
+		Code:    codex.Incompatible,
+		Detail:  detail,
+		Version: versionOf(output),
+	}
 }
 
 // folder is a new private one, by its canonical path.

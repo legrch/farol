@@ -10,8 +10,20 @@ func TestOriginalVariantNames(t *testing.T) {
 }
 
 func TestAnOriginalAnswersItsOwnAskAlone(t *testing.T) {
-	original := Original{OperationID: "operation", Binding: Binding{TaskID: "task"}, Source: RetainedAgent, SourceBoundary: "message"}
-	ask := SummaryAsk{Binding: original.Binding, Request: Request{OperationID: "operation", Source: RetainedAgent, SourceBoundary: "message"}}
+	original := Original{
+		OperationID:    "operation",
+		Binding:        Binding{TaskID: "task"},
+		Source:         RetainedAgent,
+		SourceBoundary: "message",
+	}
+	ask := SummaryAsk{
+		Binding: original.Binding,
+		Request: Request{
+			OperationID:    "operation",
+			Source:         RetainedAgent,
+			SourceBoundary: "message",
+		},
+	}
 	if !original.Answers(ask) {
 		t.Fatal("its own")
 	}

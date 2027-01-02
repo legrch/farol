@@ -16,13 +16,36 @@ import (
 
 func sending() wire.ChatReadonlySubmit {
 	model := "alias"
-	return wire.ChatReadonlySubmit{OperationId: id, Facts: wire.ChatTaskFacts{BuildId: "build"}, Saved: true, Confirmed: true, Requested: wire.ChatModelRequest{Model: &model},
-		Profiles: []wire.ChatBrowserModelProfile{},
-		Policy:   wire.ChatModelPolicy{DefaultHarness: "h", Harnesses: []wire.ChatHarnessPolicy{{Name: "h", DefaultModel: "alias", Models: []wire.ChatConfiguredModel{{Alias: "alias", Model: "m"}}}}}}
+	return wire.ChatReadonlySubmit{
+		OperationId: id,
+		Facts:       wire.ChatTaskFacts{BuildId: "build"},
+		Saved:       true,
+		Confirmed:   true,
+		Requested:   wire.ChatModelRequest{Model: &model},
+		Profiles:    []wire.ChatBrowserModelProfile{},
+		Policy: wire.ChatModelPolicy{
+			DefaultHarness: "h",
+			Harnesses: []wire.ChatHarnessPolicy{{
+				Name:         "h",
+				DefaultModel: "alias",
+				Models: []wire.ChatConfiguredModel{{
+					Alias: "alias",
+					Model: "m",
+				}},
+			}},
+		},
+	}
 }
 
 func captured() selection.Capture {
-	return selection.Capture{Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: key, ModelID: "m", Effort: "high", Mode: "standard"},
+	return selection.Capture{Selection: selection.Selection{
+		Provider:  "farol",
+		Alias:     "chatgpt",
+		AccountID: key,
+		ModelID:   "m",
+		Effort:    "high",
+		Mode:      "standard",
+	},
 		Resolution: selection.ModelResolution{ConfigSHA256: strings.Repeat("c", 64)}}
 }
 
@@ -37,8 +60,25 @@ func submitted(t *testing.T, owner *owned, body wire.ChatReadonlySubmit) wire.Ch
 }
 
 func TestASendIsTakenWholeAndAnswersItsTurn(t *testing.T) {
-	running := read.Turn{HandleID: "handle", Binding: turn.TurnBinding{ProfileID: "p", BackendGeneration: "b", OwnerID: "o", SessionID: "s", TaskID: "t", TaskEpoch: 1, ParticipantID: "a", TurnID: "u", OperationID: "i", TurnGeneration: 2}}
-	owner := &owned{sent: readsvc.SubmitResult{Started: &readsvc.Started{Turn: running, Capture: captured()}}}
+	running := read.Turn{
+		HandleID: "handle",
+		Binding: turn.TurnBinding{
+			ProfileID:         "p",
+			BackendGeneration: "b",
+			OwnerID:           "o",
+			SessionID:         "s",
+			TaskID:            "t",
+			TaskEpoch:         1,
+			ParticipantID:     "a",
+			TurnID:            "u",
+			OperationID:       "i",
+			TurnGeneration:    2,
+		},
+	}
+	owner := &owned{sent: readsvc.SubmitResult{Started: &readsvc.Started{
+		Turn:    running,
+		Capture: captured(),
+	}}}
 	answer := submitted(t, owner, sending())
 	if answer.Dropped || answer.Code != nil || answer.Started.Handle.HandleId != "handle" || answer.Started.Handle.Binding.TurnGeneration != "2" || answer.Started.Selection.AccountId != key {
 		t.Fatal(answer)
@@ -68,12 +108,22 @@ func TestASendIsTakenWholeAndAnswersItsTurn(t *testing.T) {
 func asking() wire.ChatReadonlySubmit {
 	body := sending()
 	profile := func(name string) wire.ChatBrowserModelProfile {
-		return wire.ChatBrowserModelProfile{Id: name, Executor: "chatgpt", RuntimeModel: "chatgpt", ModelId: name, DefaultEffort: "high", Mode: "standard",
-			Efforts: []wire.ChatModelEffort{{Requested: "high", Resolved: "high"}, {Requested: "low", Resolved: "low"}}}
+		return wire.ChatBrowserModelProfile{
+			Id:            name,
+			Executor:      "chatgpt",
+			RuntimeModel:  "chatgpt",
+			ModelId:       name,
+			DefaultEffort: "high",
+			Mode:          "standard",
+			Efforts:       []wire.ChatModelEffort{{Requested: "high", Resolved: "high"}, {Requested: "low", Resolved: "low"}},
+		}
 	}
 	body.Profiles = []wire.ChatBrowserModelProfile{profile("one"), profile("two")}
-	body.Policy.Harnesses = append(body.Policy.Harnesses, wire.ChatHarnessPolicy{Name: "other", DefaultModel: "alias",
-		Models: []wire.ChatConfiguredModel{{Alias: "alias", Model: "m"}, {Alias: "second", Model: "n"}}})
+	body.Policy.Harnesses = append(body.Policy.Harnesses, wire.ChatHarnessPolicy{
+		Name:         "other",
+		DefaultModel: "alias",
+		Models:       []wire.ChatConfiguredModel{{Alias: "alias", Model: "m"}, {Alias: "second", Model: "n"}},
+	})
 	return body
 }
 
@@ -124,7 +174,10 @@ func TestTheDigestIsThatOfTheWholeModelQuestion(t *testing.T) {
 }
 
 func TestARefusedSendNamesItsReason(t *testing.T) {
-	owner := &owned{sent: readsvc.SubmitResult{Code: "CHATGPT_TASK_PREVIEW_EXPIRED", Dropped: true}}
+	owner := &owned{sent: readsvc.SubmitResult{
+		Code:    "CHATGPT_TASK_PREVIEW_EXPIRED",
+		Dropped: true,
+	}}
 	if answer := submitted(t, owner, sending()); answer.Started != nil || !answer.Dropped || *answer.Code != "CHATGPT_TASK_PREVIEW_EXPIRED" {
 		t.Fatal(answer)
 	}

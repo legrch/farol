@@ -7,24 +7,28 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/policy"
 )
 
 type Deps struct {
-	Decoder   client.TaskModelPolicyDecoder
-	Digester  client.TaskModelPolicyDigester
+	Decoder   clientport.TaskModelPolicyDecoder
+	Digester  clientport.TaskModelPolicyDigester
 	Supported []string
 }
 
 type Capability struct {
-	decoder   client.TaskModelPolicyDecoder
-	digester  client.TaskModelPolicyDigester
+	decoder   clientport.TaskModelPolicyDecoder
+	digester  clientport.TaskModelPolicyDigester
 	supported []string
 }
 
 func New(d Deps) *Capability {
-	return &Capability{decoder: d.Decoder, digester: d.Digester, supported: slices.Clone(d.Supported)}
+	return &Capability{
+		decoder:   d.Decoder,
+		digester:  d.Digester,
+		supported: slices.Clone(d.Supported),
+	}
 }
 
 func (c *Capability) snapshot(ctx context.Context, config []byte) (*policy.Policy, policy.Status) {

@@ -20,14 +20,15 @@ const lookPeriod = 250 * time.Millisecond
 type WatchResult struct {
 	Sequence uint64
 	connector.Process
-	OwnerStops     uint64
-	Step           connection.Step
-	Outcome        Status
-	Busy, Reserved bool
-	Folder         connector.FolderCheck
-	Restoring      bool
-	Earlier        connector.EarlierClient
-	Reports        []connection.Reported
+	OwnerStops uint64
+	Step       connection.Step
+	Outcome    Status
+	Busy       bool
+	Reserved   bool
+	Folder     connector.FolderCheck
+	Restoring  bool
+	Earlier    connector.EarlierClient
+	Reports    []connection.Reported
 }
 
 // Watch answers the shown state as soon as it is later than after,
@@ -55,14 +56,15 @@ func (s *Capability) Watch(ctx context.Context, after uint64) *WatchResult {
 // look is what one look at the owners saw.
 type look struct {
 	connector.Process
-	Busy, Reserved bool
-	Folder         connector.FolderCheck
-	Restoring      bool
-	Earlier        connector.EarlierClient
-	stops          uint64
-	step           connection.Step
-	outcome        Status
-	reported       uint64
+	Busy      bool
+	Reserved  bool
+	Folder    connector.FolderCheck
+	Restoring bool
+	Earlier   connector.EarlierClient
+	stops     uint64
+	step      connection.Step
+	outcome   Status
+	reported  uint64
 }
 
 // look asks the owners and numbers what it saw where that is new. One look runs
@@ -75,7 +77,11 @@ func (s *Capability) look(ctx context.Context) (*WatchResult, <-chan struct{}, b
 	s.mu.Lock()
 	changed, launching := s.changed, s.launching
 	s.mu.Unlock()
-	seen := look{Process: s.deps.Starts.State(), Busy: s.deps.Busy(), Reserved: s.deps.Taken()}
+	seen := look{
+		Process:  s.deps.Starts.State(),
+		Busy:     s.deps.Busy(),
+		Reserved: s.deps.Taken(),
+	}
 	seen.Folder, seen.Restoring = s.deps.Resume.View(context.WithoutCancel(ctx))
 	if launching && !seen.Restoring {
 		s.launched()
@@ -91,7 +97,17 @@ func (s *Capability) look(ctx context.Context) (*WatchResult, <-chan struct{}, b
 		s.sequence++
 		s.shown = seen
 	}
-	return &WatchResult{Sequence: s.sequence, OwnerStops: seen.stops, Step: seen.step, Outcome: seen.outcome, Process: s.shown.Process, Busy: s.shown.Busy,
-		Reserved: s.shown.Reserved, Folder: s.shown.Folder, Restoring: s.shown.Restoring, Earlier: s.shown.Earlier,
-		Reports: slices.Clone(s.reports)}, changed, s.closed
+	return &WatchResult{
+		Sequence:   s.sequence,
+		OwnerStops: seen.stops,
+		Step:       seen.step,
+		Outcome:    seen.outcome,
+		Process:    s.shown.Process,
+		Busy:       s.shown.Busy,
+		Reserved:   s.shown.Reserved,
+		Folder:     s.shown.Folder,
+		Restoring:  s.shown.Restoring,
+		Earlier:    s.shown.Earlier,
+		Reports:    slices.Clone(s.reports),
+	}, changed, s.closed
 }

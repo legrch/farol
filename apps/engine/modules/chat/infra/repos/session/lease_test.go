@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
@@ -24,7 +24,11 @@ func leaseFile(t *testing.T, s *Repo) string {
 
 func granted(t *testing.T, s *Repo) session.Grant {
 	t.Helper()
-	got, err := s.Admit(ctx, session.Admission{Binding: binding, SourceEpoch: 1, Request: asked})
+	got, err := s.Admit(ctx, session.Admission{
+		Binding:     binding,
+		SourceEpoch: 1,
+		Request:     asked,
+	})
 	check(t, err)
 	if got.Grant == nil {
 		t.Fatalf("not admitted: %+v", got)
@@ -54,7 +58,11 @@ func TestFailsClosedWhileAForeignProcessIsAlive(t *testing.T) {
 	dir := root(t)
 	granted(t, as(opened(t, dir), 4242, 'a', true))
 	held := files(t, dir)
-	_, err := as(opened(t, dir), 4343, 'b', true).Admit(ctx, session.Admission{Binding: binding, SourceEpoch: 1, Request: asked})
+	_, err := as(opened(t, dir), 4343, 'b', true).Admit(ctx, session.Admission{
+		Binding:     binding,
+		SourceEpoch: 1,
+		Request:     asked,
+	})
 	refusal(t, err, "CONTEXT_ADMISSION_OWNER_AMBIGUOUS")
 	for path, text := range files(t, dir) {
 		if held[path] != text {
@@ -80,9 +88,16 @@ func TestADelayedReclaimerDoesNotRemoveALiveSuccessor(t *testing.T) {
 	}
 	current := granted(t, delayed)
 	successor.alive = func(int64) bool { return true }
-	_, err := successor.Admit(ctx, session.Admission{Binding: binding, SourceEpoch: 1, Request: asked})
+	_, err := successor.Admit(ctx, session.Admission{
+		Binding:     binding,
+		SourceEpoch: 1,
+		Request:     asked,
+	})
 	refusal(t, err, "CONTEXT_ADMISSION_OWNER_AMBIGUOUS")
-	check(t, delayed.Save(ctx, repo.ContextSaveParams{Next: requestedSession(t, session.New(binding), asked), Grant: &current}))
+	check(t, delayed.Save(ctx, repoport.ContextSaveParams{
+		Next:  requestedSession(t, session.New(binding), asked),
+		Grant: &current,
+	}))
 	check(t, delayed.Release(ctx, current))
 }
 
@@ -97,7 +112,11 @@ func TestGivesUpOnALeaseThatKeepsChanging(t *testing.T) {
 		check(t, err)
 		put(t, leaseFile(t, s), string(data), 0o600)
 	}
-	_, err := s.Admit(ctx, session.Admission{Binding: binding, SourceEpoch: 1, Request: asked})
+	_, err := s.Admit(ctx, session.Admission{
+		Binding:     binding,
+		SourceEpoch: 1,
+		Request:     asked,
+	})
 	refusal(t, err, "CONTEXT_ADMISSION_CONTENTION")
 }
 
@@ -151,12 +170,18 @@ func filepathBase(path string) string {
 
 func TestALeaseThatCannotBeReadIsNotTakenOver(t *testing.T) {
 	for text, code := range map[string]string{
-		"{": "CONTEXT_LEASE_CORRUPT", `{"schemaVersion":2}`: "CONTEXT_LEASE_UNSUPPORTED", "": "CONTEXT_LEASE_UNSAFE",
+		"{":                   "CONTEXT_LEASE_CORRUPT",
+		`{"schemaVersion":2}`: "CONTEXT_LEASE_UNSUPPORTED",
+		"":                    "CONTEXT_LEASE_UNSAFE",
 	} {
 		s := opened(t, root(t))
 		check(t, s.directory(s.layout.Task(binding)))
 		put(t, leaseFile(t, s), text, 0o600)
-		_, err := s.Admit(ctx, session.Admission{Binding: binding, SourceEpoch: 1, Request: asked})
+		_, err := s.Admit(ctx, session.Admission{
+			Binding:     binding,
+			SourceEpoch: 1,
+			Request:     asked,
+		})
 		refusal(t, err, code)
 	}
 }
@@ -179,7 +204,11 @@ func TestReclaimer(t *testing.T) {
 		os.Stdout.WriteString("paused\n")
 		wait()
 	}
-	got, err := s.Admit(ctx, session.Admission{Binding: binding, SourceEpoch: 1, Request: asked})
+	got, err := s.Admit(ctx, session.Admission{
+		Binding:     binding,
+		SourceEpoch: 1,
+		Request:     asked,
+	})
 	check(t, err)
 	if got.Grant == nil {
 		t.Fatalf("%+v", got)
@@ -229,14 +258,22 @@ func TestASlowReclaimerIsNotOvertaken(t *testing.T) {
 	tell := func() { _, err := io.WriteString(input, "\n"); check(t, err) }
 
 	said("paused")
-	got, err := s.Admit(ctx, session.Admission{Binding: binding, SourceEpoch: 1, Request: asked})
+	got, err := s.Admit(ctx, session.Admission{
+		Binding:     binding,
+		SourceEpoch: 1,
+		Request:     asked,
+	})
 	check(t, err)
 	if got.Grant != nil || got.Conflict != "" {
 		t.Errorf("took over beside the reclaimer: %+v", got)
 	}
 	tell()
 	token := said("granted")
-	_, err = s.Admit(ctx, session.Admission{Binding: binding, SourceEpoch: 1, Request: asked})
+	_, err = s.Admit(ctx, session.Admission{
+		Binding:     binding,
+		SourceEpoch: 1,
+		Request:     asked,
+	})
 	refusal(t, err, "CONTEXT_ADMISSION_OWNER_AMBIGUOUS")
 	lease, found, err := s.held(binding)
 	check(t, err)

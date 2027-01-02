@@ -7,8 +7,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -20,7 +20,11 @@ func TestCancelClosesAdmissionWithoutClaimingProviderTermination(t *testing.T) {
 	create(t, s, task.Codex)
 	f.receipt.CancelRequested = true
 	f.dispatch = func(func(task.Reference) error) { requireAbsent(t, r, false) }
-	result, err := s.change(ctx, command{OperationID: "cancel", TaskID: "task-1", Action: task.Cancel})
+	result, err := s.change(ctx, command{
+		OperationID: "cancel",
+		TaskID:      "task-1",
+		Action:      task.Cancel,
+	})
 	if err != nil || !result.Receipt.CancelRequested {
 		t.Fatalf("cancel: %+v %v", result, err)
 	}
@@ -39,8 +43,15 @@ func TestAStoppedTurnIsNotSentAnotherMessage(t *testing.T) {
 	s := ownedService(t, r, a, f)
 	create(t, s, task.Codex)
 	known := f.receipt
-	f.receipt = task.Receipt{State: task.Rejected, Code: task.NotSent}
-	if _, err := s.change(ctx, command{OperationID: "cancel", TaskID: "task-1", Action: task.Cancel}); err != nil {
+	f.receipt = task.Receipt{
+		State: task.Rejected,
+		Code:  task.NotSent,
+	}
+	if _, err := s.change(ctx, command{
+		OperationID: "cancel",
+		TaskID:      "task-1",
+		Action:      task.Cancel,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	snap, err := j.Read(ctx, "task-1")
@@ -253,7 +264,10 @@ func TestExactGuardKnownRefusedLostACKReplayAndLegacyIsolation(t *testing.T) {
 					want := task.Known
 					if mode == "refused" {
 						want = task.Rejected
-						p.receipt = task.Receipt{State: want, Code: "CONTROLLED_REFUSAL"}
+						p.receipt = task.Receipt{
+							State: want,
+							Code:  "CONTROLLED_REFUSAL",
+						}
 					} else if mode == "lost-ack" {
 						want = task.Uncertain
 						p.dispatchErr = errors.New("controlled lost cancel ACK")
@@ -300,7 +314,11 @@ func TestExactGuardKnownRefusedLostACKReplayAndLegacyIsolation(t *testing.T) {
 							t.Fatal("changed guard replayed", err)
 						}
 					}
-					_, _, err = s.replay(ctx, capability.HandoffEffect{Action: action, OperationID: "guarded", TaskID: "task-1"}, "", nil)
+					_, _, err = s.replay(ctx, capabilityport.HandoffEffect{
+						Action:      action,
+						OperationID: "guarded",
+						TaskID:      "task-1",
+					}, "", nil)
 					if !errors.Is(err, domain.ErrConflict) {
 						t.Fatal("legacy replay discarded exact guard", err)
 					}
@@ -344,7 +362,10 @@ func TestExactGuardCannotReplayLegacyOperation(t *testing.T) {
 				s, j, _, p := setup(task.Codex)
 				create(t, s, task.Codex)
 				if mode == "refused" {
-					p.receipt = task.Receipt{State: task.Rejected, Code: "CONTROLLED_REFUSAL"}
+					p.receipt = task.Receipt{
+						State: task.Rejected,
+						Code:  "CONTROLLED_REFUSAL",
+					}
 				} else if mode == "lost-ack" {
 					p.dispatchErr = errors.New("controlled lost ACK")
 				}
@@ -370,14 +391,20 @@ func TestExactGuardCannotReplayLegacyOperation(t *testing.T) {
 func TestExactGuardRetainsOriginalReplayAfterKnownSuccessor(t *testing.T) {
 	for _, action := range []task.Action{task.Cancel} {
 		for _, refusal := range []bool{false, true} {
-			t.Run(string(action)+"/"+map[bool]string{false: "known", true: "refused"}[refusal], func(t *testing.T) {
+			t.Run(string(action)+"/"+map[bool]string{
+				false: "known",
+				true:  "refused",
+			}[refusal], func(t *testing.T) {
 				_, j, a, p := setup(task.Codex)
 				owner, old := ownerRoute(t, j)
 				s := ownedService(t, old, a, p)
 				create(t, s, task.Codex)
 				p.receipt.CancelRequested = true
 				if refusal {
-					p.receipt = task.Receipt{State: task.Rejected, Code: "CONTROLLED_REFUSAL"}
+					p.receipt = task.Receipt{
+						State: task.Rejected,
+						Code:  "CONTROLLED_REFUSAL",
+					}
 				}
 				out, err := guardedMutation(s, ctx, "original-control", "create-1", reference(task.Codex, "turn-1"))
 				if err != nil {
@@ -388,7 +415,11 @@ func TestExactGuardRetainsOriginalReplayAfterKnownSuccessor(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				p.receipt = task.Receipt{State: task.Known, Lifecycle: task.Running, Reference: reference(task.Codex, "turn-2")}
+				p.receipt = task.Receipt{
+					State:     task.Known,
+					Lifecycle: task.Running,
+					Reference: reference(task.Codex, "turn-2"),
+				}
 				if _, err := ownedService(t, fresh, a, p).ContinueExact(ctx, continueCommand{"successor", "task-1", "next", "create-1"}); err != nil {
 					t.Fatal(err)
 				}
@@ -423,11 +454,18 @@ func TestExactControlSameOperationRaceRetainsLateAuthorityFence(t *testing.T) {
 					create(t, winner, task.Codex)
 					p.receipt.CancelRequested = true
 					if state == task.Rejected {
-						p.receipt = task.Receipt{State: state, Code: "CONTROLLED_REFUSAL"}
+						p.receipt = task.Receipt{
+							State: state,
+							Code:  "CONTROLLED_REFUSAL",
+						}
 					} else if state == task.Uncertain {
 						p.dispatchErr = errors.New("controlled lost ACK")
 					}
-					barrier := &deliveryAdmissionBarrier{SelectedJournal: route, entered: make(chan struct{}), release: make(chan struct{})}
+					barrier := &deliveryAdmissionBarrier{
+						SelectedJournal: route,
+						entered:         make(chan struct{}),
+						release:         make(chan struct{}),
+					}
 					loser, err := build(barrier, a, p, true)
 					if err != nil {
 						t.Fatal(err)
@@ -501,7 +539,10 @@ func TestExactGuardLateWithdrawalRetainsPublishedIntentAndReceipt(t *testing.T) 
 					j.afterFinish = withdraw
 				}
 				out, err := guardedMutation(s, ctx, "guarded", "create-1", reference(task.Codex, "turn-1"))
-				refused := task.Receipt{State: task.Rejected, Code: "TASK_AUTHORITY_REFUSED"}
+				refused := task.Receipt{
+					State: task.Rejected,
+					Code:  "TASK_AUTHORITY_REFUSED",
+				}
 				if cut == "admit" {
 					if err != nil || out == nil || out.Receipt != refused {
 						t.Fatal("published intent misclassified", out, err)
@@ -552,7 +593,10 @@ func TestExactGuardRefusalStaysRefusedAfterLateWithdrawal(t *testing.T) {
 				t.Fatal(err)
 			}
 			create(t, s, task.Codex)
-			p.receipt = task.Receipt{State: task.Rejected, Code: "CONTROLLED_REFUSAL"}
+			p.receipt = task.Receipt{
+				State: task.Rejected,
+				Code:  "CONTROLLED_REFUSAL",
+			}
 			j.afterFinish = func() { a.denied = true }
 			if out, err := guardedMutation(s, ctx, "guarded", "create-1", reference(task.Codex, "turn-1")); !errors.Is(err, domain.ErrState) || out != nil {
 				t.Fatal("refusal became another outcome", out, err)
@@ -569,7 +613,11 @@ func TestExactGuardSameOperationRaceCannotAdoptLegacyIntent(t *testing.T) {
 			winner := ownedService(t, route, a, p)
 			create(t, winner, task.Codex)
 			p.receipt.CancelRequested = true
-			barrier := &deliveryAdmissionBarrier{SelectedJournal: route, entered: make(chan struct{}), release: make(chan struct{})}
+			barrier := &deliveryAdmissionBarrier{
+				SelectedJournal: route,
+				entered:         make(chan struct{}),
+				release:         make(chan struct{}),
+			}
 			loser, err := build(barrier, a, p, true)
 			if err != nil {
 				t.Fatal(err)
@@ -601,12 +649,17 @@ func TestControlRefusesInvalidCommandsBeforeAnyEffect(t *testing.T) {
 	s, j, _, p := setup(task.Codex)
 	create(t, s, task.Codex)
 	calls, ops := p.calls, len(j.ops)
-	for name, e := range map[string]capability.HandoffEffect{
+	for name, e := range map[string]capabilityport.HandoffEffect{
 		"create without a message":  {OperationID: "op-1", TaskID: "task-1", Action: task.Create},
 		"message without a message": {OperationID: "op-2", TaskID: "task-1", DispatchID: "create-1", Action: task.Message},
 		"missing operation id":      {TaskID: "task-1", Message: "text", DispatchID: "create-1", Action: task.Message},
 		"continue without dispatch": {OperationID: "op-3", TaskID: "task-1", Message: "text", Action: task.Continue},
-		"cancel without dispatch":   {OperationID: "op-4", TaskID: "task-1", Expected: reference(task.Codex, "turn-1"), Action: task.Cancel},
+		"cancel without dispatch": {
+			OperationID: "op-4",
+			TaskID:      "task-1",
+			Expected:    reference(task.Codex, "turn-1"),
+			Action:      task.Cancel,
+		},
 	} {
 		if receipt, err := s.Apply(ctx, e); receipt != (task.Receipt{}) || !errors.Is(err, domain.ErrInvalid) {
 			t.Fatalf("%s: %+v %v", name, receipt, err)
@@ -723,11 +776,12 @@ func TestCancelReceiptCannotPretendTerminalProof(t *testing.T) {
 }
 
 type deliveryAdmissionBarrier struct {
-	capability.SelectedJournal
-	entered, release chan struct{}
+	capabilityport.SelectedJournal
+	entered chan struct{}
+	release chan struct{}
 }
 
-func (j *deliveryAdmissionBarrier) Admit(ctx context.Context, p repo.AdmitParams) (*repo.Admission, error) {
+func (j *deliveryAdmissionBarrier) Admit(ctx context.Context, p repoport.AdmitParams) (*repoport.Admission, error) {
 	close(j.entered)
 	<-j.release
 	return j.SelectedJournal.Admit(ctx, p)
@@ -810,7 +864,8 @@ func TestContinueExactBindsRequestedParentInReplay(t *testing.T) {
 
 type exactParentBarrierProvider struct {
 	*fakeProvider
-	entered, release chan struct{}
+	entered chan struct{}
+	release chan struct{}
 }
 
 func (p *exactParentBarrierProvider) Supports(c context.Context, b task.Binding) (task.Capabilities, error) {
@@ -824,7 +879,18 @@ func TestContinueExactSnapshotCASPreventsParentSubstitution(t *testing.T) {
 	create(t, winner, task.Codex)
 	complete(t, winner)
 	winner = winner.following(t, 2)
-	blocked := &exactParentBarrierProvider{fakeProvider: &fakeProvider{caps: f.caps, receipt: task.Receipt{State: task.Known, Reference: reference(task.Codex, "turn-3"), Lifecycle: task.Running}}, entered: make(chan struct{}), release: make(chan struct{})}
+	blocked := &exactParentBarrierProvider{
+		fakeProvider: &fakeProvider{
+			caps: f.caps,
+			receipt: task.Receipt{
+				State:     task.Known,
+				Reference: reference(task.Codex, "turn-3"),
+				Lifecycle: task.Running,
+			},
+		},
+		entered: make(chan struct{}),
+		release: make(chan struct{}),
+	}
 	loser := newServiceAt(j, a, blocked, 3)
 	done := make(chan error, 1)
 	go func() {
@@ -870,7 +936,10 @@ func TestContinueExactLostAcknowledgementsNeverReplayEffects(t *testing.T) {
 			case "finish":
 				j.failFinish = true
 			case "rejected":
-				f.receipt = task.Receipt{State: task.Rejected, Code: "PROVIDER_REFUSED"}
+				f.receipt = task.Receipt{
+					State: task.Rejected,
+					Code:  "PROVIDER_REFUSED",
+				}
 			}
 			req := continueCommand{"follow-up", "task-1", "next", "create-1"}
 			first, err := s.ContinueExact(ctx, req)
@@ -1000,7 +1069,10 @@ func TestMessageExactBindsDispatchInKnownUnknownAndRefusedReplay(t *testing.T) {
 				f.dispatchErr = errors.New("controlled lost steer ACK")
 				want = task.Uncertain
 			} else if mode == "refused" {
-				f.receipt = task.Receipt{State: task.Rejected, Code: "PROVIDER_REFUSED"}
+				f.receipt = task.Receipt{
+					State: task.Rejected,
+					Code:  "PROVIDER_REFUSED",
+				}
 				want = task.Rejected
 			}
 			req := messageCommand{"steer", "task-1", "adjust", "create-1"}
@@ -1034,7 +1106,14 @@ func TestMessageExactBindsDispatchInKnownUnknownAndRefusedReplay(t *testing.T) {
 func TestMessageExactSnapshotCASBlocksCompletionAndNewDispatchWhileWaiting(t *testing.T) {
 	winner, j, a, f := setup(task.Codex)
 	create(t, winner, task.Codex)
-	blocked := &exactParentBarrierProvider{fakeProvider: &fakeProvider{caps: f.caps, receipt: f.receipt}, entered: make(chan struct{}), release: make(chan struct{})}
+	blocked := &exactParentBarrierProvider{
+		fakeProvider: &fakeProvider{
+			caps:    f.caps,
+			receipt: f.receipt,
+		},
+		entered: make(chan struct{}),
+		release: make(chan struct{}),
+	}
 	loser := newService(j, a, blocked)
 	done := make(chan error, 1)
 	go func() {
@@ -1063,7 +1142,14 @@ func TestMessageExactSnapshotCASBlocksCompletionAndNewDispatchWhileWaiting(t *te
 func TestExactCancelSnapshotCASRejectsCompletionAndSuccessor(t *testing.T) {
 	winner, j, a, p := setup(task.Codex)
 	create(t, winner, task.Codex)
-	blocked := &exactParentBarrierProvider{fakeProvider: &fakeProvider{caps: p.caps, receipt: p.receipt}, entered: make(chan struct{}), release: make(chan struct{})}
+	blocked := &exactParentBarrierProvider{
+		fakeProvider: &fakeProvider{
+			caps:    p.caps,
+			receipt: p.receipt,
+		},
+		entered: make(chan struct{}),
+		release: make(chan struct{}),
+	}
 	loser := newService(j, a, blocked)
 	done := make(chan error, 1)
 	go func() {

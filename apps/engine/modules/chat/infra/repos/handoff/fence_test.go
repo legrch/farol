@@ -5,10 +5,11 @@ package handoff
 import (
 	"context"
 	"errors"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"os"
 	"path/filepath"
 	"testing"
+
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 )
 
 func TestNativeHandoffUncertainKnownPublicationFencesReopen(t *testing.T) {
@@ -18,7 +19,10 @@ func TestNativeHandoffUncertainKnownPublicationFencesReopen(t *testing.T) {
 	r := recordFixture()
 	r.Publication.Binding = nativeBinding(roots)
 	r.Receipt.Write.Root = roots.Chat.Identity
-	if _, err := repository.Publish(ctx, repo.HandoffParams{PriorDigest: [32]byte{}, Record: r}); err != nil {
+	if _, err := repository.Publish(ctx, repoport.HandoffParams{
+		PriorDigest: [32]byte{},
+		Record:      r,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	// Simulate caller learning a late/lost reply after the adapter returned known

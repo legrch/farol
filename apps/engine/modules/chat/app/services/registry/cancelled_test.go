@@ -45,7 +45,10 @@ func TestARefusedResultKeepsItsTicket(t *testing.T) {
 func TestTheTicketOfAClosedTaskIsGone(t *testing.T) {
 	w, id := running(t)
 	ticket := w.ticket(id)
-	must[*RemoveResult](t)(w.s.Remove(background, RemoveCommand{ID: id, TurnID: w.turnOf(id)}))
+	must[*RemoveResult](t)(w.s.Remove(background, RemoveCommand{
+		ID:     id,
+		TurnID: w.turnOf(id),
+	}))
 	refused(t, w.cancelled(ticket, turn.CancelConfirmed), domain.ErrStale)
 	if len(w.s.tickets) != 0 {
 		t.Fatal(w.s.tickets)

@@ -18,7 +18,9 @@ type Child interface {
 // Open opens the journal of the selected profile's Task child and never
 // creates a missing one. The child is read before and after opening: a journal
 // over a child that changed is released and never used.
-func Open[J interface{ Close() error }](bound bool, profileID string, child Child, open func(profile.Root) (J, error)) (journal J, err error) {
+func Open[J interface {
+	Close() error
+}](bound bool, profileID string, child Child, open func(profile.Root) (J, error)) (journal J, err error) {
 	var none J
 	if !bound || Missing(child) {
 		return none, task.Refuse("TASK_RUNTIME_INPUT_INVALID")

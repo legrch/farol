@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
@@ -13,10 +13,29 @@ func TestFinishHandsTheValuesOn(t *testing.T) {
 	held := &one{}
 	s := over(t, held)
 	page := &conversation.Shown{Routed: true}
-	cmd := FinishCommand{ID: "id", State: operation.Completed, Code: "code", Deltas: 1, Characters: 2, Page: page}
+	cmd := FinishCommand{
+		ID:         "id",
+		State:      operation.Completed,
+		Code:       "code",
+		Deltas:     1,
+		Characters: 2,
+		Page:       page,
+	}
 	got, err := s.Finish(ctx, cmd)
-	want := capability.PreparedEnd{ID: "id", State: operation.Completed, Code: "code", Deltas: 1, Characters: 2, Page: page}
-	if err != nil || *got != (FinishResult{Removed: true, SavedErr: beside, Record: operation.Record{ID: "id"}, RecordErr: beside}) || !slices.Equal(held.asked, []any{want}) {
+	want := capabilityport.PreparedEnd{
+		ID:         "id",
+		State:      operation.Completed,
+		Code:       "code",
+		Deltas:     1,
+		Characters: 2,
+		Page:       page,
+	}
+	if err != nil || *got != (FinishResult{
+		Removed:   true,
+		SavedErr:  beside,
+		Record:    operation.Record{ID: "id"},
+		RecordErr: beside,
+	}) || !slices.Equal(held.asked, []any{want}) {
 		t.Fatal(got, held.asked, err)
 	}
 	held.err = refused

@@ -33,7 +33,8 @@ func work(held *document.Object, state connector.Process, facts host.Facts) conn
 	return connector.Work{
 		PendingEdit: held.Get("computer.pendingEdit") != nil,
 		Task:        facts.Task,
-		Starting:    state.Starting, Running: state.Running,
+		Starting:    state.Starting,
+		Running:     state.Running,
 	}
 }
 

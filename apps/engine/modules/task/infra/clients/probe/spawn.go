@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/process"
+	processclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/process"
 )
 
 // limits bound one run.
@@ -73,7 +73,7 @@ func run(ctx context.Context, directory string, environment []string, l limits, 
 
 	group := command.Process.Pid
 	ended := make(chan struct{})
-	go func() { process.Ends(group); close(ended) }()
+	go func() { processclient.Ends(group); close(ended) }()
 	bound := time.NewTimer(l.time)
 	defer bound.Stop()
 	well := false
@@ -88,15 +88,15 @@ func run(ctx context.Context, directory string, environment []string, l limits, 
 	// is nobody else's.
 	if !well {
 		_ = syscall.Kill(-group, syscall.SIGTERM)
-		process.Closes(ended, l.grace)
+		processclient.Closes(ended, l.grace)
 	}
 	_ = syscall.Kill(-group, syscall.SIGKILL)
-	if !process.Closes(ended, l.grace) {
+	if !processclient.Closes(ended, l.grace) {
 		go func() { _ = command.Wait() }()
 		return nil, errRun
 	}
 	failed := command.Wait()
-	gone := process.Emptied(group, l.grace)
+	gone := processclient.Emptied(group, l.grace)
 	// What left the group may still hold the pipes; it does not hold this.
 	end := time.Now().Add(l.grace)
 	_, _ = output.SetReadDeadline(end), complaints.SetReadDeadline(end)

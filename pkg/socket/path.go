@@ -9,7 +9,10 @@ import (
 )
 
 // fileIdentity is one file's device and inode. No file has the zero value.
-type fileIdentity struct{ device, inode uint64 }
+type fileIdentity struct {
+	device uint64
+	inode  uint64
+}
 
 func safeRoot(path string, info os.FileInfo) bool {
 	if info == nil || !info.IsDir() || info.Mode().Perm() != 0700 {

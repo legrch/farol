@@ -71,7 +71,14 @@ func (nativePlatformFacts) gitRuntimeDirectory(ctx context.Context, path string)
 	if err != nil || (p.identity.Device != strconv.FormatUint(uint64(st.Dev), 10) || p.identity.Inode != strconv.FormatUint(st.Ino, 10)) || ctx.Err() != nil {
 		return refuse()
 	}
-	return gitRuntimeDirectoryFacts{platform: p, mode: before.Mode(), uid: st.Uid, entries: strings.Join(names, "\n"), modified: strconv.FormatInt(st.Mtimespec.Sec, 10) + ":" + strconv.FormatInt(st.Mtimespec.Nsec, 10), changed: strconv.FormatInt(st.Ctimespec.Sec, 10) + ":" + strconv.FormatInt(st.Ctimespec.Nsec, 10)}, nil
+	return gitRuntimeDirectoryFacts{
+		platform: p,
+		mode:     before.Mode(),
+		uid:      st.Uid,
+		entries:  strings.Join(names, "\n"),
+		modified: strconv.FormatInt(st.Mtimespec.Sec, 10) + ":" + strconv.FormatInt(st.Mtimespec.Nsec, 10),
+		changed:  strconv.FormatInt(st.Ctimespec.Sec, 10) + ":" + strconv.FormatInt(st.Ctimespec.Nsec, 10),
+	}, nil
 }
 
 // Data resources retain their original descriptors through guest preparation.
@@ -91,7 +98,12 @@ func (darwinLaunchFilesystem) pinGitRuntimeFile(ctx context.Context, pin Executa
 	}
 	file := os.NewFile(uintptr(fd), pin.Path)
 	before, err := file.Stat()
-	held := &darwinExecutableMeasurement{file: file, selected: pin, original: before, ownerUID: os.Geteuid(), dataOnly: true,
+	held := &darwinExecutableMeasurement{
+		file:     file,
+		selected: pin,
+		original: before,
+		ownerUID: os.Geteuid(),
+		dataOnly: true,
 		named: func(path string) (os.FileInfo, error) {
 			physical, err := platformDescriptorPath(file.Fd())
 			if err != nil || physical != path {
@@ -102,7 +114,8 @@ func (darwinLaunchFilesystem) pinGitRuntimeFile(ctx context.Context, pin Executa
 				return nil, &domain.NativeFailure{Reason: domain.RefusalRuntimeIntegrity}
 			}
 			return os.Lstat(path)
-		}}
+		},
+	}
 	if err != nil {
 		return held, &domain.NativeFailure{Reason: domain.RefusalRuntimeIntegrity}
 	}
@@ -152,9 +165,16 @@ func (nativePlatformFacts) pythonAlias(ctx context.Context) (pythonAliasFacts, e
 	if !ok || !aok || b.Uid != 0 || b.Nlink != 1 || b.Dev != a.Dev || b.Ino != a.Ino || b.Uid != a.Uid || b.Gid != a.Gid || b.Mode != a.Mode || b.Nlink != a.Nlink || b.Mtimespec != a.Mtimespec || b.Ctimespec != a.Ctimespec || ctx.Err() != nil {
 		return refuse()
 	}
-	return pythonAliasFacts{identity: authority.RootIdentity{Device: strconv.FormatUint(uint64(a.Dev), 10), Inode: strconv.FormatUint(a.Ino, 10)}, target: target, uid: a.Uid,
+	return pythonAliasFacts{
+		identity: authority.RootIdentity{
+			Device: strconv.FormatUint(uint64(a.Dev), 10),
+			Inode:  strconv.FormatUint(a.Ino, 10),
+		},
+		target:   target,
+		uid:      a.Uid,
 		modified: strconv.FormatInt(a.Mtimespec.Sec, 10) + ":" + strconv.FormatInt(a.Mtimespec.Nsec, 10),
-		changed:  strconv.FormatInt(a.Ctimespec.Sec, 10) + ":" + strconv.FormatInt(a.Ctimespec.Nsec, 10)}, nil
+		changed:  strconv.FormatInt(a.Ctimespec.Sec, 10) + ":" + strconv.FormatInt(a.Ctimespec.Nsec, 10),
+	}, nil
 }
 func (darwinLaunchFilesystem) pinPythonAlias(ctx context.Context) (executableMeasurement, error) {
 	observed, err := (nativePlatformFacts{}).pythonAlias(ctx)

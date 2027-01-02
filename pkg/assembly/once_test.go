@@ -2,7 +2,9 @@ package assembly
 
 import "testing"
 
-type part struct{ made int }
+type part struct {
+	made int
+}
 
 // recovered returns what run panicked with.
 func recovered(run func()) (value any) {

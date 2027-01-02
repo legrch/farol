@@ -3,7 +3,13 @@ package codex
 import "testing"
 
 func TestAdmitRefusesWhatAnotherAccountMayHaveWritten(t *testing.T) {
-	good := Facts{Regular: true, Owner: 501, Effective: 501, Permissions: 0o755, Size: 1}
+	good := Facts{
+		Regular:     true,
+		Owner:       501,
+		Effective:   501,
+		Permissions: 0o755,
+		Size:        1,
+	}
 	for name, tc := range map[string]struct {
 		change func(*Facts)
 		want   Refusal

@@ -147,7 +147,10 @@ func millis(value uint64) *uint64 {
 }
 
 func bare(state State, reason Reason) Observation {
-	return Observation{State: state, Reason: reason}
+	return Observation{
+		State:  state,
+		Reason: reason,
+	}
 }
 
 func withState(observation Observation, state State, reason Reason) Observation {
@@ -175,8 +178,9 @@ type Polling struct {
 // Attempt names an open whose answer was lost, or said that nothing
 // was published. It is never permission to open again.
 type Attempt struct {
-	RequestID, OperationID string
-	Unknown                bool
+	RequestID   string
+	OperationID string
+	Unknown     bool
 }
 
 // Evidence is the runtime a done start left ready.
@@ -188,7 +192,9 @@ type Evidence struct {
 
 // Report is the content-free account of one recovery.
 type Report struct {
-	Binding                                 identity.Binding
-	ComputerGeneration, ConnectorGeneration uint64
-	Code, Disposition                       string
+	Binding             identity.Binding
+	ComputerGeneration  uint64
+	ConnectorGeneration uint64
+	Code                string
+	Disposition         string
 }

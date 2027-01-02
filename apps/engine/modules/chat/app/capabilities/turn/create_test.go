@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -25,7 +25,11 @@ func TestAnAdmissionHoldsTheRegistry(t *testing.T) {
 	}
 	first := r.create(t, "create").Handle
 	r.start(t, "start")
-	if _, _, err := r.Create(context.Background(), capability.NewTurn{OperationID: "follow", SessionID: "session", Previous: &first}); err != nil || admissions != 3 {
+	if _, _, err := r.Create(context.Background(), capabilityport.NewTurn{
+		OperationID: "follow",
+		SessionID:   "session",
+		Previous:    &first,
+	}); err != nil || admissions != 3 {
 		t.Fatal(err, admissions)
 	}
 }
@@ -34,14 +38,21 @@ func TestAnAdmissionHoldsTheRegistry(t *testing.T) {
 func TestOneOfTwoConcurrentAdmissionsOfAnOperationAdmits(t *testing.T) {
 	ctx := context.Background()
 	create := func(r *registry) error {
-		_, _, err := r.Create(ctx, capability.NewTurn{OperationID: "operation", SessionID: "session"})
+		_, _, err := r.Create(ctx, capabilityport.NewTurn{
+			OperationID: "operation",
+			SessionID:   "session",
+		})
 		return err
 	}
 	start := func(r *registry) error {
 		_, err := r.Start(ctx, started("operation"))
 		return err
 	}
-	for name, pair := range map[string][2]func(*registry) error{"create": {create, create}, "start": {start, start}, "both": {create, start}} {
+	for name, pair := range map[string][2]func(*registry) error{
+		"create": {create, create},
+		"start":  {start, start},
+		"both":   {create, start},
+	} {
 		t.Run(name, func(t *testing.T) {
 			r := newRegistry(t)
 			var errs [2]error
@@ -50,7 +61,7 @@ func TestOneOfTwoConcurrentAdmissionsOfAnOperationAdmits(t *testing.T) {
 				both.Go(func() { errs[i] = admit(r) })
 			}
 			both.Wait()
-			if (errs[0] == nil) == (errs[1] == nil) || !errors.Is(errors.Join(errs[:]...), capability.ErrOperationRefused) || len(r.chats.calls) != 1 || r.retained(t) != 1 || !r.spent(t, "operation") {
+			if (errs[0] == nil) == (errs[1] == nil) || !errors.Is(errors.Join(errs[:]...), capabilityport.ErrOperationRefused) || len(r.chats.calls) != 1 || r.retained(t) != 1 || !r.spent(t, "operation") {
 				t.Fatal(errs, r.chats.calls, r.retained(t))
 			}
 		})
@@ -60,11 +71,11 @@ func TestOneOfTwoConcurrentAdmissionsOfAnOperationAdmits(t *testing.T) {
 func TestAnOperationStaysSpentAfterAnAdmissionThatFailed(t *testing.T) {
 	r, ctx := newRegistry(t), context.Background()
 	r.chats.live, r.chats.err = nil, errStep
-	if _, _, err := r.Create(ctx, capability.NewTurn{OperationID: "operation"}); err != errStep {
+	if _, _, err := r.Create(ctx, capabilityport.NewTurn{OperationID: "operation"}); err != errStep {
 		t.Fatal("the failure was not returned as it is", err)
 	}
 	r.chats.live, r.chats.err = &scriptedLive{}, nil
-	if _, _, err := r.Create(ctx, capability.NewTurn{OperationID: "operation"}); err != capability.ErrOperationRefused || len(r.chats.calls) != 1 {
+	if _, _, err := r.Create(ctx, capabilityport.NewTurn{OperationID: "operation"}); err != capabilityport.ErrOperationRefused || len(r.chats.calls) != 1 {
 		t.Fatal(err, r.chats.calls)
 	}
 }
@@ -74,7 +85,7 @@ func TestACallerThatLeftSpendsNoOperation(t *testing.T) {
 	gone, leave := context.WithCancel(context.Background())
 	leave()
 	for _, ctx := range []context.Context{nil, gone} {
-		if _, _, err := r.Create(ctx, capability.NewTurn{OperationID: "operation"}); err != capability.ErrOperationRefused || r.retained(t) != 0 {
+		if _, _, err := r.Create(ctx, capabilityport.NewTurn{OperationID: "operation"}); err != capabilityport.ErrOperationRefused || r.retained(t) != 0 {
 			t.Fatal(err, r.retained(t))
 		}
 	}
@@ -86,7 +97,7 @@ func TestAConversationReturnedWithAnErrorIsRetained(t *testing.T) {
 	lost := errors.New("the reply was lost")
 	for want, admit := range map[string]func(*registry) error{
 		"create": func(r *registry) error {
-			_, _, err := r.Create(ctx, capability.NewTurn{OperationID: "operation"})
+			_, _, err := r.Create(ctx, capabilityport.NewTurn{OperationID: "operation"})
 			return err
 		},
 		"authorized": func(r *registry) error {
@@ -98,7 +109,10 @@ func TestAConversationReturnedWithAnErrorIsRetained(t *testing.T) {
 			if err := r.Retain(previous, turn.TurnBinding{}, &scriptedLive{}, nil); err != nil {
 				t.Fatal(err)
 			}
-			_, _, err := r.Create(ctx, capability.NewTurn{OperationID: "operation", Previous: &previous})
+			_, _, err := r.Create(ctx, capabilityport.NewTurn{
+				OperationID: "operation",
+				Previous:    &previous,
+			})
 			return err
 		},
 	} {
@@ -125,7 +139,7 @@ func TestAConversationReturnedWithAnErrorIsRetained(t *testing.T) {
 func TestAnAdmissionWithoutAConversationIsUnknown(t *testing.T) {
 	r := newRegistry(t)
 	r.chats.live = nil
-	if out, _, err := r.Create(context.Background(), capability.NewTurn{OperationID: "operation"}); out != "" || err != errAdmissionUnknown || r.retained(t) != 0 || !r.spent(t, "operation") {
+	if out, _, err := r.Create(context.Background(), capabilityport.NewTurn{OperationID: "operation"}); out != "" || err != errAdmissionUnknown || r.retained(t) != 0 || !r.spent(t, "operation") {
 		t.Fatal(out, err, r.retained(t))
 	}
 }
@@ -133,7 +147,18 @@ func TestAnAdmissionWithoutAConversationIsUnknown(t *testing.T) {
 func TestANewConversationIsBoundToTheOwnerAndToItsOwnTask(t *testing.T) {
 	r := newRegistry(t)
 	first, second := r.create(t, "first"), r.create(t, "second")
-	want := turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "id-2", TaskEpoch: 1, TurnID: "id-3", ParticipantID: "id-4", OperationID: "first", TurnGeneration: 1}
+	want := turn.TurnBinding{
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+		OwnerID:           "owner",
+		SessionID:         "session",
+		TaskID:            "id-2",
+		TaskEpoch:         1,
+		TurnID:            "id-3",
+		ParticipantID:     "id-4",
+		OperationID:       "first",
+		TurnGeneration:    1,
+	}
 	if first.Handle != "id-1" || first.Binding != want || r.chats.inputs[0].Binding != want {
 		t.Fatal(first)
 	}
@@ -147,7 +172,15 @@ func TestAFollowUpInheritsItsPredecessor(t *testing.T) {
 	first := r.start(t, "first")
 	predecessor := r.chats.live
 	r.chats.live = &scriptedLive{name: "second"}
-	asked := capability.NewTurn{OperationID: "second", SessionID: "session", Previous: &first.Handle, Prompt: "again", Required: selection.RequiredControls{Mode: true}, Selection: selection.Selection{ModelID: "model"}, Resolution: selection.ModelResolution{TranslationID: "translation"}}
+	asked := capabilityport.NewTurn{
+		OperationID: "second",
+		SessionID:   "session",
+		Previous:    &first.Handle,
+		Prompt:      "again",
+		Required:    selection.RequiredControls{Mode: true},
+		Selection:   selection.Selection{ModelID: "model"},
+		Resolution:  selection.ModelResolution{TranslationID: "translation"},
+	}
 	handle, binding, err := r.Create(ctx, asked)
 	if err != nil {
 		t.Fatal(err)
@@ -171,15 +204,27 @@ func TestAFollowUpInheritsItsPredecessor(t *testing.T) {
 func TestAPredecessorThatCannotBeFollowedIsRefused(t *testing.T) {
 	ctx := context.Background()
 	for name, c := range map[string]struct {
-		previous, session string
-		generation        uint64
-	}{"unknown": {"none", "session", 1}, "another session": {"previous", "other", 1}, "last generation": {"previous", "session", math.MaxUint64}} {
+		previous   string
+		session    string
+		generation uint64
+	}{
+		"unknown":         {"none", "session", 1},
+		"another session": {"previous", "other", 1},
+		"last generation": {"previous", "session", math.MaxUint64},
+	} {
 		r := newRegistry(t)
-		binding := turn.TurnBinding{SessionID: "session", TurnGeneration: c.generation}
+		binding := turn.TurnBinding{
+			SessionID:      "session",
+			TurnGeneration: c.generation,
+		}
 		if err := r.Retain("previous", binding, scriptedAdmission(binding), nil); err != nil {
 			t.Fatal(err)
 		}
-		if out, _, err := r.Create(ctx, capability.NewTurn{OperationID: "operation", SessionID: c.session, Previous: &c.previous}); out != "" || err != errPreviousHandleRefused || len(r.chats.calls) != 0 {
+		if out, _, err := r.Create(ctx, capabilityport.NewTurn{
+			OperationID: "operation",
+			SessionID:   c.session,
+			Previous:    &c.previous,
+		}); out != "" || err != errPreviousHandleRefused || len(r.chats.calls) != 0 {
 			t.Fatal(name, out, err, r.chats.calls)
 		}
 	}
@@ -192,11 +237,24 @@ func TestAnApprovedAccountAdmitsOnlyItsOwnNewConversation(t *testing.T) {
 	previous := r.create(t, "first").Handle
 	r.gate.Lock()
 	defer r.gate.Unlock()
-	account := capability.ApprovedAccount{Grant: willing{}, ApprovalID: "approval"}
-	if out, _, err := r.admit(ctx, capability.NewTurn{OperationID: "second", SessionID: "session", Previous: &previous}, &approved{account: account, model: "captured"}); out != "" || err != errPreviousAccountRefused {
+	account := capabilityport.ApprovedAccount{
+		Grant:      willing{},
+		ApprovalID: "approval",
+	}
+	if out, _, err := r.admit(ctx, capabilityport.NewTurn{
+		OperationID: "second",
+		SessionID:   "session",
+		Previous:    &previous,
+	}, &approved{
+		account: account,
+		model:   "captured",
+	}); out != "" || err != errPreviousAccountRefused {
 		t.Fatal(out, err)
 	}
-	if out, _, err := r.admit(ctx, capability.NewTurn{OperationID: "third", SessionID: "session"}, &approved{account: account}); out != "" || err != errAuthorizationInvalid {
+	if out, _, err := r.admit(ctx, capabilityport.NewTurn{
+		OperationID: "third",
+		SessionID:   "session",
+	}, &approved{account: account}); out != "" || err != errAuthorizationInvalid {
 		t.Fatal(out, err)
 	}
 	if len(r.chats.calls) != 1 || len(r.entries) != 1 {

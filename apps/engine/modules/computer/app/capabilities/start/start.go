@@ -5,19 +5,19 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // Start runs one start or repair to its recorded end. Ending ctx withdraws it:
 // the owner still records what it sent before it answers. A key change holds
 // both admissions and passes a context canceled by its own withdrawal.
-func (s *Capability) Start(ctx context.Context, asked capability.ConnectionStart) capability.ConnectionAnswer {
+func (s *Capability) Start(ctx context.Context, asked capabilityport.ConnectionStart) capabilityport.ConnectionAnswer {
 	return s.startFor(ctx, intent(asked))
 }
 
 // intent is why this start is made.
-func intent(asked capability.ConnectionStart) connector.StartIntent {
+func intent(asked capabilityport.ConnectionStart) connector.StartIntent {
 	switch {
 	case asked.Resume && asked.Repair:
 		return connector.RepairAtLaunch
@@ -39,7 +39,7 @@ func intent(asked capability.ConnectionStart) connector.StartIntent {
 }
 
 // startFor runs the start of one intent.
-func (s *Capability) startFor(ctx context.Context, intent connector.StartIntent) capability.ConnectionAnswer {
+func (s *Capability) startFor(ctx context.Context, intent connector.StartIntent) capabilityport.ConnectionAnswer {
 	// Only a recovery with the original binding may skip the Stop revision.
 	if !intent.Requestable() {
 		return refused(domain.ErrConnectorAuthority)
@@ -75,7 +75,7 @@ func (s *Capability) waits(nth uint64, code string) {
 
 // admitted takes the reservation and the slot, unless the caller holds them,
 // and runs the start under them.
-func (s *Capability) admitted(ctx context.Context, run *attempt, intent connector.StartIntent) capability.ConnectionAnswer {
+func (s *Capability) admitted(ctx context.Context, run *attempt, intent connector.StartIntent) capabilityport.ConnectionAnswer {
 	if !intent.Reserved() {
 		if s.deps.Slot.Busy() {
 			return refused(domain.ErrConnectorRunning)
@@ -95,7 +95,7 @@ func (s *Capability) admitted(ctx context.Context, run *attempt, intent connecto
 }
 
 // start is the admitted sequence. The order is the contract.
-func (a *attempt) start(intent connector.StartIntent) capability.ConnectionAnswer {
+func (a *attempt) start(intent connector.StartIntent) capabilityport.ConnectionAnswer {
 	released, refusal := a.checkStops(intent)
 	if refusal.Status != 0 {
 		return refusal

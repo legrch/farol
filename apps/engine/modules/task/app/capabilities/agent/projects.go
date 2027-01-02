@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
@@ -20,20 +20,20 @@ import (
 // A root that is not fit is left out without a word; none at all is an empty
 // answer. Nothing of a task is sent for the list, so each failure of it is
 // domain.ErrUnavailable beside its own cause.
-func (c *Capability) Projects(ctx context.Context) (capability.Projects, error) {
+func (c *Capability) Projects(ctx context.Context) (capabilityport.Projects, error) {
 	result, err := c.listed(ctx)
 	// What a proxy left behind is unknown of the proxy, and of no task.
 	if errors.Is(err, domain.ErrUnknown) {
-		return capability.Projects{}, fmt.Errorf("%w: %v", domain.ErrUnavailable, err)
+		return capabilityport.Projects{}, fmt.Errorf("%w: %v", domain.ErrUnavailable, err)
 	}
 	if err != nil {
-		return capability.Projects{}, fmt.Errorf("%w: %w", domain.ErrUnavailable, err)
+		return capabilityport.Projects{}, fmt.Errorf("%w: %w", domain.ErrUnavailable, err)
 	}
 	return result, nil
 }
 
-func (c *Capability) listed(ctx context.Context) (capability.Projects, error) {
-	var none capability.Projects
+func (c *Capability) listed(ctx context.Context) (capabilityport.Projects, error) {
+	var none capabilityport.Projects
 	start, err := c.current(ctx)
 	if err != nil {
 		return none, err
@@ -42,9 +42,13 @@ func (c *Capability) listed(ctx context.Context) (capability.Projects, error) {
 	if err != nil {
 		return none, err
 	}
-	connection, err := c.d.Connections.Attach(ctx, client.CodexHost{Executable: prepared.Program.Path, SHA256: prepared.Program.SHA256,
-		Socket: prepared.Server.Socket, Home: c.d.Home,
-		Server: prepared.Server.ServerIdentity})
+	connection, err := c.d.Connections.Attach(ctx, clientport.CodexHost{
+		Executable: prepared.Program.Path,
+		SHA256:     prepared.Program.SHA256,
+		Socket:     prepared.Server.Socket,
+		Home:       c.d.Home,
+		Server:     prepared.Server.ServerIdentity,
+	})
 	if err != nil {
 		return none, err
 	}
@@ -57,8 +61,8 @@ func (c *Capability) listed(ctx context.Context) (capability.Projects, error) {
 }
 
 // survey reads over one connection and leaves it open.
-func (c *Capability) survey(ctx context.Context, start publication.AgentFacts, prepared Prepared, connection client.CodexConnection) (capability.Projects, error) {
-	var none capability.Projects
+func (c *Capability) survey(ctx context.Context, start publication.AgentFacts, prepared Prepared, connection clientport.CodexConnection) (capabilityport.Projects, error) {
+	var none capabilityport.Projects
 	models, err := connection.Models(ctx)
 	if err != nil {
 		return none, err
@@ -92,7 +96,7 @@ func (c *Capability) survey(ctx context.Context, start publication.AgentFacts, p
 	slices.SortFunc(candidates, func(a, b publication.Candidate) int {
 		return cmp.Or(cmp.Compare(a.Binding.Project.Path, b.Binding.Project.Path), cmp.Compare(a.Binding.ProjectID, b.Binding.ProjectID))
 	})
-	return capability.Projects{Candidates: candidates}, nil
+	return capabilityport.Projects{Candidates: candidates}, nil
 }
 
 // candidates proves every root that one project alone names, once.
@@ -118,14 +122,28 @@ func (c *Capability) candidates(ctx context.Context, facts publication.AgentFact
 			if err != nil {
 				continue
 			}
-			binding := task.Binding{Provider: task.Codex, ProfileID: c.d.ProfileID, HostID: c.d.HostID,
-				ProjectID: project.ID, WorkspaceID: workspace.WorkspaceID, Project: repository, Writer: repository,
-				ModelAlias: selection.ModelAlias, Model: selection.Model, Effort: effort, ConfigDigest: selection.ConfigSHA256}
+			binding := task.Binding{
+				Provider:     task.Codex,
+				ProfileID:    c.d.ProfileID,
+				HostID:       c.d.HostID,
+				ProjectID:    project.ID,
+				WorkspaceID:  workspace.WorkspaceID,
+				Project:      repository,
+				Writer:       repository,
+				ModelAlias:   selection.ModelAlias,
+				Model:        selection.Model,
+				Effort:       effort,
+				ConfigDigest: selection.ConfigSHA256,
+			}
 			if !binding.Valid() {
 				continue
 			}
-			candidates = append(candidates, publication.Candidate{Binding: binding, HostGeneration: facts.HostGeneration,
-				ComputerGeneration: facts.Grant.Generation, ExpiresAt: facts.Grant.ExpiresAt})
+			candidates = append(candidates, publication.Candidate{
+				Binding:            binding,
+				HostGeneration:     facts.HostGeneration,
+				ComputerGeneration: facts.Grant.Generation,
+				ExpiresAt:          facts.Grant.ExpiresAt,
+			})
 		}
 	}
 	return candidates, nil

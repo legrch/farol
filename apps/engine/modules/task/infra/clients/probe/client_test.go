@@ -16,7 +16,11 @@ import (
 )
 
 // installed is a stand-in Codex: a script beside the schema that it generates.
-type installed struct{ root, name, scratch string }
+type installed struct {
+	root    string
+	name    string
+	scratch string
+}
 
 const (
 	printsVersion = `if [ "$1" = --version ]; then echo "codex-cli 0.153.4"; exit; fi`
@@ -45,7 +49,10 @@ func saved(name string) codex.Expected {
 	if err != nil {
 		return codex.Expected{Path: name}
 	}
-	return codex.Expected{Path: name, SHA256: pinned.sha256}
+	return codex.Expected{
+		Path:   name,
+		SHA256: pinned.sha256,
+	}
 }
 
 // clean fails while a probe left anything in its scratch root.
@@ -90,14 +97,33 @@ func TestProbeRefusals(t *testing.T) {
 		change func(generated)
 		want   domain.CodexFailure
 	}{
-		"a crash":              {`kill -9 $$`, nil, domain.CodexFailure{Code: codex.ProbeFailed}},
-		"a failed schema":      {printsVersion + "\nexit 1", nil, domain.CodexFailure{Code: codex.ProbeFailed}},
-		"too much output":      {`while :; do echo xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx; done`, nil, domain.CodexFailure{Code: codex.ProbeFailed}},
-		"another program":      {`if [ "$1" = --version ]; then echo "other 1"; exit; fi` + "\n" + generates, nil, domain.CodexFailure{Code: codex.Incompatible, Detail: codex.VersionInvalid}},
-		"no schema":            {printsVersion, nil, domain.CodexFailure{Code: codex.Incompatible, Detail: codex.SchemaUnsafe, Version: "0.153.4"}},
-		"a linked schema":      {printsVersion + "\n" + `ln -s "$0.schema" "$5"`, nil, domain.CodexFailure{Code: codex.Incompatible, Detail: codex.SchemaUnsafe, Version: "0.153.4"}},
-		"an older app server":  {both, withoutTools, domain.CodexFailure{Code: codex.Incompatible, Detail: codex.DynamicToolsLacking, Version: "0.153.4"}},
-		"a schema of no files": {printsVersion + "\n" + `mkdir -p "$5/v2"`, nil, domain.CodexFailure{Code: codex.Incompatible, Detail: codex.SchemaUnsafe, Version: "0.153.4"}},
+		"a crash":         {`kill -9 $$`, nil, domain.CodexFailure{Code: codex.ProbeFailed}},
+		"a failed schema": {printsVersion + "\nexit 1", nil, domain.CodexFailure{Code: codex.ProbeFailed}},
+		"too much output": {`while :; do echo xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx; done`, nil, domain.CodexFailure{Code: codex.ProbeFailed}},
+		"another program": {`if [ "$1" = --version ]; then echo "other 1"; exit; fi` + "\n" + generates, nil, domain.CodexFailure{
+			Code:   codex.Incompatible,
+			Detail: codex.VersionInvalid,
+		}},
+		"no schema": {printsVersion, nil, domain.CodexFailure{
+			Code:    codex.Incompatible,
+			Detail:  codex.SchemaUnsafe,
+			Version: "0.153.4",
+		}},
+		"a linked schema": {printsVersion + "\n" + `ln -s "$0.schema" "$5"`, nil, domain.CodexFailure{
+			Code:    codex.Incompatible,
+			Detail:  codex.SchemaUnsafe,
+			Version: "0.153.4",
+		}},
+		"an older app server": {both, withoutTools, domain.CodexFailure{
+			Code:    codex.Incompatible,
+			Detail:  codex.DynamicToolsLacking,
+			Version: "0.153.4",
+		}},
+		"a schema of no files": {printsVersion + "\n" + `mkdir -p "$5/v2"`, nil, domain.CodexFailure{
+			Code:    codex.Incompatible,
+			Detail:  codex.SchemaUnsafe,
+			Version: "0.153.4",
+		}},
 	} {
 		files := compatible(t)
 		if tc.change != nil {
@@ -137,7 +163,10 @@ func TestProbeRunsOnlyTheSavedBytes(t *testing.T) {
 	link := saved(i.name)
 	link.Path = filepath.Join(i.root, "link")
 	must(t, os.Symlink(i.name, link.Path))
-	for name, selected := range map[string]codex.Expected{"other bytes": other, "another canonical path": link} {
+	for name, selected := range map[string]codex.Expected{
+		"other bytes":            other,
+		"another canonical path": link,
+	} {
 		got, err := New(i.scratch).Pick(context.Background(), selected.Path, &selected)
 		if code(err) != codex.CandidateStale || got != (codex.Probed{}) {
 			t.Errorf("%s: %+v %v", name, got, err)
@@ -288,8 +317,13 @@ func TestTheHostProbeWorksBelowTheStateDirectory(t *testing.T) {
 // The interrupt of the schema is a proof only for a version whose behaviour was
 // seen; every other proof of the same files stands.
 func TestProbeProvesNoInterruptOfAnUnprovenVersion(t *testing.T) {
-	for version, want := range map[string]string{"0.180.0": "", "0.181.2": "", "0.179.9": codex.InterruptLacking,
-		"0.180.0-alpha.1": codex.InterruptLacking, "0.153.4": codex.InterruptLacking} {
+	for version, want := range map[string]string{
+		"0.180.0":         "",
+		"0.181.2":         "",
+		"0.179.9":         codex.InterruptLacking,
+		"0.180.0-alpha.1": codex.InterruptLacking,
+		"0.153.4":         codex.InterruptLacking,
+	} {
 		i := install(t, compatible(t), `if [ "$1" = --version ]; then echo "codex-cli `+version+`"; exit; fi`+"\n"+generates)
 		got, err := i.probe(context.Background())
 		if err != nil || got.Interrupt.Code != want || got.Interrupt.Supported() != (want == "") || !got.Handoff.Supported() || !got.Message.Supported() {

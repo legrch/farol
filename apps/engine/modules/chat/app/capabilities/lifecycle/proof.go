@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
 
@@ -14,7 +14,7 @@ type retirementProof struct {
 	receipt journal.RetirementReceipt
 }
 
-var _ repo.CleanRetirement = (*retirementProof)(nil)
+var _ repoport.CleanRetirement = (*retirementProof)(nil)
 
 func (p *retirementProof) WithRetirement(ctx context.Context, inspect func(*journal.RetirementReceipt) error) error {
 	if p == nil || p.owner == nil || ctx == nil || inspect == nil {

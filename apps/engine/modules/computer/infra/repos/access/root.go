@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -19,16 +19,18 @@ type rootLock interface {
 // Root is one Computer root as its owners share it: its four locks, what it
 // holds at the moment they ask, and the claim of one operation ID.
 type Root struct {
-	Effects, Fence, State rootLock
-	Projection            interface {
+	Effects    rootLock
+	Fence      rootLock
+	State      rootLock
+	Projection interface {
 		rootLock
 		RLock()
 		RUnlock()
 	}
 	Store     func() Held
-	Native    func() client.Files
+	Native    func() clientport.Files
 	Clock     func() clock.Clock
-	Approvals func() peer.IntentClock
+	Approvals func() peerport.IntentClock
 	Identity  func() authority.PublicationIdentity
 	Claim     func(operation string) error
 }

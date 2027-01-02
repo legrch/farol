@@ -11,10 +11,15 @@ func TestPathRows(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := map[string]string{
-			"task": layout.Task(b), "checkpoints": layout.Checkpoints(b), "sources": layout.Originals(b),
-			"summaries": layout.Summaries(b), "attempts": layout.Attempts(b), "session": layout.Session(b),
-			"completion": layout.Completion(b, "operation-1"), "publication": layout.Publication(b, "operation-1"),
-			"lease": lease,
+			"task":        layout.Task(b),
+			"checkpoints": layout.Checkpoints(b),
+			"sources":     layout.Originals(b),
+			"summaries":   layout.Summaries(b),
+			"attempts":    layout.Attempts(b),
+			"session":     layout.Session(b),
+			"completion":  layout.Completion(b, "operation-1"),
+			"publication": layout.Publication(b, "operation-1"),
+			"lease":       lease,
 		}
 		want := members(row["paths"])
 		if len(want) != len(got) {

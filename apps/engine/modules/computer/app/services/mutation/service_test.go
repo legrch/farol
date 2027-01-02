@@ -11,10 +11,10 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -25,7 +25,9 @@ import (
 // do not qualify real Task/Chat, disk durability, native syscalls or live routing.
 // Entirely injected policy, clock, journal and native observations. These tests
 // do not qualify real Task/Chat, disk durability, native syscalls or live routing.
-type testClock struct{ now time.Time }
+type testClock struct {
+	now time.Time
+}
 
 func (c *testClock) Now() time.Time { return c.now }
 
@@ -54,14 +56,17 @@ func (l *testLease) WithSnapshot(_ context.Context, id string, inspect func(auth
 	l.inside = true
 	defer func() { l.inside = false }()
 	p, a := l.p.Clone(), l.a.Clone()
-	return inspect(authority.Snapshot{Participant: &p, Approval: &a})
+	return inspect(authority.Snapshot{
+		Participant: &p,
+		Approval:    &a,
+	})
 }
 
 type testDigest struct{}
 
-func (testDigest) RequestSize(client.MutationDigestInput) (int, error) { return 0, nil }
+func (testDigest) RequestSize(clientport.MutationDigestInput) (int, error) { return 0, nil }
 
-func (testDigest) Digest(in client.MutationDigestInput) (string, error) {
+func (testDigest) Digest(in clientport.MutationDigestInput) (string, error) {
 	v := in.Operation.(mutation.Write)
 	if v.Content == "different" {
 		return strings.Repeat("b", 64), nil
@@ -70,14 +75,17 @@ func (testDigest) Digest(in client.MutationDigestInput) (string, error) {
 }
 
 type testStore struct {
-	record                   *mutation.State
-	admissions, saves, loads int
-	admitHook                func()
-	admitErr, saveErr        error
-	lease                    *testLease
+	record     *mutation.State
+	admissions int
+	saves      int
+	loads      int
+	admitHook  func()
+	admitErr   error
+	saveErr    error
+	lease      *testLease
 }
 
-func (j *testStore) Admit(_ context.Context, record *mutation.State) (repo.MutationAdmission, error) {
+func (j *testStore) Admit(_ context.Context, record *mutation.State) (repoport.MutationAdmission, error) {
 	if j.lease.inside {
 		panic("journal inside owner gate")
 	}
@@ -86,16 +94,22 @@ func (j *testStore) Admit(_ context.Context, record *mutation.State) (repo.Mutat
 		j.admitHook()
 	}
 	if j.admitErr != nil {
-		return repo.MutationAdmission{}, j.admitErr
+		return repoport.MutationAdmission{}, j.admitErr
 	}
 	if j.record != nil {
 		copy := j.record.Clone()
-		return repo.MutationAdmission{Status: repo.MutationExisting, Record: &copy}, nil
+		return repoport.MutationAdmission{
+			Status: repoport.MutationExisting,
+			Record: &copy,
+		}, nil
 	}
 	copy := record.Clone()
 	j.record = &copy
 	out := copy.Clone()
-	return repo.MutationAdmission{Status: repo.MutationAdmitted, Record: &out}, nil
+	return repoport.MutationAdmission{
+		Status: repoport.MutationAdmitted,
+		Record: &out,
+	}, nil
 }
 
 func (j *testStore) Load(_ context.Context, _ mutation.Identity) (*mutation.State, error) {
@@ -126,10 +140,10 @@ func (j *testStore) Save(_ context.Context, r *mutation.State) error {
 type testNative struct {
 	lease *testLease
 	calls int
-	run   func(context.Context, client.MutationRequest) (*mutation.Receipt, error)
+	run   func(context.Context, clientport.MutationRequest) (*mutation.Receipt, error)
 }
 
-func (n *testNative) Mutate(ctx context.Context, r client.MutationRequest) (*mutation.Receipt, error) {
+func (n *testNative) Mutate(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
 	if n.lease.inside {
 		panic("native inside owner gate")
 	}
@@ -140,7 +154,12 @@ func (n *testNative) Mutate(ctx context.Context, r client.MutationRequest) (*mut
 	if err := r.BeforePublish(ctx); err != nil {
 		return nil, err
 	}
-	return &mutation.Receipt{Operation: "write", RelativePath: r.Operation.Path(), Bytes: 3, AfterSHA256: writtenHash}, nil
+	return &mutation.Receipt{
+		Operation:    "write",
+		RelativePath: r.Operation.Path(),
+		Bytes:        3,
+		AfterSHA256:  writtenHash,
+	}, nil
 }
 
 type executionFixture struct {
@@ -154,25 +173,88 @@ func newExecutionFixture(t *testing.T) executionFixture {
 	t.Helper()
 	now := time.Unix(1700000000, 0)
 	watch := &testClock{now: now}
-	binding := authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1}, ParticipantID: "participant", TurnID: "turn"}
-	policy := authority.Policy{ExpiresAt: now.Add(15 * time.Second), Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/work", Mode: authority.Subtree, Access: authority.WriteAccess}}, Capabilities: []authority.Capability{authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands}
-	lease := &testLease{binding: binding, deadline: now.Add(15 * time.Second), p: authority.Participant{ParticipantID: binding.ParticipantID, Role: authority.Main, MutationOwnership: authority.TaskOwnership, Grant: authority.Grant{Identity: binding.Identity, AuthorityID: "grant", ComputerID: "computer", ComputerGeneration: 7, Policy: policy}}, a: authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 7, ExpiresAt: now.Add(time.Hour), Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "7", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Write}}}
+	binding := authority.Binding{
+		Identity: authority.Identity{
+			OwnerID:   "owner",
+			SessionID: "session",
+			TaskID:    "task",
+			TaskEpoch: 1,
+		},
+		ParticipantID: "participant",
+		TurnID:        "turn",
+	}
+	policy := authority.Policy{
+		ExpiresAt: now.Add(15 * time.Second),
+		Workspaces: []authority.Scope{{
+			WorkspaceID: "work",
+			Root:        "/work",
+			Mode:        authority.Subtree,
+			Access:      authority.WriteAccess,
+		}},
+		Capabilities: []authority.Capability{authority.Write},
+		Network:      authority.NoNetwork,
+		Commands:     authority.NoCommands,
+	}
+	lease := &testLease{
+		binding:  binding,
+		deadline: now.Add(15 * time.Second),
+		p: authority.Participant{
+			ParticipantID:     binding.ParticipantID,
+			Role:              authority.Main,
+			MutationOwnership: authority.TaskOwnership,
+			Grant: authority.Grant{
+				Identity:           binding.Identity,
+				AuthorityID:        "grant",
+				ComputerID:         "computer",
+				ComputerGeneration: 7,
+				Policy:             policy,
+			},
+		},
+		a: authority.Approval{
+			OwnerID:    "owner",
+			ComputerID: "computer",
+			Generation: 7,
+			ExpiresAt:  now.Add(time.Hour),
+			Workspaces: []authority.ApprovedWorkspace{{
+				WorkspaceID: "work",
+				Root:        "/work",
+				Access:      authority.WriteAccess,
+				RootIdentity: authority.RootIdentity{
+					Device: "7",
+					Inode:  "2",
+				},
+			}},
+			Capabilities: []authority.Capability{authority.Write},
+		},
+	}
 	store := &testStore{lease: lease}
 	native := &testNative{lease: lease}
-	return executionFixture{lease: lease, store: store, native: native, clock: watch}
+	return executionFixture{
+		lease:  lease,
+		store:  store,
+		native: native,
+		clock:  watch,
+	}
 }
 
 // records are the journal of a fixture's writes, which runs no process.
 type records struct {
-	repo.MutationRepository
-	repo.ProcessJournal
+	repoport.MutationRepository
+	repoport.ProcessJournal
 }
 
 // engine is the engine of one edit over the fixture's owners, as composition
 // hands it to the operations.
-func (f executionFixture) engine(digester client.MutationDigester) *mutationcap.Capability {
-	return mutationcap.New(mutationcap.Deps{Writes: capability.MutationOwners{Repository: records{MutationRepository: f.store}, Native: f.native, Digester: digester},
-		Gate: func() gate.Gate { return &sync.Mutex{} }, Clock: func() clock.Clock { return f.clock }})
+func (f executionFixture) engine(digester clientport.MutationDigester) *mutationcap.Capability {
+	return mutationcap.New(mutationcap.Deps{
+		Writes: capabilityport.MutationOwners{
+			Repository: records{MutationRepository: f.store},
+			Native:     f.native,
+			Digester:   digester,
+		},
+		Gate:  func() gate.Gate { return &sync.Mutex{} },
+		Clock: func() clock.Clock { return f.clock },
+	})
 }
 
 func requireCode(t *testing.T, err error, code string) {
@@ -188,26 +270,34 @@ const writtenHash = "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff2
 
 // ownRecords is this root's own ledger with the fake view of its edits.
 type ownRecords struct {
-	repo.ConnectorLedger
-	view repo.Ledger[*write.Attempt]
+	repoport.ConnectorLedger
+	view repoport.Ledger[*writecap.Attempt]
 }
 
-func (r ownRecords) Mutations() (repo.Ledger[*write.Attempt], error) { return r.view, nil }
+func (r ownRecords) Mutations() (repoport.Ledger[*writecap.Attempt], error) { return r.view, nil }
 
 // writes are the attempts over a fake ledger, as composition hands them to the
 // operations.
-func writes(l *mutationLedger) *write.Capability {
-	return write.New(write.Deps{Writer: func() write.Writer {
-		return write.Writer{Records: ownRecords{view: l}, Joined: true}
+func writes(l *mutationLedger) *writecap.Capability {
+	return writecap.New(writecap.Deps{Writer: func() writecap.Writer {
+		return writecap.Writer{
+			Records: ownRecords{view: l},
+			Joined:  true,
+		}
 	}})
 }
 
 // attempted is an attempt of the target that never had an engine, as one just
 // admitted.
-func attempted(t *testing.T, workspace, path string) *write.Attempt {
+func attempted(t *testing.T, workspace, path string) *writecap.Attempt {
 	t.Helper()
 	l := &mutationLedger{records: map[string]*mutationRecord{}}
-	if _, err := writes(l).Begin(context.Background(), capability.WriteAttempt{Client: identity.ChatGPT, OperationID: "op", Workspace: workspace, Path: path}); err != nil {
+	if _, err := writes(l).Begin(context.Background(), capabilityport.WriteAttempt{
+		Client:      identity.ChatGPT,
+		OperationID: "op",
+		Workspace:   workspace,
+		Path:        path,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	return l.records["op"].attempt
@@ -217,14 +307,14 @@ func attempted(t *testing.T, workspace, path string) *write.Attempt {
 func TestEveryPortIsNeededBeforeAnAttempt(t *testing.T) {
 	for name, remove := range map[string]func(*Deps){
 		"writes":      func(d *Deps) { d.Writes = nil },
-		"no ledger":   func(d *Deps) { d.Writes = write.New(write.Deps{}) },
+		"no ledger":   func(d *Deps) { d.Writes = writecap.New(writecap.Deps{}) },
 		"identity":    func(d *Deps) { d.Identity = nil },
 		"engine":      func(d *Deps) { d.Engine = nil },
-		"no engine":   func(d *Deps) { d.Engine = func() capability.MutationEngine { return nil } },
+		"no engine":   func(d *Deps) { d.Engine = func() capabilityport.MutationEngine { return nil } },
 		"clock":       func(d *Deps) { d.Clock = nil },
 		"no clock":    func(d *Deps) { d.Clock = func() clock.Clock { return nil } },
 		"valid":       func(d *Deps) { d.Valid = nil },
-		"no digester": func(d *Deps) { d.Digester = func() client.MutationDigester { return nil } },
+		"no digester": func(d *Deps) { d.Digester = func() clientport.MutationDigester { return nil } },
 	} {
 		h := newMutationHarness(t)
 		remove(&h.d)

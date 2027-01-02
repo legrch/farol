@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
@@ -39,11 +39,18 @@ func NewWithFilePolicy(homeDirectory string, selected authority.FilePolicy) (*Cl
 	if _, err := components(homeDirectory, true, false); err != nil {
 		return nil, err
 	}
-	return &Client{homeDirectory: homeDirectory, filePolicy: selected}, nil
+	return &Client{
+		homeDirectory: homeDirectory,
+		filePolicy:    selected,
+	}, nil
 }
 
 func refusal(code string) error {
-	return &domain.AuthorityFailure{Code: code, Source: "native-workspace", Retry: "never"}
+	return &domain.AuthorityFailure{
+		Code:   code,
+		Source: "native-workspace",
+		Retry:  "never",
+	}
 }
 
 // permissionDenied is the category of a path the operating system refused.
@@ -51,7 +58,13 @@ const permissionDenied = "os_permission_denied"
 
 // pathRefusal records only fixed categories, never native error text or paths.
 func pathRefusal(stage, reason string) error {
-	return &domain.AuthorityFailure{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Retry: "never", Stage: stage, Reason: reason}
+	return &domain.AuthorityFailure{
+		Code:   "WORKSPACE_PATH_REFUSED",
+		Source: "native-workspace",
+		Retry:  "never",
+		Stage:  stage,
+		Reason: reason,
+	}
 }
 
 // Native request roots and approved ancestors require a named component,
@@ -93,7 +106,7 @@ type policy struct {
 	exact  []string
 }
 
-func (w *Client) parsePolicy(d client.Descriptor) (policy, error) {
+func (w *Client) parsePolicy(d clientport.Descriptor) (policy, error) {
 	p := policy{exact: d.ExactFilePaths}
 	if w == nil || !w.filePolicy.Valid() || !d.FilePolicy.Valid() || d.FilePolicy != w.filePolicy {
 		return p, refusal("WORKSPACE_INVALID_REQUEST")

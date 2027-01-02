@@ -11,23 +11,23 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // Private one-task in-memory backing port, not a shipping persistence engine.
 type TaskRuntimeTestMemory struct {
-	repo.AdmissionJournal   // what no test here reaches
-	Mu                      sync.Mutex
-	Snapshot                *repo.Snapshot
-	Ops                     map[string]repo.OperationRecord
-	failFinish              bool
-	EventPublicationUnknown bool
-	Broken                  atomic.Bool
+	repoport.AdmissionJournal // what no test here reaches
+	Mu                        sync.Mutex
+	Snapshot                  *repoport.Snapshot
+	Ops                       map[string]repoport.OperationRecord
+	failFinish                bool
+	EventPublicationUnknown   bool
+	Broken                    atomic.Bool
 }
 
-func (j *TaskRuntimeTestMemory) Lookup(_ context.Context, id string) (*repo.OperationRecord, error) {
+func (j *TaskRuntimeTestMemory) Lookup(_ context.Context, id string) (*repoport.OperationRecord, error) {
 	j.Mu.Lock()
 	defer j.Mu.Unlock()
 	if j.Broken.Load() {
@@ -40,7 +40,7 @@ func (j *TaskRuntimeTestMemory) Lookup(_ context.Context, id string) (*repo.Oper
 	return &out, nil
 }
 
-func (j *TaskRuntimeTestMemory) Read(_ context.Context, id string) (*repo.Snapshot, error) {
+func (j *TaskRuntimeTestMemory) Read(_ context.Context, id string) (*repoport.Snapshot, error) {
 	j.Mu.Lock()
 	defer j.Mu.Unlock()
 	if j.Broken.Load() {
@@ -56,29 +56,39 @@ func (j *TaskRuntimeTestMemory) Read(_ context.Context, id string) (*repo.Snapsh
 	return &out, nil
 }
 
-func (j *TaskRuntimeTestMemory) Admit(_ context.Context, p repo.AdmitParams) (*repo.Admission, error) {
+func (j *TaskRuntimeTestMemory) Admit(_ context.Context, p repoport.AdmitParams) (*repoport.Admission, error) {
 	j.Mu.Lock()
 	defer j.Mu.Unlock()
 	if op, ok := j.Ops[p.Intent.OperationID]; ok {
-		return &repo.Admission{Operation: op, Snapshot: *j.Snapshot}, nil
+		return &repoport.Admission{
+			Operation: op,
+			Snapshot:  *j.Snapshot,
+		}, nil
 	}
 	if j.Snapshot == nil {
 		if p.Intent.Action != task.Create || p.Revision != 0 {
 			return nil, domain.ErrState
 		}
-		j.Snapshot = &repo.Snapshot{Task: p.Prepared}
+		j.Snapshot = &repoport.Snapshot{Task: p.Prepared}
 	} else if p.Intent.Action == task.Create || j.Snapshot.Revision != p.Revision || j.Snapshot.Pending != "" {
 		return nil, domain.ErrConflict
 	}
 	j.Snapshot.Task = p.Prepared
 	j.Snapshot.Pending = p.Intent.OperationID
 	j.Snapshot.Revision++
-	op := repo.OperationRecord{Intent: p.Intent, Receipt: task.Receipt{State: task.Uncertain}}
+	op := repoport.OperationRecord{
+		Intent:  p.Intent,
+		Receipt: task.Receipt{State: task.Uncertain},
+	}
 	j.Ops[p.Intent.OperationID] = op
-	return &repo.Admission{Operation: op, Snapshot: *j.Snapshot, Claimed: true}, nil
+	return &repoport.Admission{
+		Operation: op,
+		Snapshot:  *j.Snapshot,
+		Claimed:   true,
+	}, nil
 }
 
-func (j *TaskRuntimeTestMemory) Progress(_ context.Context, p repo.ProgressParams) error {
+func (j *TaskRuntimeTestMemory) Progress(_ context.Context, p repoport.ProgressParams) error {
 	j.Mu.Lock()
 	defer j.Mu.Unlock()
 	op, ok := j.Ops[p.OperationID]
@@ -90,7 +100,7 @@ func (j *TaskRuntimeTestMemory) Progress(_ context.Context, p repo.ProgressParam
 	return nil
 }
 
-func (j *TaskRuntimeTestMemory) Finish(_ context.Context, p repo.FinishParams) error {
+func (j *TaskRuntimeTestMemory) Finish(_ context.Context, p repoport.FinishParams) error {
 	j.Mu.Lock()
 	defer j.Mu.Unlock()
 	op, ok := j.Ops[p.OperationID]
@@ -109,7 +119,7 @@ func (j *TaskRuntimeTestMemory) Finish(_ context.Context, p repo.FinishParams) e
 	return nil
 }
 
-func (j *TaskRuntimeTestMemory) Observe(_ context.Context, p repo.ObserveParams) error {
+func (j *TaskRuntimeTestMemory) Observe(_ context.Context, p repoport.ObserveParams) error {
 	j.Mu.Lock()
 	defer j.Mu.Unlock()
 	if *j.Snapshot != p.Snapshot || p.Snapshot.Pending != "" || p.Snapshot.Task.Reference() != p.Task.Reference() {
@@ -131,9 +141,10 @@ func (j *TaskRuntimeTestMemory) Fenced() bool { return j.Broken.Load() }
 func (j *TaskRuntimeTestMemory) Unreadable() bool { return j.Broken.Load() }
 
 type TaskRuntimeTestAuthority struct {
-	Binding               task.Binding
-	Resolves              int
-	resolveErr, ErrorRead error
+	Binding    task.Binding
+	Resolves   int
+	resolveErr error
+	ErrorRead  error
 }
 
 func (a *TaskRuntimeTestAuthority) Resolve(_ context.Context, q task.Selection) (task.Binding, error) {

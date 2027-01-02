@@ -8,7 +8,11 @@ import (
 )
 
 // ObserveCommand asks for the tunnel state. Next also removes the oldest queued item.
-type ObserveCommand struct{ Next, Health, Polling bool }
+type ObserveCommand struct {
+	Next    bool
+	Health  bool
+	Polling bool
+}
 
 // ObserveResult is the state with what was asked for, nil where there was none.
 // Done and Report are the next item, one of them at most.

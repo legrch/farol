@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
@@ -15,8 +15,14 @@ const bundled = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI
 
 func TestResolveSkipsAnIncompatibleInstallation(t *testing.T) {
 	old := proven("old")
-	old.refusal = &domain.CodexFailure{Code: codex.Incompatible, Detail: codex.CompactionLacking}
-	m := &machine{files: map[string]*program{bundled: old, npm: proven("new")}}
+	old.refusal = &domain.CodexFailure{
+		Code:   codex.Incompatible,
+		Detail: codex.CompactionLacking,
+	}
+	m := &machine{files: map[string]*program{
+		bundled: old,
+		npm:     proven("new"),
+	}}
 	if got := resolved(t, agents(m, bundled, npm), codex.Expected{}); got != npm || !slices.Equal(m.ran, []string{bundled, npm}) {
 		t.Fatal(got, m.ran)
 	}
@@ -35,7 +41,10 @@ func TestResolveRunsNothingThatIsNotOffered(t *testing.T) {
 		file := proven("a")
 		file.signature = signature
 		m := &machine{files: map[string]*program{npm: file}}
-		saved := codex.Expected{Path: npm, SHA256: "a"}
+		saved := codex.Expected{
+			Path:   npm,
+			SHA256: "a",
+		}
 		if got := resolved(t, agents(m, npm), saved); got != codex.HostNotConfigured || len(m.ran) != 0 {
 			t.Error(name, got, m.ran)
 		}
@@ -44,7 +53,10 @@ func TestResolveRunsNothingThatIsNotOffered(t *testing.T) {
 	const launcher = "/opt/homebrew/lib/node_modules/@openai/codex/bin/codex.js"
 	wrapper := proven("js")
 	wrapper.signature = codex.Inspection{}
-	m := &machine{files: map[string]*program{brew: {link: launcher}, launcher: wrapper}}
+	m := &machine{files: map[string]*program{
+		brew:     {link: launcher},
+		launcher: wrapper,
+	}}
 	if got := resolved(t, agents(m, brew), codex.Expected{}); got != codex.HostNotConfigured || len(m.ran) != 0 {
 		t.Error("a launcher: ", got, m.ran)
 	}
@@ -54,7 +66,10 @@ func TestResolveRunsNothingThatIsNotOffered(t *testing.T) {
 }
 
 func TestResolveDoesNotTakeAFileReplacedAfterItWasJudged(t *testing.T) {
-	m := &machine{files: map[string]*program{bundled: proven("a"), npm: proven("b")}}
+	m := &machine{files: map[string]*program{
+		bundled: proven("a"),
+		npm:     proven("b"),
+	}}
 	m.before = func(path string) {
 		if path == bundled {
 			m.files[bundled] = proven("replaced")
@@ -113,8 +128,14 @@ func TestResolveRunsAnUnchangedFileOnceAndKeepsNoFailure(t *testing.T) {
 
 func TestResolvePrefersTheSavedExecutableWhileItsBytesAreThose(t *testing.T) {
 	const picked = "/picked/codex"
-	m := &machine{files: map[string]*program{bundled: proven("a"), picked: proven("saved")}}
-	saved := codex.Expected{Path: picked, SHA256: "saved"}
+	m := &machine{files: map[string]*program{
+		bundled: proven("a"),
+		picked:  proven("saved"),
+	}}
+	saved := codex.Expected{
+		Path:   picked,
+		SHA256: "saved",
+	}
 	if got := resolved(t, agents(m, bundled), saved); got != picked || !slices.Equal(m.ran, []string{picked}) {
 		t.Fatal(got, m.ran)
 	}
@@ -127,7 +148,10 @@ func TestResolvePrefersTheSavedExecutableWhileItsBytesAreThose(t *testing.T) {
 	m.files[bundled].refusal = &domain.CodexFailure{Code: codex.ProbeFailed}
 	m.files[bundled].identity.Inode = 2
 	m.ran = nil
-	if got := resolved(t, agents(m, bundled), codex.Expected{Path: bundled, SHA256: "a"}); got != codex.ProbeFailed || len(m.ran) != 1 {
+	if got := resolved(t, agents(m, bundled), codex.Expected{
+		Path:   bundled,
+		SHA256: "a",
+	}); got != codex.ProbeFailed || len(m.ran) != 1 {
 		t.Fatal(got, m.ran)
 	}
 }
@@ -142,7 +166,7 @@ func TestResolveEndsWithItsCaller(t *testing.T) {
 }
 
 func TestSelectorAnswersWhatResolveAnswers(t *testing.T) {
-	var selector capability.CodexSelector = agents(&machine{files: map[string]*program{npm: proven("a")}}, npm)
+	var selector capabilityport.CodexSelector = agents(&machine{files: map[string]*program{npm: proven("a")}}, npm)
 	probed, err := selector.Select(context.Background(), codex.Expected{})
 	if err != nil || probed.Path != npm || probed.SHA256 != "a" {
 		t.Fatal(probed, err)

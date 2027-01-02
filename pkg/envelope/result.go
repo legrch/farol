@@ -34,7 +34,10 @@ func Result(value any, err error) (*Outcome, error) {
 		if err != nil {
 			return nil, err
 		}
-		return &Outcome{Status: "ok", Data: raw}, nil
+		return &Outcome{
+			Status: "ok",
+			Data:   raw,
+		}, nil
 	}
 	kind := failure.Of(err)
 	var status string
@@ -50,7 +53,11 @@ func Result(value any, err error) (*Outcome, error) {
 	if !ok || own != kind || code == "" {
 		return nil, err
 	}
-	return &Outcome{Status: status, Code: code, Data: data}, nil
+	return &Outcome{
+		Status: status,
+		Code:   code,
+		Data:   data,
+	}, nil
 }
 
 // firstCode returns the code, kind and data of the first coded node of err in
@@ -68,13 +75,17 @@ func firstCode(err error) (code string, kind failure.Kind, data json.RawMessage,
 		return node.FailureCode(), node.Kind(), node.FailureData(), true
 	case codedFailure:
 		return node.FailureCode(), node.Kind(), nil, true
-	case interface{ Unwrap() []error }:
+	case interface {
+		Unwrap() []error
+	}:
 		for _, cause := range node.Unwrap() {
 			if code, kind, data, ok := firstCode(cause); ok {
 				return code, kind, data, true
 			}
 		}
-	case interface{ Unwrap() error }:
+	case interface {
+		Unwrap() error
+	}:
 		return firstCode(node.Unwrap())
 	}
 	return "", failure.Unknown, nil, false

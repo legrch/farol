@@ -12,19 +12,19 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	computercapabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-	taskport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	taskcapabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -32,19 +32,34 @@ import (
 	"github.com/legrch/farol/tests/support/mapping"
 )
 
-type readConnectorJournal struct{ *taskPublicationStore }
+type readConnectorJournal struct {
+	*taskPublicationStore
+}
 
-func (j readConnectorJournal) WithOwnerApproval(_ context.Context, inspect func(access.Status, *authority.Approval) error) error {
+func (j readConnectorJournal) WithOwnerApproval(_ context.Context, inspect func(accessrepo.Status, *authority.Approval) error) error {
 	a := j.approval.Clone()
-	return inspect(access.Status{Revision: j.revision, Generation: a.Generation, ApprovalPresent: true}, &a)
+	return inspect(accessrepo.Status{
+		Revision:        j.revision,
+		Generation:      a.Generation,
+		ApprovalPresent: true,
+	}, &a)
 }
 
 func (j readConnectorJournal) PublishConnector(ctx context.Context, in computercapabilityport.ConnectorLaunch) (computercapabilityport.ConnectorPublication, error) {
-	p, err := j.Admit(ctx, repo.ParticipantParams{Revision: j.revision, Admission: in.Admission, Participant: in.Participant})
+	p, err := j.Admit(ctx, repoport.ParticipantParams{
+		Revision:    j.revision,
+		Admission:   in.Admission,
+		Participant: in.Participant,
+	})
 	if err != nil {
 		return computercapabilityport.ConnectorPublication{}, err
 	}
-	return computercapabilityport.ConnectorPublication{Revision: j.revision, OriginalPublished: true, Participant: p.Clone(), Approval: j.approval.Clone()}, nil
+	return computercapabilityport.ConnectorPublication{
+		Revision:          j.revision,
+		OriginalPublished: true,
+		Participant:       p.Clone(),
+		Approval:          j.approval.Clone(),
+	}, nil
 }
 func (readConnectorJournal) ResumeConnector(context.Context, computercapabilityport.ConnectorLaunch) (computercapabilityport.ConnectorPublication, error) {
 	return computercapabilityport.ConnectorPublication{}, errors.New("unexpected resume")
@@ -69,7 +84,9 @@ type connectorEndpointFixture struct {
 }
 
 // taskReadSourceFixture is a publication a connector is opened over.
-type taskReadSourceFixture struct{ publication *taskPublicationFixture }
+type taskReadSourceFixture struct {
+	publication *taskPublicationFixture
+}
 
 func newTaskReadSourceFixture(t *testing.T) *taskReadSourceFixture {
 	t.Helper()
@@ -88,15 +105,19 @@ func readConnector(t *testing.T, f *taskReadSourceFixture, endpoint *connectorEn
 	s := &computerConnector{root: p.ingress}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	start := func(_ context.Context, binding wire.ComputerConnectorBinding, _ map[string]envelope.Method) (client.ConnectorTransport, error) {
-		endpoint.value = wire.ComputerConnectorEndpoint{Binding: binding, SocketPath: "/fixture/connector.sock", Token: strings.Repeat("a", 64)}
+	start := func(_ context.Context, binding wire.ComputerConnectorBinding, _ map[string]envelope.Method) (clientport.ConnectorTransport, error) {
+		endpoint.value = wire.ComputerConnectorEndpoint{
+			Binding:    binding,
+			SocketPath: "/fixture/connector.sock",
+			Token:      strings.Repeat("a", 64),
+		}
 		return endpoint, nil
 	}
 	// The profile has no mutation owner or shell, as on a read-only launch.
 	shared := container.NewConnectorShared(ctx, s.root.shared(), s.root.root, s.root.typed,
-		func() write.Writer { return write.Writer{} }, func() command.Writer { return command.Writer{} },
+		func() writecap.Writer { return writecap.Writer{} }, func() commandcap.Writer { return commandcap.Writer{} },
 		func() computercapabilityport.ShellSelection { return nil },
-		func(taskport.HandoffSlot) *handoff.Service { return nil }, readBuildID, journal, p.store.clock, systemclock.System{})
+		func(taskcapabilityport.HandoffSlot) *handoffsvc.Service { return nil }, readBuildID, journal, p.store.clock, systemclock.System{})
 	var err error
 	s.Connector, err = container.NewConnectorSlot(shared, container.SlotDeps(identity.ChatGPT, connector.LaunchPolicy, nil, nil, holding.Restriction(journal), start))
 	if err != nil {
@@ -109,8 +130,14 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 	if envelope.ValidateValue("ComputerConnectorOpen", in) != nil {
 		return nil, workspace.Unavailable()
 	}
-	running := connector.OpenCommand{OperationID: operation, Publication: mapping.PublicationFromWire(in.Publication), RuntimeID: in.RuntimeId,
-		ConnectorGeneration: in.ConnectorGeneration, LaunchDigest: in.LaunchDigest, LifecycleRoot: in.LifecycleRoot}
+	running := connector.OpenCommand{
+		OperationID:         operation,
+		Publication:         mapping.PublicationFromWire(in.Publication),
+		RuntimeID:           in.RuntimeId,
+		ConnectorGeneration: in.ConnectorGeneration,
+		LaunchDigest:        in.LaunchDigest,
+		LifecycleRoot:       in.LifecycleRoot,
+	}
 	if in.RecoveryFrom != nil {
 		from := mapping.BindingFromWire(*in.RecoveryFrom)
 		running.RecoveryFrom = &from

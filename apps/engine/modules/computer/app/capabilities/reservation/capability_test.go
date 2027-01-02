@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
@@ -15,17 +15,23 @@ import (
 // world is every port of the reservation: what each answers, the failure a test
 // gives it and what runs inside a call.
 type world struct {
-	capability.AuthorityRecords
-	capability.OriginalStops
-	capability.Admissions
-	capability.AuthorityStarts
-	capability.AuthoritySlot
+	capabilityport.AuthorityRecords
+	capabilityport.OriginalStops
+	capabilityport.Admissions
+	capabilityport.AuthorityStarts
+	capabilityport.AuthoritySlot
 
 	saved    *document.Object
 	failures map[string]bool
 	on       map[string]func()
 
-	closed, running, starting, busy, checking, claimed, pending bool
+	closed   bool
+	running  bool
+	starting bool
+	busy     bool
+	checking bool
+	claimed  bool
+	pending  bool
 }
 
 func (w *world) reached(point string) {
@@ -55,7 +61,10 @@ func (w *world) Status(context.Context) (journal.StopLedger, error) {
 func (w *world) Facts() host.Facts { return host.Facts{Closed: w.closed} }
 
 func (w *world) State() connector.Process {
-	return connector.Process{Running: w.running, Starting: w.starting}
+	return connector.Process{
+		Running:  w.running,
+		Starting: w.starting,
+	}
 }
 
 func (w *world) Claim() (func(), bool) {
@@ -71,8 +80,18 @@ func (w *world) Claim() (func(), bool) {
 
 func open(t *testing.T) (*Capability, *world) {
 	t.Helper()
-	w := &world{saved: document.New(), failures: map[string]bool{}, on: map[string]func(){}}
-	return New(Deps{Records: w, Stops: w, Desktop: w, Starts: w, Slot: w}), w
+	w := &world{
+		saved:    document.New(),
+		failures: map[string]bool{},
+		on:       map[string]func(){},
+	}
+	return New(Deps{
+		Records: w,
+		Stops:   w,
+		Desktop: w,
+		Starts:  w,
+		Slot:    w,
+	}), w
 }
 
 // A panic of a port leaves neither the authority nor the slot held, on the way
@@ -98,7 +117,7 @@ func TestAPanicFreesTheReservation(t *testing.T) {
 			w.on[point] = func() { panic(point) }
 			panics(func() { _, _ = s.HoldPublication(context.Background()) })
 		}
-		if held, _ := s.Take(capability.HolderStart, ""); held == nil {
+		if held, _ := s.Take(capabilityport.HolderStart, ""); held == nil {
 			t.Error(point, "the authority is kept")
 		}
 		if point != "freed" && w.claimed {

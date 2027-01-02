@@ -108,12 +108,13 @@ func code(value string) bool {
 // Record is what one journal holds. The phase and the result are independent in
 // the stored schema, so HasResult says whether there is one.
 type Record struct {
-	ID               string
-	Kind             Kind
-	Phase            Phase
-	Created, Updated time.Time
-	Result           Result
-	HasResult        bool
+	ID        string
+	Kind      Kind
+	Phase     Phase
+	Created   time.Time
+	Updated   time.Time
+	Result    Result
+	HasResult bool
 }
 
 // Keeps reports whether this record confirms retention of this exact answer.

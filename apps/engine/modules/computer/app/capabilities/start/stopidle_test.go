@@ -12,7 +12,10 @@ import (
 )
 
 // idleStop is what one Stop of an idle connector answered.
-type idleStop struct{ Asked, Confirmed bool }
+type idleStop struct {
+	Asked     bool
+	Confirmed bool
+}
 
 func stoppedIdle(t *testing.T, s *Capability) idleStop {
 	t.Helper()

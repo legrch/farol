@@ -16,7 +16,9 @@ func (decoder JSONDecoder) ModelOrder(raw []byte, harness string) ([]string, err
 		return nil, errInvalid
 	}
 	var wire struct {
-		Harnesses map[string]struct{ Models json.RawMessage }
+		Harnesses map[string]struct {
+			Models json.RawMessage
+		}
 	}
 	if json.Unmarshal(raw, &wire) != nil {
 		return nil, errInvalid

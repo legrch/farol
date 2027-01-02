@@ -3,7 +3,7 @@ package capability
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -62,7 +62,7 @@ type ConnectorPublication struct {
 // parent in the SAME runtime. It cannot replace WithdrawConnector or allow
 // generic Status while original-stop custody is pending.
 type ConnectorJournal interface {
-	repo.AccessRepository
+	repoport.AccessRepository
 	PublishConnector(context.Context, ConnectorLaunch) (ConnectorPublication, error)
 	ResumeConnector(context.Context, ConnectorLaunch) (ConnectorPublication, error)
 	WithdrawConnector(context.Context, string) error

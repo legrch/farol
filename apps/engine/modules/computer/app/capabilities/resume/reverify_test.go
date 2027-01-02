@@ -5,14 +5,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-func denies(context.Context, capability.ResumeVerification) capability.ResumeAnswer {
-	return capability.ResumeAnswer{Status: connector.RecordRefused, Code: "WORKSPACE_DENIED"}
+func denies(context.Context, capabilityport.ResumeVerification) capabilityport.ResumeAnswer {
+	return capabilityport.ResumeAnswer{
+		Status: connector.RecordRefused,
+		Code:   "WORKSPACE_DENIED",
+	}
 }
 
 func TestAMarkIsSettledAtLaunchAndTheConnectionComesBack(t *testing.T) {
@@ -43,11 +46,11 @@ func TestAMarkIsSettledThoughTheLaunchMayNotResume(t *testing.T) {
 func TestAMarkThatWaitedGivesNothingBackOverUnsettledFolders(t *testing.T) {
 	for name, row := range map[string]struct {
 		look func(*world)
-		told func(*capability.ConnectionLaunch)
+		told func(*capabilityport.ConnectionLaunch)
 	}{
-		"after the wait":                 {(*world).fire, func(*capability.ConnectionLaunch) {}},
-		"after a command":                {(*world).answered, func(*capability.ConnectionLaunch) {}},
-		"for the successor of an engine": {(*world).fire, func(c *capability.ConnectionLaunch) { c.Successor = true }},
+		"after the wait":                 {(*world).fire, func(*capabilityport.ConnectionLaunch) {}},
+		"after a command":                {(*world).answered, func(*capabilityport.ConnectionLaunch) {}},
+		"for the successor of an engine": {(*world).fire, func(c *capabilityport.ConnectionLaunch) { c.Successor = true }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := compose(t, marked(ready()))
@@ -75,7 +78,7 @@ func TestAMarkOverAStoppedConnectionStartsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := compose(t, held)
-	if got := w.launch(func(c *capability.ConnectionLaunch) { c.Successor = true }); got != passed {
+	if got := w.launch(func(c *capabilityport.ConnectionLaunch) { c.Successor = true }); got != passed {
 		t.Fatal(got)
 	}
 	w.answered()
@@ -85,7 +88,10 @@ func TestAMarkOverAStoppedConnectionStartsNothing(t *testing.T) {
 }
 
 func TestTheStepWaitsWhileAnythingIsBusy(t *testing.T) {
-	for name, row := range map[string]struct{ busy, free func(*world) }{
+	for name, row := range map[string]struct {
+		busy func(*world)
+		free func(*world)
+	}{
 		"a start":      {func(w *world) { w.state.Starting = true }, func(w *world) { w.state.Starting = false }},
 		"the slot":     {func(w *world) { w.taken["slot"] = true }, func(w *world) { w.taken["slot"] = false }},
 		"a change":     {func(w *world) { w.taken["authority"] = true }, func(w *world) { w.taken["authority"] = false }},
@@ -134,7 +140,7 @@ func TestTwoFailedChecksWithdrawEveryCheckAndKeepTheDebt(t *testing.T) {
 
 func TestAMarkTheOwnerEndedGivesBackAStoppedConnector(t *testing.T) {
 	w := compose(t, ready())
-	w.launch(unsettled, func(c *capability.ConnectionLaunch) { c.PreviousRunClean = false })
+	w.launch(unsettled, func(c *capabilityport.ConnectionLaunch) { c.PreviousRunClean = false })
 	w.state.Running = true
 	w.verify = denies
 	w.write(marked)
@@ -168,8 +174,12 @@ func TestAnotherDirectoryAtThePathIsNotChecked(t *testing.T) {
 // happens, no attempt is spent and no folder loses its check.
 func TestAFolderThatWasNotReadInTimeIsWaitedFor(t *testing.T) {
 	w := compose(t, marked(ready()))
-	w.verify = func(context.Context, capability.ResumeVerification) capability.ResumeAnswer {
-		return capability.ResumeAnswer{Status: connector.RecordRefused, Code: "WORKSPACE_VERIFICATION_FAILED", Unread: true}
+	w.verify = func(context.Context, capabilityport.ResumeVerification) capabilityport.ResumeAnswer {
+		return capabilityport.ResumeAnswer{
+			Status: connector.RecordRefused,
+			Code:   "WORKSPACE_VERIFICATION_FAILED",
+			Unread: true,
+		}
 	}
 	if got := w.launch(); got != waiting {
 		t.Fatal(got)
@@ -215,7 +225,7 @@ func TestAFolderThatIsNotMeasuredInTimeIsWaitedFor(t *testing.T) {
 func TestAnotherWriteBeatsTheCheckThreeTimesForFree(t *testing.T) {
 	w := compose(t, marked(ready()))
 	checks := 0
-	w.verify = func(_ context.Context, check capability.ResumeVerification) capability.ResumeAnswer {
+	w.verify = func(_ context.Context, check capabilityport.ResumeVerification) capabilityport.ResumeAnswer {
 		checks++
 		w.write(revised)
 		return w.passes(check)
@@ -251,8 +261,8 @@ func TestAnUnknownOutcomeIsNotSentAgainWhileTheMarkStands(t *testing.T) {
 	}{
 		"of a check the file does not settle": {func(w *world) {
 			w.unreadable = true
-			w.verify = func(context.Context, capability.ResumeVerification) capability.ResumeAnswer {
-				return capability.ResumeAnswer{Status: connector.RecordUnknown}
+			w.verify = func(context.Context, capabilityport.ResumeVerification) capabilityport.ResumeAnswer {
+				return capabilityport.ResumeAnswer{Status: connector.RecordUnknown}
 			}
 		}, "measure hold:authority hold:slot stop record release:slot release:authority verify:other/own reread changed"},
 		"of the drained record": {func(w *world) { w.recorded = connector.RecordUnknown },
@@ -285,15 +295,18 @@ func TestAnUnknownOutcomeIsNotSentAgainWhileTheMarkStands(t *testing.T) {
 }
 
 // unanswered is a check whose answer did not come: nothing says what became of it.
-func unanswered(context.Context, capability.ResumeVerification) capability.ResumeAnswer {
-	return capability.ResumeAnswer{Status: connector.RecordUnknown, Code: "WORKSPACE_READ_FAILED"}
+func unanswered(context.Context, capabilityport.ResumeVerification) capabilityport.ResumeAnswer {
+	return capabilityport.ResumeAnswer{
+		Status: connector.RecordUnknown,
+		Code:   "WORKSPACE_READ_FAILED",
+	}
 }
 
 // A check whose answer was lost had been written: reading the file again shows
 // it, the check is done and the connection comes back.
 func TestALostReplyOfAWrittenCheckIsFoundInTheDocument(t *testing.T) {
 	w := compose(t, marked(ready()))
-	w.verify = func(ctx context.Context, check capability.ResumeVerification) capability.ResumeAnswer {
+	w.verify = func(ctx context.Context, check capabilityport.ResumeVerification) capabilityport.ResumeAnswer {
 		w.passes(check)
 		return unanswered(ctx, check)
 	}
@@ -311,7 +324,7 @@ func TestALostReplyOfAWrittenCheckIsFoundInTheDocument(t *testing.T) {
 func TestAWrittenCheckThatCannotBeReadAgainIsFoundByTheNextLook(t *testing.T) {
 	w := compose(t, marked(ready()))
 	w.unreadable = true
-	w.verify = func(ctx context.Context, check capability.ResumeVerification) capability.ResumeAnswer {
+	w.verify = func(ctx context.Context, check capabilityport.ResumeVerification) capabilityport.ResumeAnswer {
 		w.passes(check)
 		return unanswered(ctx, check)
 	}
@@ -344,16 +357,20 @@ func TestAnUnknownCheckThatRecordedNothingIsMadeAgain(t *testing.T) {
 }
 
 // failed is a check that reached its end and did not pass.
-func failed(context.Context, capability.ResumeVerification) capability.ResumeAnswer {
-	return capability.ResumeAnswer{Status: connector.RecordDone, Code: "WORKSPACE_VERIFICATION_FAILED"}
+func failed(context.Context, capabilityport.ResumeVerification) capabilityport.ResumeAnswer {
+	return capabilityport.ResumeAnswer{
+		Status: connector.RecordDone,
+		Code:   "WORKSPACE_VERIFICATION_FAILED",
+	}
 }
 
 // A check that did not end judged nothing. Farol makes it a second time by
 // itself; where that one does not end either, nothing is withdrawn and no third
 // is sent, whatever happens later.
 func TestTwoUnknownChecksWithdrawNothing(t *testing.T) {
-	for name, first := range map[string]func(context.Context, capability.ResumeVerification) capability.ResumeAnswer{
-		"both unknown": unanswered, "failed and then unknown": failed,
+	for name, first := range map[string]func(context.Context, capabilityport.ResumeVerification) capabilityport.ResumeAnswer{
+		"both unknown":            unanswered,
+		"failed and then unknown": failed,
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := compose(t, marked(ready()))
@@ -397,7 +414,7 @@ func TestAFailedCheckAfterAnUnknownOneKeepsTheOrdinaryRule(t *testing.T) {
 // about this check: it is not sent again.
 func TestAnUnknownCheckOverAMovedDocumentIsNotSentAgain(t *testing.T) {
 	w := compose(t, marked(ready()))
-	w.verify = func(ctx context.Context, check capability.ResumeVerification) capability.ResumeAnswer {
+	w.verify = func(ctx context.Context, check capabilityport.ResumeVerification) capabilityport.ResumeAnswer {
 		w.write(revised)
 		return unanswered(ctx, check)
 	}
@@ -416,7 +433,13 @@ func replaced(d *document.Object) *document.Object {
 		folder := member.(*document.Object)
 		if folder.Text("workspaceId") == "written" {
 			folder = folder.With("root", "/elsewhere").With("rootIdentity",
-				document.New(document.Pair{Key: "device", Value: "5"}, document.Pair{Key: "inode", Value: "99"}))
+				document.New(document.Pair{
+					Key:   "device",
+					Value: "5",
+				}, document.Pair{
+					Key:   "inode",
+					Value: "99",
+				}))
 		}
 		workspaces = append(workspaces, folder)
 	}
@@ -495,7 +518,10 @@ func TestNoStopBehindAConnectionThatCouldNotComeBack(t *testing.T) {
 // No connector is started while the approval it serves is owed: the start is
 // kept and made once the approval is published.
 func TestNoConnectorIsStartedWhileTheApprovalIsOwed(t *testing.T) {
-	for name, held := range map[string]*document.Object{"the plain resume": ready(), "after a file mark": marked(ready())} {
+	for name, held := range map[string]*document.Object{
+		"the plain resume":  ready(),
+		"after a file mark": marked(ready()),
+	} {
 		t.Run(name, func(t *testing.T) {
 			w := compose(t, held)
 			w.unpublished = true
@@ -518,8 +544,9 @@ func TestNoConnectorIsStartedWhileTheApprovalIsOwed(t *testing.T) {
 // again.
 func TestAnUnknownCheckOfThePlainResumeIsSettledByTheFile(t *testing.T) {
 	for name, row := range map[string]struct {
-		written, unreadable bool
-		want                outcome
+		written    bool
+		unreadable bool
+		want       outcome
 	}{
 		"written and unanswered": {written: true, want: started},
 		"not written":            {want: unknown},
@@ -528,7 +555,7 @@ func TestAnUnknownCheckOfThePlainResumeIsSettledByTheFile(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := compose(t, older(ready()))
 			w.unreadable = row.unreadable
-			w.verify = func(ctx context.Context, check capability.ResumeVerification) capability.ResumeAnswer {
+			w.verify = func(ctx context.Context, check capabilityport.ResumeVerification) capabilityport.ResumeAnswer {
 				if row.written {
 					w.passes(check)
 				}

@@ -24,8 +24,14 @@ func (r *refusal) FailureData() json.RawMessage { return r.data }
 // refuse is a refusal this adapter decides. request is nil for a body that was
 // not admitted, which is not repeated to its sender.
 func (o operation[Body, Out]) refuse(request *Body, code, source string) *refusal {
-	data, _ := json.Marshal(o.refusal(request, &domain.WorkspaceFailure{Code: code, Source: source}))
-	return &refusal{code: code, data: data}
+	data, _ := json.Marshal(o.refusal(request, &domain.WorkspaceFailure{
+		Code:   code,
+		Source: source,
+	}))
+	return &refusal{
+		code: code,
+		data: data,
+	}
 }
 
 // classified is the refusal the module itself decided, or nil when err is none
@@ -39,5 +45,8 @@ func (o operation[Body, Out]) classified(request *Body, err error) *refusal {
 	if err != nil || wire.Validate("Computer"+o.name+"Refusal", data) != nil {
 		return nil
 	}
-	return &refusal{code: decided.Code, data: data}
+	return &refusal{
+		code: decided.Code,
+		data: data,
+	}
 }

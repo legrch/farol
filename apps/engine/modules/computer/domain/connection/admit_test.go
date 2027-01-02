@@ -15,7 +15,10 @@ func TestSavedConnectionFollowsOnlyItsOwnPublication(t *testing.T) {
 		t.Fatal(err)
 	}
 	d = d.With("connectors.secureMcp.tunnelId", "one")
-	binding := connector.KeyBinding{Revision: d.Count("revision"), ComputerID: d.Text("computer.computerId")}
+	binding := connector.KeyBinding{
+		Revision:   d.Count("revision"),
+		ComputerID: d.Text("computer.computerId"),
+	}
 	if _, refusal := Admit(d, binding, "one", nil, nil); refusal != domain.ErrConnectorCredential {
 		t.Fatal(refusal)
 	}
@@ -42,7 +45,10 @@ func TestSavedConnectionFollowsOnlyItsOwnPublication(t *testing.T) {
 		t.Fatal("replayed a key change", refusal)
 	}
 	key := connector.NewSecret("fixture-key-00000000000000000000")
-	recovery := &connector.KeyRecovery{Revision: binding.Revision, Generation: held.Connector.Generation}
+	recovery := &connector.KeyRecovery{
+		Revision:   binding.Revision,
+		Generation: held.Connector.Generation,
+	}
 	if _, refusal := Admit(fenced, binding, "one", &key, recovery); refusal != "" {
 		t.Fatal(refusal)
 	}

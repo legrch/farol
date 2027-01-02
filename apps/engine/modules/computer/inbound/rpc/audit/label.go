@@ -12,7 +12,9 @@ import (
 
 // labels is the body of the wire. A contract cannot tell a list that is absent,
 // which asks for the names, from an empty one, which forgets them all: told does.
-type labels struct{ wire.OperationLogLabelsRequest }
+type labels struct {
+	wire.OperationLogLabelsRequest
+}
 
 // MarshalJSON is the body as the contract takes it.
 func (l labels) MarshalJSON() ([]byte, error) {
@@ -23,7 +25,8 @@ func (l labels) MarshalJSON() ([]byte, error) {
 }
 
 var labelling = invocation.Call[labels, *computerv1.OperationLogLabelsResponse]{
-	Request: "OperationLogLabelsRequest", Response: "OperationLogLabelsResponse",
+	Request:  "OperationLogLabelsRequest",
+	Response: "OperationLogLabelsResponse",
 }
 
 // Label takes the owner's workspace names from the desktop, and tells any peer
@@ -34,7 +37,10 @@ func (s *Server) Label(ctx context.Context, in *computerv1.OperationLogLabelsReq
 	}
 	var workspaces []audit.Label
 	for _, each := range in.GetWorkspaces() {
-		workspaces = append(workspaces, audit.Label{WorkspaceID: each.GetId(), Label: each.GetLabel()})
+		workspaces = append(workspaces, audit.Label{
+			WorkspaceID: each.GetId(),
+			Label:       each.GetLabel(),
+		})
 	}
 	current, saved, err := s.log.Label(invocation.Connection(ctx), in.GetTold(), workspaces)
 	if err != nil {
@@ -42,7 +48,10 @@ func (s *Server) Label(ctx context.Context, in *computerv1.OperationLogLabelsReq
 	}
 	out := &computerv1.OperationLogLabelsResponse{Saved: saved}
 	for _, each := range current {
-		out.Workspaces = append(out.Workspaces, &computerv1.OperationLogWorkspace{Id: each.WorkspaceID, Label: each.Label})
+		out.Workspaces = append(out.Workspaces, &computerv1.OperationLogWorkspace{
+			Id:    each.WorkspaceID,
+			Label: each.Label,
+		})
 	}
 	return out, nil
 }

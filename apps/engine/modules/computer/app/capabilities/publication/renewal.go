@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
@@ -13,7 +13,7 @@ import (
 // slot's owner admission, the publication and host the slot is bound to and
 // its execution ceiling. Its pointer identity is the attached renewal.
 type Renewal struct {
-	Owner       peer.CurrentTaskAdmission
+	Owner       peerport.CurrentTaskAdmission
 	Publication identity.Publication
 	Host        connector.Host
 	Seal        connector.ExecutionCeiling
@@ -21,11 +21,15 @@ type Renewal struct {
 
 // Renewals are the renewal scopes of one connector slot: the one its route was
 // built with, and the same once the slot started.
-type Renewals struct{ Built, Renewal *Renewal }
+type Renewals struct {
+	Built   *Renewal
+	Renewal *Renewal
+}
 
 // renewals holds one current scope per client. The caller holds R.
 type renewals struct {
-	chatGPT, claudeLocal *Renewal
+	chatGPT     *Renewal
+	claudeLocal *Renewal
 }
 
 func (r *renewals) get(client identity.Client) *Renewal {
@@ -64,7 +68,10 @@ type renewing struct {
 
 // For binds renewal to s. A nil renewal names none.
 func For(s *Capability, renewal *Renewal) renewing {
-	return renewing{s: s, renewal: renewal}
+	return renewing{
+		s:       s,
+		renewal: renewal,
+	}
 }
 
 // BeforeAdmission refreshes the exact renewal bound to the connector slot.

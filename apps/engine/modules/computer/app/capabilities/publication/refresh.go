@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
@@ -14,12 +14,16 @@ import (
 
 // A positive Bound marks a proactive poll and limits the whole refresh,
 // including the wait for the effects and projection gates.
-type refreshCommand struct{ Bound time.Duration }
+type refreshCommand struct {
+	Bound time.Duration
+}
 
 // refreshResult reports a refresh that published or found nothing to do.
 // NotAttempted reports instead a poll that ended first: it claimed and wrote
 // nothing, and a later poll may renew.
-type refreshResult struct{ NotAttempted bool }
+type refreshResult struct {
+	NotAttempted bool
+}
 
 // readbackBound limits an independent renewal readback or participant withdrawal.
 const readbackBound = 5 * time.Second
@@ -87,7 +91,7 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 	// publication, explicitly selected by its private producer until
 	// withdrawal. A fresh guarded read, not an expired Store snapshot,
 	// establishes its currentness.
-	err = s.store.WithOwnerApproval(ctx, func(status repo.ApprovalStatus, stored *authority.Approval) error {
+	err = s.store.WithOwnerApproval(ctx, func(status repoport.ApprovalStatus, stored *authority.Approval) error {
 		return s.withRenewalCurrent(ctx, scope, func() error {
 			p := s.known
 			// Known Store observation and current owner precede any claim or
@@ -110,9 +114,14 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 				return s.unavailable()
 			}
 			id := s.identity()
-			b := authority.ApprovalRefreshBinding{ProfileID: id.ProfileID, BackendGeneration: id.BackendGeneration,
-				PublicationOperationID: p.Publication.PublishOperationID, Fence: fence, StoreRevision: status.Revision,
-				ComputerGeneration: p.Approval.Generation}
+			b := authority.ApprovalRefreshBinding{
+				ProfileID:              id.ProfileID,
+				BackendGeneration:      id.BackendGeneration,
+				PublicationOperationID: p.Publication.PublishOperationID,
+				Fence:                  fence,
+				StoreRevision:          status.Revision,
+				ComputerGeneration:     p.Approval.Generation,
+			}
 			planner := authority.PlanOwnerApprovalRefresh
 			if scope != nil {
 				b.ConnectorGeneration = scope.Host.ConnectorGeneration
@@ -120,7 +129,13 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 			}
 			consent := p.Approval.Clone()
 			consent.ExpiresAt = now.Add(authority.TaskGrantLifetime)
-			w := authority.ApprovalRefreshWitness{Binding: b, Approval: consent, ObservedAt: now, Current: true, Renewable: true}
+			w := authority.ApprovalRefreshWitness{
+				Binding:    b,
+				Approval:   consent,
+				ObservedAt: now,
+				Current:    true,
+				Renewable:  true,
+			}
 			plan, err = planner(p.Approval, *stored, b, w, now)
 			record, revision = p, status.Revision
 			return err
@@ -156,7 +171,10 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 		return err
 	}
 	claimed = true
-	if err = s.store.UpdateApprovalWithPublication(ctx, repo.ApprovalParams{Revision: revision, Approval: plan.Approval}, func(publish func() error) error {
+	if err = s.store.UpdateApprovalWithPublication(ctx, repoport.ApprovalParams{
+		Revision: revision,
+		Approval: plan.Approval,
+	}, func(publish func() error) error {
 		return s.withRenewalCurrent(ctx, scope, func() error {
 			if s.known != record || !record.Renewable {
 				return s.unavailable()
@@ -181,7 +199,7 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 	// can advance the revision again without changing the renewed approval.
 	readback, stop := s.bound(context.WithoutCancel(ctx), readbackBound)
 	defer stop()
-	err = s.store.WithOwnerApproval(readback, func(status repo.ApprovalStatus, current *authority.Approval) error {
+	err = s.store.WithOwnerApproval(readback, func(status repoport.ApprovalStatus, current *authority.Approval) error {
 		s.fence.Lock()
 		defer s.fence.Unlock()
 		s.state.Lock()

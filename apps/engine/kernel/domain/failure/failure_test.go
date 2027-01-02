@@ -8,7 +8,9 @@ import (
 )
 
 // kinded is a module-owned failure type that classifies itself additively.
-type kinded struct{ kind Kind }
+type kinded struct {
+	kind Kind
+}
 
 func (k *kinded) Error() string { return "kinded" }
 func (k *kinded) Kind() Kind {
@@ -24,13 +26,17 @@ type plain struct{}
 func (plain) Error() string { return "plain" }
 
 // link is an unclassified single-cause wrapper.
-type link struct{ next error }
+type link struct {
+	next error
+}
 
 func (l *link) Error() string { return "link" }
 func (l *link) Unwrap() error { return l.next }
 
 // many is an unclassified joined wrapper that may hold nil entries.
-type many struct{ causes []error }
+type many struct {
+	causes []error
+}
 
 func (m *many) Error() string   { return "many" }
 func (m *many) Unwrap() []error { return m.causes }

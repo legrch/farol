@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
 
@@ -83,7 +83,13 @@ func (s *Capability) queueConversation(h *handle, staged *stagedConversation) (*
 	if err != nil {
 		return nil, err
 	}
-	m := s.begin(candidate, h, repo.JournalEntry{Binding: h.fixed, Kind: journal.PromoteConversation, Before: before, After: after, IntentDigest: staged.digest})
+	m := s.begin(candidate, h, repoport.JournalEntry{
+		Binding:      h.fixed,
+		Kind:         journal.PromoteConversation,
+		Before:       before,
+		After:        after,
+		IntentDigest: staged.digest,
+	})
 	m.promotion = staged
 	return m, nil
 }
@@ -105,6 +111,12 @@ func (s *Capability) stageWithdrawnPromotion(m *mutation) error {
 	}
 	m.handle.closed = true
 	m.candidate = candidate
-	m.entry = repo.JournalEntry{Binding: m.handle.fixed, Kind: journal.Cancel, Before: before, After: after, Closed: true}
+	m.entry = repoport.JournalEntry{
+		Binding: m.handle.fixed,
+		Kind:    journal.Cancel,
+		Before:  before,
+		After:   after,
+		Closed:  true,
+	}
 	return nil
 }

@@ -73,7 +73,10 @@ func TestAFailedRetentionIsCounted(t *testing.T) {
 
 func TestWhatARowCouldNotBeIsCountedByTheLog(t *testing.T) {
 	s, store, _ := composed(t)
-	bad := entry(t, 1, map[string]any{"kind": "not.a.kind", "outcome": "unknown"})
+	bad := entry(t, 1, map[string]any{
+		"kind":    "not.a.kind",
+		"outcome": "unknown",
+	})
 	appended(t, s, bad, entry(t, 2, map[string]any{"code": "not a code"}))
 	got := store.counters["owner"]
 	if got.RejectedMetadata != 1 || got.DroppedEntries != 1 || got.UnrecordedUncertainEntries != 1 || got.UnmappedCodes != 1 || got.WriteFailures != 0 {

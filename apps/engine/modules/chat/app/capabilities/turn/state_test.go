@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 )
 
 func TestStateAnswersForItsTurn(t *testing.T) {
@@ -23,7 +23,7 @@ func TestAFailedStateReturnsItsErrorAsItIs(t *testing.T) {
 	live := &scriptedLive{}
 	r.chats.live = live
 	handle := r.create(t, "operation").Handle
-	for _, want := range []error{capability.ErrBusy, errStep} {
+	for _, want := range []error{capabilityport.ErrBusy, errStep} {
 		live.err = want
 		if _, _, err := r.State(ctx, handle); err != want {
 			t.Fatal(err)

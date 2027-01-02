@@ -6,10 +6,11 @@ import (
 	"errors"
 	"os"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"golang.org/x/sys/unix"
+
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/durable"
-	"golang.org/x/sys/unix"
 )
 
 // system holds the calls whose failure changes an answer. Only tests replace
@@ -30,8 +31,14 @@ type system struct {
 // the drive cache, as the sync of the TypeScript store does.
 func native() system {
 	return system{
-		openat: unix.Openat, renameat: unix.Renameat, unlinkat: unix.Unlinkat, chmod: unix.Fchmod, moveAside: descriptor.RenameNew,
-		write: (*os.File).Write, sync: (*os.File).Sync, close: (*os.File).Close,
+		openat:    unix.Openat,
+		renameat:  unix.Renameat,
+		unlinkat:  unix.Unlinkat,
+		chmod:     unix.Fchmod,
+		moveAside: descriptor.RenameNew,
+		write:     (*os.File).Write,
+		sync:      (*os.File).Sync,
+		close:     (*os.File).Close,
 	}
 }
 
@@ -117,11 +124,11 @@ func (r *Repo) changing() (directory, error) {
 }
 
 // unopened is the answer of a change whose record directory was not opened.
-func unopened(err error) repo.SavedConversationWrite {
+func unopened(err error) repoport.SavedConversationWrite {
 	if errors.Is(err, errUnsynced) {
-		return repo.SavedConversationUnproven
+		return repoport.SavedConversationUnproven
 	}
-	return repo.SavedConversationRefused
+	return repoport.SavedConversationRefused
 }
 
 // directory creates and opens the record directory. It must be a directory of
@@ -134,15 +141,18 @@ func (r *Repo) directory() (directory, error) {
 	fd, err := walk(r.state)
 	// A link or a file in its place: systems differ in which of the two they say.
 	if errors.Is(err, unix.ELOOP) || errors.Is(err, unix.ENOTDIR) {
-		return directory{}, repo.ErrSavedConversationUnsafe
+		return directory{}, repoport.ErrSavedConversationUnsafe
 	}
 	if err != nil {
 		return directory{}, err
 	}
-	opened := directory{state: r.state, file: os.NewFile(uintptr(fd), folder)}
+	opened := directory{
+		state: r.state,
+		file:  os.NewFile(uintptr(fd), folder),
+	}
 	opened.identity, err = descriptor.Stat(fd)
 	if err == nil && int(opened.identity.Uid) != r.user {
-		err = repo.ErrSavedConversationUnsafe
+		err = repoport.ErrSavedConversationUnsafe
 	}
 	if err == nil && uint32(opened.identity.Mode)&0o077 != 0 {
 		err = r.system.chmod(fd, 0o700)

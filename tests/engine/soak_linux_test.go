@@ -144,7 +144,10 @@ type model struct {
 func speaks(t *testing.T, fx *fixture) *model {
 	t.Helper()
 	contracts := fx.contracts(t)
-	m := &model{lines: make(chan []byte, 16), exited: make(chan struct{})}
+	m := &model{
+		lines:  make(chan []byte, 16),
+		exited: make(chan struct{}),
+	}
 	m.command = exec.Command(binary, "computer-mcp", "--launch-contract", contracts[len(contracts)-1])
 	m.command.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + fx.home, "FAROL_SOAK_PROBE=" + probes}
 	m.command.Stderr = os.Stderr
@@ -168,8 +171,11 @@ func speaks(t *testing.T, fx *fixture) *model {
 		close(m.exited)
 	}()
 	t.Cleanup(func() { _ = m.command.Process.Kill() })
-	m.ask(t, "initialize", map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{},
-		"clientInfo": map[string]any{"name": "soak", "version": "1"}})
+	m.ask(t, "initialize", map[string]any{
+		"protocolVersion": "2025-06-18",
+		"capabilities":    map[string]any{},
+		"clientInfo":      map[string]any{"name": "soak", "version": "1"},
+	})
 	m.send(t, map[string]any{"method": "notifications/initialized"})
 	return m
 }
@@ -186,7 +192,11 @@ func (m *model) send(t *testing.T, message map[string]any) {
 func (m *model) ask(t *testing.T, method string, params any) json.RawMessage {
 	t.Helper()
 	m.asked++
-	m.send(t, map[string]any{"id": m.asked, "method": method, "params": params})
+	m.send(t, map[string]any{
+		"id":     m.asked,
+		"method": method,
+		"params": params,
+	})
 	deadline := time.After(answerBound)
 	for {
 		select {
@@ -195,8 +205,9 @@ func (m *model) ask(t *testing.T, method string, params any) json.RawMessage {
 				t.Fatalf("%s: the MCP process ended", method)
 			}
 			var reply struct {
-				ID            int
-				Result, Error json.RawMessage
+				ID     int
+				Result json.RawMessage
+				Error  json.RawMessage
 			}
 			must(t, json.Unmarshal(line, &reply))
 			if reply.ID != m.asked {
@@ -214,8 +225,9 @@ func (m *model) ask(t *testing.T, method string, params any) json.RawMessage {
 
 // toolAnswer is what a tool said.
 type toolAnswer struct {
-	Status, Code string
-	Data         map[string]any
+	Status string
+	Code   string
+	Data   map[string]any
 }
 
 func (a toolAnswer) text(name string) string {
@@ -230,7 +242,9 @@ type long struct {
 	fx    *fixture
 	model *model
 
-	operations, starts, sessions int
+	operations int
+	starts     int
+	sessions   int
 	// outcomes counts each tool's answers, and said keeps one of each.
 	outcomes map[string]int
 	said     map[string]string
@@ -243,7 +257,10 @@ type long struct {
 func (l *long) tool(name string, arguments map[string]any) toolAnswer {
 	l.t.Helper()
 	defer l.time(name, time.Now())
-	raw := l.model.ask(l.t, "tools/call", map[string]any{"name": name, "arguments": arguments})
+	raw := l.model.ask(l.t, "tools/call", map[string]any{
+		"name":      name,
+		"arguments": arguments,
+	})
 	var reply struct {
 		Structured toolAnswer      `json:"structuredContent"`
 		Content    json.RawMessage `json:"content"`
@@ -264,7 +281,10 @@ func (l *long) id() string {
 }
 
 func (l *long) at(relative string, extra map[string]any) map[string]any {
-	out := map[string]any{"workspaceId": l.fx.folder, "relativePath": relative}
+	out := map[string]any{
+		"workspaceId":  l.fx.folder,
+		"relativePath": relative,
+	}
 	maps.Copy(out, extra)
 	return out
 }
@@ -273,15 +293,27 @@ func (l *long) at(relative string, extra map[string]any) map[string]any {
 func (l *long) shell(line, cwd string, cancel bool) {
 	l.t.Helper()
 	operation := l.id()
-	started := l.tool("computer_shell_start", map[string]any{"operationId": operation, "workspaceId": l.fx.folder, "relativeCwd": cwd,
-		"command": line, "write": true})
+	started := l.tool("computer_shell_start", map[string]any{
+		"operationId": operation,
+		"workspaceId": l.fx.folder,
+		"relativeCwd": cwd,
+		"command":     line,
+		"write":       true,
+	})
 	handle := started.text("handle")
 	if handle == "" {
 		return
 	}
-	target := map[string]any{"operationId": operation, "handle": handle}
+	target := map[string]any{
+		"operationId": operation,
+		"handle":      handle,
+	}
 	if cancel {
-		l.tool("computer_shell_cancel", map[string]any{"operationId": operation, "handle": handle, "cancelOperationId": l.id()})
+		l.tool("computer_shell_cancel", map[string]any{
+			"operationId":       operation,
+			"handle":            handle,
+			"cancelOperationId": l.id(),
+		})
 	}
 	offset := 0
 	for deadline := time.Now().Add(answerBound); ; {
@@ -317,7 +349,10 @@ func (l *long) operate(n int) {
 	case 1:
 		l.tool("computer_workspace_read", l.at("notes/small.txt", nil))
 	case 2:
-		l.tool("computer_workspace_read", l.at("notes/large.txt", map[string]any{"offset": 0, "length": 262144}))
+		l.tool("computer_workspace_read", l.at("notes/large.txt", map[string]any{
+			"offset": 0,
+			"length": 262144,
+		}))
 	case 3:
 		l.tool("computer_workspace_search", l.at(".", map[string]any{"pattern": "needle"}))
 	case 4:
@@ -325,17 +360,27 @@ func (l *long) operate(n int) {
 		if strings.Contains(l.content[file], to) {
 			from, to = to, from
 		}
-		made := l.tool("computer_workspace_edit", l.at(name, map[string]any{"operationId": l.id(), "expectedSha256": digest(l.content[file]),
-			"edits": []map[string]any{{"oldText": from, "newText": to}}}))
+		made := l.tool("computer_workspace_edit", l.at(name, map[string]any{
+			"operationId":    l.id(),
+			"expectedSha256": digest(l.content[file]),
+			"edits":          []map[string]any{{"oldText": from, "newText": to}},
+		}))
 		if made.Status == "ok" {
 			l.content[file] = strings.Replace(l.content[file], from, to, 1)
 		}
 	case 5:
 		written := "notes/written-" + strconv.Itoa(n)
 		operation, content := l.id(), "written "+strconv.Itoa(n)+"\n"
-		l.tool("computer_workspace_write", l.at(written, map[string]any{"operationId": operation, "content": content, "expectedSha256": nil}))
+		l.tool("computer_workspace_write", l.at(written, map[string]any{
+			"operationId":    operation,
+			"content":        content,
+			"expectedSha256": nil,
+		}))
 		l.tool("computer_mutation_read", l.at(written, map[string]any{"operationId": operation}))
-		l.tool("computer_workspace_remove", l.at(written, map[string]any{"operationId": l.id(), "expectedSha256": digest(content)}))
+		l.tool("computer_workspace_remove", l.at(written, map[string]any{
+			"operationId":    l.id(),
+			"expectedSha256": digest(content),
+		}))
 	case 6:
 		l.shell("echo done", ".", false)
 	case 7:
@@ -344,12 +389,18 @@ func (l *long) operate(n int) {
 		// A link that leads out of the folder.
 		l.tool("computer_workspace_read", l.at("notes/outside", nil))
 	case 9:
-		l.tool("computer_workspace_edit", l.at(name, map[string]any{"operationId": l.id(), "expectedSha256": digest("stale"),
-			"edits": []map[string]any{{"oldText": "draft", "newText": "other"}}}))
+		l.tool("computer_workspace_edit", l.at(name, map[string]any{
+			"operationId":    l.id(),
+			"expectedSha256": digest("stale"),
+			"edits":          []map[string]any{{"oldText": "draft", "newText": "other"}},
+		}))
 	case 10:
 		l.tool("computer_workspace_catalogue", map[string]any{})
 	case 11:
-		l.tool("computer_workspace_bootstrap", map[string]any{"workspaceId": l.fx.folder, "relativeDirectory": "."})
+		l.tool("computer_workspace_bootstrap", map[string]any{
+			"workspaceId":       l.fx.folder,
+			"relativeDirectory": ".",
+		})
 	case 12:
 		l.shell("sleep 30", ".", true)
 	case 13:
@@ -367,7 +418,10 @@ func (l *long) window() {
 	defer l.time("window", time.Now())
 	var cursor *string
 	for {
-		request := wire.OperationLogSnapshotRequest{Writer: "desktop", Cursor: cursor}
+		request := wire.OperationLogSnapshotRequest{
+			Writer: "desktop",
+			Cursor: cursor,
+		}
 		if cursor == nil && l.revision != "" {
 			request.Known = &l.revision
 		}
@@ -388,7 +442,10 @@ func (l *long) window() {
 // and its next page is never asked for.
 func (l *long) abandoned() {
 	l.t.Helper()
-	l.e.start("computer.connector.observe", wire.ComputerConnectorObserve{After: "0", DeadlineMillis: deadline()}, "")
+	l.e.start("computer.connector.observe", wire.ComputerConnectorObserve{
+		After:          "0",
+		DeadlineMillis: deadline(),
+	}, "")
 	l.e.start("operation.log.snapshot", wire.OperationLogSnapshotRequest{Writer: "desktop"}, "")
 	l.revision = ""
 }
@@ -621,7 +678,13 @@ func TestWhatALongRunLeavesBehind(t *testing.T) {
 		t.Fatal("-soak and -soak-session are numbers of operations above zero")
 	}
 	fx := newFixture(t)
-	l := &long{t: t, fx: fx, outcomes: map[string]int{}, said: map[string]string{}, spent: map[string]time.Duration{}}
+	l := &long{
+		t:        t,
+		fx:       fx,
+		outcomes: map[string]int{},
+		said:     map[string]string{},
+		spent:    map[string]time.Duration{},
+	}
 	fx.write(t, "workspace/notes/small.txt", "a needle in a small file\n")
 	fx.write(t, "workspace/notes/large.txt", strings.Repeat("a line of a large file\n", 20_000))
 	for n := range l.content {

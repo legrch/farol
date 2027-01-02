@@ -10,7 +10,17 @@ import (
 )
 
 func TestAPublicationIsAskedWithWhatTheCallCarries(t *testing.T) {
-	owner := &recorder{outcome: settingscap.Outcome{Status: settingscap.Done, Document: small(), Assessment: described, Steps: settings.Steps{Signin: true, Connection: true}, Sequence: 5, Served: granted()}}
+	owner := &recorder{outcome: settingscap.Outcome{
+		Status:     settingscap.Done,
+		Document:   small(),
+		Assessment: described,
+		Steps: settings.Steps{
+			Signin:     true,
+			Connection: true,
+		},
+		Sequence: 5,
+		Served:   granted(),
+	}}
 	methods := served(t, owner)
 	answers(t, call(t, methods, publishing, "bare", `{}`),
 		`{"status":"done","state":{"sequence":"5","document":"`+encoded+`","served":"granted",`+publication+`,`+assessmentJSON+`,"steps":{"signin":true,"folders":false,"connection":true,"attachment":false},"folderSet":{"identified":0,"exclusions":0,"folderLimit":0,"exclusionLimit":0,"addLimit":0,"commandsReady":false,"commandChoices":[]}}}`)
@@ -19,14 +29,23 @@ func TestAPublicationIsAskedWithWhatTheCallCarries(t *testing.T) {
 	}
 	call(t, methods, publishing, "left", `{"withheld":true,"barrier":{"engine":2,"order":9},"unanswered":[{"kind":"commands","now":"n","revision":"1","input":"{}"},{"kind":"visitStep","now":"","input":"[]"}]}`)
 	asked, _ := owner.asked[1].(settingscap.Left)
-	if !asked.Withheld || asked.Barrier == nil || *asked.Barrier != (request.Barrier{Engine: 2, Order: 9}) || len(asked.Unanswered) != 2 || asked.Unanswered[0].Kind != "commands" || asked.Unanswered[0].Now != "n" ||
+	if !asked.Withheld || asked.Barrier == nil || *asked.Barrier != (request.Barrier{
+		Engine: 2,
+		Order:  9,
+	}) || len(asked.Unanswered) != 2 || asked.Unanswered[0].Kind != "commands" || asked.Unanswered[0].Now != "n" ||
 		string(asked.Unanswered[0].Input) != `{}` || asked.Unanswered[1].Kind != "visitStep" || string(asked.Unanswered[1].Input) != `[]` {
 		t.Fatalf("what was left open: %+v", asked)
 	}
 }
 
 func TestTheOriginalCommandIsReadAsEvidence(t *testing.T) {
-	owner := &recorder{outcome: settingscap.Outcome{Status: settingscap.Done, Document: small(), Assessment: described, Sequence: 5, Served: granted()}}
+	owner := &recorder{outcome: settingscap.Outcome{
+		Status:     settingscap.Done,
+		Document:   small(),
+		Assessment: described,
+		Sequence:   5,
+		Served:     granted(),
+	}}
 	methods := served(t, owner)
 	call(t, methods, publishing, "evidence", `{"operations":[{"operationId":"first","engine":1,"sent":1,"change":{"command":"{\"kind\":\"computer.update-commands\",\"commands\":\"none\"}","change":{"kind":"commands","now":"n","input":"{\"commands\":\"none\"}"}},"receipt":{"answered":2,"status":"unknown"}}]}`)
 	cmd := owner.asked[0].(settingscap.Left)
@@ -39,7 +58,13 @@ func TestTheOriginalCommandIsReadAsEvidence(t *testing.T) {
 }
 
 func TestUnsettledGuideAdmissionIsAnAnswer(t *testing.T) {
-	owner := &recorder{outcome: settingscap.Outcome{Status: settingscap.Done, Document: small(), Assessment: described, Sequence: 5, Served: granted()}}
+	owner := &recorder{outcome: settingscap.Outcome{
+		Status:     settingscap.Done,
+		Document:   small(),
+		Assessment: described,
+		Sequence:   5,
+		Served:     granted(),
+	}}
 	methods := served(t, owner)
 	call(t, methods, publishing, "grant", `{"operations":[{"operationId":"operation","engine":1,"sent":1,
 		"guide":{"operationId":"operation","workspaceId":"folder","generation":"1","connectorGeneration":"1","folderIds":["folder"],"buildId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","credential":"missing","previousCommands":"none","commands":"workspace","commandGeneration":"7"},
@@ -58,7 +83,13 @@ func TestUnsettledGuideAdmissionIsAnAnswer(t *testing.T) {
 }
 
 func TestPublicationRejectsContradictoryEvidenceEvenWithASavedReceipt(t *testing.T) {
-	owner := &recorder{outcome: settingscap.Outcome{Status: settingscap.Done, Document: small(), Assessment: described, Sequence: 5, Served: granted()}}
+	owner := &recorder{outcome: settingscap.Outcome{
+		Status:     settingscap.Done,
+		Document:   small(),
+		Assessment: described,
+		Sequence:   5,
+		Served:     granted(),
+	}}
 	methods := served(t, owner)
 	for i, body := range []string{
 		`{"command":"{\"kind\":\"computer.update-commands\"}","change":{"kind":"commands","now":"n","input":"{\"commands\":\"none\"}"}}`,

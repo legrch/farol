@@ -28,7 +28,11 @@ type Task struct {
 }
 
 // Origin is the folder a read-only task was read from, and the verification and the Computer settings its preview was made under.
-type Origin struct{ Workspace, Account, Generation string }
+type Origin struct {
+	Workspace  string
+	Account    string
+	Generation string
+}
 
 // New binds a preview to the owner before any private files are staged.
 func New(id string, kind operation.Kind) (Task, error) {
@@ -36,7 +40,10 @@ func New(id string, kind operation.Kind) (Task, error) {
 	if err != nil || kind != operation.Readonly && kind != operation.Attachment {
 		return Task{}, domain.ErrOperationValue
 	}
-	return Task{question: q, kind: kind}, nil
+	return Task{
+		question: q,
+		kind:     kind,
+	}, nil
 }
 
 func (t Task) Kind() operation.Kind { return t.kind }
@@ -120,12 +127,14 @@ type Settings struct {
 	ReviewRequired bool
 	// Account identifies the whole verified ChatGPT record, and AccountBuild the
 	// build that verified it. Both are empty without a verification.
-	Account, AccountBuild string
-	Generation            string
+	Account      string
+	AccountBuild string
+	Generation   string
 	// Verified names the workspace that the Computer verification is of, and
 	// VerifiedGeneration the settings it was made under.
-	Verified, VerifiedGeneration string
-	Workspaces                   []Workspace
+	Verified           string
+	VerifiedGeneration string
+	Workspaces         []Workspace
 }
 
 // Workspace is an added folder; Identified says that its identity was recorded.

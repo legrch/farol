@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -23,14 +23,14 @@ func TestPublishConnectorAdmitsOnceAndReadsBack(t *testing.T) {
 }
 
 func TestPublishConnectorRefusalBeforeAdmitWritesNothing(t *testing.T) {
-	for name, arrange := range map[string]func(*memberStore, *capability.ConnectorLaunch){
-		"profile":     func(_ *memberStore, in *capability.ConnectorLaunch) { in.Host.ProfileID = "other" },
-		"no approval": func(s *memberStore, _ *capability.ConnectorLaunch) { s.approval = nil },
-		"changed approval": func(_ *memberStore, in *capability.ConnectorLaunch) {
+	for name, arrange := range map[string]func(*memberStore, *capabilityport.ConnectorLaunch){
+		"profile":     func(_ *memberStore, in *capabilityport.ConnectorLaunch) { in.Host.ProfileID = "other" },
+		"no approval": func(s *memberStore, _ *capabilityport.ConnectorLaunch) { s.approval = nil },
+		"changed approval": func(_ *memberStore, in *capabilityport.ConnectorLaunch) {
 			in.Approval.Capabilities = []authority.Capability{authority.List, authority.Read}
 		},
-		"persisted participant": func(s *memberStore, _ *capability.ConnectorLaunch) { s.live = publishedStore().live },
-		"last revision":         func(s *memberStore, _ *capability.ConnectorLaunch) { s.revision = ^uint64(0) },
+		"persisted participant": func(s *memberStore, _ *capabilityport.ConnectorLaunch) { s.live = publishedStore().live },
+		"last revision":         func(s *memberStore, _ *capabilityport.ConnectorLaunch) { s.revision = ^uint64(0) },
 	} {
 		s, in := approvedStore(), launch()
 		arrange(s, &in)

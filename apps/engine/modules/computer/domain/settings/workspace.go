@@ -17,9 +17,12 @@ const restrictions = 32
 // AddCommand approves a folder. The caller has parsed the label and identity
 // and supplies the new workspace ID and the owner's home folder.
 type AddCommand struct {
-	WorkspaceID, Root, Label, Home string
-	Access                         authority.Access
-	RootIdentity                   *authority.RootIdentity
+	WorkspaceID  string
+	Root         string
+	Label        string
+	Home         string
+	Access       authority.Access
+	RootIdentity *authority.RootIdentity
 }
 
 // Add approves a folder that is not already approved by the same root. A root
@@ -44,8 +47,12 @@ func Add(state State, cmd AddCommand) (Delta, error) {
 	}
 	next := authorize(state)
 	next.Computer.Workspaces = append(slices.Clip(next.Computer.Workspaces), snapshot.Workspace{
-		WorkspaceID: cmd.WorkspaceID, Root: cmd.Root, Label: cmd.Label, Access: cmd.Access,
-		ExcludedPaths: []string{}, RootIdentity: copied(cmd.RootIdentity),
+		WorkspaceID:   cmd.WorkspaceID,
+		Root:          cmd.Root,
+		Label:         cmd.Label,
+		Access:        cmd.Access,
+		ExcludedPaths: []string{},
+		RootIdentity:  copied(cmd.RootIdentity),
 	})
 	next.Step = withdrawn(next.Step, "Check access to this workspace.")
 	next.Step.Configured = true

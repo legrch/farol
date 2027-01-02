@@ -15,8 +15,13 @@ import (
 )
 
 func TestAnObservationAnswersWhatWasSeen(t *testing.T) {
-	bound := identity.Binding{BuildID: "build", ProfileID: "00000000-0000-4000-8000-000000000001",
-		BackendGeneration: "00000000-0000-4000-8000-000000000002", RuntimeID: "00000000-0000-4000-8000-000000000003", ConnectorGeneration: "3"}
+	bound := identity.Binding{
+		BuildID:             "build",
+		ProfileID:           "00000000-0000-4000-8000-000000000001",
+		BackendGeneration:   "00000000-0000-4000-8000-000000000002",
+		RuntimeID:           "00000000-0000-4000-8000-000000000003",
+		ConnectorGeneration: "3",
+	}
 	const named = `"binding":{"buildId":"build","profileId":"00000000-0000-4000-8000-000000000001",` +
 		`"backendGeneration":"00000000-0000-4000-8000-000000000002","runtimeId":"00000000-0000-4000-8000-000000000003","connectorGeneration":"3"}`
 	owner := &recorder{}
@@ -24,15 +29,45 @@ func TestAnObservationAnswersWhatWasSeen(t *testing.T) {
 	observed := func() string { return `{"after":"0","deadlineMillis":"` + soon() + `"}` }
 	answers(t, call(t, methods, observation, "", observed()), `{"sequence":"0","running":false,"unresolved":false,"starting":false,`+
 		`"busy":false,"reserved":false,"restoring":false,"keepsStopping":false,"restarts":[],"reports":[]}`)
-	owner.watched = connectioncap.WatchResult{Sequence: 7, Busy: true, Reserved: true, Restoring: true,
-		Folder: "waiting", Earlier: "closing",
-		Process: connector.Process{Running: true, Unresolved: true, Starting: true, KeepsStopping: true,
-			Runtime: "runtime", Session: connector.Session{Binding: bound, Ended: connector.EndedByOwner}, Restarts: connector.Restarts{5}},
+	owner.watched = connectioncap.WatchResult{
+		Sequence:  7,
+		Busy:      true,
+		Reserved:  true,
+		Restoring: true,
+		Folder:    "waiting",
+		Earlier:   "closing",
+		Process: connector.Process{
+			Running:       true,
+			Unresolved:    true,
+			Starting:      true,
+			KeepsStopping: true,
+			Runtime:       "runtime",
+			Session: connector.Session{
+				Binding: bound,
+				Ended:   connector.EndedByOwner,
+			},
+			Restarts: connector.Restarts{5},
+		},
 		Reports: []connection.Reported{
-			{Sequence: 1, Report: connection.Report{Binding: bound, ComputerGeneration: 2,
-				ConnectorGeneration: 18446744073709551615, Code: "CODE", Disposition: "disposition"}},
-			{Sequence: 2, Report: connection.Report{Binding: bound, Code: "CODE"}},
-		}}
+			{
+				Sequence: 1,
+				Report: connection.Report{
+					Binding:             bound,
+					ComputerGeneration:  2,
+					ConnectorGeneration: 18446744073709551615,
+					Code:                "CODE",
+					Disposition:         "disposition",
+				},
+			},
+			{
+				Sequence: 2,
+				Report: connection.Report{
+					Binding: bound,
+					Code:    "CODE",
+				},
+			},
+		},
+	}
 	answers(t, call(t, methods, observation, "", observed()), `{"sequence":"7","running":true,"unresolved":true,"starting":true,`+
 		`"busy":true,"reserved":true,"restoring":true,"runtimeGeneration":"runtime","session":{`+named+`,"open":false,"ended":"owner"},`+
 		`"folder":"waiting","earlierClient":"closing","keepsStopping":true,"restarts":[{"atMillis":"5"}],"reports":[`+
@@ -60,19 +95,30 @@ func TestAnObservationWaitsUntilItsDeadline(t *testing.T) {
 }
 
 func TestObserveDuringAndAfterARefusedRepair(t *testing.T) {
-	owner := &recorder{step: "repair", outcome: connection.Outcome{Status: connectioncap.Refused}}
+	owner := &recorder{
+		step:    "repair",
+		outcome: connection.Outcome{Status: connectioncap.Refused},
+	}
 	methods := served(t, owner)
 	observe := func(outcome string) {
 		t.Helper()
 		reply := call(t, methods, observation, "", `{"after":"0","deadlineMillis":"`+soon()+`"}`)
-		var seen struct{ Step, Outcome, OwnerStops string }
+		var seen struct {
+			Step       string
+			Outcome    string
+			OwnerStops string
+		}
 		if err := json.Unmarshal(reply.Data, &seen); err != nil || reply.Status != "ok" || seen.Step != "repair" || seen.Outcome != outcome || (seen.OwnerStops == "1") != (owner.watched.OwnerStops == 1) {
 			t.Fatal(err, reply.Status, seen)
 		}
 	}
 	owner.asked = func() {
 		owner.asked = nil
-		owner.watched = connectioncap.WatchResult{Step: owner.step, Busy: true, Sequence: 1}
+		owner.watched = connectioncap.WatchResult{
+			Step:     owner.step,
+			Busy:     true,
+			Sequence: 1,
+		}
 		observe("")
 	}
 	made := call(t, methods, connectMethod, "repair", `{"tunnelId":"t","revision":"1","computerId":"desktop"}`)

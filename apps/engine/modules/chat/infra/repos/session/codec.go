@@ -26,7 +26,13 @@ const (
 // is refused: the whole record, its wrappers counted in its nesting, is the
 // ordered representation the reader yields.
 func line(prefix, kind string, rest ...codec.Member) ([]byte, error) {
-	record := append(codec.Object{{Name: "schemaVersion", Value: 1.0}, {Name: "kind", Value: kind}}, rest...)
+	record := append(codec.Object{{
+		Name:  "schemaVersion",
+		Value: 1.0,
+	}, {
+		Name:  "kind",
+		Value: kind,
+	}}, rest...)
 	if !session.Representable(record) {
 		return nil, Code(prefix + "_INVALID")
 	}
@@ -34,7 +40,10 @@ func line(prefix, kind string, rest ...codec.Member) ([]byte, error) {
 }
 
 func body(prefix, kind, name string, value any) ([]byte, error) {
-	return line(prefix, kind, codec.Member{Name: name, Value: value})
+	return line(prefix, kind, codec.Member{
+		Name:  name,
+		Value: value,
+	})
 }
 
 // fault tells a later schema from damage.

@@ -207,7 +207,12 @@ const (
 // AuthorityFailure is classified and never authorizes automatic retry. Adapters preserve
 // only allowlisted error codes, never raw native diagnostics or private paths.
 type AuthorityFailure struct {
-	Code, Source, Retry, Stage, Reason, DiagnosticBinding string
+	Code              string
+	Source            string
+	Retry             string
+	Stage             string
+	Reason            string
+	DiagnosticBinding string
 	// Excluded says that an exclusion refuses the path, and not that no approved
 	// folder holds it. Both carry AUTHORITY_PATH_DENIED.
 	Excluded bool
@@ -250,7 +255,12 @@ func unknownEffectCode(code string) bool {
 
 // WorkspaceFailure is safe to cross the module boundary. No raw native error is exposed.
 type WorkspaceFailure struct {
-	Code, Source, Retry, Stage, Reason, DiagnosticBinding string
+	Code              string
+	Source            string
+	Retry             string
+	Stage             string
+	Reason            string
+	DiagnosticBinding string
 	// Excluded says that an exclusion refuses the path.
 	Excluded bool
 }
@@ -270,7 +280,9 @@ func (f *FolderFailure) Error() string { return f.Code }
 
 // MutationBoundary marks an error the mutation contract maps at its boundary, as it
 // maps the engine's own errors. Every other error passes it unchanged.
-type MutationBoundary struct{ Err error }
+type MutationBoundary struct {
+	Err error
+}
 
 func (e *MutationBoundary) Error() string {
 	if e.Err == nil {
@@ -283,14 +295,18 @@ func (e *MutationBoundary) Unwrap() error { return e.Err }
 
 // MutationStateError is internal repository policy. A future app maps storage errors to
 // COMPUTER_MUTATION_STORE_UNAVAILABLE; raw diagnostics never cross contracts.
-type MutationStateError struct{ Code string }
+type MutationStateError struct {
+	Code string
+}
 
 func (e *MutationStateError) Error() string { return e.Code }
 
 // PublicationRefusal is a refusal made before the call claimed or wrote anything, so its
 // caller knows the request had no effect. It keeps the cause's text, identity
 // and classification.
-type PublicationRefusal struct{ Cause error }
+type PublicationRefusal struct {
+	Cause error
+}
 
 func (r *PublicationRefusal) Error() string {
 	return r.Cause.Error()
@@ -317,7 +333,9 @@ func (u *PublicationUncertain) Unwrap() error { return u.Cause }
 // UnpublishedError is the failure of an Open which published nothing: every one
 // before the first possible participant publication, and no other. It says
 // nothing of an earlier Open, whose slot may be what refused this one.
-type UnpublishedError struct{ Cause error }
+type UnpublishedError struct {
+	Cause error
+}
 
 func (e *UnpublishedError) Error() string {
 	return e.Cause.Error()

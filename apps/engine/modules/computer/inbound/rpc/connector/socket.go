@@ -6,7 +6,7 @@ import (
 	"errors"
 	"maps"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/socket"
@@ -19,10 +19,18 @@ var ErrUnavailable = errors.New("COMPUTER_CONNECTOR_UNAVAILABLE")
 // names, the shape of its endpoint and of the hello, and its refusal.
 func socketOf(binding wire.ComputerConnectorBinding) socket.Endpoint {
 	return socket.Endpoint{
-		BuildID: binding.BuildId, ProfileID: binding.ProfileId, Generation: binding.BackendGeneration,
-		Root: "farol-mcp-", Socket: "computer.sock", Launch: "computer-go-launch.json",
+		BuildID:    binding.BuildId,
+		ProfileID:  binding.ProfileId,
+		Generation: binding.BackendGeneration,
+		Root:       "farol-mcp-",
+		Socket:     "computer.sock",
+		Launch:     "computer-go-launch.json",
 		Valid: func(path, token string) bool {
-			return envelope.ValidateValue("ComputerConnectorEndpoint", wire.ComputerConnectorEndpoint{Binding: binding, SocketPath: path, Token: token}) == nil
+			return envelope.ValidateValue("ComputerConnectorEndpoint", wire.ComputerConnectorEndpoint{
+				Binding:    binding,
+				SocketPath: path,
+				Token:      token,
+			}) == nil
 		},
 		Greet: func(raw []byte) (string, []byte, bool) {
 			var hello wire.ComputerConnectorHello
@@ -48,7 +56,9 @@ func Listen(published socket.Published, members socket.Sessions) func(context.Co
 
 // Listener is the shared listener under the connector's refusal. It wraps a nil
 // listener too, that of a failed start.
-type Listener struct{ listener *socket.Listener }
+type Listener struct {
+	listener *socket.Listener
+}
 
 // Address is where the listener is reached, empty for a failed start.
 func (l Listener) Address() (path, token string) {
@@ -94,7 +104,8 @@ type MethodGroup func() (map[string]envelope.Method, error)
 // SocketMethods are the method groups of one slot's socket, in the order they
 // are asked. A nil group is skipped.
 type SocketMethods struct {
-	Workspace, Verification MethodGroup
+	Workspace    MethodGroup
+	Verification MethodGroup
 	// Reads are the reads of another module.
 	Reads MethodGroup
 	// Editing reports that the root has edits. Without them, or without the
@@ -103,7 +114,7 @@ type SocketMethods struct {
 	Edits   MethodGroup
 	// Selected is the shell selected when it is asked and the group of the
 	// commands over it. Without a shell the group is not asked.
-	Selected func() (capability.ShellSelection, MethodGroup)
+	Selected func() (capabilityport.ShellSelection, MethodGroup)
 	Log      MethodGroup
 }
 

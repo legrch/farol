@@ -14,12 +14,12 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
+	leaseclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	operationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/operation"
 )
 
@@ -39,10 +39,12 @@ func must(t *testing.T, err error) {
 	}
 }
 
-type fixed struct{ at time.Time }
+type fixed struct {
+	at time.Time
+}
 
-func (c *fixed) Now() time.Time                           { return c.at }
-func (c *fixed) After(time.Duration, func()) client.Alarm { panic("the ledger arms no alarm") }
+func (c *fixed) Now() time.Time                               { return c.at }
+func (c *fixed) After(time.Duration, func()) clientport.Alarm { panic("the ledger arms no alarm") }
 
 type logged []string
 
@@ -50,9 +52,9 @@ func (l *logged) Println(words ...any) { *l = append(*l, fmt.Sprint(words...)) }
 
 // store is the real repository with its answers open to change.
 type store struct {
-	repo.Operations
+	repoport.Operations
 	// saved, if given, replaces the save; write is the real one.
-	saved   func(write func() error, hold repo.OperationHold) error
+	saved   func(write func() error, hold repoport.OperationHold) error
 	persist func() error
 	loaded  func() error
 	// read, if given, runs once, after the next record is read.
@@ -75,7 +77,7 @@ func (s *store) Load(ctx context.Context) (operation.Record, bool, error) {
 	return record, found, err
 }
 
-func (s *store) Save(ctx context.Context, p repo.OperationSaveParams) error {
+func (s *store) Save(ctx context.Context, p repoport.OperationSaveParams) error {
 	s.calls = append(s.calls, "save")
 	write := func() error { return s.Operations.Save(ctx, p) }
 	if s.saved != nil {
@@ -96,13 +98,13 @@ func (s *store) Persist(ctx context.Context) error {
 
 // landsUnknown writes and then answers that it cannot prove it, as a failed sync
 // of the directory does.
-func landsUnknown(write func() error, _ repo.OperationHold) error {
-	return errors.Join(repo.ErrOperationUnknown, write())
+func landsUnknown(write func() error, _ repoport.OperationHold) error {
+	return errors.Join(repoport.ErrOperationUnknown, write())
 }
 
 // disk is one profile: its state directory, its clock and what it logged.
 type disk struct {
-	save  peer.SaveObservation
+	save  peerport.SaveObservation
 	t     *testing.T
 	state string
 	clock *fixed
@@ -111,9 +113,12 @@ type disk struct {
 
 func profile(t *testing.T) *disk {
 	t.Helper()
-	return &disk{save: savedObservation,
-		t: t, state: filepath.Join(t.TempDir(), "farol-state"),
-		clock: &fixed{time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)}, log: &logged{},
+	return &disk{
+		save:  savedObservation,
+		t:     t,
+		state: filepath.Join(t.TempDir(), "farol-state"),
+		clock: &fixed{time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)},
+		log:   &logged{},
 	}
 }
 
@@ -122,10 +127,17 @@ func (d *disk) process() (*Capability, *store) {
 	d.t.Helper()
 	records, err := operationrepo.New(d.state)
 	must(d.t, err)
-	admission, err := lease.NewAdmission(d.state, "test-build")
+	admission, err := leaseclient.NewAdmission(d.state, "test-build")
 	must(d.t, err)
 	kept := &store{Operations: records}
-	s, err := New(Deps{SaveObservation: d.save, Gate: &sync.Mutex{}, Records: kept, Lease: admission, Clock: d.clock, Log: d.log})
+	s, err := New(Deps{
+		SaveObservation: d.save,
+		Gate:            &sync.Mutex{},
+		Records:         kept,
+		Lease:           admission,
+		Clock:           d.clock,
+		Log:             d.log,
+	})
 	must(d.t, err)
 	return s, kept
 }
@@ -182,10 +194,13 @@ func discard(s *Capability, id string) error {
 
 // given is a result as the shared table hands it over.
 type given struct {
-	State                          string
-	Code, StagingCleanup           *string
-	DeltaCount, ObservedCharacters int64
-	AttachmentCount, TotalBytes    int64
+	State              string
+	Code               *string
+	StagingCleanup     *string
+	DeltaCount         int64
+	ObservedCharacters int64
+	AttachmentCount    int64
+	TotalBytes         int64
 }
 
 func (g *given) result() operation.Result {
@@ -196,29 +211,42 @@ func (g *given) result() operation.Result {
 		return *value
 	}
 	return operation.Result{
-		State: operation.State(g.State), Code: text(g.Code), Deltas: g.DeltaCount, Characters: g.ObservedCharacters,
-		Attachments: g.AttachmentCount, Bytes: g.TotalBytes, Cleanup: operation.Cleanup(text(g.StagingCleanup)),
+		State:       operation.State(g.State),
+		Code:        text(g.Code),
+		Deltas:      g.DeltaCount,
+		Characters:  g.ObservedCharacters,
+		Attachments: g.AttachmentCount,
+		Bytes:       g.TotalBytes,
+		Cleanup:     operation.Cleanup(text(g.StagingCleanup)),
 	}
 }
 
 type step struct {
-	Do, At, ID, Kind, Expect string
-	Result                   *given
-	File                     json.RawMessage
-	Outstanding              *string
+	Do          string
+	At          string
+	ID          string
+	Kind        string
+	Expect      string
+	Result      *given
+	File        json.RawMessage
+	Outstanding *string
 }
 
 type sequence struct {
-	Name, Journal, Attempt string
-	Seed                   *string
-	Steps                  []step
+	Name    string
+	Journal string
+	Attempt string
+	Seed    *string
+	Steps   []step
 }
 
 func table(t *testing.T) []sequence {
 	t.Helper()
 	data, err := os.ReadFile("../../../../../../../tests/fixtures/chatgpt-task-journal.json")
 	must(t, err)
-	var read struct{ Sequences []sequence }
+	var read struct {
+		Sequences []sequence
+	}
 	must(t, json.Unmarshal(data, &read))
 	if len(read.Sequences) < 10 {
 		t.Fatal("the table lost its sequences", len(read.Sequences))
@@ -325,9 +353,16 @@ func TestTheSharedSequences(t *testing.T) {
 
 func TestEveryPortIsRequired(t *testing.T) {
 	d := profile(t)
-	admission, err := lease.NewAdmission(d.state, "test-build")
+	admission, err := leaseclient.NewAdmission(d.state, "test-build")
 	must(t, err)
-	full := Deps{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: &store{}, Lease: admission, Clock: d.clock, Log: d.log}
+	full := Deps{
+		SaveObservation: savedObservation,
+		Gate:            &sync.Mutex{},
+		Records:         &store{},
+		Lease:           admission,
+		Clock:           d.clock,
+		Log:             d.log,
+	}
 	for i, parts := range []Deps{full, full, full, full, full, full} {
 		switch i {
 		case 0:
@@ -381,21 +416,21 @@ func TestACommandThatNamesNothingTouchesNothing(t *testing.T) {
 func TestHowAFailedSaveIsAnswered(t *testing.T) {
 	broken := errors.New("broken")
 	for name, c := range map[string]struct {
-		save func(func() error, repo.OperationHold) error
+		save func(func() error, repoport.OperationHold) error
 		want error
 		kind failure.Kind
 	}{
-		"not saved": {func(func() error, repo.OperationHold) error {
-			return errors.Join(repo.ErrOperationUnsaved, broken)
+		"not saved": {func(func() error, repoport.OperationHold) error {
+			return errors.Join(repoport.ErrOperationUnsaved, broken)
 		}, ErrUnavailable, failure.Refused},
-		"the lease was lost": {func(func() error, repo.OperationHold) error {
-			return errors.Join(repo.ErrOperationUnsaved, client.ErrLeaseLost)
+		"the lease was lost": {func(func() error, repoport.OperationHold) error {
+			return errors.Join(repoport.ErrOperationUnsaved, clientport.ErrLeaseLost)
 		}, errExcluded, failure.Refused},
 		"may be saved": {landsUnknown, errUnconfirmed, failure.Unknown},
-		"both": {func(func() error, repo.OperationHold) error {
-			return errors.Join(repo.ErrOperationUnsaved, repo.ErrOperationUnknown)
+		"both": {func(func() error, repoport.OperationHold) error {
+			return errors.Join(repoport.ErrOperationUnsaved, repoport.ErrOperationUnknown)
 		}, errUnconfirmed, failure.Unknown},
-		"neither": {func(func() error, repo.OperationHold) error { return broken }, errUnconfirmed, failure.Unknown},
+		"neither": {func(func() error, repoport.OperationHold) error { return broken }, errUnconfirmed, failure.Unknown},
 	} {
 		d := profile(t)
 		s, kept := d.opened()
@@ -431,7 +466,7 @@ func TestARepeatIsDoneOnlyWhenItIsDurable(t *testing.T) {
 		if !slices.Equal(kept.calls, c.calls) {
 			t.Error(name, kept.calls)
 		}
-		kept.persist = func() error { return repo.ErrOperationUnknown }
+		kept.persist = func() error { return repoport.ErrOperationUnknown }
 		if err := last(s, one); !errors.Is(err, errUnconfirmed) || failure.Of(err) != failure.Unknown {
 			t.Error(name, err)
 		}
@@ -442,9 +477,9 @@ func TestARepeatIsDoneOnlyWhenItIsDurable(t *testing.T) {
 }
 
 // promotion holds the lease of the profile.
-func promotion(t *testing.T, d *disk) client.Hold {
+func promotion(t *testing.T, d *disk) clientport.Hold {
 	t.Helper()
-	admission, err := lease.NewAdmission(d.state, "next-build")
+	admission, err := leaseclient.NewAdmission(d.state, "next-build")
 	must(t, err)
 	hold, busy, err := admission.Acquire(background)
 	if busy || err != nil {
@@ -485,13 +520,15 @@ func TestWhichStepsRequireAdmission(t *testing.T) {
 
 // lending is a lease whose holder, release and every answer are open to change.
 type lending struct {
-	busy            bool
-	err, verify     error
-	release         error
-	released, asked int
+	busy     bool
+	err      error
+	verify   error
+	release  error
+	released int
+	asked    int
 }
 
-func (l *lending) Acquire(context.Context) (client.Hold, bool, error) {
+func (l *lending) Acquire(context.Context) (clientport.Hold, bool, error) {
 	l.asked++
 	if l.busy || l.err != nil {
 		return nil, l.busy, l.err
@@ -513,9 +550,9 @@ func TestTheLeaseAroundAStep(t *testing.T) {
 		want  error
 		saves bool
 	}{
-		"cannot be used":  {&lending{err: client.ErrLeaseUnavailable}, errExcluded, false},
+		"cannot be used":  {&lending{err: clientport.ErrLeaseUnavailable}, errExcluded, false},
 		"busy":            {&lending{busy: true}, errExcluded, false},
-		"lost on arrival": {&lending{verify: client.ErrLeaseLost}, errExcluded, false},
+		"lost on arrival": {&lending{verify: clientport.ErrLeaseLost}, errExcluded, false},
 		"unverifiable":    {&lending{verify: broken}, errExcluded, false},
 		"not released":    {&lending{release: broken}, nil, true},
 	} {
@@ -523,7 +560,14 @@ func TestTheLeaseAroundAStep(t *testing.T) {
 		records, err := operationrepo.New(d.state)
 		must(t, err)
 		kept := &store{Operations: records}
-		s, err := New(Deps{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: kept, Lease: c.lease, Clock: d.clock, Log: d.log})
+		s, err := New(Deps{
+			SaveObservation: savedObservation,
+			Gate:            &sync.Mutex{},
+			Records:         kept,
+			Lease:           c.lease,
+			Clock:           d.clock,
+			Log:             d.log,
+		})
 		must(t, err)
 		_, err = s.Recover(background, false, "")
 		must(t, err)
@@ -608,7 +652,7 @@ func TestTwoWriters(t *testing.T) {
 	}
 }
 
-func savedObservation(context.Context, peer.Observation) error { return nil }
+func savedObservation(context.Context, peerport.Observation) error { return nil }
 
 func TestAFailureSaysWhatMayBeStored(t *testing.T) {
 	for _, refused := range []error{ErrUnavailable, errUnsafe, errCorrupt, errExcluded} {
@@ -621,21 +665,24 @@ func TestAFailureSaysWhatMayBeStored(t *testing.T) {
 	}
 	// The adapters answer these words.
 	for refused, code := range map[error]string{
-		errExcluded: "CHATGPT_TASK_PROMOTION_PENDING", errUnconfirmed: "CHATGPT_TASK_JOURNAL_FAILED",
+		errExcluded:    "CHATGPT_TASK_PROMOTION_PENDING",
+		errUnconfirmed: "CHATGPT_TASK_JOURNAL_FAILED",
 	} {
 		if refused.Error() != code {
 			t.Error(refused, code)
 		}
 	}
 	for cause, want := range map[error]error{
-		repo.ErrOperationUnsafe: errUnsafe, repo.ErrOperationCorrupt: errCorrupt,
-		repo.ErrOperationUnreadable: ErrUnavailable, errors.New("x"): ErrUnavailable,
+		repoport.ErrOperationUnsafe:     errUnsafe,
+		repoport.ErrOperationCorrupt:    errCorrupt,
+		repoport.ErrOperationUnreadable: ErrUnavailable,
+		errors.New("x"):                 ErrUnavailable,
 	} {
 		if got := unread(cause); got != want {
 			t.Error(cause, got)
 		}
 	}
-	if unsaved(errors.Join(repo.ErrOperationUnsaved, client.ErrLeaseLost)) != errExcluded || unsaved(repo.ErrOperationUnsaved) != ErrUnavailable {
+	if unsaved(errors.Join(repoport.ErrOperationUnsaved, clientport.ErrLeaseLost)) != errExcluded || unsaved(repoport.ErrOperationUnsaved) != ErrUnavailable {
 		t.Fatal("unsaved")
 	}
 }
@@ -653,10 +700,13 @@ func retainedTask(t *testing.T) *disk {
 func TestLegacyAnswerKeepsItsTimeThroughRecoveryAndAcknowledgement(t *testing.T) {
 	d := profile(t)
 	answered := d.clock.at.Add(time.Minute)
-	signedOut := peer.Observation{State: "not_authenticated", Updated: answered.Add(time.Minute)}
+	signedOut := peerport.Observation{
+		State:   "not_authenticated",
+		Updated: answered.Add(time.Minute),
+	}
 	latest := signedOut
 	calls := 0
-	d.save = func(_ context.Context, seen peer.Observation) error {
+	d.save = func(_ context.Context, seen peerport.Observation) error {
 		calls++
 		if seen.Updated.After(latest.Updated) {
 			latest = seen
@@ -668,10 +718,18 @@ func TestLegacyAnswerKeepsItsTimeThroughRecoveryAndAcknowledgement(t *testing.T)
 	}
 	s, kept := d.process()
 	legacy := operation.Record{
-		ID: one, Kind: operation.Readonly, Phase: operation.Intended, Created: d.clock.at, Updated: answered,
-		HasResult: true, Result: operation.Result{State: operation.Completed},
+		ID:        one,
+		Kind:      operation.Readonly,
+		Phase:     operation.Intended,
+		Created:   d.clock.at,
+		Updated:   answered,
+		HasResult: true,
+		Result:    operation.Result{State: operation.Completed},
 	}
-	must(t, kept.Save(background, repo.OperationSaveParams{Next: legacy, Hold: nil}))
+	must(t, kept.Save(background, repoport.OperationSaveParams{
+		Next: legacy,
+		Hold: nil,
+	}))
 	d.clock.at = signedOut.Updated.Add(time.Minute)
 	got, err := s.Recover(background, false, "")
 	must(t, err)
@@ -700,7 +758,7 @@ func TestRecoveryKeepsDeliveryAndAckWaitsForProof(t *testing.T) {
 			d := retainedTask(t)
 			var s *Capability
 			calls := 0
-			d.save = func(ctx context.Context, seen peer.Observation) error {
+			d.save = func(ctx context.Context, seen peerport.Observation) error {
 				calls++
 				// Reentry would deadlock under the ledger gate.
 				held, _, err := s.Read(ctx)
@@ -738,7 +796,7 @@ func TestInterruptedIntentDoesNotRetryAnUnknownSave(t *testing.T) {
 	d.clock.at = d.clock.at.Add(1234567 * time.Nanosecond).In(time.FixedZone("local", 3600))
 	lost := failure.New(failure.Unknown, "SETTINGS_WRITE_FAILED")
 	calls := 0
-	d.save = func(context.Context, peer.Observation) error {
+	d.save = func(context.Context, peerport.Observation) error {
 		calls++
 		if calls == 1 {
 			return lost
@@ -761,7 +819,10 @@ func TestRecoveryWithoutAResultLeavesSetupAlone(t *testing.T) {
 	data, err := os.ReadFile("../../../../../../../tests/fixtures/chatgpt-task-journal.json")
 	must(t, err)
 	var cases struct {
-		Reading []struct{ Name, Content string }
+		Reading []struct {
+			Name    string
+			Content string
+		}
 	}
 	must(t, json.Unmarshal(data, &cases))
 	for _, c := range cases.Reading {
@@ -770,7 +831,7 @@ func TestRecoveryWithoutAResultLeavesSetupAlone(t *testing.T) {
 		}
 		d := retainedTask(t)
 		must(t, os.WriteFile(d.path(), []byte(c.Content), 0o600))
-		d.save = func(context.Context, peer.Observation) error {
+		d.save = func(context.Context, peerport.Observation) error {
 			t.Fatal("no page evidence to save")
 			return nil
 		}
@@ -789,7 +850,7 @@ func TestRecoveryRechecksDeliveryAfterTheSave(t *testing.T) {
 	for _, replace := range []bool{false, true} {
 		d := retainedTask(t)
 		var s *Capability
-		d.save = func(ctx context.Context, _ peer.Observation) error {
+		d.save = func(ctx context.Context, _ peerport.Observation) error {
 			_, _, err := s.Dismiss(ctx)
 			must(t, err)
 			if replace {
@@ -812,8 +873,8 @@ func TestRecoveryRechecksDeliveryAfterTheSave(t *testing.T) {
 func TestRecoveryClosesTheJournalWhenItCannotRecheckTheResult(t *testing.T) {
 	d := retainedTask(t)
 	var kept *store
-	d.save = func(context.Context, peer.Observation) error {
-		kept.loaded = func() error { return repo.ErrOperationUnreadable }
+	d.save = func(context.Context, peerport.Observation) error {
+		kept.loaded = func() error { return repoport.ErrOperationUnreadable }
 		return nil
 	}
 	s, kept := d.process()
@@ -829,10 +890,10 @@ func TestRecoveryClosesTheJournalWhenItCannotRecheckTheResult(t *testing.T) {
 
 func TestCrashBetweenSaveAndDelivery(t *testing.T) {
 	d := retainedTask(t)
-	var seen []peer.Observation
-	d.save = func(_ context.Context, value peer.Observation) error { seen = append(seen, value); return nil }
+	var seen []peerport.Observation
+	d.save = func(_ context.Context, value peerport.Observation) error { seen = append(seen, value); return nil }
 	s, kept := d.opened()
-	kept.saved = func(func() error, repo.OperationHold) error { return repo.ErrOperationUnsaved }
+	kept.saved = func(func() error, repoport.OperationHold) error { return repoport.ErrOperationUnsaved }
 	if acknowledge(s, one) == nil {
 		t.Fatal("journal write succeeded")
 	}
@@ -851,7 +912,7 @@ func TestCrashBetweenSaveAndDelivery(t *testing.T) {
 
 func TestAWrongKeyDoesNotPublish(t *testing.T) {
 	d := profile(t)
-	d.save = func(context.Context, peer.Observation) error { t.Fatal("unexpected observation"); return nil }
+	d.save = func(context.Context, peerport.Observation) error { t.Fatal("unexpected observation"); return nil }
 	s, _ := d.opened()
 	must(t, prepare(s, other))
 	must(t, intent(s, other))
@@ -865,7 +926,7 @@ func TestAReplacementDuringTheSaveIsNotDelivered(t *testing.T) {
 	d := retainedTask(t)
 	var s *Capability
 	replace := false
-	d.save = func(ctx context.Context, _ peer.Observation) error {
+	d.save = func(ctx context.Context, _ peerport.Observation) error {
 		if replace {
 			_, _, err := s.Dismiss(ctx)
 			must(t, err)
@@ -890,7 +951,7 @@ func TestAReplacementDuringTheSaveIsNotDelivered(t *testing.T) {
 func TestRefusalAtStartupCanBeSettledByDelivery(t *testing.T) {
 	d := retainedTask(t)
 	calls := 0
-	d.save = func(context.Context, peer.Observation) error {
+	d.save = func(context.Context, peerport.Observation) error {
 		calls++
 		if calls == 1 {
 			return failure.New(failure.Refused, "SETTINGS_NOT_SAVED")

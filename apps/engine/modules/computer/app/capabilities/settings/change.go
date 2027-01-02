@@ -3,7 +3,7 @@ package settings
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -88,8 +88,14 @@ func (s *Capability) write(ctx context.Context, change request.Change, fromFile 
 			return s.refused(settings.RuleCode(err))
 		}
 	}
-	w := writing{change: change.Edit, proven: change.Proven, fresh: change.Host, adopt: change.Settle,
-		keep: change.Keep && byOwner(ctx), measured: measured}
+	w := writing{
+		change:   change.Edit,
+		proven:   change.Proven,
+		fresh:    change.Host,
+		adopt:    change.Settle,
+		keep:     change.Keep && byOwner(ctx),
+		measured: measured,
+	}
 	changed := false
 	var written, replaced checks
 	if change.Settle {
@@ -111,7 +117,10 @@ func (s *Capability) write(ctx context.Context, change request.Change, fromFile 
 			return nil
 		})
 	}
-	w.fence = repo.DocumentFence{BeforeWrite: written.all, BeforePublication: replaced.all}
+	w.fence = repoport.DocumentFence{
+		BeforeWrite:       written.all,
+		BeforePublication: replaced.all,
+	}
 	if change.Rule != nil {
 		if current == nil {
 			return s.refused(codeUnavailable)

@@ -58,7 +58,10 @@ func (c Call[Body, Out]) Once(claim func(string) error, repeated string, failed 
 				}
 				err = claim(request.OperationID)
 				if err == nil {
-					r := &receipt{digest: digest, ready: make(chan struct{})}
+					r := &receipt{
+						digest: digest,
+						ready:  make(chan struct{}),
+					}
 					receipts[request.OperationID] = r
 					mu.Unlock()
 					defer close(r.ready)
@@ -71,7 +74,10 @@ func (c Call[Body, Out]) Once(claim func(string) error, repeated string, failed 
 			}
 			switch {
 			case errors.Is(err, fence.ErrReused):
-				return &envelope.Outcome{Status: "unknown", Code: repeated}, nil
+				return &envelope.Outcome{
+					Status: "unknown",
+					Code:   repeated,
+				}, nil
 			case err != nil:
 				return envelope.InvalidRequest()
 			}

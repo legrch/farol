@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
@@ -14,7 +14,7 @@ import (
 // fresh start delivers nothing and only discards a preview: over a record that is
 // not settled it changes nothing and takes no change. A recovery that fails
 // leaves the journal closed.
-func (c *Capability) Recover(ctx context.Context, fresh bool, partition string) (*capability.LedgerRecovery, error) {
+func (c *Capability) Recover(ctx context.Context, fresh bool, partition string) (*capabilityport.LedgerRecovery, error) {
 	result, err := c.openShared(ctx, fresh, partition)
 	if err != nil || !result.Outstanding || !result.Record.HasResult {
 		return result, err
@@ -38,7 +38,7 @@ func (c *Capability) Recover(ctx context.Context, fresh bool, partition string) 
 	return result, nil
 }
 
-func (c *Capability) openShared(ctx context.Context, fresh bool, partition string) (*capability.LedgerRecovery, error) {
+func (c *Capability) openShared(ctx context.Context, fresh bool, partition string) (*capabilityport.LedgerRecovery, error) {
 	c.parts.Gate.Lock()
 	defer c.parts.Gate.Unlock()
 	if ctx.Err() != nil || c.shared.ran {
@@ -52,14 +52,14 @@ func (c *Capability) openShared(ctx context.Context, fresh bool, partition strin
 			return nil, err
 		}
 		c.shared.writable = settled
-		return &capability.LedgerRecovery{}, nil
+		return &capabilityport.LedgerRecovery{}, nil
 	}
 	record, outstanding, err := c.restarted(ctx)
 	if err != nil {
 		return nil, err
 	}
 	c.shared.writable = true
-	result := &capability.LedgerRecovery{Outstanding: outstanding}
+	result := &capabilityport.LedgerRecovery{Outstanding: outstanding}
 	if outstanding {
 		result.Record = record
 	}

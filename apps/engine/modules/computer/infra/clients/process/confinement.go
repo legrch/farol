@@ -12,7 +12,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
@@ -21,8 +21,14 @@ const seatbeltExecutable = "/usr/bin/sandbox-exec"
 
 // ConfinementBinding participates in the original command's reservation digest.
 // It is a mechanism binding, never admission, renewal or native evidence.
-type ConfinementBinding struct{ ProfileSHA256, MechanismSHA256 string }
-type ExecutablePin struct{ Path, SHA256 string }
+type ConfinementBinding struct {
+	ProfileSHA256   string
+	MechanismSHA256 string
+}
+type ExecutablePin struct {
+	Path   string
+	SHA256 string
+}
 
 // ProtectedBundle binds the exact canonical application directory, not its bytes.
 // Constructors freeze a value copy. Protection grants no read, exec or PATH access;
@@ -80,11 +86,15 @@ const (
 type SeatbeltSelection struct {
 	Login Login `json:",omitzero"`
 	// Explicit owner-selected composition semantics; never copied from an MCP request.
-	FilePolicy                                             authority.FilePolicy
-	Snapshot                                               authority.Snapshot
-	RuntimeID, WorkspaceID, Home, Scratch, MechanismSHA256 string
-	ScratchIdentity                                        authority.RootIdentity
-	Executables                                            []ExecutablePin
+	FilePolicy      authority.FilePolicy
+	Snapshot        authority.Snapshot
+	RuntimeID       string
+	WorkspaceID     string
+	Home            string
+	Scratch         string
+	MechanismSHA256 string
+	ScratchIdentity authority.RootIdentity
+	Executables     []ExecutablePin
 	// ProtectedImages are measured and write-protected without read/exec grants.
 	ProtectedImages []ExecutablePin
 	ProtectedBundle *ProtectedBundle `json:",omitempty"`
@@ -144,7 +154,10 @@ func NewSeatbelt(selection SeatbeltSelection, qualification Qualification) (*Sea
 	}
 	a.ExcludedPaths = append([]authority.Exclusion(nil), a.ExcludedPaths...)
 	a.Capabilities = append([]authority.Capability(nil), a.Capabilities...)
-	selection.Snapshot = authority.Snapshot{Participant: &p, Approval: &a}
+	selection.Snapshot = authority.Snapshot{
+		Participant: &p,
+		Approval:    &a,
+	}
 	selection.Executables = append([]ExecutablePin(nil), selection.Executables...)
 	selection.ProtectedImages = append([]ExecutablePin(nil), selection.ProtectedImages...)
 	selection.ProtectedBundle = cloneProtectedBundle(selection.ProtectedBundle)
@@ -156,7 +169,10 @@ func NewSeatbelt(selection SeatbeltSelection, qualification Qualification) (*Sea
 		binding := *selection.GitRead
 		selection.GitRead = &binding
 	}
-	return &Seatbelt{selection: selection, qualification: qualification}, nil
+	return &Seatbelt{
+		selection:     selection,
+		qualification: qualification,
+	}, nil
 }
 
 func (s *Seatbelt) bind(command Command) (Command, error) {
@@ -170,7 +186,10 @@ func (s *Seatbelt) bind(command Command) (Command, error) {
 	if !validWrappedCommand(wrapped) {
 		return Command{}, &domain.NativeFailure{Reason: domain.RefusalConfinementPolicy}
 	}
-	binding := ConfinementBinding{ProfileSHA256: plan.digest, MechanismSHA256: s.selection.MechanismSHA256}
+	binding := ConfinementBinding{
+		ProfileSHA256:   plan.digest,
+		MechanismSHA256: s.selection.MechanismSHA256,
+	}
 	if command.Confinement != nil && *command.Confinement != binding {
 		return Command{}, &domain.NativeFailure{Reason: domain.RefusalConfinementPolicy}
 	}
@@ -201,8 +220,19 @@ func selectedLaunch(qualification Qualification, command Command) (*confinedLaun
 	if !validWrappedCommand(wrapped) {
 		return nil, &domain.NativeFailure{Reason: domain.RefusalConfinementPolicy}
 	}
-	return &confinedLaunch{command: wrapped, pins: slices.Concat([]ExecutablePin{{seatbeltExecutable, selected.selection.MechanismSHA256}}, selected.selection.Executables, selected.selection.ProtectedImages),
-		gitRuntimeResources: cloneGitRuntime(selected.selection.GitRuntimeResources), hostRuntime: cloneHostRuntime(selected.selection.HostRuntime), protectedBundle: cloneProtectedBundle(selected.selection.ProtectedBundle), protectedState: cloneProtectedBundle(selected.selection.ProtectedState), roots: append([]rootScopeBinding(nil), plan.roots...), gitDirectories: append([]gitReadDirectory(nil), plan.gitDirectories...), scratch: selected.selection.Scratch, scratchIdentity: selected.selection.ScratchIdentity, qualification: selected.qualification}, nil
+	return &confinedLaunch{
+		command:             wrapped,
+		pins:                slices.Concat([]ExecutablePin{{seatbeltExecutable, selected.selection.MechanismSHA256}}, selected.selection.Executables, selected.selection.ProtectedImages),
+		gitRuntimeResources: cloneGitRuntime(selected.selection.GitRuntimeResources),
+		hostRuntime:         cloneHostRuntime(selected.selection.HostRuntime),
+		protectedBundle:     cloneProtectedBundle(selected.selection.ProtectedBundle),
+		protectedState:      cloneProtectedBundle(selected.selection.ProtectedState),
+		roots:               append([]rootScopeBinding(nil), plan.roots...),
+		gitDirectories:      append([]gitReadDirectory(nil), plan.gitDirectories...),
+		scratch:             selected.selection.Scratch,
+		scratchIdentity:     selected.selection.ScratchIdentity,
+		qualification:       selected.qualification,
+	}, nil
 }
 
 // Qualify delegates the exact wrapped invocation to the existing evidence port.
@@ -775,7 +805,13 @@ func compileSeatbelt(s SeatbeltSelection, command Command) (*seatbeltPlan, error
 		return refuse()
 	}
 	digest := sha256.Sum256(encoded)
-	return &seatbeltPlan{source: source, arguments: arguments, digest: hex.EncodeToString(digest[:]), roots: sealedRoots, gitDirectories: gitDirectories}, nil
+	return &seatbeltPlan{
+		source:         source,
+		arguments:      arguments,
+		digest:         hex.EncodeToString(digest[:]),
+		roots:          sealedRoots,
+		gitDirectories: gitDirectories,
+	}, nil
 }
 
 // Environment is constructed from trusted policy, then matched exactly. Neither
@@ -887,8 +923,8 @@ func (p *Prepared) MatchesPolicy(snapshot authority.Snapshot) bool {
 	return ok && selected.matchesPolicy(p.command, snapshot)
 }
 
-var _ client.PolicyBound = (*Preparer)(nil)
-var _ client.PolicyBound = (*Prepared)(nil)
+var _ clientport.PolicyBound = (*Preparer)(nil)
+var _ clientport.PolicyBound = (*Prepared)(nil)
 
 // Read and execute roots for installed programs and their dependencies.
 var developerTrees = []string{
@@ -899,8 +935,13 @@ var developerTrees = []string{
 // Login contains only the owner's shell identity, search path and cache paths.
 // It is supplied by the host, never by the command request.
 type Login struct {
-	User, Shell, Lang, Path       string
-	GoCache, GoModCache, NPMCache string
+	User       string
+	Shell      string
+	Lang       string
+	Path       string
+	GoCache    string
+	GoModCache string
+	NPMCache   string
 }
 
 func (s SeatbeltSelection) toolPath() []string {
@@ -922,7 +963,12 @@ func (s SeatbeltSelection) cacheEnvironment(write bool) []string {
 	// the command independently before comparing the environment.
 	roots, _ := rootScopedScopes(s, Command{Write: write})
 	var env []string
-	for _, cache := range []struct{ name, configured, relative, temporary string }{
+	for _, cache := range []struct {
+		name       string
+		configured string
+		relative   string
+		temporary  string
+	}{
 		{"GOCACHE", s.Login.GoCache, "Library/Caches/go-build", "go-build"},
 		{"GOMODCACHE", s.Login.GoModCache, "go/pkg/mod", "go-mod"},
 		{"npm_config_cache", s.Login.NPMCache, ".npm", "npm"},

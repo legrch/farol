@@ -3,8 +3,8 @@ package capability
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -12,9 +12,9 @@ import (
 
 // MutationOwners are the write owners trusted composition selected.
 type MutationOwners struct {
-	Repository repo.MutationJournal
-	Native     client.MutableWorkspace
-	Digester   client.MutationDigester
+	Repository repoport.MutationJournal
+	Native     clientport.MutableWorkspace
+	Digester   clientport.MutationDigester
 }
 
 // CurrentMutationObservation authorizes metadata disclosure under the current

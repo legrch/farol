@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"sync/atomic"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 )
 
 // ErrOptions refuses a state directory that is not absolute and clean.
@@ -31,7 +31,7 @@ type Repo struct {
 	proven atomic.Bool
 }
 
-var _ repo.SavedConversationStore = (*Repo)(nil)
+var _ repoport.SavedConversationStore = (*Repo)(nil)
 
 // New takes the profile's state directory without touching it: the first call
 // creates what is missing. That directory and everything above it is trusted and
@@ -40,5 +40,9 @@ func New(state string) (*Repo, error) {
 	if !filepath.IsAbs(state) || filepath.Clean(state) != state {
 		return nil, ErrOptions
 	}
-	return &Repo{state: state, user: os.Geteuid(), system: native()}, nil
+	return &Repo{
+		state:  state,
+		user:   os.Geteuid(),
+		system: native(),
+	}, nil
 }

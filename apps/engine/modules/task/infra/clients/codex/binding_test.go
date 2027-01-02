@@ -3,10 +3,12 @@ package codex
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 )
 
-type foreignSelection struct{ client.ProfileSelection }
+type foreignSelection struct {
+	clientport.ProfileSelection
+}
 
 func TestProfileSelectionKeepsTheExactSealedPair(t *testing.T) {
 	s := testSelection()

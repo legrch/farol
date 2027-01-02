@@ -12,8 +12,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
+	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 )
 
 // Explicit local filesystem test only. No child, lease, app profile, sandbox or
@@ -25,9 +25,13 @@ func TestNativeConnectorShellScratch(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("fresh synthetic scratch: %s device=%s inode=%s", scratch.Path, scratch.Identity.Device, scratch.Identity.Inode)
-	selected := workspace.Root{Path: scratch.Path, Device: scratch.Identity.Device, Inode: scratch.Identity.Inode}
+	selected := workspace.Root{
+		Path:   scratch.Path,
+		Device: scratch.Identity.Device,
+		Inode:  scratch.Identity.Inode,
+	}
 	t.Cleanup(func() {
-		if current, err := filesystem.ObserveRoot(context.Background(), selected); err != nil || current != selected {
+		if current, err := filesystemclient.ObserveRoot(context.Background(), selected); err != nil || current != selected {
 			t.Error("test scratch identity changed")
 			return
 		}
@@ -38,7 +42,7 @@ func TestNativeConnectorShellScratch(t *testing.T) {
 	if filepath.Dir(scratch.Path) != "/private/tmp" || !strings.HasPrefix(filepath.Base(scratch.Path), "farol-shell-") {
 		t.Fatal("scratch outside the compiler's fixed class")
 	}
-	observed, err := filesystem.ObserveRoot(context.Background(), selected)
+	observed, err := filesystemclient.ObserveRoot(context.Background(), selected)
 	if err != nil || observed != selected {
 		t.Fatal("original physical root not retained", err)
 	}
@@ -70,7 +74,7 @@ func TestNativeWorkspaceFinderLogin(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
-	plan, err := process.DiscoverInstalledHostRuntime(t.Context())
+	plan, err := processclient.DiscoverInstalledHostRuntime(t.Context())
 	if err != nil || plan.GitBin() == "" {
 		t.Fatal("measured Git required", err)
 	}

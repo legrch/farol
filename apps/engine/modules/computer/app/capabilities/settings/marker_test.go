@@ -159,7 +159,10 @@ func TestAHangingRemovalUnderTheOwnersWordIsSaid(t *testing.T) {
 // The owner's word took the mark off, the save after it failed, and the mark is not
 // written again: this engine alone holds the access, and the answer says so.
 func TestAWordThatIsNotSavedAndNotMarkedAgainIsSaid(t *testing.T) {
-	for name, hangs := range map[string]bool{"the disk hangs": true, "the disk refuses": false} {
+	for name, hangs := range map[string]bool{
+		"the disk hangs":   true,
+		"the disk refuses": false,
+	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				s, w := open(t, verified(t))
@@ -196,10 +199,18 @@ func TestAStartDoesNotWaitForAHangingMark(t *testing.T) {
 	s, w := open(t, verified(t))
 	w.save = errPort
 	outcome(t, owned(t, s, removal), Refused, codeWriteFailed)
-	for name, held := range map[string]settings.HeldAccess{"nothing held": {}, "a removal held": w.mark.held, "unknown held": {Unknown: true}} {
+	for name, held := range map[string]settings.HeldAccess{
+		"nothing held":   {},
+		"a removal held": w.mark.held,
+		"unknown held":   {Unknown: true},
+	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				w := &world{t: t, file: verified(t), mark: mark{held: held}}
+				w := &world{
+					t:    t,
+					file: verified(t),
+					mark: mark{held: held},
+				}
 				release := w.mark.hangs("read")
 				began := time.Now()
 				s, _ := started(t, w)
@@ -230,7 +241,10 @@ func TestAStartDoesNotWaitForAHangingMark(t *testing.T) {
 // the write lifts nothing, and the mark then says what was taken away since too.
 func TestAHangingMarkUnderAnUnknownStopIsSaidAndHeld(t *testing.T) {
 	const stop = 5 * time.Second
-	for name, fails := range map[string]error{"written late": nil, "failed late": errPort} {
+	for name, fails := range map[string]error{
+		"written late": nil,
+		"failed late":  errPort,
+	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				s, w := open(t, verified(t))
@@ -308,7 +322,11 @@ func TestALateReadingIsNotWrittenOver(t *testing.T) {
 	outcome(t, owned(t, s, removal), Refused, codeWriteFailed)
 	held := w.mark.held
 	synctest.Test(t, func(t *testing.T) {
-		w := &world{t: t, file: verified(t), mark: mark{held: held}}
+		w := &world{
+			t:    t,
+			file: verified(t),
+			mark: mark{held: held},
+		}
 		release := w.mark.hangs("read")
 		s, _ := started(t, w)
 		s.Publish(t.Context(), Left{})

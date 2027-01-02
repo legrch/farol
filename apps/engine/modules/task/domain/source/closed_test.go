@@ -6,7 +6,11 @@ import (
 )
 
 func TestClosedKeysAndSettingsUTF16Lengths(t *testing.T) {
-	if closed(map[string]any{"device": "1", "inode": "2", "device inode": true}, "device inode", "") {
+	if closed(map[string]any{
+		"device":       "1",
+		"inode":        "2",
+		"device inode": true,
+	}, "device inode", "") {
 		t.Fatal("accepted joined unknown key")
 	}
 	for _, tc := range []struct {

@@ -3,7 +3,7 @@
 package tunnel
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
@@ -14,7 +14,7 @@ import (
 // Programs names the tunnel clients that a host is given.
 type Programs struct{}
 
-var _ client.TunnelPrograms = Programs{}
+var _ clientport.TunnelPrograms = Programs{}
 
 // Named is the canonical path and the digest of the file at an absolute path.
 func (Programs) Named(path string) (*tunnel.Executable, error) {
@@ -25,5 +25,8 @@ func (Programs) Named(path string) (*tunnel.Executable, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &tunnel.Executable{Path: canonical, SHA256: fingerprint}, nil
+	return &tunnel.Executable{
+		Path:   canonical,
+		SHA256: fingerprint,
+	}, nil
 }

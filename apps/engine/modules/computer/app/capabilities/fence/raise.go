@@ -18,7 +18,10 @@ func (s *Capability) Raise(ctx context.Context, operation fence.Operation) (err 
 	}
 	defer func() { err = released(err, mutation) }()
 	ctx = context.WithoutCancel(ctx)
-	record := fence.Record{Operation: operation, RaisedAt: s.now().UTC().Format("2006-01-02T15:04:05.000Z")}
+	record := fence.Record{
+		Operation: operation,
+		RaisedAt:  s.now().UTC().Format("2006-01-02T15:04:05.000Z"),
+	}
 	if !record.Valid() {
 		return domain.ErrFenceRecord
 	}

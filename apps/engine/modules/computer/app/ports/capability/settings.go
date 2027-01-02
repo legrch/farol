@@ -3,7 +3,7 @@ package capability
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -33,7 +33,7 @@ type SettingsEngine interface {
 	Open(ctx context.Context, operation string, generation uint64, publication identity.Publication) (SettingsExecution, error)
 	// Reader reads one original edit this lifetime keeps no record of, from the
 	// journal alone. It needs no current write authority.
-	Reader(operation string, generation uint64) (repo.SettingsObserver, error)
+	Reader(operation string, generation uint64) (repoport.SettingsObserver, error)
 }
 
 // SettingsExecution is the one selected owner engine of an edit. Observer
@@ -41,7 +41,7 @@ type SettingsEngine interface {
 // text, because the record keeps the observer for the backend lifetime.
 type SettingsExecution interface {
 	Execute(ctx context.Context, workspace string, edit mutation.Edit) (*mutation.Outcome, error)
-	Observer() repo.SettingsObserver
+	Observer() repoport.SettingsObserver
 }
 
 // NothingStopped is the key of a context under which a change that takes access

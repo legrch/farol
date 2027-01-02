@@ -8,12 +8,12 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
-func run(t *testing.T, s *Capability, intent connector.StartIntent) capability.ConnectionAnswer {
+func run(t *testing.T, s *Capability, intent connector.StartIntent) capabilityport.ConnectionAnswer {
 	t.Helper()
 	return s.startFor(context.Background(), intent)
 }
@@ -38,7 +38,7 @@ func TestAStartRunsInItsOrder(t *testing.T) {
 
 func TestASecondStartIsRefusedAtOnce(t *testing.T) {
 	w, s := newWorld(t, "stopped")
-	var second, held capability.ConnectionAnswer
+	var second, held capabilityport.ConnectionAnswer
 	w.hooks["open"] = func() {
 		second = run(t, s, connector.StartByOwner)
 		held = run(t, s, connector.StartWithKey)
@@ -46,7 +46,7 @@ func TestASecondStartIsRefusedAtOnce(t *testing.T) {
 	if first := run(t, s, connector.StartByOwner); first.Status != connector.RecordDone {
 		t.Fatal(first.Code)
 	}
-	for _, outcome := range []capability.ConnectionAnswer{second, held} {
+	for _, outcome := range []capabilityport.ConnectionAnswer{second, held} {
 		if outcome.Status != connector.RecordRefused || outcome.Code != string(domain.ErrConnectorRunning) {
 			t.Fatal(outcome.Status, outcome.Code)
 		}
@@ -85,7 +85,10 @@ func TestEveryEffectIsAskedAbout(t *testing.T) {
 				w.running = c.command.Repairs()
 				maps.Copy(w.answers, c.answers)
 				s.deps.Shipped = func() *tunnel.Executable {
-					return &tunnel.Executable{Path: "/shipped", SHA256: build}
+					return &tunnel.Executable{
+						Path:   "/shipped",
+						SHA256: build,
+					}
 				}
 				return w, s
 			}
@@ -158,7 +161,7 @@ func TestAStartAndARepairHaveARowOfTheirOwn(t *testing.T) {
 // The log reads an end without a code as done.
 func TestWhatWasNotDoneIsNeverToldAsDone(t *testing.T) {
 	for _, status := range []connector.RecordStatus{connector.RecordRefused, connector.RecordUnknown} {
-		if end := startEnd(capability.ConnectionAnswer{Status: status}); end.code != string(domain.ErrConnectorStart) {
+		if end := startEnd(capabilityport.ConnectionAnswer{Status: status}); end.code != string(domain.ErrConnectorStart) {
 			t.Fatal(status, end)
 		}
 	}
@@ -176,15 +179,21 @@ func TestStartRequiresRecoveryEvidenceForARecoveryAndRefusesAnUnknownIntent(t *t
 
 func TestConnectionStartIntents(t *testing.T) {
 	for _, test := range []struct {
-		asked capability.ConnectionStart
+		asked capabilityport.ConnectionStart
 		want  connector.StartIntent
 	}{
-		{capability.ConnectionStart{}, connector.StartByOwner},
-		{capability.ConnectionStart{Repair: true}, connector.RepairByOwner},
-		{capability.ConnectionStart{Held: true}, connector.StartWithKey},
-		{capability.ConnectionStart{Held: true, Repair: true}, connector.RepairWithKey},
-		{capability.ConnectionStart{Change: true}, connector.StartAfterChange},
-		{capability.ConnectionStart{Change: true, Repair: true}, connector.RepairAfterChange},
+		{capabilityport.ConnectionStart{}, connector.StartByOwner},
+		{capabilityport.ConnectionStart{Repair: true}, connector.RepairByOwner},
+		{capabilityport.ConnectionStart{Held: true}, connector.StartWithKey},
+		{capabilityport.ConnectionStart{
+			Held:   true,
+			Repair: true,
+		}, connector.RepairWithKey},
+		{capabilityport.ConnectionStart{Change: true}, connector.StartAfterChange},
+		{capabilityport.ConnectionStart{
+			Change: true,
+			Repair: true,
+		}, connector.RepairAfterChange},
 	} {
 		if got := intent(test.asked); got != test.want {
 			t.Errorf("%+v: intent %d, want %d", test.asked, got, test.want)
@@ -194,15 +203,19 @@ func TestConnectionStartIntents(t *testing.T) {
 
 func TestResumeStartIntents(t *testing.T) {
 	for _, test := range []struct {
-		repair, resume bool
-		want           connector.StartIntent
+		repair bool
+		resume bool
+		want   connector.StartIntent
 	}{
 		{false, false, connector.StartByOwner},
 		{true, false, connector.RepairByOwner},
 		{false, true, connector.ResumeAtLaunch},
 		{true, true, connector.RepairAtLaunch},
 	} {
-		if got := intent(capability.ConnectionStart{Repair: test.repair, Resume: test.resume}); got != test.want {
+		if got := intent(capabilityport.ConnectionStart{
+			Repair: test.repair,
+			Resume: test.resume,
+		}); got != test.want {
 			t.Errorf("%+v: intent %d", test, got)
 		}
 	}

@@ -74,8 +74,9 @@ func Publish(lists ...Published) (Published, error) {
 type Sessions func(shared map[string]envelope.Method) (methods map[string]envelope.Method, ended func())
 
 type listenerConfig struct {
-	endpoint    Endpoint
-	path, token string
+	endpoint Endpoint
+	path     string
+	token    string
 	// published is the closed list of the shared methods. Sessions may add a
 	// connection's own methods, which the list does not check.
 	published Published
@@ -167,7 +168,12 @@ func serveConnection(ctx context.Context, stream net.Conn, config listenerConfig
 		// Serve answers only after every call it started has returned.
 		defer ended()
 	}
-	framed, err := server.New(server.Config{BuildID: config.endpoint.BuildID, ProfileID: config.endpoint.ProfileID, Generation: config.endpoint.Generation, Methods: methods})
+	framed, err := server.New(server.Config{
+		BuildID:    config.endpoint.BuildID,
+		ProfileID:  config.endpoint.ProfileID,
+		Generation: config.endpoint.Generation,
+		Methods:    methods,
+	})
 	if err != nil {
 		return refused
 	}

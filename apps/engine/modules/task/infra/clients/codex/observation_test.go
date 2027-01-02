@@ -16,8 +16,9 @@ import (
 func TestSourceOnlyAsksFewItemsOnlyForAHandedOffTurn(t *testing.T) {
 	const items = maxPages * pageSize
 	for name, tc := range map[string]struct {
-		proven       bool
-		limit, calls int
+		proven bool
+		limit  int
+		calls  int
 	}{
 		"a delegated turn":  {limit: pageSize, calls: maxPages},
 		"a handed off turn": {proven: true, limit: evidencePageLimit, calls: evidencePageCount},
@@ -38,17 +39,31 @@ func TestSourceOnlyAsksFewItemsOnlyForAHandedOffTurn(t *testing.T) {
 				}
 				rows := []any{}
 				for ; len(rows) < limit && served < items; served++ {
-					item := map[string]any{"id": "item-" + strconv.Itoa(served), "type": "reasoning"}
-					if served == items-1 {
-						item = map[string]any{"id": "final", "type": "agentMessage", "phase": "final_answer", "text": "done"}
+					item := map[string]any{
+						"id":   "item-" + strconv.Itoa(served),
+						"type": "reasoning",
 					}
-					rows = append(rows, map[string]any{"turnId": "turn-exact", "item": item})
+					if served == items-1 {
+						item = map[string]any{
+							"id":    "final",
+							"type":  "agentMessage",
+							"phase": "final_answer",
+							"text":  "done",
+						}
+					}
+					rows = append(rows, map[string]any{
+						"turnId": "turn-exact",
+						"item":   item,
+					})
 				}
 				var next any
 				if served < items {
 					next = "from-" + strconv.Itoa(served)
 				}
-				return map[string]any{"data": rows, "nextCursor": next}, false
+				return map[string]any{
+					"data":       rows,
+					"nextCursor": next,
+				}, false
 			}
 			started := time.Now()
 			seen, err := c.observe(context.Background(), c.selection.Binding, completeRef(), true)
@@ -75,7 +90,10 @@ func TestShortPagingBudgetLeavesFinalAnswerForAnotherObservation(t *testing.T) {
 				// Return inside the reserve left for membership checks.
 				time.Sleep(time.Until(deadline.Add(-time.Second)))
 			}
-			return map[string]any{"data": []any{}, "nextCursor": "final"}, false
+			return map[string]any{
+				"data":       []any{},
+				"nextCursor": "final",
+			}, false
 		}
 		return f.response(q)
 	}

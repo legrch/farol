@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/tests/support/commandfixture"
 )
@@ -41,7 +41,7 @@ func TestAStartedAttemptIsFinishedOnEveryPath(t *testing.T) {
 
 	command, _ = begin("blocked")
 	h.l.State.Reserved = identity.ChatGPT
-	_, err = command.Run(ctx, capability.CommandRun{Process: h.owned.S})
+	_, err = command.Run(ctx, capabilityport.CommandRun{Process: h.owned.S})
 	if commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" || h.owned.R.Calls != 0 {
 		t.Fatal("dispatched over a blocked ledger", err)
 	}
@@ -49,12 +49,15 @@ func TestAStartedAttemptIsFinishedOnEveryPath(t *testing.T) {
 	h.l.State.Reserved = identity.ClaudeLocal
 
 	command, p = begin("operation")
-	handle, err := command.Run(ctx, capability.CommandRun{Process: h.owned.S, KeepOpen: true})
+	handle, err := command.Run(ctx, capabilityport.CommandRun{
+		Process:  h.owned.S,
+		KeepOpen: true,
+	})
 	if err != nil || handle != "owned-child" || h.owned.Launch.Calls != 1 {
 		t.Fatal(handle, err)
 	}
 	<-p.CollectionDone()
-	h.l.With(func(repo.LedgerHeld[*Attempt]) {
+	h.l.With(func(repoport.LedgerHeld[*Attempt]) {
 		if p.handle != handle || p.inputOpen || p.startedAt == 0 {
 			t.Error("the child was not kept", p.handle, p.inputOpen)
 		}
@@ -93,14 +96,14 @@ func TestDispatchFinishesUnderItsOwnDrainMark(t *testing.T) {
 			t.Fatal(err)
 		}
 		h.owned.Launch.After = func() {
-			h.l.With(func(held repo.LedgerHeld[*Attempt]) {
+			h.l.With(func(held repoport.LedgerHeld[*Attempt]) {
 				batch := collectDrain(held, owner)
 				if len(batch.preparing) != 0 && owner != identity.ChatGPT {
 					t.Error("a foreign drain selected the pending dispatch")
 				}
 			})
 		}
-		_, err = start.Run(t.Context(), capability.CommandRun{Process: h.owned.S})
+		_, err = start.Run(t.Context(), capabilityport.CommandRun{Process: h.owned.S})
 		<-h.l.Records["operation"].Attempt.CollectionDone()
 		if owner == identity.ChatGPT {
 			commandfixture.Unknown(t, err)

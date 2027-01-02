@@ -17,16 +17,25 @@ const (
 // Value is independently mapped canonical control identity; Literal is actual public text.
 // Policy account/alias/grant references are never public-control facts.
 type ControlFact struct {
-	Value, Literal string
-	Source         FactSource
+	Value   string
+	Literal string
+	Source  FactSource
 }
 
 type Facts struct {
-	Model, Effort, Mode, Connector ControlFact
-	ObservedAtMillis               uint64
+	Model            ControlFact
+	Effort           ControlFact
+	Mode             ControlFact
+	Connector        ControlFact
+	ObservedAtMillis uint64
 }
 
-type RequiredControls struct{ Model, Effort, Mode, Connector bool }
+type RequiredControls struct {
+	Model     bool
+	Effort    bool
+	Mode      bool
+	Connector bool
+}
 
 func (r RequiredControls) Valid(s Selection) bool {
 	return r.Model && (!r.Mode || s.Mode != "") && (s.Mode == "" || r.Mode) && r.Connector == s.ToolsEnabled

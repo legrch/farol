@@ -35,7 +35,10 @@ func historyCorpora(t *testing.T) []historyCorpus {
 	clone := func() []settledBytes {
 		entries := make([]settledBytes, len(base))
 		for n, entry := range base {
-			entries[n] = settledBytes{key: entry.key, raw: bytes.Clone(entry.raw)}
+			entries[n] = settledBytes{
+				key: entry.key,
+				raw: bytes.Clone(entry.raw),
+			}
 		}
 		return entries
 	}
@@ -76,7 +79,10 @@ func historyCorpora(t *testing.T) []historyCorpus {
 	corpora = append(corpora, historyCorpus{"chunks-swapped", selection, entries})
 
 	entries = clone()
-	entries = append(entries, settledBytes{key: strings.Repeat("a", 64) + ".json", raw: []byte(`{"schemaVersion":9,"kind":"unknown","record":{}}`)})
+	entries = append(entries, settledBytes{
+		key: strings.Repeat("a", 64) + ".json",
+		raw: []byte(`{"schemaVersion":9,"kind":"unknown","record":{}}`),
+	})
 	corpora = append(corpora, historyCorpus{"unknown-kind", selection, entries})
 
 	entries = clone()
@@ -307,7 +313,10 @@ func TestFreshInspectionRefusalCodeParityUnderMultipleFaults(t *testing.T) {
 // selection on a clean store (empty included) refuses as not preserved.
 func TestFreshInspectionChecksNamesBeforeSelection(t *testing.T) {
 	_, base := settledHistoryFixture(t, 30)
-	invalid := SettledSelection{ProfileID: "profile", ComputerID: "computer"}
+	invalid := SettledSelection{
+		ProfileID:  "profile",
+		ComputerID: "computer",
+	}
 	cases := []struct {
 		name    string
 		entries []settledBytes

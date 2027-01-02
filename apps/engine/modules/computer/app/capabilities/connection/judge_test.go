@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
@@ -17,21 +17,44 @@ func TestOnlyAFailedSampleBeginsACheckOfTheSupervision(t *testing.T) {
 	for name, row := range map[string]struct {
 		document *document.Object
 		sample   connector.HealthSample
-		want     capability.TunnelJudgement
+		want     capabilityport.TunnelJudgement
 		checks   int
 	}{
-		"healthy": {runs("ready"), connector.HealthSample{Runtime: "run", Seen: seen("run", false, false), Ready: true, Polled: "run"},
-			capability.TunnelJudgement{Evidence: true}, 0},
-		"not ready": {runs("ready"), connector.HealthSample{Runtime: "run", Seen: seen("run", false, false)},
-			capability.TunnelJudgement{Refused: "CONNECTOR_DOCTOR_FAILED", Evidence: true}, 1},
-		"exited": {runs("ready"), connector.HealthSample{Runtime: "run", Seen: seen("run", true, true)},
-			capability.TunnelJudgement{Refused: "CONNECTOR_TUNNEL_EXITED", Evidence: true}, 1},
-		"unknown": {runs("ready"), connector.HealthSample{Runtime: "run", Seen: seen("run", true, false)},
-			capability.TunnelJudgement{Refused: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN", Evidence: true}, 1},
+		"healthy": {runs("ready"), connector.HealthSample{
+			Runtime: "run",
+			Seen:    seen("run", false, false),
+			Ready:   true,
+			Polled:  "run",
+		},
+			capabilityport.TunnelJudgement{Evidence: true}, 0},
+		"not ready": {runs("ready"), connector.HealthSample{
+			Runtime: "run",
+			Seen:    seen("run", false, false),
+		},
+			capabilityport.TunnelJudgement{
+				Refused:  "CONNECTOR_DOCTOR_FAILED",
+				Evidence: true,
+			}, 1},
+		"exited": {runs("ready"), connector.HealthSample{
+			Runtime: "run",
+			Seen:    seen("run", true, true),
+		},
+			capabilityport.TunnelJudgement{
+				Refused:  "CONNECTOR_TUNNEL_EXITED",
+				Evidence: true,
+			}, 1},
+		"unknown": {runs("ready"), connector.HealthSample{
+			Runtime: "run",
+			Seen:    seen("run", true, false),
+		},
+			capabilityport.TunnelJudgement{
+				Refused:  "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+				Evidence: true,
+			}, 1},
 		"withdrawn meanwhile": {saved("tunnel"), connector.HealthSample{Runtime: "run"},
-			capability.TunnelJudgement{Refused: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED"}, 0},
+			capabilityport.TunnelJudgement{Refused: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED"}, 0},
 		"unreadable settings": {unreadable(), connector.HealthSample{Runtime: "run"},
-			capability.TunnelJudgement{Refused: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED"}, 0},
+			capabilityport.TunnelJudgement{Refused: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED"}, 0},
 	} {
 		s := serve(t, &world{document: row.document})
 		got, err := s.Judge(context.Background(), row.sample)

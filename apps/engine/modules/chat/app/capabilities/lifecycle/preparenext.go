@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -21,9 +21,9 @@ func (s *Capability) PrepareNext(ctx context.Context, deadline uint64) (*turn.Tu
 	prepared, err := s.prepareNext(ctx, deadline)
 	if err != nil {
 		if prepared != nil {
-			return &prepared.Withdrawn, known(err, domain.ErrLifecycleUnavailable, client.ErrNotHandedOut)
+			return &prepared.Withdrawn, known(err, domain.ErrLifecycleUnavailable, clientport.ErrNotHandedOut)
 		}
-		return nil, busy(known(err, domain.ErrTurnCapacity, capability.ErrFull))
+		return nil, busy(known(err, domain.ErrTurnCapacity, capabilityport.ErrFull))
 	}
 	return &prepared.Named, nil
 }
@@ -32,8 +32,9 @@ func (s *Capability) PrepareNext(ctx context.Context, deadline uint64) (*turn.Tu
 // because its preparation was never handed out. Otherwise Named is the turn that
 // was given the page of Binding.
 type preparation struct {
-	Binding          turn.Binding
-	Named, Withdrawn turn.TurnBinding
+	Binding   turn.Binding
+	Named     turn.TurnBinding
+	Withdrawn turn.TurnBinding
 }
 
 // prepareNext reserves only the queue's next eligible route. Ordinal is never
@@ -73,7 +74,13 @@ func (s *Capability) prepareNext(ctx context.Context, deadlineMillis uint64) (*p
 		s.deps.Gate.Unlock()
 		return nil, err
 	}
-	m := s.begin(candidate, h, repo.JournalEntry{Binding: h.fixed, Kind: journal.Reserve, Before: before, After: after, Effect: "prepare"})
+	m := s.begin(candidate, h, repoport.JournalEntry{
+		Binding: h.fixed,
+		Kind:    journal.Reserve,
+		Before:  before,
+		After:   after,
+		Effect:  "prepare",
+	})
 	s.deps.Gate.Unlock()
 	if err := s.commit(ctx, m, false); err != nil {
 		return nil, err
@@ -90,11 +97,15 @@ func (s *Capability) prepareNext(ctx context.Context, deadlineMillis uint64) (*p
 	if frozen {
 		return s.withdrawPrepare(ctx, m, queued)
 	}
-	reply, err := s.deps.Browser.Prepare(browser.PrepareCommand{Target: h.target, Lease: reservation, DeadlineMillis: deadlineMillis})
-	if errors.Is(err, client.ErrNotHandedOut) {
+	reply, err := s.deps.Browser.Prepare(browser.PrepareCommand{
+		Target:         h.target,
+		Lease:          reservation,
+		DeadlineMillis: deadlineMillis,
+	})
+	if errors.Is(err, clientport.ErrNotHandedOut) {
 		return s.withdrawPrepare(ctx, m, queued)
 	}
-	if errors.Is(err, client.ErrPageGone) {
+	if errors.Is(err, clientport.ErrPageGone) {
 		// The pipe to the desktop ended while this step still waited for the
 		// page. As after a passed deadline nothing is settled: the intent stays
 		// pending, in the journal and here, so no other write can follow. It is
@@ -105,30 +116,38 @@ func (s *Capability) prepareNext(ctx context.Context, deadlineMillis uint64) (*p
 	if err != nil || reply == nil || reply.Binding.Reservation != reservation {
 		return nil, s.fail(m)
 	}
-	if reply.Readiness != client.Ready && reply.Readiness != client.OwnerRequired {
+	if reply.Readiness != clientport.Ready && reply.Readiness != clientport.OwnerRequired {
 		return nil, s.fail(m)
 	}
 	binding := reply.Binding
 	if (h.target.Mode == conversation.NewSaved && (reply.Saved || binding.Document.ProviderState != turn.ProviderHome || binding.Document.ConversationID != "")) || (h.target.Mode == conversation.OwnedSaved && (!reply.Saved || binding.Document.ProviderState != turn.ProviderBound || binding.Document.ConversationID != h.target.ConversationID)) {
 		return nil, s.fail(m)
 	}
-	err = s.settle(ctx, m, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
+	err = s.settle(ctx, m, func(q *turn.Queue, before turn.Snapshot) (repoport.JournalEntry, error) {
 		if h.target.Mode == conversation.OwnedSaved {
 			owned, exists := s.providerOwners[binding.Document.ConversationID]
 			if !exists || !conversation.SameOwner(owned, h.fixed) {
-				return repo.JournalEntry{}, domain.ErrLifecycleMismatch
+				return repoport.JournalEntry{}, domain.ErrLifecycleMismatch
 			}
 		}
 		after, err := q.Bind(reservation, binding.Document)
-		if err == nil && reply.Readiness == client.OwnerRequired {
+		if err == nil && reply.Readiness == clientport.OwnerRequired {
 			after, err = q.AwaitOwner(after.Binding)
 		}
-		return repo.JournalEntry{Binding: h.fixed, Kind: journal.Prepared, Before: before, After: after}, err
+		return repoport.JournalEntry{
+			Binding: h.fixed,
+			Kind:    journal.Prepared,
+			Before:  before,
+			After:   after,
+		}, err
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &preparation{Binding: binding, Named: h.fixed}, nil
+	return &preparation{
+		Binding: binding,
+		Named:   h.fixed,
+	}, nil
 }
 
 // withdrawPrepare ends the turn of a preparation that no browser was given. The
@@ -156,7 +175,13 @@ func (s *Capability) withdrawPrepare(ctx context.Context, m *mutation, before *t
 		return nil, domain.ErrLifecycleUnsettled
 	}
 	m.candidate, m.frames, m.undoes, h.closed = candidate, frames, true, true
-	m.entry = repo.JournalEntry{Binding: h.fixed, Kind: journal.Cancel, Before: m.entry.Before, After: after, Closed: true}
+	m.entry = repoport.JournalEntry{
+		Binding: h.fixed,
+		Kind:    journal.Cancel,
+		Before:  m.entry.Before,
+		After:   after,
+		Closed:  true,
+	}
 	s.deps.Gate.Unlock()
 	if err := s.commit(ctx, m, true); err != nil {
 		return nil, err

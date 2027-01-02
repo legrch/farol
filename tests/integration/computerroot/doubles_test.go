@@ -13,17 +13,17 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
@@ -54,13 +54,13 @@ func (s *chatComputerStore) RevokeParticipant(_ context.Context, id string) erro
 	return nil
 }
 
-func (*chatComputerStore) WithdrawOriginalStopParticipant(context.Context, repo.WithdrawOriginalStopParticipantParams) error {
+func (*chatComputerStore) WithdrawOriginalStopParticipant(context.Context, repoport.WithdrawOriginalStopParticipantParams) error {
 	return errors.New("unexpected original stop")
 }
 
 // StopStatus models a fresh store with no outstanding original Stop custody.
-func (s *chatComputerStore) StopStatus(context.Context) (access.StopState, error) {
-	return access.StopState{}, nil
+func (s *chatComputerStore) StopStatus(context.Context) (accessrepo.StopState, error) {
+	return accessrepo.StopState{}, nil
 }
 
 // StopRestricted is the connector Close view of the same fresh Stop custody.
@@ -69,31 +69,39 @@ func (s *chatComputerStore) StopRestricted(ctx context.Context) (bool, error) {
 	return state.Restricted, err
 }
 
-func (s *chatComputerStore) Status(context.Context) (access.Status, error) {
+func (s *chatComputerStore) Status(context.Context) (accessrepo.Status, error) {
 	if hook := s.onStatus; hook != nil {
 		s.onStatus = nil
 		hook()
 	}
 	if s.fault == "status-after" && s.admits > 0 {
-		return access.Status{}, errors.New("controlled status unavailable")
+		return accessrepo.Status{}, errors.New("controlled status unavailable")
 	}
-	return access.Status{Revision: s.revision, Generation: s.approval.Generation, ApprovalPresent: true}, nil
+	return accessrepo.Status{
+		Revision:        s.revision,
+		Generation:      s.approval.Generation,
+		ApprovalPresent: true,
+	}, nil
 }
 
-func (*chatComputerStore) UpdateApproval(context.Context, repo.ApprovalParams) error {
+func (*chatComputerStore) UpdateApproval(context.Context, repoport.ApprovalParams) error {
 	return errors.New("unexpected publication")
 }
 
-func (s *chatComputerStore) WithOwnerApproval(_ context.Context, inspect func(access.Status, *authority.Approval) error) error {
+func (s *chatComputerStore) WithOwnerApproval(_ context.Context, inspect func(accessrepo.Status, *authority.Approval) error) error {
 	a := s.approval.Clone()
-	return inspect(access.Status{Revision: s.revision, Generation: a.Generation, ApprovalPresent: true}, &a)
+	return inspect(accessrepo.Status{
+		Revision:        s.revision,
+		Generation:      a.Generation,
+		ApprovalPresent: true,
+	}, &a)
 }
 
-func (*chatComputerStore) UpdateApprovalWithPublication(context.Context, repo.ApprovalParams, func(func() error) error) error {
+func (*chatComputerStore) UpdateApprovalWithPublication(context.Context, repoport.ApprovalParams, func(func() error) error) error {
 	return errors.New("unexpected renewal")
 }
 
-func (s *chatComputerStore) Admit(ctx context.Context, p repo.ParticipantParams) (*authority.Participant, error) {
+func (s *chatComputerStore) Admit(ctx context.Context, p repoport.ParticipantParams) (*authority.Participant, error) {
 	s.admits++
 	if ctx.Err() != nil || p.Revision != s.revision {
 		return nil, errors.New("controlled stale revision")
@@ -117,7 +125,7 @@ func (s *chatComputerStore) Admit(ctx context.Context, p repo.ParticipantParams)
 	}
 	switch s.fault {
 	case "unknown":
-		return nil, &access.CommitFailure{Unknown: true}
+		return nil, &accessrepo.CommitFailure{Unknown: true}
 	case "nil":
 		return nil, nil
 	case "crossed":
@@ -131,17 +139,19 @@ func (s *chatComputerStore) Admit(ctx context.Context, p repo.ParticipantParams)
 }
 
 // computerMutationDependencies is the write owners a test composes over.
-type computerMutationDependencies = capability.MutationOwners
+type computerMutationDependencies = capabilityport.MutationOwners
 
 // unservedJournal holds what a journal double does not serve, one level below
 // what it does.
-type unservedJournal struct{ repo.MutationJournal }
+type unservedJournal struct {
+	repoport.MutationJournal
+}
 
 // emptyProcessJournal is a working journal that holds no process: it reserves
 // and publishes none, and has none to read.
 type emptyProcessJournal struct{}
 
-func (emptyProcessJournal) ConnectorProcessReservation(process.ConnectorScope) (repo.ProcessReservation, error) {
+func (emptyProcessJournal) ConnectorProcessReservation(process.ConnectorScope) (repoport.ProcessReservation, error) {
 	return nil, errors.New("no reservation")
 }
 
@@ -149,47 +159,56 @@ func (emptyProcessJournal) PublishProcessTerminal(context.Context, process.Compl
 	return "", errors.New("no publication")
 }
 
-func (emptyProcessJournal) LoadProcessTerminal(context.Context, repo.LoadProcessTerminalParams) (*process.Completion, error) {
+func (emptyProcessJournal) LoadProcessTerminal(context.Context, repoport.LoadProcessTerminalParams) (*process.Completion, error) {
 	return nil, nil
 }
 
-func (emptyProcessJournal) LoadProcessOutput(context.Context, repo.LoadProcessOutputParams) ([][]byte, error) {
+func (emptyProcessJournal) LoadProcessOutput(context.Context, repoport.LoadProcessOutputParams) ([][]byte, error) {
 	return nil, errors.New("no such output")
 }
 
 type chatMutationJournal struct {
 	unservedJournal
 	emptyProcessJournal
-	records               map[mutation.Identity]mutation.State
-	admits, saves, loads  int
-	admitFault, saveFault string
-	beforeAdmit           func()
-	afterLoad             func()
+	records     map[mutation.Identity]mutation.State
+	admits      int
+	saves       int
+	loads       int
+	admitFault  string
+	saveFault   string
+	beforeAdmit func()
+	afterLoad   func()
 }
 
-func (j *chatMutationJournal) Admit(_ context.Context, input *mutation.State) (repo.MutationAdmission, error) {
+func (j *chatMutationJournal) Admit(_ context.Context, input *mutation.State) (repoport.MutationAdmission, error) {
 	j.admits++
 	if j.beforeAdmit != nil {
 		j.beforeAdmit()
 	}
 	if j.admitFault == "before" {
-		return repo.MutationAdmission{}, errors.New("controlled uncertain admit")
+		return repoport.MutationAdmission{}, errors.New("controlled uncertain admit")
 	}
 	key := input.Binding().Identity
 	if old, ok := j.records[key]; ok {
 		copy := old.Clone()
-		return repo.MutationAdmission{Status: repo.MutationExisting, Record: &copy}, nil
+		return repoport.MutationAdmission{
+			Status: repoport.MutationExisting,
+			Record: &copy,
+		}, nil
 	}
 	j.records[key] = input.Clone()
 	if j.admitFault == "after" {
-		return repo.MutationAdmission{}, errors.New("controlled lost admit ACK")
+		return repoport.MutationAdmission{}, errors.New("controlled lost admit ACK")
 	}
 	copy := input.Clone()
-	status := repo.MutationAdmitted
+	status := repoport.MutationAdmitted
 	if j.admitFault == "existing" {
-		status = repo.MutationExisting
+		status = repoport.MutationExisting
 	}
-	return repo.MutationAdmission{Status: status, Record: &copy}, nil
+	return repoport.MutationAdmission{
+		Status: status,
+		Record: &copy,
+	}, nil
 }
 
 func (j *chatMutationJournal) Save(_ context.Context, input *mutation.State) error {
@@ -230,10 +249,10 @@ type chatMutationNative struct {
 	files.Unasked
 	calls int
 	after func()
-	seen  client.MutationRequest
+	seen  clientport.MutationRequest
 }
 
-func (n *chatMutationNative) Mutate(ctx context.Context, input client.MutationRequest) (*mutation.Receipt, error) {
+func (n *chatMutationNative) Mutate(ctx context.Context, input clientport.MutationRequest) (*mutation.Receipt, error) {
 	n.calls++
 	n.seen = input
 	if input.BeforePublish == nil {
@@ -242,7 +261,10 @@ func (n *chatMutationNative) Mutate(ctx context.Context, input client.MutationRe
 	if err := input.BeforePublish(ctx); err != nil {
 		return nil, err
 	}
-	receipt := &mutation.Receipt{Operation: input.Operation.Kind(), RelativePath: input.Operation.Path()}
+	receipt := &mutation.Receipt{
+		Operation:    input.Operation.Kind(),
+		RelativePath: input.Operation.Path(),
+	}
 	var text string
 	switch value := input.Operation.(type) {
 	case mutation.Write:
@@ -277,7 +299,11 @@ func (n *chatMutationNative) Mutate(ctx context.Context, input client.MutationRe
 func chatMutationDependencies() (computerMutationDependencies, *chatMutationJournal, *chatMutationNative) {
 	journal := &chatMutationJournal{records: map[mutation.Identity]mutation.State{}}
 	native := &chatMutationNative{}
-	return computerMutationDependencies{Repository: journal, Native: native, Digester: filesystem.Digester{}}, journal, native
+	return computerMutationDependencies{
+		Repository: journal,
+		Native:     native,
+		Digester:   filesystemclient.Digester{},
+	}, journal, native
 }
 
 // BuildID is the build these tests compose under; a test that changes it
@@ -291,9 +317,11 @@ var Run func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io
 // the same owner in process, through chat.readonly.*.
 type (
 	readIntentAdmission struct {
-		Publication               wire.ComputerAuthorityPublication
-		SessionId, TaskId, TurnId string
-		WorkspaceIds              []string
+		Publication  wire.ComputerAuthorityPublication
+		SessionId    string
+		TaskId       string
+		TurnId       string
+		WorkspaceIds []string
 	}
 	readAccountConfirmation struct {
 		Admission             intent.Receipt
@@ -301,8 +329,9 @@ type (
 		ConfirmedPrincipalKey string
 	}
 	readApproved struct {
-		Admission                intent.Receipt
-		ApprovalId, PrincipalKey string
+		Admission    intent.Receipt
+		ApprovalId   string
+		PrincipalKey string
 	}
 	readSelection struct {
 		Admission intent.Receipt
@@ -323,8 +352,12 @@ type (
 		Required   wire.BrowserRequiredControls
 		Prompt     string
 	}
-	readWithdrawal struct{ Admission intent.Receipt }
-	readWithdrawn  struct{ Admission intent.Receipt }
+	readWithdrawal struct {
+		Admission intent.Receipt
+	}
+	readWithdrawn struct {
+		Admission intent.Receipt
+	}
 )
 
 func (s *ComputerIngress) Admit(ctx context.Context, operation string, in readIntentAdmission) (*intent.Receipt, error) {
@@ -333,8 +366,15 @@ func (s *ComputerIngress) Admit(ctx context.Context, operation string, in readIn
 		return nil, err
 	}
 	digest := sha256.Sum256(raw)
-	out, err := s.intents.Admit(ctx, intentsvc.AdmitCommand{OperationID: operation, Publication: mapping.PublicationFromWire(in.Publication),
-		SessionID: in.SessionId, TaskID: in.TaskId, TurnID: in.TurnId, WorkspaceIDs: in.WorkspaceIds, Digest: hex.EncodeToString(digest[:])})
+	out, err := s.intents.Admit(ctx, intentsvc.AdmitCommand{
+		OperationID:  operation,
+		Publication:  mapping.PublicationFromWire(in.Publication),
+		SessionID:    in.SessionId,
+		TaskID:       in.TaskId,
+		TurnID:       in.TurnId,
+		WorkspaceIDs: in.WorkspaceIds,
+		Digest:       hex.EncodeToString(digest[:]),
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -348,14 +388,43 @@ func (s *ComputerIngress) Admit(ctx context.Context, operation string, in readIn
 func (s *ComputerIngress) requireUnshared(t *testing.T, taskID, turnID string) {
 	t.Helper()
 	clock := &computerClockFixture{now: time.UnixMilli(1900000000000)}
-	approval := authority.Approval{OwnerID: s.ownerID, ComputerID: s.computerID, Generation: 3,
-		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}},
-		Capabilities: []authority.Capability{authority.List, authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: clock.Now().Add(time.Hour)}
-	store := &chatComputerStore{Grants: memorygrants.New(), approval: approval, clock: clock, revision: 1}
+	approval := authority.Approval{
+		OwnerID:    s.ownerID,
+		ComputerID: s.computerID,
+		Generation: 3,
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID: "work",
+			Root:        "/disposable",
+			Access:      authority.ReadAccess,
+			RootIdentity: authority.RootIdentity{
+				Device: "1",
+				Inode:  "2",
+			},
+		}},
+		Capabilities: []authority.Capability{authority.List, authority.Read},
+		Network:      authority.NoNetwork,
+		Commands:     authority.NoCommands,
+		ExpiresAt:    clock.Now().Add(time.Hour),
+	}
+	store := &chatComputerStore{
+		Grants:   memorygrants.New(),
+		approval: approval,
+		clock:    clock,
+		revision: 1,
+	}
 	store.PutApproval(approval)
 	s.store = store
-	s.publish(wire.ComputerAuthorityPublication{StoreRevision: "1", PublishOperationId: "probe-publication"}, approval, false)
-	in := readIntentAdmission{Publication: s.receipt(), SessionId: "session", TaskId: taskID, TurnId: turnID, WorkspaceIds: []string{"work"}}
+	s.publish(wire.ComputerAuthorityPublication{
+		StoreRevision:      "1",
+		PublishOperationId: "probe-publication",
+	}, approval, false)
+	in := readIntentAdmission{
+		Publication:  s.receipt(),
+		SessionId:    "session",
+		TaskId:       taskID,
+		TurnId:       turnID,
+		WorkspaceIds: []string{"work"},
+	}
 	if out, err := s.Admit(context.Background(), "probe-without-chat", in); out != nil || failure.Of(err) != failure.Refused || operationClaimed(s, "probe-without-chat") {
 		t.Fatal("admitted or claimed without a Chat owner", out, err)
 	}
@@ -373,13 +442,15 @@ func (s *ComputerIngress) requireUnshared(t *testing.T, taskID, turnID string) {
 // admittingChat is a controlled Chat owner that admits every preview.
 type admittingChat struct{}
 
-func (admittingChat) Admit(context.Context, intent.Binding, string) (peer.IntentOwner, error) {
+func (admittingChat) Admit(context.Context, intent.Binding, string) (peerport.IntentOwner, error) {
 	return admittedOwner{}, nil
 }
 
-type admittedOwner struct{ peer.IntentOwner }
+type admittedOwner struct {
+	peerport.IntentOwner
+}
 
-func (admittedOwner) Current() (peer.CurrentTaskAdmission, error) { return nil, nil }
+func (admittedOwner) Current() (peerport.CurrentTaskAdmission, error) { return nil, nil }
 
 // Framed requests omit an absent operation ID.
 func taskWireOptional(value string) *string {
@@ -413,7 +484,12 @@ type taskWireTestPeer struct {
 
 func taskWireTestConnectMethods(t *testing.T, methods map[string]envelope.Method, caller wire.Context) *taskWireTestPeer {
 	t.Helper()
-	server, err := desktopserver.New(desktopserver.Config{BuildID: "task-fixture", ProfileID: caller.ProfileId, Generation: caller.BackendGeneration, Methods: methods})
+	server, err := desktopserver.New(desktopserver.Config{
+		BuildID:    "task-fixture",
+		ProfileID:  caller.ProfileId,
+		Generation: caller.BackendGeneration,
+		Methods:    methods,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -432,7 +508,12 @@ func taskWireTestConnectMethods(t *testing.T, methods map[string]envelope.Method
 			t.Error("CPU framed server did not close")
 		}
 	})
-	p := &taskWireTestPeer{t: t, in: send, out: receive, scope: caller}
+	p := &taskWireTestPeer{
+		t:     t,
+		in:    send,
+		out:   receive,
+		scope: caller,
+	}
 	response := p.call("core.handshake", "", fmt.Sprintf(`{"protocolMajor":2,"protocolMinor":0,"buildId":"task-fixture","profileId":%q}`, caller.ProfileId))
 	if response.Result == nil || response.Result.Status != "ok" {
 		t.Fatal("handshake", response)
@@ -448,7 +529,16 @@ func (p *taskWireTestPeer) call(method, operation, body string) wire.Response {
 		copy := p.scope
 		scope = &copy
 	}
-	request := wire.Request{Jsonrpc: "2.0", Id: wireTestID(p.sequence), Method: method, Params: wire.Call{Context: scope, OperationId: taskWireOptional(operation), Body: json.RawMessage(body)}}
+	request := wire.Request{
+		Jsonrpc: "2.0",
+		Id:      wireTestID(p.sequence),
+		Method:  method,
+		Params: wire.Call{
+			Context:     scope,
+			OperationId: taskWireOptional(operation),
+			Body:        json.RawMessage(body),
+		},
+	}
 	raw, err := json.Marshal(request)
 	if err != nil {
 		p.t.Fatal(err)
@@ -471,13 +561,19 @@ func (p *taskWireTestPeer) call(method, operation, body string) wire.Response {
 		// An unparseable frame names no request, so it consumed no sequence.
 		p.sequence--
 	}
-	p.frames = append(p.frames, taskWireTestFrame{Method: method, Response: append(json.RawMessage(nil), raw...)})
+	p.frames = append(p.frames, taskWireTestFrame{
+		Method:   method,
+		Response: append(json.RawMessage(nil), raw...),
+	})
 	return response
 }
 
 // checkTimers are the timers of a connection check's owner: those of its newest
 // settlement fire only when the test says, and no hold idles out.
-type checkTimers struct{ tick, window chan time.Time }
+type checkTimers struct {
+	tick   chan time.Time
+	window chan time.Time
+}
 
 func (c *checkTimers) Timer(after time.Duration) (<-chan time.Time, func() bool) {
 	// An idle time is asked beside the test, and never expires here.

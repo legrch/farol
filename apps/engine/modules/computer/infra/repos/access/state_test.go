@@ -19,22 +19,88 @@ import (
 // native access repository, process, network or provider is opened by these tests.
 func filePolicyState(t *testing.T, mode authority.FilePolicy) (Binding, state) {
 	t.Helper()
-	b := Binding{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}
+	b := Binding{
+		ProfileID:  "profile",
+		OwnerID:    "owner",
+		ComputerID: "computer",
+	}
 	now := time.UnixMilli(1800000000000)
-	a := authority.Approval{OwnerID: b.OwnerID, ComputerID: b.ComputerID, Generation: 7, FilePolicy: mode, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, ExcludedPaths: []authority.Exclusion{{WorkspaceID: "work", Path: "/work/private"}}, Capabilities: []authority.Capability{authority.Read, authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: now.Add(time.Hour)}
-	g, err := authority.Derive(a, authority.Admission{Identity: authority.Identity{OwnerID: b.OwnerID, SessionID: "session", TaskID: "task", TaskEpoch: 1}, AuthorityID: "grant", ComputerID: b.ComputerID, ComputerGeneration: a.Generation, Policy: authority.Policy{FilePolicy: mode, Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/work", Mode: authority.Subtree, Access: authority.WriteAccess}}, Capabilities: a.Capabilities, Network: a.Network, Commands: a.Commands, ExpiresAt: now.Add(time.Minute)}}, now)
+	a := authority.Approval{
+		OwnerID:    b.OwnerID,
+		ComputerID: b.ComputerID,
+		Generation: 7,
+		FilePolicy: mode,
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID: "work",
+			Root:        "/work",
+			Access:      authority.WriteAccess,
+			RootIdentity: authority.RootIdentity{
+				Device: "1",
+				Inode:  "2",
+			},
+		}},
+		ExcludedPaths: []authority.Exclusion{{
+			WorkspaceID: "work",
+			Path:        "/work/private",
+		}},
+		Capabilities: []authority.Capability{authority.Read, authority.Write},
+		Network:      authority.NoNetwork,
+		Commands:     authority.NoCommands,
+		ExpiresAt:    now.Add(time.Hour),
+	}
+	g, err := authority.Derive(a, authority.Admission{
+		Identity: authority.Identity{
+			OwnerID:   b.OwnerID,
+			SessionID: "session",
+			TaskID:    "task",
+			TaskEpoch: 1,
+		},
+		AuthorityID:        "grant",
+		ComputerID:         b.ComputerID,
+		ComputerGeneration: a.Generation,
+		Policy: authority.Policy{
+			FilePolicy: mode,
+			Workspaces: []authority.Scope{{
+				WorkspaceID: "work",
+				Root:        "/work",
+				Mode:        authority.Subtree,
+				Access:      authority.WriteAccess,
+			}},
+			Capabilities: a.Capabilities,
+			Network:      a.Network,
+			Commands:     a.Commands,
+			ExpiresAt:    now.Add(time.Minute),
+		},
+	}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := authority.Create(*g, authority.ParticipantAdmission{ParticipantID: "main", Role: authority.Main, MutationOwnership: authority.TaskOwnership})
+	p, err := authority.Create(*g, authority.ParticipantAdmission{
+		ParticipantID:     "main",
+		Role:              authority.Main,
+		MutationOwnership: authority.TaskOwnership,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	child, err := authority.Delegate(*p, authority.Delegation{ParticipantAdmission: authority.ParticipantAdmission{ParticipantID: "child", Role: authority.Critic, MutationOwnership: authority.NoOwnership}})
+	child, err := authority.Delegate(*p, authority.Delegation{ParticipantAdmission: authority.ParticipantAdmission{
+		ParticipantID:     "child",
+		Role:              authority.Critic,
+		MutationOwnership: authority.NoOwnership,
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return b, state{Revision: 2, Generation: a.Generation, SeenApproval: true, Approval: &a, Participants: map[string]retainedParticipant{"main": {Value: *p}, "child": {Value: *child}}}
+	return b, state{
+		Revision:     2,
+		Generation:   a.Generation,
+		SeenApproval: true,
+		Approval:     &a,
+		Participants: map[string]retainedParticipant{
+			"main":  {Value: *p},
+			"child": {Value: *child},
+		},
+	}
 }
 
 func TestFilePolicyPurePersistedRoundTrip(t *testing.T) {
@@ -98,7 +164,15 @@ func TestFilePolicyPurePersistedOwnerTransitionDoesNotUpgradeGrant(t *testing.T)
 	if p.Grant.FilePolicy != authority.LegacyProtectedFiles {
 		t.Fatal("retained legacy grant upgraded")
 	}
-	op := authority.Action{Identity: p.Grant.Identity, Operation: authority.Operation{Kind: authority.Write, WorkspaceID: "work", Path: "/work/readme", Write: true}}
+	op := authority.Action{
+		Identity: p.Grant.Identity,
+		Operation: authority.Operation{
+			Kind:        authority.Write,
+			WorkspaceID: "work",
+			Path:        "/work/readme",
+			Write:       true,
+		},
+	}
 	if err := authority.AuthorizeComputer(p, *restored.Approval, op, time.UnixMilli(1800000000000)); err == nil {
 		t.Fatal("old effect survived policy/generation transition")
 	}
@@ -154,7 +228,15 @@ func TestReaderBridgeCurrentAndFutureExactRoundTrip(t *testing.T) {
 			for _, retained := range s.Participants {
 				for _, kind := range []authority.Capability{authority.List, authority.Read, authority.Search, authority.Verify, authority.Write, authority.Shell, authority.NetworkUse} {
 					p := retained.Value
-					err := authority.AuthorizeComputer(p, *s.Approval, authority.Action{Identity: p.Grant.Identity, Operation: authority.Operation{Kind: kind, WorkspaceID: "work", Path: "/work/file", Write: kind == authority.Write}}, time.UnixMilli(1800000000000))
+					err := authority.AuthorizeComputer(p, *s.Approval, authority.Action{
+						Identity: p.Grant.Identity,
+						Operation: authority.Operation{
+							Kind:        kind,
+							WorkspaceID: "work",
+							Path:        "/work/file",
+							Write:       kind == authority.Write,
+						},
+					}, time.UnixMilli(1800000000000))
 					// Current fixture's only participant is retained and revoked.
 					// The future owner generation also defeats its old grant.
 					if err == nil && name != "current" {
@@ -237,7 +319,13 @@ func predecessorAcceptsState(root string, b Binding) error {
 // participants than this build writes. It replaces the closed Store's bytes.
 func laterReleaseSnapshot(t *testing.T, f stateFixture, participants int) []byte {
 	t.Helper()
-	s := state{Revision: 9, Generation: f.approval.Generation, SeenApproval: true, Approval: &f.approval, Participants: map[string]retainedParticipant{}}
+	s := state{
+		Revision:     9,
+		Generation:   f.approval.Generation,
+		SeenApproval: true,
+		Approval:     &f.approval,
+		Participants: map[string]retainedParticipant{},
+	}
 	for i := range participants {
 		admission := f.admission
 		admission.AuthorityID = fmt.Sprintf("authority-%d", i)
@@ -245,11 +333,18 @@ func laterReleaseSnapshot(t *testing.T, f stateFixture, participants int) []byte
 		if err != nil {
 			t.Fatal(err)
 		}
-		p, err := authority.Create(*g, authority.ParticipantAdmission{ParticipantID: fmt.Sprintf("participant-%d", i), Role: authority.Main, MutationOwnership: authority.NoOwnership})
+		p, err := authority.Create(*g, authority.ParticipantAdmission{
+			ParticipantID:     fmt.Sprintf("participant-%d", i),
+			Role:              authority.Main,
+			MutationOwnership: authority.NoOwnership,
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		s.Participants[p.ParticipantID] = retainedParticipant{Value: *p, Revoked: i%2 == 0}
+		s.Participants[p.ParticipantID] = retainedParticipant{
+			Value:   *p,
+			Revoked: i%2 == 0,
+		}
 	}
 	raw, err := json.Marshal(stateDocument(testBinding, s))
 	if err != nil {
@@ -266,7 +361,25 @@ func TestRestoreRejectsInflatedOrBrokenDelegation(t *testing.T) {
 	f := fixtureState(t)
 	approve(t, f)
 	admit(t, f)
-	_, err := seedChild(context.Background(), f.store, "main", authority.Delegation{ParticipantAdmission: authority.ParticipantAdmission{ParticipantID: "child", Role: authority.Critic, MutationOwnership: authority.NoOwnership}, Narrowing: &authority.Narrowing{Workspaces: []authority.Scope{{WorkspaceID: "work", Root: f.workspace, Mode: authority.Exact, Paths: []string{f.workspace + "/README.md"}, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands}})
+	_, err := seedChild(context.Background(), f.store, "main", authority.Delegation{
+		ParticipantAdmission: authority.ParticipantAdmission{
+			ParticipantID:     "child",
+			Role:              authority.Critic,
+			MutationOwnership: authority.NoOwnership,
+		},
+		Narrowing: &authority.Narrowing{
+			Workspaces: []authority.Scope{{
+				WorkspaceID: "work",
+				Root:        f.workspace,
+				Mode:        authority.Exact,
+				Paths:       []string{f.workspace + "/README.md"},
+				Access:      authority.ReadAccess,
+			}},
+			Capabilities: []authority.Capability{authority.Read},
+			Network:      authority.NoNetwork,
+			Commands:     authority.NoCommands,
+		},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,7 +389,10 @@ func TestRestoreRejectsInflatedOrBrokenDelegation(t *testing.T) {
 			n := f.store.current
 			n.Participants = map[string]retainedParticipant{}
 			for id, v := range f.store.current.Participants {
-				n.Participants[id] = retainedParticipant{Value: participant(v.Value), Revoked: v.Revoked}
+				n.Participants[id] = retainedParticipant{
+					Value:   participant(v.Value),
+					Revoked: v.Revoked,
+				}
 			}
 			child := n.Participants["child"]
 			switch kind {
@@ -301,7 +417,11 @@ func TestRestoreRejectsInflatedOrBrokenDelegation(t *testing.T) {
 				n.Participants["main"] = parent
 			case "exclusion":
 				parent := n.Participants["main"]
-				parent.Value.Grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: f.workspace + "/README.md", RestrictionSource: authority.TaskGrantSource}}
+				parent.Value.Grant.ExcludedPaths = []authority.Exclusion{{
+					WorkspaceID:       "work",
+					Path:              f.workspace + "/README.md",
+					RestrictionSource: authority.TaskGrantSource,
+				}}
 				n.Participants["main"] = parent
 			}
 			n.Participants["child"] = child

@@ -11,8 +11,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
@@ -27,16 +27,16 @@ var errNoStore = failure.New(failure.Unavailable, "TASK_STATE_UNAVAILABLE")
 
 // Deps are what the continuity of one launch needs of the outside.
 type Deps struct {
-	Store repo.ContextStore
+	Store repoport.ContextStore
 	// Tasks and Fences serve a start and the close of a task.
-	Tasks  repo.ContextTasks
-	Fences client.ContextFences
+	Tasks  repoport.ContextTasks
+	Fences clientport.ContextFences
 	// Traces is what the summary turns recorded.
-	Traces repo.ContextTraces
+	Traces repoport.ContextTraces
 	Clock  clock.Clock
-	IDs    client.ContextIDs
+	IDs    clientport.ContextIDs
 	// Records keeps what a start concluded.
-	Records repo.ContextRecoveries
+	Records repoport.ContextRecoveries
 }
 
 // Capability is the continuity of one launch. A nil one is of a launch that has
@@ -59,7 +59,11 @@ type Capability struct {
 
 // New recovers contexts where the fence records ask for it.
 func New(deps Deps) *Capability {
-	return &Capability{deps: deps, turn: make(chan struct{}, 1), concluded: make(chan struct{})}
+	return &Capability{
+		deps:      deps,
+		turn:      make(chan struct{}, 1),
+		concluded: make(chan struct{}),
+	}
 }
 
 // take waits for the turn, and returns its end.

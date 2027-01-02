@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -18,7 +18,7 @@ type ProcessEngine interface {
 	Open(ProcessStart) (Process, error)
 	// Retained reads a result the caller has proven, with or without its
 	// output, under the current READ authority.
-	Retained(result process.Completion, state process.State, reader ProcessReader, workspace client.ObservationWorkspace) (RetainedProcess, error)
+	Retained(result process.Completion, state process.State, reader ProcessReader, workspace clientport.ObservationWorkspace) (RetainedProcess, error)
 	// Authorize runs inspect once under the current authority to control a full
 	// command.
 	Authorize(ctx context.Context, reader ProcessReader, inspect func() error) error
@@ -31,9 +31,10 @@ type ProcessStart struct {
 	Scope process.ConnectorScope
 	// Lease is the admitted execution. Background is what the handed-off child
 	// runs under, nil for a command without full access.
-	Lease, Background Execution
-	Prepared          client.Prepared
-	Reservations      repo.ProcessReservation
+	Lease        Execution
+	Background   Execution
+	Prepared     clientport.Prepared
+	Reservations repoport.ProcessReservation
 }
 
 // ProcessReader is a later current READ lifetime with its read scope.
@@ -44,7 +45,7 @@ type ProcessStart struct {
 // grants no Spawn, renewal or retry, and it never replaces the process's
 // original execution lease.
 type ProcessReader interface {
-	repo.AccessRepository
+	repoport.AccessRepository
 	Binding() authority.Binding
 	Deadline() time.Time
 	ConnectorScope() process.ReadScope
@@ -56,11 +57,11 @@ type Process interface {
 	// spawns twice.
 	Dispatch(context.Context) (handle string, err error)
 	// Read reads one window of the child's output under the reader.
-	Read(ctx context.Context, reader ProcessReader, workspace client.ObservationWorkspace, handle string, window process.Window) (*process.Reading, error)
+	Read(ctx context.Context, reader ProcessReader, workspace clientport.ObservationWorkspace, handle string, window process.Window) (*process.Reading, error)
 	// Stop asks the child to end, once.
 	Stop(ctx context.Context, handle string) (process.CancelStatus, error)
 	// Input is the child's input, under the original execution.
-	Input(ctx context.Context, handle string) (client.ChildInput, error)
+	Input(ctx context.Context, handle string) (clientport.ChildInput, error)
 	// Wait waits once for the child's completion notification.
 	Wait(context.Context) error
 	// Capture collects the complete result of the completed child.

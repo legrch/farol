@@ -16,14 +16,36 @@ import (
 func TestACloseIsDigestedAsTheWireSpellsIt(t *testing.T) {
 	settled := "settled"
 	for _, build := range []string{"build", escaped} {
-		binding := identity.Binding{BuildID: build, ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "9007199254740993"}
-		wireBinding := wire.ComputerConnectorBinding{BuildId: build, ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "9007199254740993"}
+		binding := identity.Binding{
+			BuildID:             build,
+			ProfileID:           "profile",
+			BackendGeneration:   "backend",
+			RuntimeID:           "runtime",
+			ConnectorGeneration: "9007199254740993",
+		}
+		wireBinding := wire.ComputerConnectorBinding{
+			BuildId:             build,
+			ProfileId:           "profile",
+			BackendGeneration:   "backend",
+			RuntimeId:           "runtime",
+			ConnectorGeneration: "9007199254740993",
+		}
 		for _, tc := range []struct {
 			receipt connector.CloseReceipt
 			reply   wire.ComputerConnectorClosed
 		}{
-			{connector.CloseReceipt{Binding: binding}, wire.ComputerConnectorClosed{Binding: wireBinding, Closed: true}},
-			{connector.CloseReceipt{Binding: binding, Recovery: settled}, wire.ComputerConnectorClosed{Recovery: &settled, Binding: wireBinding, Closed: true}},
+			{connector.CloseReceipt{Binding: binding}, wire.ComputerConnectorClosed{
+				Binding: wireBinding,
+				Closed:  true,
+			}},
+			{connector.CloseReceipt{
+				Binding:  binding,
+				Recovery: settled,
+			}, wire.ComputerConnectorClosed{
+				Recovery: &settled,
+				Binding:  wireBinding,
+				Closed:   true,
+			}},
 		} {
 			want := text(t, tc.reply)
 			if got := text(t, closeOf(tc.receipt)); got != want {
@@ -35,8 +57,16 @@ func TestACloseIsDigestedAsTheWireSpellsIt(t *testing.T) {
 		}
 	}
 	reply := `{"recovery":"settled","binding":{"buildId":"build","profileId":"profile","backendGeneration":"backend","runtimeId":"runtime","connectorGeneration":"9007199254740993"},"closed":true}`
-	got, err := (Digest{}).CloseDigest(connector.CloseReceipt{Recovery: settled, Binding: identity.Binding{BuildID: "build", ProfileID: "profile",
-		BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "9007199254740993"}})
+	got, err := (Digest{}).CloseDigest(connector.CloseReceipt{
+		Recovery: settled,
+		Binding: identity.Binding{
+			BuildID:             "build",
+			ProfileID:           "profile",
+			BackendGeneration:   "backend",
+			RuntimeID:           "runtime",
+			ConnectorGeneration: "9007199254740993",
+		},
+	})
 	if err != nil || got != sumOf(reply) {
 		t.Fatal(got, err)
 	}

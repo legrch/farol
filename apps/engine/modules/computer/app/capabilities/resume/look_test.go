@@ -7,7 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -16,9 +16,12 @@ import (
 func TestAStartBeyondTheLimitIsOwed(t *testing.T) {
 	w := compose(t, older(ready()))
 	limited := true
-	w.start = func(context.Context) capability.ConnectionAnswer {
+	w.start = func(context.Context) capabilityport.ConnectionAnswer {
 		if limited {
-			return capability.ConnectionAnswer{Status: connector.RecordRefused, Code: capability.CodeStartLimit}
+			return capabilityport.ConnectionAnswer{
+				Status: connector.RecordRefused,
+				Code:   capabilityport.CodeStartLimit,
+			}
 		}
 		return stopped
 	}
@@ -41,8 +44,11 @@ func TestAStartBeyondTheLimitIsOwed(t *testing.T) {
 func TestALaunchRefusedForWhatHoldsNowIsAskedAgain(t *testing.T) {
 	for _, code := range []domain.ConnectorRefusal{domain.ErrConnectorRunning, domain.ErrConnectorAuthority} {
 		t.Run(string(code), func(t *testing.T) {
-			busy := func(context.Context) capability.ConnectionAnswer {
-				return capability.ConnectionAnswer{Status: connector.RecordRefused, Code: string(code)}
+			busy := func(context.Context) capabilityport.ConnectionAnswer {
+				return capabilityport.ConnectionAnswer{
+					Status: connector.RecordRefused,
+					Code:   string(code),
+				}
 			}
 			w := compose(t, ready())
 			w.start = busy
@@ -83,7 +89,7 @@ func TestALaunchRefusedForWhatHoldsNowIsAskedAgain(t *testing.T) {
 
 func TestStopWaitsForNothingElse(t *testing.T) {
 	w := compose(t, older(ready()))
-	w.verify = func(_ context.Context, check capability.ResumeVerification) capability.ResumeAnswer {
+	w.verify = func(_ context.Context, check capabilityport.ResumeVerification) capabilityport.ResumeAnswer {
 		w.stopTaken()
 		w.stopAnswered()
 		return w.passes(check)

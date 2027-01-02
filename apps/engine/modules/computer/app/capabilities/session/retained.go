@@ -3,7 +3,7 @@ package session
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -39,7 +39,7 @@ type participant struct {
 // revocation more for one which still is, since that read proves that nothing
 // has revoked it. A failed liveness read refuses this Open and keeps the
 // participant.
-func (s *Capability[A]) selectRetained(ctx context.Context, cmd connector.OpenCommand, launch *capability.ConnectorLaunch) (bool, error) {
+func (s *Capability[A]) selectRetained(ctx context.Context, cmd connector.OpenCommand, launch *capabilityport.ConnectorLaunch) (bool, error) {
 	if s.retained == nil {
 		return false, nil
 	}
@@ -89,12 +89,20 @@ func (s *Capability[A]) join(slot *Slot[A], ceiling connector.ExecutionCeiling, 
 		return nil, nil
 	}
 	_, revoke := s.parts.Guard(slot.host, slot.publication, connector.PublicationFence(slot.publication))
-	guard, ok := revoke.(capability.CurrentConnectorGuard)
+	guard, ok := revoke.(capabilityport.CurrentConnectorGuard)
 	if !ok {
 		if revoke != nil {
 			revoke.Close()
 		}
 		return nil, s.unavailable()
 	}
-	return &background{host: slot.host, seal: ceiling.Participant.Clone(), approval: ceiling.Approval.Clone(), journal: s.journal, guard: guard, revoke: revoke, clock: s.clock}, nil
+	return &background{
+		host:     slot.host,
+		seal:     ceiling.Participant.Clone(),
+		approval: ceiling.Approval.Clone(),
+		journal:  s.journal,
+		guard:    guard,
+		revoke:   revoke,
+		clock:    s.clock,
+	}, nil
 }

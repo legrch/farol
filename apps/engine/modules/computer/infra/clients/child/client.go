@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/ipc"
 )
@@ -34,7 +34,7 @@ type Client struct {
 	Executable string
 }
 
-var _ client.EngineEntry = Client{}
+var _ clientport.EngineEntry = Client{}
 
 // engine is one child process. Its requests are made one after another; a late
 // answer to one that was given up is passed over.
@@ -47,7 +47,8 @@ type engine struct {
 	// temp is TMPDIR of what the engine starts.
 	temp string
 	// sent counts the requests, told the facts.
-	sent, told int
+	sent int
+	told int
 	// cut says that a frame was not written whole: none after it can be read.
 	cut     bool
 	context *wire.Context
@@ -56,7 +57,7 @@ type engine struct {
 	closed chan struct{}
 	once   sync.Once
 	exited chan struct{}
-	exit   client.EngineExit
+	exit   clientport.EngineExit
 }
 
 func (e *engine) receive(read *os.File) {
@@ -78,7 +79,10 @@ func (e *engine) wait(read *os.File) {
 	// The state says how it left; the error adds nothing to that.
 	_ = e.command.Wait()
 	state := e.command.ProcessState
-	e.exit = client.EngineExit{Code: -1, Refusal: e.said.refusal()}
+	e.exit = clientport.EngineExit{
+		Code:    -1,
+		Refusal: e.said.refusal(),
+	}
 	if state != nil {
 		e.exit.Code = state.ExitCode()
 		status, ok := state.Sys().(syscall.WaitStatus)
@@ -94,7 +98,7 @@ func (e *engine) wait(read *os.File) {
 func (e *engine) Exited() <-chan struct{} { return e.exited }
 
 // Exit is how the process left, once Exited is closed.
-func (e *engine) Exit() client.EngineExit { return e.exit }
+func (e *engine) Exit() clientport.EngineExit { return e.exit }
 
 // CloseInput ends the engine's input and drops what it still answers.
 func (e *engine) CloseInput() {

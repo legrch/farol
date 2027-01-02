@@ -3,25 +3,30 @@ package access
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // Covers asks the party about the folder of the grant.
-func (c *Capability) Covers(ctx context.Context, by capability.HandoffParty, g *capability.HandoffGrant) (bool, error) {
+func (c *Capability) Covers(ctx context.Context, by capabilityport.HandoffParty, g *capabilityport.HandoffGrant) (bool, error) {
 	// Control may reach a turn that writes, whatever the sandbox of this grant.
 	sandbox := g.Sandbox
 	if g.Control {
 		sandbox = publication.AgentSandbox
 	}
-	return c.asks(ctx, by, publication.AgentProject{OwnerID: g.Origin.OwnerID, Generation: g.ComputerGeneration, Sandbox: sandbox, Stored: g.Stored},
+	return c.asks(ctx, by, publication.AgentProject{
+		OwnerID:    g.Origin.OwnerID,
+		Generation: g.ComputerGeneration,
+		Sandbox:    sandbox,
+		Stored:     g.Stored,
+	},
 		g.Selection.Binding())
 }
 
 // asks puts the question of one folder, that of the binding, to the party.
-func (c *Capability) asks(ctx context.Context, by capability.HandoffParty, project publication.AgentProject, b task.Binding) (bool, error) {
+func (c *Capability) asks(ctx context.Context, by capabilityport.HandoffParty, project publication.AgentProject, b task.Binding) (bool, error) {
 	if by.Project == nil {
 		return false, domain.ErrUnavailable
 	}

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 )
 
 func TestConversationRetentionUsesStagedTerminalState(t *testing.T) {
@@ -16,8 +16,8 @@ func TestConversationRetentionUsesStagedTerminalState(t *testing.T) {
 	}
 	observeOK(t, c)
 	observeOK(t, c)
-	var captured repo.RetainRequest
-	retained.hook = func(r repo.RetainRequest) {
+	var captured repoport.RetainRequest
+	retained.hook = func(r repoport.RetainRequest) {
 		// The previous live projection is deliberately incomplete until the
 		// terminal journal publication succeeds. Retention must use its candidate.
 		if c.handle.output.Complete() {

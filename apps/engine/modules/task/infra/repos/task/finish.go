@@ -3,12 +3,12 @@ package task
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-func (j *Filesystem) Progress(ctx context.Context, p repo.ProgressParams) error {
+func (j *Filesystem) Progress(ctx context.Context, p repoport.ProgressParams) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.update(ctx, func(image *filesystemImage) (bool, error) {
@@ -33,7 +33,7 @@ func (op filesystemOperation) unstarted() bool {
 		i.Binding.Provider == task.Codex && i.Admission.Valid() && op.Lineage == (task.Reference{})
 }
 
-func (j *Filesystem) RejectUnstarted(ctx context.Context, before repo.Snapshot) error {
+func (j *Filesystem) RejectUnstarted(ctx context.Context, before repoport.Snapshot) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.update(ctx, func(image *filesystemImage) (bool, error) {
@@ -44,7 +44,10 @@ func (j *Filesystem) RejectUnstarted(ctx context.Context, before repo.Snapshot) 
 		if current != before || !op.unstarted() {
 			return false, domain.ErrConflict
 		}
-		receipt := task.Receipt{State: task.Rejected, Code: task.NotStarted}
+		receipt := task.Receipt{
+			State: task.Rejected,
+			Code:  task.NotStarted,
+		}
 		next, err := task.Pending(current.Task, op.Intent).Apply(receipt)
 		if err != nil {
 			return false, err
@@ -53,7 +56,7 @@ func (j *Filesystem) RejectUnstarted(ctx context.Context, before repo.Snapshot) 
 	})
 }
 
-func (j *Filesystem) Finish(ctx context.Context, p repo.FinishParams) error {
+func (j *Filesystem) Finish(ctx context.Context, p repoport.FinishParams) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.update(ctx, func(image *filesystemImage) (bool, error) {
@@ -74,7 +77,7 @@ func (image *filesystemImage) finish(id string, receipt task.Receipt, next task.
 	return true, nil
 }
 
-func (j *Filesystem) Observe(ctx context.Context, p repo.ObserveParams) error {
+func (j *Filesystem) Observe(ctx context.Context, p repoport.ObserveParams) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.update(ctx, func(image *filesystemImage) (bool, error) {

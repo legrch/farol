@@ -3,13 +3,13 @@ package access
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 )
 
 // These methods are a trusted composition seam, not wire methods. Approval
 // input comes only from current owner consent; task/participant input comes from
 // the trusted admission owner. A caller body cannot supply either proof.
-func (s *Repo) UpdateApproval(ctx context.Context, p repo.ApprovalParams) error {
+func (s *Repo) UpdateApproval(ctx context.Context, p repoport.ApprovalParams) error {
 	return s.updateApproval(ctx, p.Revision, p.Approval, nil)
 }
 
@@ -18,7 +18,7 @@ func (s *Repo) UpdateApproval(ctx context.Context, p repo.ApprovalParams) error 
 // staging, durability and readback stay outside those authority gates. The
 // callback is synchronous, calls publish exactly once only if current, and must
 // not reenter Store. No wire request can supply this guard.
-func (s *Repo) UpdateApprovalWithPublication(ctx context.Context, p repo.ApprovalParams, withPublication func(func() error) error) error {
+func (s *Repo) UpdateApprovalWithPublication(ctx context.Context, p repoport.ApprovalParams, withPublication func(func() error) error) error {
 	if withPublication == nil {
 		return unavailable()
 	}

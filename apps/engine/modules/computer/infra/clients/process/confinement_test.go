@@ -39,14 +39,65 @@ func confinementFixture(t *testing.T) (*Seatbelt, SeatbeltSelection, Command, *c
 	command.Root, command.Cwd = "/approved/work", "/approved/work/project"
 	command.WorkspaceID = "work"
 	command.Executable = "/selected/command"
-	command.Binding = &InvocationBinding{RuntimeID: "cli", SessionID: "session", ModelID: "model", AdmissionID: "authority"}
-	participant := authority.Participant{ParticipantID: "participant", Role: authority.Agent, MutationOwnership: authority.TaskOwnership,
-		Grant: authority.Grant{Identity: authority.Identity{OwnerID: "owner"}, ComputerID: "computer", ComputerGeneration: 17, AuthorityID: "authority",
-			Policy: authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/approved/work/project", Mode: authority.Subtree, Access: authority.WriteAccess}}, Capabilities: []authority.Capability{authority.Shell}, Commands: authority.WorkspaceCommands}}}
-	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 17, Commands: authority.WorkspaceCommands, Capabilities: []authority.Capability{authority.Shell},
-		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: command.Root, RootIdentity: command.RootIdentity, Access: authority.WriteAccess, ShellVerified: true}}}
-	selection := SeatbeltSelection{Snapshot: authority.Snapshot{Participant: &participant, Approval: &approval}, RuntimeID: "cli", WorkspaceID: "work", Home: "/owner/home", Scratch: "/private/tmp/farol-fixture-operation",
-		ScratchIdentity: authority.RootIdentity{Device: "1", Inode: "9"}, MechanismSHA256: strings.Repeat("b", 64), Executables: []ExecutablePin{{command.Executable, command.ExecutableSHA256}}, Network: authority.NoNetwork, Git: DenyGit}
+	command.Binding = &InvocationBinding{
+		RuntimeID:   "cli",
+		SessionID:   "session",
+		ModelID:     "model",
+		AdmissionID: "authority",
+	}
+	participant := authority.Participant{
+		ParticipantID:     "participant",
+		Role:              authority.Agent,
+		MutationOwnership: authority.TaskOwnership,
+		Grant: authority.Grant{
+			Identity:           authority.Identity{OwnerID: "owner"},
+			ComputerID:         "computer",
+			ComputerGeneration: 17,
+			AuthorityID:        "authority",
+			Policy: authority.Policy{
+				Workspaces: []authority.Scope{{
+					WorkspaceID: "work",
+					Root:        "/approved/work/project",
+					Mode:        authority.Subtree,
+					Access:      authority.WriteAccess,
+				}},
+				Capabilities: []authority.Capability{authority.Shell},
+				Commands:     authority.WorkspaceCommands,
+			},
+		},
+	}
+	approval := authority.Approval{
+		OwnerID:      "owner",
+		ComputerID:   "computer",
+		Generation:   17,
+		Commands:     authority.WorkspaceCommands,
+		Capabilities: []authority.Capability{authority.Shell},
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID:   "work",
+			Root:          command.Root,
+			RootIdentity:  command.RootIdentity,
+			Access:        authority.WriteAccess,
+			ShellVerified: true,
+		}},
+	}
+	selection := SeatbeltSelection{
+		Snapshot: authority.Snapshot{
+			Participant: &participant,
+			Approval:    &approval,
+		},
+		RuntimeID:   "cli",
+		WorkspaceID: "work",
+		Home:        "/owner/home",
+		Scratch:     "/private/tmp/farol-fixture-operation",
+		ScratchIdentity: authority.RootIdentity{
+			Device: "1",
+			Inode:  "9",
+		},
+		MechanismSHA256: strings.Repeat("b", 64),
+		Executables:     []ExecutablePin{{command.Executable, command.ExecutableSHA256}},
+		Network:         authority.NoNetwork,
+		Git:             DenyGit,
+	}
 	evidence := &confinementEvidenceDouble{}
 	selected, err := NewSeatbelt(selection, evidence)
 	if err != nil {
@@ -74,8 +125,14 @@ func hasParameterRule(plan *seatbeltPlan, operation, selector, path string) bool
 
 func TestSeatbeltProducesRestrictiveSelectedPolicy(t *testing.T) {
 	selected, selection, command, evidence := confinementFixture(t)
-	selection.Snapshot.Approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/approved/work/project/private"}}
-	selection.Snapshot.Participant.Grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/approved/work/project/internal"}}
+	selection.Snapshot.Approval.ExcludedPaths = []authority.Exclusion{{
+		WorkspaceID: "work",
+		Path:        "/approved/work/project/private",
+	}}
+	selection.Snapshot.Participant.Grant.ExcludedPaths = []authority.Exclusion{{
+		WorkspaceID: "work",
+		Path:        "/approved/work/project/internal",
+	}}
 	selected, err := NewSeatbelt(selection, evidence)
 	if err != nil {
 		t.Fatal(err)
@@ -94,7 +151,11 @@ func TestSeatbeltProducesRestrictiveSelectedPolicy(t *testing.T) {
 			t.Fatalf("ambient authority %s", text)
 		}
 	}
-	for _, expected := range []struct{ op, kind, path string }{
+	for _, expected := range []struct {
+		op   string
+		kind string
+		path string
+	}{
 		{"allow file-read*", "subpath", "/approved/work/project"},
 		{"allow file-write*", "subpath", selection.Scratch},
 		{"allow process-exec", "literal", command.Executable},
@@ -128,7 +189,10 @@ func TestSeatbeltRefusesUnqualifiedPolicyBeforeNativeEvidence(t *testing.T) {
 			s.Git = WorkspaceGit
 			w := &s.Snapshot.Approval.Workspaces[0]
 			w.GitHistoryApproved = true
-			w.GitMetadata = &authority.GitMetadata{GitDirectory: "/other/git", CommonDirectory: "/other/common"}
+			w.GitMetadata = &authority.GitMetadata{
+				GitDirectory:    "/other/git",
+				CommonDirectory: "/other/common",
+			}
 		},
 		"git-not-approved": func(s *SeatbeltSelection, _ *Command) { s.Git = WorkspaceGit },
 		"git-layout-missing": func(s *SeatbeltSelection, _ *Command) {
@@ -285,7 +349,10 @@ func TestSeatbeltWorkspaceGitRemainsInsideSelectedSubtree(t *testing.T) {
 	selection.Git = WorkspaceGit
 	w := &selection.Snapshot.Approval.Workspaces[0]
 	w.GitHistoryApproved = true
-	w.GitMetadata = &authority.GitMetadata{GitDirectory: "/approved/work/project/.git", CommonDirectory: "/approved/work/project/.git"}
+	w.GitMetadata = &authority.GitMetadata{
+		GitDirectory:    "/approved/work/project/.git",
+		CommonDirectory: "/approved/work/project/.git",
+	}
 	selected, err := NewSeatbelt(selection, evidence)
 	if err != nil {
 		t.Fatal(err)
@@ -375,7 +442,10 @@ func TestSeatbeltDigestSensitivityAndNoExternalSelectionAliases(t *testing.T) {
 		"mechanism":    func(s *SeatbeltSelection) { s.MechanismSHA256 = strings.Repeat("c", 64) },
 		"home-denials": func(s *SeatbeltSelection) { s.Home = "/other/home" },
 		"owner-exclusion": func(s *SeatbeltSelection) {
-			s.Snapshot.Approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/approved/work/project/private"}}
+			s.Snapshot.Approval.ExcludedPaths = []authority.Exclusion{{
+				WorkspaceID: "work",
+				Path:        "/approved/work/project/private",
+			}}
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -428,7 +498,10 @@ func TestSeatbeltCurrentPolicyCannotUseForeignOrBroaderParticipant(t *testing.T)
 	} {
 		t.Run(name, func(t *testing.T) {
 			p, a := selection.Snapshot.Participant.Clone(), selection.Snapshot.Approval.Clone()
-			snapshot := authority.Snapshot{Participant: &p, Approval: &a}
+			snapshot := authority.Snapshot{
+				Participant: &p,
+				Approval:    &a,
+			}
 			change(&snapshot)
 			if prepared.MatchesPolicy(snapshot) || evidence.calls != 0 {
 				t.Fatal("stale/foreign broader profile accepted or native evidence under authority gate")
@@ -645,7 +718,10 @@ func TestSeatbeltAgentScopesRetainRefusalsAndExclusions(t *testing.T) {
 			ownerExcluded := command.Cwd + "/" + directory
 			grantExcluded := command.Cwd + "/nested/" + directory
 			selection.Snapshot.Approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: ownerExcluded}}
-			selection.Snapshot.Participant.Grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: grantExcluded}}
+			selection.Snapshot.Participant.Grant.ExcludedPaths = []authority.Exclusion{{
+				WorkspaceID: "work",
+				Path:        grantExcluded,
+			}}
 			plan, err := compileSeatbelt(selection, command)
 			if err != nil {
 				t.Fatal(err)
@@ -667,7 +743,10 @@ func TestSeatbeltAgentScopesRetainRefusalsAndExclusions(t *testing.T) {
 func bundleFixtureCPU(t *testing.T) platformFixture {
 	t.Helper()
 	f := platformFixtureCPU(t)
-	bundle := ProtectedBundle{"/Users/owner/Applications/Farol.app", authority.RootIdentity{Device: "1", Inode: "42"}}
+	bundle := ProtectedBundle{"/Users/owner/Applications/Farol.app", authority.RootIdentity{
+		Device: "1",
+		Inode:  "42",
+	}}
 	// Match the accepted package placement while retaining explicit fake facts.
 	backendFacts := f.facts.files[f.descriptor.Backend.Path]
 	f.descriptor.Backend.Path = bundle.Path + "/Contents/Resources/app/farol-backend"
@@ -700,7 +779,10 @@ func TestProtectedBundleCompilerProtectsResourcesAndAllAncestorsWithoutGrants(t 
 			bundlePath = dataVolumePath + bundlePath
 		}
 		environment := seatbeltEnvironment(s, true)
-		s.ProtectedBundle = &ProtectedBundle{bundlePath, authority.RootIdentity{Device: "1", Inode: "42"}}
+		s.ProtectedBundle = &ProtectedBundle{bundlePath, authority.RootIdentity{
+			Device: "1",
+			Inode:  "42",
+		}}
 		c.Environment = seatbeltEnvironment(s, true)
 		plan, err := compileSeatbelt(s, c)
 		if err != nil {
@@ -763,7 +845,10 @@ func TestProtectedBundleRejectsInvalidSelectionsAndSupport(t *testing.T) {
 	}
 	for _, path := range []string{"/private/tmp", "/private/tmp/farol-fixture-operation", "/private/tmp/farol-fixture-operation/app", "/PRIVATE/tmp/Farol-fixture-operation/app"} {
 		s, _ := rootScopedFixture(t)
-		s.ProtectedBundle = &ProtectedBundle{path, authority.RootIdentity{Device: "1", Inode: "42"}}
+		s.ProtectedBundle = &ProtectedBundle{path, authority.RootIdentity{
+			Device: "1",
+			Inode:  "42",
+		}}
 		if validSelection(s) {
 			t.Fatal("scratch overlap accepted", path)
 		}
@@ -925,7 +1010,10 @@ func TestProtectedBundleRetainedHandlesRefuseDriftAndCloseExactlyOnce(t *testing
 	for _, mode := range []string{"current", "identity", "alias", "owner", "trusted-owner-drift", "mode", "safe-mode-drift", "partial", "cancelled"} {
 		t.Run(mode, func(t *testing.T) {
 			_, command, launch, fs := rootMeasurementFixture(t)
-			bundle := ProtectedBundle{"/bundle/Farol.app", authority.RootIdentity{Device: "1", Inode: "42"}}
+			bundle := ProtectedBundle{"/bundle/Farol.app", authority.RootIdentity{
+				Device: "1",
+				Inode:  "42",
+			}}
 			launch.protectedBundle = &bundle
 			fs.directories[bundle.Path] = directoryFacts{bundle.Identity, os.ModeDir | 0755, 501}
 			if mode == "partial" {
@@ -946,7 +1034,10 @@ func TestProtectedBundleRetainedHandlesRefuseDriftAndCloseExactlyOnce(t *testing
 			}
 			absolute, anchored := slices.Clone(fs.absolute), slices.Clone(fs.anchored)
 			// Recheck must use the captured value, never a caller's replacement binding.
-			launch.protectedBundle = &ProtectedBundle{"/changed", authority.RootIdentity{Device: "3", Inode: "8"}}
+			launch.protectedBundle = &ProtectedBundle{"/changed", authority.RootIdentity{
+				Device: "3",
+				Inode:  "8",
+			}}
 			d := fs.directories[bundle.Path]
 			switch mode {
 			case "identity":
@@ -1045,7 +1136,12 @@ func TestProtectedBundleUsesExistingWatchdogReservationAndRelease(t *testing.T) 
 			if prepare["deadlineAt"] != float64(f.lease.deadline.UnixMilli()) || release["type"] != "start" {
 				t.Fatal("deadline/release changed")
 			}
-			f.emit(t, map[string]any{"type": "close", "id": prepare["id"], "code": 0, "signal": nil})
+			f.emit(t, map[string]any{
+				"type":   "close",
+				"id":     prepare["id"],
+				"code":   0,
+				"signal": nil,
+			})
 			f.settle(t)
 			again, err := f.route.Dispatch(context.Background())
 			if err != nil || again != started || f.host.starts.Load() != 1 {
@@ -1258,7 +1354,13 @@ func TestProtectedStateCompilerAndSeal(t *testing.T) {
 	s.Snapshot.Approval.Workspaces[0].Root = root
 	c.Root, c.Cwd, c.Write = root, root, true
 	c.Environment = seatbeltEnvironment(s, true)
-	state := &ProtectedBundle{Path: root + "/Library/Application Support/Farol/computer", Identity: authority.RootIdentity{Device: "1", Inode: "42"}}
+	state := &ProtectedBundle{
+		Path: root + "/Library/Application Support/Farol/computer",
+		Identity: authority.RootIdentity{
+			Device: "1",
+			Inode:  "42",
+		},
+	}
 	s.ProtectedState = state
 	plan, err := compileSeatbelt(s, c)
 	if err != nil {
@@ -1294,7 +1396,13 @@ func TestProtectedStatePlatformBindsAndRefusesIdentityDrift(t *testing.T) {
 	baseline := platformFixtureCPU(t)
 	baseSelection := baseline.selectCommand(t)
 	f := platformFixtureCPU(t)
-	state := &ProtectedBundle{Path: "/Users/owner/Library/Application Support/Farol/computer", Identity: authority.RootIdentity{Device: "1", Inode: "42"}}
+	state := &ProtectedBundle{
+		Path: "/Users/owner/Library/Application Support/Farol/computer",
+		Identity: authority.RootIdentity{
+			Device: "1",
+			Inode:  "42",
+		},
+	}
 	f.policy.ProtectedState = state
 	f.facts.directories[state.Path] = platformDirectoryFacts{state.Path, "apfs", dataVolumePath, state.Identity, true, false, ""}
 	f.original.Confinement = nil
@@ -1415,7 +1523,10 @@ func (d *driftingFacts) file(ctx context.Context, path string) (platformFileFact
 
 func TestTheSecondMeasurementKeepsItsOwnReason(t *testing.T) {
 	f := bundleFixtureCPU(t)
-	_, err := newRootScopedPlatformStrategy(context.Background(), f.descriptor, f.clock, &driftingFacts{platformFactPort: f.facts, path: f.descriptor.Backend.Path})
+	_, err := newRootScopedPlatformStrategy(context.Background(), f.descriptor, f.clock, &driftingFacts{
+		platformFactPort: f.facts,
+		path:             f.descriptor.Backend.Path,
+	})
 	var refused *domain.NativeFailure
 	if !errors.As(err, &refused) || refused.Reason != domain.RefusalExecutableIntegrity {
 		t.Fatalf("a changed image is refused as %v", err)
@@ -1427,7 +1538,13 @@ func TestWorkspaceDeveloperTrees(t *testing.T) {
 	s.HostRuntime = &HostRuntimePlan{&hostRuntimeSnapshot{Assurance: InstalledHostRuntimeAssurance}}
 	s.Login.Path = "/tools/bin:/bin:/approved/work/project/bin:/owner/home"
 	s.Snapshot.Approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "other", Path: "/tools/bin/private"}}
-	s.ProtectedState = &ProtectedBundle{Path: "/tools/bin/state", Identity: authority.RootIdentity{Device: "1", Inode: "55"}}
+	s.ProtectedState = &ProtectedBundle{
+		Path: "/tools/bin/state",
+		Identity: authority.RootIdentity{
+			Device: "1",
+			Inode:  "55",
+		},
+	}
 	command.Environment = seatbeltEnvironment(s, command.Write)
 	plan, err := compileSeatbelt(s, command)
 	if err != nil {
@@ -1466,8 +1583,13 @@ func TestWorkspaceDeveloperTrees(t *testing.T) {
 func TestWorkspaceEnvironment(t *testing.T) {
 	s, _ := rootScopedFixture(t)
 	s.HostRuntime = &HostRuntimePlan{&hostRuntimeSnapshot{Assurance: InstalledHostRuntimeAssurance}}
-	s.Login = Login{User: "owner", Shell: "/bin/zsh", Lang: "en_US.UTF-8",
-		Path: "/tools/bin:.:/bin:/tools/bin:/owner:/owner/home:/owner/home/.ssh:/owner/home/.docker:/owner/home/.config:/owner/home/Library:/System/Volumes/Data:/", GoCache: "/approved/work/project/cache"}
+	s.Login = Login{
+		User:    "owner",
+		Shell:   "/bin/zsh",
+		Lang:    "en_US.UTF-8",
+		Path:    "/tools/bin:.:/bin:/tools/bin:/owner:/owner/home:/owner/home/.ssh:/owner/home/.docker:/owner/home/.config:/owner/home/Library:/System/Volumes/Data:/",
+		GoCache: "/approved/work/project/cache",
+	}
 	check := func(write bool, want ...string) {
 		t.Helper()
 		env := seatbeltEnvironment(s, write)
@@ -1491,7 +1613,11 @@ func TestWorkspaceEnvironment(t *testing.T) {
 		}
 	}
 	s.Snapshot.Approval.Workspaces[1].Access = authority.ReadAccess
-	s.Login = Login{GoCache: s.Home + "/build", GoModCache: s.Home + "/modules", NPMCache: s.Home + "/npm"}
+	s.Login = Login{
+		GoCache:    s.Home + "/build",
+		GoModCache: s.Home + "/modules",
+		NPMCache:   s.Home + "/npm",
+	}
 	for _, write := range []bool{false, true} {
 		check(write, "GOCACHE="+s.Scratch+"/go-build", "GOMODCACHE="+s.Home+"/modules", "npm_config_cache="+s.Scratch+"/npm")
 	}

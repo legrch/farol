@@ -6,11 +6,12 @@ import (
 	"path/filepath"
 	"strings"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/profile"
-	"golang.org/x/sys/unix"
 )
 
 const directoryFlags = unix.O_RDONLY | unix.O_DIRECTORY | unix.O_NONBLOCK | unix.O_CLOEXEC
@@ -23,7 +24,12 @@ type binding struct {
 
 // Open records the private profile and any missing home at launch.
 func Open(path string) *Repo {
-	f := &Repo{path: path, exchange: descriptor.Exchange, move: descriptor.MoveNew, sync: (*os.File).Sync}
+	f := &Repo{
+		path:     path,
+		exchange: descriptor.Exchange,
+		move:     descriptor.MoveNew,
+		sync:     (*os.File).Sync,
+	}
 	home := filepath.Dir(path)
 	if filepath.Base(home) == "codex-home" {
 		f.profile = bind(filepath.Dir(filepath.Dir(home)))
@@ -39,11 +45,18 @@ func Open(path string) *Repo {
 func bind(path string) *binding {
 	root, err := directory(unix.AT_FDCWD, path)
 	if err != nil {
-		return &binding{root: path, err: err}
+		return &binding{
+			root: path,
+			err:  err,
+		}
 	}
 	defer unix.Close(root)
 	info, err := descriptor.Stat(root)
-	return &binding{root: path, identity: info, err: err}
+	return &binding{
+		root:     path,
+		identity: info,
+		err:      err,
+	}
 }
 
 // Close releases the request pin while retaining the launch identity.
@@ -133,7 +146,7 @@ func (f *Repo) openDirectory() (*os.File, error) {
 	switch {
 	case f.profile != nil:
 		fd, err = f.profile.open()
-	case filepath.Base(home) == codex.HomeName:
+	case filepath.Base(home) == codexclient.HomeName:
 		fd, err = accountHome(home)
 	default:
 		fd, err = directory(unix.AT_FDCWD, home)

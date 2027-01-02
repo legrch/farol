@@ -30,5 +30,9 @@ func SettingsEdit(connector bool, workspace, path string, generation uint64) *Ed
 	if connector {
 		return nil
 	}
-	return &Edit{Workspace: workspace, Path: path, Generation: generation}
+	return &Edit{
+		Workspace:  workspace,
+		Path:       path,
+		Generation: generation,
+	}
 }

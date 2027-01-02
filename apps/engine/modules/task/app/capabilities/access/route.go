@@ -3,13 +3,13 @@ package access
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // Route is the saved route while it covers the stored binding. Else its Codex is
 // found, and each read of the route grants the work anew.
-func (c *Capability) Route(ctx context.Context, saved capability.HandoffGrants, binding task.Binding, begin bool) (capability.HandoffGrants, error) {
+func (c *Capability) Route(ctx context.Context, saved capabilityport.HandoffGrants, binding task.Binding, begin bool) (capabilityport.HandoffGrants, error) {
 	if c.covering(ctx, saved, binding) != nil {
 		return saved, nil
 	}
@@ -19,7 +19,7 @@ func (c *Capability) Route(ctx context.Context, saved capability.HandoffGrants, 
 // covering is the one rule of when the saved route serves a stored binding: the
 // grant it gives now, where that has control and is of exactly this binding. It
 // leaves with the saved route.
-func (c *Capability) covering(ctx context.Context, saved capability.HandoffGrants, binding task.Binding) *capability.HandoffGrant {
+func (c *Capability) covering(ctx context.Context, saved capabilityport.HandoffGrants, binding task.Binding) *capabilityport.HandoffGrant {
 	if saved == nil {
 		return nil
 	}
@@ -31,7 +31,7 @@ func (c *Capability) covering(ctx context.Context, saved capability.HandoffGrant
 }
 
 // found is the route over the Codex that works on the binding.
-func (c *Capability) found(ctx context.Context, binding task.Binding, begin bool) (capability.HandoffGrants, error) {
+func (c *Capability) found(ctx context.Context, binding task.Binding, begin bool) (capabilityport.HandoffGrants, error) {
 	candidate, err := c.d.Work.Stored(ctx, binding, begin)
 	if err != nil {
 		return nil, err

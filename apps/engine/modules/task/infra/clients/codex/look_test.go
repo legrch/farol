@@ -25,7 +25,10 @@ func TestEnsureStartsOnlyOnEvidenceThatNothingRuns(t *testing.T) {
 	// deaf leaves a socket that nothing listens on.
 	deaf := func(f *daemonFixture) {
 		remove(f)
-		listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: socket(f), Net: "unix"})
+		listener, err := net.ListenUnix("unix", &net.UnixAddr{
+			Name: socket(f),
+			Net:  "unix",
+		})
 		if err != nil {
 			f.t.Fatal(err)
 		}
@@ -101,7 +104,10 @@ func TestEnsureAsksAfterACutStartBeforeItStartsAgain(t *testing.T) {
 
 // What start answers is not what is proven: the look after it is.
 func TestEnsureProvesWhatVersionSaysAfterAStart(t *testing.T) {
-	for name, tc := range map[string]struct{ after, code string }{
+	for name, tc := range map[string]struct {
+		after string
+		code  string
+	}{
 		"another server":   {`echo '{"status":"running"}'`, codex.DaemonIdentityMismatch},
 		"nothing any more": {`echo '{"status":"notRunning"}'`, codex.DaemonUnavailable},
 		"no clear answer":  {"echo hello", codex.DaemonStartUnknown},
@@ -153,10 +159,16 @@ func TestEnsureRefusesAServerThatMovedDuringItsProof(t *testing.T) {
 }
 
 func TestEnsureReadsTheObjectAmongLogLinesOfBothStreams(t *testing.T) {
-	for name, stream := range map[string]string{"output": "", "errors": " >&2"} {
+	for name, stream := range map[string]string{
+		"output": "",
+		"errors": " >&2",
+	} {
 		t.Run(name, func(t *testing.T) {
 			f := standDaemon(t)
-			other := map[string]string{"": " >&2", " >&2": ""}[stream]
+			other := map[string]string{
+				"":     " >&2",
+				" >&2": "",
+			}[stream]
 			f.does("start", "echo 'Installing daemon from CLI version 1'"+other+"\necho '{\"stage\":\"a\",\"event\":\"b\"}'"+other+"\n"+f.says("started")+stream)
 			if _, err := f.ensure(); err != nil {
 				t.Error(err)
@@ -167,7 +179,12 @@ func TestEnsureReadsTheObjectAmongLogLinesOfBothStreams(t *testing.T) {
 
 func TestEnsureRefusesWhatItCannotRead(t *testing.T) {
 	const stopped = `echo '{"status":"stopped"}'`
-	for name, tc := range map[string]struct{ version, start, code, asked string }{
+	for name, tc := range map[string]struct {
+		version string
+		start   string
+		code    string
+		asked   string
+	}{
 		"a version that says nothing": {"echo hello", "", codex.DaemonStartUnknown, "version"},
 		"a start that says nothing":   {stopped, "echo '{}'", codex.DaemonStartUnknown, "version start"},
 		"a start that says too much":  {stopped, "head -c 70000 /dev/zero", codex.DaemonStartUnknown, "version start"},

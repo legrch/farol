@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/pkg/exchange"
 )
@@ -28,7 +28,7 @@ func (b *Client) Exchange(ctx context.Context, command browser.Command) (browser
 	}
 	// A deadline, or an answer that was read and refused, keeps its own error.
 	if errors.Is(err, context.Canceled) && b.gone() {
-		err = client.ErrPageGone
+		err = clientport.ErrPageGone
 	}
 	if call.Withdraw() {
 		return nil, unsent{err}
@@ -75,9 +75,13 @@ func (b *Client) submit(ctx context.Context, command browser.Command) (*exchange
 	b.ending.Lock()
 	defer b.ending.Unlock()
 	if b.gone() {
-		return nil, client.ErrPageGone
+		return nil, clientport.ErrPageGone
 	}
-	call, err := b.queue.Submit(ctx, until, exchange.Command{ID: id, Kind: kind, Body: body})
+	call, err := b.queue.Submit(ctx, until, exchange.Command{
+		ID:   id,
+		Kind: kind,
+		Body: body,
+	})
 	if err != nil {
 		return nil, submitError(err)
 	}

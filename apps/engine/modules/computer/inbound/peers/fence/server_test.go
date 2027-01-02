@@ -46,7 +46,10 @@ func TestEveryCallReachesTheOwnerAndKeepsItsError(t *testing.T) {
 	for _, failed := range []error{nil, domain.ErrFenceBusy} {
 		owner := &recorded{err: failed}
 		c := &Server{owner: owner}
-		phase := Phase{OperationID: "op", TaskID: "task"}
+		phase := Phase{
+			OperationID: "op",
+			TaskID:      "task",
+		}
 		_, raised := c.Raise(ctx, RaiseRequest{Phase: phase})
 		_, lowered := c.Lower(ctx, LowerRequest{OperationID: "op"})
 		_, released := c.Release(ctx, ReleaseRequest{TaskID: "task"})
@@ -60,7 +63,10 @@ func TestEveryCallReachesTheOwnerAndKeepsItsError(t *testing.T) {
 				t.Fatal(err, failed)
 			}
 		}
-		operation := fence.Operation{ID: "op", Task: "task"}
+		operation := fence.Operation{
+			ID:   "op",
+			Task: "task",
+		}
 		want := []any{[]any{"raise", operation}, []any{"lower", "op"}, []any{"release", "task"},
 			[]any{"reconcile", []fence.Operation{operation}}, []any{"standing"}}
 		if !reflect.DeepEqual(owner.said, want) {

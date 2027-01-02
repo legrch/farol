@@ -7,21 +7,28 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/model"
+	modelsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
+
+	"github.com/legrch/netgex/rpc"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
-type owner struct{ calls int }
+type owner struct {
+	calls int
+}
 
-func (o *owner) Rollback(context.Context, model.RollbackCommand) (*model.RollbackResult, error) {
+func (o *owner) Rollback(context.Context, modelsvc.RollbackCommand) (*modelsvc.RollbackResult, error) {
 	o.calls++
-	return &model.RollbackResult{Status: "done", Selection: true}, nil
+	return &modelsvc.RollbackResult{
+		Status:    "done",
+		Selection: true,
+	}, nil
 }
 
 func TestEmptyEffect(t *testing.T) {
@@ -45,10 +52,17 @@ func TestEmptyEffect(t *testing.T) {
 	if !wire.RequiresOperationID(name) || !method.Concurrent {
 		t.Fatal("missing effect fence")
 	}
-	for _, tc := range []struct{ id, body, status string }{
+	for _, tc := range []struct {
+		id     string
+		body   string
+		status string
+	}{
 		{"", "{}", "refused"}, {"path", `{"path":"/other"}`, "refused"}, {"first", "{}", "ok"}, {"first", "{}", "unknown"},
 	} {
-		got, err := method.Handle(t.Context(), envelope.Request{OperationID: tc.id, Body: json.RawMessage(tc.body)})
+		got, err := method.Handle(t.Context(), envelope.Request{
+			OperationID: tc.id,
+			Body:        json.RawMessage(tc.body),
+		})
 		if err != nil || got == nil || got.Status != tc.status {
 			t.Fatalf("%s: %+v %v", tc.body, got, err)
 		}

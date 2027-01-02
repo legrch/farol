@@ -14,9 +14,16 @@ import (
 func TestWatchdogPrepareIsCheckedFieldByField(t *testing.T) {
 	now := time.UnixMilli(1_000_000)
 	valid := func() map[string]any {
-		return map[string]any{"type": "prepare", "id": strings.Repeat("a", 64), "executable": "/bin/sh", "args": []any{"-c", ""},
-			"cwd": "/work", "environment": map[string]any{"PATH": "/bin", "_e1": ""}, "stdinBase64": "aQBi",
-			"deadlineAt": now.UnixMilli() + watchdogLifetimeMillis}
+		return map[string]any{
+			"type":        "prepare",
+			"id":          strings.Repeat("a", 64),
+			"executable":  "/bin/sh",
+			"args":        []any{"-c", ""},
+			"cwd":         "/work",
+			"environment": map[string]any{"PATH": "/bin", "_e1": ""},
+			"stdinBase64": "aQBi",
+			"deadlineAt":  now.UnixMilli() + watchdogLifetimeMillis,
+		}
 	}
 	parse := func(message map[string]any) (watchdogOrder, bool) {
 		raw, err := json.Marshal(message)
@@ -27,7 +34,10 @@ func TestWatchdogPrepareIsCheckedFieldByField(t *testing.T) {
 	}
 	order, ok := parse(valid())
 	if !ok || order.id != strings.Repeat("a", 64) || order.executable != "/bin/sh" || order.cwd != "/work" ||
-		!slices.Equal(order.arguments, []string{"-c", ""}) || !maps.Equal(order.variables, map[string]string{"PATH": "/bin", "_e1": ""}) ||
+		!slices.Equal(order.arguments, []string{"-c", ""}) || !maps.Equal(order.variables, map[string]string{
+		"PATH": "/bin",
+		"_e1":  "",
+	}) ||
 		string(order.stdin) != "i\x00b" || !order.deadline.Equal(now.Add(10*time.Minute)) {
 		t.Fatalf("valid prepare: %v %+v", ok, order)
 	}
@@ -118,7 +128,10 @@ func TestWatchdogPrepareIsCheckedFieldByField(t *testing.T) {
 }
 
 func TestWatchdogControlHasNothingButItsTypeAndID(t *testing.T) {
-	if control, ok := parseWatchdogControl([]byte(`{"type":"stop","id":"a"}` + "\n")); !ok || control != (watchdogControl{Type: "stop", ID: "a"}) {
+	if control, ok := parseWatchdogControl([]byte(`{"type":"stop","id":"a"}` + "\n")); !ok || control != (watchdogControl{
+		Type: "stop",
+		ID:   "a",
+	}) {
 		t.Fatal("valid control refused")
 	}
 	for _, raw := range []string{`{"type":"stop"}`, `{"type":"stop","id":null}`, `{"type":"stop","id":1}`, `{"type":"stop","id":"a","pid":1}`,
@@ -133,9 +146,16 @@ func TestLongestWatchdogPrepareFitsTheChannel(t *testing.T) {
 	path := "/" + strings.Repeat("<", 4095)
 	arguments := slices.Repeat([]string{"\x01"}, wrappedArguments)
 	arguments[0] = strings.Repeat("<", wrappedTextBytes-wrappedArguments+1)
-	raw, err := json.Marshal(watchdogPrepare{Type: "prepare", ID: strings.Repeat("a", 64), Executable: path, Args: arguments, Cwd: path,
+	raw, err := json.Marshal(watchdogPrepare{
+		Type:        "prepare",
+		ID:          strings.Repeat("a", 64),
+		Executable:  path,
+		Args:        arguments,
+		Cwd:         path,
 		Environment: map[string]string{"A": strings.Repeat("&", commandTextBytes)},
-		Stdin:       base64.StdEncoding.EncodeToString(make([]byte, watchdogStdinBytes)), Deadline: time.Now().UnixMilli()})
+		Stdin:       base64.StdEncoding.EncodeToString(make([]byte, watchdogStdinBytes)),
+		Deadline:    time.Now().UnixMilli(),
+	})
 	if err != nil || len(raw)+1 > watchdogInputLimit {
 		t.Fatal(err, len(raw))
 	}

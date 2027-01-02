@@ -7,8 +7,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
-	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -19,19 +19,21 @@ import (
 // accountControl gives the account of the real preview the test's clock: its
 // approval ends when the test says so. What else ends one is private to the
 // adapter and is tested beside it.
-type accountControl struct{ clock readintent.Clock }
+type accountControl struct {
+	clock readintent.Clock
+}
 
 type accountChat struct {
-	peer.IntentChat
+	peerport.IntentChat
 	control *accountControl
 }
 
 type accountOwner struct {
-	peer.IntentOwner
+	peerport.IntentOwner
 	control *accountControl
 }
 
-func (c accountChat) Admit(ctx context.Context, b intent.Binding, digest string) (peer.IntentOwner, error) {
+func (c accountChat) Admit(ctx context.Context, b intent.Binding, digest string) (peerport.IntentOwner, error) {
 	owner, err := c.IntentChat.Admit(ctx, b, digest)
 	if err != nil {
 		return nil, err
@@ -39,7 +41,7 @@ func (c accountChat) Admit(ctx context.Context, b intent.Binding, digest string)
 	return accountOwner{owner, c.control}, nil
 }
 
-func (o accountOwner) Account(_ peer.IntentClock) (peer.IntentAccount, error) {
+func (o accountOwner) Account(_ peerport.IntentClock) (peerport.IntentAccount, error) {
 	return o.IntentOwner.Account(&o.control.clock)
 }
 
@@ -48,7 +50,7 @@ func accountSendFixture(t *testing.T) (*chatComputerFixture, *ComputerIngress, i
 	control := &accountControl{clock: readintent.Clock{Now: 1}}
 	f, computer, a := admitReadIntent(t, func(chat *container.ChatIngress, computer *ComputerIngress) error {
 		// No check ahead of the Send: the conversation's own guard is what refuses.
-		shared := container.IntentChat(chat.Facade, func(ctx context.Context, id string, binding conversation.Binding, live *conversation.Handle, _ func(context.Context) error) error {
+		shared := container.IntentChat(chat.Facade, func(ctx context.Context, id string, binding conversationpeer.Binding, live *conversationpeer.Handle, _ func(context.Context) error) error {
 			return chat.Retain(ctx, id, binding, live, nil)
 		})
 		return intentsvc.Share(computer.intents, accountChat{shared, control}, computer.ownChatHost(), computer.publicationIdentity())
@@ -84,7 +86,10 @@ func TestReadIntentKnownNotSentResultSurvivesWireWithoutProviderIDs(t *testing.T
 		if state.Handle != *handle || !state.HasResult || state.Phase != "result-ready" || state.DeliveryAcknowledged || state.LifecycleSettled || state.Released || state.FollowReady {
 			t.Fatal("known failure state changed", state)
 		}
-		taskfixture.TaskWireTestData[wire.ChatFrames](t, other.Call("chat.conversation.events", "", chatComputerWireJSON(t, wire.ChatEventsRequest{HandleId: handle.HandleId, AfterSequence: "0"})), "ChatFrames")
+		taskfixture.TaskWireTestData[wire.ChatFrames](t, other.Call("chat.conversation.events", "", chatComputerWireJSON(t, wire.ChatEventsRequest{
+			HandleId:      handle.HandleId,
+			AfterSequence: "0",
+		})), "ChatFrames")
 		result := taskfixture.TaskWireTestData[wire.ChatResult](t, other.Call("chat.conversation.result", "", body), "ChatResult")
 		if result.Handle != *handle || result.Outcome != "failed" || result.Code != "SEND_NOT_SENT" || result.ConversationId != "" || result.UserTurnId != "" || result.ReplyId != "" || result.Acknowledged || result.Complete || result.Text != "" {
 			t.Fatal("known failure result changed", result)

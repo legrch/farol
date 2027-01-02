@@ -89,8 +89,14 @@ func (m *machine) unattended(text string) string {
 	for _, variant := range variants {
 		properties := variant.(map[string]any)["properties"].(map[string]any)
 		if kind, _ := properties["type"].(map[string]any)["enum"].([]any); len(kind) == 1 && kind[0] == "workspaceWrite" {
-			properties["excludeTmpdirEnvVar"] = map[string]any{"type": "boolean", "default": false}
-			properties["excludeSlashTmp"] = map[string]any{"type": "boolean", "default": false}
+			properties["excludeTmpdirEnvVar"] = map[string]any{
+				"type":    "boolean",
+				"default": false,
+			}
+			properties["excludeSlashTmp"] = map[string]any{
+				"type":    "boolean",
+				"default": false,
+			}
 		}
 	}
 	made, err := json.Marshal(schema)

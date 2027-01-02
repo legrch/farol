@@ -11,7 +11,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // golden reads a fixture of the exact commands. The rows of the run command and
@@ -27,9 +27,12 @@ func golden(t *testing.T, name string, into any) {
 func TestRunCommandMatchesTypeScript(t *testing.T) {
 	var rows struct {
 		Run []struct {
-			Root, ExecutablePath, HomePath, TempPath string
-			Arguments                                []string
-			Environment                              map[string]string
+			Root           string
+			ExecutablePath string
+			HomePath       string
+			TempPath       string
+			Arguments      []string
+			Environment    map[string]string
 		}
 	}
 	golden(t, "tunnel-command.json", &rows)
@@ -37,7 +40,11 @@ func TestRunCommandMatchesTypeScript(t *testing.T) {
 		t.Fatal("no rows")
 	}
 	for _, row := range rows.Run {
-		s := &Client{config: Config{Root: row.Root, Home: row.HomePath, Temp: row.TempPath}}
+		s := &Client{config: Config{
+			Root: row.Root,
+			Home: row.HomePath,
+			Temp: row.TempPath,
+		}}
 		built := s.command(row.ExecutablePath, runArguments(profileRoot(row.Root), healthURLFile(row.Root), pidFile(row.Root)), 0)
 		if !slices.Equal(built.arguments, row.Arguments) {
 			t.Errorf("%s: arguments %q", row.Root, built.arguments)
@@ -61,8 +68,13 @@ func TestRunCommandMatchesTypeScript(t *testing.T) {
 func TestGenerationMatchesTypeScript(t *testing.T) {
 	var rows struct {
 		Generation []struct {
-			Nonce, ExecutableSha256, BuildID, LaunchContractSha256, Generation string
-			ConnectorGeneration, ComputerGeneration                            uint64
+			Nonce                string
+			ExecutableSha256     string
+			BuildID              string
+			LaunchContractSha256 string
+			Generation           string
+			ConnectorGeneration  uint64
+			ComputerGeneration   uint64
 		}
 	}
 	golden(t, "tunnel-command.json", &rows)
@@ -70,10 +82,12 @@ func TestGenerationMatchesTypeScript(t *testing.T) {
 		t.Fatal("no rows")
 	}
 	for _, row := range rows.Generation {
-		got := deriveGeneration(row.Nonce, client.TunnelStart{
-			Executable:          tunnel.Executable{SHA256: row.ExecutableSha256},
-			ConnectorGeneration: row.ConnectorGeneration, ComputerGeneration: row.ComputerGeneration,
-			BuildID: row.BuildID, LaunchContractSHA256: row.LaunchContractSha256,
+		got := deriveGeneration(row.Nonce, clientport.TunnelStart{
+			Executable:           tunnel.Executable{SHA256: row.ExecutableSha256},
+			ConnectorGeneration:  row.ConnectorGeneration,
+			ComputerGeneration:   row.ComputerGeneration,
+			BuildID:              row.BuildID,
+			LaunchContractSHA256: row.LaunchContractSha256,
 		})
 		if got != row.Generation {
 			t.Errorf("%+v: %s", row, got)
@@ -82,7 +96,14 @@ func TestGenerationMatchesTypeScript(t *testing.T) {
 }
 
 func TestAbsoluteRefusesRelativeAndNul(t *testing.T) {
-	for path, want := range map[string]bool{"/a": true, "/a b": true, "a": false, "./a": false, "": false, "/a\x00b": false} {
+	for path, want := range map[string]bool{
+		"/a":      true,
+		"/a b":    true,
+		"a":       false,
+		"./a":     false,
+		"":        false,
+		"/a\x00b": false,
+	} {
 		if absolute(path) != want {
 			t.Errorf("%q", path)
 		}
@@ -90,22 +111,39 @@ func TestAbsoluteRefusesRelativeAndNul(t *testing.T) {
 }
 
 func TestConfigureAndDoctorCommands(t *testing.T) {
-	type mcp struct{ ProgramPath, Command, LaunchContractPath string }
-	selected := func(m mcp) client.TunnelMCP {
-		return client.TunnelMCP{Program: m.ProgramPath, Command: m.Command, LaunchContract: m.LaunchContractPath}
+	type mcp struct {
+		ProgramPath        string
+		Command            string
+		LaunchContractPath string
+	}
+	selected := func(m mcp) clientport.TunnelMCP {
+		return clientport.TunnelMCP{
+			Program:        m.ProgramPath,
+			Command:        m.Command,
+			LaunchContract: m.LaunchContractPath,
+		}
 	}
 	var rows struct {
 		Configure []struct {
-			ProfileRoot, TunnelID, CredentialReference string
-			Mcp                                        mcp
-			Arguments, Doctor                          []string
+			ProfileRoot         string
+			TunnelID            string
+			CredentialReference string
+			Mcp                 mcp
+			Arguments           []string
+			Doctor              []string
 		}
 		RefusedCommand []struct {
 			Mcp  mcp
 			Code string
 		}
-		TunnelID            []struct{ Value, Code string }
-		CredentialReference []struct{ Value, Code string }
+		TunnelID []struct {
+			Value string
+			Code  string
+		}
+		CredentialReference []struct {
+			Value string
+			Code  string
+		}
 	}
 	golden(t, "tunnel-command.json", &rows)
 	if len(rows.Configure) == 0 || len(rows.RefusedCommand) == 0 || len(rows.TunnelID) == 0 || len(rows.CredentialReference) == 0 {

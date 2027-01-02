@@ -5,8 +5,8 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -20,7 +20,9 @@ type ObserveQuery struct {
 }
 
 // ObserveResult is the attempt's retained or stored result.
-type ObserveResult struct{ Response *mutation.ConnectorOutcome }
+type ObserveResult struct {
+	Response *mutation.ConnectorOutcome
+}
 
 // Observe discloses the original attempt's retained result, or the stored
 // result when this root holds no record of it, only under current read
@@ -40,7 +42,12 @@ func (on Slotted) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, 
 	if err != nil {
 		return nil, err
 	}
-	owner := mutation.Owner{OperationID: operation, OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID}
+	owner := mutation.Owner{
+		OperationID: operation,
+		OwnerID:     id.OwnerID,
+		ProfileID:   id.ProfileID,
+		ComputerID:  id.ComputerID,
+	}
 	bindingID := owner.Identity()
 	// Even an in-memory refusal is observed only under current read authority.
 	if err := guard.WithMutationObservation(ctx, bindingID, request.WorkspaceID, request.RelativePath, func() error { return nil }); err != nil {
@@ -53,7 +60,7 @@ func (on Slotted) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, 
 		}
 		exists, repeat, engine := !found.Missing(), found.Earlier(), found.Engine()
 		err = found.Failure()
-		var observer capability.MutationObserver
+		var observer capabilityport.MutationObserver
 		switch {
 		case repeat:
 			observer, err = engines.Observer(owner, guard)
@@ -99,10 +106,13 @@ func (on Slotted) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, 
 }
 
 // ConnectorObservation names the target of one connector mutation.
-type ConnectorObservation struct{ WorkspaceID, RelativePath string }
+type ConnectorObservation struct {
+	WorkspaceID  string
+	RelativePath string
+}
 
 // observation admits one read lease for this slot.
-func (on Slotted) observation(ctx context.Context, id client.ConnectorIdentity) (capability.CurrentMutationObservation, error) {
+func (on Slotted) observation(ctx context.Context, id clientport.ConnectorIdentity) (capabilityport.CurrentMutationObservation, error) {
 	c := on.c
 	if c == nil || on.slot == nil || !on.slot.Routed() || !on.slot.Host().Client.Valid() {
 		return nil, c.unavailable()
@@ -111,8 +121,15 @@ func (on Slotted) observation(ctx context.Context, id client.ConnectorIdentity) 
 	if err != nil {
 		return nil, err
 	}
-	return &observation{client: on.slot.Host().Client, profile: id.ProfileID, owner: id.OwnerID,
-		computer: id.ComputerID, lease: lease, clock: c.d.Clock(), valid: c.d.Valid}, nil
+	return &observation{
+		client:   on.slot.Host().Client,
+		profile:  id.ProfileID,
+		owner:    id.OwnerID,
+		computer: id.ComputerID,
+		lease:    lease,
+		clock:    c.d.Clock(),
+		valid:    c.d.Valid,
+	}, nil
 }
 
 // observation is one ordinary READ lease protecting a retained receipt
@@ -120,11 +137,13 @@ func (on Slotted) observation(ctx context.Context, id client.ConnectorIdentity) 
 // another mutation. The trusted root selects the live connector and stable
 // profile before any request lookup.
 type observation struct {
-	client                   identity.Client
-	profile, owner, computer string
-	lease                    capability.Execution
-	clock                    clock.Clock
-	valid                    func(string) bool
+	client   identity.Client
+	profile  string
+	owner    string
+	computer string
+	lease    capabilityport.Execution
+	clock    clock.Clock
+	valid    func(string) bool
 }
 
 func (c *Service) unavailable() error {
@@ -168,8 +187,14 @@ func (s *observation) WithMutationObservation(ctx context.Context, bindingID mut
 		if !ok || !authority.CanonicalPath(scope.Root) {
 			return reject(authority.Fail("AUTHORITY_PATH_DENIED", "task-grant"))
 		}
-		action := authority.Action{Identity: b.Identity, Operation: authority.Operation{Kind: authority.Read,
-			WorkspaceID: workspace, Path: strings.TrimSuffix(scope.Root, "/") + "/" + path}}
+		action := authority.Action{
+			Identity: b.Identity,
+			Operation: authority.Operation{
+				Kind:        authority.Read,
+				WorkspaceID: workspace,
+				Path:        strings.TrimSuffix(scope.Root, "/") + "/" + path,
+			},
+		}
 		if err := authority.AuthorizeComputer(p.Clone(), a.Clone(), action, now); err != nil {
 			return reject(err)
 		}

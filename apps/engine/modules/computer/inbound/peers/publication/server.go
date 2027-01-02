@@ -17,13 +17,17 @@ var ErrUnavailable = errors.New("publication: unavailable")
 
 // Identity is the backend context and owner a root was built for.
 type Identity struct {
-	ProfileID, BackendGeneration, OwnerID string
+	ProfileID         string
+	BackendGeneration string
+	OwnerID           string
 }
 
 // Current is the root's state during one inspection: the fence, the root's
 // uncertainty and the publication the root holds.
 type Current struct {
-	Unknown, Exhausted, Active bool
+	Unknown   bool
+	Exhausted bool
+	Active    bool
 	// Withdrawing is a withdrawal under way, which waits for an admission: the
 	// publication is no longer current, though its fence still stands.
 	Withdrawing bool
@@ -48,7 +52,9 @@ type owner interface {
 
 // Server is one root's publication. A root has one for its whole life, so
 // its pointer names the root.
-type Server struct{ owner owner }
+type Server struct {
+	owner owner
+}
 
 func New(service owner) *Server {
 	return &Server{service}
@@ -64,7 +70,11 @@ func (c *Server) Identity(context.Context) (Identity, bool) {
 	if out == (authority.PublicationIdentity{}) {
 		return Identity{}, false
 	}
-	return Identity{ProfileID: out.ProfileID, BackendGeneration: out.BackendGeneration, OwnerID: out.OwnerID}, true
+	return Identity{
+		ProfileID:         out.ProfileID,
+		BackendGeneration: out.BackendGeneration,
+		OwnerID:           out.OwnerID,
+	}, true
 }
 
 // WithCurrent runs inspect under the root's fence and state gates, so a
@@ -81,9 +91,17 @@ func (c *Server) WithCurrent(ctx context.Context, inspect func(Current) error) e
 			return ErrUnavailable
 		}
 		fence, published := held.Known.Fence()
-		inspected = inspect(Current{Unknown: held.Unknown, Exhausted: held.Exhausted, Active: held.Active, Withdrawing: held.Withdrawing,
-			Published: published, Fence: fence, Revision: held.Revision, Carried: held.Known.Carried(),
-			ExpiresAt: held.Known.Expiry()})
+		inspected = inspect(Current{
+			Unknown:     held.Unknown,
+			Exhausted:   held.Exhausted,
+			Active:      held.Active,
+			Withdrawing: held.Withdrawing,
+			Published:   published,
+			Fence:       fence,
+			Revision:    held.Revision,
+			Carried:     held.Known.Carried(),
+			ExpiresAt:   held.Known.Expiry(),
+		})
 		return inspected
 	})
 	if err == nil {

@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
+	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -21,14 +21,24 @@ func TestHealthValidatesTheWireAndMapsTheObservation(t *testing.T) {
 	body := sessionJSON(t, "ComputerConnectorHealthRequest", query)
 	var got []healthQuery
 	var refuse error
-	observed := &session.HealthResult{State: "recent_transport", Reason: "recent_poll_success", LocalReady: true,
-		ObservedAtMillis: healthTestMillis(200_000), ValidUntilMillis: healthTestMillis(245_000), LastPollSuccessMillis: healthTestMillis(199_000),
-		LastResponseAcceptedMillis: healthTestMillis(80_000), NextRetryMillis: nil}
-	method := served(t, sessionDouble{health: func(_ context.Context, q healthQuery) (*session.HealthResult, error) {
+	observed := &sessioncap.HealthResult{
+		State:                      "recent_transport",
+		Reason:                     "recent_poll_success",
+		LocalReady:                 true,
+		ObservedAtMillis:           healthTestMillis(200_000),
+		ValidUntilMillis:           healthTestMillis(245_000),
+		LastPollSuccessMillis:      healthTestMillis(199_000),
+		LastResponseAcceptedMillis: healthTestMillis(80_000),
+		NextRetryMillis:            nil,
+	}
+	method := served(t, sessionDouble{health: func(_ context.Context, q healthQuery) (*sessioncap.HealthResult, error) {
 		got = append(got, q)
 		return observed, refuse
 	}}, nil)["computer.connector.health"]
-	if method.Lane != (envelope.Lane{Name: "health", Body: "ComputerConnectorHealthRequest"}) {
+	if method.Lane != (envelope.Lane{
+		Name: "health",
+		Body: "ComputerConnectorHealthRequest",
+	}) {
 		t.Fatal("health lane", method.Lane)
 	}
 	overflow := query
@@ -59,9 +69,18 @@ func TestHealthValidatesTheWireAndMapsTheObservation(t *testing.T) {
 	if err := json.Unmarshal(out.Data, &state); err != nil {
 		t.Fatal(err)
 	}
-	want := wire.ComputerConnectorHealthState{Binding: sessionBinding, ExpectedInstanceId: "instance-health", SampleAtMillis: healthString("200000"),
-		State: "recent_transport", Reason: "recent_poll_success", LocalReady: true, ObservedAtMillis: healthString("200000"), ValidUntilMillis: healthString("245000"),
-		LastPollSuccessMillis: healthString("199000"), LastResponseAcceptedMillis: healthString("80000")}
+	want := wire.ComputerConnectorHealthState{
+		Binding:                    sessionBinding,
+		ExpectedInstanceId:         "instance-health",
+		SampleAtMillis:             healthString("200000"),
+		State:                      "recent_transport",
+		Reason:                     "recent_poll_success",
+		LocalReady:                 true,
+		ObservedAtMillis:           healthString("200000"),
+		ValidUntilMillis:           healthString("245000"),
+		LastPollSuccessMillis:      healthString("199000"),
+		LastResponseAcceptedMillis: healthString("80000"),
+	}
 	if !reflect.DeepEqual(state, want) {
 		t.Fatalf("health state = %+v; want %+v", state, want)
 	}
@@ -84,11 +103,14 @@ func TestHealthValidatesTheWireAndMapsTheObservation(t *testing.T) {
 func TestHealthWithoutSnapshotHasNoSampleTime(t *testing.T) {
 	query := healthWireQuery(200_000, sessionBinding)
 	query.Snapshot = nil
-	method := served(t, sessionDouble{health: func(_ context.Context, q healthQuery) (*session.HealthResult, error) {
+	method := served(t, sessionDouble{health: func(_ context.Context, q healthQuery) (*sessioncap.HealthResult, error) {
 		if q.Snapshot != nil {
 			t.Fatal("an absent snapshot was invented")
 		}
-		return &session.HealthResult{State: "unobserved", Reason: "missing_snapshot"}, nil
+		return &sessioncap.HealthResult{
+			State:  "unobserved",
+			Reason: "missing_snapshot",
+		}, nil
 	}}, nil)["computer.connector.health"]
 	out, err := method.Handle(context.Background(), envelope.Request{Body: sessionJSON(t, "ComputerConnectorHealthRequest", query)})
 	var state wire.ComputerConnectorHealthState

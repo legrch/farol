@@ -49,7 +49,15 @@ type Server struct {
 var orderedRequest = regexp.MustCompile(`^desktop-call:([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}):([1-9][0-9]{0,19})$`)
 
 func New(config Config) (*Server, error) {
-	identity := wire.Identity{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: config.BuildID, ProfileId: config.ProfileID, BackendGeneration: config.Generation, Capabilities: []string{"core.status"}, MaxFrameBytes: ipc.MaxFrameBytes}
+	identity := wire.Identity{
+		ProtocolMajor:     wire.ProtocolMajor,
+		ProtocolMinor:     wire.ProtocolMinor,
+		BuildId:           config.BuildID,
+		ProfileId:         config.ProfileID,
+		BackendGeneration: config.Generation,
+		Capabilities:      []string{"core.status"},
+		MaxFrameBytes:     ipc.MaxFrameBytes,
+	}
 	if err := validate("Identity", identity); err != nil {
 		return nil, err
 	}
@@ -74,7 +82,11 @@ func New(config Config) (*Server, error) {
 		methods[name] = method
 	}
 	config.Methods = methods
-	return &Server{config: config, started: time.Now(), polls: make(map[string]uint64)}, nil
+	return &Server{
+		config:  config,
+		started: time.Now(),
+		polls:   make(map[string]uint64),
+	}, nil
 }
 
 // Refuse answers a peer's handshake with why this backend of buildID cannot
@@ -163,14 +175,30 @@ func (s *Server) prepareDispatch(data []byte) (wire.Response, *invocation) {
 		if req.Params.OperationId != nil || wire.Validate("Empty", req.Params.Body) != nil {
 			return fault(req.Id, -32602, "invalid status parameters"), nil
 		}
-		data, _ := json.Marshal(wire.Status{Pid: strconv.Itoa(os.Getpid()), StartedAt: s.started.UTC().Format(time.RFC3339Nano), UptimeNanoseconds: strconv.FormatInt(time.Since(s.started).Nanoseconds(), 10), BuildId: s.config.BuildID, ProfileId: s.config.ProfileID, BackendGeneration: s.config.Generation})
-		return s.result(req, &envelope.Outcome{Status: "ok", Data: data}), nil
+		data, _ := json.Marshal(wire.Status{
+			Pid:               strconv.Itoa(os.Getpid()),
+			StartedAt:         s.started.UTC().Format(time.RFC3339Nano),
+			UptimeNanoseconds: strconv.FormatInt(time.Since(s.started).Nanoseconds(), 10),
+			BuildId:           s.config.BuildID,
+			ProfileId:         s.config.ProfileID,
+			BackendGeneration: s.config.Generation,
+		})
+		return s.result(req, &envelope.Outcome{
+			Status: "ok",
+			Data:   data,
+		}), nil
 	}
 	method, exists := s.config.Methods[req.Method]
 	if !exists {
-		return s.result(req, &envelope.Outcome{Status: "unavailable", Code: "capability_unavailable"}), nil
+		return s.result(req, &envelope.Outcome{
+			Status: "unavailable",
+			Code:   "capability_unavailable",
+		}), nil
 	}
-	return wire.Response{}, &invocation{request: req, method: method}
+	return wire.Response{}, &invocation{
+		request: req,
+		method:  method,
+	}
 }
 
 // The exact next ordinary sequence under the connection nonce consumes its ID
@@ -222,10 +250,17 @@ func (s *Server) invoke(ctx context.Context, call *invocation) wire.Response {
 	if req.Params.OperationId != nil {
 		operationID = *req.Params.OperationId
 	}
-	outcome, err := call.method.Handle(ctx, envelope.Request{RequestID: req.Id, OperationID: operationID, Body: req.Params.Body})
+	outcome, err := call.method.Handle(ctx, envelope.Request{
+		RequestID:   req.Id,
+		OperationID: operationID,
+		Body:        req.Params.Body,
+	})
 	// Only the owner can establish the effect result. A handler failure is unknown.
 	if err != nil || outcome == nil {
-		return s.result(req, &envelope.Outcome{Status: "unknown", Code: "owner_outcome_unknown"})
+		return s.result(req, &envelope.Outcome{
+			Status: "unknown",
+			Code:   "owner_outcome_unknown",
+		})
 	}
 	return s.result(req, outcome)
 }
@@ -265,7 +300,15 @@ func (s *Server) handshake(req wire.Request) wire.Response {
 			caps = append(caps, name)
 		}
 	}
-	identity := wire.Identity{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: s.config.BuildID, ProfileId: s.config.ProfileID, BackendGeneration: s.config.Generation, Capabilities: caps, MaxFrameBytes: ipc.MaxFrameBytes}
+	identity := wire.Identity{
+		ProtocolMajor:     wire.ProtocolMajor,
+		ProtocolMinor:     wire.ProtocolMinor,
+		BuildId:           s.config.BuildID,
+		ProfileId:         s.config.ProfileID,
+		BackendGeneration: s.config.Generation,
+		Capabilities:      caps,
+		MaxFrameBytes:     ipc.MaxFrameBytes,
+	}
 	if s.config.SavedSettings {
 		identity.SavedSettings = &s.config.SavedSettings
 	}
@@ -274,16 +317,42 @@ func (s *Server) handshake(req wire.Request) wire.Response {
 	}
 	data, _ := json.Marshal(identity)
 	s.connected = true
-	return s.result(req, &envelope.Outcome{Status: "ok", Data: data})
+	return s.result(req, &envelope.Outcome{
+		Status: "ok",
+		Data:   data,
+	})
 }
 func (s *Server) context() wire.Context {
-	return wire.Context{ProfileId: s.config.ProfileID, BackendGeneration: s.config.Generation}
+	return wire.Context{
+		ProfileId:         s.config.ProfileID,
+		BackendGeneration: s.config.Generation,
+	}
 }
 func (s *Server) result(req wire.Request, outcome *envelope.Outcome) wire.Response {
-	return wire.Response{Jsonrpc: "2.0", Id: &req.Id, Result: &wire.Outcome{Status: outcome.Status, RequestId: req.Id, Context: s.context(), OperationId: req.Params.OperationId, Data: outcome.Data, Code: optional(outcome.Code), NativeRefusalReason: optional(outcome.NativeRefusalReason), RefusalReason: optional(outcome.RefusalReason)}}
+	return wire.Response{
+		Jsonrpc: "2.0",
+		Id:      &req.Id,
+		Result: &wire.Outcome{
+			Status:              outcome.Status,
+			RequestId:           req.Id,
+			Context:             s.context(),
+			OperationId:         req.Params.OperationId,
+			Data:                outcome.Data,
+			Code:                optional(outcome.Code),
+			NativeRefusalReason: optional(outcome.NativeRefusalReason),
+			RefusalReason:       optional(outcome.RefusalReason),
+		},
+	}
 }
 func fault(id string, code int32, message string) wire.Response {
-	return wire.Response{Jsonrpc: "2.0", Id: optional(id), Error: &wire.Fault{Code: code, Message: message}}
+	return wire.Response{
+		Jsonrpc: "2.0",
+		Id:      optional(id),
+		Error: &wire.Fault{
+			Code:    code,
+			Message: message,
+		},
+	}
 }
 func faulted(id string, code int32, message string) *wire.Response {
 	response := fault(id, code, message)

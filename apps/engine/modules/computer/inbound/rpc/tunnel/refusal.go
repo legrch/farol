@@ -8,7 +8,10 @@ import (
 
 // declined is what the owner did not answer with: refused, or unavailable where
 // a sample of the runtime found it.
-type declined struct{ status, code string }
+type declined struct {
+	status string
+	code   string
+}
 
 func (d declined) Error() string {
 	return d.status + ": " + d.code
@@ -26,7 +29,10 @@ func unavailable(code string) error {
 func refusal(err error) (*envelope.Outcome, error) {
 	var told declined
 	if errors.As(err, &told) {
-		return &envelope.Outcome{Status: told.status, Code: told.code}, nil
+		return &envelope.Outcome{
+			Status: told.status,
+			Code:   told.code,
+		}, nil
 	}
 	return nil, err
 }

@@ -10,7 +10,10 @@ func (c *Capability) Facts() host.Facts {
 		return host.Careful()
 	}
 	return host.Facts{
-		Closed: c.closed(), Configuring: c.held.Configuring,
-		Fresh: c.held.Fresh, Told: c.held.Resources.Clone(), Task: len(c.entries) > 0,
+		Closed:      c.closed(),
+		Configuring: c.held.Configuring,
+		Fresh:       c.held.Fresh,
+		Told:        c.held.Resources.Clone(),
+		Task:        len(c.entries) > 0,
 	}
 }

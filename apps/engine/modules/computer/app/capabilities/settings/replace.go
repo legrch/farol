@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -57,7 +57,7 @@ func (s *Capability) replace(ctx context.Context, command Replacing) *Replaced {
 	}
 	before := s.floored(original)
 	beginning := original.At("computer.pendingEdit") == nil && candidate.At("computer.pendingEdit") != nil
-	var lease peer.DocumentLease
+	var lease peerport.DocumentLease
 	kept, called := false, false
 	defer func() {
 		if !kept && lease != nil {
@@ -86,7 +86,7 @@ func (s *Capability) replace(ctx context.Context, command Replacing) *Replaced {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		var publisher peer.DocumentPublisher
+		var publisher peerport.DocumentPublisher
 		defer func() { s.owe(ctx, publisher, before, candidate) }()
 		if changed && s.authority != nil {
 			// A withdrawal that failed is not asked again.
@@ -111,17 +111,21 @@ func (s *Capability) replace(ctx context.Context, command Replacing) *Replaced {
 			return nil, err
 		}
 		called = true
-		written := s.deps.Documents.SaveConditional(repo.SaveConditionalParams{Expected: original, Next: candidate, Fence: repo.DocumentFence{
-			BeforeWrite: func() error {
-				if lease != nil && !lease.Verify(ctx) {
-					return errLease
-				}
-				return s.unmoved(original)
+		written := s.deps.Documents.SaveConditional(repoport.SaveConditionalParams{
+			Expected: original,
+			Next:     candidate,
+			Fence: repoport.DocumentFence{
+				BeforeWrite: func() error {
+					if lease != nil && !lease.Verify(ctx) {
+						return errLease
+					}
+					return s.unmoved(original)
+				},
+				BeforePublication: func() error {
+					return errors.Join(s.unmoved(original), ctx.Err())
+				},
 			},
-			BeforePublication: func() error {
-				return errors.Join(s.unmoved(original), ctx.Err())
-			},
-		}})
+		})
 		if written.Written == document.NotWritten {
 			return publication(document.NotWritten), nil
 		}
@@ -165,7 +169,10 @@ func (s *Capability) replace(ctx context.Context, command Replacing) *Replaced {
 		if publisher == nil {
 			s.amend(ctx)
 		}
-		return &Replaced{Written: document.Committed, Snapshot: snapshot}, nil
+		return &Replaced{
+			Written:  document.Committed,
+			Snapshot: snapshot,
+		}, nil
 	}()
 	switch {
 	case err == nil:

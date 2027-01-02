@@ -3,7 +3,7 @@ package authority
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -22,8 +22,9 @@ type ApplyResult struct {
 	Status Status
 	Code   string
 	// ConnectorStopped and SettingsStopped are those of a ChangeResult.
-	ConnectorStopped, SettingsStopped bool
-	capability.Held
+	ConnectorStopped bool
+	SettingsStopped  bool
+	capabilityport.Held
 	// WorkspaceID names a folder that was added.
 	WorkspaceID string
 	Revision    uint64
@@ -103,7 +104,11 @@ func (s *Capability) choose(ctx context.Context, cmd ApplyCommand, result *Apply
 		result.Status = Done
 		return nil
 	}
-	writer := Writer{Authority: s, Apply: checked.Apply, Announce: checked.Announce}
+	writer := Writer{
+		Authority: s,
+		Apply:     checked.Apply,
+		Announce:  checked.Announce,
+	}
 	// The record of a failure is not the owner's write; see Apply.
 	if checked.Found != nil {
 		writer = writer.byOwner()

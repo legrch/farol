@@ -10,8 +10,9 @@ import (
 )
 
 type replacement struct {
-	start, end int
-	text       string
+	start int
+	end   int
+	text  string
 }
 
 // Edits match simultaneously against the original LF-normalized UTF-8 view.
@@ -54,7 +55,11 @@ func editPayload(payload []byte, edits []mutation.TextEdit) ([]byte, error) {
 		if strings.Contains(searchable[start+1:], old) {
 			return nil, refusal("WORKSPACE_EDIT_NOT_UNIQUE")
 		}
-		changes = append(changes, replacement{start: start, end: start + len(old), text: next})
+		changes = append(changes, replacement{
+			start: start,
+			end:   start + len(old),
+			text:  next,
+		})
 	}
 	slices.SortFunc(changes, func(a, b replacement) int { return a.start - b.start })
 	var out strings.Builder

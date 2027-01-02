@@ -7,7 +7,9 @@ import (
 )
 
 // AdmitCommand carries the digest of the launch file the connection serves.
-type AdmitCommand struct{ Digest string }
+type AdmitCommand struct {
+	Digest string
+}
 
 type AdmitResult struct{}
 

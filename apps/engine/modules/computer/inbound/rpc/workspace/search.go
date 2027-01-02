@@ -15,9 +15,17 @@ import (
 )
 
 var searching = operation[wire.ComputerSearchRequest, *computerv1.SearchResponse]{
-	name: "Search", invalid: "invalid_search_request", departed: "native-workspace", envelope: unnumbered,
+	name:     "Search",
+	invalid:  "invalid_search_request",
+	departed: "native-workspace",
+	envelope: unnumbered,
 	refusal: func(request *wire.ComputerSearchRequest, decided *domain.WorkspaceFailure) any {
-		return wire.ComputerSearchRefusal{Request: request, Code: decided.Code, Source: decided.Source, Retry: "never"}
+		return wire.ComputerSearchRefusal{
+			Request: request,
+			Code:    decided.Code,
+			Source:  decided.Source,
+			Retry:   "never",
+		}
 	},
 	result: searchResult,
 }
@@ -33,7 +41,12 @@ func (*Server) Search(ctx context.Context, in *computerv1.SearchRequest) (*compu
 	if err != nil {
 		return nil, err
 	}
-	out, err := call.service.Search(ctx, workspacesvc.SearchQuery{Expected: bindingOf(in), WorkspaceID: in.GetWorkspaceId(), RelativePath: in.GetRelativePath(), Pattern: in.GetPattern()})
+	out, err := call.service.Search(ctx, workspacesvc.SearchQuery{
+		Expected:     bindingOf(in),
+		WorkspaceID:  in.GetWorkspaceId(),
+		RelativePath: in.GetRelativePath(),
+		Pattern:      in.GetPattern(),
+	})
 	if err != nil {
 		return nil, call.answer(err, workspace.DisclosedSearch)
 	}
@@ -45,11 +58,30 @@ func (*Server) Search(ctx context.Context, in *computerv1.SearchRequest) (*compu
 		if !found(match, in.GetRelativePath()) {
 			return nil, errInvalid
 		}
-		matches = append(matches, &computerv1.SearchMatch{Path: match.Path, Line: match.Line, Text: match.Text, Truncated: match.Truncated})
+		matches = append(matches, &computerv1.SearchMatch{
+			Path:      match.Path,
+			Line:      match.Line,
+			Text:      match.Text,
+			Truncated: match.Truncated,
+		})
 	}
-	return &computerv1.SearchResponse{OwnerId: in.GetOwnerId(), SessionId: in.GetSessionId(), TaskId: in.GetTaskId(), TaskEpoch: in.GetTaskEpoch(),
-		ParticipantId: in.GetParticipantId(), TurnId: in.GetTurnId(), Generation: in.GetGeneration(), CallId: in.GetCallId(), WorkspaceId: in.GetWorkspaceId(), RelativePath: in.GetRelativePath(),
-		Pattern: in.GetPattern(), Matches: matches, ResultLimited: out.ResultLimited, ScanLimited: out.ScanLimited, Unshown: unshown(out.Unshown)}, nil
+	return &computerv1.SearchResponse{
+		OwnerId:       in.GetOwnerId(),
+		SessionId:     in.GetSessionId(),
+		TaskId:        in.GetTaskId(),
+		TaskEpoch:     in.GetTaskEpoch(),
+		ParticipantId: in.GetParticipantId(),
+		TurnId:        in.GetTurnId(),
+		Generation:    in.GetGeneration(),
+		CallId:        in.GetCallId(),
+		WorkspaceId:   in.GetWorkspaceId(),
+		RelativePath:  in.GetRelativePath(),
+		Pattern:       in.GetPattern(),
+		Matches:       matches,
+		ResultLimited: out.ResultLimited,
+		ScanLimited:   out.ScanLimited,
+		Unshown:       unshown(out.Unshown),
+	}, nil
 }
 
 // found reports whether match is one line of a file in the selected folder.
@@ -78,7 +110,12 @@ func within(path, selected string) bool {
 func searchResult(out *computerv1.SearchResponse) (any, error) {
 	matches := make([]wire.ComputerSearchMatch, 0, len(out.GetMatches()))
 	for _, match := range out.GetMatches() {
-		shown := wire.ComputerSearchMatch{Path: match.GetPath(), Line: desktopenvelope.Decimal(match.GetLine()), Text: match.GetText(), Truncated: match.GetTruncated()}
+		shown := wire.ComputerSearchMatch{
+			Path:      match.GetPath(),
+			Line:      desktopenvelope.Decimal(match.GetLine()),
+			Text:      match.GetText(),
+			Truncated: match.GetTruncated(),
+		}
 		// The schema of the whole answer does not look into this list.
 		if desktopenvelope.ValidateValue("ComputerSearchMatch", shown) != nil {
 			return nil, errInvalid
@@ -89,9 +126,23 @@ func searchResult(out *computerv1.SearchResponse) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return wire.ComputerSearchResponse{OwnerId: out.GetOwnerId(), SessionId: out.GetSessionId(), TaskId: out.GetTaskId(), TaskEpoch: desktopenvelope.Decimal(out.GetTaskEpoch()),
-		ParticipantId: out.GetParticipantId(), TurnId: out.GetTurnId(), Generation: desktopenvelope.Decimal(out.GetGeneration()), CallId: out.GetCallId(), WorkspaceId: out.GetWorkspaceId(), RelativePath: out.GetRelativePath(),
-		Pattern: out.GetPattern(), Matches: encoded, ResultLimited: out.GetResultLimited(), ScanLimited: out.GetScanLimited(), Unshown: unshownResult(out.GetUnshown())}, nil
+	return wire.ComputerSearchResponse{
+		OwnerId:       out.GetOwnerId(),
+		SessionId:     out.GetSessionId(),
+		TaskId:        out.GetTaskId(),
+		TaskEpoch:     desktopenvelope.Decimal(out.GetTaskEpoch()),
+		ParticipantId: out.GetParticipantId(),
+		TurnId:        out.GetTurnId(),
+		Generation:    desktopenvelope.Decimal(out.GetGeneration()),
+		CallId:        out.GetCallId(),
+		WorkspaceId:   out.GetWorkspaceId(),
+		RelativePath:  out.GetRelativePath(),
+		Pattern:       out.GetPattern(),
+		Matches:       encoded,
+		ResultLimited: out.GetResultLimited(),
+		ScanLimited:   out.GetScanLimited(),
+		Unshown:       unshownResult(out.GetUnshown()),
+	}, nil
 }
 
 func control(r rune) bool {

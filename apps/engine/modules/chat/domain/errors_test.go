@@ -9,10 +9,14 @@ import (
 
 func TestRefusalTexts(t *testing.T) {
 	for err, code := range map[error]string{
-		ErrCapacity: "TASK_CAPACITY_REACHED", ErrDuplicate: "LIVE_TASK_IDENTITY_DUPLICATE",
-		ErrOccupied: "LIVE_TASK_REGISTRY_NOT_EMPTY", ErrConversationValue: "live task value is not storable",
-		ErrRevision: "live task revision is exhausted", ErrConversationMissing: "TASK_NOT_FOUND", ErrIdle: "TASK_NOT_RUNNING",
-		ErrStale: "live task admission was replaced",
+		ErrCapacity:            "TASK_CAPACITY_REACHED",
+		ErrDuplicate:           "LIVE_TASK_IDENTITY_DUPLICATE",
+		ErrOccupied:            "LIVE_TASK_REGISTRY_NOT_EMPTY",
+		ErrConversationValue:   "live task value is not storable",
+		ErrRevision:            "live task revision is exhausted",
+		ErrConversationMissing: "TASK_NOT_FOUND",
+		ErrIdle:                "TASK_NOT_RUNNING",
+		ErrStale:               "live task admission was replaced",
 	} {
 		if err.Error() != code {
 			t.Errorf("%v, want %s", err, code)
@@ -34,7 +38,10 @@ func TestEveryReasonWroteNothing(t *testing.T) {
 
 func TestARefusalSaysItsCodeAndKeepsItsCause(t *testing.T) {
 	cause := errors.New("cause")
-	var err error = &TurnRefusal{Code: "code", Err: cause}
+	var err error = &TurnRefusal{
+		Code: "code",
+		Err:  cause,
+	}
 	if err.Error() != "code" || !errors.Is(err, cause) {
 		t.Fatal(err)
 	}

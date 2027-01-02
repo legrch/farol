@@ -3,7 +3,7 @@ package bridge
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
@@ -12,7 +12,7 @@ import (
 // wait for this one without a limit. Under an original stop nothing is asked
 // unless a session is open. The owner's Stop over an open or a close that ended
 // unknown settles the session instead.
-func (s *Capability) Close(ctx context.Context, order capability.CloseOrder) (connector.Closure, error) {
+func (s *Capability) Close(ctx context.Context, order capabilityport.CloseOrder) (connector.Closure, error) {
 	s.Closes.Lock()
 	defer s.Closes.Unlock()
 	if order.OriginalStopParent != "" {
@@ -52,7 +52,7 @@ func (s *Capability) settle(ctx context.Context, clientGone bool) error {
 }
 
 // close asks the session for one close of what was opened here.
-func (s *Capability) close(ctx context.Context, order capability.CloseOrder) (connector.Closure, error) {
+func (s *Capability) close(ctx context.Context, order capabilityport.CloseOrder) (connector.Closure, error) {
 	none := connector.Closure{}
 	// A close under way needs no mark of its own: closes admits one at a time,
 	// and the session stays current, which refuses an open, until it ends.
@@ -75,20 +75,32 @@ func (s *Capability) close(ctx context.Context, order capability.CloseOrder) (co
 		return none, err
 	}
 	s.current, s.closure, s.consumed, s.ended = nil, &closed, false, order.Ended
-	return connector.Closure{Closed: true, Binding: closed.Binding, Recovery: closed.Recovery,
-		OperationID: operation, Digest: digest}, nil
+	return connector.Closure{
+		Closed:      true,
+		Binding:     closed.Binding,
+		Recovery:    closed.Recovery,
+		OperationID: operation,
+		Digest:      digest,
+	}, nil
 }
 
 // acknowledged asks one close within its bound and answers its receipt. The
 // session retains the receipt's digest as part of the close itself, so it is
 // taken before the session answers.
-func (s *Capability) acknowledged(ctx context.Context, operation string, current identity.Binding, order capability.CloseOrder) (connector.CloseReceipt, string, error) {
+func (s *Capability) acknowledged(ctx context.Context, operation string, current identity.Binding, order capabilityport.CloseOrder) (connector.CloseReceipt, string, error) {
 	id := s.Home.Identity()
 	receipt, digest := connector.CloseReceipt{Binding: current}, ""
 	byOwner := order.Ended == connector.EndedByOwner
-	command := connector.CloseCommand{OperationID: operation, Binding: current, OriginalStopParent: order.OriginalStopParent,
-		Ordinary: !byOwner, OwnerStop: byOwner, ClientGone: order.ClientGone,
-		OwnerID: id.OwnerID, ComputerID: id.ComputerID}
+	command := connector.CloseCommand{
+		OperationID:        operation,
+		Binding:            current,
+		OriginalStopParent: order.OriginalStopParent,
+		Ordinary:           !byOwner,
+		OwnerStop:          byOwner,
+		ClientGone:         order.ClientGone,
+		OwnerID:            id.OwnerID,
+		ComputerID:         id.ComputerID,
+	}
 	acknowledge := func(recovery string) (_ string, err error) {
 		receipt.Recovery = recovery
 		digest, err = s.Digests.CloseDigest(receipt)

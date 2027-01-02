@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -79,7 +79,11 @@ func (f *pipeFixture) Launch(ctx context.Context, s Selection) (Process, error) 
 		return nil, domain.ErrUnavailable
 	}
 	c, server := net.Pipe()
-	p := &pipeProcess{Conn: c, fixture: f, done: make(chan struct{})}
+	p := &pipeProcess{
+		Conn:    c,
+		fixture: f,
+		done:    make(chan struct{}),
+	}
 	go func() {
 		defer close(p.done)
 		defer server.Close()
@@ -110,7 +114,11 @@ func (f *pipeFixture) Launch(ctx context.Context, s Selection) (Process, error) 
 			if !ok {
 				return
 			}
-			request := fixtureRequest{id: m["id"], method: method, params: params}
+			request := fixtureRequest{
+				id:     m["id"],
+				method: method,
+				params: params,
+			}
 			f.mu.Lock()
 			f.requests = append(f.requests, request)
 			f.mu.Unlock()
@@ -130,7 +138,10 @@ func (f *pipeFixture) Launch(ctx context.Context, s Selection) (Process, error) 
 			if f.badID == method {
 				id = json.RawMessage("99999")
 			}
-			response, err := json.Marshal(map[string]any{"id": id, "result": result})
+			response, err := json.Marshal(map[string]any{
+				"id":     id,
+				"result": result,
+			})
 			if err != nil {
 				return
 			}
@@ -222,25 +233,78 @@ func (f *pipeFixture) response(r fixtureRequest) (any, bool) {
 	b := s.Binding
 	switch r.method {
 	case "initialize":
-		return map[string]any{"codexHome": s.ExpectedCodexHome, "platformFamily": "unix", "platformOs": "macos", "userAgent": "source-only-fixture"}, false
+		return map[string]any{
+			"codexHome":      s.ExpectedCodexHome,
+			"platformFamily": "unix",
+			"platformOs":     "macos",
+			"userAgent":      "source-only-fixture",
+		}, false
 	case "model/list":
-		return map[string]any{"data": []any{map[string]any{"id": "catalogue-id", "model": b.Model, "displayName": "Fixture Model", "hidden": false, "supportedReasoningEfforts": []any{map[string]any{"reasoningEffort": "high"}}, "defaultReasoningEffort": "high"}}, "nextCursor": nil}, false
+		return map[string]any{
+			"data": []any{map[string]any{
+				"id":                        "catalogue-id",
+				"model":                     b.Model,
+				"displayName":               "Fixture Model",
+				"hidden":                    false,
+				"supportedReasoningEfforts": []any{map[string]any{"reasoningEffort": "high"}},
+				"defaultReasoningEffort":    "high",
+			}},
+			"nextCursor": nil,
+		}, false
 	case "project/list":
-		return map[string]any{"data": []any{map[string]any{"id": b.ProjectID, "roots": []any{map[string]any{"path": b.Project.Path}}}}, "nextCursor": nil}, false
+		return map[string]any{
+			"data": []any{map[string]any{
+				"id":    b.ProjectID,
+				"roots": []any{map[string]any{"path": b.Project.Path}},
+			}},
+			"nextCursor": nil,
+		}, false
 	case "thread/start", "thread/resume":
 		kind := "readOnly"
 		if s.Sandbox == "workspace-write" {
 			kind = "workspaceWrite"
 		}
-		return map[string]any{"thread": map[string]any{"id": "thread-exact", "projectId": b.ProjectID, "cwd": b.Writer.Path}, "cwd": b.Writer.Path, "model": b.Model, "approvalPolicy": s.ApprovalPolicy, "sandbox": map[string]any{"type": kind}}, false
+		return map[string]any{
+			"thread": map[string]any{
+				"id":        "thread-exact",
+				"projectId": b.ProjectID,
+				"cwd":       b.Writer.Path,
+			},
+			"cwd":            b.Writer.Path,
+			"model":          b.Model,
+			"approvalPolicy": s.ApprovalPolicy,
+			"sandbox":        map[string]any{"type": kind},
+		}, false
 	case "turn/start":
 		return map[string]any{"turn": map[string]any{"id": "turn-exact"}}, false
 	case "thread/read":
-		return map[string]any{"thread": map[string]any{"id": "thread-exact", "projectId": b.ProjectID, "cwd": b.Writer.Path, "model": b.Model}}, false
+		return map[string]any{"thread": map[string]any{
+			"id":        "thread-exact",
+			"projectId": b.ProjectID,
+			"cwd":       b.Writer.Path,
+			"model":     b.Model,
+		}}, false
 	case "thread/turns/list":
-		return map[string]any{"data": []any{map[string]any{"id": "turn-exact", "status": "completed"}}, "nextCursor": nil}, false
+		return map[string]any{
+			"data": []any{map[string]any{
+				"id":     "turn-exact",
+				"status": "completed",
+			}},
+			"nextCursor": nil,
+		}, false
 	case "thread/items/list":
-		return map[string]any{"data": []any{map[string]any{"turnId": "turn-exact", "item": map[string]any{"id": "final-exact", "type": "agentMessage", "phase": "final_answer", "text": "source-only final"}}}, "nextCursor": nil}, false
+		return map[string]any{
+			"data": []any{map[string]any{
+				"turnId": "turn-exact",
+				"item": map[string]any{
+					"id":    "final-exact",
+					"type":  "agentMessage",
+					"phase": "final_answer",
+					"text":  "source-only final",
+				},
+			}},
+			"nextCursor": nil,
+		}, false
 	}
 	return nil, true
 }
@@ -257,14 +321,56 @@ func (f *pipeFixture) seen(method string) []fixtureRequest {
 }
 func testSelection() Selection {
 	start := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
-	return Selection{FullShell: true, Binding: task.Binding{Provider: task.Codex, ProfileID: "fixture-profile", HostID: "selected-host", ProjectID: "saved-project", WorkspaceID: "writer", Project: task.Root{Path: "/fixture/project", Device: "1", Inode: "10", GitCommonDirectory: "/fixture/project/.git"}, Writer: task.Root{Path: "/fixture/writer", Device: "1", Inode: "11", GitCommonDirectory: "/fixture/project/.git"}, ModelAlias: "selected", Model: "fixture-model", Effort: "high", ConfigDigest: strings.Repeat("a", 64)}, ExecutablePath: "/fixture/bin/codex", ExecutableSHA256: strings.Repeat("b", 64), SocketPath: "/fixture/codex.sock", ExpectedCodexHome: "/fixture/provider-home", ScratchRoot: "/fixture/scratch", Protocol: "codex-app-server/v2", SchemaSHA256: strings.Repeat("c", 64), Sandbox: "workspace-write", ApprovalPolicy: "never", GrantedAt: start, ExpiresAt: start.Add(time.Hour)}
+	return Selection{
+		FullShell: true,
+		Binding: task.Binding{
+			Provider:    task.Codex,
+			ProfileID:   "fixture-profile",
+			HostID:      "selected-host",
+			ProjectID:   "saved-project",
+			WorkspaceID: "writer",
+			Project: task.Root{
+				Path:               "/fixture/project",
+				Device:             "1",
+				Inode:              "10",
+				GitCommonDirectory: "/fixture/project/.git",
+			},
+			Writer: task.Root{
+				Path:               "/fixture/writer",
+				Device:             "1",
+				Inode:              "11",
+				GitCommonDirectory: "/fixture/project/.git",
+			},
+			ModelAlias:   "selected",
+			Model:        "fixture-model",
+			Effort:       "high",
+			ConfigDigest: strings.Repeat("a", 64),
+		},
+		ExecutablePath:    "/fixture/bin/codex",
+		ExecutableSHA256:  strings.Repeat("b", 64),
+		SocketPath:        "/fixture/codex.sock",
+		ExpectedCodexHome: "/fixture/provider-home",
+		ScratchRoot:       "/fixture/scratch",
+		Protocol:          "codex-app-server/v2",
+		SchemaSHA256:      strings.Repeat("c", 64),
+		Sandbox:           "workspace-write",
+		ApprovalPolicy:    "never",
+		GrantedAt:         start,
+		ExpiresAt:         start.Add(time.Hour),
+	}
 }
 func newFixture(t *testing.T) (*Client, *pipeFixture) {
 	t.Helper()
 	s := testSelection()
 	f := &pipeFixture{selection: s}
 	f.valid.Store(true)
-	c, err := New(Options{Selection: s, Boundary: f, Now: func() time.Time { return s.GrantedAt.Add(time.Minute) }, Recheck: func(context.Context, task.Binding) error { return nil }, RecheckDispatch: fixtureDispatchCheck})
+	c, err := New(Options{
+		Selection:       s,
+		Boundary:        f,
+		Now:             func() time.Time { return s.GrantedAt.Add(time.Minute) },
+		Recheck:         func(context.Context, task.Binding) error { return nil },
+		RecheckDispatch: fixtureDispatchCheck,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -275,11 +381,27 @@ func newFixture(t *testing.T) (*Client, *pipeFixture) {
 	})
 	return c, f
 }
-func dispatch(s Selection, id string) client.Dispatch {
-	return client.Dispatch{Intent: task.Intent{OperationID: id, TaskID: "task-exact", Digest: strings.Repeat("d", 64), Action: task.Create, Binding: s.Binding, Parent: task.Parent{ThreadID: "initiator", TurnID: "initiator-turn"}}, Message: "source-only bounded request"}
+func dispatch(s Selection, id string) clientport.Dispatch {
+	return clientport.Dispatch{
+		Intent: task.Intent{
+			OperationID: id,
+			TaskID:      "task-exact",
+			Digest:      strings.Repeat("d", 64),
+			Action:      task.Create,
+			Binding:     s.Binding,
+			Parent: task.Parent{
+				ThreadID: "initiator",
+				TurnID:   "initiator-turn",
+			},
+		},
+		Message: "source-only bounded request",
+	}
 }
 func completeRef() task.Reference {
-	return task.Reference{ThreadID: "thread-exact", TurnID: "turn-exact"}
+	return task.Reference{
+		ThreadID: "thread-exact",
+		TurnID:   "turn-exact",
+	}
 }
 
 // Explicit fake policy, not native Parent/Task authority qualification.

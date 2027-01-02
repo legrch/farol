@@ -3,7 +3,7 @@ package registry
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	registrysvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -16,7 +16,7 @@ var deleting = invocation.Call[wire.TaskContextDelete, *chatv1.ContextDeletion]{
 // DeleteContext removes the context of a task that is gone. It may wait as
 // recovery does.
 func (s *Server) DeleteContext(ctx context.Context, in *chatv1.ContextDelete) (*chatv1.ContextDeletion, error) {
-	result, err := s.tasks.DeleteContext(ctx, registry.DeleteContextCommand{ID: in.GetTaskId()})
+	result, err := s.tasks.DeleteContext(ctx, registrysvc.DeleteContextCommand{ID: in.GetTaskId()})
 	if err != nil {
 		return nil, err
 	}

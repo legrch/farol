@@ -9,7 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
@@ -31,7 +31,10 @@ func (w *world) stopAnswered() {
 // A Stop that wrote nothing leaves no write for the resume to see, so the run
 // that was under way must still start nothing.
 func TestNoRunStartsAfterAnOwnersStop(t *testing.T) {
-	for name, answered := range map[string]bool{"under way": false, "answered": true} {
+	for name, answered := range map[string]bool{
+		"under way": false,
+		"answered":  true,
+	} {
 		t.Run(name, func(t *testing.T) {
 			w := compose(t, ready())
 			w.launch(unsettled)
@@ -39,7 +42,7 @@ func TestNoRunStartsAfterAnOwnersStop(t *testing.T) {
 			// which this engine stops the connector and owes it back.
 			w.state.Running = true
 			w.write(func(d *document.Object) *document.Object { return marked(older(d)) })
-			w.verify = func(_ context.Context, check capability.ResumeVerification) capability.ResumeAnswer {
+			w.verify = func(_ context.Context, check capabilityport.ResumeVerification) capabilityport.ResumeAnswer {
 				if check.Confirms == nil {
 					w.stopTaken()
 					if answered {
@@ -60,11 +63,11 @@ func TestNoRunStartsAfterAnOwnersStop(t *testing.T) {
 func TestStopCancelsTheStartAndWaitsForItsEnd(t *testing.T) {
 	w := compose(t, ready())
 	entered, leave := make(chan struct{}), make(chan struct{})
-	w.start = func(ctx context.Context) capability.ConnectionAnswer {
+	w.start = func(ctx context.Context) capabilityport.ConnectionAnswer {
 		close(entered)
 		<-ctx.Done()
 		<-leave
-		return capability.ConnectionAnswer{Status: connector.RecordUnknown}
+		return capabilityport.ConnectionAnswer{Status: connector.RecordUnknown}
 	}
 	launched := make(chan outcome)
 	go func() { launched <- w.launch() }()
@@ -102,7 +105,7 @@ func TestStopWaitsForTheDrainAndDoesNotInterruptIt(t *testing.T) {
 	w := compose(t, marked(ready()))
 	w.state.Running = true
 	entered, leave := make(chan struct{}), make(chan struct{})
-	w.stop = func() capability.ConnectionAnswer {
+	w.stop = func() capabilityport.ConnectionAnswer {
 		close(entered)
 		<-leave
 		return stopped

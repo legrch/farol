@@ -23,16 +23,19 @@ type Read interface {
 // Root qualification owns no approval or live membership. HOME is independent
 // from the physical profile and selects only the already trusted filesystem port.
 type Launch[R Read, S any] struct {
-	Profile                   profile.Binding
-	OwnerID, ComputerID, Home string
-	StoreMode                 string
+	Profile    profile.Binding
+	OwnerID    string
+	ComputerID string
+	Home       string
+	StoreMode  string
 	// Recovery is an explicit existing-store route, never a constructor fallback.
-	StartupMode                   string
-	HostLifetimeID, ChildLaunchID string
-	PreviousHostDrainConfirmed    bool
-	SettingsMutations             bool
-	SavedSettings                 bool
-	CodexRead                     R
+	StartupMode                string
+	HostLifetimeID             string
+	ChildLaunchID              string
+	PreviousHostDrainConfirmed bool
+	SettingsMutations          bool
+	SavedSettings              bool
+	CodexRead                  R
 	// StateDirectory is the one directory holding the native profile, the live
 	// tasks and the shared admission lease. serve always names one; a
 	// composition of its own may not.
@@ -101,13 +104,21 @@ func (l Launch[R, S]) Fresh() bool {
 type Needs struct {
 	// Session is a fresh session, State what lives in a state directory,
 	// Mutations the mutation storage and Read the coding tasks.
-	Session, State, Mutations, Read bool
+	Session   bool
+	State     bool
+	Mutations bool
+	Read      bool
 }
 
 // Required says which of those owners this launch needs.
 func (l Launch[R, S]) Required() Needs {
 	var none R
-	return Needs{Session: l.Fresh(), State: l.StateDirectory != "", Mutations: l.SettingsMutations, Read: l.CodexRead != none}
+	return Needs{
+		Session:   l.Fresh(),
+		State:     l.StateDirectory != "",
+		Mutations: l.SettingsMutations,
+		Read:      l.CodexRead != none,
+	}
 }
 
 // Mutations says whether this launch's profile takes mutations; a serve without

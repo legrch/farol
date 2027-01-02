@@ -5,7 +5,7 @@ package codex
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
@@ -40,22 +40,22 @@ func NewConnections(string) *Connections {
 	return &Connections{}
 }
 
-func (*Connections) Attach(context.Context, client.CodexHost) (client.CodexConnection, error) {
+func (*Connections) Attach(context.Context, clientport.CodexHost) (clientport.CodexConnection, error) {
 	return nil, &domain.CodexFailure{Code: codex.RouteUnavailable}
 }
 
 // Daemon asks nothing here.
 type Daemon struct{}
 
-func NewDaemon(string, string, client.Signatures) *Daemon {
+func NewDaemon(string, string, clientport.Signatures) *Daemon {
 	return &Daemon{}
 }
 
-func (*Daemon) Ensure(context.Context, client.CodexHost) (codex.Server, error) {
+func (*Daemon) Ensure(context.Context, clientport.CodexHost) (codex.Server, error) {
 	return codex.Server{}, &domain.CodexFailure{Code: codex.DaemonUnavailable}
 }
 
-func (*Daemon) Find(context.Context, client.CodexHost) (codex.Server, bool, error) {
+func (*Daemon) Find(context.Context, clientport.CodexHost) (codex.Server, bool, error) {
 	return codex.Server{}, false, &domain.CodexFailure{Code: codex.DaemonUnavailable}
 }
 

@@ -50,7 +50,10 @@ func TestTheHeldPreviewIsJudgedAndNothingIsWritten(t *testing.T) {
 	s, e := started(t)
 	prepared(t, s, attach(one))
 	e.done = nil
-	if got := ask(t, s, operation.Attachment, one, facts()).Verdict; got != (task.Verdict{Stands: true, Confirmable: true}) {
+	if got := ask(t, s, operation.Attachment, one, facts()).Verdict; got != (task.Verdict{
+		Stands:      true,
+		Confirmable: true,
+	}) {
 		t.Fatal(got)
 	}
 	did(t, e, "verify")

@@ -16,9 +16,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -38,19 +38,20 @@ var (
 // admission commits.
 type Deps struct {
 	// Effects and State are each one non-recursive lock.
-	Effects, State gate.Gate
-	Root           capability.IntentRoot
+	Effects        gate.Gate
+	State          gate.Gate
+	Root           capabilityport.IntentRoot
 	Claim          func(string) error
 	ClaimAdmission func(string) (bool, error)
-	Store          repo.IntentStore
+	Store          repoport.IntentStore
 	Identity       func() authority.PublicationIdentity
 	Clock          clock.Clock
-	Approvals      func() peer.IntentClock
+	Approvals      func() peerport.IntentClock
 	NewID          func() (string, error)
 	ValidID        func(string) bool
 	Unavailable    func() error
-	Issue          func(repo.AccessRepository, peer.CurrentTaskAdmission, clock.Clock, authority.Participant, authority.Approval) (capability.IntentIssuer, error)
-	Route          func(peer.CurrentTaskAdmission, authority.Participant, authority.Approval) (capability.IntentRoute, error)
+	Issue          func(repoport.AccessRepository, peerport.CurrentTaskAdmission, clock.Clock, authority.Participant, authority.Approval) (capabilityport.IntentIssuer, error)
+	Route          func(peerport.CurrentTaskAdmission, authority.Participant, authority.Approval) (capabilityport.IntentRoute, error)
 }
 
 // Service is the read intent owner.
@@ -59,31 +60,32 @@ type Service struct {
 	// Guarded by Effects. chat admits previews of a Chat composition; shared is
 	// the Chat owner that also promotes them and serves their follow-ups, and
 	// admits once installed.
-	chat   peer.IntentChat
-	shared peer.IntentChat
+	chat   peerport.IntentChat
+	shared peerport.IntentChat
 	// captured is written under Effects and read under Effects and State.
 	captured map[string]*preview
 	// Guarded by State.
-	tasks, turns map[string]bool
+	tasks map[string]bool
+	turns map[string]bool
 }
 
 // preview is one admitted owner, retained before Computer IO. Body IDs only
 // select it after exact receipt comparison; they never create it.
 type preview struct {
-	owner   peer.IntentOwner
+	owner   peerport.IntentOwner
 	binding intent.Binding
 	fence   uint64
 
 	// Installed together inside the admission's commit.
 	admission  *intent.Receipt
-	issuer     capability.IntentIssuer
+	issuer     capabilityport.IntentIssuer
 	clock      clock.Clock
-	access     repo.AccessRepository
-	activation capability.IntentRoot
+	access     repoport.AccessRepository
+	activation capabilityport.IntentRoot
 	seal       seal
-	issue      func(repo.AccessRepository, peer.CurrentTaskAdmission, clock.Clock, authority.Participant, authority.Approval) (capability.IntentIssuer, error)
+	issue      func(repoport.AccessRepository, peerport.CurrentTaskAdmission, clock.Clock, authority.Participant, authority.Approval) (capabilityport.IntentIssuer, error)
 
-	account        peer.IntentAccount
+	account        peerport.IntentAccount
 	accountInput   *Confirmation
 	accountReceipt *Approved
 	modelInput     [32]byte
@@ -109,7 +111,12 @@ func New(d Deps) (*Service, error) {
 		d.Clock == nil || d.Approvals == nil || d.NewID == nil || d.ValidID == nil || d.Unavailable == nil || d.Issue == nil || d.Route == nil {
 		return nil, errDependencies
 	}
-	return &Service{deps: d, captured: make(map[string]*preview), tasks: make(map[string]bool), turns: make(map[string]bool)}, nil
+	return &Service{
+		deps:     d,
+		captured: make(map[string]*preview),
+		tasks:    make(map[string]bool),
+		turns:    make(map[string]bool),
+	}, nil
 }
 
 // lookup selects the preview of one exact receipt. The caller holds Effects, or
@@ -128,7 +135,7 @@ func (s *Service) lookup(receipt intent.Receipt) (*preview, error) {
 }
 
 // Attach gives the Service its Chat owner at composition, before it serves.
-func Attach(s *Service, chat peer.IntentChat) error {
+func Attach(s *Service, chat peerport.IntentChat) error {
 	s.deps.Effects.Lock()
 	defer s.deps.Effects.Unlock()
 	if chat == nil {
@@ -141,14 +148,16 @@ func Attach(s *Service, chat peer.IntentChat) error {
 // ChatHost is what composition reads of the Chat host whose turns the read
 // intents of a root become.
 type ChatHost struct {
-	ProfileID, BackendGeneration, Owner string
+	ProfileID         string
+	BackendGeneration string
+	Owner             string
 }
 
 // Share installs the shared Chat owner once, before the first admission:
 // promotion and every later follow-up must reach the facade that admitted. It
 // refuses a Chat host of another profile, backend or owner than the Computer
 // root.
-func Share(s *Service, chat peer.IntentChat, host ChatHost, root authority.PublicationIdentity) error {
+func Share(s *Service, chat peerport.IntentChat, host ChatHost, root authority.PublicationIdentity) error {
 	if host.ProfileID != root.ProfileID || host.BackendGeneration != root.BackendGeneration || host.Owner != root.OwnerID {
 		return workspace.Unavailable()
 	}

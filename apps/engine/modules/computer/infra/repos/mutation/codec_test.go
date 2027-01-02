@@ -13,7 +13,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -48,7 +48,16 @@ func TestV1PreparedAndCompletedExactBytes(t *testing.T) {
 }
 func TestV1FailureVocabularyAndGoOnlyLimits(t *testing.T) {
 	_, _, s := fixture()
-	for _, f := range []mutation.Failure{{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}, {Code: "WORKSPACE_NOT_FOUND", Source: "native-workspace"}, {Code: "AUTHORITY_EXPIRED", Source: "task-grant"}} {
+	for _, f := range []mutation.Failure{{
+		Code:   "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+		Source: "operation-store",
+	}, {
+		Code:   "WORKSPACE_NOT_FOUND",
+		Source: "native-workspace",
+	}, {
+		Code:   "AUTHORITY_EXPIRED",
+		Source: "task-grant",
+	}} {
 		next, err := s.Refuse(f)
 		if err != nil {
 			t.Fatal(err)
@@ -62,7 +71,13 @@ func TestV1FailureVocabularyAndGoOnlyLimits(t *testing.T) {
 			t.Fatal("failure converted", err)
 		}
 	}
-	for _, f := range []mutation.Failure{{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store"}, {Code: "AUTHORITY_EXPIRED", Source: "authority-store"}} {
+	for _, f := range []mutation.Failure{{
+		Code:   "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
+		Source: "authority-store",
+	}, {
+		Code:   "AUTHORITY_EXPIRED",
+		Source: "authority-store",
+	}} {
 		next, err := s.Refuse(f)
 		if err != nil {
 			t.Fatal(err)
@@ -149,10 +164,32 @@ func connectorV3Fixture(t *testing.T) (*Repo, *memory, *mutation.State) {
 	t.Helper()
 	r, m, _ := fixture()
 	b := mutation.Binding{
-		Identity:           mutation.Identity{Scope: mutation.ScopeConnector, OperationID: "op", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"},
-		ComputerGeneration: 7, WorkspaceID: "work", RelativePath: "file.md", RequestDigest: strings.Repeat("a", 64),
-		Connector: mutation.ConnectorOrigin{Client: identity.ChatGPT, BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 2,
-			SessionID: "session", TaskID: "task", ParticipantID: "participant", TurnID: "turn", CallID: "call", TaskEpoch: 3, Generation: 4, Operation: mutation.WriteKind},
+		Identity: mutation.Identity{
+			Scope:       mutation.ScopeConnector,
+			OperationID: "op",
+			OwnerID:     "owner",
+			ProfileID:   "profile",
+			ComputerID:  "computer",
+		},
+		ComputerGeneration: 7,
+		WorkspaceID:        "work",
+		RelativePath:       "file.md",
+		RequestDigest:      strings.Repeat("a", 64),
+		Connector: mutation.ConnectorOrigin{
+			Client:              identity.ChatGPT,
+			BuildID:             "build",
+			BackendGeneration:   "backend",
+			RuntimeID:           "runtime",
+			ConnectorGeneration: 2,
+			SessionID:           "session",
+			TaskID:              "task",
+			ParticipantID:       "participant",
+			TurnID:              "turn",
+			CallID:              "call",
+			TaskEpoch:           3,
+			Generation:          4,
+			Operation:           mutation.WriteKind,
+		},
 	}
 	s, err := mutation.NewPrepared(b)
 	if err != nil {
@@ -167,9 +204,10 @@ func TestConnectorV3CanonicalFixtureAndLegacyNamespaces(t *testing.T) {
 	_, _, owner := ownerFixture(t)
 	digest := strings.Repeat("a", 64)
 	cases := []struct {
-		name          string
-		state         *mutation.State
-		raw, keyInput string
+		name     string
+		state    *mutation.State
+		raw      string
+		keyInput string
 	}{
 		{"v1", task, `{"schemaVersion":1,"kind":"workspace_mutation","record":{"identity":{"operationId":"op","ownerId":"owner","sessionId":"session","taskId":"task","taskEpoch":7,"participantId":"participant"},"workspaceId":"work","requestDigest":"` + digest + `","phase":"prepared","outcome":null}}` + "\n", `["op","owner","session","task",7,"participant"]`},
 		{"v2", owner, `{"schemaVersion":2,"kind":"workspace_owner_mutation","record":{"identity":{"scope":"owner-settings","operationId":"op","ownerId":"owner","profileId":"profile","computerId":"computer"},"computerGeneration":7,"workspaceId":"work","relativePath":"file.md","requestDigest":"` + digest + `","phase":"prepared","outcome":null}}` + "\n", `["owner-settings-v2","op","owner","profile","computer"]`},
@@ -229,7 +267,12 @@ func TestConnectorV3RoundTripPhases(t *testing.T) {
 				t.Fatal(err)
 			}
 			before := strings.Repeat("c", 64)
-			receipt := mutation.Receipt{Operation: kind, RelativePath: b.RelativePath, Bytes: 12, AfterSHA256: strings.Repeat("b", 64)}
+			receipt := mutation.Receipt{
+				Operation:    kind,
+				RelativePath: b.RelativePath,
+				Bytes:        12,
+				AfterSHA256:  strings.Repeat("b", 64),
+			}
 			if kind == mutation.EditKind {
 				receipt.BeforeSHA256 = &before
 				receipt.Replacements = 1
@@ -243,11 +286,17 @@ func TestConnectorV3RoundTripPhases(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			failed, err := prepared.Refuse(mutation.Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store"})
+			failed, err := prepared.Refuse(mutation.Failure{
+				Code:   "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
+				Source: "authority-store",
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
-			unknown, err := prepared.Refuse(mutation.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"})
+			unknown, err := prepared.Refuse(mutation.Failure{
+				Code:   "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+				Source: "operation-store",
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -404,7 +453,7 @@ func TestConnectorV3SameKeyChangedOriginPublishesNothing(t *testing.T) {
 				t.Fatal("origin acquired another key", err)
 			}
 			a, err := r.Admit(context.Background(), changed)
-			if err != nil || a.Status != repo.MutationExisting || a.Record == nil || a.Record.Binding() != s.Binding() || a.Record.Phase() != mutation.Prepared {
+			if err != nil || a.Status != repoport.MutationExisting || a.Record == nil || a.Record.Binding() != s.Binding() || a.Record.Phase() != mutation.Prepared {
 				t.Fatal("changed origin admitted or replaced existing record", err)
 			}
 			recovery, err := a.Record.Recover(b)
@@ -412,7 +461,12 @@ func TestConnectorV3SameKeyChangedOriginPublishesNothing(t *testing.T) {
 			if recovery != nil || !errors.As(err, &conflict) || conflict.Code != "COMPUTER_MUTATION_OPERATION_CONFLICT" || conflict.Source != "operation-store" || conflict.Retry != "never" {
 				t.Fatal("changed origin accepted in recovery", err)
 			}
-			receipt := mutation.Receipt{Operation: b.Connector.Operation, RelativePath: b.RelativePath, Bytes: 12, AfterSHA256: strings.Repeat("b", 64)}
+			receipt := mutation.Receipt{
+				Operation:    b.Connector.Operation,
+				RelativePath: b.RelativePath,
+				Bytes:        12,
+				AfterSHA256:  strings.Repeat("b", 64),
+			}
 			if receipt.Operation == mutation.EditKind {
 				receipt.Replacements = 1
 			}
@@ -488,7 +542,10 @@ func TestSaveWritesOnlyCodesThePreviousReleaseReads(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r, m, prepared := open()
 			admitted(t, r, prepared)
-			final, err := prepared.Refuse(mutation.Failure{Code: "WORKSPACE_METADATA_NOT_KEPT", Source: "native-workspace"})
+			final, err := prepared.Refuse(mutation.Failure{
+				Code:   "WORKSPACE_METADATA_NOT_KEPT",
+				Source: "native-workspace",
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -501,7 +558,11 @@ func TestSaveWritesOnlyCodesThePreviousReleaseReads(t *testing.T) {
 				t.Fatal(err)
 			}
 			var saved struct {
-				Record struct{ Outcome struct{ Code string } }
+				Record struct {
+					Outcome struct {
+						Code string
+					}
+				}
 			}
 			if err := json.Unmarshal(m.files[key], &saved); err != nil {
 				t.Fatal(err)
@@ -529,7 +590,10 @@ func TestRecordsOfTheNextReleaseAreRead(t *testing.T) {
 	for name, open := range journals(t) {
 		t.Run(name, func(t *testing.T) {
 			_, _, prepared := open()
-			final, err := prepared.Refuse(mutation.Failure{Code: "WORKSPACE_METADATA_NOT_KEPT", Source: "native-workspace"})
+			final, err := prepared.Refuse(mutation.Failure{
+				Code:   "WORKSPACE_METADATA_NOT_KEPT",
+				Source: "native-workspace",
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -555,7 +619,19 @@ func TestRecordsOfTheNextReleaseAreRead(t *testing.T) {
 func ownerFixture(t *testing.T) (*Repo, *memory, *mutation.State) {
 	t.Helper()
 	r, m, _ := fixture()
-	b := mutation.Binding{Identity: mutation.Identity{Scope: mutation.ScopeOwnerSettings, OperationID: "op", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, ComputerGeneration: 7, WorkspaceID: "work", RelativePath: "file.md", RequestDigest: strings.Repeat("a", 64)}
+	b := mutation.Binding{
+		Identity: mutation.Identity{
+			Scope:       mutation.ScopeOwnerSettings,
+			OperationID: "op",
+			OwnerID:     "owner",
+			ProfileID:   "profile",
+			ComputerID:  "computer",
+		},
+		ComputerGeneration: 7,
+		WorkspaceID:        "work",
+		RelativePath:       "file.md",
+		RequestDigest:      strings.Repeat("a", 64),
+	}
 	s, err := mutation.NewPrepared(b)
 	if err != nil {
 		t.Fatal(err)
@@ -616,17 +692,30 @@ func TestOwnerV2RoundTripAllPhasesAndGenerations(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		failed, err := prepared.Refuse(mutation.Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store"})
+		failed, err := prepared.Refuse(mutation.Failure{
+			Code:   "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
+			Source: "authority-store",
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		unknown, err := prepared.Refuse(mutation.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"})
+		unknown, err := prepared.Refuse(mutation.Failure{
+			Code:   "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+			Source: "operation-store",
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
 		write := completed(t, prepared)
 		before := strings.Repeat("c", 64)
-		edit, err := prepared.Complete(mutation.Receipt{Operation: mutation.EditKind, RelativePath: "file.md", Bytes: mutation.MaxBytes, Replacements: mutation.MaxEdits, BeforeSHA256: &before, AfterSHA256: strings.Repeat("b", 64)})
+		edit, err := prepared.Complete(mutation.Receipt{
+			Operation:    mutation.EditKind,
+			RelativePath: "file.md",
+			Bytes:        mutation.MaxBytes,
+			Replacements: mutation.MaxEdits,
+			BeforeSHA256: &before,
+			AfterSHA256:  strings.Repeat("b", 64),
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -658,7 +747,10 @@ func TestOwnerV2BoundedClassifiedFailuresOnly(t *testing.T) {
 	sources := []string{"native-workspace", "operation-store", "computer-approval", "task-admission", "task-grant", "owner-restriction", "role", "computer-policy", "native-host", "authority-store"}
 	for _, code := range codes {
 		for _, source := range sources {
-			f := mutation.Failure{Code: code, Source: source}
+			f := mutation.Failure{
+				Code:   code,
+				Source: source,
+			}
 			next, err := s.Refuse(f)
 			if err != nil {
 				t.Fatal(err)
@@ -674,7 +766,10 @@ func TestOwnerV2BoundedClassifiedFailuresOnly(t *testing.T) {
 		}
 	}
 	for _, source := range []string{"native-workspace", "operation-store"} {
-		next, err := s.Refuse(mutation.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: source})
+		next, err := s.Refuse(mutation.Failure{
+			Code:   "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+			Source: source,
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -820,7 +915,10 @@ func TestOwnerV2RejectsNoncanonicalMixedMissingAndOversizedRecords(t *testing.T)
 
 func TestOwnerV2RejectsImpossibleOutcomesAndRawDiagnostics(t *testing.T) {
 	_, _, s := ownerFixture(t)
-	failed, err := s.Refuse(mutation.Failure{Code: "AUTHORITY_EXPIRED", Source: "authority-store"})
+	failed, err := s.Refuse(mutation.Failure{
+		Code:   "AUTHORITY_EXPIRED",
+		Source: "authority-store",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -828,7 +926,10 @@ func TestOwnerV2RejectsImpossibleOutcomesAndRawDiagnostics(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, replacement := range []struct{ from, to string }{
+	for _, replacement := range []struct {
+		from string
+		to   string
+	}{
 		{`"code":"AUTHORITY_EXPIRED"`, `"code":"raw diagnostic"`},
 		{`"source":"authority-store"`, `"source":"raw path"`},
 		{`"source":"authority-store"`, `"source":"authority-store","diagnostic":"private"`},
@@ -850,7 +951,10 @@ func TestOwnerV2RejectsImpossibleOutcomesAndRawDiagnostics(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, replacement := range []struct{ from, to string }{
+	for _, replacement := range []struct {
+		from string
+		to   string
+	}{
 		{`"kind":"workspace.mutation"`, `"kind":"raw"`},
 		{`"bytes":12`, `"bytes":8388609`},
 		{`"replacements":0`, `"replacements":257`},
@@ -880,7 +984,10 @@ func TestV1RejectsEveryOwnerV2FieldAndEnvelope(t *testing.T) {
 		}
 		code(t, err, "WORKSPACE_MUTATION_STATE_CORRUPT")
 	}
-	for _, replacement := range []struct{ from, to string }{
+	for _, replacement := range []struct {
+		from string
+		to   string
+	}{
 		{`"workspaceId":`, `"computerGeneration":0,"workspaceId":`},
 		{`"schemaVersion":1,"kind":"workspace_mutation"`, `"schemaVersion":2,"kind":"workspace_owner_mutation"`},
 	} {
@@ -894,8 +1001,14 @@ func TestV1RejectsEveryOwnerV2FieldAndEnvelope(t *testing.T) {
 
 func TestOwnerTargetRequiredInEveryJournalPhase(t *testing.T) {
 	_, _, prepared := ownerFixture(t)
-	failed, _ := prepared.Refuse(mutation.Failure{Code: "WORKSPACE_MUTATION_CONFLICT", Source: "native-workspace"})
-	unknown, _ := prepared.Refuse(mutation.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "native-workspace"})
+	failed, _ := prepared.Refuse(mutation.Failure{
+		Code:   "WORKSPACE_MUTATION_CONFLICT",
+		Source: "native-workspace",
+	})
+	unknown, _ := prepared.Refuse(mutation.Failure{
+		Code:   "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+		Source: "native-workspace",
+	})
 	for _, record := range []*mutation.State{prepared, failed, unknown, completed(t, prepared)} {
 		raw, err := encode(record)
 		if err != nil {
@@ -937,9 +1050,15 @@ func TestOwnerRepositoryChangedBindingIsExistingConflictWithoutPublication(t *te
 			case mutation.Completed:
 				stored = completed(t, s)
 			case mutation.Failed:
-				stored, err = s.Refuse(mutation.Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store"})
+				stored, err = s.Refuse(mutation.Failure{
+					Code:   "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
+					Source: "authority-store",
+				})
 			case mutation.OutcomeUnknown:
-				stored, err = s.Refuse(mutation.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"})
+				stored, err = s.Refuse(mutation.Failure{
+					Code:   "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+					Source: "operation-store",
+				})
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -967,7 +1086,7 @@ func TestOwnerRepositoryChangedBindingIsExistingConflictWithoutPublication(t *te
 						t.Fatal(err)
 					}
 					a, err := r.Admit(ctx, next)
-					if err != nil || a.Status != repo.MutationExisting || a.Record == nil || a.Record.Binding() != s.Binding() || a.Record.Phase() != phase {
+					if err != nil || a.Status != repoport.MutationExisting || a.Record == nil || a.Record.Binding() != s.Binding() || a.Record.Phase() != phase {
 						t.Fatalf("changed binding minted permit/lost existing fact: %#v %v", a, err)
 					}
 					out, err := a.Record.Recover(b)
@@ -985,7 +1104,7 @@ func TestOwnerRepositoryChangedBindingIsExistingConflictWithoutPublication(t *te
 			// native reopen/restart qualification and never permits effects.
 			observer := newRepository(m)
 			a, err := observer.Admit(ctx, s)
-			if err != nil || a.Status != repo.MutationExisting || a.Record.Binding() != stored.Binding() || a.Record.Phase() != phase {
+			if err != nil || a.Status != repoport.MutationExisting || a.Record.Binding() != stored.Binding() || a.Record.Phase() != phase {
 				t.Fatal("owner observer acquired execution", err)
 			}
 			loaded, err := observer.Load(ctx, s.Binding().Identity)
@@ -1003,7 +1122,7 @@ func TestOwnerRepositoryConcurrentGenerationsHaveOneFreshPermit(t *testing.T) {
 	r, m, s := ownerFixture(t)
 	type result struct {
 		binding   mutation.Binding
-		admission repo.MutationAdmission
+		admission repoport.MutationAdmission
 		err       error
 	}
 	results := make(chan result, 24)
@@ -1017,7 +1136,11 @@ func TestOwnerRepositoryConcurrentGenerationsHaveOneFreshPermit(t *testing.T) {
 		}
 		wg.Go(func() {
 			a, err := r.Admit(context.Background(), next)
-			results <- result{binding: b, admission: a, err: err}
+			results <- result{
+				binding:   b,
+				admission: a,
+				err:       err,
+			}
 		})
 	}
 	wg.Wait()
@@ -1032,12 +1155,12 @@ func TestOwnerRepositoryConcurrentGenerationsHaveOneFreshPermit(t *testing.T) {
 			t.Fatal("generation race did not coalesce", v.err)
 		}
 		switch v.admission.Status {
-		case repo.MutationAdmitted:
+		case repoport.MutationAdmitted:
 			fresh++
 			if v.binding != loaded.Binding() {
 				t.Fatal("admitted a different binding")
 			}
-		case repo.MutationExisting:
+		case repoport.MutationExisting:
 		default:
 			t.Fatal(v.admission.Status)
 		}
@@ -1064,7 +1187,7 @@ func TestOwnerRepositoryTaskAndOwnerKeysStaySeparateAndCrossingFails(t *testing.
 	ownerBytes, taskBytes := bytes.Clone(m.files[ownerKey]), bytes.Clone(m.files[taskKey])
 	for _, s := range []*mutation.State{owner, task} {
 		a, err := r.Admit(ctx, s)
-		if err != nil || a.Status != repo.MutationExisting || a.Record.Binding() != s.Binding() {
+		if err != nil || a.Status != repoport.MutationExisting || a.Record.Binding() != s.Binding() {
 			t.Fatal("scopes interfered", err)
 		}
 	}

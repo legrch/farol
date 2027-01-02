@@ -14,9 +14,11 @@ import (
 )
 
 var reading = operation[wire.ComputerReadRequest, *computerv1.ReadResponse]{
-	name: "Read", invalid: "invalid_read_request", departed: "native-workspace",
-	refusal: readRefusal,
-	result:  func(out *computerv1.ReadResponse) (any, error) { return readResult(out), nil },
+	name:     "Read",
+	invalid:  "invalid_read_request",
+	departed: "native-workspace",
+	refusal:  readRefusal,
+	result:   func(out *computerv1.ReadResponse) (any, error) { return readResult(out), nil },
 }
 
 // Read is the desktop method of the opened read.
@@ -38,23 +40,46 @@ func (*Server) Read(ctx context.Context, in *computerv1.ReadRequest) (*computerv
 }
 
 func readQuery(in *computerv1.ReadRequest) workspacesvc.ReadQuery {
-	query := workspacesvc.ReadQuery{Expected: bindingOf(in), WorkspaceID: in.GetWorkspaceId(), RelativePath: in.GetRelativePath()}
+	query := workspacesvc.ReadQuery{
+		Expected:     bindingOf(in),
+		WorkspaceID:  in.GetWorkspaceId(),
+		RelativePath: in.GetRelativePath(),
+	}
 	if in.GetRange() != nil {
-		query.Range = &workspace.Range{Offset: in.GetRange().GetOffset(), Length: in.GetRange().GetLength()}
+		query.Range = &workspace.Range{
+			Offset: in.GetRange().GetOffset(),
+			Length: in.GetRange().GetLength(),
+		}
 	}
 	return query
 }
 
 // readResponse is what was found under the names of the request it answers.
 func readResponse(in *computerv1.ReadRequest, out *workspacesvc.ReadResult) *computerv1.ReadResponse {
-	response := &computerv1.ReadResponse{OwnerId: in.GetOwnerId(), SessionId: in.GetSessionId(), TaskId: in.GetTaskId(), TaskEpoch: in.GetTaskEpoch(),
-		ParticipantId: in.GetParticipantId(), TurnId: in.GetTurnId(), Generation: in.GetGeneration(), CallId: in.GetCallId(), WorkspaceId: in.GetWorkspaceId(), RelativePath: in.GetRelativePath(),
-		Text: out.Text, Bytes: out.Bytes, Sha256: out.SHA256}
+	response := &computerv1.ReadResponse{
+		OwnerId:       in.GetOwnerId(),
+		SessionId:     in.GetSessionId(),
+		TaskId:        in.GetTaskId(),
+		TaskEpoch:     in.GetTaskEpoch(),
+		ParticipantId: in.GetParticipantId(),
+		TurnId:        in.GetTurnId(),
+		Generation:    in.GetGeneration(),
+		CallId:        in.GetCallId(),
+		WorkspaceId:   in.GetWorkspaceId(),
+		RelativePath:  in.GetRelativePath(),
+		Text:          out.Text,
+		Bytes:         out.Bytes,
+		Sha256:        out.SHA256,
+	}
 	if out.FileSHA256 != "" {
 		response.FileSha256 = &out.FileSHA256
 	}
 	if out.Page != nil {
-		response.Page = &computerv1.ReadPage{Offset: out.Page.Offset, Size: out.Page.Size, NextOffset: out.Page.NextOffset}
+		response.Page = &computerv1.ReadPage{
+			Offset:     out.Page.Offset,
+			Size:       out.Page.Size,
+			NextOffset: out.Page.NextOffset,
+		}
 	}
 	return response
 }
@@ -62,11 +87,27 @@ func readResponse(in *computerv1.ReadRequest, out *workspacesvc.ReadResult) *com
 // readResult is the answer in the bytes the desktop knows: its field order, its
 // escaping and its decimal strings are those of the wire, not of protobuf JSON.
 func readResult(out *computerv1.ReadResponse) wire.ComputerReadResponse {
-	result := wire.ComputerReadResponse{OwnerId: out.GetOwnerId(), SessionId: out.GetSessionId(), TaskId: out.GetTaskId(), TaskEpoch: envelope.Decimal(out.GetTaskEpoch()),
-		ParticipantId: out.GetParticipantId(), TurnId: out.GetTurnId(), Generation: envelope.Decimal(out.GetGeneration()), CallId: out.GetCallId(), WorkspaceId: out.GetWorkspaceId(), RelativePath: out.GetRelativePath(),
-		Text: out.GetText(), Bytes: envelope.Decimal(out.GetBytes()), Sha256: out.GetSha256(), FileSha256: out.FileSha256}
+	result := wire.ComputerReadResponse{
+		OwnerId:       out.GetOwnerId(),
+		SessionId:     out.GetSessionId(),
+		TaskId:        out.GetTaskId(),
+		TaskEpoch:     envelope.Decimal(out.GetTaskEpoch()),
+		ParticipantId: out.GetParticipantId(),
+		TurnId:        out.GetTurnId(),
+		Generation:    envelope.Decimal(out.GetGeneration()),
+		CallId:        out.GetCallId(),
+		WorkspaceId:   out.GetWorkspaceId(),
+		RelativePath:  out.GetRelativePath(),
+		Text:          out.GetText(),
+		Bytes:         envelope.Decimal(out.GetBytes()),
+		Sha256:        out.GetSha256(),
+		FileSha256:    out.FileSha256,
+	}
 	if out.GetPage() != nil {
-		result.Page = &wire.ComputerReadPage{Offset: envelope.Decimal(out.GetPage().GetOffset()), Size: envelope.Decimal(out.GetPage().GetSize())}
+		result.Page = &wire.ComputerReadPage{
+			Offset: envelope.Decimal(out.GetPage().GetOffset()),
+			Size:   envelope.Decimal(out.GetPage().GetSize()),
+		}
 		if out.GetPage().NextOffset != nil {
 			next := envelope.Decimal(out.GetPage().GetNextOffset())
 			result.Page.NextOffset = &next
@@ -78,7 +119,12 @@ func readResult(out *computerv1.ReadResponse) wire.ComputerReadResponse {
 // readRefusal shows the stage and the reason of a refused path only as the safe
 // pair the module published.
 func readRefusal(request *wire.ComputerReadRequest, decided *domain.WorkspaceFailure) any {
-	shown := wire.ComputerReadRefusal{Request: request, Code: decided.Code, Source: decided.Source, Retry: "never"}
+	shown := wire.ComputerReadRefusal{
+		Request: request,
+		Code:    decided.Code,
+		Source:  decided.Source,
+		Retry:   "never",
+	}
 	if decided.Code == "WORKSPACE_PATH_REFUSED" && decided.Source == "native-workspace" && authority.SafeWorkspaceReadDiagnostic(decided.Stage, decided.Reason) {
 		shown.Stage, shown.Reason = &decided.Stage, &decided.Reason
 		if len(decided.DiagnosticBinding) == 64 {

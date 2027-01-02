@@ -88,7 +88,11 @@ func parseRequest(data []byte) (request, error) {
 }
 
 func (q request) expected() identity {
-	return identity{PID: q.PID, UID: q.UID, Token: q.Token}
+	return identity{
+		PID:   q.PID,
+		UID:   q.UID,
+		Token: q.Token,
+	}
 }
 
 // The launcher selects the physically canonical owned writer root. These lexical

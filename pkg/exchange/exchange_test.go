@@ -27,7 +27,11 @@ func soon(d time.Duration) time.Time { return time.Now().Add(d) }
 
 func submit(t *testing.T, q *Queue[string], ctx context.Context, id string) *Call[string] {
 	t.Helper()
-	call, err := q.Submit(ctx, soon(5*time.Second), Command{ID: id, Kind: "kind", Body: json.RawMessage(`{"id":"` + id + `"}`)})
+	call, err := q.Submit(ctx, soon(5*time.Second), Command{
+		ID:   id,
+		Kind: "kind",
+		Body: json.RawMessage(`{"id":"` + id + `"}`),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -348,7 +352,10 @@ func TestExpiredPollUnderLockKeepsOriginalCommand(t *testing.T) {
 				call := submit(t, q, context.Background(), "a")
 				q.mu.Lock()
 				pollCtx, cancelPoll := context.WithCancel(context.Background())
-				observed := &observedPoll{Context: pollCtx, waiting: make(chan struct{})}
+				observed := &observedPoll{
+					Context: pollCtx,
+					waiting: make(chan struct{}),
+				}
 				until := soon(time.Second)
 				if variant == "deadline" {
 					until = soon(100 * time.Millisecond)
@@ -491,7 +498,10 @@ func TestConcurrentPollPostExpireAndReplay(t *testing.T) {
 			// Short deadlines race delivery and replies against expiry.
 			until := soon(time.Duration(n%5) * time.Millisecond)
 			for {
-				call, err := q.Submit(context.Background(), until, Command{ID: id, Kind: "kind"})
+				call, err := q.Submit(context.Background(), until, Command{
+					ID:   id,
+					Kind: "kind",
+				})
 				if errors.Is(err, ErrSaturated) {
 					time.Sleep(time.Millisecond)
 					until = soon(time.Duration(n%5) * time.Millisecond)

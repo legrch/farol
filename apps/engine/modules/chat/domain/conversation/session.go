@@ -53,7 +53,10 @@ func Recover(record *Record, fixtureOrigin string) Saved {
 	if record != nil && record.State == RecordRetained && !Canonical(record.Address, fixtureOrigin) {
 		return Saved{}
 	}
-	return Saved{Available: true, Record: record}
+	return Saved{
+		Available: true,
+		Record:    record,
+	}
 }
 
 // Missed reports a possibly sent operation for which the saved address is
@@ -129,9 +132,16 @@ func (s Saved) Retention(outcome Outcome, routed bool, address *string) Retentio
 		return Retention{Answer: ViewUnavailable}
 	}
 	if address == nil {
-		return Retention{Write: true, Answer: ViewReview}
+		return Retention{
+			Write:  true,
+			Answer: ViewReview,
+		}
 	}
-	return Retention{Write: true, Address: address, Answer: ViewRetained}
+	return Retention{
+		Write:   true,
+		Address: address,
+		Answer:  ViewRetained,
+	}
 }
 
 // NewProfileRecord checks the exact observed address before any storage normalization.
@@ -152,6 +162,7 @@ type Shown struct {
 
 // Known is what is known of the saved conversation after a change.
 type Known struct {
-	State, Continuity View
-	Refusal           Refusal
+	State      View
+	Continuity View
+	Refusal    Refusal
 }

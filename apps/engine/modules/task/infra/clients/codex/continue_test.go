@@ -10,20 +10,35 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 func followupQualification(s Selection) FollowupQualification {
-	return FollowupQualification{Selection: s, Witness: FollowupSchemaWitness{Kind: FollowupSchemaKind, Protocol: s.Protocol, BaseSchemaSHA256: s.SchemaSHA256, SchemaSHA256: strings.Repeat("e", 64)}}
+	return FollowupQualification{
+		Selection: s,
+		Witness: FollowupSchemaWitness{
+			Kind:             FollowupSchemaKind,
+			Protocol:         s.Protocol,
+			BaseSchemaSHA256: s.SchemaSHA256,
+			SchemaSHA256:     strings.Repeat("e", 64),
+		},
+	}
 }
 func newFollowupFixture(t *testing.T) (*Client, *pipeFixture) {
 	t.Helper()
 	s := testSelection()
 	f := &pipeFixture{selection: s}
 	f.valid.Store(true)
-	c, err := New(Options{Selection: s, Followup: followupQualification(s), Boundary: f, Now: func() time.Time { return s.GrantedAt.Add(time.Minute) }, Recheck: func(context.Context, task.Binding) error { return nil }, RecheckDispatch: fixtureDispatchCheck})
+	c, err := New(Options{
+		Selection:       s,
+		Followup:        followupQualification(s),
+		Boundary:        f,
+		Now:             func() time.Time { return s.GrantedAt.Add(time.Minute) },
+		Recheck:         func(context.Context, task.Binding) error { return nil },
+		RecheckDispatch: fixtureDispatchCheck,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,14 +46,24 @@ func newFollowupFixture(t *testing.T) (*Client, *pipeFixture) {
 	f.handle = func(q fixtureRequest) (any, bool) { return followupResponse(f, q) }
 	return c, f
 }
-func followupDispatch(s Selection, id string) client.Dispatch {
+func followupDispatch(s Selection, id string) clientport.Dispatch {
 	d := dispatch(s, id)
 	d.Intent.Action, d.Intent.Expected = task.Continue, completeRef()
-	d.Intent.Admission = task.AdmissionBinding{OwnerID: "owner", SessionID: "farol-session", TaskID: d.Intent.TaskID, TaskEpoch: 2, ParticipantID: "participant", TurnID: "fresh-farol-turn"}
+	d.Intent.Admission = task.AdmissionBinding{
+		OwnerID:       "owner",
+		SessionID:     "farol-session",
+		TaskID:        d.Intent.TaskID,
+		TaskEpoch:     2,
+		ParticipantID: "participant",
+		TurnID:        "fresh-farol-turn",
+	}
 	return d
 }
 func followupRef() task.Reference {
-	return task.Reference{ThreadID: "thread-exact", TurnID: "turn-followup"}
+	return task.Reference{
+		ThreadID: "thread-exact",
+		TurnID:   "turn-followup",
+	}
 }
 func followupResponse(f *pipeFixture, q fixtureRequest) (any, bool) {
 	switch q.method {
@@ -49,13 +74,19 @@ func followupResponse(f *pipeFixture, q fixtureRequest) (any, bool) {
 		if len(f.seen("turn/start")) > 0 {
 			rows = append([]any{map[string]any{"id": "turn-followup", "status": "inProgress"}}, rows...)
 		}
-		return map[string]any{"data": rows, "nextCursor": "older-history"}, false
+		return map[string]any{
+			"data":       rows,
+			"nextCursor": "older-history",
+		}, false
 	}
 	return f.response(q)
 }
 
 func TestContinueRechecksAfterResume(t *testing.T) {
-	for _, tc := range []struct{ change, code string }{
+	for _, tc := range []struct {
+		change string
+		code   string
+	}{
 		{"another turn", "CODEX_COMPLETED_PARENT_REQUIRED"},
 		{"another ending", "CODEX_COMPLETED_PARENT_REQUIRED"},
 		{"account", "CODEX_SELECTION_CHANGED"},
@@ -109,9 +140,10 @@ func TestChatKeepsItsFenceWhenResumeFails(t *testing.T) {
 
 func TestContinueChecksTheLoadedThread(t *testing.T) {
 	for _, tc := range []struct {
-		name, field string
-		value       any
-		starts      int
+		name   string
+		field  string
+		value  any
+		starts int
 	}{
 		{"no model", "model", nil, 1},
 		{"the same model", "model", "fixture-model", 1},
@@ -137,7 +169,11 @@ func TestContinueChecksTheLoadedThread(t *testing.T) {
 			if err != nil || len(f.seen("turn/start")) != tc.starts {
 				t.Fatal(r, err, len(f.seen("turn/start")))
 			}
-			if want := (task.Receipt{State: task.Known, Reference: followupRef(), Lifecycle: task.Running}); tc.starts == 1 && r != want {
+			if want := (task.Receipt{
+				State:     task.Known,
+				Reference: followupRef(),
+				Lifecycle: task.Running,
+			}); tc.starts == 1 && r != want {
 				t.Fatal(r)
 			}
 			if tc.starts == 0 && r != unknown(d.Intent.Expected) {
@@ -179,7 +215,14 @@ func TestSourceOnlyFollowupQualificationBindsWholeSelection(t *testing.T) {
 			f := &pipeFixture{selection: s}
 			q := followupQualification(s)
 			mutate(&q)
-			_, err := New(Options{Selection: s, Followup: q, Boundary: f, Now: time.Now, Recheck: func(context.Context, task.Binding) error { return nil }, RecheckDispatch: fixtureDispatchCheck})
+			_, err := New(Options{
+				Selection:       s,
+				Followup:        q,
+				Boundary:        f,
+				Now:             time.Now,
+				Recheck:         func(context.Context, task.Binding) error { return nil },
+				RecheckDispatch: fixtureDispatchCheck,
+			})
 			if !errors.Is(err, domain.ErrInvalid) || f.launches.Load() != 0 || f.checks.Load() != 0 {
 				t.Fatal("unbound witness accepted or host reached")
 			}
@@ -194,7 +237,11 @@ func TestSourceOnlyContinueStartsNewTurnOnExactCompletedThread(t *testing.T) {
 		t.Fatal("constructor reached host")
 	}
 	caps, err := c.Supports(context.Background(), before.Binding)
-	if err != nil || caps != (task.Capabilities{Create: true, Continue: true, Message: true}) {
+	if err != nil || caps != (task.Capabilities{
+		Create:   true,
+		Continue: true,
+		Message:  true,
+	}) {
 		t.Fatalf("caps: %+v %v", caps, err)
 	}
 	var refs []task.Reference
@@ -497,7 +544,14 @@ func TestSourceOnlyContinueReadOnlyPolicyAndTerminalNewTurn(t *testing.T) {
 	s.Sandbox = "read-only"
 	f := &pipeFixture{selection: s}
 	f.valid.Store(true)
-	c, err := New(Options{Selection: s, Followup: followupQualification(s), Boundary: f, Now: func() time.Time { return s.GrantedAt.Add(time.Minute) }, Recheck: func(context.Context, task.Binding) error { return nil }, RecheckDispatch: fixtureDispatchCheck})
+	c, err := New(Options{
+		Selection:       s,
+		Followup:        followupQualification(s),
+		Boundary:        f,
+		Now:             func() time.Time { return s.GrantedAt.Add(time.Minute) },
+		Recheck:         func(context.Context, task.Binding) error { return nil },
+		RecheckDispatch: fixtureDispatchCheck,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

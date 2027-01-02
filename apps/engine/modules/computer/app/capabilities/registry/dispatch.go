@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/response"
@@ -43,18 +43,24 @@ func (a *attempt) ask(ctx context.Context) *document.Object {
 
 // fault is a request that the engine gave no answer to.
 type fault struct {
-	status, code string
+	status string
+	code   string
 	// unsent is proven: the engine was never asked.
 	unsent bool
 }
 
 // send asks the engine once.
 func (a *attempt) send(ctx context.Context, method, operationID string, body *document.Object) (response.Reply, *fault) {
-	answer, err := a.registry.session.Member.Call(ctx, client.MemberCall{
-		Method: method, OperationID: operationID, Body: document.Compact(body),
+	answer, err := a.registry.session.Member.Call(ctx, clientport.MemberCall{
+		Method:      method,
+		OperationID: operationID,
+		Body:        document.Compact(body),
 	})
 	if err != nil {
-		out := &fault{status: "unknown", code: "computer_transport_failed"}
+		out := &fault{
+			status: "unknown",
+			code:   "computer_transport_failed",
+		}
 		if coded := (*failure.Error)(nil); errors.As(err, &coded) {
 			out.code = coded.Code()
 		}
@@ -67,8 +73,13 @@ func (a *attempt) send(ctx context.Context, method, operationID string, body *do
 		}
 		return response.Reply{}, out
 	}
-	reply := response.Reply{Status: answer.Status, Code: answer.Code, RefusalReason: answer.RefusalReason,
-		NativeRefusalReason: answer.NativeRefusalReason, Held: len(answer.Data) > 0}
+	reply := response.Reply{
+		Status:              answer.Status,
+		Code:                answer.Code,
+		RefusalReason:       answer.RefusalReason,
+		NativeRefusalReason: answer.NativeRefusalReason,
+		Held:                len(answer.Data) > 0,
+	}
 	if reply.Held {
 		// Data that is no JSON stays nil, which has no form of the wire.
 		reply.Data, _ = document.Decode(answer.Data)
@@ -77,7 +88,13 @@ func (a *attempt) send(ctx context.Context, method, operationID string, body *do
 }
 
 func (a *attempt) call(id, operationID string, body *document.Object) response.Call {
-	return response.Call{ID: id, OperationID: operationID, Body: body, Binding: a.registry.binding, Execution: a.registry.execution}
+	return response.Call{
+		ID:          id,
+		OperationID: operationID,
+		Body:        body,
+		Binding:     a.registry.binding,
+		Execution:   a.registry.execution,
+	}
 }
 
 // joined is the members of several objects in order.
@@ -129,7 +146,10 @@ func (a *attempt) mutation(ctx context.Context) *document.Object {
 		verdict = response.Mutation(a.call(a.id, operationID, body), reply, a.registry.valid)
 	case fault.code == codeDuplicate:
 		// The first request may be running, so this is no refusal of the operation.
-		verdict = response.Verdict{Status: "unknown", Code: response.MutationUnknown}
+		verdict = response.Verdict{
+			Status: "unknown",
+			Code:   response.MutationUnknown,
+		}
 	default:
 		verdict = a.unanswered(fault)
 	}
@@ -139,7 +159,10 @@ func (a *attempt) mutation(ctx context.Context) *document.Object {
 // unanswered is a fault as the outcome of the call: what was never sent did
 // nothing.
 func (a *attempt) unanswered(fault *fault) response.Verdict {
-	verdict := response.Verdict{Status: fault.status, Code: fault.code}
+	verdict := response.Verdict{
+		Status: fault.status,
+		Code:   fault.code,
+	}
 	if fault.unsent {
 		if verdict.Status = "unavailable"; a.tool.Kind.Effect() {
 			verdict.Status = "refused"
@@ -183,11 +206,19 @@ func (a *attempt) withResult(ctx context.Context, status response.Verdict) respo
 	if err != nil {
 		return missing("unavailable", response.TaskUnread)
 	}
-	tool := catalogue.Tool{Method: catalogue.TaskResult, Asks: catalogue.TaskResultAsk, Answers: catalogue.TaskResultAnswer, Kind: catalogue.Read}
+	tool := catalogue.Tool{
+		Method:  catalogue.TaskResult,
+		Asks:    catalogue.TaskResultAsk,
+		Answers: catalogue.TaskResultAnswer,
+		Kind:    catalogue.Read,
+	}
 	result := a.tasked(ctx, tool, id, document.New(pair("taskId", a.input.Text("taskId")), pair("dispatchId", turn)))
 	switch result.Code {
 	case "TASK_UNAVAILABLE", "TASK_IDENTITY_MISMATCH", "TASK_NOT_FOUND", "TASK_CAPABILITY_UNAVAILABLE", "connector_member_left":
-		return response.Verdict{Status: result.Status, Code: result.Code}
+		return response.Verdict{
+			Status: result.Status,
+			Code:   result.Code,
+		}
 	}
 	if result.Status != "ok" {
 		return missing(result.Status, result.Code)
@@ -204,14 +235,20 @@ func (a *attempt) tasked(ctx context.Context, tool catalogue.Tool, id string, in
 		body = body.Without("operationId").With("deadlineMillis", strconv.FormatInt(a.registry.deps.Clock.Now().Add(effectTime).UnixMilli(), 10))
 	}
 	if !a.registry.valid(tool.Asks, body) {
-		return response.Verdict{Status: "refused", Code: "TASK_INPUT_INVALID"}
+		return response.Verdict{
+			Status: "refused",
+			Code:   "TASK_INPUT_INVALID",
+		}
 	}
 	reply, fault := a.send(ctx, tool.Method, operationID, body)
 	switch {
 	case fault == nil:
 		return response.Task(tool.Method, a.call(id, operationID, body), reply, tool.Answers, a.registry.valid)
 	case effect && fault.code == codeDuplicate:
-		return response.Verdict{Status: "unknown", Code: unproven}
+		return response.Verdict{
+			Status: "unknown",
+			Code:   unproven,
+		}
 	}
 	return a.unanswered(fault)
 }

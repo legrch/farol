@@ -12,9 +12,9 @@ import (
 	"time"
 
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -24,7 +24,9 @@ import (
 
 // The same pure storage and outcome fixtures as the tests of the owner of the attempts; no
 // filesystem, transport or native evidence is claimed.
-type heldGate struct{ held bool }
+type heldGate struct {
+	held bool
+}
 
 func (g *heldGate) Lock() {
 	if g.held {
@@ -59,12 +61,35 @@ type deliveryUnderTest struct {
 
 func deliveryUnder(t *testing.T) *deliveryUnderTest {
 	t.Helper()
-	named := delivery.Identity{ProfileID: fixtureID("profile"), OwnerID: "owner", ComputerID: fixtureID("computer"), Generation: 7}
-	f := &deliveryUnderTest{store: &memoryStore{snapshot: delivery.Snapshot{Revision: 10, Current: named, Folders: approved()}}, outcomes: &outcomePort{}, gate: &heldGate{}, identity: named}
+	named := delivery.Identity{
+		ProfileID:  fixtureID("profile"),
+		OwnerID:    "owner",
+		ComputerID: fixtureID("computer"),
+		Generation: 7,
+	}
+	f := &deliveryUnderTest{
+		store: &memoryStore{snapshot: delivery.Snapshot{
+			Revision: 10,
+			Current:  named,
+			Folders:  approved(),
+		}},
+		outcomes: &outcomePort{},
+		gate:     &heldGate{},
+		identity: named,
+	}
 
 	f.mint = func() (string, error) { f.minted++; return "receipt-" + strconv.Itoa(f.minted), nil }
-	f.dependencies = DeliveryDeps{Identity: delivery.Identity{ProfileID: named.ProfileID, OwnerID: named.OwnerID, ComputerID: named.ComputerID},
-		Gate: f.gate, Store: f.store, Outcomes: f.outcomes, NewID: func() (string, error) { return f.mint() }}
+	f.dependencies = DeliveryDeps{
+		Identity: delivery.Identity{
+			ProfileID:  named.ProfileID,
+			OwnerID:    named.OwnerID,
+			ComputerID: named.ComputerID,
+		},
+		Gate:     f.gate,
+		Store:    f.store,
+		Outcomes: f.outcomes,
+		NewID:    func() (string, error) { return f.mint() },
+	}
 	var err error
 	if f.Capability, err = New(f.dependencies); err != nil {
 		t.Fatal(err)
@@ -74,12 +99,15 @@ func deliveryUnder(t *testing.T) *deliveryUnderTest {
 
 func (f *deliveryUnderTest) freeze() error { return f.FreezeForRetirement(context.Background()) }
 
-func (f *deliveryUnderTest) observe(p delivery.Pending) (*capability.FolderOffer, error) {
+func (f *deliveryUnderTest) observe(p delivery.Pending) (*capabilityport.FolderOffer, error) {
 	return f.Observe(context.Background(), p)
 }
 
 func (f *deliveryUnderTest) ack(id string, p delivery.Pending) error {
-	return f.Acknowledge(context.Background(), capability.FolderReceipt{ID: id, Pending: p})
+	return f.Acknowledge(context.Background(), capabilityport.FolderReceipt{
+		ID:      id,
+		Pending: p,
+	})
 }
 
 // pendingOf is the pending edit as the folder commands name it.
@@ -87,7 +115,16 @@ func pendingOf(p delivery.Pending) delivery.Pending { return shown(p, "", nil, 0
 
 func retained(s delivery.Identity) delivery.Pending {
 
-	return delivery.Pending{Backend: "go-owner-v2", OperationID: fixtureID("retained"), ProfileID: s.ProfileID, WorkspaceID: fixtureID("workspace"), RelativePath: "file.txt", ComputerGeneration: 3, BeforeSHA256: strings.Repeat("a", 64), SubmittedAt: "2026-10-04T00:00:00.123456789Z"}
+	return delivery.Pending{
+		Backend:            "go-owner-v2",
+		OperationID:        fixtureID("retained"),
+		ProfileID:          s.ProfileID,
+		WorkspaceID:        fixtureID("workspace"),
+		RelativePath:       "file.txt",
+		ComputerGeneration: 3,
+		BeforeSHA256:       strings.Repeat("a", 64),
+		SubmittedAt:        "2026-10-04T00:00:00.123456789Z",
+	}
 }
 
 // Storage and outcomes run with the delivery gate held.
@@ -111,9 +148,10 @@ func TestDeliveryHoldsItsOwnGateAroundThePorts(t *testing.T) {
 func TestDeliveryRefusesIncompleteDependencies(t *testing.T) {
 	complete := deliveryUnder(t).dependencies
 	for name, drop := range map[string]func(*DeliveryDeps){
-		"gate":  func(d *DeliveryDeps) { d.Gate = nil },
-		"store": func(d *DeliveryDeps) { d.Store = nil }, "outcomes": func(d *DeliveryDeps) { d.Outcomes = nil },
-		"ids": func(d *DeliveryDeps) { d.NewID = nil },
+		"gate":     func(d *DeliveryDeps) { d.Gate = nil },
+		"store":    func(d *DeliveryDeps) { d.Store = nil },
+		"outcomes": func(d *DeliveryDeps) { d.Outcomes = nil },
+		"ids":      func(d *DeliveryDeps) { d.NewID = nil },
 	} {
 		d := complete
 		drop(&d)
@@ -305,7 +343,7 @@ type cutObservation struct {
 	cancel *context.CancelFunc
 }
 
-func (o cutObservation) Observe(ctx context.Context, selected mutation.SettingsSelection, request capability.EditObservation) (*mutation.Outcome, error) {
+func (o cutObservation) Observe(ctx context.Context, selected mutation.SettingsSelection, request capabilityport.EditObservation) (*mutation.Outcome, error) {
 	if cancel := *o.cancel; cancel != nil {
 		(*o.cancel)()
 		*o.cancel = nil
@@ -395,7 +433,7 @@ type memory struct {
 
 func (m *memory) Load() (*document.Object, error) { return m.saved, nil }
 
-func (m *memory) Save(p repo.SaveParams) (bool, error) {
+func (m *memory) Save(p repoport.SaveParams) (bool, error) {
 	for _, check := range []func() error{p.Fence.BeforeWrite, p.Fence.BeforePublication} {
 		if check != nil {
 			if err := check(); err != nil {
@@ -407,8 +445,8 @@ func (m *memory) Save(p repo.SaveParams) (bool, error) {
 	return true, nil
 }
 
-func (m *memory) SaveConditional(repo.SaveConditionalParams) repo.DocumentWrite {
-	return repo.DocumentWrite{Written: document.NotWritten}
+func (m *memory) SaveConditional(repoport.SaveConditionalParams) repoport.DocumentWrite {
+	return repoport.DocumentWrite{Written: document.NotWritten}
 }
 
 func (m *memory) Fence() {}
@@ -423,7 +461,10 @@ func records(t *testing.T, name string) (*settingscap.Capability, *memory) {
 		t.Fatal(err)
 	}
 	var table struct {
-		Cases []struct{ Name, Document string }
+		Cases []struct {
+			Name     string
+			Document string
+		}
 	}
 	if err := json.Unmarshal(raw, &table); err != nil {
 		t.Fatal(err)
@@ -438,7 +479,10 @@ func records(t *testing.T, name string) (*settingscap.Capability, *memory) {
 			file.saved, _ = value.(*document.Object)
 		}
 	}
-	owner := settingscap.New(settingscap.Deps{Documents: file, NewID: func() string { return folderA }})
+	owner := settingscap.New(settingscap.Deps{
+		Documents: file,
+		NewID:     func() string { return folderA },
+	})
 	out := owner
 	if out.Current(context.Background()) != nil {
 		t.Fatal("nothing is shown before the owner read the file")
@@ -458,7 +502,8 @@ type pended struct {
 	// unread fails every read of the store while it is set.
 	unread error
 	// loading, and saving run inside the call of that name.
-	loading, saving func(context.Context)
+	loading func(context.Context)
+	saving  func(context.Context)
 }
 
 func during(ctx context.Context, hook func(context.Context)) {
@@ -467,7 +512,7 @@ func during(ctx context.Context, hook func(context.Context)) {
 	}
 }
 
-func (*pended) Execute(context.Context, mutation.SettingsSelection, capability.EditInput) (*mutation.Outcome, error) {
+func (*pended) Execute(context.Context, mutation.SettingsSelection, capabilityport.EditInput) (*mutation.Outcome, error) {
 	panic("observing a saved edit must never execute it")
 }
 
@@ -488,22 +533,39 @@ func (p *pended) CompareAndSet(ctx context.Context, c delivery.Change) (delivery
 		p.snapshot.Checked = ""
 	}
 	readback := p.snapshot
-	return delivery.Saved{Written: document.Committed, Readback: &readback}, nil
+	return delivery.Saved{
+		Written:  document.Committed,
+		Readback: &readback,
+	}, nil
 }
 
-func (p *pended) Observe(context.Context, mutation.SettingsSelection, capability.EditObservation) (*mutation.Outcome, error) {
+func (p *pended) Observe(context.Context, mutation.SettingsSelection, capabilityport.EditObservation) (*mutation.Outcome, error) {
 	return p.out, nil
 }
 
 func edits(t *testing.T) (*Capability, *pended) {
 	t.Helper()
-	port := &pended{snapshot: delivery.Snapshot{Revision: 1, Folders: map[string]string{folderA: ""},
-		Current: delivery.Identity{ProfileID: profile, OwnerID: "owner", ComputerID: computer, Generation: 7}}}
+	port := &pended{snapshot: delivery.Snapshot{
+		Revision: 1,
+		Folders:  map[string]string{folderA: ""},
+		Current: delivery.Identity{
+			ProfileID:  profile,
+			OwnerID:    "owner",
+			ComputerID: computer,
+			Generation: 7,
+		},
+	}}
 	made := 0
 	owner, err := New(DeliveryDeps{
-		Identity: delivery.Identity{ProfileID: profile, OwnerID: "owner", ComputerID: computer},
-		Gate:     &sync.Mutex{}, Store: port, Outcomes: port,
-		NewID: func() (string, error) { made++; return "receipt-" + strconv.Itoa(made), nil },
+		Identity: delivery.Identity{
+			ProfileID:  profile,
+			OwnerID:    "owner",
+			ComputerID: computer,
+		},
+		Gate:     &sync.Mutex{},
+		Store:    port,
+		Outcomes: port,
+		NewID:    func() (string, error) { made++; return "receipt-" + strconv.Itoa(made), nil },
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -511,7 +573,7 @@ func edits(t *testing.T) (*Capability, *pended) {
 	return owner, port
 }
 
-func commands(t *testing.T, documentText string) (*folder.Service, capability.FolderRecords, *Capability, *pended) {
+func commands(t *testing.T, documentText string) (*foldersvc.Service, capabilityport.FolderRecords, *Capability, *pended) {
 	t.Helper()
 	kept, _ := records(t, documentText)
 	adapter, port := edits(t)
@@ -520,7 +582,11 @@ func commands(t *testing.T, documentText string) (*folder.Service, capability.Fo
 		t.Fatal(err)
 	}
 	port.snapshot.Current.Generation = read.Computer.Generation
-	owner := folder.New(folder.Deps{WithTimeout: context.WithTimeout, Records: kept, Edits: adapter})
+	owner := foldersvc.New(foldersvc.Deps{
+		WithTimeout: context.WithTimeout,
+		Records:     kept,
+		Edits:       adapter,
+	})
 	return owner, kept, adapter, port
 }
 
@@ -534,7 +600,7 @@ func answered(t *testing.T, label string, got connector.Outcome, status connecto
 func TestEditsAreComposedOnlyOfEveryPart(t *testing.T) {
 	ctx := context.Background()
 	composed, store := edits(t)
-	if composed.Ready(ctx) != nil || composed.dependencies.Store != repo.DeliveryStore(store) {
+	if composed.Ready(ctx) != nil || composed.dependencies.Store != repoport.DeliveryStore(store) {
 		t.Fatal(composed)
 	}
 	for name, drop := range map[string]func(*DeliveryDeps){
@@ -548,7 +614,7 @@ func TestEditsAreComposedOnlyOfEveryPart(t *testing.T) {
 	}
 }
 
-func (f *deliveryUnderTest) savedOffer() (*capability.FolderOffer, error) {
+func (f *deliveryUnderTest) savedOffer() (*capabilityport.FolderOffer, error) {
 	pending := retained(f.identity)
 	f.store.snapshot.Pending = &pending
 	f.outcomes.out = completed(pending)

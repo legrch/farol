@@ -13,9 +13,13 @@ import (
 
 func checked(d *document.Object) Host {
 	return Host{
-		ExecutablePath: "/opt/codex", ExecutableSHA256: strings.Repeat("a", 64), Version: "0.153.4",
-		Protocol: "codex-app-server/v2", SchemaSHA256: strings.Repeat("b", 64), BuildID: strings.Repeat("c", 64),
-		TaskSource: d.At("nativeHosts.codex.taskSource.evidence"),
+		ExecutablePath:   "/opt/codex",
+		ExecutableSHA256: strings.Repeat("a", 64),
+		Version:          "0.153.4",
+		Protocol:         "codex-app-server/v2",
+		SchemaSHA256:     strings.Repeat("b", 64),
+		BuildID:          strings.Repeat("c", 64),
+		TaskSource:       d.At("nativeHosts.codex.taskSource.evidence"),
 	}
 }
 
@@ -129,7 +133,10 @@ func TestARouteSetAsideIsNotTakenToAnotherFile(t *testing.T) {
 		"unproven": made(t, RecordHost(unproven(t, d, "/opt/codex"), docTime), d),
 		"failed":   made(t, HostFailed("unreachable", ""), d),
 	} {
-		for check, host := range map[string]Host{"proven": proven(d, elsewhere, "9"), "unproven": unproven(t, d, elsewhere)} {
+		for check, host := range map[string]Host{
+			"proven":   proven(d, elsewhere, "9"),
+			"unproven": unproven(t, d, elsewhere),
+		} {
 			other := made(t, RecordHost(host, docTime), aside)
 			if other.Get("nativeHosts.taskRoute") != nil {
 				t.Fatal(name, check, string(document.Compact(other.At("nativeHosts"))))
@@ -198,9 +205,10 @@ func TestWhichHostMayReplaceAProvenOne(t *testing.T) {
 func TestAFailedCheckOfAnotherFileSaysNothingOfTheSavedOne(t *testing.T) {
 	d := rich(t)
 	for name, row := range map[string]struct {
-		saved               *document.Object
-		selected, canonical string
-		counts              bool
+		saved     *document.Object
+		selected  string
+		canonical string
+		counts    bool
 	}{
 		"the saved file":                {d, "/opt/codex", "/opt/codex", true},
 		"the saved file, gone":          {d, "/opt/codex", "", true},

@@ -13,7 +13,10 @@ func TestListIsTheSameOnEveryConnection(t *testing.T) {
 	want := string(document.Compact(read(t, golden+"tools-list/all.json")))
 	bare := openCommands(t, nil, nil, nil, authority.NoCommands)
 	full := openCommands(t, append(r.capabilities, "computer.process.list", "computer.process.input"), nil, nil, authority.FullCommands)
-	for name, s := range map[string]session{"nothing served": bare, "everything served": full} {
+	for name, s := range map[string]session{
+		"nothing served":    bare,
+		"everything served": full,
+	} {
 		if got := string(s.List()); got != want {
 			t.Errorf("%s: %s", name, got)
 		}

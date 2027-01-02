@@ -242,7 +242,10 @@ func TestAnOutcomeSaysWhatWasWritten(t *testing.T) {
 		Succeeded():    {Status: RecordDone},
 		Declined("C"):  {Status: RecordRefused, Code: "C"},
 		Uncertain("C"): {Status: RecordUnknown, Code: "C"},
-		Recorded{Status: RecordDone, Code: "K"}.Outcome(): {Status: RecordDone, Code: "K"},
+		Recorded{
+			Status: RecordDone,
+			Code:   "K",
+		}.Outcome(): {Status: RecordDone, Code: "K"},
 	} {
 		if got != want {
 			t.Error(got, want)

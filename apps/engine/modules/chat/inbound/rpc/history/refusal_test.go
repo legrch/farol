@@ -22,7 +22,10 @@ func TestRefusalMapsEveryFailurePath(t *testing.T) {
 		{"wrapped other failure", fmt.Errorf("wrapped: %w", domain.ErrHandoffCancelled), "unknown", "CHAT_HANDOFF_CANCELLED"},
 		{"unclassified error", errors.New("disk on fire"), "unknown", "CHAT_HISTORY_UNAVAILABLE"},
 	} {
-		for method, body := range map[string]string{"list": `{"offset":0}`, "result": requestKey} {
+		for method, body := range map[string]string{
+			"list":   `{"offset":0}`,
+			"result": requestKey,
+		} {
 			s := &transcript{err: tc.err}
 			out := call(t, s, method, body, "")
 			if out.Status != tc.status || out.Code != tc.code || len(out.Data) != 0 || s.calls != 1 {

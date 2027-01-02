@@ -13,7 +13,10 @@ func Connection(call Call, reply Reply, answers string, valid Shapes) Verdict {
 		if reply.Code == "" {
 			reply.Code = "connector_verification_unavailable"
 		}
-		return Verdict{Status: reply.Status, Code: reply.Code}
+		return Verdict{
+			Status: reply.Status,
+			Code:   reply.Code,
+		}
 	}
 	data, _ := reply.Data.(*document.Object)
 	if reply.Code != "" || !reply.Held || data == nil || !valid(answers, data) {
@@ -22,5 +25,8 @@ func Connection(call Call, reply Reply, answers string, valid Shapes) Verdict {
 	if !within(call.Binding, data.At("binding")) {
 		return unknown(crossedVerification)
 	}
-	return Verdict{Status: "ok", Data: data}
+	return Verdict{
+		Status: "ok",
+		Data:   data,
+	}
 }

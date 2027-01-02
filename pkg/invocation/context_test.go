@@ -21,18 +21,31 @@ func TestACallThatEndsIsRefusedOnlyBeforeItsMethodBegan(t *testing.T) {
 		calls  int
 		want   error
 	}{
-		"left in the queue": {want: errEnded, chain: func(leave func()) connect.ServerInterceptor {
-			return around(func(_ context.Context, next func() error) error { leave(); return next() })
-		}},
-		"the queue gives up": {want: errEnded, chain: func(func()) connect.ServerInterceptor {
-			return around(func(context.Context, func() error) error { return context.DeadlineExceeded })
-		}},
-		"the queue is broken": {want: errBroken, chain: func(func()) connect.ServerInterceptor {
-			return around(func(context.Context, func() error) error { return errBroken })
-		}},
-		"the answer is lost": {calls: 1, want: context.Canceled, chain: func(leave func()) connect.ServerInterceptor {
-			return around(func(ctx context.Context, next func() error) error { _ = next(); leave(); return ctx.Err() })
-		}},
+		"left in the queue": {
+			want: errEnded,
+			chain: func(leave func()) connect.ServerInterceptor {
+				return around(func(_ context.Context, next func() error) error { leave(); return next() })
+			},
+		},
+		"the queue gives up": {
+			want: errEnded,
+			chain: func(func()) connect.ServerInterceptor {
+				return around(func(context.Context, func() error) error { return context.DeadlineExceeded })
+			},
+		},
+		"the queue is broken": {
+			want: errBroken,
+			chain: func(func()) connect.ServerInterceptor {
+				return around(func(context.Context, func() error) error { return errBroken })
+			},
+		},
+		"the answer is lost": {
+			calls: 1,
+			want:  context.Canceled,
+			chain: func(leave func()) connect.ServerInterceptor {
+				return around(func(ctx context.Context, next func() error) error { _ = next(); leave(); return ctx.Err() })
+			},
+		},
 		"the method is cancelled": {calls: 1, answer: context.Canceled, want: context.Canceled},
 		"the method fails":        {calls: 1, answer: errBroken, want: errBroken},
 	} {
@@ -47,7 +60,10 @@ func TestACallThatEndsIsRefusedOnlyBeforeItsMethodBegan(t *testing.T) {
 			if test.chain != nil {
 				chain = append(chain, test.chain(leave))
 			}
-			out, err := acknowledge.Effect(passed)(opened(t, service, chain...)).Handle(ctx, envelope.Request{OperationID: "operation", Body: json.RawMessage(body)})
+			out, err := acknowledge.Effect(passed)(opened(t, service, chain...)).Handle(ctx, envelope.Request{
+				OperationID: "operation",
+				Body:        json.RawMessage(body),
+			})
 			if out != nil || !errors.Is(err, test.want) || service.calls != test.calls || errors.Is(err, errEnded) != (test.want == errEnded) {
 				t.Error(out, err, service.calls)
 			}
@@ -58,14 +74,20 @@ func TestACallThatEndsIsRefusedOnlyBeforeItsMethodBegan(t *testing.T) {
 func TestACallerThatLeavesWhileItsRequestIsDecodedReachesNoMethod(t *testing.T) {
 	spent := 0
 	claim := func(string) error { spent++; return nil }
-	for name, served := range map[string]Served{"effect": acknowledge.Effect(passed), "once": acknowledge.Once(claim, "repeated", passed)} {
+	for name, served := range map[string]Served{
+		"effect": acknowledge.Effect(passed),
+		"once":   acknowledge.Once(claim, "repeated", passed),
+	} {
 		service, caller := &ledger{}, &leaving{Context: t.Context()}
 		method := opened(t, service, func(next connect.ServerFunc) connect.ServerFunc {
 			return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
 				return next(ctx, spec, asking{stream, &caller.decoding})
 			}
 		})
-		out, err := served(method).Handle(caller, envelope.Request{OperationID: "operation", Body: json.RawMessage(body)})
+		out, err := served(method).Handle(caller, envelope.Request{
+			OperationID: "operation",
+			Body:        json.RawMessage(body),
+		})
 		if out != nil || !errors.Is(err, errEnded) || service.calls != 0 || !caller.left {
 			t.Error(name, out, err, service.calls)
 		}
@@ -84,7 +106,10 @@ func TestACallWithoutARefusalOfItsOwnEndsCanceled(t *testing.T) {
 			return next(ctx, spec, asking{stream, &caller.decoding})
 		}
 	})
-	out, err := call.Effect(passed)(method).Handle(caller, envelope.Request{OperationID: "operation", Body: json.RawMessage(body)})
+	out, err := call.Effect(passed)(method).Handle(caller, envelope.Request{
+		OperationID: "operation",
+		Body:        json.RawMessage(body),
+	})
 	if out != nil || err != context.Canceled || service.calls != 0 {
 		t.Fatal(out, err, service.calls)
 	}
@@ -100,7 +125,10 @@ func TestAMethodKnowsTheOperationOfItsCall(t *testing.T) {
 		"":    acknowledge.Read(passed),
 	} {
 		service.operation = "unasked"
-		out, err := served(method).Handle(t.Context(), envelope.Request{OperationID: want, Body: []byte(body)})
+		out, err := served(method).Handle(t.Context(), envelope.Request{
+			OperationID: want,
+			Body:        []byte(body),
+		})
 		if err != nil || out.Status != "ok" || service.operation != want {
 			t.Fatal(want, service.operation, out, err)
 		}

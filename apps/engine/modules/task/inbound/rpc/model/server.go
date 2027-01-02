@@ -5,18 +5,21 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/model"
+	"github.com/legrch/netgex/rpc"
+
+	modelsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 type Owner interface {
-	Rollback(context.Context, model.RollbackCommand) (*model.RollbackResult, error)
+	Rollback(context.Context, modelsvc.RollbackCommand) (*modelsvc.RollbackResult, error)
 }
 
-type Server struct{ owner Owner }
+type Server struct {
+	owner Owner
+}
 
 func New(owner Owner) *Server {
 	return &Server{owner}

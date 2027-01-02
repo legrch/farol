@@ -40,7 +40,10 @@ var versionText = regexp.MustCompile(`^(?:tunnel-client version )?(` + semver + 
 // surfaces are the help texts that must name the flags the connector passes.
 // `help doctor` is prose in the reviewed client; the subcommand's own help is
 // the surface that lists its flags.
-var surfaces = []struct{ arguments, flags []string }{
+var surfaces = []struct {
+	arguments []string
+	flags     []string
+}{
 	{[]string{"help", "init"}, []string{"--profile", "--profile-dir", "--tunnel-id", "--control-plane-api-key-ref", "--health-listen-addr", "--mcp-command"}},
 	{[]string{"doctor", "--help"}, []string{"--profile", "--profile-dir", "--json", "--explain"}},
 	{[]string{"help", "run"}, []string{"--profile", "--profile-dir", "--health.listen-addr", "--health.url-file", "--pid.file"}},
@@ -65,8 +68,12 @@ func (s *Client) Probe(ctx context.Context, selected tunnel.Selection) (*tunnel.
 	ask := func(arguments []string) (string, string, error) {
 		var stdout, stderr bytes.Buffer
 		_, err := s.system.run(ctx, command{
-			path: canonical, arguments: arguments, directory: filepath.Dir(canonical), timeout: probeCommandTimeout,
-			stdout: &stdout, stderr: &stderr,
+			path:      canonical,
+			arguments: arguments,
+			directory: filepath.Dir(canonical),
+			timeout:   probeCommandTimeout,
+			stdout:    &stdout,
+			stderr:    &stderr,
 			environment: []string{
 				"PATH=" + filepath.Dir(canonical) + ":" + probePath,
 				"NO_COLOR=1", "TERM=dumb", "LANG=en_US.UTF-8", "LC_ALL=en_US.UTF-8",
@@ -97,7 +104,13 @@ func (s *Client) Probe(ctx context.Context, selected tunnel.Selection) (*tunnel.
 			}
 		}
 	}
-	return &tunnel.Probed{Executable: tunnel.Executable{Path: canonical, SHA256: digest}, Version: version}, nil
+	return &tunnel.Probed{
+		Executable: tunnel.Executable{
+			Path:   canonical,
+			SHA256: digest,
+		},
+		Version: version,
+	}, nil
 }
 
 // parseVersion reads the one stream that said something; "" refuses.

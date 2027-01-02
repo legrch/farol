@@ -3,7 +3,7 @@ package settings_test
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
@@ -15,8 +15,11 @@ const routeRow = "savedRoute"
 // profile. The file comparison in the trace marks a committed write.
 func (d *desktop) routed(input []byte) run {
 	if len(d.step.E) == 0 {
-		return func(context.Context) (settings.Outcome, error) {
-			return settings.Outcome{Status: settings.Refused, Code: "SETTINGS_INPUT_INVALID"}, nil
+		return func(context.Context) (settingscap.Outcome, error) {
+			return settingscap.Outcome{
+				Status: settingscap.Refused,
+				Code:   "SETTINGS_INPUT_INVALID",
+			}, nil
 		}
 	}
 	value, err := document.Decode(input)

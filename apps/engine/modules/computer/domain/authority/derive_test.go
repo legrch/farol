@@ -13,20 +13,70 @@ var now = time.Unix(1000, 0)
 
 func fixtures(t *testing.T) (Approval, Admission, Participant) {
 	t.Helper()
-	a := Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, Workspaces: []ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: WriteAccess, RootIdentity: RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []Capability{Read, List, Search, Verify, Write, Shell}, Network: NoNetwork, Commands: WorkspaceCommands, ExpiresAt: now.Add(time.Hour)}
-	admission := Admission{Identity: Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 4}, AuthorityID: "grant", ComputerID: "computer", ComputerGeneration: 3, Policy: Policy{Workspaces: []Scope{{WorkspaceID: "work", Root: "/work", Mode: Subtree, Access: WriteAccess}}, Capabilities: append([]Capability(nil), a.Capabilities...), Network: NoNetwork, Commands: WorkspaceCommands, ExpiresAt: now.Add(time.Minute)}}
+	a := Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: 3,
+		Workspaces: []ApprovedWorkspace{{
+			WorkspaceID: "work",
+			Root:        "/work",
+			Access:      WriteAccess,
+			RootIdentity: RootIdentity{
+				Device: "1",
+				Inode:  "2",
+			},
+		}},
+		Capabilities: []Capability{Read, List, Search, Verify, Write, Shell},
+		Network:      NoNetwork,
+		Commands:     WorkspaceCommands,
+		ExpiresAt:    now.Add(time.Hour),
+	}
+	admission := Admission{
+		Identity: Identity{
+			OwnerID:   "owner",
+			SessionID: "session",
+			TaskID:    "task",
+			TaskEpoch: 4,
+		},
+		AuthorityID:        "grant",
+		ComputerID:         "computer",
+		ComputerGeneration: 3,
+		Policy: Policy{
+			Workspaces: []Scope{{
+				WorkspaceID: "work",
+				Root:        "/work",
+				Mode:        Subtree,
+				Access:      WriteAccess,
+			}},
+			Capabilities: append([]Capability(nil), a.Capabilities...),
+			Network:      NoNetwork,
+			Commands:     WorkspaceCommands,
+			ExpiresAt:    now.Add(time.Minute),
+		},
+	}
 	g, err := Derive(a, admission, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := Create(*g, ParticipantAdmission{ParticipantID: "main", Role: Main, MutationOwnership: TaskOwnership})
+	p, err := Create(*g, ParticipantAdmission{
+		ParticipantID:     "main",
+		Role:              Main,
+		MutationOwnership: TaskOwnership,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return a, admission, *p
 }
 func action(p Participant, kind Capability, path string) Action {
-	return Action{Identity: p.Grant.Identity, Operation: Operation{Kind: kind, WorkspaceID: "work", Path: path}}
+	return Action{
+		Identity: p.Grant.Identity,
+		Operation: Operation{
+			Kind:        kind,
+			WorkspaceID: "work",
+			Path:        path,
+		},
+	}
 }
 func failure(t *testing.T, err error, code, source string) {
 	t.Helper()
@@ -37,8 +87,10 @@ func failure(t *testing.T, err error, code, source string) {
 }
 func TestDeriveRejectsInflationAndStaleIdentity(t *testing.T) {
 	tests := []struct {
-		name, code, source string
-		change             func(*Approval, *Admission)
+		name   string
+		code   string
+		source string
+		change func(*Approval, *Admission)
 	}{
 		{"foreign owner", "AUTHORITY_OWNER_MISMATCH", "computer-approval", func(a *Approval, n *Admission) { n.OwnerID = "other" }},
 		{"foreign computer", "AUTHORITY_COMPUTER_MISMATCH", "computer-approval", func(a *Approval, n *Admission) { n.ComputerID = "other" }},
@@ -62,8 +114,18 @@ func TestDeriveRejectsInflationAndStaleIdentity(t *testing.T) {
 			n.Workspaces[0].Mode = Exact
 			n.Workspaces[0].Paths = []string{"/other/a"}
 		}},
-		{"invalid admission exclusion", "AUTHORITY_INFLATION_DENIED", "task-admission", func(a *Approval, n *Admission) { n.ExcludedPaths = []Exclusion{{WorkspaceID: "work", Path: "/other"}} }},
-		{"invalid approval exclusion", "AUTHORITY_INFLATION_DENIED", "computer-approval", func(a *Approval, n *Admission) { a.ExcludedPaths = []Exclusion{{WorkspaceID: "work", Path: "/other"}} }},
+		{"invalid admission exclusion", "AUTHORITY_INFLATION_DENIED", "task-admission", func(a *Approval, n *Admission) {
+			n.ExcludedPaths = []Exclusion{{
+				WorkspaceID: "work",
+				Path:        "/other",
+			}}
+		}},
+		{"invalid approval exclusion", "AUTHORITY_INFLATION_DENIED", "computer-approval", func(a *Approval, n *Admission) {
+			a.ExcludedPaths = []Exclusion{{
+				WorkspaceID: "work",
+				Path:        "/other",
+			}}
+		}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -80,8 +142,26 @@ func TestDeriveRejectsInflationAndStaleIdentity(t *testing.T) {
 
 func TestNarrowingAndDelegationAreMonotonic(t *testing.T) {
 	_, _, p := fixtures(t)
-	n := Narrowing{Workspaces: []Scope{{WorkspaceID: "work", Root: "/work", Mode: Exact, Paths: []string{"/work/readme"}, Access: ReadAccess}}, Capabilities: []Capability{Read}, Network: NoNetwork, Commands: NoCommands}
-	child, err := Delegate(p, Delegation{ParticipantAdmission: ParticipantAdmission{ParticipantID: "critic", Role: Critic, MutationOwnership: NoOwnership}, Narrowing: &n})
+	n := Narrowing{
+		Workspaces: []Scope{{
+			WorkspaceID: "work",
+			Root:        "/work",
+			Mode:        Exact,
+			Paths:       []string{"/work/readme"},
+			Access:      ReadAccess,
+		}},
+		Capabilities: []Capability{Read},
+		Network:      NoNetwork,
+		Commands:     NoCommands,
+	}
+	child, err := Delegate(p, Delegation{
+		ParticipantAdmission: ParticipantAdmission{
+			ParticipantID:     "critic",
+			Role:              Critic,
+			MutationOwnership: NoOwnership,
+		},
+		Narrowing: &n,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +179,11 @@ func TestNarrowingAndDelegationAreMonotonic(t *testing.T) {
 	} else {
 		failure(t, err, "AUTHORITY_INFLATION_DENIED", "owner-restriction")
 	}
-	if _, err := Delegate(*child, Delegation{ParticipantAdmission: ParticipantAdmission{ParticipantID: "writer", Role: Agent, MutationOwnership: TaskOwnership}}); err == nil {
+	if _, err := Delegate(*child, Delegation{ParticipantAdmission: ParticipantAdmission{
+		ParticipantID:     "writer",
+		Role:              Agent,
+		MutationOwnership: TaskOwnership,
+	}}); err == nil {
 		t.Fatal("inflated ownership")
 	} else {
 		failure(t, err, "AUTHORITY_INFLATION_DENIED", "role")
@@ -109,7 +193,11 @@ func TestNarrowingAndDelegationAreMonotonic(t *testing.T) {
 	if child.Grant.Workspaces[0].Paths[0] != "/work/readme" {
 		t.Fatal("retained caller slice")
 	}
-	unchanged, err := Delegate(*child, Delegation{ParticipantAdmission: ParticipantAdmission{ParticipantID: "next", Role: Agent, MutationOwnership: NoOwnership}})
+	unchanged, err := Delegate(*child, Delegation{ParticipantAdmission: ParticipantAdmission{
+		ParticipantID:     "next",
+		Role:              Agent,
+		MutationOwnership: NoOwnership,
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,11 +216,26 @@ func TestExclusionAliasesSurviveNarrowing(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			narrowed, err := Narrow(*g, Narrowing{Workspaces: []Scope{{WorkspaceID: "work", Root: "/work/" + pair[1], Mode: Exact, Paths: []string{"/work/" + pair[1] + "/secret"}, Access: ReadAccess}}, Capabilities: []Capability{Read}, Network: NoNetwork, Commands: NoCommands})
+			narrowed, err := Narrow(*g, Narrowing{
+				Workspaces: []Scope{{
+					WorkspaceID: "work",
+					Root:        "/work/" + pair[1],
+					Mode:        Exact,
+					Paths:       []string{"/work/" + pair[1] + "/secret"},
+					Access:      ReadAccess,
+				}},
+				Capabilities: []Capability{Read},
+				Network:      NoNetwork,
+				Commands:     NoCommands,
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
-			p, err := Create(*narrowed, ParticipantAdmission{ParticipantID: "critic", Role: Critic, MutationOwnership: NoOwnership})
+			p, err := Create(*narrowed, ParticipantAdmission{
+				ParticipantID:     "critic",
+				Role:              Critic,
+				MutationOwnership: NoOwnership,
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -179,7 +282,10 @@ func TestFullCanOnlyNarrow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	n := Narrowing{Commands: WorkspaceCommands, Network: ApprovedNetwork}
+	n := Narrowing{
+		Commands: WorkspaceCommands,
+		Network:  ApprovedNetwork,
+	}
 	if _, err = Narrow(*g, n); err == nil {
 		t.Fatal("restricted command kept full network")
 	}

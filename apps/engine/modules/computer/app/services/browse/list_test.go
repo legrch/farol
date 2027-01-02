@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -20,18 +20,19 @@ import (
 // settingsProbe is one root that records what a listing asks of it.
 type settingsProbe struct {
 	*fixture
-	calls        []string
-	renew, lease error
+	calls []string
+	renew error
+	lease error
 }
 
 func (p *settingsProbe) settings() *Service {
 	list := p.native.list
-	p.native.list = func(ctx context.Context, r client.ListRequest) (*client.ListResponse, error) {
+	p.native.list = func(ctx context.Context, r clientport.ListRequest) (*clientport.ListResponse, error) {
 		p.calls = append(p.calls, "list")
 		return list(ctx, r)
 	}
-	folders := browse.New(browse.Deps{
-		Native: func() client.Folders {
+	folders := browsecap.New(browsecap.Deps{
+		Native: func() clientport.Folders {
 			if p.native.calls < 0 {
 				return nil
 			}
@@ -40,7 +41,7 @@ func (p *settingsProbe) settings() *Service {
 		Clock: func() clock.Clock { return p.clock }})
 	return New(Deps{Folders: folders,
 		Renew: func(context.Context) error { p.calls = append(p.calls, "renew"); return p.renew },
-		Lease: func(_ context.Context, publication identity.Publication) (capability.CurrentOwnerApproval, error) {
+		Lease: func(_ context.Context, publication identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
 			p.calls = append(p.calls, "lease "+publication.PublishOperationID)
 			return p.current, p.lease
 		}})
@@ -48,7 +49,11 @@ func (p *settingsProbe) settings() *Service {
 
 func TestSettingsReadUnderTheRenewedPublication(t *testing.T) {
 	cause := errors.New("cause")
-	held := ListCommand{Publication: identity.Publication{PublishOperationID: "publish"}, WorkspaceID: "work", RelativePath: "."}
+	held := ListCommand{
+		Publication:  identity.Publication{PublishOperationID: "publish"},
+		WorkspaceID:  "work",
+		RelativePath: ".",
+	}
 	for name, test := range map[string]struct {
 		change func(*settingsProbe, *ListCommand)
 		calls  []string
@@ -62,7 +67,7 @@ func TestSettingsReadUnderTheRenewedPublication(t *testing.T) {
 		"lease":             {func(p *settingsProbe, _ *ListCommand) { p.lease = cause }, []string{"renew", "lease publish"}, "", cause},
 		"unapproved folder": {func(_ *settingsProbe, cmd *ListCommand) { cmd.WorkspaceID = "other" }, []string{"renew", "lease publish"}, "AUTHORITY_PATH_DENIED", nil},
 		"disk": {func(p *settingsProbe, _ *ListCommand) {
-			p.native.list = func(context.Context, client.ListRequest) (*client.ListResponse, error) {
+			p.native.list = func(context.Context, clientport.ListRequest) (*clientport.ListResponse, error) {
 				return nil, authority.Fail("WORKSPACE_NOT_FOUND", "native-workspace")
 			}
 		}, []string{"renew", "lease publish", "list"}, "WORKSPACE_NOT_FOUND", nil},
@@ -96,10 +101,16 @@ func TestSettingsReadUnderTheRenewedPublication(t *testing.T) {
 // Only the renewal knows whether the root is unknown, so it is asked for a call
 // that has ended too, and its answer stands.
 func TestSettingsAskTheRenewalOfAnEndedCall(t *testing.T) {
-	p := &settingsProbe{fixture: newFixture(), renew: errors.New("unknown")}
+	p := &settingsProbe{
+		fixture: newFixture(),
+		renew:   errors.New("unknown"),
+	}
 	ended, end := context.WithCancel(context.Background())
 	end()
-	if out, err := p.settings().List(ended, ListCommand{WorkspaceID: "work", RelativePath: "."}); out != nil || err != p.renew || !slices.Equal(p.calls, []string{"renew"}) {
+	if out, err := p.settings().List(ended, ListCommand{
+		WorkspaceID:  "work",
+		RelativePath: ".",
+	}); out != nil || err != p.renew || !slices.Equal(p.calls, []string{"renew"}) {
 		t.Fatal(out, err, p.calls)
 	}
 }
@@ -113,7 +124,9 @@ func TestUnreadDoesNotUnwrap(t *testing.T) {
 }
 
 // These are pure port fixtures, not native filesystem or publication evidence.
-type testClock struct{ now time.Time }
+type testClock struct {
+	now time.Time
+}
 
 func (c *testClock) Now() time.Time { return c.now }
 
@@ -126,10 +139,10 @@ func (f currentFunc) WithCurrent(ctx context.Context, cb func(*authority.Approva
 type nativeFixture struct {
 	files.Unasked
 	calls int
-	list  func(context.Context, client.ListRequest) (*client.ListResponse, error)
+	list  func(context.Context, clientport.ListRequest) (*clientport.ListResponse, error)
 }
 
-func (n *nativeFixture) List(ctx context.Context, r client.ListRequest) (*client.ListResponse, error) {
+func (n *nativeFixture) List(ctx context.Context, r clientport.ListRequest) (*clientport.ListResponse, error) {
 	n.calls++
 	return n.list(ctx, r)
 }
@@ -142,14 +155,34 @@ type fixture struct {
 
 func newFixture() *fixture {
 	now := time.UnixMilli(1800000000000)
-	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 7,
-		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.ReadAccess,
-			RootIdentity: authority.RootIdentity{Device: "12", Inode: "34"}}},
-		Capabilities: []authority.Capability{authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands,
-		ExpiresAt: now.Add(time.Hour)}
+	approval := authority.Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: 7,
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID: "work",
+			Root:        "/work",
+			Access:      authority.ReadAccess,
+			RootIdentity: authority.RootIdentity{
+				Device: "12",
+				Inode:  "34",
+			},
+		}},
+		Capabilities: []authority.Capability{authority.List},
+		Network:      authority.NoNetwork,
+		Commands:     authority.NoCommands,
+		ExpiresAt:    now.Add(time.Hour),
+	}
 	return &fixture{clock: &testClock{now: now},
-		native: &nativeFixture{list: func(_ context.Context, r client.ListRequest) (*client.ListResponse, error) {
-			return &client.ListResponse{Binding: &client.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot}, Entries: []string{"file.txt", "folder/"}}, nil
+		native: &nativeFixture{list: func(_ context.Context, r clientport.ListRequest) (*clientport.ListResponse, error) {
+			return &clientport.ListResponse{
+				Binding: &clientport.DirectoryBinding{
+					RelativePath: r.RelativePath,
+					Root:         r.Workspace.Root,
+					ApprovedRoot: r.Workspace.ApprovedRoot,
+				},
+				Entries: []string{"file.txt", "folder/"},
+			}, nil
 		}},
 		current: func(_ context.Context, cb func(*authority.Approval) error) error {
 			snapshot := approval.Clone()

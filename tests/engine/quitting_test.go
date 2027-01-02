@@ -43,7 +43,10 @@ func (e *engine) disconnects(client tunnel) {
 	e.push(client, true)
 	until := strconv.FormatInt(time.Now().Add(8*time.Second).UnixMilli(), 10)
 	stopped := data[wire.ComputerConnectorStopped](e.t, "ComputerConnectorStopped",
-		e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "quit", DeadlineMillis: &until}, "quit"))
+		e.ok("computer.connector.stop", wire.ComputerConnectorStop{
+			Kind:           "quit",
+			DeadlineMillis: &until,
+		}, "quit"))
 	if stopped.Status != "done" {
 		e.t.Fatalf("Quit's stop: %s %s", stopped.Status, value(stopped.Code))
 	}
@@ -67,7 +70,11 @@ func (fx *fixture) healthFile(t *testing.T) string {
 // saved runtime; a Quit leaves it as it was, and the next launch resumes it.
 func TestAStartWithdrawnDuringTheDoctorIsNotToldAsAFailedDoctor(t *testing.T) {
 	t.Parallel()
-	for name, moment := range map[string]struct{ kind, saved, status string }{
+	for name, moment := range map[string]struct {
+		kind   string
+		saved  string
+		status string
+	}{
 		"Cancel": {kind: "owner", status: "refused"},
 		"Quit":   {kind: "quit", saved: "ready", status: "unknown"},
 	} {
@@ -94,7 +101,10 @@ func TestAStartWithdrawnDuringTheDoctorIsNotToldAsAFailedDoctor(t *testing.T) {
 				next.push(client, true)
 			}
 			deadline := soon(8 * time.Second)
-			next.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: moment.kind, DeadlineMillis: &deadline}, "stop")
+			next.ok("computer.connector.stop", wire.ComputerConnectorStop{
+				Kind:           moment.kind,
+				DeadlineMillis: &deadline,
+			}, "stop")
 			made := data[wire.ComputerConnectorStarted](t, "ComputerConnectorStarted", next.outcome(starting))
 			if made.Status != moment.status || value(made.Code) != "CONNECTOR_START_FAILED" {
 				t.Fatalf("the withdrawn start: %s %s", made.Status, value(made.Code))
@@ -122,7 +132,10 @@ func TestAStartWithdrawnDuringTheDoctorIsNotToldAsAFailedDoctor(t *testing.T) {
 // No client is left, and the next engine starts the connection.
 func TestAQuitDuringATunnelStartLeavesNoClientAndTheNextOneStarts(t *testing.T) {
 	t.Parallel()
-	for name, reported := range map[string]bool{"before the client reports": false, "right after it reported": true} {
+	for name, reported := range map[string]bool{
+		"before the client reports": false,
+		"right after it reported":   true,
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			fx := newFixture(t)

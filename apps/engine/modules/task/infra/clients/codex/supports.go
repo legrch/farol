@@ -26,5 +26,10 @@ func (c *Client) Supports(parent context.Context, b task.Binding) (task.Capabili
 		return task.Capabilities{}, err
 	}
 	starts := !c.selection.StopOnly
-	return task.Capabilities{Create: starts, Continue: c.followup.valid(c.selection), Message: starts, Cancel: c.interrupt.valid(c.selection)}, nil
+	return task.Capabilities{
+		Create:   starts,
+		Continue: c.followup.valid(c.selection),
+		Message:  starts,
+		Cancel:   c.interrupt.valid(c.selection),
+	}, nil
 }

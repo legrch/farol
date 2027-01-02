@@ -21,8 +21,17 @@ import (
 func published(t *testing.T) (file, content string) {
 	t.Helper()
 	root := private(t, connectorParent, "farol-mcp-")
-	data, err := Codec{}.EncodeLaunch(opened(connector.Endpoint{SocketPath: filepath.Join(root, socketName), Token: secret,
-		Binding: identity.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "1"}}),
+	data, err := Codec{}.EncodeLaunch(opened(connector.Endpoint{
+		SocketPath: filepath.Join(root, socketName),
+		Token:      secret,
+		Binding: identity.Binding{
+			BuildID:             "build",
+			ProfileID:           "profile",
+			BackendGeneration:   "backend",
+			RuntimeID:           "runtime",
+			ConnectorGeneration: "1",
+		},
+	}),
 		"/var/lifecycle")
 	if err != nil {
 		t.Fatal(err)
@@ -220,10 +229,16 @@ func TestLoadRefusesAnotherOwner(t *testing.T) {
 }
 
 func TestAChangedFileIsTold(t *testing.T) {
-	a := unix.Stat_t{Ino: 1, Size: 2}
+	a := unix.Stat_t{
+		Ino:  1,
+		Size: 2,
+	}
 	for name, change := range map[string]func(*unix.Stat_t){
-		"device": func(s *unix.Stat_t) { s.Dev++ }, "inode": func(s *unix.Stat_t) { s.Ino++ }, "size": func(s *unix.Stat_t) { s.Size++ },
-		"mtime": func(s *unix.Stat_t) { s.Mtim.Nsec++ }, "ctime": func(s *unix.Stat_t) { s.Ctim.Nsec++ },
+		"device": func(s *unix.Stat_t) { s.Dev++ },
+		"inode":  func(s *unix.Stat_t) { s.Ino++ },
+		"size":   func(s *unix.Stat_t) { s.Size++ },
+		"mtime":  func(s *unix.Stat_t) { s.Mtim.Nsec++ },
+		"ctime":  func(s *unix.Stat_t) { s.Ctim.Nsec++ },
 	} {
 		b := a
 		change(&b)

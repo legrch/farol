@@ -18,12 +18,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-func messageDispatch(s Selection, id string) client.Dispatch {
+func messageDispatch(s Selection, id string) clientport.Dispatch {
 	d := followupDispatch(s, id)
 	d.Intent.Action = task.Message
 	d.Intent.Admission.TaskEpoch = 1
@@ -49,10 +49,10 @@ func newMessageFixture(t *testing.T) (*Client, *pipeFixture) {
 	return c, f
 }
 
-func requireNoMessageRetry(t *testing.T, c *Client, f *pipeFixture, d client.Dispatch) {
+func requireNoMessageRetry(t *testing.T, c *Client, f *pipeFixture, d clientport.Dispatch) {
 	t.Helper()
 	steers, launches := len(f.seen("turn/steer")), f.launches.Load()
-	for _, next := range []client.Dispatch{d, messageDispatch(c.selection, "new-after-unknown")} {
+	for _, next := range []clientport.Dispatch{d, messageDispatch(c.selection, "new-after-unknown")} {
 		r, err := c.Message(context.Background(), next, func(task.Reference) error { t.Error("replay callback"); return nil })
 		if err != nil || r.State != task.Uncertain || r.Reference != d.Intent.Expected {
 			t.Fatalf("uncertainty fence lost: %+v %v", r, err)
@@ -74,7 +74,10 @@ func TestSourceOnlyMessageSteersExactActiveTurn(t *testing.T) {
 	var checked []task.Intent
 	c.dispatchRecheck = func(_ context.Context, i task.Intent) error { checked = append(checked, i); return nil }
 	caps, err := c.Supports(context.Background(), before.Binding)
-	if err != nil || caps != (task.Capabilities{Create: true, Message: true}) || len(checked) != 0 {
+	if err != nil || caps != (task.Capabilities{
+		Create:  true,
+		Message: true,
+	}) || len(checked) != 0 {
 		t.Fatalf("message capabilities: %+v %v", caps, err)
 	}
 	var refs []task.Reference
@@ -169,7 +172,10 @@ func TestSourceOnlyMessageRejectsBeforeEffect(t *testing.T) {
 					case "another-active":
 						row["id"] = "another-turn"
 					case "two-active":
-						m["data"] = append(m["data"].([]any), map[string]any{"id": "another-turn", "status": "inProgress"})
+						m["data"] = append(m["data"].([]any), map[string]any{
+							"id":     "another-turn",
+							"status": "inProgress",
+						})
 					case "duplicate-turn":
 						m["data"] = append(m["data"].([]any), row)
 					case "bad-cursor":
@@ -292,7 +298,16 @@ func TestSourceOnlyMessageOperationFenceAndBounds(t *testing.T) {
 }
 
 func completionNotice(peer net.Conn, c *Client, ref task.Reference) error {
-	raw, err := json.Marshal(map[string]any{"method": "turn/completed", "params": map[string]any{"threadId": ref.ThreadID, "turn": map[string]any{"id": ref.TurnID, "status": "completed"}}})
+	raw, err := json.Marshal(map[string]any{
+		"method": "turn/completed",
+		"params": map[string]any{
+			"threadId": ref.ThreadID,
+			"turn": map[string]any{
+				"id":     ref.TurnID,
+				"status": "completed",
+			},
+		},
+	})
 	if err != nil {
 		return err
 	}
@@ -492,8 +507,9 @@ func TestSourceOnlyMessageAcknowledgedWhileTheProofsChange(t *testing.T) {
 		s.Message, s.Interrupt, s.Measured = MessageQualification{}, InterruptQualification{}, false
 	}
 	for name, tc := range map[string]struct {
-		sealed, during func(*AuthoritySnapshot)
-		want           task.ReceiptState
+		sealed func(*AuthoritySnapshot)
+		during func(*AuthoritySnapshot)
+		want   task.ReceiptState
 	}{
 		"join": {sealed: unprove, during: prove, want: task.Known},
 		"go":   {sealed: prove, during: unprove, want: task.Uncertain},
@@ -555,7 +571,16 @@ func TestSourceOnlyMessageKeepsOriginalObservedDispatch(t *testing.T) {
 	if err != nil || steered.State != task.Known || c.events != original {
 		t.Fatal("message replaced original dispatch event sink", steered, err)
 	}
-	raw, _ := json.Marshal(map[string]any{"method": "turn/completed", "params": map[string]any{"threadId": completeRef().ThreadID, "turn": map[string]any{"id": completeRef().TurnID, "status": "completed"}}})
+	raw, _ := json.Marshal(map[string]any{
+		"method": "turn/completed",
+		"params": map[string]any{
+			"threadId": completeRef().ThreadID,
+			"turn": map[string]any{
+				"id":     completeRef().TurnID,
+				"status": "completed",
+			},
+		},
+	})
 	m, _ := parse(raw)
 	if err := c.notification(m); err != nil || len(events) != 1 || events[0].DispatchID != "original-create" {
 		t.Fatal("original event stream lost", events, err)
@@ -594,13 +619,19 @@ func TestSourceOnlyMessageHistoryIsBoundedAndUniqueAcrossPages(t *testing.T) {
 					id = completeRef().TurnID
 				}
 				rows := []any{map[string]any{"id": id, "status": status}}
-				m := map[string]any{"data": rows, "nextCursor": nextCursor}
+				m := map[string]any{
+					"data":       rows,
+					"nextCursor": nextCursor,
+				}
 				switch mode {
 				case "missing-cursor":
 					delete(m, "nextCursor")
 				case "oversized-page":
 					for len(rows) <= pageSize {
-						rows = append(rows, map[string]any{"id": "item-" + strconv.Itoa(len(rows)), "status": "completed"})
+						rows = append(rows, map[string]any{
+							"id":     "item-" + strconv.Itoa(len(rows)),
+							"status": "completed",
+						})
 					}
 					m["data"] = rows
 				case "invalid-row":
@@ -632,14 +663,29 @@ func TestSourceOnlyMessageHistoryIsBoundedAndUniqueAcrossPages(t *testing.T) {
 }
 
 func TestSourceOnlyMessageUnrelatedCompletionCannotRetarget(t *testing.T) {
-	for _, ref := range []task.Reference{{ThreadID: "other-thread", TurnID: "turn-exact"}, {ThreadID: "thread-exact", TurnID: "other-turn"}} {
+	for _, ref := range []task.Reference{{
+		ThreadID: "other-thread",
+		TurnID:   "turn-exact",
+	}, {
+		ThreadID: "thread-exact",
+		TurnID:   "other-turn",
+	}} {
 		t.Run(ref.ThreadID+"/"+ref.TurnID, func(t *testing.T) {
 			c, f := newMessageFixture(t)
 			f.beforeReply = func(q fixtureRequest, peer net.Conn, _ *bufio.Reader) error {
 				if q.method != "thread/turns/list" {
 					return nil
 				}
-				raw, _ := json.Marshal(map[string]any{"method": "turn/completed", "params": map[string]any{"threadId": ref.ThreadID, "turn": map[string]any{"id": ref.TurnID, "status": "completed"}}})
+				raw, _ := json.Marshal(map[string]any{
+					"method": "turn/completed",
+					"params": map[string]any{
+						"threadId": ref.ThreadID,
+						"turn": map[string]any{
+							"id":     ref.TurnID,
+							"status": "completed",
+						},
+					},
+				})
 				return fixtureSend(peer, 1, raw)
 			}
 			r, err := c.Message(context.Background(), messageDispatch(c.selection, "unrelated-completion"), func(task.Reference) error { return nil })
@@ -655,7 +701,11 @@ func TestSourceOnlyMessageCannotBypassMutationWriteGuard(t *testing.T) {
 	if _, err := c.Supports(context.Background(), c.selection.Binding); err != nil {
 		t.Fatal(err)
 	}
-	_, err := c.connection.request(context.Background(), "turn/steer", map[string]any{"threadId": completeRef().ThreadID, "expectedTurnId": completeRef().TurnID, "input": []any{}})
+	_, err := c.connection.request(context.Background(), "turn/steer", map[string]any{
+		"threadId":       completeRef().ThreadID,
+		"expectedTurnId": completeRef().TurnID,
+		"input":          []any{},
+	})
 	if !errors.Is(err, domain.ErrUnsupported) || len(f.seen("turn/steer")) != 0 {
 		t.Fatal("unguarded raw steer permitted", err)
 	}

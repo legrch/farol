@@ -33,11 +33,12 @@ type Schema struct {
 	Kind Kind
 	// Least and Most bound the characters of a text, the value of a count and
 	// the items of a list.
-	Least, Most *int64
-	Pattern     string
-	Literal     string
-	Format      string
-	Nullable    bool
+	Least    *int64
+	Most     *int64
+	Pattern  string
+	Literal  string
+	Format   string
+	Nullable bool
 	// Rule is what the published schema cannot say, and Words what a caller who
 	// broke it is told. It is asked only about a value of the right shape.
 	Rule   func(value any) bool
@@ -56,11 +57,14 @@ type Field struct {
 // issue is one thing that is wrong. An open one leaves the value usable enough
 // for the checks after it.
 type issue struct {
-	path, message string
-	open          bool
+	path    string
+	message string
+	open    bool
 }
 
-type report struct{ issues []issue }
+type report struct {
+	issues []issue
+}
 
 func (r *report) add(path, message string, open bool) {
 	r.issues = append(r.issues, issue{path, message, open})
@@ -325,7 +329,10 @@ func (s Schema) Clean(value any) any {
 		var pairs []document.Pair
 		for _, field := range s.Fields {
 			if held, ok := typed.Member(field.Name); ok {
-				pairs = append(pairs, document.Pair{Key: field.Name, Value: field.Clean(held)})
+				pairs = append(pairs, document.Pair{
+					Key:   field.Name,
+					Value: field.Clean(held),
+				})
 			}
 		}
 		return document.New(pairs...)

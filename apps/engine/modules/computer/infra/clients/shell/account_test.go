@@ -8,13 +8,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func TestAccountRecordAndTransport(t *testing.T) {
-	for system, raw := range map[string]string{"darwin": "name: owner\nuid: 42\ndir: /home/owner\nshell: /bin/zsh\n\n", "linux": "owner:x:42:42::/home/owner:/bin/zsh\n"} {
+	for system, raw := range map[string]string{
+		"darwin": "name: owner\nuid: 42\ndir: /home/owner\nshell: /bin/zsh\n\n",
+		"linux":  "owner:x:42:42::/home/owner:/bin/zsh\n",
+	} {
 		a, err := parseAccount(system, "42", raw)
 		if err != nil || a != (account{"owner", "/home/owner", "/bin/zsh"}) {
 			t.Fatal(system)
@@ -34,14 +37,31 @@ func TestFullSelectsWithoutRestrictedSupport(t *testing.T) {
 	home, work, outside := t.TempDir(), t.TempDir(), t.TempDir()
 	owner := account{"owner", home, "/bin/bash"}
 	full := fullSelection(t.Context(), fixedClock{now}, func(context.Context) (account, error) { return owner, nil })
-	if ForGrant(authority.FullCommands, nil, t.Context(), fixedClock{now}) == nil || ForGrant(authority.WorkspaceCommands, func() capability.ShellSelection { return nil }, t.Context(), fixedClock{now}) != nil {
+	if ForGrant(authority.FullCommands, nil, t.Context(), fixedClock{now}) == nil || ForGrant(authority.WorkspaceCommands, func() capabilityport.ShellSelection { return nil }, t.Context(), fixedClock{now}) != nil {
 		t.Fatal("mode fallback")
 	}
-	p := authority.Participant{ParticipantID: "main", MutationOwnership: authority.TaskOwnership}
+	p := authority.Participant{
+		ParticipantID:     "main",
+		MutationOwnership: authority.TaskOwnership,
+	}
 	p.Grant.Commands, p.Grant.Network, p.Grant.Capabilities, p.Grant.ExpiresAt = authority.FullCommands, authority.ApprovedNetwork, []authority.Capability{authority.Shell}, now.Add(time.Hour)
-	a := authority.Approval{Commands: p.Grant.Commands, Network: p.Grant.Network, Capabilities: p.Grant.Capabilities, ExpiresAt: p.Grant.ExpiresAt}
-	l := admitted{snapshot: authority.Snapshot{Approval: &a, Participant: &p}, deadline: a.ExpiresAt}
-	input := process.ShellInput{Command: "true", RelativeCwd: "."}
+	a := authority.Approval{
+		Commands:     p.Grant.Commands,
+		Network:      p.Grant.Network,
+		Capabilities: p.Grant.Capabilities,
+		ExpiresAt:    p.Grant.ExpiresAt,
+	}
+	l := admitted{
+		snapshot: authority.Snapshot{
+			Approval:    &a,
+			Participant: &p,
+		},
+		deadline: a.ExpiresAt,
+	}
+	input := process.ShellInput{
+		Command:     "true",
+		RelativeCwd: ".",
+	}
 	check := func(want string) {
 		t.Helper()
 		want, err := filepath.EvalSymlinks(want)

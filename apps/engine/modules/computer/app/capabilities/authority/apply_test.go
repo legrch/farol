@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -25,17 +25,33 @@ func asks(t *testing.T, s *Capability, command ApplyCommand) *ApplyResult {
 
 // renaming is the owner's rename with its change of the settings.
 func renaming() ApplyCommand {
-	return ApplyCommand{Command: `{"kind":"computer.rename"}`, Change: &authority.Change{Kind: "rename", Now: "n", Input: []byte(`{"name":"a"}`)}}
+	return ApplyCommand{
+		Command: `{"kind":"computer.rename"}`,
+		Change: &authority.Change{
+			Kind:  "rename",
+			Now:   "n",
+			Input: []byte(`{"name":"a"}`),
+		},
+	}
 }
 
 func adding() ApplyCommand {
-	return ApplyCommand{Command: `{"kind":"computer.add-workspace","selectionId":"s","access":"read"}`, Add: &authority.Addition{SelectionID: "s", Access: "read"}}
+	return ApplyCommand{
+		Command: `{"kind":"computer.add-workspace","selectionId":"s","access":"read"}`,
+		Add: &authority.Addition{
+			SelectionID: "s",
+			Access:      "read",
+		},
+	}
 }
 
 func verifying() ApplyCommand {
 	revision := uint64(7)
 	return ApplyCommand{Command: `{"kind":"computer.verify-workspace","workspaceId":"w","expectedRevision":7}`,
-		Verify: &authority.Verification{WorkspaceID: "w", Revision: &revision}}
+		Verify: &authority.Verification{
+			WorkspaceID: "w",
+			Revision:    &revision,
+		}}
 }
 
 func TestACommandCarriesWhatItsOwnersSaid(t *testing.T) {
@@ -55,7 +71,10 @@ func TestACommandCarriesWhatItsOwnersSaid(t *testing.T) {
 	// A drain says what it stopped, whatever became of the change.
 	w.running = true
 	drained := asks(t, s, ApplyCommand{Command: writable,
-		Change: &authority.Change{Kind: "access", Input: []byte(`{"workspaceId":"00000000-0000-4000-8000-000000000001","access":"write"}`)}})
+		Change: &authority.Change{
+			Kind:  "access",
+			Input: []byte(`{"workspaceId":"00000000-0000-4000-8000-000000000001","access":"write"}`),
+		}})
 	if drained.Status != Unknown || drained.Code != "LOST" || !drained.ConnectorStopped || !drained.SettingsStopped {
 		t.Fatalf("%+v", drained)
 	}
@@ -65,7 +84,7 @@ func TestACommandCarriesWhatItsOwnersSaid(t *testing.T) {
 		t.Fatal("start refused")
 	}
 	defer held()
-	if refused := asks(t, s, renaming()); refused.Status != Refused || refused.Code != codeTransition || refused.HeldBy != capability.HolderStart {
+	if refused := asks(t, s, renaming()); refused.Status != Refused || refused.Code != codeTransition || refused.HeldBy != capabilityport.HolderStart {
 		t.Fatalf("%+v", refused)
 	}
 }
@@ -147,11 +166,17 @@ func TestAChangeReachesTheOwnerOfTheSettingsAsAsked(t *testing.T) {
 func TestAFolderCommandIsMadeAsItsCommandNamesIt(t *testing.T) {
 	picked, seven, eight, none := &authority.Picked{Answer: "picked"}, uint64(7), uint64(8), uint64(0)
 	add := func(members string, add authority.Addition) ApplyCommand {
-		return ApplyCommand{Command: `{"kind":"computer.add-workspace"` + members + `}`, Add: &add}
+		return ApplyCommand{
+			Command: `{"kind":"computer.add-workspace"` + members + `}`,
+			Add:     &add,
+		}
 	}
 	verify := func(members string, verify authority.Verification) ApplyCommand {
 		verify.WorkspaceID = "w"
-		return ApplyCommand{Command: `{"kind":"computer.verify-workspace","workspaceId":"w"` + members + `}`, Verify: &verify}
+		return ApplyCommand{
+			Command: `{"kind":"computer.verify-workspace","workspaceId":"w"` + members + `}`,
+			Verify:  &verify,
+		}
 	}
 	s, w := open(t)
 	for _, row := range []struct {
@@ -159,19 +184,34 @@ func TestAFolderCommandIsMadeAsItsCommandNamesIt(t *testing.T) {
 		made    bool
 	}{
 		{add(`,"selectionId":"s"`, authority.Addition{SelectionID: "s"}), true},
-		{add(`,"access":"write"`, authority.Addition{Picked: picked, Access: "write"}), true},
+		{add(`,"access":"write"`, authority.Addition{
+			Picked: picked,
+			Access: "write",
+		}), true},
 		// Reading is what an approval gives where it names no right.
-		{add(``, authority.Addition{Picked: picked, Access: "read"}), true},
+		{add(``, authority.Addition{
+			Picked: picked,
+			Access: "read",
+		}), true},
 		{add(`,"access":"read"`, authority.Addition{Picked: picked}), true},
 		{add(`,"selectionId":"s"`, authority.Addition{SelectionID: "other"}), false},
 		{add(`,"selectionId":"s"`, authority.Addition{Picked: picked}), false},
-		{add(`,"selectionId":"s"`, authority.Addition{SelectionID: "s", Picked: picked}), false},
+		{add(`,"selectionId":"s"`, authority.Addition{
+			SelectionID: "s",
+			Picked:      picked,
+		}), false},
 		{add(``, authority.Addition{SelectionID: "s"}), false},
 		{add(``, authority.Addition{}), false},
-		{add(``, authority.Addition{Picked: picked, Access: "write"}), false},
+		{add(``, authority.Addition{
+			Picked: picked,
+			Access: "write",
+		}), false},
 		{add(`,"access":"write"`, authority.Addition{Picked: picked}), false},
 		{verify(``, authority.Verification{Runtime: "r"}), true},
-		{verify(`,"checkId":"c","expectedRevision":7`, authority.Verification{CheckID: "c", Revision: &seven}), true},
+		{verify(`,"checkId":"c","expectedRevision":7`, authority.Verification{
+			CheckID:  "c",
+			Revision: &seven,
+		}), true},
 		{verify(`,"checkId":"c"`, authority.Verification{}), false},
 		{verify(`,"checkId":"c"`, authority.Verification{CheckID: "d"}), false},
 		{verify(``, authority.Verification{CheckID: "c"}), false},
@@ -198,7 +238,14 @@ func TestAFolderCommandIsMadeAsItsCommandNamesIt(t *testing.T) {
 
 func TestAChangeThatIsNotItsCommandAsksNobody(t *testing.T) {
 	change := func(command, kind, input string) ApplyCommand {
-		return ApplyCommand{Command: command, Change: &authority.Change{Kind: kind, Now: "n", Input: []byte(input)}}
+		return ApplyCommand{
+			Command: command,
+			Change: &authority.Change{
+				Kind:  kind,
+				Now:   "n",
+				Input: []byte(input),
+			},
+		}
 	}
 	both := adding()
 	both.Verify = verifying().Verify
@@ -206,7 +253,10 @@ func TestAChangeThatIsNotItsCommandAsksNobody(t *testing.T) {
 	for _, command := range []ApplyCommand{
 		{Command: `{"kind":"computer.add-workspace","access":"read"}`, Add: &authority.Addition{Access: "write"}},
 		{Command: `{"kind":"computer.rename"}`, Add: &authority.Addition{}},
-		{Command: `{"kind":"computer.verify-workspace","workspaceId":"w"}`, Verify: &authority.Verification{WorkspaceID: "v"}},
+		{
+			Command: `{"kind":"computer.verify-workspace","workspaceId":"w"}`,
+			Verify:  &authority.Verification{WorkspaceID: "v"},
+		},
 		change(`{"kind":"computer.update-git-history","workspaceId":"w","approved":false}`, "history", `{"workspaceId":"w","approved":true}`),
 		change(`{"kind":"computer.update-commands"}`, "commands", `{"commands":"verification"}`),
 		change(`{"kind":"computer.update-git-history","workspaceId":"w"}`, "history", `{"workspaceId":"w","approved":false}`),
@@ -248,7 +298,7 @@ func TestACommandWhoseChangeFailsIsUnknownAndOver(t *testing.T) {
 // program is the check of a Codex: what it answers, and what comes while it runs.
 type program struct {
 	w      *world
-	answer capability.CodexChecked
+	answer capabilityport.CodexChecked
 	fails  error
 	during func()
 	// unchanged: a failure that says nothing about the settings.
@@ -259,7 +309,7 @@ type program struct {
 	reserved  bool
 }
 
-func (p *program) Check(_ context.Context, choice settings.CodexChoice) (capability.CodexChecked, error) {
+func (p *program) Check(_ context.Context, choice settings.CodexChoice) (capabilityport.CodexChecked, error) {
 	p.asked = append(p.asked, choice)
 	p.reserved = len(p.w.asked) > 0 || len(p.w.commanded) > 0 || p.w.claimed
 	if p.during != nil {
@@ -293,25 +343,44 @@ func (p *program) Check(_ context.Context, choice settings.CodexChoice) (capabil
 func running(t *testing.T) (*Capability, *world, *program) {
 	t.Helper()
 	s, w := open(t)
-	p := &program{w: w, answer: capability.CodexChecked{Found: &settings.Checked{Version: "1.2.3"}}, recorded: connector.Recorded{Status: connector.RecordDone}}
+	p := &program{
+		w:        w,
+		answer:   capabilityport.CodexChecked{Found: &settings.Checked{Version: "1.2.3"}},
+		recorded: connector.Recorded{Status: connector.RecordDone},
+	}
 	s.deps.Codex = p
 	return s, w, p
 }
 
 func selecting() ApplyCommand {
-	return ApplyCommand{Command: `{"kind":"host.select-codex"}`, Codex: &settings.CodexChoice{Path: "/c"}}
+	return ApplyCommand{
+		Command: `{"kind":"host.select-codex"}`,
+		Codex:   &settings.CodexChoice{Path: "/c"},
+	}
 }
 
 func checking() ApplyCommand {
-	return ApplyCommand{Command: `{"kind":"host.verify-codex"}`, Codex: &settings.CodexChoice{}}
+	return ApplyCommand{
+		Command: `{"kind":"host.verify-codex"}`,
+		Codex:   &settings.CodexChoice{},
+	}
 }
 
 // The three commands name their file each in its own way, and any other combination
 // is refused before a program runs.
 func TestACheckOfACodexIsAskedAsItsCommandNamesIt(t *testing.T) {
-	file := &settings.Codex{ExecutablePath: "/d", ExecutableSHA256: "x"}
+	file := &settings.Codex{
+		ExecutablePath:   "/d",
+		ExecutableSHA256: "x",
+	}
 	ask := func(kind, path string, expected *settings.Codex) ApplyCommand {
-		return ApplyCommand{Command: kind, Codex: &settings.CodexChoice{Path: path, Expected: expected}}
+		return ApplyCommand{
+			Command: kind,
+			Codex: &settings.CodexChoice{
+				Path:     path,
+				Expected: expected,
+			},
+		}
 	}
 	const verify, chosen, offered = `{"kind":"host.verify-codex"}`, `{"kind":"host.select-codex"}`, `{"kind":"host.select-discovered-codex","path":"/c"}`
 	with := func(change func(*ApplyCommand)) ApplyCommand {
@@ -323,20 +392,32 @@ func TestACheckOfACodexIsAskedAsItsCommandNamesIt(t *testing.T) {
 		command ApplyCommand
 		runs    bool
 	}{
-		"verify": {ask(verify, "", nil), true}, "select": {ask(chosen, "/c", nil), true}, "offered": {ask(offered, "/c", file), true},
-		"verify with a path": {ask(verify, "/c", nil), false}, "verify with a file": {ask(verify, "", file), false},
-		"select nothing": {ask(chosen, "", nil), false}, "select with a file": {ask(chosen, "/c", file), false},
-		"offered without a file": {ask(offered, "/c", nil), false}, "offered nothing": {ask(offered, "", file), false},
+		"verify":                   {ask(verify, "", nil), true},
+		"select":                   {ask(chosen, "/c", nil), true},
+		"offered":                  {ask(offered, "/c", file), true},
+		"verify with a path":       {ask(verify, "/c", nil), false},
+		"verify with a file":       {ask(verify, "", file), false},
+		"select nothing":           {ask(chosen, "", nil), false},
+		"select with a file":       {ask(chosen, "/c", file), false},
+		"offered without a file":   {ask(offered, "/c", nil), false},
+		"offered nothing":          {ask(offered, "", file), false},
 		"offered another path":     {ask(offered, "/e", file), false},
 		"offered without a digest": {ask(offered, "/c", &settings.Codex{ExecutablePath: "/d"}), false},
 		"offered without its path": {ask(offered, "/c", &settings.Codex{ExecutableSHA256: "x"}), false},
 		"another command":          {ask(`{"kind":"host.clear-codex"}`, "/c", nil), false},
-		"no command":               {ask(`[]`, "/c", nil), false}, "no JSON": {ask(`{`, "/c", nil), false},
-		"with a change":           {with(func(c *ApplyCommand) { c.Change = renaming().Change }), false},
-		"with an approval":        {with(func(c *ApplyCommand) { c.Add = adding().Add }), false},
-		"with a verification":     {with(func(c *ApplyCommand) { c.Verify = verifying().Verify }), false},
-		"a command without one":   {ApplyCommand{Command: chosen}, false},
-		"a record of the desktop": {ApplyCommand{Command: chosen, Change: &authority.Change{Kind: "codexHost", Input: []byte(`{}`)}}, false},
+		"no command":               {ask(`[]`, "/c", nil), false},
+		"no JSON":                  {ask(`{`, "/c", nil), false},
+		"with a change":            {with(func(c *ApplyCommand) { c.Change = renaming().Change }), false},
+		"with an approval":         {with(func(c *ApplyCommand) { c.Add = adding().Add }), false},
+		"with a verification":      {with(func(c *ApplyCommand) { c.Verify = verifying().Verify }), false},
+		"a command without one":    {ApplyCommand{Command: chosen}, false},
+		"a record of the desktop": {ApplyCommand{
+			Command: chosen,
+			Change: &authority.Change{
+				Kind:  "codexHost",
+				Input: []byte(`{}`),
+			},
+		}, false},
 	} {
 		s, w, p := running(t)
 		got := asks(t, s, row.command)
@@ -370,7 +451,7 @@ func TestAProgramRunsOnlyForACommandThatMayBeMade(t *testing.T) {
 		t.Fatalf("%+v %v", got, p.calls)
 	}
 	s, _, p = running(t)
-	p.answer = capability.CodexChecked{Refused: "CODEX_HOST_NOT_CONFIGURED"}
+	p.answer = capabilityport.CodexChecked{Refused: "CODEX_HOST_NOT_CONFIGURED"}
 	if got := asks(t, s, checking()); got.Status != Refused || got.Code != "CODEX_HOST_NOT_CONFIGURED" || got.Failed != "" {
 		t.Fatalf("%+v", got)
 	}
@@ -421,7 +502,7 @@ func TestOnlyAFoundCodexIsTheOwnersWrite(t *testing.T) {
 		t.Fatal(w.marked, w.commanded)
 	}
 	s, w, p = running(t)
-	p.answer = capability.CodexChecked{Failed: domain.CodexUnsafe}
+	p.answer = capabilityport.CodexChecked{Failed: domain.CodexUnsafe}
 	if asks(t, s, checking()); w.marked != nil || len(w.commanded) != 2 || !slices.Equal(p.calls, []string{"report", "apply"}) {
 		t.Fatal(w.marked, w.commanded, p.calls)
 	}
@@ -443,7 +524,7 @@ func TestAFailedCheckIsAnsweredWithItsCode(t *testing.T) {
 		"not recorded": {domain.CodexIncompatible, false, connector.RecordUnknown, Unknown, true},
 	} {
 		s, w, p := running(t)
-		p.answer, p.unchanged, p.recorded = capability.CodexChecked{Failed: row.code}, row.unchanged, connector.Recorded{Status: row.recorded}
+		p.answer, p.unchanged, p.recorded = capabilityport.CodexChecked{Failed: row.code}, row.unchanged, connector.Recorded{Status: row.recorded}
 		got := asks(t, s, selecting())
 		if got.Status != row.status || got.Failed != row.code || got.Found != nil || (len(w.commanded) == 2) != row.asked || slices.Contains(p.calls, "apply") != row.asked ||
 			p.calls[0] != "report" {
@@ -452,7 +533,10 @@ func TestAFailedCheckIsAnsweredWithItsCode(t *testing.T) {
 	}
 	// A found one that is not saved is not told as found.
 	s, _, p := running(t)
-	p.recorded = connector.Recorded{Status: connector.RecordUnknown, Code: "LOST"}
+	p.recorded = connector.Recorded{
+		Status: connector.RecordUnknown,
+		Code:   "LOST",
+	}
 	if got := asks(t, s, selecting()); got.Status != Unknown || got.Code != "LOST" || got.Found != nil {
 		t.Fatalf("%+v", got)
 	}

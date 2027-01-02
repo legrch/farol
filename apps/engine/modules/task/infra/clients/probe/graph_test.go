@@ -34,7 +34,10 @@ func TestSameGraphIsBounded(t *testing.T) {
 		}
 		definitions[fmt.Sprint("D", length)] = map[string]any{}
 		root := map[string]any{"$ref": "#/definitions/D0"}
-		single := map[string]any{"$ref": "#/definitions/D0", "definitions": definitions}
+		single := map[string]any{
+			"$ref":        "#/definitions/D0",
+			"definitions": definitions,
+		}
 		all := map[string]any{"P": root}
 		for name, schema := range definitions {
 			all[name] = schema

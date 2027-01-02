@@ -55,5 +55,8 @@ func refusalCode(err error) string {
 
 // Unconfirmed marks a failure before the server could read its first frame.
 func Unconfirmed(err error) error {
-	return &openingFailure{cause: err, code: "STARTUP_UNCONFIRMED"}
+	return &openingFailure{
+		cause: err,
+		code:  "STARTUP_UNCONFIRMED",
+	}
 }

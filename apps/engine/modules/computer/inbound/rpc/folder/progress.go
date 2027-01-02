@@ -3,7 +3,7 @@ package folder
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
+	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -13,7 +13,7 @@ func (s *Server) ObserveGuide(ctx context.Context, in *computerv1.FolderObserveG
 	if in.GetOperationId() == "" || s.guide == nil {
 		return nil, invocation.ErrRequest
 	}
-	result, err := s.guide.Observe(ctx, guide.ObserveCommand{OperationID: in.GetOperationId()})
+	result, err := s.guide.Observe(ctx, guidesvc.ObserveCommand{OperationID: in.GetOperationId()})
 	if err != nil {
 		return nil, err
 	}

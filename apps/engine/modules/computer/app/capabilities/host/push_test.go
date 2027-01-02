@@ -12,7 +12,10 @@ func TestOnlyANewerPushChangesAnything(t *testing.T) {
 		t.Fatal("first push")
 	}
 	for _, counter := range []uint64{5, 4, 0} {
-		if c.Push(counter, host.Snapshot{Quit: true, Configuring: true}) {
+		if c.Push(counter, host.Snapshot{
+			Quit:        true,
+			Configuring: true,
+		}) {
 			t.Fatal("taken", counter)
 		}
 	}

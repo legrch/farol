@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
@@ -18,7 +18,10 @@ type finishing struct {
 }
 
 func finished(outcome conversation.Outcome, observed string) finishing {
-	return finishing{outcome, conversation.Shown{Routed: true, Address: &observed}}
+	return finishing{outcome, conversation.Shown{
+		Routed:  true,
+		Address: &observed,
+	}}
 }
 
 func retain(service *Capability, task finishing) (conversation.Known, error) {
@@ -40,7 +43,10 @@ func TestRetainKeepsWhatTheOutcomeAsksFor(t *testing.T) {
 		// Nothing was sent, so nothing is recorded.
 		{finished("failed_before_submit", second), told("new"), "none", 0},
 		{finished("not_authenticated", second), told("new"), "none", 0},
-		{finishing{outcome: "completed"}, conversation.Known{State: "new", Continuity: "unavailable"}, "none", 0},
+		{finishing{outcome: "completed"}, conversation.Known{
+			State:      "new",
+			Continuity: "unavailable",
+		}, "none", 0},
 	} {
 		d := written(nil)
 		service, _ := recovered(t, d)
@@ -78,7 +84,10 @@ func TestRetainReplacesTheEarlierChat(t *testing.T) {
 func TestARestartBetweenTheSendAndTheRecord(t *testing.T) {
 	d := written(stored())
 	recovered(t, d)
-	if _, got := recovered(t, d); got != (capability.SavedRecovery{Known: told("retained"), Address: address}) || d.saves != 0 {
+	if _, got := recovered(t, d); got != (capabilityport.SavedRecovery{
+		Known:   told("retained"),
+		Address: address,
+	}) || d.saves != 0 {
 		t.Error(got, d.saves)
 	}
 }
@@ -88,13 +97,13 @@ func TestARestartBetweenTheSendAndTheRecord(t *testing.T) {
 func TestRetainAnUnprovenWrite(t *testing.T) {
 	ctx := context.Background()
 	for _, row := range []struct {
-		answer repo.SavedConversationWrite
+		answer repoport.SavedConversationWrite
 		want   error
 		kind   failure.Kind
 		next   string
 	}{
-		{repo.SavedConversationUnproven, errUnconfirmed, failure.Unknown, second},
-		{repo.SavedConversationRefused, ErrUnavailable, failure.Refused, address},
+		{repoport.SavedConversationUnproven, errUnconfirmed, failure.Unknown, second},
+		{repoport.SavedConversationRefused, ErrUnavailable, failure.Refused, address},
 	} {
 		d := written(stored())
 		service, _ := recovered(t, d)
@@ -103,13 +112,13 @@ func TestRetainAnUnprovenWrite(t *testing.T) {
 		if got != (conversation.Known{}) || !errors.Is(err, row.want) || failure.Of(err) != row.kind {
 			t.Error(row.answer, got, err)
 		}
-		d.answer = repo.SavedConversationWritten
+		d.answer = repoport.SavedConversationWritten
 		after, err := retain(service, finished("completed", second))
 		if err != nil || after != told("unavailable") || d.saves != 1 {
 			t.Error(row.answer, after, err, d.saves)
 		}
 		known, err := service.Recover(ctx, "")
-		if err != nil || *known != (capability.SavedRecovery{Known: told("unavailable")}) {
+		if err != nil || *known != (capabilityport.SavedRecovery{Known: told("unavailable")}) {
 			t.Error(row.answer, known, err)
 		}
 		if _, next := recovered(t, d); next.Address != row.next {

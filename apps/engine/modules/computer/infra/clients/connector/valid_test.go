@@ -6,8 +6,9 @@ import "testing"
 func TestShapes(t *testing.T) {
 	const request = `{"requestId":"00000000-0000-4000-8000-000000000001","workspaceId":"w","relativePath":"a.ts"}`
 	for _, test := range []struct {
-		name, raw string
-		want      bool
+		name string
+		raw  string
+		want bool
 	}{
 		{"id", `"a"`, true}, {"id", `""`, false}, {"id", `1`, false}, {"NoSuchForm", `{}`, false}, {"id", `{`, false},
 		{"TaskHandoffResultRequest", `{}`, false}, {"TaskHandoffResultRequest", request, false},

@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -18,7 +18,7 @@ type deliveryRecord interface {
 
 // Deliveries is that record of one composition as the store of a delivery. That
 // of an absent owner reads nothing and writes nothing.
-func (s *Capability) Deliveries(scope settings.Scope) repo.DeliveryStore {
+func (s *Capability) Deliveries(scope settings.Scope) repoport.DeliveryStore {
 	out := deliveries{Scope: scope}
 	if s != nil {
 		out.Settings = s
@@ -32,7 +32,7 @@ type deliveries struct {
 	Scope    settings.Scope
 }
 
-var _ repo.DeliveryStore = deliveries{}
+var _ repoport.DeliveryStore = deliveries{}
 
 var errRecord = errors.New("settings_delivery_unavailable")
 
@@ -64,7 +64,12 @@ func (s deliveries) CompareAndSet(ctx context.Context, change delivery.Change) (
 	if s.Settings == nil || anothers(change.Next) || anothers(change.Expected.Pending) {
 		return refused, nil
 	}
-	result := s.Settings.Replace(ctx, Replacing{Scope: s.Scope, Expected: change.Expected, Next: change.Next, Invalidate: change.InvalidateVerification})
+	result := s.Settings.Replace(ctx, Replacing{
+		Scope:      s.Scope,
+		Expected:   change.Expected,
+		Next:       change.Next,
+		Invalidate: change.InvalidateVerification,
+	})
 	switch {
 	case result == nil:
 		return unknown, errRecord
@@ -72,7 +77,10 @@ func (s deliveries) CompareAndSet(ctx context.Context, change delivery.Change) (
 		return refused, nil
 	case result.Written == document.Committed:
 		readback := result.Snapshot
-		return delivery.Saved{Written: document.Committed, Readback: &readback}, nil
+		return delivery.Saved{
+			Written:  document.Committed,
+			Readback: &readback,
+		}, nil
 	}
 	return unknown, nil
 }

@@ -7,7 +7,9 @@ import (
 	"testing"
 )
 
-type gate struct{ locked bool }
+type gate struct {
+	locked bool
+}
 
 func (g *gate) Lock()   { g.locked = true }
 func (g *gate) Unlock() { g.locked = false }
@@ -41,10 +43,14 @@ func (l *lifetime) record(step string) {
 // service is the one service of this lifetime, as composition builds it.
 func (l *lifetime) service() *Service {
 	if l.built == nil {
-		l.built = New(Deps{Gate: &l.gate, Claim: l, Drain: func(context.Context) error {
-			l.record("drain")
-			return l.drain
-		}})
+		l.built = New(Deps{
+			Gate:  &l.gate,
+			Claim: l,
+			Drain: func(context.Context) error {
+				l.record("drain")
+				return l.drain
+			},
+		})
 	}
 	return l.built
 }
@@ -76,7 +82,10 @@ func TestCloseStaysClaimedWhenTheDrainIsUnconfirmed(t *testing.T) {
 		"claim-after":  {lost: 2, steps: []string{"verify", "drain", "verify"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			l := &lifetime{lost: c.lost, drain: c.drain}
+			l := &lifetime{
+				lost:  c.lost,
+				drain: c.drain,
+			}
 			s := l.service()
 			if out, err := s.Close(context.Background(), CloseCommand{}); out != nil || err != Unconfirmed {
 				t.Fatal("unconfirmed drain", out, err)

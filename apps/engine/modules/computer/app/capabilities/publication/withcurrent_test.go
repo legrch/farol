@@ -14,7 +14,10 @@ import (
 func TestWithCurrentInspectsUnderTheFenceAndStateGates(t *testing.T) {
 	h := newHarness(t)
 	h.svc.activation.Revision, h.svc.activation.Active, h.svc.activation.Exhausted, h.svc.unknown = 3, true, true, true
-	h.svc.known = &publication.Known{Publication: identity.Publication{Fence: "3"}, RefreshCount: 2}
+	h.svc.known = &publication.Known{
+		Publication:  identity.Publication{Fence: "3"},
+		RefreshCount: 2,
+	}
 	var seen publication.Current
 	var fence, state bool
 	if err := h.svc.WithCurrent(context.Background(), func(c publication.Current) error {

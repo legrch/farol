@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
@@ -19,9 +19,10 @@ func TestDecodeAsTheSharedTableStates(t *testing.T) {
 	must(t, err)
 	var table struct {
 		Reading []struct {
-			Name, Content string
-			Padding       int
-			Canonical     *string
+			Name      string
+			Content   string
+			Padding   int
+			Canonical *string
 		}
 	}
 	must(t, json.Unmarshal(data, &table))
@@ -36,7 +37,7 @@ func TestDecodeAsTheSharedTableStates(t *testing.T) {
 			must(t, os.WriteFile(path(state), []byte(c.Content+strings.Repeat(" ", c.Padding)), 0o600))
 			record, found, err := r.Load(background)
 			if c.Canonical == nil {
-				if found || !errors.Is(err, repo.ErrOperationCorrupt) || record != (operation.Record{}) {
+				if found || !errors.Is(err, repoport.ErrOperationCorrupt) || record != (operation.Record{}) {
 					t.Fatal("accepted", record, err)
 				}
 				return
@@ -58,7 +59,7 @@ func TestBytesThatAreNotTextAreCorrupt(t *testing.T) {
 		strings.Replace(text, `"kind"`, "\"k\xffnd\"", 1),
 		"\xff" + text,
 	} {
-		if _, err := decode([]byte(altered)); !errors.Is(err, repo.ErrOperationCorrupt) {
+		if _, err := decode([]byte(altered)); !errors.Is(err, repoport.ErrOperationCorrupt) {
 			t.Error(altered, err)
 		}
 	}
@@ -69,7 +70,10 @@ func TestEncodeRefusesWhatTheFileCannotHold(t *testing.T) {
 	for name, spoil := range map[string]func(*operation.Record){
 		"no record": func(r *operation.Record) { *r = operation.Record{} },
 		"a code with quotes": func(r *operation.Record) {
-			r.HasResult, r.Result = true, operation.Result{State: operation.Completed, Code: `A"`}
+			r.HasResult, r.Result = true, operation.Result{
+				State: operation.Completed,
+				Code:  `A"`,
+			}
 		},
 		"made after dates":  func(r *operation.Record) { r.Created = after },
 		"saved after dates": func(r *operation.Record) { r.Updated = after },

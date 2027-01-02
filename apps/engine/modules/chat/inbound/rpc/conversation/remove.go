@@ -3,19 +3,20 @@ package conversation
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
+	conversationsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
 var removing = invocation.Call[wire.Empty, *chatv1.Saved]{
-	Response: "ChatSaved", Ended: ended[wire.Empty],
+	Response: "ChatSaved",
+	Ended:    ended[wire.Empty],
 }
 
 // Remove is the owner's reset.
 func (s *Server) Remove(ctx context.Context, _ *chatv1.SavedRemove) (*chatv1.Saved, error) {
-	answer, err := s.saved.Remove(ctx, conversation.RemoveCommand{})
+	answer, err := s.saved.Remove(ctx, conversationsvc.RemoveCommand{})
 	if err != nil {
 		return nil, err
 	}

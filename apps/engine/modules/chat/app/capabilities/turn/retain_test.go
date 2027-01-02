@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -36,11 +36,14 @@ func TestAHandleCannotBeReboundToAnotherTurn(t *testing.T) {
 	first := r.create(t, "first")
 	other := first.Binding
 	other.TaskEpoch++
-	if err := r.Retain(first.Handle, other, scriptedAdmission(other), nil); err != capability.ErrHandleRefused {
+	if err := r.Retain(first.Handle, other, scriptedAdmission(other), nil); err != capabilityport.ErrHandleRefused {
 		t.Fatal(err)
 	}
 	r.parts.NewID = func() (string, error) { return first.Handle, nil }
-	if out, _, err := r.Create(ctx, capability.NewTurn{OperationID: "second", SessionID: "session"}); out != "" || err != capability.ErrHandleRefused || len(r.chats.calls) != 1 {
+	if out, _, err := r.Create(ctx, capabilityport.NewTurn{
+		OperationID: "second",
+		SessionID:   "session",
+	}); out != "" || err != capabilityport.ErrHandleRefused || len(r.chats.calls) != 1 {
 		t.Fatal(out, err)
 	}
 	if out, _, err := r.Read(ctx, first.Handle); err != nil || out != first.Binding {

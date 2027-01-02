@@ -3,7 +3,7 @@ package session
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
+	sessionsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -16,7 +16,7 @@ var closing = invocation.Call[wire.CoreFreshClose, *chatv1.SessionClosed]{
 
 // Close drains the session of an admitted request.
 func (s *Server) Close(ctx context.Context, _ *chatv1.SessionCloseRequest) (*chatv1.SessionClosed, error) {
-	if _, err := s.owner.Close(ctx, session.CloseCommand{}); err != nil {
+	if _, err := s.owner.Close(ctx, sessionsvc.CloseCommand{}); err != nil {
 		return nil, err
 	}
 	return &chatv1.SessionClosed{Drained: true}, nil
@@ -29,7 +29,7 @@ func (s *Server) Close(ctx context.Context, _ *chatv1.SessionCloseRequest) (*cha
 // own rule.
 func drained(owner Owner) invocation.Served {
 	return closing.Effect(refusal).Invalid(func(ctx context.Context, _ envelope.Request) (*envelope.Outcome, error) {
-		_, err := owner.Close(ctx, session.CloseCommand{Malformed: true})
+		_, err := owner.Close(ctx, sessionsvc.CloseCommand{Malformed: true})
 		return refusal(err)
 	}).Beside()
 }

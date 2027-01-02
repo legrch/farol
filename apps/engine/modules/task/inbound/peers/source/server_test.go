@@ -4,29 +4,30 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 	"reflect"
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
+
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	sourcesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-type decoderFunc func([]byte) (client.TaskCurrentSettingsFacts, error)
+type decoderFunc func([]byte) (clientport.TaskCurrentSettingsFacts, error)
 
-func (f decoderFunc) Decode(b []byte) (client.TaskCurrentSettingsFacts, error) { return f(b) }
+func (f decoderFunc) Decode(b []byte) (clientport.TaskCurrentSettingsFacts, error) { return f(b) }
 
-type modelFunc func(context.Context, []byte) (capability.TaskSourceModelResolution, error)
+type modelFunc func(context.Context, []byte) (capabilityport.TaskSourceModelResolution, error)
 
-func (f modelFunc) ResolveTaskSourceModel(c context.Context, b []byte) (capability.TaskSourceModelResolution, error) {
+func (f modelFunc) ResolveTaskSourceModel(c context.Context, b []byte) (capabilityport.TaskSourceModelResolution, error) {
 	return f(c, b)
 }
 func sentinelService(d decoderFunc) *sourcesvc.Service {
-	return sourcesvc.New(d, modelFunc(func(context.Context, []byte) (capability.TaskSourceModelResolution, error) {
+	return sourcesvc.New(d, modelFunc(func(context.Context, []byte) (capabilityport.TaskSourceModelResolution, error) {
 		panic("sentinel must not resolve policy")
 	}))
 }
@@ -39,10 +40,13 @@ func checkFailure(t *testing.T, out *Response, err error, want error) {
 
 func TestBoundaryErrorsAndAbsentShape(t *testing.T) {
 	ctx := context.Background()
-	req := Request{Settings: []byte(`{"status":"settings-invalid"}`), NowMillis: 1}
-	d := decoderFunc(func(b []byte) (client.TaskCurrentSettingsFacts, error) {
+	req := Request{
+		Settings:  []byte(`{"status":"settings-invalid"}`),
+		NowMillis: 1,
+	}
+	d := decoderFunc(func(b []byte) (clientport.TaskCurrentSettingsFacts, error) {
 		b[0] = '!'
-		return client.TaskCurrentSettingsFacts{Status: "settings-invalid"}, nil
+		return clientport.TaskCurrentSettingsFacts{Status: "settings-invalid"}, nil
 	})
 	c := New(sentinelService(d))
 	out, err := c.Resolve(ctx, req)
@@ -69,10 +73,13 @@ func TestBoundaryErrorsAndAbsentShape(t *testing.T) {
 	checkFailure(t, out, err, ErrUnavailable)
 	out, err = c.Resolve(ctx, Request{Settings: []byte(strings.Repeat(" ", sourcesvc.MaxSnapshotBytes+1))})
 	checkFailure(t, out, err, ErrInvalid)
-	out, err = c.Resolve(ctx, Request{Settings: req.Settings, NowMillis: 9007199254740992})
+	out, err = c.Resolve(ctx, Request{
+		Settings:  req.Settings,
+		NowMillis: 9007199254740992,
+	})
 	checkFailure(t, out, err, ErrInvalid)
-	broken := New(sentinelService(decoderFunc(func([]byte) (client.TaskCurrentSettingsFacts, error) {
-		return client.TaskCurrentSettingsFacts{}, errors.New("invalid")
+	broken := New(sentinelService(decoderFunc(func([]byte) (clientport.TaskCurrentSettingsFacts, error) {
+		return clientport.TaskCurrentSettingsFacts{}, errors.New("invalid")
 	})))
 	out, err = broken.Resolve(ctx, req)
 	checkFailure(t, out, err, ErrInvalid)
@@ -81,10 +88,49 @@ func TestBoundaryErrorsAndAbsentShape(t *testing.T) {
 func TestExplicitMapperCopiesEveryFieldAndOptionalPointers(t *testing.T) {
 	effort := "high"
 	in := &source.CodexSource{
-		ProjectID: "project", WorkspaceID: "workspace", Project: task.Root{Path: "/project", Device: "1", Inode: "2", GitCommonDirectory: "/git"}, Writer: task.Root{Path: "/writer", Device: "3", Inode: "4", GitCommonDirectory: "/git-writer"},
-		ModelAlias: "alias", Model: "model", Effort: &effort, ConfigDigest: "config", ExecutablePath: "/exe", ExecutableSHA256: "exe-sha", Protocol: "protocol", BaseSchemaSHA256: "base", HandoffSchemaSHA256: "handoff",
-		Followup:   &publication.Control{Kind: "kind", Protocol: "follow-protocol", BaseSchemaSHA256: "follow-base", SchemaSHA256: "follow-sha"},
-		SocketPath: "/socket", ExpectedCodexHome: "/home", Sandbox: "sandbox", ApprovalPolicy: "approval", GrantedAt: "granted", ExpiresAt: "expires", HostGeneration: "1", ComputerGeneration: "2", GrantHostGeneration: "3", GrantComputerGeneration: "4", VerifiedWorkspaceID: "verified", VerifiedComputerGeneration: "5", Access: "access", ProjectBoundCreateStatus: true,
+		ProjectID:   "project",
+		WorkspaceID: "workspace",
+		Project: task.Root{
+			Path:               "/project",
+			Device:             "1",
+			Inode:              "2",
+			GitCommonDirectory: "/git",
+		},
+		Writer: task.Root{
+			Path:               "/writer",
+			Device:             "3",
+			Inode:              "4",
+			GitCommonDirectory: "/git-writer",
+		},
+		ModelAlias:          "alias",
+		Model:               "model",
+		Effort:              &effort,
+		ConfigDigest:        "config",
+		ExecutablePath:      "/exe",
+		ExecutableSHA256:    "exe-sha",
+		Protocol:            "protocol",
+		BaseSchemaSHA256:    "base",
+		HandoffSchemaSHA256: "handoff",
+		Followup: &publication.Control{
+			Kind:             "kind",
+			Protocol:         "follow-protocol",
+			BaseSchemaSHA256: "follow-base",
+			SchemaSHA256:     "follow-sha",
+		},
+		SocketPath:                 "/socket",
+		ExpectedCodexHome:          "/home",
+		Sandbox:                    "sandbox",
+		ApprovalPolicy:             "approval",
+		GrantedAt:                  "granted",
+		ExpiresAt:                  "expires",
+		HostGeneration:             "1",
+		ComputerGeneration:         "2",
+		GrantHostGeneration:        "3",
+		GrantComputerGeneration:    "4",
+		VerifiedWorkspaceID:        "verified",
+		VerifiedComputerGeneration: "5",
+		Access:                     "access",
+		ProjectBoundCreateStatus:   true,
 	}
 	out := mapSource(in)
 	want, _ := json.Marshal(out)
@@ -112,7 +158,10 @@ func TestExplicitMapperCopiesEveryFieldAndOptionalPointers(t *testing.T) {
 
 func TestContractRefusesTypedNilService(t *testing.T) {
 	var missing *sourcesvc.Service
-	out, err := New(missing).Resolve(context.Background(), Request{Settings: []byte(`{"status":"settings-invalid"}`), NowMillis: 1})
+	out, err := New(missing).Resolve(context.Background(), Request{
+		Settings:  []byte(`{"status":"settings-invalid"}`),
+		NowMillis: 1,
+	})
 	checkFailure(t, out, err, ErrUnavailable)
 }
 
@@ -135,8 +184,47 @@ func answered(t *testing.T, value sourcesvc.ResolveResult) *Response {
 // follow-up, and the omitted source of an absent answer.
 func TestResponseGoldenBytes(t *testing.T) {
 	effort := "high"
-	root := task.Root{Path: "/fixture/a<b>&c\u2028ж", Device: "1", Inode: "18446744073709551615", GitCommonDirectory: "/fixture/git"}
-	full := source.CodexSource{ProjectID: "project", WorkspaceID: "writer", Project: root, Writer: root, ModelAlias: "alias", Model: "model", Effort: &effort, ConfigDigest: "config", ExecutablePath: "/fixture/bin", ExecutableSHA256: "executable", Protocol: "protocol", BaseSchemaSHA256: "base", HandoffSchemaSHA256: "handoff", Followup: &publication.Control{Kind: "kind", Protocol: "follow", BaseSchemaSHA256: "follow-base", SchemaSHA256: "schema"}, SocketPath: "/fixture/socket", ExpectedCodexHome: "/fixture/home", Sandbox: "workspace-write", ApprovalPolicy: "on-request", GrantedAt: "2026-10-04T09:50:00.000Z", ExpiresAt: "2026-10-05T09:50:00.000Z", HostGeneration: "9007199254740993", ComputerGeneration: "11", GrantHostGeneration: "7", GrantComputerGeneration: "11", VerifiedWorkspaceID: "writer", VerifiedComputerGeneration: "11", Access: "write", ProjectBoundCreateStatus: true}
+	root := task.Root{
+		Path:               "/fixture/a<b>&c\u2028ж",
+		Device:             "1",
+		Inode:              "18446744073709551615",
+		GitCommonDirectory: "/fixture/git",
+	}
+	full := source.CodexSource{
+		ProjectID:           "project",
+		WorkspaceID:         "writer",
+		Project:             root,
+		Writer:              root,
+		ModelAlias:          "alias",
+		Model:               "model",
+		Effort:              &effort,
+		ConfigDigest:        "config",
+		ExecutablePath:      "/fixture/bin",
+		ExecutableSHA256:    "executable",
+		Protocol:            "protocol",
+		BaseSchemaSHA256:    "base",
+		HandoffSchemaSHA256: "handoff",
+		Followup: &publication.Control{
+			Kind:             "kind",
+			Protocol:         "follow",
+			BaseSchemaSHA256: "follow-base",
+			SchemaSHA256:     "schema",
+		},
+		SocketPath:                 "/fixture/socket",
+		ExpectedCodexHome:          "/fixture/home",
+		Sandbox:                    "workspace-write",
+		ApprovalPolicy:             "on-request",
+		GrantedAt:                  "2026-10-04T09:50:00.000Z",
+		ExpiresAt:                  "2026-10-05T09:50:00.000Z",
+		HostGeneration:             "9007199254740993",
+		ComputerGeneration:         "11",
+		GrantHostGeneration:        "7",
+		GrantComputerGeneration:    "11",
+		VerifiedWorkspaceID:        "writer",
+		VerifiedComputerGeneration: "11",
+		Access:                     "write",
+		ProjectBoundCreateStatus:   true,
+	}
 	short := full
 	short.Effort, short.Followup, short.ProjectBoundCreateStatus = nil, nil, false
 	for _, tc := range []struct {
@@ -144,8 +232,14 @@ func TestResponseGoldenBytes(t *testing.T) {
 		value sourcesvc.ResolveResult
 		want  string
 	}{
-		{"SourceFull", sourcesvc.ResolveResult{Status: sourcesvc.Available, Source: &full}, `{"status":"available","source":{"projectId":"project","workspaceId":"writer","project":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"writer":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"modelAlias":"alias","model":"model","effort":"high","configDigest":"config","executablePath":"/fixture/bin","executableSha256":"executable","protocol":"protocol","baseSchemaSha256":"base","handoffSchemaSha256":"handoff","followup":{"kind":"kind","protocol":"follow","baseSchemaSha256":"follow-base","schemaSha256":"schema"},"socketPath":"/fixture/socket","expectedCodexHome":"/fixture/home","sandbox":"workspace-write","approvalPolicy":"on-request","grantedAt":"2026-10-04T09:50:00.000Z","expiresAt":"2026-10-05T09:50:00.000Z","hostGeneration":"9007199254740993","computerGeneration":"11","grantHostGeneration":"7","grantComputerGeneration":"11","verifiedWorkspaceId":"writer","verifiedComputerGeneration":"11","access":"write","projectBoundCreateStatus":true}}`},
-		{"SourceShort", sourcesvc.ResolveResult{Status: sourcesvc.Available, Source: &short}, `{"status":"available","source":{"projectId":"project","workspaceId":"writer","project":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"writer":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"modelAlias":"alias","model":"model","configDigest":"config","executablePath":"/fixture/bin","executableSha256":"executable","protocol":"protocol","baseSchemaSha256":"base","handoffSchemaSha256":"handoff","socketPath":"/fixture/socket","expectedCodexHome":"/fixture/home","sandbox":"workspace-write","approvalPolicy":"on-request","grantedAt":"2026-10-04T09:50:00.000Z","expiresAt":"2026-10-05T09:50:00.000Z","hostGeneration":"9007199254740993","computerGeneration":"11","grantHostGeneration":"7","grantComputerGeneration":"11","verifiedWorkspaceId":"writer","verifiedComputerGeneration":"11","access":"write","projectBoundCreateStatus":false}}`},
+		{"SourceFull", sourcesvc.ResolveResult{
+			Status: sourcesvc.Available,
+			Source: &full,
+		}, `{"status":"available","source":{"projectId":"project","workspaceId":"writer","project":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"writer":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"modelAlias":"alias","model":"model","effort":"high","configDigest":"config","executablePath":"/fixture/bin","executableSha256":"executable","protocol":"protocol","baseSchemaSha256":"base","handoffSchemaSha256":"handoff","followup":{"kind":"kind","protocol":"follow","baseSchemaSha256":"follow-base","schemaSha256":"schema"},"socketPath":"/fixture/socket","expectedCodexHome":"/fixture/home","sandbox":"workspace-write","approvalPolicy":"on-request","grantedAt":"2026-10-04T09:50:00.000Z","expiresAt":"2026-10-05T09:50:00.000Z","hostGeneration":"9007199254740993","computerGeneration":"11","grantHostGeneration":"7","grantComputerGeneration":"11","verifiedWorkspaceId":"writer","verifiedComputerGeneration":"11","access":"write","projectBoundCreateStatus":true}}`},
+		{"SourceShort", sourcesvc.ResolveResult{
+			Status: sourcesvc.Available,
+			Source: &short,
+		}, `{"status":"available","source":{"projectId":"project","workspaceId":"writer","project":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"writer":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"modelAlias":"alias","model":"model","configDigest":"config","executablePath":"/fixture/bin","executableSha256":"executable","protocol":"protocol","baseSchemaSha256":"base","handoffSchemaSha256":"handoff","socketPath":"/fixture/socket","expectedCodexHome":"/fixture/home","sandbox":"workspace-write","approvalPolicy":"on-request","grantedAt":"2026-10-04T09:50:00.000Z","expiresAt":"2026-10-05T09:50:00.000Z","hostGeneration":"9007199254740993","computerGeneration":"11","grantHostGeneration":"7","grantComputerGeneration":"11","verifiedWorkspaceId":"writer","verifiedComputerGeneration":"11","access":"write","projectBoundCreateStatus":false}}`},
 		{"SourceAbsent", sourcesvc.ResolveResult{Status: sourcesvc.Absent}, `{"status":"absent"}`},
 	} {
 		got, err := json.Marshal(answered(t, tc.value))

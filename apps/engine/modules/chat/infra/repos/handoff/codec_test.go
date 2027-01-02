@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -25,20 +25,50 @@ func TestRepositoryRetirementBudgetReservesEveryLaterStage(t *testing.T) {
 	id := strings.Repeat("<", 120)
 	b := &r.Publication.Binding
 	b.ProfileID, b.BackendGeneration, b.BuildID, b.HostLifetimeID, b.ChildLaunchID = id, id, id, id, id
-	b.ParentRoot = journal.Root{Device: math.MaxUint64, Inode: math.MaxUint64 - 1, OwnerUID: math.MaxUint32}
-	b.ChatRoot = journal.Root{Device: math.MaxUint64, Inode: math.MaxUint64, OwnerUID: math.MaxUint32}
+	b.ParentRoot = journal.Root{
+		Device:   math.MaxUint64,
+		Inode:    math.MaxUint64 - 1,
+		OwnerUID: math.MaxUint32,
+	}
+	b.ChatRoot = journal.Root{
+		Device:   math.MaxUint64,
+		Inode:    math.MaxUint64,
+		OwnerUID: math.MaxUint32,
+	}
 	r.Publication.HandoffID = id
 	for index := range r.Publication.ReceiptDigest {
 		r.Publication.ReceiptDigest[index] = 255
 	}
 	r.Receipt.PublicationDigest = r.Publication.ReceiptDigest
 	w := &r.Receipt.Write
-	w.Scope = journal.Scope{ProfileID: id, BackendGeneration: id}
+	w.Scope = journal.Scope{
+		ProfileID:         id,
+		BackendGeneration: id,
+	}
 	w.Root = b.ChatRoot
 	w.PreviousRevision, w.Revision = math.MaxUint64-2, math.MaxUint64-1
 	seed := w.Turns[0]
-	seed.Binding = turn.TurnBinding{ProfileID: id, BackendGeneration: id, OwnerID: id, SessionID: id, TaskID: id, TaskEpoch: math.MaxUint64, ParticipantID: id, TurnID: id, OperationID: id, TurnGeneration: math.MaxUint64}
-	seed.Snapshot.Identity = turn.Identity{ProfileID: id, OwnerID: id, SessionID: id, TaskID: id, TurnID: id, OperationID: id, Generation: math.MaxUint64}
+	seed.Binding = turn.TurnBinding{
+		ProfileID:         id,
+		BackendGeneration: id,
+		OwnerID:           id,
+		SessionID:         id,
+		TaskID:            id,
+		TaskEpoch:         math.MaxUint64,
+		ParticipantID:     id,
+		TurnID:            id,
+		OperationID:       id,
+		TurnGeneration:    math.MaxUint64,
+	}
+	seed.Snapshot.Identity = turn.Identity{
+		ProfileID:   id,
+		OwnerID:     id,
+		SessionID:   id,
+		TaskID:      id,
+		TurnID:      id,
+		OperationID: id,
+		Generation:  math.MaxUint64,
+	}
 	seed.Snapshot.Result.ID = id
 	w.Turns = nil
 	var oversized handoff.Record
@@ -69,11 +99,18 @@ func TestRepositoryRetirementBudgetReservesEveryLaterStage(t *testing.T) {
 	repositoryRoundtrip(t, r, true)
 	d := &memoryDisk{}
 	repository := repoFixture(d)
-	repository.owner.roots = Roots{ProfileID: b.ProfileID, Parent: Root{Identity: b.ParentRoot}, Chat: Root{Identity: b.ChatRoot}}
+	repository.owner.roots = Roots{
+		ProfileID: b.ProfileID,
+		Parent:    Root{Identity: b.ParentRoot},
+		Chat:      Root{Identity: b.ChatRoot},
+	}
 	if _, err := repository.Digest(oversized); !errors.Is(err, Invalid) {
 		t.Fatal("oversize digest admitted", err)
 	}
-	if h, err := repository.Publish(context.Background(), repo.HandoffParams{PriorDigest: [32]byte{}, Record: oversized}); h != nil || !errors.Is(err, Invalid) || d.calls != 0 {
+	if h, err := repository.Publish(context.Background(), repoport.HandoffParams{
+		PriorDigest: [32]byte{},
+		Record:      oversized,
+	}); h != nil || !errors.Is(err, Invalid) || d.calls != 0 {
 		t.Fatal("oversize retirement published", err, d.calls)
 	}
 }
@@ -127,7 +164,10 @@ func TestHandoffRecordGoldenBytes(t *testing.T) {
 	for name, tc := range map[string]struct {
 		value handoff.Record
 		want  string
-	}{"RecordCaptured": {recordFixture(), captured}, "RecordConsumed": {last, consumed}} {
+	}{
+		"RecordCaptured": {recordFixture(), captured},
+		"RecordConsumed": {last, consumed},
+	} {
 		got, err := encode(tc.value)
 		if err != nil || string(got) != tc.want {
 			t.Errorf("changed bytes: %s %s %v", name, got, err)

@@ -16,7 +16,15 @@ import (
 )
 
 func observation() recovery.TerminalObservation {
-	return recovery.TerminalObservation{HandoffID: "handoff", ReceiptDigest: strings.Repeat("ab", 32), AckDigest: strings.Repeat("cd", 32), BackendGeneration: "generation", HostLifetimeID: "host", ChildLaunchID: "child", ExitCode: "0"}
+	return recovery.TerminalObservation{
+		HandoffID:         "handoff",
+		ReceiptDigest:     strings.Repeat("ab", 32),
+		AckDigest:         strings.Repeat("cd", 32),
+		BackendGeneration: "generation",
+		HostLifetimeID:    "host",
+		ChildLaunchID:     "child",
+		ExitCode:          "0",
+	}
 }
 
 // record runs Record with a reply that the harness logs as "ack".
@@ -30,7 +38,10 @@ func (h *harness) recordTerminal(ctx context.Context, in recovery.TerminalObserv
 	if reply == nil {
 		acknowledge = nil
 	}
-	result, err := For(h.service(), acknowledge).RecordTerminal(ctx, RecordTerminalCommand{Profile: profile, Observation: in})
+	result, err := For(h.service(), acknowledge).RecordTerminal(ctx, RecordTerminalCommand{
+		Profile:     profile,
+		Observation: in,
+	})
 	if (result == nil) == (err == nil) {
 		panic("Record returned both or neither")
 	}
@@ -46,17 +57,40 @@ func TestRecordObservesTheTerminalThenRepliesWhileTheStoreIsOpen(t *testing.T) {
 	}
 	requireEvents(t, h, "qualify", "store", "recorder", "observe", "ack", "finalize", "store close", "profile close")
 	in := observation()
-	if reply != (recovery.Acknowledgement{HandoffID: in.HandoffID, ReceiptDigest: in.ReceiptDigest, AckDigest: in.AckDigest}) {
+	if reply != (recovery.Acknowledgement{
+		HandoffID:     in.HandoffID,
+		ReceiptDigest: in.ReceiptDigest,
+		AckDigest:     in.AckDigest,
+	}) {
 		t.Fatalf("reply %+v", reply)
 	}
 	got := h.terminals[0]
-	binding := handoff.Binding{ProfileID: "profile", BackendGeneration: "generation", BuildID: "build", HostLifetimeID: "host", ChildLaunchID: "child",
-		ParentRoot: journal.Root{Device: 11, Inode: 12, OwnerUID: 20}, ChatRoot: journal.Root{Device: 11, Inode: 13, OwnerUID: 20}}
+	binding := handoff.Binding{
+		ProfileID:         "profile",
+		BackendGeneration: "generation",
+		BuildID:           "build",
+		HostLifetimeID:    "host",
+		ChildLaunchID:     "child",
+		ParentRoot: journal.Root{
+			Device:   11,
+			Inode:    12,
+			OwnerUID: 20,
+		},
+		ChatRoot: journal.Root{
+			Device:   11,
+			Inode:    13,
+			OwnerUID: 20,
+		},
+	}
 	var receipt, ack [32]byte
 	for i := range receipt {
 		receipt[i], ack[i] = 0xab, 0xcd
 	}
-	if got.Publication != (handoff.Publication{Binding: binding, HandoffID: "handoff", ReceiptDigest: receipt}) || got.KnownACKDigest != ack || got.Kind != handoff.NormalExit || got.StopMode != handoff.GracefulStop || got.ExitCode == nil || *got.ExitCode != 0 || got.Signal != "" {
+	if got.Publication != (handoff.Publication{
+		Binding:       binding,
+		HandoffID:     "handoff",
+		ReceiptDigest: receipt,
+	}) || got.KnownACKDigest != ack || got.Kind != handoff.NormalExit || got.StopMode != handoff.GracefulStop || got.ExitCode == nil || *got.ExitCode != 0 || got.Signal != "" {
 		t.Fatalf("terminal %+v", got)
 	}
 }
@@ -189,7 +223,10 @@ func TestRecordWithoutAClockRefusesBeforeAnyEffect(t *testing.T) {
 	h := &harness{}
 	service := h.service()
 	service.deps.Now = nil
-	result, err := For(service, func(recovery.Acknowledgement) error { t.Fatal("replied"); return nil }).RecordTerminal(context.Background(), RecordTerminalCommand{Profile: profile, Observation: observation()})
+	result, err := For(service, func(recovery.Acknowledgement) error { t.Fatal("replied"); return nil }).RecordTerminal(context.Background(), RecordTerminalCommand{
+		Profile:     profile,
+		Observation: observation(),
+	})
 	if result != nil || !errors.Is(err, domain.ErrHandoffInvalid) {
 		t.Fatal(result, err)
 	}
@@ -219,7 +256,10 @@ func TestRecordReturnsEachRefusalUnfenced(t *testing.T) {
 		})
 	}
 	closeErr := errors.New("close")
-	h := &harness{fail: map[string]error{"store close": closeErr, "profile close": closeErr}}
+	h := &harness{fail: map[string]error{
+		"store close":   closeErr,
+		"profile close": closeErr,
+	}}
 	if err := h.recordTerminal(context.Background(), observation(), func(recovery.Acknowledgement) error { return nil }); !errors.Is(err, closeErr) {
 		t.Fatal("close error lost", err)
 	}

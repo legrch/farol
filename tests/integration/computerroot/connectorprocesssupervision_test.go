@@ -16,7 +16,11 @@ import (
 // current read guards; they do not qualify a native supervisor or public Shell.
 func TestConnectorSupervisedResultPreservesFactsWithoutSettlingUnknownGroup(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
-	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+	publisher := &connectorProcessPublisherDouble{
+		connectorProcessJournalDouble: journal,
+		s:                             s,
+		digest:                        strings.Repeat("a", 64),
+	}
 	s.mutations().dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	connectorClose(t, s)
@@ -38,7 +42,11 @@ func TestConnectorSupervisedResultUnknownCannotRetire(t *testing.T) {
 	for _, fault := range []string{"supervisor-unknown", "supervisor-running", "completion", "publication"} {
 		t.Run(fault, func(t *testing.T) {
 			s, _, journal, child, _ := connectorProcessFixture(t)
-			publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+			publisher := &connectorProcessPublisherDouble{
+				connectorProcessJournalDouble: journal,
+				s:                             s,
+				digest:                        strings.Repeat("a", 64),
+			}
 			s.mutations().dependencies.Repository = publisher
 			start := startConnectorProcessFixture(t, s, child)
 			child.terminal, child.supervisor = true, process.SupervisorExited
@@ -183,7 +191,11 @@ func TestConnectorSupervisedProgressStillRejectsContradictions(t *testing.T) {
 // remain explicitly unverified. The child and publisher are controlled fixtures.
 func TestConnectorSupervisedConfirmedGroupAllowsCurrentDrain(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
-	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+	publisher := &connectorProcessPublisherDouble{
+		connectorProcessJournalDouble: journal,
+		s:                             s,
+		digest:                        strings.Repeat("a", 64),
+	}
 	s.mutations().dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	child.terminal, child.supervisor, child.groupGone = true, process.SupervisorExited, true

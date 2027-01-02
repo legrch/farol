@@ -5,14 +5,16 @@ import (
 	"context"
 	"slices"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 type ListQuery struct{}
 
-type ListResult struct{ Rows []Row }
+type ListResult struct {
+	Rows []Row
+}
 
 // List reads the journal and asks no provider. It has at most maxRows rows:
 // those that may be at work first, so that the limit never hides one of them
@@ -29,22 +31,31 @@ func (s *Service) List(ctx context.Context, _ ListQuery) (*ListResult, error) {
 	if err != nil {
 		return nil, domain.ErrUnknown
 	}
-	stored = slices.DeleteFunc(slices.Clone(stored), func(found repo.ProfileTask) bool { return !owns(parts, found.Snapshot.Task) })
-	idle := func(found repo.ProfileTask) int {
+	stored = slices.DeleteFunc(slices.Clone(stored), func(found repoport.ProfileTask) bool { return !owns(parts, found.Snapshot.Task) })
+	idle := func(found repoport.ProfileTask) int {
 		if t := found.Snapshot.Task; !over(found) && t.Occupies(t.Binding().Writer, found.Snapshot.Pending, found.ReleasedAt != 0) {
 			return 0
 		}
 		return 1
 	}
-	slices.SortStableFunc(stored, func(a, b repo.ProfileTask) int {
+	slices.SortStableFunc(stored, func(a, b repoport.ProfileTask) int {
 		return cmp.Or(cmp.Compare(idle(a), idle(b)), cmp.Compare(b.Seen, a.Seen))
 	})
 	ways := map[task.Binding]bool{}
 	rows := []Row{}
 	for _, found := range stored[:min(len(stored), maxRows)] {
 		t := found.Snapshot.Task
-		out := Row{TaskID: t.ID(), DispatchID: t.DispatchID(), Lifecycle: t.Lifecycle(), Pending: found.Pending, CancelRequested: t.CancelRequested(),
-			Folder: t.Binding().Writer.Path, StartedAt: found.Started, SeenAt: found.Seen, ReleasedAt: found.ReleasedAt}
+		out := Row{
+			TaskID:          t.ID(),
+			DispatchID:      t.DispatchID(),
+			Lifecycle:       t.Lifecycle(),
+			Pending:         found.Pending,
+			CancelRequested: t.CancelRequested(),
+			Folder:          t.Binding().Writer.Path,
+			StartedAt:       found.Started,
+			SeenAt:          found.Seen,
+			ReleasedAt:      found.ReleasedAt,
+		}
 		if id := found.Release.OperationID; id != "" && !parts.Lifetime.Claimed(id) {
 			out.Release = found.Release
 		}
@@ -73,16 +84,18 @@ func (s *Service) List(ctx context.Context, _ ListQuery) (*ListResult, error) {
 // CanStop says that Farol will try to ask Codex for a stop of DispatchID, not
 // that Codex will be found or take it.
 type Row struct {
-	TaskID, DispatchID string
-	Lifecycle          task.Lifecycle
-	Pending            task.Action
-	CancelRequested    bool
-	Folder             string
-	StartedAt, SeenAt  uint64
-	Reported           task.Lifecycle
-	CanStop            bool
-	Release            task.Release
-	ReleasedAt         uint64
+	TaskID          string
+	DispatchID      string
+	Lifecycle       task.Lifecycle
+	Pending         task.Action
+	CancelRequested bool
+	Folder          string
+	StartedAt       uint64
+	SeenAt          uint64
+	Reported        task.Lifecycle
+	CanStop         bool
+	Release         task.Release
+	ReleasedAt      uint64
 }
 
 const maxRows = 50
@@ -90,7 +103,7 @@ const maxRows = 50
 // over says that the report of Codex ends what the task still reads as running.
 // It is of the current turn: a message or a stop of that turn may still be
 // pending, but a pending start is another turn, of which it says nothing.
-func over(found repo.ProfileTask) bool {
+func over(found repoport.ProfileTask) bool {
 	return found.Reported.Terminal() && found.Snapshot.Task.Lifecycle() == task.Running &&
 		(found.Pending == "" || found.Pending == task.Message || found.Pending == task.Cancel)
 }

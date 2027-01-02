@@ -16,10 +16,10 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
@@ -40,15 +40,15 @@ var (
 // Deps are a Capability's ports; all are required.
 type Deps struct {
 	// Previews holds the read-only lane without keeping its gate locked.
-	Previews capability.Previews
-	Settings peer.ConversationSettings
+	Previews capabilityport.Previews
+	Settings peerport.ConversationSettings
 	// Gate guards the record and what is known of it together.
 	Gate    owner.Gate
-	Records repo.SavedConversationStore
+	Records repoport.SavedConversationStore
 	// Shared is the one-shot operation whose conversation the record may miss.
-	Shared capability.Shared
-	Clock  client.Clock
-	Log    client.Log
+	Shared capabilityport.Shared
+	Clock  clientport.Clock
+	Log    clientport.Log
 }
 
 // Capability owns the saved conversation of one profile for one run of the app.
@@ -61,11 +61,17 @@ type Capability struct {
 	saved         conversation.Saved
 	// said records that a response carried the notice. Only a proven refusal
 	// leaves the acknowledgment open for another attempt in this run.
-	setAside, said, noticeClosed bool
+	setAside     bool
+	said         bool
+	noticeClosed bool
 }
 
 func (c *Capability) known() conversation.Known {
-	return conversation.Known{State: c.saved.State(), Continuity: c.saved.Continuity(), Refusal: c.saved.Refusal(false)}
+	return conversation.Known{
+		State:      c.saved.State(),
+		Continuity: c.saved.Continuity(),
+		Refusal:    c.saved.Refusal(false),
+	}
 }
 
 // New is inert: it calls no port.
@@ -76,7 +82,7 @@ func New(parts Deps) (*Capability, error) {
 	return &Capability{parts: parts}, nil
 }
 
-var _ capability.Saved = (*Capability)(nil)
+var _ capabilityport.Saved = (*Capability)(nil)
 
 // keep saves the record of one operation, unresolved for a nil address. The gate
 // is held. After a save that did not succeed the profile knows nothing.
@@ -87,10 +93,13 @@ func (c *Capability) keep(ctx context.Context, operationID string, address *stri
 		return ErrUnavailable
 	}
 	switch c.parts.Records.Save(ctx, record) {
-	case repo.SavedConversationWritten:
-		c.saved = conversation.Saved{Available: true, Record: &record}
+	case repoport.SavedConversationWritten:
+		c.saved = conversation.Saved{
+			Available: true,
+			Record:    &record,
+		}
 		return nil
-	case repo.SavedConversationRefused:
+	case repoport.SavedConversationRefused:
 		return ErrUnavailable
 	}
 	return errUnconfirmed

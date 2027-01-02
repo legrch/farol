@@ -64,8 +64,9 @@ type PolicyBound interface {
 }
 
 type ObservedWorkspace struct {
-	WorkspaceID, Root string
-	RootIdentity      authority.RootIdentity
+	WorkspaceID  string
+	Root         string
+	RootIdentity authority.RootIdentity
 }
 
 // ObservationWorkspace is a trusted, fixed workspace selection, never a body

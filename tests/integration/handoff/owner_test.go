@@ -52,7 +52,10 @@ func TestTheOwnerStopsATaskOfAnEarlierLaunchOnceCodexIsChecked(t *testing.T) {
 func (m *machine) unapprove() {
 	m.t.Helper()
 	m.disconnect()
-	m.decide("computer.update-access", "access", map[string]any{"workspaceId": m.folder, "access": "read"})
+	m.decide("computer.update-access", "access", map[string]any{
+		"workspaceId": m.folder,
+		"access":      "read",
+	})
 }
 
 // The owner stops a task whose route they withdrew, sees it end, and finds the

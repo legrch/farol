@@ -24,7 +24,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 )
 
@@ -85,12 +85,17 @@ func own(root, executable string) int {
 		return 1
 	}
 	sum := sha256.Sum256(content)
-	supervisor, err := New(Config{Root: root, Home: filepath.Dir(root), Temp: filepath.Dir(root), Anchor: []string{self, lateAnchorMode}})
+	supervisor, err := New(Config{
+		Root:   root,
+		Home:   filepath.Dir(root),
+		Temp:   filepath.Dir(root),
+		Anchor: []string{self, lateAnchorMode},
+	})
 	if err != nil {
 		return 1
 	}
 	started, err := supervisor.Start(context.Background(), startOf(executable, hex.EncodeToString(sum[:])))
-	if err != nil || started.Outcome != client.TunnelReady {
+	if err != nil || started.Outcome != clientport.TunnelReady {
 		return 1
 	}
 	fmt.Println("ready")
@@ -98,11 +103,16 @@ func own(root, executable string) int {
 	return 0
 }
 
-func startOf(path, digest string) client.TunnelStart {
-	return client.TunnelStart{
-		Executable:          tunnel.Executable{Path: path, SHA256: digest},
-		ConnectorGeneration: 1, ComputerGeneration: 2,
-		BuildID: strings.Repeat("b", 64), LaunchContractSHA256: strings.Repeat("c", 64),
+func startOf(path, digest string) clientport.TunnelStart {
+	return clientport.TunnelStart{
+		Executable: tunnel.Executable{
+			Path:   path,
+			SHA256: digest,
+		},
+		ConnectorGeneration:  1,
+		ComputerGeneration:   2,
+		BuildID:              strings.Repeat("b", 64),
+		LaunchContractSHA256: strings.Repeat("c", 64),
 	}
 }
 
@@ -155,7 +165,7 @@ type harness struct {
 	t          *testing.T
 	supervisor *Client
 	root       string
-	start      client.TunnelStart
+	start      clientport.TunnelStart
 	// status is what the endpoint answers on /readyz.
 	status atomic.Int32
 	// probed counts readiness requests.
@@ -183,7 +193,10 @@ func newHarness(t *testing.T, mode string) *harness {
 	self, err := os.Executable()
 	must(t, err)
 
-	h := &harness{t: t, root: root}
+	h := &harness{
+		t:    t,
+		root: root,
+	}
 	h.status.Store(http.StatusOK)
 	h.report.Store("")
 	h.metrics.Store("")
@@ -206,9 +219,24 @@ func newHarness(t *testing.T, mode string) *harness {
 	h.write("endpoint", server.URL+"\n")
 	h.write("mode", mode)
 
-	h.supervisor, err = New(Config{Root: root, Home: base, Temp: base, Anchor: []string{self, anchorMode}})
+	h.supervisor, err = New(Config{
+		Root:   root,
+		Home:   base,
+		Temp:   base,
+		Anchor: []string{self, anchorMode},
+	})
 	must(t, err)
-	h.supervisor.limits = limits{grace: 100 * time.Millisecond, kill: 5 * time.Second, startup: 100 * time.Millisecond, poll: 10 * time.Millisecond, probe: 5 * time.Millisecond, configure: time.Minute, doctor: time.Minute, register: 30 * time.Second, held: 30 * time.Second}
+	h.supervisor.limits = limits{
+		grace:     100 * time.Millisecond,
+		kill:      5 * time.Second,
+		startup:   100 * time.Millisecond,
+		poll:      10 * time.Millisecond,
+		probe:     5 * time.Millisecond,
+		configure: time.Minute,
+		doctor:    time.Minute,
+		register:  30 * time.Second,
+		held:      30 * time.Second,
+	}
 	real := h.supervisor.system.spawn
 	h.supervisor.system.spawn = func(anchor []string, run command) (*process, error) {
 		started, err := real(anchor, run)
@@ -287,7 +315,7 @@ func (h *harness) spawned() int {
 	return len(h.groups)
 }
 
-func (h *harness) run() (*client.TunnelStarted, error) {
+func (h *harness) run() (*clientport.TunnelStarted, error) {
 	result, err := h.supervisor.Start(context.Background(), h.start)
 	h.supervisor.mutex.Lock()
 	current := h.supervisor.current
@@ -304,7 +332,7 @@ func (h *harness) ready() {
 	h.t.Helper()
 	result, err := h.run()
 	must(h.t, err)
-	if result.Outcome != client.TunnelReady {
+	if result.Outcome != clientport.TunnelReady {
 		h.t.Fatalf("start: %+v", result)
 	}
 }
@@ -339,7 +367,12 @@ func eventually(condition func() bool) bool {
 }
 
 func TestNewAdmitsOnlyAbsolutePathsAndBoundedReadiness(t *testing.T) {
-	valid := Config{Root: "/r", Home: "/h", Temp: "/t", Anchor: []string{"/a", "anchor"}}
+	valid := Config{
+		Root:   "/r",
+		Home:   "/h",
+		Temp:   "/t",
+		Anchor: []string{"/a", "anchor"},
+	}
 	s, err := New(valid)
 	must(t, err)
 	if s.config.Readiness != 10*time.Second || s.limits.grace != 500*time.Millisecond || s.limits.kill != time.Second ||

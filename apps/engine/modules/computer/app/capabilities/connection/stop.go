@@ -6,8 +6,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
@@ -15,7 +15,9 @@ import (
 
 // StopCommand stops the connector. The end of its context bounds the waiting for
 // a start under way and for the members, never the halt.
-type StopCommand struct{ By connection.Stopper }
+type StopCommand struct {
+	By connection.Stopper
+}
 
 // StopResult is its answer: done only where the stop is confirmed and what By
 // asks to be saved is saved.
@@ -55,7 +57,11 @@ func (s *Capability) stop(ctx context.Context, cmd StopCommand, keep *begun, rev
 	s.owed = nil
 	var pending *verdict
 	if cmd.By == connection.Owner || cmd.By == connection.Renewed || cmd.By == connection.Change {
-		pending = &verdict{done: make(chan struct{}), until: ctx.Done(), started: started}
+		pending = &verdict{
+			done:    make(chan struct{}),
+			until:   ctx.Done(),
+			started: started,
+		}
 		for start := range s.starts {
 			if start != keep {
 				start.stop = pending
@@ -83,15 +89,21 @@ func (s *Capability) stop(ctx context.Context, cmd StopCommand, keep *begun, rev
 	// is cancelled, and the halt waits for it again within its own bound.
 	if cmd.By == connection.Quit {
 		_ = s.deps.Resume.Close(ctx)
-		s.deps.Starts.Signal(kept, capability.ConnectionClosed)
+		s.deps.Starts.Signal(kept, capabilityport.ConnectionClosed)
 	} else {
 		_ = s.deps.Resume.Stop(ctx)
 		defer func() { s.deps.Resume.Stopped(saved) }()
-		s.deps.Starts.Signal(kept, capability.ConnectionStopping)
+		s.deps.Starts.Signal(kept, capabilityport.ConnectionStopping)
 	}
-	halted := s.deps.Starts.Stop(ctx, capability.ConnectionStop{Owner: cmd.By == connection.Owner || cmd.By == connection.Renewed || cmd.By == connection.Change,
-		Renewed: cmd.By == connection.Renewed, Change: cmd.By == connection.Change})
-	result := &StopResult{Outcome: answered(halted.ConnectionAnswer), StopNumber: stopNumber}
+	halted := s.deps.Starts.Stop(ctx, capabilityport.ConnectionStop{
+		Owner:   cmd.By == connection.Owner || cmd.By == connection.Renewed || cmd.By == connection.Change,
+		Renewed: cmd.By == connection.Renewed,
+		Change:  cmd.By == connection.Change,
+	})
+	result := &StopResult{
+		Outcome:    answered(halted.ConnectionAnswer),
+		StopNumber: stopNumber,
+	}
 	if owners && halted.Status != Refused {
 		saved = connector.StopUnsaved
 	}
@@ -109,7 +121,7 @@ func (s *Capability) stop(ctx context.Context, cmd StopCommand, keep *begun, rev
 	if cmd.By == connection.Owner || cmd.By == connection.Renewed || cmd.By == connection.Change {
 		s.mu.Lock()
 		switch {
-		case halted.Code == client.TunnelEarlierClient:
+		case halted.Code == clientport.TunnelEarlierClient:
 			s.owe(owners, halted.Begun)
 		case halted.Status == Done:
 			// A confirmed halt asked the lock: a client waited for before is gone.
@@ -127,7 +139,10 @@ func (s *Capability) stop(ctx context.Context, cmd StopCommand, keep *begun, rev
 	if s.clientEnded(kept) {
 		recorded = s.deps.Records.Settle(kept)
 	} else {
-		recorded = s.deps.Records.Record(kept, request.Stopped(connector.Stop{Purpose: connector.StopRequested, Revision: revision}, s.deps.Now()))
+		recorded = s.deps.Records.Record(kept, request.Stopped(connector.Stop{
+			Purpose:  connector.StopRequested,
+			Revision: revision,
+		}, s.deps.Now()))
 	}
 	if recorded.Status != Done {
 		code := domain.ErrConnectorStopUnconfirmed
@@ -137,7 +152,10 @@ func (s *Capability) stop(ctx context.Context, cmd StopCommand, keep *begun, rev
 		if recorded.Code == string(domain.ErrConnectorUnknown) {
 			code = domain.ErrConnectorUnknown
 		}
-		result.Outcome = connection.Outcome{Status: Unknown, Code: string(code)}
+		result.Outcome = connection.Outcome{
+			Status: Unknown,
+			Code:   string(code),
+		}
 		return result
 	}
 	if recorded.Document != nil {

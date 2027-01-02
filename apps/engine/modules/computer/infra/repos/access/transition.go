@@ -92,7 +92,12 @@ func (s *Repo) TransitionStatus(ctx context.Context) (journal.Custody, error) {
 	if err := s.checkStorage(ctx); err != nil {
 		return journal.Custody{}, err
 	}
-	return journal.Custody{Journal: s.journal.Clone(), Present: s.journalPresent, Restricted: s.transitionRestricted(), Delivery: "not_recorded"}, nil
+	return journal.Custody{
+		Journal:    s.journal.Clone(),
+		Present:    s.journalPresent,
+		Restricted: s.transitionRestricted(),
+		Delivery:   "not_recorded",
+	}, nil
 }
 
 func (s *Repo) restoreJournal() error {

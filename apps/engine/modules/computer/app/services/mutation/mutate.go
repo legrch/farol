@@ -4,8 +4,8 @@ import (
 	"context"
 	"strconv"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -15,12 +15,15 @@ import (
 // MutateCommand runs one connector mutation. Requests cannot inject a slot,
 // lease, owner, journal or native workspace.
 type MutateCommand struct {
-	OperationID, CallID string
-	Request             ConnectorCommand
+	OperationID string
+	CallID      string
+	Request     ConnectorCommand
 }
 
 // MutateResult is the attempt's retained result.
-type MutateResult struct{ Response *mutation.ConnectorOutcome }
+type MutateResult struct {
+	Response *mutation.ConnectorOutcome
+}
 
 // Mutate joins the current connector, its execution route, the shared
 // operation ledger and the mutation engine for ONE attempt. The ledger
@@ -38,14 +41,17 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 		return nil, &domain.MutationBoundary{Err: err}
 	}
 	// Without a digester nothing can measure the request, nor run it.
-	var digester client.MutationDigester
+	var digester clientport.MutationDigester
 	if c.d.Digester != nil {
 		digester = c.d.Digester()
 	}
 	if digester == nil {
 		return nil, mutation.InvalidRequest()
 	}
-	size, err := digester.RequestSize(client.MutationDigestInput{WorkspaceID: edit.Workspace(), Operation: edit.Operation()})
+	size, err := digester.RequestSize(clientport.MutationDigestInput{
+		WorkspaceID: edit.Workspace(),
+		Operation:   edit.Operation(),
+	})
 	if err != nil || size > 512*1024 {
 		return nil, mutation.InvalidRequest()
 	}
@@ -62,7 +68,13 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 	if !h.Client.Valid() {
 		return nil, mutation.InvalidRequest()
 	}
-	attempt, err := c.d.Writes.Begin(ctx, capability.WriteAttempt{Client: h.Client, OperationID: operation, Workspace: edit.Workspace(), Path: edit.Path(), Generation: generation})
+	attempt, err := c.d.Writes.Begin(ctx, capabilityport.WriteAttempt{
+		Client:      h.Client,
+		OperationID: operation,
+		Workspace:   edit.Workspace(),
+		Path:        edit.Path(),
+		Generation:  generation,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -72,9 +84,30 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 		return nil, err
 	}
 	b := lease.Binding()
-	selected := mutation.Selection{Owner: mutation.Owner{OperationID: operation, OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID},
-		ComputerGeneration: generation, Origin: mutation.ConnectorOrigin{Client: h.Client, BuildID: h.BuildID, BackendGeneration: h.BackendGeneration, RuntimeID: h.RuntimeID, ConnectorGeneration: h.ConnectorGeneration,
-			SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, CallID: cmd.CallID, Generation: callGeneration, Operation: edit.Kind()}}
+	selected := mutation.Selection{
+		Owner: mutation.Owner{
+			OperationID: operation,
+			OwnerID:     id.OwnerID,
+			ProfileID:   id.ProfileID,
+			ComputerID:  id.ComputerID,
+		},
+		ComputerGeneration: generation,
+		Origin: mutation.ConnectorOrigin{
+			Client:              h.Client,
+			BuildID:             h.BuildID,
+			BackendGeneration:   h.BackendGeneration,
+			RuntimeID:           h.RuntimeID,
+			ConnectorGeneration: h.ConnectorGeneration,
+			SessionID:           b.SessionID,
+			TaskID:              b.TaskID,
+			TaskEpoch:           b.TaskEpoch,
+			ParticipantID:       b.ParticipantID,
+			TurnID:              b.TurnID,
+			CallID:              cmd.CallID,
+			Generation:          callGeneration,
+			Operation:           edit.Kind(),
+		},
+	}
 	engine, err := engines.Attempt(selected, lease)
 	if err != nil {
 		attempt.Finish(nil, err, true)
@@ -110,7 +143,9 @@ type ConnectorCommand struct {
 // Unsettled is an error after the engine was entered: it may have admitted or
 // completed an effect before the error, so only its retained result can
 // settle the attempt; a typed policy error alone cannot.
-type Unsettled struct{ Cause error }
+type Unsettled struct {
+	Cause error
+}
 
 func (e *Unsettled) Error() string { return "connector_mutation_unsettled" }
 

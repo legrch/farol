@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/evidence"
@@ -44,7 +44,7 @@ func (o *owners) Shown(context.Context) (*document.Object, string, error) {
 	return o.document, o.code, o.shownErr
 }
 
-func (o *owners) Replace(_ context.Context, p repo.ReplaceParams, publish func() bool) (string, error) {
+func (o *owners) Replace(_ context.Context, p repoport.ReplaceParams, publish func() bool) (string, error) {
 	publish()
 	o.writes++
 	o.target, o.written = p.Target, p.Content
@@ -53,7 +53,12 @@ func (o *owners) Replace(_ context.Context, p repo.ReplaceParams, publish func()
 
 func publish(t *testing.T, o *owners, cmd PublishCommand) (map[string]any, *PublishResult, error) {
 	t.Helper()
-	result, err := New(Deps{Log: o, Settings: o, Files: o, Timers: &fake.Timers{}}).Publish(context.Background(), cmd)
+	result, err := New(Deps{
+		Log:      o,
+		Settings: o,
+		Files:    o,
+		Timers:   &fake.Timers{},
+	}).Publish(context.Background(), cmd)
 	var report map[string]any
 	if o.written != nil && json.Unmarshal(o.written, &report) != nil {
 		t.Fatal(string(o.written))
@@ -67,24 +72,44 @@ func saved(t *testing.T) *document.Object {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return d.With("computer.workspaces", []any{document.New(document.Pair{Key: "workspaceId", Value: "w"},
-		document.Pair{Key: "label", Value: "Docs"})})
+	return d.With("computer.workspaces", []any{document.New(document.Pair{
+		Key:   "workspaceId",
+		Value: "w",
+	},
+		document.Pair{
+			Key:   "label",
+			Value: "Docs",
+		})})
 }
 
 // The log is read under the saved workspace names, without the desktop's own
 // stored counts: the newer ones it sends are added.
 func TestPublishReadsTheOwnersAndWritesOnce(t *testing.T) {
-	o := &owners{document: saved(t), read: audit.Read{Counters: audit.Counters{DroppedEntries: 1}, Corrupt: 2}}
-	report, result, err := publish(t, o, PublishCommand{Target: "/chosen/support.json", Writer: "writer",
-		Counters: audit.Counters{DroppedEntries: 3}, Active: []string{"running"},
-		Facts: evidence.Facts{GeneratedAt: "2026-12-23T11:00:00.000Z"}})
+	o := &owners{
+		document: saved(t),
+		read: audit.Read{
+			Counters: audit.Counters{DroppedEntries: 1},
+			Corrupt:  2,
+		},
+	}
+	report, result, err := publish(t, o, PublishCommand{
+		Target:   "/chosen/support.json",
+		Writer:   "writer",
+		Counters: audit.Counters{DroppedEntries: 3},
+		Active:   []string{"running"},
+		Facts:    evidence.Facts{GeneratedAt: "2026-12-23T11:00:00.000Z"},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(o.written)
 	if o.writes != 1 || o.target != "/chosen/support.json" || o.writer != "writer" ||
 		!slices.Equal(o.labels, []audit.Label{{WorkspaceID: "w", Label: "Docs"}}) ||
-		*result != (PublishResult{FileName: "support.json", Bytes: uint32(len(o.written)), SHA256: hex.EncodeToString(sum[:])}) {
+		*result != (PublishResult{
+			FileName: "support.json",
+			Bytes:    uint32(len(o.written)),
+			SHA256:   hex.EncodeToString(sum[:]),
+		}) {
 		t.Fatal(o.writes, o.target, o.writer, o.labels, result)
 	}
 	operations := report["operations"].(map[string]any)
@@ -97,11 +122,20 @@ func TestPublishReadsTheOwnersAndWritesOnce(t *testing.T) {
 // the file says only that something unrecognized was rejected.
 func TestPublishSendsNothingPlantedInTheCounts(t *testing.T) {
 	planted := func(value string) audit.Counters {
-		return audit.Counters{RejectedMetadata: 1, RecentRejections: []audit.Rejection{
-			{Kind: value, Issues: []audit.Issue{{Path: value, Code: value}}}}}
+		return audit.Counters{
+			RejectedMetadata: 1,
+			RecentRejections: []audit.Rejection{
+				{Kind: value, Issues: []audit.Issue{{Path: value, Code: value}}}},
+		}
 	}
-	o := &owners{document: saved(t), read: audit.Read{Counters: planted("sk-live-abc123")}}
-	if _, _, err := publish(t, o, PublishCommand{Target: "/chosen/support.json", Counters: planted("192.168.1.20")}); err != nil {
+	o := &owners{
+		document: saved(t),
+		read:     audit.Read{Counters: planted("sk-live-abc123")},
+	}
+	if _, _, err := publish(t, o, PublishCommand{
+		Target:   "/chosen/support.json",
+		Counters: planted("192.168.1.20"),
+	}); err != nil {
 		t.Fatal(err)
 	}
 	got := string(o.written)
@@ -145,7 +179,12 @@ func TestPublishKeepsTheClassOfAFailure(t *testing.T) {
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
 	o = &owners{}
-	if result, err := New(Deps{Log: o, Settings: o, Files: o, Timers: &fake.Timers{}}).Publish(ended, PublishCommand{}); result != nil || err == nil || o.writes != 0 {
+	if result, err := New(Deps{
+		Log:      o,
+		Settings: o,
+		Files:    o,
+		Timers:   &fake.Timers{},
+	}).Publish(ended, PublishCommand{}); result != nil || err == nil || o.writes != 0 {
 		t.Fatal(result, err, o.writes)
 	}
 }
@@ -160,10 +199,15 @@ type folderThatHangs struct {
 }
 
 func hangs(after bool) *folderThatHangs {
-	return &folderThatHangs{after: after, entered: make(chan struct{}, 8), release: make(chan struct{}), returned: make(chan bool, 8)}
+	return &folderThatHangs{
+		after:    after,
+		entered:  make(chan struct{}, 8),
+		release:  make(chan struct{}),
+		returned: make(chan bool, 8),
+	}
 }
 
-func (f *folderThatHangs) Replace(_ context.Context, _ repo.ReplaceParams, publish func() bool) (string, error) {
+func (f *folderThatHangs) Replace(_ context.Context, _ repoport.ReplaceParams, publish func() bool) (string, error) {
 	var may bool
 	if f.after {
 		may = publish()
@@ -201,9 +245,10 @@ func kindOf(t *testing.T, got published, kind failure.Kind, code string) {
 
 func TestPublishAnswersForAFolderThatDoesNot(t *testing.T) {
 	for name, c := range map[string]struct {
-		after, leaves bool
-		kind          failure.Kind
-		code          string
+		after  bool
+		leaves bool
+		kind   failure.Kind
+		code   string
 	}{
 		"limit before the decision": {false, false, failure.Refused, codeFailed},
 		"limit after the decision":  {true, false, failure.Unknown, codeUnknown},
@@ -212,7 +257,12 @@ func TestPublishAnswersForAFolderThatDoesNot(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			o, files, timers := &owners{}, hangs(c.after), &fake.Timers{}
-			service := New(Deps{Log: o, Settings: o, Files: files, Timers: timers})
+			service := New(Deps{
+				Log:      o,
+				Settings: o,
+				Files:    files,
+				Timers:   timers,
+			})
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			answer := start(service, ctx)
@@ -239,7 +289,12 @@ func TestPublishAnswersForAFolderThatDoesNot(t *testing.T) {
 // refused before anything is read, and a place is free again when one returns.
 func TestPublishHoldsAtMostFourStalledWrites(t *testing.T) {
 	o, files, timers := &owners{}, hangs(true), &fake.Timers{}
-	service := New(Deps{Log: o, Settings: o, Files: files, Timers: timers})
+	service := New(Deps{
+		Log:      o,
+		Settings: o,
+		Files:    files,
+		Timers:   timers,
+	})
 	for i := range 4 {
 		answer := start(service, context.Background())
 		<-files.entered
@@ -267,8 +322,16 @@ func TestPublishHoldsAtMostFourStalledWrites(t *testing.T) {
 // read, and carries what the desktop counted.
 func TestPublishOverOwnersThatAreNotThere(t *testing.T) {
 	o := &owners{}
-	if _, err := New(Deps{Log: Unread{}, Settings: Unread{}, Files: o, Timers: &fake.Timers{}}).Publish(context.Background(),
-		PublishCommand{Counters: audit.Counters{DroppedEntries: 3}, Active: []string{"running"}}); err != nil {
+	if _, err := New(Deps{
+		Log:      Unread{},
+		Settings: Unread{},
+		Files:    o,
+		Timers:   &fake.Timers{},
+	}).Publish(context.Background(),
+		PublishCommand{
+			Counters: audit.Counters{DroppedEntries: 3},
+			Active:   []string{"running"},
+		}); err != nil {
 		t.Fatal(err)
 	}
 	var report map[string]any

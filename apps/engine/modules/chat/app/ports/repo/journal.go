@@ -38,20 +38,24 @@ type JournalHead struct {
 // Effect is empty or a narrow browser capability (prepare/send), never arbitrary IO.
 // A pending effect remains in the journal until a second known settlement commit.
 type JournalEntry struct {
-	Binding                      turn.TurnBinding
-	Kind                         journal.Kind
-	Before, After                turn.Snapshot
-	IntentDigest, CallID, Effect string
-	Closed                       bool
-	Quiescence                   turn.QuiescenceEvidence
-	Disposal                     turn.DisposalEvidence
-	ResultPublication            journal.ResultPublication
+	Binding           turn.TurnBinding
+	Kind              journal.Kind
+	Before            turn.Snapshot
+	After             turn.Snapshot
+	IntentDigest      string
+	CallID            string
+	Effect            string
+	Closed            bool
+	Quiescence        turn.QuiescenceEvidence
+	Disposal          turn.DisposalEvidence
+	ResultPublication journal.ResultPublication
 }
 
 type JournalWrite struct {
-	Scope                      journal.Scope
-	PreviousRevision, Revision uint64
-	Entry                      JournalEntry
+	Scope            journal.Scope
+	PreviousRevision uint64
+	Revision         uint64
+	Entry            JournalEntry
 }
 
 type JournalReceipt struct {

@@ -4,18 +4,18 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 // Scratch is the directory the clients of this lifetime work in: it is opened
 // once, for an original opening asks an empty directory and clients may be
 // working in it by the next call. Retire releases it.
-func (c *Capability) Scratch(ctx context.Context) (repo.Scratch, error) {
+func (c *Capability) Scratch(ctx context.Context) (repoport.Scratch, error) {
 	c.mu.Lock()
 	if c.ended {
 		c.mu.Unlock()
-		return repo.Scratch{}, domain.ErrUnavailable
+		return repoport.Scratch{}, domain.ErrUnavailable
 	}
 	scratching := c.scratching
 	first := scratching == nil
@@ -32,7 +32,7 @@ func (c *Capability) Scratch(ctx context.Context) (repo.Scratch, error) {
 		close(scratching)
 		c.mu.Unlock()
 	} else if !gate.Wait(ctx, scratching) {
-		return repo.Scratch{}, domain.ErrUnavailable
+		return repoport.Scratch{}, domain.ErrUnavailable
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()

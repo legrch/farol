@@ -55,13 +55,24 @@ type testConfig struct {
 }
 
 func (c testConfig) listener() listenerConfig {
-	return listenerConfig{endpoint: ownedBy(c.Endpoint.Binding), path: c.Endpoint.SocketPath, token: c.Endpoint.Token, published: testPublished(), methods: c.Methods, sessions: c.Sessions}
+	return listenerConfig{
+		endpoint:  ownedBy(c.Endpoint.Binding),
+		path:      c.Endpoint.SocketPath,
+		token:     c.Endpoint.Token,
+		published: testPublished(),
+		methods:   c.Methods,
+		sessions:  c.Sessions,
+	}
 }
 
 func ownedBy(binding testBinding) Endpoint {
 	return Endpoint{
-		BuildID: binding.BuildId, ProfileID: binding.ProfileId, Generation: binding.BackendGeneration,
-		Root: "farol-mcp-", Socket: "computer.sock", Launch: "computer-go-launch.json",
+		BuildID:    binding.BuildId,
+		ProfileID:  binding.ProfileId,
+		Generation: binding.BackendGeneration,
+		Root:       "farol-mcp-",
+		Socket:     "computer.sock",
+		Launch:     "computer-go-launch.json",
 		Valid: func(path, token string) bool {
 			secret, err := hex.DecodeString(token)
 			return err == nil && len(secret) == 32 && filepath.IsAbs(path) && filepath.Clean(path) == path
@@ -81,14 +92,23 @@ func ownedBy(binding testBinding) Endpoint {
 }
 
 func nativeBinding() testBinding {
-	return testBinding{BuildId: "native-build", ProfileId: "native-profile", BackendGeneration: "native-backend", RuntimeId: "native-connector", ConnectorGeneration: "9007199254740993"}
+	return testBinding{
+		BuildId:             "native-build",
+		ProfileId:           "native-profile",
+		BackendGeneration:   "native-backend",
+		RuntimeId:           "native-connector",
+		ConnectorGeneration: "9007199254740993",
+	}
 }
 
 // testPublished is a list with each kind of requirement; the names are data.
 func testPublished() Published {
 	process := []string{"computer.process.start", "computer.process.read", "computer.process.cancel"}
 	reads := []string{"task.handoff.catalogue", "task.handoff.list", "task.handoff.status", "task.handoff.result", "task.handoff.operation"}
-	published := Published{"computer.workspace.list": nil, "computer.connector.verification": nil}
+	published := Published{
+		"computer.workspace.list":         nil,
+		"computer.connector.verification": nil,
+	}
 	for _, name := range process {
 		published[name] = process
 	}
@@ -113,12 +133,28 @@ func testText(value string) *string { return &value }
 func connectorFixture(t *testing.T, readMethods ...string) (net.Conn, testConfig, *atomic.Int32, <-chan error) {
 	t.Helper()
 	client, host := net.Pipe()
-	binding := testBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "connector-runtime", ConnectorGeneration: "9007199254740993"}
+	binding := testBinding{
+		BuildId:             "build",
+		ProfileId:           "profile",
+		BackendGeneration:   "backend",
+		RuntimeId:           "connector-runtime",
+		ConnectorGeneration: "9007199254740993",
+	}
 	calls := &atomic.Int32{}
-	config := testConfig{Endpoint: testEndpoint{Binding: binding, SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)}, Methods: map[string]envelope.Method{"computer.workspace.list": {Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
-		calls.Add(1)
-		return &envelope.Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
-	}}}}
+	config := testConfig{
+		Endpoint: testEndpoint{
+			Binding:    binding,
+			SocketPath: "/private/tmp/fixture.sock",
+			Token:      strings.Repeat("a", 64),
+		},
+		Methods: map[string]envelope.Method{"computer.workspace.list": {Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
+			calls.Add(1)
+			return &envelope.Outcome{
+				Status: "ok",
+				Data:   json.RawMessage(`{}`),
+			}, nil
+		}}},
+	}
 	for _, name := range readMethods {
 		config.Methods[name] = config.Methods["computer.workspace.list"]
 	}
@@ -134,9 +170,19 @@ func connectorFixture(t *testing.T, readMethods ...string) (net.Conn, testConfig
 
 func TestAListenerServesPublishedMethodsAlone(t *testing.T) {
 	handler := envelope.Method{Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
-		return &envelope.Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
+		return &envelope.Outcome{
+			Status: "ok",
+			Data:   json.RawMessage(`{}`),
+		}, nil
 	}}
-	config := testConfig{Endpoint: testEndpoint{Binding: nativeBinding(), SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)}, Methods: map[string]envelope.Method{}}
+	config := testConfig{
+		Endpoint: testEndpoint{
+			Binding:    nativeBinding(),
+			SocketPath: "/private/tmp/fixture.sock",
+			Token:      strings.Repeat("a", 64),
+		},
+		Methods: map[string]envelope.Method{},
+	}
 	for name := range testPublished() {
 		config.Methods[name] = handler
 	}
@@ -148,7 +194,10 @@ func TestAListenerServesPublishedMethodsAlone(t *testing.T) {
 		if _, published := config.Methods[name]; published {
 			continue
 		}
-		if validateListener(testConfig{Endpoint: config.Endpoint, Methods: map[string]envelope.Method{name: handler}}.listener()) == nil {
+		if validateListener(testConfig{
+			Endpoint: config.Endpoint,
+			Methods:  map[string]envelope.Method{name: handler},
+		}.listener()) == nil {
 			t.Fatal("unpublished method accepted", name)
 		}
 	}
@@ -157,7 +206,10 @@ func TestAListenerServesPublishedMethodsAlone(t *testing.T) {
 			t.Fatal("published method is not on the wire", name)
 		}
 	}
-	one := testConfig{Endpoint: config.Endpoint, Methods: map[string]envelope.Method{"computer.workspace.list": handler}}
+	one := testConfig{
+		Endpoint: config.Endpoint,
+		Methods:  map[string]envelope.Method{"computer.workspace.list": handler},
+	}
 	for name, change := range map[string]func(*listenerConfig){
 		"no list": func(c *listenerConfig) { c.published = nil },
 		"an unknown name": func(c *listenerConfig) {
@@ -215,10 +267,23 @@ func TestConnectionHandoffStatusHandshakeAndReadOnlyDispatch(t *testing.T) {
 func testConnectionVerificationReadOnly(t *testing.T, method string) {
 	t.Helper()
 	client, config, calls, done := connectorFixture(t, method)
-	writeConnectorJSON(t, client, testHello{Binding: config.Endpoint.Binding, Token: config.Endpoint.Token})
+	writeConnectorJSON(t, client, testHello{
+		Binding: config.Endpoint.Binding,
+		Token:   config.Endpoint.Token,
+	})
 	var authenticated testBinding
 	readConnectorJSON(t, client, &authenticated)
-	writeConnectorJSON(t, client, map[string]any{"jsonrpc": "2.0", "id": testCallID(1), "method": "core.handshake", "params": map[string]any{"body": wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: "build", ProfileId: "profile"}}})
+	writeConnectorJSON(t, client, map[string]any{
+		"jsonrpc": "2.0",
+		"id":      testCallID(1),
+		"method":  "core.handshake",
+		"params": map[string]any{"body": wire.Handshake{
+			ProtocolMajor: wire.ProtocolMajor,
+			ProtocolMinor: wire.ProtocolMinor,
+			BuildId:       "build",
+			ProfileId:     "profile",
+		}},
+	})
 	var reply wire.Response
 	readConnectorJSON(t, client, &reply)
 	if reply.Result == nil || reply.Result.Status != "ok" {
@@ -230,11 +295,19 @@ func testConnectionVerificationReadOnly(t *testing.T, method string) {
 	}
 	ctx := reply.Result.Context
 	for i, operation := range []string{"", "forbidden-effect"} {
-		params := map[string]any{"context": ctx, "body": map[string]any{}}
+		params := map[string]any{
+			"context": ctx,
+			"body":    map[string]any{},
+		}
 		if operation != "" {
 			params["operationId"] = operation
 		}
-		writeConnectorJSON(t, client, map[string]any{"jsonrpc": "2.0", "id": testCallID(uint64(i) + 2), "method": method, "params": params})
+		writeConnectorJSON(t, client, map[string]any{
+			"jsonrpc": "2.0",
+			"id":      testCallID(uint64(i) + 2),
+			"method":  method,
+			"params":  params,
+		})
 		readConnectorJSON(t, client, &reply)
 		if i == 0 && (reply.Result == nil || reply.Result.Status != "ok") {
 			t.Fatalf("read-only observation failed: %+v", reply)
@@ -273,16 +346,32 @@ func readConnectorJSON(t *testing.T, r io.Reader, value any) {
 }
 func TestConnectionAuthThenCanonicalHandshakeAndClosedRoutes(t *testing.T) {
 	client, config, calls, done := connectorFixture(t)
-	writeConnectorJSON(t, client, testHello{Binding: config.Endpoint.Binding, Token: config.Endpoint.Token})
+	writeConnectorJSON(t, client, testHello{
+		Binding: config.Endpoint.Binding,
+		Token:   config.Endpoint.Token,
+	})
 	var authenticated testBinding
 	readConnectorJSON(t, client, &authenticated)
 	if authenticated != config.Endpoint.Binding {
 		t.Fatal("crossed auth acknowledgement")
 	}
-	writeConnectorJSON(t, client, map[string]any{"jsonrpc": "2.0", "id": testCallID(1), "method": "core.handshake", "params": map[string]any{"body": wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: "build", ProfileId: "profile"}}})
+	writeConnectorJSON(t, client, map[string]any{
+		"jsonrpc": "2.0",
+		"id":      testCallID(1),
+		"method":  "core.handshake",
+		"params": map[string]any{"body": wire.Handshake{
+			ProtocolMajor: wire.ProtocolMajor,
+			ProtocolMinor: wire.ProtocolMinor,
+			BuildId:       "build",
+			ProfileId:     "profile",
+		}},
+	})
 	var reply wire.Response
 	readConnectorJSON(t, client, &reply)
-	if reply.Result == nil || reply.Result.Status != "ok" || reply.Result.Context != (wire.Context{ProfileId: "profile", BackendGeneration: "backend"}) {
+	if reply.Result == nil || reply.Result.Status != "ok" || reply.Result.Context != (wire.Context{
+		ProfileId:         "profile",
+		BackendGeneration: "backend",
+	}) {
 		t.Fatal("missing canonical handshake")
 	}
 	var identity wire.Identity
@@ -291,11 +380,19 @@ func TestConnectionAuthThenCanonicalHandshakeAndClosedRoutes(t *testing.T) {
 	}
 	for i, method := range []string{"computer.workspace.list", "computer.settings.document.publish"} {
 		id := testCallID(uint64(i) + 2)
-		params := map[string]any{"context": reply.Result.Context, "body": map[string]any{}}
+		params := map[string]any{
+			"context": reply.Result.Context,
+			"body":    map[string]any{},
+		}
 		if i == 1 {
 			params["operationId"] = "not-owned"
 		}
-		writeConnectorJSON(t, client, map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
+		writeConnectorJSON(t, client, map[string]any{
+			"jsonrpc": "2.0",
+			"id":      id,
+			"method":  method,
+			"params":  params,
+		})
 		readConnectorJSON(t, client, &reply)
 		if reply.Result == nil || i == 0 && reply.Result.Status != "ok" || i == 1 && reply.Result.Status != "unavailable" {
 			t.Fatal("route exposure mismatch")
@@ -313,7 +410,10 @@ func TestConnectionWrongBindingOrSecretNeverReachesModule(t *testing.T) {
 	for _, field := range []string{"token", "build", "profile", "backend", "runtime", "generation"} {
 		t.Run(field, func(t *testing.T) {
 			client, config, calls, done := connectorFixture(t)
-			hello := testHello{Binding: config.Endpoint.Binding, Token: config.Endpoint.Token}
+			hello := testHello{
+				Binding: config.Endpoint.Binding,
+				Token:   config.Endpoint.Token,
+			}
 			switch field {
 			case "token":
 				hello.Token = strings.Repeat("b", 64)
@@ -358,7 +458,10 @@ func TestConnectionBoundsHelloBeforeBodyAllocation(t *testing.T) {
 }
 func TestConnectionRejectsDuplicateHelloAndAuthorityRegistration(t *testing.T) {
 	client, config, calls, done := connectorFixture(t)
-	raw, _ := json.Marshal(testHello{Binding: config.Endpoint.Binding, Token: config.Endpoint.Token})
+	raw, _ := json.Marshal(testHello{
+		Binding: config.Endpoint.Binding,
+		Token:   config.Endpoint.Token,
+	})
 	raw = append([]byte(`{"token":"`+config.Endpoint.Token+`",`), raw[1:]...)
 	if err := ipc.WriteFrame(client, raw); err != nil {
 		t.Fatal(err)
@@ -374,12 +477,30 @@ func TestConnectionRejectsDuplicateHelloAndAuthorityRegistration(t *testing.T) {
 
 func TestConnectorProcessSlicePreflight(t *testing.T) {
 	handler := envelope.Method{Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
-		return &envelope.Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
+		return &envelope.Outcome{
+			Status: "ok",
+			Data:   json.RawMessage(`{}`),
+		}, nil
 	}}
-	config := testConfig{Endpoint: testEndpoint{
-		Binding:    testBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "1"},
-		SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64),
-	}, Methods: map[string]envelope.Method{"computer.workspace.list": handler, "computer.process.start": handler, "computer.process.read": handler, "computer.process.cancel": handler}}
+	config := testConfig{
+		Endpoint: testEndpoint{
+			Binding: testBinding{
+				BuildId:             "build",
+				ProfileId:           "profile",
+				BackendGeneration:   "backend",
+				RuntimeId:           "runtime",
+				ConnectorGeneration: "1",
+			},
+			SocketPath: "/private/tmp/fixture.sock",
+			Token:      strings.Repeat("a", 64),
+		},
+		Methods: map[string]envelope.Method{
+			"computer.workspace.list": handler,
+			"computer.process.start":  handler,
+			"computer.process.read":   handler,
+			"computer.process.cancel": handler,
+		},
+	}
 	if err := validateListener(config.listener()); err != nil {
 		t.Fatal("complete trusted process slice rejected", err)
 	}
@@ -404,10 +525,23 @@ func TestConnectorProcessSliceHandshake(t *testing.T) {
 	// Real framing and handshake with in-memory pipe/handlers only.
 	// This does not execute a process or qualify native endpoint permissions.
 	client, config, calls, done := connectorFixture(t, "computer.process.start", "computer.process.read", "computer.process.cancel")
-	writeConnectorJSON(t, client, testHello{Binding: config.Endpoint.Binding, Token: config.Endpoint.Token})
+	writeConnectorJSON(t, client, testHello{
+		Binding: config.Endpoint.Binding,
+		Token:   config.Endpoint.Token,
+	})
 	var binding testBinding
 	readConnectorJSON(t, client, &binding)
-	writeConnectorJSON(t, client, map[string]any{"jsonrpc": "2.0", "id": testCallID(1), "method": "core.handshake", "params": map[string]any{"body": wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: "build", ProfileId: "profile"}}})
+	writeConnectorJSON(t, client, map[string]any{
+		"jsonrpc": "2.0",
+		"id":      testCallID(1),
+		"method":  "core.handshake",
+		"params": map[string]any{"body": wire.Handshake{
+			ProtocolMajor: wire.ProtocolMajor,
+			ProtocolMinor: wire.ProtocolMinor,
+			BuildId:       "build",
+			ProfileId:     "profile",
+		}},
+	})
 	var reply wire.Response
 	readConnectorJSON(t, client, &reply)
 	if reply.Result == nil || reply.Result.Status != "ok" {
@@ -433,17 +567,30 @@ func TestConnectorProcessSliceHandshake(t *testing.T) {
 
 func TestConnectorHandoffEffectsNeedEveryHandoffRead(t *testing.T) {
 	handler := envelope.Method{Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
-		return &envelope.Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
+		return &envelope.Outcome{
+			Status: "ok",
+			Data:   json.RawMessage(`{}`),
+		}, nil
 	}}
 	endpoint := testEndpoint{
-		Binding:    testBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "1"},
-		SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64),
+		Binding: testBinding{
+			BuildId:             "build",
+			ProfileId:           "profile",
+			BackendGeneration:   "backend",
+			RuntimeId:           "runtime",
+			ConnectorGeneration: "1",
+		},
+		SocketPath: "/private/tmp/fixture.sock",
+		Token:      strings.Repeat("a", 64),
 	}
 	reads := []string{"task.handoff.catalogue", "task.handoff.list", "task.handoff.status", "task.handoff.result", "task.handoff.operation"}
 	methods := map[string]envelope.Method{}
 	for _, name := range reads {
 		methods[name] = handler
-		config := testConfig{Endpoint: endpoint, Methods: map[string]envelope.Method{name: handler}}
+		config := testConfig{
+			Endpoint: endpoint,
+			Methods:  map[string]envelope.Method{name: handler},
+		}
 		if wire.RequiresOperationID(name) || validateListener(config.listener()) != nil {
 			t.Fatal("a read is not served alone", name)
 		}
@@ -452,7 +599,10 @@ func TestConnectorHandoffEffectsNeedEveryHandoffRead(t *testing.T) {
 		if !wire.RequiresOperationID(effect) {
 			t.Fatal("effect without an operation identity", effect)
 		}
-		config := testConfig{Endpoint: endpoint, Methods: maps.Clone(methods)}
+		config := testConfig{
+			Endpoint: endpoint,
+			Methods:  maps.Clone(methods),
+		}
 		config.Methods[effect] = handler
 		if validateListener(config.listener()) != nil {
 			t.Fatal("effect with its reads refused", effect)
@@ -543,14 +693,32 @@ func (r connectorProofReader) Read(buffer []byte) (int, error) {
 }
 
 func connectorProofRequest() wire.Request {
-	return wire.Request{Jsonrpc: "2.0", Id: testCallID(2), Method: "computer.workspace.list", Params: wire.Call{
-		Context: &wire.Context{ProfileId: "test", BackendGeneration: "generation"}, Body: json.RawMessage(`{}`),
-	}}
+	return wire.Request{
+		Jsonrpc: "2.0",
+		Id:      testCallID(2),
+		Method:  "computer.workspace.list",
+		Params: wire.Call{
+			Context: &wire.Context{
+				ProfileId:         "test",
+				BackendGeneration: "generation",
+			},
+			Body: json.RawMessage(`{}`),
+		},
+	}
 }
 
 func connectorProofResponse(request wire.Request) wire.Response {
-	return wire.Response{Jsonrpc: "2.0", Id: &request.Id, Result: &wire.Outcome{Status: "unknown", RequestId: request.Id, Context: *request.Params.Context,
-		OperationId: request.Params.OperationId, Code: testText("owner_outcome_unknown")}}
+	return wire.Response{
+		Jsonrpc: "2.0",
+		Id:      &request.Id,
+		Result: &wire.Outcome{
+			Status:      "unknown",
+			RequestId:   request.Id,
+			Context:     *request.Params.Context,
+			OperationId: request.Params.OperationId,
+			Code:        testText("owner_outcome_unknown"),
+		},
+	}
 }
 
 func connectorProofFrames(t *testing.T, frames ...[]byte) []byte {
@@ -597,20 +765,27 @@ func TestConnectorCloseProofExactCancellation(t *testing.T) {
 }
 
 // keptOutput keeps what is written after a cancellation closed the pipe.
-type keptOutput struct{ bytes.Buffer }
+type keptOutput struct {
+	bytes.Buffer
+}
 
 func (*keptOutput) Close() error { return nil }
 
 func TestConnectorCloseProofUsesCurrentCanceledOwnerResult(t *testing.T) {
 	entered, returned := make(chan struct{}), make(chan struct{})
-	s, err := server.New(server.Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: map[string]envelope.Method{
-		"computer.workspace.list": {Handle: func(ctx context.Context, _ envelope.Request) (*envelope.Outcome, error) {
-			close(entered)
-			<-ctx.Done()
-			close(returned)
-			return nil, ctx.Err()
-		}},
-	}})
+	s, err := server.New(server.Config{
+		BuildID:    "build",
+		ProfileID:  "test",
+		Generation: "generation",
+		Methods: map[string]envelope.Method{
+			"computer.workspace.list": {Handle: func(ctx context.Context, _ envelope.Request) (*envelope.Outcome, error) {
+				close(entered)
+				<-ctx.Done()
+				close(returned)
+				return nil, ctx.Err()
+			}},
+		},
+	})
 	if err != nil {
 		t.Fatal("controlled owner fixture was not admitted", err)
 	}
@@ -625,7 +800,17 @@ func TestConnectorCloseProofUsesCurrentCanceledOwnerResult(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- s.Serve(ctx, input, &output) }()
 	request := connectorProofRequest()
-	writeConnectorJSON(t, client, map[string]any{"jsonrpc": "2.0", "id": testCallID(1), "method": "core.handshake", "params": map[string]any{"body": wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: "build", ProfileId: "test"}}})
+	writeConnectorJSON(t, client, map[string]any{
+		"jsonrpc": "2.0",
+		"id":      testCallID(1),
+		"method":  "core.handshake",
+		"params": map[string]any{"body": wire.Handshake{
+			ProtocolMajor: wire.ProtocolMajor,
+			ProtocolMinor: wire.ProtocolMinor,
+			BuildId:       "build",
+			ProfileId:     "test",
+		}},
+	})
 	writeConnectorJSON(t, client, request)
 	select {
 	case <-entered:
@@ -671,8 +856,19 @@ func TestConnectorCloseProofRejectsCrossedOrNonterminalFrames(t *testing.T) {
 		{"missing-code", func(r *wire.Response) { r.Result.Code = nil }},
 		{"data", func(r *wire.Response) { r.Result.Data = json.RawMessage(`{}`) }},
 		{"null-data", func(r *wire.Response) { r.Result.Data = json.RawMessage(`null`) }},
-		{"error-and-result", func(r *wire.Response) { r.Error = &wire.Fault{Code: -32000, Message: "unexpected"} }},
-		{"fault-only", func(r *wire.Response) { r.Result = nil; r.Error = &wire.Fault{Code: -32000, Message: "refused"} }},
+		{"error-and-result", func(r *wire.Response) {
+			r.Error = &wire.Fault{
+				Code:    -32000,
+				Message: "unexpected",
+			}
+		}},
+		{"fault-only", func(r *wire.Response) {
+			r.Result = nil
+			r.Error = &wire.Fault{
+				Code:    -32000,
+				Message: "refused",
+			}
+		}},
 		{"jsonrpc", func(r *wire.Response) { r.Jsonrpc = "1.0" }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -737,7 +933,14 @@ func TestConnectorCloseProofKeepsRefusedStreamsStrict(t *testing.T) {
 	}
 	for _, response := range []wire.Response{
 		connectorProofResponse(request),
-		{Jsonrpc: "2.0", Id: &request.Id, Error: &wire.Fault{Code: -32001, Message: "unauthenticated"}},
+		{
+			Jsonrpc: "2.0",
+			Id:      &request.Id,
+			Error: &wire.Fault{
+				Code:    -32001,
+				Message: "unauthenticated",
+			},
+		},
 	} {
 		if connectorCloseProof(bytes.NewReader(connectorProofFrames(t, connectorProofJSON(t, response))), nil) == nil {
 			t.Fatal("unauthenticated/refused stream frame accepted")
@@ -767,28 +970,60 @@ func TestConnectorCloseProofRejectsPartialReset(t *testing.T) {
 func TestAConnectionEndsOnlyAfterItsCallsReturned(t *testing.T) {
 	client, host := net.Pipe()
 	t.Cleanup(func() { _ = client.Close() })
-	binding := testBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "connector-runtime", ConnectorGeneration: "1"}
+	binding := testBinding{
+		BuildId:             "build",
+		ProfileId:           "profile",
+		BackendGeneration:   "backend",
+		RuntimeId:           "connector-runtime",
+		ConnectorGeneration: "1",
+	}
 	entered, release, ended := make(chan struct{}), make(chan struct{}), make(chan struct{})
-	shared := map[string]envelope.Method{"computer.workspace.list": {Concurrent: true, Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
-		close(entered)
-		<-release
-		return &envelope.Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
-	}}}
-	config := testConfig{Endpoint: testEndpoint{Binding: binding, SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)}, Methods: shared,
+	shared := map[string]envelope.Method{"computer.workspace.list": {
+		Concurrent: true,
+		Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
+			close(entered)
+			<-release
+			return &envelope.Outcome{
+				Status: "ok",
+				Data:   json.RawMessage(`{}`),
+			}, nil
+		},
+	}}
+	config := testConfig{
+		Endpoint: testEndpoint{
+			Binding:    binding,
+			SocketPath: "/private/tmp/fixture.sock",
+			Token:      strings.Repeat("a", 64),
+		},
+		Methods: shared,
 		Sessions: func(given map[string]envelope.Method) (map[string]envelope.Method, func()) {
 			methods := maps.Clone(given)
 			methods["computer.member.observe"] = given["computer.workspace.list"]
 			return methods, func() { close(ended) }
-		}}
+		},
+	}
 	done := make(chan error, 1)
 	go func() { done <- serveConnection(context.Background(), host, config.listener()) }()
 	if err := client.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	writeConnectorJSON(t, client, testHello{Binding: binding, Token: config.Endpoint.Token})
+	writeConnectorJSON(t, client, testHello{
+		Binding: binding,
+		Token:   config.Endpoint.Token,
+	})
 	var authenticated testBinding
 	readConnectorJSON(t, client, &authenticated)
-	writeConnectorJSON(t, client, map[string]any{"jsonrpc": "2.0", "id": testCallID(1), "method": "core.handshake", "params": map[string]any{"body": wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: "build", ProfileId: "profile"}}})
+	writeConnectorJSON(t, client, map[string]any{
+		"jsonrpc": "2.0",
+		"id":      testCallID(1),
+		"method":  "core.handshake",
+		"params": map[string]any{"body": wire.Handshake{
+			ProtocolMajor: wire.ProtocolMajor,
+			ProtocolMinor: wire.ProtocolMinor,
+			BuildId:       "build",
+			ProfileId:     "profile",
+		}},
+	})
 	var reply wire.Response
 	readConnectorJSON(t, client, &reply)
 	var identity wire.Identity
@@ -798,8 +1033,18 @@ func TestAConnectionEndsOnlyAfterItsCallsReturned(t *testing.T) {
 	if len(shared) != 1 {
 		t.Fatal("a connection changed the shared methods")
 	}
-	writeConnectorJSON(t, client, map[string]any{"jsonrpc": "2.0", "id": testCallID(2), "method": "computer.workspace.list",
-		"params": map[string]any{"context": wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, "body": map[string]any{}}})
+	writeConnectorJSON(t, client, map[string]any{
+		"jsonrpc": "2.0",
+		"id":      testCallID(2),
+		"method":  "computer.workspace.list",
+		"params": map[string]any{
+			"context": wire.Context{
+				ProfileId:         "profile",
+				BackendGeneration: "backend",
+			},
+			"body": map[string]any{},
+		},
+	})
 	<-entered
 	_ = client.Close()
 	select {

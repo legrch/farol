@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/role"
@@ -109,8 +109,10 @@ func TestNativeRetirementFailedMiddleStepPublishesNothingAndCloseReleasesEveryth
 		t.Fatal(err)
 	}
 	for _, route := range []struct {
-		name, method, code string
-		body               any
+		name   string
+		method string
+		code   string
+		body   any
 	}{
 		{"retirement", "core.retirement.prepare", "NATIVE_RETIREMENT_UNKNOWN", wire.CoreRetirementPrepare{HandoffId: "handoff-1"}},
 		{"fresh-close", "core.fresh.close", "FRESH_SESSION_DRAIN_UNCONFIRMED", wire.Empty{}},
@@ -381,7 +383,10 @@ func TestRetirementRoutesAreConcurrentAndRefuseMalformedRequestsUnclaimed(t *tes
 func shownState(t *testing.T, live *role.Runtime) wire.SettingsDocumentState {
 	t.Helper()
 	return role.Data[wire.SettingsDocumentState](t, live.Call(t, "computer.settings.document.next", "",
-		wire.SettingsDocumentNext{After: "0", DeadlineMillis: envelope.Decimal(uint64(time.Now().Add(time.Second).UnixMilli()))}))
+		wire.SettingsDocumentNext{
+			After:          "0",
+			DeadlineMillis: envelope.Decimal(uint64(time.Now().Add(time.Second).UnixMilli())),
+		}))
 }
 
 // restored waits until no restore of the settings is under way. A restore that
@@ -389,7 +394,7 @@ func shownState(t *testing.T, live *role.Runtime) wire.SettingsDocumentState {
 // caller was answered until what came of it is shown.
 func restored(t *testing.T) {
 	t.Helper()
-	admitting := runtime.FuncForPC(reflect.ValueOf((*settings.Capability).StartRestore).Pointer()).Name()
+	admitting := runtime.FuncForPC(reflect.ValueOf((*settingscap.Capability).StartRestore).Pointer()).Name()
 	stacks := make([]byte, 1<<22)
 	for deadline := time.Now().Add(10 * time.Second); bytes.Contains(stacks[:runtime.Stack(stacks, true)], []byte(admitting)); time.Sleep(time.Millisecond) {
 		if time.Now().After(deadline) {
@@ -441,14 +446,23 @@ func owedApproval(t *testing.T) (role.Launch, *role.Runtime) {
 	if pushed := live.Call(t, "computer.desktop.facts", "facts", wire.ComputerDesktopFactsRequest{Counter: "1"}); pushed.Status != "ok" {
 		t.Fatal(pushed)
 	}
-	identity, err := folder.Roots{}.Identity(f)
+	identity, err := folderrepo.Roots{}.Identity(f)
 	if err != nil {
 		t.Fatal(err)
 	}
 	label := "Work"
 	added := role.Data[wire.ComputerAuthorityChanged](t, live.Call(t, "computer.authority.change", "add", wire.ComputerAuthorityChange{
-		Command: `{"kind":"computer.add-workspace"}`, Add: &wire.ComputerAuthorityAdd{Picked: &wire.FolderPicked{Answer: "chosen", Root: &f, Label: &label,
-			Identity: &wire.FolderRootIdentity{Device: identity.Device, Inode: identity.Inode}}}}))
+		Command: `{"kind":"computer.add-workspace"}`,
+		Add: &wire.ComputerAuthorityAdd{Picked: &wire.FolderPicked{
+			Answer: "chosen",
+			Root:   &f,
+			Label:  &label,
+			Identity: &wire.FolderRootIdentity{
+				Device: identity.Device,
+				Inode:  identity.Inode,
+			},
+		}},
+	}))
 	if added.Status != "done" || added.State.Served != "granted" {
 		t.Fatal("not published", added.Status, added.Code, added.State.Served)
 	}
@@ -473,7 +487,11 @@ func owedApproval(t *testing.T) (role.Launch, *role.Runtime) {
 	t.Cleanup(func() { _ = os.Chmod(launch.StateDirectory, 0o700) })
 	refused := role.Data[wire.ComputerAuthorityChanged](t, live.Call(t, "computer.authority.change", "write", wire.ComputerAuthorityChange{
 		Command: `{"kind":"computer.update-access","workspaceId":"` + id + `","access":"write"}`,
-		Change:  &wire.SettingsDocumentChange{Kind: "access", Now: "2026-12-23T00:00:00.000Z", Input: `{"workspaceId":"` + id + `","access":"write"}`}}))
+		Change: &wire.SettingsDocumentChange{
+			Kind:  "access",
+			Now:   "2026-12-23T00:00:00.000Z",
+			Input: `{"workspaceId":"` + id + `","access":"write"}`,
+		}}))
 	if err := os.Chmod(launch.StateDirectory, 0o700); err != nil {
 		t.Fatal(err)
 	}

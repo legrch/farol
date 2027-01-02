@@ -5,16 +5,18 @@ package probe
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/probe"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	probepeer "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/probe"
 )
 
 // Checker is Task's published check.
 type Checker interface {
-	Check(context.Context, probe.Request) (*probe.Response, error)
+	Check(context.Context, probepeer.Request) (*probepeer.Response, error)
 }
 
 // Client checks one Codex file.
-type Client struct{ Task Checker }
+type Client struct {
+	Task Checker
+}
 
-var _ peer.CodexProbe = Client{}
+var _ peerport.CodexProbe = Client{}

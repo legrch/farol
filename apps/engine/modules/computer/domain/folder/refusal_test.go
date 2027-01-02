@@ -18,7 +18,12 @@ func TestTheRefusalTablesAreTheDesktopsOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	var table struct {
-		Cases []struct{ Name, Read, Command, Mutation string }
+		Cases []struct {
+			Name     string
+			Read     string
+			Command  string
+			Mutation string
+		}
 	}
 	if err := json.Unmarshal(raw, &table); err != nil {
 		t.Fatal(err)
@@ -27,7 +32,10 @@ func TestTheRefusalTablesAreTheDesktopsOwn(t *testing.T) {
 		t.Fatal("rows are missing", len(table.Cases))
 	}
 	// Decided since: a read that the approval refuses is no failed read.
-	unapproved := map[string]bool{"AUTHORITY_CAPABILITY_DENIED": true, "AUTHORITY_PATH_DENIED": true}
+	unapproved := map[string]bool{
+		"AUTHORITY_CAPABILITY_DENIED": true,
+		"AUTHORITY_PATH_DENIED":       true,
+	}
 	for _, row := range table.Cases {
 		want := row.Read
 		if unapproved[row.Name] {
@@ -91,7 +99,11 @@ func TestOnlyAFailedReadIsToldAsOne(t *testing.T) {
 
 func TestOnlyAChangedFolderWithdraws(t *testing.T) {
 	for code, want := range map[string]bool{
-		CodeRootChanged: true, CodeNotFound: true, CodePathRefused: true, CodeReadFailed: false, "": false,
+		CodeRootChanged: true,
+		CodeNotFound:    true,
+		CodePathRefused: true,
+		CodeReadFailed:  false,
+		"":              false,
 	} {
 		if Withdraws(code) != want {
 			t.Error(code)
@@ -121,7 +133,10 @@ func TestEveryStoredRefusalHasTheRecordedAnswer(t *testing.T) {
 func TestOnlyKnownReadCausesKeepTheirCodes(t *testing.T) {
 	refusal := &domain.FolderFailure{Code: "WORKSPACE_NOT_TEXT"}
 	// A list and an inspection keep only the known causes, refused or not.
-	if Cause(refusal) != CodeReadFailed || Cause(&domain.FolderFailure{Code: "AUTHORITY_EXPIRED", Unknown: true}) != "AUTHORITY_EXPIRED" {
+	if Cause(refusal) != CodeReadFailed || Cause(&domain.FolderFailure{
+		Code:    "AUTHORITY_EXPIRED",
+		Unknown: true,
+	}) != "AUTHORITY_EXPIRED" {
 		t.Fatal("cause")
 	}
 }

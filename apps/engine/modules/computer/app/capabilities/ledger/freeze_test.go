@@ -18,7 +18,10 @@ func TestFreezeJudgesTheLedgerOnceUnderTheGate(t *testing.T) {
 	}{
 		{"empty", nil, nil},
 		{"settled", map[string]*record{"a": {settled: true}}, nil},
-		{"pending", map[string]*record{"a": {settled: true}, "b": {pending: true}}, errRetired},
+		{"pending", map[string]*record{
+			"a": {settled: true},
+			"b": {pending: true},
+		}, errRetired},
 		{"unsettled", map[string]*record{"a": {}}, errRetired},
 	} {
 		t.Run(test.name, func(t *testing.T) {

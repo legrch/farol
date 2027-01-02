@@ -38,9 +38,16 @@ func orderRow(t *testing.T, left string) (Registry, Command) {
 		return allowed == "1"
 	}
 	command := Command{
-		Verb: Verb(words[0]), Task: orderTask, Closed: flag("closed", "0"), Demo: flag("demo", "0"),
-		Pending: flag("pending", "0"), Writable: flag("writable", "1"), Busy: flag("busy", "0"),
-		Ready: flag("ready", "1"), Page: flag("page", "1"), Route: flag("route", "1"),
+		Verb:     Verb(words[0]),
+		Task:     orderTask,
+		Closed:   flag("closed", "0"),
+		Demo:     flag("demo", "0"),
+		Pending:  flag("pending", "0"),
+		Writable: flag("writable", "1"),
+		Busy:     flag("busy", "0"),
+		Ready:    flag("ready", "1"),
+		Page:     flag("page", "1"),
+		Route:    flag("route", "1"),
 	}
 	registry := Registry{}
 	if task := facts["task"]; task != "none" {
@@ -129,10 +136,17 @@ func TestStepsGivesExactlyThePlansTheDesktopTakes(t *testing.T) {
 func TestStepsRefusesAnUnknownVerbAndChangesNothing(t *testing.T) {
 	registry, _ := orderRow(t, "rename")
 	before := registry.Revision()
-	if _, err := registry.Steps(Command{Verb: "other", Writable: true}); !errors.Is(err, domain.ErrConversationValue) {
+	if _, err := registry.Steps(Command{
+		Verb:     "other",
+		Writable: true,
+	}); !errors.Is(err, domain.ErrConversationValue) {
 		t.Fatal(err)
 	}
-	if _, err := registry.Steps(Command{Verb: CloseTask, Task: orderTask, Writable: true}); err != nil {
+	if _, err := registry.Steps(Command{
+		Verb:     CloseTask,
+		Task:     orderTask,
+		Writable: true,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if _, found := registry.Tab(orderTask); !found || registry.Revision() != before {

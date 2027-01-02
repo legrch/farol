@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
@@ -19,17 +19,26 @@ import (
 // reaches no directory and answers no result at all.
 func TestInspectChecksWithoutListing(t *testing.T) {
 	f := newFixture()
-	native := &inspected{Folders: f.native, approvals: &f.currentCalls}
+	native := &inspected{
+		Folders:   f.native,
+		approvals: &f.currentCalls,
+	}
 	f.service.native = native
 	out, err := f.service.inspect(context.Background(), request().WorkspaceID, request().RelativePath)
-	if err != nil || out == nil || out.Root != "/work" || out.RootIdentity != (authority.RootIdentity{Device: "56", Inode: "78"}) || len(out.Entries) != 0 || out.Truncated || f.native.calls != 0 || f.currentCalls != 3 {
+	if err != nil || out == nil || out.Root != "/work" || out.RootIdentity != (authority.RootIdentity{
+		Device: "56",
+		Inode:  "78",
+	}) || len(out.Entries) != 0 || out.Truncated || f.native.calls != 0 || f.currentCalls != 3 {
 		t.Fatalf("%+v %v", out, err)
 	}
 	if !slices.Equal(native.at, []int{1}) {
 		t.Fatal("approval reads before each inspection", native.at)
 	}
 	f = newFixture()
-	native = &inspected{Folders: f.native, approvals: &f.currentCalls}
+	native = &inspected{
+		Folders:   f.native,
+		approvals: &f.currentCalls,
+	}
 	f.service.native = native
 	f.approval.Capabilities = nil
 	out, err = f.service.inspect(context.Background(), request().WorkspaceID, request().RelativePath)
@@ -44,7 +53,10 @@ func TestInspectChecksWithoutListing(t *testing.T) {
 // not followed still passes without one; a root that is no longer that folder,
 // or an ended request, answers nothing.
 func TestInspectDiscoversTheRootsGitLayout(t *testing.T) {
-	grant := authority.GitMetadata{GitDirectory: "/work/.git", CommonDirectory: "/work/.git"}
+	grant := authority.GitMetadata{
+		GitDirectory:    "/work/.git",
+		CommonDirectory: "/work/.git",
+	}
 	refused := func(code string) error { return authority.Fail(code, "native-workspace") }
 	for name, row := range map[string]struct {
 		found   *authority.GitMetadata
@@ -61,10 +73,22 @@ func TestInspectDiscoversTheRootsGitLayout(t *testing.T) {
 	} {
 		f := newFixture()
 		f.approval.Workspaces[0].GitHistoryApproved = row.history
-		native := &inspected{Folders: f.native, approvals: &f.currentCalls, git: row.found, gitErr: row.err}
+		native := &inspected{
+			Folders:   f.native,
+			approvals: &f.currentCalls,
+			git:       row.found,
+			gitErr:    row.err,
+		}
 		f.service.native = native
 		out, err := f.service.inspect(context.Background(), request().WorkspaceID, request().RelativePath)
-		want := gitAsk{root: workspace.Root{Path: "/work", Device: "56", Inode: "78"}, history: row.history}
+		want := gitAsk{
+			root: workspace.Root{
+				Path:   "/work",
+				Device: "56",
+				Inode:  "78",
+			},
+			history: row.history,
+		}
 		if !slices.Equal(native.asked, []gitAsk{want}) {
 			t.Fatal(name, "asked", native.asked)
 		}
@@ -86,7 +110,10 @@ func TestInspectDiscoversTheRootsGitLayout(t *testing.T) {
 // Neither a listing nor the inspection of a folder below the root reads Git.
 func TestOnlyTheRootInspectionReadsGit(t *testing.T) {
 	f := newFixture()
-	native := &inspected{Folders: f.native, approvals: &f.currentCalls}
+	native := &inspected{
+		Folders:   f.native,
+		approvals: &f.currentCalls,
+	}
 	f.service.native = native
 	if _, err := f.service.directory(context.Background(), request(), false); err != nil {
 		t.Fatal(err)
@@ -103,7 +130,7 @@ func TestOnlyTheRootInspectionReadsGit(t *testing.T) {
 // notes how many approval reads preceded each inspection and scripts the Git
 // discovery.
 type inspected struct {
-	client.Folders
+	clientport.Folders
 	approvals *int
 	at        []int
 	git       *authority.GitMetadata
@@ -122,21 +149,30 @@ func (n *inspected) GitMetadata(_ context.Context, root workspace.Root, history 
 	return n.git, n.gitErr
 }
 
-func (n *inspected) Inspect(_ context.Context, r client.ListRequest) (*client.DirectoryBinding, error) {
+func (n *inspected) Inspect(_ context.Context, r clientport.ListRequest) (*clientport.DirectoryBinding, error) {
 	n.at = append(n.at, *n.approvals)
 	if n.during != nil {
 		n.during()
 	}
-	return &client.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot,
-		ApprovedPhysical: workspace.Root{Path: r.Workspace.Root, Device: "56", Inode: "78"}}, nil
+	return &clientport.DirectoryBinding{
+		RelativePath: r.RelativePath,
+		Root:         r.Workspace.Root,
+		ApprovedRoot: r.Workspace.ApprovedRoot,
+		ApprovedPhysical: workspace.Root{
+			Path:   r.Workspace.Root,
+			Device: "56",
+			Inode:  "78",
+		},
+	}, nil
 }
 
 // The Git layout is a second read of the disk. It starts only while the lease
 // is open and the approval that admitted the inspection still stands.
 func TestInspectAsksAgainBeforeTheGitRead(t *testing.T) {
 	cases := []struct {
-		name, code string
-		change     func(*fixture)
+		name   string
+		code   string
+		change func(*fixture)
 	}{
 		{"lease over", "AUTHORITY_EXPIRED", func(f *fixture) { f.clock.now = f.clock.now.Add(15 * time.Second) }},
 		{"approval expired", "AUTHORITY_EXPIRED", func(f *fixture) { f.approval.ExpiresAt = f.clock.now }},
@@ -146,7 +182,11 @@ func TestInspectAsksAgainBeforeTheGitRead(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture()
-			native := &inspected{Folders: f.native, approvals: &f.currentCalls, during: func() { tc.change(f) }}
+			native := &inspected{
+				Folders:   f.native,
+				approvals: &f.currentCalls,
+				during:    func() { tc.change(f) },
+			}
 			f.service.native = native
 			out, err := f.service.inspect(context.Background(), request().WorkspaceID, request().RelativePath)
 			if out != nil || len(native.asked) != 0 {
@@ -158,6 +198,9 @@ func TestInspectAsksAgainBeforeTheGitRead(t *testing.T) {
 }
 
 // inspect is the reading of one directory without its entries.
-func (s *reading) inspect(ctx context.Context, workspaceID, relativePath string) (*capability.DirectoryRead, error) {
-	return s.directory(ctx, directoryQuery{WorkspaceID: workspaceID, RelativePath: relativePath}, true)
+func (s *reading) inspect(ctx context.Context, workspaceID, relativePath string) (*capabilityport.DirectoryRead, error) {
+	return s.directory(ctx, directoryQuery{
+		WorkspaceID:  workspaceID,
+		RelativePath: relativePath,
+	}, true)
 }

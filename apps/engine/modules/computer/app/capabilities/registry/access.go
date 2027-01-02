@@ -59,7 +59,10 @@ func (a *attempt) connection(ctx context.Context) *document.Object {
 func (a *attempt) verified(ctx context.Context, body *document.Object) response.Verdict {
 	reply, fault := a.send(ctx, a.tool.Method, "", body)
 	if fault != nil {
-		return response.Verdict{Status: fault.status, Code: fault.code}
+		return response.Verdict{
+			Status: fault.status,
+			Code:   fault.code,
+		}
 	}
 	return response.Connection(a.call(a.id, "", body), reply, a.tool.Answers, a.registry.valid)
 }

@@ -10,17 +10,48 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
-var pair = authority.RootIdentity{Device: "1", Inode: "2"}
+var pair = authority.RootIdentity{
+	Device: "1",
+	Inode:  "2",
+}
 
 // two is a saved Computer with Shell available in the folders "a" and "b".
 func two() State {
 	folder := func(id string) snapshot.Workspace {
 		named := pair
-		return snapshot.Workspace{WorkspaceID: id, Root: "/" + id, Label: id, Access: authority.ReadAccess, ExcludedPaths: []string{}, RootIdentity: &named,
-			AccessCheck: &snapshot.AccessCheck{BuildID: "build", ComputerGeneration: 3, RootIdentity: named}}
+		return snapshot.Workspace{
+			WorkspaceID:   id,
+			Root:          "/" + id,
+			Label:         id,
+			Access:        authority.ReadAccess,
+			ExcludedPaths: []string{},
+			RootIdentity:  &named,
+			AccessCheck: &snapshot.AccessCheck{
+				BuildID:            "build",
+				ComputerGeneration: 3,
+				RootIdentity:       named,
+			},
+		}
 	}
-	return State{Revision: 1, Computer: snapshot.Computer{ComputerID: "computer", Generation: 3, Commands: authority.WorkspaceCommands, FilePolicy: authority.RootScopedFiles, Workspaces: []snapshot.Workspace{folder("a"), folder("b")}},
-		Step: snapshot.Readiness{Configured: true, Reachable: snapshot.Reachable, Verified: &snapshot.Verification{ConfigRevision: 3, WorkspaceID: new("a"), BuildID: "build"}}}
+	return State{
+		Revision: 1,
+		Computer: snapshot.Computer{
+			ComputerID: "computer",
+			Generation: 3,
+			Commands:   authority.WorkspaceCommands,
+			FilePolicy: authority.RootScopedFiles,
+			Workspaces: []snapshot.Workspace{folder("a"), folder("b")},
+		},
+		Step: snapshot.Readiness{
+			Configured: true,
+			Reachable:  snapshot.Reachable,
+			Verified: &snapshot.Verification{
+				ConfigRevision: 3,
+				WorkspaceID:    new("a"),
+				BuildID:        "build",
+			},
+		},
+	}
 }
 
 func set[T any](field *T, value *T) {
@@ -87,13 +118,23 @@ func uncertain(t *testing.T) State {
 // old is a mark as it was saved before: a flag that names no folder.
 func old() State {
 	state := two()
-	state.Step = snapshot.Readiness{Configured: true, Reachable: snapshot.ReachUnknown, OutcomeUnknown: true}
+	state.Step = snapshot.Readiness{
+		Configured:     true,
+		Reachable:      snapshot.ReachUnknown,
+		OutcomeUnknown: true,
+	}
 	return state
 }
 
 func verifyFolder(id string) func(State) (Delta, error) {
 	return func(s State) (Delta, error) {
-		return Verify(s, VerifyCommand{WorkspaceID: id, BuildID: "build", RootIdentity: pair, CheckedAt: "later", VerifiedAt: "later"})
+		return Verify(s, VerifyCommand{
+			WorkspaceID:  id,
+			BuildID:      "build",
+			RootIdentity: pair,
+			CheckedAt:    "later",
+			VerifiedAt:   "later",
+		})
 	}
 }
 
@@ -108,12 +149,21 @@ var ends = map[string]func(State) (Delta, error){
 	"remove the other folder": remove("b"),
 	"remove the same folder":  remove("a"),
 	"add a third folder": func(s State) (Delta, error) {
-		return Add(s, AddCommand{WorkspaceID: "c", Root: "/c", Home: "/home/owner", Access: authority.ReadAccess, RootIdentity: new(pair)})
+		return Add(s, AddCommand{
+			WorkspaceID:  "c",
+			Root:         "/c",
+			Home:         "/home/owner",
+			Access:       authority.ReadAccess,
+			RootIdentity: new(pair),
+		})
 	},
 	"exclude a path": func(s State) (Delta, error) { return Exclude(s, "b", []string{"/b/private"}) },
 	"change access":  func(s State) (Delta, error) { return SetAccess(s, "b", authority.WriteAccess) },
 	"grant history": func(s State) (Delta, error) {
-		s.Step.Verified = &snapshot.Verification{ConfigRevision: s.Computer.Generation, WorkspaceID: new("b")}
+		s.Step.Verified = &snapshot.Verification{
+			ConfigRevision: s.Computer.Generation,
+			WorkspaceID:    new("b"),
+		}
 		return SetHistory(s, "b", true)
 	},
 	"rename": func(s State) (Delta, error) { return Rename(s, "Studio") },
@@ -125,12 +175,25 @@ var ends = map[string]func(State) (Delta, error){
 
 var keeps = map[string]func(State) (Delta, error){
 	"check the other folder": func(s State) (Delta, error) {
-		return Check(s, CheckCommand{WorkspaceID: "b", Expected: s.Evidence(s.Folder("b")), ExpectedGeneration: s.Computer.Generation, Success: true, RootIdentity: pair, At: "later"})
+		return Check(s, CheckCommand{
+			WorkspaceID:        "b",
+			Expected:           s.Evidence(s.Folder("b")),
+			ExpectedGeneration: s.Computer.Generation,
+			Success:            true,
+			RootIdentity:       pair,
+			At:                 "later",
+		})
 	},
 	"another unknown write": func(s State) (Delta, error) { return MarkUnknown(s, "b") },
 	"drift": func(s State) (Delta, error) {
 		folder := s.Computer.Workspaces[1]
-		return Withdraw(s, []Observation{{WorkspaceID: "b", Root: folder.Root, RootIdentity: *folder.RootIdentity, AccessCheck: folder.AccessCheck, Verified: s.Step.Verified}}, ConnectorRuntime{})
+		return Withdraw(s, []Observation{{
+			WorkspaceID:  "b",
+			Root:         folder.Root,
+			RootIdentity: *folder.RootIdentity,
+			AccessCheck:  folder.AccessCheck,
+			Verified:     s.Step.Verified,
+		}}, ConnectorRuntime{})
 	},
 	"reload": func(s State) (Delta, error) { return settle(s, s), nil },
 	"reload a verification of an unbound folder": func(s State) (Delta, error) {
@@ -142,8 +205,14 @@ var keeps = map[string]func(State) (Delta, error){
 }
 
 func TestOnlyVerificationAndOwnerChoicesEndAnUnknownOutcome(t *testing.T) {
-	for origin, state := range map[string]State{"marked for a folder": uncertain(t), "old mark": old()} {
-		for marked, table := range map[bool]map[string]func(State) (Delta, error){false: ends, true: keeps} {
+	for origin, state := range map[string]State{
+		"marked for a folder": uncertain(t),
+		"old mark":            old(),
+	} {
+		for marked, table := range map[bool]map[string]func(State) (Delta, error){
+			false: ends,
+			true:  keeps,
+		} {
 			for name, change := range table {
 				delta, err := change(state)
 				if err != nil {

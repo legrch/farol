@@ -39,7 +39,13 @@ func supervise(s steps, extra []string) int {
 	signal.Notify(reaped, unix.SIGCHLD)
 	control, out := os.NewFile(superviseControl, "control"), os.NewFile(superviseReport, "report")
 	send := func(r report) { _ = writeFrame(out, r) }
-	refused := func(reason string) int { send(report{State: reportRefused, Reason: reason}); return 1 }
+	refused := func(reason string) int {
+		send(report{
+			State:  reportRefused,
+			Reason: reason,
+		})
+		return 1
+	}
 	lost := func() int { send(report{State: reportLost}); return 1 }
 
 	var plan Plan
@@ -59,8 +65,14 @@ func supervise(s steps, extra []string) int {
 		}
 	}
 	root, err := syscall.ForkExec("/proc/self/exe", append([]string{"farol", Command, "stage"}, extra...), &syscall.ProcAttr{
-		Dir: "/", Env: []string{}, Files: []uintptr{superviseInput, superviseOutput, superviseDiagnostic, uintptr(pair[1])},
-		Sys: &syscall.SysProcAttr{Setsid: true, Pdeathsig: unix.SIGKILL}})
+		Dir:   "/",
+		Env:   []string{},
+		Files: []uintptr{superviseInput, superviseOutput, superviseDiagnostic, uintptr(pair[1])},
+		Sys: &syscall.SysProcAttr{
+			Setsid:    true,
+			Pdeathsig: unix.SIGKILL,
+		},
+	})
 	if err != nil {
 		return refused(Helper)
 	}
@@ -179,7 +191,11 @@ func watch(s steps, t tree, root int, budget time.Duration, control io.Reader, r
 		switch t.next(time.Now(), empty) {
 		case clean:
 			if !t.told {
-				send(report{State: reportSettled, Clean: true, Left: t.left})
+				send(report{
+					State: reportSettled,
+					Clean: true,
+					Left:  t.left,
+				})
 			}
 			return 0
 		case abandoned:

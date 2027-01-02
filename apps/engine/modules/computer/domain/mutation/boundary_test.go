@@ -29,8 +29,9 @@ func TestDisclosedHidesUnclassifiedDiagnostics(t *testing.T) {
 
 func TestBoundedRefusalsKeepTheirCodeBehindTheBoundary(t *testing.T) {
 	for name, tc := range map[string]struct {
-		err          error
-		code, source string
+		err    error
+		code   string
+		source string
 	}{
 		"bounded": {Bounded("COMPUTER_MUTATION_IN_PROGRESS", "operation-store"), "COMPUTER_MUTATION_IN_PROGRESS", "operation-store"},
 		"request": {InvalidRequest(), "COMPUTER_INVALID_REQUEST", "contract"},

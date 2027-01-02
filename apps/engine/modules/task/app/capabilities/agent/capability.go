@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
@@ -18,14 +18,16 @@ import (
 // Deps are a Capability's ports and names. WithTimeout is the context
 // function of that name, injected because this layer may not reach it.
 type Deps struct {
-	Publication             capability.AgentPublication
-	Hosts                   capability.CodexSelector
-	Daemon                  client.CodexDaemon
-	Connections             client.CodexConnections
-	Folders                 client.CodexFolders
-	Models                  capability.AgentModel
-	ProfileID, HostID, Home string
-	WithTimeout             func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+	Publication capabilityport.AgentPublication
+	Hosts       capabilityport.CodexSelector
+	Daemon      clientport.CodexDaemon
+	Connections clientport.CodexConnections
+	Folders     clientport.CodexFolders
+	Models      capabilityport.AgentModel
+	ProfileID   string
+	HostID      string
+	Home        string
+	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }
 
 // Capability shares one preparation of the agent's Codex among its callers, and
@@ -36,8 +38,9 @@ type Capability struct {
 	life context.Context
 	end  context.CancelFunc
 	// mu guards the flights and is never held during IO.
-	mu               gate.Lock
-	flight, reaching *flight
+	mu       gate.Lock
+	flight   *flight
+	reaching *flight
 }
 
 // New is inert. A launch without an agent profile or host refuses each request.
@@ -48,17 +51,22 @@ func New(lifetime context.Context, d Deps) *Capability {
 		return &Capability{}
 	}
 	life, end := context.WithCancel(lifetime)
-	return &Capability{d: d, life: life, end: end, mu: gate.New()}
+	return &Capability{
+		d:    d,
+		life: life,
+		end:  end,
+		mu:   gate.New(),
+	}
 }
 
 // The handoff asks the capability itself for what stored work stands on.
-var _ capability.AgentWork = (*Capability)(nil)
+var _ capabilityport.AgentWork = (*Capability)(nil)
 
 // The handoff lists and starts over its projects.
-var _ capability.AgentProjects = (*Capability)(nil)
+var _ capabilityport.AgentProjects = (*Capability)(nil)
 
 // And for the server that a stop of a stored task is sent to.
-var _ capability.AgentReach = (*Capability)(nil)
+var _ capabilityport.AgentReach = (*Capability)(nil)
 
 // current reads what the publication says to agents now. Facts that refuse agent
 // work are that refusal, and nothing is read once the capability is closed.
@@ -108,7 +116,12 @@ func (c *Capability) prepare(ctx context.Context, starts bool) (*Prepared, error
 		}
 		shared = c.flight
 		if shared == nil {
-			shared = &flight{facts: facts, starts: starts, budget: preparationBudget, done: make(chan struct{})}
+			shared = &flight{
+				facts:  facts,
+				starts: starts,
+				budget: preparationBudget,
+				done:   make(chan struct{}),
+			}
 			c.flight = shared
 			go c.fly(shared)
 		}

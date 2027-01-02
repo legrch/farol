@@ -7,41 +7,56 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
+	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 )
 
 // Source-only facade/adapter fixture. There is no endpoint/browser/provider/native
 // storage, and emitting valid text frames is not full Codex client qualification.
 // chatRoot is the scripted physical root that the journal and the results share.
-var chatRoot = journal.Root{Device: 1, Inode: 3, OwnerUID: 501}
+var chatRoot = journal.Root{
+	Device:   1,
+	Inode:    3,
+	OwnerUID: 501,
+}
 
 // published is a valid publication under the journal's root.
 func published() journal.ResultPublication {
 	storage := chatRoot
 	storage.Inode++
-	return journal.ResultPublication{Version: 1, Root: chatRoot, StorageRoot: storage, Digest: [32]byte{1}, EncodedBytes: 1024}
+	return journal.ResultPublication{
+		Version:      1,
+		Root:         chatRoot,
+		StorageRoot:  storage,
+		Digest:       [32]byte{1},
+		EncodedBytes: 1024,
+	}
 }
 
-type trail struct{ revision uint64 }
-
-func (*trail) OpenFresh(_ context.Context, s journal.Scope) (*repo.JournalHead, error) {
-	return &repo.JournalHead{Scope: s, Root: chatRoot}, nil
+type trail struct {
+	revision uint64
 }
-func (j *trail) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
+
+func (*trail) OpenFresh(_ context.Context, s journal.Scope) (*repoport.JournalHead, error) {
+	return &repoport.JournalHead{
+		Scope: s,
+		Root:  chatRoot,
+	}, nil
+}
+func (j *trail) Commit(_ context.Context, w repoport.JournalWrite) (*repoport.JournalReceipt, error) {
 	if w.PreviousRevision != j.revision {
 		return nil, errors.New("fixture revision")
 	}
 	j.revision = w.Revision
-	return &repo.JournalReceipt{Write: w}, nil
+	return &repoport.JournalReceipt{Write: w}, nil
 }
 
 // No case here retires through the scripted journal.
@@ -49,34 +64,74 @@ func (*trail) Retire(context.Context, journal.RetirementWrite) (*journal.Retirem
 	return nil, errors.New("controlled journal retires nothing")
 }
 
-type results struct{ text string }
+type results struct {
+	text string
+}
 
-func (r *results) Retain(_ context.Context, w repo.RetainRequest) (*repo.RetainReceipt, error) {
+func (r *results) Retain(_ context.Context, w repoport.RetainRequest) (*repoport.RetainReceipt, error) {
 	r.text = string(w.Payload)
-	return &repo.RetainReceipt{Binding: w.Binding, Result: w.Result, Bytes: len(w.Payload), Conversation: w.Conversation, Publication: published()}, nil
+	return &repoport.RetainReceipt{
+		Binding:      w.Binding,
+		Result:       w.Result,
+		Bytes:        len(w.Payload),
+		Conversation: w.Conversation,
+		Publication:  published(),
+	}, nil
 }
 
 // No case here reads a result back or fences the store.
-func (*results) Read(context.Context, repo.ResultRead) (*repo.RetainRequest, error) {
+func (*results) Read(context.Context, repoport.ResultRead) (*repoport.RetainRequest, error) {
 	panic("unused fixture capability")
 }
 func (*results) Fence(context.Context) error { panic("unused fixture capability") }
 
-type tab struct{ sends, verifies int }
+type tab struct {
+	sends    int
+	verifies int
+}
 
-func (b *tab) Prepare(r browser.PrepareCommand) (*client.PrepareResponse, error) {
-	return &client.PrepareResponse{Saved: false, Readiness: client.Ready, Binding: turn.Binding{Reservation: r.Lease, Document: turn.Document{ProviderState: turn.ProviderHome, ViewID: "view", ViewGeneration: 1, DocumentGeneration: 1, ConversationID: ""}}}, nil
+func (b *tab) Prepare(r browser.PrepareCommand) (*clientport.PrepareResponse, error) {
+	return &clientport.PrepareResponse{
+		Saved:     false,
+		Readiness: clientport.Ready,
+		Binding: turn.Binding{
+			Reservation: r.Lease,
+			Document: turn.Document{
+				ProviderState:      turn.ProviderHome,
+				ViewID:             "view",
+				ViewGeneration:     1,
+				DocumentGeneration: 1,
+				ConversationID:     "",
+			},
+		},
+	}, nil
 }
 func (b *tab) VerifySend(r browser.VerifySendCommand) (*browser.SendVerification, error) {
 	b.verifies++
-	return &browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: fixtureFacts(r.Requested), IntentDigest: r.IntentDigest, EvidenceID: "witness"}, nil
+	return &browser.SendVerification{
+		Binding:      r.Binding,
+		Pinned:       r.Requested,
+		Required:     r.Required,
+		Observed:     fixtureFacts(r.Requested),
+		IntentDigest: r.IntentDigest,
+		EvidenceID:   "witness",
+	}, nil
 }
-func (b *tab) Send(r browser.SendCommand) (*client.SendResponse, error) {
+func (b *tab) Send(r browser.SendCommand) (*clientport.SendResponse, error) {
 	b.sends++
-	return &client.SendResponse{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: client.Submitted}, nil
+	return &clientport.SendResponse{
+		Binding:        r.Binding,
+		VerificationID: r.Verification.EvidenceID,
+		Status:         clientport.Submitted,
+	}, nil
 }
 func (b *tab) Observe(r browser.ObserveCommand) (*browser.ObserveResponse, error) {
-	event := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user", ReplyID: "reply"}
+	event := browser.Observation{
+		Binding:    r.Binding,
+		Sequence:   r.AfterSequence + 1,
+		UserTurnID: "user",
+		ReplyID:    "reply",
+	}
 	switch r.AfterSequence {
 	case 0:
 		event.Kind = browser.Accepted
@@ -94,23 +149,58 @@ func (b *tab) Observe(r browser.ObserveCommand) (*browser.ObserveResponse, error
 	}
 	return &browser.ObserveResponse{Events: []browser.Observation{event}}, nil
 }
-func fixture(t *testing.T) (*conversation.Server, *tab, conversation.Input) {
+func fixture(t *testing.T) (*conversationpeer.Server, *tab, conversationpeer.Input) {
 	t.Helper()
 	b := &tab{}
-	s, err := lifecycle.New(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: &trail{}, Browser: b, Results: &results{}, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
+	s, err := lifecyclecap.New(context.Background(), journal.Scope{
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+	}, lifecyclecap.Deps{
+		Gate:             &sync.Mutex{},
+		Journal:          &trail{},
+		Browser:          b,
+		Results:          &results{},
+		ResultBytesLimit: lifecyclecap.OutputBytesLimit,
+		Codec:            lifecyclerepo.Codec{},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	i := conversation.Input{Required: conversation.RequiredControls{Model: true, Effort: true}, Binding: conversation.Binding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 31, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 2}, Selection: conversation.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "cheap", Effort: "low"}, Prompt: "fixture input"}
-	return conversation.New(s), b, i
+	i := conversationpeer.Input{
+		Required: conversationpeer.RequiredControls{
+			Model:  true,
+			Effort: true,
+		},
+		Binding: conversationpeer.Binding{
+			ProfileID:         "profile",
+			BackendGeneration: "backend",
+			OwnerID:           "owner",
+			SessionID:         "session",
+			TaskID:            "task",
+			TaskEpoch:         31,
+			ParticipantID:     "participant",
+			TurnID:            "turn",
+			OperationID:       "operation",
+			TurnGeneration:    2,
+		},
+		Selection: conversationpeer.Selection{
+			Provider:  "farol",
+			Alias:     "chatgpt",
+			AccountID: "account",
+			ModelID:   "cheap",
+			Effort:    "low",
+		},
+		Prompt: "fixture input",
+	}
+	return conversationpeer.New(s), b, i
 }
 
 // A handle without a turn refuses, and another owner's admission is not taken.
 func TestFacadeRefusesForgedAndCrossOwnerHandles(t *testing.T) {
 	f, _, i := fixture(t)
 	ctx := context.Background()
-	err := (&conversation.Handle{}).Confirm(ctx, func() bool { return true })
-	var failure conversation.Failure
+	err := (&conversationpeer.Handle{}).Confirm(ctx, func() bool { return true })
+	var failure conversationpeer.Failure
 	if !errors.As(err, &failure) {
 		t.Fatalf("failure=%v", err)
 	}
@@ -129,31 +219,41 @@ func fixtureFacts(s selection.Selection) selection.Facts {
 		if v == "" {
 			return selection.ControlFact{}
 		}
-		return selection.ControlFact{Value: v, Literal: "visible-" + v, Source: selection.FactPublicControl}
+		return selection.ControlFact{
+			Value:   v,
+			Literal: "visible-" + v,
+			Source:  selection.FactPublicControl,
+		}
 	}
-	return selection.Facts{Model: known(s.ModelID), Effort: known(s.Effort), Mode: known(s.Mode), Connector: known(s.ConnectorID), ObservedAtMillis: 9}
+	return selection.Facts{
+		Model:            known(s.ModelID),
+		Effort:           known(s.Effort),
+		Mode:             known(s.Mode),
+		Connector:        known(s.ConnectorID),
+		ObservedAtMillis: 9,
+	}
 }
 
 func assertConversationFailure(t *testing.T, err error, code string) {
 	t.Helper()
-	if !errors.Is(err, conversation.Failure(code)) || err.Error() != code {
+	if !errors.Is(err, conversationpeer.Failure(code)) || err.Error() != code {
 		t.Fatalf("err=%v, want %s", err, code)
 	}
 }
 
 func TestFacadeRefusesTypedNilServiceLikeAMissingOne(t *testing.T) {
-	var missing *lifecycle.Capability
-	f, ctx := conversation.New(missing), context.Background()
-	authorization := func(context.Context, *conversation.SendCurrent) error { return nil }
+	var missing *lifecyclecap.Capability
+	f, ctx := conversationpeer.New(missing), context.Background()
+	authorization := func(context.Context, *conversationpeer.SendCurrent) error { return nil }
 	for name, call := range map[string]func() error{
 		"staged": func() error {
-			_, err := f.StageReadIntent(ctx, &conversation.ReadIntent{}, conversation.Input{}, authorization)
+			_, err := f.StageReadIntent(ctx, &conversationpeer.ReadIntent{}, conversationpeer.Input{}, authorization)
 			return err
 		},
-		"admit":    func() error { _, err := f.AdmitReadIntent(ctx, conversation.Binding{}, "digest"); return err },
-		"withdraw": func() error { return f.WithdrawReadIntent(ctx, &conversation.ReadIntent{}) },
+		"admit":    func() error { _, err := f.AdmitReadIntent(ctx, conversationpeer.Binding{}, "digest"); return err },
+		"withdraw": func() error { return f.WithdrawReadIntent(ctx, &conversationpeer.ReadIntent{}) },
 	} {
-		if err := call(); !errors.Is(err, conversation.Failure(domain.ErrLifecycleInvalid)) {
+		if err := call(); !errors.Is(err, conversationpeer.Failure(domain.ErrLifecycleInvalid)) {
 			t.Fatal(name, err)
 		}
 	}

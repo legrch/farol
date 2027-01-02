@@ -8,8 +8,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -18,7 +18,7 @@ func TestConversationsKeepTheGuardOfAnAuthorizedOne(t *testing.T) {
 	s, b, _, _ := conversationOwner(t)
 	c, ctx := s, context.Background()
 	refused, asked := errors.New("not now"), 0
-	live, err := c.CreateAuthorized(ctx, input("1"), func(context.Context, capability.SendCurrent) error { asked++; return refused })
+	live, err := c.CreateAuthorized(ctx, input("1"), func(context.Context, capabilityport.SendCurrent) error { asked++; return refused })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestCreateAuthorizationNilRefusedBeforeAdmission(t *testing.T) {
 
 func TestAuthorizationTypedNilRefusedBeforeAdmission(t *testing.T) {
 	for _, direct := range []bool{false, true} {
-		for name, a := range map[string]capability.SendAuthorization{"function": sendAuthorizationFunc(nil)} {
+		for name, a := range map[string]capabilityport.SendAuthorization{"function": sendAuthorizationFunc(nil)} {
 			t.Run(fmt.Sprintf("direct=%t/%s", direct, name), func(t *testing.T) {
 				s, b, j, _ := conversationOwner(t)
 				ctx, i := context.Background(), input("1")
@@ -70,7 +70,7 @@ func TestCreateAuthorizationReplayKeepsOriginalGuardBeforeAdmission(t *testing.T
 	s, b, j, _ := conversationOwner(t)
 	ctx, i := context.Background(), input("1")
 	calls, replacements := 0, 0
-	original := sendAuthorizationFunc(func(ctx context.Context, current capability.SendCurrent) error {
+	original := sendAuthorizationFunc(func(ctx context.Context, current capabilityport.SendCurrent) error {
 		calls++
 		return current.WithCurrent(ctx, func(binding turn.TurnBinding) error {
 			if binding != i.Binding {
@@ -79,7 +79,7 @@ func TestCreateAuthorizationReplayKeepsOriginalGuardBeforeAdmission(t *testing.T
 			return nil
 		})
 	})
-	j.hook = func(w repo.JournalWrite) {
+	j.hook = func(w repoport.JournalWrite) {
 		if w.Entry.Kind == "admit" {
 			h := s.pending.handle
 			if h.sendAuthorization == nil || h.conversation == nil || h.conversation.sendAuthorization == nil {
@@ -92,7 +92,7 @@ func TestCreateAuthorizationReplayKeepsOriginalGuardBeforeAdmission(t *testing.T
 		t.Fatal(err)
 	}
 	writes := j.count()
-	replacement := sendAuthorizationFunc(func(context.Context, capability.SendCurrent) error {
+	replacement := sendAuthorizationFunc(func(context.Context, capabilityport.SendCurrent) error {
 		replacements++
 		return domain.ErrLifecycleUnavailable
 	})
@@ -114,10 +114,13 @@ func TestCreateAuthorizationReplayKeepsOriginalGuardBeforeAdmission(t *testing.T
 
 func TestCreateAuthorizationGuardedUnguardedReplayConflicts(t *testing.T) {
 	for _, guarded := range []bool{false, true} {
-		t.Run(map[bool]string{false: "unguarded-first", true: "guarded-first"}[guarded], func(t *testing.T) {
+		t.Run(map[bool]string{
+			false: "unguarded-first",
+			true:  "guarded-first",
+		}[guarded], func(t *testing.T) {
 			s, b, j, _ := conversationOwner(t)
 			ctx, i := context.Background(), input("1")
-			a := sendAuthorizationFunc(func(context.Context, capability.SendCurrent) error { return domain.ErrLifecycleUnavailable })
+			a := sendAuthorizationFunc(func(context.Context, capabilityport.SendCurrent) error { return domain.ErrLifecycleUnavailable })
 			create := func(guard bool, in conversation.Input) (*liveConversation, error) {
 				if guard {
 					return createAuthorized(s, ctx, in, a)

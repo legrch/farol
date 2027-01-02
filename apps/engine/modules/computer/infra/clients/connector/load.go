@@ -10,14 +10,15 @@ import (
 	"regexp"
 	"strings"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/limit"
-	"golang.org/x/sys/unix"
 )
 
 const (
@@ -34,18 +35,18 @@ var (
 // Load reads the launch file the engine published beside its socket. The file
 // selects transport resources only; the engine rechecks every operation. Every
 // refusal is the same one, which quotes nothing of the file.
-func (Entry) Load(file string) (client.MemberLaunch, error) {
+func (Entry) Load(file string) (clientport.MemberLaunch, error) {
 	launch, ok := load(file, uint32(os.Getuid()))
 	if !ok {
-		return client.MemberLaunch{}, failure.New(failure.Refused, codeLaunch)
+		return clientport.MemberLaunch{}, failure.New(failure.Refused, codeLaunch)
 	}
 	return launch, nil
 }
 
 // load reads in steps, so that each recheck answers for what may have changed
 // since the step before it.
-func load(file string, user uint32) (client.MemberLaunch, bool) {
-	none := client.MemberLaunch{}
+func load(file string, user uint32) (clientport.MemberLaunch, bool) {
+	none := clientport.MemberLaunch{}
 	held, ok := openLaunch(file, user)
 	if !ok {
 		return none, false
@@ -61,12 +62,14 @@ func load(file string, user uint32) (client.MemberLaunch, bool) {
 // heldLaunch is a launch file held open, with what was seen of it and of its
 // root before anything was read.
 type heldLaunch struct {
-	name, root string
-	user       uint32
+	name string
+	root string
+	user uint32
 	// The number is kept: File.Fd may change the descriptor's blocking mode.
-	fd                 int
-	file               *os.File
-	before, beforeRoot unix.Stat_t
+	fd         int
+	file       *os.File
+	before     unix.Stat_t
+	beforeRoot unix.Stat_t
 }
 
 // openLaunch checks the root and the file and holds the file open. A refused
@@ -93,7 +96,15 @@ func openLaunch(file string, user uint32) (*heldLaunch, bool) {
 		opened.Close()
 		return nil, false
 	}
-	return &heldLaunch{name: file, root: root, user: user, fd: fd, file: opened, before: before, beforeRoot: beforeRoot}, true
+	return &heldLaunch{
+		name:       file,
+		root:       root,
+		user:       user,
+		fd:         fd,
+		file:       opened,
+		before:     before,
+		beforeRoot: beforeRoot,
+	}, true
 }
 
 // read returns the bytes of a file that stayed, while they were read, the one
@@ -110,8 +121,8 @@ func (h *heldLaunch) read() ([]byte, bool) {
 }
 
 // admit looks at the root for the last time and gives what the bytes say.
-func (h *heldLaunch) admit(data []byte) (client.MemberLaunch, bool) {
-	none := client.MemberLaunch{}
+func (h *heldLaunch) admit(data []byte) (clientport.MemberLaunch, bool) {
+	none := clientport.MemberLaunch{}
 	if afterRoot, ok := privateRoot(h.root, h.user); !ok || !descriptor.Same(afterRoot, h.beforeRoot) {
 		return none, false
 	}
@@ -129,8 +140,8 @@ func (h *heldLaunch) close() {
 
 // parse admits the closed shape of a launch file: exactly these three fields,
 // no key twice, and an endpoint of a root the engine makes.
-func parse(data []byte) (client.MemberLaunch, bool) {
-	none := client.MemberLaunch{}
+func parse(data []byte) (clientport.MemberLaunch, bool) {
+	none := clientport.MemberLaunch{}
 	if len(data) == 0 || len(data) > launchBytes || ipc.ValidateJSON(data) != nil {
 		return none, false
 	}
@@ -155,7 +166,10 @@ func parse(data []byte) (client.MemberLaunch, bool) {
 		!rootName.MatchString(filepath.Base(filepath.Dir(socket))) {
 		return none, false
 	}
-	return client.MemberLaunch{Opened: openedFromWire(opened), LifecycleRoot: lifecycle}, true
+	return clientport.MemberLaunch{
+		Opened:        openedFromWire(opened),
+		LifecycleRoot: lifecycle,
+	}, true
 }
 
 // canonical reports an absolute path already in its clean form.

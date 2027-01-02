@@ -10,14 +10,14 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -26,14 +26,15 @@ import (
 // BOTH real application producers and Mutable, but not Store disk, boot guards,
 // native filesystem syscalls, connector sockets, processes or provider calls.
 type publicationOwners struct {
-	access, execution sync.Mutex
-	approval          authority.Approval
-	participant       authority.Participant
-	binding           authority.Binding
-	now               time.Time
-	withdrawn         bool
-	connector         bool
-	inside            bool
+	access      sync.Mutex
+	execution   sync.Mutex
+	approval    authority.Approval
+	participant authority.Participant
+	binding     authority.Binding
+	now         time.Time
+	withdrawn   bool
+	connector   bool
+	inside      bool
 }
 
 func (o *publicationOwners) Now() time.Time             { return o.now }
@@ -61,7 +62,10 @@ func (o *publicationOwners) WithSnapshot(_ context.Context, _ string, inspect fu
 		return inspect(authority.Snapshot{})
 	}
 	p, a := o.participant.Clone(), o.approval.Clone()
-	return inspect(authority.Snapshot{Participant: &p, Approval: &a})
+	return inspect(authority.Snapshot{
+		Participant: &p,
+		Approval:    &a,
+	})
 }
 func (o *publicationOwners) withdraw() {
 	o.access.Lock()
@@ -70,26 +74,30 @@ func (o *publicationOwners) withdraw() {
 }
 
 type publicationJournal struct {
-	repo.MutationRepository
-	owners            *publicationOwners
-	record            *mutation.State
-	admissions, saves int
+	repoport.MutationRepository
+	owners     *publicationOwners
+	record     *mutation.State
+	admissions int
+	saves      int
 }
 
-func (j *publicationJournal) Admit(_ context.Context, s *mutation.State) (repo.MutationAdmission, error) {
+func (j *publicationJournal) Admit(_ context.Context, s *mutation.State) (repoport.MutationAdmission, error) {
 	if j.owners.inside {
 		panic("admission under authority gate")
 	}
 	j.admissions++
-	status := repo.MutationAdmitted
+	status := repoport.MutationAdmitted
 	if j.record != nil {
-		status = repo.MutationExisting
+		status = repoport.MutationExisting
 	} else {
 		c := s.Clone()
 		j.record = &c
 	}
 	c := j.record.Clone()
-	return repo.MutationAdmission{Status: status, Record: &c}, nil
+	return repoport.MutationAdmission{
+		Status: status,
+		Record: &c,
+	}, nil
 }
 func (j *publicationJournal) Load(_ context.Context, _ mutation.Identity) (*mutation.State, error) {
 	if j.owners.inside {
@@ -133,37 +141,111 @@ func publicationFixture(t *testing.T, route, kind string, paths ...string) (*Mut
 	}
 	m, f := fakeMutable()
 	now := time.UnixMilli(1800000000000)
-	a := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 7, ExpiresAt: now.Add(time.Hour),
-		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "7", Inode: "2"}}},
-		Capabilities: []authority.Capability{authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands}
-	b := authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1}, ParticipantID: "participant", TurnID: "turn"}
-	p := authority.Participant{ParticipantID: b.ParticipantID, Role: authority.Main, MutationOwnership: authority.TaskOwnership,
-		Grant: authority.Grant{Identity: b.Identity, AuthorityID: "grant", ComputerID: "computer", ComputerGeneration: 7,
-			Policy: authority.Policy{ExpiresAt: now.Add(time.Minute), Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/work", Mode: authority.Subtree, Access: authority.WriteAccess}}, Capabilities: a.Capabilities, Network: a.Network, Commands: a.Commands}}}
-	o := &publicationOwners{approval: a, participant: p, binding: b, now: now, connector: route == "connector"}
+	a := authority.Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: 7,
+		ExpiresAt:  now.Add(time.Hour),
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID: "work",
+			Root:        "/work",
+			Access:      authority.WriteAccess,
+			RootIdentity: authority.RootIdentity{
+				Device: "7",
+				Inode:  "2",
+			},
+		}},
+		Capabilities: []authority.Capability{authority.Write},
+		Network:      authority.NoNetwork,
+		Commands:     authority.NoCommands,
+	}
+	b := authority.Binding{
+		Identity: authority.Identity{
+			OwnerID:   "owner",
+			SessionID: "session",
+			TaskID:    "task",
+			TaskEpoch: 1,
+		},
+		ParticipantID: "participant",
+		TurnID:        "turn",
+	}
+	p := authority.Participant{
+		ParticipantID:     b.ParticipantID,
+		Role:              authority.Main,
+		MutationOwnership: authority.TaskOwnership,
+		Grant: authority.Grant{
+			Identity:           b.Identity,
+			AuthorityID:        "grant",
+			ComputerID:         "computer",
+			ComputerGeneration: 7,
+			Policy: authority.Policy{
+				ExpiresAt: now.Add(time.Minute),
+				Workspaces: []authority.Scope{{
+					WorkspaceID: "work",
+					Root:        "/work",
+					Mode:        authority.Subtree,
+					Access:      authority.WriteAccess,
+				}},
+				Capabilities: a.Capabilities,
+				Network:      a.Network,
+				Commands:     a.Commands,
+			},
+		},
+	}
+	o := &publicationOwners{
+		approval:    a,
+		participant: p,
+		binding:     b,
+		now:         now,
+		connector:   route == "connector",
+	}
 	j := &publicationJournal{owners: o}
-	var op mutation.Operation = mutation.Write{RelativePath: path, Content: "new"}
+	var op mutation.Operation = mutation.Write{
+		RelativePath: path,
+		Content:      "new",
+	}
 	operation := mutation.WriteKind
 	if kind != "create" {
 		f.work.children["note.md"] = f.file("old")
 		hash := digest.Of([]byte("old"))
-		op = mutation.Write{RelativePath: path, Content: "new", ExpectedSHA256: &hash}
+		op = mutation.Write{
+			RelativePath:   path,
+			Content:        "new",
+			ExpectedSHA256: &hash,
+		}
 		if kind == "edit" {
-			op = mutation.Edit{RelativePath: path, ExpectedSHA256: hash, Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}}
+			op = mutation.Edit{
+				RelativePath:   path,
+				ExpectedSHA256: hash,
+				Edits: []mutation.TextEdit{{
+					OldText: "old",
+					NewText: "new",
+				}},
+			}
 			operation = mutation.EditKind
 		}
 	}
 	engine := mutationcap.New(mutationcap.Deps{
-		Writes: capability.MutationOwners{Repository: struct {
-			repo.MutationRepository
-			repo.ProcessJournal
-		}{MutationRepository: j}, Native: m, Digester: Digester{}},
+		Writes: capabilityport.MutationOwners{
+			Repository: struct {
+				repoport.MutationRepository
+				repoport.ProcessJournal
+			}{MutationRepository: j},
+			Native:   m,
+			Digester: Digester{},
+		},
 		Gate:  func() gate.Gate { return &sync.Mutex{} },
 		Clock: func() clock.Clock { return o },
 		Identity: func() authority.PublicationIdentity {
-			return authority.PublicationIdentity{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}
+			return authority.PublicationIdentity{
+				ProfileID:  "profile",
+				OwnerID:    "owner",
+				ComputerID: "computer",
+			}
 		},
-		Authority: func(context.Context, identity.Publication) (capability.CurrentOwnerApproval, error) { return o, nil },
+		Authority: func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
+			return o, nil
+		},
 	})
 	// The settings write is an edit of texts: it makes no other change.
 	if route == "settings" {
@@ -176,8 +258,30 @@ func publicationFixture(t *testing.T, route, kind string, paths ...string) (*Mut
 			return err
 		}
 	}
-	selection := mutation.Selection{Owner: mutation.Owner{OperationID: "op", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, ComputerGeneration: 7,
-		Origin: mutation.ConnectorOrigin{Client: identity.ChatGPT, BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 2, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, CallID: "call", Generation: 1, Operation: operation}}
+	selection := mutation.Selection{
+		Owner: mutation.Owner{
+			OperationID: "op",
+			OwnerID:     "owner",
+			ProfileID:   "profile",
+			ComputerID:  "computer",
+		},
+		ComputerGeneration: 7,
+		Origin: mutation.ConnectorOrigin{
+			Client:              identity.ChatGPT,
+			BuildID:             "build",
+			BackendGeneration:   "backend",
+			RuntimeID:           "runtime",
+			ConnectorGeneration: 2,
+			SessionID:           b.SessionID,
+			TaskID:              b.TaskID,
+			TaskEpoch:           b.TaskEpoch,
+			ParticipantID:       b.ParticipantID,
+			TurnID:              b.TurnID,
+			CallID:              "call",
+			Generation:          1,
+			Operation:           operation,
+		},
+	}
 	s, err := engine.Attempt(selection, o)
 	if err != nil {
 		t.Fatal(err)
@@ -201,25 +305,28 @@ func TestMutationPublicationPureWithdrawalAtSyscall(t *testing.T) {
 			t.Run(route+"/"+kind, func(t *testing.T) {
 				m, f, o, j, execute := publicationFixture(t, route, kind)
 				var done chan struct{}
-				m.fs = boundaryMutationFS{fakeMutationFS: f, beforeEffect: func() {
-					// This is AFTER final validation, immediately BEFORE the modeled
-					// link/swap effect. TryLock deterministically distinguishes the
-					// vulnerable unlocked handoff without scheduling/time assumptions.
-					if o.access.TryLock() {
-						o.withdrawn = true
-						o.access.Unlock()
-						t.Error("withdrawal completed between validation and publication")
-						return
-					}
-					if o.connector && o.execution.TryLock() {
-						o.execution.Unlock()
-						t.Error("execution owner released before syscall")
-					}
-					done = make(chan struct{})
-					attempted := make(chan struct{})
-					go func() { close(attempted); o.withdraw(); close(done) }()
-					<-attempted
-				}}
+				m.fs = boundaryMutationFS{
+					fakeMutationFS: f,
+					beforeEffect: func() {
+						// This is AFTER final validation, immediately BEFORE the modeled
+						// link/swap effect. TryLock deterministically distinguishes the
+						// vulnerable unlocked handoff without scheduling/time assumptions.
+						if o.access.TryLock() {
+							o.withdrawn = true
+							o.access.Unlock()
+							t.Error("withdrawal completed between validation and publication")
+							return
+						}
+						if o.connector && o.execution.TryLock() {
+							o.execution.Unlock()
+							t.Error("execution owner released before syscall")
+						}
+						done = make(chan struct{})
+						attempted := make(chan struct{})
+						go func() { close(attempted); o.withdraw(); close(done) }()
+						<-attempted
+					},
+				}
 				_ = execute() // Final disclosure may win or lose against withdrawal.
 				if done != nil {
 					<-done
@@ -293,13 +400,27 @@ func TestMutationPublicationPureMalformedGuard(t *testing.T) {
 		for _, name := range []string{"missing", "skipped", "late", "repeated", "lost acknowledgement", "swallowed refusal"} {
 			t.Run(kind+"/"+name, func(t *testing.T) {
 				m, f, _, _, _ := publicationFixture(t, "settings", kind)
-				var op mutation.Operation = mutation.Write{RelativePath: "note.md", Content: "new"}
+				var op mutation.Operation = mutation.Write{
+					RelativePath: "note.md",
+					Content:      "new",
+				}
 				hash := digest.Of([]byte("old"))
 				if kind == "replace" {
-					op = mutation.Write{RelativePath: "note.md", Content: "new", ExpectedSHA256: &hash}
+					op = mutation.Write{
+						RelativePath:   "note.md",
+						Content:        "new",
+						ExpectedSHA256: &hash,
+					}
 				}
 				if kind == "edit" {
-					op = mutation.Edit{RelativePath: "note.md", ExpectedSHA256: hash, Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}}
+					op = mutation.Edit{
+						RelativePath:   "note.md",
+						ExpectedSHA256: hash,
+						Edits: []mutation.TextEdit{{
+							OldText: "old",
+							NewText: "new",
+						}},
+					}
 				}
 				r := fakeRequest(op)
 				var late func() error

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/model"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	modelsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/config"
 )
@@ -43,9 +43,9 @@ func missing(t *testing.T, path string) {
 	}
 }
 
-func run(t *testing.T, f *Repo, status string) *model.RollbackResult {
+func run(t *testing.T, f *Repo, status string) *modelsvc.RollbackResult {
 	t.Helper()
-	r, err := model.New(f).Rollback(t.Context(), model.RollbackCommand{})
+	r, err := modelsvc.New(f).Rollback(t.Context(), modelsvc.RollbackCommand{})
 	if err != nil || r.Status != status {
 		t.Fatalf("%+v, %v, want %s", r, err, status)
 	}
@@ -76,7 +76,10 @@ func TestCurrentBytes(t *testing.T) {
 		if got := contents(t, f.path+backups[1]); !strings.HasPrefix(got, owner) || !strings.Contains(got, "<redacted: Farol Model token>") || strings.Contains(got, "fixture") {
 			t.Fatal(got)
 		}
-		for path, want := range map[string]os.FileMode{f.path: mode, f.path + backups[1]: 0600} {
+		for path, want := range map[string]os.FileMode{
+			f.path:              mode,
+			f.path + backups[1]: 0600,
+		} {
 			if st, err := os.Stat(path); err != nil || st.Mode().Perm() != want {
 				t.Fatal(path, st, err)
 			}
@@ -125,7 +128,10 @@ func TestUnchanged(t *testing.T) {
 		if err = os.Rename(f.path+".other", f.path); err != nil {
 			t.Fatal(err)
 		}
-		if err = f.Save(repo.SaveParams{Before: before, Text: text}); err == nil || contents(t, f.path) != text {
+		if err = f.Save(repoport.SaveParams{
+			Before: before,
+			Text:   text,
+		}); err == nil || contents(t, f.path) != text {
 			t.Fatal("overwrote a replacement", err)
 		}
 		if leftovers, _ := filepath.Glob(filepath.Join(filepath.Dir(f.path), "*.tmp")); len(leftovers) > 0 {
@@ -136,7 +142,10 @@ func TestUnchanged(t *testing.T) {
 	put(t, f.path, provider)
 	before, _ := f.Read()
 	put(t, f.path, "edited")
-	if f.Save(repo.SaveParams{Before: before, Text: "new"}) == nil || contents(t, f.path) != "edited" {
+	if f.Save(repoport.SaveParams{
+		Before: before,
+		Text:   "new",
+	}) == nil || contents(t, f.path) != "edited" {
 		t.Fatal("lost edit")
 	}
 }
@@ -169,7 +178,10 @@ func TestLinks(t *testing.T) {
 	if err := os.Symlink(victim, f.path); err != nil {
 		t.Fatal(err)
 	}
-	if !errors.Is(f.Save(repo.SaveParams{Before: before, Text: "after"}), domain.ErrConfigLink) {
+	if !errors.Is(f.Save(repoport.SaveParams{
+		Before: before,
+		Text:   "after",
+	}), domain.ErrConfigLink) {
 		t.Fatal("link swap accepted")
 	}
 }
@@ -454,7 +466,10 @@ func TestChangedBeforeSave(t *testing.T) {
 		t.Fatal(err)
 	}
 	put(t, f.path, "replacement")
-	if err := f.Save(repo.SaveParams{Before: before, Text: ""}); !errors.Is(err, domain.ErrConfigChanged) {
+	if err := f.Save(repoport.SaveParams{
+		Before: before,
+		Text:   "",
+	}); !errors.Is(err, domain.ErrConfigChanged) {
 		t.Fatal(err)
 	}
 	if contents(t, filepath.Join(home+".old", "config.toml")) != provider || contents(t, f.path) != "replacement" {
@@ -487,14 +502,20 @@ func TestFailedSyncLeavesTheChange(t *testing.T) {
 		synced++
 		return failed
 	}
-	if err := f.Save(repo.SaveParams{Before: before, Text: "new"}); !errors.Is(err, failed) || synced != 1 || contents(t, f.path) != "new" {
+	if err := f.Save(repoport.SaveParams{
+		Before: before,
+		Text:   "new",
+	}); !errors.Is(err, failed) || synced != 1 || contents(t, f.path) != "new" {
 		t.Fatal(synced, err)
 	}
 	put(t, f.path+created, "")
 	if before, err = f.Read(); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.Save(repo.SaveParams{Before: before, Text: ""}); !errors.Is(err, failed) || synced != 2 {
+	if err := f.Save(repoport.SaveParams{
+		Before: before,
+		Text:   "",
+	}); !errors.Is(err, failed) || synced != 2 {
 		t.Fatal(synced, err)
 	}
 	missing(t, f.path)

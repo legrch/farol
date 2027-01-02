@@ -10,13 +10,29 @@ import (
 func runningConnection() Connection {
 	tunnel := "one"
 	return Connection{
-		Saved: connector.Settings{Computer: connector.Computer{Generation: 3}, Connector: connector.Connector{
-			TunnelID: &tunnel, Generation: 7, TunnelClient: &connector.TunnelClient{}, Credential: connector.CredentialStored,
-			Runtime: &connector.Runtime{ConnectorGeneration: 7, RuntimeObservation: connector.RuntimeObservation{
-				State: connector.RuntimeReady, BuildID: "build", ComputerGeneration: 3, RuntimeGeneration: "run",
-			}},
-		}},
-		Process: connector.Process{Running: true, Runtime: "run", Session: connector.Session{Open: true}},
+		Saved: connector.Settings{
+			Computer: connector.Computer{Generation: 3},
+			Connector: connector.Connector{
+				TunnelID:     &tunnel,
+				Generation:   7,
+				TunnelClient: &connector.TunnelClient{},
+				Credential:   connector.CredentialStored,
+				Runtime: &connector.Runtime{
+					ConnectorGeneration: 7,
+					RuntimeObservation: connector.RuntimeObservation{
+						State:              connector.RuntimeReady,
+						BuildID:            "build",
+						ComputerGeneration: 3,
+						RuntimeGeneration:  "run",
+					},
+				},
+			},
+		},
+		Process: connector.Process{
+			Running: true,
+			Runtime: "run",
+			Session: connector.Session{Open: true},
+		},
 	}
 }
 
@@ -25,7 +41,11 @@ func TestRunningIsIndependentOfSavedContact(t *testing.T) {
 	if c.PlanStart("build", false) != CheckRunning || !c.CanSample("build", nil) || c.PlanStart("build", true) != Repair {
 		t.Fatal("the current runtime was not recognised")
 	}
-	c.Saved.Connector.Confirmation = &connector.Confirmation{TunnelID: "one", ConnectorGeneration: 7, ConfirmedAt: "first"}
+	c.Saved.Connector.Confirmation = &connector.Confirmation{
+		TunnelID:            "one",
+		ConnectorGeneration: 7,
+		ConfirmedAt:         "first",
+	}
 	c.Process.Running = false
 	if !c.Saved.Connector.Confirmed() || c.Running("build") || c.PlanStart("build", false) != Repair {
 		t.Fatal("saved contact kept a stopped process running")
@@ -92,7 +112,10 @@ func TestAConnectorIsLiveWhileItRunsIsOpenOrIsRecovered(t *testing.T) {
 
 func TestOnlyAnUnknownRuntimeWithoutAnOpenEffectHasAnEndedClient(t *testing.T) {
 	unknown := document.New().With("connectors.secureMcp.runtime",
-		document.New(document.Pair{Key: "state", Value: "outcome_unknown"}))
+		document.New(document.Pair{
+			Key:   "state",
+			Value: "outcome_unknown",
+		}))
 	for name, row := range map[string]struct {
 		document *document.Object
 		process  connector.Process

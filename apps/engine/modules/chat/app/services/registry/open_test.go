@@ -14,21 +14,30 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
+	leaseclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
+	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/id"
 	promotions "github.com/legrch/farol/pkg/lease"
 )
 
 func stored(tasks ...conversation.Tab) conversation.Stored {
-	return conversation.Stored{Revision: 7, Tasks: tasks}
+	return conversation.Stored{
+		Revision: 7,
+		Tasks:    tasks,
+	}
 }
 
 func record(name string, lifecycle conversation.Lifecycle) conversation.Tab {
-	return conversation.Tab{ID: name, SessionID: name, TurnID: "turn-" + name, Label: name, Lifecycle: lifecycle}
+	return conversation.Tab{
+		ID:        name,
+		SessionID: name,
+		TurnID:    "turn-" + name,
+		Label:     name,
+		Lifecycle: lifecycle,
+	}
 }
 
 func TestOpenTurnsStoredRunningIntoUnknownAndSavesItFirst(t *testing.T) {
@@ -71,7 +80,11 @@ func TestOpenSettlesTheOwingAgentsOfARealFileOnce(t *testing.T) {
 		first, parts := composed(t, directory)
 		// The file an earlier run left, written by the repository itself.
 		left, _, err := parts.Repository.Own(background)
-		if err != nil || left.Save(background, repo.RegistrySaveParams{State: stored(tasks...), At: time.Now(), Hold: nil}) != nil || left.Close() != nil {
+		if err != nil || left.Save(background, repoport.RegistrySaveParams{
+			State: stored(tasks...),
+			At:    time.Now(),
+			Hold:  nil,
+		}) != nil || left.Close() != nil {
 			t.Fatal(err)
 		}
 		result := must[*OpenResult](t)(first.Open(background, OpenCommand{}))
@@ -139,7 +152,7 @@ func TestOpenIsRefusedWhileAnotherOwnsTheTasks(t *testing.T) {
 	w.disk.put(stored(record("a", conversation.Idle)))
 	for _, answer := range []func() (bool, error){
 		func() (bool, error) { return true, nil },
-		func() (bool, error) { return false, repo.ErrRegistryUnsafe },
+		func() (bool, error) { return false, repoport.ErrRegistryUnsafe },
 	} {
 		w.disk.owning = answer
 		_, err := w.s.Open(background, OpenCommand{})
@@ -173,7 +186,9 @@ func TestOpenConfirmsWhatItReads(t *testing.T) {
 
 func TestOpenIsRefusedOverAFileItCannotTake(t *testing.T) {
 	w := fresh(t)
-	w.disk.after = func() (conversation.Stored, bool, error) { return conversation.Stored{}, false, repo.ErrRegistryUnsafe }
+	w.disk.after = func() (conversation.Stored, bool, error) {
+		return conversation.Stored{}, false, repoport.ErrRegistryUnsafe
+	}
 	_, err := w.s.Open(background, OpenCommand{})
 	refused(t, err, errUnready)
 	// Two tasks of one identity: the file is readable and cannot be restored.
@@ -242,17 +257,22 @@ func reconciliationUnsaved(t *testing.T, name string, task conversation.Tab, set
 // as a run composes it.
 func composed(t *testing.T, directory string) (*Service, Deps) {
 	t.Helper()
-	repository, err := registry.New(directory)
+	repository, err := registryrepo.New(directory)
 	if err != nil {
 		t.Fatal(err)
 	}
-	held, err := lease.NewAdmission(directory, "test-build")
+	held, err := leaseclient.NewAdmission(directory, "test-build")
 	if err != nil {
 		t.Fatal(err)
 	}
 	parts := Deps{
-		Repository: repository, Lease: held, Now: clock.System{}.Now, NewID: id.Random{}.New, Log: &lines{},
-		Gate: &sync.Mutex{}, Ready: func(context.Context) bool { return true },
+		Repository: repository,
+		Lease:      held,
+		Now:        clock.System{}.Now,
+		NewID:      id.Random{}.New,
+		Log:        &lines{},
+		Gate:       &sync.Mutex{},
+		Ready:      func(context.Context) bool { return true },
 	}
 	return New(parts), parts
 }
@@ -287,8 +307,16 @@ func TestARestartFindsARunningTaskUnknown(t *testing.T) {
 	admitted := must[*AdmitResult](t)(first.Admit(background, AdmitCommand{}))
 	url := "https://chatgpt.com/c/1"
 	taskID, turn, running := admitted.Task.ID, admitted.Task.TurnID, conversation.ActivityRunning
-	must[*ObserveResult](t)(first.Observe(background, ObserveCommand{ID: taskID, TurnID: turn, Conversation: &url}))
-	last := must[*ObserveResult](t)(first.Observe(background, ObserveCommand{ID: taskID, TurnID: turn, Activity: &running}))
+	must[*ObserveResult](t)(first.Observe(background, ObserveCommand{
+		ID:           taskID,
+		TurnID:       turn,
+		Conversation: &url,
+	}))
+	last := must[*ObserveResult](t)(first.Observe(background, ObserveCommand{
+		ID:       taskID,
+		TurnID:   turn,
+		Activity: &running,
+	}))
 	must[*CloseResult](t)(first.Close(background, CloseCommand{}))
 
 	second, _ := composed(t, directory)
@@ -350,7 +378,7 @@ func TestAPromotionExcludesAdmission(t *testing.T) {
 }
 
 // read is what the file holds, as its owner loads it, zero for a refused one.
-func read(t *testing.T, repository repo.Registry) conversation.Stored {
+func read(t *testing.T, repository repoport.Registry) conversation.Stored {
 	t.Helper()
 	held, busy, err := repository.Own(background)
 	if err != nil || busy {
@@ -490,7 +518,10 @@ func TestOpenRefusesIdentitiesItCannotCarry(t *testing.T) {
 // agent is the summary an earlier version stored for a task's Agent.
 func agent(phase conversation.AgentPhase) *conversation.AgentSummary {
 	return &conversation.AgentSummary{
-		Presence: conversation.Reported, Phase: phase, WorkspaceID: "workspace",
-		Delivery: conversation.DeliveryNone, Enforcement: conversation.EnforcementNone,
+		Presence:    conversation.Reported,
+		Phase:       phase,
+		WorkspaceID: "workspace",
+		Delivery:    conversation.DeliveryNone,
+		Enforcement: conversation.EnforcementNone,
 	}
 }

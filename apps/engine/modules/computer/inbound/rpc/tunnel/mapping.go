@@ -59,10 +59,19 @@ func seconds(value float64) string {
 }
 
 func state(seen tunnel.Snapshot) *computerv1.TunnelState {
-	shown := &computerv1.TunnelState{Running: seen.Running, Unresolved: seen.Unresolved, RuntimeGeneration: optional(seen.RuntimeGeneration),
-		Stops: seen.Stops, Revision: seen.Revision}
+	shown := &computerv1.TunnelState{
+		Running:           seen.Running,
+		Unresolved:        seen.Unresolved,
+		RuntimeGeneration: optional(seen.RuntimeGeneration),
+		Stops:             seen.Stops,
+		Revision:          seen.Revision,
+	}
 	if exit := seen.Exit; exit != nil {
-		shown.Exit = &computerv1.TunnelExit{Exited: exit.Exited, Code: status(exit.Code), Signal: optional(exit.Signal)}
+		shown.Exit = &computerv1.TunnelExit{
+			Exited: exit.Exited,
+			Code:   status(exit.Code),
+			Signal: optional(exit.Signal),
+		}
 	}
 	return shown
 }
@@ -71,8 +80,14 @@ func done(end *tunnelsvc.Done) *computerv1.TunnelDone {
 	if end == nil {
 		return nil
 	}
-	return &computerv1.TunnelDone{Job: end.Job, Status: string(end.End), Code: optional(end.Code),
-		CanonicalPath: optional(end.Probed.Executable.Path), Sha256: optional(end.Probed.Executable.SHA256), Version: optional(end.Probed.Version)}
+	return &computerv1.TunnelDone{
+		Job:           end.Job,
+		Status:        string(end.End),
+		Code:          optional(end.Code),
+		CanonicalPath: optional(end.Probed.Executable.Path),
+		Sha256:        optional(end.Probed.Executable.SHA256),
+		Version:       optional(end.Probed.Version),
+	}
 }
 
 func report(told *tunnel.Report) *computerv1.TunnelReport {
@@ -83,17 +98,31 @@ func report(told *tunnel.Report) *computerv1.TunnelReport {
 	if told.Unknown {
 		state = "outcome_unknown"
 	}
-	return &computerv1.TunnelReport{Source: text(told.Source), Event: text(told.Event), Code: text(told.Code), State: state, Phase: text(told.Phase),
-		RuntimeGeneration: text(told.RuntimeGeneration), ExitCode: status(told.ExitCode), Signal: optional(told.Signal), Forced: told.Forced}
+	return &computerv1.TunnelReport{
+		Source:            text(told.Source),
+		Event:             text(told.Event),
+		Code:              text(told.Code),
+		State:             state,
+		Phase:             text(told.Phase),
+		RuntimeGeneration: text(told.RuntimeGeneration),
+		ExitCode:          status(told.ExitCode),
+		Signal:            optional(told.Signal),
+		Forced:            told.Forced,
+	}
 }
 
 func polling(read *tunnel.Polling) *computerv1.TunnelPolling {
 	if read == nil {
 		return nil
 	}
-	return &computerv1.TunnelPolling{RuntimeGeneration: text(read.RuntimeGeneration), Samples: &computerv1.ConnectorPollingSamples{
-		Cycles: read.Cycles, Errors: read.Errors, LastSuccessMillis: read.LastSuccessMillis,
-	}}
+	return &computerv1.TunnelPolling{
+		RuntimeGeneration: text(read.RuntimeGeneration),
+		Samples: &computerv1.ConnectorPollingSamples{
+			Cycles:            read.Cycles,
+			Errors:            read.Errors,
+			LastSuccessMillis: read.LastSuccessMillis,
+		},
+	}
 }
 
 // health leaves out a snapshot the wire does not admit; the read then says only
@@ -102,7 +131,10 @@ func health(read *tunnel.Health) *computerv1.TunnelHealth {
 	if read == nil {
 		return nil
 	}
-	answer := &computerv1.TunnelHealth{RuntimeGeneration: text(read.RuntimeGeneration), ExpectedInstanceId: text(read.ExpectedInstanceID)}
+	answer := &computerv1.TunnelHealth{
+		RuntimeGeneration:  text(read.RuntimeGeneration),
+		ExpectedInstanceId: text(read.ExpectedInstanceID),
+	}
 	if read.Snapshot != nil {
 		if shown := snapshot(read.Snapshot); admitted(shown) {
 			answer.Snapshot = shown
@@ -119,33 +151,59 @@ func admitted(shown *computerv1.ConnectorHealthSnapshot) bool {
 
 func snapshot(read *connection.Sample) *computerv1.ConnectorHealthSnapshot {
 	result := &computerv1.ConnectorHealthSnapshot{
-		SnapshotAtMillis: read.SnapshotAtMillis, RuntimeInstanceId: text(read.RuntimeInstanceID),
-		RuntimeStartedAtMillis: read.RuntimeStartedAtMillis, RuntimeLifecycle: text(read.RuntimeLifecycle),
-		RuntimeLimited: read.RuntimeLimited, Live: read.Live, Ready: read.Ready, Truncated: read.Truncated,
+		SnapshotAtMillis:       read.SnapshotAtMillis,
+		RuntimeInstanceId:      text(read.RuntimeInstanceID),
+		RuntimeStartedAtMillis: read.RuntimeStartedAtMillis,
+		RuntimeLifecycle:       text(read.RuntimeLifecycle),
+		RuntimeLimited:         read.RuntimeLimited,
+		Live:                   read.Live,
+		Ready:                  read.Ready,
+		Truncated:              read.Truncated,
 	}
 	if poll := read.ControlPlane; poll != nil {
-		result.ControlPlane = &computerv1.ConnectorControlHealth{Status: text(poll.Status), State: text(poll.State), Limited: poll.Limited,
-			ObservedAtMillis: poll.ObservedAtMillis}
+		result.ControlPlane = &computerv1.ConnectorControlHealth{
+			Status:           text(poll.Status),
+			State:            text(poll.State),
+			Limited:          poll.Limited,
+			ObservedAtMillis: poll.ObservedAtMillis,
+		}
 		if d := poll.Details; d != nil {
 			result.ControlPlane.Details = &computerv1.ConnectorControlHealthDetails{
-				LastAttemptMillis: d.LastAttemptMillis, LastSuccessMillis: d.LastSuccessMillis,
-				LastErrorMillis: d.LastErrorMillis, NextRetryMillis: d.NextRetryMillis,
-				ConsecutiveFailures: d.ConsecutiveFailures, CurrentPollAgeSeconds: seconds(d.CurrentPollAgeSeconds),
-				ConfiguredWaitSeconds: seconds(d.ConfiguredWaitSeconds), EffectiveWaitSeconds: seconds(d.EffectiveWaitSeconds),
-				DeadlineSeconds: seconds(d.DeadlineSeconds), FailureCategory: category(d.FailureCategory), HttpStatus: httpStatus(d.HTTPStatus),
+				LastAttemptMillis:     d.LastAttemptMillis,
+				LastSuccessMillis:     d.LastSuccessMillis,
+				LastErrorMillis:       d.LastErrorMillis,
+				NextRetryMillis:       d.NextRetryMillis,
+				ConsecutiveFailures:   d.ConsecutiveFailures,
+				CurrentPollAgeSeconds: seconds(d.CurrentPollAgeSeconds),
+				ConfiguredWaitSeconds: seconds(d.ConfiguredWaitSeconds),
+				EffectiveWaitSeconds:  seconds(d.EffectiveWaitSeconds),
+				DeadlineSeconds:       seconds(d.DeadlineSeconds),
+				FailureCategory:       category(d.FailureCategory),
+				HttpStatus:            httpStatus(d.HTTPStatus),
 			}
 		}
 	}
 	if delivery := read.ResponseDelivery; delivery != nil {
-		result.ResponseDelivery = &computerv1.ConnectorDeliveryHealth{Status: text(delivery.Status), State: text(delivery.State), Limited: delivery.Limited,
-			ObservedAtMillis: delivery.ObservedAtMillis}
+		result.ResponseDelivery = &computerv1.ConnectorDeliveryHealth{
+			Status:           text(delivery.Status),
+			State:            text(delivery.State),
+			Limited:          delivery.Limited,
+			ObservedAtMillis: delivery.ObservedAtMillis,
+		}
 		if d := delivery.Details; d != nil {
 			result.ResponseDelivery.Details = &computerv1.ConnectorDeliveryHealthDetails{
-				InProgress: d.InProgress, Attempts: d.Attempts, Retries: d.Retries,
-				Accepted: d.Accepted, Completed: d.Completed, TerminalFailures: d.TerminalFailures,
-				LastAcceptedMillis: d.LastAcceptedMillis, LastCompletedMillis: d.LastCompletedMillis,
-				LastFailureMillis: d.LastFailureMillis, Disposition: text(d.Disposition),
-				FailureCategory: category(d.FailureCategory), HttpStatus: httpStatus(d.HTTPStatus),
+				InProgress:          d.InProgress,
+				Attempts:            d.Attempts,
+				Retries:             d.Retries,
+				Accepted:            d.Accepted,
+				Completed:           d.Completed,
+				TerminalFailures:    d.TerminalFailures,
+				LastAcceptedMillis:  d.LastAcceptedMillis,
+				LastCompletedMillis: d.LastCompletedMillis,
+				LastFailureMillis:   d.LastFailureMillis,
+				Disposition:         text(d.Disposition),
+				FailureCategory:     category(d.FailureCategory),
+				HttpStatus:          httpStatus(d.HTTPStatus),
 			}
 		}
 	}

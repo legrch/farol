@@ -11,7 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
@@ -20,7 +20,7 @@ import (
 
 // Stage copies the selected files into the operation's own new directory. On a
 // failure nothing of the operation stays, or the failure is domain.ErrAttachmentLeftover.
-func (r *Repo) Stage(ctx context.Context, p repo.StageParams) (files []task.File, err error) {
+func (r *Repo) Stage(ctx context.Context, p repoport.StageParams) (files []task.File, err error) {
 	if !operation.Identifier(p.ID) {
 		return nil, domain.ErrAttachmentStaging
 	}
@@ -66,7 +66,13 @@ func (r *Repo) Stage(ctx context.Context, p repo.StageParams) (files []task.File
 		if write(target, data) != nil {
 			return nil, domain.ErrAttachmentStaging
 		}
-		files = append(files, task.File{Name: name, MIME: kind, Bytes: int64(len(data)), SHA256: digest.Of(data), Path: target})
+		files = append(files, task.File{
+			Name:   name,
+			MIME:   kind,
+			Bytes:  int64(len(data)),
+			SHA256: digest.Of(data),
+			Path:   target,
+		})
 	}
 	return files, nil
 }

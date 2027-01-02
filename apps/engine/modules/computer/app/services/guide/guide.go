@@ -6,21 +6,29 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
-type GuideCommand struct{ Request access.Request }
-type GuideResult struct{ access.Answer }
+type GuideCommand struct {
+	Request access.Request
+}
+type GuideResult struct {
+	access.Answer
+}
 
 // Guide reserves the turn before reading consent. Close joins even an admission
 // that is still reading the document.
 func (s *Service) Guide(ctx context.Context, cmd GuideCommand) (*GuideResult, error) {
 	req := cmd.Request
 	stops := s.deps.Connection.OwnerStops()
-	answer := access.Answer{OperationID: req.OperationID, WorkspaceID: req.WorkspaceID, State: "running"}
+	answer := access.Answer{
+		OperationID: req.OperationID,
+		WorkspaceID: req.WorkspaceID,
+		State:       "running",
+	}
 	s.mu.Lock()
 	switch {
 	case s.closed || req.OperationID == "":
@@ -34,7 +42,11 @@ func (s *Service) Guide(ctx context.Context, cmd GuideCommand) (*GuideResult, er
 		s.mu.Unlock()
 		return &GuideResult{answer}, nil
 	}
-	r := &run{answer: answer, stops: stops, done: make(chan struct{})}
+	r := &run{
+		answer: answer,
+		stops:  stops,
+		done:   make(chan struct{}),
+	}
 	s.results[req.OperationID], s.active = r, r
 	pending := s.uncertain
 	s.mu.Unlock()
@@ -241,7 +253,7 @@ func (s *Service) begin(r *run, step access.Step) bool {
 	return true
 }
 
-func (s *Service) execute(ctx context.Context, step access.Step, stops uint64) capability.GuideOutcome {
+func (s *Service) execute(ctx context.Context, step access.Step, stops uint64) capabilityport.GuideOutcome {
 	switch step.Kind {
 	case "stop":
 		return s.deps.Connection.StopGuide(ctx)
@@ -255,12 +267,19 @@ func (s *Service) execute(ctx context.Context, step access.Step, stops uint64) c
 }
 
 // check has the folder's ordinary inspection and its record made.
-func (s *Service) check(ctx context.Context, step access.Step) capability.GuideOutcome {
-	result, err := s.deps.Folder.Check(ctx, capability.FolderCheckCommand{WorkspaceID: step.WorkspaceID, CheckID: step.CheckID, Generation: step.Generation})
+func (s *Service) check(ctx context.Context, step access.Step) capabilityport.GuideOutcome {
+	result, err := s.deps.Folder.Check(ctx, capabilityport.FolderCheckCommand{
+		WorkspaceID: step.WorkspaceID,
+		CheckID:     step.CheckID,
+		Generation:  step.Generation,
+	})
 	if err != nil || result == nil {
-		return capability.GuideOutcome{Status: "unknown"}
+		return capabilityport.GuideOutcome{Status: "unknown"}
 	}
-	answer := capability.GuideOutcome{Status: "unknown", Code: result.Code}
+	answer := capabilityport.GuideOutcome{
+		Status: "unknown",
+		Code:   result.Code,
+	}
 	switch result.Status {
 	case connector.RecordDone:
 		answer.Status = "done"

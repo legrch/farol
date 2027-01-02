@@ -80,11 +80,44 @@ func TestStopLedgerDocumentGoldenBytes(t *testing.T) {
 	entry := func(n int) journal.StopEntry {
 		r := stopStoreRequest(fixture, n)
 		digest := strings.Repeat("f", 64)
-		return journal.StopEntry{Request: r, Phase: journal.StopComplete,
-			Closure:        &journal.StopClosure{EffectID: r.StopEffectID, BackendGeneration: r.BackendGeneration, RuntimeID: r.RuntimeID, LifecycleID: r.BootUUID, StopRevision: "18446744073709551615", PreparationRevision: "0", ClosureOperationID: r.BootUUID, ClosureDigest: digest},
-			SettingsIntent: &journal.StopSettingsPlan{EffectID: r.SettingsEffectID, ExpectedRevision: r.ExpectedRevision, ExpectedDigest: r.SettingsDigest, NextRevision: "2", NextDigest: digest, ComputerGeneration: r.ComputerGeneration, ConnectorGeneration: r.ConnectorGeneration, ConsentDigest: r.ConsentDigest},
-			SettingsAck:    &journal.StopSettingsReceipt{EffectID: r.SettingsEffectID, Revision: "2", DocumentDigest: digest, ComputerGeneration: r.ComputerGeneration, ConnectorGeneration: r.ConnectorGeneration, ConsentDigest: r.ConsentDigest},
-			CleanupAck:     &journal.StopCleanupReceipt{EffectID: r.CleanupEffectID, BackendGeneration: r.BackendGeneration, RuntimeID: r.RuntimeID, Digest: digest}}
+		return journal.StopEntry{
+			Request: r,
+			Phase:   journal.StopComplete,
+			Closure: &journal.StopClosure{
+				EffectID:            r.StopEffectID,
+				BackendGeneration:   r.BackendGeneration,
+				RuntimeID:           r.RuntimeID,
+				LifecycleID:         r.BootUUID,
+				StopRevision:        "18446744073709551615",
+				PreparationRevision: "0",
+				ClosureOperationID:  r.BootUUID,
+				ClosureDigest:       digest,
+			},
+			SettingsIntent: &journal.StopSettingsPlan{
+				EffectID:            r.SettingsEffectID,
+				ExpectedRevision:    r.ExpectedRevision,
+				ExpectedDigest:      r.SettingsDigest,
+				NextRevision:        "2",
+				NextDigest:          digest,
+				ComputerGeneration:  r.ComputerGeneration,
+				ConnectorGeneration: r.ConnectorGeneration,
+				ConsentDigest:       r.ConsentDigest,
+			},
+			SettingsAck: &journal.StopSettingsReceipt{
+				EffectID:            r.SettingsEffectID,
+				Revision:            "2",
+				DocumentDigest:      digest,
+				ComputerGeneration:  r.ComputerGeneration,
+				ConnectorGeneration: r.ConnectorGeneration,
+				ConsentDigest:       r.ConsentDigest,
+			},
+			CleanupAck: &journal.StopCleanupReceipt{
+				EffectID:          r.CleanupEffectID,
+				BackendGeneration: r.BackendGeneration,
+				RuntimeID:         r.RuntimeID,
+				Digest:            digest,
+			},
+		}
 	}
 	unresolved := entry(2)
 	unresolved.Phase, unresolved.UnresolvedAt, unresolved.Uncertainty, unresolved.CleanupAck = journal.StopUnresolved, journal.StoppedSettingsAcknowledged, "cleanup_unconfirmed", nil

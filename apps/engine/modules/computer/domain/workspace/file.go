@@ -1,7 +1,11 @@
 package workspace
 
 // Root is a folder's path with the device and inode it had when it was measured.
-type Root struct{ Path, Device, Inode string }
+type Root struct {
+	Path   string
+	Device string
+	Inode  string
+}
 
 // Range is the window of a file that one read asks for.
 type Range struct {
@@ -11,8 +15,9 @@ type Range struct {
 
 // Page is the window of a file that one read shows. NextOffset is nil at its end.
 type Page struct {
-	Offset, Size uint64
-	NextOffset   *uint64
+	Offset     uint64
+	Size       uint64
+	NextOffset *uint64
 }
 
 // Clone is a copy that shares nothing with p, nil of none.

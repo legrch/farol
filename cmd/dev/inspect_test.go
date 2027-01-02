@@ -32,14 +32,25 @@ func TestLifetimeToken(t *testing.T) {
 func TestQualifiedCommandInspection(t *testing.T) {
 	q := fixtureRequest()
 	q.Action, q.UID, q.Token, q.Signal = "inspect", 0, "", ""
-	raw, _ := json.Marshal(map[string]any{"action": "inspect", "pid": q.PID, "executable": q.Executable, "appPath": q.AppPath, "profilePath": q.ProfilePath})
+	raw, _ := json.Marshal(map[string]any{
+		"action":      "inspect",
+		"pid":         q.PID,
+		"executable":  q.Executable,
+		"appPath":     q.AppPath,
+		"profilePath": q.ProfilePath,
+	})
 	if got, err := parseRequest(raw); err != nil || got != q {
 		t.Fatalf("qualified inspect: %+v %v", got, err)
 	}
 	for _, input := range []map[string]any{
 		{"action": "inspect", "pid": q.PID, "executable": q.Executable},
 		{"action": "inspect", "pid": q.PID, "appPath": q.AppPath},
-		{"action": "inspect", "pid": q.PID, "executable": "/Applications/Farol.app/Contents/MacOS/Farol", "appPath": q.AppPath},
+		{
+			"action":     "inspect",
+			"pid":        q.PID,
+			"executable": "/Applications/Farol.app/Contents/MacOS/Farol",
+			"appPath":    q.AppPath,
+		},
 		{"action": "inspect", "pid": q.PID, "executable": q.Executable, "appPath": "/other/" + relativeAppPath},
 		{"action": "inspect", "pid": q.PID, "executable": q.Executable, "appPath": q.AppPath, "uid": 501},
 	} {
@@ -50,27 +61,35 @@ func TestQualifiedCommandInspection(t *testing.T) {
 	}
 	for _, status := range []string{"present", "absent", "unreadable", "refused"} {
 		inspections, commands := 0, 0
-		p := ports{supported: true, inspect: func(pid int) response { inspections++; return present(fixtureRequest()) }, command: func(got request) response {
-			commands++
-			if got != q {
-				t.Fatal("changed command scope")
-			}
-			return response{Status: status}
-		}}
+		p := ports{
+			supported: true,
+			inspect:   func(pid int) response { inspections++; return present(fixtureRequest()) },
+			command: func(got request) response {
+				commands++
+				if got != q {
+					t.Fatal("changed command scope")
+				}
+				return response{Status: status}
+			},
+		}
 		r := execute(q, p)
 		if r.Status != status || commands != 1 || r.CommandVerified != (status == "present") || inspections != 1+boolInt(status == "present") {
 			t.Fatalf("unqualified command: %+v inspections=%d", r, inspections)
 		}
 	}
 	count := 0
-	p := ports{supported: true, inspect: func(int) response {
-		count++
-		r := present(fixtureRequest())
-		if count == 2 {
-			r.Token, _ = lifetimeToken(testBoot, 1_700_000_000, 123457)
-		}
-		return r
-	}, command: func(request) response { return response{Status: "present"} }}
+	p := ports{
+		supported: true,
+		inspect: func(int) response {
+			count++
+			r := present(fixtureRequest())
+			if count == 2 {
+				r.Token, _ = lifetimeToken(testBoot, 1_700_000_000, 123457)
+			}
+			return r
+		},
+		command: func(request) response { return response{Status: "present"} },
+	}
 	if r := execute(q, p); r.Status != "refused" || r.CommandVerified {
 		t.Fatal("accepted changed lifetime after command inspection")
 	}

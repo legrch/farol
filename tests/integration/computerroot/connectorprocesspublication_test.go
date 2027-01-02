@@ -14,7 +14,11 @@ import (
 func TestConnectorProcessPublicationReconnectAndColdLifetimeKeepOriginal(t *testing.T) {
 	s, access, journal, child, input := connectorProcessFixture(t)
 	originalSlot := connectorSlotHandle(t, s)
-	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+	publisher := &connectorProcessPublisherDouble{
+		connectorProcessJournalDouble: journal,
+		s:                             s,
+		digest:                        strings.Repeat("a", 64),
+	}
 	s.mutations().dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	intent, scope := journal.intent, journal.scope
@@ -76,7 +80,11 @@ func TestConnectorProcessPublicationAuthorityChangesDoNotLosePrivateResult(t *te
 	for _, change := range []string{"withdrawal", "generation", "physical-root"} {
 		t.Run(change, func(t *testing.T) {
 			s, access, journal, child, _ := connectorProcessFixture(t)
-			publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+			publisher := &connectorProcessPublisherDouble{
+				connectorProcessJournalDouble: journal,
+				s:                             s,
+				digest:                        strings.Repeat("a", 64),
+			}
 			s.mutations().dependencies.Repository = publisher
 			start := startConnectorProcessFixture(t, s, child)
 			intent, scope := journal.intent, journal.scope

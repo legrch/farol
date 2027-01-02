@@ -3,7 +3,7 @@ package reservation
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -13,10 +13,13 @@ import (
 // that quits.
 func (s *Capability) ReserveKeyChange(ctx context.Context) (func(), connector.Recorded) {
 	if s == nil {
-		return nil, connector.Recorded{Status: connector.RecordRefused, Code: codeTransition}
+		return nil, connector.Recorded{
+			Status: connector.RecordRefused,
+			Code:   codeTransition,
+		}
 	}
 	ctx = context.WithoutCancel(ctx)
-	release, _ := s.try(capability.HolderChange, admission.Configure)
+	release, _ := s.try(capabilityport.HolderChange, admission.Configure)
 	if release == nil {
 		return nil, s.refused(ctx, codeTransition)
 	}

@@ -14,16 +14,16 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
+	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
+	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	resumecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -36,8 +36,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	systemclock "github.com/legrch/farol/pkg/clock"
 )
@@ -48,17 +48,18 @@ const workspaceID = "00000000-0000-4000-8000-000000000002"
 // desktop's facts, the connector, the stop journal, the lifecycle and the read
 // of the folder.
 type around struct {
-	owner            *settingscap.Capability
-	file             *memory
-	root             string
-	facts            host.Facts
-	running, pending bool
-	slot             *slot.Capability
-	lifecycle        error
-	reservation      *reservation.Capability
-	measured         authority.RootIdentity
-	asked            []string
-	revision         uint64
+	owner       *settingscap.Capability
+	file        *memory
+	root        string
+	facts       host.Facts
+	running     bool
+	pending     bool
+	slot        *slotcap.Capability
+	lifecycle   error
+	reservation *reservationcap.Capability
+	measured    authority.RootIdentity
+	asked       []string
+	revision    uint64
 	// reading runs while the folder is inspected.
 	reading func()
 }
@@ -77,7 +78,7 @@ func (a *around) Record(ctx context.Context, change request.Change) connector.Re
 func (a *around) Announce(ctx context.Context, change request.Change) func(bool) string {
 	return a.owner.Announce(ctx, change)
 }
-func (a *around) Stop(context.Context, capability.StoppedPublication) (connector.Recorded, journal.StopSettingsReceipt) {
+func (a *around) Stop(context.Context, capabilityport.StoppedPublication) (connector.Recorded, journal.StopSettingsReceipt) {
 	panic("a check stops nothing")
 }
 func (a *around) Status(context.Context) (journal.StopLedger, error) {
@@ -94,16 +95,18 @@ func (a *around) Advance(context.Context, string, journal.StopPhase, *journal.St
 	panic("a check advances no stop")
 }
 
-type lifecycle struct{ a *around }
+type lifecycle struct {
+	a *around
+}
 
 func (l lifecycle) HasUnconfirmedStop(context.Context) (bool, error) { return false, nil }
-func (l lifecycle) ConfirmedStop(context.Context, connector.StartRevision) (capability.ConfirmedStop, bool) {
-	return capability.ConfirmedStop{}, false
+func (l lifecycle) ConfirmedStop(context.Context, connector.StartRevision) (capabilityport.ConfirmedStop, bool) {
+	return capabilityport.ConfirmedStop{}, false
 }
 
 type connectorOwner struct {
-	capability.AuthorityStarts
-	capability.AuthoritySlot
+	capabilityport.AuthorityStarts
+	capabilityport.AuthoritySlot
 	a *around
 }
 
@@ -121,7 +124,7 @@ func (c connectorOwner) StopIdle(context.Context) (bool, error) {
 }
 
 type admissions struct {
-	capability.Admissions
+	capabilityport.Admissions
 	a *around
 }
 
@@ -129,17 +132,20 @@ func (d admissions) Facts() host.Facts { return d.a.facts }
 
 // The folder owner's ports.
 type browser struct {
-	capability.FolderBrowser
+	capabilityport.FolderBrowser
 	a *around
 }
 
-func (b browser) Inspect(context.Context, capability.FolderScope) (*capability.FolderInspection, error) {
+func (b browser) Inspect(context.Context, capabilityport.FolderScope) (*capabilityport.FolderInspection, error) {
 	b.a.asked = append(b.a.asked, "inspect")
 	if b.a.reading != nil {
 		b.a.reading()
 	}
-	return &capability.FolderInspection{Root: workspace.Root{
-		Path: b.a.root, Device: b.a.measured.Device, Inode: b.a.measured.Inode}}, nil
+	return &capabilityport.FolderInspection{Root: workspace.Root{
+		Path:   b.a.root,
+		Device: b.a.measured.Device,
+		Inode:  b.a.measured.Inode,
+	}}, nil
 }
 
 type unused struct{}
@@ -167,16 +173,33 @@ func checking(t *testing.T) (resumed, *around, *authoritycap.Capability) {
 		t.Fatal(err)
 	}
 	file := &memory{}
-	owner := settingscap.New(settingscap.Deps{BuildID: "build", Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
+	owner := settingscap.New(settingscap.Deps{
+		BuildID:   "build",
+		Documents: file,
+		History:   file,
+		NewID:     func() string { return "00000000-0000-4000-8000-000000000001" },
+	})
 	owner.Initialize(ctx, false)
 	records := owner
-	added := records.Record(ctx, request.Added(settings.AddCommand{WorkspaceID: workspaceID, Root: root, Label: "Work",
-		Home: "/nonexistent-home", Access: authority.ReadAccess, RootIdentity: &measured}))
+	added := records.Record(ctx, request.Added(settings.AddCommand{
+		WorkspaceID:  workspaceID,
+		Root:         root,
+		Label:        "Work",
+		Home:         "/nonexistent-home",
+		Access:       authority.ReadAccess,
+		RootIdentity: &measured,
+	}))
 	if added.Status != connector.RecordDone {
 		t.Fatal(added.Status, added.Code)
 	}
-	a := &around{owner: owner, file: file, root: root, measured: measured, revision: added.Document.Count("revision"),
-		slot: slot.New(&sync.Mutex{})}
+	a := &around{
+		owner:    owner,
+		file:     file,
+		root:     root,
+		measured: measured,
+		revision: added.Document.Count("revision"),
+		slot:     slotcap.New(&sync.Mutex{}),
+	}
 	folders, admit := foldersOver(a)
 	return folders, a, admit
 }
@@ -185,24 +208,53 @@ func checking(t *testing.T) (resumed, *around, *authoritycap.Capability) {
 // the settings and the slot of a.
 func foldersOver(a *around, changes ...func(*foldercap.Deps)) (resumed, *authoritycap.Capability) {
 	records := a.owner
-	deps := foldercap.Deps{Records: records, Roots: folderrepo.Roots{}, Browser: browser{a: a},
-		Connector: unused{}, Slot: a.slot, BuildID: strings.Repeat("a", 64), Home: "/nonexistent-home",
+	deps := foldercap.Deps{
+		Records:     records,
+		Roots:       folderrepo.Roots{},
+		Browser:     browser{a: a},
+		Connector:   unused{},
+		Slot:        a.slot,
+		BuildID:     strings.Repeat("a", 64),
+		Home:        "/nonexistent-home",
 		Now:         func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },
-		WithTimeout: context.WithTimeout}
+		WithTimeout: context.WithTimeout,
+	}
 	for _, change := range changes {
 		change(&deps)
 	}
 	folders := foldercap.New(deps)
-	a.reservation = reservation.New(reservation.Deps{Desktop: admissions{a: a}, Slot: connectorOwner{a: a},
-		Stops: a, Starts: connectorOwner{a: a}, Records: a})
-	admit := authoritycap.New(authoritycap.Deps{Records: a, Stops: a, Lifecycle: lifecycle{a}, Reservation: a.reservation,
-		Starts: connectorOwner{a: a}, Slot: connectorOwner{a: a}, Session: connectorOwner{a: a}, Ended: func(bool) {}, Desktop: admissions{a: a}, Folders: folders})
-	return resumed{Capability: admit, Folders: folders}, admit
+	a.reservation = reservationcap.New(reservationcap.Deps{
+		Desktop: admissions{a: a},
+		Slot:    connectorOwner{a: a},
+		Stops:   a,
+		Starts:  connectorOwner{a: a},
+		Records: a,
+	})
+	admit := authoritycap.New(authoritycap.Deps{
+		Records:     a,
+		Stops:       a,
+		Lifecycle:   lifecycle{a},
+		Reservation: a.reservation,
+		Starts:      connectorOwner{a: a},
+		Slot:        connectorOwner{a: a},
+		Session:     connectorOwner{a: a},
+		Ended:       func(bool) {},
+		Desktop:     admissions{a: a},
+		Folders:     folders,
+	})
+	return resumed{
+		Capability: admit,
+		Folders:    folders,
+	}, admit
 }
 
-func (a *around) asks() capability.ResumeVerification {
+func (a *around) asks() capabilityport.ResumeVerification {
 	revision, confirms := a.revision, a.measured
-	return capability.ResumeVerification{WorkspaceID: workspaceID, Revision: &revision, Confirms: &confirms}
+	return capabilityport.ResumeVerification{
+		WorkspaceID: workspaceID,
+		Revision:    &revision,
+		Confirms:    &confirms,
+	}
 }
 
 func (a *around) verified(t *testing.T) bool {
@@ -317,11 +369,12 @@ func TestAnUnconfirmedStopBeforeTheCheckIsUnknown(t *testing.T) {
 
 // lossy loses the readback of the first renewal the Store writes.
 type lossy struct {
-	repo.PublicationStore
-	written, lost int
+	repoport.PublicationStore
+	written int
+	lost    int
 }
 
-func (l *lossy) UpdateApprovalWithPublication(ctx context.Context, p repo.ApprovalParams, publish func(func() error) error) error {
+func (l *lossy) UpdateApprovalWithPublication(ctx context.Context, p repoport.ApprovalParams, publish func(func() error) error) error {
 	err := l.PublicationStore.UpdateApprovalWithPublication(ctx, p, publish)
 	if err == nil {
 		l.written++
@@ -329,7 +382,7 @@ func (l *lossy) UpdateApprovalWithPublication(ctx context.Context, p repo.Approv
 	return err
 }
 
-func (l *lossy) WithOwnerApproval(ctx context.Context, inspect func(repo.ApprovalStatus, *authority.Approval) error) error {
+func (l *lossy) WithOwnerApproval(ctx context.Context, inspect func(repoport.ApprovalStatus, *authority.Approval) error) error {
 	if l.written > l.lost {
 		l.lost++
 		return errors.New("SYNTHETIC_LOST_READBACK")
@@ -345,7 +398,7 @@ func (digested) ApprovalDigest(authority.Approval) (string, error) {
 
 // expiring publishes the approval of the folder, a minute from its end, so that
 // the next read renews it.
-func expiring(t *testing.T, a *around, generation uint64) (*browse.Capability, *lossy) {
+func expiring(t *testing.T, a *around, generation uint64) (*browsecap.Capability, *lossy) {
 	t.Helper()
 	ctx := context.Background()
 	base, err := filepath.EvalSymlinks(t.TempDir())
@@ -356,24 +409,41 @@ func expiring(t *testing.T, a *around, generation uint64) (*browse.Capability, *
 	if err = os.Mkdir(state, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	held, err := access.Create(state, access.Binding{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}, access.Clock{})
+	held, err := accessrepo.Create(state, accessrepo.Binding{
+		ProfileID:  "profile",
+		OwnerID:    "owner",
+		ComputerID: "computer",
+	}, accessrepo.Clock{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = held.Close() })
-	store := &lossy{PublicationStore: access.NewPublication(func() access.Held { return held })}
-	root, err := publicationcap.New(publicationcap.Deps{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{},
-		State: &sync.Mutex{},
+	store := &lossy{PublicationStore: accessrepo.NewPublication(func() accessrepo.Held { return held })}
+	root, err := publicationcap.New(publicationcap.Deps{
+		Effects:    &sync.Mutex{},
+		Projection: &sync.RWMutex{},
+		Fence:      &sync.Mutex{},
+		State:      &sync.Mutex{},
 		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
 			return func(string) error { return nil }, nil
 		},
-		Store: store, Codec: digested{}, Identity: func() authority.PublicationIdentity {
-			return authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
+		Store: store,
+		Codec: digested{},
+		Identity: func() authority.PublicationIdentity {
+			return authority.PublicationIdentity{
+				ProfileID:         "profile",
+				BackendGeneration: "backend",
+				OwnerID:           "owner",
+				ComputerID:        "computer",
+			}
 		},
-		Clock: func() clock.Clock { return access.Clock{} }, Timers: systemclock.System{},
-		NewID:       func() (string, error) { return "renewal", nil },
-		Unavailable: workspace.Unavailable, PublicationUnknown: func() error { return errors.New("SYNTHETIC_UNKNOWN") },
-		Native: func() bool { return true }})
+		Clock:              func() clock.Clock { return accessrepo.Clock{} },
+		Timers:             systemclock.System{},
+		NewID:              func() (string, error) { return "renewal", nil },
+		Unavailable:        workspace.Unavailable,
+		PublicationUnknown: func() error { return errors.New("SYNTHETIC_UNKNOWN") },
+		Native:             func() bool { return true },
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -381,35 +451,56 @@ func expiring(t *testing.T, a *around, generation uint64) (*browse.Capability, *
 	if err != nil {
 		t.Fatal(err)
 	}
-	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: generation,
-		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: workspaceID, Root: a.root, Access: authority.ReadAccess, RootIdentity: a.measured}},
-		Capabilities: []authority.Capability{authority.Read, authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands,
-		ExpiresAt: time.UnixMilli(time.Now().Add(time.Minute).UnixMilli())}
+	approval := authority.Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: generation,
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID:  workspaceID,
+			Root:         a.root,
+			Access:       authority.ReadAccess,
+			RootIdentity: a.measured,
+		}},
+		Capabilities: []authority.Capability{authority.Read, authority.List},
+		Network:      authority.NoNetwork,
+		Commands:     authority.NoCommands,
+		ExpiresAt:    time.UnixMilli(time.Now().Add(time.Minute).UnixMilli()),
+	}
 	if _, err := root.Publish(ctx, "publish", func(context.Context) (*publication.Prepared, error) {
-		return &publication.Prepared{Approval: approval, Fence: fmt.Sprint(fence),
-			ExpectedRevision: fmt.Sprint(revision), SettingsRevision: "1", Renewable: true}, nil
+		return &publication.Prepared{
+			Approval:         approval,
+			Fence:            fmt.Sprint(fence),
+			ExpectedRevision: fmt.Sprint(revision),
+			SettingsRevision: "1",
+			Renewable:        true,
+		}, nil
 	}); err != nil {
 		t.Fatal(err)
 	}
-	native := filesystem.New(a.root)
-	return browse.New(browse.Deps{Publication: root,
-		Native: func() client.Folders { return native }, Clock: func() clock.Clock { return access.Clock{} }}), store
+	native := filesystemclient.New(a.root)
+	return browsecap.New(browsecap.Deps{
+		Publication: root,
+		Native:      func() clientport.Folders { return native },
+		Clock:       func() clock.Clock { return accessrepo.Clock{} },
+	}), store
 }
 
 // counted is the folder check with what it answered.
 type counted struct {
-	capability.ResumeFolders
-	answers []capability.ResumeAnswer
+	capabilityport.ResumeFolders
+	answers []capabilityport.ResumeAnswer
 }
 
-func (c *counted) Verify(ctx context.Context, verification capability.ResumeVerification) capability.ResumeAnswer {
+func (c *counted) Verify(ctx context.Context, verification capabilityport.ResumeVerification) capabilityport.ResumeAnswer {
 	answer := c.ResumeFolders.Verify(ctx, verification)
 	c.answers = append(c.answers, answer)
 	return answer
 }
 
 // idle is a connector that is not running and a hold that is always free.
-type idle struct{ capability.ResumeConnector }
+type idle struct {
+	capabilityport.ResumeConnector
+}
 
 func (idle) State() connector.Process                 { return connector.Process{} }
 func (idle) Held(context.Context) bool                { return false }
@@ -421,7 +512,9 @@ func (idle) EndChecks()                               {}
 func (idle) Claim() (func(), bool)                    { return func() {}, true }
 
 // manual is a timer the test fires.
-type manual struct{ fire chan time.Time }
+type manual struct {
+	fire chan time.Time
+}
 
 func (m manual) Timer(time.Duration) (<-chan time.Time, func() bool) {
 	return m.fire, func() bool { return true }
@@ -434,7 +527,10 @@ func (manual) Ticker(time.Duration) (<-chan time.Time, func()) { panic("the resu
 // recorded, so Farol looks again after its delay. Where the file cannot be read
 // the check is not sent again. Neither records or withdraws evidence by itself.
 func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
-	for name, readable := range map[string]bool{"a readable file": true, "a file that cannot be read": false} {
+	for name, readable := range map[string]bool{
+		"a readable file":            true,
+		"a file that cannot be read": false,
+	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
 			folders, a, _ := checking(t)
@@ -448,17 +544,39 @@ func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
 			}
 			browser, store := expiring(t, a, state.Computer.Generation)
 			folders, _ = foldersOver(a, func(deps *foldercap.Deps) {
-				*deps = foldercap.Deps{Records: records, Roots: folderrepo.Roots{}, Browser: browser,
-					Connector: unused{}, BuildID: strings.Repeat("a", 64), Home: "/nonexistent-home", Now: time.Now, WithTimeout: context.WithTimeout}
+				*deps = foldercap.Deps{
+					Records:     records,
+					Roots:       folderrepo.Roots{},
+					Browser:     browser,
+					Connector:   unused{},
+					BuildID:     strings.Repeat("a", 64),
+					Home:        "/nonexistent-home",
+					Now:         time.Now,
+					WithTimeout: context.WithTimeout,
+				}
 			})
 			check, timer := &counted{ResumeFolders: folders}, manual{make(chan time.Time)}
-			again := resume.New(resume.Deps{Records: a.owner, Now: time.Now, Checks: records, Connector: idle{},
-				Folders: check, Desktop: a, Authority: idle{}, Slot: idle{}, Timers: timer, BuildID: strings.Repeat("a", 64)})
+			again := resumecap.New(resumecap.Deps{
+				Records:   a.owner,
+				Now:       time.Now,
+				Checks:    records,
+				Connector: idle{},
+				Folders:   check,
+				Desktop:   a,
+				Authority: idle{},
+				Slot:      idle{},
+				Timers:    timer,
+				BuildID:   strings.Repeat("a", 64),
+			})
 			t.Cleanup(func() { _ = again.Close(context.Background()) })
 			before := a.Current(ctx).Count("revision")
 			a.file.broken = !readable
-			launched, err := again.Launch(ctx, capability.ConnectionLaunch{Environment: "preview", BuildEnvironment: "preview",
-				PreviousRunClean: true, Settled: true})
+			launched, err := again.Launch(ctx, capabilityport.ConnectionLaunch{
+				Environment:      "preview",
+				BuildEnvironment: "preview",
+				PreviousRunClean: true,
+				Settled:          true,
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -514,11 +632,14 @@ func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
 // so: the next look makes the check, which settles the mark. A second one that
 // does not end either withdraws nothing and is the last.
 func TestAnInspectionThatDoesNotEndWithdrawsNothing(t *testing.T) {
-	for name, losses := range map[string]int{"once": 1, "twice": 2} {
+	for name, losses := range map[string]int{
+		"once":  1,
+		"twice": 2,
+	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
 			sound, a, _ := checking(t)
-			if answer := sound.Verify(ctx, capability.ResumeVerification{WorkspaceID: workspaceID}); answer.Status != connector.RecordDone || !a.verified(t) {
+			if answer := sound.Verify(ctx, capabilityport.ResumeVerification{WorkspaceID: workspaceID}); answer.Status != connector.RecordDone || !a.verified(t) {
 				t.Fatal(answer)
 			}
 			records := a.owner
@@ -530,11 +651,25 @@ func TestAnInspectionThatDoesNotEndWithdrawsNothing(t *testing.T) {
 				deps.Browser = losing{browser{a: a}, &left}
 			})
 			check, timer := &counted{ResumeFolders: folders}, manual{make(chan time.Time)}
-			again := resume.New(resume.Deps{Records: a.owner, Now: time.Now, Checks: records, Connector: idle{},
-				Folders: check, Desktop: a, Authority: idle{}, Slot: idle{}, Timers: timer, BuildID: strings.Repeat("a", 64)})
+			again := resumecap.New(resumecap.Deps{
+				Records:   a.owner,
+				Now:       time.Now,
+				Checks:    records,
+				Connector: idle{},
+				Folders:   check,
+				Desktop:   a,
+				Authority: idle{},
+				Slot:      idle{},
+				Timers:    timer,
+				BuildID:   strings.Repeat("a", 64),
+			})
 			t.Cleanup(func() { _ = again.Close(context.Background()) })
-			launched, err := again.Launch(ctx, capability.ConnectionLaunch{Environment: "preview", BuildEnvironment: "preview",
-				PreviousRunClean: true, Settled: true})
+			launched, err := again.Launch(ctx, capabilityport.ConnectionLaunch{
+				Environment:      "preview",
+				BuildEnvironment: "preview",
+				PreviousRunClean: true,
+				Settled:          true,
+			})
 			if err != nil || launched != "check-failed" || !a.verified(t) {
 				t.Fatal(launched, err)
 			}
@@ -572,26 +707,36 @@ type losing struct {
 	left *int
 }
 
-func (l losing) Inspect(ctx context.Context, scope capability.FolderScope) (*capability.FolderInspection, error) {
+func (l losing) Inspect(ctx context.Context, scope capabilityport.FolderScope) (*capabilityport.FolderInspection, error) {
 	if *l.left > 0 {
 		*l.left--
-		return nil, &domain.FolderFailure{Code: folder.CodeReadFailed, Unknown: true}
+		return nil, &domain.FolderFailure{
+			Code:    folder.CodeReadFailed,
+			Unknown: true,
+		}
 	}
 	return l.browser.Inspect(ctx, scope)
 }
 
 // unchecked is the folders' owner whose check reads nothing in time.
-type unchecked struct{ capability.ResumeFolders }
+type unchecked struct {
+	capabilityport.ResumeFolders
+}
 
-func (unchecked) Verify(context.Context, capability.ResumeVerification) capability.ResumeAnswer {
-	return capability.ResumeAnswer{Status: connector.RecordRefused, Code: "WORKSPACE_VERIFICATION_FAILED", Unread: true}
+func (unchecked) Verify(context.Context, capabilityport.ResumeVerification) capabilityport.ResumeAnswer {
+	return capabilityport.ResumeAnswer{
+		Status: connector.RecordRefused,
+		Code:   "WORKSPACE_VERIFICATION_FAILED",
+		Unread: true,
+	}
 }
 
 // failing is a folder whose volume stops answering when the test says so.
 type failing struct {
 	folderrepo.Roots
-	hangs            *atomic.Bool
-	entered, mounted chan struct{}
+	hangs   *atomic.Bool
+	entered chan struct{}
+	mounted chan struct{}
 }
 
 func (f failing) Identity(root string) (authority.RootIdentity, error) {
@@ -611,7 +756,11 @@ func TestAMeasurementThatHangsDoesNotHoldTheResume(t *testing.T) {
 	if marked := records.Record(ctx, request.Uncertain(workspaceID)); marked.Status != connector.RecordDone {
 		t.Fatal(marked.Status, marked.Code)
 	}
-	disk := failing{hangs: &atomic.Bool{}, entered: make(chan struct{}, 1), mounted: make(chan struct{})}
+	disk := failing{
+		hangs:   &atomic.Bool{},
+		entered: make(chan struct{}, 1),
+		mounted: make(chan struct{}),
+	}
 	defer close(disk.mounted)
 	bounds := make(chan context.CancelFunc, 16)
 	folders, _ := foldersOver(a, func(deps *foldercap.Deps) {
@@ -626,13 +775,26 @@ func TestAMeasurementThatHangsDoesNotHoldTheResume(t *testing.T) {
 			return bounded, end
 		}
 	})
-	again := resume.New(resume.Deps{Records: a.owner, Now: time.Now, Checks: records, Connector: idle{},
-		Folders: unchecked{folders}, Desktop: a, Authority: idle{}, Slot: idle{}, Timers: systemclock.System{},
-		BuildID: strings.Repeat("a", 64)})
+	again := resumecap.New(resumecap.Deps{
+		Records:   a.owner,
+		Now:       time.Now,
+		Checks:    records,
+		Connector: idle{},
+		Folders:   unchecked{folders},
+		Desktop:   a,
+		Authority: idle{},
+		Slot:      idle{},
+		Timers:    systemclock.System{},
+		BuildID:   strings.Repeat("a", 64),
+	})
 	within, stop := context.WithTimeout(ctx, 5*time.Second)
 	defer stop()
-	launched, err := again.Launch(within, capability.ConnectionLaunch{Environment: "preview", BuildEnvironment: "preview",
-		PreviousRunClean: true, Settled: true})
+	launched, err := again.Launch(within, capabilityport.ConnectionLaunch{
+		Environment:      "preview",
+		BuildEnvironment: "preview",
+		PreviousRunClean: true,
+		Settled:          true,
+	})
 	if err != nil || launched != "waiting" {
 		t.Fatal(launched, err)
 	}

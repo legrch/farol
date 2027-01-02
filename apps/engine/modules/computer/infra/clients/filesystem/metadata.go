@@ -37,9 +37,11 @@ type metadataSearch struct {
 // text was read, its size and times. A directory's times move with unrelated
 // entries and are not part of it.
 type witness struct {
-	device, inode     uint64
-	size              int64
-	modified, changed unix.Timespec
+	device   uint64
+	inode    uint64
+	size     int64
+	modified unix.Timespec
+	changed  unix.Timespec
 }
 
 // GitMetadata reads where Git keeps the repository of the measured root. It
@@ -151,7 +153,10 @@ func (s *metadataSearch) search(ctx context.Context, measured workspace.Root, hi
 	if !historyApproved {
 		return nil, nil
 	}
-	return &authority.GitMetadata{GitDirectory: dot, CommonDirectory: dot}, nil
+	return &authority.GitMetadata{
+		GitDirectory:    dot,
+		CommonDirectory: dot,
+	}, nil
 }
 
 // linked follows the `.git` file of a linked worktree. A submodule has such a
@@ -193,7 +198,10 @@ func (s *metadataSearch) linked(ctx context.Context, root int, rootPath, dot str
 	if back, ok := pointed(gitDirectory, text); !ok || back != dot {
 		return nil, refusal("WORKSPACE_PATH_REFUSED")
 	}
-	return &authority.GitMetadata{GitDirectory: gitDirectory, CommonDirectory: commonDirectory}, nil
+	return &authority.GitMetadata{
+		GitDirectory:    gitDirectory,
+		CommonDirectory: commonDirectory,
+	}, nil
 }
 
 // directory opens one metadata directory that only its owner can change.
@@ -211,7 +219,10 @@ func (s *metadataSearch) directory(ctx context.Context, path string) (int, error
 }
 
 func (s *metadataSearch) stoodOn(directory unix.Stat_t) {
-	s.seen = append(s.seen, witness{device: uint64(directory.Dev), inode: uint64(directory.Ino)})
+	s.seen = append(s.seen, witness{
+		device: uint64(directory.Dev),
+		inode:  uint64(directory.Ino),
+	})
 }
 
 func (s *metadataSearch) private(info unix.Stat_t) bool {
@@ -250,8 +261,11 @@ func (s *metadataSearch) text(parent int, name string) (string, error) {
 		return "", refusal("WORKSPACE_PATH_REFUSED")
 	}
 	s.seen = append(s.seen, witness{
-		device: uint64(opened.Dev), inode: uint64(opened.Ino), size: opened.Size,
-		modified: opened.Mtim, changed: opened.Ctim,
+		device:   uint64(opened.Dev),
+		inode:    uint64(opened.Ino),
+		size:     opened.Size,
+		modified: opened.Mtim,
+		changed:  opened.Ctim,
 	})
 	raw := make([]byte, maxMetadataBytes+1)
 	size := 0

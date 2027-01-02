@@ -33,7 +33,11 @@ func TestStatusOrdering(t *testing.T) {
 			d := &decoder{p: fixture()}
 			tc.edit(d)
 			digest := goodDigest()
-			got := resolved(New(Deps{Decoder: d, Digester: digest, Supported: []string{"codex"}}), nil, nil)
+			got := resolved(New(Deps{
+				Decoder:   d,
+				Digester:  digest,
+				Supported: []string{"codex"},
+			}), nil, nil)
 			if got.Status != tc.want || d.requestCalls != tc.requests || d.policyCalls != 1 {
 				t.Fatalf("got %+v; decoder calls %d/%d", got, d.policyCalls, d.requestCalls)
 			}
@@ -49,10 +53,11 @@ func TestStatusOrdering(t *testing.T) {
 
 func TestSelectionValues(t *testing.T) {
 	for _, tc := range []struct {
-		name         string
-		request      policy.Request
-		alias, model string
-		effort       *string
+		name    string
+		request policy.Request
+		alias   string
+		model   string
+		effort  *string
 	}{
 		{"default", policy.Request{}, "small", "fixture/small", ptr("medium")},
 		{"explicit effort", policy.Request{Effort: ptr("Future_9-X")}, "small", "fixture/small", ptr("Future_9-X")},
@@ -60,8 +65,15 @@ func TestSelectionValues(t *testing.T) {
 		{"own constructor", policy.Request{Model: ptr("constructor")}, "constructor", "fixture/own", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			d := &decoder{p: fixture(), r: tc.request}
-			r := resolved(New(Deps{Decoder: d, Digester: goodDigest(), Supported: []string{"codex"}}), nil, nil)
+			d := &decoder{
+				p: fixture(),
+				r: tc.request,
+			}
+			r := resolved(New(Deps{
+				Decoder:   d,
+				Digester:  goodDigest(),
+				Supported: []string{"codex"},
+			}), nil, nil)
 			if r.Status != policy.Ready || r.Selection.Harness != "codex" || r.Selection.ModelAlias != tc.alias || r.Selection.Model != tc.model || (r.Selection.Effort == nil) != (tc.effort == nil) {
 				t.Fatalf("got %+v", r)
 			}
@@ -71,9 +83,16 @@ func TestSelectionValues(t *testing.T) {
 		})
 	}
 	// An explicit supported choice can bypass an unsupported configured default.
-	d := &decoder{p: fixture(), r: policy.Request{Harness: ptr("codex")}}
+	d := &decoder{
+		p: fixture(),
+		r: policy.Request{Harness: ptr("codex")},
+	}
 	d.p.DefaultHarness = "future"
-	if got := resolved(New(Deps{Decoder: d, Digester: goodDigest(), Supported: []string{"codex"}}), nil, nil); got.Status != policy.Ready {
+	if got := resolved(New(Deps{
+		Decoder:   d,
+		Digester:  goodDigest(),
+		Supported: []string{"codex"},
+	}), nil, nil); got.Status != policy.Ready {
 		t.Fatal(got)
 	}
 }
@@ -110,13 +129,20 @@ func TestPolicyValidation(t *testing.T) {
 			p.Harnesses["future"].Models["small"] = policy.Model{Model: "bad model"}
 		}},
 		{"empty optional effort", func(p *policy.Policy) {
-			p.Harnesses["future"].Models["small"] = policy.Model{Model: "fixture/m", DefaultEffort: ptr("")}
+			p.Harnesses["future"].Models["small"] = policy.Model{
+				Model:         "fixture/m",
+				DefaultEffort: ptr(""),
+			}
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := fixture()
 			tc.edit(p)
-			if r := resolved(New(Deps{Decoder: &decoder{p: p}, Digester: goodDigest(), Supported: []string{"codex"}}), nil, nil); r.Status != policy.ConfigInvalid {
+			if r := resolved(New(Deps{
+				Decoder:   &decoder{p: p},
+				Digester:  goodDigest(),
+				Supported: []string{"codex"},
+			}), nil, nil); r.Status != policy.ConfigInvalid {
 				t.Fatal(r)
 			}
 		})
@@ -124,28 +150,52 @@ func TestPolicyValidation(t *testing.T) {
 }
 
 func TestDependenciesAndDigestFailures(t *testing.T) {
-	for _, svc := range []*Capability{nil, New(Deps{Decoder: nil, Digester: goodDigest(), Supported: nil}), New(Deps{Decoder: &decoder{p: fixture()}, Digester: nil, Supported: []string{"codex"}})} {
+	for _, svc := range []*Capability{nil, New(Deps{
+		Decoder:   nil,
+		Digester:  goodDigest(),
+		Supported: nil,
+	}), New(Deps{
+		Decoder:   &decoder{p: fixture()},
+		Digester:  nil,
+		Supported: []string{"codex"},
+	})} {
 		if r := resolved(svc, nil, nil); r.Status != policy.Unavailable || r.Selection != nil {
 			t.Fatal(r)
 		}
 	}
 	for _, value := range []string{"", strings.Repeat("A", 64), strings.Repeat("a", 63), strings.Repeat("a", 65), strings.Repeat("g", 64)} {
-		if r := resolved(New(Deps{Decoder: &decoder{p: fixture()}, Digester: &digester{value: value}, Supported: []string{"codex"}}), nil, nil); r.Status != policy.Unavailable {
+		if r := resolved(New(Deps{
+			Decoder:   &decoder{p: fixture()},
+			Digester:  &digester{value: value},
+			Supported: []string{"codex"},
+		}), nil, nil); r.Status != policy.Unavailable {
 			t.Fatal(r)
 		}
 	}
-	if r := resolved(New(Deps{Decoder: &decoder{p: fixture()}, Digester: &digester{err: errors.New("failure")}, Supported: []string{"codex"}}), nil, nil); r.Status != policy.Unavailable {
+	if r := resolved(New(Deps{
+		Decoder:   &decoder{p: fixture()},
+		Digester:  &digester{err: errors.New("failure")},
+		Supported: []string{"codex"},
+	}), nil, nil); r.Status != policy.Unavailable {
 		t.Fatal(r)
 	}
 	// Missing digester cannot override an earlier policy refusal.
-	if r := resolved(New(Deps{Decoder: &decoder{}, Digester: nil, Supported: nil}), nil, nil); r.Status != policy.ConfigMissing {
+	if r := resolved(New(Deps{
+		Decoder:   &decoder{},
+		Digester:  nil,
+		Supported: nil,
+	}), nil, nil); r.Status != policy.ConfigMissing {
 		t.Fatal(r)
 	}
 }
 
 func TestWireBoundsAndOrdering(t *testing.T) {
 	d := &decoder{p: fixture()}
-	s := New(Deps{Decoder: d, Digester: goodDigest(), Supported: []string{"codex"}})
+	s := New(Deps{
+		Decoder:   d,
+		Digester:  goodDigest(),
+		Supported: []string{"codex"},
+	})
 	if r := resolved(s, make([]byte, policy.MaxPolicyBytes+1), nil); r.Status != policy.ConfigInvalid || d.policyCalls != 0 {
 		t.Fatal(r)
 	}
@@ -164,9 +214,16 @@ func TestWireBoundsAndOrdering(t *testing.T) {
 func TestIndependentInputsAndReturns(t *testing.T) {
 	p := fixture()
 	request := policy.Request{Effort: ptr("explicit")}
-	d := &decoder{p: p, r: request}
+	d := &decoder{
+		p: p,
+		r: request,
+	}
 	supported := []string{"codex"}
-	s := New(Deps{Decoder: d, Digester: goodDigest(), Supported: supported})
+	s := New(Deps{
+		Decoder:   d,
+		Digester:  goodDigest(),
+		Supported: supported,
+	})
 	supported[0] = "future"
 	first := resolved(s, nil, nil)
 	if first.Status != policy.Ready {
@@ -207,7 +264,11 @@ func (staticDigest) Digest(policy.Policy) (string, error) {
 }
 
 func TestConcurrentResolve(t *testing.T) {
-	s := New(Deps{Decoder: staticDecoder{}, Digester: staticDigest{}, Supported: []string{"codex"}})
+	s := New(Deps{
+		Decoder:   staticDecoder{},
+		Digester:  staticDigest{},
+		Supported: []string{"codex"},
+	})
 	var wg sync.WaitGroup
 	for range 32 {
 		wg.Go(func() {

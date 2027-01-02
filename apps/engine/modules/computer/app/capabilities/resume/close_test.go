@@ -5,24 +5,29 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-func launching() capability.ConnectionLaunch {
-	return capability.ConnectionLaunch{Environment: "preview", BuildEnvironment: "preview", PreviousRunClean: true, Settled: true}
+func launching() capabilityport.ConnectionLaunch {
+	return capabilityport.ConnectionLaunch{
+		Environment:      "preview",
+		BuildEnvironment: "preview",
+		PreviousRunClean: true,
+		Settled:          true,
+	}
 }
 
 func TestARunQueuedBehindAnotherIsDroppedByClose(t *testing.T) {
 	w := compose(t, ready())
 	entered, leave := make(chan struct{}), make(chan struct{})
-	w.start = func(ctx context.Context) capability.ConnectionAnswer {
+	w.start = func(ctx context.Context) capabilityport.ConnectionAnswer {
 		close(entered)
 		<-leave
 		if ctx.Err() == nil {
 			t.Error("Close did not cancel the start")
 		}
-		return capability.ConnectionAnswer{Status: connector.RecordUnknown}
+		return capabilityport.ConnectionAnswer{Status: connector.RecordUnknown}
 	}
 	launched := make(chan outcome)
 	go func() { launched <- w.launch() }()
@@ -62,7 +67,7 @@ func TestARunQueuedBehindAnotherIsDroppedByClose(t *testing.T) {
 func TestWaitingEndsWithItsCallerAndTheRunGoesOn(t *testing.T) {
 	w := compose(t, older(ready()))
 	entered, leave := make(chan struct{}), make(chan struct{})
-	w.verify = func(_ context.Context, check capability.ResumeVerification) capability.ResumeAnswer {
+	w.verify = func(_ context.Context, check capabilityport.ResumeVerification) capabilityport.ResumeAnswer {
 		if check.WorkspaceID == "other" {
 			close(entered)
 			<-leave

@@ -4,29 +4,50 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 type capturedBinding struct {
 	*native
-	value *client.ReadDiagnosticSnapshot
+	value *clientport.ReadDiagnosticSnapshot
 }
 
 // The diagnostic is bound to the caller, the grant and the descriptor of the
 // admission.
 func TestReadDiagnosticBindsTheAdmission(t *testing.T) {
 	s, _, _, n, _, r := fixture(t)
-	var value client.ReadDiagnosticSnapshot
+	var value clientport.ReadDiagnosticSnapshot
 	r.RelativePath = "note.md"
 	s.Files = capturedBinding{n, &value}
 	if _, err := diagnostic(s, r); err != nil {
 		t.Fatal(err)
 	}
-	want := client.ReadDiagnosticSnapshot{WorkspaceID: "work", RelativePath: "note.md", AuthorityID: "grant", ComputerID: "computer",
-		Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 4}, ParticipantID: "critic", ComputerGeneration: 3, Mode: authority.Subtree,
-		Descriptor: client.Descriptor{WorkspaceID: "work", Root: "/work", ApprovedRoot: workspace.Root{Path: "/work", Device: "1", Inode: "2"}}}
+	want := clientport.ReadDiagnosticSnapshot{
+		WorkspaceID:  "work",
+		RelativePath: "note.md",
+		AuthorityID:  "grant",
+		ComputerID:   "computer",
+		Identity: authority.Identity{
+			OwnerID:   "owner",
+			SessionID: "session",
+			TaskID:    "task",
+			TaskEpoch: 4,
+		},
+		ParticipantID:      "critic",
+		ComputerGeneration: 3,
+		Mode:               authority.Subtree,
+		Descriptor: clientport.Descriptor{
+			WorkspaceID: "work",
+			Root:        "/work",
+			ApprovedRoot: workspace.Root{
+				Path:   "/work",
+				Device: "1",
+				Inode:  "2",
+			},
+		},
+	}
 	if !reflect.DeepEqual(value, want) {
 		t.Fatalf("bound another admission %#v", value)
 	}

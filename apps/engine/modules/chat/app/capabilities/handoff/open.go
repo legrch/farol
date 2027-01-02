@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
@@ -16,7 +16,7 @@ import (
 // origin. Every other start consumes exactly the recorded terminated handoff
 // for a new generation. Each refusal precedes every write, and no failure is
 // retried or answered by the other mode.
-func (s *Capability) Open(ctx context.Context, opening repo.JournalOpening, newAttempt func() (string, error), start handoff.Start) (*Origin, error) {
+func (s *Capability) Open(ctx context.Context, opening repoport.JournalOpening, newAttempt func() (string, error), start handoff.Start) (*Origin, error) {
 	head, err := s.store.Load(ctx)
 	if err != nil {
 		return nil, err
@@ -36,7 +36,7 @@ func (s *Capability) Open(ctx context.Context, opening repo.JournalOpening, newA
 	return nil, domain.ErrHandoffRefused
 }
 
-func (s *Capability) succeed(ctx context.Context, head *handoff.Head, opening repo.JournalOpening, newAttempt func() (string, error), start handoff.Start) (*Origin, error) {
+func (s *Capability) succeed(ctx context.Context, head *handoff.Head, opening repoport.JournalOpening, newAttempt func() (string, error), start handoff.Start) (*Origin, error) {
 	if !start.PreviousHostDrainConfirmed || head == nil || head.Record == nil {
 		return nil, domain.ErrHandoffRefused
 	}
@@ -44,8 +44,16 @@ func (s *Capability) succeed(ctx context.Context, head *handoff.Head, opening re
 	if err != nil {
 		return nil, err
 	}
-	next := journal.Scope{ProfileID: start.Binding.ProfileID, BackendGeneration: start.Binding.BackendGeneration}
-	proof, err := consume(ctx, s, head.Record.Publication, handoff.Consumption{PreviousHostDrainConfirmed: start.PreviousHostDrainConfirmed, Next: next, NextBinding: start.Binding, AttemptID: attempt})
+	next := journal.Scope{
+		ProfileID:         start.Binding.ProfileID,
+		BackendGeneration: start.Binding.BackendGeneration,
+	}
+	proof, err := consume(ctx, s, head.Record.Publication, handoff.Consumption{
+		PreviousHostDrainConfirmed: start.PreviousHostDrainConfirmed,
+		Next:                       next,
+		NextBinding:                start.Binding,
+		AttemptID:                  attempt,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -67,8 +75,11 @@ type successor struct {
 
 // Succeed hands the journal the original proof and its paired scope.
 // The journal consumes the proof under the handoff guard after publication.
-func (s *successor) Succeed(ctx context.Context, opening repo.JournalOpening) error {
-	return opening.Succeed(ctx, repo.SucceedParams{Next: s.scope, Origin: s.retainedOrigin})
+func (s *successor) Succeed(ctx context.Context, opening repoport.JournalOpening) error {
+	return opening.Succeed(ctx, repoport.SucceedParams{
+		Next:   s.scope,
+		Origin: s.retainedOrigin,
+	})
 }
 
 // consume durably claims the terminated publication for one successor.
@@ -94,9 +105,18 @@ func consume(ctx context.Context, s *Capability, p handoff.Publication, c handof
 		return nil, err
 	}
 	return &successor{
-		retainedOrigin: &retainedOrigin{receipt: handoff.CopyRecord(r).Receipt, guard: s.guard},
-		scope:          c.Next,
-		origin:         &Origin{owner: s, anchor: repo.HistoryAnchor{HeadDigest: published.Digest, Consumption: c}},
+		retainedOrigin: &retainedOrigin{
+			receipt: handoff.CopyRecord(r).Receipt,
+			guard:   s.guard,
+		},
+		scope: c.Next,
+		origin: &Origin{
+			owner: s,
+			anchor: repoport.HistoryAnchor{
+				HeadDigest:  published.Digest,
+				Consumption: c,
+			},
+		},
 	}, nil
 }
 
@@ -131,4 +151,4 @@ func (p *retainedOrigin) WithRetirement(ctx context.Context, inspect func(*journ
 	return nil
 }
 
-var _ repo.CleanRetirement = (*retainedOrigin)(nil)
+var _ repoport.CleanRetirement = (*retainedOrigin)(nil)

@@ -17,10 +17,14 @@ import (
 func TestMutationOutcomeTable(t *testing.T) {
 	raw := errors.New("raw")
 	for name, tc := range map[string]struct {
-		err          error
-		status, code string
+		err    error
+		status string
+		code   string
 	}{
-		"mutation":         {&mutationFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"}, "refused", "AUTHORITY_PATH_DENIED"},
+		"mutation": {&mutationFailure{
+			Code:   "AUTHORITY_PATH_DENIED",
+			Source: "task-grant",
+		}, "refused", "AUTHORITY_PATH_DENIED"},
 		"mutation-unknown": {&mutationFailure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"}, "unknown", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"},
 		"workspace":        {workspace.Unavailable(), "refused", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
 		"authority":        {fmt.Errorf("wrapped: %w", authority.Fail("AUTHORITY_EXPIRED", "task-grant")), "refused", "AUTHORITY_EXPIRED"},
@@ -66,10 +70,16 @@ func TestRefusalTellsWhyAWriteWasRefused(t *testing.T) {
 // the status, the code and the text of the error that the mapping hands on.
 func TestConnectorFailureKeepsWhatTheDesktopReceives(t *testing.T) {
 	denied := authority.Fail("AUTHORITY_PATH_DENIED", "task-grant")
-	known := &mutationFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant", Retry: "never"}
+	known := &mutationFailure{
+		Code:   "AUTHORITY_PATH_DENIED",
+		Source: "task-grant",
+		Retry:  "never",
+	}
 	for name, tc := range map[string]struct {
-		err                error
-		status, code, text string
+		err    error
+		status string
+		code   string
+		text   string
 	}{
 		"unsettled with a policy cause": {&mutationsvc.Unsettled{Cause: denied}, "unknown", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "connector_mutation_unsettled"},
 		"boundary":                      {&domain.MutationBoundary{Err: denied}, "refused", "AUTHORITY_PATH_DENIED", "AUTHORITY_PATH_DENIED (task-grant)"},
@@ -98,7 +108,11 @@ func TestConnectorFailureKeepsWhatTheDesktopReceives(t *testing.T) {
 }
 
 func TestAFailureSaysItsCodeAndItsSource(t *testing.T) {
-	if got := (&mutationFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant", Retry: "never"}).Error(); got != "AUTHORITY_PATH_DENIED (task-grant)" {
+	if got := (&mutationFailure{
+		Code:   "AUTHORITY_PATH_DENIED",
+		Source: "task-grant",
+		Retry:  "never",
+	}).Error(); got != "AUTHORITY_PATH_DENIED (task-grant)" {
 		t.Fatal(got)
 	}
 }
@@ -117,7 +131,11 @@ func TestBoundaryHidesUnclassifiedDiagnostics(t *testing.T) {
 
 func TestProcessRetirementLeavesAnUnknownOutcomeWithoutRetry(t *testing.T) {
 	var mutationFail *mutationFailure
-	if !errors.As(ProcessRetirement(), &mutationFail) || *mutationFail != (mutationFailure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}) {
+	if !errors.As(ProcessRetirement(), &mutationFail) || *mutationFail != (mutationFailure{
+		Code:   "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+		Source: "operation-store",
+		Retry:  "never",
+	}) {
 		t.Fatal(mutationFail)
 	}
 }
@@ -142,7 +160,11 @@ func TestConnectorFailureMapsKnownRefusalsAndIsolatesUnknownCauses(t *testing.T)
 		t.Fatal("admission refusal", got)
 	}
 	var mutationFail *mutationFailure
-	if !errors.As(connectorFailure(&domain.MutationBoundary{Err: denied}), &mutationFail) || *mutationFail != (mutationFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant", Retry: "never"}) {
+	if !errors.As(connectorFailure(&domain.MutationBoundary{Err: denied}), &mutationFail) || *mutationFail != (mutationFailure{
+		Code:   "AUTHORITY_PATH_DENIED",
+		Source: "task-grant",
+		Retry:  "never",
+	}) {
 		t.Fatal("marked authority refusal")
 	}
 	if !errors.As(connectorFailure(&domain.MutationBoundary{}), &mutationFail) || mutationFail.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || mutationFail.Source != "operation-store" {
@@ -160,7 +182,10 @@ func TestConnectorFailureMapsKnownRefusalsAndIsolatesUnknownCauses(t *testing.T)
 }
 
 func TestConnectorResultsMapTheirResponses(t *testing.T) {
-	out, err := connectorAnswered(&mutation.ConnectorOutcome{Outcome: mutation.Outcome{OperationID: "op", Phase: "completed"}}, true, nil)
+	out, err := connectorAnswered(&mutation.ConnectorOutcome{Outcome: mutation.Outcome{
+		OperationID: "op",
+		Phase:       "completed",
+	}}, true, nil)
 	if err != nil || out.OperationID != "op" || out.Phase != "completed" {
 		t.Fatal("mutate")
 	}
@@ -231,7 +256,11 @@ func TestLateDisclosureCannotBecomeAnAdmissionRefusal(t *testing.T) {
 }
 
 func TestConsumerFindsTheAttemptBeforeItsRefusal(t *testing.T) {
-	cause := &mutationFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant", Retry: "never"}
+	cause := &mutationFailure{
+		Code:   "AUTHORITY_PATH_DENIED",
+		Source: "task-grant",
+		Retry:  "never",
+	}
 	attempt := &unsettledError{Cause: cause}
 	wrapped := fmt.Errorf("call: %w", connectorFailure(attempt))
 	var marker *unsettledError
@@ -245,7 +274,11 @@ func TestConsumerFindsTheAttemptBeforeItsRefusal(t *testing.T) {
 func TestConnectorContractNilSuccessFailsClosed(t *testing.T) {
 	response, err := connectorAnswered(nil, true, nil)
 	var mutationFail *mutationFailure
-	if response != nil || !errors.As(err, &mutationFail) || *mutationFail != (mutationFailure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}) {
+	if response != nil || !errors.As(err, &mutationFail) || *mutationFail != (mutationFailure{
+		Code:   "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+		Source: "operation-store",
+		Retry:  "never",
+	}) {
 		t.Fatal(response, err)
 	}
 }

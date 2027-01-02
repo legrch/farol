@@ -144,7 +144,11 @@ func retainLaunchFiles(ctx context.Context, command Command, launch *confinedLau
 	if ctx == nil || ctx.Err() != nil || launch == nil || fs == nil {
 		return refuse()
 	}
-	measurement := &retainedLaunchMeasurement{context: ctx, fs: fs, hostRuntime: cloneHostRuntime(launch.hostRuntime)}
+	measurement := &retainedLaunchMeasurement{
+		context:     ctx,
+		fs:          fs,
+		hostRuntime: cloneHostRuntime(launch.hostRuntime),
+	}
 	retained := false
 	defer func() {
 		if !retained {
@@ -225,8 +229,14 @@ func retainLaunchFiles(ctx context.Context, command Command, launch *confinedLau
 			}
 			identity = facts.identity
 		}
-		c := directoryCheck{pin: pin, path: path, identity: identity, private: private, reason: reason,
-			protected: (launch.protectedBundle != nil && path == launch.protectedBundle.Path) || (launch.protectedState != nil && path == launch.protectedState.Path)}
+		c := directoryCheck{
+			pin:       pin,
+			path:      path,
+			identity:  identity,
+			private:   private,
+			reason:    reason,
+			protected: (launch.protectedBundle != nil && path == launch.protectedBundle.Path) || (launch.protectedState != nil && path == launch.protectedState.Path),
+		}
 		if c.protected {
 			facts, err := pin.inspect(path)
 			if err != nil {
@@ -342,5 +352,8 @@ func LiveRootIdentity(path string) (authority.RootIdentity, error) {
 	if !ok || s.Uid != uint32(os.Getuid()) || s.Ino == 0 {
 		return authority.RootIdentity{}, refusalAt(nil, domain.RefusalWorkspaceRootIdentity)
 	}
-	return authority.RootIdentity{Device: strconv.FormatUint(uint64(s.Dev), 10), Inode: strconv.FormatUint(uint64(s.Ino), 10)}, nil
+	return authority.RootIdentity{
+		Device: strconv.FormatUint(uint64(s.Dev), 10),
+		Inode:  strconv.FormatUint(uint64(s.Ino), 10),
+	}, nil
 }

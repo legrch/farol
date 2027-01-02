@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/pkg/fake"
@@ -25,12 +25,15 @@ type verifierDouble struct {
 	discloseErr error
 }
 
-func (v *verifierDouble) AdmitVerification(_ context.Context, a parts) (capability.VerificationLease, error) {
+func (v *verifierDouble) AdmitVerification(_ context.Context, a parts) (capabilityport.VerificationLease, error) {
 	v.calls.add("admit %s held=%v", a.name, held(v.admission))
 	if v.admitErr != nil {
 		return nil, v.admitErr
 	}
-	return leaseDouble{name: a.name, verifier: v}, nil
+	return leaseDouble{
+		name:     a.name,
+		verifier: v,
+	}, nil
 }
 
 func (v *verifierDouble) Prepare(_ context.Context, generation string) func() {
@@ -58,7 +61,15 @@ func (l leaseDouble) WithSnapshot(_ context.Context, participant string, inspect
 }
 
 // checkExecution is what the checked slot runs for.
-var checkExecution = identity.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"}
+var checkExecution = identity.Execution{
+	OwnerID:       "owner",
+	SessionID:     "session",
+	TaskID:        "task",
+	TaskEpoch:     "1",
+	ParticipantID: "participant",
+	TurnID:        "turn",
+	Generation:    "1",
+}
 
 type checkHarness struct {
 	*harness
@@ -69,7 +80,13 @@ type checkHarness struct {
 func newCheckHarness(t *testing.T) *checkHarness {
 	t.Helper()
 	h := newHarness(t)
-	c := &checkHarness{harness: h, verifier: &verifierDouble{calls: h.calls, admission: h.admission}}
+	c := &checkHarness{
+		harness: h,
+		verifier: &verifierDouble{
+			calls:     h.calls,
+			admission: h.admission,
+		},
+	}
 	h.service.verifier, h.service.confirmations = c.verifier, c.verifier
 	c.slot()
 	h.calls.take()
@@ -102,7 +119,9 @@ func (c *checkHarness) waits(call func() error) error {
 }
 
 // disclosed is what one observation answered.
-type disclosed struct{ State identity.VerificationState }
+type disclosed struct {
+	State identity.VerificationState
+}
 
 // observe observes the current slot.
 func (c *checkHarness) observe(handle SlotHandle) (*disclosed, error) {
@@ -144,7 +163,10 @@ func TestLocalSocketVerifiesWithoutConfirmingChatGPT(t *testing.T) {
 	if service, err := New(d); service != nil || !errors.Is(err, errDependencies) {
 		t.Fatal("accepted ChatGPT confirmation on a local socket", err)
 	}
-	c := &checkHarness{harness: h, verifier: v}
+	c := &checkHarness{
+		harness:  h,
+		verifier: v,
+	}
 	slot := c.slot()
 	h.calls.take()
 	if out, err := c.observe(slot); err != nil || out.State.Binding != c.binding {

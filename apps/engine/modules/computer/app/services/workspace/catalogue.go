@@ -15,8 +15,9 @@ type CatalogueQuery struct {
 }
 
 type CatalogueResult struct {
-	Workspaces        []CatalogueEntry
-	Consistency, Next string
+	Workspaces  []CatalogueEntry
+	Consistency string
+	Next        string
 }
 
 // Catalogue obtains candidates only from the selected participant's sealed
@@ -76,7 +77,12 @@ func (s leased) catalogue(ctx context.Context) (*CatalogueResult, error) {
 				if !out.valid(".") {
 					return nil, contractInvalid("COMPUTER_CONTRACT_INVALID")
 				}
-				entry = CatalogueEntry{WorkspaceID: id, Root: out.Root, ApprovedRoot: out.ApprovedRoot, WritableByOthers: out.WritableByOthers}
+				entry = CatalogueEntry{
+					WorkspaceID:      id,
+					Root:             out.Root,
+					ApprovedRoot:     out.ApprovedRoot,
+					WritableByOthers: out.WritableByOthers,
+				}
 			}
 			if pass == 0 {
 				entries = append(entries, entry)
@@ -99,7 +105,12 @@ func (s leased) catalogue(ctx context.Context) (*CatalogueResult, error) {
 
 // CatalogueRefusal is the allowlisted, path-free reason one workspace could not
 // be inspected. The zero value means the workspace was usable.
-type CatalogueRefusal struct{ Code, Source, Stage, Reason string }
+type CatalogueRefusal struct {
+	Code   string
+	Source string
+	Stage  string
+	Reason string
+}
 
 // Refused reports whether the entry carries a refusal instead of a verified root.
 func (r CatalogueRefusal) Refused() bool {
@@ -111,10 +122,11 @@ func (r CatalogueRefusal) Refused() bool {
 // verified, so none is published.
 // WritableByOthers is meaningful only for a verified entry.
 type CatalogueEntry struct {
-	WorkspaceID, Root string
-	ApprovedRoot      workspace.Root
-	WritableByOthers  bool
-	Refusal           CatalogueRefusal
+	WorkspaceID      string
+	Root             string
+	ApprovedRoot     workspace.Root
+	WritableByOthers bool
+	Refusal          CatalogueRefusal
 }
 
 // refusedEntry maps a per-workspace native refusal to its entry. Only refusals
@@ -136,9 +148,15 @@ func refusedEntry(seal discoverySeal, id string, err error) (CatalogueEntry, boo
 	if _, found := authority.FindApproved(seal.approval, id); !found {
 		return CatalogueEntry{}, false
 	}
-	refusal := CatalogueRefusal{Code: failure.Code, Source: failure.Source}
+	refusal := CatalogueRefusal{
+		Code:   failure.Code,
+		Source: failure.Source,
+	}
 	if failure.Code == "WORKSPACE_PATH_REFUSED" && authority.SafeWorkspaceReadDiagnostic(failure.Stage, failure.Reason) {
 		refusal.Stage, refusal.Reason = failure.Stage, failure.Reason
 	}
-	return CatalogueEntry{WorkspaceID: id, Refusal: refusal}, true
+	return CatalogueEntry{
+		WorkspaceID: id,
+		Refusal:     refusal,
+	}, true
 }

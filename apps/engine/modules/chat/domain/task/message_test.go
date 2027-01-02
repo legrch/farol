@@ -16,8 +16,9 @@ func TestAMessageIsTheRecordedOne(t *testing.T) {
 	var cases struct {
 		Attachment []struct {
 			Attachments []struct {
-				Name, MimeType string
-				Bytes          int64
+				Name     string
+				MimeType string
+				Bytes    int64
 			}
 			Text string
 		}
@@ -28,7 +29,13 @@ func TestAMessageIsTheRecordedOne(t *testing.T) {
 	for _, row := range cases.Attachment {
 		var files []File
 		for _, held := range row.Attachments {
-			files = append(files, File{Name: held.Name, MIME: held.MimeType, Bytes: held.Bytes, SHA256: "digest", Path: "/private/copy"})
+			files = append(files, File{
+				Name:   held.Name,
+				MIME:   held.MimeType,
+				Bytes:  held.Bytes,
+				SHA256: "digest",
+				Path:   "/private/copy",
+			})
 		}
 		got := Compose(files)
 		if got != row.Text {

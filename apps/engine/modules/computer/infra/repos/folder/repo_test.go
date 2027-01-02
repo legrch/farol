@@ -16,7 +16,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 )
 
@@ -25,8 +25,12 @@ const (
 	workspaceID = "00000000-0000-4000-8000-000000000001"
 )
 
-var admitted = delivery.Pending{OperationID: editID, WorkspaceID: workspaceID, ComputerGeneration: 3,
-	RelativePath: "notes/a.txt"}
+var admitted = delivery.Pending{
+	OperationID:        editID,
+	WorkspaceID:        workspaceID,
+	ComputerGeneration: 3,
+	RelativePath:       "notes/a.txt",
+}
 
 // written is one record as the desktop wrote it, in the order it wrote it.
 func written(phase, outcome string) string {
@@ -68,7 +72,10 @@ func write(t *testing.T, path, text string) {
 func TestARecordIsReadAndAnAbsentOneWasNeverAdmitted(t *testing.T) {
 	ctx := context.Background()
 	j, path := journal(t)
-	for label, missing := range map[string]Repo{"no record": j, "no journal": {Root: j.Root + "/absent"}} {
+	for label, missing := range map[string]Repo{
+		"no record":  j,
+		"no journal": {Root: j.Root + "/absent"},
+	} {
 		if found, err := missing.Read(ctx, admitted); found != nil || err != nil {
 			t.Fatal(label, found, err)
 		}
@@ -201,14 +208,20 @@ func TestOnlyAnIdentifiedEditIsLookedFor(t *testing.T) {
 	cancel()
 	j, path := journal(t)
 	write(t, path, written("completed", receiptJSON))
-	for name, ask := range map[string]func() (*capability.FolderRecorded, error){
-		"an ended request": func() (*capability.FolderRecorded, error) { return j.Read(ended, admitted) },
-		"no root":          func() (*capability.FolderRecorded, error) { return Repo{}.Read(context.Background(), admitted) },
-		"a name that is no identifier": func() (*capability.FolderRecorded, error) {
-			return j.Read(context.Background(), delivery.Pending{OperationID: `x","`, ComputerGeneration: 3})
+	for name, ask := range map[string]func() (*capabilityport.FolderRecorded, error){
+		"an ended request": func() (*capabilityport.FolderRecorded, error) { return j.Read(ended, admitted) },
+		"no root":          func() (*capabilityport.FolderRecorded, error) { return Repo{}.Read(context.Background(), admitted) },
+		"a name that is no identifier": func() (*capabilityport.FolderRecorded, error) {
+			return j.Read(context.Background(), delivery.Pending{
+				OperationID:        `x","`,
+				ComputerGeneration: 3,
+			})
 		},
-		"no generation": func() (*capability.FolderRecorded, error) {
-			return j.Read(context.Background(), delivery.Pending{OperationID: editID, WorkspaceID: workspaceID})
+		"no generation": func() (*capabilityport.FolderRecorded, error) {
+			return j.Read(context.Background(), delivery.Pending{
+				OperationID: editID,
+				WorkspaceID: workspaceID,
+			})
 		},
 	} {
 		if found, err := ask(); err == nil {

@@ -14,13 +14,13 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	operationscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
+	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	computercapabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -28,10 +28,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	auditrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
-	taskport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	taskcapabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -42,18 +42,18 @@ import (
 // and the shell are fields a test changes afterwards.
 type connectorInputs struct {
 	ctx      context.Context
-	root     *publication.Capability
-	edits    func() write.Writer
-	commands func() command.Writer
+	root     *publicationcap.Capability
+	edits    func() writecap.Writer
+	commands func() commandcap.Writer
 	shell    func() computercapabilityport.ShellSelection
-	handoff  func(taskport.HandoffSlot) *handoff.Service
+	handoff  func(taskcapabilityport.HandoffSlot) *handoffsvc.Service
 	journal  computercapabilityport.ConnectorJournal
 	clock    clock.Clock
-	timers   client.Timers
-	start    func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (client.ConnectorTransport, error)
+	timers   clientport.Timers
+	start    func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (clientport.ConnectorTransport, error)
 
 	held     *ComputerIngress
-	shared   access.Root
+	shared   accessrepo.Root
 	store    *settingsStoreFixture
 	publish  wire.ComputerAuthorityPublication
 	endpoint *connectorEndpointFixture
@@ -68,15 +68,31 @@ func connectorComposition(t *testing.T) *connectorInputs {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	endpoint := &connectorEndpointFixture{t: t}
-	return &connectorInputs{ctx: ctx, root: held.root, edits: held.lateEdits, commands: held.lateCommands, shell: held.lateShell,
-		handoff: func(taskport.HandoffSlot) *handoff.Service { return nil },
-		journal: &connectorJournalFixture{settingsStoreFixture: store}, clock: store.clock, timers: systemclock.System{},
-		start: func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]envelope.Method) (client.ConnectorTransport, error) {
-			endpoint.value = wire.ComputerConnectorEndpoint{Binding: b, SocketPath: "/private/tmp/fixture.sock", Token: connectorFixtureToken}
+	return &connectorInputs{
+		ctx:      ctx,
+		root:     held.root,
+		edits:    held.lateEdits,
+		commands: held.lateCommands,
+		shell:    held.lateShell,
+		handoff:  func(taskcapabilityport.HandoffSlot) *handoffsvc.Service { return nil },
+		journal:  &connectorJournalFixture{settingsStoreFixture: store},
+		clock:    store.clock,
+		timers:   systemclock.System{},
+		start: func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]envelope.Method) (clientport.ConnectorTransport, error) {
+			endpoint.value = wire.ComputerConnectorEndpoint{
+				Binding:    b,
+				SocketPath: "/private/tmp/fixture.sock",
+				Token:      connectorFixtureToken,
+			}
 			endpoint.methods = methods
 			return endpoint, nil
 		},
-		held: held, shared: held.shared(), store: store, publish: request.Publication, endpoint: endpoint}
+		held:     held,
+		shared:   held.shared(),
+		store:    store,
+		publish:  request.Publication,
+		endpoint: endpoint,
+	}
 }
 
 func (in *connectorInputs) parts() *container.ConnectorParts {
@@ -123,7 +139,7 @@ func TestConnectorCompositionRefusesAnIncompleteOne(t *testing.T) {
 		}
 	}
 	// A composition with no owner at all is refused too.
-	shared := container.NewConnectorShared(context.Background(), access.Root{}, nil, workspacerpc.Typed{}, nil, nil, nil, nil, "", nil, nil, nil)
+	shared := container.NewConnectorShared(context.Background(), accessrepo.Root{}, nil, workspacerpc.Typed{}, nil, nil, nil, nil, "", nil, nil, nil)
 	defer shared.Close(nil)
 	c, err := container.NewConnectorSlot(shared, container.SlotDeps(identity.ChatGPT, connector.LaunchPolicy, nil, nil, nil, nil))
 	if c != nil || err == nil {
@@ -132,38 +148,47 @@ func TestConnectorCompositionRefusesAnIncompleteOne(t *testing.T) {
 }
 
 // connectorRecords is a ledger of which no view can be read.
-type connectorRecords struct{ repo.ConnectorLedger }
-
-func (connectorRecords) Mutations() (repo.Ledger[*write.Attempt], error) {
-	return nil, errors.New("no view")
-}
-func (connectorRecords) Processes() (repo.Ledger[*command.Attempt], error) {
-	return nil, errors.New("no view")
+type connectorRecords struct {
+	repoport.ConnectorLedger
 }
 
-func connectorShell(context.Context, computercapabilityport.Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+func (connectorRecords) Mutations() (repoport.Ledger[*writecap.Attempt], error) {
+	return nil, errors.New("no view")
+}
+func (connectorRecords) Processes() (repoport.Ledger[*commandcap.Attempt], error) {
+	return nil, errors.New("no view")
+}
+
+func connectorShell(context.Context, computercapabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 	return nil, nil, nil
 }
 
 func TestConnectorReadsItsRootWhenCalled(t *testing.T) {
 	in := connectorComposition(t)
-	edits, commands, shell := write.Writer{}, command.Writer{}, computercapabilityport.ShellSelection(nil)
-	in.edits = func() write.Writer { return edits }
-	in.commands = func() command.Writer { return commands }
+	edits, commands, shell := writecap.Writer{}, commandcap.Writer{}, computercapabilityport.ShellSelection(nil)
+	in.edits = func() writecap.Writer { return edits }
+	in.commands = func() commandcap.Writer { return commands }
 	in.shell = func() computercapabilityport.ShellSelection { return shell }
 	c := in.composed(t)
 	// Edits takes the shell selection function, which reads the root when asked.
 	shell = connectorShell
-	if c.Edits().Ledger() != nil || c.Edits().Composition() != (client.ConnectorComposition{}) {
+	if c.Edits().Ledger() != nil || c.Edits().Composition() != (clientport.ConnectorComposition{}) {
 		t.Fatal("no owner claimed a ledger", c.Edits().Composition())
 	}
 	records := connectorRecords{}
-	edits, commands = write.Writer{Records: records}, command.Writer{Records: records}
-	if c.Edits().Ledger() != nil || c.Edits().Composition() != (client.ConnectorComposition{Write: true, Shell: true, Foreign: true}) {
+	edits, commands = writecap.Writer{Records: records}, commandcap.Writer{Records: records}
+	if c.Edits().Ledger() != nil || c.Edits().Composition() != (clientport.ConnectorComposition{
+		Write:   true,
+		Shell:   true,
+		Foreign: true,
+	}) {
 		t.Fatal("another root's ledger", c.Edits().Ledger(), c.Edits().Composition())
 	}
 	edits.Joined = true
-	if c.Edits().Ledger() != records || c.Edits().Composition() != (client.ConnectorComposition{Write: true, Shell: true}) {
+	if c.Edits().Ledger() != records || c.Edits().Composition() != (clientport.ConnectorComposition{
+		Write: true,
+		Shell: true,
+	}) {
 		t.Fatal("own ledger", c.Edits().Ledger(), c.Edits().Composition())
 	}
 	if c.Edits().Identity().OwnerID != in.held.ownerID {
@@ -202,11 +227,19 @@ func (l *carriedLog) Stopped(confirmed bool) { l.stopped = append(l.stopped, con
 func TestConnectorCarriesTheOperationsLog(t *testing.T) {
 	c := connectorComposition(t).composed(t)
 	// The methods are those boot opens; the test only watches how the log ends.
-	pipes, err := auditrpc.Open(operations.New(t.Context(), operations.Deps{Log: auditcap.New(auditcap.Deps{}), Timers: systemclock.System{}, Gate: &sync.Mutex{}}))
+	pipes, err := auditrpc.Open(operationscap.New(t.Context(), operationscap.Deps{
+		Log:    auditcap.New(auditcap.Deps{}),
+		Timers: systemclock.System{},
+		Gate:   &sync.Mutex{},
+	}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	log, reference := &carriedLog{}, audit.Reference{OperationID: "operation", BuildID: "build", RuntimeID: "runtime"}
+	log, reference := &carriedLog{}, audit.Reference{
+		OperationID: "operation",
+		BuildID:     "build",
+		RuntimeID:   "runtime",
+	}
 	pipes.Owner = log
 	c.Log = pipes
 	if _, offered := c.Methods()["operation.log.flush"]; !offered {
@@ -246,8 +279,8 @@ func TestAZeroConnectorHasNoCommands(t *testing.T) {
 
 func TestConnectorDrainRefusesAnUnreadableLedger(t *testing.T) {
 	in := connectorComposition(t)
-	commands := command.Writer{}
-	in.commands = func() command.Writer { return commands }
+	commands := commandcap.Writer{}
+	in.commands = func() commandcap.Writer { return commands }
 	c := in.composed(t)
 	if err := c.Commands().DrainProcesses(context.Background()); err != nil {
 		t.Fatal("nothing to drain", err)
@@ -260,13 +293,25 @@ func TestConnectorDrainRefusesAnUnreadableLedger(t *testing.T) {
 
 func TestSlotShutdownKeepsCollectionLogAndPublication(t *testing.T) {
 	s, store, journal, child, _ := connectorProcessFixture(t)
-	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+	publisher := &connectorProcessPublisherDouble{
+		connectorProcessJournalDouble: journal,
+		s:                             s,
+		digest:                        strings.Repeat("a", 64),
+	}
 	s.mutations().dependencies.Repository = publisher
 	shared := s.ConnectorParts
 	records := auditrepo.New(filepath.Join(t.TempDir(), "operations"), audit.Kept, time.Now)
-	log := operations.New(shared.Backend(), operations.Deps{Log: auditcap.New(auditcap.Deps{
-		Repository: records, Clock: systemclock.System{}, Limits: audit.Kept, Generation: "backend", Gate: &sync.Mutex{},
-	}), Timers: systemclock.System{}, Gate: &sync.Mutex{}})
+	log := operationscap.New(shared.Backend(), operationscap.Deps{
+		Log: auditcap.New(auditcap.Deps{
+			Repository: records,
+			Clock:      systemclock.System{},
+			Limits:     audit.Kept,
+			Generation: "backend",
+			Gate:       &sync.Mutex{},
+		}),
+		Timers: systemclock.System{},
+		Gate:   &sync.Mutex{},
+	})
 	pipes, err := auditrpc.Open(log)
 	if err != nil {
 		t.Fatal(err)
@@ -289,11 +334,19 @@ func TestSlotShutdownKeepsCollectionLogAndPublication(t *testing.T) {
 	close(child.completed)
 	awaitProcessCollectionDone(t, done)
 	host := journal.scope.Host
-	reference := audit.Reference{OperationID: start.OperationID, BuildID: host.BuildID, RuntimeID: host.RuntimeID}
+	reference := audit.Reference{
+		OperationID: start.OperationID,
+		BuildID:     host.BuildID,
+		RuntimeID:   host.RuntimeID,
+	}
 	if _, ok := shared.Commands().ProcessEnd(t.Context(), reference); !ok || publisher.publishes != 1 {
 		t.Fatal("the backend lost the original command")
 	}
-	event := audit.Marshal(audit.Own{Source: "You", Kind: "general.update", Outcome: "done"}.Event(time.Now()))
+	event := audit.Marshal(audit.Own{
+		Source:  "You",
+		Kind:    "general.update",
+		Outcome: "done",
+	}.Event(time.Now()))
 	entries, _, err := log.Append(t.Context(), "", []audit.Item{{Event: event}}, nil)
 	if err != nil || !slices.Equal(entries, []string{audit.AppendKept}) {
 		t.Fatal("log refused a backend event", entries, err)
@@ -326,7 +379,7 @@ func TestSlotFailureLeavesTheBackendAndItsSessionAlive(t *testing.T) {
 	}
 	for name, bad := range map[string]struct {
 		id   identity.Client
-		stop repo.OriginalStopValidator
+		stop repoport.OriginalStopValidator
 	}{
 		"unknown client":        {},
 		"foreign original stop": {identity.ClaudeLocal, connectorOriginalStopFixture{}},

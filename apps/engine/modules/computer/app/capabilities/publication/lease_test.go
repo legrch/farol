@@ -7,32 +7,55 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
-var leasePublication = identity.Publication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3"}
+var leasePublication = identity.Publication{
+	Fence:            "1",
+	StoreRevision:    "4",
+	SettingsRevision: "8",
+	Generation:       "3",
+}
 
 // leasing is a harness with one published record at fence 1 and an owner read
 // that answers with the status and approval it holds.
 type leasing struct {
 	*harness
-	status   repo.ApprovalStatus
+	status   repoport.ApprovalStatus
 	approval authority.Approval
 }
 
 func newLeasing(t *testing.T) *leasing {
 	t.Helper()
-	h := &leasing{harness: newHarness(t), status: repo.ApprovalStatus{Revision: 4, Generation: 3, ApprovalPresent: true}}
-	h.identity = authority.PublicationIdentity{OwnerID: "owner", ComputerID: "computer"}
-	h.approval = authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3,
-		Capabilities: []authority.Capability{authority.List}, ExpiresAt: time.UnixMilli(1900000000000)}
+	h := &leasing{
+		harness: newHarness(t),
+		status: repoport.ApprovalStatus{
+			Revision:        4,
+			Generation:      3,
+			ApprovalPresent: true,
+		},
+	}
+	h.identity = authority.PublicationIdentity{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+	}
+	h.approval = authority.Approval{
+		OwnerID:      "owner",
+		ComputerID:   "computer",
+		Generation:   3,
+		Capabilities: []authority.Capability{authority.List},
+		ExpiresAt:    time.UnixMilli(1900000000000),
+	}
 	h.svc.activation.Revision = 1
-	h.svc.known = &publication.Known{Publication: leasePublication, Approval: h.approval.Clone()}
-	h.owner = func(int) (repo.ApprovalStatus, *authority.Approval) { return h.status, &h.approval }
+	h.svc.known = &publication.Known{
+		Publication: leasePublication,
+		Approval:    h.approval.Clone(),
+	}
+	h.owner = func(int) (repoport.ApprovalStatus, *authority.Approval) { return h.status, &h.approval }
 	return h
 }
 
@@ -120,8 +143,9 @@ func TestLeaseAcceptsOnlyAcknowledgedRenewals(t *testing.T) {
 	lease := h.lease(t)
 	inspect := func(*authority.Approval) error { return nil }
 	for _, step := range []struct {
-		revision, refreshes uint64
-		accepted            bool
+		revision  uint64
+		refreshes uint64
+		accepted  bool
 	}{{6, 0, true}, {7, 1, true}, {8, 2, true}, {9, 2, false}, {8, 3, false}, {8, 2, true}} {
 		h.status.Revision, h.svc.known.RefreshCount = step.revision, step.refreshes
 		if err := lease.WithCurrent(context.Background(), inspect); (err == nil) != step.accepted {
@@ -141,7 +165,7 @@ func TestLeaseRefusesEachCrossedFact(t *testing.T) {
 		"absent":         func(h *leasing) { h.status.ApprovalPresent = false },
 		"behind publish": func(h *leasing) { h.status.Revision = 3 },
 		"nil approval": func(h *leasing) {
-			h.owner = func(int) (repo.ApprovalStatus, *authority.Approval) { return h.status, nil }
+			h.owner = func(int) (repoport.ApprovalStatus, *authority.Approval) { return h.status, nil }
 		},
 		"owner":            func(h *leasing) { h.identity.OwnerID = "other" },
 		"computer":         func(h *leasing) { h.identity.ComputerID = "other" },
@@ -201,7 +225,10 @@ func TestWithdrawnReceiptCanBePinnedButCannotAuthorizeRefresh(t *testing.T) {
 	if out, err := h.svc.Lease(ctx, leasePublication); err != nil || out == nil {
 		t.Fatal("historical receipt", out, err)
 	}
-	s := Session[string]{Publications: h.svc, Authority: h.svc.Lease}
+	s := Session[string]{
+		Publications: h.svc,
+		Authority:    h.svc.Lease,
+	}
 	if err := s.SettingsCurrent(ctx, leasePublication); err == nil || h.ownerReads != 0 {
 		t.Fatal("withdrawn receipt reached refresh", err, h.ownerReads)
 	}

@@ -2,9 +2,9 @@
 
 package operation
 
-import "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+import repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 
 // Other systems have no private directory to keep the ledger in.
 func openFolder(string) (folder, error) {
-	return nil, repo.ErrOperationUnreadable
+	return nil, repoport.ErrOperationUnreadable
 }

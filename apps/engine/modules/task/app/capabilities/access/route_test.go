@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
@@ -16,15 +16,18 @@ func TestARouteIsTheSavedOneWhileItCoversTheBindingAndElseAnAgents(t *testing.T)
 	e.Published = nil
 	ctx, binding := context.Background(), e.Grant.Selection.Binding()
 	route, err := e.Access.Route(ctx, e.Saved, binding, false)
-	if err != nil || route != capability.HandoffGrants(e.Saved) || w.Looks() != 0 {
+	if err != nil || route != capabilityport.HandoffGrants(e.Saved) || w.Looks() != 0 {
 		t.Fatal(route, err, w.Looks())
 	}
 	other := binding
 	other.ProjectID = "another"
 	for name, c := range map[string]struct {
-		saved   capability.HandoffGrants
+		saved   capabilityport.HandoffGrants
 		binding task.Binding
-	}{"no route": {nil, binding}, "another binding": {e.Saved, other}} {
+	}{
+		"no route":        {nil, binding},
+		"another binding": {e.Saved, other},
+	} {
 		route, err := e.Access.Route(ctx, c.saved, c.binding, true)
 		if err != nil {
 			t.Fatal(name, err)

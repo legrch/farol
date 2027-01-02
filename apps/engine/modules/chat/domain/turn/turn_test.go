@@ -12,7 +12,15 @@ import (
 )
 
 func identity(n string) Identity {
-	return Identity{ProfileID: "fixture-profile", OwnerID: "fixture-owner", SessionID: "fixture-session", TaskID: "task-" + n, TurnID: "turn-" + n, OperationID: "operation-" + n, Generation: 7}
+	return Identity{
+		ProfileID:   "fixture-profile",
+		OwnerID:     "fixture-owner",
+		SessionID:   "fixture-session",
+		TaskID:      "task-" + n,
+		TurnID:      "turn-" + n,
+		OperationID: "operation-" + n,
+		Generation:  7,
+	}
 }
 
 var digest = strings.Repeat("a", 64)
@@ -27,12 +35,22 @@ func prepared(t *testing.T) (Turn, Binding) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := Reservation{Identity: turn.identity(), Ordinal: 1, Generation: 1, BackendGeneration: "fixture-backend"}
+	r := Reservation{
+		Identity:          turn.identity(),
+		Ordinal:           1,
+		Generation:        1,
+		BackendGeneration: "fixture-backend",
+	}
 	turn, err = turn.reserve(r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	turn, err = turn.Bind(r, Document{ViewID: "view-a", ViewGeneration: 2, DocumentGeneration: 3, ConversationID: "conversation-a"})
+	turn, err = turn.Bind(r, Document{
+		ViewID:             "view-a",
+		ViewGeneration:     2,
+		DocumentGeneration: 3,
+		ConversationID:     "conversation-a",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,17 +105,34 @@ func TestFixtures(t *testing.T) {
 				case "resume":
 					turn, err = turn.Resume(b)
 				case "complete":
-					turn, err = turn.Finish(b, Result{ID: "result-a", Outcome: Completed, Code: "COMPLETED"})
+					turn, err = turn.Finish(b, Result{
+						ID:      "result-a",
+						Outcome: Completed,
+						Code:    "COMPLETED",
+					})
 				case "refused":
-					turn, err = turn.Finish(b, Result{ID: "result-a", Outcome: Refused, Code: "PROVIDER_REFUSED"})
+					turn, err = turn.Finish(b, Result{
+						ID:      "result-a",
+						Outcome: Refused,
+						Code:    "PROVIDER_REFUSED",
+					})
 				case "lost-reply":
-					turn, err = turn.Finish(b, Result{ID: "result-a", Outcome: UnknownOutcome, Code: "SEND_REPLY_LOST"})
+					turn, err = turn.Finish(b, Result{
+						ID:      "result-a",
+						Outcome: UnknownOutcome,
+						Code:    "SEND_REPLY_LOST",
+					})
 				case "cancel":
 					turn, err = turn.Cancel("result-a")
 				case "ack":
 					turn, err = turn.Acknowledge(turn.identity(), "result-a")
 				case "quiescent":
-					turn, err = turn.Settle(QuiescenceEvidence{Binding: b, ResultID: "result-a", Sequence: turn.lastSequence + 1, Confirmed: true})
+					turn, err = turn.Settle(QuiescenceEvidence{
+						Binding:   b,
+						ResultID:  "result-a",
+						Sequence:  turn.lastSequence + 1,
+						Confirmed: true,
+					})
 				default:
 					t.Fatalf("unknown fixture event %q", event)
 				}
@@ -135,7 +170,11 @@ func TestActivationAcceptanceAndCompletion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := turn.Finish(b, Result{ID: "result-a", Outcome: Completed, Code: "COMPLETED"}); !errors.Is(err, domain.ErrTurnNoDelta) {
+	if _, err := turn.Finish(b, Result{
+		ID:      "result-a",
+		Outcome: Completed,
+		Code:    "COMPLETED",
+	}); !errors.Is(err, domain.ErrTurnNoDelta) {
 		t.Fatalf("empty completion: %v", err)
 	}
 }
@@ -235,7 +274,11 @@ func TestComputerResultBindsExactCallAndLostAckNeverResumes(t *testing.T) {
 	if _, err := resolved.Delta(b, 1); err != nil {
 		t.Fatal(err)
 	}
-	unknown, err := turn.Finish(b, Result{ID: "unknown-tool", Outcome: UnknownOutcome, Code: "TOOL_RESULT_ACK_LOST"})
+	unknown, err := turn.Finish(b, Result{
+		ID:      "unknown-tool",
+		Outcome: UnknownOutcome,
+		Code:    "TOOL_RESULT_ACK_LOST",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -313,7 +356,24 @@ func TestOneHomeAcceptanceAdoptsCIDWithoutChangingPhysicalIdentity(t *testing.T)
 	if _, err := adopted.Dispatch(adopted.binding); err == nil {
 		t.Fatal("adoption reopened Send")
 	}
-	for _, d := range []Document{{ProviderState: ProviderHome, ViewID: "v", ViewGeneration: 1, DocumentGeneration: 1, ConversationID: "fake"}, {ProviderState: ProviderBound, ViewID: "v", ViewGeneration: 1, DocumentGeneration: 1}, {ProviderState: "fake", ViewID: "v", ViewGeneration: 1, DocumentGeneration: 1, ConversationID: "real"}} {
+	for _, d := range []Document{{
+		ProviderState:      ProviderHome,
+		ViewID:             "v",
+		ViewGeneration:     1,
+		DocumentGeneration: 1,
+		ConversationID:     "fake",
+	}, {
+		ProviderState:      ProviderBound,
+		ViewID:             "v",
+		ViewGeneration:     1,
+		DocumentGeneration: 1,
+	}, {
+		ProviderState:      "fake",
+		ViewID:             "v",
+		ViewGeneration:     1,
+		DocumentGeneration: 1,
+		ConversationID:     "real",
+	}} {
 		if d.valid() {
 			t.Fatal("invalid provider state accepted")
 		}

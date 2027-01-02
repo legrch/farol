@@ -6,8 +6,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 )
 
-type ObserveCommand struct{ OperationID string }
-type ObserveResult struct{ access.Answer }
+type ObserveCommand struct {
+	OperationID string
+}
+type ObserveResult struct {
+	access.Answer
+}
 
 // Observe never starts work. A live connection or an owner's Stop retires
 // the notice permanently, even if the connector later disappears.
@@ -16,7 +20,10 @@ func (s *Service) Observe(ctx context.Context, cmd ObserveCommand) (*ObserveResu
 	r := s.results[cmd.OperationID]
 	if r == nil {
 		s.mu.Unlock()
-		return &ObserveResult{access.Answer{OperationID: cmd.OperationID, State: "unknown"}}, nil
+		return &ObserveResult{access.Answer{
+			OperationID: cmd.OperationID,
+			State:       "unknown",
+		}}, nil
 	}
 	a := r.answer
 	s.mu.Unlock()

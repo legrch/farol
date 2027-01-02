@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	"github.com/legrch/farol/tests/support/retained"
 )
@@ -22,7 +22,10 @@ func TestBoundsRetentionAndDeletesOnlyTheExactTask(t *testing.T) {
 	holds(t, s, binding, "checkpoint-1", false)
 	holds(t, s, binding, "checkpoint-2", true)
 	other := otherBinding("task-harbor")
-	check(t, s.Save(ctx, repo.ContextSaveParams{Next: session.New(other), Grant: nil}))
+	check(t, s.Save(ctx, repoport.ContextSaveParams{
+		Next:  session.New(other),
+		Grant: nil,
+	}))
 	check(t, s.PutCheckpoint(ctx, loose(t, other, "checkpoint-harbor", 4000)))
 	check(t, s.DeleteTask(ctx, binding))
 	check(t, s.DeleteTask(ctx, binding))
@@ -31,13 +34,19 @@ func TestBoundsRetentionAndDeletesOnlyTheExactTask(t *testing.T) {
 	}
 	holds(t, s, binding, "checkpoint-3", false)
 	for i := 1; i <= 3; i++ {
-		if _, found, err := s.Source(ctx, repo.TraceParams{Binding: binding, OperationID: numbered(i).OperationID}); found || err != nil {
+		if _, found, err := s.Source(ctx, repoport.TraceParams{
+			Binding:     binding,
+			OperationID: numbered(i).OperationID,
+		}); found || err != nil {
 			t.Error(found, err)
 		}
 	}
 	holds(t, s, other, "checkpoint-harbor", true)
 	// A task that comes back is made durable again.
-	check(t, s.Save(ctx, repo.ContextSaveParams{Next: session.New(binding), Grant: nil}))
+	check(t, s.Save(ctx, repoport.ContextSaveParams{
+		Next:  session.New(binding),
+		Grant: nil,
+	}))
 }
 
 // Three compactions under a retention of two, the third left in a state that
@@ -65,7 +74,11 @@ func TestKeepsEverythingWhileAnOperationIsNotProvenOver(t *testing.T) {
 			cycle(t, s, 1)
 			cycle(t, s, 2)
 			cycle(t, s, 3)
-			got, err := s.Admit(ctx, session.Admission{Binding: binding, SourceEpoch: 3, Request: numbered(3)})
+			got, err := s.Admit(ctx, session.Admission{
+				Binding:     binding,
+				SourceEpoch: 3,
+				Request:     numbered(3),
+			})
 			check(t, err)
 			if got.Grant == nil {
 				t.Fatalf("%+v", got)
@@ -77,16 +90,30 @@ func TestKeepsEverythingWhileAnOperationIsNotProvenOver(t *testing.T) {
 			}
 			current, _, err := s.Load(ctx, binding)
 			check(t, err)
-			current = retained.Stored(current, codec.Member{Name: "epoch", Value: float64(current.SourceEpoch() + 1)})
-			check(t, s.Save(ctx, repo.ContextSaveParams{Next: current, Grant: nil}))
+			current = retained.Stored(current, codec.Member{
+				Name:  "epoch",
+				Value: float64(current.SourceEpoch() + 1),
+			})
+			check(t, s.Save(ctx, repoport.ContextSaveParams{
+				Next:  current,
+				Grant: nil,
+			}))
 		}, ""},
 		"admission changed": {func(t *testing.T, s *Repo) {
 			for i := 1; i <= 3; i++ {
 				cycle(t, s, i)
 			}
 			request := numbered(1)
-			path, _ := s.admissionFiles(session.Admission{Binding: binding, SourceEpoch: 1, Request: request})
-			data, err := EncodeAdmission(session.Admission{Binding: binding, SourceEpoch: 2, Request: request})
+			path, _ := s.admissionFiles(session.Admission{
+				Binding:     binding,
+				SourceEpoch: 1,
+				Request:     request,
+			})
+			data, err := EncodeAdmission(session.Admission{
+				Binding:     binding,
+				SourceEpoch: 2,
+				Request:     request,
+			})
 			check(t, err)
 			put(t, path, string(data), 0o600)
 		}, "CONTEXT_COMPLETION_ADMISSION_MISMATCH"},
@@ -141,7 +168,10 @@ func TestListsEveryTaskDirectory(t *testing.T) {
 	if got, err := s.Tasks(ctx); len(got) != 0 || err != nil {
 		t.Fatal(got, err)
 	}
-	check(t, s.Save(ctx, repo.ContextSaveParams{Next: session.New(binding), Grant: nil}))
+	check(t, s.Save(ctx, repoport.ContextSaveParams{
+		Next:  session.New(binding),
+		Grant: nil,
+	}))
 	broken := strings.Repeat("0", 64)
 	check(t, os.Mkdir(s.layout.Tasks()+"/"+broken, 0o700))
 	put(t, s.layout.Tasks()+"/"+strings.Repeat("1", 64), "not a directory", 0o600)
@@ -176,7 +206,10 @@ func TestRefusesToDeleteWhatIsNotItsOwnDirectory(t *testing.T) {
 // A removal that cannot be made durable may or may not have happened.
 func TestAnUndurableRemovalIsUnproven(t *testing.T) {
 	s := opened(t, root(t))
-	check(t, s.Save(ctx, repo.ContextSaveParams{Next: session.New(binding), Grant: nil}))
+	check(t, s.Save(ctx, repoport.ContextSaveParams{
+		Next:  session.New(binding),
+		Grant: nil,
+	}))
 	s.disk.around = func(step string, do func() error) error {
 		if step == "parent" {
 			return errors.New("no sync")

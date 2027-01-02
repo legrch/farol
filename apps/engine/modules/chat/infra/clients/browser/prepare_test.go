@@ -16,7 +16,16 @@ func TestVerificationAndPreparationRejectCrossedEvidence(t *testing.T) {
 			a, e, _ := adapterFixture(t)
 			e.hook = func(_ context.Context, cmd browser.Command) (browser.Reply, error) {
 				r := cmd.(browser.VerifySendCommand)
-				v := browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: exchangeFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: "proof"}
+				v := browser.SendVerification{
+					Binding:            r.Binding,
+					Pinned:             r.Requested,
+					Required:           r.Required,
+					Observed:           exchangeFacts(r.Requested),
+					PreviousUserTurnID: r.PreviousUserTurnID,
+					PreviousReplyID:    r.PreviousReplyID,
+					IntentDigest:       r.IntentDigest,
+					EvidenceID:         "proof",
+				}
 				switch fault {
 				case "account":
 					v.Pinned.AccountID = "other"
@@ -53,7 +62,11 @@ func TestVerificationAndPreparationRejectCrossedEvidence(t *testing.T) {
 				r := cmd.(browser.PrepareCommand)
 				b := bindingFixture()
 				b.Reservation = r.Lease
-				reply := browser.PreparedReply{Saved: true, Readiness: "ready", Binding: b}
+				reply := browser.PreparedReply{
+					Saved:     true,
+					Readiness: "ready",
+					Binding:   b,
+				}
 				switch fault {
 				case "saved":
 					reply.Saved = false
@@ -68,7 +81,23 @@ func TestVerificationAndPreparationRejectCrossedEvidence(t *testing.T) {
 				}
 				return reply, nil
 			}
-			r := browser.PrepareCommand{Lease: leaseFixture(), Target: conversation.Target{Required: selection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Mode: conversation.OwnedSaved, ConversationID: "conversation", PreviousUserTurnID: "u", PreviousReplyID: "r", Selection: selectionFixture()}, DeadlineMillis: deadline}
+			r := browser.PrepareCommand{
+				Lease: leaseFixture(),
+				Target: conversation.Target{
+					Required: selection.RequiredControls{
+						Model:     true,
+						Effort:    true,
+						Mode:      true,
+						Connector: true,
+					},
+					Mode:               conversation.OwnedSaved,
+					ConversationID:     "conversation",
+					PreviousUserTurnID: "u",
+					PreviousReplyID:    "r",
+					Selection:          selectionFixture(),
+				},
+				DeadlineMillis: deadline,
+			}
 			if result, err := a.Prepare(r); result != nil || err != Unsettled {
 				t.Fatal("crossed preparation accepted")
 			}

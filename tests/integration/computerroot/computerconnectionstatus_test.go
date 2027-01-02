@@ -63,7 +63,10 @@ func TestConnectorSocketObservationRechecksCurrentAuthority(t *testing.T) {
 				cancel()
 			}
 			raw, _ := json.Marshal(query)
-			out, err := endpoint.methods["computer.connector.verification"].Handle(ctx, envelope.Request{RequestID: "observe", Body: raw})
+			out, err := endpoint.methods["computer.connector.verification"].Handle(ctx, envelope.Request{
+				RequestID: "observe",
+				Body:      raw,
+			})
 			if err == nil && out != nil && out.Status == "ok" {
 				t.Fatal("invalid current authority disclosed observation")
 			}

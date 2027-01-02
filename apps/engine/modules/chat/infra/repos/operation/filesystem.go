@@ -7,12 +7,13 @@ import (
 	"io/fs"
 	"os"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"golang.org/x/sys/unix"
+
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/durable"
 	"github.com/legrch/farol/pkg/limit"
-	"golang.org/x/sys/unix"
 )
 
 // directoryHandle gives the held directory the errors of this store.
@@ -25,7 +26,7 @@ type directoryHandle struct {
 func openFolder(path string) (folder, error) {
 	err := durable.Private(path)
 	if errors.Is(err, durable.ErrForeign) {
-		return nil, repo.ErrOperationUnsafe
+		return nil, repoport.ErrOperationUnsafe
 	}
 	if err != nil {
 		return nil, unreadable(err)
@@ -42,7 +43,7 @@ func openFolder(path string) (folder, error) {
 func (d directoryHandle) named() error {
 	err := d.held.Named()
 	if errors.Is(err, durable.ErrMoved) {
-		return repo.ErrOperationUnsafe
+		return repoport.ErrOperationUnsafe
 	}
 	if err != nil {
 		return unreadable(err)
@@ -63,8 +64,13 @@ func (d directoryHandle) stat(name string) (entry, error) {
 
 func describe(info unix.Stat_t) entry {
 	return entry{
-		device: uint64(info.Dev), inode: uint64(info.Ino), mode: uint32(info.Mode), user: info.Uid, group: info.Gid,
-		changed: info.Ctim.Nano(), size: info.Size,
+		device:  uint64(info.Dev),
+		inode:   uint64(info.Ino),
+		mode:    uint32(info.Mode),
+		user:    info.Uid,
+		group:   info.Gid,
+		changed: info.Ctim.Nano(),
+		size:    info.Size,
 		private: descriptor.Plain(info),
 	}
 }
@@ -76,7 +82,7 @@ func (d directoryHandle) private(name string) (*os.File, error) {
 	case errors.Is(err, unix.ENOENT):
 		return nil, fs.ErrNotExist
 	case errors.Is(err, unix.ELOOP):
-		return nil, repo.ErrOperationUnsafe
+		return nil, repoport.ErrOperationUnsafe
 	case err != nil:
 		return nil, unreadable(err)
 	}
@@ -85,7 +91,7 @@ func (d directoryHandle) private(name string) (*os.File, error) {
 	case err != nil:
 		return nil, unreadable(errors.Join(err, opened.Close()))
 	case !describe(info).private:
-		return nil, errors.Join(repo.ErrOperationUnsafe, opened.Close())
+		return nil, errors.Join(repoport.ErrOperationUnsafe, opened.Close())
 	}
 	return opened, nil
 }
@@ -98,7 +104,7 @@ func (d directoryHandle) read(name string) ([]byte, error) {
 	defer opened.Close()
 	data, err := limit.Read(opened, operation.RecordBytes)
 	if errors.Is(err, limit.ErrTooLarge) {
-		return nil, repo.ErrOperationCorrupt
+		return nil, repoport.ErrOperationCorrupt
 	}
 	if err != nil {
 		return nil, unreadable(err)

@@ -35,7 +35,10 @@ func TestContinueStartsTheNextTurnAfterEveryEnd(t *testing.T) {
 			if out, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "next", "steer")); err != nil || out.Receipt.State != task.Known {
 				t.Fatal("the new turn takes no message", out, err)
 			}
-			first, err := e.call(handofffixture.Allowed).Result(context.Background(), ResultCommand{TaskID: id, DispatchID: "op"})
+			first, err := e.call(handofffixture.Allowed).Result(context.Background(), ResultCommand{
+				TaskID:     id,
+				DispatchID: "op",
+			})
 			if err != nil || !first.Retained || first.Lifecycle != end || first.Text != "first result" {
 				t.Fatal("the first result was lost", first, err)
 			}
@@ -64,13 +67,19 @@ func TestStaleAcknowledgementCannotGiveTheThirdRunTheFirstAnswer(t *testing.T) {
 	pending := e.Bytes()
 	e = e.restart()
 	call := e.call(handofffixture.Allowed)
-	if got, err := call.Result(ctx, ResultCommand{TaskID: id, DispatchID: "third"}); !errors.Is(err, domain.ErrUnknown) || got != nil {
+	if got, err := call.Result(ctx, ResultCommand{
+		TaskID:     id,
+		DispatchID: "third",
+	}); !errors.Is(err, domain.ErrUnknown) || got != nil {
 		t.Fatal("third inherited an answer", got, err)
 	}
 	if s := e.status(id); s.Row.Pending != task.Continue || s.Row.DispatchID != "second" || s.Row.Lifecycle != task.Completed || s.Reference != second.Reference {
 		t.Fatal(s)
 	}
-	if got, err := call.Result(ctx, ResultCommand{TaskID: id, DispatchID: "second"}); err != nil || got.Text != "second answer" {
+	if got, err := call.Result(ctx, ResultCommand{
+		TaskID:     id,
+		DispatchID: "second",
+	}); err != nil || got.Text != "second answer" {
 		t.Fatal(got, err)
 	}
 	if out, err := call.Continue(ctx, third); err != nil || out.Receipt.State != task.Uncertain {

@@ -12,8 +12,17 @@ import (
 func TestOwnerConfigSourceVectors(t *testing.T) {
 	// Verbatim values from tests/fixtures/task-policy.ts; no TS runtime is used.
 	const owner = `{"defaultHarness":"codex","harnesses":{"codex":{"defaultModel":"luna","models":{"luna":{"model":"gpt-6-luna","defaultEffort":"medium"},"sol":{"model":"gpt-6-sol","defaultEffort":"high"},"simple":{"model":"fixture-no-effort"}}}}}`
-	s := policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{"codex"}})
-	for _, tc := range []struct{ request, alias, model, effort string }{
+	s := policycap.New(policycap.Deps{
+		Decoder:   policyclient.JSONDecoder{},
+		Digester:  policyclient.SHA256Digester{},
+		Supported: []string{"codex"},
+	})
+	for _, tc := range []struct {
+		request string
+		alias   string
+		model   string
+		effort  string
+	}{
 		{`{}`, "luna", "gpt-6-luna", "medium"},
 		{`{"model":"sol","effort":"xhigh"}`, "sol", "gpt-6-sol", "xhigh"},
 		{`{"model":"sol"}`, "sol", "gpt-6-sol", "high"},
@@ -46,7 +55,11 @@ func TestOwnerConfigSourceVectors(t *testing.T) {
 	}
 	const controlled = `{"defaultHarness":"browser","harnesses":{"browser":{"defaultModel":"chatgpt","models":{"chatgpt":{"model":"controlled-model","defaultEffort":"low"}}}}}`
 	const identity = `["farol-task-policy/1","browser",[["browser","chatgpt",[["chatgpt","controlled-model","low"]]]]]`
-	r := resolved(policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{"browser"}}), []byte(controlled), []byte(`{}`))
+	r := resolved(policycap.New(policycap.Deps{
+		Decoder:   policyclient.JSONDecoder{},
+		Digester:  policyclient.SHA256Digester{},
+		Supported: []string{"browser"},
+	}), []byte(controlled), []byte(`{}`))
 	if r.Status != policy.Ready || r.ConfigSHA256 != sum(identity) || r.ConfigSHA256 != "5bf5b497b199cfac19cccadec8ca426f7da9cbbe97b96eeec15364b138809e3e" {
 		t.Fatalf("controlled source vector: %+v", r)
 	}

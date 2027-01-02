@@ -18,7 +18,10 @@ type Grants struct {
 
 // New holds nothing.
 func New() *Grants {
-	return &Grants{participants: map[string]authority.Participant{}, approvals: map[string]authority.Approval{}}
+	return &Grants{
+		participants: map[string]authority.Participant{},
+		approvals:    map[string]authority.Approval{},
+	}
 }
 func (r *Grants) PutParticipant(value authority.Participant) {
 	r.mutex.Lock()

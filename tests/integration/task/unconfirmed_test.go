@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 )
 
 // A publication whose Store status cannot confirm the write is unknown under
@@ -18,9 +18,11 @@ func TestPublicationWithoutConfirmedStoreStateIsUnknown(t *testing.T) {
 	}
 }
 
-type unconfirmedPublicationStore struct{ *taskPublicationStore }
+type unconfirmedPublicationStore struct {
+	*taskPublicationStore
+}
 
-func (s unconfirmedPublicationStore) Status(ctx context.Context) (access.Status, error) {
+func (s unconfirmedPublicationStore) Status(ctx context.Context) (accessrepo.Status, error) {
 	status, err := s.taskPublicationStore.Status(ctx)
 	if s.updates > 0 {
 		status.Revision++

@@ -6,25 +6,37 @@ import (
 	"sync"
 	"testing"
 
+	"golang.org/x/sys/unix"
+
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/pkg/envelope"
-	"golang.org/x/sys/unix"
 )
 
 // NATIVE TESTS: NOT RUN in the bounded connector writer task. These use the
 // existing disposable native Store fixture. They do not qualify transport auth,
 // actual host lifecycle, an MCP client, an installed app or a provider route.
-func connectorInput(f stateFixture) capability.ConnectorLaunch {
-	return capability.ConnectorLaunch{
-		Host:      connector.Host{Client: identity.ChatGPT, ProfileID: testBinding.ProfileID, BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", ConnectorGeneration: 1, LaunchDigest: "digest"},
-		Admission: f.admission, Participant: f.participant, TurnCorrelation: "root-correlation", Approval: f.approval,
+func connectorInput(f stateFixture) capabilityport.ConnectorLaunch {
+	return capabilityport.ConnectorLaunch{
+		Host: connector.Host{
+			Client:              identity.ChatGPT,
+			ProfileID:           testBinding.ProfileID,
+			BackendGeneration:   "backend",
+			BuildID:             "build",
+			RuntimeID:           "runtime",
+			ConnectorGeneration: 1,
+			LaunchDigest:        "digest",
+		},
+		Admission:       f.admission,
+		Participant:     f.participant,
+		TurnCorrelation: "root-correlation",
+		Approval:        f.approval,
 	}
 }
 

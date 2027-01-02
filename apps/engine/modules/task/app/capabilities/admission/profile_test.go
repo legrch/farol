@@ -5,15 +5,18 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 func TestProfileHandsOutTheOriginalOwnerAndRoute(t *testing.T) {
 	j, _ := filesystemFixture(t)
-	p := &Profile{Journal: j, NewStanding: func() client.AdmissionStanding { return &atomic.Pointer[task.Standing]{} }}
+	p := &Profile{
+		Journal:     j,
+		NewStanding: func() clientport.AdmissionStanding { return &atomic.Pointer[task.Standing]{} },
+	}
 	if o, err := p.Owner(""); o != nil || !errors.Is(err, domain.ErrInvalid) {
 		t.Fatal(o, err)
 	}
@@ -54,7 +57,10 @@ func TestProfileRetiresOnlyWhatItWasGiven(t *testing.T) {
 
 func TestProfileReportsTheJournalItCannotRead(t *testing.T) {
 	j, m := filesystemFixture(t)
-	p := &Profile{Journal: j, NewStanding: func() client.AdmissionStanding { return &atomic.Pointer[task.Standing]{} }}
+	p := &Profile{
+		Journal:     j,
+		NewStanding: func() clientport.AdmissionStanding { return &atomic.Pointer[task.Standing]{} },
+	}
 	if p.Unreadable() {
 		t.Fatal("fresh journal unreadable")
 	}
@@ -68,7 +74,10 @@ func TestProfileReportsTheJournalItCannotRead(t *testing.T) {
 func TestProfileListsAndReadsItsJournal(t *testing.T) {
 	j, _ := filesystemFixture(t)
 	filesystemLaunch(t, j, task.Codex)
-	var profile capability.ProfileJournal = &Profile{Journal: j, NewStanding: func() client.AdmissionStanding { return &atomic.Pointer[task.Standing]{} }}
+	var profile capabilityport.ProfileJournal = &Profile{
+		Journal:     j,
+		NewStanding: func() clientport.AdmissionStanding { return &atomic.Pointer[task.Standing]{} },
+	}
 	if rows, err := profile.List(filesystemCtx); err != nil || len(rows) != 1 {
 		t.Fatal(rows, err)
 	}

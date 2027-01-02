@@ -18,7 +18,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
+	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -28,7 +28,7 @@ func another(t *testing.T, base string, n int) (string, authority.RootIdentity) 
 	t.Helper()
 	root := filepath.Join(base, fmt.Sprint("folder", n))
 	must(t, os.Mkdir(root, 0o700))
-	identity, err := folder.Roots{}.Identity(root)
+	identity, err := folderrepo.Roots{}.Identity(root)
 	must(t, err)
 	return root, identity
 }
@@ -37,11 +37,21 @@ func another(t *testing.T, base string, n int) (string, authority.RootIdentity) 
 func (c *composed) add(operation, root string, identity authority.RootIdentity) wire.ComputerAuthorityChanged {
 	c.t.Helper()
 	body, err := json.Marshal(map[string]any{"command": `{"kind":"computer.add-workspace","access":"read"}`,
-		"add": map[string]any{"access": "read", "picked": map[string]any{"answer": "chosen", "root": root, "label": "More",
-			"identity": map[string]any{"device": identity.Device, "inode": identity.Inode}}}})
+		"add": map[string]any{
+			"access": "read",
+			"picked": map[string]any{
+				"answer":   "chosen",
+				"root":     root,
+				"label":    "More",
+				"identity": map[string]any{"device": identity.Device, "inode": identity.Inode},
+			},
+		}})
 	must(c.t, err)
 	outcome, err := c.change["computer.authority.change"].Handle(context.Background(),
-		envelope.Request{OperationID: operation, Body: body})
+		envelope.Request{
+			OperationID: operation,
+			Body:        body,
+		})
 	must(c.t, err)
 	var changed wire.ComputerAuthorityChanged
 	must(c.t, json.Unmarshal(outcome.Data, &changed))
@@ -57,8 +67,13 @@ func full(t *testing.T) (*composed, string) {
 	for i := 2; i <= authority.ApprovedWorkspaces; i++ {
 		root, identity := another(t, base, i)
 		added := c.owner.Record(context.Background(), request.Added(settings.AddCommand{
-			WorkspaceID: fmt.Sprintf("00000000-0000-4000-8000-%012d", i+100), Root: root, Label: "More", Home: "/nonexistent-home",
-			Access: authority.ReadAccess, RootIdentity: &identity}))
+			WorkspaceID:  fmt.Sprintf("00000000-0000-4000-8000-%012d", i+100),
+			Root:         root,
+			Label:        "More",
+			Home:         "/nonexistent-home",
+			Access:       authority.ReadAccess,
+			RootIdentity: &identity,
+		}))
 		if added.Status != connector.RecordDone {
 			t.Fatal(i, added.Status, added.Code)
 		}
@@ -130,12 +145,21 @@ func two(t *testing.T) (*composed, map[string]string) {
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	must(t, err)
 	root, identity := another(t, base, 2)
-	added := c.owner.Record(context.Background(), request.Added(settings.AddCommand{WorkspaceID: secondFolder,
-		Root: root, Label: "More", Home: "/nonexistent-home", Access: authority.ReadAccess, RootIdentity: &identity}))
+	added := c.owner.Record(context.Background(), request.Added(settings.AddCommand{
+		WorkspaceID:  secondFolder,
+		Root:         root,
+		Label:        "More",
+		Home:         "/nonexistent-home",
+		Access:       authority.ReadAccess,
+		RootIdentity: &identity,
+	}))
 	if added.Status != connector.RecordDone {
 		t.Fatal(added.Status, added.Code)
 	}
-	return c, map[string]string{composedFolder: filepath.Join(c.base, "home", "work"), secondFolder: root}
+	return c, map[string]string{
+		composedFolder: filepath.Join(c.base, "home", "work"),
+		secondFolder:   root,
+	}
 }
 
 func inside(root string, n int) []string {
@@ -149,15 +173,25 @@ func inside(root string, n int) []string {
 // exclude is the window replacing the excluded paths of a folder.
 func (c *composed) exclude(operation, id string, paths []string) wire.ComputerAuthorityChanged {
 	c.t.Helper()
-	input, err := json.Marshal(map[string]any{"workspaceId": id, "excludedPaths": paths})
+	input, err := json.Marshal(map[string]any{
+		"workspaceId":   id,
+		"excludedPaths": paths,
+	})
 	must(c.t, err)
-	command, err := json.Marshal(map[string]any{"kind": "computer.update-exclusions", "workspaceId": id, "excludedPaths": paths})
+	command, err := json.Marshal(map[string]any{
+		"kind":          "computer.update-exclusions",
+		"workspaceId":   id,
+		"excludedPaths": paths,
+	})
 	must(c.t, err)
 	body, err := json.Marshal(map[string]any{"command": string(command),
 		"change": map[string]any{"kind": "exclude", "now": "2026-12-24T09:00:00.000Z", "input": string(input)}})
 	must(c.t, err)
 	outcome, err := c.change["computer.authority.change"].Handle(context.Background(),
-		envelope.Request{OperationID: operation, Body: body})
+		envelope.Request{
+			OperationID: operation,
+			Body:        body,
+		})
 	must(c.t, err)
 	var changed wire.ComputerAuthorityChanged
 	must(c.t, json.Unmarshal(outcome.Data, &changed))
@@ -226,7 +260,10 @@ func (c *composed) verify(operation, id string) wire.ComputerAuthorityChanged {
 		"verify": map[string]any{"workspaceId": id}})
 	must(c.t, err)
 	outcome, err := c.change["computer.authority.change"].Handle(context.Background(),
-		envelope.Request{OperationID: operation, Body: body})
+		envelope.Request{
+			OperationID: operation,
+			Body:        body,
+		})
 	must(c.t, err)
 	var changed wire.ComputerAuthorityChanged
 	must(c.t, json.Unmarshal(outcome.Data, &changed))

@@ -1,14 +1,14 @@
 package capability
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
+	peerport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 )
 
 // Preview is the one read-only task that may still be sent, or was.
 type Preview struct {
 	ID      string
-	Receipt peer.ReadReceipt
+	Receipt peerport.ReadReceipt
 	Prompt  string
 	// Approval is the one confirmation asked for, and what came of it.
 	Approval *PreviewApproval

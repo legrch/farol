@@ -20,9 +20,21 @@ func TestAnsweredTakesOnlyAnOutcomeOfThePendingEdit(t *testing.T) {
 	p := pending()
 	completed := func() *mutation.Outcome {
 		before := p.BeforeSHA256
-		return &mutation.Outcome{OperationID: p.OperationID, WorkspaceID: p.WorkspaceID, ComputerGeneration: p.ComputerGeneration, Phase: "completed",
-			Publication: "durable", Receipt: &mutation.Receipt{Operation: "edit", RelativePath: p.RelativePath, Bytes: 3, Replacements: 1,
-				BeforeSHA256: &before, AfterSHA256: strings.Repeat("b", 64)}}
+		return &mutation.Outcome{
+			OperationID:        p.OperationID,
+			WorkspaceID:        p.WorkspaceID,
+			ComputerGeneration: p.ComputerGeneration,
+			Phase:              "completed",
+			Publication:        "durable",
+			Receipt: &mutation.Receipt{
+				Operation:    "edit",
+				RelativePath: p.RelativePath,
+				Bytes:        3,
+				Replacements: 1,
+				BeforeSHA256: &before,
+				AfterSHA256:  strings.Repeat("b", 64),
+			},
+		}
 	}
 	if !p.Answered("owner", second, completed()) || p.Answered("owner", second, nil) || p.Answered("", second, completed()) {
 		t.Fatal("the plain answers")
@@ -38,7 +50,10 @@ func TestAnsweredTakesOnlyAnOutcomeOfThePendingEdit(t *testing.T) {
 		"kind":        func(o *mutation.Outcome) { o.Receipt.Operation = "write" },
 		"nothing":     func(o *mutation.Outcome) { o.Receipt.Replacements = 0 },
 		"shape": func(o *mutation.Outcome) {
-			o.Failure = &mutation.Failure{Code: "WORKSPACE_EDIT_NO_MATCH", Source: "native-workspace"}
+			o.Failure = &mutation.Failure{
+				Code:   "WORKSPACE_EDIT_NO_MATCH",
+				Source: "native-workspace",
+			}
 		},
 	} {
 		out := completed()

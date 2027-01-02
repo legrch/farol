@@ -11,7 +11,11 @@ import (
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 )
 
-var statuses = map[connectioncap.Status]string{connectioncap.Done: "done", connectioncap.Refused: "refused", connectioncap.Unknown: "unknown"}
+var statuses = map[connectioncap.Status]string{
+	connectioncap.Done:    "done",
+	connectioncap.Refused: "refused",
+	connectioncap.Unknown: "unknown",
+}
 
 // text is a string of a file or a process as a message holds it.
 func text(held string) string {
@@ -46,21 +50,32 @@ func attempt(held *connection.Attempt) *computerv1.ConnectorAttempt {
 	if held == nil {
 		return nil
 	}
-	return &computerv1.ConnectorAttempt{RequestId: text(held.RequestID), OperationId: text(held.OperationID), Unknown: held.Unknown}
+	return &computerv1.ConnectorAttempt{
+		RequestId:   text(held.RequestID),
+		OperationId: text(held.OperationID),
+		Unknown:     held.Unknown,
+	}
 }
 
 func evidence(held *connection.Evidence) *computerv1.ConnectorEvidence {
 	if held == nil {
 		return nil
 	}
-	return &computerv1.ConnectorEvidence{RuntimeGeneration: text(held.RuntimeGeneration),
-		ComputerGeneration: held.ComputerGeneration, BuildId: text(held.BuildID)}
+	return &computerv1.ConnectorEvidence{
+		RuntimeGeneration:  text(held.RuntimeGeneration),
+		ComputerGeneration: held.ComputerGeneration,
+		BuildId:            text(held.BuildID),
+	}
 }
 
 func binding(held identity.Binding) *computerv1.ConnectorBinding {
-	return &computerv1.ConnectorBinding{BuildId: text(held.BuildID), ProfileId: text(held.ProfileID),
-		BackendGeneration: text(held.BackendGeneration), RuntimeId: text(held.RuntimeID),
-		ConnectorGeneration: text(held.ConnectorGeneration)}
+	return &computerv1.ConnectorBinding{
+		BuildId:             text(held.BuildID),
+		ProfileId:           text(held.ProfileID),
+		BackendGeneration:   text(held.BackendGeneration),
+		RuntimeId:           text(held.RuntimeID),
+		ConnectorGeneration: text(held.ConnectorGeneration),
+	}
 }
 
 // session is nil where none was opened in this run.
@@ -68,7 +83,11 @@ func session(held connector.Session) *computerv1.ConnectorSession {
 	if held == (connector.Session{}) {
 		return nil
 	}
-	return &computerv1.ConnectorSession{Binding: binding(held.Binding), Open: held.Open, Ended: optional(string(held.Ended))}
+	return &computerv1.ConnectorSession{
+		Binding: binding(held.Binding),
+		Open:    held.Open,
+		Ended:   optional(string(held.Ended)),
+	}
 }
 
 func restarts(taken connector.Restarts) []*computerv1.ConnectorRestart {

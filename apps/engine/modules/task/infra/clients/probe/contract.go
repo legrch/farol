@@ -124,15 +124,19 @@ func (read source) handoff(output string) (codex.Witness, error) {
 	if !handsOff(client, by) {
 		return codex.Witness{}, refuse(codex.HandoffLacking)
 	}
-	return codex.Witness{BaseSchemaSHA256: base, SchemaSHA256: digest(files, base)}, nil
+	return codex.Witness{
+		BaseSchemaSHA256: base,
+		SchemaSHA256:     digest(files, base),
+	}, nil
 }
 
 // control is one further proof over the handoff: its files, what they must say
 // and the code of a Codex that lacks it.
 type control struct {
-	kind, lacking string
-	files         []string
-	proves        func(schemas) bool
+	kind    string
+	lacking string
+	files   []string
+	proves  func(schemas) bool
 }
 
 func (read source) control(output string, c control) (codex.Witness, error) {
@@ -155,24 +159,32 @@ func (read source) control(output string, c control) (codex.Witness, error) {
 	if !c.proves(by) {
 		return codex.Witness{}, refuse(c.lacking)
 	}
-	return codex.Witness{BaseSchemaSHA256: before.SchemaSHA256, SchemaSHA256: digest(files, c.kind, before.SchemaSHA256)}, nil
+	return codex.Witness{
+		BaseSchemaSHA256: before.SchemaSHA256,
+		SchemaSHA256:     digest(files, c.kind, before.SchemaSHA256),
+	}, nil
 }
 
 // followup: a completed parent is found through its turns, latest first.
-var followup = control{kind: codex.FollowupKind, lacking: codex.FollowupLacking,
-	files: []string{"ClientRequest.json", "v2/ThreadTurnsListParams.json", "v2/ThreadTurnsListResponse.json", "v2/TurnStartParams.json", "v2/TurnStartResponse.json"},
+var followup = control{
+	kind:    codex.FollowupKind,
+	lacking: codex.FollowupLacking,
+	files:   []string{"ClientRequest.json", "v2/ThreadTurnsListParams.json", "v2/ThreadTurnsListResponse.json", "v2/TurnStartParams.json", "v2/TurnStartResponse.json"},
 	proves: func(read schemas) bool {
 		client, turns := read["ClientRequest.json"], read.of("ThreadTurnsListParams", "")
 		return requests(client, "thread/turns/list", "ThreadTurnsListParams", turns) &&
 			requests(client, "turn/start", "TurnStartParams", read.of("TurnStartParams", "")) &&
 			shaped(child(turns, "properties", "sortDirection"), "nullable-ref:SortDirection") &&
 			admits(child(turns, "definitions", "SortDirection"), "desc")
-	}}
+	},
+}
 
 // interrupt: the request takes the thread and the turn and nothing else, and a
 // turn can be reported interrupted.
-var interrupt = control{kind: codex.InterruptKind, lacking: codex.InterruptLacking,
-	files: []string{"ClientRequest.json", "v2/TurnInterruptParams.json", "v2/TurnInterruptResponse.json", "v2/ThreadTurnsListResponse.json"},
+var interrupt = control{
+	kind:    codex.InterruptKind,
+	lacking: codex.InterruptLacking,
+	files:   []string{"ClientRequest.json", "v2/TurnInterruptParams.json", "v2/TurnInterruptResponse.json", "v2/ThreadTurnsListResponse.json"},
 	proves: func(read schemas) bool {
 		params := read.of("TurnInterruptParams", "")
 		return requests(read["ClientRequest.json"], "turn/interrupt", "TurnInterruptParams", params) &&
@@ -181,12 +193,15 @@ var interrupt = control{kind: codex.InterruptKind, lacking: codex.InterruptLacki
 			len(list(child(params, "required"))) == 2 && required(params, "threadId", "turnId") &&
 			child(read.of("TurnInterruptResponse", ""), "type") == any("object") &&
 			admits(read.of("ThreadTurnsListResponse", "TurnStatus"), "interrupted")
-	}}
+	},
+}
 
 // message: a turn start and a steer take a client message ID, the turn's user
 // message gives it back and its items can be asked oldest first.
-var message = control{kind: codex.MessageKind, lacking: codex.MessageLacking,
-	files: []string{"v2/TurnStartParams.json", "v2/TurnSteerParams.json", "v2/ThreadItemsListParams.json", "v2/ThreadItemsListResponse.json"},
+var message = control{
+	kind:    codex.MessageKind,
+	lacking: codex.MessageLacking,
+	files:   []string{"v2/TurnStartParams.json", "v2/TurnSteerParams.json", "v2/ThreadItemsListParams.json", "v2/ThreadItemsListResponse.json"},
 	proves: func(read schemas) bool {
 		items := read.of("ThreadItemsListParams", "")
 		given, known := itemVariants(read.of("ThreadItemsListResponse", ""))
@@ -198,13 +213,16 @@ var message = control{kind: codex.MessageKind, lacking: codex.MessageLacking,
 			admits(child(items, "definitions", "SortDirection"), "asc") &&
 			shaped(child(read.of("TurnStartParams", ""), "properties", "clientUserMessageId"), "string|null") &&
 			shaped(child(read.of("TurnSteerParams", ""), "properties", "clientUserMessageId"), "string|null")
-	}}
+	},
+}
 
 // unattended: what a turn sends and a started thread answers can say that nobody
 // is asked and that both temporary directories stay closed. A handoff without it
 // is one that cannot be left alone.
-var unattended = control{kind: "codex-unattended-schema/v1", lacking: codex.HandoffLacking,
-	files: []string{"ClientRequest.json", "v2/ThreadStartResponse.json"},
+var unattended = control{
+	kind:    "codex-unattended-schema/v1",
+	lacking: codex.HandoffLacking,
+	files:   []string{"ClientRequest.json", "v2/ThreadStartResponse.json"},
 	proves: func(read schemas) bool {
 		for _, source := range []any{read["ClientRequest.json"], read.of("ThreadStartResponse", "")} {
 			if !admits(child(source, "definitions", "AskForApproval"), "never") || !closes(child(source, "definitions", "SandboxPolicy")) {
@@ -212,7 +230,8 @@ var unattended = control{kind: "codex-unattended-schema/v1", lacking: codex.Hand
 			}
 		}
 		return true
-	}}
+	},
+}
 
 // witness keeps the proof or the closed code of why there is none. A code of the
 // baseline is not one of a Task source: such a proof is only unconfirmed.

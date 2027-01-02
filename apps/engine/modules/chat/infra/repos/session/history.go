@@ -7,7 +7,7 @@ import (
 	"context"
 	"path/filepath"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
@@ -18,7 +18,7 @@ const (
 
 // Attempt reads the summary request of an operation, or false when there is
 // none.
-func (s *Repo) Attempt(ctx context.Context, p repo.TraceParams) (Attempt, bool, error) {
+func (s *Repo) Attempt(ctx context.Context, p repoport.TraceParams) (Attempt, bool, error) {
 	if err := begin(ctx); err != nil {
 		return Attempt{}, false, err
 	}
@@ -70,7 +70,7 @@ func (s *Repo) attempts(binding session.Binding) ([]Attempt, error) {
 }
 
 // DeleteAttempt removes the trace of a summary request.
-func (s *Repo) DeleteAttempt(ctx context.Context, p repo.TraceParams) error {
+func (s *Repo) DeleteAttempt(ctx context.Context, p repoport.TraceParams) error {
 	if err := begin(ctx); err != nil {
 		return err
 	}

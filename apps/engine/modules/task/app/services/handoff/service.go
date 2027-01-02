@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -26,21 +26,21 @@ type Deps struct {
 	// Rights select methods for this launch. The live slot authorizes each call.
 	Rights task.HandoffRights
 	// Run counts the calls under way and opens the lifetime that serves them.
-	Run capability.HandoffRun
+	Run capabilityport.HandoffRun
 	// Grants is the saved route, which a stored task is read and changed over first.
-	Grants    capability.HandoffGrants
-	Budget    capability.Budget
-	Revisions client.Revisions
+	Grants    capabilityport.HandoffGrants
+	Budget    capabilityport.Budget
+	Revisions clientport.Revisions
 	Clock     clock.Clock
 	// WithDeadline is context.WithDeadline, injected because this layer may not
 	// reach it.
 	WithDeadline func(context.Context, time.Time) (context.Context, context.CancelFunc)
 	// Slot is the connector slot that is served.
-	Slot capability.HandoffSlot
+	Slot capabilityport.HandoffSlot
 }
 
 // For is d serving slot.
-func (d Deps) For(slot capability.HandoffSlot) Deps {
+func (d Deps) For(slot capabilityport.HandoffSlot) Deps {
 	d.Slot = slot
 	return d
 }
@@ -49,7 +49,9 @@ func (d Deps) For(slot capability.HandoffSlot) Deps {
 // them. The lease and the publication of the slot are asked before each operation,
 // by it, and again before anything is told. Whoever asks names no caller: the call
 // is its own.
-type Service struct{ d Deps }
+type Service struct {
+	d Deps
+}
 
 // New is nil without the right to see, and over a slot that lacks a part.
 func New(d Deps) *Service {
@@ -72,23 +74,31 @@ func Rights(s *Service) task.HandoffRights {
 // Row is a task as the journal has it. DispatchID is empty until its first turn
 // is known; Pending is the action whose outcome is not known.
 type Row struct {
-	TaskID, DispatchID string
-	Lifecycle          task.Lifecycle
-	Pending            task.Action
-	CancelRequested    bool
-	Revision           uint64
+	TaskID          string
+	DispatchID      string
+	Lifecycle       task.Lifecycle
+	Pending         task.Action
+	CancelRequested bool
+	Revision        uint64
 }
 
-func row(found repo.ProfileTask) Row {
+func row(found repoport.ProfileTask) Row {
 	t := found.Snapshot.Task
-	return Row{TaskID: t.ID(), DispatchID: t.DispatchID(), Lifecycle: t.Lifecycle(), Pending: found.Pending, CancelRequested: t.CancelRequested(), Revision: found.Snapshot.Revision}
+	return Row{
+		TaskID:          t.ID(),
+		DispatchID:      t.DispatchID(),
+		Lifecycle:       t.Lifecycle(),
+		Pending:         found.Pending,
+		CancelRequested: t.CancelRequested(),
+		Revision:        found.Snapshot.Revision,
+	}
 }
 
 // call is one admitted call: what the opened lifetime serves it with and the
 // party that asks. It lives for one call of theirs and is never stored.
 type call struct {
-	*capability.HandoffParts
-	by capability.HandoffParty
+	*capabilityport.HandoffParts
+	by capabilityport.HandoffParty
 }
 
 // operation is one use case over an admitted call.
@@ -132,7 +142,7 @@ func changed[Out any](ctx context.Context, s *Service, millis string, action tas
 }
 
 // leased runs one admitted call under a lease of its slot.
-func leased[Out any](ctx context.Context, s *Service, lease capability.HandoffLease, effect, starts bool, ask operation[Out]) (*Out, error) {
+func leased[Out any](ctx context.Context, s *Service, lease capabilityport.HandoffLease, effect, starts bool, ask operation[Out]) (*Out, error) {
 	deadline, current, err := lease(ctx)
 	if err != nil {
 		return nil, domain.ErrUnavailable
@@ -173,7 +183,12 @@ func leased[Out any](ctx context.Context, s *Service, lease capability.HandoffLe
 	if err != nil {
 		return nil, err
 	}
-	out, err := ask(bounded, call{parts, capability.HandoffParty{Client: s.d.Slot.Client, Caller: caller, Project: s.d.Slot.Project, Grants: s.d.Grants}})
+	out, err := ask(bounded, call{parts, capabilityport.HandoffParty{
+		Client:  s.d.Slot.Client,
+		Caller:  caller,
+		Project: s.d.Slot.Project,
+		Grants:  s.d.Grants,
+	}})
 	// A Stop alone withholds nothing here. The operation answered under it: a
 	// change it did not store as unavailable, a stored one as unknown.
 	if granted(bounded) != nil {
@@ -190,8 +205,8 @@ func leased[Out any](ctx context.Context, s *Service, lease capability.HandoffLe
 // it answered: it never reads as one that was not.
 func withheld(effect bool, err error) error {
 	switch {
-	case errors.Is(err, capability.ErrHandoffHeld):
-		return capability.ErrHandoffHeld
+	case errors.Is(err, capabilityport.ErrHandoffHeld):
+		return capabilityport.ErrHandoffHeld
 	case effect, errors.Is(err, domain.ErrUnknown):
 		return domain.ErrUnknown
 	default:
@@ -208,7 +223,7 @@ func (c call) own(binding task.Binding, parent task.Parent, admission task.Admis
 }
 
 // asked asks the caller. Nothing is read for one that may not ask.
-func asked(ctx context.Context, caller capability.HandoffCaller) error {
+func asked(ctx context.Context, caller capabilityport.HandoffCaller) error {
 	if caller == nil {
 		return domain.ErrUnavailable
 	}
@@ -216,7 +231,7 @@ func asked(ctx context.Context, caller capability.HandoffCaller) error {
 }
 
 // told reads a row of ours for a caller, and the grant to tell it under.
-func (c call) told(ctx context.Context, taskID string) (*repo.Snapshot, *capability.HandoffGrant, error) {
+func (c call) told(ctx context.Context, taskID string) (*repoport.Snapshot, *capabilityport.HandoffGrant, error) {
 	if err := asked(ctx, c.by.Caller); err != nil {
 		return nil, nil, err
 	}
@@ -240,7 +255,7 @@ func (c call) told(ctx context.Context, taskID string) (*repo.Snapshot, *capabil
 // closing ends a read of one row, also one that failed: the folder, the project
 // and the caller are asked again before the answer or the failure of the read is
 // told.
-func (c call) closing(ctx context.Context, reader *capability.HandoffGrant, failed error) error {
+func (c call) closing(ctx context.Context, reader *capabilityport.HandoffGrant, failed error) error {
 	if err := c.Access.Reread(ctx, c.by, reader); err != nil {
 		return c.concealed(err)
 	}
@@ -283,7 +298,7 @@ func (s *Service) looking(ctx context.Context) (context.Context, context.CancelF
 // folder too. It is nil where there is none: that fails no read of stored facts.
 // It is asked for before the turnstile, for finding a Codex takes seconds. A
 // launch that may only see starts no server.
-func (s *Service) witnessing(ctx context.Context, one call, binding task.Binding) *capability.HandoffGrant {
+func (s *Service) witnessing(ctx context.Context, one call, binding task.Binding) *capabilityport.HandoffGrant {
 	grant, err := one.Access.Observing(ctx, s.d.Grants, binding, s.d.Rights.Create || s.d.Rights.Control)
 	if err != nil {
 		return nil
@@ -298,7 +313,7 @@ func (s *Service) witnessing(ctx context.Context, one call, binding task.Binding
 // Without one, while another call is inside, or once the look's time is over, it
 // answers what is stored. The grant it returns is nil after such a time, and is
 // what may be read over. A caller that has left is told nothing.
-func (c call) observe(ctx, looking context.Context, grant *capability.HandoffGrant, found *repo.Snapshot) (*repo.Snapshot, *capability.HandoffGrant, bool, error) {
+func (c call) observe(ctx, looking context.Context, grant *capabilityport.HandoffGrant, found *repoport.Snapshot) (*repoport.Snapshot, *capabilityport.HandoffGrant, bool, error) {
 	if grant != nil {
 		if release := c.Lifetime.TryHold(looking); release != nil {
 			defer release()

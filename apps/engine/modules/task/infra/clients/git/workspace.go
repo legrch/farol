@@ -11,7 +11,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
+	filesystemclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
 
 	"golang.org/x/sys/unix"
 )
@@ -52,7 +52,7 @@ func targetPath(base, line string) (string, error) {
 		target = filepath.Join(base, target)
 	}
 	target = filepath.Clean(target)
-	if !filesystem.Canonical(target) {
+	if !filesystemclient.Canonical(target) {
 		return "", domain.ErrIdentity
 	}
 	return target, nil
@@ -97,7 +97,7 @@ func (r *reader) resolve(root task.Root) (string, error) {
 	if err := r.check(); err != nil {
 		return "", err
 	}
-	if !filesystem.Canonical(root.Path) || !filesystem.Canonical(root.GitCommonDirectory) {
+	if !filesystemclient.Canonical(root.Path) || !filesystemclient.Canonical(root.GitCommonDirectory) {
 		return "", domain.ErrIdentity
 	}
 	worktree, err := r.directory(root.Path)

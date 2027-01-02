@@ -20,7 +20,11 @@ type lifetime struct {
 }
 
 func newLifetime() lifetime {
-	return lifetime{phase: tunnel.Startup, reported: map[string]bool{}, announced: -1}
+	return lifetime{
+		phase:     tunnel.Startup,
+		reported:  map[string]bool{},
+		announced: -1,
+	}
 }
 
 func (s *Client) report(r *run, report tunnel.Report) {
@@ -46,11 +50,30 @@ func (s *Client) report(r *run, report tunnel.Report) {
 func (s *Client) reportClient(r *run, phase string, said bool, exit tunnel.Exit) {
 	switch {
 	case !said:
-		s.report(r, tunnel.Report{Source: tunnel.AnchorSource, Event: "disconnect", Phase: phase, Code: "CONNECTOR_IPC_DISCONNECTED", Unknown: true})
+		s.report(r, tunnel.Report{
+			Source:  tunnel.AnchorSource,
+			Event:   "disconnect",
+			Phase:   phase,
+			Code:    "CONNECTOR_IPC_DISCONNECTED",
+			Unknown: true,
+		})
 	case !exit.Exited:
-		s.report(r, tunnel.Report{Source: tunnel.ClientSource, Event: "error", Phase: phase, Code: "CONNECTOR_TUNNEL_ERROR", Unknown: true})
+		s.report(r, tunnel.Report{
+			Source:  tunnel.ClientSource,
+			Event:   "error",
+			Phase:   phase,
+			Code:    "CONNECTOR_TUNNEL_ERROR",
+			Unknown: true,
+		})
 	default:
-		s.report(r, tunnel.Report{Source: tunnel.ClientSource, Event: "exit", Phase: phase, Code: "CONNECTOR_TUNNEL_EXIT", ExitCode: detached(&exit).Code, Signal: exit.Signal})
+		s.report(r, tunnel.Report{
+			Source:   tunnel.ClientSource,
+			Event:    "exit",
+			Phase:    phase,
+			Code:     "CONNECTOR_TUNNEL_EXIT",
+			ExitCode: detached(&exit).Code,
+			Signal:   exit.Signal,
+		})
 	}
 }
 
@@ -61,14 +84,25 @@ func (s *Client) reportReaped(r *run, ended tunnel.Exit) {
 	closing := r.life.phase == tunnel.Closing
 	s.mutex.Unlock()
 	if closing {
-		s.report(r, tunnel.Report{Source: tunnel.AnchorSource, Event: "close", Code: "CONNECTOR_ANCHOR_CLOSE",
-			Unknown: !ended.Exited, ExitCode: ended.Code, Signal: ended.Signal})
+		s.report(r, tunnel.Report{
+			Source:   tunnel.AnchorSource,
+			Event:    "close",
+			Code:     "CONNECTOR_ANCHOR_CLOSE",
+			Unknown:  !ended.Exited,
+			ExitCode: ended.Code,
+			Signal:   ended.Signal,
+		})
 	}
 }
 
 // reportUnconfirmed says that the group of a tunnel may still run.
 func (s *Client) reportUnconfirmed(r *run) {
-	s.report(r, tunnel.Report{Source: tunnel.AnchorSource, Event: "cleanup-unknown", Code: "CONNECTOR_STOP_UNCONFIRMED", Unknown: true})
+	s.report(r, tunnel.Report{
+		Source:  tunnel.AnchorSource,
+		Event:   "cleanup-unknown",
+		Code:    "CONNECTOR_STOP_UNCONFIRMED",
+		Unknown: true,
+	})
 }
 
 func (s *Client) phase(r *run, phase string) {

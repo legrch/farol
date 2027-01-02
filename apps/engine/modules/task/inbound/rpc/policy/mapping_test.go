@@ -20,11 +20,19 @@ const catalogueConfig = `{"defaultHarness":"codex","harnesses":{"codex":{"defaul
 const catalogueReady = `{"status":"ready","source":"model/list","scope":"fixture","observedAt":0,"models":[{"id":"one","model":"present","displayName":"First","hidden":true,"supportedEfforts":[]},{"id":"two","model":"present","displayName":"Second","hidden":false,"supportedEfforts":["high"]}]}`
 
 func described(owner Owner, config, catalogue, harness string) (*view, error) {
-	answer, err := New(owner).Describe(context.Background(), &taskv1.ModelCatalogueRequest{Config: []byte(config), Catalogue: []byte(catalogue), Harness: harness})
+	answer, err := New(owner).Describe(context.Background(), &taskv1.ModelCatalogueRequest{
+		Config:    []byte(config),
+		Catalogue: []byte(catalogue),
+		Harness:   harness,
+	})
 	if err != nil {
 		return nil, err
 	}
-	result, err := owner.Describe(context.Background(), policysvc.DescribeQuery{Config: []byte(config), Catalogue: []byte(catalogue), Harness: harness})
+	result, err := owner.Describe(context.Background(), policysvc.DescribeQuery{
+		Config:    []byte(config),
+		Catalogue: []byte(catalogue),
+		Harness:   harness,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -54,8 +62,9 @@ func TestCatalogueProjectionAndWire(t *testing.T) {
 		t.Fatalf("unexpected view %+v", out)
 	}
 	for i, want := range []struct {
-		alias, available string
-		effort           bool
+		alias     string
+		available string
+		effort    bool
 	}{{"z", "yes", false}, {"a", "no", false}, {"b", "yes", true}} {
 		row := out.Configured[i]
 		if row.Alias != want.alias || row.Available != want.available || row.EffortAvailable == nil || *row.EffortAvailable != want.effort {
@@ -149,13 +158,31 @@ func (d cancellingCatalogue) DecodeCatalogue(raw []byte) (codex.RuntimeCatalogue
 func TestCatalogueCancellationAndFailures(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	request := &taskv1.ModelCatalogueRequest{Config: []byte(catalogueConfig), Catalogue: []byte(catalogueReady), Harness: "codex"}
+	request := &taskv1.ModelCatalogueRequest{
+		Config:    []byte(catalogueConfig),
+		Catalogue: []byte(catalogueReady),
+		Harness:   "codex",
+	}
 	ctxAfter, cancelAfter := context.WithCancel(context.Background())
-	after := policysvc.New(policysvc.Deps{Policy: policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: nil, Supported: nil}), Catalogue: cancellingCatalogue{cancel: cancelAfter}})
+	after := policysvc.New(policysvc.Deps{
+		Policy: policycap.New(policycap.Deps{
+			Decoder:   policyclient.JSONDecoder{},
+			Digester:  nil,
+			Supported: nil,
+		}),
+		Catalogue: cancellingCatalogue{cancel: cancelAfter},
+	})
 	for i, tt := range []struct {
 		owner Owner
 		ctx   context.Context
-	}{{newOwner(), ctx}, {after, ctxAfter}, {policysvc.New(policysvc.Deps{Catalogue: policyclient.JSONDecoder{}}), context.Background()}, {policysvc.New(policysvc.Deps{Policy: policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: nil, Supported: nil}), Catalogue: nil}), context.Background()}, {(*policysvc.Service)(nil), context.Background()}} {
+	}{{newOwner(), ctx}, {after, ctxAfter}, {policysvc.New(policysvc.Deps{Catalogue: policyclient.JSONDecoder{}}), context.Background()}, {policysvc.New(policysvc.Deps{
+		Policy: policycap.New(policycap.Deps{
+			Decoder:   policyclient.JSONDecoder{},
+			Digester:  nil,
+			Supported: nil,
+		}),
+		Catalogue: nil,
+	}), context.Background()}, {(*policysvc.Service)(nil), context.Background()}} {
 		if out, err := New(tt.owner).Describe(tt.ctx, request); out != nil || err == nil {
 			t.Fatalf("%d: unexpected %v %v", i, out, err)
 		}
@@ -176,12 +203,19 @@ func TestACatalogueOfNoStateIsNotSpelled(t *testing.T) {
 
 func TestCatalogueDoesNotChangeResolution(t *testing.T) {
 	service := newOwner()
-	query := policysvc.ResolveQuery{Config: []byte(catalogueConfig), Selection: []byte(`{}`)}
+	query := policysvc.ResolveQuery{
+		Config:    []byte(catalogueConfig),
+		Selection: []byte(`{}`),
+	}
 	before, err := service.Resolve(context.Background(), query)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.Describe(context.Background(), policysvc.DescribeQuery{Config: []byte(catalogueConfig), Harness: "codex", Catalogue: []byte(catalogueReady)}); err != nil {
+	if _, err := service.Describe(context.Background(), policysvc.DescribeQuery{
+		Config:    []byte(catalogueConfig),
+		Harness:   "codex",
+		Catalogue: []byte(catalogueReady),
+	}); err != nil {
 		t.Fatal(err)
 	}
 	after, err := service.Resolve(context.Background(), query)

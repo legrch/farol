@@ -6,31 +6,49 @@ import (
 	"testing"
 
 	"encoding/json"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+
+	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 )
 
 // These owner-policy fixtures use detached values and injected guards/journals.
 // They establish no HTTP, native-host, filesystem or attachment acceptance.
-func healthQuery(now uint64) client.ConnectorHealthQuery {
-	return client.ConnectorHealthQuery{ExpectedInstanceID: "instance-health", Snapshot: &connection.Sample{
-		SnapshotAtMillis: now, RuntimeInstanceID: "instance-health", RuntimeStartedAtMillis: now - 200_000,
-		RuntimeLifecycle: "running", Live: true, Ready: true,
-		ControlPlane: &connection.ControlPlane{
-			Status: "ok", State: "idle", ObservedAtMillis: healthMillis(now - 100_000),
-			Details: &connection.ControlPlaneDetails{
-				LastAttemptMillis: healthMillis(now - 1000), LastSuccessMillis: healthMillis(now - 1000),
-				ConfiguredWaitSeconds: 30, EffectiveWaitSeconds: 30, DeadlineSeconds: 60,
+func healthQuery(now uint64) clientport.ConnectorHealthQuery {
+	return clientport.ConnectorHealthQuery{
+		ExpectedInstanceID: "instance-health",
+		Snapshot: &connection.Sample{
+			SnapshotAtMillis:       now,
+			RuntimeInstanceID:      "instance-health",
+			RuntimeStartedAtMillis: now - 200_000,
+			RuntimeLifecycle:       "running",
+			Live:                   true,
+			Ready:                  true,
+			ControlPlane: &connection.ControlPlane{
+				Status:           "ok",
+				State:            "idle",
+				ObservedAtMillis: healthMillis(now - 100_000),
+				Details: &connection.ControlPlaneDetails{
+					LastAttemptMillis:     healthMillis(now - 1000),
+					LastSuccessMillis:     healthMillis(now - 1000),
+					ConfiguredWaitSeconds: 30,
+					EffectiveWaitSeconds:  30,
+					DeadlineSeconds:       60,
+				},
+			},
+			ResponseDelivery: &connection.Delivery{
+				Status:           "ok",
+				State:            "accepted",
+				ObservedAtMillis: healthMillis(now - 100_000),
+				Details: &connection.DeliveryDetails{
+					Attempts:           1,
+					Accepted:           1,
+					LastAcceptedMillis: healthMillis(now - 120_000),
+					Disposition:        "accepted",
+				},
 			},
 		},
-		ResponseDelivery: &connection.Delivery{
-			Status: "ok", State: "accepted", ObservedAtMillis: healthMillis(now - 100_000),
-			Details: &connection.DeliveryDetails{
-				Attempts: 1, Accepted: 1, LastAcceptedMillis: healthMillis(now - 120_000), Disposition: "accepted",
-			},
-		},
-	}}
+	}
 }
 func healthMillis(value uint64) *uint64 { return &value }
 
@@ -49,10 +67,14 @@ func TestHealthUsesOriginalCurrentOwnerAndReturnsDetachedFacts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := &client.ConnectorHealth{
-		State: "recent_transport", Reason: "recent_poll_success", LocalReady: true,
-		ObservedAtMillis: healthMillis(now), ValidUntilMillis: healthMillis(now + 45_000),
-		LastPollSuccessMillis: healthMillis(now - 1000), LastResponseAcceptedMillis: healthMillis(now - 120_000),
+	want := &clientport.ConnectorHealth{
+		State:                      "recent_transport",
+		Reason:                     "recent_poll_success",
+		LocalReady:                 true,
+		ObservedAtMillis:           healthMillis(now),
+		ValidUntilMillis:           healthMillis(now + 45_000),
+		LastPollSuccessMillis:      healthMillis(now - 1000),
+		LastResponseAcceptedMillis: healthMillis(now - 120_000),
 	}
 	first, err := f.owner.ObserveHealth(ctx, query)
 	if err != nil || !reflect.DeepEqual(first, want) {
@@ -90,7 +112,10 @@ func TestHealthMissingAndHistoricalEvidenceCannotBecomeAttachment(t *testing.T) 
 	query := healthQuery(now)
 	query.Snapshot = nil
 	got, err := f.owner.ObserveHealth(ctx, query)
-	want := &client.ConnectorHealth{State: "unobserved", Reason: "missing_snapshot"}
+	want := &clientport.ConnectorHealth{
+		State:  "unobserved",
+		Reason: "missing_snapshot",
+	}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("missing snapshot = %+v, %v", got, err)
 	}
@@ -189,11 +214,11 @@ func TestHealthRejectsInvalidContextAndInjectedClock(t *testing.T) {
 			}
 		})
 	}
-	var absent *connector.Capability
-	if got, err := absent.ObserveHealth(ctx, client.ConnectorHealthQuery{}); got != nil || err == nil {
+	var absent *connectorcap.Capability
+	if got, err := absent.ObserveHealth(ctx, clientport.ConnectorHealthQuery{}); got != nil || err == nil {
 		t.Fatal("absent owner admitted", got, err)
 	}
-	if got, err := new(connector.Capability).ObserveHealth(ctx, client.ConnectorHealthQuery{}); got != nil || err == nil {
+	if got, err := new(connectorcap.Capability).ObserveHealth(ctx, clientport.ConnectorHealthQuery{}); got != nil || err == nil {
 		t.Fatal("missing clock admitted", got, err)
 	}
 }

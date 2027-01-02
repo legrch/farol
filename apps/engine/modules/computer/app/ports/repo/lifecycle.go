@@ -7,7 +7,9 @@ import (
 
 // LifetimeLock is a held lifetime of one launch root. Releasing it twice does
 // nothing.
-type LifetimeLock interface{ Release() error }
+type LifetimeLock interface {
+	Release() error
+}
 
 // Lifecycle is the files of the Computer MCP lifetime under one launch root.
 // Names are those of the lifecycle directory. A change that may have reached

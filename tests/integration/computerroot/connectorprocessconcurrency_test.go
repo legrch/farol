@@ -14,7 +14,11 @@ func TestConnectorProcessBusyCaptureRefusesCancelWithoutUnknownEffect(t *testing
 	for _, busy := range []string{"capture", "cancel"} {
 		t.Run(busy, func(t *testing.T) {
 			s, journal, child, _ := processWireFixture(t)
-			publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+			publisher := &connectorProcessPublisherDouble{
+				connectorProcessJournalDouble: journal,
+				s:                             s,
+				digest:                        strings.Repeat("a", 64),
+			}
 			s.mutations().dependencies.Repository = publisher
 			start := processWireStarted(t, s)
 			started, _ := processSnapshot(s, start.OperationId)

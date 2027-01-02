@@ -91,7 +91,11 @@ func TestAPageNoLongerHeldIsRefused(t *testing.T) {
 
 func TestTheReadersAndTheOwnersFilesAreNotCountedTwice(t *testing.T) {
 	s, store, _ := composed(t)
-	store.counters = map[string]audit.Counters{writer: {WriteFailures: 5}, "other": {WriteFailures: 2}, "owner": {WriteFailures: 100}}
+	store.counters = map[string]audit.Counters{
+		writer:  {WriteFailures: 5},
+		"other": {WriteFailures: 2},
+		"owner": {WriteFailures: 100},
+	}
 	s.own.WriteFailures = 1
 	got, _ := s.Snapshot(context.Background(), writer, "", "")
 	if counters, ok := audit.ParseCounters(got.Counters); !ok || counters.WriteFailures != 3 {
@@ -128,8 +132,9 @@ func TestALogInTheStateOfAReadIsNotReadAgain(t *testing.T) {
 	}
 	const second = "0000000000002-00000000-0000-4000-8000-000000000002"
 	for _, step := range []struct {
-		name, by string
-		change   func()
+		name   string
+		by     string
+		change func()
 	}{
 		{"the files", writer, func() { store.state = "two" }},
 		{"an append", writer, func() { appended(t, s, entry(t, 2, nil)) }},
@@ -202,8 +207,9 @@ type reader struct {
 
 // answered is how one read of a reader went.
 type answered struct {
-	unchanged, delta bool
-	pages            int
+	unchanged bool
+	delta     bool
+	pages     int
 }
 
 // read asks for what the reader lacks and takes every page of it. An answer
@@ -218,7 +224,10 @@ func (r *reader) read(t *testing.T, s *Capability, lost bool) answered {
 	if page.Unchanged {
 		return answered{unchanged: true}
 	}
-	out := answered{delta: page.Since != "", pages: 1}
+	out := answered{
+		delta: page.Since != "",
+		pages: 1,
+	}
 	if out.delta && page.Since != r.revision {
 		t.Fatal("built on rows not held", page.Since, r.revision)
 	}
@@ -326,7 +335,13 @@ func TestADeltaHoldsWhatTheReaderLacks(t *testing.T) {
 	}
 	// So is a revision of another backend over the same log.
 	window.read(t, s, false)
-	other := New(Deps{Repository: store, Clock: &clock{start}, Limits: audit.Kept, Generation: "other", Gate: &sync.Mutex{}})
+	other := New(Deps{
+		Repository: store,
+		Clock:      &clock{start},
+		Limits:     audit.Kept,
+		Generation: "other",
+		Gate:       &sync.Mutex{},
+	})
 	got, _ := other.Snapshot(ctx, writer, window.revision, "")
 	if got.Unchanged || got.Since != "" || len(got.Entries) != 7 || got.Revision == window.revision {
 		t.Fatal("another backend", got.Unchanged, got.Since)
@@ -472,7 +487,10 @@ func TestAReaderOfDeltasHoldsTheLog(t *testing.T) {
 				}
 			},
 			func() {
-				if _, _, err := s.Label(context.Background(), true, []audit.Label{{WorkspaceID: "w", Label: strconv.Itoa(pick(3))}}); err != nil {
+				if _, _, err := s.Label(context.Background(), true, []audit.Label{{
+					WorkspaceID: "w",
+					Label:       strconv.Itoa(pick(3)),
+				}}); err != nil {
 					t.Fatal(err)
 				}
 			},
@@ -482,7 +500,15 @@ func TestAReaderOfDeltasHoldsTheLog(t *testing.T) {
 			func() { now.now = start.Add(time.Duration(pick(3)) * time.Second) },
 			func() {},
 		}
-		var seen struct{ unchanged, delta, full, paged, pagedDelta, lost, restarted int }
+		var seen struct {
+			unchanged  int
+			delta      int
+			full       int
+			paged      int
+			pagedDelta int
+			lost       int
+			restarted  int
+		}
 		for step := range 300 {
 			for range 1 + pick(3) {
 				writes[pick(len(writes))]()
@@ -495,7 +521,13 @@ func TestAReaderOfDeltasHoldsTheLog(t *testing.T) {
 			if pick(30) == 0 {
 				backend++
 				seen.restarted++
-				s = New(Deps{Repository: store, Clock: now, Limits: audit.Kept, Generation: "backend" + strconv.Itoa(backend), Gate: &sync.Mutex{}})
+				s = New(Deps{
+					Repository: store,
+					Clock:      now,
+					Limits:     audit.Kept,
+					Generation: "backend" + strconv.Itoa(backend),
+					Gate:       &sync.Mutex{},
+				})
 			}
 			// Where the state is told it must move with the rows, which this
 			// log in memory does not do by itself.

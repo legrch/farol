@@ -3,18 +3,18 @@ package budget
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // Provider runs the selected provider's qualification and dispatch inside the
 // execution deadline.
-func (b *Capability) Provider(selected client.Provider) client.Provider {
+func (b *Capability) Provider(selected clientport.Provider) clientport.Provider {
 	return &p{selected, b}
 }
 
 type p struct {
-	client.Provider
+	clientport.Provider
 	budget *Capability
 }
 

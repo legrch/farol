@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	resumecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -38,8 +38,15 @@ const (
 )
 
 type facts struct {
-	Running, Unresolved, Starting, Closed, Agent, Task, Slot, Authority *bool
-	Measured                                                            json.RawMessage
+	Running    *bool
+	Unresolved *bool
+	Starting   *bool
+	Closed     *bool
+	Agent      *bool
+	Task       *bool
+	Slot       *bool
+	Authority  *bool
+	Measured   json.RawMessage
 }
 
 type hook struct {
@@ -49,16 +56,23 @@ type hook struct {
 }
 
 type script struct {
-	Document                              string
-	Facts                                 facts
-	Verify, Start, Stop, Record, Withdraw []string
-	During                                []hook
+	Document string
+	Facts    facts
+	Verify   []string
+	Start    []string
+	Stop     []string
+	Record   []string
+	Withdraw []string
+	During   []hook
 }
 
 type step struct {
-	Do, Write, Environment string
-	Settled, Clean         *bool
-	Facts                  facts
+	Do          string
+	Write       string
+	Environment string
+	Settled     *bool
+	Clean       *bool
+	Facts       facts
 }
 
 type seen struct {
@@ -77,7 +91,8 @@ type observed struct {
 }
 
 type row struct {
-	Name, Op string
+	Name     string
+	Op       string
 	Input    json.RawMessage
 	Observed []observed
 	Log      []string
@@ -105,7 +120,9 @@ func rows(t *testing.T) []row {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var table struct{ Cases []row }
+	var table struct {
+		Cases []row
+	}
 	if err := json.Unmarshal(raw, &table); err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +146,7 @@ func object(t *testing.T, raw []byte) *document.Object {
 type desktop struct {
 	t       *testing.T
 	script  script
-	service *resume.Capability
+	service *resumecap.Capability
 
 	mu     sync.Mutex
 	held   *document.Object
@@ -151,17 +168,36 @@ type timer struct {
 }
 
 func compose(t *testing.T, held *document.Object, scripted script) *desktop {
-	d := &desktop{t: t, held: held, script: scripted, calls: map[string]int{}, flags: map[string]bool{},
-		inode: &authority.RootIdentity{Device: "5", Inode: "98"}}
+	d := &desktop{
+		t:      t,
+		held:   held,
+		script: scripted,
+		calls:  map[string]int{},
+		flags:  map[string]bool{},
+		inode: &authority.RootIdentity{
+			Device: "5",
+			Inode:  "98",
+		},
+	}
 	d.set(scripted.Facts)
 	d.begin()
 	return d
 }
 
 func (d *desktop) begin() {
-	d.service = resume.New(resume.Deps{Records: d, Checks: d, Connector: d, Folders: d, Desktop: d, Changed: d.Changed,
-		Authority: hold{d, "authority"}, Slot: hold{d, "slot"}, Timers: d, BuildID: build,
-		Now: func() time.Time { now, _ := time.Parse(time.RFC3339Nano, at); return now }})
+	d.service = resumecap.New(resumecap.Deps{
+		Records:   d,
+		Checks:    d,
+		Connector: d,
+		Folders:   d,
+		Desktop:   d,
+		Changed:   d.Changed,
+		Authority: hold{d, "authority"},
+		Slot:      hold{d, "slot"},
+		Timers:    d,
+		BuildID:   build,
+		Now:       func() time.Time { now, _ := time.Parse(time.RFC3339Nano, at); return now },
+	})
 }
 
 func (d *desktop) close() {
@@ -175,9 +211,15 @@ func (d *desktop) close() {
 func (d *desktop) set(change facts) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	for name, value := range map[string]*bool{"running": change.Running, "unresolved": change.Unresolved,
-		"starting": change.Starting, "closed": change.Closed,
-		"task": change.Task, "slot": change.Slot, "authority": change.Authority} {
+	for name, value := range map[string]*bool{
+		"running":    change.Running,
+		"unresolved": change.Unresolved,
+		"starting":   change.Starting,
+		"closed":     change.Closed,
+		"task":       change.Task,
+		"slot":       change.Slot,
+		"authority":  change.Authority,
+	} {
 		if value != nil {
 			d.flags[name] = *value
 		}
@@ -291,7 +333,11 @@ func (d *desktop) ownerStop(ctx context.Context, noop bool, view func(), finish 
 // ended.
 func (d *desktop) stopDuring() {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
-	waiting := watched{Context: ctx, once: &sync.Once{}, waiting: make(chan struct{})}
+	waiting := watched{
+		Context: ctx,
+		once:    &sync.Once{},
+		waiting: make(chan struct{}),
+	}
 	d.stopped = make(chan struct{})
 	done := d.stopped
 	go func() {
@@ -346,7 +392,7 @@ func folders(held *document.Object, id string, change func(*document.Object) *do
 	return held.With("computer.workspaces", out)
 }
 
-func (d *desktop) Verify(_ context.Context, check capability.ResumeVerification) capability.ResumeAnswer {
+func (d *desktop) Verify(_ context.Context, check capabilityport.ResumeVerification) capabilityport.ResumeAnswer {
 	call, reply := d.answer("verify", d.script.Verify, "passed")
 	revision, confirms := "-", "-"
 	if check.Revision != nil {
@@ -358,7 +404,7 @@ func (d *desktop) Verify(_ context.Context, check capability.ResumeVerification)
 	d.note("verify:" + short(check.WorkspaceID) + " revision=" + revision + " confirms=" + confirms)
 	d.during("verify", call)
 	if reply == "lost" {
-		return capability.ResumeAnswer{Status: connector.RecordUnknown}
+		return capabilityport.ResumeAnswer{Status: connector.RecordUnknown}
 	}
 	if write := d.beside; write != nil {
 		d.beside = nil
@@ -370,10 +416,16 @@ func (d *desktop) Verify(_ context.Context, check capability.ResumeVerification)
 		d.held = revised(d.held)
 	}
 	if check.Revision != nil && *check.Revision != d.held.Count("revision") {
-		return capability.ResumeAnswer{Status: connector.RecordRefused, Code: "AUTHORITY_CHANGE_IN_PROGRESS"}
+		return capabilityport.ResumeAnswer{
+			Status: connector.RecordRefused,
+			Code:   "AUTHORITY_CHANGE_IN_PROGRESS",
+		}
 	}
 	if reply == "failed" {
-		return capability.ResumeAnswer{Status: connector.RecordRefused, Code: "WORKSPACE_DENIED"}
+		return capabilityport.ResumeAnswer{
+			Status: connector.RecordRefused,
+			Code:   "WORKSPACE_DENIED",
+		}
 	}
 	next := revised(d.held)
 	if reply == "second-write" {
@@ -387,7 +439,7 @@ func (d *desktop) Verify(_ context.Context, check capability.ResumeVerification)
 		With("verified", object(d.t, []byte(`{"profile":"preview","configRevision":7,"workspaceId":"`+check.WorkspaceID+
 			`","runtimeGeneration":"`+runtime+`","buildId":"`+build+`","protocol":"workspace/v1","verifiedAt":"`+at+`"}`)))
 	d.held = next.With("setup.computer", step)
-	return capability.ResumeAnswer{Status: connector.RecordDone}
+	return capabilityport.ResumeAnswer{Status: connector.RecordDone}
 }
 
 // Reread answers the file, which here is what is held.
@@ -414,7 +466,10 @@ func (d *desktop) Record(_ context.Context, change request.Change) connector.Rec
 		return connector.Recorded{Status: connector.RecordRefused}
 	}
 	d.held = next
-	return connector.Recorded{Status: connector.RecordDone, Document: next}
+	return connector.Recorded{
+		Status:   connector.RecordDone,
+		Document: next,
+	}
 }
 
 // withdrawn takes away the check of the folder whose check the change removes.
@@ -450,14 +505,21 @@ func (d *desktop) withdrawn(change request.Change) connector.Recorded {
 			return folder.Without("accessCheck")
 		})
 	})
-	return connector.Recorded{Status: connector.RecordDone, Document: d.Current(context.Background())}
+	return connector.Recorded{
+		Status:   connector.RecordDone,
+		Document: d.Current(context.Background()),
+	}
 }
 
 func (d *desktop) State() connector.Process {
-	return connector.Process{Running: d.flag("running"), Unresolved: d.flag("unresolved"), Starting: d.flag("starting")}
+	return connector.Process{
+		Running:    d.flag("running"),
+		Unresolved: d.flag("unresolved"),
+		Starting:   d.flag("starting"),
+	}
 }
 
-func (d *desktop) Start(ctx context.Context, asked capability.ConnectionStart) capability.ConnectionAnswer {
+func (d *desktop) Start(ctx context.Context, asked capabilityport.ConnectionStart) capabilityport.ConnectionAnswer {
 	call, reply := d.answer("start", d.script.Start, "started")
 	d.note(fmt.Sprintf("start repair=%v resume=%v", asked.Repair, asked.Resume))
 	if d.hook("start", call) != nil {
@@ -468,13 +530,13 @@ func (d *desktop) Start(ctx context.Context, asked capability.ConnectionStart) c
 		case <-time.After(limit):
 			d.t.Error("the start was not cancelled")
 		}
-		return capability.ConnectionAnswer{Status: connector.RecordRefused}
+		return capabilityport.ConnectionAnswer{Status: connector.RecordRefused}
 	}
 	switch reply {
 	case "unknown":
-		return capability.ConnectionAnswer{Status: connector.RecordUnknown}
+		return capabilityport.ConnectionAnswer{Status: connector.RecordUnknown}
 	case "refused":
-		return capability.ConnectionAnswer{Status: connector.RecordRefused}
+		return capabilityport.ConnectionAnswer{Status: connector.RecordRefused}
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -482,10 +544,10 @@ func (d *desktop) Start(ctx context.Context, asked capability.ConnectionStart) c
 	d.held = revised(d.held).With("setup.connect.unavailable", nil).With("connectors.secureMcp.runtime",
 		object(d.t, []byte(`{"state":"ready","connectorGeneration":3,"computerGeneration":7,"runtimeGeneration":"`+runtime+
 			`","buildId":"`+build+`","observedAt":"`+at+`"}`)))
-	return capability.ConnectionAnswer{Status: connector.RecordDone}
+	return capabilityport.ConnectionAnswer{Status: connector.RecordDone}
 }
 
-func (d *desktop) Drain(context.Context) capability.ConnectionAnswer {
+func (d *desktop) Drain(context.Context) capabilityport.ConnectionAnswer {
 	call, reply := d.answer("stop", d.script.Stop, "ok")
 	d.note("stop")
 	if d.hook("stop", call) != nil {
@@ -493,12 +555,12 @@ func (d *desktop) Drain(context.Context) capability.ConnectionAnswer {
 	}
 	// The rows record a stop which did not confirm, never one that sent nothing.
 	if reply != "ok" {
-		return capability.ConnectionAnswer{Status: connector.RecordUnknown}
+		return capabilityport.ConnectionAnswer{Status: connector.RecordUnknown}
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.flags["running"] = false
-	return capability.ConnectionAnswer{Status: connector.RecordDone}
+	return capabilityport.ConnectionAnswer{Status: connector.RecordDone}
 }
 
 func (d *desktop) Identify(context.Context, string) (authority.RootIdentity, bool, error) {
@@ -514,7 +576,10 @@ func (d *desktop) Identify(context.Context, string) (authority.RootIdentity, boo
 }
 
 func (d *desktop) Facts() host.Facts {
-	return host.Facts{Closed: d.flag("closed"), Task: d.flag("task")}
+	return host.Facts{
+		Closed: d.flag("closed"),
+		Task:   d.flag("task"),
+	}
 }
 
 func (d *desktop) Changed() { d.note("changed") }
@@ -557,7 +622,10 @@ func (d *desktop) Timer(after time.Duration) (<-chan time.Time, func() bool) {
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	next := &timer{fire: make(chan time.Time), live: true}
+	next := &timer{
+		fire: make(chan time.Time),
+		live: true,
+	}
 	d.timers = append(d.timers, next)
 	d.log = append(d.log, "wait")
 	return next.fire, func() bool {
@@ -615,7 +683,7 @@ func (d *desktop) edit(write string) {
 			return revised(held).With("setup.computer.outcomeUnknown", false)
 		})
 	case "check":
-		d.Verify(context.Background(), capability.ResumeVerification{WorkspaceID: written})
+		d.Verify(context.Background(), capabilityport.ResumeVerification{WorkspaceID: written})
 	}
 }
 
@@ -632,8 +700,12 @@ func (d *desktop) run(s step) observed {
 		if environment == "" {
 			environment = "preview"
 		}
-		result, err := d.service.Launch(ctx, capability.ConnectionLaunch{Environment: environment, BuildEnvironment: "preview",
-			PreviousRunClean: s.Clean == nil || *s.Clean, Settled: s.Settled == nil || *s.Settled})
+		result, err := d.service.Launch(ctx, capabilityport.ConnectionLaunch{
+			Environment:      environment,
+			BuildEnvironment: "preview",
+			PreviousRunClean: s.Clean == nil || *s.Clean,
+			Settled:          s.Settled == nil || *s.Settled,
+		})
 		if err != nil {
 			d.t.Fatal(err)
 		}
@@ -687,7 +759,11 @@ func (d *desktop) run(s step) observed {
 
 func (d *desktop) settingsSeen() seen {
 	held := d.Current(context.Background())
-	out := seen{Revision: held.Count("revision"), Marked: held.Flag("setup.computer.outcomeUnknown"), Checked: []string{}}
+	out := seen{
+		Revision: held.Count("revision"),
+		Marked:   held.Flag("setup.computer.outcomeUnknown"),
+		Checked:  []string{},
+	}
 	if state, ok := held.Get("connectors.secureMcp.runtime.state").(string); ok {
 		out.Runtime = &state
 	}
@@ -804,7 +880,9 @@ func TestAWriteBesideTheCheckOfAMarkIsDecidedByTheDrainedRuntime(t *testing.T) {
 	var marked *document.Object
 	for _, r := range rows(t) {
 		if r.Name == "mark: owed, checked and started at launch" {
-			var input struct{ Document json.RawMessage }
+			var input struct {
+				Document json.RawMessage
+			}
 			if err := json.Unmarshal(r.Input, &input); err != nil {
 				t.Fatal(err)
 			}
@@ -840,8 +918,12 @@ func TestAWriteBesideTheCheckOfAMarkIsDecidedByTheDrainedRuntime(t *testing.T) {
 			d := compose(t, marked, script{Facts: facts{Running: &running}})
 			defer d.close()
 			d.beside = func() { d.write(row.write) }
-			result, err := d.service.Launch(context.Background(), capability.ConnectionLaunch{Environment: "preview",
-				BuildEnvironment: "preview", PreviousRunClean: true, Settled: true})
+			result, err := d.service.Launch(context.Background(), capabilityport.ConnectionLaunch{
+				Environment:      "preview",
+				BuildEnvironment: "preview",
+				PreviousRunClean: true,
+				Settled:          true,
+			})
 			if err != nil {
 				t.Fatal(err)
 			}

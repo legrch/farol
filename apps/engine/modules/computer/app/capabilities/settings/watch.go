@@ -10,7 +10,10 @@ func (s *Capability) Watch(ctx context.Context, after uint64) *Awaited {
 		shown, changed, quiet := s.shown(), s.changed, s.quiet
 		s.mu.Unlock()
 		if quiet || shown.Sequence > after || ctx.Err() != nil {
-			return &Awaited{Shown: *shown, Quiet: quiet}
+			return &Awaited{
+				Shown: *shown,
+				Quiet: quiet,
+			}
 		}
 		select {
 		case <-changed:

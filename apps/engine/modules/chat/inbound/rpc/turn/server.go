@@ -4,18 +4,21 @@ package turn
 
 import (
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
+	"github.com/legrch/netgex/rpc"
+
+	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // Server holds the one owner of the live turns.
-type Server struct{ turns *turn.Service }
+type Server struct {
+	turns *turnsvc.Service
+}
 
 // New returns the server over turns.
-func New(turns *turn.Service) *Server {
+func New(turns *turnsvc.Service) *Server {
 	return &Server{turns}
 }
 

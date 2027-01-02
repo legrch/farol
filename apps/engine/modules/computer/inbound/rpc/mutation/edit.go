@@ -23,8 +23,15 @@ func (s *Server) Edit(ctx context.Context, in *computerv1.ConnectorEdit) (*compu
 	}
 	edits := make([]mutation.TextEdit, len(in.GetEdits()))
 	for i, v := range in.GetEdits() {
-		edits[i] = mutation.TextEdit{OldText: v.GetOldText(), NewText: v.GetNewText()}
+		edits[i] = mutation.TextEdit{
+			OldText: v.GetOldText(),
+			NewText: v.GetNewText(),
+		}
 	}
 	return s.mutate(ctx, in.GetExecution(), in.GetCallId(), in.GetWorkspaceId(),
-		mutation.Edit{RelativePath: in.GetRelativePath(), ExpectedSHA256: in.GetExpectedSha256(), Edits: edits})
+		mutation.Edit{
+			RelativePath:   in.GetRelativePath(),
+			ExpectedSHA256: in.GetExpectedSha256(),
+			Edits:          edits,
+		})
 }

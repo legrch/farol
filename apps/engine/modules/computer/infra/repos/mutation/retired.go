@@ -41,8 +41,9 @@ const (
 // retiredKinds names each retired version's kind, the namespace of its keys and
 // the one place its identity stands in.
 var retiredKinds = map[uint8]struct {
-	kind, namespace string
-	place           int
+	kind      string
+	namespace string
+	place     int
 }{
 	scratchVersion: {scratchKind, "owner-settings-v2", ownIdentity},
 	8:              {"workspace_owner_selftest_cleanup", "owner-selftest-cleanup-v1", creationIdentity},
@@ -86,14 +87,24 @@ func decodeRetired(raw []byte) (mutation.Identity, string, json.RawMessage, erro
 	if json.Unmarshal(e.Record, &named) != nil {
 		return corrupt()
 	}
-	places := [...]*ownerIdentity{ownIdentity: named.Identity, creationIdentity: named.CreationIdentity, creationRecordIdentity: named.Creation.Record.Identity}
+	places := [...]*ownerIdentity{
+		ownIdentity:            named.Identity,
+		creationIdentity:       named.CreationIdentity,
+		creationRecordIdentity: named.Creation.Record.Identity,
+	}
 	i := places[retiredKinds[e.Version].place]
 	for place, found := range places {
 		if (found != nil) != (place == retiredKinds[e.Version].place) {
 			return corrupt()
 		}
 	}
-	identity := mutation.Identity{Scope: i.Scope, OperationID: i.OperationID, OwnerID: i.OwnerID, ProfileID: i.ProfileID, ComputerID: i.ComputerID}
+	identity := mutation.Identity{
+		Scope:       i.Scope,
+		OperationID: i.OperationID,
+		OwnerID:     i.OwnerID,
+		ProfileID:   i.ProfileID,
+		ComputerID:  i.ComputerID,
+	}
 	if identity.Scope != mutation.ScopeOwnerSettings || !mutation.ValidIdentity(identity) {
 		return corrupt()
 	}
@@ -116,7 +127,13 @@ func usedScratch(raw []byte) (*mutation.State, error) {
 	if json.Unmarshal(body, &r) != nil {
 		return nil, failure("WORKSPACE_MUTATION_STATE_CORRUPT")
 	}
-	state, err := mutation.NewPrepared(mutation.Binding{Identity: identity, ComputerGeneration: r.ComputerGeneration, WorkspaceID: r.WorkspaceID, RelativePath: r.RelativePath, RequestDigest: r.RequestDigest})
+	state, err := mutation.NewPrepared(mutation.Binding{
+		Identity:           identity,
+		ComputerGeneration: r.ComputerGeneration,
+		WorkspaceID:        r.WorkspaceID,
+		RelativePath:       r.RelativePath,
+		RequestDigest:      r.RequestDigest,
+	})
 	if err != nil {
 		return nil, failure("WORKSPACE_MUTATION_STATE_CORRUPT")
 	}

@@ -4,11 +4,11 @@ import (
 	"bytes"
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
 
-func (n *Repo) Retain(ctx context.Context, q repo.RetainRequest) (*repo.RetainReceipt, error) {
+func (n *Repo) Retain(ctx context.Context, q repoport.RetainRequest) (*repoport.RetainReceipt, error) {
 	if n == nil {
 		return nil, Invalid
 	}
@@ -24,7 +24,12 @@ func (n *Repo) Retain(ctx context.Context, q repo.RetainRequest) (*repo.RetainRe
 		return nil, Mismatch
 	}
 	q.Payload = append([]byte(nil), q.Payload...)
-	r := resultRecord{Version: 1, Root: n.root.Identity, StorageRoot: n.disk.identity(), Request: q}
+	r := resultRecord{
+		Version:     1,
+		Root:        n.root.Identity,
+		StorageRoot: n.disk.identity(),
+		Request:     q,
+	}
 	raw, err := encodeResult(r)
 	if err != nil {
 		return nil, err
@@ -75,6 +80,12 @@ func (n *Repo) Retain(ctx context.Context, q repo.RetainRequest) (*repo.RetainRe
 	return resultReceipt(r, p), nil
 }
 
-func resultReceipt(r resultRecord, p journal.ResultPublication) *repo.RetainReceipt {
-	return &repo.RetainReceipt{Binding: r.Request.Binding, Result: r.Request.Result, Conversation: r.Request.Conversation, Bytes: len(r.Request.Payload), Publication: p}
+func resultReceipt(r resultRecord, p journal.ResultPublication) *repoport.RetainReceipt {
+	return &repoport.RetainReceipt{
+		Binding:      r.Request.Binding,
+		Result:       r.Request.Result,
+		Conversation: r.Request.Conversation,
+		Bytes:        len(r.Request.Payload),
+		Publication:  p,
+	}
 }

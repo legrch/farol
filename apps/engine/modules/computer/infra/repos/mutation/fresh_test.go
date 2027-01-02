@@ -52,7 +52,11 @@ func (q *historyQualifier) add(key string, raw []byte) error {
 func TestFreshCancelledEmptyHistoryRefuses(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	selection := SettledSelection{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
+	selection := SettledSelection{
+		OwnerID:    "owner",
+		ProfileID:  "profile",
+		ComputerID: "computer",
+	}
 	unknown, err := qualifyProcessHistoryBoundedContext(ctx, nil, selection, 0)
 	if unknown || err == nil || err.Error() != "COMPUTER_MUTATION_STORE_UNAVAILABLE" {
 		t.Fatalf("cancelled history accepted: %v %v", unknown, err)
@@ -83,11 +87,22 @@ func freshHistoryBoundaryFixtureForCancellation(t *testing.T) (SettledSelection,
 	if err != nil {
 		t.Fatal(err)
 	}
-	return SettledSelection{OwnerID: scope.OwnerID, ProfileID: scope.Host.ProfileID, ComputerID: scope.ComputerID}, []settledBytes{{key: key, raw: raw}}
+	return SettledSelection{
+		OwnerID:    scope.OwnerID,
+		ProfileID:  scope.Host.ProfileID,
+		ComputerID: scope.ComputerID,
+	}, []settledBytes{{
+		key: key,
+		raw: raw,
+	}}
 }
 
 func TestFreshProcessHistorySeparatesReservationExitAndCleanup(t *testing.T) {
-	selection := SettledSelection{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
+	selection := SettledSelection{
+		OwnerID:    "owner",
+		ProfileID:  "profile",
+		ComputerID: "computer",
+	}
 	for _, kind := range []string{"read-reservation", "write-reservation", "clean-terminal", "group-only-terminal", "unconfirmed-terminal", "read-unconfirmed-terminal"} {
 		t.Run(kind, func(t *testing.T) {
 			value := terminalValue([]byte("retained output"), nil)
@@ -140,7 +155,11 @@ func TestFreshProcessHistorySeparatesReservationExitAndCleanup(t *testing.T) {
 }
 
 func TestFreshProcessHistoryAdmitsAnUnnamedChunkOnlyBelowItsReservation(t *testing.T) {
-	selection := SettledSelection{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
+	selection := SettledSelection{
+		OwnerID:    "owner",
+		ProfileID:  "profile",
+		ComputerID: "computer",
+	}
 	value := terminalValue([]byte("retained output"), nil)
 	key, err := recordKey(processIdentity(value.Scope, value.Intent.OperationID))
 	if err != nil {
@@ -177,10 +196,17 @@ func TestFreshProcessHistoryAdmitsAnUnnamedChunkOnlyBelowItsReservation(t *testi
 }
 
 func TestFreshProcessHistoryRefusesUnsupportedOrExcessInventory(t *testing.T) {
-	selection := SettledSelection{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
+	selection := SettledSelection{
+		OwnerID:    "owner",
+		ProfileID:  "profile",
+		ComputerID: "computer",
+	}
 	for _, entries := range [][]settledBytes{
 		make([]settledBytes, 2),
-		{{key: "unknown", raw: []byte(`{"schemaVersion":99,"kind":"workspace_connector_process","record":{}}`)}},
+		{{
+			key: "unknown",
+			raw: []byte(`{"schemaVersion":99,"kind":"workspace_connector_process","record":{}}`),
+		}},
 	} {
 		if _, err := qualifyFreshProcessHistory(entries, selection); err == nil {
 			t.Fatal("unsupported history escaped complete inventory qualification", err)
@@ -305,7 +331,11 @@ func legacyQualifyFreshProcessHistory(ctx context.Context, entries []settledByte
 // A nil repository cannot be inspected, so only a start that must not inspect
 // succeeds over it.
 func TestFreshHistoryInspectsOnlyForAFreshStart(t *testing.T) {
-	selection := SettledSelection{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
+	selection := SettledSelection{
+		OwnerID:    "owner",
+		ProfileID:  "profile",
+		ComputerID: "computer",
+	}
 	var absent *Repo
 	if unknown, err := absent.FreshHistory(context.Background(), false, selection); unknown || err != nil {
 		t.Fatal("a start that is not fresh inspected history", unknown, err)

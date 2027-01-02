@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
@@ -28,8 +28,11 @@ func TestPublicationFailureAfterAcknowledgementAndResumeClassification(t *testin
 
 	lost := errors.New("lost resume reply")
 	g := newFixture(t)
-	r := &lostResumeJournal{journal: g.journal, err: lost}
-	owner, err := connector.New(&sync.Mutex{}, r, g.guard, g.clock, g.launch)
+	r := &lostResumeJournal{
+		journal: g.journal,
+		err:     lost,
+	}
+	owner, err := connectorcap.New(&sync.Mutex{}, r, g.guard, g.clock, g.launch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,8 +42,11 @@ func TestPublicationFailureAfterAcknowledgementAndResumeClassification(t *testin
 	}
 	own := kernel.New(kernel.Unknown, "FIXTURE_OWN_UNKNOWN")
 	k := newFixture(t)
-	r = &lostResumeJournal{journal: k.journal, err: own}
-	if owner, err = connector.New(&sync.Mutex{}, r, k.guard, k.clock, k.launch); err != nil {
+	r = &lostResumeJournal{
+		journal: k.journal,
+		err:     own,
+	}
+	if owner, err = connectorcap.New(&sync.Mutex{}, r, k.guard, k.clock, k.launch); err != nil {
 		t.Fatal(err)
 	}
 	if err = owner.Resume(ctx); err != error(own) {
@@ -50,8 +56,8 @@ func TestPublicationFailureAfterAcknowledgementAndResumeClassification(t *testin
 	h := newFixture(t)
 	publish(t, h)
 	r = &lostResumeJournal{journal: h.journal}
-	h.journal.changeResult = func(v *capability.ConnectorPublication) { v.OriginalPublished = true }
-	owner, err = connector.New(&sync.Mutex{}, r, h.guard, h.clock, h.launch)
+	h.journal.changeResult = func(v *capabilityport.ConnectorPublication) { v.OriginalPublished = true }
+	owner, err = connectorcap.New(&sync.Mutex{}, r, h.guard, h.clock, h.launch)
 	if err != nil {
 		t.Fatal(err)
 	}

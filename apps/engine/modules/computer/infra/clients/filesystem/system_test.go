@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -22,27 +22,50 @@ func TestRepositoryConfigNativeOrdinaryReadCreateEdit(t *testing.T) {
 	w, m := New(home), newMutable(t, home)
 	for _, path := range []string{".npmrc", "nested/.NPMRC"} {
 		before := "repository-marker=before\n"
-		receipt, err := m.Mutate(context.Background(), repositoryConfigNativeMutation(d, mutation.Write{RelativePath: path, Content: before}))
+		receipt, err := m.Mutate(context.Background(), repositoryConfigNativeMutation(d, mutation.Write{
+			RelativePath: path,
+			Content:      before,
+		}))
 		if err != nil || receipt == nil {
 			t.Fatal("repository config creation refused", err)
 		}
-		read, err := w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: path})
+		read, err := w.Read(context.Background(), clientport.ReadRequest{
+			Workspace:    d,
+			RelativePath: path,
+		})
 		if err != nil || read.Text != before {
 			t.Fatal("repository read failed", err)
 		}
-		listed, err := w.List(context.Background(), client.ListRequest{Workspace: d, RelativePath: filepath.Dir(path)})
+		listed, err := w.List(context.Background(), clientport.ListRequest{
+			Workspace:    d,
+			RelativePath: filepath.Dir(path),
+		})
 		if err != nil || !slices.Contains(listed.Entries, filepath.Base(path)) {
 			t.Fatal("repository config not listed", err)
 		}
-		searched, err := w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: path, Pattern: "repository-marker"})
+		searched, err := w.Search(context.Background(), clientport.SearchRequest{
+			Workspace:    d,
+			RelativePath: path,
+			Pattern:      "repository-marker",
+		})
 		if err != nil || len(searched.Matches) != 1 || searched.Matches[0].Path != path {
 			t.Fatal("repository config not searched", err)
 		}
-		receipt, err = m.Mutate(context.Background(), repositoryConfigNativeMutation(d, mutation.Edit{RelativePath: path, ExpectedSHA256: read.SHA256, Edits: []mutation.TextEdit{{OldText: "before", NewText: "after"}}}))
+		receipt, err = m.Mutate(context.Background(), repositoryConfigNativeMutation(d, mutation.Edit{
+			RelativePath:   path,
+			ExpectedSHA256: read.SHA256,
+			Edits: []mutation.TextEdit{{
+				OldText: "before",
+				NewText: "after",
+			}},
+		}))
 		if err != nil || receipt == nil {
 			t.Fatal("repository config edit refused", err)
 		}
-		read, err = w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: path})
+		read, err = w.Read(context.Background(), clientport.ReadRequest{
+			Workspace:    d,
+			RelativePath: path,
+		})
 		if err != nil || read.Text != "repository-marker=after\n" {
 			t.Fatal("repository config edit not retained", err)
 		}
@@ -55,11 +78,21 @@ func TestReadDigestGuardsAnEditNative(t *testing.T) {
 	d := fixture(t)
 	put(t, d, "note.md", []byte("\ufeffbefore\r\nkeep\n"))
 	w, m := New(d.Root+"-home"), newMutable(t, d.Root+"-home")
-	read, err := w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "note.md"})
+	read, err := w.Read(context.Background(), clientport.ReadRequest{
+		Workspace:    d,
+		RelativePath: "note.md",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	edit := repositoryConfigNativeMutation(d, mutation.Edit{RelativePath: "note.md", ExpectedSHA256: read.SHA256, Edits: []mutation.TextEdit{{OldText: "before", NewText: "after"}}})
+	edit := repositoryConfigNativeMutation(d, mutation.Edit{
+		RelativePath:   "note.md",
+		ExpectedSHA256: read.SHA256,
+		Edits: []mutation.TextEdit{{
+			OldText: "before",
+			NewText: "after",
+		}},
+	})
 	for _, first := range []bool{true, false} {
 		receipt, err := m.Mutate(context.Background(), edit)
 		if first && (err != nil || *receipt.BeforeSHA256 != read.SHA256) {
@@ -92,26 +125,46 @@ func TestAgentStoresNativeReadListSearchCreateEdit(t *testing.T) {
 					folder, prefix = ".", ""
 				}
 				path := prefix + "marker.txt"
-				read, err := w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: path})
+				read, err := w.Read(context.Background(), clientport.ReadRequest{
+					Workspace:    d,
+					RelativePath: path,
+				})
 				if err != nil || read.Text != "marker before\n" {
 					t.Fatal("read", err)
 				}
-				listed, err := w.List(context.Background(), client.ListRequest{Workspace: d, RelativePath: folder})
+				listed, err := w.List(context.Background(), clientport.ListRequest{
+					Workspace:    d,
+					RelativePath: folder,
+				})
 				if err != nil || !slices.Equal(listed.Entries, []string{"marker.txt"}) {
 					t.Fatal("list", listed, err)
 				}
-				found, err := w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "marker"})
+				found, err := w.Search(context.Background(), clientport.SearchRequest{
+					Workspace:    d,
+					RelativePath: ".",
+					Pattern:      "marker",
+				})
 				if err != nil || len(found.Matches) != 1 || found.Matches[0].Path != path {
 					t.Fatal("search", found, err)
 				}
-				edit := mutation.Edit{RelativePath: path, ExpectedSHA256: read.SHA256, Edits: []mutation.TextEdit{{OldText: "before", NewText: "after"}}}
+				edit := mutation.Edit{
+					RelativePath:   path,
+					ExpectedSHA256: read.SHA256,
+					Edits: []mutation.TextEdit{{
+						OldText: "before",
+						NewText: "after",
+					}},
+				}
 				for _, op := range []mutation.Operation{mutation.Write{RelativePath: prefix + "new.txt", Content: "new"}, edit} {
 					if _, err := m.Mutate(context.Background(), repositoryConfigNativeMutation(d, op)); err != nil {
 						t.Fatal(op.Kind(), err)
 					}
 				}
 				d.DeniedPaths = []string{path}
-				if _, err = w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: path}); err == nil {
+				if _, err = w.Read(context.Background(), clientport.ReadRequest{
+					Workspace:    d,
+					RelativePath: path,
+				}); err == nil {
 					t.Fatal("an excluded file was read")
 				}
 				edit.ExpectedSHA256 = digest.Of([]byte("marker after\n"))
@@ -127,8 +180,20 @@ func TestNativeRemoveOneFilePreservesNeighbor(t *testing.T) {
 	d := fixture(t)
 	put(t, d, "owned.md", []byte("owned"))
 	put(t, d, "neighbor.md", []byte("keep"))
-	op := mutation.Remove{RelativePath: "owned.md", ExpectedSHA256: digest.Of([]byte("owned"))}
-	request := client.MutationRequest{Workspace: client.MutationDescriptor{WorkspaceID: d.WorkspaceID, Root: d.Root, ApprovedRoot: d.ApprovedRoot}, Operation: op, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, publish func() error) error { return publish() }}
+	op := mutation.Remove{
+		RelativePath:   "owned.md",
+		ExpectedSHA256: digest.Of([]byte("owned")),
+	}
+	request := clientport.MutationRequest{
+		Workspace: clientport.MutationDescriptor{
+			WorkspaceID:  d.WorkspaceID,
+			Root:         d.Root,
+			ApprovedRoot: d.ApprovedRoot,
+		},
+		Operation:       op,
+		BeforePublish:   func(context.Context) error { return nil },
+		WithPublication: func(_ context.Context, publish func() error) error { return publish() },
+	}
 	out, err := newMutable(t, d.Root+"-home").Mutate(context.Background(), request)
 	if err != nil || out == nil || out.BeforeSHA256 == nil || *out.BeforeSHA256 != op.ExpectedSHA256 || out.AfterSHA256 != "" {
 		t.Fatalf("bad removal: %+v %v", out, err)
@@ -164,12 +229,27 @@ func TestNativeRemoveRetainsReplacementAtMoveBoundary(t *testing.T) {
 	d := fixture(t)
 	put(t, d, "owned.md", []byte("owned"))
 	put(t, d, "replacement.tmp", []byte("replacement"))
-	op := mutation.Remove{RelativePath: "owned.md", ExpectedSHA256: digest.Of([]byte("owned"))}
-	request := client.MutationRequest{Workspace: client.MutationDescriptor{WorkspaceID: d.WorkspaceID, Root: d.Root, ApprovedRoot: d.ApprovedRoot}, Operation: op, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, publish func() error) error { return publish() }}
+	op := mutation.Remove{
+		RelativePath:   "owned.md",
+		ExpectedSHA256: digest.Of([]byte("owned")),
+	}
+	request := clientport.MutationRequest{
+		Workspace: clientport.MutationDescriptor{
+			WorkspaceID:  d.WorkspaceID,
+			Root:         d.Root,
+			ApprovedRoot: d.ApprovedRoot,
+		},
+		Operation:       op,
+		BeforePublish:   func(context.Context) error { return nil },
+		WithPublication: func(_ context.Context, publish func() error) error { return publish() },
+	}
 	m := newMutable(t, d.Root+"-home")
-	m.fs = nativeMoveRace{mutationFS: m.fs, before: func() error {
-		return os.Rename(filepath.Join(d.Root, "replacement.tmp"), filepath.Join(d.Root, "owned.md"))
-	}}
+	m.fs = nativeMoveRace{
+		mutationFS: m.fs,
+		before: func() error {
+			return os.Rename(filepath.Join(d.Root, "replacement.tmp"), filepath.Join(d.Root, "owned.md"))
+		},
+	}
 	out, err := m.Mutate(context.Background(), request)
 	nativeCode(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
 	if out != nil {

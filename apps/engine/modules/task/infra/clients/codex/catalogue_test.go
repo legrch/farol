@@ -42,10 +42,18 @@ func TestBothReadersOfTheCatalogueJudgePagesAlike(t *testing.T) {
 	bound := testSelection().Binding
 	rooted := func(path any) map[string]any { return map[string]any{"path": path} }
 	project := func(id string, roots ...any) map[string]any {
-		return map[string]any{"id": id, "roots": append([]any{}, roots...)}
+		return map[string]any{
+			"id":    id,
+			"roots": append([]any{}, roots...),
+		}
 	}
 	saved := project(bound.ProjectID, rooted(bound.Project.Path))
-	page := func(next any, rows ...any) map[string]any { return map[string]any{"data": rows, "nextCursor": next} }
+	page := func(next any, rows ...any) map[string]any {
+		return map[string]any{
+			"data":       rows,
+			"nextCursor": next,
+		}
+	}
 	beside := func(row any) []map[string]any { return []map[string]any{page(nil, saved, row)} }
 	many := func(n int) (rows []any) {
 		for at := range n {

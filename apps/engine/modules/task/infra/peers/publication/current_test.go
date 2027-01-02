@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	publicationpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -28,7 +28,11 @@ func TestGrantIsOfThePublicationAsItIsNow(t *testing.T) {
 	}
 	selected := codexclient.SelectedProfile(grant.Selection).Selection
 	binding := grant.Selection.Binding()
-	if grant.Origin != (codex.ProfileOrigin{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"}) ||
+	if grant.Origin != (codex.ProfileOrigin{
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+		OwnerID:           "owner",
+	}) ||
 		binding.HostID != "host" || selected.ScratchRoot != "/private/scratch" || selected.ScratchDevice != 3 || selected.ScratchInode != 4 ||
 		grant.Sandbox != "workspace-write" || grant.ApprovalPolicy != "on-request" || !grant.ExpiresAt.Equal(time.Unix(2000, 0)) ||
 		grant.ComputerGeneration != 6 || !grant.See || grant.Control || grant.Capabilities != (task.Capabilities{Message: true}) {
@@ -47,7 +51,7 @@ func TestGrantIsOfThePublicationAsItIsNow(t *testing.T) {
 		t.Fatal("a changed publication kept the grant")
 	}
 	carried.Codex.Selection.Binding.Model = "model"
-	source.current = publication.Current{Revision: 4}
+	source.current = publicationpeer.Current{Revision: 4}
 	if err := grant.Authority.Recheck(ctx, binding); err == nil {
 		t.Fatal("a withdrawn publication kept the grant")
 	}
@@ -68,7 +72,12 @@ func TestAnIdenticalRepublicationGrantsTheSameSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	same := *carried.Codex
-	source.current = publication.Current{Published: true, Fence: "4", Revision: 4, Carried: &Selection{Codex: &same}}
+	source.current = publicationpeer.Current{
+		Published: true,
+		Fence:     "4",
+		Revision:  4,
+		Carried:   &Selection{Codex: &same},
+	}
 	again, err := g.Current(ctx)
 	if err != nil || again.Selection != first.Selection {
 		t.Fatal("a republication changed the selection", err)
@@ -78,7 +87,12 @@ func TestAnIdenticalRepublicationGrantsTheSameSelection(t *testing.T) {
 	}
 	changed := same
 	changed.Selection.SocketPath = "/fixture/other-socket"
-	source.current = publication.Current{Published: true, Fence: "5", Revision: 5, Carried: &Selection{Codex: &changed}}
+	source.current = publicationpeer.Current{
+		Published: true,
+		Fence:     "5",
+		Revision:  5,
+		Carried:   &Selection{Codex: &changed},
+	}
 	other, err := g.Current(ctx)
 	if err != nil || other.Selection == first.Selection {
 		t.Fatal("a changed publication kept the selection", err)
@@ -175,7 +189,10 @@ func listening(t *testing.T, name string) (path string, replace func(again bool)
 	}
 	old := 0
 	listen := func() {
-		listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+		listener, err := net.ListenUnix("unix", &net.UnixAddr{
+			Name: path,
+			Net:  "unix",
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -209,7 +226,7 @@ func TestEveryReadOfAGrantMeasuresTheServer(t *testing.T) {
 	made := 0
 	verifier := &verified{}
 	g.Verifier = func() codexclient.SelectionVerifier { made++; return verifier }
-	current := func(name string) (*capability.HandoffGrant, task.Binding) {
+	current := func(name string) (*capabilityport.HandoffGrant, task.Binding) {
 		t.Helper()
 		grant, err := g.Current(ctx)
 		if err != nil {

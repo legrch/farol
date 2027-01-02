@@ -5,9 +5,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -19,16 +19,21 @@ type ownerService struct {
 	engine   *engine
 }
 
-var _ capability.SettingsExecution = (*ownerService)(nil)
+var _ capabilityport.SettingsExecution = (*ownerService)(nil)
 
 // newOwnerExecution captures one current owner approval and a fixed ordinary
 // lease. No Task/participant, durable admission or native effect is synthesized.
-func newOwnerExecution(ctx context.Context, selected mutation.SettingsSelection, current capability.CurrentOwnerApproval, repository repo.MutationRepository, native client.MutableWorkspace, digester client.MutationDigester, lock gate.Gate, watch clock.Clock) (*ownerService, error) {
+func newOwnerExecution(ctx context.Context, selected mutation.SettingsSelection, current capabilityport.CurrentOwnerApproval, repository repoport.MutationRepository, native clientport.MutableWorkspace, digester clientport.MutationDigester, lock gate.Gate, watch clock.Clock) (*ownerService, error) {
 	if !selected.Valid() || current == nil || repository == nil || native == nil || digester == nil || lock == nil || watch == nil {
 		return nil, invalid()
 	}
 	now := watch.Now()
-	owner := &ownerAuthority{selected: selected, source: current, clock: watch, deadline: now.Add(authority.OrdinaryExecutionLifetime)}
+	owner := &ownerAuthority{
+		selected: selected,
+		source:   current,
+		clock:    watch,
+		deadline: now.Add(authority.OrdinaryExecutionLifetime),
+	}
 	if ctx != nil {
 		if d, ok := ctx.Deadline(); ok && d.Before(owner.deadline) {
 			owner.deadline = d
@@ -52,8 +57,18 @@ func newOwnerExecution(ctx context.Context, selected mutation.SettingsSelection,
 	if err := owner.live(ctx); err != nil {
 		return nil, err
 	}
-	return &ownerService{selected: selected, engine: &engine{owner: owner,
-		repository: repository, native: native, digester: digester, gate: lock, clock: watch, deadline: owner.deadline}}, nil
+	return &ownerService{
+		selected: selected,
+		engine: &engine{
+			owner:      owner,
+			repository: repository,
+			native:     native,
+			digester:   digester,
+			gate:       lock,
+			clock:      watch,
+			deadline:   owner.deadline,
+		},
+	}, nil
 }
 
 // Execute implements capability.SettingsExecution.
@@ -82,11 +97,15 @@ func (s *ownerService) execute(ctx context.Context, workspace string, op mutatio
 
 // Observer implements capability.SettingsExecution. The record keeps what it
 // returns, which holds the engine and none of the edit's text.
-func (s *ownerService) Observer() repo.SettingsObserver {
+func (s *ownerService) Observer() repoport.SettingsObserver {
 	if s == nil || s.engine == nil {
 		return (*ownerObserver)(nil)
 	}
-	return &ownerObserver{selected: s.selected, records: s.engine.repository, retained: s.engine}
+	return &ownerObserver{
+		selected: s.selected,
+		records:  s.engine.repository,
+		retained: s.engine,
+	}
 }
 
 // A retained result is metadata. Observation neither renews write authority nor
@@ -100,21 +119,24 @@ type ownerObserver struct {
 	retained *engine
 }
 
-var _ repo.SettingsObserver = (*ownerObserver)(nil)
+var _ repoport.SettingsObserver = (*ownerObserver)(nil)
 
 func newOwnerObserver(selected mutation.SettingsSelection, records ownerRecords) (*ownerObserver, error) {
 	if !selected.Valid() || records == nil {
 		return nil, invalid()
 	}
-	return &ownerObserver{selected: selected, records: records}, nil
+	return &ownerObserver{
+		selected: selected,
+		records:  records,
+	}, nil
 }
 
 // Observe implements repo.SettingsObserver.
-func (s *ownerObserver) Observe(ctx context.Context, q repo.SettingsObservation) (*mutation.Outcome, error) {
+func (s *ownerObserver) Observe(ctx context.Context, q repoport.SettingsObservation) (*mutation.Outcome, error) {
 	return settingsOutcome(s.observe(ctx, q))
 }
 
-func (s *ownerObserver) observe(ctx context.Context, q repo.SettingsObservation) (*mutation.Outcome, error) {
+func (s *ownerObserver) observe(ctx context.Context, q repoport.SettingsObservation) (*mutation.Outcome, error) {
 	if s == nil || s.records == nil || ctx == nil || ctx.Err() != nil || !mutation.Identifier(q.Workspace, 120) || !mutation.RelativePath(q.Path) {
 		return nil, invalid()
 	}
@@ -147,7 +169,7 @@ func (s *ownerObserver) observe(ctx context.Context, q repo.SettingsObservation)
 	return observeOwnerRecord(s.selected, q, record, publication)
 }
 
-func observeOwnerRecord(selected mutation.SettingsSelection, q repo.SettingsObservation, record *mutation.State, publication string) (*mutation.Outcome, error) {
+func observeOwnerRecord(selected mutation.SettingsSelection, q repoport.SettingsObservation, record *mutation.State, publication string) (*mutation.Outcome, error) {
 	binding := record.Binding()
 	if _, err := mutation.Restore(binding, record.Phase(), record.Receipt(), record.Failure()); err != nil {
 		return nil, storeUnavailable()

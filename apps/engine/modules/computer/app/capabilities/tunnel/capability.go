@@ -10,24 +10,24 @@ package tunnel
 import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 var (
 	// The owner a start runs is the one owner of this capability.
-	_ capability.StartTunnel      = client.Tunnel(nil)
-	_ capability.StartTunnel      = (*Capability)(nil)
-	_ capability.StartSamples     = (*Capability)(nil)
-	_ capability.ConnectionHealth = (*Capability)(nil)
-	_ capability.FolderConnector  = (*Capability)(nil)
-	_ capability.TunnelOwner      = (*Capability)(nil)
+	_ capabilityport.StartTunnel      = clientport.Tunnel(nil)
+	_ capabilityport.StartTunnel      = (*Capability)(nil)
+	_ capabilityport.StartSamples     = (*Capability)(nil)
+	_ capabilityport.ConnectionHealth = (*Capability)(nil)
+	_ capabilityport.FolderConnector  = (*Capability)(nil)
+	_ capabilityport.TunnelOwner      = (*Capability)(nil)
 )
 
 // Build makes the one tunnel owner of a backend.
-type Build func(tunnel.Host, func(tunnel.Report)) (client.Tunnel, error)
+type Build func(tunnel.Host, func(tunnel.Report)) (clientport.Tunnel, error)
 
 // Deps are what the tunnel's owner is composed over.
 type Deps struct {
@@ -46,12 +46,12 @@ type Capability struct {
 	// directory is the client's folder and desktop names what it is given. Place
 	// sets both once, before anything is served.
 	directory string
-	desktop   capability.Admissions
+	desktop   capabilityport.Admissions
 
 	mutex gate.Lock
-	owner client.Tunnel
+	owner clientport.Tunnel
 	host  tunnel.Host
-	judge capability.TunnelJudge
+	judge capabilityport.TunnelJudge
 	// report takes the reports of the owner built.
 	report func(tunnel.Report)
 	// stops counts the Stops received.
@@ -66,12 +66,16 @@ type Capability struct {
 
 // New serves the owner that build makes once the desktop names its host.
 func New(deps Deps) *Capability {
-	return &Capability{deps: deps, report: func(tunnel.Report) {},
-		mutex: gate.New(), snapshots: gate.New()}
+	return &Capability{
+		deps:      deps,
+		report:    func(tunnel.Report) {},
+		mutex:     gate.New(),
+		snapshots: gate.New(),
+	}
 }
 
 // held is the owner, nil before one is built.
-func (c *Capability) held() client.Tunnel {
+func (c *Capability) held() clientport.Tunnel {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
 	return c.owner
@@ -83,11 +87,15 @@ func (c *Capability) hosted() (tunnel.Host, bool) {
 		return tunnel.Host{Root: c.directory}, false
 	}
 	home, temp, named := c.desktop.Facts().Directories()
-	return tunnel.Host{Root: c.directory, Home: home, Temp: temp}, named
+	return tunnel.Host{
+		Root: c.directory,
+		Home: home,
+		Temp: temp,
+	}, named
 }
 
 // named is the owner of the host the desktop named.
-func (c *Capability) named() (client.Tunnel, error) {
+func (c *Capability) named() (clientport.Tunnel, error) {
 	host, known := c.hosted()
 	if !known {
 		return nil, failure.New(failure.Refused, tunnel.CodeUnusable)

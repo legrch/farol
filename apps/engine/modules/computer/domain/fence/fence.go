@@ -60,7 +60,10 @@ func Doubtful(err error) error {
 }
 
 // Operation names one summary-only phase of one task.
-type Operation struct{ ID, Task string }
+type Operation struct {
+	ID   string
+	Task string
+}
 
 // Record is one raised phase.
 type Record struct {

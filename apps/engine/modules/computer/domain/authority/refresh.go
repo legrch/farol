@@ -11,8 +11,13 @@ const ApprovalRefreshObservationAge = 5 * time.Second
 // precondition, not a request to create a participant or change generation.
 // Never accept this value (or a RefreshWitness) from an external MCP body.
 type ApprovalRefreshBinding struct {
-	ProfileID, BackendGeneration, PublicationOperationID          string
-	Fence, StoreRevision, ComputerGeneration, ConnectorGeneration uint64
+	ProfileID              string
+	BackendGeneration      string
+	PublicationOperationID string
+	Fence                  uint64
+	StoreRevision          uint64
+	ComputerGeneration     uint64
+	ConnectorGeneration    uint64
 }
 
 // ApprovalRefreshWitness must come from a fresh independent owner-consent read
@@ -20,10 +25,11 @@ type ApprovalRefreshBinding struct {
 // changing their expiry or observing a live tunnel does NOT establish this proof.
 // Explicit bounded/nonrenewable consent sets Renewable to false.
 type ApprovalRefreshWitness struct {
-	Binding            ApprovalRefreshBinding
-	Approval           Approval
-	ObservedAt         time.Time
-	Current, Renewable bool
+	Binding    ApprovalRefreshBinding
+	Approval   Approval
+	ObservedAt time.Time
+	Current    bool
+	Renewable  bool
 }
 
 // ApprovalRefreshPlan is only a proposal to the existing access Store. It performs

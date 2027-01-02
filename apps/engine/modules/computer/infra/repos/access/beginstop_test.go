@@ -11,7 +11,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/pkg/descriptor"
@@ -102,30 +102,42 @@ func TestStopFullKnownPhaseHistoryRestoresAndAllowsOrdinaryNextParent(t *testing
 	}
 	advance(journal.StopEffectIntent)
 	entry.Closure = &journal.StopClosure{
-		EffectID: r.StopEffectID, BackendGeneration: r.BackendGeneration,
-		RuntimeID: r.RuntimeID, LifecycleID: "33333333-3333-4333-8333-333333333333",
-		StopRevision: "1", PreparationRevision: "0",
-		ClosureOperationID: "44444444-4444-4444-8444-444444444444",
-		ClosureDigest:      strings.Repeat("f", 64),
+		EffectID:            r.StopEffectID,
+		BackendGeneration:   r.BackendGeneration,
+		RuntimeID:           r.RuntimeID,
+		LifecycleID:         "33333333-3333-4333-8333-333333333333",
+		StopRevision:        "1",
+		PreparationRevision: "0",
+		ClosureOperationID:  "44444444-4444-4444-8444-444444444444",
+		ClosureDigest:       strings.Repeat("f", 64),
 	}
 	advance(journal.StopAcknowledged)
 	entry.SettingsIntent = &journal.StopSettingsPlan{
-		EffectID: r.SettingsEffectID, ExpectedRevision: r.ExpectedRevision,
-		ExpectedDigest: r.SettingsDigest, NextRevision: "2", NextDigest: strings.Repeat("1", 64),
-		ComputerGeneration: r.ComputerGeneration, ConnectorGeneration: r.ConnectorGeneration,
-		ConsentDigest: r.ConsentDigest,
+		EffectID:            r.SettingsEffectID,
+		ExpectedRevision:    r.ExpectedRevision,
+		ExpectedDigest:      r.SettingsDigest,
+		NextRevision:        "2",
+		NextDigest:          strings.Repeat("1", 64),
+		ComputerGeneration:  r.ComputerGeneration,
+		ConnectorGeneration: r.ConnectorGeneration,
+		ConsentDigest:       r.ConsentDigest,
 	}
 	advance(journal.StoppedSettingsIntent)
 	entry.SettingsAck = &journal.StopSettingsReceipt{
-		EffectID: r.SettingsEffectID, Revision: "2",
-		DocumentDigest: strings.Repeat("1", 64), ComputerGeneration: r.ComputerGeneration,
-		ConnectorGeneration: r.ConnectorGeneration, ConsentDigest: r.ConsentDigest,
+		EffectID:            r.SettingsEffectID,
+		Revision:            "2",
+		DocumentDigest:      strings.Repeat("1", 64),
+		ComputerGeneration:  r.ComputerGeneration,
+		ConnectorGeneration: r.ConnectorGeneration,
+		ConsentDigest:       r.ConsentDigest,
 	}
 	advance(journal.StoppedSettingsAcknowledged)
 	advance(journal.StopCleanupIntent)
 	entry.CleanupAck = &journal.StopCleanupReceipt{
-		EffectID: r.CleanupEffectID, BackendGeneration: r.BackendGeneration,
-		RuntimeID: r.RuntimeID, Digest: strings.Repeat("2", 64),
+		EffectID:          r.CleanupEffectID,
+		BackendGeneration: r.BackendGeneration,
+		RuntimeID:         r.RuntimeID,
+		Digest:            strings.Repeat("2", 64),
 	}
 	advance(journal.StopCleanupAcknowledged)
 	advance(journal.StopComplete)
@@ -192,7 +204,11 @@ func TestStopAdmissionReservesCompletionBeforePublishing(t *testing.T) {
 	for n := 1; n <= 26; n++ {
 		r := stopStoreRequest(f, n)
 		r.Root = "/a"
-		history.Entries = append(history.Entries, journal.StopEntry{Request: r, Phase: journal.StopRefusedBeforeDispatch, Refusal: "cancelled_before_dispatch"})
+		history.Entries = append(history.Entries, journal.StopEntry{
+			Request: r,
+			Phase:   journal.StopRefusedBeforeDispatch,
+			Refusal: "cancelled_before_dispatch",
+		})
 	}
 	withAdmission, _, err := history.Begin(next)
 	if err != nil {
@@ -244,7 +260,16 @@ func TestStopAdmissionReservesCompletionBeforePublishing(t *testing.T) {
 		t.Fatal("Stop intent should fit", err)
 	}
 	last.Phase = journal.StopAcknowledged
-	last.Closure = &journal.StopClosure{EffectID: next.StopEffectID, BackendGeneration: next.BackendGeneration, RuntimeID: next.RuntimeID, LifecycleID: next.BootUUID, StopRevision: "1", PreparationRevision: "0", ClosureOperationID: next.BootUUID, ClosureDigest: strings.Repeat("f", 64)}
+	last.Closure = &journal.StopClosure{
+		EffectID:            next.StopEffectID,
+		BackendGeneration:   next.BackendGeneration,
+		RuntimeID:           next.RuntimeID,
+		LifecycleID:         next.BootUUID,
+		StopRevision:        "1",
+		PreparationRevision: "0",
+		ClosureOperationID:  next.BootUUID,
+		ClosureDigest:       strings.Repeat("f", 64),
+	}
 	if !withIntent.Valid() {
 		t.Fatal("invalid closure fixture")
 	}
@@ -367,7 +392,10 @@ func TestStopOriginalIntentBeforeEffectFencesCurrentAuthorityWithoutC4WAL(t *tes
 		t.Fatal("pending Stop without C4 WAL disclosed approval, or did not name itself", err)
 	}
 	// A publication asked now is refused before any write, and says so.
-	if err := f.store.UpdateApproval(ctx, repo.ApprovalParams{Revision: f.store.current.Revision, Approval: f.approval.Clone()}); failure.Of(err) != failure.Refused || OutcomeUnknown(err) {
+	if err := f.store.UpdateApproval(ctx, repoport.ApprovalParams{
+		Revision: f.store.current.Revision,
+		Approval: f.approval.Clone(),
+	}); failure.Of(err) != failure.Refused || OutcomeUnknown(err) {
 		t.Fatal("a refusal under a pending Stop reads as an unknown write", err)
 	}
 	c4, err := f.store.TransitionStatus(ctx)
@@ -558,7 +586,10 @@ func TestStopOnlyFreshFirstBeginGrantsRuntimeRightAndTerminalReleasesIt(t *testi
 		t.Fatal("repeat did not remain observation-only", err)
 	}
 	foreign := stopStoreRequest(f, 2)
-	nextForeign := journal.StopEntry{Request: foreign, Phase: journal.StopEffectIntent}
+	nextForeign := journal.StopEntry{
+		Request: foreign,
+		Phase:   journal.StopEffectIntent,
+	}
 	if err := f.store.AdvanceStop(ctx, foreign.OperationID, nextForeign); !errors.Is(err, domain.ErrStopRefused) {
 		t.Fatal("foreign UUID advanced original lifetime", err)
 	}

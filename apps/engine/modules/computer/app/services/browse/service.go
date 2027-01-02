@@ -5,7 +5,7 @@ package browse
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
@@ -13,17 +13,19 @@ import (
 // them.
 type Deps struct {
 	// Folders reads the folder under the lease.
-	Folders capability.DirectoryBrowser
+	Folders capabilityport.DirectoryBrowser
 	// Renew refreshes the current approval. It alone knows whether the root is
 	// unknown.
 	Renew func(context.Context) error
 	// Lease takes the approval of exactly one publication.
-	Lease func(context.Context, identity.Publication) (capability.CurrentOwnerApproval, error)
+	Lease func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error)
 }
 
 // Service is the owner's listing of a folder under a publication. It creates no
 // Chat or Task admission.
-type Service struct{ d Deps }
+type Service struct {
+	d Deps
+}
 
 // New returns the listing over d.
 func New(d Deps) *Service {

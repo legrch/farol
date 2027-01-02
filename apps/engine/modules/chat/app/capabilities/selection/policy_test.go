@@ -14,21 +14,76 @@ import (
 func pointer(s string) *string { return &s }
 
 func policy() selection.TaskPolicy {
-	return selection.TaskPolicy{DefaultHarness: "browser", Harnesses: map[string]selection.TaskHarness{
-		"future": {DefaultModel: "small", Models: map[string]selection.TaskModel{"small": {Model: "fixture/future"}}},
-		"browser": {DefaultModel: "small", Models: map[string]selection.TaskModel{
-			"wide":  {Model: "fixture/wide", DefaultEffort: pointer("high")},
-			"small": {Model: "fixture/small", DefaultEffort: pointer("medium")},
-			"plain": {Model: "fixture/no-effort"},
-		}},
-	}}
+	return selection.TaskPolicy{
+		DefaultHarness: "browser",
+		Harnesses: map[string]selection.TaskHarness{
+			"future": {DefaultModel: "small", Models: map[string]selection.TaskModel{"small": {Model: "fixture/future"}}},
+			"browser": {
+				DefaultModel: "small",
+				Models: map[string]selection.TaskModel{
+					"wide":  {Model: "fixture/wide", DefaultEffort: pointer("high")},
+					"small": {Model: "fixture/small", DefaultEffort: pointer("medium")},
+					"plain": {Model: "fixture/no-effort"},
+				},
+			},
+		},
+	}
 }
 
 func profiles() []selection.BrowserProfile {
 	return []selection.BrowserProfile{
-		{ID: "fixture-small-route", Executor: "browser", RuntimeModel: "fixture/small", ModelID: "fixture-small-control", DefaultEffort: "route-medium", Efforts: []selection.BrowserEffort{{Requested: "medium", Resolved: "route-medium"}, {Requested: "xhigh", Resolved: "route-extra"}}, Required: selection.RequiredControls{Model: true, Effort: true}},
-		{ID: "fixture-wide-route", Executor: "browser", RuntimeModel: "fixture/wide", ModelID: "fixture-wide-control", Mode: "pro", Efforts: []selection.BrowserEffort{{Requested: "high", Resolved: "route-high"}, {Requested: "max", Resolved: "route-max"}, {Requested: "Ultra", Resolved: "route-max"}}, Required: selection.RequiredControls{Model: true, Effort: true, Mode: true}},
-		{ID: "fixture-plain-route", Executor: "browser", RuntimeModel: "fixture/no-effort", ModelID: "fixture-plain-control", DefaultEffort: "route-default", Efforts: []selection.BrowserEffort{{Requested: "fixture-default", Resolved: "route-default"}}, Required: selection.RequiredControls{Model: true}},
+		{
+			ID:            "fixture-small-route",
+			Executor:      "browser",
+			RuntimeModel:  "fixture/small",
+			ModelID:       "fixture-small-control",
+			DefaultEffort: "route-medium",
+			Efforts: []selection.BrowserEffort{{
+				Requested: "medium",
+				Resolved:  "route-medium",
+			}, {
+				Requested: "xhigh",
+				Resolved:  "route-extra",
+			}},
+			Required: selection.RequiredControls{
+				Model:  true,
+				Effort: true,
+			},
+		},
+		{
+			ID:           "fixture-wide-route",
+			Executor:     "browser",
+			RuntimeModel: "fixture/wide",
+			ModelID:      "fixture-wide-control",
+			Mode:         "pro",
+			Efforts: []selection.BrowserEffort{{
+				Requested: "high",
+				Resolved:  "route-high",
+			}, {
+				Requested: "max",
+				Resolved:  "route-max",
+			}, {
+				Requested: "Ultra",
+				Resolved:  "route-max",
+			}},
+			Required: selection.RequiredControls{
+				Model:  true,
+				Effort: true,
+				Mode:   true,
+			},
+		},
+		{
+			ID:            "fixture-plain-route",
+			Executor:      "browser",
+			RuntimeModel:  "fixture/no-effort",
+			ModelID:       "fixture-plain-control",
+			DefaultEffort: "route-default",
+			Efforts: []selection.BrowserEffort{{
+				Requested: "fixture-default",
+				Resolved:  "route-default",
+			}},
+			Required: selection.RequiredControls{Model: true},
+		},
 	}
 }
 
@@ -51,17 +106,68 @@ func TestResolverSemanticVectors(t *testing.T) {
 	// Semantic equivalents of apps/desktop/engine/bridge/task/settings.ts resolver vectors:
 	// configured defaults, explicit overrides, absent effort, future executors.
 	for _, tc := range []struct {
-		name                           string
-		request                        selection.ModelRequest
-		alias, model, effort, mode     string
-		requestedEffort, requestedMode string
+		name            string
+		request         selection.ModelRequest
+		alias           string
+		model           string
+		effort          string
+		mode            string
+		requestedEffort string
+		requestedMode   string
 	}{
 		{name: "configured defaults", alias: "small", model: "fixture-small-control", effort: "route-medium"},
-		{name: "explicit override", request: selection.ModelRequest{Harness: pointer("browser"), Effort: pointer("xhigh")}, alias: "small", model: "fixture-small-control", effort: "route-extra", requestedEffort: "xhigh"},
-		{name: "model default", request: selection.ModelRequest{Model: pointer("wide")}, alias: "wide", model: "fixture-wide-control", effort: "route-high", mode: "pro"},
-		{name: "explicit mode", request: selection.ModelRequest{Model: pointer("wide"), RequestedMode: pointer("pro"), Effort: pointer("max")}, alias: "wide", model: "fixture-wide-control", effort: "route-max", mode: "pro", requestedEffort: "max", requestedMode: "pro"},
-		{name: "route specific legacy translation", request: selection.ModelRequest{Model: pointer("wide"), Effort: pointer("Ultra")}, alias: "wide", model: "fixture-wide-control", effort: "route-max", mode: "pro", requestedEffort: "Ultra"},
-		{name: "omitted configuration effort", request: selection.ModelRequest{Model: pointer("plain")}, alias: "plain", model: "fixture-plain-control", effort: "route-default"},
+		{
+			name: "explicit override",
+			request: selection.ModelRequest{
+				Harness: pointer("browser"),
+				Effort:  pointer("xhigh"),
+			},
+			alias:           "small",
+			model:           "fixture-small-control",
+			effort:          "route-extra",
+			requestedEffort: "xhigh",
+		},
+		{
+			name:    "model default",
+			request: selection.ModelRequest{Model: pointer("wide")},
+			alias:   "wide",
+			model:   "fixture-wide-control",
+			effort:  "route-high",
+			mode:    "pro",
+		},
+		{
+			name: "explicit mode",
+			request: selection.ModelRequest{
+				Model:         pointer("wide"),
+				RequestedMode: pointer("pro"),
+				Effort:        pointer("max"),
+			},
+			alias:           "wide",
+			model:           "fixture-wide-control",
+			effort:          "route-max",
+			mode:            "pro",
+			requestedEffort: "max",
+			requestedMode:   "pro",
+		},
+		{
+			name: "route specific legacy translation",
+			request: selection.ModelRequest{
+				Model:  pointer("wide"),
+				Effort: pointer("Ultra"),
+			},
+			alias:           "wide",
+			model:           "fixture-wide-control",
+			effort:          "route-max",
+			mode:            "pro",
+			requestedEffort: "Ultra",
+		},
+		{
+			name:    "omitted configuration effort",
+			request: selection.ModelRequest{Model: pointer("plain")},
+			alias:   "plain",
+			model:   "fixture-plain-control",
+			effort:  "route-default",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := resolvedFixture(t, policy(), tc.request, profiles())
@@ -78,12 +184,21 @@ func TestResolverSemanticVectors(t *testing.T) {
 	resolvedFixture(t, p, selection.ModelRequest{Effort: pointer("xhigh")}, profiles())
 	// A stored unsupported executor may be bypassed only by an explicit request.
 	p.DefaultHarness = "future"
-	resolvedFixture(t, p, selection.ModelRequest{Harness: pointer("browser"), Effort: pointer("xhigh")}, profiles())
+	resolvedFixture(t, p, selection.ModelRequest{
+		Harness: pointer("browser"),
+		Effort:  pointer("xhigh"),
+	}, profiles())
 	// Future route efforts are accepted as declared data, without a vendor enum.
 	rows := profiles()
 	rows[0].Mode, rows[0].Required.Mode = "standard", true
-	rows[0].Efforts = append(rows[0].Efforts, selection.BrowserEffort{Requested: "future-effort", Resolved: "future-route"})
-	c := resolvedFixture(t, policy(), selection.ModelRequest{Effort: pointer("future-effort"), RequestedMode: pointer("standard")}, rows)
+	rows[0].Efforts = append(rows[0].Efforts, selection.BrowserEffort{
+		Requested: "future-effort",
+		Resolved:  "future-route",
+	})
+	c := resolvedFixture(t, policy(), selection.ModelRequest{
+		Effort:        pointer("future-effort"),
+		RequestedMode: pointer("standard"),
+	}, rows)
 	if c.Selection.Effort != "future-route" || c.Resolution.RequestedMode != "standard" {
 		t.Fatal("declared future effort or standard mode lost")
 	}
@@ -100,14 +215,24 @@ func TestCanonicalTaskPolicyIdentity(t *testing.T) {
 	}
 	p := policy()
 	h := p.Harnesses["browser"]
-	h.Models = map[string]selection.TaskModel{"plain": h.Models["plain"], "small": h.Models["small"], "wide": h.Models["wide"]}
-	p.Harnesses = map[string]selection.TaskHarness{"browser": h, "future": p.Harnesses["future"]}
+	h.Models = map[string]selection.TaskModel{
+		"plain": h.Models["plain"],
+		"small": h.Models["small"],
+		"wide":  h.Models["wide"],
+	}
+	p.Harnesses = map[string]selection.TaskHarness{
+		"browser": h,
+		"future":  p.Harnesses["future"],
+	}
 	reordered := resolvedFixture(t, p, selection.ModelRequest{}, profiles())
 	if reordered.Resolution.ConfigSHA256 != digest {
 		t.Fatal("map order changed policy identity")
 	}
 	// Request/account/profile identity are deliberately outside the policy hash.
-	other := resolvedFixture(t, p, selection.ModelRequest{Model: pointer("wide"), Effort: pointer("max")}, profiles())
+	other := resolvedFixture(t, p, selection.ModelRequest{
+		Model:  pointer("wide"),
+		Effort: pointer("max"),
+	}, profiles())
 	if other.Resolution.ConfigSHA256 != digest {
 		t.Fatal("request changed configuration identity")
 	}
@@ -119,7 +244,10 @@ func TestCanonicalTaskPolicyIdentity(t *testing.T) {
 			p.Harnesses["future"].Models["small"] = selection.TaskModel{Model: "fixture/changed"}
 		}},
 		{"unselected effort", func(p selection.TaskPolicy) {
-			p.Harnesses["future"].Models["small"] = selection.TaskModel{Model: "fixture/future", DefaultEffort: pointer("next")}
+			p.Harnesses["future"].Models["small"] = selection.TaskModel{
+				Model:         "fixture/future",
+				DefaultEffort: pointer("next"),
+			}
 		}},
 		{"harness default", func(p selection.TaskPolicy) {
 			h := p.Harnesses["browser"]
@@ -143,7 +271,10 @@ func TestCanonicalTaskPolicyIdentity(t *testing.T) {
 
 func TestCapturePinnedAcrossSettingsAndProfileEdits(t *testing.T) {
 	p, rows := policy(), profiles()
-	request := selection.ModelRequest{Model: pointer("small"), Effort: pointer("xhigh")}
+	request := selection.ModelRequest{
+		Model:  pointer("small"),
+		Effort: pointer("xhigh"),
+	}
 	first := resolvedFixture(t, p, request, rows)
 	saved := *first
 	*request.Model, *request.Effort = "plain", "fixture-default"
@@ -174,64 +305,149 @@ func TestRefusalsDoNotDigest(t *testing.T) {
 		want    code
 	}{
 		{name: "unknown harness", request: selection.ModelRequest{Harness: pointer("absent")}, want: harnessMissing},
-		{name: "inherited TS name is missing", request: selection.ModelRequest{Model: pointer("constructor")}, want: modelMissing},
+		{
+			name:    "inherited TS name is missing",
+			request: selection.ModelRequest{Model: pointer("constructor")},
+			want:    modelMissing,
+		},
 		{name: "unsupported executor", request: selection.ModelRequest{Harness: pointer("future")}, want: harnessUnsupported},
-		{name: "unsupported default executor", edit: func(p *selection.TaskPolicy, _ *[]selection.BrowserProfile) { p.DefaultHarness = "future" }, want: harnessUnsupported},
+		{
+			name: "unsupported default executor",
+			edit: func(p *selection.TaskPolicy, _ *[]selection.BrowserProfile) { p.DefaultHarness = "future" },
+			want: harnessUnsupported,
+		},
 		{name: "missing model", request: selection.ModelRequest{Model: pointer("absent")}, want: modelMissing},
-		{name: "no runtime mapping", edit: func(p *selection.TaskPolicy, _ *[]selection.BrowserProfile) {
-			p.Harnesses["browser"].Models["small"] = selection.TaskModel{Model: "fixture/unmapped"}
-		}, want: profileUnsupported},
+		{
+			name: "no runtime mapping",
+			edit: func(p *selection.TaskPolicy, _ *[]selection.BrowserProfile) {
+				p.Harnesses["browser"].Models["small"] = selection.TaskModel{Model: "fixture/unmapped"}
+			},
+			want: profileUnsupported,
+		},
 		{name: "no implicit legacy cast", request: selection.ModelRequest{Effort: pointer("Ultra")}, want: effortUnsupported},
 		{name: "case sensitive efforts", request: selection.ModelRequest{Effort: pointer("XHIGH")}, want: effortUnsupported},
 		{name: "unknown effort", request: selection.ModelRequest{Effort: pointer("future")}, want: effortUnsupported},
-		{name: "unsupported configured effort", edit: func(p *selection.TaskPolicy, _ *[]selection.BrowserProfile) {
-			*p.Harnesses["browser"].Models["small"].DefaultEffort = "future"
-		}, want: effortUnsupported},
-		{name: "no declared route default", request: selection.ModelRequest{Model: pointer("plain")}, edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) { (*r)[2].DefaultEffort = "" }, want: effortUnsupported},
+		{
+			name: "unsupported configured effort",
+			edit: func(p *selection.TaskPolicy, _ *[]selection.BrowserProfile) {
+				*p.Harnesses["browser"].Models["small"].DefaultEffort = "future"
+			},
+			want: effortUnsupported,
+		},
+		{
+			name:    "no declared route default",
+			request: selection.ModelRequest{Model: pointer("plain")},
+			edit:    func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) { (*r)[2].DefaultEffort = "" },
+			want:    effortUnsupported,
+		},
 		{name: "requested mode mismatch", request: selection.ModelRequest{RequestedMode: pointer("pro")}, want: modeMismatch},
-		{name: "mode cannot disambiguate", request: selection.ModelRequest{RequestedMode: pointer("pro")}, edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) {
-			p := (*r)[0]
-			p.ID = "other-route"
-			p.Mode = "pro"
-			p.Required.Mode = true
-			*r = append(*r, p)
-		}, want: profileAmbiguous},
-		{name: "duplicate profile ID unrelated row", edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) { (*r)[2].ID = (*r)[0].ID }, want: profileAmbiguous},
-		{name: "duplicate runtime mapping", edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) {
-			p := (*r)[0]
-			p.ID = "other-route"
-			*r = append(*r, p)
-		}, want: profileAmbiguous},
-		{name: "connector required", edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) {
-			(*r)[0].Required.Connector = true
-		}, want: profileUnsupported},
-		{name: "bad unrelated profile", edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) {
-			(*r)[2].RuntimeModel = "bad value"
-		}, want: profileInvalid},
-		{name: "no model control", edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) {
-			(*r)[0].Required.Model = false
-		}, want: profileInvalid},
-		{name: "mode control mismatch", edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) {
-			(*r)[1].Required.Mode = false
-		}, want: profileInvalid},
-		{name: "malformed profile mode", edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) { (*r)[0].Mode = "unknown" }, want: profileInvalid},
-		{name: "unlisted profile default", edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) {
-			(*r)[0].DefaultEffort = "medium"
-		}, want: profileInvalid},
-		{name: "no effort pairs", edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) { (*r)[0].Efforts = nil }, want: profileInvalid},
-		{name: "ambiguous effort pair", edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) {
-			(*r)[0].Efforts = append((*r)[0].Efforts, selection.BrowserEffort{Requested: "medium", Resolved: "different"})
-		}, want: profileInvalid},
-		{name: "malformed resolved effort", edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) {
-			(*r)[0].Efforts[0].Resolved = "bad value"
-		}, want: profileInvalid},
-		{name: "malformed requested effort", edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) {
-			(*r)[0].Efforts[0].Requested = "bad.value"
-		}, want: profileInvalid},
-		{name: "bad profile ID", edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) { (*r)[0].ID = "bad id" }, want: profileInvalid},
-		{name: "bad browser ID", edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) {
-			(*r)[0].ModelID = string([]byte{0xff})
-		}, want: profileInvalid},
+		{
+			name:    "mode cannot disambiguate",
+			request: selection.ModelRequest{RequestedMode: pointer("pro")},
+			edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) {
+				p := (*r)[0]
+				p.ID = "other-route"
+				p.Mode = "pro"
+				p.Required.Mode = true
+				*r = append(*r, p)
+			},
+			want: profileAmbiguous,
+		},
+		{
+			name: "duplicate profile ID unrelated row",
+			edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) { (*r)[2].ID = (*r)[0].ID },
+			want: profileAmbiguous,
+		},
+		{
+			name: "duplicate runtime mapping",
+			edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) {
+				p := (*r)[0]
+				p.ID = "other-route"
+				*r = append(*r, p)
+			},
+			want: profileAmbiguous,
+		},
+		{
+			name: "connector required",
+			edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) {
+				(*r)[0].Required.Connector = true
+			},
+			want: profileUnsupported,
+		},
+		{
+			name: "bad unrelated profile",
+			edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) {
+				(*r)[2].RuntimeModel = "bad value"
+			},
+			want: profileInvalid,
+		},
+		{
+			name: "no model control",
+			edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) {
+				(*r)[0].Required.Model = false
+			},
+			want: profileInvalid,
+		},
+		{
+			name: "mode control mismatch",
+			edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) {
+				(*r)[1].Required.Mode = false
+			},
+			want: profileInvalid,
+		},
+		{
+			name: "malformed profile mode",
+			edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) { (*r)[0].Mode = "unknown" },
+			want: profileInvalid,
+		},
+		{
+			name: "unlisted profile default",
+			edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) {
+				(*r)[0].DefaultEffort = "medium"
+			},
+			want: profileInvalid,
+		},
+		{
+			name: "no effort pairs",
+			edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) { (*r)[0].Efforts = nil },
+			want: profileInvalid,
+		},
+		{
+			name: "ambiguous effort pair",
+			edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) {
+				(*r)[0].Efforts = append((*r)[0].Efforts, selection.BrowserEffort{
+					Requested: "medium",
+					Resolved:  "different",
+				})
+			},
+			want: profileInvalid,
+		},
+		{
+			name: "malformed resolved effort",
+			edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) {
+				(*r)[0].Efforts[0].Resolved = "bad value"
+			},
+			want: profileInvalid,
+		},
+		{
+			name: "malformed requested effort",
+			edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) {
+				(*r)[0].Efforts[0].Requested = "bad.value"
+			},
+			want: profileInvalid,
+		},
+		{
+			name: "bad profile ID",
+			edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) { (*r)[0].ID = "bad id" },
+			want: profileInvalid,
+		},
+		{
+			name: "bad browser ID",
+			edit: func(_ *selection.TaskPolicy, r *[]selection.BrowserProfile) {
+				(*r)[0].ModelID = string([]byte{0xff})
+			},
+			want: profileInvalid,
+		},
 		{name: "bad account", account: "bad account", want: requestInvalid},
 		{name: "long account", account: strings.Repeat("a", 121), want: requestInvalid},
 		{name: "invalid UTF8 account", account: string([]byte{0xff}), want: requestInvalid},
@@ -240,7 +456,11 @@ func TestRefusalsDoNotDigest(t *testing.T) {
 		{name: "empty explicit effort", request: selection.ModelRequest{Effort: pointer("")}, want: requestInvalid},
 		{name: "empty explicit mode", request: selection.ModelRequest{RequestedMode: pointer("")}, want: requestInvalid},
 		{name: "unknown mode", request: selection.ModelRequest{RequestedMode: pointer("future")}, want: requestInvalid},
-		{name: "overlong request effort", request: selection.ModelRequest{Effort: pointer(strings.Repeat("e", 41))}, want: requestInvalid},
+		{
+			name:    "overlong request effort",
+			request: selection.ModelRequest{Effort: pointer(strings.Repeat("e", 41))},
+			want:    requestInvalid,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p, rows := policy(), profiles()
@@ -282,13 +502,19 @@ func TestWholeConfigurationBoundsAndNames(t *testing.T) {
 			p.Harnesses["future"].Models["small"] = selection.TaskModel{Model: "bad model"}
 		}},
 		{"empty configured effort", func(p *selection.TaskPolicy) {
-			p.Harnesses["future"].Models["small"] = selection.TaskModel{Model: "valid", DefaultEffort: pointer("")}
+			p.Harnesses["future"].Models["small"] = selection.TaskModel{
+				Model:         "valid",
+				DefaultEffort: pointer(""),
+			}
 		}},
 		{"long runtime", func(p *selection.TaskPolicy) {
 			p.Harnesses["future"].Models["small"] = selection.TaskModel{Model: strings.Repeat("m", 121)}
 		}},
 		{"long configured effort", func(p *selection.TaskPolicy) {
-			p.Harnesses["future"].Models["small"] = selection.TaskModel{Model: "valid", DefaultEffort: pointer(strings.Repeat("e", 41))}
+			p.Harnesses["future"].Models["small"] = selection.TaskModel{
+				Model:         "valid",
+				DefaultEffort: pointer(strings.Repeat("e", 41)),
+			}
 		}},
 		{"too many harnesses", func(p *selection.TaskPolicy) {
 			for n := range 17 {
@@ -336,10 +562,16 @@ func TestWholeConfigurationBoundsAndNames(t *testing.T) {
 		p.Harnesses[fmt.Sprintf("h%d", n)] = p.Harnesses["future"]
 	}
 	for n := range 62 {
-		p.Harnesses["browser"].Models[fmt.Sprintf("m%d", n)] = selection.TaskModel{Model: strings.Repeat("M", 120), DefaultEffort: pointer(strings.Repeat("E", 40))}
+		p.Harnesses["browser"].Models[fmt.Sprintf("m%d", n)] = selection.TaskModel{
+			Model:         strings.Repeat("M", 120),
+			DefaultEffort: pointer(strings.Repeat("E", 40)),
+		}
 	}
 	delete(p.Harnesses["browser"].Models, "m61") // three existing + 61 = 64
-	p.Harnesses["future"].Models[strings.Repeat("a", 80)] = selection.TaskModel{Model: "AZaz09_./-", DefaultEffort: pointer("AZaz09_-")}
+	p.Harnesses["future"].Models[strings.Repeat("a", 80)] = selection.TaskModel{
+		Model:         "AZaz09_./-",
+		DefaultEffort: pointer("AZaz09_-"),
+	}
 	p.Harnesses["future"].Models["a0-b1_c2.d3"] = selection.TaskModel{Model: "valid"}
 	resolvedFixture(t, p, selection.ModelRequest{}, profiles())
 }

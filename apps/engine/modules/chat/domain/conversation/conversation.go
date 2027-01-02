@@ -20,12 +20,13 @@ const (
 // Target is selected only by Chat from a live owned conversation. A URL is not
 // accepted. OwnedSaved must never create a replacement provider conversation.
 type Target struct {
-	Required                            selection.RequiredControls
-	Mode                                Mode
-	ConversationID                      string
-	PreviousUserTurnID, PreviousReplyID string
-	Selection                           selection.Selection
-	Resolution                          selection.ModelResolution
+	Required           selection.RequiredControls
+	Mode               Mode
+	ConversationID     string
+	PreviousUserTurnID string
+	PreviousReplyID    string
+	Selection          selection.Selection
+	Resolution         selection.ModelResolution
 }
 
 func (t Target) Valid() bool {
@@ -52,7 +53,12 @@ type Input struct {
 
 // AccountScope pins the approval to the conversation's original session.
 func AccountScope(b turn.TurnBinding) account.Scope {
-	return account.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID}
+	return account.Scope{
+		ProfileID:         b.ProfileID,
+		BackendGeneration: b.BackendGeneration,
+		OwnerID:           b.OwnerID,
+		SessionID:         b.SessionID,
+	}
 }
 
 // SameOwner compares the task and approval lifetime independently of the tab.
@@ -78,8 +84,13 @@ func (i Input) Follows(previous turn.TurnBinding, target Target) bool {
 // Missing anchors make the target invalid, never a request to start over.
 func (i Input) After(conversationID, userTurnID, replyID string) Target {
 	return Target{
-		Mode: OwnedSaved, ConversationID: conversationID, PreviousUserTurnID: userTurnID, PreviousReplyID: replyID,
-		Required: i.Required, Selection: i.Selection, Resolution: i.Resolution,
+		Mode:               OwnedSaved,
+		ConversationID:     conversationID,
+		PreviousUserTurnID: userTurnID,
+		PreviousReplyID:    replyID,
+		Required:           i.Required,
+		Selection:          i.Selection,
+		Resolution:         i.Resolution,
 	}
 }
 
@@ -88,14 +99,20 @@ func (i Input) After(conversationID, userTurnID, replyID string) Target {
 // fields. No usage/reasoning/token fields exist. Frames are observed/replayed
 // through this SAME Chat executor.
 type Result struct {
-	Binding                                                               turn.TurnBinding
-	ProviderConversationID, ProviderUserTurnID, ProviderReplyID, ResultID string
-	Requested                                                             selection.Selection
-	Observed                                                              selection.Facts
-	Text                                                                  string
-	Phase, Outcome, Code                                                  string
-	Evidence                                                              selection.Evidence
-	Complete, Acknowledged                                                bool
+	Binding                turn.TurnBinding
+	ProviderConversationID string
+	ProviderUserTurnID     string
+	ProviderReplyID        string
+	ResultID               string
+	Requested              selection.Selection
+	Observed               selection.Facts
+	Text                   string
+	Phase                  string
+	Outcome                string
+	Code                   string
+	Evidence               selection.Evidence
+	Complete               bool
+	Acknowledged           bool
 }
 
 // State is what the owner of a live conversation shows of its current turn.

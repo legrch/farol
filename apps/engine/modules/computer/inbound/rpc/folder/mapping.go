@@ -10,7 +10,11 @@ import (
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var statuses = map[connector.RecordStatus]string{connector.RecordDone: "done", connector.RecordRefused: "refused", connector.RecordUnknown: "unknown"}
+var statuses = map[connector.RecordStatus]string{
+	connector.RecordDone:    "done",
+	connector.RecordRefused: "refused",
+	connector.RecordUnknown: "unknown",
+}
 
 func optional(text string) *string {
 	if text == "" {
@@ -31,7 +35,11 @@ func (s *Server) answered(ctx context.Context, outcome connector.Outcome) (*comp
 	if err != nil {
 		return nil, err
 	}
-	return &computerv1.FolderAnswer{Status: statuses[outcome.Status], Code: optional(outcome.Code), State: state}, nil
+	return &computerv1.FolderAnswer{
+		Status: statuses[outcome.Status],
+		Code:   optional(outcome.Code),
+		State:  state,
+	}, nil
 }
 
 func (s *Server) mutated(ctx context.Context, outcome connector.Outcome, mutation *folder.Mutation, offered string) (*computerv1.FolderMutationAnswer, error) {
@@ -39,12 +47,25 @@ func (s *Server) mutated(ctx context.Context, outcome connector.Outcome, mutatio
 	if err != nil {
 		return nil, err
 	}
-	out := &computerv1.FolderMutationAnswer{Status: statuses[outcome.Status], Code: optional(outcome.Code), State: state, Offered: optional(offered)}
+	out := &computerv1.FolderMutationAnswer{
+		Status:  statuses[outcome.Status],
+		Code:    optional(outcome.Code),
+		State:   state,
+		Offered: optional(offered),
+	}
 	if mutation != nil {
-		out.Mutation = &computerv1.FolderMutation{OperationId: mutation.OperationID, WorkspaceId: mutation.WorkspaceID,
-			RelativePath: mutation.RelativePath, Operation: string(mutation.Operation), Bytes: mutation.Bytes,
-			Replacements: mutation.Replacements, BeforeSha256: mutation.BeforeSHA256, AfterSha256: mutation.AfterSHA256,
-			ResultRetention: mutation.ResultRetention, Redelivered: mutation.Redelivered}
+		out.Mutation = &computerv1.FolderMutation{
+			OperationId:     mutation.OperationID,
+			WorkspaceId:     mutation.WorkspaceID,
+			RelativePath:    mutation.RelativePath,
+			Operation:       string(mutation.Operation),
+			Bytes:           mutation.Bytes,
+			Replacements:    mutation.Replacements,
+			BeforeSha256:    mutation.BeforeSHA256,
+			AfterSha256:     mutation.AfterSHA256,
+			ResultRetention: mutation.ResultRetention,
+			Redelivered:     mutation.Redelivered,
+		}
 	}
 	return out, nil
 }

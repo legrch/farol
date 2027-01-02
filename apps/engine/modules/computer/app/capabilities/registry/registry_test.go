@@ -16,8 +16,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -56,14 +56,18 @@ func texts(list []any) (out []string) {
 }
 
 // binder holds what each placeholder of one recording stands for in this run.
-type binder struct{ forward, back map[string]string }
+type binder struct {
+	forward map[string]string
+	back    map[string]string
+}
 
 var (
 	placeholder = regexp.MustCompile(`<(UUID|WIRE|TIME|DEADLINE)(?:_\d+)?>`)
 	run         = regexp.MustCompile(`<RUN:([^:>]+):(\d+)>`)
 	forms       = map[string]*regexp.Regexp{
-		"UUID": regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}`),
-		"TIME": regexp.MustCompile(`^\d+`), "DEADLINE": regexp.MustCompile(`^\d+`),
+		"UUID":     regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}`),
+		"TIME":     regexp.MustCompile(`^\d+`),
+		"DEADLINE": regexp.MustCompile(`^\d+`),
 	}
 )
 
@@ -120,9 +124,11 @@ func (b *binder) fill(text string) string {
 
 // exchange is one request the engine is to get, and its answer.
 type exchange struct {
-	method, operationID, body string
-	reply                     *document.Object
-	err                       error
+	method      string
+	operationID string
+	body        string
+	reply       *document.Object
+	err         error
 }
 
 // engine answers as recorded and nothing else.
@@ -150,13 +156,13 @@ func (e *engine) Capabilities() []string { return e.capabilities }
 func (e *engine) Done() <-chan struct{}  { return nil }
 func (e *engine) Close() error           { return nil }
 
-func (e *engine) Call(_ context.Context, call client.MemberCall) (client.MemberAnswer, error) {
+func (e *engine) Call(_ context.Context, call clientport.MemberCall) (clientport.MemberAnswer, error) {
 	e.mu.Lock()
 	e.asked = append(e.asked, call.Method)
 	if len(e.exchanges) == 0 {
 		e.mu.Unlock()
 		e.t.Errorf("asked %s %s beyond the recording", call.Method, call.Body)
-		return client.MemberAnswer{}, failure.New(failure.Unknown, "connector_transport_ended")
+		return clientport.MemberAnswer{}, failure.New(failure.Unknown, "connector_transport_ended")
 	}
 	next := e.exchanges[0]
 	if len(e.exchanges) > 1 || !e.again {
@@ -181,12 +187,16 @@ func (e *engine) Call(_ context.Context, call client.MemberCall) (client.MemberA
 	if next.err != nil {
 		var classified *failure.Error
 		e.ended = errors.As(next.err, &classified) && slices.Contains([]string{"connector_transport_ended", "connector_protocol_violation"}, classified.Code())
-		return client.MemberAnswer{}, next.err
+		return clientport.MemberAnswer{}, next.err
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	answer := client.MemberAnswer{Status: next.reply.Text("status"), Code: next.reply.Text("code"),
-		RefusalReason: next.reply.Text("refusalReason"), NativeRefusalReason: next.reply.Text("nativeRefusalReason")}
+	answer := clientport.MemberAnswer{
+		Status:              next.reply.Text("status"),
+		Code:                next.reply.Text("code"),
+		RefusalReason:       next.reply.Text("refusalReason"),
+		NativeRefusalReason: next.reply.Text("nativeRefusalReason"),
+	}
 	if data, held := next.reply.Member("data"); held {
 		answer.Data = []byte(e.binder.fill(string(document.Compact(data))))
 	}
@@ -246,17 +256,17 @@ type recorder struct {
 // log is what a connection recorded.
 type log struct {
 	mu      sync.Mutex
-	begun   []client.LogCall
+	begun   []clientport.LogCall
 	ended   []*document.Object
 	unready bool
 	closed  bool
 }
 
-func (j recorder) Open(context.Context, client.Member, identity.Binding) (client.MemberLog, error) {
+func (j recorder) Open(context.Context, clientport.Member, identity.Binding) (clientport.MemberLog, error) {
 	return j, nil
 }
 
-func (j recorder) Begin(call client.LogCall) func(*document.Object) {
+func (j recorder) Begin(call clientport.LogCall) func(*document.Object) {
 	j.log.mu.Lock()
 	defer j.log.mu.Unlock()
 	j.log.begun = append(j.log.begun, call)
@@ -298,15 +308,18 @@ type gate struct {
 	sent   map[string]bool
 	fail   func(name string) (status, code string, failed bool)
 	over   chan struct{}
-	last   capability.ToolEffect
+	last   capabilityport.ToolEffect
 }
 
-func (g *gate) Pass(ctx context.Context, work capability.ToolWork) *document.Object {
+func (g *gate) Pass(ctx context.Context, work capabilityport.ToolWork) *document.Object {
 	effect := work.Effect()
 	name := effect.Family + " " + effect.OperationID
 	g.mu.Lock()
 	g.last = effect
-	attempt := capability.ToolAttempt{Resent: effect.Effect && g.sent[name], Over: g.over}
+	attempt := capabilityport.ToolAttempt{
+		Resent: effect.Effect && g.sent[name],
+		Over:   g.over,
+	}
 	g.mu.Unlock()
 	var answer *document.Object
 	status, code, failed := "", "", false
@@ -332,7 +345,7 @@ func (g *gate) Pass(ctx context.Context, work capability.ToolWork) *document.Obj
 	return answer
 }
 
-func (*gate) named(work capability.ToolWork) string { return work.(*attempt).tool.Name }
+func (*gate) named(work capabilityport.ToolWork) string { return work.(*attempt).tool.Name }
 
 type session struct {
 	*connection
@@ -350,15 +363,55 @@ func open(t testing.TB, capabilities []string, exchanges []exchange) session {
 
 func openCommands(t testing.TB, capabilities []string, exchanges []exchange, refusal *string, commands authority.Commands) session {
 	t.Helper()
-	e := &engine{t: t, binder: &binder{map[string]string{}, map[string]string{}}, capabilities: capabilities, exchanges: exchanges}
-	launch := client.MemberLaunch{Opened: connector.Opened{Commands: commands, ShellRefusal: refusal,
-		Endpoint:  connector.Endpoint{Binding: identity.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "1"}},
-		Execution: identity.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"},
+	e := &engine{
+		t:            t,
+		binder:       &binder{map[string]string{}, map[string]string{}},
+		capabilities: capabilities,
+		exchanges:    exchanges,
+	}
+	launch := clientport.MemberLaunch{Opened: connector.Opened{
+		Commands:     commands,
+		ShellRefusal: refusal,
+		Endpoint: connector.Endpoint{Binding: identity.Binding{
+			BuildID:             "build",
+			ProfileID:           "profile",
+			BackendGeneration:   "backend",
+			RuntimeID:           "runtime",
+			ConnectorGeneration: "1",
+		}},
+		Execution: identity.Execution{
+			OwnerID:       "owner",
+			SessionID:     "session",
+			TaskID:        "task",
+			TaskEpoch:     "1",
+			ParticipantID: "participant",
+			TurnID:        "turn",
+			Generation:    "1",
+		},
 	}}
-	s := session{engine: e, clock: &paced{now: time.UnixMilli(1700000000000)}, labels: map[string]string{},
-		gate: &gate{engine: e, sent: map[string]bool{}, over: make(chan struct{})}, log: &log{}}
-	registry, settle, err := New(Deps{Client: identity.ChatGPT, Shapes: connectorclient.Shapes{}, IDs: &ids{}, Timers: s.clock, Clock: s.clock,
-		Logs: recorder{e, s.labels, s.log}}).Open(context.Background(), capability.ToolSession{Launch: launch, Member: e, Gate: s.gate})
+	s := session{
+		engine: e,
+		clock:  &paced{now: time.UnixMilli(1700000000000)},
+		labels: map[string]string{},
+		gate: &gate{
+			engine: e,
+			sent:   map[string]bool{},
+			over:   make(chan struct{}),
+		},
+		log: &log{},
+	}
+	registry, settle, err := New(Deps{
+		Client: identity.ChatGPT,
+		Shapes: connectorclient.Shapes{},
+		IDs:    &ids{},
+		Timers: s.clock,
+		Clock:  s.clock,
+		Logs:   recorder{e, s.labels, s.log},
+	}).Open(context.Background(), capabilityport.ToolSession{
+		Launch: launch,
+		Member: e,
+		Gate:   s.gate,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -419,7 +472,12 @@ func recorded(t testing.TB, transcript *document.Object) recording {
 			}
 		case strings.HasPrefix(method, "computer.member."), strings.HasPrefix(method, "operation.log.") && method != "operation.log.lookup":
 		default:
-			next := exchange{method: method, operationID: frame.Text("params.operationId"), body: string(document.Compact(frame.At("params.body"))), reply: answer}
+			next := exchange{
+				method:      method,
+				operationID: frame.Text("params.operationId"),
+				body:        string(document.Compact(frame.At("params.body"))),
+				reply:       answer,
+			}
 			if answer == nil {
 				next.err = failure.New(failure.Unknown, "connector_transport_ended")
 			}

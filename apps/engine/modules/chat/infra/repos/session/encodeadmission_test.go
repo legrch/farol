@@ -9,7 +9,11 @@ import (
 )
 
 func TestAdmissionReadsOnlyPositiveSourceEpochs(t *testing.T) {
-	admission := session.Admission{Binding: binding, SourceEpoch: 2, Request: asked}
+	admission := session.Admission{
+		Binding:     binding,
+		SourceEpoch: 2,
+		Request:     asked,
+	}
 	raw := must(EncodeAdmission(admission))(t)
 	if got, err := DecodeAdmission(parsed(t, string(raw))); err != nil || got != admission {
 		t.Fatal(got, err)

@@ -12,18 +12,19 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/netgex/rpc"
+
+	budgetcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
+	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 const head = "0123456789012345678901234567890123456789"
 
-func deadlines() *budget.Capability { return budget.New(time.Now, context.WithDeadline) }
+func deadlines() *budgetcap.Capability { return budgetcap.New(time.Now, context.WithDeadline) }
 
 func call(t *testing.T, methods map[string]envelope.Method, name, operation string, body, into any) *envelope.Outcome {
 	t.Helper()
@@ -31,7 +32,11 @@ func call(t *testing.T, methods map[string]envelope.Method, name, operation stri
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := methods[name].Handle(context.Background(), envelope.Request{RequestID: "request", OperationID: operation, Body: raw})
+	out, err := methods[name].Handle(context.Background(), envelope.Request{
+		RequestID:   "request",
+		OperationID: operation,
+		Body:        raw,
+	})
 	if err != nil {
 		t.Fatal(name, err)
 	}
@@ -61,11 +66,11 @@ type scripted struct {
 	// receipt is that of a change; zero is one Codex took.
 	receipt task.Receipt
 	// What a read answers; nil is one that is empty.
-	catalogued *handoff.CatalogueResult
-	listed     *handoff.ListResult
-	looked     *handoff.StatusResult
-	ended      *handoff.ResultResult
-	recalled   *handoff.OperationResult
+	catalogued *handoffsvc.CatalogueResult
+	listed     *handoffsvc.ListResult
+	looked     *handoffsvc.StatusResult
+	ended      *handoffsvc.ResultResult
+	recalled   *handoffsvc.OperationResult
 	asked      any
 }
 
@@ -76,26 +81,26 @@ func (s *scripted) ask(ctx context.Context) error {
 	}
 	return s.err
 }
-func (s *scripted) Catalogue(ctx context.Context, q handoff.CatalogueQuery) (*handoff.CatalogueResult, error) {
+func (s *scripted) Catalogue(ctx context.Context, q handoffsvc.CatalogueQuery) (*handoffsvc.CatalogueResult, error) {
 	s.asked = q
-	return cmp.Or(s.catalogued, &handoff.CatalogueResult{}), s.ask(ctx)
+	return cmp.Or(s.catalogued, &handoffsvc.CatalogueResult{}), s.ask(ctx)
 }
-func (s *scripted) List(ctx context.Context, q handoff.ListQuery) (*handoff.ListResult, error) {
+func (s *scripted) List(ctx context.Context, q handoffsvc.ListQuery) (*handoffsvc.ListResult, error) {
 	s.asked = q
-	return cmp.Or(s.listed, &handoff.ListResult{}), s.ask(ctx)
+	return cmp.Or(s.listed, &handoffsvc.ListResult{}), s.ask(ctx)
 }
-func (s *scripted) Status(ctx context.Context, q handoff.StatusCommand) (*handoff.StatusResult, error) {
+func (s *scripted) Status(ctx context.Context, q handoffsvc.StatusCommand) (*handoffsvc.StatusResult, error) {
 	s.asked = q
 	s.evidence = q.IncludeEvidence
-	return cmp.Or(s.looked, &handoff.StatusResult{}), s.ask(ctx)
+	return cmp.Or(s.looked, &handoffsvc.StatusResult{}), s.ask(ctx)
 }
-func (s *scripted) Result(ctx context.Context, q handoff.ResultCommand) (*handoff.ResultResult, error) {
+func (s *scripted) Result(ctx context.Context, q handoffsvc.ResultCommand) (*handoffsvc.ResultResult, error) {
 	s.asked = q
-	return cmp.Or(s.ended, &handoff.ResultResult{}), s.ask(ctx)
+	return cmp.Or(s.ended, &handoffsvc.ResultResult{}), s.ask(ctx)
 }
-func (s *scripted) Operation(ctx context.Context, q handoff.OperationQuery) (*handoff.OperationResult, error) {
+func (s *scripted) Operation(ctx context.Context, q handoffsvc.OperationQuery) (*handoffsvc.OperationResult, error) {
 	s.asked = q
-	return cmp.Or(s.recalled, &handoff.OperationResult{}), s.ask(ctx)
+	return cmp.Or(s.recalled, &handoffsvc.OperationResult{}), s.ask(ctx)
 }
 func (s *scripted) told() task.Receipt {
 	receipt := s.receipt
@@ -104,25 +109,43 @@ func (s *scripted) told() task.Receipt {
 	}
 	return receipt
 }
-func (s *scripted) Create(ctx context.Context, c handoff.CreateCommand) (*handoff.CreateResult, error) {
+func (s *scripted) Create(ctx context.Context, c handoffsvc.CreateCommand) (*handoffsvc.CreateResult, error) {
 	s.asked = c
 	s.message = c.Message
-	return &handoff.CreateResult{TaskID: "t-0123456789abcdef01234567", Accepted: true, Receipt: s.told()}, s.ask(ctx)
+	return &handoffsvc.CreateResult{
+		TaskID:   "t-0123456789abcdef01234567",
+		Accepted: true,
+		Receipt:  s.told(),
+	}, s.ask(ctx)
 }
-func (s *scripted) Message(ctx context.Context, c handoff.MessageCommand) (*handoff.MessageResult, error) {
+func (s *scripted) Message(ctx context.Context, c handoffsvc.MessageCommand) (*handoffsvc.MessageResult, error) {
 	s.asked = c
 	s.message = strings.Join([]string{"message", c.OperationID, c.TaskID, c.DispatchID, c.Message}, " ")
-	return &handoff.MessageResult{TaskID: c.TaskID, DispatchID: c.DispatchID, Accepted: true, Receipt: s.told()}, s.ask(ctx)
+	return &handoffsvc.MessageResult{
+		TaskID:     c.TaskID,
+		DispatchID: c.DispatchID,
+		Accepted:   true,
+		Receipt:    s.told(),
+	}, s.ask(ctx)
 }
-func (s *scripted) Continue(ctx context.Context, c handoff.ContinueCommand) (*handoff.ContinueResult, error) {
+func (s *scripted) Continue(ctx context.Context, c handoffsvc.ContinueCommand) (*handoffsvc.ContinueResult, error) {
 	s.asked = c
 	s.message = strings.Join([]string{"continue", c.OperationID, c.TaskID, c.DispatchID, c.Message}, " ")
-	return &handoff.ContinueResult{TaskID: c.TaskID, DispatchID: c.OperationID, Accepted: true, Receipt: s.told()}, s.ask(ctx)
+	return &handoffsvc.ContinueResult{
+		TaskID:     c.TaskID,
+		DispatchID: c.OperationID,
+		Accepted:   true,
+		Receipt:    s.told(),
+	}, s.ask(ctx)
 }
-func (s *scripted) Stop(ctx context.Context, c handoff.StopCommand) (*handoff.StopResult, error) {
+func (s *scripted) Stop(ctx context.Context, c handoffsvc.StopCommand) (*handoffsvc.StopResult, error) {
 	s.asked = c
 	s.message = strings.Join([]string{"stop", c.OperationID, c.TaskID, c.DispatchID}, " ")
-	return &handoff.StopResult{TaskID: c.TaskID, Requested: true, Receipt: s.told()}, s.ask(ctx)
+	return &handoffsvc.StopResult{
+		TaskID:    c.TaskID,
+		Requested: true,
+		Receipt:   s.told(),
+	}, s.ask(ctx)
 }
 
 // methods opens the server as boot does, with all nine.
@@ -158,12 +181,21 @@ func served(register func(*connect.Server), shown func(map[string]rpc.Method) ma
 }
 
 func creation() map[string]string {
-	return map[string]string{"deadlineMillis": deadline(), "projectId": "project", "expectedRevision": head, "message": "do the work"}
+	return map[string]string{
+		"deadlineMillis":   deadline(),
+		"projectId":        "project",
+		"expectedRevision": head,
+		"message":          "do the work",
+	}
 }
 
 // change is the body of one change of a task, and the operations that make one.
 func change(name string) map[string]string {
-	body := map[string]string{"deadlineMillis": deadline(), "taskId": "t-0123456789abcdef01234567", "dispatchId": "dispatch"}
+	body := map[string]string{
+		"deadlineMillis": deadline(),
+		"taskId":         "t-0123456789abcdef01234567",
+		"dispatchId":     "dispatch",
+	}
 	switch name {
 	case "task.handoff.create":
 		return creation()
@@ -192,10 +224,19 @@ func TestMethodsForEveryGrant(t *testing.T) {
 		{task.HandoffRights{}, nil},
 		{task.HandoffRights{See: true}, reads},
 		{task.HandoffRights{Create: true}, create},
-		{task.HandoffRights{See: true, Create: true}, slices.Concat(reads, create)},
+		{task.HandoffRights{
+			See:    true,
+			Create: true,
+		}, slices.Concat(reads, create)},
 		{task.HandoffRights{Control: true}, changes},
-		{task.HandoffRights{See: true, Control: true}, slices.Concat(reads, changes)},
-		{task.HandoffRights{Create: true, Control: true}, changes},
+		{task.HandoffRights{
+			See:     true,
+			Control: true,
+		}, slices.Concat(reads, changes)},
+		{task.HandoffRights{
+			Create:  true,
+			Control: true,
+		}, changes},
 		{task.SelectedRights(), slices.Concat(reads, changes)},
 	} {
 		got := granted(tasks, tc.rights)
@@ -237,7 +278,10 @@ func TestAStatusAsksForEvidenceOnlyWhenItsCallerDid(t *testing.T) {
 	tasks := &scripted{}
 	methods := methods(tasks)
 	for _, asked := range []bool{true, false} {
-		call(t, methods, "task.handoff.status", "", map[string]any{"taskId": "t-0123456789abcdef01234567", "includeEvidence": asked}, nil)
+		call(t, methods, "task.handoff.status", "", map[string]any{
+			"taskId":          "t-0123456789abcdef01234567",
+			"includeEvidence": asked,
+		}, nil)
 		if tasks.evidence != asked {
 			t.Fatal("asked", asked, "passed", tasks.evidence)
 		}
@@ -258,7 +302,10 @@ func TestARequestThatDoesNotReadNeverReachesTheLifetime(t *testing.T) {
 
 // The end of the connector ends what a call may still execute, and not the call.
 func TestTheEndOfAConnectorReachesTheOperation(t *testing.T) {
-	for name, method := range map[string]string{"a read": "task.handoff.catalogue", "a change": "task.handoff.stop"} {
+	for name, method := range map[string]string{
+		"a read":   "task.handoff.catalogue",
+		"a change": "task.handoff.stop",
+	} {
 		tasks, over := &scripted{}, make(chan struct{})
 		tasks.during = func(ctx context.Context) {
 			execution, cancel := deadlines().Execution(ctx)
@@ -284,7 +331,11 @@ func TestTheEndOfAConnectorReachesTheOperation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		out, err := methods(tasks)[method].Handle(context.Background(), envelope.Request{OperationID: operation, Body: raw, Ending: over})
+		out, err := methods(tasks)[method].Handle(context.Background(), envelope.Request{
+			OperationID: operation,
+			Body:        raw,
+			Ending:      over,
+		})
 		if err != nil || out.Status != "ok" || tasks.called != 1 {
 			t.Fatal(name, out, err)
 		}
@@ -300,11 +351,17 @@ func TestACallThatEndedFirstReachesNoOperation(t *testing.T) {
 	all := methods(tasks)
 	maps.Copy(all, ownerMethods(owned))
 	for name, body := range map[string]any{
-		"task.handoff.catalogue": struct{}{}, "task.handoff.list": struct{}{}, "task.handoff.status": map[string]string{"taskId": id24},
+		"task.handoff.catalogue": struct{}{},
+		"task.handoff.list":      struct{}{},
+		"task.handoff.status":    map[string]string{"taskId": id24},
 		"task.handoff.result":    map[string]string{"taskId": id24, "dispatchId": "dispatch"},
-		"task.handoff.operation": map[string]string{"operationId": "operation"}, "task.handoff.create": creation(),
-		"task.handoff.message": change("task.handoff.message"), "task.handoff.continue": change("task.handoff.continue"),
-		"task.handoff.stop": change("task.handoff.stop"), "task.owner.list": struct{}{}, "task.owner.stop": press(),
+		"task.handoff.operation": map[string]string{"operationId": "operation"},
+		"task.handoff.create":    creation(),
+		"task.handoff.message":   change("task.handoff.message"),
+		"task.handoff.continue":  change("task.handoff.continue"),
+		"task.handoff.stop":      change("task.handoff.stop"),
+		"task.owner.list":        struct{}{},
+		"task.owner.stop":        press(),
 	} {
 		raw, err := json.Marshal(body)
 		if err != nil {
@@ -314,7 +371,10 @@ func TestACallThatEndedFirstReachesNoOperation(t *testing.T) {
 		if slices.Contains(reads, name) || name == "task.owner.list" {
 			operation = ""
 		}
-		out, err := all[name].Handle(left, envelope.Request{OperationID: operation, Body: raw})
+		out, err := all[name].Handle(left, envelope.Request{
+			OperationID: operation,
+			Body:        raw,
+		})
 		if err != nil {
 			t.Fatal(name, err)
 		}

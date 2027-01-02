@@ -55,8 +55,13 @@ func ThreadBinding(owner, profile, thread, model string) Binding {
 		mode = "default"
 	}
 	return Binding{
-		OwnerID: owner, TaskID: thread, HostThreadID: thread, SessionID: thread,
-		ProviderProfileID: profile, ModelID: model, Mode: mode,
+		OwnerID:           owner,
+		TaskID:            thread,
+		HostThreadID:      thread,
+		SessionID:         thread,
+		ProviderProfileID: profile,
+		ModelID:           model,
+		Mode:              mode,
 	}
 }
 
@@ -69,7 +74,11 @@ func (live Inventory) Closed(task TaskBinding, bindingFor func(string) Binding) 
 
 // New is the first epoch of a binding.
 func New(binding Binding) Session {
-	return Session{binding: binding, epoch: 1, phase: Active}
+	return Session{
+		binding: binding,
+		epoch:   1,
+		phase:   Active,
+	}
 }
 
 // What a getter points to is a copy, so that a session changes only by a move.
@@ -98,7 +107,10 @@ func (s Session) SummaryAsk() (SummaryAsk, bool) {
 	if s.operation == nil {
 		return SummaryAsk{}, false
 	}
-	return SummaryAsk{Binding: s.binding, Request: s.operation.Request}, true
+	return SummaryAsk{
+		Binding: s.binding,
+		Request: s.operation.Request,
+	}, true
 }
 
 // SourceEpoch is the epoch the admission must still hold.
@@ -117,7 +129,11 @@ func (s Session) Completed() (Admission, bool) {
 		s.lastCompletedOperationID == nil || *s.lastCompletedOperationID != done.OperationID {
 		return Admission{}, false
 	}
-	return Admission{Binding: s.binding, SourceEpoch: s.epoch - 1, Request: *done}, true
+	return Admission{
+		Binding:     s.binding,
+		SourceEpoch: s.epoch - 1,
+		Request:     *done,
+	}, true
 }
 
 // in reports whether the session holds an operation in the given phase.

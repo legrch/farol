@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -25,7 +25,7 @@ type verificationFailedNative struct {
 	code string
 }
 
-func (n *verificationFailedNative) Inspect(ctx context.Context, request client.ListRequest) (*client.DirectoryBinding, error) {
+func (n *verificationFailedNative) Inspect(ctx context.Context, request clientport.ListRequest) (*clientport.DirectoryBinding, error) {
 	if !n.fail {
 		return n.Settings.Inspect(ctx, request)
 	}
@@ -42,7 +42,10 @@ func verificationInvoke(t *testing.T, method envelope.Method, body any) (*envelo
 	if err != nil {
 		t.Fatal(err)
 	}
-	return method.Handle(context.Background(), envelope.Request{RequestID: "probe", Body: raw})
+	return method.Handle(context.Background(), envelope.Request{
+		RequestID: "probe",
+		Body:      raw,
+	})
 }
 
 func verificationOpen(t *testing.T) (*computerConnector, *connectorJournalFixture, *workspacefixture.Settings, *wire.ComputerConnectorOpened) {
@@ -85,7 +88,15 @@ func newCheckNativeFixture(t *testing.T) *checkNativeFixture {
 	s, journal, native, endpoint, input := newConnectorFixture(t)
 	opened := connectorOpen(t, s, "open", input)
 	t.Cleanup(func() { _ = s.Shutdown() })
-	return &checkNativeFixture{t: t, s: s, journal: journal, native: native, endpoint: endpoint, input: input, opened: opened}
+	return &checkNativeFixture{
+		t:        t,
+		s:        s,
+		journal:  journal,
+		native:   native,
+		endpoint: endpoint,
+		input:    input,
+		opened:   opened,
+	}
 }
 
 // closeFails leaves the slot current and closing after a Close its
@@ -149,7 +160,11 @@ func checkInvoke(ctx context.Context, method envelope.Method, operation string, 
 			return nil, err
 		}
 	}
-	return method.Handle(ctx, envelope.Request{RequestID: "pin", OperationID: operation, Body: raw})
+	return method.Handle(ctx, envelope.Request{
+		RequestID:   "pin",
+		OperationID: operation,
+		Body:        raw,
+	})
 }
 
 // P6a pins: the host observation and the slot's socket observation reject a
@@ -160,7 +175,10 @@ func checkInvoke(ctx context.Context, method envelope.Method, operation string, 
 func TestVerificationObservationRefusesWithTheStoreUnavailableCode(t *testing.T) {
 	const refused = "refused COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
 	methods := func(f *checkNativeFixture) map[string]envelope.Method {
-		return map[string]envelope.Method{"host": f.s.Methods()["computer.connector.verification"], "socket": f.endpoint.methods["computer.connector.verification"]}
+		return map[string]envelope.Method{
+			"host":   f.s.Methods()["computer.connector.verification"],
+			"socket": f.endpoint.methods["computer.connector.verification"],
+		}
 	}
 	t.Run("before the admission", func(t *testing.T) {
 		f := newCheckNativeFixture(t)

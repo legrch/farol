@@ -14,7 +14,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
@@ -25,7 +25,10 @@ import (
 // it was refused.
 func TestARefusedAdmissionThatStaysHeldIsUnknown(t *testing.T) {
 	s, repo, _ := fixture(t)
-	if err := s.Raise(ctx, fence.Operation{ID: "summary", Task: "task"}); err != nil {
+	if err := s.Raise(ctx, fence.Operation{
+		ID:   "summary",
+		Task: "task",
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Admit(ctx, nil); !errors.Is(err, domain.ErrFenceActive) || errors.Is(err, domain.ErrFenceRelease) || failure.Of(err) != failure.Refused {
@@ -41,7 +44,10 @@ func TestARefusedAdmissionThatStaysHeldIsUnknown(t *testing.T) {
 // is told why it has to end.
 func TestTheBorrowedAdmissionIsTheAcquisition(t *testing.T) {
 	s, _, _ := fixture(t)
-	summary := fence.Operation{ID: "summary", Task: "task"}
+	summary := fence.Operation{
+		ID:   "summary",
+		Task: "task",
+	}
 	lock, err := s.Admit(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -129,9 +135,14 @@ func TestBorrowedReaderLeavesOnEveryExit(t *testing.T) {
 	if err := owner.Prepare(ctx, digest, seen); err != nil {
 		t.Fatal(err)
 	}
-	member := lifecycle.New(lifecycle.Deps{Gate: &sync.Mutex{}, Root: owner, Fence: s, Timers: &fake.Timers{}})
-	t.Cleanup(func() { _, _ = member.End(ctx, lifecycle.EndCommand{}) })
-	if _, err := member.Admit(ctx, lifecycle.AdmitCommand{Digest: digest}); err != nil {
+	member := lifecyclesvc.New(lifecyclesvc.Deps{
+		Gate:   &sync.Mutex{},
+		Root:   owner,
+		Fence:  s,
+		Timers: &fake.Timers{},
+	})
+	t.Cleanup(func() { _, _ = member.End(ctx, lifecyclesvc.EndCommand{}) })
+	if _, err := member.Admit(ctx, lifecyclesvc.AdmitCommand{Digest: digest}); err != nil {
 		t.Fatal(err)
 	}
 	for _, path := range []string{"return", "cancel", "panic", "release-error"} {
@@ -142,7 +153,7 @@ func TestBorrowedReaderLeavesOnEveryExit(t *testing.T) {
 			call, cancel := context.WithCancel(ctx)
 			defer cancel()
 			ran := false
-			run := func(context.Context, lifecycle.Under) {
+			run := func(context.Context, lifecyclesvc.Under) {
 				ran = true
 				switch path {
 				case "cancel":
@@ -159,7 +170,7 @@ func TestBorrowedReaderLeavesOnEveryExit(t *testing.T) {
 						}
 					}()
 				}
-				_, err := lifecycle.For(member, run).Serve(call, lifecycle.ServeCommand{Class: lifecycle.Searching})
+				_, err := lifecyclesvc.For(member, run).Serve(call, lifecyclesvc.ServeCommand{Class: lifecyclesvc.Searching})
 				if path == "release-error" && !errors.Is(err, domain.ErrFenceRelease) {
 					t.Fatal("release failure lost", err)
 				}

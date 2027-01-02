@@ -63,7 +63,11 @@ func (p *parser) value(depth int) (any, error) {
 	case c == '-' || c >= '0' && c <= '9':
 		return p.number()
 	}
-	for word, value := range map[string]any{"true": true, "false": false, "null": nil} {
+	for word, value := range map[string]any{
+		"true":  true,
+		"false": false,
+		"null":  nil,
+	} {
 		if strings.HasPrefix(p.text[p.at:], word) {
 			p.at += len(word)
 			return value, nil

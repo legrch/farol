@@ -74,13 +74,20 @@ func TestTheEngineIsUsefulWithoutTheDesktop(t *testing.T) {
 		t.Fatalf("read below a folder: %q", got.Text)
 	}
 	listed := data[wire.ComputerListResponse](t, "ComputerListResponse",
-		c.ok("computer.workspace.list", c.target(map[string]any{"workspaceId": revoked, "relativePath": "."}), ""))
+		c.ok("computer.workspace.list", c.target(map[string]any{
+			"workspaceId":  revoked,
+			"relativePath": ".",
+		}), ""))
 	for _, name := range []string{`"notes.md"`, `"docs/"`} {
 		if !strings.Contains(string(listed.Entries), name) {
 			t.Fatalf("the listing lacks %s: %s", name, listed.Entries)
 		}
 	}
-	search := c.ok("computer.workspace.search", c.target(map[string]any{"workspaceId": revoked, "relativePath": ".", "pattern": "needle"}), "")
+	search := c.ok("computer.workspace.search", c.target(map[string]any{
+		"workspaceId":  revoked,
+		"relativePath": ".",
+		"pattern":      "needle",
+	}), "")
 	found := data[wire.ComputerSearchResponse](t, "ComputerSearchResponse", search)
 	if !strings.Contains(string(found.Matches), "notes.md") || !strings.Contains(string(found.Matches), "find the needle here") {
 		t.Fatalf("search: %s", search.Data)
@@ -90,13 +97,23 @@ func TestTheEngineIsUsefulWithoutTheDesktop(t *testing.T) {
 	}
 
 	// A path out of the folder and a symlink that leads out give nothing.
-	for path, want := range map[string]string{"../outside/plain.txt": "COMPUTER_PATH_INVALID", target: "COMPUTER_PATH_INVALID",
-		"leak.txt": "WORKSPACE_PATH_REFUSED", "linked/plain.txt": "WORKSPACE_PATH_REFUSED"} {
-		if code := c.refused("computer.workspace.read", c.target(map[string]any{"workspaceId": revoked, "relativePath": path}), ""); code != want {
+	for path, want := range map[string]string{
+		"../outside/plain.txt": "COMPUTER_PATH_INVALID",
+		target:                 "COMPUTER_PATH_INVALID",
+		"leak.txt":             "WORKSPACE_PATH_REFUSED",
+		"linked/plain.txt":     "WORKSPACE_PATH_REFUSED",
+	} {
+		if code := c.refused("computer.workspace.read", c.target(map[string]any{
+			"workspaceId":  revoked,
+			"relativePath": path,
+		}), ""); code != want {
 			t.Fatalf("%s: %q, want %q", path, code, want)
 		}
 	}
-	if code := c.refused("computer.workspace.list", c.target(map[string]any{"workspaceId": revoked, "relativePath": "linked"}), ""); code != "WORKSPACE_PATH_REFUSED" {
+	if code := c.refused("computer.workspace.list", c.target(map[string]any{
+		"workspaceId":  revoked,
+		"relativePath": "linked",
+	}), ""); code != "WORKSPACE_PATH_REFUSED" {
 		t.Fatalf("a listing through a link: %q", code)
 	}
 	if got := c.read("notes.md"); got.Text != notes {
@@ -134,7 +151,10 @@ func TestTheEngineIsUsefulWithoutTheDesktop(t *testing.T) {
 		t.Fatalf("the revoke: %s %s, stopped %t", made.Status, value(made.Code), made.Stopped)
 	}
 	gone(t, fx.runs(t)[0])
-	c.cutOff("computer.workspace.read", c.target(map[string]any{"workspaceId": revoked, "relativePath": "notes.md"}), "")
+	c.cutOff("computer.workspace.read", c.target(map[string]any{
+		"workspaceId":  revoked,
+		"relativePath": "notes.md",
+	}), "")
 
 	// The rest is as it was: the second folder is still approved and the files are
 	// untouched. A new session of the connector reads it and not the revoked one.
@@ -159,7 +179,10 @@ func TestTheEngineIsUsefulWithoutTheDesktop(t *testing.T) {
 	e.push(client, true)
 	quitBy := deadline()
 	stopped := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
-		e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "quit", DeadlineMillis: &quitBy}, "quit"))
+		e.ok("computer.connector.stop", wire.ComputerConnectorStop{
+			Kind:           "quit",
+			DeadlineMillis: &quitBy,
+		}, "quit"))
 	if stopped.Status != "done" {
 		t.Fatalf("the stop of the connector: %s %s", stopped.Status, value(stopped.Code))
 	}
@@ -250,12 +273,21 @@ func serves(c *connector, revoked, second, kept string) {
 	if strings.Contains(string(catalogue.Data), revoked) || !strings.Contains(string(catalogue.Data), second) {
 		c.t.Fatalf("the catalogue: %s", catalogue.Data)
 	}
-	if code := c.refused("computer.workspace.read", c.target(map[string]any{"workspaceId": revoked, "relativePath": "notes.md"}), ""); code != "AUTHORITY_PATH_DENIED" {
+	if code := c.refused("computer.workspace.read", c.target(map[string]any{
+		"workspaceId":  revoked,
+		"relativePath": "notes.md",
+	}), ""); code != "AUTHORITY_PATH_DENIED" {
 		c.t.Fatalf("the revoked read: %q", code)
 	}
-	c.ok("computer.workspace.bootstrap", c.target(map[string]any{"workspaceId": second, "relativeDirectory": "."}), "")
+	c.ok("computer.workspace.bootstrap", c.target(map[string]any{
+		"workspaceId":       second,
+		"relativeDirectory": ".",
+	}), "")
 	got := data[wire.ComputerReadResponse](c.t, "ComputerReadResponse",
-		c.ok("computer.workspace.read", c.target(map[string]any{"workspaceId": second, "relativePath": "kept.txt"}), ""))
+		c.ok("computer.workspace.read", c.target(map[string]any{
+			"workspaceId":  second,
+			"relativePath": "kept.txt",
+		}), ""))
 	if got.Text != kept {
 		c.t.Fatalf("the second folder reads %q", got.Text)
 	}

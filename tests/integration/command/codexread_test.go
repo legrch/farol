@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
+	launchcli "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 )
 
 func TestCodexReadLaunchAtomicPairAndOccurrenceCounts(t *testing.T) {
@@ -21,27 +21,44 @@ func TestCodexReadLaunchAtomicPairAndOccurrenceCounts(t *testing.T) {
 	}{
 		{name: "absent", valid: true},
 		{name: "native-absent", native: true, valid: true},
-		{name: "selected", args: []string{"--codex-read-host", "codex", "--codex-read-temp", "/app/tmp"}, native: true, valid: true},
+		{
+			name:   "selected",
+			args:   []string{"--codex-read-host", "codex", "--codex-read-temp", "/app/tmp"},
+			native: true,
+			valid:  true,
+		},
 		{name: "equals", args: []string{"--codex-read-temp=/app/tmp", "--codex-read-host=codex"}, native: true, valid: true},
 		{name: "host-only", args: []string{"--codex-read-host", "codex"}, native: true},
 		{name: "temp-only", args: []string{"--codex-read-temp", "/app/tmp"}, native: true},
 		{name: "empty-host", args: []string{"--codex-read-host=", "--codex-read-temp=/app/tmp"}, native: true},
 		{name: "empty-temp", args: []string{"--codex-read-host=codex", "--codex-read-temp="}, native: true},
 		{name: "empty-pair", args: []string{"--codex-read-host=", "--codex-read-temp="}, native: true},
-		{name: "duplicate-host", args: []string{"--codex-read-host=codex", "--codex-read-host=codex", "--codex-read-temp=/app/tmp"}, native: true},
-		{name: "duplicate-temp", args: []string{"--codex-read-host=codex", "--codex-read-temp=/app/tmp", "--codex-read-temp=/app/tmp"}, native: true},
-		{name: "overwritten-host", args: []string{"--codex-read-host=foreign", "--codex-read-host=codex", "--codex-read-temp=/app/tmp"}, native: true},
+		{
+			name:   "duplicate-host",
+			args:   []string{"--codex-read-host=codex", "--codex-read-host=codex", "--codex-read-temp=/app/tmp"},
+			native: true,
+		},
+		{
+			name:   "duplicate-temp",
+			args:   []string{"--codex-read-host=codex", "--codex-read-temp=/app/tmp", "--codex-read-temp=/app/tmp"},
+			native: true,
+		},
+		{
+			name:   "overwritten-host",
+			args:   []string{"--codex-read-host=foreign", "--codex-read-host=codex", "--codex-read-temp=/app/tmp"},
+			native: true,
+		},
 		{name: "nonnative", args: []string{"--codex-read-host=codex", "--codex-read-temp=/app/tmp"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			flags := flag.NewFlagSet("controlled-launch", flag.ContinueOnError)
-			var host, temp launch.Flag
+			var host, temp launchcli.Flag
 			flags.Var(&host, "codex-read-host", "")
 			flags.Var(&temp, "codex-read-temp", "")
 			if err := flags.Parse(test.args); err != nil {
 				t.Fatal(err)
 			}
-			selected, err := launch.Decode(host, temp, test.native)
+			selected, err := launchcli.Decode(host, temp, test.native)
 			if (err == nil) != test.valid {
 				t.Fatal(selected, err)
 			}
@@ -51,8 +68,9 @@ func TestCodexReadLaunchAtomicPairAndOccurrenceCounts(t *testing.T) {
 				}
 				return
 			}
-			if selected == nil || *selected != (launch.Read{
-				HostID: "codex", TrustedTemp: "/app/tmp",
+			if selected == nil || *selected != (launchcli.Read{
+				HostID:      "codex",
+				TrustedTemp: "/app/tmp",
 			}) {
 				t.Fatal("exact trusted pair changed", selected)
 			}
@@ -86,6 +104,8 @@ func TestCodexReadLaunchRunRefusesArgumentsBeforeServe(t *testing.T) {
 	}
 }
 
-type codexReadLaunchOutput struct{ io.Writer }
+type codexReadLaunchOutput struct {
+	io.Writer
+}
 
 func (codexReadLaunchOutput) Close() error { return nil }

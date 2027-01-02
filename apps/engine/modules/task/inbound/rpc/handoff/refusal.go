@@ -4,7 +4,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/pkg/envelope"
@@ -17,7 +17,7 @@ var failures = []struct {
 	status string
 }{
 	// Another call is running the operation: never a refusal.
-	{capability.ErrHandoffHeld, "unknown"},
+	{capabilityport.ErrHandoffHeld, "unknown"},
 	{domain.ErrRevision, "refused"},
 	{domain.ErrDispatch, "refused"},
 	{domain.ErrInvalid, "refused"},
@@ -63,13 +63,22 @@ func refusal(err error) (*envelope.Outcome, error) {
 		// domain.ErrUnavailable.
 		var failed *domain.CodexFailure
 		if errors.As(err, &failed) && failed != nil && slices.Contains(preflight, failed.Code) {
-			return &envelope.Outcome{Status: "unavailable", Code: failed.Code}, nil
+			return &envelope.Outcome{
+				Status: "unavailable",
+				Code:   failed.Code,
+			}, nil
 		}
 		for _, known := range failures {
 			if errors.Is(err, known.err) {
-				return &envelope.Outcome{Status: known.status, Code: code(known.err)}, nil
+				return &envelope.Outcome{
+					Status: known.status,
+					Code:   code(known.err),
+				}, nil
 			}
 		}
 	}
-	return &envelope.Outcome{Status: "unknown", Code: domain.ErrUnknown.Error()}, nil
+	return &envelope.Outcome{
+		Status: "unknown",
+		Code:   domain.ErrUnknown.Error(),
+	}, nil
 }

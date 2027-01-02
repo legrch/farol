@@ -11,8 +11,9 @@ import (
 // Only bounded loader metadata is decoded. This is dependency discovery, not
 // code-signature verification, executable trust or arbitrary dlopen analysis.
 type hostMachOImports struct {
-	libraries, rpaths []string
-	fileType          uint32
+	libraries []string
+	rpaths    []string
+	fileType  uint32
 }
 
 var errHostMachO = errors.New("HOST_RUNTIME_BINARY_UNSUPPORTED")

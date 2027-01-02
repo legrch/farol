@@ -7,11 +7,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"golang.org/x/sys/unix"
+
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	"github.com/legrch/farol/pkg/descriptor"
-	"golang.org/x/sys/unix"
 )
 
 const (
@@ -50,7 +51,7 @@ func wait(ctx context.Context, d time.Duration) error {
 // Admission takes the shared or the exclusive lock on the admission file. The
 // lock belongs to this descriptor, so two holders in one process exclude each
 // other too, and the kernel drops it when its holder dies.
-func (r *Repo) Admission(ctx context.Context, exclusive bool) (repo.FenceLock, bool, error) {
+func (r *Repo) Admission(ctx context.Context, exclusive bool) (repoport.FenceLock, bool, error) {
 	if err := os.MkdirAll(r.directory, 0o700); err != nil {
 		return nil, false, err
 	}

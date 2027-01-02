@@ -18,9 +18,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 	fencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
@@ -42,17 +42,25 @@ func TestNewNeedsAnIdentity(t *testing.T) {
 	}
 }
 
-type noIdentity struct{ repo.Lifecycle }
+type noIdentity struct {
+	repoport.Lifecycle
+}
 
 // faults is the real repo with failures and interruptions at chosen steps.
 type faults struct {
 	*lifecyclerepo.Repo
-	sync, unmark, release error
+	sync    error
+	unmark  error
+	release error
 	// Each runs once: before a mark, and before the lock is given up.
-	marking, releasing func(name string)
+	marking   func(name string)
+	releasing func(name string)
 	// Each runs once: before the exclusive lock is asked for, after a lock was
 	// given up, as the fenced work is read, and after a marker was read.
-	locking, unlocked, fenced, marked func()
+	locking  func()
+	unlocked func()
+	fenced   func()
+	marked   func()
 }
 
 var (
@@ -71,7 +79,7 @@ func (f *faults) Fenced() ([]string, error) {
 }
 
 type broken struct {
-	repo.LifetimeLock
+	repoport.LifetimeLock
 	owner *faults
 }
 
@@ -88,7 +96,7 @@ func (b broken) Release() error {
 	return err
 }
 
-func (f *faults) Lock(ctx context.Context, p repo.LockParams) (repo.LifetimeLock, error) {
+func (f *faults) Lock(ctx context.Context, p repoport.LockParams) (repoport.LifetimeLock, error) {
 	if hook := f.locking; hook != nil && p.Exclusive {
 		f.locking = nil
 		hook()
@@ -146,7 +154,7 @@ func at(t *testing.T, root string) (*Capability, *faults, string) {
 		t.Fatal(err)
 	}
 	faulty := &faults{Repo: real}
-	s, err := New(faulty, fence.New(history, time.Now))
+	s, err := New(faulty, fencecap.New(history, time.Now))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +197,7 @@ func join(t *testing.T, s *Capability, digest string) *member {
 	return joined.(*member)
 }
 
-func observe(t *testing.T, s *Capability) capability.LaunchState {
+func observe(t *testing.T, s *Capability) capabilityport.LaunchState {
 	t.Helper()
 	result, err := s.Observe(ctx)
 	if err != nil {
@@ -239,7 +247,7 @@ func serve(root string, leave bool) int {
 		return 2
 	}
 	faulty := &faults{Repo: markerRepo}
-	s, err := New(faulty, fence.New(history, time.Now))
+	s, err := New(faulty, fencecap.New(history, time.Now))
 	if err != nil {
 		return 3
 	}

@@ -75,7 +75,12 @@ func TestFirstRunKilledAfterEachStep(t *testing.T) {
 // A failed step refuses, and the next run completes it. A disk that takes no
 // write is said by its errno name, as the desktop knows it.
 func TestFirstRunFails(t *testing.T) {
-	for errno, code := range map[error]Code{unix.ENOSPC: DiskFull, unix.EDQUOT: DiskQuota, unix.EROFS: DiskReadOnly, unix.EIO: Storage} {
+	for errno, code := range map[error]Code{
+		unix.ENOSPC: DiskFull,
+		unix.EDQUOT: DiskQuota,
+		unix.EROFS:  DiskReadOnly,
+		unix.EIO:    Storage,
+	} {
 		for _, step := range firstRunSteps {
 			state := stateDirectory(t)
 			_, err := opener{step: func(at string) error {

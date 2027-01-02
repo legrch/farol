@@ -7,13 +7,18 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
 	approvalcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 )
 
 // AccountScope names the one conversation an account approval belongs to.
-type AccountScope struct{ ProfileID, BackendGeneration, OwnerID, SessionID string }
+type AccountScope struct {
+	ProfileID         string
+	BackendGeneration string
+	OwnerID           string
+	SessionID         string
+}
 
 // AccountGate serializes one approval owner. Composition supplies it.
 type AccountGate interface {
@@ -22,7 +27,9 @@ type AccountGate interface {
 }
 
 // AccountClock reads wall-clock milliseconds.
-type AccountClock interface{ NowMillis() uint64 }
+type AccountClock interface {
+	NowMillis() uint64
+}
 
 // AccountRefusal is a known policy refusal of an approval: no grant exists.
 type AccountRefusal string
@@ -33,13 +40,15 @@ func (r AccountRefusal) Error() string {
 
 // approvals is what Account asks of the approval owner it opened.
 type approvals interface {
-	capability.AccountOwner
+	capabilityport.AccountOwner
 	Revoke(context.Context, uint64) (uint64, error)
 }
 
 // Account is one private, in-memory explicit account approval owner. Trusted
 // composition opens it only for an explicit owner confirmation.
-type Account struct{ owner approvals }
+type Account struct {
+	owner approvals
+}
 
 // service is the owner, or the nil one that refuses a zero Account.
 func (a *Account) service() approvals {
@@ -60,7 +69,9 @@ func NewAccount(scope AccountScope, gate AccountGate, clock AccountClock) (*Acco
 
 // AccountGrant is one approval's private live grant. It has no fields a
 // consumer can read and cannot be rebuilt from identifiers.
-type AccountGrant struct{ grant capability.AccountGrant }
+type AccountGrant struct {
+	grant capabilityport.AccountGrant
+}
 
 // Approve grants the observed principal at the expected revision.
 func (a *Account) Approve(ctx context.Context, approvalID string, expectedRevision uint64, observation AccountSnapshot) (*AccountGrant, error) {
@@ -98,9 +109,20 @@ func (g *AccountGrant) WithCurrent(ctx context.Context, scope AccountScope, appr
 }
 
 func toScope(s AccountScope) account.Scope {
-	return account.Scope{ProfileID: s.ProfileID, BackendGeneration: s.BackendGeneration, OwnerID: s.OwnerID, SessionID: s.SessionID}
+	return account.Scope{
+		ProfileID:         s.ProfileID,
+		BackendGeneration: s.BackendGeneration,
+		OwnerID:           s.OwnerID,
+		SessionID:         s.SessionID,
+	}
 }
 
 func toObservation(o AccountSnapshot) approval.AccountObservation {
-	return approval.AccountObservation{State: o.State, Source: o.Source, PrincipalKey: o.PrincipalKey, ObservedAtMillis: o.ObservedAtMillis, ExpiresAtMillis: o.ExpiresAtMillis}
+	return approval.AccountObservation{
+		State:            o.State,
+		Source:           o.Source,
+		PrincipalKey:     o.PrincipalKey,
+		ObservedAtMillis: o.ObservedAtMillis,
+		ExpiresAtMillis:  o.ExpiresAtMillis,
+	}
 }

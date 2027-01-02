@@ -4,7 +4,7 @@ import (
 	"context"
 
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -12,7 +12,7 @@ import (
 
 // Validate the request before storage IO. The exact anchor is still compared
 // with the fully qualified current head; well-formed values supply no authority.
-func validHistoryAnchor(a repo.HistoryAnchor) bool {
+func validHistoryAnchor(a repoport.HistoryAnchor) bool {
 	c := a.Consumption
 	b := c.NextBinding
 	for _, id := range []string{c.AttemptID, c.Next.ProfileID, c.Next.BackendGeneration,
@@ -22,13 +22,16 @@ func validHistoryAnchor(a repo.HistoryAnchor) bool {
 		}
 	}
 	return a.HeadDigest != ([32]byte{}) && c.PreviousHostDrainConfirmed &&
-		c.Next == (journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}) &&
+		c.Next == (journal.Scope{
+			ProfileID:         b.ProfileID,
+			BackendGeneration: b.BackendGeneration,
+		}) &&
 		b.ParentRoot.Device != 0 && b.ParentRoot.Inode != 0 && b.ChatRoot.Inode != 0 &&
 		b.ChatRoot.Device == b.ParentRoot.Device && b.ChatRoot.OwnerUID == b.ParentRoot.OwnerUID &&
 		b.ChatRoot != b.ParentRoot
 }
 
-func (r *Repo) historyInput(ctx context.Context, a repo.HistoryAnchor, ownerID string) error {
+func (r *Repo) historyInput(ctx context.Context, a repoport.HistoryAnchor, ownerID string) error {
 	if r == nil || r.owner == nil || ctx == nil || !validHistoryAnchor(a) || !opaque.Valid(ownerID) {
 		return fail(Invalid, false)
 	}
@@ -43,7 +46,7 @@ func (r *Repo) historyInput(ctx context.Context, a repo.HistoryAnchor, ownerID s
 // projections in addition to the scanner's replay projections and one receipt.
 // Record.Validate already closes completed versus never-dispatched evidence.
 // Selection adds no weaker completion policy and reads no result payload file.
-func (s *holder) historyScan(ctx context.Context, a repo.HistoryAnchor, ownerID string, selectTurn func(repo.HistoryMatch, uint32)) (uint32, error) {
+func (s *holder) historyScan(ctx context.Context, a repoport.HistoryAnchor, ownerID string, selectTurn func(repoport.HistoryMatch, uint32)) (uint32, error) {
 	if err := s.check(ctx); err != nil {
 		return 0, err
 	}
@@ -57,14 +60,21 @@ func (s *holder) historyScan(ctx context.Context, a repo.HistoryAnchor, ownerID 
 			if v.Snapshot.Result.Outcome != turn.Completed {
 				continue
 			}
-			key := handoff.HistoryKey{BackendGeneration: v.Binding.BackendGeneration, OperationID: v.Binding.OperationID}
+			key := handoff.HistoryKey{
+				BackendGeneration: v.Binding.BackendGeneration,
+				OperationID:       v.Binding.OperationID,
+			}
 			if _, duplicate := keys[key]; duplicate || len(keys) >= journal.MaxRetainedResults {
 				return s.uncertain()
 			}
 			keys[key] = struct{}{}
 			if v.Binding.OwnerID == ownerID {
-				selectTurn(repo.HistoryMatch{Anchor: a, Origin: r.Publication,
-					PreviousRevision: r.Receipt.Write.PreviousRevision, Turn: v}, total)
+				selectTurn(repoport.HistoryMatch{
+					Anchor:           a,
+					Origin:           r.Publication,
+					PreviousRevision: r.Receipt.Write.PreviousRevision,
+					Turn:             v,
+				}, total)
 				total++
 			}
 		}
@@ -85,7 +95,7 @@ func (s *holder) historyScan(ctx context.Context, a repo.HistoryAnchor, ownerID 
 
 // HistoryPage returns independent value projections in immutable consumed-chain
 // order, then the operation order already required by Record.Validate.
-func (r *Repo) HistoryPage(ctx context.Context, p repo.HistoryPageParams) (*repo.HistoryPage, error) {
+func (r *Repo) HistoryPage(ctx context.Context, p repoport.HistoryPageParams) (*repoport.HistoryPage, error) {
 	if err := r.historyInput(ctx, p.Anchor, p.OwnerID); err != nil {
 		return nil, err
 	}
@@ -95,9 +105,13 @@ func (r *Repo) HistoryPage(ctx context.Context, p repo.HistoryPageParams) (*repo
 	s := r.owner
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	page := &repo.HistoryPage{Anchor: p.Anchor, Offset: p.Offset, Entries: make([]repo.HistoryMatch, 0, repo.HistoryPageSize)}
-	total, err := s.historyScan(ctx, p.Anchor, p.OwnerID, func(m repo.HistoryMatch, index uint32) {
-		if index >= p.Offset && len(page.Entries) < repo.HistoryPageSize {
+	page := &repoport.HistoryPage{
+		Anchor:  p.Anchor,
+		Offset:  p.Offset,
+		Entries: make([]repoport.HistoryMatch, 0, repoport.HistoryPageSize),
+	}
+	total, err := s.historyScan(ctx, p.Anchor, p.OwnerID, func(m repoport.HistoryMatch, index uint32) {
+		if index >= p.Offset && len(page.Entries) < repoport.HistoryPageSize {
 			page.Entries = append(page.Entries, m)
 		}
 	})
@@ -113,7 +127,7 @@ func (r *Repo) HistoryPage(ctx context.Context, p repo.HistoryPageParams) (*repo
 
 // HistoryFind must validate even records after a match, and the exact current
 // anchor, before returning it. A missing owner/key pair returns nil,nil.
-func (r *Repo) HistoryFind(ctx context.Context, p repo.HistoryFindParams) (*repo.HistoryMatch, error) {
+func (r *Repo) HistoryFind(ctx context.Context, p repoport.HistoryFindParams) (*repoport.HistoryMatch, error) {
 	if err := r.historyInput(ctx, p.Anchor, p.OwnerID); err != nil {
 		return nil, err
 	}
@@ -123,8 +137,8 @@ func (r *Repo) HistoryFind(ctx context.Context, p repo.HistoryFindParams) (*repo
 	s := r.owner
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var match *repo.HistoryMatch
-	_, err := s.historyScan(ctx, p.Anchor, p.OwnerID, func(m repo.HistoryMatch, _ uint32) {
+	var match *repoport.HistoryMatch
+	_, err := s.historyScan(ctx, p.Anchor, p.OwnerID, func(m repoport.HistoryMatch, _ uint32) {
 		if m.Turn.Binding.BackendGeneration == p.Key.BackendGeneration && m.Turn.Binding.OperationID == p.Key.OperationID {
 			match = &m
 		}

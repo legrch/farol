@@ -13,11 +13,11 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
+	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -28,24 +28,47 @@ import (
 // Aggregate source fixtures only: real boot mapping and owner policy with an
 // injected clock, journal and endpoint. No sockets, HTTP or native-host evidence.
 func healthWireQuery(now uint64, binding wire.ComputerConnectorBinding) wire.ComputerConnectorHealthRequest {
-	return wire.ComputerConnectorHealthRequest{Binding: binding, ExpectedInstanceId: "instance-health", Snapshot: &wire.ComputerConnectorHealthSnapshot{
-		SnapshotAtMillis: healthTestDecimal(now), RuntimeInstanceId: "instance-health", RuntimeStartedAtMillis: healthTestDecimal(now - 200_000),
-		RuntimeLifecycle: "running", Live: true, Ready: true,
-		ControlPlane: &wire.ComputerConnectorControlHealth{
-			Status: "ok", State: "idle", ObservedAtMillis: healthString(healthTestDecimal(now - 100_000)),
-			Details: &wire.ComputerConnectorControlHealthDetails{
-				LastAttemptMillis: healthString(healthTestDecimal(now - 1000)), LastSuccessMillis: healthString(healthTestDecimal(now - 1000)),
-				ConsecutiveFailures: "0", CurrentPollAgeSeconds: "0.125", ConfiguredWaitSeconds: "30.25", EffectiveWaitSeconds: "31.5", DeadlineSeconds: "60.75",
+	return wire.ComputerConnectorHealthRequest{
+		Binding:            binding,
+		ExpectedInstanceId: "instance-health",
+		Snapshot: &wire.ComputerConnectorHealthSnapshot{
+			SnapshotAtMillis:       healthTestDecimal(now),
+			RuntimeInstanceId:      "instance-health",
+			RuntimeStartedAtMillis: healthTestDecimal(now - 200_000),
+			RuntimeLifecycle:       "running",
+			Live:                   true,
+			Ready:                  true,
+			ControlPlane: &wire.ComputerConnectorControlHealth{
+				Status:           "ok",
+				State:            "idle",
+				ObservedAtMillis: healthString(healthTestDecimal(now - 100_000)),
+				Details: &wire.ComputerConnectorControlHealthDetails{
+					LastAttemptMillis:     healthString(healthTestDecimal(now - 1000)),
+					LastSuccessMillis:     healthString(healthTestDecimal(now - 1000)),
+					ConsecutiveFailures:   "0",
+					CurrentPollAgeSeconds: "0.125",
+					ConfiguredWaitSeconds: "30.25",
+					EffectiveWaitSeconds:  "31.5",
+					DeadlineSeconds:       "60.75",
+				},
+			},
+			ResponseDelivery: &wire.ComputerConnectorDeliveryHealth{
+				Status:           "ok",
+				State:            "accepted",
+				ObservedAtMillis: healthString(healthTestDecimal(now - 100_000)),
+				Details: &wire.ComputerConnectorDeliveryHealthDetails{
+					InProgress:         "0",
+					Attempts:           "1",
+					Retries:            "0",
+					Accepted:           "1",
+					Completed:          "0",
+					TerminalFailures:   "0",
+					LastAcceptedMillis: healthString(healthTestDecimal(now - 120_000)),
+					Disposition:        "accepted",
+				},
 			},
 		},
-		ResponseDelivery: &wire.ComputerConnectorDeliveryHealth{
-			Status: "ok", State: "accepted", ObservedAtMillis: healthString(healthTestDecimal(now - 100_000)),
-			Details: &wire.ComputerConnectorDeliveryHealthDetails{
-				InProgress: "0", Attempts: "1", Retries: "0", Accepted: "1", Completed: "0", TerminalFailures: "0",
-				LastAcceptedMillis: healthString(healthTestDecimal(now - 120_000)), Disposition: "accepted",
-			},
-		},
-	}}
+	}
 }
 
 func healthTestDecimal(value uint64) string { return strconv.FormatUint(value, 10) }
@@ -63,7 +86,7 @@ func healthDirect(s *computerConnector, query wire.ComputerConnectorHealthReques
 	if err := protojson.Unmarshal(raw, message); err != nil {
 		return nil, err
 	}
-	return connector.New(s.Service, nil).Health(context.Background(), message)
+	return connectorrpc.New(s.Service, nil).Health(context.Background(), message)
 }
 
 func healthTestStatus(value uint32) *uint32 { return &value }
@@ -83,7 +106,10 @@ func healthCall(t *testing.T, s *computerConnector, ctx context.Context, query w
 		_, err := s.Service.Health(ctx, mapping.BindingFromWire(query.Binding), "", nil)
 		return nil, err
 	}
-	return method.Handle(ctx, envelope.Request{Body: raw, OperationID: operation})
+	return method.Handle(ctx, envelope.Request{
+		Body:        raw,
+		OperationID: operation,
+	})
 }
 
 func healthRead(t *testing.T, s *computerConnector, query wire.ComputerConnectorHealthRequest) wire.ComputerConnectorHealthState {
@@ -139,10 +165,16 @@ func TestHealthIsInheritedCurrentReadWithoutJournalOrLifetimeEffects(t *testing.
 	query := healthWireQuery(now, opened.Endpoint.Binding)
 	got := healthRead(t, s, query)
 	want := wire.ComputerConnectorHealthState{
-		Binding: opened.Endpoint.Binding, ExpectedInstanceId: query.ExpectedInstanceId,
-		SampleAtMillis: healthString(healthTestDecimal(now)), State: "recent_transport", Reason: "recent_poll_success", LocalReady: true,
-		ObservedAtMillis: healthString(healthTestDecimal(now)), ValidUntilMillis: healthString(healthTestDecimal(now + 45_000)),
-		LastPollSuccessMillis: healthString(healthTestDecimal(now - 1000)), LastResponseAcceptedMillis: healthString(healthTestDecimal(now - 120_000)),
+		Binding:                    opened.Endpoint.Binding,
+		ExpectedInstanceId:         query.ExpectedInstanceId,
+		SampleAtMillis:             healthString(healthTestDecimal(now)),
+		State:                      "recent_transport",
+		Reason:                     "recent_poll_success",
+		LocalReady:                 true,
+		ObservedAtMillis:           healthString(healthTestDecimal(now)),
+		ValidUntilMillis:           healthString(healthTestDecimal(now + 45_000)),
+		LastPollSuccessMillis:      healthString(healthTestDecimal(now - 1000)),
+		LastResponseAcceptedMillis: healthString(healthTestDecimal(now - 120_000)),
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("health = %+v; want %+v", got, want)
@@ -272,10 +304,11 @@ func TestHealthFreshnessAndHistoricalUploadRemainSeparate(t *testing.T) {
 	opened := connectorOpen(t, s, "open", input)
 	now := uint64(s.Clock.Now().UnixMilli())
 	tests := []struct {
-		name          string
-		change        func(*wire.ComputerConnectorHealthRequest)
-		state, reason string
-		noFacts       bool
+		name    string
+		change  func(*wire.ComputerConnectorHealthRequest)
+		state   string
+		reason  string
+		noFacts bool
 	}{
 		{"fresh sample with old transition", func(*wire.ComputerConnectorHealthRequest) {}, "recent_transport", "recent_poll_success", false},
 		{"success at 90 seconds", func(q *wire.ComputerConnectorHealthRequest) {
@@ -406,7 +439,10 @@ func TestHealthRejectsMalformedBoundaryAndOptionalConversions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, test := range []struct{ name, raw string }{
+	for _, test := range []struct {
+		name string
+		raw  string
+	}{
 		{"malformed JSON", "{"},
 		{"trailing JSON", string(raw) + " {}"},
 		{"duplicate key", `{"expectedInstanceId":"other",` + string(raw[1:])},
@@ -489,12 +525,18 @@ func (c *observeClock) Now() time.Time {
 // TestHealthReadsTheCurrentSlotThroughItsOwnerUnderTheAdmission and
 // TestPollingReadsTheCurrentSlotThroughItsOwnerUnderTheAdmission.
 type observeState struct {
-	revision                                 uint64
-	publications, withdrawals, endpointClose int
+	revision      uint64
+	publications  int
+	withdrawals   int
+	endpointClose int
 }
 
 func observeStateOf(_ *computerConnector, j *connectorJournalFixture, endpoint *connectorEndpointFixture) observeState {
-	state := observeState{revision: j.revision, publications: j.publications, withdrawals: j.withdrawals}
+	state := observeState{
+		revision:     j.revision,
+		publications: j.publications,
+		withdrawals:  j.withdrawals,
+	}
 	if endpoint != nil {
 		state.endpointClose = endpoint.closes
 	}
@@ -658,8 +700,9 @@ func TestHealthValidatesTheWireBeforeTheAdmission(t *testing.T) {
 		return context.WithTimeout(context.Background(), 30*time.Millisecond)
 	}
 	for _, test := range []struct {
-		name, operation string
-		body            []byte
+		name      string
+		operation string
+		body      []byte
 	}{
 		{"operation id", "invented", raw},
 		{"malformed JSON", "", []byte("{")},
@@ -672,7 +715,10 @@ func TestHealthValidatesTheWireBeforeTheAdmission(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			ctx, cancel := bounded()
 			defer cancel()
-			out, err := s.Methods()["computer.connector.health"].Handle(ctx, envelope.Request{Body: test.body, OperationID: test.operation})
+			out, err := s.Methods()["computer.connector.health"].Handle(ctx, envelope.Request{
+				Body:        test.body,
+				OperationID: test.operation,
+			})
 			requireObserveShape(t, out, err, observeInvalid)
 		})
 	}
@@ -746,10 +792,16 @@ func TestHealthEffectsRunUnderTheAdmissionAndItIsReleasedOnReturn(t *testing.T) 
 		s, _, probe, _ := observeMutationFixture(t)
 		binding := connectorEndpointOf(t, s).opened(t).Endpoint.Binding
 		reason := "owner_stop"
-		if _, err := s.Close(context.Background(), "owner-stop", wire.ComputerConnectorClose{Binding: connectorclient.BindingToWire(binding), Reason: &reason}); err != nil {
+		if _, err := s.Close(context.Background(), "owner-stop", wire.ComputerConnectorClose{
+			Binding: connectorclient.BindingToWire(binding),
+			Reason:  &reason,
+		}); err != nil {
 			t.Fatal(err)
 		}
-		query := wire.ComputerConnectorHealthRequest{Binding: connectorclient.BindingToWire(binding), ExpectedInstanceId: binding.RuntimeID}
+		query := wire.ComputerConnectorHealthRequest{
+			Binding:            connectorclient.BindingToWire(binding),
+			ExpectedInstanceId: binding.RuntimeID,
+		}
 		probe.armed = true
 		got := healthRead(t, s, query)
 		probe.armed = false
@@ -779,10 +831,16 @@ func TestOwnerStoppedHealthIsRecheckedAfterTheOwnerObserved(t *testing.T) {
 			s, j, probe, _ := observeMutationFixture(t)
 			binding := connectorEndpointOf(t, s).opened(t).Endpoint.Binding
 			reason := "owner_stop"
-			if _, err := s.Close(context.Background(), "owner-stop", wire.ComputerConnectorClose{Binding: connectorclient.BindingToWire(binding), Reason: &reason}); err != nil {
+			if _, err := s.Close(context.Background(), "owner-stop", wire.ComputerConnectorClose{
+				Binding: connectorclient.BindingToWire(binding),
+				Reason:  &reason,
+			}); err != nil {
 				t.Fatal(err)
 			}
-			query := wire.ComputerConnectorHealthRequest{Binding: connectorclient.BindingToWire(binding), ExpectedInstanceId: binding.RuntimeID}
+			query := wire.ComputerConnectorHealthRequest{
+				Binding:            connectorclient.BindingToWire(binding),
+				ExpectedInstanceId: binding.RuntimeID,
+			}
 			want := observeUnavailable
 			switch mode {
 			case "settled throughout":
@@ -794,7 +852,10 @@ func TestOwnerStoppedHealthIsRecheckedAfterTheOwnerObserved(t *testing.T) {
 					}
 					admission := pendEdit(s.mutations(), "late")
 					if mode != "operation pending after the observation" {
-						admission.Finish(context.Background(), repo.SettingsFinishParams{Outcome: ledger.Outcome{}, Observer: nil})
+						admission.Finish(context.Background(), repoport.SettingsFinishParams{
+							Outcome:  ledger.Outcome{},
+							Observer: nil,
+						})
 					}
 				}
 			case "expected instance of another runtime":

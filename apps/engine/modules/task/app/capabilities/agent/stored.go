@@ -56,6 +56,13 @@ func (c *Capability) Stored(ctx context.Context, binding task.Binding, begin boo
 	if !unmoved(start, now) || now.Refusal() != "" {
 		return none, domain.ErrUnavailable
 	}
-	return publication.Candidate{Binding: fresh, Program: prepared.Program, Socket: prepared.Server.Socket, Server: prepared.Server.ServerIdentity,
-		HostGeneration: now.HostGeneration, ComputerGeneration: now.Grant.Generation, ExpiresAt: now.Grant.ExpiresAt}, nil
+	return publication.Candidate{
+		Binding:            fresh,
+		Program:            prepared.Program,
+		Socket:             prepared.Server.Socket,
+		Server:             prepared.Server.ServerIdentity,
+		HostGeneration:     now.HostGeneration,
+		ComputerGeneration: now.Grant.Generation,
+		ExpiresAt:          now.Grant.ExpiresAt,
+	}, nil
 }

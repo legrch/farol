@@ -54,15 +54,29 @@ func (m *machine) listedID() string {
 }
 
 func (m *machine) creating(message string) wire.TaskHandoffCreate {
-	return wire.TaskHandoffCreate{DeadlineMillis: soon(), ProjectId: m.listedID(), ExpectedRevision: revision, Message: message}
+	return wire.TaskHandoffCreate{
+		DeadlineMillis:   soon(),
+		ProjectId:        m.listedID(),
+		ExpectedRevision: revision,
+		Message:          message,
+	}
 }
 
 func following(at wire.TaskHandoffMutation, dispatch, message string) wire.TaskHandoffFollow {
-	return wire.TaskHandoffFollow{DeadlineMillis: soon(), TaskId: at.TaskId, DispatchId: dispatch, Message: message}
+	return wire.TaskHandoffFollow{
+		DeadlineMillis: soon(),
+		TaskId:         at.TaskId,
+		DispatchId:     dispatch,
+		Message:        message,
+	}
 }
 
 func stopping(at wire.TaskHandoffMutation, dispatch string) wire.TaskHandoffStop {
-	return wire.TaskHandoffStop{DeadlineMillis: soon(), TaskId: at.TaskId, DispatchId: dispatch}
+	return wire.TaskHandoffStop{
+		DeadlineMillis: soon(),
+		TaskId:         at.TaskId,
+		DispatchId:     dispatch,
+	}
 }
 
 // mutation is the data of a change, which an unknown and a refused one carry too.
@@ -121,7 +135,10 @@ func (m *machine) operation(id string) wire.TaskHandoffOperation {
 
 func (m *machine) result(at wire.TaskHandoffMutation, dispatch, want string) {
 	m.t.Helper()
-	got := ok[wire.TaskHandoffResult](m.chat, "task.handoff.result", "TaskHandoffResult", wire.TaskHandoffResultRequest{TaskId: at.TaskId, DispatchId: dispatch}, "")
+	got := ok[wire.TaskHandoffResult](m.chat, "task.handoff.result", "TaskHandoffResult", wire.TaskHandoffResultRequest{
+		TaskId:     at.TaskId,
+		DispatchId: dispatch,
+	}, "")
 	if got.Text != want || !got.Retained || got.Lifecycle != "completed" {
 		m.t.Fatalf("result %+v", got)
 	}
@@ -131,7 +148,10 @@ func (m *machine) result(at wire.TaskHandoffMutation, dispatch, want string) {
 // the one it gave.
 func (m *machine) unread(at wire.TaskHandoffMutation, dispatch string) {
 	m.t.Helper()
-	got := ok[wire.TaskHandoffResult](m.chat, "task.handoff.result", "TaskHandoffResult", wire.TaskHandoffResultRequest{TaskId: at.TaskId, DispatchId: dispatch}, "")
+	got := ok[wire.TaskHandoffResult](m.chat, "task.handoff.result", "TaskHandoffResult", wire.TaskHandoffResultRequest{
+		TaskId:     at.TaskId,
+		DispatchId: dispatch,
+	}, "")
 	if got.Text != "" || got.Retained || got.Lifecycle != "completed" {
 		m.t.Fatalf("result %+v", got)
 	}
@@ -149,7 +169,12 @@ func (m *machine) refused(method string, body any, operation, code string) {
 // loads is given where a continue was sent: it loads its thread once.
 func (m *machine) reached(threads, turns, corrections, stops int, loads ...int) {
 	m.t.Helper()
-	want := map[string]int{"thread/start": threads, "turn/start": turns, "turn/steer": corrections, "turn/interrupt": stops}
+	want := map[string]int{
+		"thread/start":   threads,
+		"turn/start":     turns,
+		"turn/steer":     corrections,
+		"turn/interrupt": stops,
+	}
 	for _, times := range loads {
 		want["thread/resume"] = times
 	}
@@ -179,7 +204,10 @@ func TestALaunchWithoutTheRightServesNoHandoff(t *testing.T) {
 		if slices.Contains([]string{"create", "message", "continue", "stop"}, method) {
 			operation = method
 		}
-		for name, over := range map[string]*line{"the connector": m.chat, "the window": m.engine.line} {
+		for name, over := range map[string]*line{
+			"the connector": m.chat,
+			"the window":    m.engine.line,
+		} {
 			if outcome := over.call("task.handoff."+method, wire.Empty{}, operation); outcome.Status == "ok" || outcome.Data != nil {
 				t.Error(method, " was served over ", name, ": ", outcome.Status, " ", text(outcome.Code))
 			}
@@ -242,23 +270,42 @@ func TestTheShopKeepsFreeDeliveryAcrossADisconnect(t *testing.T) {
 	readFile := func() wire.ComputerReadResponse {
 		t.Helper()
 		return ok[wire.ComputerReadResponse](m.chat, "computer.workspace.read", "ComputerReadResponse", map[string]any{
-			"ownerId": ex.OwnerId, "sessionId": ex.SessionId, "taskId": ex.TaskId, "taskEpoch": ex.TaskEpoch,
-			"participantId": ex.ParticipantId, "turnId": ex.TurnId, "generation": ex.Generation, "callId": m.next("read"),
-			"workspaceId": m.folder, "relativePath": path,
+			"ownerId":       ex.OwnerId,
+			"sessionId":     ex.SessionId,
+			"taskId":        ex.TaskId,
+			"taskEpoch":     ex.TaskEpoch,
+			"participantId": ex.ParticipantId,
+			"turnId":        ex.TurnId,
+			"generation":    ex.Generation,
+			"callId":        m.next("read"),
+			"workspaceId":   m.folder,
+			"relativePath":  path,
 		}, "")
 	}
 	file := readFile()
 	if file.Text != before {
 		t.Fatalf("delivery rule %q", file.Text)
 	}
-	edit := wire.ComputerConnectorEdit{Execution: ex, CallId: m.next("edit"), WorkspaceId: m.folder, RelativePath: path,
-		ExpectedSHA256: file.Sha256, Edits: []wire.ComputerTextEdit{{OldText: "if price:", NewText: "if price is not None:"}}}
+	edit := wire.ComputerConnectorEdit{
+		Execution:      ex,
+		CallId:         m.next("edit"),
+		WorkspaceId:    m.folder,
+		RelativePath:   path,
+		ExpectedSHA256: file.Sha256,
+		Edits:          []wire.ComputerTextEdit{{OldText: "if price:", NewText: "if price is not None:"}},
+	}
 	changed := ok[wire.ComputerConnectorMutationResponse](m.chat, "computer.workspace.edit", "ComputerConnectorMutationResponse", edit, "fix-delivery")
 	if changed.Phase != "completed" || changed.Receipt == nil || changed.Receipt.Replacements != 1 || readFile().Text != after {
 		t.Fatalf("delivery edit %+v", changed)
 	}
-	start := m.chat.call("computer.process.start", wire.ComputerConnectorProcessStart{Execution: ex, CallId: m.next("command"),
-		WorkspaceId: &m.folder, RelativeCwd: ".", Command: "grep -q 'if price is not None:' delivery.py", Write: new(false)}, "check-delivery")
+	start := m.chat.call("computer.process.start", wire.ComputerConnectorProcessStart{
+		Execution:   ex,
+		CallId:      m.next("command"),
+		WorkspaceId: &m.folder,
+		RelativeCwd: ".",
+		Command:     "grep -q 'if price is not None:' delivery.py",
+		Write:       new(false),
+	}, "check-delivery")
 	if runtime.GOOS == "darwin" {
 		if start.Status != "unavailable" || text(start.Code) != "capability_unavailable" {
 			t.Fatalf("unexpected command outcome %s %s", start.Status, text(start.Code))
@@ -271,8 +318,14 @@ func TestTheShopKeepsFreeDeliveryAcrossADisconnect(t *testing.T) {
 		deadline := time.Now().Add(10 * time.Second)
 		for {
 			result := ok[wire.ComputerConnectorProcessResult](m.chat, "computer.process.read", "ComputerConnectorProcessResult",
-				wire.ComputerConnectorProcessRead{Execution: ex, CallId: m.next("poll"), OperationId: "check-delivery",
-					Handle: command.Handle, StdoutOffset: "0", StderrOffset: "0"}, "")
+				wire.ComputerConnectorProcessRead{
+					Execution:    ex,
+					CallId:       m.next("poll"),
+					OperationId:  "check-delivery",
+					Handle:       command.Handle,
+					StdoutOffset: "0",
+					StderrOffset: "0",
+				}, "")
 			if result.State != "running" {
 				if result.ExitCode == nil || *result.ExitCode != 0 {
 					t.Fatalf("delivery check %+v", result)
@@ -525,7 +578,10 @@ func TestATaskOutlivesItsEngine(t *testing.T) {
 			}
 			m.codex.interrupt(t, threadOf(made))
 			m.is(made, "continue-1", "interrupted")
-			for operation, method := range map[string]string{"create-1": "create", "continue-1": "continue"} {
+			for operation, method := range map[string]string{
+				"create-1":   "create",
+				"continue-1": "continue",
+			} {
 				if stored := m.operation(operation); stored.Action != method || stored.Receipt.State != "known" {
 					t.Fatalf("%s %+v", operation, stored)
 				}

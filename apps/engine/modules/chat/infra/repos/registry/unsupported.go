@@ -2,8 +2,8 @@
 
 package registry
 
-import "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+import repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 
 func openFolder(string) (folder, error) {
-	return nil, repo.ErrRegistryUnavailable
+	return nil, repoport.ErrRegistryUnavailable
 }

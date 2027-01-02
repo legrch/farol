@@ -3,10 +3,10 @@ package policy
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
-func (o *Client) Inspect(ctx context.Context, request client.ListRequest) (*client.DirectoryBinding, error) {
+func (o *Client) Inspect(ctx context.Context, request clientport.ListRequest) (*clientport.DirectoryBinding, error) {
 	selected, err := o.reader(request.Workspace.FilePolicy)
 	if err != nil {
 		return nil, err

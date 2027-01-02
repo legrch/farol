@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -20,10 +20,17 @@ func TestSweepRemovesOnlyTheLeftoversOfItsOwnWrites(t *testing.T) {
 	}
 	const linked, open, twice, inside = ".config.json.1f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90.tmp", ".config.json.2f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90.tmp",
 		".resume-held.3f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90.tmp", ".resume-held.4f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90.tmp"
-	for name, content := range map[string]string{"whole": "", "missing": "-", "damaged": "{"} {
+	for name, content := range map[string]string{
+		"whole":   "",
+		"missing": "-",
+		"damaged": "{",
+	} {
 		t.Run(name, func(t *testing.T) {
 			root, file, first := folder(t)
-			if _, err := file.Save(repo.SaveParams{Document: first, Fence: repo.DocumentFence{}}); err != nil {
+			if _, err := file.Save(repoport.SaveParams{
+				Document: first,
+				Fence:    repoport.DocumentFence{},
+			}); err != nil {
 				t.Fatal(err)
 			}
 			put := func(name, text string, mode os.FileMode) {
@@ -76,7 +83,10 @@ func TestSweepRemovesOnlyTheLeftoversOfItsOwnWrites(t *testing.T) {
 // The names of the pattern are those that a write gives.
 func TestSweepKnowsTheNamesOfItsWrites(t *testing.T) {
 	root, file, first := folder(t)
-	if _, err := file.Save(repo.SaveParams{Document: first, Fence: repo.DocumentFence{}}); err != nil {
+	if _, err := file.Save(repoport.SaveParams{
+		Document: first,
+		Fence:    repoport.DocumentFence{},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	for _, of := range []string{name, heldName} {

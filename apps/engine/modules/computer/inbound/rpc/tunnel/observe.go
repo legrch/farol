@@ -3,7 +3,7 @@ package tunnel
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
+	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -20,12 +20,21 @@ func (s *Server) Observe(ctx context.Context, in *computerv1.TunnelObserve) (*co
 	if in.Ready != nil {
 		return s.check(ctx, in.GetReady())
 	}
-	seen, err := s.owner.Observe(ctx, tunnel.ObserveCommand{Next: in.GetNext(), Health: in.GetHealth(), Polling: in.GetPolling()})
+	seen, err := s.owner.Observe(ctx, tunnelsvc.ObserveCommand{
+		Next:    in.GetNext(),
+		Health:  in.GetHealth(),
+		Polling: in.GetPolling(),
+	})
 	if err != nil {
 		return nil, err
 	}
-	return &computerv1.TunnelObservation{State: state(seen.State), Health: health(seen.Health), Polling: polling(seen.Polling),
-		Done: done(seen.Done), Report: report(seen.Report)}, nil
+	return &computerv1.TunnelObservation{
+		State:   state(seen.State),
+		Health:  health(seen.Health),
+		Polling: polling(seen.Polling),
+		Done:    done(seen.Done),
+		Report:  report(seen.Report),
+	}, nil
 }
 
 // check answers a refusal by what it is worth: unavailable is what the sample
@@ -40,6 +49,10 @@ func (s *Server) check(ctx context.Context, runtime string) (*computerv1.TunnelO
 	case checked.Refused != "":
 		return nil, refused(checked.Refused)
 	}
-	return &computerv1.TunnelObservation{State: state(checked.State), Ready: &checked.Ready, Verdict: optional(string(checked.Verdict)),
-		Polling: polling(checked.Polling)}, nil
+	return &computerv1.TunnelObservation{
+		State:   state(checked.State),
+		Ready:   &checked.Ready,
+		Verdict: optional(string(checked.Verdict)),
+		Polling: polling(checked.Polling),
+	}, nil
 }

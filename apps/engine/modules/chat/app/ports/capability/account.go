@@ -3,7 +3,7 @@ package capability
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 )
@@ -29,5 +29,5 @@ type AccountOwner interface {
 
 // AccountOwners opens the approval owner of a new conversation.
 type AccountOwners interface {
-	Open(account.Scope, client.AccountClock) (AccountOwner, error)
+	Open(account.Scope, clientport.AccountClock) (AccountOwner, error)
 }

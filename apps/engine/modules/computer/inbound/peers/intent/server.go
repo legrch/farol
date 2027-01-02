@@ -16,7 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
@@ -30,13 +30,15 @@ type owner interface {
 	Available() bool
 	Admit(context.Context, intentsvc.AdmitCommand) (*intentsvc.AdmitResult, error)
 	Approve(context.Context, intentsvc.ApproveCommand) (*intentsvc.ApproveResult, error)
-	For(func() (peer.IntentCatalogue, error), func(intent.Capture) bool) intentsvc.Resolver
+	For(func() (peerport.IntentCatalogue, error), func(intent.Capture) bool) intentsvc.Resolver
 	Promote(context.Context, intentsvc.PromoteCommand) (*intentsvc.PromoteResult, error)
 	Withdraw(context.Context, intentsvc.WithdrawCommand) (*intentsvc.WithdrawResult, error)
 }
 
 // Server is the read intents of one launch root.
-type Server struct{ owner owner }
+type Server struct {
+	owner owner
+}
 
 // New publishes the service that also admits every other preview of the root.
 func New(service owner) *Server {
@@ -48,33 +50,57 @@ func New(service owner) *Server {
 
 // Receipt names one admitted preview exactly as it was admitted.
 type Receipt struct {
-	OwnerID, SessionID, TaskID, TaskEpoch, ParticipantID, TurnID, Generation string
-	OperationID, StoreRevision                                               string
+	OwnerID       string
+	SessionID     string
+	TaskID        string
+	TaskEpoch     string
+	ParticipantID string
+	TurnID        string
+	Generation    string
+	OperationID   string
+	StoreRevision string
 }
 
 // Publication is the owner's publication an admission uses up.
 type Publication struct {
-	Fence, StoreRevision, SettingsRevision, Generation, ApprovalDigest, PublishOperationID string
+	Fence              string
+	StoreRevision      string
+	SettingsRevision   string
+	Generation         string
+	ApprovalDigest     string
+	PublishOperationID string
 }
 
 // AdmitRequest asks for one preview of a fresh Task and Turn over one workspace.
 // Digest is that of the whole request.
 type AdmitRequest struct {
-	OperationID                            string
-	Publication                            Publication
-	SessionID, TaskID, TurnID, WorkspaceID string
-	Digest                                 string
+	OperationID string
+	Publication Publication
+	SessionID   string
+	TaskID      string
+	TurnID      string
+	WorkspaceID string
+	Digest      string
 }
 
-type AdmitResponse struct{ Receipt Receipt }
+type AdmitResponse struct {
+	Receipt Receipt
+}
 
 // Admit admits one preview.
 func (c *Server) Admit(ctx context.Context, request AdmitRequest) (*AdmitResponse, error) {
 	if c == nil || c.owner == nil {
 		return nil, errAbsent
 	}
-	out, err := c.owner.Admit(ctx, intentsvc.AdmitCommand{OperationID: request.OperationID, Publication: identity.Publication(request.Publication),
-		SessionID: request.SessionID, TaskID: request.TaskID, TurnID: request.TurnID, WorkspaceIDs: []string{request.WorkspaceID}, Digest: request.Digest})
+	out, err := c.owner.Admit(ctx, intentsvc.AdmitCommand{
+		OperationID:  request.OperationID,
+		Publication:  identity.Publication(request.Publication),
+		SessionID:    request.SessionID,
+		TaskID:       request.TaskID,
+		TurnID:       request.TurnID,
+		WorkspaceIDs: []string{request.WorkspaceID},
+		Digest:       request.Digest,
+	})
 	if err != nil {
 		return nil, classified(err)
 	}
@@ -83,11 +109,14 @@ func (c *Server) Admit(ctx context.Context, request AdmitRequest) (*AdmitRespons
 
 // ApproveRequest is the owner's explicit confirmation of an observed account.
 type ApproveRequest struct {
-	OperationID                       string
-	Receipt                           Receipt
-	ConfirmedPrincipalKey             string
-	State, Source, PrincipalKey       string
-	ObservedAtMillis, ExpiresAtMillis uint64
+	OperationID           string
+	Receipt               Receipt
+	ConfirmedPrincipalKey string
+	State                 string
+	Source                string
+	PrincipalKey          string
+	ObservedAtMillis      uint64
+	ExpiresAtMillis       uint64
 }
 
 type ApproveResponse struct{}
@@ -97,9 +126,18 @@ func (c *Server) Approve(ctx context.Context, request ApproveRequest) (*ApproveR
 	if c == nil || c.owner == nil {
 		return nil, errAbsent
 	}
-	_, err := c.owner.Approve(ctx, intentsvc.ApproveCommand{OperationID: request.OperationID, Receipt: intent.Receipt(request.Receipt),
-		Confirmation: intentsvc.Confirmation{ConfirmedPrincipalKey: request.ConfirmedPrincipalKey, State: request.State, Source: request.Source, PrincipalKey: request.PrincipalKey,
-			ObservedAtMillis: strconv.FormatUint(request.ObservedAtMillis, 10), ExpiresAtMillis: strconv.FormatUint(request.ExpiresAtMillis, 10)}})
+	_, err := c.owner.Approve(ctx, intentsvc.ApproveCommand{
+		OperationID: request.OperationID,
+		Receipt:     intent.Receipt(request.Receipt),
+		Confirmation: intentsvc.Confirmation{
+			ConfirmedPrincipalKey: request.ConfirmedPrincipalKey,
+			State:                 request.State,
+			Source:                request.Source,
+			PrincipalKey:          request.PrincipalKey,
+			ObservedAtMillis:      strconv.FormatUint(request.ObservedAtMillis, 10),
+			ExpiresAtMillis:       strconv.FormatUint(request.ExpiresAtMillis, 10),
+		},
+	})
 	if err != nil {
 		return nil, classified(err)
 	}
@@ -120,7 +158,10 @@ func (c *Server) Withdraw(ctx context.Context, request WithdrawRequest) (*Withdr
 	if c == nil || c.owner == nil {
 		return nil, errAbsent
 	}
-	if _, err := c.owner.Withdraw(ctx, intentsvc.WithdrawCommand{OperationID: request.OperationID, Receipt: intent.Receipt(request.Receipt)}); err != nil {
+	if _, err := c.owner.Withdraw(ctx, intentsvc.WithdrawCommand{
+		OperationID: request.OperationID,
+		Receipt:     intent.Receipt(request.Receipt),
+	}); err != nil {
 		return nil, err
 	}
 	return &WithdrawResponse{}, nil

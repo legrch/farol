@@ -3,13 +3,13 @@ package turn
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-func (t *turn) create(ctx context.Context, req capability.HandoffEffect) (none task.Receipt, err error) {
+func (t *turn) create(ctx context.Context, req capabilityport.HandoffEffect) (none task.Receipt, err error) {
 	if !validRequest(req) {
 		return none, domain.ErrInvalid
 	}
@@ -37,8 +37,13 @@ func (t *turn) create(ctx context.Context, req capability.HandoffEffect) (none t
 	if err != nil {
 		return none, err
 	}
-	before := repo.Snapshot{Task: initial}
-	intent := task.Intent{OperationID: req.OperationID, TaskID: req.TaskID, Action: task.Create, Binding: resolved.Binding}
+	before := repoport.Snapshot{Task: initial}
+	intent := task.Intent{
+		OperationID: req.OperationID,
+		TaskID:      req.TaskID,
+		Action:      task.Create,
+		Binding:     resolved.Binding,
+	}
 	return t.execute(ctx, req.Message, intent, before, "")
 }
 

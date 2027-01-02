@@ -3,7 +3,7 @@ package publication
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
@@ -15,7 +15,7 @@ import (
 type Session[A comparable] struct {
 	Publications *Capability
 	// Authority takes the Settings authority of one publication.
-	Authority func(context.Context, identity.Publication) (capability.CurrentOwnerApproval, error)
+	Authority func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error)
 	// Slot is the renewal scopes of an attachment that is not the zero one.
 	Slot func(A) *Renewals
 }
@@ -83,7 +83,11 @@ func (s Session[A]) RefreshApproval(ctx context.Context) error {
 // AttachRenewal makes the started slot's renewal its client's current one.
 func (s Session[A]) AttachRenewal(attachment A) {
 	held := s.Slot(attachment)
-	renewing{s: s.Publications, renewal: held.Built, slot: held}.attach()
+	renewing{
+		s:       s.Publications,
+		renewal: held.Built,
+		slot:    held,
+	}.attach()
 }
 
 // DetachRenewal forgets the root renewal scope when it is the closing slot's

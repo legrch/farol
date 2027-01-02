@@ -12,8 +12,8 @@ import (
 	"math"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -25,21 +25,23 @@ var errDependencies = errors.New("the live turns capability needs all its depend
 // Consent captures the model of an approved start and binds the guard of its
 // conversation. Both are asked of one consent, which binds only its own captures.
 type Consent interface {
-	capability.ModelConsent
-	capability.ConversationConsent
+	capabilityport.ModelConsent
+	capabilityport.ConversationConsent
 }
 
 // Deps are chosen by composition; all are required.
 type Deps struct {
-	Conversations capability.Conversations
+	Conversations capabilityport.Conversations
 	// The facts every admitted turn is bound to. Composition has validated them.
-	ProfileID, BackendGeneration, OwnerID string
+	ProfileID         string
+	BackendGeneration string
+	OwnerID           string
 
-	Resolver capability.ModelResolver
-	Owners   capability.AccountOwners
+	Resolver capabilityport.ModelResolver
+	Owners   capabilityport.AccountOwners
 	Consent  Consent
 	// Clock is the account clock of every start and of every page step.
-	Clock client.AccountClock
+	Clock clientport.AccountClock
 	// NewID mints handles, tasks, turns, participants and approvals.
 	NewID func() (string, error)
 	// Gate guards the registry and the spent operations. An admission holds it
@@ -75,10 +77,16 @@ func New(parts Deps) (*Capability, error) {
 		parts.Resolver == nil || parts.Owners == nil || parts.Consent == nil || parts.Clock == nil || parts.NewID == nil || parts.Gate == nil || parts.Pages == nil {
 		return nil, errDependencies
 	}
-	return &Capability{parts: parts, entries: make(map[string]*entry), used: fence.New(), attempts: make(map[string]error), reserved: make(map[string]bool)}, nil
+	return &Capability{
+		parts:    parts,
+		entries:  make(map[string]*entry),
+		used:     fence.New(),
+		attempts: make(map[string]error),
+		reserved: make(map[string]bool),
+	}, nil
 }
 
-var _ capability.Turns = (*Capability)(nil)
+var _ capabilityport.Turns = (*Capability)(nil)
 
 // errAuthorizationInvalid refuses an approved admission that is malformed or that
 // would leave a Send unchecked.
@@ -86,18 +94,23 @@ var errAuthorizationInvalid = errors.New("chat_account_authorization_invalid")
 
 // approved is what an approved start carries into its admission.
 type approved struct {
-	account capability.ApprovedAccount
-	model   capability.CapturedModel
+	account capabilityport.ApprovedAccount
+	model   capabilityport.CapturedModel
 }
 
 // guard is the check of every Send of one approved conversation. Without a
 // captured model no Send would recheck it, and without a guard none would be
 // checked at all, so neither admits anything.
-func guard(consent capability.ConversationConsent, account approved, original turn.TurnBinding, selected string) (capability.SendAuthorization, error) {
+func guard(consent capabilityport.ConversationConsent, account approved, original turn.TurnBinding, selected string) (capabilityport.SendAuthorization, error) {
 	if account.model == nil || !original.Valid() {
 		return nil, errAuthorizationInvalid
 	}
-	bound, err := consent.Bind(capability.BindConversationCommand{Account: &account.account, Original: original, Selected: selected, Model: account.model})
+	bound, err := consent.Bind(capabilityport.BindConversationCommand{
+		Account:  &account.account,
+		Original: original,
+		Selected: selected,
+		Model:    account.model,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -111,9 +124,9 @@ func guard(consent capability.ConversationConsent, account approved, original tu
 // and what a successor inherits from it.
 type entry struct {
 	binding    turn.TurnBinding
-	live       capability.LiveConversation
+	live       capabilityport.LiveConversation
 	beforeSend func(context.Context) error
-	model      capability.CapturedModel
+	model      capabilityport.CapturedModel
 	phase      sendPhase
 }
 
@@ -132,7 +145,7 @@ func (c *Capability) find(handle string) (*entry, error) {
 	defer c.parts.Gate.Unlock()
 	held, ok := c.entries[handle]
 	if !ok {
-		return nil, capability.ErrHandleRefused
+		return nil, capabilityport.ErrHandleRefused
 	}
 	return held, nil
 }
@@ -142,7 +155,7 @@ func (c *Capability) find(handle string) (*entry, error) {
 // stays spent for the whole backend lifetime and no count ever refuses it.
 func (c *Capability) claim(ctx context.Context, operation string) error {
 	if ctx == nil || ctx.Err() != nil || c.used.Claim(operation) != nil {
-		return capability.ErrOperationRefused
+		return capabilityport.ErrOperationRefused
 	}
 	return nil
 }
@@ -156,7 +169,7 @@ var (
 // admit runs under the caller's gate and claim. A new conversation mints its task
 // identity here; a follow-up inherits its predecessor's and advances only the
 // turn.
-func (c *Capability) admit(ctx context.Context, asked capability.NewTurn, account *approved) (string, turn.TurnBinding, error) {
+func (c *Capability) admit(ctx context.Context, asked capabilityport.NewTurn, account *approved) (string, turn.TurnBinding, error) {
 	// A participant belongs to the admitted task, not to the owner account. A
 	// follow-up keeps it with the task; a new conversation must not collide with
 	// another task when Computer records the captured admission.
@@ -168,10 +181,21 @@ func (c *Capability) admit(ctx context.Context, asked capability.NewTurn, accoun
 		}
 	}
 	if _, exists := c.entries[handle]; exists {
-		return "", turn.TurnBinding{}, capability.ErrHandleRefused
+		return "", turn.TurnBinding{}, capabilityport.ErrHandleRefused
 	}
-	next := entry{binding: turn.TurnBinding{ProfileID: c.parts.ProfileID, BackendGeneration: c.parts.BackendGeneration, OwnerID: c.parts.OwnerID, SessionID: asked.SessionID, TaskID: task, TaskEpoch: 1, ParticipantID: participant, TurnID: turnID, OperationID: asked.OperationID, TurnGeneration: 1}}
-	var previous capability.LiveConversation
+	next := entry{binding: turn.TurnBinding{
+		ProfileID:         c.parts.ProfileID,
+		BackendGeneration: c.parts.BackendGeneration,
+		OwnerID:           c.parts.OwnerID,
+		SessionID:         asked.SessionID,
+		TaskID:            task,
+		TaskEpoch:         1,
+		ParticipantID:     participant,
+		TurnID:            turnID,
+		OperationID:       asked.OperationID,
+		TurnGeneration:    1,
+	}}
+	var previous capabilityport.LiveConversation
 	if asked.Previous != nil {
 		if account != nil {
 			return "", turn.TurnBinding{}, errPreviousAccountRefused
@@ -187,7 +211,13 @@ func (c *Capability) admit(ctx context.Context, asked capability.NewTurn, accoun
 		next.model = old.model
 		previous = old.live
 	}
-	input := conversation.Input{Required: asked.Required, Binding: next.binding, Selection: asked.Selection, Resolution: asked.Resolution, Prompt: asked.Prompt}
+	input := conversation.Input{
+		Required:   asked.Required,
+		Binding:    next.binding,
+		Selection:  asked.Selection,
+		Resolution: asked.Resolution,
+		Prompt:     asked.Prompt,
+	}
 	var err error
 	switch {
 	case previous != nil:
@@ -195,7 +225,7 @@ func (c *Capability) admit(ctx context.Context, asked capability.NewTurn, accoun
 	case account == nil:
 		next.live, err = c.parts.Conversations.Create(ctx, input)
 	default:
-		var authorize capability.SendAuthorization
+		var authorize capabilityport.SendAuthorization
 		if authorize, err = guard(c.parts.Consent, *account, next.binding, asked.Selection.AccountID); err != nil {
 			return "", turn.TurnBinding{}, err
 		}

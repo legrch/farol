@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
@@ -15,7 +15,9 @@ type AcknowledgeCommand struct {
 }
 
 // AcknowledgeResult is its answer.
-type AcknowledgeResult struct{ connector.Outcome }
+type AcknowledgeResult struct {
+	connector.Outcome
+}
 
 // Acknowledge clears the pending edit. An edit of the current owner is cleared
 // only over the outcome this process offered for it, and a historical one that
@@ -52,7 +54,7 @@ func (s *Service) Acknowledge(ctx context.Context, cmd AcknowledgeCommand) (*Ack
 		return &AcknowledgeResult{connector.Uncertain(folder.CodeMutationUnknown)}, nil
 	}
 	switch err := s.deps.Edits.Acknowledge(ctx, receipt); {
-	case errors.Is(err, capability.EditUnsent):
+	case errors.Is(err, capabilityport.EditUnsent):
 		return &AcknowledgeResult{connector.Declined(folder.CodeResultPending)}, nil
 	case err != nil:
 		return &AcknowledgeResult{connector.Uncertain(folder.CodeMutationUnknown)}, nil

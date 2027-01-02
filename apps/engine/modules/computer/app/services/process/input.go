@@ -4,18 +4,22 @@ import (
 	"context"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 type InputCommand struct {
-	OperationID, Handle, InputOperationID string
-	Sequence                              uint32
-	Text                                  string
-	Close                                 bool
+	OperationID      string
+	Handle           string
+	InputOperationID string
+	Sequence         uint32
+	Text             string
+	Close            bool
 }
 
-type InputResult struct{ NextSequence uint32 }
+type InputResult struct {
+	NextSequence uint32
+}
 
 // Input consumes a sequence even if the answer later gets lost. An uncertain
 // write permanently fences the pipe without preventing output reads or Stop.
@@ -25,7 +29,12 @@ func (on Slotted) Input(ctx context.Context, cmd InputCommand) (*InputResult, er
 		cmd.Sequence == ^uint32(0) || len(cmd.Text) > process.WindowBytes || !utf8.ValidString(cmd.Text) || cmd.Text == "" && !cmd.Close {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
-	write, err := c.d.Commands.Write(capability.CommandWrite{OperationID: cmd.OperationID, Handle: cmd.Handle, ConnectionID: on.slot.ConnectionID(), Sequence: cmd.Sequence})
+	write, err := c.d.Commands.Write(capabilityport.CommandWrite{
+		OperationID:  cmd.OperationID,
+		Handle:       cmd.Handle,
+		ConnectionID: on.slot.ConnectionID(),
+		Sequence:     cmd.Sequence,
+	})
 	if err != nil {
 		return nil, err
 	}

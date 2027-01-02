@@ -31,8 +31,12 @@ func Explain(tool string, kind catalogue.Kind, answer *document.Object, write, r
 		answer = answer.With("data", data)
 	case status != "ok":
 		notes = []string{Failed(tool, kind, Failure{
-			Status: status, Code: answer.Text("code"), Write: write, Recorded: held, Resent: resent,
-			Reason: answer.Text("nativeRefusalReason"),
+			Status:   status,
+			Code:     answer.Text("code"),
+			Write:    write,
+			Recorded: held,
+			Resent:   resent,
+			Reason:   answer.Text("nativeRefusalReason"),
 		})}
 	case held:
 		notes = limits(tool, data)

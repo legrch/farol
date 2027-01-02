@@ -25,7 +25,10 @@ func TestTask(t *testing.T) {
 		"refused, no code":       {at(create, ok(t, `{"receipt":{"state":"refused"}}`)), "refused TASK_STATE_REFUSED"},
 		"refused, but known":     {at(create, held("refused", "X", `{"receipt":{"state":"known"}}`)), lost},
 		"unknown with refusal":   {at(create, held("unknown", "X", `{"receipt":{"state":"refused"}}`)), "unknown X"},
-		"refused, no data":       {at(create, Reply{Status: "refused", Code: "X"}), "refused X"},
+		"refused, no data": {at(create, Reply{
+			Status: "refused",
+			Code:   "X",
+		}), "refused X"},
 		"ok with a code":         {at(create, held("ok", "X", `{}`)), lost},
 		"ok without data":        {at(create, Reply{Status: "ok"}), lost},
 		"a form not wanted":      {Task(create, effect, ok(t, `{}`), "A", func(string, any) bool { return false }), lost},

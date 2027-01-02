@@ -3,7 +3,7 @@ package workspace
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -13,7 +13,9 @@ type AuthorizeReadDiagnosticQuery ReadQuery
 
 // AuthorizeReadDiagnosticResult is the digest that binds a diagnostic to the
 // current grant and target.
-type AuthorizeReadDiagnosticResult struct{ Binding string }
+type AuthorizeReadDiagnosticResult struct {
+	Binding string
+}
 
 // AuthorizeReadDiagnostic checks the current read grant without opening a file.
 // The second snapshot rechecks revocation and descriptor changes before return.
@@ -30,7 +32,10 @@ func (service *Service) AuthorizeReadDiagnostic(ctx context.Context, q Authorize
 	if err != nil {
 		return nil, err
 	}
-	if err := s.workspace.AuthorizeReadDiagnostic(ctx, client.ReadRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: q.RelativePath}); err != nil {
+	if err := s.workspace.AuthorizeReadDiagnostic(ctx, clientport.ReadRequest{
+		Workspace:    cloneDescriptor(admitted.descriptor),
+		RelativePath: q.RelativePath,
+	}); err != nil {
 		return nil, nativeFailure(err)
 	}
 	var binding string

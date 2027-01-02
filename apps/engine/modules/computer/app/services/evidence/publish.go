@@ -7,7 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/evidence"
@@ -112,19 +112,31 @@ func (s *Service) publish(ctx context.Context, cmd PublishCommand, decide func()
 	if err != nil {
 		return nil, err
 	}
-	name, err := s.Files.Replace(ctx, repo.ReplaceParams{Target: cmd.Target, Content: content}, decide)
+	name, err := s.Files.Replace(ctx, repoport.ReplaceParams{
+		Target:  cmd.Target,
+		Content: content,
+	}, decide)
 	if err != nil {
 		return nil, err
 	}
-	return &PublishResult{FileName: name, Bytes: uint32(len(content)), SHA256: digest.Of(content)}, nil
+	return &PublishResult{
+		FileName: name,
+		Bytes:    uint32(len(content)),
+		SHA256:   digest.Of(content),
+	}, nil
 }
 
 // operations is the log beside the desktop's own counts. A log that cannot be
 // read leaves a report that says its read is incomplete.
 func (s *Service) operations(ctx context.Context, cmd PublishCommand, labels []audit.Label) *evidence.Operations {
 	read, err := s.Log.Retained(ctx, cmd.Writer, labels)
-	out := &evidence.Operations{Entries: read.Entries, Counters: read.Counters, Corrupt: read.Corrupt,
-		Incomplete: read.Incomplete || err != nil, Active: cmd.Active}
+	out := &evidence.Operations{
+		Entries:    read.Entries,
+		Counters:   read.Counters,
+		Corrupt:    read.Corrupt,
+		Incomplete: read.Incomplete || err != nil,
+		Active:     cmd.Active,
+	}
 	out.Counters.Add(cmd.Counters)
 	closed := out.Closed()
 	return &closed

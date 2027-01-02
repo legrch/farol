@@ -8,10 +8,10 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -27,15 +27,15 @@ import (
 // wire IDs select neither. It owns no positive admission cache and never opens,
 // restores or repairs state.
 type Capability struct {
-	access  repo.AccessRepository
-	tasks   peer.CurrentTaskAdmission
+	access  repoport.AccessRepository
+	tasks   peerport.CurrentTaskAdmission
 	ceiling connector.ExecutionCeiling
 
 	// Sealed is a route's own approval ceiling, kept only to explain a refusal
 	// it already made; it never admits, renews or widens anything.
 	Sealed authority.Approval
 	// native is the file client of a route. An issuer alone has none.
-	native client.Workspace
+	native clientport.Workspace
 	// Clock is set by New alone, beside the access and the current task: a
 	// Capability without it issues nothing.
 	Clock clock.Clock
@@ -44,21 +44,26 @@ type Capability struct {
 	BeforeAdmission func(context.Context) error
 }
 
-var _ capability.ReadRoute = (*Capability)(nil)
-var _ capability.IntentIssuer = (*Capability)(nil)
+var _ capabilityport.ReadRoute = (*Capability)(nil)
+var _ capabilityport.IntentIssuer = (*Capability)(nil)
 
 // New returns an issuer over its own copy of seal.
-func New(access repo.AccessRepository, tasks peer.CurrentTaskAdmission, now clock.Clock, seal connector.ExecutionCeiling) (*Capability, error) {
+func New(access repoport.AccessRepository, tasks peerport.CurrentTaskAdmission, now clock.Clock, seal connector.ExecutionCeiling) (*Capability, error) {
 	if access == nil || tasks == nil || now == nil {
 		return nil, unavailable()
 	}
 	seal.Participant = seal.Participant.Clone()
 	seal.Approval = seal.Approval.Clone()
-	return &Capability{access: access, tasks: tasks, Clock: now, ceiling: seal}, nil
+	return &Capability{
+		access:  access,
+		tasks:   tasks,
+		Clock:   now,
+		ceiling: seal,
+	}, nil
 }
 
 // NewRoute builds a route over existing consumer ports.
-func NewRoute(access repo.AccessRepository, current peer.CurrentTaskAdmission, seal connector.ExecutionCeiling, native client.Workspace, now clock.Clock) (*Capability, error) {
+func NewRoute(access repoport.AccessRepository, current peerport.CurrentTaskAdmission, seal connector.ExecutionCeiling, native clientport.Workspace, now clock.Clock) (*Capability, error) {
 	if native == nil {
 		return nil, unavailable()
 	}
@@ -71,8 +76,11 @@ func NewRoute(access repo.AccessRepository, current peer.CurrentTaskAdmission, s
 }
 
 // Issue is New behind the issuer port, over the ceiling's two parts.
-func Issue(access repo.AccessRepository, tasks peer.CurrentTaskAdmission, now clock.Clock, participant authority.Participant, approval authority.Approval) (capability.IntentIssuer, error) {
-	c, err := New(access, tasks, now, connector.ExecutionCeiling{Participant: participant, Approval: approval})
+func Issue(access repoport.AccessRepository, tasks peerport.CurrentTaskAdmission, now clock.Clock, participant authority.Participant, approval authority.Approval) (capabilityport.IntentIssuer, error) {
+	c, err := New(access, tasks, now, connector.ExecutionCeiling{
+		Participant: participant,
+		Approval:    approval,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -167,12 +175,18 @@ func (c *Capability) admit(ctx context.Context, kind authority.Capability, catal
 	err := c.withCurrent(ctx, nil, func(binding authority.Binding, snapshot authority.Snapshot) error {
 		p, a := snapshot.Participant.Clone(), snapshot.Approval.Clone()
 		emptyCatalogue := catalogue && authority.Folderless(a, p)
-		if err := authority.CapabilityRefusal(kind, capability.FullObservation, p.Grant, a, emptyCatalogue); err != nil {
+		if err := authority.CapabilityRefusal(kind, capabilityport.FullObservation, p.Grant, a, emptyCatalogue); err != nil {
 			return err
 		}
 		now := c.Clock.Now()
 		g := p.Grant
-		input := authority.Admission{Identity: g.Identity, AuthorityID: g.AuthorityID, ComputerID: g.ComputerID, ComputerGeneration: g.ComputerGeneration, Policy: g.Policy}
+		input := authority.Admission{
+			Identity:           g.Identity,
+			AuthorityID:        g.AuthorityID,
+			ComputerID:         g.ComputerID,
+			ComputerGeneration: g.ComputerGeneration,
+			Policy:             g.Policy,
+		}
 		outer, err := authority.Reissue(a, input, now, authority.TaskGrantLifetime)
 		if err != nil {
 			return err
@@ -187,7 +201,11 @@ func (c *Capability) admit(ctx context.Context, kind authority.Capability, catal
 		if err := cancelled(ctx); err != nil {
 			return err
 		}
-		out = &granted{issuer: c, binding: binding, fixed: *fixed}
+		out = &granted{
+			issuer:  c,
+			binding: binding,
+			fixed:   *fixed,
+		}
 		return nil
 	})
 	if err != nil {
@@ -199,7 +217,7 @@ func (c *Capability) admit(ctx context.Context, kind authority.Capability, catal
 	return out, nil
 }
 
-func expect(lease *granted, err error, expected authority.Binding) (capability.ExecutionAccessRepository, error) {
+func expect(lease *granted, err error, expected authority.Binding) (capabilityport.ExecutionAccessRepository, error) {
 	if err != nil {
 		return nil, authority.RouteRefusal(err)
 	}

@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 )
 
 const (
@@ -17,7 +17,7 @@ const (
 // It keeps no caller or lease, and of a grant only the one of its last look, which
 // is rechecked before it is used again. A launch that loses its reply still wakes
 // the reader, even if it arrived during the last look at an empty journal.
-func (c *Capability) watch(parts *capability.HandoffParts) {
+func (c *Capability) watch(parts *capabilityport.HandoffParts) {
 	if !c.rights.See || !c.rights.Create && !c.rights.Control {
 		return
 	}
@@ -46,10 +46,10 @@ func (c *Capability) signal() {
 
 // collect sleeps without polling when nothing is outstanding. Each opening,
 // publication or dispatch gives unfinished work a bounded window, never a new execution.
-func (c *Capability) collect(ctx context.Context, parts *capability.HandoffParts) {
+func (c *Capability) collect(ctx context.Context, parts *capabilityport.HandoffParts) {
 	defer c.leave(false)
 	var after string
-	var kept *capability.HandoffGrant
+	var kept *capabilityport.HandoffGrant
 	for {
 		select {
 		case <-ctx.Done():

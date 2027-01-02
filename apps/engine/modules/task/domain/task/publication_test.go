@@ -34,12 +34,21 @@ func TestReadRouteNeedsACleanPrivateScratch(t *testing.T) {
 }
 
 func TestReadableRefusesInDoubtWithdrawnAndSupersededVisits(t *testing.T) {
-	current := Visit{Published: true, Selected: true, Fence: "18446744073709551615", Revision: 18446744073709551615}
+	current := Visit{
+		Published: true,
+		Selected:  true,
+		Fence:     "18446744073709551615",
+		Revision:  18446744073709551615,
+	}
 	if err := Readable(current); err != nil {
 		t.Fatal(err)
 	}
 	// In doubt outranks every other fact.
-	if err := Readable(Visit{Unknown: true, Exhausted: true, Withdrawing: true}); err != domain.ErrUnknown {
+	if err := Readable(Visit{
+		Unknown:     true,
+		Exhausted:   true,
+		Withdrawing: true,
+	}); err != domain.ErrUnknown {
 		t.Fatal(err)
 	}
 	for name, change := range map[string]func(*Visit){

@@ -9,9 +9,11 @@ import (
 
 // Value-only physical approval and effective scope, copied into the plan/seal.
 type rootScopeBinding struct {
-	WorkspaceID, ApprovedRoot, ScopeRoot string
-	RootIdentity                         authority.RootIdentity
-	Access                               authority.Access
+	WorkspaceID  string
+	ApprovedRoot string
+	ScopeRoot    string
+	RootIdentity authority.RootIdentity
+	Access       authority.Access
 }
 
 // rootScopedScopes projects the SAME current owner/task authority into the kernel

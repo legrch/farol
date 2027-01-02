@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -35,7 +35,11 @@ func TestASearchWithoutAPlaceWaitsAsLongAsItsCallAndItsLease(t *testing.T) {
 	cancel()
 	_, _, err := gate.enter(ctx)
 	expectCode(t, err, "WORKSPACE_REQUEST_CANCELLED")
-	outlived := &searchGate{places: gate.places, lease: 2 * time.Millisecond, least: time.Millisecond}
+	outlived := &searchGate{
+		places: gate.places,
+		lease:  2 * time.Millisecond,
+		least:  time.Millisecond,
+	}
 	_, _, err = outlived.enter(context.Background())
 	expectCode(t, err, "WORKSPACE_SEARCH_TIMEOUT")
 	entered := make(chan error, 1)
@@ -63,8 +67,14 @@ func TestASearchWithoutAPlaceWaitsAsLongAsItsCallAndItsLease(t *testing.T) {
 
 // A search that cannot run is refused before it would take a place.
 func TestARefusedSearchTakesNoPlace(t *testing.T) {
-	gate := &searchGate{places: make(chan struct{}), lease: time.Hour}
-	workspace := &Client{homeDirectory: t.TempDir(), searches: gate}
-	_, err := workspace.Search(context.Background(), client.SearchRequest{Pattern: "(?<name>a)"})
+	gate := &searchGate{
+		places: make(chan struct{}),
+		lease:  time.Hour,
+	}
+	workspace := &Client{
+		homeDirectory: t.TempDir(),
+		searches:      gate,
+	}
+	_, err := workspace.Search(context.Background(), clientport.SearchRequest{Pattern: "(?<name>a)"})
 	expectCode(t, err, "WORKSPACE_INVALID_REQUEST")
 }

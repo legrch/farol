@@ -3,7 +3,7 @@ package capability
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -33,7 +33,7 @@ type CurrentTaskAdmission interface {
 // An effect turn uses this SAME object for Task state and current admission;
 // boot must not substitute a cache, request-selected owner or another journal.
 type SelectedJournal interface {
-	repo.Journal
+	repoport.Journal
 	CurrentTaskAdmission
 	// Selection is the route's trusted selection; request IDs cannot select
 	// another admission or turn.

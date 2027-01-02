@@ -49,7 +49,11 @@ const (
 // This exercises the real admission and grant, never native shell execution.
 const daemonTemporaryFile = "apps/engine/modules/task/infra/clients/codex/process_" + runtime.GOOS + ".go"
 
-var switched = []struct{ file, line, instead string }{
+var switched = []struct {
+	file    string
+	line    string
+	instead string
+}{
 	{"apps/engine/modules/task/domain/task/handoff.go", "package task\n", "package task\n\nimport \"os\"\n"},
 	{"apps/engine/modules/task/domain/task/handoff.go", "return HandoffRights{See: true, Create: true, Control: true}",
 		`return HandoffRights{See: os.Getenv("` + rightsName + `") != "", Create: os.Getenv("` + rightsName + `") == "create", Control: os.Getenv("` + rightsName + `") == "control"}`},
@@ -196,11 +200,32 @@ func tunnelClient() int {
 		switch r.URL.String() {
 		case "/readyz":
 		case "/health?details=true":
-			_ = json.NewEncoder(w).Encode(map[string]any{"schema_version": 1, "live": true, "ready": true, "snapshot_at": time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
-				"runtime": map[string]any{"instance_id": "stand-in-" + strconv.Itoa(os.Getpid()), "started_at": at, "lifecycle": "running"},
-				"components": map[string]any{"control-plane": map[string]any{"status": "ok", "state": "polling", "limited": false, "observed_at": at,
-					"details": map[string]any{"last_attempt": at, "last_success": at, "consecutive_failures": 0, "current_poll_age_seconds": 0,
-						"configured_wait_seconds": 30, "effective_wait_seconds": 30, "deadline_seconds": 45}}}})
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"schema_version": 1,
+				"live":           true,
+				"ready":          true,
+				"snapshot_at":    time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
+				"runtime": map[string]any{
+					"instance_id": "stand-in-" + strconv.Itoa(os.Getpid()),
+					"started_at":  at,
+					"lifecycle":   "running",
+				},
+				"components": map[string]any{"control-plane": map[string]any{
+					"status":      "ok",
+					"state":       "polling",
+					"limited":     false,
+					"observed_at": at,
+					"details": map[string]any{
+						"last_attempt":             at,
+						"last_success":             at,
+						"consecutive_failures":     0,
+						"current_poll_age_seconds": 0,
+						"configured_wait_seconds":  30,
+						"effective_wait_seconds":   30,
+						"deadline_seconds":         45,
+					},
+				}},
+			})
 		default:
 			http.NotFound(w, r)
 		}
@@ -222,7 +247,11 @@ type line struct {
 }
 
 func newLine(t *testing.T, send io.Writer, receive io.Reader) *line {
-	l := &line{t: t, send: send, waiting: map[string]chan *wire.Response{}}
+	l := &line{
+		t:       t,
+		send:    send,
+		waiting: map[string]chan *wire.Response{},
+	}
 	go func() {
 		for {
 			raw, err := ipc.ReadFrame(receive)
@@ -267,7 +296,15 @@ func (l *line) ask(method string, body any, operation string) <-chan *wire.Respo
 	}
 	l.count++
 	id := "desktop-call:c0000000-0000-4000-8000-000000000001:" + strconv.Itoa(l.count)
-	request := wire.Request{Jsonrpc: "2.0", Id: id, Method: method, Params: wire.Call{Context: l.context, Body: raw}}
+	request := wire.Request{
+		Jsonrpc: "2.0",
+		Id:      id,
+		Method:  method,
+		Params: wire.Call{
+			Context: l.context,
+			Body:    raw,
+		},
+	}
 	if operation != "" {
 		request.Params.OperationId = &operation
 	}
@@ -320,7 +357,10 @@ func (l *line) call(method string, body any, operation string) wire.Outcome {
 		l.t.Fatal(method, " was not answered")
 	}
 	if response.Error != nil {
-		return wire.Outcome{Status: "protocol", Code: &response.Error.Message}
+		return wire.Outcome{
+			Status: "protocol",
+			Code:   &response.Error.Message,
+		}
 	}
 	return *response.Result
 }
@@ -372,14 +412,17 @@ type machine struct {
 	project       string
 	// What the owner selects: the proxy, where its server listens, the project of
 	// the route and the tunnel client.
-	executable, socket string
+	executable string
+	socket     string
 	// stand is where that executable stands, with what its check answers.
 	stand     string
 	projectID string
 	// daemonTemporary is where the link of the control socket leads, and listed
 	// the ID that each project was last listed under.
-	daemonTemporary, managed, link string
-	listed                         map[string]string
+	daemonTemporary string
+	managed         string
+	link            string
+	listed          map[string]string
 	// shared are the controls that the program of Codex's server proves, whatever
 	// the Codex the owner selected proves of the saved route.
 	shared []string
@@ -418,9 +461,16 @@ func newMachine(t *testing.T, rights string) *machine {
 	must(t, err)
 	root, err = filepath.EvalSymlinks(root)
 	must(t, err)
-	m := &machine{t: t, root: root, rights: rights, binary: binary,
-		projectID: "11111111-1111-4111-8111-111111111111", project: filepath.Join(root, "project"),
-		controls: []string{"message", "interrupt"}, shared: []string{"message", "interrupt"}}
+	m := &machine{
+		t:         t,
+		root:      root,
+		rights:    rights,
+		binary:    binary,
+		projectID: "11111111-1111-4111-8111-111111111111",
+		project:   filepath.Join(root, "project"),
+		controls:  []string{"message", "interrupt"},
+		shared:    []string{"message", "interrupt"},
+	}
 	t.Cleanup(func() {
 		for _, contract := range m.contracts() {
 			if private := filepath.Dir(contract); strings.HasPrefix(filepath.Base(private), "farol-mcp-") {
@@ -446,7 +496,13 @@ func newMachine(t *testing.T, rights string) *machine {
 	t.Cleanup(func() { must(t, os.RemoveAll(server)) })
 	m.placeCodex(server, proxy)
 	home := m.shareCodex(proxy)
-	m.codex = &appServer{home: home, projectID: m.projectID, projectPath: m.project, model: "stand-in-model", effort: "high"}
+	m.codex = &appServer{
+		home:        home,
+		projectID:   m.projectID,
+		projectPath: m.project,
+		model:       "stand-in-model",
+		effort:      "high",
+	}
 	serve(t, m.socket, m.codex)
 	t.Cleanup(func() {
 		if again := m.codex.repeated(); len(again) != 0 {
@@ -470,7 +526,10 @@ func (m *machine) placeTunnel() {
 	syscall.ForkLock.RUnlock()
 	must(m.t, err)
 	sum := sha256.Sum256(image)
-	m.tunnel = wire.ComputerTunnelExecutable{Path: path, Sha256: hex.EncodeToString(sum[:])}
+	m.tunnel = wire.ComputerTunnelExecutable{
+		Path:   path,
+		Sha256: hex.EncodeToString(sum[:]),
+	}
 }
 
 var contract = regexp.MustCompile(`'--launch-contract' '([^']+)'`)
@@ -524,7 +583,12 @@ func (m *machine) binding() []string {
 // start runs the next engine over this profile and makes the handshake.
 func (m *machine) start() {
 	m.t.Helper()
-	e := &engine{m: m, exited: make(chan struct{}), lifetime: "host-" + strconv.FormatInt(time.Now().UnixNano(), 36), fresh: m.before == "killed"}
+	e := &engine{
+		m:        m,
+		exited:   make(chan struct{}),
+		lifetime: "host-" + strconv.FormatInt(time.Now().UnixNano(), 36),
+		fresh:    m.before == "killed",
+	}
 	how := []string{}
 	switch m.before {
 	case "retired":
@@ -554,7 +618,12 @@ func (m *machine) start() {
 			m.t.Logf("an engine ended with %v and said: %s", e.exit, e.said.String())
 		}
 	})
-	hello := e.call("core.handshake", wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: buildID, ProfileId: profileID}, "")
+	hello := e.call("core.handshake", wire.Handshake{
+		ProtocolMajor: wire.ProtocolMajor,
+		ProtocolMinor: wire.ProtocolMinor,
+		BuildId:       buildID,
+		ProfileId:     profileID,
+	}, "")
 	if hello.Status != "ok" {
 		m.t.Fatal("handshake ", hello.Status, text(hello.Code))
 	}
@@ -577,9 +646,15 @@ func (e *engine) retire() {
 	id := "handoff-" + e.context.BackendGeneration
 	prepared := ok[wire.CoreRetirementPrepared](e.line, "core.retirement.prepare", "CoreRetirementPrepared", wire.CoreRetirementPrepare{HandoffId: id}, "retire-"+id)
 	acknowledged := ok[wire.CoreRetirementAcknowledged](e.line, "core.retirement.ack", "CoreRetirementAcknowledged",
-		wire.CoreRetirementACK{HandoffId: id, ReceiptDigest: prepared.ReceiptDigest}, "ack-"+id)
+		wire.CoreRetirementACK{
+			HandoffId:     id,
+			ReceiptDigest: prepared.ReceiptDigest,
+		}, "ack-"+id)
 	closing := true
-	e.call("operation.log.flush", wire.OperationLogFlushRequest{Writer: "desktop", Closing: &closing}, "")
+	e.call("operation.log.flush", wire.OperationLogFlushRequest{
+		Writer:  "desktop",
+		Closing: &closing,
+	}, "")
 	e.over = true
 	_ = e.input.Close()
 	select {
@@ -590,8 +665,15 @@ func (e *engine) retire() {
 	}
 	must(t, e.exit)
 
-	observation, err := json.Marshal(wire.CoreTerminalObservation{HandoffId: acknowledged.HandoffId, ReceiptDigest: acknowledged.ReceiptDigest,
-		AckDigest: acknowledged.AckDigest, BackendGeneration: e.context.BackendGeneration, HostLifetimeId: e.lifetime, ChildLaunchId: e.lifetime + "-1", ExitCode: "0"})
+	observation, err := json.Marshal(wire.CoreTerminalObservation{
+		HandoffId:         acknowledged.HandoffId,
+		ReceiptDigest:     acknowledged.ReceiptDigest,
+		AckDigest:         acknowledged.AckDigest,
+		BackendGeneration: e.context.BackendGeneration,
+		HostLifetimeId:    e.lifetime,
+		ChildLaunchId:     e.lifetime + "-1",
+		ExitCode:          "0",
+	})
 	must(t, err)
 	receive, confirm, err := os.Pipe()
 	must(t, err)
@@ -621,8 +703,10 @@ func (m *machine) connect() {
 		key := strings.Repeat("k", 32)
 		made := ok[wire.ComputerConnectorConnected](e.line, "computer.connector.connect", "ComputerConnectorConnected",
 			wire.ComputerConnectorConnect{
-				ComputerId: computerID, Revision: strconv.FormatUint(m.saved().Revision, 10),
-				TunnelId: "tunnel_" + strings.Repeat("a", 32), Key: &key,
+				ComputerId: computerID,
+				Revision:   strconv.FormatUint(m.saved().Revision, 10),
+				TunnelId:   "tunnel_" + strings.Repeat("a", 32),
+				Key:        &key,
 			}, "connect")
 		if made.Status != "done" {
 			t.Fatal("connect ", made.Status, " ", text(made.Code))
@@ -634,12 +718,17 @@ func (m *machine) connect() {
 	contracts := m.contracts()
 	raw, err := os.ReadFile(contracts[len(contracts)-1])
 	must(t, err)
-	var launch struct{ Opened wire.ComputerConnectorOpened }
+	var launch struct {
+		Opened wire.ComputerConnectorOpened
+	}
 	must(t, json.Unmarshal(raw, &launch))
 	stream, err := net.Dial("unix", launch.Opened.Endpoint.SocketPath)
 	must(t, err)
 	t.Cleanup(func() { _ = stream.Close() })
-	hello, err := json.Marshal(wire.ComputerConnectorHello{Binding: launch.Opened.Endpoint.Binding, Token: launch.Opened.Endpoint.Token})
+	hello, err := json.Marshal(wire.ComputerConnectorHello{
+		Binding: launch.Opened.Endpoint.Binding,
+		Token:   launch.Opened.Endpoint.Token,
+	})
 	must(t, err)
 	must(t, ipc.WriteFrame(stream, hello))
 	_, err = ipc.ReadFrame(stream)
@@ -647,7 +736,12 @@ func (m *machine) connect() {
 	binding := launch.Opened.Endpoint.Binding
 	m.chat = newLine(t, stream, stream)
 	m.execution = launch.Opened.Execution
-	shake := m.chat.call("core.handshake", wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: binding.BuildId, ProfileId: binding.ProfileId}, "")
+	shake := m.chat.call("core.handshake", wire.Handshake{
+		ProtocolMajor: wire.ProtocolMajor,
+		ProtocolMinor: wire.ProtocolMinor,
+		BuildId:       binding.BuildId,
+		ProfileId:     binding.ProfileId,
+	}, "")
 	if shake.Status != "ok" {
 		t.Fatal("the connector's handshake ", shake.Status, text(shake.Code))
 	}
@@ -714,7 +808,17 @@ func (e *engine) push() {
 		e.line.call("task.context.recover", wire.Empty{}, "recover")
 	}
 	applied := ok[wire.ComputerDesktopFactsResponse](e.line, "computer.desktop.facts", "ComputerDesktopFactsResponse",
-		wire.ComputerDesktopFactsRequest{Counter: strconv.Itoa(e.pushes), Fresh: e.fresh, Resources: &wire.ComputerDesktopResources{Executable: e.m.tunnel.Path, Directory: temp, Home: &home, Temp: &temp, Client: &e.m.tunnel}},
+		wire.ComputerDesktopFactsRequest{
+			Counter: strconv.Itoa(e.pushes),
+			Fresh:   e.fresh,
+			Resources: &wire.ComputerDesktopResources{
+				Executable: e.m.tunnel.Path,
+				Directory:  temp,
+				Home:       &home,
+				Temp:       &temp,
+				Client:     &e.m.tunnel,
+			},
+		},
 		"push-"+strconv.Itoa(e.pushes))
 	if !applied.Applied {
 		e.m.t.Fatal("the desktop's facts were not taken")

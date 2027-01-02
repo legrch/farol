@@ -8,7 +8,10 @@ import (
 )
 
 func ownerAttempt(h *harness) *Attempt {
-	p := staged{Origin: commandfixture.Scope(), Service: h.owned.S}.Attempt()
+	p := staged{
+		Origin:  commandfixture.Scope(),
+		Service: h.owned.S,
+	}.Attempt()
 	p.full, p.handle, p.shown, p.folder, p.startedAt = true, "child", "pwd", "/here", 42
 	return p
 }
@@ -62,7 +65,14 @@ func TestOwnedVisibilityAndState(t *testing.T) {
 				}
 				return
 			}
-			want := process.OwnedCommand{OperationID: "operation", Text: "pwd", Folder: "/here", StartedAt: 42, State: tc.want, CanStop: tc.can}
+			want := process.OwnedCommand{
+				OperationID: "operation",
+				Text:        "pwd",
+				Folder:      "/here",
+				StartedAt:   42,
+				State:       tc.want,
+				CanStop:     tc.can,
+			}
 			if len(rows) != 1 || rows[0] != want {
 				t.Fatal(rows)
 			}

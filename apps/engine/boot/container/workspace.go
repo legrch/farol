@@ -4,59 +4,79 @@ import (
 	"sync"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/owner"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/root"
-	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/evidence"
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
+	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
+	ownercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/owner"
+	rootcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/root"
+	computercapabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
+	evidencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/evidence"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
+	computerapprovalpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	browserpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/browse"
 	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/evidence"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	evidencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/evidence"
-	taskport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	taskcapabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	approvalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
+	taskapprovalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // WriteOwner gives the writes of one root their owner, with this process's locks
 // and identifiers.
-func WriteOwner(base mutation.Deps, grant func(string) error, claims *claim.Capability) (*owner.Capability, error) {
+func WriteOwner(base mutationcap.Deps, grant func(string) error, claims *claimcap.Capability) (*ownercap.Capability, error) {
 	base.Gate = func() gate.Gate { return &sync.Mutex{} }
-	return owner.New(owner.Deps{Root: base, Claim: grant, Claims: claims, Valid: envelope.ValidID, NewID: envelope.NewID})
+	return ownercap.New(ownercap.Deps{
+		Root:   base,
+		Claim:  grant,
+		Claims: claims,
+		Valid:  envelope.ValidID,
+		NewID:  envelope.NewID,
+	})
 }
 
 // slotHandoff is the methods of the handoff for one connector slot, where the launch
 // turned it on.
-func slotHandoff(transfer func(taskport.HandoffSlot) *handoff.Service, parts *root.Parts[map[string]envelope.Method], client task.Client) invocation.Group {
-	return HandoffCalls(transfer(taskport.HandoffSlot{Client: client, Project: approvalpeer.Project(approval.New(parts.Route)), Read: parts.LendRead, Write: parts.LendWrite,
-		Published: connector.Lent{Owner: parts.Owner, Unavailable: workspace.Unavailable}.Published, Stopped: envelope.StopOf}))
+func slotHandoff(transfer func(taskcapabilityport.HandoffSlot) *handoffsvc.Service, parts *rootcap.Parts[map[string]envelope.Method], client task.Client) invocation.Group {
+	return HandoffCalls(transfer(taskcapabilityport.HandoffSlot{
+		Client:  client,
+		Project: taskapprovalpeer.Project(computerapprovalpeer.New(parts.Route)),
+		Read:    parts.LendRead,
+		Write:   parts.LendWrite,
+		Published: connectorcap.Lent{
+			Owner:       parts.Owner,
+			Unavailable: workspace.Unavailable,
+		}.Published,
+		Stopped: envelope.StopOf,
+	}))
 }
 
 // supportOver is the support report over the connector's log and the settings
 // owner, built when the methods are listed: the settings owner is composed
 // after the connector.
-func (o *computerOwners) supportOver(log computerport.RetainedLog) func() *evidencerpc.Server {
+func (o *computerOwners) supportOver(log computercapabilityport.RetainedLog) func() *evidencerpc.Server {
 	return func() *evidencerpc.Server {
-		return evidencerpc.New(evidence.New(evidence.Deps{Log: log,
-			Settings: o.settings, Files: evidencerepo.Repo{}, Timers: systemclock.System{}}))
+		return evidencerpc.New(evidencesvc.New(evidencesvc.Deps{
+			Log:      log,
+			Settings: o.settings,
+			Files:    evidencerepo.Repo{},
+			Timers:   systemclock.System{},
+		}))
 	}
 }
 
 // BrowseCalls is the owner's look into an approved folder. Every launch has it, and a
 // root without a publication refuses each call.
-func BrowseCalls(folders *browse.Service) invocation.Group {
+func BrowseCalls(folders *browsesvc.Service) invocation.Group {
 	return invocation.Group{
 		Register:   func(server *connect.Server) { browserpc.New(folders).Register(server) },
 		Procedures: []string{computerv1connect.BrowseServiceListSettingsProcedure},
@@ -83,6 +103,11 @@ func TypedCalls() (workspacerpc.Typed, error) {
 	if err != nil {
 		return workspacerpc.Typed{}, err
 	}
-	return workspacerpc.Typed{Read: workspacerpc.Read(opened), List: workspacerpc.List(opened), Search: workspacerpc.Search(opened),
-		Catalogue: workspacerpc.Catalogue(opened), Bootstrap: workspacerpc.Bootstrap(opened)}, nil
+	return workspacerpc.Typed{
+		Read:      workspacerpc.Read(opened),
+		List:      workspacerpc.List(opened),
+		Search:    workspacerpc.Search(opened),
+		Catalogue: workspacerpc.Catalogue(opened),
+		Bootstrap: workspacerpc.Bootstrap(opened),
+	}, nil
 }

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
+	historysvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/pkg/envelope"
@@ -26,35 +26,82 @@ const evidenceHead = `"evidence":{"requested":{"provider":"farol-requested","ali
 const resultTail = `"phase":"delivered","outcome":"completed","code":"CHAT_COMPLETED","text":"Retained answer ☀","complete":true,"acknowledged":true}`
 
 func selectionFixture(tag string) selection.Selection {
-	return selection.Selection{Provider: "farol-" + tag, Alias: "alias-" + tag, AccountID: "account-" + tag, ModelID: "model-" + tag, Effort: "effort-" + tag, Mode: "mode-" + tag, ToolsEnabled: true, ConnectorID: "connector-" + tag, ConnectorGrantID: "grant-" + tag}
+	return selection.Selection{
+		Provider:         "farol-" + tag,
+		Alias:            "alias-" + tag,
+		AccountID:        "account-" + tag,
+		ModelID:          "model-" + tag,
+		Effort:           "effort-" + tag,
+		Mode:             "mode-" + tag,
+		ToolsEnabled:     true,
+		ConnectorID:      "connector-" + tag,
+		ConnectorGrantID: "grant-" + tag,
+	}
 }
 
 func factsFixture() selection.Facts {
 	return selection.Facts{
-		Model:            selection.ControlFact{Source: "public-control", Value: "model-value", Literal: "Model literal"},
-		Effort:           selection.ControlFact{Source: "", Value: "effort-value", Literal: "Effort literal"},
-		Mode:             selection.ControlFact{Source: "unknown"},
-		Connector:        selection.ControlFact{Source: "public-control", Value: "connector-value", Literal: "Connector literal"},
+		Model: selection.ControlFact{
+			Source:  "public-control",
+			Value:   "model-value",
+			Literal: "Model literal",
+		},
+		Effort: selection.ControlFact{
+			Source:  "",
+			Value:   "effort-value",
+			Literal: "Effort literal",
+		},
+		Mode: selection.ControlFact{Source: "unknown"},
+		Connector: selection.ControlFact{
+			Source:  "public-control",
+			Value:   "connector-value",
+			Literal: "Connector literal",
+		},
 		ObservedAtMillis: 9007199254740993,
 	}
 }
 
 func resultFixture() *conversation.Result {
 	return &conversation.Result{
-		Binding: bindingFixture("result"), ProviderConversationID: "conversation", ProviderUserTurnID: "user-turn", ProviderReplyID: "reply", ResultID: "result",
+		Binding:                bindingFixture("result"),
+		ProviderConversationID: "conversation",
+		ProviderUserTurnID:     "user-turn",
+		ProviderReplyID:        "reply",
+		ResultID:               "result",
 		Evidence: selection.Evidence{
 			Requested: selectionFixture("requested"),
-			Resolution: selection.ModelResolution{RequestedAlias: "requested-alias", RequestedExecutor: "requested-executor", RequestedEffort: "requested-effort", RequestedMode: "requested-mode",
-				Resolved: selectionFixture("resolved"), ConfigSHA256: strings.Repeat("a", 64), TranslationID: "translation"},
-			ResolutionSource: "configured", Admitted: selectionFixture("admitted"), AdmissionSource: "owner-approved",
-			Observed: factsFixture(), PinnedSource: "pinned", ObservationSource: "public-control", EvidenceID: "evidence",
+			Resolution: selection.ModelResolution{
+				RequestedAlias:    "requested-alias",
+				RequestedExecutor: "requested-executor",
+				RequestedEffort:   "requested-effort",
+				RequestedMode:     "requested-mode",
+				Resolved:          selectionFixture("resolved"),
+				ConfigSHA256:      strings.Repeat("a", 64),
+				TranslationID:     "translation",
+			},
+			ResolutionSource:  "configured",
+			Admitted:          selectionFixture("admitted"),
+			AdmissionSource:   "owner-approved",
+			Observed:          factsFixture(),
+			PinnedSource:      "pinned",
+			ObservationSource: "public-control",
+			EvidenceID:        "evidence",
 		},
-		Phase: "delivered", Outcome: "completed", Code: "CHAT_COMPLETED", Text: "Retained answer ☀", Complete: true, Acknowledged: true,
+		Phase:        "delivered",
+		Outcome:      "completed",
+		Code:         "CHAT_COMPLETED",
+		Text:         "Retained answer ☀",
+		Complete:     true,
+		Acknowledged: true,
 	}
 }
 
 func TestResultRejectsEffectsAndRequestSelectedAuthority(t *testing.T) {
-	for _, tc := range []struct{ name, body, operation string }{
+	for _, tc := range []struct {
+		name      string
+		body      string
+		operation string
+	}{
 		{"extra authority field", `{"backendGeneration":"old","operationId":"op","profileId":"other"}`, ""},
 		{"effect", `{"backendGeneration":"old","operationId":"op"}`, "effect"},
 		{"missing operation", `{"backendGeneration":"old"}`, ""},
@@ -104,7 +151,10 @@ func TestResultEchoesTheRequestedKeyAndIsExactWhenIncomplete(t *testing.T) {
 	s := &transcript{result: result}
 	out := call(t, s, "result", requestKey, "")
 	want := resultHead + `"admissionSource":"unknown","observationSource":"unknown","evidenceId":"evidence","pinnedSource":"pinned"},"phase":"streaming","outcome":"unknown","code":"CHAT_PENDING","text":"","complete":false,"acknowledged":false}`
-	if out.Status != "ok" || out.Code != "" || string(out.Data) != want || s.calls != 1 || s.key != (history.ReadQuery{BackendGeneration: "original", OperationID: "operation"}) {
+	if out.Status != "ok" || out.Code != "" || string(out.Data) != want || s.calls != 1 || s.key != (historysvc.ReadQuery{
+		BackendGeneration: "original",
+		OperationID:       "operation",
+	}) {
 		t.Fatal("result not exact", string(out.Data), s.key)
 	}
 }

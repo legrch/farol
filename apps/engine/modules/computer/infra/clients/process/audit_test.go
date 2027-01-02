@@ -6,13 +6,15 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 )
 
 func TestScalarFilterMasksSyntheticCredentialsAndRetainsDiagnostics(t *testing.T) {
 	filter := NewScalarFilter()
 	for _, test := range []struct {
-		name, input, want string
+		name  string
+		input string
+		want  string
 	}{
 		{"github", "prefix ghp_" + strings.Repeat("A", 30) + " suffix", "[REDACTED]"},
 		{"service", "prefix sk-" + strings.Repeat("A", 30) + " suffix", "[REDACTED]"},
@@ -57,7 +59,12 @@ func TestScalarFilterConcurrentObservations(t *testing.T) {
 
 func TestProductionAuditFilterSyntheticCorpus(t *testing.T) {
 	filter := NewScalarFilter()
-	for _, test := range []struct{ name, value, state, want string }{
+	for _, test := range []struct {
+		name  string
+		value string
+		state string
+		want  string
+	}{
 		{"pwd", "/tmp/example\n", "filtered", "/tmp/example\n"},
 		{"git", " M file.txt\n", "filtered", " M file.txt\n"},
 		{"error", "fatal: not a git repository\n", "filtered", "fatal: not a git repository\n"},
@@ -87,7 +94,12 @@ func TestProductionAuditFilterSyntheticCorpus(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			data := []byte(test.value)
-			result := output.Project(output.Capture{Stdout: data, OutputDrained: true, StdoutNext: uint64(len(data)), StdoutBytes: uint64(len(data))}, output.ProjectCommand("", filter), filter, connector.AuditCodec{}.Size).Stdout
+			result := output.Project(output.Capture{
+				Stdout:        data,
+				OutputDrained: true,
+				StdoutNext:    uint64(len(data)),
+				StdoutBytes:   uint64(len(data)),
+			}, output.ProjectCommand("", filter), filter, connectorclient.AuditCodec{}.Size).Stdout
 			if result.State != test.state || result.Text != test.want {
 				t.Fatalf("unexpected projection: %#v", result)
 			}

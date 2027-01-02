@@ -17,7 +17,7 @@ import (
 	"time"
 
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
+	operationscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
 	auditrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
@@ -37,16 +37,32 @@ func compose(profile, directory string) (*desktopserver.Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	log := auditcap.New(auditcap.Deps{Repository: auditrepo.New(auditrepo.Folder(directory), audit.Kept, time.Now),
-		Clock: clock.System{}, Limits: audit.Kept, Generation: generation, Gate: &sync.Mutex{}})
+	log := auditcap.New(auditcap.Deps{
+		Repository: auditrepo.New(auditrepo.Folder(directory), audit.Kept, time.Now),
+		Clock:      clock.System{},
+		Limits:     audit.Kept,
+		Generation: generation,
+		Gate:       &sync.Mutex{},
+	})
 	// No process runs here whose end the background work could read: it ends at once.
 	over, end := context.WithCancel(context.Background())
 	end()
-	served, err := auditrpc.Open(operations.New(over, operations.Deps{Log: log, Timers: clock.System{}, Gate: &sync.Mutex{}, Now: time.Now, Stored: true}))
+	served, err := auditrpc.Open(operationscap.New(over, operationscap.Deps{
+		Log:    log,
+		Timers: clock.System{},
+		Gate:   &sync.Mutex{},
+		Now:    time.Now,
+		Stored: true,
+	}))
 	if err != nil {
 		return nil, err
 	}
-	return desktopserver.New(desktopserver.Config{BuildID: fixtureBuild, ProfileID: profile, Generation: generation, Methods: served.Host()})
+	return desktopserver.New(desktopserver.Config{
+		BuildID:    fixtureBuild,
+		ProfileID:  profile,
+		Generation: generation,
+		Methods:    served.Host(),
+	})
 }
 
 // option is the value of one launch argument. The client passes the whole list

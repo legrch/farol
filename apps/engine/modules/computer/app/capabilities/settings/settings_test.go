@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
@@ -106,7 +106,7 @@ func (w *world) Approved(context.Context) (bool, error) { return w.approved, w.h
 
 func (w *world) StopRestricted(context.Context) (bool, error) { return w.restricted, nil }
 
-func (w *world) Save(p repo.SaveParams) (bool, error) {
+func (w *world) Save(p repoport.SaveParams) (bool, error) {
 	defer w.reached("saved")
 	for _, ask := range []func() error{p.Fence.BeforeWrite, p.Fence.BeforePublication} {
 		if ask != nil {
@@ -125,18 +125,24 @@ func (w *world) Save(p repo.SaveParams) (bool, error) {
 	return true, w.submit
 }
 
-func (w *world) SaveConditional(p repo.SaveConditionalParams) repo.DocumentWrite {
+func (w *world) SaveConditional(p repoport.SaveConditionalParams) repoport.DocumentWrite {
 	if !document.Same(p.Expected, w.file) {
-		return repo.DocumentWrite{Written: document.NotWritten}
+		return repoport.DocumentWrite{Written: document.NotWritten}
 	}
-	attempted, err := w.Save(repo.SaveParams{Document: p.Next, Fence: p.Fence})
+	attempted, err := w.Save(repoport.SaveParams{
+		Document: p.Next,
+		Fence:    p.Fence,
+	})
 	switch {
 	case err == nil:
-		return repo.DocumentWrite{Written: document.Committed, Document: p.Next}
+		return repoport.DocumentWrite{
+			Written:  document.Committed,
+			Document: p.Next,
+		}
 	case !attempted:
-		return repo.DocumentWrite{Written: document.NotWritten}
+		return repoport.DocumentWrite{Written: document.NotWritten}
 	}
-	return repo.DocumentWrite{Written: document.Unknown}
+	return repoport.DocumentWrite{Written: document.Unknown}
 }
 
 func (w *world) Fence() {
@@ -157,7 +163,7 @@ func (w *world) Room() error {
 	return w.full
 }
 
-func (w *world) Withdraw(ctx context.Context) (peer.DocumentPublisher, error) {
+func (w *world) Withdraw(ctx context.Context) (peerport.DocumentPublisher, error) {
 	// A serving call given an ended context does nothing.
 	if err := ctx.Err(); err != nil {
 		w.asked = append(w.asked, "abandoned")
@@ -189,7 +195,10 @@ func (w *world) Served() settings.Served {
 	if !w.served {
 		return settings.Served{Kind: settings.ServedNone}
 	}
-	return settings.Served{Kind: settings.ServedGranted, Publication: &identity.Publication{Fence: strconv.Itoa(w.publications)}}
+	return settings.Served{
+		Kind:        settings.ServedGranted,
+		Publication: &identity.Publication{Fence: strconv.Itoa(w.publications)},
+	}
 }
 
 func (w *world) Publish(_ context.Context, d *document.Object, measured *settings.Controls) (bool, error) {
@@ -204,7 +213,7 @@ func (w *world) Changed(context.Context, *document.Object, *document.Object) (bo
 	return w.moved, w.tasks
 }
 
-func (w *world) Acquire(context.Context) (peer.DocumentLease, error) {
+func (w *world) Acquire(context.Context) (peerport.DocumentLease, error) {
 	if w.held {
 		return nil, nil
 	}

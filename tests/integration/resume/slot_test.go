@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	resumecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
+	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -18,8 +18,8 @@ import (
 )
 
 func TestTheSlotHoldClaimsTheConnectorsOperation(t *testing.T) {
-	owner := slot.New(&sync.Mutex{})
-	hold := capability.StartSlot(owner)
+	owner := slotcap.New(&sync.Mutex{})
+	hold := capabilityport.StartSlot(owner)
 	if hold.Busy() {
 		t.Fatal("held")
 	}
@@ -39,12 +39,13 @@ func TestTheSlotHoldClaimsTheConnectorsOperation(t *testing.T) {
 // checked is one check or verification over the real slot. run takes it through
 // its whole claim with during inside, and answers the code it was refused with.
 type checked struct {
-	name, refused string
-	run           func(during func()) string
+	name    string
+	refused string
+	run     func(during func()) string
 }
 
 // checks are the real owners of the verifications over one slot.
-func checks(t *testing.T, tried *slot.Capability) []checked {
+func checks(t *testing.T, tried *slotcap.Capability) []checked {
 	t.Helper()
 	ctx := context.Background()
 	return []checked{
@@ -74,7 +75,7 @@ func TestAStartAndADrainAreRefusedWhileACheckIsUnderWay(t *testing.T) {
 		ran := false
 		one.run(func() {
 			ran = true
-			answer := c.Start(context.Background(), capability.ConnectionStart{})
+			answer := c.Start(context.Background(), capabilityport.ConnectionStart{})
 			if answer.Status != connector.RecordRefused || answer.Code != "CONNECTOR_ALREADY_RUNNING" || around.running {
 				t.Fatal(one.name, answer.Status, answer.Code)
 			}
@@ -86,7 +87,7 @@ func TestAStartAndADrainAreRefusedWhileACheckIsUnderWay(t *testing.T) {
 			t.Fatal(one.name, ran, around.s.Busy())
 		}
 	}
-	if answer := c.Start(context.Background(), capability.ConnectionStart{}); answer.Status != connector.RecordDone {
+	if answer := c.Start(context.Background(), capabilityport.ConnectionStart{}); answer.Status != connector.RecordDone {
 		t.Fatal(answer.Status, answer.Code)
 	}
 }
@@ -103,7 +104,7 @@ func TestEveryCheckIsRefusedWhileAStartIsUnderWay(t *testing.T) {
 			})
 		}
 	}
-	if answer := c.Start(context.Background(), capability.ConnectionStart{}); answer.Status != connector.RecordDone {
+	if answer := c.Start(context.Background(), capabilityport.ConnectionStart{}); answer.Status != connector.RecordDone {
 		t.Fatal(answer.Status, answer.Code)
 	}
 	for _, one := range all {
@@ -118,7 +119,7 @@ func TestEveryCheckIsRefusedWhileAStartIsUnderWay(t *testing.T) {
 
 // A Stop blocks a hold across calls. Folder verification takes a single call.
 func TestAStopRefusesNewHoldsButAllowsFolderVerification(t *testing.T) {
-	seat := slot.New(&sync.Mutex{})
+	seat := slotcap.New(&sync.Mutex{})
 	stopped := seat.Stop()
 	seat.EndChecks()
 	if release, ok := seat.Hold(func() {}); ok || release != nil {
@@ -160,7 +161,7 @@ func TestACheckThatPanicsOrLosesItsCallerFreesTheSlot(t *testing.T) {
 	for _, one := range checks(t, around.s) {
 		panics(one.name, func() { one.run(func() { panic("synthetic") }) })
 	}
-	if answer := c.Start(context.Background(), capability.ConnectionStart{}); answer.Status != connector.RecordDone {
+	if answer := c.Start(context.Background(), capabilityport.ConnectionStart{}); answer.Status != connector.RecordDone {
 		t.Fatal(answer.Status, answer.Code)
 	}
 }
@@ -192,13 +193,25 @@ func TestTheResumesFolderCheckIsNotRefusedByTheResumesOwnHolds(t *testing.T) {
 		}
 	}
 	check := &counted{ResumeFolders: folders}
-	again := resume.New(resume.Deps{Records: a.owner, Now: time.Now,
-		Checks: folderRecords, Connector: c, Folders: check, Desktop: a,
-		Authority: outer.reservation, Slot: outer.s,
-		Timers: systemclock.System{}, BuildID: strings.Repeat("a", 64)})
+	again := resumecap.New(resumecap.Deps{
+		Records:   a.owner,
+		Now:       time.Now,
+		Checks:    folderRecords,
+		Connector: c,
+		Folders:   check,
+		Desktop:   a,
+		Authority: outer.reservation,
+		Slot:      outer.s,
+		Timers:    systemclock.System{},
+		BuildID:   strings.Repeat("a", 64),
+	})
 	t.Cleanup(func() { _ = again.Close(ctx) })
-	launched, err := again.Launch(ctx, capability.ConnectionLaunch{Environment: "preview", BuildEnvironment: "preview",
-		PreviousRunClean: true, Settled: true})
+	launched, err := again.Launch(ctx, capabilityport.ConnectionLaunch{
+		Environment:      "preview",
+		BuildEnvironment: "preview",
+		PreviousRunClean: true,
+		Settled:          true,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

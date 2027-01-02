@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -39,7 +39,7 @@ type ProfileSelection struct {
 }
 
 // SelectedProfile returns the concrete selection behind a retained one.
-func SelectedProfile(selection client.ProfileSelection) ProfileSelection {
+func SelectedProfile(selection clientport.ProfileSelection) ProfileSelection {
 	original, _ := selection.(ProfileSelection)
 	return original
 }
@@ -67,15 +67,29 @@ type Native struct {
 // NewNative is inert.
 func NewNative() *Native {
 	boundary, reads := nativeBoundaries()
-	return &Native{Verifier: func() SelectionVerifier { return boundary() }, Reads: reads, Clients: &ProfileClients{New: func(s ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*Client, error) {
-		return New(Options{Selection: s.Selection, Followup: s.Followup, Interrupt: s.Interrupt, Message: s.Message, Measured: s.Measured, Boundary: boundary(), Now: time.Now, Recheck: grant, RecheckDispatch: dispatch})
-	}}}
+	return &Native{
+		Verifier: func() SelectionVerifier { return boundary() },
+		Reads:    reads,
+		Clients: &ProfileClients{New: func(s ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*Client, error) {
+			return New(Options{
+				Selection:       s.Selection,
+				Followup:        s.Followup,
+				Interrupt:       s.Interrupt,
+				Message:         s.Message,
+				Measured:        s.Measured,
+				Boundary:        boundary(),
+				Now:             time.Now,
+				Recheck:         grant,
+				RecheckDispatch: dispatch,
+			})
+		}},
+	}
 }
 
 // ProfileAuthority defers the construction of an immutable selection authority
 // until the lifetime has accepted the selection.
-func ProfileAuthority(o SelectionAuthorityOptions) func() (peer.Authority, error) {
-	return func() (peer.Authority, error) {
+func ProfileAuthority(o SelectionAuthorityOptions) func() (peerport.Authority, error) {
+	return func() (peerport.Authority, error) {
 		selected, err := NewSelectionAuthority(o)
 		if err != nil {
 			return nil, err
@@ -86,11 +100,17 @@ func ProfileAuthority(o SelectionAuthorityOptions) func() (peer.Authority, error
 
 // ProfileCurrent pairs the sealed selection of an authority with the
 // construction of that authority, so the two cannot name different grants.
-func ProfileCurrent(o SelectionAuthorityOptions) (client.ProfileSelection, func() (peer.Authority, error)) {
+func ProfileCurrent(o SelectionAuthorityOptions) (clientport.ProfileSelection, func() (peerport.Authority, error)) {
 	return o.Selected.Profile(), ProfileAuthority(o)
 }
 
 // Profile seals the selection and proofs of this snapshot.
 func (s AuthoritySnapshot) Profile() ProfileSelection {
-	return ProfileSelection{Selection: s.Selection, Followup: s.Followup, Interrupt: s.Interrupt, Message: s.Message, Measured: s.Measured}
+	return ProfileSelection{
+		Selection: s.Selection,
+		Followup:  s.Followup,
+		Interrupt: s.Interrupt,
+		Message:   s.Message,
+		Measured:  s.Measured,
+	}
 }

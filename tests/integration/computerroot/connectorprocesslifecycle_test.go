@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -71,7 +71,7 @@ func awaitEnded(t *testing.T, ended <-chan error) (err error) {
 // the publisher's out-of-gate checks after completion or an original cancel ACK.
 func processCollectionDone(s *computerConnector, operation string) <-chan struct{} {
 	var done <-chan struct{}
-	heldLedger(s.mutations(), func(held repo.LedgerHeld[*command.Attempt]) {
+	heldLedger(s.mutations(), func(held repoport.LedgerHeld[*commandcap.Attempt]) {
 		record, _ := readOperation(held, operation)
 		done = record.Process.CollectionDone()
 	})
@@ -89,7 +89,11 @@ func awaitProcessCollectionDone(t *testing.T, done <-chan struct{}) {
 
 func TestConnectorProcessLifecycleRetainsAfterOriginalConnectorClosed(t *testing.T) {
 	s, access, journal, child, _ := connectorProcessFixture(t)
-	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+	publisher := &connectorProcessPublisherDouble{
+		connectorProcessJournalDouble: journal,
+		s:                             s,
+		digest:                        strings.Repeat("a", 64),
+	}
 	s.mutations().dependencies.Repository = publisher
 	ctx, cancel := context.WithCancel(context.Background())
 	start, err := s.startProcess(ctx, connectorSlotHandle(t, s), "process-operation", "process-call", child.selectLaunch)
@@ -120,7 +124,11 @@ func TestConnectorProcessLifecycleRetainsAfterOriginalConnectorClosed(t *testing
 
 func TestConnectorProcessLifecycleReadDoesNotTriggerPublication(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
-	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+	publisher := &connectorProcessPublisherDouble{
+		connectorProcessJournalDouble: journal,
+		s:                             s,
+		digest:                        strings.Repeat("a", 64),
+	}
 	s.mutations().dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	child.terminal = true
@@ -140,7 +148,11 @@ func TestConnectorProcessLifecycleReadDoesNotTriggerPublication(t *testing.T) {
 
 func TestConnectorProcessLifecycleLostStartDisclosureRetainsOriginal(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
-	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+	publisher := &connectorProcessPublisherDouble{
+		connectorProcessJournalDouble: journal,
+		s:                             s,
+		digest:                        strings.Repeat("a", 64),
+	}
 	s.mutations().dependencies.Repository = publisher
 	child.afterSpawn = connectorSlotHandle(t, s).Attachment().Guard.Close
 	start, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "process-operation", "process-call", child.selectLaunch)
@@ -168,7 +180,11 @@ func TestConnectorProcessLifecycleUnknownNeverRetiresOrReplays(t *testing.T) {
 	for _, fault := range []string{"completion", "read", "lost-ack", "late-lifetime", "bad-digest"} {
 		t.Run(fault, func(t *testing.T) {
 			s, _, journal, child, _ := connectorProcessFixture(t)
-			publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+			publisher := &connectorProcessPublisherDouble{
+				connectorProcessJournalDouble: journal,
+				s:                             s,
+				digest:                        strings.Repeat("a", 64),
+			}
 			s.mutations().dependencies.Repository = publisher
 			start := startConnectorProcessFixture(t, s, child)
 			child.terminal = true
@@ -217,13 +233,21 @@ func (c *processDrainContext) Done() <-chan struct{} {
 func TestConnectorProcessLifecycleRetirementWaitsForKnownPublication(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
 	entered, release := make(chan struct{}), make(chan struct{})
-	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64), after: func() { close(entered); <-release }}
+	publisher := &connectorProcessPublisherDouble{
+		connectorProcessJournalDouble: journal,
+		s:                             s,
+		digest:                        strings.Repeat("a", 64),
+		after:                         func() { close(entered); <-release },
+	}
 	s.mutations().dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	child.terminal = true
 	close(child.completed)
 	<-entered
-	ctx := &processDrainContext{Context: context.Background(), entered: make(chan struct{})}
+	ctx := &processDrainContext{
+		Context: context.Background(),
+		entered: make(chan struct{}),
+	}
 	drained := make(chan error, 1)
 	go func() { drained <- s.Commands().DrainProcesses(ctx) }()
 	<-ctx.entered
@@ -247,7 +271,11 @@ func TestConnectorProcessLifecycleRetirementWaitsForKnownPublication(t *testing.
 
 func TestConnectorProcessLifecycleUncompletedQuitRemainsFenced(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
-	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+	publisher := &connectorProcessPublisherDouble{
+		connectorProcessJournalDouble: journal,
+		s:                             s,
+		digest:                        strings.Repeat("a", 64),
+	}
 	s.mutations().dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -270,7 +298,7 @@ func TestConnectorProcessLifecycleCollectionWaitUsesOriginalNotification(t *test
 	s, _, _, child, _ := connectorProcessFixture(t)
 	start := startConnectorProcessFixture(t, s, child)
 	var originalDone <-chan struct{}
-	heldLedger(s.mutations(), func(held repo.LedgerHeld[*command.Attempt]) {
+	heldLedger(s.mutations(), func(held repoport.LedgerHeld[*commandcap.Attempt]) {
 		attempt, _ := held.Attempt(start.OperationID)
 		originalDone = attempt.CollectionDone()
 	})
@@ -293,7 +321,7 @@ func TestConnectorProcessLifecycleCollectionWaitUsesOriginalNotification(t *test
 	case <-time.After(ownerBound):
 		t.Fatal("original process collection did not complete")
 	}
-	heldLedger(s.mutations(), func(repo.LedgerHeld[*command.Attempt]) {
+	heldLedger(s.mutations(), func(repoport.LedgerHeld[*commandcap.Attempt]) {
 		waited := make(chan struct{})
 		go func() {
 			defer close(waited)
@@ -309,9 +337,16 @@ func TestConnectorProcessLifecycleCollectionWaitUsesOriginalNotification(t *test
 
 func TestConnectorProcessLifecycleWaitsForOriginalCancelACK(t *testing.T) {
 	for _, unknown := range []bool{false, true} {
-		t.Run(map[bool]string{false: "known", true: "unknown"}[unknown], func(t *testing.T) {
+		t.Run(map[bool]string{
+			false: "known",
+			true:  "unknown",
+		}[unknown], func(t *testing.T) {
 			s, journal, child, _ := processWireFixture(t)
-			publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+			publisher := &connectorProcessPublisherDouble{
+				connectorProcessJournalDouble: journal,
+				s:                             s,
+				digest:                        strings.Repeat("a", 64),
+			}
 			s.mutations().dependencies.Repository = publisher
 			start := processWireStarted(t, s)
 			collectionDone := processCollectionDone(s, start.OperationId)
@@ -357,7 +392,11 @@ func TestConnectorProcessLifecycleWaitsForOriginalCancelACK(t *testing.T) {
 // it claims its operation ID.
 func TestConnectorProcessWireReopenDeliversTerminalOnlyToCurrentSlot(t *testing.T) {
 	s, journal, n, launch := processWireFixture(t)
-	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+	publisher := &connectorProcessPublisherDouble{
+		connectorProcessJournalDouble: journal,
+		s:                             s,
+		digest:                        strings.Repeat("a", 64),
+	}
 	s.mutations().dependencies.Repository = publisher
 	processWireStarted(t, s)
 	replaced := maps.Clone(connectorEndpointOf(t, s).methods)
@@ -382,18 +421,28 @@ func TestConnectorProcessWireReopenDeliversTerminalOnlyToCurrentSlot(t *testing.
 	}
 	reads := n.reads
 	for _, stale := range []struct {
-		method, operation string
-		body              any
+		method    string
+		operation string
+		body      any
 	}{{"computer.process.read", "", oldRead}, {"computer.process.cancel", "stale-cancel", oldCancel}} {
 		raw, _ := json.Marshal(stale.body)
-		got, err := replaced[stale.method].Handle(context.Background(), envelope.Request{OperationID: stale.operation, Body: raw})
+		got, err := replaced[stale.method].Handle(context.Background(), envelope.Request{
+			OperationID: stale.operation,
+			Body:        raw,
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		connectorExactOutcome(t, "replaced "+stale.method, got, envelope.Outcome{Status: "unknown", Code: "PROCESS_OUTCOME_UNKNOWN"})
+		connectorExactOutcome(t, "replaced "+stale.method, got, envelope.Outcome{
+			Status: "unknown",
+			Code:   "PROCESS_OUTCOME_UNKNOWN",
+		})
 	}
 	connectorExactOutcome(t, "current cancel", connectorMutationInvoke(t, s, "computer.process.cancel", "current-cancel", processWireCancel(t, s)),
-		envelope.Outcome{Status: "refused", Code: "PROCESS_CONTROL_LIFETIME_MISMATCH"})
+		envelope.Outcome{
+			Status: "refused",
+			Code:   "PROCESS_CONTROL_LIFETIME_MISMATCH",
+		})
 	if n.reads != reads || n.cancels != 0 || operationClaimed(s.root, "stale-cancel") || operationClaimed(s.root, "current-cancel") || publisher.publishes != 1 || n.spawns != 1 {
 		t.Fatal("replaced slot or refused control reached an effect or a claim")
 	}
@@ -406,14 +455,21 @@ func TestConnectorProcessWireCancelAfterPublicationClaimsNothing(t *testing.T) {
 	for _, mode := range []string{"current", "withdrawn"} {
 		t.Run(mode, func(t *testing.T) {
 			s, journal, n, _ := processWireFixture(t)
-			publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+			publisher := &connectorProcessPublisherDouble{
+				connectorProcessJournalDouble: journal,
+				s:                             s,
+				digest:                        strings.Repeat("a", 64),
+			}
 			s.mutations().dependencies.Repository = publisher
 			processWireStarted(t, s)
 			n.terminal = true
 			done := processCollectionDone(s, "wire-process")
 			close(n.completed)
 			awaitProcessCollectionDone(t, done)
-			want := envelope.Outcome{Status: "refused", Code: "PROCESS_ALREADY_EXITED"}
+			want := envelope.Outcome{
+				Status: "refused",
+				Code:   "PROCESS_ALREADY_EXITED",
+			}
 			if mode == "withdrawn" {
 				connectorSlotHandle(t, s).Attachment().Guard.Close()
 				want.Code = "PROCESS_UNAVAILABLE"

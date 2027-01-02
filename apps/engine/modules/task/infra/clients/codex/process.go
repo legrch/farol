@@ -32,7 +32,11 @@ func nativeBoundaries() (func() Boundary, func() int) {
 	shared := &reading{}
 	sockets := socketsOf(uint32(os.Getuid()))
 	return func() Boundary {
-		return &nativeBoundary{identities: map[string]string{}, read: shared, sockets: sockets}
+		return &nativeBoundary{
+			identities: map[string]string{},
+			read:       shared,
+			sockets:    sockets,
+		}
 	}, shared.reads
 }
 
@@ -79,7 +83,13 @@ func (b *nativeBoundary) Launch(ctx context.Context, s Selection) (Process, erro
 		_ = stderr.Close()
 		return nil, domain.ErrUnavailable
 	}
-	p := &nativeProcess{cmd: cmd, stdin: stdin, stdout: stdout, stderr: stderr, done: make(chan struct{})}
+	p := &nativeProcess{
+		cmd:    cmd,
+		stdin:  stdin,
+		stdout: stdout,
+		stderr: stderr,
+		done:   make(chan struct{}),
+	}
 	go func() {
 		_ = cmd.Wait()
 		// A failed wait leaves no state: the collector ended, not the child.

@@ -39,24 +39,61 @@ func command(in *computerv1.SupportExport) (evidencesvc.PublishCommand, error) {
 		return evidencesvc.PublishCommand{}, errWriter
 	}
 	b := in.GetBuild()
-	out := evidencesvc.PublishCommand{Target: in.GetTarget(), Writer: in.GetWriter(),
+	out := evidencesvc.PublishCommand{
+		Target: in.GetTarget(),
+		Writer: in.GetWriter(),
 		Facts: evidence.Facts{GeneratedAt: in.GetGeneratedAt(),
-			Build: evidence.Build{Schema: b.GetSchema(), Product: b.GetProduct(), Version: b.GetVersion(), BundleID: b.GetBundleId(),
-				UpdateChannel: b.GetUpdateChannel(), BuildVersion: b.BuildVersion, BuiltAt: b.GetBuiltAt(), SourceCommit: b.GetSourceCommit(),
-				SourceTreeDigest: b.GetSourceTreeDigest(), SourceDirty: b.GetSourceDirty(), BuildID: b.GetBuildId()},
-			Runtime: evidence.Runtime{State: in.GetRuntimeState(), Identity: in.RuntimeIdentity},
-			Capabilities: evidence.Capabilities{NativeFilesystem: in.GetNativeFilesystem(), NativeAgent: in.GetNativeAgent(),
-				LiveProvider: in.GetLiveProvider()},
-			Embedded: evidence.Embedded{Node: in.GetNode(), Electron: in.Electron, Chrome: in.Chrome},
-			Tasks: evidence.Tasks{Total: in.GetTasksTotal(), Running: in.GetTasksRunning(), Waiting: in.GetTasksWaiting(),
-				Failed: in.GetTasksFailed()}},
-		Counters: audit.Counters{UnmappedCodes: int64(in.GetUnmappedCodes()), RejectedMetadata: int64(in.GetRejectedMetadata()),
-			WriteFailures: int64(in.GetWriteFailures()), DroppedEntries: int64(in.GetDroppedEntries()),
-			UnrecordedUncertainEntries: int64(in.GetUnrecordedUncertainEntries())}}
+			Build: evidence.Build{
+				Schema:           b.GetSchema(),
+				Product:          b.GetProduct(),
+				Version:          b.GetVersion(),
+				BundleID:         b.GetBundleId(),
+				UpdateChannel:    b.GetUpdateChannel(),
+				BuildVersion:     b.BuildVersion,
+				BuiltAt:          b.GetBuiltAt(),
+				SourceCommit:     b.GetSourceCommit(),
+				SourceTreeDigest: b.GetSourceTreeDigest(),
+				SourceDirty:      b.GetSourceDirty(),
+				BuildID:          b.GetBuildId(),
+			},
+			Runtime: evidence.Runtime{
+				State:    in.GetRuntimeState(),
+				Identity: in.RuntimeIdentity,
+			},
+			Capabilities: evidence.Capabilities{
+				NativeFilesystem: in.GetNativeFilesystem(),
+				NativeAgent:      in.GetNativeAgent(),
+				LiveProvider:     in.GetLiveProvider(),
+			},
+			Embedded: evidence.Embedded{
+				Node:     in.GetNode(),
+				Electron: in.Electron,
+				Chrome:   in.Chrome,
+			},
+			Tasks: evidence.Tasks{
+				Total:   in.GetTasksTotal(),
+				Running: in.GetTasksRunning(),
+				Waiting: in.GetTasksWaiting(),
+				Failed:  in.GetTasksFailed(),
+			}},
+		Counters: audit.Counters{
+			UnmappedCodes:              int64(in.GetUnmappedCodes()),
+			RejectedMetadata:           int64(in.GetRejectedMetadata()),
+			WriteFailures:              int64(in.GetWriteFailures()),
+			DroppedEntries:             int64(in.GetDroppedEntries()),
+			UnrecordedUncertainEntries: int64(in.GetUnrecordedUncertainEntries()),
+		},
+	}
 	for _, rejection := range in.GetRecentRejections() {
-		taken := audit.Rejection{Kind: rejection.GetKind(), Issues: []audit.Issue{}}
+		taken := audit.Rejection{
+			Kind:   rejection.GetKind(),
+			Issues: []audit.Issue{},
+		}
 		for _, issue := range rejection.GetIssues() {
-			taken.Issues = append(taken.Issues, audit.Issue{Path: issue.GetPath(), Code: issue.GetCode()})
+			taken.Issues = append(taken.Issues, audit.Issue{
+				Path: issue.GetPath(),
+				Code: issue.GetCode(),
+			})
 		}
 		out.Counters.RecentRejections = append(out.Counters.RecentRejections, taken)
 	}
@@ -65,12 +102,28 @@ func command(in *computerv1.SupportExport) (evidencesvc.PublishCommand, error) {
 	}
 	out.Facts.OSVersion, out.Facts.EngineSHA256 = in.OsVersion, in.EngineSha256
 	if t := in.GetTunnel(); t != nil {
-		out.Facts.Tunnel = &evidence.Tunnel{Current: t.GetCurrent(), Running: t.Running, WasRunning: t.WasRunning,
-			Unresolved: t.GetUnresolved(), Exited: t.Exited, ExitCode: t.ExitCode, Signal: t.Signal}
+		out.Facts.Tunnel = &evidence.Tunnel{
+			Current:    t.GetCurrent(),
+			Running:    t.Running,
+			WasRunning: t.WasRunning,
+			Unresolved: t.GetUnresolved(),
+			Exited:     t.Exited,
+			ExitCode:   t.ExitCode,
+			Signal:     t.Signal,
+		}
 	}
 	for _, e := range in.GetEnds() {
-		out.Facts.Ends = append(out.Facts.Ends, evidence.End{At: e.GetAt(), Source: e.GetSource(), Phase: e.GetPhase(),
-			Event: e.GetEvent(), Code: e.GetCode(), State: e.GetState(), ExitCode: e.ExitCode, Signal: e.Signal, Forced: e.GetForced()})
+		out.Facts.Ends = append(out.Facts.Ends, evidence.End{
+			At:       e.GetAt(),
+			Source:   e.GetSource(),
+			Phase:    e.GetPhase(),
+			Event:    e.GetEvent(),
+			Code:     e.GetCode(),
+			State:    e.GetState(),
+			ExitCode: e.ExitCode,
+			Signal:   e.Signal,
+			Forced:   e.GetForced(),
+		})
 	}
 	return out, nil
 }

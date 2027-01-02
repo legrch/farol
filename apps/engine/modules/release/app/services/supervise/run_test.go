@@ -7,7 +7,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/update"
 )
 
@@ -30,22 +30,28 @@ func (d desktop) Run(asked func()) update.Ended {
 }
 
 type updater struct {
-	checks             []time.Duration
-	start              time.Time
-	ready              int
-	unavailable        bool
-	blocked            bool
-	slow               bool
-	failure            bool
-	pending            bool
-	cancelled          bool
-	installError       error
-	installs, discards int
-	reopened           bool
+	checks       []time.Duration
+	start        time.Time
+	ready        int
+	unavailable  bool
+	blocked      bool
+	slow         bool
+	failure      bool
+	pending      bool
+	cancelled    bool
+	installError error
+	installs     int
+	discards     int
+	reopened     bool
 }
 
 func (u *updater) Place() update.Place {
-	return update.Place{Framework: !u.unavailable, Feed: true, Key: true, Writable: !u.blocked}
+	return update.Place{
+		Framework: !u.unavailable,
+		Feed:      true,
+		Key:       true,
+		Writable:  !u.blocked,
+	}
 }
 
 func (u *updater) Check(ctx context.Context, offered func(update.Release) bool) (bool, error) {
@@ -61,7 +67,10 @@ func (u *updater) Check(ctx context.Context, offered func(update.Release) bool) 
 	if u.failure {
 		return true, context.DeadlineExceeded
 	}
-	return len(u.checks) == u.ready && offered(update.Release{Version: "1.1.0", Build: "2"}), nil
+	return len(u.checks) == u.ready && offered(update.Release{
+		Version: "1.1.0",
+		Build:   "2",
+	}), nil
 }
 
 func (u *updater) Install(ctx context.Context, reopen bool) error {
@@ -81,13 +90,19 @@ func TestRun(t *testing.T) {
 		updater  updater
 		installs int
 	}{
-		"drained":         {clean, updater{ready: 1}, 1},
-		"unconfirmed":     {update.Ended{}, updater{ready: 1}, 0},
-		"failed exit":     {update.Ended{Code: 42, Drained: true}, updater{ready: 1}, 0},
+		"drained":     {clean, updater{ready: 1}, 1},
+		"unconfirmed": {update.Ended{}, updater{ready: 1}, 0},
+		"failed exit": {update.Ended{
+			Code:    42,
+			Drained: true,
+		}, updater{ready: 1}, 0},
 		"no offer":        {clean, updater{}, 0},
 		"failed check":    {clean, updater{failure: true}, 0},
 		"check in flight": {clean, updater{pending: true}, 0},
-		"install failure": {clean, updater{ready: 1, installError: context.DeadlineExceeded}, 1},
+		"install failure": {clean, updater{
+			ready:        1,
+			installError: context.DeadlineExceeded,
+		}, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -109,7 +124,10 @@ func TestRun(t *testing.T) {
 
 func TestRunStopsCheckingAfterStaging(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		u := &updater{ready: 2, slow: true}
+		u := &updater{
+			ready: 2,
+			slow:  true,
+		}
 		result, err := run(t, desktop{update.Ended{Drained: true}, 72 * time.Hour}, u)
 		if err != nil || result.Code != 0 || u.installs != 1 || !slices.Equal(u.checks, []time.Duration{time.Minute, time.Minute + 24*time.Hour}) {
 			t.Fatalf("result %+v, error %v, updater %+v", result, err, u)
@@ -127,12 +145,21 @@ func TestRunEndsBeforeFirstCheck(t *testing.T) {
 	})
 }
 
-func run(t *testing.T, child client.Desktop, u *updater) (*RunResult, error) {
+func run(t *testing.T, child clientport.Desktop, u *updater) (*RunResult, error) {
 	u.start = time.Now()
-	s := New(Deps{Clock: wall{}, Desktop: child, Updater: u, Installed: update.Release{Version: "1.0.0", Build: "1"}, Timer: func(d time.Duration) (<-chan time.Time, func() bool) {
-		timer := time.NewTimer(d)
-		return timer.C, timer.Stop
-	}})
+	s := New(Deps{
+		Clock:   wall{},
+		Desktop: child,
+		Updater: u,
+		Installed: update.Release{
+			Version: "1.0.0",
+			Build:   "1",
+		},
+		Timer: func(d time.Duration) (<-chan time.Time, func() bool) {
+			timer := time.NewTimer(d)
+			return timer.C, timer.Stop
+		},
+	})
 	return s.Run(t.Context(), RunCommand{})
 }
 
@@ -169,7 +196,10 @@ func TestOrders(t *testing.T) {
 	idle := update.Status{State: update.Idle}
 	checking := update.Status{State: update.Checking}
 	current := update.Status{State: update.Current}
-	ready := update.Status{State: update.Ready, Version: "1.1.0"}
+	ready := update.Status{
+		State:   update.Ready,
+		Version: "1.1.0",
+	}
 	blocked := update.Status{State: update.Blocked}
 	for name, tc := range map[string]struct {
 		updater  updater
@@ -184,7 +214,10 @@ func TestOrders(t *testing.T) {
 			[]update.Status{idle, checking, current, checking, current, checking, current},
 		},
 		"two orders during download": {
-			updater{ready: 1, slow: true},
+			updater{
+				ready: 1,
+				slow:  true,
+			},
 			[]time.Duration{time.Second, time.Second, 0, 3 * time.Minute},
 			[]time.Duration{time.Second},
 			[]update.Status{idle, checking, checking, checking, ready, ready},
@@ -197,7 +230,13 @@ func TestOrders(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				d := &interactive{orders: tc.orders, ended: update.Ended{Drained: true, Restart: true}}
+				d := &interactive{
+					orders: tc.orders,
+					ended: update.Ended{
+						Drained: true,
+						Restart: true,
+					},
+				}
 				u := &tc.updater
 				_, err := run(t, d, u)
 				if err != nil || !slices.Equal(u.checks, tc.checks) || !slices.Equal(d.statuses, tc.statuses) || u.reopened != (u.ready == 1) {

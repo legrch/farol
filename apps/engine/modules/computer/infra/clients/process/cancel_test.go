@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -36,7 +36,13 @@ func TestCancelReapedRootWaitsForOriginalPublication(t *testing.T) {
 			default:
 			}
 			code := 0
-			root.waitResult <- waited{result: exit{Code: &code, Waited: true, Drained: true, supervisorExited: true, groupGone: true}}
+			root.waitResult <- waited{result: exit{
+				Code:             &code,
+				Waited:           true,
+				Drained:          true,
+				supervisorExited: true,
+				groupGone:        true,
+			}}
 			got := settlementReceive(t, result)
 			if got.err != nil || got.receipt == nil || got.receipt.Status != process.CancelStatusAlreadyTerminal {
 				t.Fatal("reaped root poisoned by no-effect Kill", got)
@@ -70,7 +76,13 @@ func TestCancelReapedSignalCannotRepairUnknownWaitOrPriorControl(t *testing.T) {
 				child.mutex.Lock()
 				child.signalUnknown = true
 				child.mutex.Unlock()
-				result = waited{result: exit{Code: &code, Waited: true, Drained: true, supervisorExited: true, groupGone: true}}
+				result = waited{result: exit{
+					Code:             &code,
+					Waited:           true,
+					Drained:          true,
+					supervisorExited: true,
+					groupGone:        true,
+				}}
 			}
 			root.waitResult <- result
 			got := settlementReceive(t, pending)
@@ -86,8 +98,9 @@ func TestCancelReapedSignalCannotRepairUnknownWaitOrPriorControl(t *testing.T) {
 }
 
 type heldCleanupHelper struct {
-	entered, release chan struct{}
-	gone             bool
+	entered chan struct{}
+	release chan struct{}
+	gone    bool
 }
 
 func (*heldCleanupHelper) Wait() error                { return nil }
@@ -106,11 +119,20 @@ func (closedCleanupControl) SetWriteDeadline(time.Time) error { return io.ErrClo
 func TestCancelPublishedRootWaitsForWatchdogGroupPublication(t *testing.T) {
 	for _, mode := range []string{"gone", "group-unverified", "observer-expired"} {
 		t.Run(mode, func(t *testing.T) {
-			helper := &heldCleanupHelper{entered: make(chan struct{}), release: make(chan struct{}), gone: mode != "group-unverified"}
+			helper := &heldCleanupHelper{
+				entered: make(chan struct{}),
+				release: make(chan struct{}),
+				gone:    mode != "group-unverified",
+			}
 			var once sync.Once
 			release := func() { once.Do(func() { close(helper.release) }) }
 			defer release()
-			child := &Child{handle: "held-cleanup", supervisor: process.SupervisorRunning, root: process.RootRunning, done: make(chan struct{})}
+			child := &Child{
+				handle:     "held-cleanup",
+				supervisor: process.SupervisorRunning,
+				root:       process.RootRunning,
+				done:       make(chan struct{}),
+			}
 			watchdog := newWatchdogChild(helper, closedCleanupControl{}, time.Now().Add(time.Minute), &testClock{value: time.Now()}, streamWriter{child, false}, streamWriter{child, true})
 			watchdog.id = "held-cleanup"
 			watchdog.readySeen = true
@@ -123,7 +145,10 @@ func TestCancelPublishedRootWaitsForWatchdogGroupPublication(t *testing.T) {
 			settlementReceive(t, helper.entered)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			marked := &settlementContext{Context: ctx, waiting: make(chan struct{})}
+			marked := &settlementContext{
+				Context: ctx,
+				waiting: make(chan struct{}),
+			}
 			pending := settlementCancel(child, marked)
 			settlementReceive(t, marked.waiting)
 			if mode == "observer-expired" {
@@ -156,10 +181,11 @@ func TestCancelPublishedRootWaitsForWatchdogGroupPublication(t *testing.T) {
 // CPU doubles only. The original Wait and Kill have independent release gates;
 // no native process, signal, IPC, filesystem or cleanup qualification is used.
 type settlementOwner struct {
-	waitResult   chan waited
-	killResult   chan error
-	killStarted  chan struct{}
-	waits, kills atomic.Int32
+	waitResult  chan waited
+	killResult  chan error
+	killStarted chan struct{}
+	waits       atomic.Int32
+	kills       atomic.Int32
 }
 
 func (o *settlementOwner) Wait() (exit, error) {
@@ -177,9 +203,20 @@ func (o *settlementOwner) Kill() error {
 
 func settlementFixture(t *testing.T) (*Child, *settlementOwner) {
 	t.Helper()
-	root := &settlementOwner{waitResult: make(chan waited, 1), killResult: make(chan error, 1), killStarted: make(chan struct{})}
-	c := &Child{handle: "cpu-settlement", process: root, supervisor: process.SupervisorRunning,
-		root: process.RootRunning, group: process.CleanupPending, descendants: process.CleanupPending, done: make(chan struct{})}
+	root := &settlementOwner{
+		waitResult:  make(chan waited, 1),
+		killResult:  make(chan error, 1),
+		killStarted: make(chan struct{}),
+	}
+	c := &Child{
+		handle:      "cpu-settlement",
+		process:     root,
+		supervisor:  process.SupervisorRunning,
+		root:        process.RootRunning,
+		group:       process.CleanupPending,
+		descendants: process.CleanupPending,
+		done:        make(chan struct{}),
+	}
 	go c.wait()
 	// Release outstanding doubles even when a regression assertion fails.
 	t.Cleanup(func() {
@@ -196,7 +233,7 @@ func settlementFixture(t *testing.T) (*Child, *settlementOwner) {
 }
 
 type settlementCancelResult struct {
-	receipt *client.CancelReceipt
+	receipt *clientport.CancelReceipt
 	err     error
 }
 
@@ -221,7 +258,12 @@ func settlementReceive[T any](t *testing.T, ch <-chan T) T {
 func settlementRootWait(t *testing.T, c *Child, root *settlementOwner) {
 	t.Helper()
 	code := 7
-	root.waitResult <- waited{result: exit{Code: &code, Waited: true, Drained: true, supervisorExited: true}}
+	root.waitResult <- waited{result: exit{
+		Code:             &code,
+		Waited:           true,
+		Drained:          true,
+		supervisorExited: true,
+	}}
 	deadline := time.After(time.Second)
 	for {
 		out, err := c.Read(context.Background(), process.Window{})
@@ -320,7 +362,10 @@ func TestChildCancellationSettlementConcurrentRequests(t *testing.T) {
 				settlementReceive(t, root.killStarted)
 				requests := make([]<-chan settlementCancelResult, 8)
 				for i := range requests {
-					ctx := &settlementContext{Context: context.Background(), waiting: make(chan struct{})}
+					ctx := &settlementContext{
+						Context: context.Background(),
+						waiting: make(chan struct{}),
+					}
 					requests[i] = settlementCancel(c, ctx)
 					settlementReceive(t, ctx.waiting)
 					select {
@@ -369,7 +414,10 @@ func TestChildCancellationSettlementContextLossStaysUnknown(t *testing.T) {
 			}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			marked := &settlementContext{Context: ctx, waiting: make(chan struct{})}
+			marked := &settlementContext{
+				Context: ctx,
+				waiting: make(chan struct{}),
+			}
 			request := settlementCancel(c, marked)
 			settlementReceive(t, root.killStarted)
 			settlementReceive(t, marked.waiting)
@@ -451,7 +499,12 @@ func TestChildCancellationSettlementAcknowledgementCannotRepairIncompleteWait(t 
 		t.Run(name, func(t *testing.T) {
 			c, root := settlementFixture(t)
 			code := 7
-			result := waited{result: exit{Code: &code, Waited: true, Drained: true, supervisorExited: true}}
+			result := waited{result: exit{
+				Code:             &code,
+				Waited:           true,
+				Drained:          true,
+				supervisorExited: true,
+			}}
 			switch name {
 			case "prior-unknown":
 				c.mutex.Lock()

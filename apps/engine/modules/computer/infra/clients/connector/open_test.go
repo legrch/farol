@@ -14,7 +14,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -24,7 +24,13 @@ import (
 
 var secret = strings.Repeat("5ec7e7", 10) + "abcd"
 
-var peerBinding = wire.ComputerConnectorBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "1"}
+var peerBinding = wire.ComputerConnectorBinding{
+	BuildId:             "build",
+	ProfileId:           "profile",
+	BackendGeneration:   "backend",
+	RuntimeId:           "runtime",
+	ConnectorGeneration: "1",
+}
 
 // peer is the engine side as a script says it.
 type peer struct {
@@ -40,8 +46,17 @@ func listen(t *testing.T) (net.Listener, connector.Endpoint) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = listener.Close() })
-	return listener, connector.Endpoint{SocketPath: path, Token: secret, Binding: identity.Binding{BuildID: "build", ProfileID: "profile",
-		BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "1"}}
+	return listener, connector.Endpoint{
+		SocketPath: path,
+		Token:      secret,
+		Binding: identity.Binding{
+			BuildID:             "build",
+			ProfileID:           "profile",
+			BackendGeneration:   "backend",
+			RuntimeID:           "runtime",
+			ConnectorGeneration: "1",
+		},
+	}
 }
 
 func accept(t *testing.T, listener net.Listener) *peer {
@@ -50,7 +65,10 @@ func accept(t *testing.T, listener net.Listener) *peer {
 		return nil
 	}
 	t.Cleanup(func() { _ = conn.Close() })
-	return &peer{t: t, conn: conn}
+	return &peer{
+		t:    t,
+		conn: conn,
+	}
 }
 
 func (p *peer) read() []byte {
@@ -78,15 +96,26 @@ func (p *peer) send(data []byte) {
 }
 
 func answerOf(request wire.Request, status, code string, data string) wire.Response {
-	result := &wire.Outcome{Status: status, RequestId: request.Id, OperationId: request.Params.OperationId,
-		Context: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}}
+	result := &wire.Outcome{
+		Status:      status,
+		RequestId:   request.Id,
+		OperationId: request.Params.OperationId,
+		Context: wire.Context{
+			ProfileId:         "profile",
+			BackendGeneration: "backend",
+		},
+	}
 	if code != "" {
 		result.Code = &code
 	}
 	if data != "" {
 		result.Data = []byte(data)
 	}
-	return wire.Response{Jsonrpc: "2.0", Id: &request.Id, Result: result}
+	return wire.Response{
+		Jsonrpc: "2.0",
+		Id:      &request.Id,
+		Result:  result,
+	}
 }
 
 func (p *peer) reply(request wire.Request, status, code, data string) {
@@ -94,8 +123,15 @@ func (p *peer) reply(request wire.Request, status, code, data string) {
 }
 
 func identityOf() wire.Identity {
-	return wire.Identity{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: "build", ProfileId: "profile",
-		BackendGeneration: "backend", Capabilities: []string{"core.status"}, MaxFrameBytes: ipc.MaxFrameBytes}
+	return wire.Identity{
+		ProtocolMajor:     wire.ProtocolMajor,
+		ProtocolMinor:     wire.ProtocolMinor,
+		BuildId:           "build",
+		ProfileId:         "profile",
+		BackendGeneration: "backend",
+		Capabilities:      []string{"core.status"},
+		MaxFrameBytes:     ipc.MaxFrameBytes,
+	}
 }
 
 // greet plays a sound greeting and handshake.
@@ -113,7 +149,7 @@ func (p *peer) gone() {
 	}
 }
 
-func joined(t *testing.T) (client.Member, *peer) {
+func joined(t *testing.T) (clientport.Member, *peer) {
 	t.Helper()
 	listener, endpoint := listen(t)
 	accepted := make(chan *peer, 1)
@@ -203,7 +239,10 @@ func TestOpenRefusesAWrongPeer(t *testing.T) {
 		"wrong frame":     {handshake(named(func(i *wire.Identity) { i.MaxFrameBytes-- })), failure.Refused},
 		"refused outcome": {handshake(func(r *wire.Response) { r.Result.Status = "refused" }), failure.Refused},
 		"fault": {handshake(func(r *wire.Response) {
-			r.Result, r.Error = nil, &wire.Fault{Code: -32003, Message: secret}
+			r.Result, r.Error = nil, &wire.Fault{
+				Code:    -32003,
+				Message: secret,
+			}
 		}), failure.Refused},
 	} {
 		t.Run(name, func(t *testing.T) {

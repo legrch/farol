@@ -8,7 +8,13 @@ import (
 
 func TestCompareEqualStatesIsUnchanged(t *testing.T) {
 	needs := "a"
-	state := State{Revision: 1, Step: snapshot.Readiness{NeedsAction: &needs, Verified: &snapshot.Verification{WorkspaceID: new("work")}}}
+	state := State{
+		Revision: 1,
+		Step: snapshot.Readiness{
+			NeedsAction: &needs,
+			Verified:    &snapshot.Verification{WorkspaceID: new("work")},
+		},
+	}
 	same := state
 	same.Step.NeedsAction = new("a")
 	same.Step.Verified = &snapshot.Verification{WorkspaceID: new("work")}
@@ -18,7 +24,10 @@ func TestCompareEqualStatesIsUnchanged(t *testing.T) {
 }
 
 func TestCompareTellsClearedFromUnchanged(t *testing.T) {
-	before := State{Step: snapshot.Readiness{Unavailable: new("gone"), Verified: &snapshot.Verification{WorkspaceID: new("work")}}}
+	before := State{Step: snapshot.Readiness{
+		Unavailable: new("gone"),
+		Verified:    &snapshot.Verification{WorkspaceID: new("work")},
+	}}
 	after := State{Step: snapshot.Readiness{Verified: &snapshot.Verification{WorkspaceID: new("other")}}}
 	d := compare(before, after)
 	if d.Step.Unavailable == nil || d.Step.Unavailable.Value != nil || d.Step.NeedsAction != nil {

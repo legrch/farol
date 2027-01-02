@@ -14,14 +14,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"golang.org/x/sys/unix"
+
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
+	resultrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/role"
-	"golang.org/x/sys/unix"
 )
 
 // retiredCopy leaves in the profile of launch one retired, unconfirmed stored
@@ -37,13 +38,42 @@ func retiredCopy(t *testing.T, launch role.Launch) string {
 	if err := unix.Lstat(earlier, &stat); err != nil {
 		t.Fatal(err)
 	}
-	scope := journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: role.Generation}
-	writer, err := result.NewNative(ctx, ctx, result.Root{Path: earlier, ProfileID: scope.ProfileID,
-		Identity: journal.Root{Device: uint64(stat.Dev), Inode: stat.Ino, OwnerUID: stat.Uid}}, scope, result.TextLimits(), "create")
+	scope := journal.Scope{
+		ProfileID:         launch.Profile.ProfileID,
+		BackendGeneration: role.Generation,
+	}
+	writer, err := resultrepo.NewNative(ctx, ctx, resultrepo.Root{
+		Path:      earlier,
+		ProfileID: scope.ProfileID,
+		Identity: journal.Root{
+			Device:   uint64(stat.Dev),
+			Inode:    stat.Ino,
+			OwnerUID: stat.Uid,
+		},
+	}, scope, resultrepo.TextLimits(), "create")
 	if err != nil {
 		t.Fatal(err)
 	}
-	q := repo.RetainRequest{Binding: turn.TurnBinding{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration, OwnerID: launch.OwnerID, SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "interrupted-stored-copy", TurnGeneration: 1}, Result: turn.Result{ID: "unconfirmed-result", Outcome: turn.Completed, Code: "COMPLETED"}, Payload: []byte("Synthetic unconfirmed copy <script>literal</script>")}
+	q := repoport.RetainRequest{
+		Binding: turn.TurnBinding{
+			ProfileID:         scope.ProfileID,
+			BackendGeneration: scope.BackendGeneration,
+			OwnerID:           launch.OwnerID,
+			SessionID:         "session",
+			TaskID:            "task",
+			TaskEpoch:         1,
+			ParticipantID:     "participant",
+			TurnID:            "turn",
+			OperationID:       "interrupted-stored-copy",
+			TurnGeneration:    1,
+		},
+		Result: turn.Result{
+			ID:      "unconfirmed-result",
+			Outcome: turn.Completed,
+			Code:    "COMPLETED",
+		},
+		Payload: []byte("Synthetic unconfirmed copy <script>literal</script>"),
+	}
 	if _, err := writer.Retain(ctx, q); err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +102,10 @@ func TestNativeNormalRetiredArchiveIsIndependentOfActiveWriter(t *testing.T) {
 		t.Fatal("retired copy unavailable beside active writer", out)
 	}
 	entry := page.Entries[0]
-	out = current.Call(t, "chat.retired.read", "", wire.ChatArchiveReadRequest{Key: entry.Key, Digest: entry.Digest})
+	out = current.Call(t, "chat.retired.read", "", wire.ChatArchiveReadRequest{
+		Key:    entry.Key,
+		Digest: entry.Digest,
+	})
 	var reply wire.ChatArchiveReply
 	if out.Status != "ok" || json.Unmarshal(out.Data, &reply) != nil || reply.Observation != "stored_unconfirmed" || reply.Text != text {
 		t.Fatal("stored copy promoted or lost", out)
@@ -86,11 +119,17 @@ func TestNativeNormalRetiredArchiveIsIndependentOfActiveWriter(t *testing.T) {
 		t.Fatal(err)
 	}
 	before = profileSnapshot(t, launch.Profile.Root)
-	refused := envelope.Outcome{Status: "refused", Code: "CHAT_ARCHIVE_REFUSED"}
+	refused := envelope.Outcome{
+		Status: "refused",
+		Code:   "CHAT_ARCHIVE_REFUSED",
+	}
 	if out := current.Call(t, "chat.retired.list", "", wire.ChatArchiveListRequest{After: ""}); !reflect.DeepEqual(*out, refused) {
 		t.Fatal("revoked authority still listed the archive", out)
 	}
-	if out := current.Call(t, "chat.retired.read", "", wire.ChatArchiveReadRequest{Key: entry.Key, Digest: entry.Digest}); !reflect.DeepEqual(*out, refused) {
+	if out := current.Call(t, "chat.retired.read", "", wire.ChatArchiveReadRequest{
+		Key:    entry.Key,
+		Digest: entry.Digest,
+	}); !reflect.DeepEqual(*out, refused) {
 		t.Fatal("revoked authority still read the archive", out)
 	}
 	if after := profileSnapshot(t, launch.Profile.Root); !reflect.DeepEqual(before, after) {
@@ -115,7 +154,10 @@ func TestNativeRetiredArchiveClosedDuringStoreIORefusesWithoutData(t *testing.T)
 			}
 			var body any = wire.ChatArchiveListRequest{After: ""}
 			if method == "chat.retired.read" {
-				body = wire.ChatArchiveReadRequest{Key: page.Entries[0].Key, Digest: page.Entries[0].Digest}
+				body = wire.ChatArchiveReadRequest{
+					Key:    page.Entries[0].Key,
+					Digest: page.Entries[0].Digest,
+				}
 			}
 			reached, resume := make(chan struct{}), make(chan struct{})
 			// Every exit, a failed assertion included, releases the held read.
@@ -154,7 +196,10 @@ func TestNativeRetiredArchiveClosedDuringStoreIORefusesWithoutData(t *testing.T)
 			case <-time.After(30 * time.Second):
 				t.Fatal("retired read hung after its reader closed")
 			}
-			if got.err != nil || got.out == nil || !reflect.DeepEqual(*got.out, envelope.Outcome{Status: "refused", Code: "CHAT_ARCHIVE_REFUSED"}) {
+			if got.err != nil || got.out == nil || !reflect.DeepEqual(*got.out, envelope.Outcome{
+				Status: "refused",
+				Code:   "CHAT_ARCHIVE_REFUSED",
+			}) {
 				t.Fatal("closed reader returned a stored observation", got.out, got.err)
 			}
 			if after := profileSnapshot(t, launch.Profile.Root); !reflect.DeepEqual(before, after) {

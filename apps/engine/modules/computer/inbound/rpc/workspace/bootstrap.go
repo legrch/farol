@@ -15,9 +15,17 @@ import (
 )
 
 var bootstrapping = operation[wire.ComputerBootstrapRequest, *computerv1.BootstrapResponse]{
-	name: "Bootstrap", invalid: "invalid_bootstrap_request", departed: "transport", envelope: correlated,
+	name:     "Bootstrap",
+	invalid:  "invalid_bootstrap_request",
+	departed: "transport",
+	envelope: correlated,
 	refusal: func(request *wire.ComputerBootstrapRequest, decided *domain.WorkspaceFailure) any {
-		return wire.ComputerBootstrapRefusal{Request: request, Code: decided.Code, Source: decided.Source, Retry: "never"}
+		return wire.ComputerBootstrapRefusal{
+			Request: request,
+			Code:    decided.Code,
+			Source:  decided.Source,
+			Retry:   "never",
+		}
 	},
 	result: bootstrapResult,
 }
@@ -34,7 +42,11 @@ func (*Server) Bootstrap(ctx context.Context, in *computerv1.BootstrapRequest) (
 	if err != nil {
 		return nil, err
 	}
-	out, err := call.service.Bootstrap(ctx, workspacesvc.BootstrapQuery{Expected: bindingOf(in), WorkspaceID: in.GetWorkspaceId(), RelativeDirectory: in.GetRelativeDirectory()})
+	out, err := call.service.Bootstrap(ctx, workspacesvc.BootstrapQuery{
+		Expected:          bindingOf(in),
+		WorkspaceID:       in.GetWorkspaceId(),
+		RelativeDirectory: in.GetRelativeDirectory(),
+	})
 	if err != nil {
 		return nil, call.answer(err, workspace.Disclosed)
 	}
@@ -53,10 +65,26 @@ func (*Server) Bootstrap(ctx context.Context, in *computerv1.BootstrapRequest) (
 		}
 		instructions = append(instructions, mapped)
 	}
-	return &computerv1.BootstrapResponse{OwnerId: in.GetOwnerId(), SessionId: in.GetSessionId(), TaskId: in.GetTaskId(), TaskEpoch: in.GetTaskEpoch(),
-		ParticipantId: in.GetParticipantId(), TurnId: in.GetTurnId(), Generation: in.GetGeneration(), CallId: in.GetCallId(), WorkspaceId: in.GetWorkspaceId(), RelativeDirectory: in.GetRelativeDirectory(),
-		Root: out.Root, ApprovedRoot: root, Scope: out.Scope, Complete: out.Complete, Instructions: instructions,
-		Coverage: out.Coverage, Consistency: out.Consistency, Precedence: out.Precedence}, nil
+	return &computerv1.BootstrapResponse{
+		OwnerId:           in.GetOwnerId(),
+		SessionId:         in.GetSessionId(),
+		TaskId:            in.GetTaskId(),
+		TaskEpoch:         in.GetTaskEpoch(),
+		ParticipantId:     in.GetParticipantId(),
+		TurnId:            in.GetTurnId(),
+		Generation:        in.GetGeneration(),
+		CallId:            in.GetCallId(),
+		WorkspaceId:       in.GetWorkspaceId(),
+		RelativeDirectory: in.GetRelativeDirectory(),
+		Root:              out.Root,
+		ApprovedRoot:      root,
+		Scope:             out.Scope,
+		Complete:          out.Complete,
+		Instructions:      instructions,
+		Coverage:          out.Coverage,
+		Consistency:       out.Consistency,
+		Precedence:        out.Precedence,
+	}, nil
 }
 
 // instruction is entry as its variant in the contract. One the module does not
@@ -65,7 +93,11 @@ func instruction(entry workspacesvc.Instruction) (*computerv1.Instruction, error
 	switch entry := entry.(type) {
 	case workspacesvc.ReadInstruction:
 		if written(entry.RelativePath, entry.Text) {
-			return &computerv1.Instruction{Outcome: &computerv1.Instruction_Read{Read: &computerv1.InstructionRead{RelativePath: entry.RelativePath, Text: entry.Text, Bytes: entry.Bytes}}}, nil
+			return &computerv1.Instruction{Outcome: &computerv1.Instruction_Read{Read: &computerv1.InstructionRead{
+				RelativePath: entry.RelativePath,
+				Text:         entry.Text,
+				Bytes:        entry.Bytes,
+			}}}, nil
 		}
 	case workspacesvc.MissingInstruction:
 		if written(entry.RelativePath) {
@@ -73,7 +105,10 @@ func instruction(entry workspacesvc.Instruction) (*computerv1.Instruction, error
 		}
 	case workspacesvc.UnavailableInstruction:
 		if written(entry.RelativePath, entry.Code) {
-			return &computerv1.Instruction{Outcome: &computerv1.Instruction_Unavailable{Unavailable: &computerv1.InstructionUnavailable{RelativePath: entry.RelativePath, Code: entry.Code}}}, nil
+			return &computerv1.Instruction{Outcome: &computerv1.Instruction_Unavailable{Unavailable: &computerv1.InstructionUnavailable{
+				RelativePath: entry.RelativePath,
+				Code:         entry.Code,
+			}}}, nil
 		}
 	default:
 		return nil, workspace.ContractInvalid()
@@ -98,10 +133,26 @@ func bootstrapResult(out *computerv1.BootstrapResponse) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return wire.ComputerBootstrapResponse{OwnerId: out.GetOwnerId(), SessionId: out.GetSessionId(), TaskId: out.GetTaskId(), TaskEpoch: desktopenvelope.Decimal(out.GetTaskEpoch()),
-		ParticipantId: out.GetParticipantId(), TurnId: out.GetTurnId(), Generation: desktopenvelope.Decimal(out.GetGeneration()), CallId: out.GetCallId(), WorkspaceId: out.GetWorkspaceId(), RelativeDirectory: out.GetRelativeDirectory(),
-		Root: out.GetRoot(), ApprovedRoot: rootResult(out.GetApprovedRoot()), Scope: out.GetScope(), Complete: complete, Instructions: instructions,
-		Coverage: out.GetCoverage(), Consistency: out.GetConsistency(), Precedence: out.GetPrecedence()}, nil
+	return wire.ComputerBootstrapResponse{
+		OwnerId:           out.GetOwnerId(),
+		SessionId:         out.GetSessionId(),
+		TaskId:            out.GetTaskId(),
+		TaskEpoch:         desktopenvelope.Decimal(out.GetTaskEpoch()),
+		ParticipantId:     out.GetParticipantId(),
+		TurnId:            out.GetTurnId(),
+		Generation:        desktopenvelope.Decimal(out.GetGeneration()),
+		CallId:            out.GetCallId(),
+		WorkspaceId:       out.GetWorkspaceId(),
+		RelativeDirectory: out.GetRelativeDirectory(),
+		Root:              out.GetRoot(),
+		ApprovedRoot:      rootResult(out.GetApprovedRoot()),
+		Scope:             out.GetScope(),
+		Complete:          complete,
+		Instructions:      instructions,
+		Coverage:          out.GetCoverage(),
+		Consistency:       out.GetConsistency(),
+		Precedence:        out.GetPrecedence(),
+	}, nil
 }
 
 // instructionResult is one instruction with its status. The schema of the whole
@@ -111,11 +162,23 @@ func instructionResult(entry *computerv1.Instruction) (any, error) {
 	var shown any
 	switch outcome := entry.GetOutcome().(type) {
 	case *computerv1.Instruction_Read:
-		shape, shown = "ComputerInstructionRead", wire.ComputerInstructionRead{Status: "read", RelativePath: outcome.Read.GetRelativePath(), Text: outcome.Read.GetText(), Bytes: desktopenvelope.Decimal(outcome.Read.GetBytes())}
+		shape, shown = "ComputerInstructionRead", wire.ComputerInstructionRead{
+			Status:       "read",
+			RelativePath: outcome.Read.GetRelativePath(),
+			Text:         outcome.Read.GetText(),
+			Bytes:        desktopenvelope.Decimal(outcome.Read.GetBytes()),
+		}
 	case *computerv1.Instruction_NotFound:
-		shape, shown = "ComputerInstructionMissing", wire.ComputerInstructionMissing{Status: "not_found", RelativePath: outcome.NotFound.GetRelativePath()}
+		shape, shown = "ComputerInstructionMissing", wire.ComputerInstructionMissing{
+			Status:       "not_found",
+			RelativePath: outcome.NotFound.GetRelativePath(),
+		}
 	case *computerv1.Instruction_Unavailable:
-		shape, shown = "ComputerInstructionUnavailable", wire.ComputerInstructionUnavailable{Status: "unavailable", RelativePath: outcome.Unavailable.GetRelativePath(), Code: outcome.Unavailable.GetCode()}
+		shape, shown = "ComputerInstructionUnavailable", wire.ComputerInstructionUnavailable{
+			Status:       "unavailable",
+			RelativePath: outcome.Unavailable.GetRelativePath(),
+			Code:         outcome.Unavailable.GetCode(),
+		}
 	default:
 		return nil, errInvalid
 	}

@@ -9,7 +9,9 @@ import (
 
 // sourceChanged is a durable document that is no longer the one a credential
 // settlement was admitted against. It carries what the check read.
-type sourceChanged struct{ durable *document.Object }
+type sourceChanged struct {
+	durable *document.Object
+}
 
 func (sourceChanged) Error() string { return "settings file moved on" }
 

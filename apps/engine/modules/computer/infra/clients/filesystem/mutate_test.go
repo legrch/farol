@@ -32,12 +32,22 @@ func TestMutationDirectoryPureFailedOpenClassification(t *testing.T) {
 		code     string
 	}{
 		{name: "symlink ENOTDIR", mode: unix.S_IFLNK | 0777, openErr: unix.ENOTDIR, code: "WORKSPACE_PATH_REFUSED"},
-		{name: "symlink wrapped ENOTDIR", mode: unix.S_IFLNK | 0777, openErr: fmt.Errorf("open: %w", unix.ENOTDIR), code: "WORKSPACE_PATH_REFUSED"},
+		{
+			name:    "symlink wrapped ENOTDIR",
+			mode:    unix.S_IFLNK | 0777,
+			openErr: fmt.Errorf("open: %w", unix.ENOTDIR),
+			code:    "WORKSPACE_PATH_REFUSED",
+		},
 		{name: "symlink ELOOP", mode: unix.S_IFLNK | 0777, openErr: unix.ELOOP, code: "WORKSPACE_PATH_REFUSED"},
 		{name: "missing", code: "WORKSPACE_NOT_FOUND"},
 		{name: "regular file ENOTDIR", mode: unix.S_IFREG | 0644, code: "WORKSPACE_NOT_FOUND"},
 		{name: "probe failed", openErr: unix.ENOTDIR, probeErr: unix.EACCES, code: "WORKSPACE_NOT_FOUND"},
-		{name: "directory appeared after failed open", mode: unix.S_IFDIR | 0700, openErr: unix.ENOTDIR, code: "WORKSPACE_NOT_FOUND"},
+		{
+			name:    "directory appeared after failed open",
+			mode:    unix.S_IFDIR | 0700,
+			openErr: unix.ENOTDIR,
+			code:    "WORKSPACE_NOT_FOUND",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFakeMutationFS()
@@ -54,7 +64,10 @@ func TestMutationDirectoryPureFailedOpenClassification(t *testing.T) {
 			}
 			parent := f.handle(f.work)
 			defer f.close(parent)
-			walk := mutationWalk{fs: directoryProbeFS{fakeMutationFS: f, probeErr: tc.probeErr}}
+			walk := mutationWalk{fs: directoryProbeFS{
+				fakeMutationFS: f,
+				probeErr:       tc.probeErr,
+			}}
 			defer walk.close()
 			fd, err := walk.add(parent, "child")
 			var failure *domain.AuthorityFailure
@@ -72,7 +85,10 @@ func TestMutationDirectoryPureSymlinkRefusalHasNoEffects(t *testing.T) {
 	for _, root := range []bool{true, false} {
 		t.Run(fmt.Sprintf("root=%t", root), func(t *testing.T) {
 			m, f := fakeMutable()
-			request := fakeRequest(mutation.Write{RelativePath: "alias/note.md", Content: "new"})
+			request := fakeRequest(mutation.Write{
+				RelativePath: "alias/note.md",
+				Content:      "new",
+			})
 			name := "alias"
 			if root {
 				name = "work"

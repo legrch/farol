@@ -11,10 +11,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -25,7 +25,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	browserclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/browser"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
+	resultrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
 	"github.com/legrch/farol/tests/support/memoryresults"
 )
 
@@ -68,7 +68,10 @@ func (l *scriptedLive) Result(ctx context.Context) (*conversation.Result, error)
 	if err := l.run(ctx, "result"); err != nil {
 		return nil, err
 	}
-	return &conversation.Result{Binding: l.state.Binding, ResultID: l.name}, nil
+	return &conversation.Result{
+		Binding:  l.state.Binding,
+		ResultID: l.name,
+	}, nil
 }
 
 func (l *scriptedLive) AcknowledgeResult(ctx context.Context, b turn.TurnBinding, _ string) error {
@@ -80,12 +83,12 @@ func (l *scriptedLive) AcknowledgeResult(ctx context.Context, b turn.TurnBinding
 
 // scriptedChats admits scripted conversations. Without live it admits none.
 type scriptedChats struct {
-	live      capability.LiveConversation
+	live      capabilityport.LiveConversation
 	err       error
 	calls     []string
 	inputs    []conversation.Input
-	previous  capability.LiveConversation
-	authorize capability.SendAuthorization
+	previous  capabilityport.LiveConversation
+	authorize capabilityport.SendAuthorization
 	admitting func()
 
 	prepared   *turn.TurnBinding
@@ -93,7 +96,7 @@ type scriptedChats struct {
 	preparing  func()
 }
 
-func (c *scriptedChats) admit(call string, input conversation.Input) (capability.LiveConversation, error) {
+func (c *scriptedChats) admit(call string, input conversation.Input) (capabilityport.LiveConversation, error) {
 	c.calls = append(c.calls, call)
 	c.inputs = append(c.inputs, input)
 	if live, ok := c.live.(*scriptedLive); ok {
@@ -105,16 +108,16 @@ func (c *scriptedChats) admit(call string, input conversation.Input) (capability
 	return c.live, c.err
 }
 
-func (c *scriptedChats) Create(_ context.Context, input conversation.Input) (capability.LiveConversation, error) {
+func (c *scriptedChats) Create(_ context.Context, input conversation.Input) (capabilityport.LiveConversation, error) {
 	return c.admit("create", input)
 }
 
-func (c *scriptedChats) CreateAuthorized(_ context.Context, input conversation.Input, authorize capability.SendAuthorization) (capability.LiveConversation, error) {
+func (c *scriptedChats) CreateAuthorized(_ context.Context, input conversation.Input, authorize capabilityport.SendAuthorization) (capabilityport.LiveConversation, error) {
 	c.authorize = authorize
 	return c.admit("authorized", input)
 }
 
-func (c *scriptedChats) Follow(_ context.Context, previous capability.LiveConversation, input conversation.Input) (capability.LiveConversation, error) {
+func (c *scriptedChats) Follow(_ context.Context, previous capabilityport.LiveConversation, input conversation.Input) (capabilityport.LiveConversation, error) {
 	c.previous = previous
 	return c.admit("follow", input)
 }
@@ -129,13 +132,14 @@ func (c *scriptedChats) PrepareNext(context.Context, uint64) (*turn.TurnBinding,
 // scriptedConsent captures a new value for each start and binds a guard that
 // allows every Send.
 type scriptedConsent struct {
-	silent, mute bool
-	bindErr      error
-	captured     []*int
-	bound        []capability.BindConversationCommand
+	silent   bool
+	mute     bool
+	bindErr  error
+	captured []*int
+	bound    []capabilityport.BindConversationCommand
 }
 
-func (c *scriptedConsent) Capture(context.Context, capability.CaptureModelCommand) (capability.CapturedModel, error) {
+func (c *scriptedConsent) Capture(context.Context, capabilityport.CaptureModelCommand) (capabilityport.CapturedModel, error) {
 	if c.silent {
 		return nil, nil
 	}
@@ -144,7 +148,7 @@ func (c *scriptedConsent) Capture(context.Context, capability.CaptureModelComman
 	return captured, nil
 }
 
-func (c *scriptedConsent) Bind(cmd capability.BindConversationCommand) (capability.SendGuard, error) {
+func (c *scriptedConsent) Bind(cmd capabilityport.BindConversationCommand) (capabilityport.SendGuard, error) {
 	if c.mute || c.bindErr != nil {
 		return nil, c.bindErr
 	}
@@ -154,20 +158,27 @@ func (c *scriptedConsent) Bind(cmd capability.BindConversationCommand) (capabili
 
 type allowed struct{}
 
-func (allowed) Authorize(context.Context, capability.SendCurrent) error { return nil }
+func (allowed) Authorize(context.Context, capabilityport.SendCurrent) error { return nil }
 
 // willing resolves and approves whatever it is asked.
 type willing struct{}
 
 func (willing) Resolve(_ selection.TaskPolicy, _ selection.ModelRequest, _ []selection.BrowserProfile, principal string) (*selection.Capture, error) {
-	return &selection.Capture{Selection: selection.Selection{AccountID: principal, ModelID: "model"}, Resolution: selection.ModelResolution{TranslationID: "translation"}, Required: selection.RequiredControls{Model: true}}, nil
+	return &selection.Capture{
+		Selection: selection.Selection{
+			AccountID: principal,
+			ModelID:   "model",
+		},
+		Resolution: selection.ModelResolution{TranslationID: "translation"},
+		Required:   selection.RequiredControls{Model: true},
+	}, nil
 }
 
-func (willing) Open(account.Scope, client.AccountClock) (capability.AccountOwner, error) {
+func (willing) Open(account.Scope, clientport.AccountClock) (capabilityport.AccountOwner, error) {
 	return willing{}, nil
 }
 
-func (willing) Approve(context.Context, string, uint64, approval.AccountObservation) (capability.AccountGrant, error) {
+func (willing) Approve(context.Context, string, uint64, approval.AccountObservation) (capabilityport.AccountGrant, error) {
 	return willing{}, nil
 }
 
@@ -176,7 +187,9 @@ func (willing) WithCurrent(_ context.Context, _ account.Scope, _ string, _ appro
 }
 
 // triedGate is a gate that a test can try.
-type triedGate struct{ sync.Mutex }
+type triedGate struct {
+	sync.Mutex
+}
 
 // registry is one capability over scripted conversations. Its IDs count up.
 type registry struct {
@@ -189,13 +202,25 @@ type registry struct {
 
 func newRegistry(t *testing.T) *registry {
 	t.Helper()
-	r := &registry{chats: &scriptedChats{live: &scriptedLive{name: "first"}}, consent: &scriptedConsent{}, gate: &triedGate{}}
+	r := &registry{
+		chats:   &scriptedChats{live: &scriptedLive{name: "first"}},
+		consent: &scriptedConsent{},
+		gate:    &triedGate{},
+	}
 	minted := 0
 	var err error
 	r.Capability, err = New(Deps{
-		Conversations: r.chats, ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner",
-		Resolver: willing{}, Owners: willing{}, Consent: r.consent, Clock: &accountClock{now: 1}, Gate: r.gate, Pages: &triedGate{},
-		NewID: func() (string, error) { minted++; return fmt.Sprintf("id-%d", minted), nil },
+		Conversations:     r.chats,
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+		OwnerID:           "owner",
+		Resolver:          willing{},
+		Owners:            willing{},
+		Consent:           r.consent,
+		Clock:             &accountClock{now: 1},
+		Gate:              r.gate,
+		Pages:             &triedGate{},
+		NewID:             func() (string, error) { minted++; return fmt.Sprintf("id-%d", minted), nil },
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -211,14 +236,17 @@ type admitted struct {
 
 func (r *registry) create(t *testing.T, operation string) admitted {
 	t.Helper()
-	handle, binding, err := r.Create(context.Background(), capability.NewTurn{OperationID: operation, SessionID: "session"})
+	handle, binding, err := r.Create(context.Background(), capabilityport.NewTurn{
+		OperationID: operation,
+		SessionID:   "session",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return admitted{handle, binding}
 }
 
-func (r *registry) start(t *testing.T, operation string) *capability.StartedTurn {
+func (r *registry) start(t *testing.T, operation string) *capabilityport.StartedTurn {
 	t.Helper()
 	out, err := r.Start(context.Background(), started(operation))
 	if err != nil {
@@ -227,8 +255,12 @@ func (r *registry) start(t *testing.T, operation string) *capability.StartedTurn
 	return out
 }
 
-func started(operation string) capability.TurnStart {
-	return capability.TurnStart{OperationID: operation, SessionID: "session", Observation: approval.AccountObservation{PrincipalKey: "principal"}}
+func started(operation string) capabilityport.TurnStart {
+	return capabilityport.TurnStart{
+		OperationID: operation,
+		SessionID:   "session",
+		Observation: approval.AccountObservation{PrincipalKey: "principal"},
+	}
 }
 
 // free fails the test while the registry's gate is held.
@@ -241,29 +273,44 @@ func (r *registry) free(t *testing.T, during string) {
 	r.gate.Unlock()
 }
 
-type accountClock struct{ now uint64 }
+type accountClock struct {
+	now uint64
+}
 
 func (c *accountClock) NowMillis() uint64 { return c.now }
 
 func accountSnapshot() approval.AccountObservation {
-	return approval.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 1, ExpiresAtMillis: 100}
+	return approval.AccountObservation{
+		State:            "observed",
+		Source:           "provider-session-v1",
+		PrincipalKey:     strings.Repeat("c", 64),
+		ObservedAtMillis: 1,
+		ExpiresAtMillis:  100,
+	}
 }
 
 // chatRoot is the scripted physical root that the journal and the results share.
-var chatRoot = journal.Root{Device: 1, Inode: 3, OwnerUID: 501}
+var chatRoot = journal.Root{
+	Device:   1,
+	Inode:    3,
+	OwnerUID: 501,
+}
 
 type chatJournal struct {
 	revision uint64
-	entries  []repo.JournalEntry
+	entries  []repoport.JournalEntry
 	fail     string
 	after    func(string)
 }
 
-func (j *chatJournal) OpenFresh(_ context.Context, s journal.Scope) (*repo.JournalHead, error) {
-	return &repo.JournalHead{Scope: s, Root: chatRoot}, nil
+func (j *chatJournal) OpenFresh(_ context.Context, s journal.Scope) (*repoport.JournalHead, error) {
+	return &repoport.JournalHead{
+		Scope: s,
+		Root:  chatRoot,
+	}, nil
 }
 
-func (j *chatJournal) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
+func (j *chatJournal) Commit(_ context.Context, w repoport.JournalWrite) (*repoport.JournalReceipt, error) {
 	// The cancel of a preparation that was not handed out takes its place.
 	undoes := w.Entry.Kind == "cancel" && w.Revision == j.revision && j.entries[len(j.entries)-1].Effect == "prepare"
 	if w.PreviousRevision != j.revision && !undoes {
@@ -277,7 +324,7 @@ func (j *chatJournal) Commit(_ context.Context, w repo.JournalWrite) (*repo.Jour
 	if string(w.Entry.Kind) == j.fail {
 		return nil, errors.New("controlled publication ACK lost")
 	}
-	return &repo.JournalReceipt{Write: w}, nil
+	return &repoport.JournalReceipt{Write: w}, nil
 }
 
 // No case here retires through the scripted journal.
@@ -304,7 +351,7 @@ type chatPhysical struct {
 
 func (p *chatPhysical) Exchange(_ context.Context, c browser.Command) (browser.Reply, error) {
 	if p.unsent {
-		return nil, client.ErrNotHandedOut
+		return nil, clientport.ErrNotHandedOut
 	}
 	switch r := c.(type) {
 	case browser.PrepareCommand:
@@ -318,25 +365,68 @@ func (p *chatPhysical) Exchange(_ context.Context, c browser.Command) (browser.R
 			state, cid = "bound", r.Target.ConversationID
 		}
 		p.prepared = cid
-		return browser.PreparedReply{Readiness: "ready", Saved: state == "bound", Binding: turn.Binding{Reservation: r.Lease, Document: turn.Document{ProviderState: turn.ProviderState(state), ViewID: view, ViewGeneration: r.Lease.Generation, DocumentGeneration: r.Lease.Generation, ConversationID: cid}}}, nil
+		return browser.PreparedReply{
+			Readiness: "ready",
+			Saved:     state == "bound",
+			Binding: turn.Binding{
+				Reservation: r.Lease,
+				Document: turn.Document{
+					ProviderState:      turn.ProviderState(state),
+					ViewID:             view,
+					ViewGeneration:     r.Lease.Generation,
+					DocumentGeneration: r.Lease.Generation,
+					ConversationID:     cid,
+				},
+			},
+		}, nil
 	case browser.VerifySendCommand:
 		if p.verifyHook != nil {
 			p.verifyHook()
 		}
 		fact := func(value string) selection.ControlFact {
-			return selection.ControlFact{Value: value, Literal: value, Source: "public-control"}
+			return selection.ControlFact{
+				Value:   value,
+				Literal: value,
+				Source:  "public-control",
+			}
 		}
 		connector := selection.ControlFact{Source: "unknown"}
 		if r.Requested.ToolsEnabled {
 			connector = fact(r.Requested.ConnectorID)
 		}
-		return browser.VerifiedReply{Verification: browser.SendVerification{Account: p.account, Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: selection.Facts{Model: fact(r.Requested.ModelID), Effort: fact(r.Requested.Effort), Mode: fact(r.Requested.Mode), Connector: connector, ObservedAtMillis: 1}, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Reservation.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID}}, nil
+		return browser.VerifiedReply{Verification: browser.SendVerification{
+			Account:  p.account,
+			Binding:  r.Binding,
+			Pinned:   r.Requested,
+			Required: r.Required,
+			Observed: selection.Facts{
+				Model:            fact(r.Requested.ModelID),
+				Effort:           fact(r.Requested.Effort),
+				Mode:             fact(r.Requested.Mode),
+				Connector:        connector,
+				ObservedAtMillis: 1,
+			},
+			IntentDigest:       r.IntentDigest,
+			EvidenceID:         "proof-" + r.Binding.Reservation.Identity.OperationID,
+			PreviousUserTurnID: r.PreviousUserTurnID,
+			PreviousReplyID:    r.PreviousReplyID,
+		}}, nil
 	case browser.SendCommand:
 		p.sends++
-		return browser.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
+		return browser.SentReply{
+			Binding:        r.Binding,
+			VerificationID: r.Verification.EvidenceID,
+			Status:         "submitted",
+		}, nil
 	case browser.ObserveCommand:
 		p.observes++
-		e := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: 1, UserTurnID: "user-" + r.Binding.Reservation.Identity.TurnID, ReplyID: "reply-" + r.Binding.Reservation.Identity.TurnID}
+		e := browser.Observation{
+			Binding:          r.Binding,
+			Sequence:         r.AfterSequence + 1,
+			ObservedAtMillis: 1,
+			UserTurnID:       "user-" + r.Binding.Reservation.Identity.TurnID,
+			ReplyID:          "reply-" + r.Binding.Reservation.Identity.TurnID,
+		}
 		switch r.AfterSequence {
 		case 0:
 			e.Kind = "accepted"
@@ -361,7 +451,7 @@ func (p *chatPhysical) Exchange(_ context.Context, c browser.Command) (browser.R
 }
 
 type chatFixture struct {
-	service  *lifecycle.Capability
+	service  *lifecyclecap.Capability
 	records  *chatJournal
 	physical *chatPhysical
 }
@@ -375,29 +465,46 @@ func newChatFixture(t *testing.T) *chatFixture {
 
 func newChatFixtureGate(t *testing.T, ctx context.Context, holder owner.Gate) *chatFixture {
 	t.Helper()
-	scope := journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
+	scope := journal.Scope{
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+	}
 	physical := &chatPhysical{}
-	adapter, err := browserclient.New(ctx, browserclient.Scope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, physical, chatClock{})
+	adapter, err := browserclient.New(ctx, browserclient.Scope{
+		ProfileID:         scope.ProfileID,
+		BackendGeneration: scope.BackendGeneration,
+	}, physical, chatClock{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	retained, err := memoryresults.New(ctx, chatRoot, scope, result.TextLimits())
+	retained, err := memoryresults.New(ctx, chatRoot, scope, resultrepo.TextLimits())
 	if err != nil {
 		t.Fatal(err)
 	}
 	records := &chatJournal{}
-	service, err := lifecycle.New(ctx, scope, lifecycle.Deps{Gate: holder, Journal: records, Browser: adapter, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
+	service, err := lifecyclecap.New(ctx, scope, lifecyclecap.Deps{
+		Gate:             holder,
+		Journal:          records,
+		Browser:          adapter,
+		Results:          retained,
+		ResultBytesLimit: lifecyclecap.OutputBytesLimit,
+		Codec:            lifecyclerepo.Codec{},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &chatFixture{service: service, records: records, physical: physical}
+	return &chatFixture{
+		service:  service,
+		records:  records,
+		physical: physical,
+	}
 }
 
-func (f *chatFixture) follow(ctx context.Context, previous capability.LiveConversation, input conversation.Input) (capability.LiveConversation, error) {
+func (f *chatFixture) follow(ctx context.Context, previous capabilityport.LiveConversation, input conversation.Input) (capabilityport.LiveConversation, error) {
 	return f.service.Follow(ctx, previous, input)
 }
 
-func finishTurn(t *testing.T, h capability.LiveConversation) *conversation.Result {
+func finishTurn(t *testing.T, h capabilityport.LiveConversation) *conversation.Result {
 	t.Helper()
 	ctx := context.Background()
 	for range 4 {
@@ -426,7 +533,7 @@ func finishTurn(t *testing.T, h capability.LiveConversation) *conversation.Resul
 	return r
 }
 
-func assertRefusedSend(t *testing.T, f *chatFixture, h capability.LiveConversation, binding turn.TurnBinding, sends int) {
+func assertRefusedSend(t *testing.T, f *chatFixture, h capabilityport.LiveConversation, binding turn.TurnBinding, sends int) {
 	t.Helper()
 	ctx := context.Background()
 	r, err := h.Result(ctx)
@@ -446,7 +553,7 @@ func assertRefusedSend(t *testing.T, f *chatFixture, h capability.LiveConversati
 }
 
 // acknowledgeOn takes the delivery of a result as its admitted recipient.
-func acknowledgeOn(ctx context.Context, c capability.LiveConversation, resultID string) error {
+func acknowledgeOn(ctx context.Context, c capabilityport.LiveConversation, resultID string) error {
 	binding, _ := c.Admission()
 	return c.AcknowledgeResult(ctx, binding, resultID)
 }

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
@@ -67,7 +67,10 @@ func TestExistingRepairsNothing(t *testing.T) {
 	if loaded, err := file.Existing(); err != nil || loaded != nil {
 		t.Fatal(loaded, err)
 	}
-	if _, err := file.Save(repo.SaveParams{Document: first, Fence: repo.DocumentFence{}}); err != nil {
+	if _, err := file.Save(repoport.SaveParams{
+		Document: first,
+		Fence:    repoport.DocumentFence{},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if loaded, err := file.Existing(); err != nil || !document.Same(loaded, first) {

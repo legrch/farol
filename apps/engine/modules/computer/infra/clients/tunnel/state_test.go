@@ -11,7 +11,10 @@ import (
 
 func TestStateIsDetached(t *testing.T) {
 	code := 7
-	original := &tunnel.Exit{Exited: true, Code: &code}
+	original := &tunnel.Exit{
+		Exited: true,
+		Code:   &code,
+	}
 	copy := detached(original)
 	*copy.Code = 9
 	if *original.Code != 7 || detached(nil) != nil {

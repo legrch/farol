@@ -12,9 +12,9 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -22,7 +22,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 )
 
 // CPU fixtures around the real lifecycle service. No browser, filesystem journal,
@@ -30,13 +30,14 @@ import (
 type conversationBrowser struct {
 	verifyHook func(*browser.SendVerification)
 	browserFixture
-	prepares                    []browser.PrepareCommand
-	verifies                    []browser.VerifySendCommand
-	sent                        []browser.SendCommand
-	events                      []browser.Observation
-	verifyFault, sendReplyFault string
-	observeFault                string
-	prepareOther                bool
+	prepares       []browser.PrepareCommand
+	verifies       []browser.VerifySendCommand
+	sent           []browser.SendCommand
+	events         []browser.Observation
+	verifyFault    string
+	sendReplyFault string
+	observeFault   string
+	prepareOther   bool
 	// ownerRequired: the page of a preparation waits for its owner.
 	ownerRequired bool
 	// gone names the one wait that the end of the desktop's pipe cuts.
@@ -46,13 +47,13 @@ type conversationBrowser struct {
 	observeHook func(browser.ObserveCommand)
 }
 
-func (b *conversationBrowser) Prepare(r browser.PrepareCommand) (*client.PrepareResponse, error) {
+func (b *conversationBrowser) Prepare(r browser.PrepareCommand) (*clientport.PrepareResponse, error) {
 	b.prepares = append(b.prepares, r)
 	if b.unsent == "prepare" {
-		return nil, client.ErrNotHandedOut
+		return nil, clientport.ErrNotHandedOut
 	}
 	if b.gone == "prepare" {
-		return nil, client.ErrPageGone
+		return nil, clientport.ErrPageGone
 	}
 	cid := "fixture-conversation"
 	if r.Lease.Identity.TaskID != "task-1" {
@@ -70,21 +71,43 @@ func (b *conversationBrowser) Prepare(r browser.PrepareCommand) (*client.Prepare
 	} else {
 		state, saved = turn.ProviderBound, true
 	}
-	readiness := client.Ready
+	readiness := clientport.Ready
 	if b.ownerRequired {
-		readiness = client.OwnerRequired
+		readiness = clientport.OwnerRequired
 	}
-	return &client.PrepareResponse{Saved: saved, Readiness: readiness, Binding: turn.Binding{Reservation: r.Lease, Document: turn.Document{ProviderState: state, ViewID: fmt.Sprintf("view-%d", r.Lease.Ordinal), ViewGeneration: r.Lease.Generation, DocumentGeneration: r.Lease.Generation, ConversationID: cid}}}, nil
+	return &clientport.PrepareResponse{
+		Saved:     saved,
+		Readiness: readiness,
+		Binding: turn.Binding{
+			Reservation: r.Lease,
+			Document: turn.Document{
+				ProviderState:      state,
+				ViewID:             fmt.Sprintf("view-%d", r.Lease.Ordinal),
+				ViewGeneration:     r.Lease.Generation,
+				DocumentGeneration: r.Lease.Generation,
+				ConversationID:     cid,
+			},
+		},
+	}, nil
 }
 func (b *conversationBrowser) VerifySend(r browser.VerifySendCommand) (*browser.SendVerification, error) {
 	b.verifies = append(b.verifies, r)
 	if b.unsent == "verify-send" {
-		return nil, client.ErrNotHandedOut
+		return nil, clientport.ErrNotHandedOut
 	}
 	if b.gone == "verify-send" {
-		return nil, client.ErrPageGone
+		return nil, clientport.ErrPageGone
 	}
-	v := &browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: fixtureFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: fmt.Sprintf("verify-%d", len(b.verifies))}
+	v := &browser.SendVerification{
+		Binding:            r.Binding,
+		Pinned:             r.Requested,
+		Required:           r.Required,
+		Observed:           fixtureFacts(r.Requested),
+		PreviousUserTurnID: r.PreviousUserTurnID,
+		PreviousReplyID:    r.PreviousReplyID,
+		IntentDigest:       r.IntentDigest,
+		EvidenceID:         fmt.Sprintf("verify-%d", len(b.verifies)),
+	}
 	switch b.verifyFault {
 	case "account":
 		v.Pinned.AccountID = "other"
@@ -122,15 +145,19 @@ func (b *conversationBrowser) VerifySend(r browser.VerifySendCommand) (*browser.
 	}
 	return v, nil
 }
-func (b *conversationBrowser) Send(r browser.SendCommand) (*client.SendResponse, error) {
+func (b *conversationBrowser) Send(r browser.SendCommand) (*clientport.SendResponse, error) {
 	b.sent = append(b.sent, r)
 	if b.unsent == "send" {
-		return nil, client.ErrNotHandedOut
+		return nil, clientport.ErrNotHandedOut
 	}
 	if b.gone == "send" {
-		return nil, client.ErrPageGone
+		return nil, clientport.ErrPageGone
 	}
-	reply := &client.SendResponse{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: client.Submitted}
+	reply := &clientport.SendResponse{
+		Binding:        r.Binding,
+		VerificationID: r.Verification.EvidenceID,
+		Status:         clientport.Submitted,
+	}
 	switch b.sendReplyFault {
 	case "nil":
 		return nil, nil
@@ -139,19 +166,19 @@ func (b *conversationBrowser) Send(r browser.SendCommand) (*client.SendResponse,
 	case "witness":
 		reply.VerificationID = "other"
 	case "not-sent":
-		reply.Status = client.NotSent
+		reply.Status = clientport.NotSent
 	}
 	return reply, nil
 }
 func (b *conversationBrowser) Observe(r browser.ObserveCommand) (*browser.ObserveResponse, error) {
 	if b.unsent == "observe" {
-		return nil, client.ErrNotHandedOut
+		return nil, clientport.ErrNotHandedOut
 	}
 	if b.observeHook != nil {
 		b.observeHook(r)
 	}
 	if b.gone == "observe" {
-		return nil, client.ErrPageGone
+		return nil, clientport.ErrPageGone
 	}
 	if r.AfterSequence >= uint64(len(b.events)) {
 		return &browser.ObserveResponse{}, nil
@@ -184,19 +211,47 @@ func (b *conversationBrowser) Observe(r browser.ObserveCommand) (*browser.Observ
 	return &browser.ObserveResponse{Events: []browser.Observation{event}}, nil
 }
 func selected() selection.Selection {
-	return selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-cheap", Effort: "low", ToolsEnabled: true, ConnectorID: "fixture-connector", ConnectorGrantID: "fixture-grant"}
+	return selection.Selection{
+		Provider:         "farol",
+		Alias:            "chatgpt",
+		AccountID:        "fixture-account",
+		ModelID:          "fixture-cheap",
+		Effort:           "low",
+		ToolsEnabled:     true,
+		ConnectorID:      "fixture-connector",
+		ConnectorGrantID: "fixture-grant",
+	}
 }
 func conversationOwner(t *testing.T) (*Capability, *conversationBrowser, *journalFixture, *resultFixture) {
 	t.Helper()
 	b, j, r := &conversationBrowser{}, &journalFixture{}, &resultFixture{}
-	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Deps{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: r, ResultBytesLimit: OutputBytesLimit, Codec: lifecycle.Codec{}})
+	s, err := New(context.Background(), journal.Scope{
+		ProfileID:         "fixture-profile",
+		BackendGeneration: "fixture-backend",
+	}, Deps{
+		Gate:             &sync.Mutex{},
+		Journal:          j,
+		Browser:          b,
+		Results:          r,
+		ResultBytesLimit: OutputBytesLimit,
+		Codec:            lifecyclerepo.Codec{},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return s, b, j, r
 }
 func input(n string) conversation.Input {
-	return conversation.Input{Required: selection.RequiredControls{Model: true, Effort: true, Connector: true}, Binding: route(n), Selection: selected(), Prompt: "fixture prompt " + n}
+	return conversation.Input{
+		Required: selection.RequiredControls{
+			Model:     true,
+			Effort:    true,
+			Connector: true,
+		},
+		Binding:   route(n),
+		Selection: selected(),
+		Prompt:    "fixture prompt " + n,
+	}
 }
 func createPrepared(t *testing.T, s *Capability) (*liveConversation, *turn.Binding) {
 	t.Helper()
@@ -211,7 +266,24 @@ func createPrepared(t *testing.T, s *Capability) (*liveConversation, *turn.Bindi
 	return c, binding
 }
 func observations(user, reply, text string) []browser.Observation {
-	return []browser.Observation{{Kind: browser.Accepted, UserTurnID: user}, {Kind: browser.AnswerDelta, UserTurnID: user, ReplyID: reply, SegmentID: "segment-" + reply, Text: text}, {Kind: browser.Completed, UserTurnID: user, ReplyID: reply}, {Kind: browser.Quiescent, UserTurnID: user, ReplyID: reply}}
+	return []browser.Observation{{
+		Kind:       browser.Accepted,
+		UserTurnID: user,
+	}, {
+		Kind:       browser.AnswerDelta,
+		UserTurnID: user,
+		ReplyID:    reply,
+		SegmentID:  "segment-" + reply,
+		Text:       text,
+	}, {
+		Kind:       browser.Completed,
+		UserTurnID: user,
+		ReplyID:    reply,
+	}, {
+		Kind:       browser.Quiescent,
+		UserTurnID: user,
+		ReplyID:    reply,
+	}}
 }
 func observeOK(t *testing.T, c *liveConversation) {
 	t.Helper()
@@ -250,7 +322,17 @@ func completedFirst(t *testing.T, s *Capability, b *conversationBrowser) (*liveC
 
 func TestFrozenOwnerCanSettleButRetirementRefusesActiveObservation(t *testing.T) {
 	b, j := &conversationBrowser{}, &retirementJournal{}
-	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Deps{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: &resultFixture{}, ResultBytesLimit: OutputBytesLimit, Codec: lifecycle.Codec{}})
+	s, err := New(context.Background(), journal.Scope{
+		ProfileID:         "fixture-profile",
+		BackendGeneration: "fixture-backend",
+	}, Deps{
+		Gate:             &sync.Mutex{},
+		Journal:          j,
+		Browser:          b,
+		Results:          &resultFixture{},
+		ResultBytesLimit: OutputBytesLimit,
+		Codec:            lifecyclerepo.Codec{},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,7 +371,21 @@ func TestPrivateBytesAndSelectionConflictBeforeEffects(t *testing.T) {
 	}
 	for _, changed := range []conversation.Input{
 		{Required: i.Required, Binding: i.Binding, Selection: i.Selection, Prompt: "different"},
-		{Required: selection.RequiredControls{Model: true, Effort: true}, Binding: i.Binding, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "other", ModelID: "fixture-cheap", Effort: "low"}, Prompt: i.Prompt},
+		{
+			Required: selection.RequiredControls{
+				Model:  true,
+				Effort: true,
+			},
+			Binding: i.Binding,
+			Selection: selection.Selection{
+				Provider:  "farol",
+				Alias:     "chatgpt",
+				AccountID: "other",
+				ModelID:   "fixture-cheap",
+				Effort:    "low",
+			},
+			Prompt: i.Prompt,
+		},
 	} {
 		if _, err := createOn(s, ctx, changed); err != domain.ErrTurnConflict {
 			t.Fatalf("conflict=%v", err)
@@ -311,7 +407,13 @@ func TestMissingResolutionProofAndInvalidTranslationAreExplicit(t *testing.T) {
 	i := input("1")
 	ctx := context.Background()
 	wrong := i
-	wrong.Resolution = selection.ModelResolution{RequestedAlias: "alias", RequestedExecutor: "farol", Resolved: i.Selection, ConfigSHA256: strings.Repeat("a", 64), TranslationID: "fixture"}
+	wrong.Resolution = selection.ModelResolution{
+		RequestedAlias:    "alias",
+		RequestedExecutor: "farol",
+		Resolved:          i.Selection,
+		ConfigSHA256:      strings.Repeat("a", 64),
+		TranslationID:     "fixture",
+	}
 	wrong.Resolution.Resolved.ModelID = "different"
 	if _, err := createOn(s, ctx, wrong); err != domain.ErrLifecycleInvalid {
 		t.Fatalf("crossed resolution=%v", err)
@@ -338,14 +440,28 @@ func fixtureFacts(s selection.Selection) selection.Facts {
 		if v == "" {
 			return selection.ControlFact{}
 		}
-		return selection.ControlFact{Value: v, Literal: "visible-" + v, Source: selection.FactPublicControl}
+		return selection.ControlFact{
+			Value:   v,
+			Literal: "visible-" + v,
+			Source:  selection.FactPublicControl,
+		}
 	}
-	return selection.Facts{Model: known(s.ModelID), Effort: known(s.Effort), Mode: known(s.Mode), Connector: known(s.ConnectorID), ObservedAtMillis: 9}
+	return selection.Facts{
+		Model:            known(s.ModelID),
+		Effort:           known(s.Effort),
+		Mode:             known(s.Mode),
+		Connector:        known(s.ConnectorID),
+		ObservedAtMillis: 9,
+	}
 }
 
 // Pure lifecycle fixtures only: no native, filesystem, provider or transport
 // evidence. Literal oracle sizes intentionally do not use production limits.
-type conversationByteCorpus struct{ name, prefix, unit string }
+type conversationByteCorpus struct {
+	name   string
+	prefix string
+	unit   string
+}
 
 func conversationByteCorpora() []conversationByteCorpus {
 	return []conversationByteCorpus{
@@ -420,7 +536,10 @@ func conversationByteDeltas(t *testing.T, frames []stream.Frame) string {
 	t.Helper()
 	var text strings.Builder
 	for _, frame := range frames {
-		var body struct{ Type, Delta string }
+		var body struct {
+			Type  string
+			Delta string
+		}
 		if err := json.Unmarshal(frame.Data, &body); err != nil {
 			t.Fatal(err)
 		}
@@ -436,9 +555,23 @@ func conversationByteDeltas(t *testing.T, frames []stream.Frame) string {
 
 func conversationByteAppend(tab *conversationBrowser, remainder string) {
 	tab.events = append(tab.events,
-		browser.Observation{Kind: browser.AnswerDelta, UserTurnID: "byte-user", ReplyID: "byte-reply", SegmentID: "remainder", Text: remainder},
-		browser.Observation{Kind: browser.Completed, UserTurnID: "byte-user", ReplyID: "byte-reply"},
-		browser.Observation{Kind: browser.Quiescent, UserTurnID: "byte-user", ReplyID: "byte-reply"},
+		browser.Observation{
+			Kind:       browser.AnswerDelta,
+			UserTurnID: "byte-user",
+			ReplyID:    "byte-reply",
+			SegmentID:  "remainder",
+			Text:       remainder,
+		},
+		browser.Observation{
+			Kind:       browser.Completed,
+			UserTurnID: "byte-user",
+			ReplyID:    "byte-reply",
+		},
+		browser.Observation{
+			Kind:       browser.Quiescent,
+			UserTurnID: "byte-user",
+			ReplyID:    "byte-reply",
+		},
 	)
 }
 
@@ -463,8 +596,8 @@ func TestConversationOutputByteBoundaries(t *testing.T) {
 				if result, err := c.Result(ctx); result != nil || !errors.Is(err, domain.ErrLifecycleUnsettled) || retained.calls != 0 {
 					t.Fatal("full text without Completed became success")
 				}
-				var captured repo.RetainRequest
-				retained.hook = func(r repo.RetainRequest) { captured = r }
+				var captured repoport.RetainRequest
+				retained.hook = func(r repoport.RetainRequest) { captured = r }
 				observeOK(t, c)
 				result, err := c.Result(ctx)
 				if err != nil || result == nil || !result.Complete || result.Outcome != string(turn.Completed) || result.Code != "PROVIDER_COMPLETED" || result.Acknowledged || len(result.Text) != size || result.Text != text {
@@ -481,7 +614,12 @@ func TestConversationOutputByteBoundaries(t *testing.T) {
 					Type     string
 					Response struct {
 						Status string
-						Output []struct{ Content []struct{ Type, Text string } }
+						Output []struct {
+							Content []struct {
+								Type string
+								Text string
+							}
+						}
 					}
 				}
 				last := frames[len(frames)-1]
@@ -523,8 +661,8 @@ func conversationByteOverflow(t *testing.T, s *Capability, c *liveConversation, 
 	if err := c.WithConversation(ctx, func(conversation.State) error { called = true; return nil }); !errors.Is(err, domain.ErrLifecycleUnsettled) || called {
 		t.Fatal("overflow granted a settled conversation projection")
 	}
-	if err := c.handle.WithCurrent(ctx, func(current *capability.CurrentTurn) error {
-		if current == nil || current.Persistence != capability.UnknownCommit || current.Turn.HasResult || current.Turn.DeliveryAcknowledged || current.Turn.LifecycleSettled {
+	if err := c.handle.WithCurrent(ctx, func(current *capabilityport.CurrentTurn) error {
+		if current == nil || current.Persistence != capabilityport.UnknownCommit || current.Turn.HasResult || current.Turn.DeliveryAcknowledged || current.Turn.LifecycleSettled {
 			t.Fatalf("overflow misrepresented unknown persistence: %+v", current)
 		}
 		return nil
@@ -576,7 +714,11 @@ func TestConversationEscapedFrameByteBudget(t *testing.T) {
 	c, early, observed := conversationBytePrefix(t, s, tab, retained, corpus.prefix)
 	// A bounded white-box budget injects a narrower delivery frame capacity;
 	// raw output still fits 8192 bytes, but each NUL encodes as six JSON bytes.
-	buffer, err := stream.New(stream.ScopeOf(c.handle.fixed), stream.Limits{Frames: 128, FrameBytes: 8192, Bytes: 65536})
+	buffer, err := stream.New(stream.ScopeOf(c.handle.fixed), stream.Limits{
+		Frames:     128,
+		FrameBytes: 8192,
+		Bytes:      65536,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -600,7 +742,29 @@ func ownerReadProbe(t *testing.T, c *liveConversation) []byte {
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	view, _ := s.queue.Snapshot(h.fixed.Identity())
-	probe := map[string]any{"revision": s.revision, "fence": s.fence, "unknown": s.unknown, "frozen": s.frozen, "retiring": s.retiring, "pending": s.pending != nil, "retired": s.retired != nil, "view": view, "fixed": h.fixed, "registered": s.handles[h.fixed.OperationID] == h, "closed": h.closed, "observing": h.observing, "prompt": h.prompt, "sourceSequence": h.sourceSequence, "released": h.releasedRevision, "ack": h.ackRevision, "settled": h.settledRevision, "output": h.output, "frames": h.frames.Snapshot(), "provider": c.providerID, "verification": h.verification}
+	probe := map[string]any{
+		"revision":       s.revision,
+		"fence":          s.fence,
+		"unknown":        s.unknown,
+		"frozen":         s.frozen,
+		"retiring":       s.retiring,
+		"pending":        s.pending != nil,
+		"retired":        s.retired != nil,
+		"view":           view,
+		"fixed":          h.fixed,
+		"registered":     s.handles[h.fixed.OperationID] == h,
+		"closed":         h.closed,
+		"observing":      h.observing,
+		"prompt":         h.prompt,
+		"sourceSequence": h.sourceSequence,
+		"released":       h.releasedRevision,
+		"ack":            h.ackRevision,
+		"settled":        h.settledRevision,
+		"output":         h.output,
+		"frames":         h.frames.Snapshot(),
+		"provider":       c.providerID,
+		"verification":   h.verification,
+	}
 	encoded, err := json.Marshal(probe)
 	if err != nil {
 		t.Fatal(err)

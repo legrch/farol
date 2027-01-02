@@ -3,7 +3,7 @@ package task
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/pkg/profile"
@@ -38,7 +38,7 @@ func handedOff(t task.Task) bool {
 	return t.Parent() == (task.Parent{}) && t.Admission() != (task.ExecutionAdmission{})
 }
 
-func (j *Filesystem) Lookup(ctx context.Context, id string) (*repo.OperationRecord, error) {
+func (j *Filesystem) Lookup(ctx context.Context, id string) (*repoport.OperationRecord, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if !task.ID(id) {
@@ -58,7 +58,7 @@ func (j *Filesystem) Lookup(ctx context.Context, id string) (*repo.OperationReco
 	out := op.operation()
 	return &out, nil
 }
-func (j *Filesystem) Read(ctx context.Context, id string) (*repo.Snapshot, error) {
+func (j *Filesystem) Read(ctx context.Context, id string) (*repoport.Snapshot, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if !task.ID(id) {

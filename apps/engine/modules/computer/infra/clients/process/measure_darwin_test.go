@@ -101,7 +101,10 @@ func measurementFixture(t *testing.T) (Command, *confinedLaunch) {
 			t.Fatal(err)
 		}
 		stat := info.Sys().(*syscall.Stat_t)
-		return authority.RootIdentity{Device: strconv.FormatUint(uint64(stat.Dev), 10), Inode: strconv.FormatUint(stat.Ino, 10)}
+		return authority.RootIdentity{
+			Device: strconv.FormatUint(uint64(stat.Dev), 10),
+			Inode:  strconv.FormatUint(stat.Ino, 10),
+		}
 	}
 	root, scratch := filepath.Join(base, "root"), filepath.Join(base, "scratch")
 	for _, path := range []string{root, scratch} {
@@ -115,8 +118,19 @@ func measurementFixture(t *testing.T) (Command, *confinedLaunch) {
 		t.Fatal(err)
 	}
 	digest := sha256.Sum256(contents)
-	command := Command{Root: root, Cwd: root, RootIdentity: identity(root)}
-	launch := &confinedLaunch{scratch: scratch, scratchIdentity: identity(scratch), pins: []ExecutablePin{{Path: image, SHA256: hex.EncodeToString(digest[:])}}}
+	command := Command{
+		Root:         root,
+		Cwd:          root,
+		RootIdentity: identity(root),
+	}
+	launch := &confinedLaunch{
+		scratch:         scratch,
+		scratchIdentity: identity(scratch),
+		pins: []ExecutablePin{{
+			Path:   image,
+			SHA256: hex.EncodeToString(digest[:]),
+		}},
+	}
 	return command, launch
 }
 
@@ -382,7 +396,10 @@ func nativeBundleFixture(t *testing.T) (Command, *confinedLaunch) {
 		t.Fatal(err)
 	}
 	st := info.Sys().(*syscall.Stat_t)
-	launch.protectedBundle = &ProtectedBundle{path, authority.RootIdentity{Device: strconv.FormatUint(uint64(st.Dev), 10), Inode: strconv.FormatUint(st.Ino, 10)}}
+	launch.protectedBundle = &ProtectedBundle{path, authority.RootIdentity{
+		Device: strconv.FormatUint(uint64(st.Dev), 10),
+		Inode:  strconv.FormatUint(st.Ino, 10),
+	}}
 	return command, launch
 }
 
@@ -558,7 +575,10 @@ func retainedMeasurementFixture(t *testing.T, ctx context.Context) (*retainedLau
 	t.Helper()
 	_, command, launch, fs := rootMeasurementFixture(t)
 	path := "/approved/git/common/metadata"
-	identity := authority.RootIdentity{Device: "1", Inode: "91"}
+	identity := authority.RootIdentity{
+		Device: "1",
+		Inode:  "91",
+	}
 	launch.gitDirectories = append(launch.gitDirectories, gitReadDirectory{"/approved/git", path, identity})
 	fs.directories[path] = directoryFacts{identity, os.ModeDir | 0700, 501}
 	m, err := retainLaunchFiles(ctx, command, launch, fs)
@@ -612,8 +632,14 @@ func TestRetainedMeasurementBetweenChecksDirectoryDrift(t *testing.T) {
 		for _, drift := range []string{"device", "inode", "alias", "missing", "not-directory", "symlink", "resolve-error"} {
 			t.Run(target+"/"+drift, func(t *testing.T) {
 				m, command, launch, fs := retainedMeasurementFixture(t, context.Background())
-				paths := map[string]string{"root": command.Root, "cwd": command.Cwd, "scratch": launch.scratch,
-					"approved": "/approved/git", "scope": "/approved/git/common", "git-directory": "/approved/git/common/metadata"}
+				paths := map[string]string{
+					"root":          command.Root,
+					"cwd":           command.Cwd,
+					"scratch":       launch.scratch,
+					"approved":      "/approved/git",
+					"scope":         "/approved/git/common",
+					"git-directory": "/approved/git/common/metadata",
+				}
 				path := paths[target]
 				beforeOpens := len(fs.handles)
 				facts := fs.directories[path]
@@ -772,13 +798,15 @@ func (i retainedImageInfo) IsDir() bool        { return i.mode.IsDir() }
 func (i retainedImageInfo) Sys() any           { stat := i.stat; return &stat }
 
 type retainedImageFileDouble struct {
-	data                 []byte
-	info                 retainedImageInfo
-	closes, stats, reads int
-	statErrorAt          int
-	readError            bool
-	duringRead           func()
-	offsets              []int64
+	data        []byte
+	info        retainedImageInfo
+	closes      int
+	stats       int
+	reads       int
+	statErrorAt int
+	readError   bool
+	duringRead  func()
+	offsets     []int64
 }
 
 func (f *retainedImageFileDouble) Close() error { f.closes++; return nil }
@@ -805,9 +833,27 @@ func retainedImageFixture(t *testing.T) (*retainedLaunchMeasurement, *darwinExec
 	_, command, launch, fs := rootMeasurementFixture(t)
 	data := []byte("synthetic pinned image bytes")
 	digest := sha256.Sum256(data)
-	info := retainedImageInfo{mode: 0500, size: int64(len(data)), modified: time.Unix(1, 0), stat: syscall.Stat_t{Dev: 1, Ino: 2, Uid: 501, Nlink: 1}}
-	file := &retainedImageFileDouble{data: data, info: info}
-	pin := &darwinExecutableMeasurement{file: file, selected: ExecutablePin{"/synthetic/image", hex.EncodeToString(digest[:])}, original: info, ownerUID: 501}
+	info := retainedImageInfo{
+		mode:     0500,
+		size:     int64(len(data)),
+		modified: time.Unix(1, 0),
+		stat: syscall.Stat_t{
+			Dev:   1,
+			Ino:   2,
+			Uid:   501,
+			Nlink: 1,
+		},
+	}
+	file := &retainedImageFileDouble{
+		data: data,
+		info: info,
+	}
+	pin := &darwinExecutableMeasurement{
+		file:     file,
+		selected: ExecutablePin{"/synthetic/image", hex.EncodeToString(digest[:])},
+		original: info,
+		ownerUID: 501,
+	}
 	pin.named = func(path string) (os.FileInfo, error) {
 		if path != pin.selected.Path {
 			t.Fatal("named path changed")
@@ -994,10 +1040,11 @@ func TestRetainedSystemRmHardlinksStillRejectDrift(t *testing.T) {
 
 func TestPlatformParentMode(t *testing.T) {
 	for _, tc := range []struct {
-		path     string
-		uid, gid uint32
-		mode     os.FileMode
-		want     bool
+		path string
+		uid  uint32
+		gid  uint32
+		mode os.FileMode
+		want bool
 	}{
 		{"/Applications", 0, 80, 0775, true},
 		{"/Applications", 0, 80, 0777, false},
@@ -1141,14 +1188,28 @@ func TestProbe(t *testing.T) {
 	var declaration struct {
 		Support struct {
 			Core struct {
-				Build  struct{ Platform struct{ GOOS, GOARCH string } }
+				Build struct {
+					Platform struct {
+						GOOS   string
+						GOARCH string
+					}
+				}
 				Binary ExecutablePin
 			}
-			Qualification        struct{ ReleaseID, SHA256, OSBuild, CompilerSHA256, Compiler, FilesystemClass, HostTrust string }
-			Mechanism            ExecutablePin
-			Imports, Executables []ExecutablePin
-			HostRuntimePolicy    string
-			GitRuntimeResources  *GitRuntimeResources
+			Qualification struct {
+				ReleaseID       string
+				SHA256          string
+				OSBuild         string
+				CompilerSHA256  string
+				Compiler        string
+				FilesystemClass string
+				HostTrust       string
+			}
+			Mechanism           ExecutablePin
+			Imports             []ExecutablePin
+			Executables         []ExecutablePin
+			HostRuntimePolicy   string
+			GitRuntimeResources *GitRuntimeResources
 		}
 	}
 	if err := json.Unmarshal(literal, &declaration); err != nil {
@@ -1160,11 +1221,27 @@ func TestProbe(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%s: expected live bundle identity, found %v", bundle, err)
 	}
-	s := RootScopedPlatformSupport{ReleaseID: q.ReleaseID, QualificationSHA256: q.SHA256, CompilerSHA256: q.CompilerSHA256,
-		OS: d.Core.Build.Platform.GOOS, OSBuild: q.OSBuild, Architecture: d.Core.Build.Platform.GOARCH, Compiler: q.Compiler,
-		FilesystemClass: q.FilesystemClass, HostTrust: q.HostTrust, Backend: ExecutablePin{filepath.Join(app, "farol-backend"), d.Core.Binary.SHA256},
-		Mechanism: d.Mechanism, Imports: d.Imports, Executables: d.Executables, HostRuntimePolicy: d.HostRuntimePolicy, GitRuntimeResources: d.GitRuntimeResources,
-		ProtectedBundle: &ProtectedBundle{Path: bundle, Identity: id}}
+	s := RootScopedPlatformSupport{
+		ReleaseID:           q.ReleaseID,
+		QualificationSHA256: q.SHA256,
+		CompilerSHA256:      q.CompilerSHA256,
+		OS:                  d.Core.Build.Platform.GOOS,
+		OSBuild:             q.OSBuild,
+		Architecture:        d.Core.Build.Platform.GOARCH,
+		Compiler:            q.Compiler,
+		FilesystemClass:     q.FilesystemClass,
+		HostTrust:           q.HostTrust,
+		Backend:             ExecutablePin{filepath.Join(app, "farol-backend"), d.Core.Binary.SHA256},
+		Mechanism:           d.Mechanism,
+		Imports:             d.Imports,
+		Executables:         d.Executables,
+		HostRuntimePolicy:   d.HostRuntimePolicy,
+		GitRuntimeResources: d.GitRuntimeResources,
+		ProtectedBundle: &ProtectedBundle{
+			Path:     bundle,
+			Identity: id,
+		},
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		t.Fatal(err)
@@ -1183,7 +1260,10 @@ func TestProbe(t *testing.T) {
 		t.Fatalf("%s: expected valid arm64 support with bash, found %+v", main, s)
 	}
 	t.Logf("backend %s, bundle %s, state %s (path only)", s.Backend.Path, bundle, state)
-	if _, err := newRootScopedPlatformStrategy(t.Context(), s, &testClock{}, probe{t: t, support: s}); err != nil {
+	if _, err := newRootScopedPlatformStrategy(t.Context(), s, &testClock{}, probe{
+		t:       t,
+		support: s,
+	}); err != nil {
 		t.Fatalf("%s: expected stable qualified support, found %+v", main, err)
 	}
 }

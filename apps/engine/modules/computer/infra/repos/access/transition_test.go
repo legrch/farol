@@ -10,13 +10,23 @@ import (
 )
 
 var transitionIntent = journal.Request{
-	OperationID:   "11111111-1111-4111-8111-111111111111",
-	RequestDigest: strings.Repeat("a", 64), ConsentDigest: strings.Repeat("b", 64),
-	ProfileID: testBinding.ProfileID, OwnerID: testBinding.OwnerID, ComputerID: testBinding.ComputerID,
-	WorkspaceID: "workspace", Root: "/Users/example", ExpectedRevision: "4", ExpectedGeneration: "3",
-	BootUUID: "33333333-3333-4333-8333-333333333333", HostLifetimeID: "host-lifetime",
+	OperationID:        "11111111-1111-4111-8111-111111111111",
+	RequestDigest:      strings.Repeat("a", 64),
+	ConsentDigest:      strings.Repeat("b", 64),
+	ProfileID:          testBinding.ProfileID,
+	OwnerID:            testBinding.OwnerID,
+	ComputerID:         testBinding.ComputerID,
+	WorkspaceID:        "workspace",
+	Root:               "/Users/example",
+	ExpectedRevision:   "4",
+	ExpectedGeneration: "3",
+	BootUUID:           "33333333-3333-4333-8333-333333333333",
+	HostLifetimeID:     "host-lifetime",
 }
-var transitionProof = journal.Receipt{EffectID: "native-1", Digest: strings.Repeat("c", 64)}
+var transitionProof = journal.Receipt{
+	EffectID: "native-1",
+	Digest:   strings.Repeat("c", 64),
+}
 
 func TestNoStoredTransitionRestrictsNothing(t *testing.T) {
 	f := fixtureState(t)
@@ -34,15 +44,28 @@ func linkTransition(t *testing.T, f stateFixture, child journal.Request, parentI
 		t.Fatal("no such Stop", parentID)
 	}
 	link := journal.AdmissionLink{
-		ParentOperationID: parentID, CertificateDigest: strings.Repeat("9", 64),
-		Mode: parent.Request.ChildMode, ChildIntentDigest: parent.Request.ChildIntentDigest,
-		FullRequestDigest: child.RequestDigest, SettingsRevision: parent.SettingsAck.Revision,
-		SettingsGeneration: parent.SettingsAck.ComputerGeneration, SettingsDigest: parent.SettingsAck.DocumentDigest,
+		ParentOperationID:  parentID,
+		CertificateDigest:  strings.Repeat("9", 64),
+		Mode:               parent.Request.ChildMode,
+		ChildIntentDigest:  parent.Request.ChildIntentDigest,
+		FullRequestDigest:  child.RequestDigest,
+		SettingsRevision:   parent.SettingsAck.Revision,
+		SettingsGeneration: parent.SettingsAck.ComputerGeneration,
+		SettingsDigest:     parent.SettingsAck.DocumentDigest,
 	}
-	entry := journal.Entry{Request: child, Parent: &link, Phase: phase}
+	entry := journal.Entry{
+		Request: child,
+		Parent:  &link,
+		Phase:   phase,
+	}
 	if phase == journal.Refused {
 		entry.CleanupAck = transitionProof
-		entry.Certificate = &journal.Certificate{Kind: phase, RequestDigest: child.RequestDigest, ConsentDigest: child.ConsentDigest, Cleanup: transitionProof}
+		entry.Certificate = &journal.Certificate{
+			Kind:          phase,
+			RequestDigest: child.RequestDigest,
+			ConsentDigest: child.ConsentDigest,
+			Cleanup:       transitionProof,
+		}
 	}
 	raw, err := encodeJournal(f.store.binding, journal.Journal{Entries: []journal.Entry{entry}})
 	if err != nil {
@@ -82,7 +105,13 @@ func TestDecodeJournalRejectsForeignAckIdentities(t *testing.T) {
 					e.Certificate.Cleanup = e.CleanupAck
 				}
 			}
-			raw, err := json.Marshal(journalDocument{Schema: 1, ProfileID: testBinding.ProfileID, OwnerID: testBinding.OwnerID, ComputerID: testBinding.ComputerID, Entries: bad.Entries})
+			raw, err := json.Marshal(journalDocument{
+				Schema:     1,
+				ProfileID:  testBinding.ProfileID,
+				OwnerID:    testBinding.OwnerID,
+				ComputerID: testBinding.ComputerID,
+				Entries:    bad.Entries,
+			})
 			if err != nil {
 				t.Fatal(err)
 			}

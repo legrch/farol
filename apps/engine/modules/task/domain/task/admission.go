@@ -3,10 +3,13 @@ package task
 // AdmissionBinding identifies the existing trusted Farol task admission. It
 // carries no scopes, permissions or provider lineage and issues no grant.
 type AdmissionBinding struct {
-	Client                     string `json:",omitempty"`
-	OwnerID, SessionID, TaskID string
-	TaskEpoch                  uint64
-	ParticipantID, TurnID      string
+	Client        string `json:",omitempty"`
+	OwnerID       string
+	SessionID     string
+	TaskID        string
+	TaskEpoch     uint64
+	ParticipantID string
+	TurnID        string
 }
 
 func (b AdmissionBinding) Valid() bool {

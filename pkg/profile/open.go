@@ -119,8 +119,14 @@ func (o opener) open(state, computerID string) (opened Opened, err error) {
 		return opened, err
 	}
 	return Opened{
-		Binding: Binding{ProfileID: profileID, Root: path, Device: uint64(root.stat.Dev), Inode: root.stat.Ino},
-		Create:  first, Mutations: version == 2,
+		Binding: Binding{
+			ProfileID: profileID,
+			Root:      path,
+			Device:    uint64(root.stat.Dev),
+			Inode:     root.stat.Ino,
+		},
+		Create:    first,
+		Mutations: version == 2,
 	}, nil
 }
 
@@ -160,7 +166,11 @@ func pin(parent int, name, path string) (pinned, error) {
 	if err != nil {
 		return pinned{}, err
 	}
-	p := pinned{fd: fd, parent: parent, name: name}
+	p := pinned{
+		fd:     fd,
+		parent: parent,
+		name:   name,
+	}
 	err = unix.Fstat(fd, &p.stat)
 	if err == nil {
 		var physical string

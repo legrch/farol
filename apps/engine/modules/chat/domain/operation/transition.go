@@ -24,7 +24,13 @@ func Prepare(held Record, found bool, id string, kind Kind, at time.Time) (Recor
 		}
 		return Record{}, false, domain.ErrOperationActive
 	}
-	next := Record{ID: id, Kind: kind, Phase: Prepared, Created: at, Updated: at}
+	next := Record{
+		ID:      id,
+		Kind:    kind,
+		Phase:   Prepared,
+		Created: at,
+		Updated: at,
+	}
 	if !next.Valid() {
 		return Record{}, false, domain.ErrOperationValue
 	}

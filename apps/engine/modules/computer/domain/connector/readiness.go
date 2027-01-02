@@ -79,7 +79,9 @@ func ObserveRuntime(settings Settings, observed RuntimeObservation, now string) 
 	next := settings
 	next.Revision++
 	next.Connector.Runtime = &Runtime{
-		RuntimeObservation: observed, ConnectorGeneration: connector.Generation, ObservedAt: now,
+		RuntimeObservation:  observed,
+		ConnectorGeneration: connector.Generation,
+		ObservedAt:          now,
 	}
 
 	reachable, action := snapshot.Unreachable, "Run connector repair, then check readiness again."

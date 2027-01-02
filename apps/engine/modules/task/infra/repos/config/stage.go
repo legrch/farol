@@ -5,11 +5,12 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"golang.org/x/sys/unix"
+
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/id"
-	"golang.org/x/sys/unix"
 )
 
 // Only verified objects may be discarded here. A failed verification leaves
@@ -57,15 +58,15 @@ func absent(dir int, name string) bool {
 	return errors.Is(unix.Fstatat(dir, name, &info, unix.AT_SYMLINK_NOFOLLOW), unix.ENOENT)
 }
 
-func matches(dir int, name string, want repo.ConfigFile) bool {
+func matches(dir int, name string, want repoport.ConfigFile) bool {
 	got, _, err := read(dir, name)
 	return err == nil && got == want
 }
 
-func candidate(stage int, text string, mode os.FileMode) (repo.ConfigFile, error) {
+func candidate(stage int, text string, mode os.FileMode) (repoport.ConfigFile, error) {
 	fd, err := unix.Openat(stage, "new", unix.O_RDWR|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
 	if err != nil {
-		return repo.ConfigFile{}, err
+		return repoport.ConfigFile{}, err
 	}
 	file := os.NewFile(uintptr(fd), "new")
 	if _, err = file.WriteString(text); err == nil {
@@ -79,15 +80,15 @@ func candidate(stage int, text string, mode os.FileMode) (repo.ConfigFile, error
 		err = closed
 	}
 	if !ok {
-		return repo.ConfigFile{}, os.ErrInvalid
+		return repoport.ConfigFile{}, os.ErrInvalid
 	}
 	if err != nil {
-		return repo.ConfigFile{}, errors.Join(err, unix.Unlinkat(stage, "new", 0))
+		return repoport.ConfigFile{}, errors.Join(err, unix.Unlinkat(stage, "new", 0))
 	}
 	return snapshot(info, text), nil
 }
 
-func (f *Repo) replace(name string, before repo.ConfigFile, text string, mode os.FileMode) error {
+func (f *Repo) replace(name string, before repoport.ConfigFile, text string, mode os.FileMode) error {
 	return f.stage(func(dir, stage int) error {
 		next, err := candidate(stage, text, mode)
 		if err != nil {
@@ -132,7 +133,7 @@ func (f *Repo) replace(name string, before repo.ConfigFile, text string, mode os
 
 // remove moves each name exclusively into staging. Restoration must never
 // overwrite a new file published into the vacated name.
-func (f *Repo) remove(name string, before, marker repo.ConfigFile) error {
+func (f *Repo) remove(name string, before, marker repoport.ConfigFile) error {
 	return f.stage(func(dir, stage int) error {
 		if err := f.verify(); err != nil {
 			return err
@@ -162,7 +163,7 @@ func (f *Repo) remove(name string, before, marker repo.ConfigFile) error {
 	})
 }
 
-func (f *Repo) take(dir, stage int, name string, before repo.ConfigFile) error {
+func (f *Repo) take(dir, stage int, name string, before repoport.ConfigFile) error {
 	if err := f.move(dir, name, stage, name); err != nil {
 		return err
 	}
@@ -179,7 +180,7 @@ func (f *Repo) take(dir, stage int, name string, before repo.ConfigFile) error {
 	return nil
 }
 
-func restore(dir, stage int, name string, saved repo.ConfigFile) error {
+func restore(dir, stage int, name string, saved repoport.ConfigFile) error {
 	if !matches(stage, name, saved) {
 		return os.ErrInvalid
 	}

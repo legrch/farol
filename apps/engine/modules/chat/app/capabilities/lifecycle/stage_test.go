@@ -8,12 +8,12 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 // sendPermitted is the consumer check of a turn that may be sent.
-func sendPermitted(ctx context.Context, current capability.SendCurrent) error {
+func sendPermitted(ctx context.Context, current capabilityport.SendCurrent) error {
 	return current.WithCurrent(ctx, func(turn.TurnBinding) error { return nil })
 }
 

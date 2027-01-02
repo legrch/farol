@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // profile is the one profile name the connector configures and runs.
@@ -35,7 +35,8 @@ type command struct {
 	environment []string
 	timeout     time.Duration
 	// stdout and stderr, when set, keep what the command said.
-	stdout, stderr *bytes.Buffer
+	stdout *bytes.Buffer
+	stderr *bytes.Buffer
 	// lock, set for the tunnel only, is the taken lock the client inherits.
 	lock *os.File
 }
@@ -44,7 +45,10 @@ type command struct {
 // process.
 func (s *Client) command(executable string, arguments []string, timeout time.Duration) command {
 	return command{
-		path: executable, arguments: arguments, directory: s.config.Root, timeout: timeout,
+		path:      executable,
+		arguments: arguments,
+		directory: s.config.Root,
+		timeout:   timeout,
 		environment: []string{
 			"PATH=" + filepath.Dir(executable) + ":" + safePath,
 			"HOME=" + s.config.Home,
@@ -71,7 +75,7 @@ func validateProfile(tunnelID, credentialReference string) error {
 }
 
 // mcpCommand is the one line the client gives a shell to run the MCP server.
-func mcpCommand(mcp client.TunnelMCP) (string, error) {
+func mcpCommand(mcp clientport.TunnelMCP) (string, error) {
 	if !absolute(mcp.Program) || mcp.Command == "" || !absolute(mcp.LaunchContract) {
 		return "", errMCPCommand
 	}
@@ -85,7 +89,7 @@ func mcpCommand(mcp client.TunnelMCP) (string, error) {
 	return strings.Join(words, " "), nil
 }
 
-func configureArguments(profiles, tunnelID, credentialReference string, mcp client.TunnelMCP) ([]string, error) {
+func configureArguments(profiles, tunnelID, credentialReference string, mcp clientport.TunnelMCP) ([]string, error) {
 	line, err := mcpCommand(mcp)
 	if err != nil {
 		return nil, err

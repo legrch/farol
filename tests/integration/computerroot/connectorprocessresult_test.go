@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
@@ -29,7 +29,7 @@ type storedProcessDouble struct {
 	err   error
 }
 
-func (r *storedProcessDouble) LoadProcessTerminal(_ context.Context, params repo.LoadProcessTerminalParams) (*process.Completion, error) {
+func (r *storedProcessDouble) LoadProcessTerminal(_ context.Context, params repoport.LoadProcessTerminalParams) (*process.Completion, error) {
 	id := params.Identity
 	if !ledgerGateFree(r.s) {
 		return nil, errors.New("load under ledger gate")
@@ -38,8 +38,13 @@ func (r *storedProcessDouble) LoadProcessTerminal(_ context.Context, params repo
 		return nil, errors.New("load under current owner gate")
 	}
 	r.loads++
-	if id != (mutation.Identity{Scope: mutation.ScopeConnector, OperationID: "process-operation", OwnerID: r.s.root.ownerID,
-		ProfileID: r.s.root.peer.ProfileId, ComputerID: r.s.root.computerID}) {
+	if id != (mutation.Identity{
+		Scope:       mutation.ScopeConnector,
+		OperationID: "process-operation",
+		OwnerID:     r.s.root.ownerID,
+		ProfileID:   r.s.root.peer.ProfileId,
+		ComputerID:  r.s.root.computerID,
+	}) {
 		return nil, errors.New("wrong root-selected identity")
 	}
 	if r.after != nil {
@@ -55,7 +60,11 @@ func (r *storedProcessDouble) LoadProcessTerminal(_ context.Context, params repo
 func storedProcessFixture(t *testing.T) (*computerConnector, *storedProcessDouble, *connectorProcessNativeDouble, *connectorProcessObservation, processWindow) {
 	t.Helper()
 	original, _, source, child, _ := connectorProcessFixture(t)
-	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: source, s: original, digest: strings.Repeat("a", 64)}
+	publisher := &connectorProcessPublisherDouble{
+		connectorProcessJournalDouble: source,
+		s:                             original,
+		digest:                        strings.Repeat("a", 64),
+	}
 	original.mutations().dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, original, child)
 	child.terminal = true
@@ -67,7 +76,11 @@ func storedProcessFixture(t *testing.T) (*computerConnector, *storedProcessDoubl
 	access.clock.now = access.clock.now.Add(16 * time.Second)
 	input.RuntimeId = "successor-runtime"
 	selectConnectorProcessSlot(t, s, access, input, "successor")
-	reader := &storedProcessDouble{connectorProcessJournalDouble: journal, s: s, value: value}
+	reader := &storedProcessDouble{
+		connectorProcessJournalDouble: journal,
+		s:                             s,
+		value:                         value,
+	}
 	s.mutations().dependencies.Repository = reader
 	selected, err := s.processObservation(context.Background(), connectorSlotHandle(t, s))
 	if err != nil {
@@ -77,7 +90,7 @@ func storedProcessFixture(t *testing.T) (*computerConnector, *storedProcessDoubl
 }
 
 func readStoredFixture(s *computerConnector, current *connectorProcessObservation, physical *connectorProcessNativeDouble, request processWindow) (*process.Reading, error) {
-	return s.observeStoredProcess(context.Background(), current, "process-operation", request, func(seal process.Seal) (client.ObservationWorkspace, error) {
+	return s.observeStoredProcess(context.Background(), current, "process-operation", request, func(seal process.Seal) (clientport.ObservationWorkspace, error) {
 		if seal.WorkspaceID != physical.seal.WorkspaceID || seal.Root != physical.seal.Root || seal.Cwd != physical.seal.Cwd {
 			return nil, errors.New("selected a replacement workspace")
 		}
@@ -155,7 +168,11 @@ func TestConnectorStoredProcessCurrentAndOriginalFencesWin(t *testing.T) {
 
 func TestConnectorStoredProcessLostPublicationCannotFallBackToChild(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
-	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, err: errors.New("controlled lost publication ACK")}
+	publisher := &connectorProcessPublisherDouble{
+		connectorProcessJournalDouble: journal,
+		s:                             s,
+		err:                           errors.New("controlled lost publication ACK"),
+	}
 	s.mutations().dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	child.terminal = true
@@ -172,8 +189,12 @@ func TestConnectorProcessLatePublicationFenceWinsDuringObservation(t *testing.T)
 	for _, when := range []string{"child-io", "final-physical", "known-during-child"} {
 		t.Run(when, func(t *testing.T) {
 			s, _, journal, child, _ := connectorProcessFixture(t)
-			publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s,
-				digest: strings.Repeat("a", 64), err: errors.New("controlled late lost publication ACK")}
+			publisher := &connectorProcessPublisherDouble{
+				connectorProcessJournalDouble: journal,
+				s:                             s,
+				digest:                        strings.Repeat("a", 64),
+				err:                           errors.New("controlled late lost publication ACK"),
+			}
 			if when == "known-during-child" {
 				publisher.err = nil
 			}
@@ -221,7 +242,12 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 			entered, release := make(chan struct{}), make(chan struct{})
 			var releaseOnce sync.Once
 			defer releaseOnce.Do(func() { close(release) })
-			publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64), after: func() { close(entered); <-release }}
+			publisher := &connectorProcessPublisherDouble{
+				connectorProcessJournalDouble: journal,
+				s:                             s,
+				digest:                        strings.Repeat("a", 64),
+				after:                         func() { close(entered); <-release },
+			}
 			if fault == "lost-ack" {
 				publisher.err = errors.New("controlled original publication ACK loss")
 			}
@@ -236,7 +262,10 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 			}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			waiting := &processDrainContext{Context: ctx, entered: make(chan struct{})}
+			waiting := &processDrainContext{
+				Context: ctx,
+				entered: make(chan struct{}),
+			}
 			// Admit once, then approach that exact lease's expiry. The publisher
 			// is blocked above and does not use this controlled fixture clock.
 			selected, err := s.processObservation(waiting, connectorSlotHandle(t, s))
@@ -254,7 +283,8 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 			go func() {
 				on := processsvc.For(s.Runs(), selected, nil)
 				out, err := on.Read(waiting, processsvc.ReadQuery{
-					OperationID: start.OperationID, Handle: start.Handle,
+					OperationID: start.OperationID,
+					Handle:      start.Handle,
 				})
 				if err != nil {
 					read <- result{nil, err}

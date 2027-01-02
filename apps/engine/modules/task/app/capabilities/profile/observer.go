@@ -4,20 +4,20 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 type observation struct {
-	turn     capability.HandoffTurn
-	route    capability.SelectedJournal
+	turn     capabilityport.HandoffTurn
+	route    capabilityport.SelectedJournal
 	selected *bound
 	reused   bool
 }
 
-func (c *Capability) borrow(ctx context.Context, in capability.HandoffScope) (observation, error) {
-	var stale client.ProfileClient
+func (c *Capability) borrow(ctx context.Context, in capabilityport.HandoffScope) (observation, error) {
+	var stale clientport.ProfileClient
 	defer func() { _ = c.release(ctx, stale) }()
 	c.d.Gate.Lock()
 	defer c.d.Gate.Unlock()
@@ -31,7 +31,10 @@ func (c *Capability) borrow(ctx context.Context, in capability.HandoffScope) (ob
 		}
 		c.observer = nil
 	}
-	held := observation{route: record.turns[in.Turn].route, reused: c.observer != nil}
+	held := observation{
+		route:  record.turns[in.Turn].route,
+		reused: c.observer != nil,
+	}
 	held.turn, err = c.prepare(ctx, in, &c.observer, held.route, c.asking(in.Grant, in.Turn.TaskID, ""), false)
 	if err == nil {
 		held.selected = c.observer
@@ -43,7 +46,7 @@ func (c *Capability) borrow(ctx context.Context, in capability.HandoffScope) (ob
 }
 
 // observe runs read once. Reused says that the client was there before.
-func (c *Capability) observe(ctx context.Context, in capability.HandoffScope, read func(context.Context, capability.HandoffTurn, capability.SelectedJournal) error) (reused bool, err error) {
+func (c *Capability) observe(ctx context.Context, in capabilityport.HandoffScope, read func(context.Context, capabilityport.HandoffTurn, capabilityport.SelectedJournal) error) (reused bool, err error) {
 	lasting := context.WithoutCancel(ctx)
 	held, err := c.borrow(lasting, in)
 	if err != nil {

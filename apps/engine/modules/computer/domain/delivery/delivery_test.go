@@ -13,12 +13,25 @@ const (
 )
 
 func pending() Pending {
-	return Pending{Backend: "go-owner-v2", OperationID: first, ProfileID: first, WorkspaceID: first, RelativePath: "a.txt",
-		ComputerGeneration: 3, BeforeSHA256: strings.Repeat("a", 64), SubmittedAt: "2026-10-04T00:00:00.123456789Z"}
+	return Pending{
+		Backend:            "go-owner-v2",
+		OperationID:        first,
+		ProfileID:          first,
+		WorkspaceID:        first,
+		RelativePath:       "a.txt",
+		ComputerGeneration: 3,
+		BeforeSHA256:       strings.Repeat("a", 64),
+		SubmittedAt:        "2026-10-04T00:00:00.123456789Z",
+	}
 }
 
 func TestIdentityValidAndSame(t *testing.T) {
-	whole := Identity{ProfileID: first, OwnerID: "owner", ComputerID: second, Generation: 7}
+	whole := Identity{
+		ProfileID:  first,
+		OwnerID:    "owner",
+		ComputerID: second,
+		Generation: 7,
+	}
 	if !whole.Valid() {
 		t.Fatal("refused")
 	}
@@ -75,7 +88,11 @@ func TestPendingAndSnapshotCopiesShareNothing(t *testing.T) {
 	if none.Clone() != nil || !none.Same(nil) || none.Same(&p) || p.Clone() == &p || !p.Clone().Same(&p) {
 		t.Fatal("pending")
 	}
-	s := Snapshot{Revision: 1, Pending: &p, Folders: map[string]string{first: ""}}
+	s := Snapshot{
+		Revision: 1,
+		Pending:  &p,
+		Folders:  map[string]string{first: ""},
+	}
 	copied := s.Clone()
 	copied.Pending.RelativePath = "b.txt"
 	if p.RelativePath != "a.txt" {
@@ -103,7 +120,12 @@ func TestPendingAndSnapshotCopiesShareNothing(t *testing.T) {
 
 func TestSnapshotAfterAReplacement(t *testing.T) {
 	p := pending()
-	read := Snapshot{Revision: 4, Current: Identity{Generation: 7}, Checked: first, Folders: map[string]string{}}
+	read := Snapshot{
+		Revision: 4,
+		Current:  Identity{Generation: 7},
+		Checked:  first,
+		Folders:  map[string]string{},
+	}
 	moved := func(by uint64) *Snapshot { return &Snapshot{Current: Identity{Generation: 7 + by}} }
 	for name, row := range map[string]struct {
 		invalidate bool
@@ -131,8 +153,16 @@ func TestSnapshotAfterAReplacement(t *testing.T) {
 }
 
 func TestIdentityOfLeavesGenerationToTheStore(t *testing.T) {
-	id := IdentityOf(authority.PublicationIdentity{ProfileID: "p", OwnerID: "o", ComputerID: "c"})
-	if id != (Identity{OwnerID: "o", ProfileID: "p", ComputerID: "c"}) {
+	id := IdentityOf(authority.PublicationIdentity{
+		ProfileID:  "p",
+		OwnerID:    "o",
+		ComputerID: "c",
+	})
+	if id != (Identity{
+		OwnerID:    "o",
+		ProfileID:  "p",
+		ComputerID: "c",
+	}) {
 		t.Fatal(id)
 	}
 }

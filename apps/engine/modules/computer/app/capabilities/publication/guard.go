@@ -25,7 +25,14 @@ type Guard struct {
 // lifetime the backend's, and host, publication and fence are exactly what the
 // slot's Open selected.
 func NewGuard(root *Capability, gate Gate, lifetime context.Context, host connector.Host, record identity.Publication, fence uint64) *Guard {
-	return &Guard{gate: gate, root: root, lifetime: lifetime, host: host, publication: record, fence: fence}
+	return &Guard{
+		gate:        gate,
+		root:        root,
+		lifetime:    lifetime,
+		host:        host,
+		publication: record,
+		fence:       fence,
+	}
 }
 
 // WithConnectorCurrent runs inspect once with whether the slot is current,

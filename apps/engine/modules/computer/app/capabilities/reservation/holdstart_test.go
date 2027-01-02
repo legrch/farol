@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 )
 
 func TestAStartHoldsTheOneReservation(t *testing.T) {
@@ -18,8 +18,8 @@ func TestAStartHoldsTheOneReservation(t *testing.T) {
 	if !ok || !reservation.Held(ctx) || !reservation.Stands(ctx) {
 		t.Fatal("a start did not take a free reservation")
 	}
-	free, other := reservation.Take(capability.HolderChange, "")
-	if free != nil || other.HeldBy != capability.HolderStart {
+	free, other := reservation.Take(capabilityport.HolderChange, "")
+	if free != nil || other.HeldBy != capabilityport.HolderStart {
 		t.Fatal(other)
 	}
 	if again, ok := reservation.HoldStart(ctx); ok || again != nil {
@@ -30,7 +30,7 @@ func TestAStartHoldsTheOneReservation(t *testing.T) {
 		t.Fatal("the released reservation is still held")
 	}
 	// Held by another, a start is refused, and its old release frees nothing.
-	change, _ := reservation.Take(capability.HolderChange, "")
+	change, _ := reservation.Take(capabilityport.HolderChange, "")
 	if change == nil {
 		t.Fatal("change refused")
 	}

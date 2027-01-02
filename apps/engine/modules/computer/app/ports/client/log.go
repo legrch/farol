@@ -33,18 +33,21 @@ type MemberLog interface {
 
 // LogCall is what the log keeps of a call that begins.
 type LogCall struct {
-	Source, Kind string
-	Target       JournalTarget
+	Source string
+	Kind   string
+	Target JournalTarget
 	// RequestID is empty for a kind that the log does not find by it.
 	RequestID string
 	// OperationID and SubjectID name the operations that a call about a command
 	// is and is about, each empty for none.
-	OperationID, SubjectID string
+	OperationID string
+	SubjectID   string
 }
 
 // JournalTarget is what a call is about. An empty member is left out.
 type JournalTarget struct {
-	WorkspaceID, RelativePath string
+	WorkspaceID  string
+	RelativePath string
 	// Command is the first word of a command, and nothing else of it.
 	Command string
 	// Unstarted says that the call is about a command that this connection did

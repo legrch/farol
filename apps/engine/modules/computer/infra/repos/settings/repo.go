@@ -13,11 +13,12 @@ import (
 	"sync/atomic"
 	"syscall"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"golang.org/x/sys/unix"
+
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/durable"
-	"golang.org/x/sys/unix"
 )
 
 const (
@@ -37,7 +38,7 @@ type Repo struct {
 	afterRead func() // tests may change the document before the final stats
 }
 
-var _ repo.Documents = (*Repo)(nil)
+var _ repoport.Documents = (*Repo)(nil)
 
 // Open names the state folder. Nothing is read or written yet.
 func Open(root string) (*Repo, error) {
@@ -74,7 +75,11 @@ func permissions(info os.FileInfo) uint32 {
 // private is a regular file with one name that only its owner can reach.
 func private(info os.FileInfo) bool {
 	held := stat(info)
-	return held != nil && descriptor.Plain(unix.Stat_t{Mode: held.Mode, Uid: held.Uid, Nlink: held.Nlink})
+	return held != nil && descriptor.Plain(unix.Stat_t{
+		Mode:  held.Mode,
+		Uid:   held.Uid,
+		Nlink: held.Nlink,
+	})
 }
 
 // prepare makes the state folder private and refuses an older preview's file.

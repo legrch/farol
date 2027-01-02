@@ -9,7 +9,9 @@ import (
 
 // FenceLock is a held exclusion of the execution fence. Releasing it twice
 // does nothing.
-type FenceLock interface{ Release() error }
+type FenceLock interface {
+	Release() error
+}
 
 // Fence is the files of the execution fence under one launch root. Entry names
 // are those of the fence directory. A change that may have reached the disk

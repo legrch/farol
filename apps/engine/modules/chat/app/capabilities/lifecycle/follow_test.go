@@ -12,8 +12,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/output"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
@@ -29,10 +29,15 @@ func TestConversationCanonicalFollowupAndIncrementalResult(t *testing.T) {
 		Selection    selection.Selection `json:"selection"`
 		Conversation string              `json:"provider_conversation"`
 		Turns        []struct {
-			Operation, Turn, Prompt string
-			User                    string `json:"user_turn"`
-			Reply                   string
-			Segments                []struct{ ID, Text string }
+			Operation string
+			Turn      string
+			Prompt    string
+			User      string `json:"user_turn"`
+			Reply     string
+			Segments  []struct {
+				ID   string
+				Text string
+			}
 		}
 	}
 	if err := json.Unmarshal(bytes, &vector); err != nil {
@@ -241,7 +246,12 @@ func TestFollowStateRequiresAcknowledgementSettlementAndCommittedRelease(t *test
 			assertFollowState(t, c, [5]bool{true, false, false, false, false})
 			view := queueView(t, s, c)
 			ack := acknowledge(result.ResultID)
-			quiet := settle(turn.QuiescenceEvidence{Binding: view.Binding, ResultID: result.ResultID, Sequence: view.LastSequence + 1, Confirmed: true})
+			quiet := settle(turn.QuiescenceEvidence{
+				Binding:   view.Binding,
+				ResultID:  result.ResultID,
+				Sequence:  view.LastSequence + 1,
+				Confirmed: true,
+			})
 			first, second := ack, quiet
 			want := [5]bool{true, true, false, false, false}
 			if !ackFirst {
@@ -318,7 +328,10 @@ func TestFollowStateRunningReadsAreObservationOnly(t *testing.T) {
 
 func TestFollowStateAutomaticReleaseInBothOrders(t *testing.T) {
 	for _, ackFirst := range []bool{true, false} {
-		t.Run(map[bool]string{true: "ack-first", false: "settlement-first"}[ackFirst], func(t *testing.T) {
+		t.Run(map[bool]string{
+			true:  "ack-first",
+			false: "settlement-first",
+		}[ackFirst], func(t *testing.T) {
 			_, c, _, _, _ := followCompleted(t)
 			ack := func() {
 				if err := c.acknowledge(context.Background(), c.handle.fixed.OperationID); err != nil {
@@ -402,7 +415,7 @@ func TestFollowStateUnknownReleaseIsUnavailable(t *testing.T) {
 			_, c, b, j, _ := followCompleted(t)
 			observeOK(t, c)
 			assertFollowState(t, c, [5]bool{true, false, true, false, false})
-			j.hook = func(w repo.JournalWrite) {
+			j.hook = func(w repoport.JournalWrite) {
 				if w.Entry.Kind == "release" {
 					called := false
 					if err := c.WithConversation(context.Background(), func(conversation.State) error { called = true; return nil }); !errors.Is(err, domain.ErrLifecycleBusy) || called {
@@ -544,11 +557,14 @@ func unqueuedFollow(t *testing.T, s *Capability, j *journalFixture, previous *li
 	t.Helper()
 	w := newOtherWriter(t, s, j)
 	gate := s.deps.Gate
-	s.deps.Gate = &unlockGate{Gate: gate, released: func() {
-		if !w.started && s.pending == nil && s.handles[in.Binding.OperationID] != nil {
-			w.start()
-		}
-	}}
+	s.deps.Gate = &unlockGate{
+		Gate: gate,
+		released: func() {
+			if !w.started && s.pending == nil && s.handles[in.Binding.OperationID] != nil {
+				w.start()
+			}
+		},
+	}
 	c, err := followOn(s, context.Background(), previous, in)
 	if c == nil || err != domain.ErrLifecycleUnavailable {
 		t.Fatal("the Follow was not left unqueued", c, err)
@@ -622,15 +638,18 @@ func TestFollowOverASuccessorThatMayStartStillConflicts(t *testing.T) {
 		previous, in := completedFirst(t, s, b)
 		gate := s.deps.Gate
 		asked := false
-		s.deps.Gate = &unlockGate{Gate: gate, released: func() {
-			if !asked && s.pending == nil && s.handles[in.Binding.OperationID] != nil {
-				asked = true
-				writes := j.count()
-				if c, err := followOn(s, ctx, previous, secondFollowInput()); c != nil || err != domain.ErrTurnConflict || j.count() != writes {
-					t.Fatal("a Follow overtook a queueing", c != nil, err)
+		s.deps.Gate = &unlockGate{
+			Gate: gate,
+			released: func() {
+				if !asked && s.pending == nil && s.handles[in.Binding.OperationID] != nil {
+					asked = true
+					writes := j.count()
+					if c, err := followOn(s, ctx, previous, secondFollowInput()); c != nil || err != domain.ErrTurnConflict || j.count() != writes {
+						t.Fatal("a Follow overtook a queueing", c != nil, err)
+					}
 				}
-			}
-		}}
+			},
+		}
 		if _, err := followOn(s, ctx, previous, in); err != nil || !asked {
 			t.Fatal(asked, err)
 		}
@@ -657,7 +676,9 @@ func TestFollowRefusesAnotherOwnersConversation(t *testing.T) {
 	}
 }
 
-type foreignLive struct{ capability.LiveConversation }
+type foreignLive struct {
+	capabilityport.LiveConversation
+}
 
 func TestFollowRefusesAConversationOfAnotherOwner(t *testing.T) {
 	s, _, j, _ := conversationOwner(t)
@@ -667,7 +688,12 @@ func TestFollowRefusesAConversationOfAnotherOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, previous := range map[string]capability.LiveConversation{"none": nil, "foreign": foreignLive{}, "absent": (*liveConversation)(nil), "another owner's": theirs} {
+	for name, previous := range map[string]capabilityport.LiveConversation{
+		"none":            nil,
+		"foreign":         foreignLive{},
+		"absent":          (*liveConversation)(nil),
+		"another owner's": theirs,
+	} {
 		if live, err := s.Follow(ctx, previous, followInput()); live != nil || !errors.Is(err, domain.ErrLifecycleInvalid) && !errors.Is(err, domain.ErrLifecycleMismatch) || len(j.writes) != 0 {
 			t.Fatal(name, live, err)
 		}

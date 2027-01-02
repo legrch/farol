@@ -64,7 +64,10 @@ func Mutation(call Call, reply Reply, valid Shapes) Verdict {
 		if reply.Held || !Code(reply.Code) {
 			return unknown(invalidMutation)
 		}
-		verdict := Verdict{Status: reply.Status, Code: reply.Code}
+		verdict := Verdict{
+			Status: reply.Status,
+			Code:   reply.Code,
+		}
 		// The engine explains only its own refused write authority so. Anything
 		// else keeps the plain code: the reason never upgrades a refusal.
 		if reply.Status == "refused" && reply.RefusalReason == "workspace_read_only" &&
@@ -83,20 +86,31 @@ func Mutation(call Call, reply Reply, valid Shapes) Verdict {
 		if failure != nil || !received(call, data) {
 			return unknown(invalidMutation)
 		}
-		return Verdict{Status: "ok", Data: data}
+		return Verdict{
+			Status: "ok",
+			Data:   data,
+		}
 	case has(data, "receipt") || has(data, "removeReceipt") || failure == nil:
 		return unknown(invalidMutation)
 	case phase == "failed":
 		if !failed[failure.Text("code")] || !sources[failure.Text("source")] {
 			return unknown(invalidMutation)
 		}
-		return Verdict{Status: "refused", Code: failure.Text("code"), Data: data}
+		return Verdict{
+			Status: "refused",
+			Code:   failure.Text("code"),
+			Data:   data,
+		}
 	default:
 		source := failure.Text("source")
 		if failure.Text("code") != MutationUnknown || source != "native-workspace" && source != "operation-store" {
 			return unknown(invalidMutation)
 		}
-		return Verdict{Status: "unknown", Code: MutationUnknown, Data: data}
+		return Verdict{
+			Status: "unknown",
+			Code:   MutationUnknown,
+			Data:   data,
+		}
 	}
 }
 

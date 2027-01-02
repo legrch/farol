@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/pkg/clock"
 )
@@ -64,40 +64,47 @@ func nullable(value string) string {
 // not UTF-8 as U+FFFD, which no value of the schema holds.
 func decode(data []byte) (operation.Record, error) {
 	if !json.Valid(data) {
-		return operation.Record{}, repo.ErrOperationCorrupt
+		return operation.Record{}, repoport.ErrOperationCorrupt
 	}
 	var value any
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
 	if err := decoder.Decode(&value); err != nil {
-		return operation.Record{}, errors.Join(repo.ErrOperationCorrupt, err)
+		return operation.Record{}, errors.Join(repoport.ErrOperationCorrupt, err)
 	}
 	var r reader
 	root := r.object(value, "schema", "operationId", "kind", "phase", "createdAt", "updatedAt", "result")
 	record := operation.Record{
-		ID: r.text(root["operationId"]), Kind: operation.Kind(r.text(root["kind"])),
+		ID:      r.text(root["operationId"]),
+		Kind:    operation.Kind(r.text(root["kind"])),
 		Phase:   operation.Phase(r.text(root["phase"])),
-		Created: r.time(root["createdAt"]), Updated: r.time(root["updatedAt"]),
+		Created: r.time(root["createdAt"]),
+		Updated: r.time(root["updatedAt"]),
 	}
 	if result := root["result"]; result != nil {
 		o := r.object(result, "state", "code", "deltaCount", "observedCharacters", "attachmentCount", "totalBytes", "stagingCleanup")
 		record.HasResult = true
 		record.Result = operation.Result{
-			State: operation.State(r.text(o["state"])), Code: r.nullable(o["code"]),
-			Deltas: r.integer(o["deltaCount"]), Characters: r.integer(o["observedCharacters"]),
-			Attachments: r.integer(o["attachmentCount"]), Bytes: r.integer(o["totalBytes"]),
-			Cleanup: operation.Cleanup(r.nullable(o["stagingCleanup"])),
+			State:       operation.State(r.text(o["state"])),
+			Code:        r.nullable(o["code"]),
+			Deltas:      r.integer(o["deltaCount"]),
+			Characters:  r.integer(o["observedCharacters"]),
+			Attachments: r.integer(o["attachmentCount"]),
+			Bytes:       r.integer(o["totalBytes"]),
+			Cleanup:     operation.Cleanup(r.nullable(o["stagingCleanup"])),
 		}
 	}
 	if r.integer(root["schema"]) != 1 || r.bad || !record.Valid() {
-		return operation.Record{}, repo.ErrOperationCorrupt
+		return operation.Record{}, repoport.ErrOperationCorrupt
 	}
 	return record, nil
 }
 
 // reader takes values out of a parsed document and remembers any that did not
 // have the schema's shape.
-type reader struct{ bad bool }
+type reader struct {
+	bad bool
+}
 
 // object takes a strict object: every key, and no other.
 func (r *reader) object(value any, keys ...string) map[string]any {

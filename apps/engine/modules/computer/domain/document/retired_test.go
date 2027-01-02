@@ -42,9 +42,10 @@ func older(t *testing.T, change func(*Object) *Object) *Object {
 func TestParseReadsWhatTheChallengeCheckSaved(t *testing.T) {
 	const attach = "Attach this connector in ChatGPT, run the one-time challenge, then check its receipt."
 	for name, row := range map[string]struct {
-		change             func(*Object) *Object
-		confirmed, unknown bool
-		action             any
+		change    func(*Object) *Object
+		confirmed bool
+		unknown   bool
+		action    any
 	}{
 		"a pending check": {func(d *Object) *Object {
 			return d.With("connectors.secureMcp.appVerificationPending", true).

@@ -34,9 +34,13 @@ type Opened struct {
 // Host is an immutable exact host lifetime selected by trusted root. None of
 // these values or the execution IDs may come from an MCP request body.
 type Host struct {
-	Client                                                         identity.Client
-	ProfileID, BackendGeneration, BuildID, RuntimeID, LaunchDigest string
-	ConnectorGeneration                                            uint64
+	Client              identity.Client
+	ProfileID           string
+	BackendGeneration   string
+	BuildID             string
+	RuntimeID           string
+	LaunchDigest        string
+	ConnectorGeneration uint64
 }
 
 // ConnectionID scopes commands to the configured connection. Settings rotates
@@ -104,8 +108,13 @@ func PublicationFence(p identity.Publication) uint64 {
 // Full commands need the writer and inherit the approved network. A
 // policy with write or full shell gives the participant task mutation ownership.
 func LaunchPolicy(approval authority.Approval, write, shell bool) (authority.Policy, authority.Ownership) {
-	policy := authority.Policy{FilePolicy: approval.FilePolicy, ExcludedPaths: approval.Clone().ExcludedPaths, Network: authority.NoNetwork,
-		Commands: authority.NoCommands, ExpiresAt: approval.ExpiresAt}
+	policy := authority.Policy{
+		FilePolicy:    approval.FilePolicy,
+		ExcludedPaths: approval.Clone().ExcludedPaths,
+		Network:       authority.NoNetwork,
+		Commands:      authority.NoCommands,
+		ExpiresAt:     approval.ExpiresAt,
+	}
 	// Full has its own native producer, even when restricted support is withheld.
 	if approval.Commands == authority.FullCommands {
 		shell = write
@@ -119,7 +128,12 @@ func LaunchPolicy(approval authority.Approval, write, shell bool) (authority.Pol
 		if write {
 			access = workspace.Access
 		}
-		policy.Workspaces = append(policy.Workspaces, authority.Scope{WorkspaceID: workspace.WorkspaceID, Root: workspace.Root, Mode: authority.Subtree, Access: access})
+		policy.Workspaces = append(policy.Workspaces, authority.Scope{
+			WorkspaceID: workspace.WorkspaceID,
+			Root:        workspace.Root,
+			Mode:        authority.Subtree,
+			Access:      access,
+		})
 	}
 	for _, capability := range approval.Capabilities {
 		if capability == authority.List || capability == authority.Read || capability == authority.Search || capability == authority.Verify ||

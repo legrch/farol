@@ -4,23 +4,32 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-func (r *Route) Admit(ctx context.Context, p repo.AdmitParams) (*repo.Admission, error) {
+func (r *Route) Admit(ctx context.Context, p repoport.AdmitParams) (*repoport.Admission, error) {
 	return r.admit(ctx, p, r.owner.store.Admit)
 }
 
-func (r *Route) AdmitStop(ctx context.Context, p repo.AdmitStopParams) (*repo.Admission, error) {
-	stop := repo.AdmitParams{Intent: p.Intent, Revision: p.Revision, Prepared: p.Prepared}
-	return r.admit(ctx, stop, func(ctx context.Context, stop repo.AdmitParams) (*repo.Admission, error) {
-		return r.owner.store.AdmitStop(ctx, repo.AdmitStopParams{Intent: stop.Intent, Revision: stop.Revision, Prepared: stop.Prepared, Replaced: p.Replaced})
+func (r *Route) AdmitStop(ctx context.Context, p repoport.AdmitStopParams) (*repoport.Admission, error) {
+	stop := repoport.AdmitParams{
+		Intent:   p.Intent,
+		Revision: p.Revision,
+		Prepared: p.Prepared,
+	}
+	return r.admit(ctx, stop, func(ctx context.Context, stop repoport.AdmitParams) (*repoport.Admission, error) {
+		return r.owner.store.AdmitStop(ctx, repoport.AdmitStopParams{
+			Intent:   stop.Intent,
+			Revision: stop.Revision,
+			Prepared: stop.Prepared,
+			Replaced: p.Replaced,
+		})
 	})
 }
 
-func (r *Route) admit(ctx context.Context, p repo.AdmitParams, store func(context.Context, repo.AdmitParams) (*repo.Admission, error)) (*repo.Admission, error) {
+func (r *Route) admit(ctx context.Context, p repoport.AdmitParams, store func(context.Context, repoport.AdmitParams) (*repoport.Admission, error)) (*repoport.Admission, error) {
 	intent, revision, prepared := p.Intent, p.Revision, p.Prepared
 	o := r.owner
 	o.write.Lock()
@@ -43,7 +52,10 @@ func (r *Route) admit(ctx context.Context, p repo.AdmitParams, store func(contex
 			r.Fence()
 			return nil, domain.ErrUnknown
 		}
-		return &repo.Admission{Operation: *op, Snapshot: *snap}, nil
+		return &repoport.Admission{
+			Operation: *op,
+			Snapshot:  *snap,
+		}, nil
 	}
 	before, err := r.Read(ctx, o.taskID)
 	if err != nil {

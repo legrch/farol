@@ -17,10 +17,10 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
@@ -46,14 +46,14 @@ var (
 
 // Deps are a Capability's ports; all are required.
 type Deps struct {
-	SaveObservation peer.SaveObservation
+	SaveObservation peerport.SaveObservation
 	// Gate protects each journal change. A call to Computer runs outside it.
 	Gate    owner.Gate
-	Records repo.Operations
+	Records repoport.Operations
 	// Lease excludes other processes.
-	Lease client.Lease
-	Clock client.Clock
-	Log   client.Log
+	Lease clientport.Lease
+	Clock clientport.Clock
+	Log   clientport.Log
 }
 
 // Capability owns the ledger of one profile. One Capability lives as long as the
@@ -73,17 +73,23 @@ type Capability struct {
 
 // restart is what recovery made of the journal. One that was not recovered takes
 // no change.
-type restart struct{ ran, writable bool }
+type restart struct {
+	ran      bool
+	writable bool
+}
 
 // New is inert: it calls no port.
 func New(parts Deps) (*Capability, error) {
 	if parts.SaveObservation == nil || parts.Gate == nil || parts.Records == nil || parts.Lease == nil || parts.Clock == nil || parts.Log == nil {
 		return nil, errDependencies
 	}
-	return &Capability{parts: parts, doubted: map[string]bool{}}, nil
+	return &Capability{
+		parts:   parts,
+		doubted: map[string]bool{},
+	}, nil
 }
 
-var _ capability.Ledger = (*Capability)(nil)
+var _ capabilityport.Ledger = (*Capability)(nil)
 
 // change is one step of the journal and what it needs to be made.
 type change struct {
@@ -133,7 +139,7 @@ func (c *Capability) apply(ctx context.Context, id string, ch change) (answer op
 // record was left as it is. The gate is held.
 func (c *Capability) step(ctx context.Context, ch change) (next operation.Record, wrote bool, err error) {
 	var none operation.Record
-	var hold client.Hold
+	var hold clientport.Hold
 	if ch.leased {
 		held, err := c.exclude(ctx)
 		if err != nil {
@@ -162,8 +168,11 @@ func (c *Capability) step(ctx context.Context, ch change) (next operation.Record
 	if !write {
 		return next, false, nil
 	}
-	if err := c.parts.Records.Save(ctx, repo.OperationSaveParams{Next: next, Hold: hold}); err != nil {
-		if errors.Is(err, repo.ErrOperationUnsaved) && !errors.Is(err, repo.ErrOperationUnknown) {
+	if err := c.parts.Records.Save(ctx, repoport.OperationSaveParams{
+		Next: next,
+		Hold: hold,
+	}); err != nil {
+		if errors.Is(err, repoport.ErrOperationUnsaved) && !errors.Is(err, repoport.ErrOperationUnknown) {
 			return none, false, unsaved(err)
 		}
 		return none, false, errUnconfirmed
@@ -173,7 +182,7 @@ func (c *Capability) step(ctx context.Context, ch change) (next operation.Record
 
 // exclude takes the admission lease. A lease that cannot be used
 // admits nothing.
-func (c *Capability) exclude(ctx context.Context) (client.Hold, error) {
+func (c *Capability) exclude(ctx context.Context) (clientport.Hold, error) {
 	held, busy, err := c.parts.Lease.Acquire(ctx)
 	if err != nil || busy {
 		return nil, errExcluded
@@ -187,7 +196,7 @@ func (c *Capability) exclude(ctx context.Context) (client.Hold, error) {
 
 // release gives the lease up. A failure here comes after the step was decided,
 // so it cannot change the answer.
-func (c *Capability) release(hold client.Hold) {
+func (c *Capability) release(hold clientport.Hold) {
 	if err := hold.Release(); err != nil {
 		c.parts.Log.Println("ChatGPT operation lease release failed")
 	}
@@ -196,9 +205,9 @@ func (c *Capability) release(hold client.Hold) {
 // unread is why a record was not read; nothing was written.
 func unread(err error) error {
 	switch {
-	case errors.Is(err, repo.ErrOperationUnsafe):
+	case errors.Is(err, repoport.ErrOperationUnsafe):
 		return errUnsafe
-	case errors.Is(err, repo.ErrOperationCorrupt):
+	case errors.Is(err, repoport.ErrOperationCorrupt):
 		return errCorrupt
 	}
 	return ErrUnavailable
@@ -206,7 +215,7 @@ func unread(err error) error {
 
 // unsaved is why a record was certainly not replaced.
 func unsaved(err error) error {
-	if errors.Is(err, client.ErrLeaseLost) {
+	if errors.Is(err, clientport.ErrLeaseLost) {
 		return errExcluded
 	}
 	return ErrUnavailable
@@ -239,9 +248,11 @@ func (c *Capability) observe(ctx context.Context, record operation.Record) error
 	partition := c.partition
 	c.parts.Gate.Unlock()
 
-	err := c.parts.SaveObservation(ctx, peer.Observation{
-		State: string(record.Result.State), Code: record.Result.Code,
-		Updated: record.Updated, Partition: partition,
+	err := c.parts.SaveObservation(ctx, peerport.Observation{
+		State:     string(record.Result.State),
+		Code:      record.Result.Code,
+		Updated:   record.Updated,
+		Partition: partition,
 	})
 
 	c.parts.Gate.Lock()

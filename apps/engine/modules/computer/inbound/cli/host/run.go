@@ -15,11 +15,12 @@ import (
 	"strconv"
 	"syscall"
 
+	"github.com/legrch/netgex/command"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/run"
+	runsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/run"
 	"github.com/legrch/farol/pkg/pipe"
 	"github.com/legrch/farol/pkg/profile"
-	"github.com/legrch/netgex/command"
 )
 
 // Name is the exact first argument that selects the command.
@@ -45,31 +46,34 @@ type serving struct {
 // start, an engine that ended by itself or an end that is not confirmed, and 2
 // for arguments it does not take. A failure is one fixed code on the
 // diagnostics, never a path or a value.
-func New(service *run.Service) command.Command {
-	return command.Command{Name: Name, Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-		// A reader that is gone fails a write; it does not end the host before
-		// it has ended its engine.
-		defer pipe.BrokenPipeIsAnError()()
-		fail := func(code int, word string) int {
-			fmt.Fprintf(diagnostics, "farol run: %s\n", word)
-			return code
-		}
-		start, ok := arguments(args)
-		if !ok {
-			return fail(2, codeArguments)
-		}
-		// Each signal asks for the end once; again it ends the host, and the
-		// engine leaves as its input ends.
-		signalled, ask := context.WithCancel(context.Background())
-		defer ask()
-		defer once(syscall.SIGINT, ask)()
-		defer once(syscall.SIGTERM, ask)()
-		return host(run.For(service, diagnostics), start, signalled, out, fail)
-	}}
+func New(service *runsvc.Service) command.Command {
+	return command.Command{
+		Name: Name,
+		Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+			// A reader that is gone fails a write; it does not end the host before
+			// it has ended its engine.
+			defer pipe.BrokenPipeIsAnError()()
+			fail := func(code int, word string) int {
+				fmt.Fprintf(diagnostics, "farol run: %s\n", word)
+				return code
+			}
+			start, ok := arguments(args)
+			if !ok {
+				return fail(2, codeArguments)
+			}
+			// Each signal asks for the end once; again it ends the host, and the
+			// engine leaves as its input ends.
+			signalled, ask := context.WithCancel(context.Background())
+			defer ask()
+			defer once(syscall.SIGINT, ask)()
+			defer once(syscall.SIGTERM, ask)()
+			return host(runsvc.For(service, diagnostics), start, signalled, out, fail)
+		},
+	}
 }
 
 // host runs one engine until signalled ends or the engine leaves.
-func host(engines run.Host, start run.StartCommand, signalled context.Context, out io.Writer, fail func(int, string) int) int {
+func host(engines runsvc.Host, start runsvc.StartCommand, signalled context.Context, out io.Writer, fail func(int, string) int) int {
 	started, err := engines.Start(signalled, start)
 	if err != nil {
 		return fail(1, word(err))
@@ -79,7 +83,12 @@ func host(engines run.Host, start run.StartCommand, signalled context.Context, o
 	}
 	var unwritten bool
 	if signalled.Err() == nil {
-		line, unspelled := json.Marshal(serving{Schema: 1, Status: "serving", ProfileID: started.ProfileID, BuildID: started.BuildID})
+		line, unspelled := json.Marshal(serving{
+			Schema:    1,
+			Status:    "serving",
+			ProfileID: started.ProfileID,
+			BuildID:   started.BuildID,
+		})
 		// A reader that takes nothing blocks the write for good. It must not hold
 		// back the end, so the write is left to the process's own.
 		written := make(chan error, 1)
@@ -99,7 +108,7 @@ func host(engines run.Host, start run.StartCommand, signalled context.Context, o
 			}
 		}
 	}
-	if _, err := started.Session.End(context.Background(), run.EndCommand{}); err != nil {
+	if _, err := started.Session.End(context.Background(), runsvc.EndCommand{}); err != nil {
 		return fail(1, word(err))
 	}
 	if unwritten {
@@ -114,13 +123,13 @@ func word(err error) string {
 	if errors.As(err, &said) {
 		return said.Code()
 	}
-	return run.CodeUnconfirmed
+	return runsvc.CodeUnconfirmed
 }
 
 // arguments are --state-directory, an absolute clean path, --home, the user's
 // home directory where it is not given, --connect and, only with that,
 // --tunnel-client. Each is given at most once.
-func arguments(args []string) (run.StartCommand, bool) {
+func arguments(args []string) (runsvc.StartCommand, bool) {
 	var state, home, tunnel given
 	var connect asked
 	flags := flag.NewFlagSet(Name, flag.ContinueOnError)
@@ -131,20 +140,25 @@ func arguments(args []string) (run.StartCommand, bool) {
 	flags.Var(&connect, "connect", "start the connector the profile has saved")
 	flags.Var(&tunnel, "tunnel-client", "tunnel client to run, saved in place of the profile's own")
 	if flags.Parse(args) != nil || flags.NArg() != 0 || state.count != 1 || home.count > 1 || connect.count > 1 || tunnel.count > 1 {
-		return run.StartCommand{}, false
+		return runsvc.StartCommand{}, false
 	}
 	if home.count == 0 {
 		directory, err := os.UserHomeDir()
 		if err != nil {
-			return run.StartCommand{}, false
+			return runsvc.StartCommand{}, false
 		}
 		home.value = directory
 	}
 	if !profile.ValidPath(state.value) || !profile.ValidPath(home.value) ||
 		tunnel.count == 1 && (!connect.value || !profile.ValidPath(tunnel.value)) {
-		return run.StartCommand{}, false
+		return runsvc.StartCommand{}, false
 	}
-	return run.StartCommand{StateDirectory: state.value, Home: home.value, Connect: connect.value, Tunnel: tunnel.value}, true
+	return runsvc.StartCommand{
+		StateDirectory: state.value,
+		Home:           home.value,
+		Connect:        connect.value,
+		Tunnel:         tunnel.value,
+	}, true
 }
 
 // given is a flag that knows how often it was given.

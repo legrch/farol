@@ -9,7 +9,11 @@ import (
 // signed_out, unreachable, unsupported or outcome_unknown. Only an
 // authenticated one carries the rest.
 type Sighting struct {
-	State, Profile, RuntimeGeneration, BuildID, Protocol string
+	State             string
+	Profile           string
+	RuntimeGeneration string
+	BuildID           string
+	Protocol          string
 }
 
 // SightingOf reads one observation as the desktop states it.

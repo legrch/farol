@@ -46,8 +46,12 @@ func TestAZeroGenerationIsRefusedForEffects(t *testing.T) {
 		generation   string
 		refused      bool
 	}{
-		"changes": {changes, "0", true}, "commands": {runs, "0", true}, "both": {slices.Concat(changes, runs), "00", true},
-		"no number": {changes, "", true}, "reads": {nil, "0", false}, "a generation": {changes, "1", false},
+		"changes":      {changes, "0", true},
+		"commands":     {runs, "0", true},
+		"both":         {slices.Concat(changes, runs), "00", true},
+		"no number":    {changes, "", true},
+		"reads":        {nil, "0", false},
+		"a generation": {changes, "1", false},
 	} {
 		opened := connector.Opened{}
 		opened.Endpoint.Binding.ConnectorGeneration = c.generation

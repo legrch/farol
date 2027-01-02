@@ -11,12 +11,16 @@ const id24 = "t-0123456789abcdef01234567"
 
 func TestAcceptedIsNotStarted(t *testing.T) {
 	for name, c := range map[string]struct {
-		receipt      task.Receipt
-		status, code string
+		receipt task.Receipt
+		status  string
+		code    string
 	}{
-		"started":            {task.Receipt{State: task.Known}, "ok", ""},
-		"not known":          {task.Receipt{State: task.Uncertain}, "unknown", "TASK_OUTCOME_UNKNOWN"},
-		"refused":            {task.Receipt{State: task.Rejected, Code: "TASK_AUTHORITY_REFUSED"}, "refused", "TASK_AUTHORITY_REFUSED"},
+		"started":   {task.Receipt{State: task.Known}, "ok", ""},
+		"not known": {task.Receipt{State: task.Uncertain}, "unknown", "TASK_OUTCOME_UNKNOWN"},
+		"refused": {task.Receipt{
+			State: task.Rejected,
+			Code:  "TASK_AUTHORITY_REFUSED",
+		}, "refused", "TASK_AUTHORITY_REFUSED"},
 		"refused and silent": {task.Receipt{State: task.Rejected}, "refused", "TASK_STATE_REFUSED"},
 	} {
 		tasks := &scripted{}
@@ -38,13 +42,20 @@ func TestEveryChangeCarriesItsNamesAndTheCertaintyOfItsReceipt(t *testing.T) {
 		"task.handoff.stop":     "stop operation t-0123456789abcdef01234567 dispatch",
 	} {
 		for how, c := range map[string]struct {
-			receipt      task.Receipt
-			status, code string
+			receipt task.Receipt
+			status  string
+			code    string
 		}{
-			"taken":       {task.Receipt{State: task.Known}, "ok", ""},
-			"not known":   {task.Receipt{State: task.Uncertain}, "unknown", "TASK_OUTCOME_UNKNOWN"},
-			"never known": {task.Receipt{State: task.Uncertain, Code: task.NeverKnown}, "unknown", "TASK_OUTCOME_NEVER_KNOWN"},
-			"not sent":    {task.Receipt{State: task.Rejected, Code: task.NotSent}, "refused", "TASK_NOT_SENT"},
+			"taken":     {task.Receipt{State: task.Known}, "ok", ""},
+			"not known": {task.Receipt{State: task.Uncertain}, "unknown", "TASK_OUTCOME_UNKNOWN"},
+			"never known": {task.Receipt{
+				State: task.Uncertain,
+				Code:  task.NeverKnown,
+			}, "unknown", "TASK_OUTCOME_NEVER_KNOWN"},
+			"not sent": {task.Receipt{
+				State: task.Rejected,
+				Code:  task.NotSent,
+			}, "refused", "TASK_NOT_SENT"},
 		} {
 			tasks := &scripted{}
 			tasks.receipt = c.receipt

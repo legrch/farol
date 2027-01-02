@@ -16,23 +16,33 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/interceptors/deadline"
+	"github.com/legrch/netgex/rpc"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
 	desktopserver "github.com/legrch/farol/pkg/server"
-	"github.com/legrch/netgex/interceptors/deadline"
-	"github.com/legrch/netgex/rpc"
 )
 
 // identityBody is what every request names: whose call it is.
 const identityBody = `{"ownerId":"owner","sessionId":"session","taskId":"task","taskEpoch":"9007199254740993","participantId":"participant","turnId":"turn",` +
 	`"generation":"18446744073709551615","callId":"call"}`
 
-var testBinding = authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993}, ParticipantID: "participant", TurnID: "turn"}
+var testBinding = authority.Binding{
+	Identity: authority.Identity{
+		OwnerID:   "owner",
+		SessionID: "session",
+		TaskID:    "task",
+		TaskEpoch: 9007199254740993,
+	},
+	ParticipantID: "participant",
+	TurnID:        "turn",
+}
 
 // naming adds fields to the identity.
 func naming(fields string) string { return strings.TrimSuffix(identityBody, "}") + "," + fields + "}" }
@@ -40,22 +50,22 @@ func naming(fields string) string { return strings.TrimSuffix(identityBody, "}")
 // unused answers every use case that a double does not serve.
 type unused struct{}
 
-func (unused) AuthorizeReadDiagnostic(context.Context, workspace.AuthorizeReadDiagnosticQuery) (*workspace.AuthorizeReadDiagnosticResult, error) {
+func (unused) AuthorizeReadDiagnostic(context.Context, workspacesvc.AuthorizeReadDiagnosticQuery) (*workspacesvc.AuthorizeReadDiagnosticResult, error) {
 	panic("unexpected diagnostic")
 }
-func (unused) Read(context.Context, workspace.ReadQuery) (*workspace.ReadResult, error) {
+func (unused) Read(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error) {
 	panic("unexpected read")
 }
-func (unused) List(context.Context, workspace.ListQuery) (*workspace.ListResult, error) {
+func (unused) List(context.Context, workspacesvc.ListQuery) (*workspacesvc.ListResult, error) {
 	panic("unexpected list")
 }
-func (unused) Search(context.Context, workspace.SearchQuery) (*workspace.SearchResult, error) {
+func (unused) Search(context.Context, workspacesvc.SearchQuery) (*workspacesvc.SearchResult, error) {
 	panic("unexpected search")
 }
-func (unused) Catalogue(context.Context, workspace.CatalogueQuery) (*workspace.CatalogueResult, error) {
+func (unused) Catalogue(context.Context, workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error) {
 	panic("unexpected catalogue")
 }
-func (unused) Bootstrap(context.Context, workspace.BootstrapQuery) (*workspace.BootstrapResult, error) {
+func (unused) Bootstrap(context.Context, workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error) {
 	panic("unexpected bootstrap")
 }
 
@@ -64,10 +74,10 @@ type useCases struct {
 	unused
 	calls     int
 	entered   func()
-	list      func(workspace.ListQuery) (*workspace.ListResult, error)
-	search    func(workspace.SearchQuery) (*workspace.SearchResult, error)
-	catalogue func(workspace.CatalogueQuery) (*workspace.CatalogueResult, error)
-	bootstrap func(workspace.BootstrapQuery) (*workspace.BootstrapResult, error)
+	list      func(workspacesvc.ListQuery) (*workspacesvc.ListResult, error)
+	search    func(workspacesvc.SearchQuery) (*workspacesvc.SearchResult, error)
+	catalogue func(workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error)
+	bootstrap func(workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error)
 }
 
 func (u *useCases) enter() {
@@ -77,22 +87,22 @@ func (u *useCases) enter() {
 	}
 }
 
-func (u *useCases) List(_ context.Context, query workspace.ListQuery) (*workspace.ListResult, error) {
+func (u *useCases) List(_ context.Context, query workspacesvc.ListQuery) (*workspacesvc.ListResult, error) {
 	u.enter()
 	return u.list(query)
 }
 
-func (u *useCases) Search(_ context.Context, query workspace.SearchQuery) (*workspace.SearchResult, error) {
+func (u *useCases) Search(_ context.Context, query workspacesvc.SearchQuery) (*workspacesvc.SearchResult, error) {
 	u.enter()
 	return u.search(query)
 }
 
-func (u *useCases) Catalogue(_ context.Context, query workspace.CatalogueQuery) (*workspace.CatalogueResult, error) {
+func (u *useCases) Catalogue(_ context.Context, query workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error) {
 	u.enter()
 	return u.catalogue(query)
 }
 
-func (u *useCases) Bootstrap(_ context.Context, query workspace.BootstrapQuery) (*workspace.BootstrapResult, error) {
+func (u *useCases) Bootstrap(_ context.Context, query workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error) {
 	u.enter()
 	return u.bootstrap(query)
 }
@@ -103,10 +113,10 @@ type answers func(*useCases)
 // failing answers with err.
 func failing(err error) answers {
 	return func(u *useCases) {
-		u.list = func(workspace.ListQuery) (*workspace.ListResult, error) { return nil, err }
-		u.search = func(workspace.SearchQuery) (*workspace.SearchResult, error) { return nil, err }
-		u.catalogue = func(workspace.CatalogueQuery) (*workspace.CatalogueResult, error) { return nil, err }
-		u.bootstrap = func(workspace.BootstrapQuery) (*workspace.BootstrapResult, error) { return nil, err }
+		u.list = func(workspacesvc.ListQuery) (*workspacesvc.ListResult, error) { return nil, err }
+		u.search = func(workspacesvc.SearchQuery) (*workspacesvc.SearchResult, error) { return nil, err }
+		u.catalogue = func(workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error) { return nil, err }
+		u.bootstrap = func(workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error) { return nil, err }
 	}
 }
 
@@ -121,18 +131,25 @@ func (d dispatch) owner(ctx context.Context, expected authority.Binding, staying
 		if errors.As(err, &decided) {
 			return nil, err
 		}
-		return nil, &workspace.AdmissionError{Cause: err}
+		return nil, &workspacesvc.AdmissionError{Cause: err}
 	}
 	if staying && ctx.Err() != nil {
-		return nil, &domain.WorkspaceFailure{Code: "WORKSPACE_REQUEST_CANCELLED", Source: "transport", Retry: "never"}
+		return nil, &domain.WorkspaceFailure{
+			Code:   "WORKSPACE_REQUEST_CANCELLED",
+			Source: "transport",
+			Retry:  "never",
+		}
 	}
 	if use == nil {
-		return nil, &workspace.AdmissionError{Cause: errUnavailable, Selection: true}
+		return nil, &workspacesvc.AdmissionError{
+			Cause:     errUnavailable,
+			Selection: true,
+		}
 	}
 	return use, nil
 }
 
-func (d dispatch) Read(ctx context.Context, q workspace.ReadQuery) (*workspace.ReadResult, error) {
+func (d dispatch) Read(ctx context.Context, q workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error) {
 	use, err := d.owner(ctx, q.Expected, false)
 	if err != nil {
 		return nil, err
@@ -140,7 +157,7 @@ func (d dispatch) Read(ctx context.Context, q workspace.ReadQuery) (*workspace.R
 	return use.Read(ctx, q)
 }
 
-func (d dispatch) List(ctx context.Context, q workspace.ListQuery) (*workspace.ListResult, error) {
+func (d dispatch) List(ctx context.Context, q workspacesvc.ListQuery) (*workspacesvc.ListResult, error) {
 	use, err := d.owner(ctx, q.Expected, false)
 	if err != nil {
 		return nil, err
@@ -148,7 +165,7 @@ func (d dispatch) List(ctx context.Context, q workspace.ListQuery) (*workspace.L
 	return use.List(ctx, q)
 }
 
-func (d dispatch) Search(ctx context.Context, q workspace.SearchQuery) (*workspace.SearchResult, error) {
+func (d dispatch) Search(ctx context.Context, q workspacesvc.SearchQuery) (*workspacesvc.SearchResult, error) {
 	use, err := d.owner(ctx, q.Expected, false)
 	if err != nil {
 		return nil, err
@@ -156,7 +173,7 @@ func (d dispatch) Search(ctx context.Context, q workspace.SearchQuery) (*workspa
 	return use.Search(ctx, q)
 }
 
-func (d dispatch) Catalogue(ctx context.Context, q workspace.CatalogueQuery) (*workspace.CatalogueResult, error) {
+func (d dispatch) Catalogue(ctx context.Context, q workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error) {
 	use, err := d.owner(ctx, q.Expected, true)
 	if err != nil {
 		return nil, err
@@ -164,7 +181,7 @@ func (d dispatch) Catalogue(ctx context.Context, q workspace.CatalogueQuery) (*w
 	return use.Catalogue(ctx, q)
 }
 
-func (d dispatch) Bootstrap(ctx context.Context, q workspace.BootstrapQuery) (*workspace.BootstrapResult, error) {
+func (d dispatch) Bootstrap(ctx context.Context, q workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error) {
 	use, err := d.owner(ctx, q.Expected, true)
 	if err != nil {
 		return nil, err
@@ -172,7 +189,7 @@ func (d dispatch) Bootstrap(ctx context.Context, q workspace.BootstrapQuery) (*w
 	return use.Bootstrap(ctx, q)
 }
 
-func (d dispatch) AuthorizeReadDiagnostic(ctx context.Context, q workspace.AuthorizeReadDiagnosticQuery) (*workspace.AuthorizeReadDiagnosticResult, error) {
+func (d dispatch) AuthorizeReadDiagnostic(ctx context.Context, q workspacesvc.AuthorizeReadDiagnosticQuery) (*workspacesvc.AuthorizeReadDiagnosticResult, error) {
 	use, err := d.owner(ctx, q.Expected, false)
 	if err != nil {
 		return nil, err
@@ -219,16 +236,17 @@ const (
 // exchange is one call of a method. admissions and calls are how often the
 // factory and the use case must have been asked.
 type exchange struct {
-	body              string
-	answer            answers
-	admit             func() error
-	unselected        bool // there is no factory
-	unowned           bool // the factory knows no owner
-	leaves            moment
-	request           string // the request ID, when it is not the usual one
-	operation         string
-	profile           string // of the peer, when it is not the usual one
-	admissions, calls int
+	body       string
+	answer     answers
+	admit      func() error
+	unselected bool // there is no factory
+	unowned    bool // the factory knows no owner
+	leaves     moment
+	request    string // the request ID, when it is not the usual one
+	operation  string
+	profile    string // of the peer, when it is not the usual one
+	admissions int
+	calls      int
 }
 
 func (e exchange) run(t *testing.T, serve served) recorded {
@@ -260,7 +278,11 @@ func (e exchange) run(t *testing.T, serve served) recorded {
 	if e.leaves == leavesBefore {
 		cancel()
 	}
-	request, peer := envelope.Request{RequestID: "request", OperationID: e.operation, Body: json.RawMessage(e.body)}, testPeer
+	request, peer := envelope.Request{
+		RequestID:   "request",
+		OperationID: e.operation,
+		Body:        json.RawMessage(e.body),
+	}, testPeer
 	if e.request != "" {
 		request.RequestID = e.request
 	}
@@ -298,7 +320,11 @@ func outcome(t *testing.T, out *envelope.Outcome, err error) recorded {
 	if out.RefusalReason != "" || out.NativeRefusalReason != "" {
 		t.Errorf("another explanation: %+v", out)
 	}
-	return recorded{Status: out.Status, Code: out.Code, Data: string(out.Data)}
+	return recorded{
+		Status: out.Status,
+		Code:   out.Code,
+		Data:   string(out.Data),
+	}
 }
 
 // matchRecords compares each case with the answer kept under its name in
@@ -331,7 +357,9 @@ func matchRecords[Case any](t *testing.T, file string, cases map[string]Case, ru
 func foreignBodies(whole string) map[string]string {
 	replaced := func(old, by string) string { return strings.Replace(whole, old, by, 1) }
 	return map[string]string{
-		"empty body": "", "empty object": "{}", "cut off": strings.TrimSuffix(whole, "}"),
+		"empty body":               "",
+		"empty object":             "{}",
+		"cut off":                  strings.TrimSuffix(whole, "}"),
 		"unknown field":            replaced(`"callId"`, `"root":"/private","callId"`),
 		"null for a string":        replaced(`"owner"`, "null"),
 		"name in snake case":       replaced("ownerId", "owner_id"),
@@ -346,33 +374,71 @@ func foreignBodies(whole string) map[string]string {
 }
 
 func refuses(code, source string) func() error {
-	return func() error { return &domain.WorkspaceFailure{Code: code, Source: source, Retry: "never"} }
+	return func() error {
+		return &domain.WorkspaceFailure{
+			Code:   code,
+			Source: source,
+			Retry:  "never",
+		}
+	}
 }
 
 // exchanges are what every method meets beside its own answers. whole is its
 // request and plain an answer it passes on.
 func exchanges(whole string, plain answers) map[string]exchange {
-	refusedPath := &domain.AuthorityFailure{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Retry: "never", Stage: "policy", Reason: "policy_denied", DiagnosticBinding: strings.Repeat("c", 64)}
+	refusedPath := &domain.AuthorityFailure{
+		Code:              "WORKSPACE_PATH_REFUSED",
+		Source:            "native-workspace",
+		Retry:             "never",
+		Stage:             "policy",
+		Reason:            "policy_denied",
+		DiagnosticBinding: strings.Repeat("c", 64),
+	}
 	cases := map[string]exchange{
-		"cancelled before":               {leaves: leavesBefore},
-		"cancelled at admission":         {leaves: leavesAtAdmission, admissions: 1, calls: 1},
-		"cancelled during":               {answer: failing(authority.Fail("WORKSPACE_REQUEST_CANCELLED", "native-workspace")), admissions: 1, calls: 1},
-		"cancelled during and answered":  {leaves: leavesAtAnswer, admissions: 1, calls: 1},
-		"old generation":                 {answer: failing(authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy")), admissions: 1, calls: 1},
-		"access refused by the use case": {answer: failing(authority.Fail("AUTHORITY_CAPABILITY_DENIED", "task-grant")), admissions: 1, calls: 1},
+		"cancelled before":       {leaves: leavesBefore},
+		"cancelled at admission": {leaves: leavesAtAdmission, admissions: 1, calls: 1},
+		"cancelled during": {
+			answer:     failing(authority.Fail("WORKSPACE_REQUEST_CANCELLED", "native-workspace")),
+			admissions: 1,
+			calls:      1,
+		},
+		"cancelled during and answered": {leaves: leavesAtAnswer, admissions: 1, calls: 1},
+		"old generation": {
+			answer:     failing(authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy")),
+			admissions: 1,
+			calls:      1,
+		},
+		"access refused by the use case": {
+			answer:     failing(authority.Fail("AUTHORITY_CAPABILITY_DENIED", "task-grant")),
+			admissions: 1,
+			calls:      1,
+		},
 		"path refused with its reason":   {answer: failing(refusedPath), admissions: 1, calls: 1},
 		"use case fails without a class": {answer: failing(errors.New("private detail")), admissions: 1, calls: 1},
 		"operation ID":                   {operation: "operation"},
 
-		"no factory":                            {unselected: true},
-		"no owner":                              {unowned: true, admissions: 1},
-		"access refused at admission":           {admit: refuses("AUTHORITY_CAPABILITY_DENIED", "task-grant"), admissions: 1},
-		"refused at admission inside an error":  {admit: func() error { return fmt.Errorf("wrapped: %w", refuses("AUTHORITY_EXPIRED", "task-grant")()) }, admissions: 1},
-		"admission unknown":                     {admit: func() error { return errors.New("no answer") }, admissions: 1},
-		"admission fails in another vocabulary": {admit: func() error { return failure.New(failure.Refused, "elsewhere") }, admissions: 1},
-		"admission that may be repeated": {admit: func() error {
-			return &domain.WorkspaceFailure{Code: "AUTHORITY_TASK_MISMATCH", Source: "task-grant", Retry: "later"}
-		}, admissions: 1},
+		"no factory":                  {unselected: true},
+		"no owner":                    {unowned: true, admissions: 1},
+		"access refused at admission": {admit: refuses("AUTHORITY_CAPABILITY_DENIED", "task-grant"), admissions: 1},
+		"refused at admission inside an error": {
+			admit:      func() error { return fmt.Errorf("wrapped: %w", refuses("AUTHORITY_EXPIRED", "task-grant")()) },
+			admissions: 1,
+		},
+		"admission unknown": {admit: func() error { return errors.New("no answer") }, admissions: 1},
+		"admission fails in another vocabulary": {
+			admit:      func() error { return failure.New(failure.Refused, "elsewhere") },
+			admissions: 1,
+		},
+		"admission that may be repeated": {
+			admit: func() error {
+				return &domain.WorkspaceFailure{
+					Code:   "AUTHORITY_TASK_MISMATCH",
+					Source: "task-grant",
+					Retry:  "later",
+				}
+			},
+			admissions: 1,
+		},
 		"admission outside the wire": {admit: refuses("AUTHORITY_TASK_MISMATCH", "a private source"), admissions: 1},
 	}
 	for name, body := range foreignBodies(whole) {
@@ -385,7 +451,12 @@ func exchanges(whole string, plain answers) map[string]exchange {
 func answered(whole string, given map[string]answers) map[string]exchange {
 	cases := map[string]exchange{}
 	for name, answer := range given {
-		cases[name] = exchange{body: whole, answer: answer, admissions: 1, calls: 1}
+		cases[name] = exchange{
+			body:       whole,
+			answer:     answer,
+			admissions: 1,
+			calls:      1,
+		}
 	}
 	return cases
 }
@@ -394,7 +465,10 @@ func answered(whole string, given map[string]answers) map[string]exchange {
 func refusedBodies(plain answers, bodies map[string]string) map[string]exchange {
 	cases := map[string]exchange{}
 	for name, body := range bodies {
-		cases[name] = exchange{body: body, answer: plain}
+		cases[name] = exchange{
+			body:   body,
+			answer: plain,
+		}
 	}
 	return cases
 }
@@ -423,8 +497,9 @@ func joined(tables ...map[string]exchange) map[string]exchange {
 
 // typedCall is one method of the service with a body it admits.
 type typedCall struct {
-	name, body string
-	serve      func(map[string]rpc.Method) served
+	name  string
+	body  string
+	serve func(map[string]rpc.Method) served
 }
 
 func typedCalls() []typedCall {
@@ -553,7 +628,10 @@ func TestACallThatEndedInAnInterceptorIsRefusedBeforeAdmission(t *testing.T) {
 					admissions++
 					return use, nil
 				}, testPeer)
-				out, err := method.Handle(ctx, envelope.Request{RequestID: "request", Body: json.RawMessage(call.body)})
+				out, err := method.Handle(ctx, envelope.Request{
+					RequestID: "request",
+					Body:      json.RawMessage(call.body),
+				})
 				if admissions != 0 || use.calls != 0 {
 					t.Errorf("%d admissions, %d calls", admissions, use.calls)
 				}
@@ -572,7 +650,10 @@ func TestAnInterceptorsOwnFailureIsNoDeparture(t *testing.T) {
 	for _, call := range typedCalls() {
 		method := call.serve(opened(t, around(func(context.Context, func(context.Context) error) error { return broken })))(
 			func(context.Context) (workspaces, error) { panic("asked") }, testPeer)
-		out, err := method.Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(call.body)})
+		out, err := method.Handle(context.Background(), envelope.Request{
+			RequestID: "request",
+			Body:      json.RawMessage(call.body),
+		})
 		if outcome(t, out, err).Status != "unknown" || !errors.Is(err, broken) {
 			t.Errorf("%s: %+v, %v", call.name, out, err)
 		}
@@ -597,15 +678,24 @@ func TestACallThatEndsWhileItsMethodRunsKeepsTheMethodsAnswer(t *testing.T) {
 		}{
 			"the use case is cancelled": {calls: 1, want: kept(t, call.name, "use case fails without a class")},
 			"the lease is cancelled":    {atAdmission: true, code: "computer_workspace_unknown", want: unknown},
-			"the interceptor no longer waits": {calls: 1, want: unknown, interceptors: []connect.ServerInterceptor{around(func(ctx context.Context, next func(context.Context) error) error {
-				_ = next(ctx)
-				return ctx.Err()
-			})}},
-			"the limit of deadline ends": {calls: 1, stays: true, want: unknown, interceptors: limited(t, time.Second, around(func(ctx context.Context, next func(context.Context) error) error {
-				err := next(ctx)
-				<-ctx.Done()
-				return err
-			}))},
+			"the interceptor no longer waits": {
+				calls: 1,
+				want:  unknown,
+				interceptors: []connect.ServerInterceptor{around(func(ctx context.Context, next func(context.Context) error) error {
+					_ = next(ctx)
+					return ctx.Err()
+				})},
+			},
+			"the limit of deadline ends": {
+				calls: 1,
+				stays: true,
+				want:  unknown,
+				interceptors: limited(t, time.Second, around(func(ctx context.Context, next func(context.Context) error) error {
+					err := next(ctx)
+					<-ctx.Done()
+					return err
+				})),
+			},
 		} {
 			t.Run(call.name+" when "+name, inBubble(func(t *testing.T) {
 				ctx, leave := context.WithCancel(context.Background())
@@ -617,7 +707,7 @@ func TestACallThatEndsWhileItsMethodRunsKeepsTheMethodsAnswer(t *testing.T) {
 				}
 				use := &useCases{entered: entered}
 				failing(context.Canceled)(use)
-				reads := &readUse{answer: func(context.Context, workspace.ReadQuery) (*workspace.ReadResult, error) {
+				reads := &readUse{answer: func(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error) {
 					entered()
 					return nil, context.Canceled
 				}}
@@ -633,7 +723,10 @@ func TestACallThatEndsWhileItsMethodRunsKeepsTheMethodsAnswer(t *testing.T) {
 					}
 					return use, nil
 				}, testPeer)
-				out, err := method.Handle(ctx, envelope.Request{RequestID: "request", Body: json.RawMessage(call.body)})
+				out, err := method.Handle(ctx, envelope.Request{
+					RequestID: "request",
+					Body:      json.RawMessage(call.body),
+				})
 				if admissions != 1 || use.calls+reads.calls != test.calls {
 					t.Errorf("%d admissions, %d calls", admissions, use.calls+reads.calls)
 				}
@@ -652,16 +745,18 @@ func TestACallThatEndsWhileItsMethodRunsKeepsTheMethodsAnswer(t *testing.T) {
 // It has no recovery of its own: a panic passes through the contract and the
 // server as it is, with no reply and nothing told of one.
 func TestATypedCallIsRepliedToOnceAndHidesNoPanic(t *testing.T) {
-	type private struct{ detail string }
+	type private struct {
+		detail string
+	}
 	for _, call := range typedCalls() {
 		for _, how := range []string{"answered", "refused", "panicked"} {
 			t.Run(call.name+" "+how, func(t *testing.T) {
 				use := &useCases{}
-				lists(func(*workspace.ListResult) {})(use)
-				finds(func(*workspace.SearchResult) {})(use)
-				catalogues(func(*workspace.CatalogueResult) {})(use)
-				bootstraps(func(*workspace.BootstrapResult) {})(use)
-				reads := &readUse{answer: gives(func(*workspace.ReadResult) {})}
+				lists(func(*workspacesvc.ListResult) {})(use)
+				finds(func(*workspacesvc.SearchResult) {})(use)
+				catalogues(func(*workspacesvc.CatalogueResult) {})(use)
+				bootstraps(func(*workspacesvc.BootstrapResult) {})(use)
+				reads := &readUse{answer: gives(func(*workspacesvc.ReadResult) {})}
 				method := call.serve(opened(t))(func(context.Context) (workspaces, error) {
 					switch {
 					case how == "panicked":
@@ -675,14 +770,28 @@ func TestATypedCallIsRepliedToOnceAndHidesNoPanic(t *testing.T) {
 				}, testPeer)
 				var told []bool
 				method.AfterReply = func(_ envelope.Request, ok bool) { told = append(told, ok) }
-				server, err := desktopserver.New(desktopserver.Config{BuildID: "build", ProfileID: testPeer.ProfileId, Generation: testPeer.BackendGeneration, Methods: map[string]envelope.Method{call.name: method}})
+				server, err := desktopserver.New(desktopserver.Config{
+					BuildID:    "build",
+					ProfileID:  testPeer.ProfileId,
+					Generation: testPeer.BackendGeneration,
+					Methods:    map[string]envelope.Method{call.name: method},
+				})
 				if err != nil {
 					t.Fatal(err)
 				}
 				var input, output bytes.Buffer
 				for i, request := range []wire.Request{
-					{Method: "core.handshake", Params: wire.Call{Body: json.RawMessage(`{"protocolMajor":2,"protocolMinor":0,"buildId":"build","profileId":"test"}`)}},
-					{Method: call.name, Params: wire.Call{Context: &testPeer, Body: json.RawMessage(call.body)}},
+					{
+						Method: "core.handshake",
+						Params: wire.Call{Body: json.RawMessage(`{"protocolMajor":2,"protocolMinor":0,"buildId":"build","profileId":"test"}`)},
+					},
+					{
+						Method: call.name,
+						Params: wire.Call{
+							Context: &testPeer,
+							Body:    json.RawMessage(call.body),
+						},
+					},
 				} {
 					request.Jsonrpc, request.Id = "2.0", seq(uint64(i+1))
 					encoded, err := json.Marshal(request)

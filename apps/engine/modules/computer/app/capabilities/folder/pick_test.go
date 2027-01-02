@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -21,7 +21,7 @@ func TestAClosedDesktopPicksNothing(t *testing.T) {
 	s.deps.Facts = func() folder.Facts { return closed }
 	expect(t, must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: chosen()})).Outcome, connector.RecordRefused, folder.CodeAuthority)
 	expect(t, must[*DiscardResult](t)(s.Discard(ctx, DiscardCommand{})).Outcome, connector.RecordRefused, folder.CodeAuthority)
-	expect(t, must[capability.AuthorityAdded](t)(s.Add(ctx, folder.Facts{}, authority.Addition{SelectionID: pending.SelectionID})).Outcome(), connector.RecordDone, "")
+	expect(t, must[capabilityport.AuthorityAdded](t)(s.Add(ctx, folder.Facts{}, authority.Addition{SelectionID: pending.SelectionID})).Outcome(), connector.RecordDone, "")
 }
 
 const added = "/farol-folders/new"
@@ -30,7 +30,15 @@ const added = "/farol-folders/new"
 const pickInvalid folder.PickAnswer = "invalid"
 
 func chosen() folder.Picked {
-	return folder.Picked{Answer: folder.PickChosen, Root: added, Label: " new ", Identity: authority.RootIdentity{Device: "1", Inode: "40"}}
+	return folder.Picked{
+		Answer: folder.PickChosen,
+		Root:   added,
+		Label:  " new ",
+		Identity: authority.RootIdentity{
+			Device: "1",
+			Inode:  "40",
+		},
+	}
 }
 
 func TestWhatIsNoPick(t *testing.T) {

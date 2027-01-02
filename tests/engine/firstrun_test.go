@@ -31,10 +31,12 @@ func TestFirstRunWritesTheDefaultSettingsOnce(t *testing.T) {
 		t.Fatalf("published default: %s %+v", state.Served, state.Publication)
 	}
 	var document struct {
-		Schema, Revision float64
-		Computer         struct {
-			ComputerID, Commands string
-			Workspaces           []any
+		Schema   float64
+		Revision float64
+		Computer struct {
+			ComputerID string
+			Commands   string
+			Workspaces []any
 		}
 	}
 	must(t, json.Unmarshal(shown, &document))

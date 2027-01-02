@@ -14,15 +14,15 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
+	sourcepeer "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 )
 
 const sourceFixtureNow = int64(1791108000000)
 
-func currentSourcePublicationFixture(t *testing.T) (*taskPublicationFixture, *peer.DocumentFacts) {
+func currentSourcePublicationFixture(t *testing.T) (*taskPublicationFixture, *peerport.DocumentFacts) {
 	t.Helper()
 	p := newTaskPublicationFixture(t)
 	p.ingress.taskCurrentSource = container.TaskCurrentSource()
@@ -47,7 +47,8 @@ func currentSourcePublicationFixture(t *testing.T) (*taskPublicationFixture, *pe
 	var saved struct {
 		Computer struct {
 			Workspaces []struct {
-				WorkspaceID, Root  string
+				WorkspaceID        string
+				Root               string
 				Access             authority.Access
 				RootIdentity       authority.RootIdentity
 				GitMetadata        *authority.GitMetadata
@@ -59,22 +60,42 @@ func currentSourcePublicationFixture(t *testing.T) (*taskPublicationFixture, *pe
 		t.Fatal(err)
 	}
 	folder := saved.Computer.Workspaces[0]
-	p.grant = authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 11,
-		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: folder.WorkspaceID, Root: folder.Root, Access: folder.Access,
-			RootIdentity: folder.RootIdentity, GitMetadata: folder.GitMetadata, GitHistoryApproved: folder.GitHistoryApproved}},
-		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Write}, Network: authority.NoNetwork, Commands: authority.WorkspaceCommands,
-		ExpiresAt: time.UnixMilli(sourceFixtureNow + 2*60*60*1000).UTC()}
-	return p, &peer.DocumentFacts{Snapshot: raw, NowMillis: sourceFixtureNow}
+	p.grant = authority.Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: 11,
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID:        folder.WorkspaceID,
+			Root:               folder.Root,
+			Access:             folder.Access,
+			RootIdentity:       folder.RootIdentity,
+			GitMetadata:        folder.GitMetadata,
+			GitHistoryApproved: folder.GitHistoryApproved,
+		}},
+		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Write},
+		Network:      authority.NoNetwork,
+		Commands:     authority.WorkspaceCommands,
+		ExpiresAt:    time.UnixMilli(sourceFixtureNow + 2*60*60*1000).UTC(),
+	}
+	return p, &peerport.DocumentFacts{
+		Snapshot:  raw,
+		NowMillis: sourceFixtureNow,
+	}
 }
 
-func sourcePublicationRequest(t *testing.T, p *taskPublicationFixture, facts *peer.DocumentFacts) publishing {
+func sourcePublicationRequest(t *testing.T, p *taskPublicationFixture, facts *peerport.DocumentFacts) publishing {
 	t.Helper()
 	p.sequence++
 	d, err := p.ingress.Deactivate(context.Background(), "source-withdraw-"+strconv.Itoa(p.sequence))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return publishing{withdrawn: *d, SettingsRevision: strconv.Itoa(p.sequence), Approval: p.grant, Facts: facts}
+	return publishing{
+		withdrawn:        *d,
+		SettingsRevision: strconv.Itoa(p.sequence),
+		Approval:         p.grant,
+		Facts:            facts,
+	}
 }
 
 func TestTaskCurrentSourceRealOwnerInItsPublication(t *testing.T) {
@@ -117,7 +138,7 @@ func TestTaskCurrentSourceMalformedOrUnavailableNeverFallsBack(t *testing.T) {
 			case "unavailable":
 				p.ingress.taskCurrentSource = nil
 			case "canceled-after-resolve", "withdrawn-during-resolve":
-				p.ingress.taskCurrentSource = sourceResolverFunc(func(c context.Context, in source.Request) (*source.Response, error) {
+				p.ingress.taskCurrentSource = sourceResolverFunc(func(c context.Context, in sourcepeer.Request) (*sourcepeer.Response, error) {
 					result, err := container.TaskCurrentSource().Resolve(c, in)
 					if fault == "canceled-after-resolve" {
 						cancel()
@@ -147,9 +168,9 @@ func TestTaskCurrentSourceMalformedOrUnavailableNeverFallsBack(t *testing.T) {
 	}
 }
 
-type sourceResolverFunc func(context.Context, source.Request) (*source.Response, error)
+type sourceResolverFunc func(context.Context, sourcepeer.Request) (*sourcepeer.Response, error)
 
-func (f sourceResolverFunc) Resolve(ctx context.Context, in source.Request) (*source.Response, error) {
+func (f sourceResolverFunc) Resolve(ctx context.Context, in sourcepeer.Request) (*sourcepeer.Response, error) {
 	return f(ctx, in)
 }
 

@@ -9,16 +9,17 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/evidence"
+	"github.com/legrch/netgex/rpc"
+
+	evidencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/evidence"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // Publisher writes one report.
 type Publisher interface {
-	Publish(context.Context, evidence.PublishCommand) (*evidence.PublishResult, error)
+	Publish(context.Context, evidencesvc.PublishCommand) (*evidencesvc.PublishResult, error)
 }
 
 // Where is the server of a launch that composed one: it needs the settings owner
@@ -32,7 +33,9 @@ func Where[Settings any](settings *Settings, server func() *Server) *Server {
 }
 
 // Server holds the one publisher of reports.
-type Server struct{ publisher Publisher }
+type Server struct {
+	publisher Publisher
+}
 
 // New returns the server over publisher.
 func New(publisher Publisher) *Server {

@@ -49,7 +49,10 @@ func TestWhatTheEngineCostsWhileNobodyUsesIt(t *testing.T) {
 	e.approve(fx.workspace, "write")
 	filled(e, idleEntries)
 
-	desk := &desktopModel{e: e, shown: true}
+	desk := &desktopModel{
+		e:     e,
+		shown: true,
+	}
 	e.send = counting{e.send, &desk.sent}
 	measured(t, "disconnected, window shown", desk)
 	desk.shown = false
@@ -86,7 +89,10 @@ func filled(e *engine, entries int) {
 				`{"at":%d,"source":"You","kind":"general.update","target":{},"durationMs":1,"stated":{"outcome":"done","code":null}}`,
 				time.Now().UnixMilli()))})
 		}
-		e.ok("operation.log.append", wire.OperationLogAppendRequest{Writer: "desktop", Entries: batch}, "")
+		e.ok("operation.log.append", wire.OperationLogAppendRequest{
+			Writer:  "desktop",
+			Entries: batch,
+		}, "")
 	}
 }
 
@@ -97,10 +103,14 @@ type desktopModel struct {
 	member *connector
 	shown  bool
 
-	after, revision       string
-	watching, stopping    string
-	reading               string
-	requests, sent, taken int
+	after    string
+	revision string
+	watching string
+	stopping string
+	reading  string
+	requests int
+	sent     int
+	taken    int
 }
 
 type counting struct {
@@ -127,7 +137,10 @@ func (d *desktopModel) watch() {
 }
 
 func (d *desktopModel) snapshot(cursor *string) {
-	request := wire.OperationLogSnapshotRequest{Writer: "desktop", Cursor: cursor}
+	request := wire.OperationLogSnapshotRequest{
+		Writer: "desktop",
+		Cursor: cursor,
+	}
 	if cursor == nil && d.revision != "" {
 		request.Known = &d.revision
 	}
@@ -176,7 +189,9 @@ func (d *desktopModel) run(t *testing.T, window time.Duration) {
 			d.taken += len(raw) + 4
 			switch *response.Id {
 			case d.watching:
-				var seen struct{ Sequence string }
+				var seen struct {
+					Sequence string
+				}
 				must(t, json.Unmarshal(response.Result.Data, &seen))
 				if seen.Sequence != "" && seen.Sequence != d.after {
 					d.after = seen.Sequence
@@ -240,8 +255,9 @@ func measured(t *testing.T, state string, d *desktopModel) {
 }
 
 type usage struct {
-	cpu, switches int
-	io            map[string]int
+	cpu      int
+	switches int
+	io       map[string]int
 }
 
 func process(t *testing.T, pid int) usage {
@@ -280,7 +296,10 @@ func process(t *testing.T, pid int) usage {
 	return out
 }
 
-type occupancy struct{ files, bytes int }
+type occupancy struct {
+	files int
+	bytes int
+}
 
 func occupied(t *testing.T, root string) occupancy {
 	t.Helper()

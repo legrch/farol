@@ -102,7 +102,10 @@ func TestOuterPolicyAndInstalledRelease(t *testing.T) {
 				}
 			}
 			updater := New(backend)
-			if update.Possible(updater.Place()) != tc.possible || tc.possible && updater.Installed() != (update.Release{Version: "1.2.3", Build: "78"}) {
+			if update.Possible(updater.Place()) != tc.possible || tc.possible && updater.Installed() != (update.Release{
+				Version: "1.2.3",
+				Build:   "78",
+			}) {
 				t.Fatalf("place %+v, installed %+v", updater.Place(), updater.Installed())
 			}
 		})

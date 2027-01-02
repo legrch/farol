@@ -8,7 +8,7 @@ import (
 
 	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -29,25 +29,29 @@ type record struct {
 // the application entry's fields in its order, so the conversion between them
 // stops compiling when the two differ.
 type writeRecord struct {
-	Scope                      journal.Scope
-	PreviousRevision, Revision uint64
-	Entry                      entryRecord
+	Scope            journal.Scope
+	PreviousRevision uint64
+	Revision         uint64
+	Entry            entryRecord
 }
 
 type entryRecord struct {
-	Binding                      turn.TurnBinding
-	Kind                         journal.Kind
-	Before, After                turn.Snapshot
-	IntentDigest, CallID, Effect string
-	Closed                       bool
-	Quiescence                   turn.QuiescenceEvidence
-	Disposal                     turn.DisposalEvidence
-	ResultPublication            journal.ResultPublication `json:",omitzero"`
+	Binding           turn.TurnBinding
+	Kind              journal.Kind
+	Before            turn.Snapshot
+	After             turn.Snapshot
+	IntentDigest      string
+	CallID            string
+	Effect            string
+	Closed            bool
+	Quiescence        turn.QuiescenceEvidence
+	Disposal          turn.DisposalEvidence
+	ResultPublication journal.ResultPublication `json:",omitzero"`
 }
 
 // writeList is the stored list of writes. An absent list stays absent in both
 // directions, and an unknown field of a write is refused as elsewhere.
-type writeList []repo.JournalWrite
+type writeList []repoport.JournalWrite
 
 func (l writeList) MarshalJSON() ([]byte, error) {
 	var stored []writeRecord
@@ -55,7 +59,12 @@ func (l writeList) MarshalJSON() ([]byte, error) {
 		stored = make([]writeRecord, len(l))
 	}
 	for n, w := range l {
-		stored[n] = writeRecord{Scope: w.Scope, PreviousRevision: w.PreviousRevision, Revision: w.Revision, Entry: entryRecord(w.Entry)}
+		stored[n] = writeRecord{
+			Scope:            w.Scope,
+			PreviousRevision: w.PreviousRevision,
+			Revision:         w.Revision,
+			Entry:            entryRecord(w.Entry),
+		}
 	}
 	return json.Marshal(stored)
 }
@@ -78,7 +87,12 @@ func (l *writeList) UnmarshalJSON(raw []byte) error {
 		if err := decoder.Decode(&w); err != nil {
 			return err
 		}
-		*l = append(*l, repo.JournalWrite{Scope: w.Scope, PreviousRevision: w.PreviousRevision, Revision: w.Revision, Entry: repo.JournalEntry(w.Entry)})
+		*l = append(*l, repoport.JournalWrite{
+			Scope:            w.Scope,
+			PreviousRevision: w.PreviousRevision,
+			Revision:         w.Revision,
+			Entry:            repoport.JournalEntry(w.Entry),
+		})
 	}
 	return nil
 }
@@ -124,7 +138,7 @@ func validate(value record, limits Limits) error {
 	}
 	bindings := make(map[string]turn.TurnBinding)
 	promoted := make(map[string]bool)
-	pending := repo.JournalEntry{}
+	pending := repoport.JournalEntry{}
 	proofs := make(map[string]journal.RetirementTurn)
 	unresolvedCalls := make(map[string]string)
 	for n, w := range value.Writes {
@@ -153,7 +167,10 @@ func validate(value record, limits Limits) error {
 				return Invalid
 			}
 			bindings[i.OperationID] = e.Binding
-			proofs[i.OperationID] = journal.RetirementTurn{Binding: e.Binding, Snapshot: after}
+			proofs[i.OperationID] = journal.RetirementTurn{
+				Binding:  e.Binding,
+				Snapshot: after,
+			}
 			continue
 		}
 		if bindings[i.OperationID] != e.Binding || (e.Kind != journal.PromoteConversation && e.IntentDigest != "") {
@@ -218,7 +235,7 @@ func validate(value record, limits Limits) error {
 		if expectedEffect != "" {
 			pending = e
 		} else {
-			pending = repo.JournalEntry{}
+			pending = repoport.JournalEntry{}
 		}
 	}
 	if err := validatePlans(value, limits, bindings); err != nil {
@@ -227,7 +244,7 @@ func validate(value record, limits Limits) error {
 	return validateRetirement(value, limits, proofs, pending.Effect != "" || len(unresolvedCalls) != 0)
 }
 
-func transition(q *turn.Queue, e repo.JournalEntry, before turn.Snapshot, pending repo.JournalEntry) (turn.Snapshot, error) {
+func transition(q *turn.Queue, e repoport.JournalEntry, before turn.Snapshot, pending repoport.JournalEntry) (turn.Snapshot, error) {
 	i, b := before.Identity, before.Binding
 	switch e.Kind {
 	case journal.Enqueue, journal.PromoteConversation:
@@ -299,7 +316,15 @@ func transition(q *turn.Queue, e repo.JournalEntry, before turn.Snapshot, pendin
 }
 
 func identity(b turn.TurnBinding) turn.Identity {
-	return turn.Identity{ProfileID: b.ProfileID, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TurnID: b.TurnID, OperationID: b.OperationID, Generation: b.TurnGeneration}
+	return turn.Identity{
+		ProfileID:   b.ProfileID,
+		OwnerID:     b.OwnerID,
+		SessionID:   b.SessionID,
+		TaskID:      b.TaskID,
+		TurnID:      b.TurnID,
+		OperationID: b.OperationID,
+		Generation:  b.TurnGeneration,
+	}
 }
 func validBinding(b turn.TurnBinding, s journal.Scope) bool {
 	if b.ProfileID != s.ProfileID || b.BackendGeneration != s.BackendGeneration || b.TurnGeneration == 0 {

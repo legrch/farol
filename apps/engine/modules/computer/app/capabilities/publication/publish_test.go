@@ -7,13 +7,15 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
-type selection struct{ name string }
+type selection struct {
+	name string
+}
 
 // publishable withdraws the fence once and scripts a Store that accepts
 // the expected revision 4 for generation 3.
@@ -23,11 +25,25 @@ func publishable(t *testing.T) (*harness, func(context.Context) (*publication.Pr
 	if _, err := h.svc.Withdraw(); err != nil {
 		t.Fatal(err)
 	}
-	h.status = repo.ApprovalStatus{Revision: 5, Generation: 3, ApprovalPresent: true}
+	h.status = repoport.ApprovalStatus{
+		Revision:        5,
+		Generation:      3,
+		ApprovalPresent: true,
+	}
 	task := &selection{name: "task"}
 	return h, func(context.Context) (*publication.Prepared, error) {
-		return &publication.Prepared{Approval: authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3}, Task: task, Fence: "1",
-			ExpectedRevision: "4", SettingsRevision: "9", Renewable: true}, nil
+		return &publication.Prepared{
+			Approval: authority.Approval{
+				OwnerID:    "owner",
+				ComputerID: "computer",
+				Generation: 3,
+			},
+			Task:             task,
+			Fence:            "1",
+			ExpectedRevision: "4",
+			SettingsRevision: "9",
+			Renewable:        true,
+		}, nil
 	}
 }
 
@@ -39,8 +55,19 @@ func TestPublishInstallsTheAcknowledgedRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := identity.Publication{Fence: "1", StoreRevision: "5", SettingsRevision: "9", Generation: "3", ApprovalDigest: "digest-3", PublishOperationID: "op"}
-	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3}
+	want := identity.Publication{
+		Fence:              "1",
+		StoreRevision:      "5",
+		SettingsRevision:   "9",
+		Generation:         "3",
+		ApprovalDigest:     "digest-3",
+		PublishOperationID: "op",
+	}
+	approval := authority.Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: 3,
+	}
 	known := h.svc.known
 	if out != want || known == nil || known.Publication != want || !reflect.DeepEqual(known.Approval, approval) ||
 		known.Task.(*selection).name != "task" || !known.Renewable || known.Current != nil || known.RefreshCount != 0 {
@@ -74,20 +101,48 @@ func TestPublishRefusesBeforeTheClaim(t *testing.T) {
 			return nil
 		},
 			want: unavailable},
-		"prepare refusal": {prepare: func(func(context.Context) (*publication.Prepared, error)) func(context.Context) (*publication.Prepared, error) {
-			return func(context.Context) (*publication.Prepared, error) { return nil, failed }
-		}, want: func(err error) bool { return errors.Is(err, failed) }, called: true},
-		"nil prepared": {prepare: func(func(context.Context) (*publication.Prepared, error)) func(context.Context) (*publication.Prepared, error) {
-			return func(context.Context) (*publication.Prepared, error) { return nil, nil }
-		}, want: unavailable, called: true},
-		"cancelled in prepare": {ctx: during, prepare: edit(func(*publication.Prepared) { stop() }), want: unavailable, called: true},
-		"fence":                {prepare: edit(func(p *publication.Prepared) { p.Fence = "x" }), want: syntax, called: true},
-		"revision":             {prepare: edit(func(p *publication.Prepared) { p.ExpectedRevision = "-1" }), want: syntax, called: true},
-		"not withdrawn":        {prepare: edit(func(p *publication.Prepared) { p.Fence = "2" }), want: unavailable, called: true},
-		"active":               {edit: func(h *harness) { h.svc.activation.Active = true }, want: unavailable, called: true},
-		"republished": {edit: func(h *harness) { h.svc.known = &publication.Known{Publication: identity.Publication{Fence: "1"}} },
-			want: unavailable, called: true},
-		"claim": {edit: func(h *harness) { h.refuse = errStatus }, want: func(err error) bool { return errors.Is(err, errStatus) }, called: true},
+		"prepare refusal": {
+			prepare: func(func(context.Context) (*publication.Prepared, error)) func(context.Context) (*publication.Prepared, error) {
+				return func(context.Context) (*publication.Prepared, error) { return nil, failed }
+			},
+			want:   func(err error) bool { return errors.Is(err, failed) },
+			called: true,
+		},
+		"nil prepared": {
+			prepare: func(func(context.Context) (*publication.Prepared, error)) func(context.Context) (*publication.Prepared, error) {
+				return func(context.Context) (*publication.Prepared, error) { return nil, nil }
+			},
+			want:   unavailable,
+			called: true,
+		},
+		"cancelled in prepare": {
+			ctx:     during,
+			prepare: edit(func(*publication.Prepared) { stop() }),
+			want:    unavailable,
+			called:  true,
+		},
+		"fence": {prepare: edit(func(p *publication.Prepared) { p.Fence = "x" }), want: syntax, called: true},
+		"revision": {
+			prepare: edit(func(p *publication.Prepared) { p.ExpectedRevision = "-1" }),
+			want:    syntax,
+			called:  true,
+		},
+		"not withdrawn": {
+			prepare: edit(func(p *publication.Prepared) { p.Fence = "2" }),
+			want:    unavailable,
+			called:  true,
+		},
+		"active": {edit: func(h *harness) { h.svc.activation.Active = true }, want: unavailable, called: true},
+		"republished": {
+			edit:   func(h *harness) { h.svc.known = &publication.Known{Publication: identity.Publication{Fence: "1"}} },
+			want:   unavailable,
+			called: true,
+		},
+		"claim": {
+			edit:   func(h *harness) { h.refuse = errStatus },
+			want:   func(err error) bool { return errors.Is(err, errStatus) },
+			called: true,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h, prepare := publishable(t)
@@ -154,12 +209,20 @@ func TestPublishClassifiesTheStoreOutcome(t *testing.T) {
 		"status error":        {edit: func(h *harness) { h.statusErr = errStatus }, want: errPubUnknown, poison: true},
 		"status revision":     {edit: func(h *harness) { h.status.Revision = 6 }, want: errPubUnknown, poison: true},
 		"status generation":   {edit: func(h *harness) { h.status.Generation = 4 }, want: errPubUnknown, poison: true},
-		"status absent":       {edit: func(h *harness) { h.status.ApprovalPresent = false }, want: errPubUnknown, poison: true},
-		"digest":              {edit: func(h *harness) { h.digestErr = digest }, want: digest, poison: true},
-		"crossed": {edit: func(h *harness) {
-			h.statusErr = nil
-			h.afterClaim = func() { h.svc.activation.Revision++ }
-		}, want: errPubUnknown, poison: true},
+		"status absent": {
+			edit:   func(h *harness) { h.status.ApprovalPresent = false },
+			want:   errPubUnknown,
+			poison: true,
+		},
+		"digest": {edit: func(h *harness) { h.digestErr = digest }, want: digest, poison: true},
+		"crossed": {
+			edit: func(h *harness) {
+				h.statusErr = nil
+				h.afterClaim = func() { h.svc.activation.Revision++ }
+			},
+			want:   errPubUnknown,
+			poison: true,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h, prepare := publishable(t)

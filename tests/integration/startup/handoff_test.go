@@ -13,13 +13,13 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
+	launchcli "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/invocation"
@@ -35,7 +35,10 @@ func selected(t *testing.T, started nativeLaunch) nativeLaunch {
 	if err := os.Mkdir(temporary, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	started.CodexRead = &launch.Read{HostID: "codex", TrustedTemp: temporary}
+	started.CodexRead = &launchcli.Read{
+		HostID:      "codex",
+		TrustedTemp: temporary,
+	}
 	return started
 }
 
@@ -80,12 +83,19 @@ func TestTheOwnersCallsNeedNoRightAndEndWithTheRun(t *testing.T) {
 	if err := os.Mkdir(temporary, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	started.CodexRead = &launch.Read{HostID: "codex", TrustedTemp: temporary}
+	started.CodexRead = &launchcli.Read{
+		HostID:      "codex",
+		TrustedTemp: temporary,
+	}
 	runtime := role.Start(t, started, role.Generation)
 	if out := runtime.Call(t, "task.owner.list", "", struct{}{}); out.Status != "ok" || string(out.Data) != `{"rows":[]}` {
 		t.Fatal("list", out.Status, out.Code, string(out.Data))
 	}
-	press := wire.TaskHandoffStop{TaskId: "t-000000000000000000000000", DispatchId: "dispatch", DeadlineMillis: strconv.FormatInt(time.Now().Add(15*time.Second).UnixMilli(), 10)}
+	press := wire.TaskHandoffStop{
+		TaskId:         "t-000000000000000000000000",
+		DispatchId:     "dispatch",
+		DeadlineMillis: strconv.FormatInt(time.Now().Add(15*time.Second).UnixMilli(), 10),
+	}
 	if out := runtime.Call(t, "task.owner.stop", "press", press); out.Status != "refused" || out.Code != domain.ErrNotFound.Error() {
 		t.Fatal("stop", out.Status, out.Code)
 	}
@@ -108,11 +118,17 @@ func TestTheRightsOfASlotDecideItsHandoffMethods(t *testing.T) {
 		"create alone":  {rights: task.HandoffRights{Create: true}},
 		"control alone": {rights: task.HandoffRights{Control: true}},
 		"see":           {task.HandoffRights{See: true}, reads},
-		"start":         {task.HandoffRights{See: true, Create: true}, append([]string{"task.handoff.create"}, reads...)},
-		"control":       {task.HandoffRights{See: true, Control: true}, append([]string{"task.handoff.create", "task.handoff.message", "task.handoff.continue", "task.handoff.stop"}, reads...)},
+		"start": {task.HandoffRights{
+			See:    true,
+			Create: true,
+		}, append([]string{"task.handoff.create"}, reads...)},
+		"control": {task.HandoffRights{
+			See:     true,
+			Control: true,
+		}, append([]string{"task.handoff.create", "task.handoff.message", "task.handoff.continue", "task.handoff.stop"}, reads...)},
 	} {
 		t.Run(name, func(t *testing.T) {
-			methods, err := invocation.Open(container.HandoffCalls(handoff.New(unasked(c.rights))))
+			methods, err := invocation.Open(container.HandoffCalls(handoffsvc.New(unasked(c.rights))))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -125,18 +141,33 @@ func TestTheRightsOfASlotDecideItsHandoffMethods(t *testing.T) {
 
 // unasked is a whole composition of the handoff's service that nothing is asked
 // of: its methods are registered and never called.
-func unasked(rights task.HandoffRights) handoff.Deps {
+func unasked(rights task.HandoffRights) handoffsvc.Deps {
 	lease := func(context.Context) (time.Time, func(context.Context) error, error) {
 		return time.Time{}, nil, domain.ErrUnavailable
 	}
-	return handoff.Deps{Rights: rights,
-		Run:       struct{ capability.HandoffRun }{},
-		Grants:    struct{ capability.HandoffGrants }{},
-		Budget:    struct{ capability.Budget }{},
-		Revisions: struct{ client.Revisions }{},
-		Clock:     systemclock.System{}, WithDeadline: context.WithDeadline,
-		Slot: capability.HandoffSlot{Client: task.ChatGPT, Read: lease, Write: lease,
+	return handoffsvc.Deps{
+		Rights: rights,
+		Run: struct {
+			capabilityport.HandoffRun
+		}{},
+		Grants: struct {
+			capabilityport.HandoffGrants
+		}{},
+		Budget: struct {
+			capabilityport.Budget
+		}{},
+		Revisions: struct {
+			clientport.Revisions
+		}{},
+		Clock:        systemclock.System{},
+		WithDeadline: context.WithDeadline,
+		Slot: capabilityport.HandoffSlot{
+			Client:    task.ChatGPT,
+			Read:      lease,
+			Write:     lease,
 			Project:   func(context.Context, publication.AgentProject) (bool, error) { return false, domain.ErrUnavailable },
 			Published: func(context.Context) error { return nil },
-			Stopped:   func(context.Context) func(context.Context) bool { return nil }}}
+			Stopped:   func(context.Context) func(context.Context) bool { return nil },
+		},
+	}
 }

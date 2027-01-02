@@ -138,8 +138,15 @@ func load(dir, goos string, patterns []string) (*program, []*ast.File, error) {
 		// Methods that the standard library asks for through an interface that no
 		// export data shows: errors, flag, encoding/json and net/http.
 		anyNamed: map[string]bool{
-			"Is": true, "As": true, "Unwrap": true, "IsBoolFlag": true, "IsZero": true,
-			"SetReadDeadline": true, "SetWriteDeadline": true, "EnableFullDuplex": true, "FlushError": true,
+			"Is":               true,
+			"As":               true,
+			"Unwrap":           true,
+			"IsBoolFlag":       true,
+			"IsZero":           true,
+			"SetReadDeadline":  true,
+			"SetWriteDeadline": true,
+			"EnableFullDuplex": true,
+			"FlushError":       true,
 		},
 	}
 	exports := map[string]string{}
@@ -186,7 +193,11 @@ func load(dir, goos string, patterns []string) (*program, []*ast.File, error) {
 			parsed = append(parsed, file)
 		}
 		config := types.Config{
-			Importer:  imports{own: own, exported: exported, renamed: entry.ImportMap},
+			Importer: imports{
+				own:      own,
+				exported: exported,
+				renamed:  entry.ImportMap,
+			},
 			Sizes:     types.SizesFor("gc", runtime.GOARCH),
 			GoVersion: "go" + entry.Module.GoVersion,
 		}
@@ -471,7 +482,11 @@ func (p *program) describe(declaration *ast.FuncDecl, function *types.Func) (Fun
 		}
 	}
 	file, err := p.relative(p.fset.Position(declaration.Pos()).Filename)
-	return Function{Name: name, Package: p.within(function), File: file}, err
+	return Function{
+		Name:    name,
+		Package: p.within(function),
+		File:    file,
+	}, err
 }
 
 // unused answers what the program does not reach, and what is left of it when
@@ -518,5 +533,9 @@ func search(dir, goos string, patterns []string, keep func(Function) bool) (resu
 	loaded.connect(files)
 	loaded.satisfied()
 	all, beside, err := loaded.unused(keep)
-	return result{functions: all, beside: beside, files: loaded.files}, err
+	return result{
+		functions: all,
+		beside:    beside,
+		files:     loaded.files,
+	}, err
 }

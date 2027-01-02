@@ -9,13 +9,17 @@ import (
 // confirmed it, until a newer Stop or preparation. A new owner knows nothing,
 // so it answers unconfirmed.
 type State struct {
-	stops, preparations, published int
-	confirmed, fresh               *int
+	stops        int
+	preparations int
+	published    int
+	confirmed    *int
+	fresh        *int
 }
 
 // Confirmed is the proof of the Stop this owner confirmed.
 type Confirmed struct {
-	Stop, Preparation int
+	Stop        int
+	Preparation int
 	// published is how many preparations had started to publish.
 	published int
 }
@@ -67,7 +71,11 @@ func (s *State) Stop() {
 
 // Observed captures what a confirmation has to still find afterwards.
 func (s *State) Observed() Confirmed {
-	return Confirmed{Stop: s.stops, Preparation: s.preparations, published: s.published}
+	return Confirmed{
+		Stop:        s.stops,
+		Preparation: s.preparations,
+		published:   s.published,
+	}
 }
 
 // Confirm records the Stop that was proven, unless a newer Stop or preparation

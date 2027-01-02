@@ -24,11 +24,15 @@ type Start struct {
 type HistorySelection struct {
 	// Retiring reports a start with a retirement owner, Fresh one with a new
 	// session, and StoreMode how its stores opened.
-	Retiring, Fresh bool
-	StoreMode       StoreMode
+	Retiring  bool
+	Fresh     bool
+	StoreMode StoreMode
 	// The compositions: the reader authority, one of the two readers, and the
 	// retired archive.
-	Authority, Empty, Recorded, Archive func() error
+	Authority func() error
+	Empty     func() error
+	Recorded  func() error
+	Archive   func() error
 }
 
 // SelectHistory composes history only for a start that can have one: with a

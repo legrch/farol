@@ -4,7 +4,7 @@ import (
 	"context"
 	"slices"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
+	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -26,7 +26,7 @@ func (s *Server) Guide(ctx context.Context, in *computerv1.FolderGuideRequest) (
 		!validContinuation(in) {
 		return nil, invocation.ErrRequest
 	}
-	result, err := s.guide.Guide(ctx, guide.GuideCommand{Request: choices(in)})
+	result, err := s.guide.Guide(ctx, guidesvc.GuideCommand{Request: choices(in)})
 	if err != nil {
 		return nil, err
 	}
@@ -44,20 +44,37 @@ func validContinuation(in *computerv1.FolderGuideRequest) bool {
 
 func choices(in *computerv1.FolderGuideRequest) access.Request {
 	return access.Request{
-		OperationID: in.GetOperationId(), WorkspaceID: in.GetWorkspaceId(),
-		Access: in.GetAccess(), Commands: in.GetCommands(), PreviousCommands: in.GetPreviousCommands(), CommandGeneration: in.CommandGeneration, FilePolicy: in.GetFilePolicy(),
-		GitHistoryApproved: in.GitHistoryApproved, Generation: in.GetGeneration(),
-		ConnectorGeneration: in.GetConnectorGeneration(), FolderIDs: slices.Clone(in.GetFolderIds()),
-		BuildID: in.GetBuildId(), TunnelID: in.GetTunnelId(), Credential: in.GetCredential(),
-		ExecutableSHA256: in.GetExecutableSha256(), SelectedApp: in.GetSelectedApp(),
-		Continues: in.GetContinues(), PreviousRuntime: in.GetPreviousRuntime(),
+		OperationID:         in.GetOperationId(),
+		WorkspaceID:         in.GetWorkspaceId(),
+		Access:              in.GetAccess(),
+		Commands:            in.GetCommands(),
+		PreviousCommands:    in.GetPreviousCommands(),
+		CommandGeneration:   in.CommandGeneration,
+		FilePolicy:          in.GetFilePolicy(),
+		GitHistoryApproved:  in.GitHistoryApproved,
+		Generation:          in.GetGeneration(),
+		ConnectorGeneration: in.GetConnectorGeneration(),
+		FolderIDs:           slices.Clone(in.GetFolderIds()),
+		BuildID:             in.GetBuildId(),
+		TunnelID:            in.GetTunnelId(),
+		Credential:          in.GetCredential(),
+		ExecutableSHA256:    in.GetExecutableSha256(),
+		SelectedApp:         in.GetSelectedApp(),
+		Continues:           in.GetContinues(),
+		PreviousRuntime:     in.GetPreviousRuntime(),
 	}
 }
 
 func progress(answer access.Answer) *computerv1.FolderGuideAnswer {
 	return &computerv1.FolderGuideAnswer{
-		Status: "done", OperationId: answer.OperationID, State: answer.State,
-		Step: optional(answer.Step), Code: optional(answer.Code), WorkspaceId: optional(answer.WorkspaceID),
-		Reconnected: answer.Reconnected, LeftStopped: answer.LeftStopped, Saved: answer.Saved,
+		Status:      "done",
+		OperationId: answer.OperationID,
+		State:       answer.State,
+		Step:        optional(answer.Step),
+		Code:        optional(answer.Code),
+		WorkspaceId: optional(answer.WorkspaceID),
+		Reconnected: answer.Reconnected,
+		LeftStopped: answer.LeftStopped,
+		Saved:       answer.Saved,
 	}
 }

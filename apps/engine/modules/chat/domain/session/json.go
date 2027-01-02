@@ -62,7 +62,10 @@ func Copy(value any) any {
 	case codec.Object:
 		out := make(codec.Object, len(v))
 		for i, member := range v {
-			out[i] = codec.Member{Name: member.Name, Value: Copy(member.Value)}
+			out[i] = codec.Member{
+				Name:  member.Name,
+				Value: Copy(member.Value),
+			}
 		}
 		return out
 	}

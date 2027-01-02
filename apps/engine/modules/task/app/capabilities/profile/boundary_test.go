@@ -137,7 +137,10 @@ func TestRecheckDispatchOfAParentlessTaskRefuses(t *testing.T) {
 		}},
 		"grant-withdrawn": {broken, func(f *handoffFixture, _ *fixtureRoute, _ *task.Intent) { f.authority.recheck = broken }},
 		"foreign-parent": {domain.ErrIdentity, func(_ *handoffFixture, _ *fixtureRoute, i *task.Intent) {
-			i.Parent = task.Parent{ThreadID: "a", TurnID: "b"}
+			i.Parent = task.Parent{
+				ThreadID: "a",
+				TurnID:   "b",
+			}
 		}},
 		"not-pending": {domain.ErrState, func(_ *handoffFixture, r *fixtureRoute, _ *task.Intent) { r.state.Pending = "other" }},
 		"ended": {domain.ErrState, func(_ *handoffFixture, r *fixtureRoute, _ *task.Intent) {
@@ -189,7 +192,10 @@ func TestRecheckDispatchOfAParentlessTaskStopsAtTheFirstRefusal(t *testing.T) {
 		{"closed", every, "", 0, domain.ErrUnavailable, func(f *handoffFixture, _ *fixtureRoute, _ *task.Intent) { f.closed.Store(true) }},
 		{"binding", every, "", 0, domain.ErrIdentity, func(_ *handoffFixture, _ *fixtureRoute, i *task.Intent) { i.Binding.Model = "other" }},
 		{"parent-identity", every, "", 0, domain.ErrIdentity, func(_ *handoffFixture, _ *fixtureRoute, i *task.Intent) {
-			i.Parent = task.Parent{ThreadID: "a", TurnID: "b"}
+			i.Parent = task.Parent{
+				ThreadID: "a",
+				TurnID:   "b",
+			}
 		}},
 		{"admission", every, "", 0, domain.ErrIdentity, func(_ *handoffFixture, _ *fixtureRoute, i *task.Intent) { i.Admission.TaskID = "other" }},
 		{"action", every, "", 0, domain.ErrIdentity, func(_ *handoffFixture, _ *fixtureRoute, i *task.Intent) { i.Action = task.Resume }},

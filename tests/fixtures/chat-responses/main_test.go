@@ -54,9 +54,17 @@ func TestControlledFixtureUsesRealGoWireAndClassifiesLostSend(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				req := wire.Request{Jsonrpc: "2.0", Id: id, Method: method, Params: wire.Call{Body: raw}}
+				req := wire.Request{
+					Jsonrpc: "2.0",
+					Id:      id,
+					Method:  method,
+					Params:  wire.Call{Body: raw},
+				}
 				if method != "core.handshake" {
-					req.Params.Context = &wire.Context{ProfileId: "profile", BackendGeneration: "backend"}
+					req.Params.Context = &wire.Context{
+						ProfileId:         "profile",
+						BackendGeneration: "backend",
+					}
 				}
 				if effect {
 					op := "operation-" + strconv.Itoa(sequence)
@@ -86,16 +94,49 @@ func TestControlledFixtureUsesRealGoWireAndClassifiesLostSend(t *testing.T) {
 				}
 				return r.Result.Data
 			}
-			ok(call("core.handshake", wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: 0, BuildId: fixtureBuild, ProfileId: "profile"}, false))
-			selection := wire.BrowserSelection{Provider: "farol", Alias: "chatgpt", AccountId: "controlled-account", ModelId: "controlled-model", Effort: "low", Mode: "standard"}
-			request := wire.ChatCreate{SessionId: "session", Prompt: "Controlled fixture question", Selection: selection, Resolution: wire.BrowserResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", RequestedMode: "standard", ConfigSHA256: strings.Repeat("a", 64), TranslationId: "configured", Resolved: selection}, Required: wire.BrowserRequiredControls{Model: true, Effort: true, Mode: true}}
+			ok(call("core.handshake", wire.Handshake{
+				ProtocolMajor: wire.ProtocolMajor,
+				ProtocolMinor: 0,
+				BuildId:       fixtureBuild,
+				ProfileId:     "profile",
+			}, false))
+			selection := wire.BrowserSelection{
+				Provider:  "farol",
+				Alias:     "chatgpt",
+				AccountId: "controlled-account",
+				ModelId:   "controlled-model",
+				Effort:    "low",
+				Mode:      "standard",
+			}
+			request := wire.ChatCreate{
+				SessionId: "session",
+				Prompt:    "Controlled fixture question",
+				Selection: selection,
+				Resolution: wire.BrowserResolution{
+					RequestedAlias:    "chatgpt",
+					RequestedExecutor: "browser",
+					RequestedEffort:   "low",
+					RequestedMode:     "standard",
+					ConfigSHA256:      strings.Repeat("a", 64),
+					TranslationId:     "configured",
+					Resolved:          selection,
+				},
+				Required: wire.BrowserRequiredControls{
+					Model:  true,
+					Effort: true,
+					Mode:   true,
+				},
+			}
 			var handle wire.ChatHandle
 			if json.Unmarshal(ok(call("chat.conversation.create", request, true)), &handle) != nil {
 				t.Fatal("handle")
 			}
 			deadline := strconv.FormatInt(time.Now().Add(10*time.Second).UnixMilli(), 10)
 			// The first progress sends the turn, and looks at no page.
-			ok(call("chat.conversation.observe", wire.ChatAction{HandleId: handle.HandleId, DeadlineMillis: deadline}, true))
+			ok(call("chat.conversation.observe", wire.ChatAction{
+				HandleId:       handle.HandleId,
+				DeadlineMillis: deadline,
+			}, true))
 			if sent := stats.snapshot(); sent.PhysicalSendAttempts != 1 || sent.Observations != 0 {
 				t.Fatal("not sent", sent)
 			}
@@ -103,7 +144,10 @@ func TestControlledFixtureUsesRealGoWireAndClassifiesLostSend(t *testing.T) {
 				// The command handled the unknown result successfully, which is not
 				// provider acceptance. Go emits a failure frame and retains unknown.
 				var failed wire.ChatFrames
-				if json.Unmarshal(ok(call("chat.conversation.events", wire.ChatEventsRequest{HandleId: handle.HandleId, AfterSequence: "0"}, false)), &failed) != nil {
+				if json.Unmarshal(ok(call("chat.conversation.events", wire.ChatEventsRequest{
+					HandleId:      handle.HandleId,
+					AfterSequence: "0",
+				}, false)), &failed) != nil {
 					t.Fatal("failure frames")
 				}
 				found := false
@@ -122,10 +166,16 @@ func TestControlledFixtureUsesRealGoWireAndClassifiesLostSend(t *testing.T) {
 				}
 			} else {
 				for range 2 {
-					ok(call("chat.conversation.observe", wire.ChatAction{HandleId: handle.HandleId, DeadlineMillis: deadline}, true))
+					ok(call("chat.conversation.observe", wire.ChatAction{
+						HandleId:       handle.HandleId,
+						DeadlineMillis: deadline,
+					}, true))
 				}
 				var frames wire.ChatFrames
-				if json.Unmarshal(ok(call("chat.conversation.events", wire.ChatEventsRequest{HandleId: handle.HandleId, AfterSequence: "0"}, false)), &frames) != nil {
+				if json.Unmarshal(ok(call("chat.conversation.events", wire.ChatEventsRequest{
+					HandleId:      handle.HandleId,
+					AfterSequence: "0",
+				}, false)), &frames) != nil {
 					t.Fatal("frames")
 				}
 				useful := false
@@ -193,9 +243,17 @@ func TestControlledReadinessDoesNotGrantProtocolAdmission(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		request := wire.Request{Jsonrpc: "2.0", Id: fixtureID(sequence), Method: method, Params: wire.Call{Body: raw}}
+		request := wire.Request{
+			Jsonrpc: "2.0",
+			Id:      fixtureID(sequence),
+			Method:  method,
+			Params:  wire.Call{Body: raw},
+		}
 		if method != "core.handshake" {
-			request.Params.Context = &wire.Context{ProfileId: "profile", BackendGeneration: "backend"}
+			request.Params.Context = &wire.Context{
+				ProfileId:         "profile",
+				BackendGeneration: "backend",
+			}
 		}
 		raw, err = json.Marshal(request)
 		if err != nil {
@@ -218,7 +276,12 @@ func TestControlledReadinessDoesNotGrantProtocolAdmission(t *testing.T) {
 	if before.Error == nil || before.Error.Code != -32001 || before.Result != nil {
 		t.Fatal("readiness admitted an unauthenticated request", before)
 	}
-	handshake := call("core.handshake", wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: 0, BuildId: fixtureBuild, ProfileId: "profile"})
+	handshake := call("core.handshake", wire.Handshake{
+		ProtocolMajor: wire.ProtocolMajor,
+		ProtocolMinor: 0,
+		BuildId:       fixtureBuild,
+		ProfileId:     "profile",
+	})
 	if handshake.Result == nil || handshake.Result.Status != "ok" {
 		t.Fatal("real handshake failed", handshake)
 	}

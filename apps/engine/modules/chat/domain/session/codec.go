@@ -9,17 +9,53 @@ func (s Session) Value() codec.Object {
 	var operation, last any
 	if o := s.operation; o != nil {
 		operation = append(o.Request.Value(),
-			codec.Member{Name: "sourceEpoch", Value: float64(o.SourceEpoch)}, codec.Member{Name: "summaryDispatch", Value: string(o.SummaryDispatch)},
-			codec.Member{Name: "checkpointId", Value: orNull(o.CheckpointID)}, codec.Member{Name: "hostContextRef", Value: orNull(o.HostContextRef)})
+			codec.Member{
+				Name:  "sourceEpoch",
+				Value: float64(o.SourceEpoch),
+			}, codec.Member{
+				Name:  "summaryDispatch",
+				Value: string(o.SummaryDispatch),
+			},
+			codec.Member{
+				Name:  "checkpointId",
+				Value: orNull(o.CheckpointID),
+			}, codec.Member{
+				Name:  "hostContextRef",
+				Value: orNull(o.HostContextRef),
+			})
 	}
 	if s.lastCompletedRequest != nil {
 		last = s.lastCompletedRequest.Value()
 	}
 	return codec.Object{
-		{Name: "binding", Value: s.binding.Value()}, {Name: "epoch", Value: float64(s.epoch)}, {Name: "phase", Value: string(s.phase)},
-		{Name: "operation", Value: operation}, {Name: "lastCheckpointId", Value: orNull(s.lastCheckpointID)},
-		{Name: "lastCompletedOperationId", Value: orNull(s.lastCompletedOperationID)},
-		{Name: "lastCompletedRequest", Value: last}, {Name: "blockedCode", Value: orNull(s.blockedCode)},
+		{
+			Name:  "binding",
+			Value: s.binding.Value(),
+		}, {
+			Name:  "epoch",
+			Value: float64(s.epoch),
+		}, {
+			Name:  "phase",
+			Value: string(s.phase),
+		},
+		{
+			Name:  "operation",
+			Value: operation,
+		}, {
+			Name:  "lastCheckpointId",
+			Value: orNull(s.lastCheckpointID),
+		},
+		{
+			Name:  "lastCompletedOperationId",
+			Value: orNull(s.lastCompletedOperationID),
+		},
+		{
+			Name:  "lastCompletedRequest",
+			Value: last,
+		}, {
+			Name:  "blockedCode",
+			Value: orNull(s.blockedCode),
+		},
 	}
 }
 

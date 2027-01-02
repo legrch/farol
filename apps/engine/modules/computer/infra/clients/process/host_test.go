@@ -25,10 +25,26 @@ type hostRuntimeFixtureFS struct {
 func fixtureRuntimeNode(p, kind string, mode os.FileMode) hostRuntimeNode {
 	sum := sha256.Sum256([]byte(p))
 	hash := hex.EncodeToString(sum[:])
-	return hostRuntimeNode{Path: p, Kind: kind, Device: "1", Inode: hash[:12], UID: 501, GID: 20, Mode: mode, Size: 10, Links: 1, Modified: "1", Changed: "1", SHA256: hash}
+	return hostRuntimeNode{
+		Path:     p,
+		Kind:     kind,
+		Device:   "1",
+		Inode:    hash[:12],
+		UID:      501,
+		GID:      20,
+		Mode:     mode,
+		Size:     10,
+		Links:    1,
+		Modified: "1",
+		Changed:  "1",
+		SHA256:   hash,
+	}
 }
 func runtimeFixture() *hostRuntimeFixtureFS {
-	f := &hostRuntimeFixtureFS{nodes: map[string]hostRuntimeNode{}, importsByPath: map[string]hostMachOImports{}}
+	f := &hostRuntimeFixtureFS{
+		nodes:         map[string]hostRuntimeNode{},
+		importsByPath: map[string]hostMachOImports{},
+	}
 	for _, p := range []string{"/install", "/install/bin", "/install/lib"} {
 		f.nodes[p] = fixtureRuntimeNode(p, "directory", os.ModeDir|0755)
 	}
@@ -183,7 +199,10 @@ func TestHostRuntimeRefusesGroupWritableInstallationAncestor(t *testing.T) {
 }
 
 func TestHostRuntimeUsesSafeInstalledAlternativeAfterSharedWritableCandidate(t *testing.T) {
-	f := &hostRuntimeFixtureFS{nodes: map[string]hostRuntimeNode{}, importsByPath: map[string]hostMachOImports{}}
+	f := &hostRuntimeFixtureFS{
+		nodes:         map[string]hostRuntimeNode{},
+		importsByPath: map[string]hostMachOImports{},
+	}
 	for _, p := range []string{
 		"/opt", "/opt/homebrew", "/opt/homebrew/bin", "/opt/homebrew/Cellar", "/opt/homebrew/Cellar/git", "/opt/homebrew/Cellar/git/1", "/opt/homebrew/Cellar/git/1/bin", "/opt/homebrew/Cellar/git/1/libexec", "/opt/homebrew/Cellar/git/1/libexec/git-core", "/opt/homebrew/Cellar/git/1/share", "/opt/homebrew/Cellar/git/1/share/git-core", "/opt/homebrew/Cellar/git/1/share/git-core/templates",
 		"/Library", "/Library/Developer", "/Library/Developer/CommandLineTools", "/Library/Developer/CommandLineTools/usr", "/Library/Developer/CommandLineTools/usr/bin", "/Library/Developer/CommandLineTools/usr/libexec", "/Library/Developer/CommandLineTools/usr/libexec/git-core", "/Library/Developer/CommandLineTools/usr/share", "/Library/Developer/CommandLineTools/usr/share/git-core", "/Library/Developer/CommandLineTools/usr/share/git-core/templates",
@@ -216,7 +235,10 @@ func TestHostRuntimeUsesSafeInstalledAlternativeAfterSharedWritableCandidate(t *
 	}
 }
 func TestHostRuntimeSelectsQualifiedCLTBeforeQualifiedHomebrew(t *testing.T) {
-	f := &hostRuntimeFixtureFS{nodes: map[string]hostRuntimeNode{}, importsByPath: map[string]hostMachOImports{}}
+	f := &hostRuntimeFixtureFS{
+		nodes:         map[string]hostRuntimeNode{},
+		importsByPath: map[string]hostMachOImports{},
+	}
 	brewRoot := "/opt/homebrew/Cellar/git/1"
 	cltRoot := "/Library/Developer/CommandLineTools/usr"
 	for _, p := range []string{
@@ -294,7 +316,10 @@ func TestHostRuntimeRefusesUnsafeFilesAndUnknownHardlinks(t *testing.T) {
 }
 func TestHostRuntimeRefusesDependencyEscapeBeforeReadingIt(t *testing.T) {
 	f := runtimeFixture()
-	f.importsByPath["/install/bin/git-real"] = hostMachOImports{fileType: 2, libraries: []string{"/credentials/private"}}
+	f.importsByPath["/install/bin/git-real"] = hostMachOImports{
+		fileType:  2,
+		libraries: []string{"/credentials/private"},
+	}
 	if _, err := buildRuntimeFixture(f); err == nil {
 		t.Fatal("external dependency granted")
 	}

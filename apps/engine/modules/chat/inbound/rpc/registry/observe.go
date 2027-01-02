@@ -3,7 +3,7 @@ package registry
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	registrysvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
@@ -27,8 +27,11 @@ func (s *Server) Observe(ctx context.Context, in *chatv1.RegistryObserve) (*chat
 
 // fact reads the one fact of a request; a request with none or with two has no
 // meaning.
-func fact(in *chatv1.RegistryObserve) (registry.ObserveCommand, bool) {
-	cmd := registry.ObserveCommand{ID: in.GetTaskId(), TurnID: in.GetTurnId()}
+func fact(in *chatv1.RegistryObserve) (registrysvc.ObserveCommand, bool) {
+	cmd := registrysvc.ObserveCommand{
+		ID:     in.GetTaskId(),
+		TurnID: in.GetTurnId(),
+	}
 	facts := 0
 	if in.Window != nil {
 		opened := in.GetWindow() == "opened"
@@ -53,7 +56,10 @@ func fact(in *chatv1.RegistryObserve) (registry.ObserveCommand, bool) {
 
 func continuity(observed *chatv1.RegistryContext) *conversation.ContextSummary {
 	return &conversation.ContextSummary{
-		Presence: conversation.Reported, Epoch: observed.GetEpoch(), Phase: session.Phase(observed.GetPhase()),
-		Source: session.Source(observed.GetSource()), Code: observed.GetCode(),
+		Presence: conversation.Reported,
+		Epoch:    observed.GetEpoch(),
+		Phase:    session.Phase(observed.GetPhase()),
+		Source:   session.Source(observed.GetSource()),
+		Code:     observed.GetCode(),
 	}
 }

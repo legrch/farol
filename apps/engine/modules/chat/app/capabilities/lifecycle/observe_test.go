@@ -11,8 +11,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
@@ -97,8 +97,14 @@ type otherWriter struct {
 }
 
 func newOtherWriter(t *testing.T, s *Capability, j *journalFixture) *otherWriter {
-	w := &otherWriter{t: t, s: s, entered: make(chan struct{}), release: make(chan struct{}), done: make(chan error, 1)}
-	j.hook = func(write repo.JournalWrite) {
+	w := &otherWriter{
+		t:       t,
+		s:       s,
+		entered: make(chan struct{}),
+		release: make(chan struct{}),
+		done:    make(chan error, 1),
+	}
+	j.hook = func(write repoport.JournalWrite) {
 		if write.Entry.Binding.OperationID == route("other").OperationID {
 			close(w.entered)
 			<-w.release
@@ -182,13 +188,19 @@ func TestObservationDuringAnotherWriteTakesTheEventOnce(t *testing.T) {
 					case "answered":
 						w.start()
 					case "before-write":
-						s.deps.Gate = &onceGate{Gate: gate, once: w.start}
+						s.deps.Gate = &onceGate{
+							Gate: gate,
+							once: w.start,
+						}
 					case "after-write":
-						s.deps.Gate = &unlockGate{Gate: gate, released: func() {
-							if !w.started && j.count() > written && s.pending == nil {
-								w.start()
-							}
-						}}
+						s.deps.Gate = &unlockGate{
+							Gate: gate,
+							released: func() {
+								if !w.started && j.count() > written && s.pending == nil {
+									w.start()
+								}
+							},
+						}
 					}
 				}
 				want, taken := domain.ErrLifecycleBusy, uint64(step)
@@ -240,11 +252,14 @@ func TestObservationRepeatsOnlyTheReleaseThatFoundTheJournalBusy(t *testing.T) {
 	}
 	w := newOtherWriter(t, s, j)
 	gate := s.deps.Gate
-	s.deps.Gate = &unlockGate{Gate: gate, released: func() {
-		if !w.started && s.pending == nil && j.writes[j.count()-1].Entry.Kind == "settle" {
-			w.start()
-		}
-	}}
+	s.deps.Gate = &unlockGate{
+		Gate: gate,
+		released: func() {
+			if !w.started && s.pending == nil && j.writes[j.count()-1].Entry.Kind == "settle" {
+				w.start()
+			}
+		},
+	}
 	if err := c.Observe(ctx, 100); !errors.Is(err, domain.ErrLifecycleBusy) {
 		t.Fatalf("Observe with a busy release = %v", err)
 	}
@@ -633,11 +648,16 @@ func TestHomeProviderIdentityIsAdoptedOnlyAfterKnownAcceptedCommit(t *testing.T)
 	if c.providerID != "fixture-conversation" || s.providerOwners[c.providerID] != c.handle.fixed {
 		t.Fatal("accepted CID not owned")
 	}
-	var state capability.CurrentTurn
-	if err := c.handle.WithCurrent(ctx, func(v *capability.CurrentTurn) error { state = *v; return nil }); err != nil {
+	var state capabilityport.CurrentTurn
+	if err := c.handle.WithCurrent(ctx, func(v *capabilityport.CurrentTurn) error { state = *v; return nil }); err != nil {
 		t.Fatal(err)
 	}
-	old := turn.Document{ProviderState: turn.ProviderHome, ViewID: binding.Document.ViewID, ViewGeneration: binding.Document.ViewGeneration, DocumentGeneration: binding.Document.DocumentGeneration}
+	old := turn.Document{
+		ProviderState:      turn.ProviderHome,
+		ViewID:             binding.Document.ViewID,
+		ViewGeneration:     binding.Document.ViewGeneration,
+		DocumentGeneration: binding.Document.DocumentGeneration,
+	}
 	d := state.Turn.Binding.Document
 	if d.ProviderState != turn.ProviderBound || d.ConversationID != c.providerID || d.ViewID != old.ViewID || d.ViewGeneration != old.ViewGeneration || d.DocumentGeneration != old.DocumentGeneration {
 		t.Fatal("adoption changed physical scope")

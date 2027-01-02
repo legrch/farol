@@ -12,7 +12,10 @@ import (
 
 func TestMutationInjectedParentSubstitutionBeforePublication(t *testing.T) {
 	m, f := fakeMutable()
-	r := fakeRequest(mutation.Write{RelativePath: "note.md", Content: "new"})
+	r := fakeRequest(mutation.Write{
+		RelativePath: "note.md",
+		Content:      "new",
+	})
 	checks := 0
 	r.BeforePublish = func(context.Context) error {
 		checks++
@@ -32,7 +35,10 @@ func TestMutationRootWritableByOthersIsAllowedButForeignOwnerRefused(t *testing.
 	for _, mode := range []uint32{0775, 0777} {
 		m, f := fakeMutable()
 		f.work.v.mode = unix.S_IFDIR | mode
-		if _, err := m.Mutate(context.Background(), fakeRequest(mutation.Write{RelativePath: "note.md", Content: "old"})); err != nil || string(f.work.children["note.md"].data) != "old" {
+		if _, err := m.Mutate(context.Background(), fakeRequest(mutation.Write{
+			RelativePath: "note.md",
+			Content:      "old",
+		})); err != nil || string(f.work.children["note.md"].data) != "old" {
 			t.Fatalf("mode %o root refused: %v", mode, err)
 		}
 		if len(f.handles) != 0 {
@@ -41,7 +47,10 @@ func TestMutationRootWritableByOthersIsAllowedButForeignOwnerRefused(t *testing.
 	}
 	m, f := fakeMutable()
 	f.work.v.uid = 7
-	_, err := m.Mutate(context.Background(), fakeRequest(mutation.Write{RelativePath: "note.md", Content: "old"}))
+	_, err := m.Mutate(context.Background(), fakeRequest(mutation.Write{
+		RelativePath: "note.md",
+		Content:      "old",
+	}))
 	nativeCode(t, err, "WORKSPACE_PATH_REFUSED")
 	if len(f.handles) != 0 || f.work.children["note.md"] != nil {
 		t.Fatal("foreign-owned mutation root wrote or leaked")
@@ -51,7 +60,10 @@ func TestMutationRootWritableByOthersIsAllowedButForeignOwnerRefused(t *testing.
 func TestMutationInjectedUnknownParentMkdirAcknowledgement(t *testing.T) {
 	m, f := fakeMutable()
 	f.onMkdir = func(string) error { return errors.New("lost mkdir ACK") }
-	_, err := m.Mutate(context.Background(), fakeRequest(mutation.Write{RelativePath: "nested/note.md", Content: "new"}))
+	_, err := m.Mutate(context.Background(), fakeRequest(mutation.Write{
+		RelativePath: "nested/note.md",
+		Content:      "new",
+	}))
 	nativeCode(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
 	if f.mkdirs != 1 || f.links != 0 || f.swaps != 0 || f.unlinks != 0 {
 		t.Fatal("uncertain parent attempt repeated")
@@ -76,26 +88,29 @@ func TestMutationParentPublicationPureWithdrawalAtMkdir(t *testing.T) {
 		t.Run(route, func(t *testing.T) {
 			m, f, owners, journal, execute := publicationFixture(t, route, "create", "nested/deeper/note.md")
 			var withdrawn chan struct{}
-			m.fs = parentBoundaryFS{fakeMutationFS: f, beforeMkdir: func(name string) {
-				if name != "nested" {
-					t.Fatal("a later directory reached mkdir after withdrawal")
-				}
-				// Exactly after validation, before the modeled visible mkdir.
-				if owners.access.TryLock() {
-					owners.withdrawn = true
-					owners.access.Unlock()
-					t.Error("withdrawal completed before mkdir effect")
-					return
-				}
-				if owners.connector && owners.execution.TryLock() {
-					owners.execution.Unlock()
-					t.Error("execution gate released before mkdir")
-				}
-				withdrawn = make(chan struct{})
-				attempted := make(chan struct{})
-				go func() { close(attempted); owners.withdraw(); close(withdrawn) }()
-				<-attempted
-			}}
+			m.fs = parentBoundaryFS{
+				fakeMutationFS: f,
+				beforeMkdir: func(name string) {
+					if name != "nested" {
+						t.Fatal("a later directory reached mkdir after withdrawal")
+					}
+					// Exactly after validation, before the modeled visible mkdir.
+					if owners.access.TryLock() {
+						owners.withdrawn = true
+						owners.access.Unlock()
+						t.Error("withdrawal completed before mkdir effect")
+						return
+					}
+					if owners.connector && owners.execution.TryLock() {
+						owners.execution.Unlock()
+						t.Error("execution gate released before mkdir")
+					}
+					withdrawn = make(chan struct{})
+					attempted := make(chan struct{})
+					go func() { close(attempted); owners.withdraw(); close(withdrawn) }()
+					<-attempted
+				},
+			}
 			f.onSync = func(_ *fakeNode) error {
 				// Force withdrawal to finish after this authorized mkdir, before
 				// another parent or the target file can be published. Sync is out
@@ -127,7 +142,10 @@ func TestMutationParentPublicationPureWithdrawalAtMkdir(t *testing.T) {
 
 func TestMutationParentPublicationPureRechecksWithdrawnAuthority(t *testing.T) {
 	m, f := fakeMutable()
-	request := fakeRequest(mutation.Write{RelativePath: "nested/note.md", Content: "new"})
+	request := fakeRequest(mutation.Write{
+		RelativePath: "nested/note.md",
+		Content:      "new",
+	})
 	checks := 0
 	withdrawn := false
 	request.BeforePublish = func(context.Context) error {
@@ -154,7 +172,10 @@ func TestMutationParentPublicationPureGuardFailuresNeverRetry(t *testing.T) {
 	for _, name := range []string{"known refusal", "unknown mkdir", "lost guard ACK", "repeated guard", "late guard"} {
 		t.Run(name, func(t *testing.T) {
 			m, f := fakeMutable()
-			request := fakeRequest(mutation.Write{RelativePath: "nested/note.md", Content: "new"})
+			request := fakeRequest(mutation.Write{
+				RelativePath: "nested/note.md",
+				Content:      "new",
+			})
 			var late func() error
 			if name == "known refusal" {
 				f.onMkdir = func(string) error { return unix.EACCES }

@@ -16,7 +16,8 @@ type CheckCommand struct {
 	WorkspaceID        string
 	ExpectedGeneration uint64
 	Expected           *Observation
-	BuildID, CheckID   string
+	BuildID            string
+	CheckID            string
 	RootIdentity       authority.RootIdentity
 	Success            bool
 	WritableByOthers   bool
@@ -37,8 +38,12 @@ func Check(state State, cmd CheckCommand) (Delta, error) {
 	updated.AccessCheck = nil
 	if cmd.Success {
 		updated = folder.WithCheck(updated, snapshot.AccessCheck{
-			CheckID: cmd.CheckID, ComputerGeneration: cmd.ExpectedGeneration, BuildID: cmd.BuildID,
-			VerifiedAt: cmd.At, RootIdentity: cmd.RootIdentity, WritableByOthers: cmd.WritableByOthers,
+			CheckID:            cmd.CheckID,
+			ComputerGeneration: cmd.ExpectedGeneration,
+			BuildID:            cmd.BuildID,
+			VerifiedAt:         cmd.At,
+			RootIdentity:       cmd.RootIdentity,
+			WritableByOthers:   cmd.WritableByOthers,
 		})
 	}
 	next := replace(revise(state), updated)
@@ -46,7 +51,10 @@ func Check(state State, cmd CheckCommand) (Delta, error) {
 	// A missing member inherits legacy verification. Only an explicit null
 	// withdraws it when the typed check was already nil.
 	if !cmd.Success && current.AccessCheck == nil {
-		delta.Folders = append(delta.Folders, Folder{WorkspaceID: current.WorkspaceID, AccessCheck: &Next[snapshot.AccessCheck]{Value: nil}})
+		delta.Folders = append(delta.Folders, Folder{
+			WorkspaceID: current.WorkspaceID,
+			AccessCheck: &Next[snapshot.AccessCheck]{Value: nil},
+		})
 	}
 	return delta, nil
 }
@@ -103,15 +111,19 @@ func Bind(state State, cmd BindCommand) (Delta, error) {
 // VerifyCommand records the owner's verification of a folder. The desktop reads
 // its clock twice, so the folder check and the step keep their own times.
 type VerifyCommand struct {
-	WorkspaceID                string
-	Profile, RuntimeGeneration string
-	BuildID, Protocol, CheckID string
-	CheckedAt, VerifiedAt      string
-	RootIdentity               authority.RootIdentity
-	WritableByOthers           bool
-	GitMetadata                *Next[authority.GitMetadata] // nil: not measured; a nil Value: inside the root
-	ExpectedGeneration         *uint64
-	ExpectedRoot               *string
+	WorkspaceID        string
+	Profile            string
+	RuntimeGeneration  string
+	BuildID            string
+	Protocol           string
+	CheckID            string
+	CheckedAt          string
+	VerifiedAt         string
+	RootIdentity       authority.RootIdentity
+	WritableByOthers   bool
+	GitMetadata        *Next[authority.GitMetadata] // nil: not measured; a nil Value: inside the root
+	ExpectedGeneration *uint64
+	ExpectedRoot       *string
 	// Unmarked says that the check began while no unknown file effect was marked,
 	// so that it says nothing about one marked since.
 	Unmarked bool
@@ -137,8 +149,12 @@ func Verify(state State, cmd VerifyCommand) (Delta, error) {
 		return Delta{}, err
 	}
 	updated := folder.WithCheck(*current, snapshot.AccessCheck{
-		CheckID: cmd.CheckID, ComputerGeneration: state.Computer.Generation, BuildID: cmd.BuildID,
-		VerifiedAt: cmd.CheckedAt, RootIdentity: cmd.RootIdentity, WritableByOthers: cmd.WritableByOthers,
+		CheckID:            cmd.CheckID,
+		ComputerGeneration: state.Computer.Generation,
+		BuildID:            cmd.BuildID,
+		VerifiedAt:         cmd.CheckedAt,
+		RootIdentity:       cmd.RootIdentity,
+		WritableByOthers:   cmd.WritableByOthers,
 	})
 	if observed := cmd.GitMetadata; observed != nil {
 		// An existing grant already covers the first measurement of .git inside the root.
@@ -155,8 +171,13 @@ func Verify(state State, cmd VerifyCommand) (Delta, error) {
 		Configured: true,
 		Reachable:  snapshot.Reachable,
 		Verified: &snapshot.Verification{
-			Profile: cmd.Profile, ConfigRevision: state.Computer.Generation, WorkspaceID: &workspaceID,
-			RuntimeGeneration: cmd.RuntimeGeneration, BuildID: cmd.BuildID, Protocol: cmd.Protocol, VerifiedAt: cmd.VerifiedAt,
+			Profile:           cmd.Profile,
+			ConfigRevision:    state.Computer.Generation,
+			WorkspaceID:       &workspaceID,
+			RuntimeGeneration: cmd.RuntimeGeneration,
+			BuildID:           cmd.BuildID,
+			Protocol:          cmd.Protocol,
+			VerifiedAt:        cmd.VerifiedAt,
 		},
 	}
 	return settle(state, advance(state, next)), nil

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -38,20 +38,100 @@ func newExecutionFixture(t *testing.T) executionFixture {
 	t.Helper()
 	now := time.Unix(1700000000, 0)
 	clock := &testClock{now: now}
-	binding := authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1}, ParticipantID: "participant", TurnID: "turn"}
-	policy := authority.Policy{ExpiresAt: now.Add(15 * time.Second), Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/work", Mode: authority.Subtree, Access: authority.WriteAccess}}, Capabilities: []authority.Capability{authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands}
-	lease := &testLease{binding: binding, deadline: now.Add(15 * time.Second), p: authority.Participant{ParticipantID: binding.ParticipantID, Role: authority.Main, MutationOwnership: authority.TaskOwnership, Grant: authority.Grant{Identity: binding.Identity, AuthorityID: "grant", ComputerID: "computer", ComputerGeneration: 7, Policy: policy}}, a: authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 7, ExpiresAt: now.Add(time.Hour), Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "7", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Write}}}
+	binding := authority.Binding{
+		Identity: authority.Identity{
+			OwnerID:   "owner",
+			SessionID: "session",
+			TaskID:    "task",
+			TaskEpoch: 1,
+		},
+		ParticipantID: "participant",
+		TurnID:        "turn",
+	}
+	policy := authority.Policy{
+		ExpiresAt: now.Add(15 * time.Second),
+		Workspaces: []authority.Scope{{
+			WorkspaceID: "work",
+			Root:        "/work",
+			Mode:        authority.Subtree,
+			Access:      authority.WriteAccess,
+		}},
+		Capabilities: []authority.Capability{authority.Write},
+		Network:      authority.NoNetwork,
+		Commands:     authority.NoCommands,
+	}
+	lease := &testLease{
+		binding:  binding,
+		deadline: now.Add(15 * time.Second),
+		p: authority.Participant{
+			ParticipantID:     binding.ParticipantID,
+			Role:              authority.Main,
+			MutationOwnership: authority.TaskOwnership,
+			Grant: authority.Grant{
+				Identity:           binding.Identity,
+				AuthorityID:        "grant",
+				ComputerID:         "computer",
+				ComputerGeneration: 7,
+				Policy:             policy,
+			},
+		},
+		a: authority.Approval{
+			OwnerID:    "owner",
+			ComputerID: "computer",
+			Generation: 7,
+			ExpiresAt:  now.Add(time.Hour),
+			Workspaces: []authority.ApprovedWorkspace{{
+				WorkspaceID: "work",
+				Root:        "/work",
+				Access:      authority.WriteAccess,
+				RootIdentity: authority.RootIdentity{
+					Device: "7",
+					Inode:  "2",
+				},
+			}},
+			Capabilities: []authority.Capability{authority.Write},
+		},
+	}
 	store := &testStore{lease: lease}
 	native := &testNative{lease: lease}
 	selection := mutation.Selection{
-		Owner:              mutation.Owner{OperationID: "op", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"},
+		Owner: mutation.Owner{
+			OperationID: "op",
+			OwnerID:     "owner",
+			ProfileID:   "profile",
+			ComputerID:  "computer",
+		},
 		ComputerGeneration: 7,
-		Origin: mutation.ConnectorOrigin{Client: identity.ChatGPT, BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 2,
-			SessionID: binding.SessionID, TaskID: binding.TaskID, TaskEpoch: binding.TaskEpoch, ParticipantID: binding.ParticipantID,
-			TurnID: binding.TurnID, CallID: "call", Generation: 90, Operation: mutation.WriteKind},
+		Origin: mutation.ConnectorOrigin{
+			Client:              identity.ChatGPT,
+			BuildID:             "build",
+			BackendGeneration:   "backend",
+			RuntimeID:           "runtime",
+			ConnectorGeneration: 2,
+			SessionID:           binding.SessionID,
+			TaskID:              binding.TaskID,
+			TaskEpoch:           binding.TaskEpoch,
+			ParticipantID:       binding.ParticipantID,
+			TurnID:              binding.TurnID,
+			CallID:              "call",
+			Generation:          90,
+			Operation:           mutation.WriteKind,
+		},
 	}
-	f := executionFixture{selection: selection, lease: lease, store: store, native: native, clock: clock,
-		request: command{WorkspaceID: "work", Operation: mutation.Write{RelativePath: "note.md", Content: "new"}}}
+	f := executionFixture{
+		selection: selection,
+		lease:     lease,
+		store:     store,
+		native:    native,
+		clock:     clock,
+		request: command{
+			WorkspaceID: "work",
+			Operation: mutation.Write{
+				RelativePath: "note.md",
+				Content:      "new",
+			},
+		},
+	}
 	f.service = f.restart(t)
 	return f
 }
@@ -67,7 +147,10 @@ func TestMutationExecutionExactlyOnceAndOwnedValues(t *testing.T) {
 	if err != nil || second.Receipt.AfterSHA256 != writtenHash || f.native.calls != 1 || f.store.saves != 1 {
 		t.Fatalf("%#v %v", second, err)
 	}
-	f.request.Operation = mutation.Write{RelativePath: "note.md", Content: "different"}
+	f.request.Operation = mutation.Write{
+		RelativePath: "note.md",
+		Content:      "different",
+	}
 	_, err = execute(context.Background(), f.service, f.request)
 	requireCode(t, err, "COMPUTER_MUTATION_OPERATION_CONFLICT")
 }
@@ -98,7 +181,7 @@ func TestMutationExecutionAdmissionDelayExpiryAndGenerationWin(t *testing.T) {
 
 func TestMutationExecutionGuardBeforeEffectAndDisclosure(t *testing.T) {
 	f := newExecutionFixture(t)
-	f.native.run = func(ctx context.Context, r client.MutationRequest) (*mutation.Receipt, error) {
+	f.native.run = func(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
 		f.lease.a.Generation++
 		return nil, r.BeforePublish(ctx)
 	}
@@ -107,12 +190,17 @@ func TestMutationExecutionGuardBeforeEffectAndDisclosure(t *testing.T) {
 		t.Fatalf("guard bypass %#v %v", out, err)
 	}
 	f = newExecutionFixture(t)
-	f.native.run = func(ctx context.Context, r client.MutationRequest) (*mutation.Receipt, error) {
+	f.native.run = func(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
 		if err := r.BeforePublish(ctx); err != nil {
 			return nil, err
 		}
 		f.lease.a.Generation++
-		return &mutation.Receipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash}, nil
+		return &mutation.Receipt{
+			Operation:    "write",
+			RelativePath: "note.md",
+			Bytes:        3,
+			AfterSHA256:  writtenHash,
+		}, nil
 	}
 	out, err = execute(context.Background(), f.service, f.request)
 	if out != nil || err == nil || f.store.record.Phase() != mutation.Completed || f.native.calls != 1 {
@@ -158,7 +246,7 @@ func TestMutationExecutionUnknownMalformedReceiptAndRefusalNoReplay(t *testing.T
 	for _, name := range []string{"unknown", "malformed", "refused", "hash", "another text", "another size"} {
 		t.Run(name, func(t *testing.T) {
 			f := newExecutionFixture(t)
-			f.native.run = func(context.Context, client.MutationRequest) (*mutation.Receipt, error) {
+			f.native.run = func(context.Context, clientport.MutationRequest) (*mutation.Receipt, error) {
 				switch name {
 				case "unknown":
 					return nil, errors.New("lost receipt")
@@ -166,13 +254,32 @@ func TestMutationExecutionUnknownMalformedReceiptAndRefusalNoReplay(t *testing.T
 					return nil, authority.Fail("WORKSPACE_MUTATION_CONFLICT", "native-workspace")
 				case "hash":
 					hash := strings.Repeat("d", 64)
-					return &mutation.Receipt{Operation: "write", RelativePath: "note.md", BeforeSHA256: &hash, AfterSHA256: hash}, nil
+					return &mutation.Receipt{
+						Operation:    "write",
+						RelativePath: "note.md",
+						BeforeSHA256: &hash,
+						AfterSHA256:  hash,
+					}, nil
 				case "another text":
-					return &mutation.Receipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: strings.Repeat("d", 64)}, nil
+					return &mutation.Receipt{
+						Operation:    "write",
+						RelativePath: "note.md",
+						Bytes:        3,
+						AfterSHA256:  strings.Repeat("d", 64),
+					}, nil
 				case "another size":
-					return &mutation.Receipt{Operation: "write", RelativePath: "note.md", Bytes: 4, AfterSHA256: writtenHash}, nil
+					return &mutation.Receipt{
+						Operation:    "write",
+						RelativePath: "note.md",
+						Bytes:        4,
+						AfterSHA256:  writtenHash,
+					}, nil
 				default:
-					return &mutation.Receipt{Operation: "edit", RelativePath: "other.md", AfterSHA256: "invalid"}, nil
+					return &mutation.Receipt{
+						Operation:    "edit",
+						RelativePath: "other.md",
+						AfterSHA256:  "invalid",
+					}, nil
 				}
 			}
 			for i := 0; i < 2; i++ {
@@ -198,14 +305,19 @@ func TestMutationExecutionUnknownMalformedReceiptAndRefusalNoReplay(t *testing.T
 
 func TestMutationExecutionPendingAndCrossServicePrepared(t *testing.T) {
 	f := newExecutionFixture(t)
-	f.native.run = func(ctx context.Context, r client.MutationRequest) (*mutation.Receipt, error) {
+	f.native.run = func(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
 		_, err := execute(ctx, f.service, f.request)
 		requireCode(t, err, "COMPUTER_MUTATION_IN_PROGRESS")
 		out, err := execute(ctx, f.restart(t), f.request)
 		if err != nil || out.Phase != "outcome_unknown" || f.store.saves != 0 || f.store.record.Phase() != mutation.Prepared {
 			t.Fatalf("peer tampered active prepared %#v %v", out, err)
 		}
-		return &mutation.Receipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash}, nil
+		return &mutation.Receipt{
+			Operation:    "write",
+			RelativePath: "note.md",
+			Bytes:        3,
+			AfterSHA256:  writtenHash,
+		}, nil
 	}
 	out, err := execute(context.Background(), f.service, f.request)
 	if err != nil || out.Phase != "completed" || f.native.calls != 1 {
@@ -235,7 +347,10 @@ type callbackLease struct {
 
 func (l callbackLease) WithSnapshot(_ context.Context, _ string, inspect func(authority.Snapshot) error) error {
 	p, a := l.p.Clone(), l.a.Clone()
-	snapshot := authority.Snapshot{Participant: &p, Approval: &a}
+	snapshot := authority.Snapshot{
+		Participant: &p,
+		Approval:    &a,
+	}
 	switch l.mode {
 	case "zero":
 		return nil
@@ -258,7 +373,10 @@ func TestMutationExecutionOwnerCallbackMustBeExactlyOnceAndSettled(t *testing.T)
 	for _, mode := range []string{"zero", "twice", "ignored rejection", "late error"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newExecutionFixture(t)
-			f.service.engine.lease = callbackLease{testLease: f.lease, mode: mode}
+			f.service.engine.lease = callbackLease{
+				testLease: f.lease,
+				mode:      mode,
+			}
 			out, err := execute(context.Background(), f.service, f.request)
 			if out != nil || err == nil || f.store.admissions != 0 || f.native.calls != 0 {
 				t.Fatalf("invalid owner callback admitted %#v %v", out, err)
@@ -274,7 +392,10 @@ func TestMutationExecutionCrossServiceDifferentPayloadConflicts(t *testing.T) {
 		t.Fatal(err)
 	}
 	other := f.restart(t)
-	f.request.Operation = mutation.Write{RelativePath: "note.md", Content: "different"}
+	f.request.Operation = mutation.Write{
+		RelativePath: "note.md",
+		Content:      "different",
+	}
 	_, err = execute(context.Background(), other, f.request)
 	requireCode(t, err, "COMPUTER_MUTATION_OPERATION_CONFLICT")
 	if f.native.calls != 1 || f.store.saves != 1 {
@@ -285,7 +406,7 @@ func TestMutationExecutionCrossServiceDifferentPayloadConflicts(t *testing.T) {
 func TestFilePolicyMutationModeTransitionRefusesOldPublication(t *testing.T) {
 	for _, both := range []bool{false, true} {
 		f := newExecutionFixture(t)
-		f.native.run = func(ctx context.Context, r client.MutationRequest) (*mutation.Receipt, error) {
+		f.native.run = func(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
 			f.lease.a.FilePolicy = authority.RootScopedFiles
 			if both {
 				f.lease.p.Grant.FilePolicy = authority.RootScopedFiles

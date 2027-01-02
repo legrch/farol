@@ -59,7 +59,10 @@ func TestRenameNewNeverTakesATakenName(t *testing.T) {
 	if err := RenameNew(dir, "second", "taken"); !errors.Is(err, unix.EEXIST) {
 		t.Fatal("a taken name was replaced", err)
 	}
-	for name, want := range map[string]string{"taken": "first", "second": "second"} {
+	for name, want := range map[string]string{
+		"taken":  "first",
+		"second": "second",
+	} {
 		if raw, err := os.ReadFile(filepath.Join(directory, name)); err != nil || string(raw) != want {
 			t.Fatal(name, string(raw), err)
 		}
@@ -101,7 +104,11 @@ func TestNativeMutationRenameFlags(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for path, text := range map[string]string{filepath.Join(from, "a"): "a", filepath.Join(to, "b"): "b", filepath.Join(to, "deeper", "c"): "c"} {
+	for path, text := range map[string]string{
+		filepath.Join(from, "a"):         "a",
+		filepath.Join(to, "b"):           "b",
+		filepath.Join(to, "deeper", "c"): "c",
+	} {
 		if err := os.WriteFile(path, []byte(text), 0600); err != nil {
 			t.Fatal(err)
 		}

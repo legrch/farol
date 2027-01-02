@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -21,7 +21,7 @@ func (c *Capability) Observe(ctx context.Context, handle string, deadlineMillis 
 	// turn stands does not say whether it was given to its Send: another turn's
 	// question may have reserved its page.
 	attempted, sending, err := c.attempted(handle)
-	if errors.Is(err, client.ErrNotHandedOut) {
+	if errors.Is(err, clientport.ErrNotHandedOut) {
 		return nil
 	}
 	if err != nil {
@@ -32,7 +32,7 @@ func (c *Capability) Observe(ctx context.Context, handle string, deadlineMillis 
 	}
 	_, at, err := c.State(context.WithoutCancel(ctx), handle)
 	// Work in flight held the question off, and nothing else is said.
-	if errors.Is(err, capability.ErrBusy) {
+	if errors.Is(err, capabilityport.ErrBusy) {
 		return nil
 	}
 	if err != nil {
@@ -48,14 +48,14 @@ func (c *Capability) Observe(ctx context.Context, handle string, deadlineMillis 
 			return nil
 		}
 		if deadlineMillis == 0 {
-			return capability.ErrNoTime
+			return capabilityport.ErrNoTime
 		}
 		// A page still has news of a turn that has its result: that it is quiet.
 		err = c.look(ctx, handle, deadlineMillis)
 	} else if !at.HasResult {
 		_, err = c.Send(ctx, handle)
 	}
-	if err != nil && !errors.Is(err, client.ErrNotHandedOut) {
+	if err != nil && !errors.Is(err, clientport.ErrNotHandedOut) {
 		return err
 	}
 	return nil
@@ -82,7 +82,7 @@ func (c *Capability) look(ctx context.Context, handle string, deadline uint64) e
 		return err
 	}
 	err = held.live.Observe(context.WithoutCancel(ctx), deadline)
-	if err != nil && !errors.Is(err, capability.ErrBusy) && !errors.Is(err, client.ErrNotHandedOut) {
+	if err != nil && !errors.Is(err, capabilityport.ErrBusy) && !errors.Is(err, clientport.ErrNotHandedOut) {
 		return err
 	}
 	return nil

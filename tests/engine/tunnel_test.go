@@ -127,7 +127,10 @@ func tunnelClient() int {
 	// What a client is asked before it is saved, in its own directory and with no
 	// HOME.
 	if os.Getenv("HOME") == "" {
-		fmt.Println(map[bool]string{true: "tunnel-client version 1.0.0", false: strings.Join(clientFlags, " ")}[os.Args[1] == "--version"])
+		fmt.Println(map[bool]string{
+			true:  "tunnel-client version 1.0.0",
+			false: strings.Join(clientFlags, " "),
+		}[os.Args[1] == "--version"])
 		return 0
 	}
 	// A test makes one of the client's commands end by naming it in the first of
@@ -256,11 +259,28 @@ func servesMCP() bool {
 // report is the health of a client whose last poll succeeded at its start.
 func report(instance string, started time.Time) map[string]any {
 	at := started.UTC().Format("2006-01-02T15:04:05.000Z")
-	return map[string]any{"schema_version": 1, "live": true, "ready": true, "snapshot_at": time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
-		"runtime": map[string]any{"instance_id": instance, "started_at": at, "lifecycle": "running"},
-		"components": map[string]any{"control-plane": map[string]any{"status": "ok", "state": "polling", "limited": false, "observed_at": at,
-			"details": map[string]any{"last_attempt": at, "last_success": at, "consecutive_failures": 0, "current_poll_age_seconds": 0,
-				"configured_wait_seconds": 30, "effective_wait_seconds": 30, "deadline_seconds": 45}}}}
+	return map[string]any{
+		"schema_version": 1,
+		"live":           true,
+		"ready":          true,
+		"snapshot_at":    time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
+		"runtime":        map[string]any{"instance_id": instance, "started_at": at, "lifecycle": "running"},
+		"components": map[string]any{"control-plane": map[string]any{
+			"status":      "ok",
+			"state":       "polling",
+			"limited":     false,
+			"observed_at": at,
+			"details": map[string]any{
+				"last_attempt":             at,
+				"last_success":             at,
+				"consecutive_failures":     0,
+				"current_poll_age_seconds": 0,
+				"configured_wait_seconds":  30,
+				"effective_wait_seconds":   30,
+				"deadline_seconds":         45,
+			},
+		}},
+	}
 }
 
 // noted appends to the stand-in's own log.
@@ -329,8 +349,15 @@ func (fx *fixture) copies(t *testing.T, into string) tunnel {
 	}
 	syscall.ForkLock.RUnlock()
 	must(t, err)
-	return tunnel{host: wire.ComputerTunnelHost{Root: filepath.Join(fx.state, "tunnel"), Home: fx.home, Temp: filepath.Join(fx.root, "tmp")},
-		executable: wire.ComputerTunnelExecutable{Path: path, Sha256: hex.EncodeToString(sum.Sum(nil))}}
+	return tunnel{host: wire.ComputerTunnelHost{
+		Root: filepath.Join(fx.state, "tunnel"),
+		Home: fx.home,
+		Temp: filepath.Join(fx.root, "tmp"),
+	},
+		executable: wire.ComputerTunnelExecutable{
+			Path:   path,
+			Sha256: hex.EncodeToString(sum.Sum(nil)),
+		}}
 }
 
 func (e *engine) observe(query wire.ComputerTunnelObserve) wire.ComputerTunnelObservation {

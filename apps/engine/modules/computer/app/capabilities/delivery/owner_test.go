@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -19,11 +19,12 @@ import (
 
 // These ports are pure policy fixtures, not native, filesystem or provider proof.
 type memoryStore struct {
-	snapshot     delivery.Snapshot
-	saves, loads int
-	unrelated    string
-	loadHook     func(context.Context)
-	saveHook     func(context.Context, delivery.Change) (delivery.Saved, error)
+	snapshot  delivery.Snapshot
+	saves     int
+	loads     int
+	unrelated string
+	loadHook  func(context.Context)
+	saveHook  func(context.Context, delivery.Change) (delivery.Saved, error)
 }
 
 func (m *memoryStore) Load(ctx context.Context) (delivery.Snapshot, error) {
@@ -52,7 +53,10 @@ func (m *memoryStore) check(folder string) {
 
 // approved are the folders of the tests, none of them checked.
 func approved() map[string]string {
-	return map[string]string{fixtureID("workspace"): "", fixtureID("elsewhere"): ""}
+	return map[string]string{
+		fixtureID("workspace"): "",
+		fixtureID("elsewhere"): "",
+	}
 }
 
 func (m *memoryStore) commit(c delivery.Change) delivery.Saved {
@@ -66,22 +70,25 @@ func (m *memoryStore) commit(c delivery.Change) delivery.Saved {
 		m.snapshot.Checked = ""
 	}
 	readback := m.snapshot.Clone()
-	return delivery.Saved{Written: document.Committed, Readback: &readback}
+	return delivery.Saved{
+		Written:  document.Committed,
+		Readback: &readback,
+	}
 }
 
 type outcomePort struct {
 	observes    int
 	selected    mutation.SettingsSelection
-	observation capability.EditObservation
+	observation capabilityport.EditObservation
 	out         *mutation.Outcome
 	err         error
 }
 
-func (*outcomePort) Execute(context.Context, mutation.SettingsSelection, capability.EditInput) (*mutation.Outcome, error) {
+func (*outcomePort) Execute(context.Context, mutation.SettingsSelection, capabilityport.EditInput) (*mutation.Outcome, error) {
 	panic("observing a saved edit must never execute it")
 }
 
-func (o *outcomePort) Observe(_ context.Context, s mutation.SettingsSelection, r capability.EditObservation) (*mutation.Outcome, error) {
+func (o *outcomePort) Observe(_ context.Context, s mutation.SettingsSelection, r capabilityport.EditObservation) (*mutation.Outcome, error) {
 	o.observes++
 	o.selected = s
 	o.observation = r
@@ -99,8 +106,20 @@ func fixtureID(label string) string {
 
 func setup(t *testing.T) (*owner, *memoryStore, *outcomePort) {
 	t.Helper()
-	named := delivery.Identity{ProfileID: fixtureID("profile"), OwnerID: "owner", ComputerID: fixtureID("computer"), Generation: 7}
-	store := &memoryStore{snapshot: delivery.Snapshot{Revision: 10, Current: named, Folders: approved()}, unrelated: "preserved"}
+	named := delivery.Identity{
+		ProfileID:  fixtureID("profile"),
+		OwnerID:    "owner",
+		ComputerID: fixtureID("computer"),
+		Generation: 7,
+	}
+	store := &memoryStore{
+		snapshot: delivery.Snapshot{
+			Revision: 10,
+			Current:  named,
+			Folders:  approved(),
+		},
+		unrelated: "preserved",
+	}
 	outcomes := &outcomePort{}
 	service, err := newOwner(named, store, outcomes)
 	if err != nil {
@@ -121,7 +140,21 @@ func restore(t *testing.T, s *owner, id string) delivery.Pending {
 
 func completed(p delivery.Pending) *mutation.Outcome {
 	hash := p.BeforeSHA256
-	return &mutation.Outcome{OperationID: p.OperationID, WorkspaceID: p.WorkspaceID, ComputerGeneration: p.ComputerGeneration, Phase: "completed", Publication: "durable", Receipt: &mutation.Receipt{Operation: "edit", RelativePath: p.RelativePath, Bytes: 12, Replacements: 1, BeforeSHA256: &hash, AfterSHA256: strings.Repeat("b", 64)}}
+	return &mutation.Outcome{
+		OperationID:        p.OperationID,
+		WorkspaceID:        p.WorkspaceID,
+		ComputerGeneration: p.ComputerGeneration,
+		Phase:              "completed",
+		Publication:        "durable",
+		Receipt: &mutation.Receipt{
+			Operation:    "edit",
+			RelativePath: p.RelativePath,
+			Bytes:        12,
+			Replacements: 1,
+			BeforeSHA256: &hash,
+			AfterSHA256:  strings.Repeat("b", 64),
+		},
+	}
 }
 
 func offered(t *testing.T, s *owner, o *outcomePort, p delivery.Pending) *receipt {
@@ -160,7 +193,10 @@ func TestOutcomeRetentionAndUIACKCannotSettleEffectFence(t *testing.T) {
 				o.out.Phase = "failed"
 				o.out.Publication = "memory_only"
 				o.out.Receipt = nil
-				o.out.Failure = &mutation.Failure{Code: "WORKSPACE_EDIT_NO_MATCH", Source: "native-workspace"}
+				o.out.Failure = &mutation.Failure{
+					Code:   "WORKSPACE_EDIT_NO_MATCH",
+					Source: "native-workspace",
+				}
 			case "durable-unknown":
 				o.out = p.Unknown()
 				o.out.Publication = "durable"

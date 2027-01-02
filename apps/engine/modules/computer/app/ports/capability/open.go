@@ -3,7 +3,7 @@ package capability
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -62,7 +62,7 @@ type ConnectorParts[A, S any] interface {
 	Guard(host connector.Host, publication identity.Publication, fence uint64) (A, ConnectorRevocation)
 	Owner(A, ConnectorLaunch) (ConnectorParticipant, error)
 	Route(A, S, connector.ExecutionCeiling) error
-	Start(context.Context, A, identity.Binding) (client.ConnectorTransport, error)
+	Start(context.Context, A, identity.Binding) (clientport.ConnectorTransport, error)
 	AttachRenewal(A)
 	Renew(context.Context, A) error
 }

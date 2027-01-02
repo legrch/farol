@@ -52,7 +52,9 @@ func TestConstructorRetainsRestoreSyncCause(t *testing.T) {
 // owner and then inject a receipt error. They do not simulate physical OS Close
 // refusal, resource exhaustion, or the field incident. There is no FD sweep,
 // process limit change, alternate native engine, or production profile access.
-type lostCloseReceipt struct{ owner string }
+type lostCloseReceipt struct {
+	owner string
+}
 
 func (*lostCloseReceipt) Error() string { return "private symbolic native close diagnostic" }
 
@@ -68,7 +70,10 @@ type closeProbe struct {
 }
 
 func newCloseProbe(t *testing.T) *closeProbe {
-	return &closeProbe{t: t, files: make(map[*os.File]int)}
+	return &closeProbe{
+		t:     t,
+		files: make(map[*os.File]int),
+	}
 }
 func (p *closeProbe) hooks() nativeCleanup {
 	return nativeCleanup{

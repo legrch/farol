@@ -14,7 +14,10 @@ import (
 // that he is connected; a write that fails changes nothing about the refusal.
 func TestARefusedAutomaticStartTakesBackTheSavedRuntime(t *testing.T) {
 	const state = "connectors.secureMcp.runtime.state"
-	for name, failing := range map[string]string{"written": "", "a write that fails": "fail"} {
+	for name, failing := range map[string]string{
+		"written":            "",
+		"a write that fails": "fail",
+	} {
 		w, first := newWorld(t, "stopped")
 		if outcome := run(t, first, connector.StartByOwner); outcome.Status != connector.RecordDone || w.document.Text(state) != "ready" {
 			t.Fatal(name, "nothing was saved as running:", outcome.Status, outcome.Code)
@@ -41,7 +44,10 @@ func TestANewerStopOutranksThePreparation(t *testing.T) {
 	w.running, w.stops = true, 4
 	outcome := run(t, s, connector.RepairByOwner)
 	// The repair's own Stop is counted.
-	if outcome.Status != connector.RecordDone || w.prepared != (connector.StartRevision{Lifetime: "host", Stop: 5}) {
+	if outcome.Status != connector.RecordDone || w.prepared != (connector.StartRevision{
+		Lifetime: "host",
+		Stop:     5,
+	}) {
 		t.Fatal(outcome.Code, w.prepared)
 	}
 	for _, c := range []struct {
@@ -56,7 +62,10 @@ func TestANewerStopOutranksThePreparation(t *testing.T) {
 			w, s := newWorld(t, c.document)
 			w.running = c.command.Repairs()
 			s.deps.Shipped = func() *tunnel.Executable {
-				return &tunnel.Executable{Path: "/shipped", SHA256: build}
+				return &tunnel.Executable{
+					Path:   "/shipped",
+					SHA256: build,
+				}
 			}
 			asked := false
 			w.hooks[step] = func() { asked = true; w.foreign() }

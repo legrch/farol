@@ -23,7 +23,11 @@ func (s *owner) allocate(ctx context.Context) error {
 	if fd < 0 {
 		return fail(Refused)
 	}
-	s.dirs = append(s.dirs, profile.Directory{FD: fd, Parent: -1, Path: "/"})
+	s.dirs = append(s.dirs, profile.Directory{
+		FD:     fd,
+		Parent: -1,
+		Path:   "/",
+	})
 	if s.dirs[0].Meta, err = s.os.Stat(fd); err != nil {
 		return err
 	}

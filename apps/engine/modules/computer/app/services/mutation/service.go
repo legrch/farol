@@ -5,8 +5,8 @@ package mutation
 
 import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -22,13 +22,13 @@ import (
 // every operation refuse.
 type Deps struct {
 	// Writes are the attempts on the root's operation ledger.
-	Writes capability.Writes
+	Writes capabilityport.Writes
 	// Identity is the root's identity.
-	Identity func() client.ConnectorIdentity
+	Identity func() clientport.ConnectorIdentity
 	// Engine and Digester are the root's write owners; the digester measures a
 	// request.
-	Engine   func() capability.MutationEngine
-	Digester func() client.MutationDigester
+	Engine   func() capabilityport.MutationEngine
+	Digester func() clientport.MutationDigester
 	Clock    func() clock.Clock
 	// Valid accepts an operation, call or workspace identifier.
 	Valid func(string) bool
@@ -37,7 +37,9 @@ type Deps struct {
 }
 
 // Service is the connector mutation operations over one root's ledger.
-type Service struct{ d Deps }
+type Service struct {
+	d Deps
+}
 
 // New returns the operations over d.
 func New(d Deps) *Service {
@@ -48,17 +50,20 @@ func New(d Deps) *Service {
 // never stored: the slot is what composition serves, never what a caller names.
 type Slotted struct {
 	c    *Service
-	slot capability.Slot
+	slot capabilityport.Slot
 }
 
 // For binds the slot the operations of one request run on.
-func For(c *Service, slot capability.Slot) Slotted {
-	return Slotted{c: c, slot: slot}
+func For(c *Service, slot capabilityport.Slot) Slotted {
+	return Slotted{
+		c:    c,
+		slot: slot,
+	}
 }
 
 // ready is the engine of one call, where the operations have everything they
 // need.
-func (c *Service) ready() (capability.MutationEngine, bool) {
+func (c *Service) ready() (capabilityport.MutationEngine, bool) {
 	if c == nil || c.d.Writes == nil || c.d.Identity == nil || c.d.Clock == nil || c.d.Engine == nil || c.d.Valid == nil || !c.d.Writes.Ready() {
 		return nil, false
 	}

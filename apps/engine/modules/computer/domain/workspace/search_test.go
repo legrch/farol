@@ -6,7 +6,12 @@ import (
 )
 
 func TestSearchScope(t *testing.T) {
-	for path, want := range map[string]bool{".": false, "dir": true, "dir/item": true, "dir2/item": false} {
+	for path, want := range map[string]bool{
+		".":         false,
+		"dir":       true,
+		"dir/item":  true,
+		"dir2/item": false,
+	} {
 		if ValidMatch("dir", path, 1, "") != want {
 			t.Error(path)
 		}

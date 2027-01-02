@@ -6,7 +6,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -35,7 +35,7 @@ type filesystemImage struct {
 	ProfileID  string
 	Version    uint8
 	Revision   uint64
-	Tasks      map[string]repo.Snapshot
+	Tasks      map[string]repoport.Snapshot
 	Operations map[string]filesystemOperation
 }
 
@@ -52,14 +52,28 @@ type filesystemOperation struct {
 	Released    task.Released `json:",omitzero"`
 }
 
-func filesystemStored(op repo.OperationRecord) filesystemOperation {
-	return filesystemOperation{Reservation: op.Reservation, Events: op.Events, Intent: op.Intent, Lineage: op.Lineage, Receipt: op.Receipt, Settled: op.Settled}
+func filesystemStored(op repoport.OperationRecord) filesystemOperation {
+	return filesystemOperation{
+		Reservation: op.Reservation,
+		Events:      op.Events,
+		Intent:      op.Intent,
+		Lineage:     op.Lineage,
+		Receipt:     op.Receipt,
+		Settled:     op.Settled,
+	}
 }
 
 // operation is the only way of a stored receipt out of the journal, so no reader
 // can take one that is never known for a refusal.
-func (o filesystemOperation) operation() repo.OperationRecord {
-	return repo.OperationRecord{Reservation: o.Reservation, Events: o.Events, Intent: o.Intent, Lineage: o.Lineage, Receipt: o.Receipt.Told(), Settled: o.Settled}
+func (o filesystemOperation) operation() repoport.OperationRecord {
+	return repoport.OperationRecord{
+		Reservation: o.Reservation,
+		Events:      o.Events,
+		Intent:      o.Intent,
+		Lineage:     o.Lineage,
+		Receipt:     o.Receipt.Told(),
+		Settled:     o.Settled,
+	}
 }
 
 // filesystemRecord is filesystemImage as it is written: encoding/json cannot see
@@ -103,15 +117,31 @@ func (r filesystemRecord) image() (*filesystemImage, error) {
 	if r.Tasks == nil {
 		return nil, domain.ErrUnknown
 	}
-	tasks := make(map[string]repo.Snapshot, len(r.Tasks))
+	tasks := make(map[string]repoport.Snapshot, len(r.Tasks))
 	for id, s := range r.Tasks {
-		t, err := task.Restore(task.Stored{Admission: s.Task.Admission, ID: s.Task.ID, Binding: s.Task.Binding, Parent: s.Task.Parent, Run: s.Task.Run})
+		t, err := task.Restore(task.Stored{
+			Admission: s.Task.Admission,
+			ID:        s.Task.ID,
+			Binding:   s.Task.Binding,
+			Parent:    s.Task.Parent,
+			Run:       s.Task.Run,
+		})
 		if err != nil {
 			return nil, domain.ErrUnknown
 		}
-		tasks[id] = repo.Snapshot{Task: t, Revision: s.Revision, Pending: s.Pending}
+		tasks[id] = repoport.Snapshot{
+			Task:     t,
+			Revision: s.Revision,
+			Pending:  s.Pending,
+		}
 	}
-	return &filesystemImage{ProfileID: r.ProfileID, Version: r.Version, Revision: r.Revision, Tasks: tasks, Operations: r.Operations}, nil
+	return &filesystemImage{
+		ProfileID:  r.ProfileID,
+		Version:    r.Version,
+		Revision:   r.Revision,
+		Tasks:      tasks,
+		Operations: r.Operations,
+	}, nil
 }
 
 type filesystemEnvelope struct {
@@ -120,7 +150,12 @@ type filesystemEnvelope struct {
 }
 
 func filesystemEmpty(profile string) *filesystemImage {
-	return &filesystemImage{ProfileID: profile, Version: 1, Tasks: map[string]repo.Snapshot{}, Operations: map[string]filesystemOperation{}}
+	return &filesystemImage{
+		ProfileID:  profile,
+		Version:    1,
+		Tasks:      map[string]repoport.Snapshot{},
+		Operations: map[string]filesystemOperation{},
+	}
 }
 func filesystemEncode(image *filesystemImage) ([]byte, error) {
 	if !filesystemImageValid(image) {
@@ -277,17 +312,17 @@ func filesystemImageValid(image *filesystemImage) bool {
 	}
 	return len(image.Tasks) != 0 || len(image.Operations) == 0
 }
-func filesystemPending(image *filesystemImage, id string) (filesystemOperation, repo.Snapshot, error) {
+func filesystemPending(image *filesystemImage, id string) (filesystemOperation, repoport.Snapshot, error) {
 	if !task.ID(id) {
-		return filesystemOperation{}, repo.Snapshot{}, domain.ErrInvalid
+		return filesystemOperation{}, repoport.Snapshot{}, domain.ErrInvalid
 	}
 	op, found := image.Operations[id]
 	if !found {
-		return filesystemOperation{}, repo.Snapshot{}, domain.ErrNotFound
+		return filesystemOperation{}, repoport.Snapshot{}, domain.ErrNotFound
 	}
 	snapshot := image.Tasks[op.Intent.TaskID]
 	if op.Settled || snapshot.Pending != id {
-		return filesystemOperation{}, repo.Snapshot{}, domain.ErrState
+		return filesystemOperation{}, repoport.Snapshot{}, domain.ErrState
 	}
 	return op, snapshot, nil
 }

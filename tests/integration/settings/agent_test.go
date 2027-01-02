@@ -92,19 +92,58 @@ func liveChecked(held, check *document.Object, now string) *document.Object {
 	}
 	next := held.With("revision", held.Count("revision")+1).
 		With("nativeHosts.codex.liveVerification", document.New(
-			document.Pair{Key: "model", Value: check.Text("model")},
-			document.Pair{Key: "executableSha256", Value: check.Text("executableSha256")},
-			document.Pair{Key: "schemaSha256", Value: check.Text("schemaSha256")},
-			document.Pair{Key: "buildId", Value: check.Text("buildId")},
-			document.Pair{Key: "dynamicTool", Value: "farol_ping"}, document.Pair{Key: "verifiedAt", Value: now}))
+			document.Pair{
+				Key:   "model",
+				Value: check.Text("model"),
+			},
+			document.Pair{
+				Key:   "executableSha256",
+				Value: check.Text("executableSha256"),
+			},
+			document.Pair{
+				Key:   "schemaSha256",
+				Value: check.Text("schemaSha256"),
+			},
+			document.Pair{
+				Key:   "buildId",
+				Value: check.Text("buildId"),
+			},
+			document.Pair{
+				Key:   "dynamicTool",
+				Value: "farol_ping",
+			}, document.Pair{
+				Key:   "verifiedAt",
+				Value: now,
+			}))
 	next = hostStep(next, "reachable", document.New(
-		document.Pair{Key: "profile", Value: "codex.app-server.live/1"},
-		document.Pair{Key: "configRevision", Value: float64(held.Count("nativeHosts.generation"))},
-		document.Pair{Key: "workspaceId", Value: nil},
-		document.Pair{Key: "runtimeGeneration", Value: check.Text("executableSha256")},
-		document.Pair{Key: "buildId", Value: check.Text("buildId")},
-		document.Pair{Key: "protocol", Value: host.Text("protocol")},
-		document.Pair{Key: "verifiedAt", Value: now}), nil, nil, false)
+		document.Pair{
+			Key:   "profile",
+			Value: "codex.app-server.live/1",
+		},
+		document.Pair{
+			Key:   "configRevision",
+			Value: float64(held.Count("nativeHosts.generation")),
+		},
+		document.Pair{
+			Key:   "workspaceId",
+			Value: nil,
+		},
+		document.Pair{
+			Key:   "runtimeGeneration",
+			Value: check.Text("executableSha256"),
+		},
+		document.Pair{
+			Key:   "buildId",
+			Value: check.Text("buildId"),
+		},
+		document.Pair{
+			Key:   "protocol",
+			Value: host.Text("protocol"),
+		},
+		document.Pair{
+			Key:   "verifiedAt",
+			Value: now,
+		}), nil, nil, false)
 	if host.At("agentVerification") == nil {
 		next = agentWaits(next, "Run the native Agent lineage check.", true)
 	}
@@ -136,7 +175,16 @@ func hostStep(held *document.Object, reachable string, verified *document.Object
 	if verified != nil {
 		proof = verified
 	}
-	for _, member := range []document.Pair{{Key: "visited", Value: true}, {Key: "skipped", Value: false}, {Key: "configured", Value: true},
+	for _, member := range []document.Pair{{
+		Key:   "visited",
+		Value: true,
+	}, {
+		Key:   "skipped",
+		Value: false,
+	}, {
+		Key:   "configured",
+		Value: true,
+	},
 		{Key: "reachable", Value: reachable}, {Key: "verified", Value: proof}, {Key: "needsAction", Value: needs},
 		{Key: "unavailable", Value: unavailable}, {Key: "outcomeUnknown", Value: unknown}} {
 		held = held.With("setup.hosts."+member.Key, member.Value)
@@ -147,9 +195,27 @@ func hostStep(held *document.Object, reachable string, verified *document.Object
 // agentWaits leaves the last step of setup waiting for a check of the Agent.
 func agentWaits(held *document.Object, needs string, configured bool) *document.Object {
 	held = held.With("setup.verify", held.At("setup.verify").Without("recovery"))
-	return verifyStep(held, document.Pair{Key: "configured", Value: configured}, document.Pair{Key: "reachable", Value: "unknown"},
-		document.Pair{Key: "verified", Value: nil}, document.Pair{Key: "needsAction", Value: needs},
-		document.Pair{Key: "unavailable", Value: nil}, document.Pair{Key: "outcomeUnknown", Value: false})
+	return verifyStep(held, document.Pair{
+		Key:   "configured",
+		Value: configured,
+	}, document.Pair{
+		Key:   "reachable",
+		Value: "unknown",
+	},
+		document.Pair{
+			Key:   "verified",
+			Value: nil,
+		}, document.Pair{
+			Key:   "needsAction",
+			Value: needs,
+		},
+		document.Pair{
+			Key:   "unavailable",
+			Value: nil,
+		}, document.Pair{
+			Key:   "outcomeUnknown",
+			Value: false,
+		})
 }
 
 // verifyStep writes the last step of setup after a check of the Agent.
@@ -168,18 +234,63 @@ func agentChecked(held, check *document.Object, now string) *document.Object {
 	next := held.With("revision", revision).
 		With("nativeHosts.codex.agentVerification", check.With("verifiedAt", now)).
 		With("setup.verify", held.At("setup.verify").Without("recovery"))
-	return verifyStep(next, document.Pair{Key: "visited", Value: true}, document.Pair{Key: "skipped", Value: false},
-		document.Pair{Key: "configured", Value: true}, document.Pair{Key: "reachable", Value: "reachable"},
-		document.Pair{Key: "verified", Value: document.New(
-			document.Pair{Key: "profile", Value: "codex.native-agent.lineage/1"},
-			document.Pair{Key: "configRevision", Value: float64(revision)},
-			document.Pair{Key: "workspaceId", Value: check.Get("workspaceId")},
-			document.Pair{Key: "runtimeGeneration", Value: check.Text("executableSha256")},
-			document.Pair{Key: "buildId", Value: check.Text("buildId")},
-			document.Pair{Key: "protocol", Value: check.Text("transport")},
-			document.Pair{Key: "verifiedAt", Value: now})},
-		document.Pair{Key: "needsAction", Value: nil}, document.Pair{Key: "unavailable", Value: nil},
-		document.Pair{Key: "outcomeUnknown", Value: false})
+	return verifyStep(next, document.Pair{
+		Key:   "visited",
+		Value: true,
+	}, document.Pair{
+		Key:   "skipped",
+		Value: false,
+	},
+		document.Pair{
+			Key:   "configured",
+			Value: true,
+		}, document.Pair{
+			Key:   "reachable",
+			Value: "reachable",
+		},
+		document.Pair{
+			Key: "verified",
+			Value: document.New(
+				document.Pair{
+					Key:   "profile",
+					Value: "codex.native-agent.lineage/1",
+				},
+				document.Pair{
+					Key:   "configRevision",
+					Value: float64(revision),
+				},
+				document.Pair{
+					Key:   "workspaceId",
+					Value: check.Get("workspaceId"),
+				},
+				document.Pair{
+					Key:   "runtimeGeneration",
+					Value: check.Text("executableSha256"),
+				},
+				document.Pair{
+					Key:   "buildId",
+					Value: check.Text("buildId"),
+				},
+				document.Pair{
+					Key:   "protocol",
+					Value: check.Text("transport"),
+				},
+				document.Pair{
+					Key:   "verifiedAt",
+					Value: now,
+				}),
+		},
+		document.Pair{
+			Key:   "needsAction",
+			Value: nil,
+		}, document.Pair{
+			Key:   "unavailable",
+			Value: nil,
+		},
+		document.Pair{
+			Key:   "outcomeUnknown",
+			Value: false,
+		})
 }
 
 func agentFailed(held *document.Object, failure string) *document.Object {
@@ -201,8 +312,32 @@ func agentFailed(held *document.Object, failure string) *document.Object {
 	if rejoin {
 		next = next.With("setup.verify.recovery", "rejoin_agent")
 	}
-	return verifyStep(next, document.Pair{Key: "visited", Value: true}, document.Pair{Key: "skipped", Value: false},
-		document.Pair{Key: "configured", Value: host.At("liveVerification") != nil}, document.Pair{Key: "reachable", Value: reachable},
-		document.Pair{Key: "verified", Value: nil}, document.Pair{Key: "needsAction", Value: needs},
-		document.Pair{Key: "unavailable", Value: nil}, document.Pair{Key: "outcomeUnknown", Value: failure == "outcome_unknown"})
+	return verifyStep(next, document.Pair{
+		Key:   "visited",
+		Value: true,
+	}, document.Pair{
+		Key:   "skipped",
+		Value: false,
+	},
+		document.Pair{
+			Key:   "configured",
+			Value: host.At("liveVerification") != nil,
+		}, document.Pair{
+			Key:   "reachable",
+			Value: reachable,
+		},
+		document.Pair{
+			Key:   "verified",
+			Value: nil,
+		}, document.Pair{
+			Key:   "needsAction",
+			Value: needs,
+		},
+		document.Pair{
+			Key:   "unavailable",
+			Value: nil,
+		}, document.Pair{
+			Key:   "outcomeUnknown",
+			Value: failure == "outcome_unknown",
+		})
 }

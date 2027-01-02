@@ -31,7 +31,13 @@ func serveOnce(t *testing.T) {
 	defer listener.Close()
 	r := &run{t: t}
 	r.changed = sync.NewCond(&r.mu)
-	r.engine = &engine{t: t, run: r, held: make(chan struct{}), stopped: make(chan struct{}), done: make(chan struct{})}
+	r.engine = &engine{
+		t:       t,
+		run:     r,
+		held:    make(chan struct{}),
+		stopped: make(chan struct{}),
+		done:    make(chan struct{}),
+	}
 	served := make(chan struct{})
 	go func() {
 		defer close(served)

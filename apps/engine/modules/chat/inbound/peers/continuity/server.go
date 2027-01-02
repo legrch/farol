@@ -13,7 +13,9 @@ type owner interface {
 }
 
 // Server is the context of one launch.
-type Server struct{ owner owner }
+type Server struct {
+	owner owner
+}
 
 // New publishes the recovery of one launch.
 func New(recovery owner) *Server {
@@ -25,9 +27,10 @@ type ConclusionRequest struct{}
 // ConclusionResponse is what the recovery concluded of the execution fence.
 // Without Concluded there is nothing else.
 type ConclusionResponse struct {
-	Concluded    bool
-	Status, Code string
-	Held         bool
+	Concluded bool
+	Status    string
+	Code      string
+	Held      bool
 }
 
 // Conclusion answers without waiting for a recovery under way.
@@ -36,5 +39,10 @@ func (c *Server) Conclusion(_ context.Context, _ ConclusionRequest) (*Conclusion
 	if !concluded {
 		return &ConclusionResponse{}, nil
 	}
-	return &ConclusionResponse{Concluded: true, Status: string(fence.Status), Code: fence.Code, Held: fence.Held}, nil
+	return &ConclusionResponse{
+		Concluded: true,
+		Status:    string(fence.Status),
+		Code:      fence.Code,
+		Held:      fence.Held,
+	}, nil
 }

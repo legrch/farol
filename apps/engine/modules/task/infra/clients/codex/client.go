@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -55,7 +55,22 @@ func New(o Options) (*Client, error) {
 		return nil, domain.ErrInvalid
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Client{selection: o.Selection, followup: o.Followup, interrupt: o.Interrupt, message: o.Message, measured: o.Measured, boundary: o.Boundary, now: o.Now, recheck: o.Recheck, dispatchRecheck: o.RecheckDispatch, gate: make(chan struct{}, 1), used: make(map[string][32]byte), closeDone: make(chan struct{}), lifetime: ctx, cancel: cancel}, nil
+	return &Client{
+		selection:       o.Selection,
+		followup:        o.Followup,
+		interrupt:       o.Interrupt,
+		message:         o.Message,
+		measured:        o.Measured,
+		boundary:        o.Boundary,
+		now:             o.Now,
+		recheck:         o.Recheck,
+		dispatchRecheck: o.RecheckDispatch,
+		gate:            make(chan struct{}, 1),
+		used:            make(map[string][32]byte),
+		closeDone:       make(chan struct{}),
+		lifetime:        ctx,
+		cancel:          cancel,
+	}, nil
 }
 
 func (c *Client) enter(parent context.Context) (context.Context, func(), error) {
@@ -159,10 +174,18 @@ func (c *Client) ensure(ctx context.Context) error {
 // refused names no lifecycle: nothing ran, and the journal settles a rejected
 // receipt only without one.
 func refused(code string) task.Receipt {
-	return task.Receipt{State: task.Rejected, Code: code}
+	return task.Receipt{
+		State: task.Rejected,
+		Code:  code,
+	}
 }
 func unknown(ref task.Reference) task.Receipt {
-	return task.Receipt{State: task.Uncertain, Code: "CODEX_TASK_OUTCOME_UNKNOWN", Reference: ref, Lifecycle: task.Unknown}
+	return task.Receipt{
+		State:     task.Uncertain,
+		Code:      "CODEX_TASK_OUTCOME_UNKNOWN",
+		Reference: ref,
+		Lifecycle: task.Unknown,
+	}
 }
 
 func (s Selection) sandboxKind() string {
@@ -174,17 +197,27 @@ func (s Selection) sandboxKind() string {
 
 // The first turn and every continuation request identical restrictions.
 // Writable roots alone would leave both temporary directories writable.
-func (s Selection) turnParams(thread string, d client.Dispatch) map[string]any {
+func (s Selection) turnParams(thread string, d clientport.Dispatch) map[string]any {
 	b := s.Binding
-	policy := map[string]any{"type": s.sandboxKind(), "networkAccess": false}
+	policy := map[string]any{
+		"type":          s.sandboxKind(),
+		"networkAccess": false,
+	}
 	if s.Sandbox == "workspace-write" {
 		policy["writableRoots"] = []string{b.Writer.Path}
 		policy["excludeTmpdirEnvVar"] = true
 		policy["excludeSlashTmp"] = true
 	}
 	params := map[string]any{
-		"threadId": thread, "input": []any{map[string]any{"type": "text", "text": d.Message}},
-		"cwd": b.Writer.Path, "model": b.Model, "approvalPolicy": s.ApprovalPolicy, "sandboxPolicy": policy,
+		"threadId": thread,
+		"input": []any{map[string]any{
+			"type": "text",
+			"text": d.Message,
+		}},
+		"cwd":            b.Writer.Path,
+		"model":          b.Model,
+		"approvalPolicy": s.ApprovalPolicy,
+		"sandboxPolicy":  policy,
 	}
 	if b.Effort != "" {
 		params["effort"] = b.Effort
@@ -235,4 +268,4 @@ const maxOperations = 8192
 const maxResultBytes = 65536
 const callBudget = 20 * time.Second
 
-var _ client.ProfileClient = (*Client)(nil)
+var _ clientport.ProfileClient = (*Client)(nil)

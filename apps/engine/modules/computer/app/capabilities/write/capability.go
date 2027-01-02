@@ -6,9 +6,9 @@
 package write
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
@@ -16,8 +16,8 @@ import (
 // Records is the root's operation ledger: the connector's recovery ledger and
 // the view its edits use.
 type Records interface {
-	repo.ConnectorLedger
-	Mutations() (repo.Ledger[*Attempt], error)
+	repoport.ConnectorLedger
+	Mutations() (repoport.Ledger[*Attempt], error)
 }
 
 // Writer is the root's mutation owner as it is now. The zero value is a
@@ -26,8 +26,8 @@ type Writer struct {
 	Records Records
 	// Joined reports that the owner serves this connector's root.
 	Joined   bool
-	Engine   capability.MutationEngine
-	Digester client.MutationDigester
+	Engine   capabilityport.MutationEngine
+	Digester clientport.MutationDigester
 }
 
 // Editing reports that the connector has an edit ledger. A foreign ledger
@@ -47,22 +47,28 @@ func (w Writer) Serves() bool {
 func WriterOf[R interface {
 	comparable
 	Records
-}](records R, joined bool, engine capability.MutationEngine, digester client.MutationDigester) Writer {
+}](records R, joined bool, engine capabilityport.MutationEngine, digester clientport.MutationDigester) Writer {
 	var none R
 	if records == none {
 		return Writer{}
 	}
-	return Writer{Records: records, Joined: joined, Engine: engine, Digester: digester}
+	return Writer{
+		Records:  records,
+		Joined:   joined,
+		Engine:   engine,
+		Digester: digester,
+	}
 }
 
 // Attempt is one original connector mutation: its target and, once
 // constructed, its engine. The ledger Gate guards it.
 type Attempt struct {
-	client          identity.Client
-	workspace, path string
-	generation      uint64
+	client     identity.Client
+	workspace  string
+	path       string
+	generation uint64
 	// engine is nil for an attempt that never had one.
-	engine capability.MutationAttempt
+	engine capabilityport.MutationAttempt
 	// repeat says that the journal held the operation under another binding
 	// before this attempt, so the attempt retained nothing of it.
 	repeat bool
@@ -94,17 +100,19 @@ func (a *Attempt) Unran() bool {
 // of. A function is read when it is called.
 type Deps struct {
 	Writer   func() Writer
-	Identity func() client.ConnectorIdentity
-	Shell    func() (capability.ShellSelection, domain.NativeRefusalReason)
+	Identity func() clientport.ConnectorIdentity
+	Shell    func() (capabilityport.ShellSelection, domain.NativeRefusalReason)
 }
 
 // Capability is the attempts of the edits over what one root holds, and the home
 // its connector session's slot belongs to.
-type Capability struct{ d Deps }
+type Capability struct {
+	d Deps
+}
 
 var (
-	_ capability.Writes    = (*Capability)(nil)
-	_ client.ConnectorHome = (*Capability)(nil)
+	_ capabilityport.Writes    = (*Capability)(nil)
+	_ clientport.ConnectorHome = (*Capability)(nil)
 )
 
 // New returns the attempts over d.
@@ -121,7 +129,7 @@ func (c *Capability) writer() Writer {
 
 // view is the one read of the writer's ledger for the edits: nil without this
 // root's own ledger or one that cannot be read.
-func (c *Capability) view() repo.Ledger[*Attempt] {
+func (c *Capability) view() repoport.Ledger[*Attempt] {
 	w := c.writer()
 	if !w.Serves() {
 		return nil

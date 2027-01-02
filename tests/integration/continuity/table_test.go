@@ -12,9 +12,9 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/continuity"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	continuitycap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/continuity"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	sessionrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 	"github.com/legrch/farol/tests/support/retained"
@@ -47,24 +47,72 @@ type left struct {
 var table = []left{
 	{name: "quiescing", phase: session.Quiescing, started: session.Active},
 	{name: "requested, nothing asked", phase: session.CheckpointRequested, started: session.Active},
-	{name: "requested, send only prepared", phase: session.CheckpointRequested, attempt: session.Prepared, started: session.Active},
+	{
+		name:    "requested, send only prepared",
+		phase:   session.CheckpointRequested,
+		attempt: session.Prepared,
+		started: session.Active,
+	},
 	{name: "requested, summary kept", phase: session.CheckpointRequested, summary: true, started: session.DurablyStored},
-	{name: "observed, summary kept", phase: session.CheckpointRequested, observed: true, summary: true, started: session.DurablyStored},
-	{name: "requested, summary and its send kept", phase: session.CheckpointRequested, attempt: session.PossibleSend, summary: true,
-		started: session.DurablyStored},
+	{
+		name:     "observed, summary kept",
+		phase:    session.CheckpointRequested,
+		observed: true,
+		summary:  true,
+		started:  session.DurablyStored,
+	},
+	{
+		name:    "requested, summary and its send kept",
+		phase:   session.CheckpointRequested,
+		attempt: session.PossibleSend,
+		summary: true,
+		started: session.DurablyStored,
+	},
 	{name: "validated", phase: session.Validated, started: session.Validated},
 	{name: "durably stored", phase: session.DurablyStored, started: session.DurablyStored},
 	{name: "offered", phase: session.HandoffOffered, started: session.HandoffOffered},
-	{name: "offered, send kept", phase: session.HandoffOffered, attempt: session.PossibleSend, summary: true, started: session.HandoffOffered},
+	{
+		name:    "offered, send kept",
+		phase:   session.HandoffOffered,
+		attempt: session.PossibleSend,
+		summary: true,
+		started: session.HandoffOffered,
+	},
 	{name: "confirmed", phase: session.HostContextConfirmed, started: session.HostContextConfirmed},
-	{name: "retirement failed", phase: session.OutcomeUnknown, code: "SOURCE_RETIREMENT_UNKNOWN", started: session.OutcomeUnknown},
+	{
+		name:    "retirement failed",
+		phase:   session.OutcomeUnknown,
+		code:    "SOURCE_RETIREMENT_UNKNOWN",
+		started: session.OutcomeUnknown,
+	},
 	{name: "retired", phase: session.OldEpochRetired, started: session.OldEpochRetired},
-	{name: "gave nothing usable", phase: session.Blocked, observed: true, code: "CHECKPOINT_CONTENT_INVALID", attempt: session.PossibleSend,
-		started: session.Blocked, retained: true},
-	{name: "may have left", phase: session.CheckpointRequested, attempt: session.PossibleSend,
-		started: session.CheckpointRequested, retained: true, unresolved: 1},
-	{name: "outcome unknown", phase: session.OutcomeUnknown, observed: true, code: "SUMMARY_OUTCOME_UNKNOWN", attempt: session.PossibleSend,
-		started: session.OutcomeUnknown, retained: true, unresolved: 1},
+	{
+		name:     "gave nothing usable",
+		phase:    session.Blocked,
+		observed: true,
+		code:     "CHECKPOINT_CONTENT_INVALID",
+		attempt:  session.PossibleSend,
+		started:  session.Blocked,
+		retained: true,
+	},
+	{
+		name:       "may have left",
+		phase:      session.CheckpointRequested,
+		attempt:    session.PossibleSend,
+		started:    session.CheckpointRequested,
+		retained:   true,
+		unresolved: 1,
+	},
+	{
+		name:       "outcome unknown",
+		phase:      session.OutcomeUnknown,
+		observed:   true,
+		code:       "SUMMARY_OUTCOME_UNKNOWN",
+		attempt:    session.PossibleSend,
+		started:    session.OutcomeUnknown,
+		retained:   true,
+		unresolved: 1,
+	},
 }
 
 // lay writes what an earlier version left: the checkpoint of a first
@@ -99,7 +147,11 @@ func compact(t *testing.T, root string, s *sessionrepo.Repo, current session.Ses
 		check(retained.Write(sessionrepo.Keyed(directory, request.OperationID), data))
 	}
 	lay(sessionrepo.Layout{Root: filepath.Join(root, "context")}.Originals(current.Binding()), retained.Original(original(current.Binding(), request)))
-	admitted, err := s.Admit(ctx, session.Admission{Binding: current.Binding(), SourceEpoch: current.SourceEpoch(), Request: request})
+	admitted, err := s.Admit(ctx, session.Admission{
+		Binding:     current.Binding(),
+		SourceEpoch: current.SourceEpoch(),
+		Request:     request,
+	})
 	check(err)
 	if admitted.Grant == nil {
 		t.Fatal("not admitted", admitted.Conflict)
@@ -107,7 +159,10 @@ func compact(t *testing.T, root string, s *sessionrepo.Repo, current session.Ses
 	save := func(next session.Session, err error) {
 		t.Helper()
 		check(err)
-		check(s.Save(ctx, repo.ContextSaveParams{Next: next, Grant: admitted.Grant}))
+		check(s.Save(ctx, repoport.ContextSaveParams{
+			Next:  next,
+			Grant: admitted.Grant,
+		}))
 		current = next
 	}
 	stop := func() {
@@ -128,12 +183,22 @@ func compact(t *testing.T, root string, s *sessionrepo.Repo, current session.Ses
 	}
 	save(current.RequestCheckpoint())
 	if row.attempt != "" {
-		lay(sessionrepo.Layout{Root: filepath.Join(root, "context")}.Attempts(current.Binding()), retained.Attempt(session.Attempt{OperationID: request.OperationID,
-			Binding: current.Binding(), Source: request.Source, SourceBoundary: request.SourceBoundary, Phase: row.attempt}))
+		lay(sessionrepo.Layout{Root: filepath.Join(root, "context")}.Attempts(current.Binding()), retained.Attempt(session.Attempt{
+			OperationID:    request.OperationID,
+			Binding:        current.Binding(),
+			Source:         request.Source,
+			SourceBoundary: request.SourceBoundary,
+			Phase:          row.attempt,
+		}))
 	}
 	if row.summary {
-		lay(sessionrepo.Layout{Root: filepath.Join(root, "context")}.Summaries(current.Binding()), retained.Summary(session.Summary{OperationID: request.OperationID,
-			Binding: current.Binding(), ProviderOperationID: provider, SourceCursor: cursor, Content: summary}))
+		lay(sessionrepo.Layout{Root: filepath.Join(root, "context")}.Summaries(current.Binding()), retained.Summary(session.Summary{
+			OperationID:         request.OperationID,
+			Binding:             current.Binding(),
+			ProviderOperationID: provider,
+			SourceCursor:        cursor,
+			Content:             summary,
+		}))
 	}
 	finishes := row.code == "SOURCE_RETIREMENT_UNKNOWN"
 	if row.phase == session.CheckpointRequested || row.code != "" && !finishes {
@@ -144,8 +209,13 @@ func compact(t *testing.T, root string, s *sessionrepo.Repo, current session.Ses
 		return
 	}
 	save(current.MarkSummaryDispatchObserved())
-	checkpoint, err := session.NewEnvelope(current, summary, session.Metadata{CheckpointID: "checkpoint-" + strconv.Itoa(number),
-		ProviderOperationID: provider, ParentCheckpointID: current.LastCheckpointID(), SourceCursor: cursor, CreatedAt: 1_790_000_000_000})
+	checkpoint, err := session.NewEnvelope(current, summary, session.Metadata{
+		CheckpointID:        "checkpoint-" + strconv.Itoa(number),
+		ProviderOperationID: provider,
+		ParentCheckpointID:  current.LastCheckpointID(),
+		SourceCursor:        cursor,
+		CreatedAt:           1_790_000_000_000,
+	})
 	check(err)
 	for _, step := range []struct {
 		phase session.Phase
@@ -170,23 +240,34 @@ func compact(t *testing.T, root string, s *sessionrepo.Repo, current session.Ses
 }
 
 func requested(number int) session.Request {
-	return session.Request{OperationID: "operation-" + strconv.Itoa(number), Source: session.CanonicalHistory,
-		SourceBoundary: "message-" + strconv.Itoa(number)}
+	return session.Request{
+		OperationID:    "operation-" + strconv.Itoa(number),
+		Source:         session.CanonicalHistory,
+		SourceBoundary: "message-" + strconv.Itoa(number),
+	}
 }
 
 func original(binding session.Binding, request session.Request) session.Original {
-	return session.Original{OperationID: request.OperationID, Binding: binding, Source: request.Source,
-		SourceBoundary: request.SourceBoundary, Variant: session.CompactionItem,
-		History: []any{codec.Object{{Name: "text", Value: "invented history"}}}}
+	return session.Original{
+		OperationID:    request.OperationID,
+		Binding:        binding,
+		Source:         request.Source,
+		SourceBoundary: request.SourceBoundary,
+		Variant:        session.CompactionItem,
+		History: []any{codec.Object{{
+			Name:  "text",
+			Value: "invented history",
+		}}},
+	}
 }
 
 // started is what a start showed and concluded.
 type started struct {
-	capability.ContextRecovery
+	capabilityport.ContextRecovery
 	fence session.Fence
 }
 
-func start(t *testing.T, c *continuity.Capability, tasks ...string) started {
+func start(t *testing.T, c *continuitycap.Capability, tasks ...string) started {
 	t.Helper()
 	recovery, err := c.Recover(ctx, tasks, true)
 	fence, concluded := c.Concluded()
@@ -196,7 +277,7 @@ func start(t *testing.T, c *continuity.Capability, tasks ...string) started {
 	return started{recovery, fence}
 }
 
-func remove(c *continuity.Capability) error { return c.Delete(ctx, binding.TaskID) }
+func remove(c *continuitycap.Capability) error { return c.Delete(ctx, binding.TaskID) }
 
 // listed says whether the store still holds a context of the task.
 func listed(t *testing.T, p *product) bool {
@@ -298,7 +379,11 @@ func TestACompactionWhoseSessionWasNeverStoredBlocksNothing(t *testing.T) {
 	if err := retained.Write(path, retained.Original(original(binding, request))); err != nil {
 		t.Fatal(err)
 	}
-	admitted, err := s.Admit(ctx, session.Admission{Binding: binding, SourceEpoch: 1, Request: request})
+	admitted, err := s.Admit(ctx, session.Admission{
+		Binding:     binding,
+		SourceEpoch: 1,
+		Request:     request,
+	})
 	if err != nil || admitted.Grant == nil || s.Release(ctx, *admitted.Grant) != nil {
 		t.Fatal(admitted, err)
 	}

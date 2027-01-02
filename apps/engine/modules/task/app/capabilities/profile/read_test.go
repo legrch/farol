@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -16,7 +16,7 @@ func TestReadBindsOneRunAndReplacesALostClientOnce(t *testing.T) {
 	read := func(answer error, times int) {
 		t.Helper()
 		calls := 0
-		err := f.profile.Read(ctx, scope, func(context.Context, capability.HandoffTurn, capability.SelectedJournal) error {
+		err := f.profile.Read(ctx, scope, func(context.Context, capabilityport.HandoffTurn, capabilityport.SelectedJournal) error {
 			calls++
 			return answer
 		})
@@ -33,7 +33,10 @@ func TestReadBindsOneRunAndReplacesALostClientOnce(t *testing.T) {
 	read(nil, 1)
 	scope = f.scope("other")
 	read(nil, 1)
-	scope.Grant.Selection = fixtureSelection{binding: fixtureBinding(), socket: "renewed"}
+	scope.Grant.Selection = fixtureSelection{
+		binding: fixtureBinding(),
+		socket:  "renewed",
+	}
 	read(nil, 1)
 	// Only a client that was there before may have lost its connection.
 	read(domain.ErrUnknown, 2)

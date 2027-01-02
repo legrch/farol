@@ -410,8 +410,9 @@ func TestLifetimeNativeQuitExitWatchdog(t *testing.T) {
 	}
 	// The unconfirmed frame arms the same watchdog, but its kill is not clean.
 	for _, c := range []struct {
-		role, code string
-		watchdog   bool
+		role     string
+		code     string
+		watchdog bool
 	}{
 		{"quit-guardian-unconfirmed-hang", "79", true},
 		{"quit-guardian-unconfirmed-exit", "0", false},
@@ -450,9 +451,10 @@ func TestReadExitFramesRefusesAtTheFirstInvalidLine(t *testing.T) {
 	}
 	frame := string(quitFrame)
 	cases := []struct {
-		name              string
-		lines             []string
-		accepted, refused bool
+		name     string
+		lines    []string
+		accepted bool
+		refused  bool
 	}{
 		{"quit frame alone", []string{frame}, true, false},
 		{"invalid line, then the quit frame", []string{"not-a-binding", frame}, false, true},
@@ -502,9 +504,11 @@ func TestUpdateFramesAtExit(t *testing.T) {
 	const order = `{"schema":"farol.desktop-update/1","order":"check"}`
 	const restart = `{"schema":"farol.desktop-quit/1","drained":true,"restart":true}`
 	for _, tc := range []struct {
-		lines                      []string
-		asked                      int
-		accepted, restart, refused bool
+		lines    []string
+		asked    int
+		accepted bool
+		restart  bool
+		refused  bool
 	}{
 		{[]string{order, order, restart}, 2, true, true, false},
 		{[]string{order, string(quitFrame)}, 1, true, false, false},

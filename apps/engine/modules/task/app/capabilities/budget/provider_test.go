@@ -6,52 +6,68 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 type taskBudgetReadTest struct {
-	client.Provider
+	clientport.Provider
 	want context.Context
 	t    *testing.T
 }
 
-func (p *taskBudgetReadTest) Observe(ctx context.Context, _ task.Binding, ref task.Reference) (client.Observation, error) {
+func (p *taskBudgetReadTest) Observe(ctx context.Context, _ task.Binding, ref task.Reference) (clientport.Observation, error) {
 	if ctx != p.want {
 		p.t.Fatal("observation context was replaced")
 	}
-	return client.Observation{Reference: ref, Lifecycle: task.Running}, nil
+	return clientport.Observation{
+		Reference: ref,
+		Lifecycle: task.Running,
+	}, nil
 }
 
 func TestTaskRequestBudgetPreservesObservationAndActualReceipt(t *testing.T) {
 	readCtx := context.Background()
-	plain := &taskBudgetReadTest{want: readCtx, t: t}
-	ref := task.Reference{ThreadID: "thread-exact", TurnID: "turn-1"}
+	plain := &taskBudgetReadTest{
+		want: readCtx,
+		t:    t,
+	}
+	ref := task.Reference{
+		ThreadID: "thread-exact",
+		TurnID:   "turn-1",
+	}
 	executionDeadline := time.Now().Add(30 * time.Millisecond)
 	total, cancel := context.WithDeadline(context.Background(), executionDeadline.Add(2*time.Second))
 	defer cancel()
 	ctx := context.WithValue(total, executionKey{}, executionDeadline)
 	providerErr := errors.New("original lost acknowledgement")
-	actual := task.Receipt{State: task.Uncertain, Reference: ref, Code: "ORIGINAL_UNKNOWN"}
+	actual := task.Receipt{
+		State:     task.Uncertain,
+		Reference: ref,
+		Code:      "ORIGINAL_UNKNOWN",
+	}
 	callbackCtx := context.WithValue(context.Background(), executionKey{}, "provider observation lifetime")
 	progressCalls, eventCalls, dispatchCalls := 0, 0, 0
-	selected := &taskBudgetObservedTest{Provider: plain, dispatch: func(execution context.Context, d client.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
-		dispatchCalls++
-		deadline, _ := execution.Deadline()
-		if !deadline.Equal(executionDeadline) || d.Intent.OperationID != "create-1" {
-			t.Fatal("original dispatch budget or identity changed")
-		}
-		if err := progress(ref); err != nil {
-			t.Fatal(err)
-		}
-		if err := record(callbackCtx, task.ExecutionEvent{}); err != nil {
-			t.Fatal(err)
-		}
-		<-execution.Done()
-		return actual, providerErr
-	}}
+	selected := &taskBudgetObservedTest{
+		Provider: plain,
+		dispatch: func(execution context.Context, d clientport.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+			dispatchCalls++
+			deadline, _ := execution.Deadline()
+			if !deadline.Equal(executionDeadline) || d.Intent.OperationID != "create-1" {
+				t.Fatal("original dispatch budget or identity changed")
+			}
+			if err := progress(ref); err != nil {
+				t.Fatal(err)
+			}
+			if err := record(callbackCtx, task.ExecutionEvent{}); err != nil {
+				t.Fatal(err)
+			}
+			<-execution.Done()
+			return actual, providerErr
+		},
+	}
 	wrapped := taskBudgetTest().Provider(selected)
-	receipt, err := wrapped.DispatchObserved(ctx, client.Dispatch{Intent: task.Intent{OperationID: "create-1"}}, func(got task.Reference) error {
+	receipt, err := wrapped.DispatchObserved(ctx, clientport.Dispatch{Intent: task.Intent{OperationID: "create-1"}}, func(got task.Reference) error {
 		progressCalls++
 		if got != ref {
 			t.Fatal("original lineage changed")
@@ -99,10 +115,10 @@ func TestProviderRefusesQualificationEvidenceAfterExecutionExpired(t *testing.T)
 }
 
 type taskBudgetObservedTest struct {
-	client.Provider
-	dispatch func(context.Context, client.Dispatch, func(task.Reference) error, func(context.Context, task.ExecutionEvent) error) (task.Receipt, error)
+	clientport.Provider
+	dispatch func(context.Context, clientport.Dispatch, func(task.Reference) error, func(context.Context, task.ExecutionEvent) error) (task.Receipt, error)
 }
 
-func (p *taskBudgetObservedTest) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (p *taskBudgetObservedTest) DispatchObserved(ctx context.Context, d clientport.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	return p.dispatch(ctx, d, progress, record)
 }

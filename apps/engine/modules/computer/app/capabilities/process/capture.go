@@ -70,7 +70,11 @@ func (s *live) Capture(ctx context.Context) (*process.Completion, error) {
 			captured.Stdout, captured.Stderr = stdout, stderr
 			captured.StdoutOffset, captured.StderrOffset = 0, 0
 			captured.StdoutNext, captured.StderrNext = uint64(len(stdout)), uint64(len(stderr))
-			result := process.Completion{Scope: selected.connector, Intent: selected.intent, Observation: *captured}
+			result := process.Completion{
+				Scope:       selected.connector,
+				Intent:      selected.intent,
+				Observation: *captured,
+			}
 			if !result.Valid() {
 				return nil, s.terminalCaptureUnknown()
 			}
@@ -88,7 +92,10 @@ func (s *live) Capture(ctx context.Context) (*process.Completion, error) {
 		if len(observed.Stdout) == 0 && len(observed.Stderr) == 0 {
 			return nil, s.terminalCaptureUnknown()
 		}
-		w = process.Window{StdoutOffset: observed.StdoutDropped + observed.StdoutNext, StderrOffset: observed.StderrDropped + observed.StderrNext}
+		w = process.Window{
+			StdoutOffset: observed.StdoutDropped + observed.StdoutNext,
+			StderrOffset: observed.StderrDropped + observed.StderrNext,
+		}
 	}
 	return nil, fail("PROCESS_RESULT_WINDOW_LIMIT", false)
 }

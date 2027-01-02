@@ -23,8 +23,13 @@ func launchFixture(t *testing.T) (json.RawMessage, Launch) {
 	if json.Unmarshal(data, &fixture) != nil {
 		t.Fatal("invalid shared synthetic fixture")
 	}
-	return fixture.Payload, Launch{BuildID: "development", Home: "/Users/fixture",
-		HostLifetimeID: "fixture-host", ChildLaunchID: "fixture-child", SettingsMutations: true}
+	return fixture.Payload, Launch{
+		BuildID:           "development",
+		Home:              "/Users/fixture",
+		HostLifetimeID:    "fixture-host",
+		ChildLaunchID:     "fixture-child",
+		SettingsMutations: true,
+	}
 }
 
 func decodeFixture(raw []byte, launch Launch) (*Config, error) {
@@ -126,7 +131,9 @@ func TestLaunchSharedGitRuntimeProjection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var fixture struct{ Payload json.RawMessage }
+	var fixture struct {
+		Payload json.RawMessage
+	}
 	if json.Unmarshal(data, &fixture) != nil {
 		t.Fatal("invalid resource fixture")
 	}

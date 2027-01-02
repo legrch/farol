@@ -23,7 +23,9 @@ var errOversize = fmt.Errorf("%w", errProtocol)
 
 // oversize is that message with its first bytes, no more than headBytes of them:
 // enough to tell what it answers, and nothing that is told or kept.
-type oversize struct{ head []byte }
+type oversize struct {
+	head []byte
+}
 
 const headBytes = 256
 
@@ -43,7 +45,10 @@ type websocket struct {
 
 func protocolError() error { return errProtocol }
 func newWebsocket(stream io.ReadWriteCloser) *websocket {
-	return &websocket{stream: stream, reader: bufio.NewReaderSize(stream, 4096)}
+	return &websocket{
+		stream: stream,
+		reader: bufio.NewReaderSize(stream, 4096),
+	}
 }
 func (w *websocket) handshake() error {
 	keyBytes := make([]byte, 16)

@@ -13,8 +13,9 @@ import (
 // mapping.
 func TestObservationOutcomeTable(t *testing.T) {
 	for name, tc := range map[string]struct {
-		err          error
-		status, code string
+		err    error
+		status string
+		code   string
 	}{
 		"workspace":    {workspace.Unavailable(), "refused", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
 		"unknown root": {&domain.PublicationUncertain{Cause: workspace.Unavailable()}, "refused", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
@@ -29,8 +30,14 @@ func TestObservationOutcomeTable(t *testing.T) {
 		"unclassified": errors.New("unclassified"),
 		// The renewal in the same call may have been stored: its cause, however
 		// well known, says nothing of that.
-		"uncertain renewal": &domain.PublicationUncertain{Cause: workspace.Unavailable(), Claimed: true},
-		"uncertain policy":  &domain.PublicationUncertain{Cause: authority.Fail("AUTHORITY_EXPIRED", "task-grant"), Claimed: true},
+		"uncertain renewal": &domain.PublicationUncertain{
+			Cause:   workspace.Unavailable(),
+			Claimed: true,
+		},
+		"uncertain policy": &domain.PublicationUncertain{
+			Cause:   authority.Fail("AUTHORITY_EXPIRED", "task-grant"),
+			Claimed: true,
+		},
 	} {
 		if out, err := observationRefusal(raw); out != nil || err != raw {
 			t.Fatal(name, out, err)

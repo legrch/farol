@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/pkg/durable"
 )
@@ -21,10 +21,13 @@ func TestSaveReplacesOnePrivateFile(t *testing.T) {
 		t.Fatal(loaded, err)
 	}
 	asked := []string{}
-	attempted, err := file.Save(repo.SaveParams{Document: first, Fence: repo.DocumentFence{
-		BeforeWrite:       func() error { asked = append(asked, "write"); return nil },
-		BeforePublication: func() error { asked = append(asked, "publication"); return nil },
-	}})
+	attempted, err := file.Save(repoport.SaveParams{
+		Document: first,
+		Fence: repoport.DocumentFence{
+			BeforeWrite:       func() error { asked = append(asked, "write"); return nil },
+			BeforePublication: func() error { asked = append(asked, "publication"); return nil },
+		},
+	})
 	if err != nil || !attempted || strings.Join(asked, " ") != "write publication" {
 		t.Fatal(attempted, err, asked)
 	}
@@ -46,15 +49,30 @@ func TestSaveReplacesOnePrivateFile(t *testing.T) {
 
 func TestSaveConditionalReplacesOnlyTheExpectedDocument(t *testing.T) {
 	root, file, first := folder(t)
-	if _, err := file.Save(repo.SaveParams{Document: first, Fence: repo.DocumentFence{}}); err != nil {
+	if _, err := file.Save(repoport.SaveParams{
+		Document: first,
+		Fence:    repoport.DocumentFence{},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	next := first.With("revision", uint64(2))
 	stop := func() error { return errors.New("STOP") }
-	for label, write := range map[string]repo.DocumentWrite{
-		"two revisions":  file.SaveConditional(repo.SaveConditionalParams{Expected: first, Next: first.With("revision", uint64(3)), Fence: repo.DocumentFence{}}),
-		"another source": file.SaveConditional(repo.SaveConditionalParams{Expected: first.With("general.openAtLaunch", "computer"), Next: next, Fence: repo.DocumentFence{}}),
-		"fence":          file.SaveConditional(repo.SaveConditionalParams{Expected: first, Next: next, Fence: repo.DocumentFence{BeforeWrite: stop}}),
+	for label, write := range map[string]repoport.DocumentWrite{
+		"two revisions": file.SaveConditional(repoport.SaveConditionalParams{
+			Expected: first,
+			Next:     first.With("revision", uint64(3)),
+			Fence:    repoport.DocumentFence{},
+		}),
+		"another source": file.SaveConditional(repoport.SaveConditionalParams{
+			Expected: first.With("general.openAtLaunch", "computer"),
+			Next:     next,
+			Fence:    repoport.DocumentFence{},
+		}),
+		"fence": file.SaveConditional(repoport.SaveConditionalParams{
+			Expected: first,
+			Next:     next,
+			Fence:    repoport.DocumentFence{BeforeWrite: stop},
+		}),
 	} {
 		if write.Written != document.NotWritten || saved(t, root) != string(document.File(first)) {
 			t.Fatal(label, write.Written)
@@ -62,14 +80,22 @@ func TestSaveConditionalReplacesOnlyTheExpectedDocument(t *testing.T) {
 	}
 	// The source changes between the check and the replacement.
 	moved := first.With("general.openAtLaunch", "computer")
-	write := file.SaveConditional(repo.SaveConditionalParams{Expected: first, Next: next, Fence: repo.DocumentFence{BeforeWrite: func() error {
-		return os.WriteFile(filepath.Join(root, name), document.File(moved), 0o600)
-	}}})
+	write := file.SaveConditional(repoport.SaveConditionalParams{
+		Expected: first,
+		Next:     next,
+		Fence: repoport.DocumentFence{BeforeWrite: func() error {
+			return os.WriteFile(filepath.Join(root, name), document.File(moved), 0o600)
+		}},
+	})
 	if write.Written != document.Committed {
 		t.Fatal("the last word before the replacement is the caller's fence", write.Written)
 	}
 	after := next.With("revision", uint64(3))
-	write = file.SaveConditional(repo.SaveConditionalParams{Expected: next, Next: after, Fence: repo.DocumentFence{}})
+	write = file.SaveConditional(repoport.SaveConditionalParams{
+		Expected: next,
+		Next:     after,
+		Fence:    repoport.DocumentFence{},
+	})
 	if write.Written != document.Committed || !document.Same(write.Document, after) {
 		t.Fatal(write.Written)
 	}
@@ -79,19 +105,30 @@ func TestSaveConditionalReplacesOnlyTheExpectedDocument(t *testing.T) {
 // after it: bytes that can be seen do not settle it.
 func TestASubmittedReplacementThatFailedIsUnknown(t *testing.T) {
 	root, file, first := folder(t)
-	if _, err := file.Save(repo.SaveParams{Document: first, Fence: repo.DocumentFence{}}); err != nil {
+	if _, err := file.Save(repoport.SaveParams{
+		Document: first,
+		Fence:    repoport.DocumentFence{},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	next := first.With("revision", uint64(2))
-	write := file.SaveConditional(repo.SaveConditionalParams{Expected: first, Next: next, Fence: repo.DocumentFence{BeforePublication: func() error {
-		// The rename finds a folder where the file was.
-		path := filepath.Join(root, name)
-		return errors.Join(os.Remove(path), os.MkdirAll(filepath.Join(path, "kept"), 0o700))
-	}}})
+	write := file.SaveConditional(repoport.SaveConditionalParams{
+		Expected: first,
+		Next:     next,
+		Fence: repoport.DocumentFence{BeforePublication: func() error {
+			// The rename finds a folder where the file was.
+			path := filepath.Join(root, name)
+			return errors.Join(os.Remove(path), os.MkdirAll(filepath.Join(path, "kept"), 0o700))
+		}},
+	})
 	if write.Written != document.Unknown {
 		t.Fatal(write.Written)
 	}
-	if again := file.SaveConditional(repo.SaveConditionalParams{Expected: first, Next: next, Fence: repo.DocumentFence{}}); again.Written != document.Unknown {
+	if again := file.SaveConditional(repoport.SaveConditionalParams{
+		Expected: first,
+		Next:     next,
+		Fence:    repoport.DocumentFence{},
+	}); again.Written != document.Unknown {
 		t.Fatal(again.Written)
 	}
 }
@@ -99,7 +136,10 @@ func TestASubmittedReplacementThatFailedIsUnknown(t *testing.T) {
 // Room is a write that leaves nothing behind and does not touch the document.
 func TestRoomWritesBesideTheDocumentAndLeavesNothing(t *testing.T) {
 	root, file, first := folder(t)
-	if _, err := file.Save(repo.SaveParams{Document: first, Fence: repo.DocumentFence{}}); err != nil {
+	if _, err := file.Save(repoport.SaveParams{
+		Document: first,
+		Fence:    repoport.DocumentFence{},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := file.Room(); err != nil {

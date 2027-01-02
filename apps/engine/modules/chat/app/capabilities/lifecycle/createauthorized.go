@@ -5,13 +5,13 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
 // CreateAuthorized captures the final disclosure guard before admission. An
 // exact replay keeps the original guard even when queueing failed.
-func (s *Capability) CreateAuthorized(ctx context.Context, input conversation.Input, authorization capability.SendAuthorization) (capability.LiveConversation, error) {
+func (s *Capability) CreateAuthorized(ctx context.Context, input conversation.Input, authorization capabilityport.SendAuthorization) (capabilityport.LiveConversation, error) {
 	if authorization == nil {
 		return nil, domain.ErrLifecycleInvalid
 	}

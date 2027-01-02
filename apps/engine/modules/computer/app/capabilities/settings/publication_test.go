@@ -10,7 +10,10 @@ import (
 // behind: it is told to the publication in force, and a failure of that is no
 // failure of the write.
 func TestAnUnrelatedWriteWithdrawsNothingForAMeasurement(t *testing.T) {
-	for name, failure := range map[string]error{"told": nil, "not told": errPort} {
+	for name, failure := range map[string]error{
+		"told":     nil,
+		"not told": errPort,
+	} {
 		s, w := open(t, verified(t))
 		behind(s, "a")
 		w.withdraw, w.amend = errPort, failure
@@ -21,7 +24,10 @@ func TestAnUnrelatedWriteWithdrawsNothingForAMeasurement(t *testing.T) {
 		}
 		// So does the record of an edit under way.
 		behind(s, "b")
-		if got := replace(t, s, Replacing{Expected: slotFor(t, s), Next: pending()}); got.Written != document.Committed {
+		if got := replace(t, s, Replacing{
+			Expected: slotFor(t, s),
+			Next:     pending(),
+		}); got.Written != document.Committed {
 			t.Fatal(name, got.Written)
 		}
 		if order := w.order(); order != "lease save amend" {

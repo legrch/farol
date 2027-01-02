@@ -11,7 +11,9 @@ type AcknowledgeCommand struct {
 	ID string
 }
 
-type AcknowledgeResult struct{ Record operation.Record }
+type AcknowledgeResult struct {
+	Record operation.Record
+}
 
 // Acknowledge ends an operation. It takes no lease.
 func (s *Service) Acknowledge(ctx context.Context, cmd AcknowledgeCommand) (*AcknowledgeResult, error) {

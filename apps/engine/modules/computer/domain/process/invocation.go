@@ -6,9 +6,12 @@ package process
 // the selected lease's existing Grant.AuthorityID. Session/model are exact opaque
 // provider correlation, not entitlement, permission or latest-session lookup.
 type Invocation struct {
-	RuntimeID, SessionID, ModelID, AdmissionID string
-	Arguments                                  []string
-	Input                                      []byte
+	RuntimeID   string
+	SessionID   string
+	ModelID     string
+	AdmissionID string
+	Arguments   []string
+	Input       []byte
 }
 
 func (v Invocation) Clone() Invocation {

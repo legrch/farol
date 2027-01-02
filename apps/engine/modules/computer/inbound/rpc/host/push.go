@@ -16,13 +16,24 @@ var pushing = invocation.Call[wire.ComputerDesktopFactsRequest, *computerv1.Desk
 
 // Push replaces the facts with the ones the desktop now measures.
 func (s *Server) Push(_ context.Context, in *computerv1.DesktopFactsRequest) (*computerv1.DesktopFactsResponse, error) {
-	snapshot := host.Snapshot{Quit: in.GetQuit(),
-		Configuring: in.GetConfiguring(), Fresh: in.GetFresh()}
+	snapshot := host.Snapshot{
+		Quit:        in.GetQuit(),
+		Configuring: in.GetConfiguring(),
+		Fresh:       in.GetFresh(),
+	}
 	if told := in.GetResources(); told != nil {
-		snapshot.Resources = &host.Resources{Executable: told.GetExecutable(), Directory: told.GetDirectory(),
-			Home: told.GetHome(), Temp: told.GetTemp(), Runtime: told.GetRuntime()}
+		snapshot.Resources = &host.Resources{
+			Executable: told.GetExecutable(),
+			Directory:  told.GetDirectory(),
+			Home:       told.GetHome(),
+			Temp:       told.GetTemp(),
+			Runtime:    told.GetRuntime(),
+		}
 		if carried := told.GetClient(); carried != nil {
-			snapshot.Resources.Client = &tunnel.Executable{Path: carried.GetPath(), SHA256: carried.GetSha256()}
+			snapshot.Resources.Client = &tunnel.Executable{
+				Path:   carried.GetPath(),
+				SHA256: carried.GetSha256(),
+			}
 		}
 	}
 	return &computerv1.DesktopFactsResponse{Applied: s.owner.Push(in.GetCounter(), snapshot)}, nil

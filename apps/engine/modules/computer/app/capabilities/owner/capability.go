@@ -5,11 +5,11 @@ package owner
 
 import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	ledgercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"
+	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
+	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
@@ -17,10 +17,10 @@ import (
 type Deps struct {
 	// Root is what the engines are made of. Its Gate gives a fresh lock at each
 	// call: the engines, the ledger and the delivery each hold their own.
-	Root mutation.Deps
+	Root mutationcap.Deps
 	// Claim consumes one operation ID in the root's one claim set, Claims.
 	Claim  func(string) error
-	Claims *claim.Capability
+	Claims *claimcap.Capability
 	// Valid accepts an identifier and NewID mints one.
 	Valid func(string) bool
 	NewID func() (string, error)
@@ -33,10 +33,10 @@ type Deps struct {
 // NativeRuntime owns this journal only in a qualified version 2 profile. The
 // host route and legacy writer cutover have separate acceptance gates.
 type Capability struct {
-	mutation.Deps
+	mutationcap.Deps
 	// The one ledger owns the records, their admission state and the one
 	// ledger lock.
-	*ledger.Capability[*write.Attempt, *command.Attempt]
+	*ledgercap.Capability[*writecap.Attempt, *commandcap.Attempt]
 	// These outlive a root that is gone. A nil owner has no valid and no newID.
 	locks func() gate.Gate
 	valid func(string) bool
@@ -48,7 +48,12 @@ func New(d Deps) (*Capability, error) {
 	if d.Valid == nil || d.NewID == nil || d.Root.Complete(d.Valid) != nil {
 		return nil, workspace.Unavailable()
 	}
-	o := &Capability{Deps: d.Root, locks: d.Root.Gate, valid: d.Valid, newID: d.NewID}
+	o := &Capability{
+		Deps:  d.Root,
+		locks: d.Root.Gate,
+		valid: d.Valid,
+		newID: d.NewID,
+	}
 	if err := o.compose(d.Claim, d.Claims); err != nil {
 		return nil, workspace.Unavailable()
 	}
@@ -57,9 +62,12 @@ func New(d Deps) (*Capability, error) {
 
 // compose builds the owner's one ledger over its own lock and its root's claim
 // set.
-func (o *Capability) compose(verify func(string) error, claims *claim.Capability) (err error) {
-	o.Capability, err = ledger.New[*write.Attempt, *command.Attempt](ledger.Deps{Gate: o.locks(), Claims: claims,
-		Ready: o.Ready}, verify)
+func (o *Capability) compose(verify func(string) error, claims *claimcap.Capability) (err error) {
+	o.Capability, err = ledgercap.New[*writecap.Attempt, *commandcap.Attempt](ledgercap.Deps{
+		Gate:   o.locks(),
+		Claims: claims,
+		Ready:  o.Ready,
+	}, verify)
 	return err
 }
 
@@ -73,6 +81,6 @@ func (o *Capability) own() *Capability {
 }
 
 // engine is the engine of one edit over this owner's root as it is now.
-func (o *Capability) engine() *mutation.Capability {
-	return mutation.New(o.Deps)
+func (o *Capability) engine() *mutationcap.Capability {
+	return mutationcap.New(o.Deps)
 }

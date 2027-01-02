@@ -145,7 +145,10 @@ func (s Served) Lane(name string) Served {
 			panic("invocation: " + string(asked.FullName()) + " is not named as a request of the wire")
 		}
 		served := s(method)
-		served.Lane = envelope.Lane{Name: name, Body: body}
+		served.Lane = envelope.Lane{
+			Name: name,
+			Body: body,
+		}
 		return served
 	}
 }

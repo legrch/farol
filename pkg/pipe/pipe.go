@@ -79,7 +79,10 @@ func Claim(fd int, name string) (*Pipe, error) {
 		return nil, io.ErrUnexpectedEOF
 	}
 	syscall.CloseOnExec(fd)
-	return &Pipe{fd: fd, name: name}, nil
+	return &Pipe{
+		fd:   fd,
+		name: name,
+	}, nil
 }
 
 // Read is ReadPipe over the claimed descriptor, which it releases. A released

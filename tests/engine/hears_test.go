@@ -37,8 +37,14 @@ func TestAMemberHearsAStopWhateverItHasUnderWay(t *testing.T) {
 			return calls
 		},
 		"a command": func(c *connector) []string {
-			return []string{c.start("computer.process.start", wire.ComputerConnectorProcessStart{Execution: c.opened.Execution, CallId: c.callID(),
-				WorkspaceId: new(c.folder), RelativeCwd: ".", Command: "sleep 60", Write: new(true)}, "command")}
+			return []string{c.start("computer.process.start", wire.ComputerConnectorProcessStart{
+				Execution:   c.opened.Execution,
+				CallId:      c.callID(),
+				WorkspaceId: new(c.folder),
+				RelativeCwd: ".",
+				Command:     "sleep 60",
+				Write:       new(true),
+			}, "command")}
 		},
 	} {
 		for _, taken := range []bool{false, true} {
@@ -138,7 +144,11 @@ func TestAMembersWatchDoesNotWaitForWhatWasSentBeforeIt(t *testing.T) {
 // search starts one search of the first folder.
 func (c *connector) search(relative, pattern string) string {
 	c.t.Helper()
-	return c.start("computer.workspace.search", c.target(map[string]any{"workspaceId": c.folder, "relativePath": relative, "pattern": pattern}), "")
+	return c.start("computer.workspace.search", c.target(map[string]any{
+		"workspaceId":  c.folder,
+		"relativePath": relative,
+		"pattern":      pattern,
+	}), "")
 }
 
 // largeText is the largest file an edit takes, less a little.

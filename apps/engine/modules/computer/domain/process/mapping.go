@@ -6,14 +6,19 @@ import "github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 // It carries no admission, replay, or current-owner authority.
 type TerminalAudit struct {
 	// Client started the process.
-	Client                          identity.Client
-	Mode                            string
-	OperationID, BuildID, RuntimeID string
-	ExitCode                        *int
-	ExitSignal                      int
-	RootWaited, OutputDrained       bool
-	GroupCleanup, DescendantCleanup Cleanup
-	TimedOut, AuthorityLost         bool
+	Client            identity.Client
+	Mode              string
+	OperationID       string
+	BuildID           string
+	RuntimeID         string
+	ExitCode          *int
+	ExitSignal        int
+	RootWaited        bool
+	OutputDrained     bool
+	GroupCleanup      Cleanup
+	DescendantCleanup Cleanup
+	TimedOut          bool
+	AuthorityLost     bool
 }
 
 // ProjectTerminalAudit uses only a validated original terminal result. It never

@@ -10,15 +10,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/dispatch"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	dispatchcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/dispatch"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/claude"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/pkg/clock"
 )
 
-type output struct{ io.Writer }
+type output struct {
+	io.Writer
+}
 
 func (output) Close() error {
 	return nil
@@ -109,17 +111,21 @@ func TestLocalRefusalStopsOnBrokenOutput(t *testing.T) {
 
 type localEngine struct {
 	*engine
-	repo.ClaudeLaunch
-	loaded, current int
-	digest          string
+	repoport.ClaudeLaunch
+	loaded  int
+	current int
+	digest  string
 }
 
-func (e *localEngine) Load(file string) (client.MemberLaunch, error) {
+func (e *localEngine) Load(file string) (clientport.MemberLaunch, error) {
 	e.loaded++
 	if file != "/run/computer-go-launch.json" {
-		return client.MemberLaunch{}, errors.New("wrong file")
+		return clientport.MemberLaunch{}, errors.New("wrong file")
 	}
-	launch := client.MemberLaunch{SHA256: strings.Repeat("a", 64), LifecycleRoot: "/local"}
+	launch := clientport.MemberLaunch{
+		SHA256:        strings.Repeat("a", 64),
+		LifecycleRoot: "/local",
+	}
 	launch.Opened.Endpoint.Binding.RuntimeID = "runtime"
 	launch.Opened.Endpoint.Binding.ConnectorGeneration = "1"
 	return launch, nil
@@ -127,10 +133,15 @@ func (e *localEngine) Load(file string) (client.MemberLaunch, error) {
 
 func (e *localEngine) Read(context.Context) (*claude.Launch, error) {
 	e.current++
-	return &claude.Launch{File: "/run/computer-go-launch.json", SHA256: strings.Repeat("a", 64), RuntimeID: "runtime", Generation: 1}, nil
+	return &claude.Launch{
+		File:       "/run/computer-go-launch.json",
+		SHA256:     strings.Repeat("a", 64),
+		RuntimeID:  "runtime",
+		Generation: 1,
+	}, nil
 }
 
-func (e *localEngine) Open(context.Context, connector.Endpoint) (client.Member, error) {
+func (e *localEngine) Open(context.Context, connector.Endpoint) (clientport.Member, error) {
 	return e, nil
 }
 
@@ -139,9 +150,16 @@ func (e *localEngine) Join(_ context.Context, digest string) error {
 	return e.fails
 }
 
-func (e *localEngine) opener(t *testing.T) *dispatch.Capability {
+func (e *localEngine) opener(t *testing.T) *dispatchcap.Capability {
 	t.Helper()
-	opener, err := dispatch.New(dispatch.Deps{Entry: e, Current: e, Root: "/local", Tools: tools{engine: e.engine}, Timers: clock.System{}, WithTimeout: context.WithTimeout})
+	opener, err := dispatchcap.New(dispatchcap.Deps{
+		Entry:       e,
+		Current:     e,
+		Root:        "/local",
+		Tools:       tools{engine: e.engine},
+		Timers:      clock.System{},
+		WithTimeout: context.WithTimeout,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

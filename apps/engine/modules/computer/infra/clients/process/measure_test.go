@@ -14,13 +14,18 @@ import (
 )
 
 // In-memory pins only. No native runtime/resource qualification or launch.
-type runtimeReasonFilesystem struct{ *measurementFilesystemDouble }
+type runtimeReasonFilesystem struct {
+	*measurementFilesystemDouble
+}
 
 func (f *runtimeReasonFilesystem) pinGitRuntimeFile(ctx context.Context, pin ExecutablePin) (executableMeasurement, error) {
 	return f.pinExecutable(ctx, pin)
 }
 func (f *runtimeReasonFilesystem) pinPythonAlias(ctx context.Context) (executableMeasurement, error) {
-	return f.pinExecutable(ctx, ExecutablePin{Path: "/synthetic/python-alias", SHA256: strings.Repeat("a", 64)})
+	return f.pinExecutable(ctx, ExecutablePin{
+		Path:   "/synthetic/python-alias",
+		SHA256: strings.Repeat("a", 64),
+	})
 }
 func TestRetainedPinFailureKeepsItsOriginReason(t *testing.T) {
 	for _, timing := range []string{"initial-final-check", "retained-recheck"} {
@@ -28,8 +33,18 @@ func TestRetainedPinFailureKeepsItsOriginReason(t *testing.T) {
 			t.Run(timing+"/"+origin, func(t *testing.T) {
 				_, command, launch, fs := rootMeasurementFixture(t)
 				launch.gitRuntimeResources = gitRuntimeFixture()
-				launch.gitRuntimeResources.Python = &PythonRuntimeResources{Files: []ExecutablePin{{Path: "/synthetic/runtime.py", SHA256: strings.Repeat("a", 64)}}}
-				fs.directories[gitRuntimeTemplates] = directoryFacts{identity: authority.RootIdentity{Device: "1", Inode: "templates"}, mode: os.ModeDir | 0755, uid: 0}
+				launch.gitRuntimeResources.Python = &PythonRuntimeResources{Files: []ExecutablePin{{
+					Path:   "/synthetic/runtime.py",
+					SHA256: strings.Repeat("a", 64),
+				}}}
+				fs.directories[gitRuntimeTemplates] = directoryFacts{
+					identity: authority.RootIdentity{
+						Device: "1",
+						Inode:  "templates",
+					},
+					mode: os.ModeDir | 0755,
+					uid:  0,
+				}
 				path := launch.pins[0].Path
 				reason := domain.RefusalRuntimeIntegrity
 				switch origin {
@@ -210,12 +225,18 @@ func rootMeasurementFixture(t *testing.T) (*Seatbelt, Command, *confinedLaunch, 
 		fs.directories[path] = directoryFacts{identity, os.ModeDir | 0700, 501}
 	}
 	put(c.Root, c.RootIdentity)
-	put(c.Cwd, authority.RootIdentity{Device: "1", Inode: "3"})
+	put(c.Cwd, authority.RootIdentity{
+		Device: "1",
+		Inode:  "3",
+	})
 	put(launch.scratch, launch.scratchIdentity)
 	for i, root := range launch.roots {
 		put(root.ApprovedRoot, root.RootIdentity)
 		if root.ScopeRoot != root.ApprovedRoot {
-			put(root.ScopeRoot, authority.RootIdentity{Device: "1", Inode: string(rune('4' + i))})
+			put(root.ScopeRoot, authority.RootIdentity{
+				Device: "1",
+				Inode:  string(rune('4' + i)),
+			})
 		}
 	}
 	return selected, c, launch, fs

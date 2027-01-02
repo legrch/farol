@@ -23,8 +23,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
@@ -48,7 +48,7 @@ const (
 
 // Records is the connector record as the commands use it.
 type Records interface {
-	capability.SettingsRecord
+	capabilityport.SettingsRecord
 	// Settle publishes the stop of a runtime of unknown outcome, whose tunnel
 	// client the asker knows to have ended.
 	Settle(context.Context) connector.Recorded
@@ -56,7 +56,9 @@ type Records interface {
 
 // slot is the connector's slot, where no check begins that could send until the
 // release of a Stop.
-type slot interface{ Stop() (release func()) }
+type slot interface {
+	Stop() (release func())
+}
 
 // desktop is what only the desktop knows, from memory.
 type desktop interface {
@@ -68,25 +70,26 @@ type desktop interface {
 // Deps are the owners around the connection.
 type Deps struct {
 	Records     Records
-	Discovery   capability.ConnectionDiscovery
-	Build       capability.ConnectionBuild
-	Clients     capability.SettingsRecord
-	Counters    capability.ConnectionCounters
-	Health      capability.ConnectionHealth
-	Starts      capability.ConnectionStarts
-	Resume      capability.ConnectionResume
-	Keys        capability.ConnectionKeys
-	Reservation capability.KeyReservation
+	Discovery   capabilityport.ConnectionDiscovery
+	Build       capabilityport.ConnectionBuild
+	Clients     capabilityport.SettingsRecord
+	Counters    capabilityport.ConnectionCounters
+	Health      capabilityport.ConnectionHealth
+	Starts      capabilityport.ConnectionStarts
+	Resume      capabilityport.ConnectionResume
+	Keys        capabilityport.ConnectionKeys
+	Reservation capabilityport.KeyReservation
 	// Folders is asked once before the start of a launch.
-	Folders capability.LaunchFolders
+	Folders capabilityport.LaunchFolders
 	Slot    slot
 	// Taken reports a holder of the reservation, Busy one of the slot.
-	Taken, Busy func() bool
+	Taken func() bool
+	Busy  func() bool
 	// Earlier reports that a client this process does not own holds the client's
 	// lock.
 	Earlier func() bool
 	Desktop desktop
-	Timers  client.Timers
+	Timers  clientport.Timers
 	// BuildID is the build this process is.
 	BuildID string
 	Now     func() time.Time
@@ -129,11 +132,14 @@ type Capability struct {
 	outcome        Status
 	// spent says that the one launch is under way or was made; looks, that it still
 	// looks at the folders; launching, that a start of it is still to come.
-	spent, looks, launching bool
+	spent     bool
+	looks     bool
+	launching bool
 	// owed is the Stop still owed over an earlier client. waited says that an
 	// answer of this run waited for one, and earlierClosed that it closed.
-	owed                  *debt
-	waited, earlierClosed bool
+	owed          *debt
+	waited        bool
+	earlierClosed bool
 	// shown is what the last look saw and sequence its number; changed is closed
 	// and replaced where something may have moved.
 	shown    look
@@ -146,7 +152,17 @@ type Capability struct {
 // New composes the owner and begins its timer, which Close ends.
 func New(deps Deps) *Capability {
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Capability{deps: deps, ctx: ctx, cancel: cancel, looking: gate.New(), mu: gate.New(), starts: map[*begun]struct{}{}, changed: make(chan struct{}), ended: make(chan struct{}), jobs: 1}
+	s := &Capability{
+		deps:    deps,
+		ctx:     ctx,
+		cancel:  cancel,
+		looking: gate.New(),
+		mu:      gate.New(),
+		starts:  map[*begun]struct{}{},
+		changed: make(chan struct{}),
+		ended:   make(chan struct{}),
+		jobs:    1,
+	}
 	go s.supervise()
 	return s
 }
@@ -154,8 +170,10 @@ func New(deps Deps) *Capability {
 // begun is one start of the owner. ctx ends with every Stop, and word, that it is
 // his last one, with a Stop of his own alone.
 type begun struct {
-	ctx, word          context.Context
-	cancel, contradict context.CancelFunc
+	ctx        context.Context
+	word       context.Context
+	cancel     context.CancelFunc
+	contradict context.CancelFunc
 	// ownerStops is captured under the same lock as registration. Every
 	// Disconnect after this point withdraws ctx.
 	ownerStops uint64
@@ -207,14 +225,23 @@ func (s *Capability) move() {
 	s.changed = make(chan struct{})
 }
 
-func answered(answer capability.ConnectionAnswer) connection.Outcome {
-	return connection.Outcome{Status: answer.Status, Code: answer.Code, RetryAt: answer.RetryAt, Attempt: answer.Attempt, Evidence: answer.Evidence,
-		Gone: answer.Gone}
+func answered(answer capabilityport.ConnectionAnswer) connection.Outcome {
+	return connection.Outcome{
+		Status:   answer.Status,
+		Code:     answer.Code,
+		RetryAt:  answer.RetryAt,
+		Attempt:  answer.Attempt,
+		Evidence: answer.Evidence,
+		Gone:     answer.Gone,
+	}
 }
 
 // guideAnswer is what a command of the folder flow is answered.
-func guideAnswer(out connection.Outcome) capability.GuideOutcome {
-	answer := capability.GuideOutcome{Status: "unknown", Code: out.Code}
+func guideAnswer(out connection.Outcome) capabilityport.GuideOutcome {
+	answer := capabilityport.GuideOutcome{
+		Status: "unknown",
+		Code:   out.Code,
+	}
 	switch out.Status {
 	case Done:
 		answer.Status = "done"

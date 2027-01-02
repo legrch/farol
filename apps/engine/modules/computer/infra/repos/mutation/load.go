@@ -44,7 +44,10 @@ func (r *Repo) Load(ctx context.Context, id mutation.Identity) (*mutation.State,
 	if err != nil {
 		if id.Scope == mutation.ScopeConnector && raw != nil {
 			if owner := commandClient(raw, id); owner.Valid() {
-				return nil, &Failure{Code: "WORKSPACE_MUTATION_STATE_CORRUPT", owner: owner}
+				return nil, &Failure{
+					Code:  "WORKSPACE_MUTATION_STATE_CORRUPT",
+					owner: owner,
+				}
 			}
 		}
 		return nil, err

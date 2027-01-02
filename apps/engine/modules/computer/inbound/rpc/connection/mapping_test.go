@@ -12,7 +12,13 @@ import (
 )
 
 func TestASessionIsShownWithItsBindingAndNothingMore(t *testing.T) {
-	bound := identity.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "3"}
+	bound := identity.Binding{
+		BuildID:             "build",
+		ProfileID:           "profile",
+		BackendGeneration:   "backend",
+		RuntimeID:           "runtime",
+		ConnectorGeneration: "3",
+	}
 	const named = `"binding":{"buildId":"build","profileId":"profile","backendGeneration":"backend","runtimeId":"runtime","connectorGeneration":"3"}`
 	if session(connector.Session{}) != nil {
 		t.Fatal("made up")

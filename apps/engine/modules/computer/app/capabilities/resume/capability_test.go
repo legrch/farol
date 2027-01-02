@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -66,19 +66,46 @@ func checked(d *document.Object, id string) *document.Object {
 		folder := member.(*document.Object)
 		if folder.Text("workspaceId") == id {
 			folder = folder.With("accessCheck", document.New(
-				document.Pair{Key: "buildId", Value: build},
-				document.Pair{Key: "computerGeneration", Value: float64(7)},
-				document.Pair{Key: "rootIdentity", Value: folder.Get("rootIdentity")}))
+				document.Pair{
+					Key:   "buildId",
+					Value: build,
+				},
+				document.Pair{
+					Key:   "computerGeneration",
+					Value: float64(7),
+				},
+				document.Pair{
+					Key:   "rootIdentity",
+					Value: folder.Get("rootIdentity"),
+				}))
 		}
 		workspaces = append(workspaces, folder)
 	}
 	return revised(d).With("computer.workspaces", workspaces).With("setup.computer", document.New(
-		document.Pair{Key: "reachable", Value: "reachable"},
-		document.Pair{Key: "outcomeUnknown", Value: false},
-		document.Pair{Key: "verified", Value: document.New(
-			document.Pair{Key: "configRevision", Value: float64(7)},
-			document.Pair{Key: "workspaceId", Value: id},
-			document.Pair{Key: "buildId", Value: build})}))
+		document.Pair{
+			Key:   "reachable",
+			Value: "reachable",
+		},
+		document.Pair{
+			Key:   "outcomeUnknown",
+			Value: false,
+		},
+		document.Pair{
+			Key: "verified",
+			Value: document.New(
+				document.Pair{
+					Key:   "configRevision",
+					Value: float64(7),
+				},
+				document.Pair{
+					Key:   "workspaceId",
+					Value: id,
+				},
+				document.Pair{
+					Key:   "buildId",
+					Value: build,
+				}),
+		}))
 }
 
 // world is every owner around the service, scripted. Its fields are set before
@@ -107,16 +134,18 @@ type world struct {
 	unpublished bool
 	inode       string
 	// The answers; nil succeeds and writes what the owner would write.
-	verify   func(context.Context, capability.ResumeVerification) capability.ResumeAnswer
-	start    func(context.Context) capability.ConnectionAnswer
-	stop     func() capability.ConnectionAnswer
+	verify   func(context.Context, capabilityport.ResumeVerification) capabilityport.ResumeAnswer
+	start    func(context.Context) capabilityport.ConnectionAnswer
+	stop     func() capabilityport.ConnectionAnswer
 	recorded connector.RecordStatus
 	withdraw connector.RecordStatus
 	// reading runs before a document is answered.
 	reading func()
 	// measuring runs while the folder is measured, drained and withdrawing
 	// behind the write of the drained record and of a withdrawal.
-	measuring, drained, withdrawing func()
+	measuring   func()
+	drained     func()
+	withdrawing func()
 	// taking runs while a hold is being taken: after every look that came before
 	// it, before every look under it.
 	taking func(name string)
@@ -130,11 +159,27 @@ type timerWait struct {
 }
 
 func compose(t *testing.T, held *document.Object) *world {
-	w := &world{t: t, held: held, taken: map[string]bool{}, inode: "98",
-		recorded: connector.RecordDone, withdraw: connector.RecordDone}
-	w.service = New(Deps{Now: func() time.Time { return time.Date(2026, 10, 1, 1, 0, 0, 0, time.UTC) },
-		Records: w, Checks: w, Connector: w, Folders: w, Desktop: w, Changed: w.Changed,
-		Authority: &hold{w, "authority"}, Slot: &hold{w, "slot"}, Timers: w, BuildID: build})
+	w := &world{
+		t:        t,
+		held:     held,
+		taken:    map[string]bool{},
+		inode:    "98",
+		recorded: connector.RecordDone,
+		withdraw: connector.RecordDone,
+	}
+	w.service = New(Deps{
+		Now:       func() time.Time { return time.Date(2026, 10, 1, 1, 0, 0, 0, time.UTC) },
+		Records:   w,
+		Checks:    w,
+		Connector: w,
+		Folders:   w,
+		Desktop:   w,
+		Changed:   w.Changed,
+		Authority: &hold{w, "authority"},
+		Slot:      &hold{w, "slot"},
+		Timers:    w,
+		BuildID:   build,
+	})
 	t.Cleanup(w.close)
 	return w
 }
@@ -227,7 +272,10 @@ func (w *world) Record(_ context.Context, change request.Change) connector.Recor
 		return connector.Recorded{Status: connector.RecordRefused}
 	}
 	w.held = next
-	return connector.Recorded{Status: connector.RecordDone, Document: next}
+	return connector.Recorded{
+		Status:   connector.RecordDone,
+		Document: next,
+	}
 }
 
 func (w *world) withdrawn(change request.Change) connector.Recorded {
@@ -263,7 +311,10 @@ func (w *world) withdrawn(change request.Change) connector.Recorded {
 		return connector.Recorded{Status: w.withdraw}
 	}
 	w.held = next
-	return connector.Recorded{Status: connector.RecordDone, Document: w.held}
+	return connector.Recorded{
+		Status:   connector.RecordDone,
+		Document: w.held,
+	}
 }
 
 func (w *world) State() connector.Process {
@@ -272,8 +323,8 @@ func (w *world) State() connector.Process {
 	return w.state
 }
 
-func (w *world) Start(ctx context.Context, asked capability.ConnectionStart) capability.ConnectionAnswer {
-	if asked != (capability.ConnectionStart{Resume: true}) {
+func (w *world) Start(ctx context.Context, asked capabilityport.ConnectionStart) capabilityport.ConnectionAnswer {
+	if asked != (capabilityport.ConnectionStart{Resume: true}) {
 		w.t.Errorf("start %+v", asked)
 	}
 	w.note("start")
@@ -285,10 +336,10 @@ func (w *world) Start(ctx context.Context, asked capability.ConnectionStart) cap
 			With("connectors.secureMcp.runtime", ready().Get("connectors.secureMcp.runtime"))
 	})
 	w.set(func() { w.state.Running = true })
-	return capability.ConnectionAnswer{Status: connector.RecordDone}
+	return capabilityport.ConnectionAnswer{Status: connector.RecordDone}
 }
 
-func (w *world) Drain(ctx context.Context) capability.ConnectionAnswer {
+func (w *world) Drain(ctx context.Context) capabilityport.ConnectionAnswer {
 	w.note("stop")
 	if w.stop != nil {
 		if answer := w.stop(); !succeeded(answer.Status, answer.Code) {
@@ -296,16 +347,16 @@ func (w *world) Drain(ctx context.Context) capability.ConnectionAnswer {
 		}
 	}
 	if ctx.Err() != nil {
-		return capability.ConnectionAnswer{Status: connector.RecordUnknown}
+		return capabilityport.ConnectionAnswer{Status: connector.RecordUnknown}
 	}
 	w.set(func() { w.state.Running = false })
 	return stopped
 }
 
 // stopped is a confirmed stop.
-var stopped = capability.ConnectionAnswer{Status: connector.RecordDone}
+var stopped = capabilityport.ConnectionAnswer{Status: connector.RecordDone}
 
-func (w *world) Verify(ctx context.Context, check capability.ResumeVerification) capability.ResumeAnswer {
+func (w *world) Verify(ctx context.Context, check capabilityport.ResumeVerification) capabilityport.ResumeAnswer {
 	own := ""
 	if check.Confirms != nil {
 		own = "/own"
@@ -317,14 +368,17 @@ func (w *world) Verify(ctx context.Context, check capability.ResumeVerification)
 	return w.passes(check)
 }
 
-func (w *world) passes(check capability.ResumeVerification) capability.ResumeAnswer {
+func (w *world) passes(check capabilityport.ResumeVerification) capabilityport.ResumeAnswer {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if check.Revision != nil && *check.Revision != w.held.Count("revision") {
-		return capability.ResumeAnswer{Status: connector.RecordRefused, Code: "AUTHORITY_CHANGE_IN_PROGRESS"}
+		return capabilityport.ResumeAnswer{
+			Status: connector.RecordRefused,
+			Code:   "AUTHORITY_CHANGE_IN_PROGRESS",
+		}
 	}
 	w.held = checked(w.held, check.WorkspaceID)
-	return capability.ResumeAnswer{Status: connector.RecordDone}
+	return capabilityport.ResumeAnswer{Status: connector.RecordDone}
 }
 
 func (w *world) Identify(context.Context, string) (authority.RootIdentity, bool, error) {
@@ -340,7 +394,10 @@ func (w *world) Identify(context.Context, string) (authority.RootIdentity, bool,
 	if w.missing {
 		return authority.RootIdentity{}, false, errors.New("GONE")
 	}
-	return authority.RootIdentity{Device: "5", Inode: w.inode}, false, nil
+	return authority.RootIdentity{
+		Device: "5",
+		Inode:  w.inode,
+	}, false, nil
 }
 
 func (w *world) Facts() host.Facts {
@@ -415,7 +472,10 @@ func (w *world) Timer(after time.Duration) (<-chan time.Time, func() bool) {
 	if after != connector.ReverifyDelay {
 		w.t.Errorf("a wait of %v", after)
 	}
-	next := &timerWait{fire: make(chan time.Time), live: true}
+	next := &timerWait{
+		fire: make(chan time.Time),
+		live: true,
+	}
 	w.set(func() {
 		w.waits = append(w.waits, next)
 		w.log = append(w.log, "wait")
@@ -532,7 +592,7 @@ func (w *world) close() {
 	}
 }
 
-func (w *world) launch(change ...func(*capability.ConnectionLaunch)) outcome {
+func (w *world) launch(change ...func(*capabilityport.ConnectionLaunch)) outcome {
 	w.t.Helper()
 	command := launching()
 	for _, edit := range change {
@@ -546,7 +606,7 @@ func (w *world) launch(change ...func(*capability.ConnectionLaunch)) outcome {
 	return outcome(result)
 }
 
-func unsettled(command *capability.ConnectionLaunch) { command.Settled = false }
+func unsettled(command *capabilityport.ConnectionLaunch) { command.Settled = false }
 
 func (w *world) view() connector.FolderCheck {
 	w.t.Helper()

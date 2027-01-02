@@ -13,7 +13,19 @@ func TestLateMetadataChecksAuthorityWithoutChangingTerminalResult(t *testing.T) 
 	create(t, s, task.Codex)
 	_, _ = observed(s)
 	op := j.ops["create-1"]
-	e := task.ExecutionEvent{RunID: "task-1", DispatchID: "create-1", EventID: "late", StreamID: "stream", Generation: 1, SourceSequence: 1, TimestampMillis: 100, Kind: task.ToolStarted, Source: task.RuntimeEvidence, Reference: op.Receipt.Reference, ItemID: "item"}
+	e := task.ExecutionEvent{
+		RunID:           "task-1",
+		DispatchID:      "create-1",
+		EventID:         "late",
+		StreamID:        "stream",
+		Generation:      1,
+		SourceSequence:  1,
+		TimestampMillis: 100,
+		Kind:            task.ToolStarted,
+		Source:          task.RuntimeEvidence,
+		Reference:       op.Receipt.Reference,
+		ItemID:          "item",
+	}
 	if err := s.recordExecution(ctx, e); err != nil {
 		t.Fatal(err)
 	}

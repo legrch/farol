@@ -10,28 +10,33 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // NewCodex is a server with no turn yet.
 func NewCodex() *Codex {
-	return &Codex{turns: map[string]client.Observation{}, messages: map[string]string{}, sinks: map[string]func(task.ExecutionEvent) error{}}
+	return &Codex{
+		turns:    map[string]clientport.Observation{},
+		messages: map[string]string{},
+		sinks:    map[string]func(task.ExecutionEvent) error{},
+	}
 }
 
 // Codex is one server that outlives the clients and the engine.
 type Codex struct {
 	mu         sync.Mutex
 	Dispatched []task.Intent
-	turns      map[string]client.Observation
+	turns      map[string]clientport.Observation
 	// Order has the turns as they started, and messages the ID each opens with.
 	Order    []string
 	messages map[string]string
 	// steered has the IDs of the messages each turn took. Unnamed is a Codex that
 	// keeps none, and Unread one whose turn's items cannot be read.
-	steered         map[string][]string
-	Unnamed, Unread bool
+	steered map[string][]string
+	Unnamed bool
+	Unread  bool
 	// sinks take what a running turn reports after its dispatch has answered.
 	sinks map[string]func(task.ExecutionEvent) error
 	// Lost is where the answer to a write goes missing, empty for nowhere: "start"
@@ -41,7 +46,8 @@ type Codex struct {
 	// Stale names a prior turn acknowledged in place of an unidentifiable launch.
 	Stale string
 	// Down answers no read, and costs a client that asks its one connection.
-	Down, ObserveFails bool
+	Down         bool
+	ObserveFails bool
 	// Hang holds a read of a turn until its context ends, when set.
 	Hang chan struct{}
 	// Seen runs once a turn was read, before anything of it is stored.
@@ -76,16 +82,24 @@ func (c *CodexClient) Supports(context.Context, task.Binding) (task.Capabilities
 	if c.Blocked.Load() || c.Closed.Load() {
 		return task.Capabilities{}, domain.ErrUnknown
 	}
-	return task.Capabilities{Create: true, Continue: true, Message: true, Cancel: true}, nil
+	return task.Capabilities{
+		Create:   true,
+		Continue: true,
+		Message:  true,
+		Cancel:   true,
+	}, nil
 }
 
 // Dispatch records a thread before it starts a turn in it, and a control only
 // once it was taken, as the real one does. It asks before each write, and one that
 // it kept back is a refusal.
-func (c *CodexClient) Dispatch(ctx context.Context, d client.Dispatch, record func(task.Reference) error) (task.Receipt, error) {
+func (c *CodexClient) Dispatch(ctx context.Context, d clientport.Dispatch, record func(task.Reference) error) (task.Receipt, error) {
 	kept := func() (task.Receipt, error) {
 		c.Blocked.Store(true)
-		return task.Receipt{State: task.Rejected, Code: task.NotSent}, nil
+		return task.Receipt{
+			State: task.Rejected,
+			Code:  task.NotSent,
+		}, nil
 	}
 	if c.dispatch(ctx, d.Intent) != nil {
 		return kept()
@@ -94,7 +108,10 @@ func (c *CodexClient) Dispatch(ctx context.Context, d client.Dispatch, record fu
 	defer c.mu.Unlock()
 	i, at := d.Intent, d.Intent.Expected
 	if i.Action == task.Cancel && c.turns[at.TurnID].Lifecycle != task.Running {
-		return task.Receipt{State: task.Rejected, Code: "CODEX_ACTIVE_TURN_REQUIRED"}, nil
+		return task.Receipt{
+			State: task.Rejected,
+			Code:  "CODEX_ACTIVE_TURN_REQUIRED",
+		}, nil
 	}
 	c.Dispatched = append(c.Dispatched, i)
 	unknown := task.Receipt{State: task.Uncertain}
@@ -143,18 +160,26 @@ func (c *CodexClient) Dispatch(ctx context.Context, d client.Dispatch, record fu
 	if err := record(at); err != nil || c.Lost == "recorded" {
 		return unknown, err
 	}
-	return task.Receipt{State: task.Known, Reference: at, Lifecycle: task.Running, CancelRequested: i.Action == task.Cancel}, nil
+	return task.Receipt{
+		State:           task.Known,
+		Reference:       at,
+		Lifecycle:       task.Running,
+		CancelRequested: i.Action == task.Cancel,
+	}, nil
 }
 
 // Starts adds a running turn. The caller holds the lock.
 func (c *Codex) Starts(at task.Reference, messageID string) {
 	c.messages[at.TurnID] = messageID
-	c.turns[at.TurnID], c.Order = client.Observation{Reference: at, Lifecycle: task.Running}, append(c.Order, at.TurnID)
+	c.turns[at.TurnID], c.Order = clientport.Observation{
+		Reference: at,
+		Lifecycle: task.Running,
+	}, append(c.Order, at.TurnID)
 }
 
 // DispatchObserved is what the Task service calls on the real client too. A turn
 // that cannot deliver its events costs the client its connection.
-func (c *CodexClient) DispatchObserved(ctx context.Context, d client.Dispatch, record func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (c *CodexClient) DispatchObserved(ctx context.Context, d clientport.Dispatch, record func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	receipt, err := c.Dispatch(ctx, d, record)
 	if err != nil || receipt.State != task.Known {
 		return receipt, err
@@ -181,18 +206,18 @@ func (c *CodexClient) DispatchObserved(ctx context.Context, d client.Dispatch, r
 	}
 	return receipt, nil
 }
-func (c *CodexClient) Observe(ctx context.Context, binding task.Binding, at task.Reference) (client.Observation, error) {
+func (c *CodexClient) Observe(ctx context.Context, binding task.Binding, at task.Reference) (clientport.Observation, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if binding != c.binding || !at.Complete(task.Codex) {
-		return client.Observation{}, domain.ErrIdentity
+		return clientport.Observation{}, domain.ErrIdentity
 	}
 	if c.Hang != nil {
 		c.Hang <- struct{}{}
 		<-ctx.Done()
 	}
 	if c.ObserveFails || !c.connected(ctx) {
-		return client.Observation{}, domain.ErrUnknown
+		return clientport.Observation{}, domain.ErrUnknown
 	}
 	if c.Seen != nil {
 		c.Seen()

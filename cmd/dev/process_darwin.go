@@ -12,9 +12,14 @@ import (
 )
 
 func nativePorts() ports {
-	return ports{supported: true, inspect: nativeInspect, command: nativeCommand, signal: func(q request) response {
-		return checkedSignal(q, nativeInspect, nativeCallerUID, nativeCommand, nativeKill)
-	}}
+	return ports{
+		supported: true,
+		inspect:   nativeInspect,
+		command:   nativeCommand,
+		signal: func(q request) response {
+			return checkedSignal(q, nativeInspect, nativeCallerUID, nativeCommand, nativeKill)
+		},
+	}
 }
 
 func nativeCallerUID() (uint32, bool) {
@@ -24,7 +29,10 @@ func nativeCallerUID() (uint32, bool) {
 
 func nativeInspect(pid int) response {
 	if !validPID(pid) {
-		return response{Status: "error", Reason: "INVALID_REQUEST"}
+		return response{
+			Status: "error",
+			Reason: "INVALID_REQUEST",
+		}
 	}
 	// Only this exact PID is queried. KinfoProc includes other kernel fields,
 	// but no command, environment, groups or parent data is read or emitted.
@@ -48,7 +56,10 @@ func nativeInspect(pid int) response {
 		return readFailure(err)
 	}
 	if kp == nil || int(kp.Proc.P_pid) != pid || kp.Eproc.Pcred.P_ruid != kp.Eproc.Ucred.Uid {
-		return response{Status: "unreadable", Reason: "IDENTITY_UNREADABLE"}
+		return response{
+			Status: "unreadable",
+			Reason: "IDENTITY_UNREADABLE",
+		}
 	}
 	boot, err := unix.Sysctl("kern.bootsessionuuid")
 	if err != nil {
@@ -57,16 +68,27 @@ func nativeInspect(pid int) response {
 	}
 	token, ok := lifetimeToken(boot, kp.Proc.P_starttime.Sec, int64(kp.Proc.P_starttime.Usec))
 	if !ok {
-		return response{Status: "unreadable", Reason: "IDENTITY_UNREADABLE"}
+		return response{
+			Status: "unreadable",
+			Reason: "IDENTITY_UNREADABLE",
+		}
 	}
-	return response{Status: "present", identity: &identity{
-		PID: pid, UID: kp.Eproc.Ucred.Uid, Token: token,
-	}}
+	return response{
+		Status: "present",
+		identity: &identity{
+			PID:   pid,
+			UID:   kp.Eproc.Ucred.Uid,
+			Token: token,
+		},
+	}
 }
 
 func nativeCommand(q request) response {
 	if !validPID(q.PID) || !validCommandScope(q) {
-		return response{Status: "refused", Reason: "COMMAND_MISMATCH"}
+		return response{
+			Status: "refused",
+			Reason: "COMMAND_MISMATCH",
+		}
 	}
 	// proc_pidpath's kernel operation, without enabling CGO in the authenticated
 	// helper build. This is independent of argv[0] and KERN_PROCARGS2's exec string.
@@ -75,7 +97,10 @@ func nativeCommand(q request) response {
 		return readFailure(err)
 	}
 	if executable != q.Executable {
-		return response{Status: "refused", Reason: "WRITER_EXECUTABLE_MISMATCH"}
+		return response{
+			Status: "refused",
+			Reason: "WRITER_EXECUTABLE_MISMATCH",
+		}
 	}
 	raw, err := unix.SysctlRaw("kern.procargs2", q.PID)
 	if errors.Is(err, unix.ESRCH) {
@@ -89,15 +114,24 @@ func nativeCommand(q request) response {
 
 func readFailure(err error) response {
 	if errors.Is(err, unix.EPERM) || errors.Is(err, unix.EACCES) {
-		return response{Status: "unreadable", Reason: "INSPECTION_PERMISSION_DENIED"}
+		return response{
+			Status: "unreadable",
+			Reason: "INSPECTION_PERMISSION_DENIED",
+		}
 	}
-	return response{Status: "unreadable", Reason: "IDENTITY_UNREADABLE"}
+	return response{
+		Status: "unreadable",
+		Reason: "IDENTITY_UNREADABLE",
+	}
 }
 
 func nativeKill(pid int, name string) response {
 	// Defense in depth: never allow kill(0), kill(-pid), or other signals.
 	if !validPID(pid) || !validSignal(name) {
-		return response{Status: "error", Reason: "INVALID_REQUEST"}
+		return response{
+			Status: "error",
+			Reason: "INVALID_REQUEST",
+		}
 	}
 	signal := unix.SIGTERM
 	if name == "SIGKILL" {
@@ -111,10 +145,16 @@ func nativeKill(pid int, name string) response {
 	case errors.Is(err, unix.ESRCH):
 		return response{Status: "absent"}
 	case errors.Is(err, unix.EPERM), errors.Is(err, unix.EACCES):
-		return response{Status: "refused", Reason: "SIGNAL_PERMISSION_DENIED"}
+		return response{
+			Status: "refused",
+			Reason: "SIGNAL_PERMISSION_DENIED",
+		}
 	default:
 		// Never retry an unclassified signal outcome.
-		return response{Status: "unknown", Reason: "SIGNAL_OUTCOME_UNKNOWN"}
+		return response{
+			Status: "unknown",
+			Reason: "SIGNAL_OUTCOME_UNKNOWN",
+		}
 	}
 }
 

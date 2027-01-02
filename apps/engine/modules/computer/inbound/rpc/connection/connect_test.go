@@ -20,7 +20,14 @@ const connectMethod = "computer.connector.connect"
 const marker = "fixture-runtime-key-marker-0000000000"
 
 func TestConnectCarriesStopSettlement(t *testing.T) {
-	owner := &recorder{outcome: connection.Outcome{Status: connectioncap.Unknown, Code: "CONNECTOR_START_FAILED", StopSettles: true}, step: "saved-connection"}
+	owner := &recorder{
+		outcome: connection.Outcome{
+			Status:      connectioncap.Unknown,
+			Code:        "CONNECTOR_START_FAILED",
+			StopSettles: true,
+		},
+		step: "saved-connection",
+	}
 	answers(t, call(t, served(t, owner), "computer.connector.connect", "pending", `{"tunnelId":"t","revision":"1","computerId":"desktop"}`),
 		`{"status":"unknown","code":"CONNECTOR_START_FAILED","step":"saved-connection",`+shownState+`,"stopSettles":true,"credentials":"not-started","connection":"unknown","recoveryDisposition":"kept"}`)
 }
@@ -44,7 +51,11 @@ func TestAConnectAnswersTheStepItReached(t *testing.T) {
 	answers(t, call(t, methods, connectMethod, "bare", `{"tunnelId":"t","revision":"1","computerId":"desktop"}`), `{"status":"done","step":"saved-complete",`+shownState+`,"credentials":"not-started","connection":"connected","recoveryDisposition":"kept"}`)
 	tunnel := "tunnel"
 	owner.outcome, owner.step = made(), "credentials"
-	owner.connect.Recovery = &connector.KeyRecovery{Generation: 1, Revision: 18446744073709551615, TunnelID: &tunnel}
+	owner.connect.Recovery = &connector.KeyRecovery{
+		Generation: 1,
+		Revision:   18446744073709551615,
+		TunnelID:   &tunnel,
+	}
 	answers(t, call(t, methods, connectMethod, "full", `{"tunnelId":"t","revision":"1","computerId":"desktop","key":"`+marker+`"}`),
 		`{"status":"unknown","code":"CODE","step":"credentials","retryAtMillis":"1900000600000",`+shownState+
 			`,"recovery":{"generation":"1","revision":"18446744073709551615","tunnelId":"tunnel"},`+madeAttempt+`,`+madeEvidence+`,"credentials":"unknown","connection":"not-started","recoveryDisposition":"held"}`)
@@ -80,7 +91,12 @@ func TestAConnectReachesItsOwnerWhole(t *testing.T) {
 func TestTheMessageGivesUpItsKey(t *testing.T) {
 	for _, fails := range []error{nil, errors.New("lost")} {
 		key := marker
-		in := &computerv1.ConnectorConnect{TunnelId: "t", Revision: 1, ComputerId: "desktop", Key: &key}
+		in := &computerv1.ConnectorConnect{
+			TunnelId:   "t",
+			Revision:   1,
+			ComputerId: "desktop",
+			Key:        &key,
+		}
 		owner := &recorder{lost: fails}
 		held := true
 		owner.asked = func() { held = in.Key != nil }
@@ -116,7 +132,10 @@ func TestNoOutcomeCarriesTheKey(t *testing.T) {
 	} {
 		methods := served(t, &row.owner)
 		for _, body := range row.bodies {
-			out, err := methods[connectMethod].Handle(row.ctx, envelope.Request{OperationID: row.operation, Body: json.RawMessage(body)})
+			out, err := methods[connectMethod].Handle(row.ctx, envelope.Request{
+				OperationID: row.operation,
+				Body:        json.RawMessage(body),
+			})
 			said, _ := json.Marshal(out)
 			if strings.Contains(string(said), marker) || out != nil && strings.Contains(string(out.Data), marker) ||
 				err != nil && strings.Contains(err.Error(), marker) {

@@ -18,8 +18,14 @@ import (
 // A name that boot did not open has no method, and so is no capability.
 func TestOnlyAnOpenedMethodIsServed(t *testing.T) {
 	method := opened(t, &ledger{})
-	served := map[string]Served{"opened": acknowledge.Effect(passed), "closed": acknowledge.Effect(passed)}
-	if got := Opened(map[string]rpc.Method{"opened": method, "unserved": method}, served); len(got) != 1 || got["opened"].Handle == nil {
+	served := map[string]Served{
+		"opened": acknowledge.Effect(passed),
+		"closed": acknowledge.Effect(passed),
+	}
+	if got := Opened(map[string]rpc.Method{
+		"opened":   method,
+		"unserved": method,
+	}, served); len(got) != 1 || got["opened"].Handle == nil {
 		t.Error(got)
 	}
 }
@@ -33,7 +39,10 @@ func TestAMethodIsToldThatThePeerHasGone(t *testing.T) {
 		t.Fatal(method, told)
 	}
 	method.PeerGone()
-	if out, err := method.Handle(t.Context(), envelope.Request{OperationID: "one", Body: json.RawMessage(body)}); err != nil || out.Status != "ok" || told != 1 {
+	if out, err := method.Handle(t.Context(), envelope.Request{
+		OperationID: "one",
+		Body:        json.RawMessage(body),
+	}); err != nil || out.Status != "ok" || told != 1 {
 		t.Fatal(out, err, told)
 	}
 }
@@ -47,13 +56,17 @@ func TestAMethodHasALaneOfItsOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	checking := Call[wire.FolderCheckRequest, *computerv1.FolderAnswer]{
-		Request: "FolderCheckRequest", Response: "FolderAnswer",
-		Ended:  func(*wire.FolderCheckRequest) error { return errEnded },
-		Result: func(*computerv1.FolderAnswer) (any, error) { return nil, errBroken },
+		Request:  "FolderCheckRequest",
+		Response: "FolderAnswer",
+		Ended:    func(*wire.FolderCheckRequest) error { return errEnded },
+		Result:   func(*computerv1.FolderAnswer) (any, error) { return nil, errBroken },
 	}
 	served := checking.Effect(passed).Beside()
 	method := served.Lane("folders")(methods["computer.folder.check"])
-	if method.Lane != (envelope.Lane{Name: "folders", Body: "FolderCheckRequest"}) || !method.Concurrent || method.Handle == nil {
+	if method.Lane != (envelope.Lane{
+		Name: "folders",
+		Body: "FolderCheckRequest",
+	}) || !method.Concurrent || method.Handle == nil {
 		t.Fatal(method.Lane, method.Concurrent)
 	}
 	if lane := served(methods["computer.folder.check"]).Lane; lane != (envelope.Lane{}) {
@@ -71,7 +84,10 @@ func TestAMethodHasALaneOfItsOwn(t *testing.T) {
 func TestAMethodThatSettlesKnowsTheEndOfItsConnection(t *testing.T) {
 	service, ending := &ledger{}, make(chan struct{})
 	method := opened(t, service)
-	request := envelope.Request{Body: json.RawMessage(body), Ending: ending}
+	request := envelope.Request{
+		Body:   json.RawMessage(body),
+		Ending: ending,
+	}
 	settling := acknowledge.Read(passed).Shared().Settles()(method)
 	if !settling.Settles || !settling.Shared || settling.Concurrent {
 		t.Fatal(settling)
@@ -110,7 +126,10 @@ func TestAConnectedMethodOutlivesItsCall(t *testing.T) {
 	})
 	connection, leave := context.WithCancel(t.Context())
 	defer leave()
-	request := envelope.Request{OperationID: "one", Body: json.RawMessage(body)}
+	request := envelope.Request{
+		OperationID: "one",
+		Body:        json.RawMessage(body),
+	}
 	connected := acknowledge.Effect(passed).Beside().Connected()(method)
 	for range 2 {
 		service.connection = nil
@@ -134,7 +153,10 @@ func TestAConnectedMethodOutlivesItsCall(t *testing.T) {
 func TestAMethodThatOutlivesItsCallerIsBegunWithoutIt(t *testing.T) {
 	service := &ledger{}
 	method := opened(t, service)
-	request := envelope.Request{OperationID: "one", Body: json.RawMessage(body)}
+	request := envelope.Request{
+		OperationID: "one",
+		Body:        json.RawMessage(body),
+	}
 	gone, leave := context.WithCancel(t.Context())
 	leave()
 	served := acknowledge.Effect(passed).Outlives().Connected()(method)
@@ -149,7 +171,10 @@ func TestAMethodThatOutlivesItsCallerIsBegunWithoutIt(t *testing.T) {
 // What is asked about an invalid request answers it, whether the kit or the
 // method refused it, and is asked about no other.
 func TestAnInvalidRequestMayHaveAnotherAnswer(t *testing.T) {
-	other := &envelope.Outcome{Status: "refused", Code: "other"}
+	other := &envelope.Outcome{
+		Status: "refused",
+		Code:   "other",
+	}
 	for name, row := range map[string]struct {
 		body    string
 		refused error
@@ -174,7 +199,10 @@ func TestAnInvalidRequestMayHaveAnotherAnswer(t *testing.T) {
 			asked++
 			return row.instead, row.failed
 		})(opened(t, service))
-		out, err := served.Handle(t.Context(), envelope.Request{OperationID: "one", Body: json.RawMessage(row.body)})
+		out, err := served.Handle(t.Context(), envelope.Request{
+			OperationID: "one",
+			Body:        json.RawMessage(row.body),
+		})
 		code := ""
 		if out != nil {
 			code = out.Code

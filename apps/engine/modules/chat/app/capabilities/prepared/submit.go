@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
@@ -16,7 +16,7 @@ import (
 // moment it was asked: a task that expires while the intent is written is sent.
 // An intent that may be stored is never asked for again, and its copies are
 // removed.
-func (c *Capability) Submit(ctx context.Context, id string, facts task.Facts, saved bool) (*capability.PreparedSubmission, error) {
+func (c *Capability) Submit(ctx context.Context, id string, facts task.Facts, saved bool) (*capabilityport.PreparedSubmission, error) {
 	unlock, err := c.lock(ctx)
 	if err != nil {
 		return nil, err
@@ -33,7 +33,7 @@ func (c *Capability) Submit(ctx context.Context, id string, facts task.Facts, sa
 		verdict = task.Refused(domain.ErrAttachmentExpired, true)
 	}
 	if verdict.Code != "" {
-		result := &capability.PreparedSubmission{Verdict: verdict}
+		result := &capabilityport.PreparedSubmission{Verdict: verdict}
 		// A read-only task of that ID is not this command's to give up.
 		if verdict.Drop && (c.held == nil || c.held.ID() != id || c.held.Kind() == operation.Attachment) {
 			result.Dropped = c.cancel(ctx, id, false)
@@ -57,5 +57,10 @@ func (c *Capability) Submit(ctx context.Context, id string, facts task.Facts, sa
 	}
 	c.held = &next
 	files := next.Files()
-	return &capability.PreparedSubmission{Granted: true, Message: task.Compose(files), Files: files, Verdict: verdict}, nil
+	return &capabilityport.PreparedSubmission{
+		Granted: true,
+		Message: task.Compose(files),
+		Files:   files,
+		Verdict: verdict,
+	}, nil
 }

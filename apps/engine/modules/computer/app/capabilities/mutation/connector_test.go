@@ -7,8 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -54,13 +54,23 @@ func (g *connectorCurrentGuard) WithMutationObservation(_ context.Context, id mu
 }
 
 func (f connectorFixture) current(t *testing.T) *connectorCurrentGuard {
-	return &connectorCurrentGuard{t: t, lease: f.lease, owner: f.selection.Owner}
+	return &connectorCurrentGuard{
+		t:     t,
+		lease: f.lease,
+		owner: f.selection.Owner,
+	}
 }
 
 func connectorPreparedRecord(t *testing.T, f connectorFixture) *mutation.State {
 	t.Helper()
-	b := mutation.Binding{Identity: f.selection.Identity(), ComputerGeneration: f.selection.ComputerGeneration,
-		WorkspaceID: "work", RelativePath: "note.md", Connector: f.selection.Origin, RequestDigest: strings.Repeat("a", 64)}
+	b := mutation.Binding{
+		Identity:           f.selection.Identity(),
+		ComputerGeneration: f.selection.ComputerGeneration,
+		WorkspaceID:        "work",
+		RelativePath:       "note.md",
+		Connector:          f.selection.Origin,
+		RequestDigest:      strings.Repeat("a", 64),
+	}
 	s, err := mutation.NewPrepared(b)
 	if err != nil {
 		t.Fatal(err)
@@ -70,16 +80,21 @@ func connectorPreparedRecord(t *testing.T, f connectorFixture) *mutation.State {
 
 func connectorCompletedRecord(t *testing.T, f connectorFixture) *mutation.State {
 	t.Helper()
-	s, err := connectorPreparedRecord(t, f).Complete(mutation.Receipt{Operation: mutation.WriteKind, RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash})
+	s, err := connectorPreparedRecord(t, f).Complete(mutation.Receipt{
+		Operation:    mutation.WriteKind,
+		RelativePath: "note.md",
+		Bytes:        3,
+		AfterSHA256:  writtenHash,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return s
 }
 
-func (removeTestDigest) RequestSize(client.MutationDigestInput) (int, error) { return 0, nil }
+func (removeTestDigest) RequestSize(clientport.MutationDigestInput) (int, error) { return 0, nil }
 
-func (removeTestDigest) Digest(client.MutationDigestInput) (string, error) {
+func (removeTestDigest) Digest(clientport.MutationDigestInput) (string, error) {
 	return strings.Repeat("a", 64), nil
 }
 
@@ -90,9 +105,15 @@ func (l connectorRejectedSnapshotLease) WithSnapshot(_ context.Context, _ string
 	p, a := l.p.Clone(), l.a.Clone()
 	invalidApproval := a.Clone()
 	invalidApproval.Generation++
-	_ = inspect(authority.Snapshot{Participant: &p, Approval: &invalidApproval})
+	_ = inspect(authority.Snapshot{
+		Participant: &p,
+		Approval:    &invalidApproval,
+	})
 	if l.validSecond {
-		_ = inspect(authority.Snapshot{Participant: &p, Approval: &a})
+		_ = inspect(authority.Snapshot{
+			Participant: &p,
+			Approval:    &a,
+		})
 	}
 	return nil // Deliberately swallow every callback error.
 }
@@ -236,7 +257,10 @@ func TestConnectorMutationAtMostOnceAndOriginalOrigin(t *testing.T) {
 	if err != nil || retained == nil || b.Identity != f.selection.Identity() || b.Connector != f.selection.Origin || retained.Binding() != b || f.store.admissions != 1 || f.store.saves != 1 || f.native.calls != 1 {
 		t.Fatal("replayed effect or changed stored origin")
 	}
-	f.request.Operation = mutation.Write{RelativePath: "note.md", Content: "different"}
+	f.request.Operation = mutation.Write{
+		RelativePath: "note.md",
+		Content:      "different",
+	}
 	out, err := execute(context.Background(), f.connector, f.request)
 	if out != nil {
 		t.Fatal("changed payload disclosed")
@@ -258,13 +282,23 @@ func TestConnectorRemoveOriginalOperationIsNotReplayed(t *testing.T) {
 		t.Fatal(err)
 	}
 	hash := strings.Repeat("a", 64)
-	f.native.run = func(ctx context.Context, r client.MutationRequest) (*mutation.Receipt, error) {
+	f.native.run = func(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
 		if err := r.BeforePublish(ctx); err != nil {
 			return nil, err
 		}
-		return &mutation.Receipt{Operation: "remove", RelativePath: r.Operation.Path(), BeforeSHA256: &hash}, nil
+		return &mutation.Receipt{
+			Operation:    "remove",
+			RelativePath: r.Operation.Path(),
+			BeforeSHA256: &hash,
+		}, nil
 	}
-	request := command{WorkspaceID: "work", Operation: mutation.Remove{RelativePath: "note.md", ExpectedSHA256: hash}}
+	request := command{
+		WorkspaceID: "work",
+		Operation: mutation.Remove{
+			RelativePath:   "note.md",
+			ExpectedSHA256: hash,
+		},
+	}
 	for i := 0; i < 2; i++ {
 		out, err := execute(context.Background(), service, request)
 		if err != nil || out == nil || out.Phase != "completed" || out.Publication != "durable" || out.Receipt == nil || out.Receipt.Operation != "remove" || out.Receipt.BeforeSHA256 == nil || *out.Receipt.BeforeSHA256 != hash || out.Receipt.AfterSHA256 != "" {
@@ -284,10 +318,16 @@ func TestConnectorRemoveUnknownNeverRepeats(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.native.run = func(context.Context, client.MutationRequest) (*mutation.Receipt, error) {
+	f.native.run = func(context.Context, clientport.MutationRequest) (*mutation.Receipt, error) {
 		return nil, authority.Fail("WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "native-workspace")
 	}
-	request := command{WorkspaceID: "work", Operation: mutation.Remove{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64)}}
+	request := command{
+		WorkspaceID: "work",
+		Operation: mutation.Remove{
+			RelativePath:   "note.md",
+			ExpectedSHA256: strings.Repeat("a", 64),
+		},
+	}
 	for i := 0; i < 2; i++ {
 		out, err := execute(context.Background(), service, request)
 		if err != nil || out == nil || out.Phase != "outcome_unknown" || out.Failure == nil || out.Failure.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" {
@@ -300,7 +340,10 @@ func TestConnectorRemoveUnknownNeverRepeats(t *testing.T) {
 }
 
 func TestConnectorMutationFullUint64ConnectorGenerationPreserved(t *testing.T) {
-	for name, generation := range map[string]uint64{"above-js-safe-integer": 9007199254740993, "max-uint64": ^uint64(0)} {
+	for name, generation := range map[string]uint64{
+		"above-js-safe-integer": 9007199254740993,
+		"max-uint64":            ^uint64(0),
+	} {
 		t.Run(name, func(t *testing.T) {
 			f := newConnectorFixture(t)
 			s := f.selection
@@ -347,7 +390,7 @@ func TestConnectorMutationComputerGuardsBeforeAdmissionPublicationDisclosure(t *
 				case "after-admission":
 					f.store.admitHook = func() { change(f.lease) }
 				default:
-					f.native.run = func(ctx context.Context, r client.MutationRequest) (*mutation.Receipt, error) {
+					f.native.run = func(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
 						if stage == "publication" {
 							change(f.lease)
 						}
@@ -357,7 +400,12 @@ func TestConnectorMutationComputerGuardsBeforeAdmissionPublicationDisclosure(t *
 						if stage == "disclosure" {
 							change(f.lease)
 						}
-						return &mutation.Receipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash}, nil
+						return &mutation.Receipt{
+							Operation:    "write",
+							RelativePath: "note.md",
+							Bytes:        3,
+							AfterSHA256:  writtenHash,
+						}, nil
 					}
 				}
 				out, err := execute(context.Background(), f.connector, f.request)
@@ -434,7 +482,10 @@ func TestConnectorMutationExecutionCallbackMustSettleOnce(t *testing.T) {
 	for _, mode := range []string{"zero", "twice", "ignored rejection", "late error"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newConnectorFixture(t)
-			service, err := newForConnectorExecution(f.selection, callbackLease{testLease: f.lease, mode: mode}, f.store, f.native, testDigest{}, &sync.Mutex{}, f.clock)
+			service, err := newForConnectorExecution(f.selection, callbackLease{
+				testLease: f.lease,
+				mode:      mode,
+			}, f.store, f.native, testDigest{}, &sync.Mutex{}, f.clock)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -453,9 +504,15 @@ type connectorRejectedSnapshotLease struct {
 
 func TestConnectorMutationRejectedSnapshotCannotHideBehindValidSecond(t *testing.T) {
 	for _, validSecond := range []bool{false, true} {
-		t.Run(map[bool]string{false: "swallowed-invalid-single", true: "rejected-first-valid-second"}[validSecond], func(t *testing.T) {
+		t.Run(map[bool]string{
+			false: "swallowed-invalid-single",
+			true:  "rejected-first-valid-second",
+		}[validSecond], func(t *testing.T) {
 			f := newConnectorFixture(t)
-			lease := connectorRejectedSnapshotLease{testLease: f.lease, validSecond: validSecond}
+			lease := connectorRejectedSnapshotLease{
+				testLease:   f.lease,
+				validSecond: validSecond,
+			}
 			service, err := newForConnectorExecution(f.selection, lease, f.store, f.native, testDigest{}, &sync.Mutex{}, f.clock)
 			if err != nil {
 				t.Fatal(err)
@@ -478,7 +535,10 @@ func TestConnectorMutationRejectedSnapshotCannotHideBehindValidSecond(t *testing
 
 func TestConnectorObservationAfterLeaseExpiryPreservesOriginalOrigin(t *testing.T) {
 	for _, retained := range []bool{false, true} {
-		t.Run(map[bool]string{false: "cold", true: "retained"}[retained], func(t *testing.T) {
+		t.Run(map[bool]string{
+			false: "cold",
+			true:  "retained",
+		}[retained], func(t *testing.T) {
 			f := newConnectorFixture(t)
 			if _, err := execute(context.Background(), f.connector, f.request); err != nil {
 				t.Fatal(err)
@@ -490,7 +550,7 @@ func TestConnectorObservationAfterLeaseExpiryPreservesOriginalOrigin(t *testing.
 			}
 			requireCode(t, err, "AUTHORITY_EXPIRED")
 			guard := f.current(t)
-			var observer capability.MutationObserver
+			var observer capabilityport.MutationObserver
 			if retained {
 				observer, err = f.connector.Observer(guard)
 			} else {
@@ -530,7 +590,7 @@ func TestConnectorObservationRetainedFencesBeatDisk(t *testing.T) {
 			}
 			switch mode {
 			case "pending":
-				f.native.run = func(ctx context.Context, r client.MutationRequest) (*mutation.Receipt, error) {
+				f.native.run = func(ctx context.Context, r clientport.MutationRequest) (*mutation.Receipt, error) {
 					f.store.record = connectorCompletedRecord(t, f)
 					out, err := observer.Observe(ctx, "work", "note.md")
 					if out != nil {
@@ -543,7 +603,12 @@ func TestConnectorObservationRetainedFencesBeatDisk(t *testing.T) {
 					if err := r.BeforePublish(ctx); err != nil {
 						return nil, err
 					}
-					return &mutation.Receipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash}, nil
+					return &mutation.Receipt{
+						Operation:    "write",
+						RelativePath: "note.md",
+						Bytes:        3,
+						AfterSHA256:  writtenHash,
+					}, nil
 				}
 			case "lost-admit":
 				f.store.admitErr = errors.New("lost admission ACK")
@@ -624,7 +689,12 @@ func TestConnectorObservationPreparedPeerLaterCompletionRequiresOriginalBinding(
 			if err != nil {
 				t.Fatal(err)
 			}
-			terminal, err := changed.Complete(mutation.Receipt{Operation: mutation.WriteKind, RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash})
+			terminal, err := changed.Complete(mutation.Receipt{
+				Operation:    mutation.WriteKind,
+				RelativePath: "note.md",
+				Bytes:        3,
+				AfterSHA256:  writtenHash,
+			})
 			if err != nil {
 				t.Fatal(err)
 			}

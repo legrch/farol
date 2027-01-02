@@ -4,8 +4,9 @@ import "crypto/sha256"
 
 // Window is the part of a command's two outputs that one read asks for.
 type Window struct {
-	StdoutOffset, StderrOffset uint64
-	Tail                       bool
+	StdoutOffset uint64
+	StderrOffset uint64
+	Tail         bool
 }
 
 // Valid reports that the window asks for a part that output can have. A tail
@@ -33,7 +34,10 @@ func (w Window) Admits(full bool) bool {
 
 // Relative is the window in the positions of the bytes the observation retains.
 func (w Window) Relative(o Observation) Window {
-	return Window{StdoutOffset: Position(w.StdoutOffset, o.StdoutDropped, o.StdoutBytes, w.Tail), StderrOffset: Position(w.StderrOffset, o.StderrDropped, o.StderrBytes, w.Tail)}
+	return Window{
+		StdoutOffset: Position(w.StdoutOffset, o.StdoutDropped, o.StdoutBytes, w.Tail),
+		StderrOffset: Position(w.StderrOffset, o.StderrDropped, o.StderrBytes, w.Tail),
+	}
 }
 
 // ChunkDigests are the digests of the chunks a stream is stored in.
@@ -52,8 +56,12 @@ func WindowChunks(stream string, digests [][32]byte, total, offset uint64) []Out
 	}
 	var out []OutputChunk
 	for at := offset - offset%OutputChunkBytes; at < min(offset+WindowBytes, total); at += OutputChunkBytes {
-		out = append(out, OutputChunk{Stream: stream, Offset: at, Bytes: uint32(min(OutputChunkBytes, total-at)),
-			SHA256: digests[at/OutputChunkBytes]})
+		out = append(out, OutputChunk{
+			Stream: stream,
+			Offset: at,
+			Bytes:  uint32(min(OutputChunkBytes, total-at)),
+			SHA256: digests[at/OutputChunkBytes],
+		})
 	}
 	return out
 }

@@ -14,11 +14,22 @@ import (
 
 // Real pure approval and adapter, injected exchange only: no boot/live approval.
 func TestObservedAccountReachesIndependentApprovalAndExactSend(t *testing.T) {
-	approved := approval.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 10, ExpiresAtMillis: 60000}
+	approved := approval.AccountObservation{
+		State:            "observed",
+		Source:           "provider-session-v1",
+		PrincipalKey:     strings.Repeat("c", 64),
+		ObservedAtMillis: 10,
+		ExpiresAtMillis:  60000,
+	}
 	for _, variant := range []string{"matching", "changed", "omitted"} {
 		t.Run(variant, func(t *testing.T) {
 			a, e, clock := adapterFixture(t)
-			scope := account.Scope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session"}
+			scope := account.Scope{
+				ProfileID:         "profile",
+				BackendGeneration: "backend",
+				OwnerID:           "owner",
+				SessionID:         "session",
+			}
 			owner, err := approvalcap.New(scope, &sync.Mutex{}, clock)
 			if err != nil {
 				t.Fatal(err)
@@ -27,7 +38,13 @@ func TestObservedAccountReachesIndependentApprovalAndExactSend(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			snapshot := approval.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 10, ExpiresAtMillis: 60000}
+			snapshot := approval.AccountObservation{
+				State:            "observed",
+				Source:           "provider-session-v1",
+				PrincipalKey:     strings.Repeat("c", 64),
+				ObservedAtMillis: 10,
+				ExpiresAtMillis:  60000,
+			}
 			if variant == "changed" {
 				snapshot.PrincipalKey = strings.Repeat("d", 64)
 			}
@@ -36,7 +53,17 @@ func TestObservedAccountReachesIndependentApprovalAndExactSend(t *testing.T) {
 			}
 			e.hook = func(ctx context.Context, command browser.Command) (browser.Reply, error) {
 				if r, ok := command.(browser.VerifySendCommand); ok {
-					return browser.VerifiedReply{Verification: browser.SendVerification{Account: snapshot, Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: exchangeFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: "proof-operation"}}, nil
+					return browser.VerifiedReply{Verification: browser.SendVerification{
+						Account:            snapshot,
+						Binding:            r.Binding,
+						Pinned:             r.Requested,
+						Required:           r.Required,
+						Observed:           exchangeFacts(r.Requested),
+						PreviousUserTurnID: r.PreviousUserTurnID,
+						PreviousReplyID:    r.PreviousReplyID,
+						IntentDigest:       r.IntentDigest,
+						EvidenceID:         "proof-operation",
+					}}, nil
 				}
 				r, ok := command.(browser.SendCommand)
 				if !ok {
@@ -45,7 +72,11 @@ func TestObservedAccountReachesIndependentApprovalAndExactSend(t *testing.T) {
 				if r.Verification.Account != snapshot {
 					t.Fatal("account changed before Send")
 				}
-				return browser.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
+				return browser.SentReply{
+					Binding:        r.Binding,
+					VerificationID: r.Verification.EvidenceID,
+					Status:         "submitted",
+				}, nil
 			}
 			proof, err := a.VerifySend(verifyFixture())
 			if err != nil {

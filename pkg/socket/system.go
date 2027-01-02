@@ -21,9 +21,10 @@ import (
 // Listener is one backend-owned endpoint for one selected lifetime.
 // It never reopens a retained root or accepts a caller-selected endpoint path.
 type Listener struct {
-	config               listenerConfig
-	root                 string
-	rootInfo, socketInfo os.FileInfo
+	config     listenerConfig
+	root       string
+	rootInfo   os.FileInfo
+	socketInfo os.FileInfo
 	// launch is the file a publication created, zero where it created none. The
 	// publisher writes it, and Retire reads it once that worker has ended.
 	launch               fileIdentity
@@ -201,7 +202,10 @@ func (s *Listener) Retire() {
 		return
 	}
 	socket := s.socketInfo.Sys().(*syscall.Stat_t)
-	for name, own := range map[string]fileIdentity{s.config.endpoint.Socket: {uint64(socket.Dev), socket.Ino}, s.config.endpoint.Launch: s.launch} {
+	for name, own := range map[string]fileIdentity{
+		s.config.endpoint.Socket: {uint64(socket.Dev), socket.Ino},
+		s.config.endpoint.Launch: s.launch,
+	} {
 		var entry unix.Stat_t
 		if unix.Fstatat(root, name, &entry, unix.AT_SYMLINK_NOFOLLOW) == nil && (fileIdentity{uint64(entry.Dev), entry.Ino}) == own {
 			_ = unix.Unlinkat(root, name, 0)

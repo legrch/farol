@@ -23,10 +23,12 @@ const (
 // OwnedCommand is one Full command as its owner sees it. Text is the masked line
 // of the command, empty where it may not be shown.
 type OwnedCommand struct {
-	OperationID, Text, Folder string
-	StartedAt                 int64
-	State                     OwnedState
-	CanStop                   bool
+	OperationID string
+	Text        string
+	Folder      string
+	StartedAt   int64
+	State       OwnedState
+	CanStop     bool
 }
 
 // OwnedCommands keeps the 50 rows of the answer, those that can be stopped before

@@ -176,7 +176,10 @@ func TestStreamRetainsStateNotRecordBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer d.close()
-	o := &nativeSettledObservation{d: d, ctx: context.Background()}
+	o := &nativeSettledObservation{
+		d:   d,
+		ctx: context.Background(),
+	}
 	q, err := newHistoryQualifier(context.Background(), selection)
 	if err != nil {
 		t.Fatal(err)

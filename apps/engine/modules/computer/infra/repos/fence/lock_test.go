@@ -77,8 +77,9 @@ func hold(t *testing.T, repo *Repo, how string) func() {
 func TestAdmissionExcludesAcrossProcessesUntilTheHolderDies(t *testing.T) {
 	ctx := context.Background()
 	for _, held := range []struct {
-		how              string
-		shared, excluded bool
+		how      string
+		shared   bool
+		excluded bool
 	}{{"shared", true, false}, {"exclusive", false, false}} {
 		repo := fixture(t)
 		kill := hold(t, repo, held.how)

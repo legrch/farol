@@ -7,12 +7,12 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
 // Create returns the admitted turn even when its queueing failed.
-func (s *Capability) Create(ctx context.Context, input conversation.Input) (capability.LiveConversation, error) {
+func (s *Capability) Create(ctx context.Context, input conversation.Input) (capabilityport.LiveConversation, error) {
 	created, err := s.createConversation(ctx, input, nil)
 	if created == nil {
 		return nil, err
@@ -20,12 +20,17 @@ func (s *Capability) Create(ctx context.Context, input conversation.Input) (capa
 	return created, err
 }
 
-func (s *Capability) createConversation(ctx context.Context, input conversation.Input, authorization capability.SendAuthorization) (*liveConversation, error) {
-	target := conversation.Target{Mode: conversation.NewSaved, Required: input.Required, Selection: input.Selection, Resolution: input.Resolution}
+func (s *Capability) createConversation(ctx context.Context, input conversation.Input, authorization capabilityport.SendAuthorization) (*liveConversation, error) {
+	target := conversation.Target{
+		Mode:       conversation.NewSaved,
+		Required:   input.Required,
+		Selection:  input.Selection,
+		Resolution: input.Resolution,
+	}
 	return s.createConversationFrom(ctx, input, target, nil, authorization)
 }
 
-func (s *Capability) createConversationFrom(ctx context.Context, input conversation.Input, target conversation.Target, previous *liveConversation, authorization capability.SendAuthorization) (*liveConversation, error) {
+func (s *Capability) createConversationFrom(ctx context.Context, input conversation.Input, target conversation.Target, previous *liveConversation, authorization capabilityport.SendAuthorization) (*liveConversation, error) {
 	if s == nil || ctx == nil || !target.Valid() || input.Selection != target.Selection || len(input.Prompt) == 0 || len(input.Prompt) > promptBytesLimit || !utf8.ValidString(input.Prompt) {
 		return nil, domain.ErrLifecycleInvalid
 	}
@@ -46,7 +51,10 @@ func (s *Capability) createConversationFrom(ctx context.Context, input conversat
 	}
 	if h := s.handles[input.Binding.OperationID]; h != nil {
 		defer s.deps.Gate.Unlock()
-		if !h.replays(input.Binding, digest, &liveConversation{target: target, sendAuthorization: authorization}) {
+		if !h.replays(input.Binding, digest, &liveConversation{
+			target:            target,
+			sendAuthorization: authorization,
+		}) {
 			return nil, domain.ErrTurnConflict
 		}
 		// Exact known replay keeps the original guard and performs no new Send.
@@ -54,7 +62,13 @@ func (s *Capability) createConversationFrom(ctx context.Context, input conversat
 		return h.conversation, h.unqueued
 	}
 	s.deps.Gate.Unlock()
-	c := &liveConversation{owner: s, input: input, target: target, previous: previous, sendAuthorization: authorization}
+	c := &liveConversation{
+		owner:             s,
+		input:             input,
+		target:            target,
+		previous:          previous,
+		sendAuthorization: authorization,
+	}
 	if previous == nil {
 		c.root = c
 	} else {

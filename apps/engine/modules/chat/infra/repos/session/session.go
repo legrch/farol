@@ -3,7 +3,7 @@ package session
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
@@ -30,7 +30,7 @@ func (s *Repo) load(binding session.Binding) (session.Session, bool, error) {
 // Save replaces the session of a context. It needs the grant while a lease
 // stands, and one that completes an epoch under it also writes the proof of the
 // completed operation.
-func (s *Repo) Save(ctx context.Context, p repo.ContextSaveParams) error {
+func (s *Repo) Save(ctx context.Context, p repoport.ContextSaveParams) error {
 	if err := begin(ctx); err != nil {
 		return err
 	}
@@ -73,8 +73,9 @@ func (s *Repo) complete(next session.Session, grant *session.Grant) error {
 		return completionCheckpoint
 	}
 	proof := Completion{
-		Admission:    checkpoint.Admission(),
-		CheckpointID: checkpoint.CheckpointID, CheckpointSHA256: Digest(checkpoint.Value()),
+		Admission:        checkpoint.Admission(),
+		CheckpointID:     checkpoint.CheckpointID,
+		CheckpointSHA256: Digest(checkpoint.Value()),
 	}
 	if err := s.admitted(proof.Admission); err != nil {
 		return err

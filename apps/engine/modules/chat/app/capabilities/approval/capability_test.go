@@ -13,7 +13,12 @@ import (
 )
 
 // All identities and clocks are synthetic; these tests attest pure policy only.
-var testScope = account.Scope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session"}
+var testScope = account.Scope{
+	ProfileID:         "profile",
+	BackendGeneration: "backend",
+	OwnerID:           "owner",
+	SessionID:         "session",
+}
 
 type testClock struct {
 	now  uint64
@@ -66,7 +71,13 @@ func (g *testGate) Lock() { g.Mutex.Lock(); g.inside = true }
 func (g *testGate) Unlock() { g.inside = false; g.Mutex.Unlock() }
 
 func observation() approval.AccountObservation {
-	return approval.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("a", 64), ObservedAtMillis: 10000, ExpiresAtMillis: 20000}
+	return approval.AccountObservation{
+		State:            "observed",
+		Source:           "provider-session-v1",
+		PrincipalKey:     strings.Repeat("a", 64),
+		ObservedAtMillis: 10000,
+		ExpiresAtMillis:  20000,
+	}
 }
 
 func fixture(t *testing.T) (*Capability, *testGate, *testClock) {

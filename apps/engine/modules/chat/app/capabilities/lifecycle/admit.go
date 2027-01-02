@@ -5,8 +5,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
@@ -15,7 +15,7 @@ import (
 
 // Admit opens a bare read intent on this owner. A caller keeps the original
 // object across steps. No command, result or journal entry can recreate it.
-func (s *Capability) Admit(ctx context.Context, binding turn.TurnBinding, digest string) (capability.ReadTurn, error) {
+func (s *Capability) Admit(ctx context.Context, binding turn.TurnBinding, digest string) (capabilityport.ReadTurn, error) {
 	h, err := s.admit(ctx, binding, digest, nil)
 	if h == nil {
 		return nil, err
@@ -58,7 +58,11 @@ func (s *Capability) admit(ctx context.Context, binding turn.TurnBinding, digest
 		s.deps.Gate.Unlock()
 		return nil, err
 	}
-	h := &handle{owner: s, fixed: binding, digest: digest}
+	h := &handle{
+		owner:  s,
+		fixed:  binding,
+		digest: digest,
+	}
 	if conversation != nil {
 		h.conversation, h.target, h.prompt = conversation, conversation.target, conversation.input.Prompt
 		h.sendAuthorization = conversation.sendAuthorization
@@ -72,7 +76,12 @@ func (s *Capability) admit(ctx context.Context, binding turn.TurnBinding, digest
 			return nil, err
 		}
 	}
-	m := s.begin(candidate, h, repo.JournalEntry{Binding: binding, Kind: journal.Admit, After: after, IntentDigest: digest})
+	m := s.begin(candidate, h, repoport.JournalEntry{
+		Binding:      binding,
+		Kind:         journal.Admit,
+		After:        after,
+		IntentDigest: digest,
+	})
 	s.deps.Gate.Unlock()
 	if err := s.commit(ctx, m, true); err != nil {
 		return nil, err

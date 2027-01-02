@@ -7,14 +7,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 func TestTheEngineIsStartedAndAskedAsTheDesktopDoes(t *testing.T) {
 	engine, said := start(t, "serving")
 	ctx := within(t)
 	identity, err := engine.Greet(ctx)
-	if err != nil || identity != (client.EngineIdentity{ProfileID: "p", BuildID: build}) {
+	if err != nil || identity != (clientport.EngineIdentity{
+		ProfileID: "p",
+		BuildID:   build,
+	}) {
 		t.Fatal(identity, err)
 	}
 	if err := engine.Flush(ctx); err != nil {
@@ -24,7 +27,7 @@ func TestTheEngineIsStartedAndAskedAsTheDesktopDoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	engine.CloseInput()
-	if left := exit(t, engine); left != (client.EngineExit{}) {
+	if left := exit(t, engine); left != (clientport.EngineExit{}) {
 		t.Fatal(left, said)
 	}
 	lines := strings.Split(strings.TrimSuffix(said.String(), "\n"), "\n")

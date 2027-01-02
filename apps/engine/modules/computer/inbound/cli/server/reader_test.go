@@ -9,7 +9,10 @@ import (
 
 func TestLinesAreCutAndThePartialOneIsDropped(t *testing.T) {
 	const input = "one\n\ntwo\r\npartial"
-	for name, in := range map[string]io.Reader{"whole": strings.NewReader(input), "a byte at a time": iotest.OneByteReader(strings.NewReader(input))} {
+	for name, in := range map[string]io.Reader{
+		"whole":            strings.NewReader(input),
+		"a byte at a time": iotest.OneByteReader(strings.NewReader(input)),
+	} {
 		r := newReader(in, 100)
 		for i, wanted := range []string{"one", "", "two\r"} {
 			line, long, err := r.next()
@@ -49,11 +52,24 @@ func TestALineAtTheBoundIsTakenAndALongerOneScanned(t *testing.T) {
 
 func TestAScanFindsTheLastIDOfTheTopLevel(t *testing.T) {
 	for line, wanted := range map[string]string{
-		`{"id":1}`: "1", ` { "id" : "a}\"b" , "x" : [ {"id":2}, "]" ] } `: `"a}\"b"`,
-		`{"id":1,"id":2}`: "2", `{"id":1,"id":null}`: "", `{"x":{"id":1}}`: "", `{}`: "",
+		`{"id":1}`: "1",
+		` { "id" : "a}\"b" , "x" : [ {"id":2}, "]" ] } `: `"a}\"b"`,
+		`{"id":1,"id":2}`:    "2",
+		`{"id":1,"id":null}`: "",
+		`{"x":{"id":1}}`:     "",
+		`{}`:                 "",
 		`{"id":1,"x":{"a":[1,2,{"id":3}],"b":"}"},"y":true}`: "1",
-		`{"\u0069d":1}`: "", `{"id":[1]}`: "", `{"id":1.5}`: "", `{"id":01}`: "",
-		`{"id":1}}`: "", `{"id":1} x`: "", `{"id":1,"x"5}`: "", `{"id":1 "x":5}`: "", `[{"id":1}]`: "", `{"id":1,"x":"open`: "", `{"id":1]`: "",
+		`{"\u0069d":1}`:     "",
+		`{"id":[1]}`:        "",
+		`{"id":1.5}`:        "",
+		`{"id":01}`:         "",
+		`{"id":1}}`:         "",
+		`{"id":1} x`:        "",
+		`{"id":1,"x"5}`:     "",
+		`{"id":1 "x":5}`:    "",
+		`[{"id":1}]`:        "",
+		`{"id":1,"x":"open`: "",
+		`{"id":1]`:          "",
 		`{"id":"` + strings.Repeat("a", maximumToken) + `"}`: "",
 	} {
 		s := &scan{next: '{'}

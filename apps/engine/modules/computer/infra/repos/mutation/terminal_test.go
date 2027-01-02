@@ -15,12 +15,25 @@ import (
 func terminalValue(stdout, stderr []byte) process.Completion {
 	_, _, scope, intent := processFixture()
 	code := 7
-	return process.Completion{Scope: scope, Intent: intent, Observation: process.Observation{
-		Handle: "handle", Root: process.RootExited, Waited: true, ExitCode: &code,
-		GroupCleanup: process.CleanupConfirmed, DescendantCleanup: process.CleanupConfirmed, OutputDrained: true,
-		Stdout: stdout, Stderr: stderr, StdoutNext: uint64(len(stdout)), StderrNext: uint64(len(stderr)),
-		StdoutBytes: uint64(len(stdout)), StderrBytes: uint64(len(stderr)),
-	}}
+	return process.Completion{
+		Scope:  scope,
+		Intent: intent,
+		Observation: process.Observation{
+			Handle:            "handle",
+			Root:              process.RootExited,
+			Waited:            true,
+			ExitCode:          &code,
+			GroupCleanup:      process.CleanupConfirmed,
+			DescendantCleanup: process.CleanupConfirmed,
+			OutputDrained:     true,
+			Stdout:            stdout,
+			Stderr:            stderr,
+			StdoutNext:        uint64(len(stdout)),
+			StderrNext:        uint64(len(stderr)),
+			StdoutBytes:       uint64(len(stdout)),
+			StderrBytes:       uint64(len(stderr)),
+		},
+	}
 }
 func terminalInvalidChanges() map[string]func(*process.Completion) {
 	return map[string]func(*process.Completion){
@@ -231,7 +244,8 @@ func TestProcessTerminalChunkStrictCorruption(t *testing.T) {
 		})
 	}
 	for name, bad := range map[string][]byte{
-		"missing": nil, "manifest": raw,
+		"missing":             nil,
+		"manifest":            raw,
 		"oversize-record":     bytes.Repeat([]byte("x"), maxRecordBytes+1),
 		"extra":               bytes.Replace(chunks[0].raw, []byte(`"offset":0`), []byte(`"offset":0,"extra":0`), 1),
 		"missing-offset":      bytes.Replace(chunks[0].raw, []byte(`"offset":0,`), nil, 1),
@@ -243,7 +257,10 @@ func TestProcessTerminalChunkStrictCorruption(t *testing.T) {
 			code(t, err, "WORKSPACE_MUTATION_STATE_CORRUPT")
 		})
 	}
-	for _, key := range []string{processOutputKey(parent, "stderr", d), processOutputKey(strings.Repeat("b", 64)+".json", "stdout", d), processOutputKey(parent, "stdout", processOutputDigest{Offset: 1, SHA256: d.SHA256}), processOutputKey(parent, "stdout", processOutputDigest{SHA256: strings.Repeat("b", 64)})} {
+	for _, key := range []string{processOutputKey(parent, "stderr", d), processOutputKey(strings.Repeat("b", 64)+".json", "stdout", d), processOutputKey(parent, "stdout", processOutputDigest{
+		Offset: 1,
+		SHA256: d.SHA256,
+	}), processOutputKey(parent, "stdout", processOutputDigest{SHA256: strings.Repeat("b", 64)})} {
 		if key == chunks[0].key || key == parent {
 			t.Fatal("output key ignores binding")
 		}
@@ -275,7 +292,12 @@ func TestFullTerminalKeepsTheOriginalMode(t *testing.T) {
 	v := terminalValue(nil, nil)
 	v.Scope.ConnectionID = "other"
 	v.Observation.StdoutDropped = 123
-	v.Intent.Seal = process.Seal{Full: true, Write: true, Cwd: "/", Digest: v.Intent.Seal.Digest}
+	v.Intent.Seal = process.Seal{
+		Full:   true,
+		Write:  true,
+		Cwd:    "/",
+		Digest: v.Intent.Seal.Digest,
+	}
 	if v.Valid() {
 		t.Fatal("legacy result settled a Full operation")
 	}

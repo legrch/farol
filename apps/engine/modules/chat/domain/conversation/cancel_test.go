@@ -26,7 +26,10 @@ func is(t *testing.T, r Registry, want Lifecycle) {
 func TestACancelWritesWhatThePageAnswered(t *testing.T) {
 	r := atLifecycle(t, Running)
 	given := cancel(t, r)
-	if given != (turn.Ticket{TaskID: "task-1", TurnID: "turn-1"}) {
+	if given != (turn.Ticket{
+		TaskID: "task-1",
+		TurnID: "turn-1",
+	}) {
 		t.Fatalf("%+v", given)
 	}
 	cancelled := ok(t)(r.FinishCancel(given, turn.CancelConfirmed))

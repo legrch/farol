@@ -23,10 +23,10 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	startcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
@@ -55,12 +55,18 @@ var (
 )
 
 type setup struct {
-	Document                            string
-	Running, Unresolved, Unheld, Closed bool
-	SlotBusy, Reserved, Fresh           bool
+	Document   string
+	Running    bool
+	Unresolved bool
+	Unheld     bool
+	Closed     bool
+	SlotBusy   bool
+	Reserved   bool
+	Fresh      bool
 	// FreshStart loads the settings as a fresh start of the core does, and
 	// SaveFails fails the first write of that load. No row sets either.
-	FreshStart, SaveFails bool `json:"-"`
+	FreshStart bool `json:"-"`
+	SaveFails  bool `json:"-"`
 }
 
 type row struct {
@@ -75,9 +81,16 @@ type row struct {
 	R      string
 	E      []string
 	D      string
-	A      *struct{ RequestID, OperationID, Outcome string }
-	V      string
-	Next   *struct{ R, D string }
+	A      *struct {
+		RequestID   string
+		OperationID string
+		Outcome     string
+	}
+	V    string
+	Next *struct {
+		R string
+		D string
+	}
 }
 
 // narrowed are the rows Go answers differently on purpose: a start that was sent
@@ -116,13 +129,17 @@ type desktop struct {
 	root       string
 	row        row
 	owner      *settingscap.Capability
-	service    *start.Capability
+	service    *startcap.Capability
 	events     []string
 	ids        int
 
-	save, readback, unreadable bool
-	closed, running            bool
-	slotHeld, reservationHeld  bool
+	save            bool
+	readback        bool
+	unreadable      bool
+	closed          bool
+	running         bool
+	slotHeld        bool
+	reservationHeld bool
 	// cancel ends the context of the command that runs.
 	cancel  context.CancelFunc
 	binding *identity.Binding
@@ -156,10 +173,10 @@ func (d *desktop) meanwhile(event string) {
 	case "close":
 		d.closed = true
 	case "sleep":
-		d.service.Signal(context.Background(), capability.ConnectionSuspended)
-		d.service.Signal(context.Background(), capability.ConnectionResumed)
+		d.service.Signal(context.Background(), capabilityport.ConnectionSuspended)
+		d.service.Signal(context.Background(), capabilityport.ConnectionResumed)
 	case "sleep-forever":
-		d.service.Signal(context.Background(), capability.ConnectionChanging)
+		d.service.Signal(context.Background(), capabilityport.ConnectionChanging)
 	case "edit":
 		value, err := document.Decode([]byte(`{"openAtLaunch":"home","sidebarDefault":"full","activityDetail":"technical"}`))
 		must(d.t, err)
@@ -185,7 +202,7 @@ type documents struct {
 	d *desktop
 }
 
-func (s documents) Save(p repo.SaveParams) (attempted bool, err error) {
+func (s documents) Save(p repoport.SaveParams) (attempted bool, err error) {
 	// The process dies with the write made and nothing done after it.
 	defer func() {
 		if s.d.row.Crash == "saved" && attempted && err == nil {
@@ -213,7 +230,7 @@ func (s documents) Load() (*document.Object, error) {
 
 // records notes each change of the connector record and arms its fault.
 type records struct {
-	capability.StartRecords
+	capabilityport.StartRecords
 	d *desktop
 }
 
@@ -254,7 +271,11 @@ func (r records) named(ctx context.Context, change request.Change) (string, stri
 	case "observeRuntime":
 		return "runtime", after().Text("connectors.secureMcp.runtime.state")
 	}
-	return map[string]string{"recordCredential": "credential", "selectApp": "app", "selectClient": "client"}[change.Kind], ""
+	return map[string]string{
+		"recordCredential": "credential",
+		"selectApp":        "app",
+		"selectClient":     "client",
+	}[change.Kind], ""
 }
 
 func (r records) Record(ctx context.Context, change request.Change) connector.Recorded {
@@ -299,7 +320,10 @@ func (d *desktop) Status(context.Context) (journal.StopLedger, error) {
 func (d *desktop) ForgetReleasedStop(context.Context) error { return nil }
 
 func (d *desktop) Revision(context.Context) (connector.StartRevision, error) {
-	return connector.StartRevision{Lifetime: "host", Stop: d.stops}, nil
+	return connector.StartRevision{
+		Lifetime: "host",
+		Stop:     d.stops,
+	}, nil
 }
 func (d *desktop) Prepare(_ context.Context, _ string, seen connector.StartRevision) error {
 	how := d.note("prepare", "")
@@ -339,9 +363,11 @@ func (d *desktop) ConfirmStop(_ context.Context, seen connector.StartRevision) e
 
 // The session.
 
-type session struct{ d *desktop }
+type session struct {
+	d *desktop
+}
 
-func (s session) Open(_ context.Context, asked capability.OpenRequest) (capability.Opened, error) {
+func (s session) Open(_ context.Context, asked capabilityport.OpenRequest) (capabilityport.Opened, error) {
 	d := s.d
 	detail := asked.IntentDigest[:16]
 	if asked.RecoveryFrom != nil {
@@ -350,15 +376,29 @@ func (s session) Open(_ context.Context, asked capability.OpenRequest) (capabili
 	switch how := d.note("open", detail); how {
 	case "":
 	case "refused":
-		return capability.Opened{}, &domain.OpenError{Code: "connector_open_refused_before_publication", Classified: true}
+		return capabilityport.Opened{}, &domain.OpenError{
+			Code:       "connector_open_refused_before_publication",
+			Classified: true,
+		}
 	case "lost":
-		return capability.Opened{}, &domain.OpenError{Code: "connector_open_unconfirmed", Unknown: true}
+		return capabilityport.Opened{}, &domain.OpenError{
+			Code:    "connector_open_unconfirmed",
+			Unknown: true,
+		}
 	default:
-		return capability.Opened{}, &domain.OpenError{Code: how}
+		return capabilityport.Opened{}, &domain.OpenError{Code: how}
 	}
-	d.binding = &identity.Binding{BuildID: buildID, ProfileID: "profile", BackendGeneration: "successor",
-		RuntimeID: asked.RuntimeID, ConnectorGeneration: "1"}
-	return capability.Opened{LaunchFile: "/controlled/launch/computer-go-launch.json", LaunchSHA256: buildID}, nil
+	d.binding = &identity.Binding{
+		BuildID:             buildID,
+		ProfileID:           "profile",
+		BackendGeneration:   "successor",
+		RuntimeID:           asked.RuntimeID,
+		ConnectorGeneration: "1",
+	}
+	return capabilityport.Opened{
+		LaunchFile:   "/controlled/launch/computer-go-launch.json",
+		LaunchSHA256: buildID,
+	}, nil
 }
 
 func (s session) Binding() (identity.Binding, bool) {
@@ -371,10 +411,13 @@ func (session) LimitReached(context.Context) (time.Time, bool) { return time.Tim
 
 func (s session) Last() connector.Session {
 	binding, open := s.Binding()
-	return connector.Session{Binding: binding, Open: open}
+	return connector.Session{
+		Binding: binding,
+		Open:    open,
+	}
 }
 
-func (s session) Close(context.Context, capability.CloseOrder) (connector.Closure, error) {
+func (s session) Close(context.Context, capabilityport.CloseOrder) (connector.Closure, error) {
 	d := s.d
 	how := d.note("close-session", "")
 	if how == "fail" {
@@ -382,7 +425,11 @@ func (s session) Close(context.Context, capability.CloseOrder) (connector.Closur
 	}
 	closure := connector.Closure{}
 	if how != "nothing" && d.binding != nil {
-		closure = connector.Closure{Closed: true, Binding: *d.binding, Recovery: "settled"}
+		closure = connector.Closure{
+			Closed:   true,
+			Binding:  *d.binding,
+			Recovery: "settled",
+		}
 		if how == "crossed" {
 			closure.Binding.BackendGeneration = "other"
 		}
@@ -396,7 +443,9 @@ func (s session) Close(context.Context, capability.CloseOrder) (connector.Closur
 
 // The tunnel client.
 
-type desktopTunnel struct{ d *desktop }
+type desktopTunnel struct {
+	d *desktop
+}
 
 func (c desktopTunnel) Probe(context.Context, tunnel.Selection) (*tunnel.Probed, error) {
 	switch how := c.d.note("probe", ""); how {
@@ -406,7 +455,13 @@ func (c desktopTunnel) Probe(context.Context, tunnel.Selection) (*tunnel.Probed,
 	default:
 		return nil, failure.New(failure.Refused, how)
 	}
-	return &tunnel.Probed{Executable: tunnel.Executable{Path: shipped, SHA256: shippedSHA}, Version: "1.2.3"}, nil
+	return &tunnel.Probed{
+		Executable: tunnel.Executable{
+			Path:   shipped,
+			SHA256: shippedSHA,
+		},
+		Version: "1.2.3",
+	}, nil
 }
 
 func (c desktopTunnel) Verify(context.Context, tunnel.Executable) error {
@@ -423,7 +478,7 @@ var (
 	errInterrupted = failure.New(failure.Unknown, "CONNECTOR_ADMISSION_WITHDRAWN")
 )
 
-func (c desktopTunnel) Configure(ctx context.Context, configuration client.TunnelConfiguration) error {
+func (c desktopTunnel) Configure(ctx context.Context, configuration clientport.TunnelConfiguration) error {
 	switch c.d.note("configure", "") {
 	case "unknown":
 		return errLost
@@ -436,11 +491,13 @@ func (c desktopTunnel) Configure(ctx context.Context, configuration client.Tunne
 	return nil
 }
 
-func (c desktopTunnel) Doctor(context.Context, client.TunnelDoctor) error { return c.d.port("doctor") }
+func (c desktopTunnel) Doctor(context.Context, clientport.TunnelDoctor) error {
+	return c.d.port("doctor")
+}
 
 // Start asks as the tunnel owner does: Confirm before the attempt, Check while
 // it waits.
-func (c desktopTunnel) Start(ctx context.Context, asked client.TunnelStart) (*client.TunnelStarted, error) {
+func (c desktopTunnel) Start(ctx context.Context, asked clientport.TunnelStart) (*clientport.TunnelStarted, error) {
 	d := c.d
 	if asked.Confirm(ctx) != nil {
 		return nil, errWithdrawn
@@ -449,18 +506,21 @@ func (c desktopTunnel) Start(ctx context.Context, asked client.TunnelStart) (*cl
 	if how == "refused" {
 		return nil, errRefused
 	}
-	outcome := client.TunnelReady
+	outcome := clientport.TunnelReady
 	switch how {
 	case "unreachable":
-		outcome = client.TunnelUnreachable
+		outcome = clientport.TunnelUnreachable
 	case "unknown":
-		outcome = client.TunnelUnknown
+		outcome = clientport.TunnelUnknown
 	}
-	d.running = outcome != client.TunnelUnreachable
+	d.running = outcome != clientport.TunnelUnreachable
 	if asked.Check(ctx) != nil {
 		return nil, errInterrupted
 	}
-	return &client.TunnelStarted{Outcome: outcome, RuntimeGeneration: started}, nil
+	return &clientport.TunnelStarted{
+		Outcome:           outcome,
+		RuntimeGeneration: started,
+	}, nil
 }
 
 func (c desktopTunnel) Stop() error {
@@ -472,7 +532,10 @@ func (c desktopTunnel) Stop() error {
 }
 
 func (c desktopTunnel) State() tunnel.State {
-	return tunnel.State{Running: c.d.running, Unresolved: c.d.row.Setup.Unresolved}
+	return tunnel.State{
+		Running:    c.d.running,
+		Unresolved: c.d.row.Setup.Unresolved,
+	}
 }
 
 // The key file and the desktop's own facts.
@@ -489,16 +552,25 @@ func (d *desktop) Reference(context.Context) (string, bool, error) {
 
 func (d *desktop) Quitting() bool { return false }
 func (d *desktop) Facts() host.Facts {
-	return host.Facts{Closed: d.closed, Fresh: d.row.Setup.Fresh}
+	return host.Facts{
+		Closed: d.closed,
+		Fresh:  d.row.Setup.Fresh,
+	}
 }
 func (d *desktop) Fence() *connector.FenceRecovery {
 	if d.row.Setup.Unheld {
-		return &connector.FenceRecovery{Status: "kept", Code: "EXECUTION_FENCE_UNRECONCILED"}
+		return &connector.FenceRecovery{
+			Status: "kept",
+			Code:   "EXECUTION_FENCE_UNRECONCILED",
+		}
 	}
 	return &connector.FenceRecovery{Status: "reconciled"}
 }
-func (d *desktop) Resources(context.Context) (client.TunnelResources, error) {
-	return client.TunnelResources{Executable: "/controlled/Farol", Directory: "/controlled/resources"},
+func (d *desktop) Resources(context.Context) (clientport.TunnelResources, error) {
+	return clientport.TunnelResources{
+			Executable: "/controlled/Farol",
+			Directory:  "/controlled/resources",
+		},
 		d.port("resources")
 }
 
@@ -514,26 +586,52 @@ func (d *desktop) digest() string {
 // compose builds one process over the folder.
 func compose(t *testing.T, root string, script row) *desktop {
 	t.Helper()
-	d := &desktop{t: t, root: root, row: script,
-		closed: script.Setup.Closed, running: script.Setup.Running,
-		slotHeld: script.Setup.SlotBusy, reservationHeld: script.Setup.Reserved, save: script.Setup.SaveFails}
+	d := &desktop{
+		t:               t,
+		root:            root,
+		row:             script,
+		closed:          script.Setup.Closed,
+		running:         script.Setup.Running,
+		slotHeld:        script.Setup.SlotBusy,
+		reservationHeld: script.Setup.Reserved,
+		save:            script.Setup.SaveFails,
+	}
 	file, err := settingsrepo.Open(root)
 	must(t, err)
-	d.owner = settingscap.New(settingscap.Deps{BuildID: buildID, Documents: documents{file, d}, NewID: d.id})
+	d.owner = settingscap.New(settingscap.Deps{
+		BuildID:   buildID,
+		Documents: documents{file, d},
+		NewID:     d.id,
+	})
 	_ = d.owner.Initialize(context.Background(), script.Setup.FreshStart)
 	must(t, err)
 	at, err := time.Parse(time.RFC3339, now)
 	must(t, err)
 	d.ids = 0
-	d.service = start.New(start.Deps{
+	d.service = startcap.New(startcap.Deps{
 		Records:     records{d.owner, d},
-		Reservation: d, Slot: d, Stops: d, Lifecycle: d, Session: session{d}, Tunnel: desktopTunnel{d},
-		Keys: d, Desktop: d, Recovery: d, Log: unlogged{}, RowID: func() string { return "row" },
+		Reservation: d,
+		Slot:        d,
+		Stops:       d,
+		Lifecycle:   d,
+		Session:     session{d},
+		Tunnel:      desktopTunnel{d},
+		Keys:        d,
+		Desktop:     d,
+		Recovery:    d,
+		Log:         unlogged{},
+		RowID:       func() string { return "row" },
 		Shipped: func() *tunnel.Executable {
-			return &tunnel.Executable{Path: shipped, SHA256: shippedSHA}
+			return &tunnel.Executable{
+				Path:   shipped,
+				SHA256: shippedSHA,
+			}
 		},
-		BuildID: buildID, Now: func() time.Time { return at }, NewID: d.id,
-		Samples: d, Wait: func(ctx context.Context, _ time.Duration) error { return ctx.Err() },
+		BuildID: buildID,
+		Now:     func() time.Time { return at },
+		NewID:   d.id,
+		Samples: d,
+		Wait:    func(ctx context.Context, _ time.Duration) error { return ctx.Err() },
 	})
 	return d
 }
@@ -546,12 +644,20 @@ func open(t *testing.T, script row, text string) *desktop {
 	must(t, os.WriteFile(filepath.Join(root, "config.json"), []byte(text), 0o600))
 	d := compose(t, root, script)
 	var held struct {
-		Connectors struct{ SecureMcp struct{ Generation uint64 } }
+		Connectors struct {
+			SecureMcp struct {
+				Generation uint64
+			}
+		}
 	}
 	must(t, json.Unmarshal([]byte(text), &held))
-	d.binding = &identity.Binding{BuildID: buildID, ProfileID: "profile", BackendGeneration: "backend",
+	d.binding = &identity.Binding{
+		BuildID:             buildID,
+		ProfileID:           "profile",
+		BackendGeneration:   "backend",
 		RuntimeID:           "00000000-0000-4000-8000-000000000999",
-		ConnectorGeneration: fmt.Sprint(held.Connectors.SecureMcp.Generation)}
+		ConnectorGeneration: fmt.Sprint(held.Connectors.SecureMcp.Generation),
+	}
 	return d
 }
 
@@ -566,7 +672,7 @@ const recovered = "recovered_attachment_check_needed"
 // run answers the row's command; a recovery is the one that a look at the lost
 // transport runs. Its report tells the code alone: no status, attempt or
 // runtime, and none where nothing was captured.
-func (d *desktop) run(op string) (outcome capability.ConnectionAnswer) {
+func (d *desktop) run(op string) (outcome capabilityport.ConnectionAnswer) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	d.cancel = cancel
@@ -580,7 +686,7 @@ func (d *desktop) run(op string) (outcome capability.ConnectionAnswer) {
 		}
 		return outcome
 	}
-	var asked capability.ConnectionStart
+	var asked capabilityport.ConnectionStart
 	switch op {
 	case "repair":
 		asked.Repair = true
@@ -606,7 +712,7 @@ func (d *desktop) dies(op string) (died bool) {
 	return false
 }
 
-func answered(outcome capability.ConnectionAnswer) string {
+func answered(outcome capabilityport.ConnectionAnswer) string {
 	if outcome.Status == connector.RecordDone {
 		return "ok"
 	}
@@ -693,7 +799,10 @@ func TestConnectorStartRows(t *testing.T) {
 			case (c.A == nil) != (outcome.Attempt == nil):
 				t.Fatalf("attempt %+v, not %+v", outcome.Attempt, c.A)
 			case c.A != nil && *outcome.Attempt != connection.Attempt{
-				RequestID: c.A.RequestID, OperationID: c.A.OperationID, Unknown: c.A.Outcome == "unknown"}:
+				RequestID:   c.A.RequestID,
+				OperationID: c.A.OperationID,
+				Unknown:     c.A.Outcome == "unknown",
+			}:
 				t.Fatalf("attempt %+v, not %+v", outcome.Attempt, c.A)
 			}
 			ready := ""

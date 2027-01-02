@@ -7,7 +7,7 @@ package registry
 
 import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
@@ -15,15 +15,17 @@ import (
 type Deps struct {
 	// Client is fixed by the trusted MCP command at composition.
 	Client identity.Client
-	Shapes client.Shapes
-	IDs    client.IDs
-	Timers client.Timers
+	Shapes clientport.Shapes
+	IDs    clientport.IDs
+	Timers clientport.Timers
 	Clock  clock.Clock
-	Logs   client.LogEntry
+	Logs   clientport.LogEntry
 }
 
 // Capability opens a registry for each connection.
-type Capability struct{ dependencies Deps }
+type Capability struct {
+	dependencies Deps
+}
 
 // New returns the entry over its dependencies.
 func New(dependencies Deps) *Capability {

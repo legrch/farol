@@ -35,32 +35,53 @@ const (
 )
 
 func object(fields ...input.Field) input.Schema {
-	return input.Schema{Kind: input.Object, Fields: fields}
+	return input.Schema{
+		Kind:   input.Object,
+		Fields: fields,
+	}
 }
 
 func field(name string, schema input.Schema) input.Field {
-	return input.Field{Name: name, Schema: schema}
+	return input.Field{
+		Name:   name,
+		Schema: schema,
+	}
 }
 
 func optional(name string, schema input.Schema) input.Field {
-	return input.Field{Name: name, Optional: true, Schema: schema}
+	return input.Field{
+		Name:     name,
+		Optional: true,
+		Schema:   schema,
+	}
 }
 
 func bounded(kind input.Kind, least, most int64) input.Schema {
-	return input.Schema{Kind: kind, Least: &least, Most: &most}
+	return input.Schema{
+		Kind:  kind,
+		Least: &least,
+		Most:  &most,
+	}
 }
 
 func matching(pattern string) input.Schema {
-	return input.Schema{Kind: input.Text, Pattern: pattern}
+	return input.Schema{
+		Kind:    input.Text,
+		Pattern: pattern,
+	}
 }
 
 // ruled is a text with a rule of its own; least is one for a text that may not
 // be empty.
 func ruled(least int64, words string, rule func(string) bool) input.Schema {
-	schema := input.Schema{Kind: input.Text, Words: words, Rule: func(value any) bool {
-		text, _ := value.(string)
-		return rule(text)
-	}}
+	schema := input.Schema{
+		Kind:  input.Text,
+		Words: words,
+		Rule: func(value any) bool {
+			text, _ := value.(string)
+			return rule(text)
+		},
+	}
 	if least > 0 {
 		schema.Least = &least
 	}
@@ -85,9 +106,13 @@ func inside(path string) bool {
 }
 
 var (
-	flag      = input.Schema{Kind: input.Flag}
-	digest    = matching(hexdigest.Pattern)
-	uuid      = input.Schema{Kind: input.Text, Format: "uuid", Pattern: input.UUID}
+	flag   = input.Schema{Kind: input.Flag}
+	digest = matching(hexdigest.Pattern)
+	uuid   = input.Schema{
+		Kind:    input.Text,
+		Format:  "uuid",
+		Pattern: input.UUID,
+	}
 	workspace = bounded(input.Text, 1, 120)
 	id        = ruled(0, idRule, identifier.MatchString)
 	scope     = ruled(0, `Expected "." or `+pathRule, func(path string) bool { return path == "." || inside(path) })

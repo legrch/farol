@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -20,13 +20,13 @@ import (
 type searchNative struct {
 	*native
 	calls      int
-	request    client.SearchRequest
-	result     *client.SearchResponse
+	request    clientport.SearchRequest
+	result     *clientport.SearchResponse
 	searchErr  error
 	searchHook func()
 }
 
-func (n *searchNative) Search(ctx context.Context, r client.SearchRequest) (*client.SearchResponse, error) {
+func (n *searchNative) Search(ctx context.Context, r clientport.SearchRequest) (*clientport.SearchResponse, error) {
 	n.calls++
 	n.ctx = ctx
 	n.request = r
@@ -37,7 +37,18 @@ func (n *searchNative) Search(ctx context.Context, r client.SearchRequest) (*cli
 		return nil, n.searchErr
 	}
 	if n.result == nil {
-		n.result = &client.SearchResponse{Binding: &client.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot}, Matches: []workspace.Match{{Path: "README.md", Line: 2, Text: "# Known Markdown 🌊"}}}
+		n.result = &clientport.SearchResponse{
+			Binding: &clientport.DirectoryBinding{
+				RelativePath: r.RelativePath,
+				Root:         r.Workspace.Root,
+				ApprovedRoot: r.Workspace.ApprovedRoot,
+			},
+			Matches: []workspace.Match{{
+				Path: "README.md",
+				Line: 2,
+				Text: "# Known Markdown 🌊",
+			}},
+		}
 	}
 	return n.result, nil
 }
@@ -47,13 +58,31 @@ func searchFixture(t *testing.T) (fixtureService, *authorities, *approvals, *sea
 	p.p.Grant.Capabilities = append(p.p.Grant.Capabilities, authority.Search)
 	a.a.Capabilities = append(a.a.Capabilities, authority.Search)
 	search := &searchNative{native: n}
-	binding := authority.Binding{Identity: p.p.Grant.Identity, ParticipantID: "critic", TurnID: "turn"}
-	s := fixed(search, c, &selectedAccess{access: access{p: p, a: a}, binding: binding})
-	return s, p, a, search, c, SearchQuery{WorkspaceID: r.WorkspaceID, RelativePath: ".", Pattern: "Markdown"}
+	binding := authority.Binding{
+		Identity:      p.p.Grant.Identity,
+		ParticipantID: "critic",
+		TurnID:        "turn",
+	}
+	s := fixed(search, c, &selectedAccess{
+		access: access{
+			p: p,
+			a: a,
+		},
+		binding: binding,
+	})
+	return s, p, a, search, c, SearchQuery{
+		WorkspaceID:  r.WorkspaceID,
+		RelativePath: ".",
+		Pattern:      "Markdown",
+	}
 }
 func TestSearchServiceDescriptorAndCorrelation(t *testing.T) {
 	s, p, a, n, _, r := searchFixture(t)
-	p.p.Grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/private", RestrictionSource: authority.OwnerRestrictionSource}}
+	p.p.Grant.ExcludedPaths = []authority.Exclusion{{
+		WorkspaceID:       "work",
+		Path:              "/work/private",
+		RestrictionSource: authority.OwnerRestrictionSource,
+	}}
 	a.a.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/cache"}}
 	ctx := context.WithValue(context.Background(), struct{}{}, "same operation")
 	out, err := s.Search(ctx, r)
@@ -77,8 +106,10 @@ func TestSearchServiceDescriptorAndCorrelation(t *testing.T) {
 }
 func TestSearchServiceInitialRefusals(t *testing.T) {
 	for _, test := range []struct {
-		name, code, source string
-		change             func(*fixtureService, *authorities, *approvals, *SearchQuery)
+		name   string
+		code   string
+		source string
+		change func(*fixtureService, *authorities, *approvals, *SearchQuery)
 	}{
 		{"owner", "AUTHORITY_OWNER_MISMATCH", "task-grant", func(s *fixtureService, _ *authorities, _ *approvals, _ *SearchQuery) {
 			s.Access.(*selectedAccess).binding.OwnerID = "other"
@@ -110,8 +141,10 @@ func TestSearchServiceInitialRefusals(t *testing.T) {
 }
 func TestSearchServiceFinalDisclosureRefusals(t *testing.T) {
 	for _, test := range []struct {
-		name, code, source string
-		change             func(*authorities, *approvals, *testClock)
+		name   string
+		code   string
+		source string
+		change func(*authorities, *approvals, *testClock)
 	}{
 		{"revoke", "COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store", func(p *authorities, _ *approvals, _ *testClock) { p.p = nil }},
 		{"grant expiry", "AUTHORITY_EXPIRED", "task-grant", func(_ *authorities, _ *approvals, c *testClock) { c.now = c.now.Add(time.Hour) }},
@@ -121,7 +154,11 @@ func TestSearchServiceFinalDisclosureRefusals(t *testing.T) {
 			a.a.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/README.md"}}
 		}},
 		{"new grant exclusion", "AUTHORITY_PATH_DENIED", "owner-restriction", func(p *authorities, _ *approvals, _ *testClock) {
-			p.p.Grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/README.md", RestrictionSource: authority.OwnerRestrictionSource}}
+			p.p.Grant.ExcludedPaths = []authority.Exclusion{{
+				WorkspaceID:       "work",
+				Path:              "/work/README.md",
+				RestrictionSource: authority.OwnerRestrictionSource,
+			}}
 		}},
 		{"capability", "AUTHORITY_CAPABILITY_DENIED", "computer-policy", func(_ *authorities, a *approvals, _ *testClock) { a.a.Capabilities = nil }},
 		{"authority ID", "AUTHORITY_COMPUTER_MISMATCH", "computer-policy", func(p *authorities, _ *approvals, _ *testClock) { p.p.Grant.AuthorityID = "new" }},
@@ -153,11 +190,26 @@ func TestSearchServiceNativeRefusalAndMalformedOutput(t *testing.T) {
 		t.Fatal("retried unknown")
 	}
 	expectFailure(t, err, "WORKSPACE_HELPER_FAILED", "native-workspace")
-	for _, change := range []func(*client.SearchResponse){
-		func(o *client.SearchResponse) { o.Binding = nil }, func(o *client.SearchResponse) { o.Binding.ApprovedRoot.Inode = "4" }, func(o *client.SearchResponse) { o.Matches[0].Path = "../escape" }, func(o *client.SearchResponse) { o.Matches[0].Line = 0 }, func(o *client.SearchResponse) { o.Matches[0].Text = "secret\nline" }, func(o *client.SearchResponse) { o.Matches[0].Text = string([]byte{255}) }, func(o *client.SearchResponse) { o.Matches[0].Text = strings.Repeat("🌊", 501) }, func(o *client.SearchResponse) { o.Matches = make([]workspace.Match, 101) },
+	for _, change := range []func(*clientport.SearchResponse){
+		func(o *clientport.SearchResponse) { o.Binding = nil }, func(o *clientport.SearchResponse) { o.Binding.ApprovedRoot.Inode = "4" }, func(o *clientport.SearchResponse) { o.Matches[0].Path = "../escape" }, func(o *clientport.SearchResponse) { o.Matches[0].Line = 0 }, func(o *clientport.SearchResponse) { o.Matches[0].Text = "secret\nline" }, func(o *clientport.SearchResponse) { o.Matches[0].Text = string([]byte{255}) }, func(o *clientport.SearchResponse) { o.Matches[0].Text = strings.Repeat("🌊", 501) }, func(o *clientport.SearchResponse) { o.Matches = make([]workspace.Match, 101) },
 	} {
 		s, _, _, n, _, r := searchFixture(t)
-		n.result = &client.SearchResponse{Binding: &client.DirectoryBinding{Root: "/work", RelativePath: ".", ApprovedRoot: workspace.Root{Path: "/work", Device: "1", Inode: "2"}}, Matches: []workspace.Match{{Path: "README.md", Line: 1, Text: "note"}}}
+		n.result = &clientport.SearchResponse{
+			Binding: &clientport.DirectoryBinding{
+				Root:         "/work",
+				RelativePath: ".",
+				ApprovedRoot: workspace.Root{
+					Path:   "/work",
+					Device: "1",
+					Inode:  "2",
+				},
+			},
+			Matches: []workspace.Match{{
+				Path: "README.md",
+				Line: 1,
+				Text: "note",
+			}},
+		}
 		change(n.result)
 		out, err := s.Search(context.Background(), r)
 		if out != nil {
@@ -171,7 +223,19 @@ func TestSearchServiceExactFileAndIndependentPartialFlags(t *testing.T) {
 	p.p.Grant.Workspaces[0].Mode = authority.Exact
 	p.p.Grant.Workspaces[0].Paths = []string{"/work/README.md"}
 	r.RelativePath = "README.md"
-	n.result = &client.SearchResponse{Binding: &client.DirectoryBinding{Root: "/work", RelativePath: r.RelativePath, ApprovedRoot: workspace.Root{Path: "/work", Device: "1", Inode: "2"}}, Matches: []workspace.Match{}, ScanLimited: true}
+	n.result = &clientport.SearchResponse{
+		Binding: &clientport.DirectoryBinding{
+			Root:         "/work",
+			RelativePath: r.RelativePath,
+			ApprovedRoot: workspace.Root{
+				Path:   "/work",
+				Device: "1",
+				Inode:  "2",
+			},
+		},
+		Matches:     []workspace.Match{},
+		ScanLimited: true,
+	}
 	out, err := s.Search(context.Background(), r)
 	if err != nil || out == nil || !out.ScanLimited || out.ResultLimited || out.Matches == nil || len(n.request.Workspace.ExactFilePaths) != 1 {
 		t.Fatalf("exact/partial result %+v %v", out, err)
@@ -214,7 +278,13 @@ func (a *searchExecutionLease) WithSnapshot(ctx context.Context, id string, insp
 }
 func TestSearchServiceInvalidatedExecutionLeaseRefusesFinalBytes(t *testing.T) {
 	s, p, a, n, c, r := searchFixture(t)
-	lease := &searchExecutionLease{selectedAccess: selectedAccess{access: access{p: p, a: a}, binding: s.selected}}
+	lease := &searchExecutionLease{selectedAccess: selectedAccess{
+		access: access{
+			p: p,
+			a: a,
+		},
+		binding: s.selected,
+	}}
 	bound := fixed(n, c, lease)
 	n.searchHook = func() { lease.invalid = true }
 	out, err := bound.Search(context.Background(), r)
@@ -252,7 +322,18 @@ func TestSearchBounds(t *testing.T) {
 		r.Pattern = tc.pattern
 		n.searchHook = func() {
 			w := n.request.Workspace
-			n.result = &client.SearchResponse{Binding: &client.DirectoryBinding{RelativePath: ".", Root: w.Root, ApprovedRoot: w.ApprovedRoot}, Matches: []workspace.Match{{Path: "README.md", Line: tc.line, Text: tc.text}}}
+			n.result = &clientport.SearchResponse{
+				Binding: &clientport.DirectoryBinding{
+					RelativePath: ".",
+					Root:         w.Root,
+					ApprovedRoot: w.ApprovedRoot,
+				},
+				Matches: []workspace.Match{{
+					Path: "README.md",
+					Line: tc.line,
+					Text: tc.text,
+				}},
+			}
 		}
 		out, err := s.Search(context.Background(), r)
 		if (err == nil) != tc.want || (out != nil) != tc.want {
@@ -271,25 +352,28 @@ type searchContractAccess struct {
 
 func (a *searchContractAccess) Binding() authority.Binding { return a.binding }
 func (a *searchContractAccess) WithSnapshot(_ context.Context, _ string, inspect func(authority.Snapshot) error) error {
-	return inspect(authority.Snapshot{Participant: a.p, Approval: a.a})
+	return inspect(authority.Snapshot{
+		Participant: a.p,
+		Approval:    a.a,
+	})
 }
 
 type searchContractNative struct {
 	files.Unasked
-	result  *client.SearchResponse
+	result  *clientport.SearchResponse
 	err     error
 	calls   int
 	hook    func()
-	request client.SearchRequest
+	request clientport.SearchRequest
 }
 
-func (*searchContractNative) Read(context.Context, client.ReadRequest) (*client.ReadResponse, error) {
+func (*searchContractNative) Read(context.Context, clientport.ReadRequest) (*clientport.ReadResponse, error) {
 	panic("unexpected read")
 }
-func (*searchContractNative) List(context.Context, client.ListRequest) (*client.ListResponse, error) {
+func (*searchContractNative) List(context.Context, clientport.ListRequest) (*clientport.ListResponse, error) {
 	panic("unexpected list")
 }
-func (n *searchContractNative) Search(_ context.Context, r client.SearchRequest) (*client.SearchResponse, error) {
+func (n *searchContractNative) Search(_ context.Context, r clientport.SearchRequest) (*clientport.SearchResponse, error) {
 	n.calls++
 	n.request = r
 	if n.hook != nil {
@@ -300,20 +384,93 @@ func (n *searchContractNative) Search(_ context.Context, r client.SearchRequest)
 func searchContractFixture(t *testing.T) (fixtureService, *searchContractNative, *searchContractAccess, SearchQuery) {
 	t.Helper()
 	now := time.Unix(1000, 0)
-	a := &authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Search}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: now.Add(time.Hour)}
-	identity := authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 4}
-	grant, err := authority.Derive(*a, authority.Admission{Identity: identity, AuthorityID: "grant", ComputerID: a.ComputerID, ComputerGeneration: a.Generation, Policy: authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/work", Mode: authority.Subtree, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.Search}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: now.Add(time.Minute)}}, now)
+	a := &authority.Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: 3,
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID: "work",
+			Root:        "/work",
+			Access:      authority.ReadAccess,
+			RootIdentity: authority.RootIdentity{
+				Device: "1",
+				Inode:  "2",
+			},
+		}},
+		Capabilities: []authority.Capability{authority.Search},
+		Network:      authority.NoNetwork,
+		Commands:     authority.NoCommands,
+		ExpiresAt:    now.Add(time.Hour),
+	}
+	identity := authority.Identity{
+		OwnerID:   "owner",
+		SessionID: "session",
+		TaskID:    "task",
+		TaskEpoch: 4,
+	}
+	grant, err := authority.Derive(*a, authority.Admission{
+		Identity:           identity,
+		AuthorityID:        "grant",
+		ComputerID:         a.ComputerID,
+		ComputerGeneration: a.Generation,
+		Policy: authority.Policy{
+			Workspaces: []authority.Scope{{
+				WorkspaceID: "work",
+				Root:        "/work",
+				Mode:        authority.Subtree,
+				Access:      authority.ReadAccess,
+			}},
+			Capabilities: []authority.Capability{authority.Search},
+			Network:      authority.NoNetwork,
+			Commands:     authority.NoCommands,
+			ExpiresAt:    now.Add(time.Minute),
+		},
+	}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := authority.Create(*grant, authority.ParticipantAdmission{ParticipantID: "main", Role: authority.Main, MutationOwnership: authority.NoOwnership})
+	p, err := authority.Create(*grant, authority.ParticipantAdmission{
+		ParticipantID:     "main",
+		Role:              authority.Main,
+		MutationOwnership: authority.NoOwnership,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	access := &searchContractAccess{p: p, a: a, binding: authority.Binding{Identity: identity, ParticipantID: "main", TurnID: "turn"}}
-	n := &searchContractNative{result: &client.SearchResponse{Binding: &client.DirectoryBinding{Root: "/work", RelativePath: ".", ApprovedRoot: workspace.Root{Path: "/work", Device: "1", Inode: "2"}}, Matches: []workspace.Match{{Path: "Note with spaces 🌊.md", Line: 2, Text: "# Known Markdown", Truncated: true}}, ResultLimited: true, ScanLimited: true}}
+	access := &searchContractAccess{
+		p: p,
+		a: a,
+		binding: authority.Binding{
+			Identity:      identity,
+			ParticipantID: "main",
+			TurnID:        "turn",
+		},
+	}
+	n := &searchContractNative{result: &clientport.SearchResponse{
+		Binding: &clientport.DirectoryBinding{
+			Root:         "/work",
+			RelativePath: ".",
+			ApprovedRoot: workspace.Root{
+				Path:   "/work",
+				Device: "1",
+				Inode:  "2",
+			},
+		},
+		Matches: []workspace.Match{{
+			Path:      "Note with spaces 🌊.md",
+			Line:      2,
+			Text:      "# Known Markdown",
+			Truncated: true,
+		}},
+		ResultLimited: true,
+		ScanLimited:   true,
+	}}
 	service := fixed(n, fake.Clock{At: now}, access)
-	return service, n, access, SearchQuery{WorkspaceID: "work", RelativePath: ".", Pattern: "Markdown"}
+	return service, n, access, SearchQuery{
+		WorkspaceID:  "work",
+		RelativePath: ".",
+		Pattern:      "Markdown",
+	}
 }
 func TestSearchContractMapsIndependentResultsAndCorrelation(t *testing.T) {
 	c, n, _, r := searchContractFixture(t)
@@ -338,8 +495,9 @@ func TestSearchContractMapsIndependentResultsAndCorrelation(t *testing.T) {
 }
 func TestSearchContractClassifiesFailuresWithoutRetry(t *testing.T) {
 	for _, test := range []struct {
-		native       error
-		code, source string
+		native error
+		code   string
+		source string
 	}{
 		{errors.New("private diagnostic"), "WORKSPACE_HELPER_FAILED", "native-workspace"},
 		{authority.Fail("WORKSPACE_RACE_DETECTED", "native-workspace"), "WORKSPACE_RACE_DETECTED", "native-workspace"},

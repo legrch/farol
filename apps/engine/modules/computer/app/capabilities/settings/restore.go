@@ -3,7 +3,7 @@ package settings
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -22,7 +22,10 @@ func (s *Capability) Restore(ctx context.Context) *Restored {
 	outcome := s.restore(ctx)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return &Restored{Outcome: outcome, Owed: s.owed}
+	return &Restored{
+		Outcome: outcome,
+		Owed:    s.owed,
+	}
 }
 
 // An approval that a write withdrew and did not publish is owed. The next
@@ -36,7 +39,7 @@ func (s *Capability) Restore(ctx context.Context) *Restored {
 // document before it. A publication that was asked used the withdrawal up, a
 // withdrawal that failed gave no publisher, and a lost writer publishes
 // nothing. The caller holds the turn.
-func (s *Capability) owe(ctx context.Context, publisher peer.DocumentPublisher, before, candidate *document.Object) {
+func (s *Capability) owe(ctx context.Context, publisher peerport.DocumentPublisher, before, candidate *document.Object) {
 	if publisher == nil || !s.withdrawn {
 		return
 	}

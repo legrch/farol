@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	peerport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
@@ -18,12 +18,17 @@ import (
 // and ID that of the task. Shown is the preview the desktop still shows, and
 // Facts are those the preparation was begun with.
 type PrepareCommand struct {
-	OperationID, ID, Shown string
-	SessionID, TurnID      string
-	Workspace, Label, Path string
-	Publication            read.Publication
-	Digest                 string
-	Facts                  task.Facts
+	OperationID string
+	ID          string
+	Shown       string
+	SessionID   string
+	TurnID      string
+	Workspace   string
+	Label       string
+	Path        string
+	Publication read.Publication
+	Digest      string
+	Facts       task.Facts
 }
 
 // PrepareResult is what the preview shows of the file and of its time.
@@ -55,15 +60,25 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 		}
 		held = nil
 	}
-	receipt, err := s.parts.Intents.Admit(ctx, peer.ReadAdmission{OperationID: cmd.OperationID, Publication: cmd.Publication,
-		SessionID: cmd.SessionID, TaskID: cmd.ID, TurnID: cmd.TurnID, Workspace: cmd.Workspace, Digest: cmd.Digest})
+	receipt, err := s.parts.Intents.Admit(ctx, peerport.ReadAdmission{
+		OperationID: cmd.OperationID,
+		Publication: cmd.Publication,
+		SessionID:   cmd.SessionID,
+		TaskID:      cmd.ID,
+		TurnID:      cmd.TurnID,
+		Workspace:   cmd.Workspace,
+		Digest:      cmd.Digest,
+	})
 	if err != nil {
 		if failure.Of(err) == failure.Refused {
 			return nil, domain.ErrNotAdmitted
 		}
 		return nil, domain.ErrReadReview
 	}
-	next := &capability.Preview{ID: cmd.ID, Receipt: receipt}
+	next := &capabilityport.Preview{
+		ID:      cmd.ID,
+		Receipt: receipt,
+	}
 	result, err := s.fill(ctx, cmd, next)
 	if err != nil {
 		if kept := s.withdraw(ctx, next); kept != nil {
@@ -85,7 +100,7 @@ const (
 )
 
 // fill reads the file, writes the prompt and has the task held.
-func (s *Service) fill(ctx context.Context, cmd PrepareCommand, next *capability.Preview) (*PrepareResult, error) {
+func (s *Service) fill(ctx context.Context, cmd PrepareCommand, next *capabilityport.Preview) (*PrepareResult, error) {
 	file, err := s.parts.Intents.Read(ctx, next.Receipt, cmd.Workspace, cmd.Path)
 	if err != nil {
 		return nil, failure.New(failure.Refused, reason(err, unreadable))
@@ -99,7 +114,11 @@ func (s *Service) fill(ctx context.Context, cmd PrepareCommand, next *capability
 	if err != nil {
 		return nil, err
 	}
-	return &PrepareResult{Until: until, Bytes: file.Bytes, Characters: prompt.Characters}, nil
+	return &PrepareResult{
+		Until:      until,
+		Bytes:      file.Bytes,
+		Characters: prompt.Characters,
+	}, nil
 }
 
 // takenBack is the refusal of a preview whose intent was withdrawn: nothing of it

@@ -16,7 +16,8 @@ type ProfileTask struct {
 	// Unix milliseconds: when the provider first and last reported of it. The
 	// absence of a report is shown as zero. Started is also zero once
 	// the first report of the create is no longer retained.
-	Started, Seen uint64
+	Started uint64
+	Seen    uint64
 	// Reported is the end Codex reported of the turn the task names now, empty
 	// without such a report. An event says it: nobody has to have looked, so the
 	// task itself may still be running.

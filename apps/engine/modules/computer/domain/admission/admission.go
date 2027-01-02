@@ -35,7 +35,10 @@ type Rule struct {
 var (
 	free    = Rule{}
 	stopped = Rule{Connector: true}
-	drained = Rule{Connector: true, Drained: true}
+	drained = Rule{
+		Connector: true,
+		Drained:   true,
+	}
 )
 
 // rules is every owner command there is.

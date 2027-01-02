@@ -28,11 +28,12 @@ type recorded struct {
 	Settings json.RawMessage
 	Error    string
 	Log      *struct {
-		Lines        []json.RawMessage
-		Read, Writer audit.Counters
-		Corrupt      int64
-		Incomplete   bool
-		Active       []string
+		Lines      []json.RawMessage
+		Read       audit.Counters
+		Writer     audit.Counters
+		Corrupt    int64
+		Incomplete bool
+		Active     []string
 	}
 }
 
@@ -64,7 +65,12 @@ func TestReportIsTheRecordedFile(t *testing.T) {
 			if in.Log != nil {
 				counters := in.Log.Read
 				counters.Add(in.Log.Writer)
-				operations = &Operations{Counters: counters, Corrupt: in.Log.Corrupt, Incomplete: in.Log.Incomplete, Active: in.Log.Active}
+				operations = &Operations{
+					Counters:   counters,
+					Corrupt:    in.Log.Corrupt,
+					Incomplete: in.Log.Incomplete,
+					Active:     in.Log.Active,
+				}
 				for _, line := range in.Log.Lines {
 					var compact bytes.Buffer
 					if err := json.Compact(&compact, line); err != nil {
@@ -77,8 +83,14 @@ func TestReportIsTheRecordedFile(t *testing.T) {
 					operations.Entries = append(operations.Entries, entry)
 				}
 			}
-			facts := Facts{GeneratedAt: in.Facts.GeneratedAt, Build: in.Facts.Build, Runtime: in.Facts.Runtime,
-				Capabilities: in.Facts.Capabilities, Embedded: in.Facts.Embedded, Tasks: in.Facts.Tasks}
+			facts := Facts{
+				GeneratedAt:  in.Facts.GeneratedAt,
+				Build:        in.Facts.Build,
+				Runtime:      in.Facts.Runtime,
+				Capabilities: in.Facts.Capabilities,
+				Embedded:     in.Facts.Embedded,
+				Tasks:        in.Facts.Tasks,
+			}
 			got, err := Report(facts, operations, settings)
 			if err != nil {
 				t.Fatal(err)
@@ -104,7 +116,10 @@ func TestReportRefusesWhatIsTooLarge(t *testing.T) {
 		return errors.As(err, &coded) && coded.Kind() == failure.Refused && coded.Code() == CodeTooLarge
 	}
 	long := strings.Repeat("x", reportBytes)
-	for name, operations := range map[string]*Operations{"without operations": nil, "beside operations": {}} {
+	for name, operations := range map[string]*Operations{
+		"without operations": nil,
+		"beside operations":  {},
+	} {
 		if content, err := Report(Facts{GeneratedAt: long}, operations, Settings{}); content != nil || !refused(err) {
 			t.Fatal(name, err)
 		}
@@ -151,7 +166,9 @@ func TestALogAtRetentionsLimitStillMakesAReport(t *testing.T) {
 	var report struct {
 		Operations struct {
 			OmittedEntries int
-			Entries        []struct{ At int }
+			Entries        []struct {
+				At int
+			}
 		}
 	}
 	if err := json.Unmarshal(content, &report); err != nil {

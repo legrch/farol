@@ -4,12 +4,12 @@ import (
 	"context"
 	"crypto/sha256"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 )
 
 // Commit never replays a known or uncertain write. Scope, revision, canonical
 // metadata and exact queue semantics are checked before native publication.
-func (r *Repo) Commit(ctx context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
+func (r *Repo) Commit(ctx context.Context, w repoport.JournalWrite) (*repoport.JournalReceipt, error) {
 	if r == nil || r.owner == nil || ctx == nil {
 		return nil, failure(Invalid, false)
 	}
@@ -34,7 +34,7 @@ func (r *Repo) Commit(ctx context.Context, w repo.JournalWrite) (*repo.JournalRe
 	if undoes(kept, w) {
 		kept = kept[:len(kept)-1]
 	}
-	candidate.Writes = append(append([]repo.JournalWrite(nil), kept...), w)
+	candidate.Writes = append(append([]repoport.JournalWrite(nil), kept...), w)
 	raw, err := encode(candidate, s.limits)
 	if err != nil {
 		return nil, s.reject(Refused, false)
@@ -50,5 +50,5 @@ func (r *Repo) Commit(ctx context.Context, w repo.JournalWrite) (*repo.JournalRe
 		return nil, s.reject(Unknown, true)
 	}
 	s.current, s.digest = candidate, sha256.Sum256(raw)
-	return &repo.JournalReceipt{Write: w}, nil
+	return &repoport.JournalReceipt{Write: w}, nil
 }

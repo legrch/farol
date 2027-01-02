@@ -36,8 +36,9 @@ func TestEmptyCatalogueLeaseKeepsFixedBudgetAndNoCapabilities(t *testing.T) {
 
 func TestEmptyCatalogueCurrentOwnerChangesWinAfterAdmission(t *testing.T) {
 	for _, test := range []struct {
-		name, code string
-		change     func(fixture)
+		name   string
+		code   string
+		change func(fixture)
 	}{
 		{"participant", "COMPUTER_PARTICIPANT_NOT_FOUND", func(f fixture) { f.access.RevokeParticipant("main") }},
 		{"approval", "COMPUTER_APPROVAL_NOT_FOUND", func(f fixture) { f.access.RevokeApproval("computer") }},

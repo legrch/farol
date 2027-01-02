@@ -5,11 +5,11 @@ package tunnel
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // Doctor asks the client to check its profile. It changes nothing Farol owns.
-func (s *Client) Doctor(ctx context.Context, doctor client.TunnelDoctor) error {
+func (s *Client) Doctor(ctx context.Context, doctor clientport.TunnelDoctor) error {
 	if !admitted(ctx, doctor.Check) {
 		return errWithdrawn
 	}

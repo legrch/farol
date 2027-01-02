@@ -35,10 +35,15 @@ func Metadata(p string) (os.FileInfo, *syscall.Stat_t, error) {
 // Stamp excludes access time: reading a file can change it. Change
 // time, modification time, ownership, link count and identity remain binding.
 type Stamp struct {
-	Device, Inode, links uint64
-	Size                 int64
-	Mode, UID, GID       uint32
-	modified, Changed    unix.Timespec
+	Device   uint64
+	Inode    uint64
+	links    uint64
+	Size     int64
+	Mode     uint32
+	UID      uint32
+	GID      uint32
+	modified unix.Timespec
+	Changed  unix.Timespec
 }
 
 // Identity captures the file attributes used to detect a change during a read.

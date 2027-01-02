@@ -13,7 +13,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -26,7 +26,10 @@ func closedRow(kind string, end connectorEnd) string {
 
 var (
 	failedStart  = connectorEnd{code: string(domain.ErrConnectorStart)}
-	unknownStart = connectorEnd{code: string(domain.ErrConnectorUnknown), lost: true}
+	unknownStart = connectorEnd{
+		code: string(domain.ErrConnectorUnknown),
+		lost: true,
+	}
 )
 
 // sentAndWithdrawn runs a start which is withdrawn while its client starts.
@@ -44,14 +47,17 @@ func sentAndWithdrawn(t *testing.T) (*world, *Capability) {
 
 func signalClosed(t *testing.T, s *Capability) {
 	t.Helper()
-	s.Signal(context.Background(), capability.ConnectionClosed)
+	s.Signal(context.Background(), capabilityport.ConnectionClosed)
 }
 
 // The Stop which overtook a sent start decides the end of its row. The start
 // does not wait for that Stop, which waits for the start.
 func TestTheStopEndsTheRowOfTheSentStartItOvertook(t *testing.T) {
 	for _, kind := range []string{logStart, logRepair} {
-		for fails, end := range map[string]connectorEnd{"": failedStart, "confirm-stop": unknownStart} {
+		for fails, end := range map[string]connectorEnd{
+			"":             failedStart,
+			"confirm-stop": unknownStart,
+		} {
 			t.Run(kind+" "+fails, func(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
 					w, s := newWorld(t, "stopped")
@@ -60,10 +66,10 @@ func TestTheStopEndsTheRowOfTheSentStartItOvertook(t *testing.T) {
 						intent = connector.RepairByOwner
 						w, s = connected(t)
 					}
-					var stopped <-chan capability.ConnectionAnswer
+					var stopped <-chan capabilityport.ConnectionAnswer
 					w.hooks["start"] = func() {
 						w.answers["confirm-stop"] = fails
-						stopped = stopAside(t, s, context.Background(), capability.ConnectionStop{Owner: true})
+						stopped = stopAside(t, s, context.Background(), capabilityport.ConnectionStop{Owner: true})
 						synctest.Wait()
 					}
 					started := run(t, s, intent)
@@ -73,7 +79,10 @@ func TestTheStopEndsTheRowOfTheSentStartItOvertook(t *testing.T) {
 					}
 					stopEnded := connectorEnd{}
 					if fails != "" {
-						stopEnded = connectorEnd{code: string(domain.ErrConnectorStopUnconfirmed), lost: true}
+						stopEnded = connectorEnd{
+							code: string(domain.ErrConnectorStopUnconfirmed),
+							lost: true,
+						}
 					}
 					w.wrote(t, opened(logOwner, kind), opened(logOwner, logStop),
 						closedRow(logStop, stopEnded), closedRow(kind, end))
@@ -81,7 +90,7 @@ func TestTheStopEndsTheRowOfTheSentStartItOvertook(t *testing.T) {
 					// The row is ended: no later halt or close ends it again.
 					clear(w.hooks)
 					clear(w.answers)
-					stop(t, s, context.Background(), capability.ConnectionStop{Owner: true})
+					stop(t, s, context.Background(), capabilityport.ConnectionStop{Owner: true})
 					signalClosed(t, s)
 					w.wrote(t, opened(logOwner, logStop), closedRow(logStop, connectorEnd{}))
 				})
@@ -96,16 +105,19 @@ func TestAStartWhichEndsAfterItsHaltStillEndsItsRow(t *testing.T) {
 		w, s := newWorld(t, "stopped")
 		release := make(chan struct{})
 		w.hooks["start"] = func() { <-release }
-		started := make(chan capability.ConnectionAnswer, 1)
+		started := make(chan capabilityport.ConnectionAnswer, 1)
 		go func() { started <- run(t, s, connector.StartByOwner) }()
 		synctest.Wait()
 		ctx, cancel := context.WithCancel(context.Background())
-		stopped := stopAside(t, s, ctx, capability.ConnectionStop{Owner: true})
+		stopped := stopAside(t, s, ctx, capabilityport.ConnectionStop{Owner: true})
 		synctest.Wait()
 		cancel()
 		unconfirmedStop(t, "a start that does not end in time", <-stopped)
 		w.wrote(t, opened(logOwner, logStart), opened(logOwner, logStop),
-			closedRow(logStop, connectorEnd{code: string(domain.ErrConnectorStopUnconfirmed), lost: true}))
+			closedRow(logStop, connectorEnd{
+				code: string(domain.ErrConnectorStopUnconfirmed),
+				lost: true,
+			}))
 		close(release)
 		<-started
 		w.wrote(t, closedRow(logStart, unknownStart))
@@ -136,7 +148,7 @@ func TestTheCloseOfAQuitLeavesTheRowToItsStop(t *testing.T) {
 	w.closed = true
 	signalClosed(t, s)
 	w.wrote(t)
-	stop(t, s, context.Background(), capability.ConnectionStop{})
+	stop(t, s, context.Background(), capabilityport.ConnectionStop{})
 	w.wrote(t, opened(logFarol, logStop), closedRow(logStop, connectorEnd{}),
 		closedRow(logStart, failedStart))
 
@@ -166,17 +178,23 @@ func TestTheRowSaysWhoAskedForAStart(t *testing.T) {
 }
 
 // kept is the log as the rows about the connector reach it.
-type kept struct{ rows []audit.Own }
+type kept struct {
+	rows []audit.Own
+}
 
 func (k *kept) Write(_ context.Context, own audit.Own) { k.rows = append(k.rows, own) }
 
 // reporting is a service that only tells its rows.
 func reporting(now func() time.Time) (*Capability, *kept) {
 	log, next := &kept{}, 0
-	return New(Deps{Log: log, Now: now, RowID: func() string {
-		next++
-		return "00000000-0000-4000-8000-" + strconv.Itoa(100000000000+next)
-	}}), log
+	return New(Deps{
+		Log: log,
+		Now: now,
+		RowID: func() string {
+			next++
+			return "00000000-0000-4000-8000-" + strconv.Itoa(100000000000+next)
+		},
+	}), log
 }
 
 func TestAnOperationHasAPendingRowAndOneObservedRow(t *testing.T) {
@@ -184,7 +202,10 @@ func TestAnOperationHasAPendingRowAndOneObservedRow(t *testing.T) {
 	s, log := reporting(func() time.Time { return now })
 	gone, cancel := context.WithCancel(context.Background())
 	cancel()
-	ended := s.beginRow(gone, connectorOperation{kind: logStop, source: logOwner})
+	ended := s.beginRow(gone, connectorOperation{
+		kind:   logStop,
+		source: logOwner,
+	})
 	now = now.Add(1500 * time.Millisecond)
 	ended(gone, connectorEnd{})
 	ended(gone, connectorEnd{code: "CONNECTOR_STOP_UNCONFIRMED"})
@@ -204,7 +225,10 @@ func TestAnOperationHasAPendingRowAndOneObservedRow(t *testing.T) {
 func TestOnlyAChangeOfHealthIsARow(t *testing.T) {
 	s, log := reporting(time.Now)
 	for _, sample := range []string{"a healthy", "a failed", "a failed", "a ", "b healthy", "b unknown"} {
-		s.sampled(context.Background(), connectorSample{runtime: sample[:1], state: sample[2:]})
+		s.sampled(context.Background(), connectorSample{
+			runtime: sample[:1],
+			state:   sample[2:],
+		})
 	}
 	if len(log.rows) != 2 || log.rows[0].Code != "CONNECTION_HEALTH_FAILED" ||
 		log.rows[1].Code != "OPERATION_OUTCOME_UNKNOWN" || log.rows[0].Lifecycle != nil {
@@ -253,11 +277,20 @@ func TestTheRowsAreThoseTheDesktopWrote(t *testing.T) {
 			s, log := reporting(time.Now)
 			ctx := context.Background()
 			if each.Operation != nil {
-				ended := s.beginRow(ctx, connectorOperation{kind: each.Operation.Kind, source: each.Operation.Source})
-				ended(ctx, connectorEnd{code: each.End.Code, lost: each.End.Lost})
+				ended := s.beginRow(ctx, connectorOperation{
+					kind:   each.Operation.Kind,
+					source: each.Operation.Source,
+				})
+				ended(ctx, connectorEnd{
+					code: each.End.Code,
+					lost: each.End.Lost,
+				})
 			}
 			for _, sample := range each.Samples {
-				s.sampled(ctx, connectorSample{runtime: sample.Runtime, state: sample.State})
+				s.sampled(ctx, connectorSample{
+					runtime: sample.Runtime,
+					state:   sample.State,
+				})
 			}
 			var written []row
 			for _, own := range log.rows {
@@ -266,7 +299,12 @@ func TestTheRowsAreThoseTheDesktopWrote(t *testing.T) {
 					t.Fatalf("the log takes no such row: %+v", own)
 				}
 				entry := observation.Row
-				found := row{Source: entry.Source, Kind: entry.Kind, Outcome: entry.Outcome, Code: entry.Code}
+				found := row{
+					Source:  entry.Source,
+					Kind:    entry.Kind,
+					Outcome: entry.Outcome,
+					Code:    entry.Code,
+				}
 				if entry.Lifecycle != nil {
 					found.Phase = &entry.Lifecycle.Phase
 				}

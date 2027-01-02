@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/agent"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	agentcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/agent"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
@@ -23,8 +23,14 @@ const (
 )
 
 var (
-	saved  = codex.Expected{Path: "/apps/codex", SHA256: "asking"}
-	served = codex.Expected{Path: managed, SHA256: "managed"}
+	saved = codex.Expected{
+		Path:   "/apps/codex",
+		SHA256: "asking",
+	}
+	served = codex.Expected{
+		Path:   managed,
+		SHA256: "managed",
+	}
 )
 
 // world is every port of the capability. No field is changed without the mutex once
@@ -44,8 +50,8 @@ type world struct {
 	root      func(task.Root) task.Root
 	factsRead int
 	server    codex.Server
-	attached  []client.CodexHost
-	asked     []client.CodexHost
+	attached  []clientport.CodexHost
+	asked     []clientport.CodexHost
 	projects  []codex.Project
 	listErr   error
 	modelErr  error
@@ -59,12 +65,26 @@ type world struct {
 func newWorld() *world {
 	return &world{
 		facts: publication.AgentFacts{
-			Grant: publication.Grant{FullShell: true, Generation: 3, ExpiresAt: time.Unix(99, 0),
-				Workspaces: []publication.GrantWorkspace{{WorkspaceID: "work", Root: "/work", Access: "write"}}},
-			HostGeneration: 5, Host: saved, Policy: []byte("policy"),
+			Grant: publication.Grant{
+				FullShell:  true,
+				Generation: 3,
+				ExpiresAt:  time.Unix(99, 0),
+				Workspaces: []publication.GrantWorkspace{{WorkspaceID: "work", Root: "/work", Access: "write"}},
+			},
+			HostGeneration: 5,
+			Host:           saved,
+			Policy:         []byte("policy"),
 		},
-		server: codex.Server{Socket: home + "/socket", ManagedPath: managed, ManagedDigest: "managed",
-			ServerIdentity: codex.ServerIdentity{Device: 1, Inode: 2, Made: 3}},
+		server: codex.Server{
+			Socket:        home + "/socket",
+			ManagedPath:   managed,
+			ManagedDigest: "managed",
+			ServerIdentity: codex.ServerIdentity{
+				Device: 1,
+				Inode:  2,
+				Made:   3,
+			},
+		},
 		projects: []codex.Project{{ID: "one", Roots: []string{"/work/repo"}}},
 		unfit:    map[string]bool{},
 	}
@@ -108,7 +128,10 @@ func (w *world) Select(ctx context.Context, expected codex.Expected) (codex.Prob
 	if w.selected != nil {
 		return w.selected(ctx, expected)
 	}
-	return codex.Probed{Path: expected.Path, SHA256: expected.SHA256}, nil
+	return codex.Probed{
+		Path:   expected.Path,
+		SHA256: expected.SHA256,
+	}, nil
 }
 
 func (w *world) Stopping(ctx context.Context, expected codex.Expected) (codex.Probed, error) {
@@ -116,10 +139,13 @@ func (w *world) Stopping(ctx context.Context, expected codex.Expected) (codex.Pr
 	if w.selected != nil {
 		return w.selected(ctx, expected)
 	}
-	return codex.Probed{Path: expected.Path, SHA256: expected.SHA256}, nil
+	return codex.Probed{
+		Path:   expected.Path,
+		SHA256: expected.SHA256,
+	}, nil
 }
 
-func (w *world) Ensure(ctx context.Context, host client.CodexHost) (codex.Server, error) {
+func (w *world) Ensure(ctx context.Context, host clientport.CodexHost) (codex.Server, error) {
 	w.called("ensure")
 	w.mu.Lock()
 	w.asked = append(w.asked, host)
@@ -132,7 +158,7 @@ func (w *world) Ensure(ctx context.Context, host client.CodexHost) (codex.Server
 	return w.server, nil
 }
 
-func (w *world) Find(ctx context.Context, host client.CodexHost) (codex.Server, bool, error) {
+func (w *world) Find(ctx context.Context, host clientport.CodexHost) (codex.Server, bool, error) {
 	w.called("find")
 	w.mu.Lock()
 	w.asked = append(w.asked, host)
@@ -147,7 +173,7 @@ func (w *world) Find(ctx context.Context, host client.CodexHost) (codex.Server, 
 	return w.server, true, nil
 }
 
-func (w *world) Attach(_ context.Context, host client.CodexHost) (client.CodexConnection, error) {
+func (w *world) Attach(_ context.Context, host clientport.CodexHost) (clientport.CodexConnection, error) {
 	w.called("attach")
 	w.attached = append(w.attached, host)
 	return w, nil
@@ -177,24 +203,45 @@ func (w *world) Repository(_ context.Context, path string) (task.Root, error) {
 	if w.unfit[path] {
 		return task.Root{}, domain.ErrAgentProject
 	}
-	root := task.Root{Path: path, Device: "1", Inode: "2", GitCommonDirectory: path + "/.git"}
+	root := task.Root{
+		Path:               path,
+		Device:             "1",
+		Inode:              "2",
+		GitCommonDirectory: path + "/.git",
+	}
 	if w.root != nil {
 		root = w.root(root)
 	}
 	return root, nil
 }
 
-type models struct{ world *world }
+type models struct {
+	world *world
+}
 
 func (m models) Effective(_ context.Context, config []byte, _ []codex.RuntimeModel) (source.Selection, error) {
 	m.world.called("model " + string(config))
 	effort := "high"
-	return source.Selection{Harness: "codex", ModelAlias: "default", Model: "model", Effort: &effort, ConfigSHA256: "digest"}, m.world.modelErr
+	return source.Selection{
+		Harness:      "codex",
+		ModelAlias:   "default",
+		Model:        "model",
+		Effort:       &effort,
+		ConfigSHA256: "digest",
+	}, m.world.modelErr
 }
 
-func (w *world) dependencies() agent.Deps {
-	return agent.Deps{Publication: w, Hosts: w, Daemon: w, Connections: w, Folders: w, Models: models{w},
-		ProfileID: "profile", HostID: "host", Home: home,
+func (w *world) dependencies() agentcap.Deps {
+	return agentcap.Deps{
+		Publication: w,
+		Hosts:       w,
+		Daemon:      w,
+		Connections: w,
+		Folders:     w,
+		Models:      models{w},
+		ProfileID:   "profile",
+		HostID:      "host",
+		Home:        home,
 		// The test says when the time of a preparation is over.
 		WithTimeout: func(parent context.Context, budget time.Duration) (context.Context, context.CancelFunc) {
 			ctx, cancel := context.WithCancel(parent)
@@ -202,32 +249,33 @@ func (w *world) dependencies() agent.Deps {
 			defer w.mu.Unlock()
 			w.budget, w.expired = budget, cancel
 			return ctx, cancel
-		}}
+		},
+	}
 }
 
-func (w *world) capability(t *testing.T) *agent.Capability {
+func (w *world) capability(t *testing.T) *agentcap.Capability {
 	t.Helper()
-	return agent.New(context.Background(), w.dependencies())
+	return agentcap.New(context.Background(), w.dependencies())
 }
 
 func TestMissingDependenciesRefuseEveryRequestAndRunNothing(t *testing.T) {
 	w := newWorld()
 	w.capability(t)
-	for name, drop := range map[string]func(*agent.Deps){
-		"publication": func(d *agent.Deps) { d.Publication = nil },
-		"hosts":       func(d *agent.Deps) { d.Hosts = nil },
-		"daemon":      func(d *agent.Deps) { d.Daemon = nil },
-		"connections": func(d *agent.Deps) { d.Connections = nil },
-		"folders":     func(d *agent.Deps) { d.Folders = nil },
-		"models":      func(d *agent.Deps) { d.Models = nil },
-		"profile":     func(d *agent.Deps) { d.ProfileID = "" },
-		"host":        func(d *agent.Deps) { d.HostID = "" },
-		"home":        func(d *agent.Deps) { d.Home = "" },
-		"timeout":     func(d *agent.Deps) { d.WithTimeout = nil },
+	for name, drop := range map[string]func(*agentcap.Deps){
+		"publication": func(d *agentcap.Deps) { d.Publication = nil },
+		"hosts":       func(d *agentcap.Deps) { d.Hosts = nil },
+		"daemon":      func(d *agentcap.Deps) { d.Daemon = nil },
+		"connections": func(d *agentcap.Deps) { d.Connections = nil },
+		"folders":     func(d *agentcap.Deps) { d.Folders = nil },
+		"models":      func(d *agentcap.Deps) { d.Models = nil },
+		"profile":     func(d *agentcap.Deps) { d.ProfileID = "" },
+		"host":        func(d *agentcap.Deps) { d.HostID = "" },
+		"home":        func(d *agentcap.Deps) { d.Home = "" },
+		"timeout":     func(d *agentcap.Deps) { d.WithTimeout = nil },
 	} {
 		d := w.dependencies()
 		drop(&d)
-		agents := agent.New(context.Background(), d)
+		agents := agentcap.New(context.Background(), d)
 		ctx := context.Background()
 		_, prepared := agents.Prepare(ctx)
 		_, projects := agents.Projects(ctx)
@@ -242,7 +290,7 @@ func TestMissingDependenciesRefuseEveryRequestAndRunNothing(t *testing.T) {
 			t.Error(name, err)
 		}
 	}
-	agents := agent.New(nil, w.dependencies()) //nolint:staticcheck
+	agents := agentcap.New(nil, w.dependencies()) //nolint:staticcheck
 	if _, err := agents.Prepare(context.Background()); !errors.Is(err, domain.ErrUnavailable) {
 		t.Error("lifetime", err)
 	}
@@ -261,7 +309,10 @@ func TestFactsThatRefuseTouchNoHost(t *testing.T) {
 		"commands":     {func(w *world) { w.facts.Grant.FullShell = false }, domain.ErrFullAccess},
 		"exclusion":    {func(w *world) { w.facts.Grant.Excluded = []string{"work"} }, domain.ErrAgentWorkspace},
 		"no folder": {func(w *world) {
-			w.facts = publication.AgentFacts{Grant: publication.Grant{FullShell: true, Generation: 1}}
+			w.facts = publication.AgentFacts{Grant: publication.Grant{
+				FullShell:  true,
+				Generation: 1,
+			}}
 		}, domain.ErrAgentWorkspace},
 		"unread": {func(w *world) { w.factsErr = broken }, broken},
 	} {

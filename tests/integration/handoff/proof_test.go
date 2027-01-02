@@ -242,7 +242,9 @@ func hosts(t *testing.T, state wire.SettingsDocumentState) string {
 	t.Helper()
 	raw, err := base64.StdEncoding.DecodeString(text(state.Document))
 	must(t, err)
-	var saved struct{ NativeHosts json.RawMessage }
+	var saved struct {
+		NativeHosts json.RawMessage
+	}
 	must(t, json.Unmarshal(raw, &saved))
 	if saved.NativeHosts == nil {
 		t.Fatal("no hosts in ", string(raw))
@@ -254,7 +256,10 @@ func hosts(t *testing.T, state wire.SettingsDocumentState) string {
 // task that is not seen at its end, which its owner may have to stop.
 func TestALaunchWithoutTheRightChecksOnlyOverAnUnfinishedTask(t *testing.T) {
 	t.Parallel()
-	for name, finished := range map[string]bool{"unfinished": false, "finished": true} {
+	for name, finished := range map[string]bool{
+		"unfinished": false,
+		"finished":   true,
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			m := ready(t, control)
@@ -286,7 +291,10 @@ func TestAStatusReportsTheWorkOfAnEndedTurn(t *testing.T) {
 	t.Parallel()
 	m := ready(t, control)
 	made := m.create("create-1", "goal")
-	asked := wire.TaskHandoffStatusRequest{TaskId: made.TaskId, IncludeEvidence: new(true)}
+	asked := wire.TaskHandoffStatusRequest{
+		TaskId:          made.TaskId,
+		IncludeEvidence: new(true),
+	}
 	evidence := func() wire.TaskHandoffStatus {
 		return ok[wire.TaskHandoffStatus](m.chat, "task.handoff.status", "TaskHandoffStatus", asked, "")
 	}
@@ -320,7 +328,10 @@ func TestWorkReadUnderAWithdrawnApprovalIsNotTold(t *testing.T) {
 	m.codex.work(t, threadOf(made), m.project+"/notes.md")
 	m.codex.finish(t, threadOf(made), "done")
 	m.is(made, "create-1", "completed")
-	asked := wire.TaskHandoffStatusRequest{TaskId: made.TaskId, IncludeEvidence: new(true)}
+	asked := wire.TaskHandoffStatusRequest{
+		TaskId:          made.TaskId,
+		IncludeEvidence: new(true),
+	}
 	last := m.withdraw("thread/items/list", "task.handoff.status", asked, "")
 	if last != nil && last.Result != nil && (last.Result.Status == "ok" || last.Result.Data != nil) {
 		t.Fatal("a caller without a route was told ", told(last))

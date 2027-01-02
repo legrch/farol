@@ -25,14 +25,26 @@ func (s *Server) Pick(ctx context.Context, in *computerv1.FolderPickRequest) (*c
 	if err != nil {
 		return nil, err
 	}
-	return &computerv1.FolderPickAnswer{Status: statuses[result.Status], Code: optional(result.Code), State: state,
-		SelectionId: optional(result.SelectionID), DisplayPath: optional(result.DisplayPath)}, nil
+	return &computerv1.FolderPickAnswer{
+		Status:      statuses[result.Status],
+		Code:        optional(result.Code),
+		State:       state,
+		SelectionId: optional(result.SelectionID),
+		DisplayPath: optional(result.DisplayPath),
+	}, nil
 }
 
 func picked(in *computerv1.FolderPicked) folder.Picked {
-	out := folder.Picked{Answer: folder.PickAnswer(in.GetAnswer()), Root: in.GetRoot(), Label: in.GetLabel()}
+	out := folder.Picked{
+		Answer: folder.PickAnswer(in.GetAnswer()),
+		Root:   in.GetRoot(),
+		Label:  in.GetLabel(),
+	}
 	if measured := in.GetIdentity(); measured != nil {
-		out.Identity = authority.RootIdentity{Device: measured.GetDevice(), Inode: measured.GetInode()}
+		out.Identity = authority.RootIdentity{
+			Device: measured.GetDevice(),
+			Inode:  measured.GetInode(),
+		}
 	}
 	return out
 }

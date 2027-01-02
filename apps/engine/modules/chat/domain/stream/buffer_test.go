@@ -11,7 +11,15 @@ import (
 )
 
 func scope() Scope {
-	return Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend", OwnerID: "fixture-owner", SessionID: "fixture-session", TaskID: "fixture-task", TurnID: "fixture-turn", TurnGeneration: 7}
+	return Scope{
+		ProfileID:         "fixture-profile",
+		BackendGeneration: "fixture-backend",
+		OwnerID:           "fixture-owner",
+		SessionID:         "fixture-session",
+		TaskID:            "fixture-task",
+		TurnID:            "fixture-turn",
+		TurnGeneration:    7,
+	}
 }
 func buffer(t *testing.T, limits Limits) *Buffer {
 	t.Helper()
@@ -80,7 +88,11 @@ func TestReplayCopiesAndExactAcknowledgement(t *testing.T) {
 }
 
 func TestOverflowKeepsUnacknowledgedResultsAndFailsClosed(t *testing.T) {
-	b := buffer(t, Limits{Frames: 2, FrameBytes: 4, Bytes: 8})
+	b := buffer(t, Limits{
+		Frames:     2,
+		FrameBytes: 4,
+		Bytes:      8,
+	})
 	appendFrame(t, b, "one")
 	appendFrame(t, b, "two")
 	if _, err := b.Append(Delta, []byte("tri")); !errors.Is(err, domain.ErrStreamOverflow) {
@@ -99,7 +111,11 @@ func TestOverflowKeepsUnacknowledgedResultsAndFailsClosed(t *testing.T) {
 }
 
 func TestEvictionNeedsAckAndReportsReconnectGap(t *testing.T) {
-	b := buffer(t, Limits{Frames: 3, FrameBytes: 4, Bytes: 8})
+	b := buffer(t, Limits{
+		Frames:     3,
+		FrameBytes: 4,
+		Bytes:      8,
+	})
 	appendFrame(t, b, "aa")
 	appendFrame(t, b, "bbbb")
 	ack(t, b, 1)
@@ -122,7 +138,11 @@ func TestEvictionNeedsAckAndReportsReconnectGap(t *testing.T) {
 }
 
 func TestSizeAndCounterBoundsDoNotWrap(t *testing.T) {
-	b := buffer(t, Limits{Frames: 2, FrameBytes: 4, Bytes: 8})
+	b := buffer(t, Limits{
+		Frames:     2,
+		FrameBytes: 4,
+		Bytes:      8,
+	})
 	if _, err := b.Append(Delta, []byte("12345")); !errors.Is(err, domain.ErrStreamInvalid) {
 		t.Fatal(err)
 	}
@@ -158,7 +178,15 @@ func TestTerminalIsLastButRemainsAvailableForDelivery(t *testing.T) {
 }
 
 func TestCandidateCloneCannotPublishFramesOrACKToOriginal(t *testing.T) {
-	scope := Scope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TurnID: "turn", TurnGeneration: 1}
+	scope := Scope{
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+		OwnerID:           "owner",
+		SessionID:         "session",
+		TaskID:            "task",
+		TurnID:            "turn",
+		TurnGeneration:    1,
+	}
 	original, err := New(scope, DefaultLimits())
 	if err != nil {
 		t.Fatal(err)
@@ -184,7 +212,18 @@ func TestCandidateCloneCannotPublishFramesOrACKToOriginal(t *testing.T) {
 }
 
 func TestTheScopeOfATurnIsItsAdmissionWithoutTheOperation(t *testing.T) {
-	binding := turn.TurnBinding{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend", OwnerID: "fixture-owner", SessionID: "fixture-session", TaskID: "fixture-task", TaskEpoch: 3, ParticipantID: "participant", TurnID: "fixture-turn", OperationID: "operation", TurnGeneration: 7}
+	binding := turn.TurnBinding{
+		ProfileID:         "fixture-profile",
+		BackendGeneration: "fixture-backend",
+		OwnerID:           "fixture-owner",
+		SessionID:         "fixture-session",
+		TaskID:            "fixture-task",
+		TaskEpoch:         3,
+		ParticipantID:     "participant",
+		TurnID:            "fixture-turn",
+		OperationID:       "operation",
+		TurnGeneration:    7,
+	}
 	if got := ScopeOf(binding); got != scope() {
 		t.Fatal(got)
 	}

@@ -42,9 +42,12 @@ func TestSettingsAreAnAllowlist(t *testing.T) {
 
 func TestUnreadSettingsSayOnlyWhy(t *testing.T) {
 	for code, want := range map[string]string{
-		"SETTINGS_CORRUPT": "SETTINGS_CORRUPT", "SETTINGS_UNSAFE": "SETTINGS_UNSAFE",
-		"CONFIG_RENAME_REQUIRED": "CONFIG_RENAME_REQUIRED", "SETTINGS_READ_FAILED": "SETTINGS_READ_FAILED",
-		"/private/path": "SETTINGS_READ_FAILED", "": "SETTINGS_READ_FAILED",
+		"SETTINGS_CORRUPT":       "SETTINGS_CORRUPT",
+		"SETTINGS_UNSAFE":        "SETTINGS_UNSAFE",
+		"CONFIG_RENAME_REQUIRED": "CONFIG_RENAME_REQUIRED",
+		"SETTINGS_READ_FAILED":   "SETTINGS_READ_FAILED",
+		"/private/path":          "SETTINGS_READ_FAILED",
+		"":                       "SETTINGS_READ_FAILED",
 	} {
 		settings := Settings{Code: code}
 		if got := string(document.Compact(settings.configuration())); got != `{"status":"error","error":"`+want+`"}` {

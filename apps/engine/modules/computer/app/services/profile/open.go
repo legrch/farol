@@ -3,7 +3,7 @@ package profile
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/profile"
 )
@@ -12,7 +12,10 @@ import (
 type OpenCommand struct {
 	// ComputerID is the Computer the launch claims; empty takes the one the
 	// profile or the settings record, else a new one.
-	StateDirectory, ComputerID, Home, HostLifetimeID string
+	StateDirectory string
+	ComputerID     string
+	Home           string
+	HostLifetimeID string
 	// Valid says whether the launch's own check admits its arguments.
 	Valid bool
 }
@@ -43,7 +46,10 @@ func (s *Service) Open(_ context.Context, cmd OpenCommand) (*OpenResult, error) 
 	if err != nil {
 		return nil, err
 	}
-	result := &OpenResult{ComputerID: cmd.ComputerID, SavedSettings: recorded}
+	result := &OpenResult{
+		ComputerID:    cmd.ComputerID,
+		SavedSettings: recorded,
+	}
 	if computer != "" {
 		result.ComputerID = computer
 	} else if result.ComputerID == "" {
@@ -51,7 +57,10 @@ func (s *Service) Open(_ context.Context, cmd OpenCommand) (*OpenResult, error) 
 	} else if !s.Profiles.ValidNewID(result.ComputerID) {
 		return nil, domain.ErrProfileBinding
 	}
-	opened, err := s.Profiles.Open(repo.OpenParams{Directory: cmd.StateDirectory, ComputerID: result.ComputerID})
+	opened, err := s.Profiles.Open(repoport.OpenParams{
+		Directory:  cmd.StateDirectory,
+		ComputerID: result.ComputerID,
+	})
 	if err != nil {
 		return nil, err
 	}

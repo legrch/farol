@@ -14,8 +14,15 @@ func TestObserveTrustedPrecedence(t *testing.T) {
 		state  State
 		reason Reason
 	}{
-		{"owner stop overrides everything", Facts{OwnerStopped: true, RecoveryRequired: true, Reconnecting: true}, StateStopped, reasonOwnerStopped},
-		{"recovery overrides missing current snapshot", Facts{RecoveryRequired: true, Reconnecting: true}, StateActionRequired, reasonRecoveryRequired},
+		{"owner stop overrides everything", Facts{
+			OwnerStopped:     true,
+			RecoveryRequired: true,
+			Reconnecting:     true,
+		}, StateStopped, reasonOwnerStopped},
+		{"recovery overrides missing current snapshot", Facts{
+			RecoveryRequired: true,
+			Reconnecting:     true,
+		}, StateActionRequired, reasonRecoveryRequired},
 		{"not current overrides reconnecting", Facts{Reconnecting: true}, StateUnobserved, reasonNotCurrent},
 	}
 	for _, test := range tests {
@@ -337,11 +344,12 @@ func TestObserveProducerTransitions(t *testing.T) {
 
 func TestObserveWaitingDeadlineUsesOriginalAttempt(t *testing.T) {
 	for _, tc := range []struct {
-		name          string
-		now           uint64
-		attempt       *uint64
-		age, deadline float64
-		reason        Reason
+		name     string
+		now      uint64
+		attempt  *uint64
+		age      float64
+		deadline float64
+		reason   Reason
 	}{
 		{"snapshot read after advertised poll budget", 202_000, millis(199_000), 1, 2, reasonPollDeadlineExceeded},
 		{"old poll cannot underreport its age", 200_000, millis(100_000), 1, 60, reasonPollDeadlineExceeded},

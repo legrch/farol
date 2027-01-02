@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -23,7 +23,10 @@ import (
 )
 
 func TestAReadThatFailedSaysNothing(t *testing.T) {
-	out, err := served(t, &asked{err: errDisk})["computer.member.observe"].Handle(ctx, envelope.Request{RequestID: "request", Body: []byte("{}")})
+	out, err := served(t, &asked{err: errDisk})["computer.member.observe"].Handle(ctx, envelope.Request{
+		RequestID: "request",
+		Body:      []byte("{}"),
+	})
 	if out != nil || !errors.Is(err, errDisk) {
 		t.Fatal("a read that failed said something", out, err)
 	}
@@ -38,7 +41,12 @@ func TestAMemberHearsAStopOverItsWireUnderACallThatRunsAlone(t *testing.T) {
 	c := p.connect(t)
 	c.entered, c.held = make(chan struct{}), make(chan struct{})
 	release := sync.OnceFunc(func() { close(c.held) })
-	server, err := desktopserver.New(desktopserver.Config{BuildID: "build", ProfileID: "profile", Generation: "core", Methods: c.methods})
+	server, err := desktopserver.New(desktopserver.Config{
+		BuildID:    "build",
+		ProfileID:  "profile",
+		Generation: "core",
+		Methods:    c.methods,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,8 +73,15 @@ func TestAMemberHearsAStopOverItsWireUnderACallThatRunsAlone(t *testing.T) {
 	send := func(method, operation, body string, bound *wire.Context) string {
 		t.Helper()
 		sent++
-		call := wire.Request{Jsonrpc: "2.0", Id: "desktop-call:00000000-0000-4000-8000-000000000001:" + strconv.Itoa(sent),
-			Method: method, Params: wire.Call{Context: bound, Body: json.RawMessage(body)}}
+		call := wire.Request{
+			Jsonrpc: "2.0",
+			Id:      "desktop-call:00000000-0000-4000-8000-000000000001:" + strconv.Itoa(sent),
+			Method:  method,
+			Params: wire.Call{
+				Context: bound,
+				Body:    json.RawMessage(body),
+			},
+		}
 		if operation != "" {
 			call.Params.OperationId = &operation
 		}
@@ -95,7 +110,10 @@ func TestAMemberHearsAStopOverItsWireUnderACallThatRunsAlone(t *testing.T) {
 		}
 		return strings.TrimSpace(got.Result.Status + " " + code + " " + string(got.Result.Data))
 	}
-	bound := &wire.Context{ProfileId: "profile", BackendGeneration: "core"}
+	bound := &wire.Context{
+		ProfileId:         "profile",
+		BackendGeneration: "core",
+	}
 	answered(send("core.handshake", "", fmt.Sprintf(`{"protocolMajor":%d,"protocolMinor":%d,"buildId":"build","profileId":"profile"}`, wire.ProtocolMajor, wire.ProtocolMinor), nil))
 	expect(t, answered(send("computer.member.join", "", `{"digest":"`+a+`"}`, bound)), "ok  {}")
 	write := send("computer.workspace.write", "operation-write", `{}`, bound)
@@ -120,7 +138,10 @@ func TestAWaitingReadAnswersAStop(t *testing.T) {
 	read := func(c *connection, within context.Context) <-chan string {
 		answered := make(chan string, 1)
 		go func() {
-			out, err := c.methods["computer.member.observe"].Handle(within, envelope.Request{RequestID: "request", Body: []byte("{}")})
+			out, err := c.methods["computer.member.observe"].Handle(within, envelope.Request{
+				RequestID: "request",
+				Body:      []byte("{}"),
+			})
 			if err != nil {
 				t.Error(err)
 				answered <- ""
@@ -134,7 +155,11 @@ func TestAWaitingReadAnswersAStop(t *testing.T) {
 		t.Helper()
 		p := compose(t)
 		p.prepare(t, a)
-		c := over(t, owners{lifetime: p.lifetime, fence: p.fence, patience: wait})
+		c := over(t, owners{
+			lifetime: p.lifetime,
+			fence:    p.fence,
+			patience: wait,
+		})
 		expect(t, c.join(t, a), "ok")
 		return p, c
 	}
@@ -155,7 +180,7 @@ func TestAWaitingReadAnswersAStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	other := &product{root: p.root}
-	if other.lifetime, err = lifecycle.New(repo, p.fence); err != nil {
+	if other.lifetime, err = lifecyclecap.New(repo, p.fence); err != nil {
 		t.Fatal(err)
 	}
 	waiting = read(patient, ctx)

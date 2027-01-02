@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -27,13 +27,13 @@ func TestARefusalRefusesOnlyItsOwn(t *testing.T) {
 func TestAnUnknownHandleAndABusyReadHaveTheirOwnAnswers(t *testing.T) {
 	want, _ := envelope.InvalidRequest()
 	for _, answer := range []func(error) (*envelope.Outcome, error){refusal, unread} {
-		for _, cause := range []error{capability.ErrHandleRefused, capability.ErrNoTime} {
+		for _, cause := range []error{capabilityport.ErrHandleRefused, capabilityport.ErrNoTime} {
 			if got, err := answer(cause); err != nil || !reflect.DeepEqual(got, want) {
 				t.Fatal(got, err)
 			}
 		}
 	}
-	busy := fmt.Errorf("held off: %w", capability.ErrBusy)
+	busy := fmt.Errorf("held off: %w", capabilityport.ErrBusy)
 	if out, err := unread(busy); err != nil || out.Status != "refused" || out.Code != "CHAT_LIFECYCLE_BUSY" {
 		t.Fatal(out, err)
 	}
@@ -48,7 +48,7 @@ func TestAnUnknownHandleAndABusyReadHaveTheirOwnAnswers(t *testing.T) {
 // No failure of an admission is told apart, also not one that says of itself what
 // it is.
 func TestAFailedCreationStaysUnknown(t *testing.T) {
-	for _, unknown := range []error{failure.New(failure.Refused, "CLASSIFIED"), capability.ErrHandleRefused, capability.ErrOperationRefused, refused("chat_start_invalid"), context.Canceled} {
+	for _, unknown := range []error{failure.New(failure.Refused, "CLASSIFIED"), capabilityport.ErrHandleRefused, capabilityport.ErrOperationRefused, refused("chat_start_invalid"), context.Canceled} {
 		if out, err := uncreated(unknown); out != nil || err != unknown {
 			t.Fatal(out, err)
 		}

@@ -1,14 +1,14 @@
 package profile
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // serve finds or makes the record and the route of a turn. A task keeps its one
 // owner for the lifetime. The caller holds the gate.
-func (c *Capability) serve(in capability.HandoffScope) (record *owned, fresh bool, err error) {
+func (c *Capability) serve(in capabilityport.HandoffScope) (record *owned, fresh bool, err error) {
 	if c.d.Closed.Load() {
 		return nil, false, domain.ErrUnavailable
 	}
@@ -25,7 +25,12 @@ func (c *Capability) serve(in capability.HandoffScope) (record *owned, fresh boo
 		if err != nil {
 			return nil, false, err
 		}
-		record, fresh = &owned{owner: owner, selection: in.Grant.Selection, turns: make(map[task.CurrentBinding]turn), served: &served{}}, true
+		record, fresh = &owned{
+			owner:     owner,
+			selection: in.Grant.Selection,
+			turns:     make(map[task.CurrentBinding]turn),
+			served:    &served{},
+		}, true
 	}
 	if _, exists := record.turns[b]; !exists {
 		if len(c.routes) >= maxRoutes {

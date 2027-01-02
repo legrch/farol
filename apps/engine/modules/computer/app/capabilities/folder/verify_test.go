@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -19,7 +19,12 @@ import (
 
 func TestAFolderThatChangedDuringTheInspectionIsNotVerified(t *testing.T) {
 	w, s := opened(t, "ready")
-	w.during = func() { w.disk["/farol-folders/a"] = authority.RootIdentity{Device: "1", Inode: "3"} }
+	w.during = func() {
+		w.disk["/farol-folders/a"] = authority.RootIdentity{
+			Device: "1",
+			Inode:  "3",
+		}
+	}
 	expect(t, verify(t, s, authority.Verification{WorkspaceID: folderA}).Outcome(), connector.RecordDone, folder.CodeRootChanged)
 	if w.called("verify") != 0 || w.called("withdraw") != 1 {
 		t.Fatal(w.calls)
@@ -72,23 +77,34 @@ func TestNothingIsWithdrawnUnderAHolder(t *testing.T) {
 func TestAFailedWithdrawalIsAnsweredInsteadOfTheRefusal(t *testing.T) {
 	w, s := opened(t, "ready")
 	delete(w.disk, "/farol-folders/a")
-	w.recorded["withdraw"] = connector.Recorded{Status: connector.RecordUnknown, Code: folder.CodeWriteFailed}
+	w.recorded["withdraw"] = connector.Recorded{
+		Status: connector.RecordUnknown,
+		Code:   folder.CodeWriteFailed,
+	}
 	expect(t, verify(t, s, authority.Verification{WorkspaceID: folderA}).Outcome(), connector.RecordUnknown, folder.CodeWriteFailed)
 }
 
 func TestACheckThatIsSavedWithACaveatCarriesIt(t *testing.T) {
 	w, s := opened(t, "ready")
-	w.recorded["verify"] = connector.Recorded{Status: connector.RecordDone, Code: "SETTINGS_SAVED_ACCESS_HELD"}
+	w.recorded["verify"] = connector.Recorded{
+		Status: connector.RecordDone,
+		Code:   "SETTINGS_SAVED_ACCESS_HELD",
+	}
 	expect(t, verify(t, s, authority.Verification{WorkspaceID: folderA}).Outcome(), connector.RecordDone, "SETTINGS_SAVED_ACCESS_HELD")
 }
 
 func TestARefusalAfterABindingSaysSomethingWasWritten(t *testing.T) {
 	w, s := opened(t, "ready")
 	revision := w.doc.Count("revision")
-	expect(t, verify(t, s, authority.Verification{WorkspaceID: folderB, Revision: &revision}).Outcome(), connector.RecordDone, "AUTHORITY_CHANGE_IN_PROGRESS")
+	expect(t, verify(t, s, authority.Verification{
+		WorkspaceID: folderB,
+		Revision:    &revision,
+	}).Outcome(), connector.RecordDone, "AUTHORITY_CHANGE_IN_PROGRESS")
 }
 
-type changedAfterBind struct{ *world }
+type changedAfterBind struct {
+	*world
+}
 
 func (w changedAfterBind) Record(ctx context.Context, change request.Change) connector.Recorded {
 	recorded := w.world.Record(ctx, change)
@@ -105,7 +121,10 @@ func TestGuideVerificationFollowsOnlyItsOwnBinding(t *testing.T) {
 		if moved {
 			s.deps.Records = changedAfterBind{w}
 		}
-		got := verify(t, s, authority.Verification{WorkspaceID: folderB, Generation: &generation})
+		got := verify(t, s, authority.Verification{
+			WorkspaceID: folderB,
+			Generation:  &generation,
+		})
 		if moved {
 			expect(t, got.Outcome(), connector.RecordDone, folder.CodeRootChanged)
 			if w.called("inspect") != 0 || w.called("verify") != 0 {
@@ -122,15 +141,24 @@ func TestGuideVerificationFollowsOnlyItsOwnBinding(t *testing.T) {
 
 func TestAChangedDeviceIsOnlyNamed(t *testing.T) {
 	w, s := opened(t, "ready")
-	w.disk["/farol-folders/a"] = authority.RootIdentity{Device: "9", Inode: "2"}
+	w.disk["/farol-folders/a"] = authority.RootIdentity{
+		Device: "9",
+		Inode:  "2",
+	}
 	result := verify(t, s, authority.Verification{WorkspaceID: folderA})
 	expect(t, result.Outcome(), connector.RecordDone, "")
 	if result.Drift != folder.Renumbered {
 		t.Fatal(result.Drift)
 	}
 	// Farol's own check has to be of the folder it measured.
-	own := authority.RootIdentity{Device: "1", Inode: "2"}
-	expect(t, verify(t, s, authority.Verification{WorkspaceID: folderA, Confirms: &own}).Outcome(), connector.RecordRefused, folder.CodeRootChanged)
+	own := authority.RootIdentity{
+		Device: "1",
+		Inode:  "2",
+	}
+	expect(t, verify(t, s, authority.Verification{
+		WorkspaceID: folderA,
+		Confirms:    &own,
+	}).Outcome(), connector.RecordRefused, folder.CodeRootChanged)
 }
 
 func TestAFailedMeasurementVerifiesAndWithdrawsNothing(t *testing.T) {
@@ -156,7 +184,10 @@ func TestAnUnattendedCheckNeverBinds(t *testing.T) {
 		w, s := opened(t, "ready")
 		before := w.doc
 		identity := w.disk["/farol-folders/b"]
-		command := authority.Verification{WorkspaceID: unbound, Confirms: &identity}
+		command := authority.Verification{
+			WorkspaceID: unbound,
+			Confirms:    &identity,
+		}
 		if revision {
 			command.Revision = new(before.Count("revision"))
 		}
@@ -175,15 +206,24 @@ func TestAnUnknownInspectionRecordsAndWithdrawsNothing(t *testing.T) {
 		failed error
 		code   string
 	}{
-		"lost":                       {&domain.FolderFailure{Code: folder.CodeReadFailed, Unknown: true}, folder.CodeReadFailed},
-		"a code that would withdraw": {&domain.FolderFailure{Code: folder.CodeRootChanged, Unknown: true}, folder.CodeRootChanged},
-		"unclassified":               {errors.New("SYNTHETIC_LOST"), folder.CodeReadFailed},
+		"lost": {&domain.FolderFailure{
+			Code:    folder.CodeReadFailed,
+			Unknown: true,
+		}, folder.CodeReadFailed},
+		"a code that would withdraw": {&domain.FolderFailure{
+			Code:    folder.CodeRootChanged,
+			Unknown: true,
+		}, folder.CodeRootChanged},
+		"unclassified": {errors.New("SYNTHETIC_LOST"), folder.CodeReadFailed},
 	} {
 		w, s := opened(t, "ready")
 		w.failed = row.failed
-		checked := must[*capability.FolderCheckResult](t)(s.Check(ctx, capability.FolderCheckCommand{WorkspaceID: folderA})).Outcome
+		checked := must[*capabilityport.FolderCheckResult](t)(s.Check(ctx, capabilityport.FolderCheckCommand{WorkspaceID: folderA})).Outcome
 		verified := verify(t, s, authority.Verification{WorkspaceID: folderA}).Outcome()
-		if checked != (connector.Outcome{Status: connector.RecordUnknown, Code: row.code}) || verified != checked ||
+		if checked != (connector.Outcome{
+			Status: connector.RecordUnknown,
+			Code:   row.code,
+		}) || verified != checked ||
 			w.called("check") != 0 || w.called("verify") != 0 || w.called("withdraw") != 0 {
 			t.Error(name, checked, verified, w.calls)
 		}
@@ -211,10 +251,16 @@ func TestAVerificationAnswersAsItsOwnerDid(t *testing.T) {
 			t.Fatalf("%s: %+v", name, got)
 		}
 	}
-	if got := verified(folder.Facts{}, authority.Verification{WorkspaceID: folderA, Revision: &revision}); got.Status != connector.RecordRefused {
+	if got := verified(folder.Facts{}, authority.Verification{
+		WorkspaceID: folderA,
+		Revision:    &revision,
+	}); got.Status != connector.RecordRefused {
 		t.Fatalf("over another revision: %+v", got)
 	}
-	w.disk["/farol-folders/a"] = authority.RootIdentity{Device: "1", Inode: "3"}
+	w.disk["/farol-folders/a"] = authority.RootIdentity{
+		Device: "1",
+		Inode:  "3",
+	}
 	if got := verified(folder.Facts{}, authority.Verification{WorkspaceID: folderA}); got.Status != connector.RecordDone || got.Drift != folder.Different {
 		t.Fatalf("%+v", got)
 	}
@@ -224,7 +270,10 @@ func TestGuideVerificationFollowsTheApprovalAcrossSetupRevisions(t *testing.T) {
 	ctx := context.Background()
 	w, s := opened(t, "ready")
 	a := s
-	asked := authority.Verification{WorkspaceID: folderA, Generation: new(w.doc.Count("computer.generation"))}
+	asked := authority.Verification{
+		WorkspaceID: folderA,
+		Generation:  new(w.doc.Count("computer.generation")),
+	}
 	w.doc = w.doc.With("revision", w.doc.Count("revision")+1)
 	got := must[connector.AuthorityVerified](t)(a.Verify(ctx, folder.Facts{}, asked))
 	if got.Status != connector.RecordDone || got.Code != "" {
@@ -245,10 +294,17 @@ func TestGuideAcceptsOnlyItsOwnFirstBinding(t *testing.T) {
 		With("computer.filePolicy", "approved-roots-v1").With("setup.computer.verified", nil).
 		With("connectors.secureMcp", document.New().With("generation", 1.0).With("credential", "missing"))
 	before := w.doc
-	req := access.Request{WorkspaceID: folderB, FolderIDs: []string{folderB}, BuildID: s.deps.BuildID,
-		Generation: before.Count("computer.generation"), ConnectorGeneration: before.Count("connectors.secureMcp.generation"),
-		Credential: before.Text("connectors.secureMcp.credential"), Commands: "workspace",
-		PreviousCommands: before.Text("computer.commands"), CommandGeneration: new(before.Count("computer.commandGeneration"))}
+	req := access.Request{
+		WorkspaceID:         folderB,
+		FolderIDs:           []string{folderB},
+		BuildID:             s.deps.BuildID,
+		Generation:          before.Count("computer.generation"),
+		ConnectorGeneration: before.Count("connectors.secureMcp.generation"),
+		Credential:          before.Text("connectors.secureMcp.credential"),
+		Commands:            "workspace",
+		PreviousCommands:    before.Text("computer.commands"),
+		CommandGeneration:   new(before.Count("computer.commandGeneration")),
+	}
 	plan, state := access.New(req, req.BuildID, before, false)
 	if state != "" {
 		t.Fatal(state)
@@ -262,7 +318,11 @@ func TestGuideAcceptsOnlyItsOwnFirstBinding(t *testing.T) {
 		if kind == "verify" {
 			step.CheckID = s.deps.NewID()
 			got := must[connector.AuthorityVerified](t)(s.Verify(t.Context(), folder.Facts{},
-				authority.Verification{WorkspaceID: folderB, CheckID: step.CheckID, Generation: step.Generation}))
+				authority.Verification{
+					WorkspaceID: folderB,
+					CheckID:     step.CheckID,
+					Generation:  step.Generation,
+				}))
 			if got.Status != connector.RecordDone || got.Code != "" {
 				t.Fatal(got)
 			}

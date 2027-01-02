@@ -29,21 +29,26 @@ type witnessMessage struct {
 }
 
 type commandWitness struct {
-	root                           *exec.Cmd
-	rootControl, descendantControl *os.File
-	rootStatus, descendantStatus   *os.File
-	token                          string
-	descendant                     int
-	queue                          int
-	rootDone                       chan struct{}
-	rootErr                        error
-	started                        bool
-	registered                     bool
+	root              *exec.Cmd
+	rootControl       *os.File
+	descendantControl *os.File
+	rootStatus        *os.File
+	descendantStatus  *os.File
+	token             string
+	descendant        int
+	queue             int
+	rootDone          chan struct{}
+	rootErr           error
+	started           bool
+	registered        bool
 }
 
 func newCommandWitness(t *testing.T) *commandWitness {
 	t.Helper()
-	fixture := &commandWitness{queue: -1, rootDone: make(chan struct{})}
+	fixture := &commandWitness{
+		queue:    -1,
+		rootDone: make(chan struct{}),
+	}
 	var childFiles []*os.File
 	t.Cleanup(func() { fixture.cleanup(t) })
 	// Parent owns the only control writers. EOF releases helpers even if test
@@ -104,8 +109,12 @@ func newCommandWitness(t *testing.T) *commandWitness {
 	}
 	fixture.queue = queue
 	unix.CloseOnExec(queue)
-	change := unix.Kevent_t{Ident: uint64(fixture.descendant), Filter: unix.EVFILT_PROC,
-		Flags: unix.EV_ADD | unix.EV_ONESHOT | unix.EV_RECEIPT, Fflags: unix.NOTE_EXIT}
+	change := unix.Kevent_t{
+		Ident:  uint64(fixture.descendant),
+		Filter: unix.EVFILT_PROC,
+		Flags:  unix.EV_ADD | unix.EV_ONESHOT | unix.EV_RECEIPT,
+		Fflags: unix.NOTE_EXIT,
+	}
 	var receipts [1]unix.Kevent_t
 	n, err := unix.Kevent(queue, []unix.Kevent_t{change}, receipts[:], nil)
 	if err != nil {
@@ -133,7 +142,10 @@ func (f *commandWitness) send(t *testing.T, file *os.File, state string) {
 	if err := file.SetWriteDeadline(time.Now().Add(witnessBound)); err != nil {
 		t.Fatal(err)
 	}
-	if err := json.NewEncoder(file).Encode(witnessMessage{Token: f.token, State: state}); err != nil {
+	if err := json.NewEncoder(file).Encode(witnessMessage{
+		Token: f.token,
+		State: state,
+	}); err != nil {
 		t.Fatalf("owned barrier write unavailable; no retry: %v", err)
 	}
 }
@@ -277,7 +289,12 @@ func TestCommandWitnessHelper(t *testing.T) {
 		state = "root-ready"
 	}
 	emit := func(state string) {
-		if err := json.NewEncoder(status).Encode(witnessMessage{Token: token, State: state, PID: os.Getpid(), PPID: os.Getppid()}); err != nil {
+		if err := json.NewEncoder(status).Encode(witnessMessage{
+			Token: token,
+			State: state,
+			PID:   os.Getpid(),
+			PPID:  os.Getppid(),
+		}); err != nil {
 			os.Exit(2)
 		}
 	}
@@ -310,7 +327,11 @@ func TestCommandWitnessHelper(t *testing.T) {
 }
 
 func TestCommandWitnessEventValidation(t *testing.T) {
-	registration := unix.Kevent_t{Ident: 41, Filter: unix.EVFILT_PROC, Flags: unix.EV_ERROR}
+	registration := unix.Kevent_t{
+		Ident:  41,
+		Filter: unix.EVFILT_PROC,
+		Flags:  unix.EV_ERROR,
+	}
 	if err := processRegistration(41, []unix.Kevent_t{registration}); err != nil {
 		t.Fatal(err)
 	}
@@ -322,17 +343,36 @@ func TestCommandWitnessEventValidation(t *testing.T) {
 	if err := processRegistration(42, []unix.Kevent_t{registration}); err == nil {
 		t.Fatal("foreign listener accepted")
 	}
-	exit := unix.Kevent_t{Ident: 41, Filter: unix.EVFILT_PROC, Fflags: unix.NOTE_EXIT}
+	exit := unix.Kevent_t{
+		Ident:  41,
+		Filter: unix.EVFILT_PROC,
+		Fflags: unix.NOTE_EXIT,
+	}
 	if err := processExit(41, []unix.Kevent_t{exit}); err != nil {
 		t.Fatal(err)
 	}
 	for name, events := range map[string][]unix.Kevent_t{
 		"root-wait-only": nil,
-		"foreign-pid":    {{Ident: 42, Filter: unix.EVFILT_PROC, Fflags: unix.NOTE_EXIT}},
-		"pipe-eof":       {{Ident: 41, Filter: unix.EVFILT_READ}},
-		"missing-exit":   {{Ident: 41, Filter: unix.EVFILT_PROC}},
-		"refused":        {{Ident: 41, Filter: unix.EVFILT_PROC, Flags: unix.EV_ERROR, Fflags: unix.NOTE_EXIT}},
-		"ambiguous":      {exit, exit},
+		"foreign-pid": {{
+			Ident:  42,
+			Filter: unix.EVFILT_PROC,
+			Fflags: unix.NOTE_EXIT,
+		}},
+		"pipe-eof": {{
+			Ident:  41,
+			Filter: unix.EVFILT_READ,
+		}},
+		"missing-exit": {{
+			Ident:  41,
+			Filter: unix.EVFILT_PROC,
+		}},
+		"refused": {{
+			Ident:  41,
+			Filter: unix.EVFILT_PROC,
+			Flags:  unix.EV_ERROR,
+			Fflags: unix.NOTE_EXIT,
+		}},
+		"ambiguous": {exit, exit},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := processExit(41, events); err == nil {
@@ -343,7 +383,12 @@ func TestCommandWitnessEventValidation(t *testing.T) {
 }
 
 func TestCommandWitnessBarrierValidation(t *testing.T) {
-	message := witnessMessage{Token: "owned-token", State: "alive-after-root", PID: 41, PPID: 40}
+	message := witnessMessage{
+		Token: "owned-token",
+		State: "alive-after-root",
+		PID:   41,
+		PPID:  40,
+	}
 	if err := validateWitnessMessage(message, "owned-token", "alive-after-root", 41, 40); err != nil {
 		t.Fatal(err)
 	}

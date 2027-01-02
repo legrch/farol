@@ -106,7 +106,13 @@ func (s *Capability) authorizeSend(ctx context.Context, m *mutation, request bro
 		s.deps.Gate.Unlock()
 		return &request, nil
 	}
-	current := &sendCurrent{owner: s, mutation: m, revision: s.revision, active: true, request: request}
+	current := &sendCurrent{
+		owner:    s,
+		mutation: m,
+		revision: s.revision,
+		active:   true,
+		request:  request,
+	}
 	s.deps.Gate.Unlock()
 	err := authorizer(ctx, current)
 	s.deps.Gate.Lock()

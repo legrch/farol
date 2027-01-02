@@ -3,21 +3,21 @@ package turn
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // turn is one turn over one client.
 type turn struct {
-	route capability.SelectedJournal
+	route capabilityport.SelectedJournal
 	// provider is the client inside the execution budget.
-	provider  client.Provider
-	client    client.ProfileClient
-	authority peer.Authority
-	budget    capability.Budget
-	progress  client.ProgressFactory
+	provider  clientport.Provider
+	client    clientport.ProfileClient
+	authority peerport.Authority
+	budget    capabilityport.Budget
+	progress  clientport.ProgressFactory
 	// effects says that the turn may send: it then holds the admission binding of
 	// its route. The observing turn only answers what is stored.
 	effects  bool
@@ -26,7 +26,7 @@ type turn struct {
 
 // The reads take only the execution part of the call: a look that used all of it
 // would leave no time to tell what is already known.
-func (t *turn) Observe(ctx context.Context, binding task.Binding, at task.Reference) (client.Observation, error) {
+func (t *turn) Observe(ctx context.Context, binding task.Binding, at task.Reference) (clientport.Observation, error) {
 	execution, cancel := t.budget.Execution(ctx)
 	defer cancel()
 	return t.client.Observe(execution, binding, at)

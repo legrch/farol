@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -14,9 +14,9 @@ import (
 
 // Deps are the owners around the folder commands.
 type Deps struct {
-	Records     capability.FolderRecords
-	Edits       capability.FolderEdits
-	Journal     capability.FolderJournal
+	Records     capabilityport.FolderRecords
+	Edits       capabilityport.FolderEdits
+	Journal     capabilityport.FolderJournal
 	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }
 
@@ -31,12 +31,16 @@ func (s *Service) kept(ctx context.Context) (context.Context, context.CancelFunc
 type Service struct {
 	deps     Deps
 	mu       gate.Lock
-	receipts map[string]capability.FolderReceipt
+	receipts map[string]capabilityport.FolderReceipt
 }
 
 // New composes the owner. Nothing is read or written.
 func New(deps Deps) *Service {
-	return &Service{deps: deps, mu: gate.New(), receipts: map[string]capability.FolderReceipt{}}
+	return &Service{
+		deps:     deps,
+		mu:       gate.New(),
+		receipts: map[string]capabilityport.FolderReceipt{},
+	}
 }
 
 // state is what the saved document says, false where it cannot be shown.

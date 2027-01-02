@@ -14,10 +14,10 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
@@ -29,10 +29,10 @@ import (
 // recorder answers every command and notes what it was asked.
 type recorder struct {
 	applied  []authoritycap.ApplyCommand
-	acquired []authority.AcquireCommand
-	released []authority.ReleaseCommand
+	acquired []authoritysvc.AcquireCommand
+	released []authoritysvc.ReleaseCommand
 	change   authoritycap.ApplyResult
-	hold     authority.AcquireResult
+	hold     authoritysvc.AcquireResult
 	fails    error
 	// during runs while the owner has a command.
 	during func()
@@ -53,19 +53,22 @@ func (r *recorder) Apply(_ context.Context, command authoritycap.ApplyCommand) (
 	return &r.change, r.answered()
 }
 
-func (r *recorder) Acquire(_ context.Context, command authority.AcquireCommand) (*authority.AcquireResult, error) {
+func (r *recorder) Acquire(_ context.Context, command authoritysvc.AcquireCommand) (*authoritysvc.AcquireResult, error) {
 	r.acquired = append(r.acquired, command)
 	return &r.hold, r.answered()
 }
 
-func (r *recorder) Release(_ context.Context, command authority.ReleaseCommand) (*authority.ReleaseResult, error) {
+func (r *recorder) Release(_ context.Context, command authoritysvc.ReleaseCommand) (*authoritysvc.ReleaseResult, error) {
 	r.released = append(r.released, command)
-	return &authority.ReleaseResult{}, r.answered()
+	return &authoritysvc.ReleaseResult{}, r.answered()
 }
 
 func (r *recorder) state(ctx context.Context) (*computerv1.SettingsState, error) {
 	r.reads++
-	return &computerv1.SettingsState{Sequence: "1", Served: "none"}, errors.Join(r.lost, ctx.Err())
+	return &computerv1.SettingsState{
+		Sequence: "1",
+		Served:   "none",
+	}, errors.Join(r.lost, ctx.Err())
 }
 
 func (r *recorder) asked() int { return len(r.applied) + len(r.acquired) + len(r.released) }
@@ -90,7 +93,13 @@ func served(t *testing.T, owner *recorder) map[string]envelope.Method {
 
 // answering is a recorder whose answers have the shapes of the wire.
 func answering() *recorder {
-	return &recorder{change: authoritycap.ApplyResult{Status: authoritycap.Done}, hold: authority.AcquireResult{Status: authoritycap.Refused, Code: "AUTHORITY_CHANGE_IN_PROGRESS"}}
+	return &recorder{
+		change: authoritycap.ApplyResult{Status: authoritycap.Done},
+		hold: authoritysvc.AcquireResult{
+			Status: authoritycap.Refused,
+			Code:   "AUTHORITY_CHANGE_IN_PROGRESS",
+		},
+	}
 }
 
 const (
@@ -101,12 +110,19 @@ const (
 )
 
 func bodies() map[string]string {
-	return map[string]string{changeName: renaming, holdName: `{"kind":"check"}`, releaseName: `{"id":"hold"}`}
+	return map[string]string{
+		changeName:  renaming,
+		holdName:    `{"kind":"check"}`,
+		releaseName: `{"id":"hold"}`,
+	}
 }
 
 func call(t *testing.T, connection context.Context, methods map[string]envelope.Method, name, operation, body string) *envelope.Outcome {
 	t.Helper()
-	out, err := methods[name].Handle(connection, envelope.Request{OperationID: operation, Body: json.RawMessage(body)})
+	out, err := methods[name].Handle(connection, envelope.Request{
+		OperationID: operation,
+		Body:        json.RawMessage(body),
+	})
 	if err != nil {
 		t.Fatal(name, err)
 	}
@@ -142,7 +158,12 @@ func TestARepeatedOrFormlessRequestRunsNothing(t *testing.T) {
 	r := answering()
 	methods := served(t, r)
 	for name, body := range bodies() {
-		for _, row := range []struct{ operation, body, status, code string }{
+		for _, row := range []struct {
+			operation string
+			body      string
+			status    string
+			code      string
+		}{
 			{name, body, "ok", ""},
 			{name, body, "unknown", "computer_authority_repeated"},
 			{"", body, "refused", "invalid_ingress_request"},
@@ -164,7 +185,10 @@ func TestACallerThatLeftReachesNoOwner(t *testing.T) {
 	gone, leave := context.WithCancel(t.Context())
 	leave()
 	for name, body := range bodies() {
-		out, err := methods[name].Handle(gone, envelope.Request{OperationID: name, Body: json.RawMessage(body)})
+		out, err := methods[name].Handle(gone, envelope.Request{
+			OperationID: name,
+			Body:        json.RawMessage(body),
+		})
 		if out != nil || !errors.Is(err, context.Canceled) {
 			t.Fatal(name, out, err)
 		}
@@ -196,7 +220,10 @@ func TestAFailedCommandIsNoRefusal(t *testing.T) {
 	lost := errors.New("lost")
 	for name, body := range bodies() {
 		for _, r := range []*recorder{{fails: lost}, {lost: lost}} {
-			out, err := served(t, r)[name].Handle(t.Context(), envelope.Request{OperationID: "operation", Body: json.RawMessage(body)})
+			out, err := served(t, r)[name].Handle(t.Context(), envelope.Request{
+				OperationID: "operation",
+				Body:        json.RawMessage(body),
+			})
 			// A release reads no settings.
 			if r.lost != nil && name == releaseName {
 				if err != nil || out.Status != "ok" || r.reads != 0 {
@@ -213,24 +240,32 @@ func TestAFailedCommandIsNoRefusal(t *testing.T) {
 
 // still is a desktop that is open and at rest, beside a connector that never runs.
 type still struct {
-	capability.Admissions
-	capability.AuthorityStarts
-	capability.OriginalStops
+	capabilityport.Admissions
+	capabilityport.AuthorityStarts
+	capabilityport.OriginalStops
 }
 
 func (still) Facts() host.Facts        { return host.Facts{} }
 func (still) State() connector.Process { return connector.Process{} }
 
 // holds is the owner of the authority over slot, beside a desktop at rest.
-func holds(targetSlot *slot.Capability) (*authority.Service, *reservation.Capability) {
+func holds(targetSlot *slotcap.Capability) (*authoritysvc.Service, *reservationcap.Capability) {
 	ids := 0
-	held := reservation.New(reservation.Deps{Desktop: still{}, Starts: still{}, Stops: still{}, Slot: targetSlot})
-	return authority.New(authority.Deps{Desktop: still{}, Slot: targetSlot,
+	held := reservationcap.New(reservationcap.Deps{
+		Desktop: still{},
+		Starts:  still{},
+		Stops:   still{},
+		Slot:    targetSlot,
+	})
+	return authoritysvc.New(authoritysvc.Deps{
+		Desktop:   still{},
+		Slot:      targetSlot,
 		AfterFunc: context.AfterFunc,
-		NewID:     func() string { ids++; return "hold-" + strconv.Itoa(ids) }}), held
+		NewID:     func() string { ids++; return "hold-" + strconv.Itoa(ids) },
+	}), held
 }
 
-func reserved(t *testing.T, held *reservation.Capability) bool {
+func reserved(t *testing.T, held *reservationcap.Capability) bool {
 	t.Helper()
 	return held.Held(t.Context())
 }
@@ -238,7 +273,7 @@ func reserved(t *testing.T, held *reservation.Capability) bool {
 // A hold whose answer is lost is known by nobody: it is given back at once, over a
 // connection that stays, and what became of the call is not known by it.
 func TestAHoldWhoseAnswerIsLostIsGivenBack(t *testing.T) {
-	targetSlot, lost := slot.New(&sync.Mutex{}), errors.New("lost")
+	targetSlot, lost := slotcap.New(&sync.Mutex{}), errors.New("lost")
 	owner, held := holds(targetSlot)
 	taken := 0
 	methods := opened(t, new(recorder), owner, func(context.Context) (*computerv1.SettingsState, error) {
@@ -248,7 +283,10 @@ func TestAHoldWhoseAnswerIsLostIsGivenBack(t *testing.T) {
 		return nil, lost
 	})
 	for i, kind := range []string{"check"} {
-		out, err := methods[holdName].Handle(t.Context(), envelope.Request{OperationID: kind, Body: json.RawMessage(`{"kind":"` + kind + `"}`)})
+		out, err := methods[holdName].Handle(t.Context(), envelope.Request{
+			OperationID: kind,
+			Body:        json.RawMessage(`{"kind":"` + kind + `"}`),
+		})
 		if out != nil || !errors.Is(err, lost) || taken != i+1 || reserved(t, held) || targetSlot.Busy() {
 			t.Fatal(kind, out, err, taken, reserved(t, held), targetSlot.Busy())
 		}
@@ -262,7 +300,7 @@ func TestAHoldWhoseAnswerIsLostIsGivenBack(t *testing.T) {
 // a stranger's name does, and is not told, and it ends with its own.
 func TestAHoldIsOfTheConnectionItWasTakenOver(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		targetSlot := slot.New(&sync.Mutex{})
+		targetSlot := slotcap.New(&sync.Mutex{})
 		owner, heldReservation := holds(targetSlot)
 		methods := opened(t, new(recorder), owner, new(recorder).state)
 		connection, end := context.WithCancel(t.Context())

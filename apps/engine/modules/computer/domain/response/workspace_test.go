@@ -19,18 +19,36 @@ func TestWorkspace(t *testing.T) {
 	}
 	names := func(entries string) Reply { return ok(t, `{"workspaceId":"w","entries":`+entries+`}`) }
 	refused := func(code, data string) Reply {
-		return Reply{Status: "refused", Code: code, Held: true, Data: decoded(t, data)}
+		return Reply{
+			Status: "refused",
+			Code:   code,
+			Held:   true,
+			Data:   decoded(t, data),
+		}
 	}
 	digest := strings.Repeat("a", 64)
 	verdicts(t, cases{
-		"read":                   {at(read, "ComputerReadResponse", text("2", "é")), "ok"},
-		"another length":         {at(read, "ComputerReadResponse", text("3", "é")), "unknown " + invalidWorkspace},
-		"another file":           {at(read, "ComputerReadResponse", ok(t, `{"workspaceId":"w","relativePath":"b","bytes":"0","text":""}`)), "unknown " + crossedWorkspace},
-		"a code with ok":         {at(read, "ComputerReadResponse", Reply{Status: "ok", Code: "X", Held: true, Data: decoded(t, `{}`)}), "unknown " + invalidWorkspace},
-		"no data":                {at(read, "ComputerReadResponse", Reply{Status: "ok"}), "unknown " + invalidWorkspace},
-		"no code":                {at(read, "ComputerReadResponse", Reply{Status: "refused"}), "unknown " + invalidWorkspace},
-		"plain refusal":          {at(read, "ComputerReadResponse", Reply{Status: "unavailable", Code: "X"}), "unavailable X"},
-		"unavailable with data":  {at(read, "ComputerReadResponse", Reply{Status: "unavailable", Code: "X", Held: true, Data: decoded(t, `{}`)}), "unknown " + invalidWorkspace},
+		"read":           {at(read, "ComputerReadResponse", text("2", "é")), "ok"},
+		"another length": {at(read, "ComputerReadResponse", text("3", "é")), "unknown " + invalidWorkspace},
+		"another file":   {at(read, "ComputerReadResponse", ok(t, `{"workspaceId":"w","relativePath":"b","bytes":"0","text":""}`)), "unknown " + crossedWorkspace},
+		"a code with ok": {at(read, "ComputerReadResponse", Reply{
+			Status: "ok",
+			Code:   "X",
+			Held:   true,
+			Data:   decoded(t, `{}`),
+		}), "unknown " + invalidWorkspace},
+		"no data": {at(read, "ComputerReadResponse", Reply{Status: "ok"}), "unknown " + invalidWorkspace},
+		"no code": {at(read, "ComputerReadResponse", Reply{Status: "refused"}), "unknown " + invalidWorkspace},
+		"plain refusal": {at(read, "ComputerReadResponse", Reply{
+			Status: "unavailable",
+			Code:   "X",
+		}), "unavailable X"},
+		"unavailable with data": {at(read, "ComputerReadResponse", Reply{
+			Status: "unavailable",
+			Code:   "X",
+			Held:   true,
+			Data:   decoded(t, `{}`),
+		}), "unknown " + invalidWorkspace},
 		"refusal":                {at(read, "ComputerReadResponse", refused("X", `{"code":"X"}`)), "refused X"},
 		"refusal of another":     {at(read, "ComputerReadResponse", refused("X", `{"code":"X","request":{"workspaceId":"v"}}`)), "unknown " + crossedWorkspace},
 		"refusal by two codes":   {at(read, "ComputerReadResponse", refused("X", `{"code":"Y"}`)), "unknown " + crossedWorkspace},

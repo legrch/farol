@@ -42,7 +42,14 @@ func window(t *testing.T, c *connector, name string) (out struct {
 	FileSHA256 string `json:"fileSha256"`
 }) {
 	t.Helper()
-	outcome := c.ok("computer.workspace.read", c.target(map[string]any{"workspaceId": c.folder, "relativePath": name, "range": map[string]any{"offset": "0", "length": 64}}), "")
+	outcome := c.ok("computer.workspace.read", c.target(map[string]any{
+		"workspaceId":  c.folder,
+		"relativePath": name,
+		"range": map[string]any{
+			"offset": "0",
+			"length": 64,
+		},
+	}), "")
 	must(t, json.Unmarshal(outcome.Data, &out))
 	return out
 }
@@ -83,7 +90,10 @@ func TestAnEditKeepsTheBytesItWasNotAskedToChange(t *testing.T) {
 		must(t, os.WriteFile(file, []byte(row.before), 0600))
 		request := c.edit("status.txt", digest(row.before), row.edits[0], row.edits[1])
 		for n := 2; n+1 < len(row.edits); n += 2 {
-			request.Edits = append(request.Edits, wire.ComputerTextEdit{OldText: row.edits[n], NewText: row.edits[n+1]})
+			request.Edits = append(request.Edits, wire.ComputerTextEdit{
+				OldText: row.edits[n],
+				NewText: row.edits[n+1],
+			})
 		}
 		want := row.before
 		if row.code == "" {
@@ -172,7 +182,12 @@ func TestAnEditStaysWithTheOneFileItNames(t *testing.T) {
 	must(t, os.Symlink(outside, filepath.Join(fx.workspace, "leaf")))
 	hard := fx.write(t, "workspace/hard", "in\n")
 	must(t, os.Link(hard, filepath.Join(fx.workspace, "harder")))
-	for name, row := range map[string]struct{ path, code, on, want string }{
+	for name, row := range map[string]struct {
+		path string
+		code string
+		on   string
+		want string
+	}{
 		"an ignored file":   {"build/out.js", "", generated, "out\n"},
 		"a Git hook":        {".git/hooks/pre-commit", "WORKSPACE_PATH_REFUSED", hook, "in\n"},
 		"a folder's link":   {"folder/in", "WORKSPACE_PATH_REFUSED", outside, "in\n"},

@@ -1,7 +1,7 @@
 package command
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -15,7 +15,7 @@ func (r *Capability) Jobs(connection string) []process.Job {
 	}
 	id := c.d.Identity()
 	var jobs []process.Job
-	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
 		for operation, p := range held.Attempts() {
 			if !p.full || p.handle == "" || !p.execution.Origin.BelongsTo(connection) || p.execution.Origin.OwnerID != id.OwnerID || p.execution.Origin.ComputerID != id.ComputerID || p.execution.Origin.Host.ProfileID != id.ProfileID || held.Entry(operation).Phase == ledger.Pending {
 				continue
@@ -27,7 +27,12 @@ func (r *Capability) Jobs(connection string) []process.Job {
 			case p.execution.Result != nil:
 				state = p.execution.Result.Observation.Completed()
 			}
-			jobs = append(jobs, process.Job{OperationID: operation, Handle: p.handle, State: state, StartedAt: p.startedAt})
+			jobs = append(jobs, process.Job{
+				OperationID: operation,
+				Handle:      p.handle,
+				State:       state,
+				StartedAt:   p.startedAt,
+			})
 		}
 	})
 	return jobs

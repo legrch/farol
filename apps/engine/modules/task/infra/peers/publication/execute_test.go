@@ -7,19 +7,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	publicationpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
 
-func (c *agentCase) execute() (*capability.HandoffGrant, error) {
+func (c *agentCase) execute() (*capabilityport.HandoffGrant, error) {
 	return c.grants.Execute(context.Background(), c.candidate)
 }
 
-func (c *agentCase) granted() *capability.HandoffGrant {
+func (c *agentCase) granted() *capabilityport.HandoffGrant {
 	c.t.Helper()
 	grant, err := c.execute()
 	if err != nil {
@@ -36,9 +36,18 @@ func TestAgentGrantIsOfAWritableUnattendedProject(t *testing.T) {
 	selection := codexclient.SelectedProfile(grant.Selection)
 	selected := selection.Selection
 	want := c.candidate.Binding
-	if grant.Origin != (codex.ProfileOrigin{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"}) ||
+	if grant.Origin != (codex.ProfileOrigin{
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+		OwnerID:           "owner",
+	}) ||
 		grant.ComputerGeneration != 9 || grant.Sandbox != "workspace-write" || grant.ApprovalPolicy != "never" ||
-		!grant.See || !grant.Control || grant.Capabilities != (task.Capabilities{Create: true, Continue: true, Message: true, Cancel: true}) ||
+		!grant.See || !grant.Control || grant.Capabilities != (task.Capabilities{
+		Create:   true,
+		Continue: true,
+		Message:  true,
+		Cancel:   true,
+	}) ||
 		grant.Selection.Binding() != want || !selected.FullShell || !selection.Measured || selection.Followup == (codexclient.FollowupQualification{}) ||
 		selected.ExpectedCodexHome != c.grants.Home || selected.SocketPath != c.candidate.Socket || selected.Server != codexclient.ServerOf(c.candidate.Socket) ||
 		selected.ScratchInode != 4 || selected.SchemaSHA256 != strings.Repeat("c", 64) ||
@@ -60,7 +69,11 @@ func TestAgentGrantIsOfAWritableUnattendedProject(t *testing.T) {
 	}
 	// Without a follow-up proof there is no continuing, and nothing else is lost.
 	c.candidate.Program.Followup = codex.Witness{}
-	if got := c.granted().Capabilities; got != (task.Capabilities{Create: true, Message: true, Cancel: true}) {
+	if got := c.granted().Capabilities; got != (task.Capabilities{
+		Create:  true,
+		Message: true,
+		Cancel:  true,
+	}) {
 		t.Fatal(got)
 	}
 }
@@ -133,7 +146,7 @@ func TestEachChangedFactEndsALiveAgentGrant(t *testing.T) {
 		"workspace gone":      func(c *agentCase) { c.approval.Workspaces = nil; c.publish() },
 		"workspace read only": func(c *agentCase) { c.approval.Workspaces[0].Access = "read"; c.publish() },
 		"origin":              func(c *agentCase) { c.src.identity.OwnerID = "other" },
-		"withdrawn":           func(c *agentCase) { c.src.current = publication.Current{Revision: 4} },
+		"withdrawn":           func(c *agentCase) { c.src.current = publicationpeer.Current{Revision: 4} },
 		"server replaced":     func(c *agentCase) { c.server(true) },
 		"server stopped":      func(c *agentCase) { c.server(false) },
 		"scratch replaced":    func(c *agentCase) { c.scratch.inode++ },

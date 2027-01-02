@@ -12,7 +12,10 @@ import (
 
 func TestTheServerIsPartOfTheAuthorityAndNotOfAJournalRead(t *testing.T) {
 	ctx := context.Background()
-	first := codex.ServerIdentity{Device: 1, Inode: 2}
+	first := codex.ServerIdentity{
+		Device: 1,
+		Inode:  2,
+	}
 	s := authoritySnapshot()
 	s.Followup, s.Interrupt, s.Message = authorityFollowup(s.Selection), authorityInterrupt(s.Selection), messageQualification(s.Selection)
 	s = s.WithServer(first)
@@ -22,19 +25,34 @@ func TestTheServerIsPartOfTheAuthorityAndNotOfAJournalRead(t *testing.T) {
 	if err := s.check(); err != nil {
 		t.Fatal(err)
 	}
-	for name, now := range map[string]codex.ServerIdentity{"gone": {}, "replaced": {Device: 1, Inode: 3}, "made again": {Device: 1, Inode: 2, Made: 1}} {
+	for name, now := range map[string]codex.ServerIdentity{
+		"gone": {},
+		"replaced": {
+			Device: 1,
+			Inode:  3,
+		},
+		"made again": {
+			Device: 1,
+			Inode:  2,
+			Made:   1,
+		},
+	} {
 		for _, at := range []int{1, 2} {
 			current := s
 			physical := &journalCPU{}
 			reads := 0
-			a, err := NewSelectionAuthority(SelectionAuthorityOptions{Selected: s, Verifier: physical, Now: func() time.Time { return s.Selection.GrantedAt.Add(time.Minute) },
+			a, err := NewSelectionAuthority(SelectionAuthorityOptions{
+				Selected: s,
+				Verifier: physical,
+				Now:      func() time.Time { return s.Selection.GrantedAt.Add(time.Minute) },
 				ReadCurrent: func(context.Context) (AuthoritySnapshot, error) {
 					// The server changes before the first read or between the two.
 					if reads++; reads == at {
 						current = current.WithServer(now)
 					}
 					return current, nil
-				}})
+				},
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -56,7 +74,9 @@ func TestTheServerIsPartOfTheAuthorityAndNotOfAJournalRead(t *testing.T) {
 	}
 }
 
-type journalCPU struct{ journal int }
+type journalCPU struct {
+	journal int
+}
 
 func (*journalCPU) Verify(context.Context, Selection) error { return nil }
 

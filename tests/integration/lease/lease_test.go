@@ -58,7 +58,10 @@ type peer struct {
 func start(t *testing.T, environment []string, name string, arguments ...string) *peer {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	p := &peer{t: t, command: exec.CommandContext(ctx, name, arguments...)}
+	p := &peer{
+		t:       t,
+		command: exec.CommandContext(ctx, name, arguments...),
+	}
 	p.command.Env, p.command.Stderr = append(os.Environ(), environment...), &p.errors
 	input, err := p.command.StdinPipe()
 	if err != nil {
@@ -169,7 +172,10 @@ func record(t *testing.T, file string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, varying := range []struct{ pattern, replacement string }{
+	for _, varying := range []struct {
+		pattern     string
+		replacement string
+	}{
 		{`"pid":[1-9][0-9]*,`, `"pid":0,`},
 		{`"nonce":"[0-9a-f]{32}"`, `"nonce":""`},
 		{`"acquiredAt":"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z"`, `"acquiredAt":""`},

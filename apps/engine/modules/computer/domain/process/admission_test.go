@@ -15,7 +15,13 @@ func TestLaunchIdentity(t *testing.T) {
 	if changed.Seal.Valid() || intent.Same(changed) {
 		t.Fatal("crossed workspace")
 	}
-	v := Invocation{RuntimeID: "runtime", SessionID: "session", ModelID: "model", AdmissionID: "admission", Arguments: []string{"hello"}}
+	v := Invocation{
+		RuntimeID:   "runtime",
+		SessionID:   "session",
+		ModelID:     "model",
+		AdmissionID: "admission",
+		Arguments:   []string{"hello"},
+	}
 	if !v.Valid() || !reflect.DeepEqual(v, v.Clone()) {
 		t.Fatal(v)
 	}

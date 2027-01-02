@@ -12,7 +12,12 @@ func TestRemovalDigestHashesTheDesktopText(t *testing.T) {
 			prior + `,"readback":"verified-absent"}`))
 		return hex.EncodeToString(s[:])
 	}
-	removal := Removal{ParentOperationID: "parent", EffectID: "effect", RootDevice: "1", RootInode: "2"}
+	removal := Removal{
+		ParentOperationID: "parent",
+		EffectID:          "effect",
+		RootDevice:        "1",
+		RootInode:         "2",
+	}
 	if got := removal.Digest(); got != sum("null") {
 		t.Fatal("without a receipt", got)
 	}

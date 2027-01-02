@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
@@ -93,7 +93,7 @@ func TestAnUnsyncedRepeatIsDoubted(t *testing.T) {
 	s, kept := d.opened()
 	must(t, prepare(s, one))
 	must(t, intent(s, one))
-	kept.persist = func() error { return repo.ErrOperationUnknown }
+	kept.persist = func() error { return repoport.ErrOperationUnknown }
 	if err := intent(s, one); !errors.Is(err, errUnconfirmed) {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func TestARefusedIntentCanBeAskedAgain(t *testing.T) {
 	d := profile(t)
 	s, kept := d.opened()
 	must(t, prepare(s, one))
-	kept.saved = func(func() error, repo.OperationHold) error { return repo.ErrOperationUnsaved }
+	kept.saved = func(func() error, repoport.OperationHold) error { return repoport.ErrOperationUnsaved }
 	if err := intent(s, one); !errors.Is(err, ErrUnavailable) {
 		t.Fatal(err)
 	}

@@ -14,7 +14,8 @@ type Shapes func(name string, value any) bool
 
 // Reply is what the engine said. Data is meant only where Held is true.
 type Reply struct {
-	Status, Code        string
+	Status              string
+	Code                string
 	RefusalReason       string
 	NativeRefusalReason string
 	Data                any
@@ -34,7 +35,8 @@ type Call struct {
 // Verdict is a reply as it may be shown: ok, refused, unavailable, unsupported
 // or unknown, with a code where it is not ok.
 type Verdict struct {
-	Status, Code        string
+	Status              string
+	Code                string
 	RefusalReason       string
 	NativeRefusalReason string
 	Data                *document.Object
@@ -42,7 +44,10 @@ type Verdict struct {
 }
 
 func unknown(code string) Verdict {
-	return Verdict{Status: "unknown", Code: code}
+	return Verdict{
+		Status: "unknown",
+		Code:   code,
+	}
 }
 
 var code = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,127}$`)

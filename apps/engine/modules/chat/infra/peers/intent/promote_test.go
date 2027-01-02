@@ -9,12 +9,18 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/intent"
+	intentpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/intent"
 )
 
-func (r *recorded) Promote(_ context.Context, in intent.PromoteRequest) (*intent.PromoteResponse, error) {
+func (r *recorded) Promote(_ context.Context, in intentpeer.PromoteRequest) (*intentpeer.PromoteResponse, error) {
 	r.said = in
-	return &intent.PromoteResponse{HandleID: "handle", Binding: intent.Binding{TaskID: "t", TaskEpoch: 1}}, r.err
+	return &intentpeer.PromoteResponse{
+		HandleID: "handle",
+		Binding: intentpeer.Binding{
+			TaskID:    "t",
+			TaskEpoch: 1,
+		},
+	}, r.err
 }
 
 // Only the refusal of a writer at work leaves the preview to be sent later.
@@ -37,12 +43,23 @@ func TestOnlyABusyChatIsBusy(t *testing.T) {
 func TestPromoteKeepsTheWholeRequestAndError(t *testing.T) {
 	owner := &recorded{}
 	p := New(owner, nil, nil)
-	same := intent.Receipt(receipt)
-	want := intent.PromoteRequest{OperationID: "d", Receipt: same, Capture: given(capture), Prompt: "prompt"}
+	same := intentpeer.Receipt(receipt)
+	want := intentpeer.PromoteRequest{
+		OperationID: "d",
+		Receipt:     same,
+		Capture:     given(capture),
+		Prompt:      "prompt",
+	}
 
 	call := func() error {
 		got, busy, err := p.Promote(ctx, "d", receipt, capture, "prompt")
-		if err == nil && (busy || got != read.Turn{HandleID: "handle", Binding: turn.TurnBinding{TaskID: "t", TaskEpoch: 1}}) {
+		if err == nil && (busy || got != read.Turn{
+			HandleID: "handle",
+			Binding: turn.TurnBinding{
+				TaskID:    "t",
+				TaskEpoch: 1,
+			},
+		}) {
 			return errors.New("crossed turn")
 		}
 		return err

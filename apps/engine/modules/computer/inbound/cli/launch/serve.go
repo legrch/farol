@@ -52,9 +52,12 @@ type Deps[F any, P Flag[F], R Read, S any] struct {
 // stay on stderr. Descriptor 3 is read only after the flag checks and only
 // when requested. A server failure exits 1, a clean stop 0.
 func New[F any, P Flag[F], R Read, S any](dependencies Deps[F, P, R, S]) command.Command {
-	return command.Command{Name: Name, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-		return serve(telling(dependencies, diagnostics), shellDescriptor, args, in, out, diagnostics)
-	}}
+	return command.Command{
+		Name: Name,
+		Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+			return serve(telling(dependencies, diagnostics), shellDescriptor, args, in, out, diagnostics)
+		},
+	}
 }
 
 // telling serves under a context whose long reads are reported on the
@@ -154,11 +157,17 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Deps[F, P, R, S], descr
 	var launch *Launch[R, S]
 	if native {
 		launch = &Launch[R, S]{
-			OwnerID: *owner, ComputerID: *computer, Home: *home,
-			BuildEnvironment: build.value, AccountHome: account.value,
-			StartupMode:    *startupMode,
-			HostLifetimeID: *hostLifetime, ChildLaunchID: *childLaunch, PreviousHostDrainConfirmed: *previousDrain,
-			CodexRead: codexRead, StateDirectory: state.value,
+			OwnerID:                    *owner,
+			ComputerID:                 *computer,
+			Home:                       *home,
+			BuildEnvironment:           build.value,
+			AccountHome:                account.value,
+			StartupMode:                *startupMode,
+			HostLifetimeID:             *hostLifetime,
+			ChildLaunchID:              *childLaunch,
+			PreviousHostDrainConfirmed: *previousDrain,
+			CodexRead:                  codexRead,
+			StateDirectory:             state.value,
 		}
 		if err := open(launch, dependencies.Identifier, dependencies.Profiles()); err != nil {
 			return refuse(dependencies.Refuse, err, in, out, diagnostics)
@@ -199,8 +208,11 @@ func refuse(answer func(io.Reader, io.Writer, string) error, reason error, in io
 // open maps the launch onto the opening of its profile and the answer back.
 func open[R Read, S any](launch *Launch[R, S], valid func(string) bool, profiles *profilesvc.Service) error {
 	opened, err := profiles.Open(context.Background(), profilesvc.OpenCommand{
-		StateDirectory: launch.StateDirectory, ComputerID: launch.ComputerID, Home: launch.Home, HostLifetimeID: launch.HostLifetimeID,
-		Valid: launch.Arguments(valid) == nil,
+		StateDirectory: launch.StateDirectory,
+		ComputerID:     launch.ComputerID,
+		Home:           launch.Home,
+		HostLifetimeID: launch.HostLifetimeID,
+		Valid:          launch.Arguments(valid) == nil,
 	})
 	if err != nil {
 		return err
@@ -212,7 +224,12 @@ func open[R Read, S any](launch *Launch[R, S], valid func(string) bool, profiles
 
 // binding is the opened profile's binding as the kit takes it.
 func binding(b profile.Binding) nativeprofile.Binding {
-	return nativeprofile.Binding{ProfileID: b.ProfileID, Root: b.Root, Device: b.Device, Inode: b.Inode}
+	return nativeprofile.Binding{
+		ProfileID: b.ProfileID,
+		Root:      b.Root,
+		Device:    b.Device,
+		Inode:     b.Inode,
+	}
 }
 
 // once is a flag that knows how often it was given, so that a repeated or

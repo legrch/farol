@@ -16,13 +16,24 @@ const (
 // Limits are the budgets a store is opened with, in bytes of a record except
 // for Content, which bounds checkpoint content, and Retention, a count.
 type Limits struct {
-	Session, Content, Checkpoint, Original, Summary, Attempt, Retention int
+	Session    int
+	Content    int
+	Checkpoint int
+	Original   int
+	Summary    int
+	Attempt    int
+	Retention  int
 }
 
 func Defaults() Limits {
 	return Limits{
-		Session: 64 * 1024, Content: 256 * 1024, Checkpoint: 384 * 1024,
-		Original: 1024 * 1024, Summary: 384 * 1024, Attempt: 16 * 1024, Retention: 8,
+		Session:    64 * 1024,
+		Content:    256 * 1024,
+		Checkpoint: 384 * 1024,
+		Original:   1024 * 1024,
+		Summary:    384 * 1024,
+		Attempt:    16 * 1024,
+		Retention:  8,
 	}
 }
 
@@ -48,7 +59,9 @@ func (l Limits) Check() error {
 }
 
 // Policy is the budgets a publication is bound to.
-type Policy struct{ Limits Limits }
+type Policy struct {
+	Limits Limits
+}
 
 var policyFields = []string{
 	"maximumSessionBytes", "maximumCheckpointContentBytes", "maximumCheckpointRecordBytes",
@@ -58,11 +71,20 @@ var policyFields = []string{
 
 func (p Policy) value() codec.Object {
 	l := p.Limits
-	out := codec.Object{{Name: "schemaVersion", Value: 1.0}}
+	out := codec.Object{{
+		Name:  "schemaVersion",
+		Value: 1.0,
+	}}
 	for i, budget := range []int{l.Session, l.Content, l.Checkpoint, l.Original, l.Summary, l.Attempt, l.Retention} {
-		out = append(out, codec.Member{Name: policyFields[i], Value: float64(budget)})
+		out = append(out, codec.Member{
+			Name:  policyFields[i],
+			Value: float64(budget),
+		})
 	}
-	return append(out, codec.Member{Name: "maximumPublicationRecordBytes", Value: float64(maximumPublication)})
+	return append(out, codec.Member{
+		Name:  "maximumPublicationRecordBytes",
+		Value: float64(maximumPublication),
+	})
 }
 
 func readPolicy(value any) (Policy, bool) {
@@ -85,48 +107,95 @@ func readPolicy(value any) (Policy, bool) {
 // created once and never replaced, so a second name on it is a publication that
 // stopped before removing its temporary.
 type Class struct {
-	Code, Oversized string
-	Maximum         int
-	Sealed          bool
+	Code      string
+	Oversized string
+	Maximum   int
+	Sealed    bool
 }
 
 func (l Limits) SessionClass() Class {
-	return Class{Code: sessionCode, Oversized: sessionCode + "_OVERSIZED", Maximum: l.Session}
+	return Class{
+		Code:      sessionCode,
+		Oversized: sessionCode + "_OVERSIZED",
+		Maximum:   l.Session,
+	}
 }
 
 func (l Limits) CheckpointClass() Class {
-	return Class{Code: checkpointCode, Oversized: "CHECKPOINT_RECORD_OVERSIZED", Maximum: l.Checkpoint, Sealed: true}
+	return Class{
+		Code:      checkpointCode,
+		Oversized: "CHECKPOINT_RECORD_OVERSIZED",
+		Maximum:   l.Checkpoint,
+		Sealed:    true,
+	}
 }
 
 func (l Limits) OriginalClass() Class {
-	return Class{Code: sourceCode, Oversized: sourceCode + "_OVERSIZED", Maximum: l.Original, Sealed: true}
+	return Class{
+		Code:      sourceCode,
+		Oversized: sourceCode + "_OVERSIZED",
+		Maximum:   l.Original,
+		Sealed:    true,
+	}
 }
 
 func (l Limits) SummaryClass() Class {
-	return Class{Code: summaryCode, Oversized: summaryCode + "_OVERSIZED", Maximum: l.Summary}
+	return Class{
+		Code:      summaryCode,
+		Oversized: summaryCode + "_OVERSIZED",
+		Maximum:   l.Summary,
+	}
 }
 
 func (l Limits) AttemptClass() Class {
-	return Class{Code: attemptCode, Oversized: attemptCode + "_OVERSIZED", Maximum: l.Attempt}
+	return Class{
+		Code:      attemptCode,
+		Oversized: attemptCode + "_OVERSIZED",
+		Maximum:   l.Attempt,
+	}
 }
 
 func (l Limits) RetirementClass() Class {
-	return Class{Code: retirementCode, Oversized: retirementCode + "_OVERSIZED", Maximum: maximumRetirement}
+	return Class{
+		Code:      retirementCode,
+		Oversized: retirementCode + "_OVERSIZED",
+		Maximum:   maximumRetirement,
+	}
 }
 
 // AdmissionClass and LeaseClass share the session's budget.
 func (l Limits) AdmissionClass() Class {
-	return Class{Code: admissionCode, Oversized: admissionCode + "_OVERSIZED", Maximum: l.Session, Sealed: true}
+	return Class{
+		Code:      admissionCode,
+		Oversized: admissionCode + "_OVERSIZED",
+		Maximum:   l.Session,
+		Sealed:    true,
+	}
 }
 
 func (l Limits) LeaseClass() Class {
-	return Class{Code: leaseCode, Oversized: leaseCode + "_OVERSIZED", Maximum: l.Session, Sealed: true}
+	return Class{
+		Code:      leaseCode,
+		Oversized: leaseCode + "_OVERSIZED",
+		Maximum:   l.Session,
+		Sealed:    true,
+	}
 }
 
 func (l Limits) CompletionClass() Class {
-	return Class{Code: completionCode, Oversized: completionCode + "_OVERSIZED", Maximum: maximumCompletion, Sealed: true}
+	return Class{
+		Code:      completionCode,
+		Oversized: completionCode + "_OVERSIZED",
+		Maximum:   maximumCompletion,
+		Sealed:    true,
+	}
 }
 
 func (l Limits) PublicationClass() Class {
-	return Class{Code: publicationCode, Oversized: publicationCode + "_OVERSIZED", Maximum: maximumPublication, Sealed: true}
+	return Class{
+		Code:      publicationCode,
+		Oversized: publicationCode + "_OVERSIZED",
+		Maximum:   maximumPublication,
+		Sealed:    true,
+	}
 }

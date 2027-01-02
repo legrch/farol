@@ -89,7 +89,10 @@ func (a *attempt) processed(ctx context.Context, id, operationID string, input *
 	case fault.unsent:
 		verdict = a.unanswered(fault)
 	default:
-		verdict = response.Verdict{Status: "unknown", Code: fault.code}
+		verdict = response.Verdict{
+			Status: "unknown",
+			Code:   fault.code,
+		}
 	}
 	return a.answer(id, true, verdict)
 }
@@ -155,7 +158,10 @@ func (a *attempt) start(ctx context.Context) *document.Object {
 	first := false
 	a.registry.locked(func(starts *ledger[start]) {
 		if known = starts.get(a.operationID); known == nil {
-			known, first = starts.add(a.operationID, &start{asked: asked, target: a.target()}), true
+			known, first = starts.add(a.operationID, &start{
+				asked:  asked,
+				target: a.target(),
+			}), true
 		}
 	})
 	if !first && a.registry.offer.Commands == authority.FullCommands {

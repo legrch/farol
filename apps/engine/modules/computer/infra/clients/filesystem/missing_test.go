@@ -23,15 +23,25 @@ func TestOnlyAPathWithoutAFileIsMissing(t *testing.T) {
 		t.Fatal(err)
 	}
 	for path, want := range map[string]bool{
-		file: false, directory: false, loop: false, "codex": false, "": false,
-		filepath.Join(directory, "none"): true, filepath.Join(file, "below"): true, broken: true,
+		file:                             false,
+		directory:                        false,
+		loop:                             false,
+		"codex":                          false,
+		"":                               false,
+		filepath.Join(directory, "none"): true,
+		filepath.Join(file, "below"):     true,
+		broken:                           true,
 	} {
 		if got := (Codex{}).Missing(t.Context(), path); got != want {
 			t.Error(path, got)
 		}
 	}
 	denied := Codex{resolve: func(string) (string, error) {
-		return "", &os.PathError{Op: "lstat", Path: "/c", Err: syscall.EACCES}
+		return "", &os.PathError{
+			Op:   "lstat",
+			Path: "/c",
+			Err:  syscall.EACCES,
+		}
 	}}
 	if denied.Missing(t.Context(), "/c") {
 		t.Error("a file nobody may look at is missing")

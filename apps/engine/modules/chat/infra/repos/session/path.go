@@ -10,7 +10,9 @@ import (
 const leaseKeyInvalid = Code("CONTEXT_ADMISSION_LEASE_KEY_INVALID")
 
 // Layout is where the records of a context store live under its root.
-type Layout struct{ Root string }
+type Layout struct {
+	Root string
+}
 
 // Tasks holds one directory for each binding key.
 func (l Layout) Tasks() string {

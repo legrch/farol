@@ -22,11 +22,20 @@ func read(ctx context.Context, file *os.File, path string) codex.Identified {
 	if unix.Fstat(descriptor, &opened) != nil {
 		return codex.Identified{Refusal: codex.Unreadable}
 	}
-	facts := codex.Facts{Regular: opened.Mode&unix.S_IFMT == unix.S_IFREG, Owner: opened.Uid,
-		Effective: uint32(os.Geteuid()), Permissions: uint32(opened.Mode & 0o777), Size: opened.Size}
+	facts := codex.Facts{
+		Regular:     opened.Mode&unix.S_IFMT == unix.S_IFREG,
+		Owner:       opened.Uid,
+		Effective:   uint32(os.Geteuid()),
+		Permissions: uint32(opened.Mode & 0o777),
+		Size:        opened.Size,
+	}
 	identity := identityOf(&opened)
 	if refusal := codex.Admit(facts); refusal != "" {
-		return codex.Identified{Identity: identity, Refusal: refusal, Measured: refusal == codex.Writable || refusal == codex.Oversize}
+		return codex.Identified{
+			Identity: identity,
+			Refusal:  refusal,
+			Measured: refusal == codex.Writable || refusal == codex.Oversize,
+		}
 	}
 	// Only the inspected size: a growing file must not extend the read.
 	digest := sha256.New()
@@ -54,8 +63,13 @@ func read(ctx context.Context, file *os.File, path string) codex.Identified {
 }
 
 func identityOf(info *unix.Stat_t) codex.Identity {
-	return codex.Identity{Device: uint64(info.Dev), Inode: uint64(info.Ino), Size: info.Size,
-		Modified: info.Mtim.Nano(), Status: info.Ctim.Nano()}
+	return codex.Identity{
+		Device:   uint64(info.Dev),
+		Inode:    uint64(info.Ino),
+		Size:     info.Size,
+		Modified: info.Mtim.Nano(),
+		Status:   info.Ctim.Nano(),
+	}
 }
 
 func unchanged(a, b *unix.Stat_t) bool {

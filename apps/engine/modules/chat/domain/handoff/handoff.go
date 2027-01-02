@@ -11,8 +11,13 @@ import (
 // Binding is pinned by trusted boot/host before spawn. Roots identify
 // physical directories, not paths selected by a transport request.
 type Binding struct {
-	ProfileID, BackendGeneration, BuildID, HostLifetimeID, ChildLaunchID string
-	ParentRoot, ChatRoot                                                 journal.Root
+	ProfileID         string
+	BackendGeneration string
+	BuildID           string
+	HostLifetimeID    string
+	ChildLaunchID     string
+	ParentRoot        journal.Root
+	ChatRoot          journal.Root
 }
 
 // Publication identifies the actual origin receipt independently of the
@@ -38,7 +43,9 @@ const LiveOwner Origin = "LIVE_OWNER_CALLBACK"
 
 // ACK is a distinct explicit initiating-host acknowledgement. It is not
 // a result ACK, transport write, receipt read or descriptor-close observation.
-type ACK struct{ Publication Publication }
+type ACK struct {
+	Publication Publication
+}
 
 type StopMode string
 
@@ -141,7 +148,10 @@ func sameValue[T comparable](a, b *T) bool {
 
 // HistoryKey selects a previously completed turn, not an active handle. Profile
 // and owner are pinned by the CURRENT read lease, never selected by the request.
-type HistoryKey struct{ BackendGeneration, OperationID string }
+type HistoryKey struct {
+	BackendGeneration string
+	OperationID       string
+}
 
 // Head is the newest record of a handoff chain with its persisted digest.
 type Head struct {

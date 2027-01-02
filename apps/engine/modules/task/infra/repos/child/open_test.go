@@ -34,7 +34,13 @@ type refused interface {
 }
 
 func TestOpenChildComparesTheChildBeforeAndAfterOpening(t *testing.T) {
-	root := profile.Root{Path: "/fixture/task", ProfileID: "profile", Device: 1, Inode: 2, OwnerUID: 3}
+	root := profile.Root{
+		Path:      "/fixture/task",
+		ProfileID: "profile",
+		Device:    1,
+		Inode:     2,
+		OwnerUID:  3,
+	}
 	moved := root
 	moved.Inode++
 	broken := errors.New("broken")
@@ -47,14 +53,32 @@ func TestOpenChildComparesTheChildBeforeAndAfterOpening(t *testing.T) {
 		closes int
 		joined error
 	}{
-		"unbound":    {false, childDouble{}, nil, "TASK_RUNTIME_INPUT_INVALID", 0, 0, nil},
-		"unreadable": {true, childDouble{roots: []profile.Root{root}, errs: []error{broken}}, nil, "TASK_RUNTIME_OWNER_UNAVAILABLE", 1, 0, nil},
-		"crossed":    {true, childDouble{roots: []profile.Root{{ProfileID: "other"}}, errs: []error{nil}}, nil, "TASK_RUNTIME_OWNER_UNAVAILABLE", 1, 0, nil},
-		"unknown":    {true, childDouble{roots: []profile.Root{root}, errs: []error{nil}}, domain.ErrUnknown, "TASK_RUNTIME_OUTCOME_UNKNOWN", 1, 0, nil},
-		"moved":      {true, childDouble{roots: []profile.Root{root, moved}, errs: []error{nil, nil}}, nil, "TASK_RUNTIME_OWNER_UNAVAILABLE", 2, 1, broken},
-		"lost":       {true, childDouble{roots: []profile.Root{root, root}, errs: []error{nil, broken}}, nil, "TASK_RUNTIME_OWNER_UNAVAILABLE", 2, 1, broken},
+		"unbound": {false, childDouble{}, nil, "TASK_RUNTIME_INPUT_INVALID", 0, 0, nil},
+		"unreadable": {true, childDouble{
+			roots: []profile.Root{root},
+			errs:  []error{broken},
+		}, nil, "TASK_RUNTIME_OWNER_UNAVAILABLE", 1, 0, nil},
+		"crossed": {true, childDouble{
+			roots: []profile.Root{{ProfileID: "other"}},
+			errs:  []error{nil},
+		}, nil, "TASK_RUNTIME_OWNER_UNAVAILABLE", 1, 0, nil},
+		"unknown": {true, childDouble{
+			roots: []profile.Root{root},
+			errs:  []error{nil},
+		}, domain.ErrUnknown, "TASK_RUNTIME_OUTCOME_UNKNOWN", 1, 0, nil},
+		"moved": {true, childDouble{
+			roots: []profile.Root{root, moved},
+			errs:  []error{nil, nil},
+		}, nil, "TASK_RUNTIME_OWNER_UNAVAILABLE", 2, 1, broken},
+		"lost": {true, childDouble{
+			roots: []profile.Root{root, root},
+			errs:  []error{nil, broken},
+		}, nil, "TASK_RUNTIME_OWNER_UNAVAILABLE", 2, 1, broken},
 		// A journal that was released leaves a plain refusal behind.
-		"released": {true, childDouble{roots: []profile.Root{root, moved}, errs: []error{nil, nil}}, nil, "TASK_RUNTIME_OWNER_UNAVAILABLE", 2, 1, nil},
+		"released": {true, childDouble{
+			roots: []profile.Root{root, moved},
+			errs:  []error{nil, nil},
+		}, nil, "TASK_RUNTIME_OWNER_UNAVAILABLE", 2, 1, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			journal := &journalDouble{err: c.joined}
@@ -89,7 +113,10 @@ func TestOpenChildComparesTheChildBeforeAndAfterOpening(t *testing.T) {
 		t.Fatal("absent child admitted")
 	}
 	journal := &journalDouble{}
-	child := &childDouble{roots: []profile.Root{root, root}, errs: []error{nil, nil}}
+	child := &childDouble{
+		roots: []profile.Root{root, root},
+		errs:  []error{nil, nil},
+	}
 	got, err := Open(true, "profile", child, func(profile.Root) (*journalDouble, error) { return journal, nil })
 	if err != nil || got != journal || journal.closes != 0 {
 		t.Fatal(got, err)

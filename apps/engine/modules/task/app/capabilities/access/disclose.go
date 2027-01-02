@@ -3,12 +3,12 @@ package access
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 // Disclose rechecks the publication and the live slot after the read.
-func (c *Capability) Disclose(ctx context.Context, by capability.HandoffParty, grant *capability.HandoffGrant) error {
+func (c *Capability) Disclose(ctx context.Context, by capabilityport.HandoffParty, grant *capabilityport.HandoffGrant) error {
 	recheck := grant.Authority.Recheck
 	if !grant.Control {
 		recheck = grant.RecheckJournal

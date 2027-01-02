@@ -6,8 +6,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -16,14 +16,19 @@ import (
 )
 
 // Begin records that a call began.
-func (j *recorder) Begin(call client.LogCall) func(*document.Object) {
+func (j *recorder) Begin(call clientport.LogCall) func(*document.Object) {
 	began := j.deps.Clock.Now()
 	id, err := j.deps.IDs.NewID()
 	if err != nil {
 		j.lose()
 		return func(*document.Object) {}
 	}
-	event := lifecycle{id: id, call: call, binding: j.binding, began: began}
+	event := lifecycle{
+		id:      id,
+		call:    call,
+		binding: j.binding,
+		began:   began,
+	}
 	j.record(event.started(), false)
 	return func(answer *document.Object) { j.record(event.observed(answer, j.deps.Clock.Now()), true) }
 }
@@ -31,7 +36,7 @@ func (j *recorder) Begin(call client.LogCall) func(*document.Object) {
 // lifecycle is one call from its beginning to its end.
 type lifecycle struct {
 	id      string
-	call    client.LogCall
+	call    clientport.LogCall
 	binding identity.Binding
 	began   time.Time
 }
@@ -42,8 +47,8 @@ func (l lifecycle) started() *document.Object {
 
 func (l lifecycle) observed(answer *document.Object, now time.Time) *document.Object {
 	said := pair("answered", document.New(pair("value", picked(answer, answerFields()))))
-	if answer.Text("code") == capability.CodeUnstarted {
-		said = pair("stated", stated("refused", capability.CodeUnstarted))
+	if answer.Text("code") == capabilityport.CodeUnstarted {
+		said = pair("stated", stated("refused", capabilityport.CodeUnstarted))
 	}
 	return l.entry("observed", now, answer, said)
 }
@@ -97,7 +102,7 @@ func identified(id string) string {
 }
 
 // target says of a command only whether it was Git.
-func target(from client.JournalTarget) *document.Object {
+func target(from clientport.JournalTarget) *document.Object {
 	var pairs []document.Pair
 	if from.RelativePath != "" {
 		pairs = append(pairs, pair("relativePath", audit.Path(from.RelativePath)))

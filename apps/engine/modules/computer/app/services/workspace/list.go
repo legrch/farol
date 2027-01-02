@@ -4,7 +4,7 @@ import (
 	"context"
 	"slices"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
@@ -12,7 +12,8 @@ import (
 type ListQuery struct {
 	Expected authority.Binding
 
-	WorkspaceID, RelativePath string
+	WorkspaceID  string
+	RelativePath string
 }
 
 type ListResult struct {
@@ -31,7 +32,10 @@ func (service *Service) List(ctx context.Context, q ListQuery) (*ListResult, err
 	if err != nil {
 		return nil, err
 	}
-	result, err := s.workspace.List(ctx, client.ListRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: q.RelativePath})
+	result, err := s.workspace.List(ctx, clientport.ListRequest{
+		Workspace:    cloneDescriptor(admitted.descriptor),
+		RelativePath: q.RelativePath,
+	})
 	if err != nil {
 		return nil, nativeFailure(err)
 	}
@@ -40,7 +44,11 @@ func (service *Service) List(ctx context.Context, q ListQuery) (*ListResult, err
 	}
 	var response *ListResult
 	err = s.disclose(ctx, caller, *admitted, func() {
-		response = &ListResult{Entries: slices.Clone(result.Entries), Truncated: result.Truncated, Unshown: result.Unshown}
+		response = &ListResult{
+			Entries:   slices.Clone(result.Entries),
+			Truncated: result.Truncated,
+			Unshown:   result.Unshown,
+		}
 	})
 	if err != nil {
 		return nil, err

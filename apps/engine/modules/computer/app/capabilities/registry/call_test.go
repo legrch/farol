@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -48,14 +48,15 @@ func TestTranscripts(t *testing.T) {
 func TestCallsThatReachNoTool(t *testing.T) {
 	s := open(t, nil, nil)
 	for name, test := range map[string]struct {
-		tool, arguments string
-		want            error
+		tool      string
+		arguments string
+		want      error
 	}{
-		"unknown":    {"golden_unknown", "{}", capability.ErrUnknownTool},
-		"array":      {"computer_workspace_list", "[]", capability.ErrArguments},
-		"null":       {"computer_workspace_list", "null", capability.ErrArguments},
-		"no JSON":    {"computer_workspace_list", "{", capability.ErrArguments},
-		"two values": {"computer_workspace_list", "{}{}", capability.ErrArguments},
+		"unknown":    {"golden_unknown", "{}", capabilityport.ErrUnknownTool},
+		"array":      {"computer_workspace_list", "[]", capabilityport.ErrArguments},
+		"null":       {"computer_workspace_list", "null", capabilityport.ErrArguments},
+		"no JSON":    {"computer_workspace_list", "{", capabilityport.ErrArguments},
+		"two values": {"computer_workspace_list", "{}{}", capabilityport.ErrArguments},
 	} {
 		if out, err := s.Call(context.Background(), test.tool, []byte(test.arguments)); !errors.Is(err, test.want) || out != nil {
 			t.Errorf("%s: %s %v", name, out, err)
@@ -81,9 +82,11 @@ func TestToolsThatAreNotOffered(t *testing.T) {
 	create := `{"operationId":"00000000-0000-4000-8000-000000000003","projectId":"project","expectedRevision":"` + strings.Repeat("a", 40) + `","message":"m"}`
 	reason := "executable_integrity"
 	for name, test := range map[string]struct {
-		level                 authority.Commands
-		refusal               *string
-		tool, arguments, want string
+		level     authority.Commands
+		refusal   *string
+		tool      string
+		arguments string
+		want      string
 	}{
 		"read, off":            {authority.NoCommands, nil, "computer_shell_read", "{" + target + "}", command + off + again},
 		"cancel, off":          {authority.NoCommands, nil, "computer_shell_cancel", "{" + target + `,"cancelOperationId":"c"}`, "Nothing was done. " + off},
@@ -120,7 +123,10 @@ func TestToolsThatAreNotOffered(t *testing.T) {
 // A start while Commands are off keeps its own answer, served or not.
 func TestAStartWhileCommandsAreOff(t *testing.T) {
 	reason := "executable_integrity"
-	for want, refusal := range map[string]*string{outcome.StartsOff: nil, "Nothing started. Commands are on but unavailable right now because ": &reason} {
+	for want, refusal := range map[string]*string{
+		outcome.StartsOff: nil,
+		"Nothing started. Commands are on but unavailable right now because ": &reason,
+	} {
 		s := openCommands(t, nil, nil, refusal, authority.NoCommands)
 		raw, err := s.Call(context.Background(), "computer_shell_start", []byte(`{"operationId":"op","relativeCwd":".","command":"true"}`))
 		if err != nil || !strings.Contains(string(raw), `"code":"AUTHORITY_COMMAND_DENIED"`) || !strings.Contains(string(raw), want) || len(s.engine.asked) != 0 {

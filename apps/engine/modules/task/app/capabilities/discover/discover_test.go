@@ -19,7 +19,13 @@ import (
 func view(result codex.Discovery) any {
 	candidates := []map[string]any{}
 	for _, c := range result.Candidates {
-		row := map[string]any{"requestedPath": c.Requested, "path": c.Path, "source": string(c.Source), "origin": string(c.Origin), "verdict": string(c.Verdict)}
+		row := map[string]any{
+			"requestedPath": c.Requested,
+			"path":          c.Path,
+			"source":        string(c.Source),
+			"origin":        string(c.Origin),
+			"verdict":       string(c.Verdict),
+		}
 		if c.Bytes >= 0 {
 			row["bytes"] = c.Bytes
 		}
@@ -31,7 +37,10 @@ func view(result codex.Discovery) any {
 		}
 		candidates = append(candidates, row)
 	}
-	raw, _ := json.Marshal(map[string]any{"candidates": candidates, "searched": result.Searched})
+	raw, _ := json.Marshal(map[string]any{
+		"candidates": candidates,
+		"searched":   result.Searched,
+	})
 	var out any
 	_ = json.Unmarshal(raw, &out)
 	return out
@@ -55,7 +64,10 @@ func TestDiscoverReplaysTheDesktopsDecisions(t *testing.T) {
 	}
 	narrowed := 0
 	for _, s := range fixture.Scenarios {
-		result, err := searcher(places(fixture.Home, s.Arch), &recorded{s: s, read: map[string]int{}}).Discover(context.Background())
+		result, err := searcher(places(fixture.Home, s.Arch), &recorded{
+			s:    s,
+			read: map[string]int{},
+		}).Discover(context.Background())
 		if err != nil {
 			t.Fatal(s.Name, err)
 		}
@@ -78,7 +90,9 @@ func TestDiscoverReplaysTheDesktopsDecisions(t *testing.T) {
 }
 
 // moved leads elsewhere once the signature was asked.
-type moved struct{ *recorded }
+type moved struct {
+	*recorded
+}
 
 func (m moved) Resolve(name string) (string, codex.Refusal) {
 	if m.asked > 0 {
@@ -89,7 +103,12 @@ func (m moved) Resolve(name string) (string, codex.Refusal) {
 
 func TestDiscoverRefusesANameThatMovedUnderTheSignature(t *testing.T) {
 	r := one(signed)
-	s := New(Deps{Places: places("", "x86"), Files: moved{r}, Signatures: r, WithTimeout: context.WithTimeout})
+	s := New(Deps{
+		Places:      places("", "x86"),
+		Files:       moved{r},
+		Signatures:  r,
+		WithTimeout: context.WithTimeout,
+	})
 	result, err := s.Discover(context.Background())
 	if err != nil || len(result.Candidates) != 1 || result.Candidates[0].Refusal != codex.Changed || result.Candidates[0].Verdict != codex.Refused {
 		t.Fatal(result, err)
@@ -112,7 +131,12 @@ func (h hanging) Inspect(ctx context.Context, path string) codex.Inspection {
 
 func TestDiscoverKeepsWhatItFinishedWhenTheTimeEnds(t *testing.T) {
 	r, c := slow(), &clocks{}
-	s := New(Deps{Places: places("", "x86"), Files: r, Signatures: hanging{r, func() { c.cancels[0]() }}, WithTimeout: c.with})
+	s := New(Deps{
+		Places:      places("", "x86"),
+		Files:       r,
+		Signatures:  hanging{r, func() { c.cancels[0]() }},
+		WithTimeout: c.with,
+	})
 	result, err := s.Discover(context.Background())
 	if err != nil || !result.Incomplete || !slices.Equal(paths(result), []string{"/first offer"}) ||
 		!slices.Equal(result.Searched, []string{chatgpt}) || r.read["/last"] != 0 {
@@ -125,7 +149,12 @@ func TestDiscoverKeepsWhatItFinishedWhenTheTimeEnds(t *testing.T) {
 
 func TestDiscoverLeavesOutOnlyTheFileThatDidNotAnswer(t *testing.T) {
 	r, c := slow(), &clocks{}
-	s := New(Deps{Places: places("", "x86"), Files: r, Signatures: hanging{r, func() { c.cancels[len(c.cancels)-1]() }}, WithTimeout: c.with})
+	s := New(Deps{
+		Places:      places("", "x86"),
+		Files:       r,
+		Signatures:  hanging{r, func() { c.cancels[len(c.cancels)-1]() }},
+		WithTimeout: c.with,
+	})
 	result, err := s.Discover(context.Background())
 	// The second name of the slow file does not wait for it again.
 	if err != nil || !result.Incomplete || !slices.Equal(paths(result), []string{"/first offer", "/last offer"}) ||
@@ -136,19 +165,30 @@ func TestDiscoverLeavesOutOnlyTheFileThatDidNotAnswer(t *testing.T) {
 
 // late is a signature tool that did not answer about one file in time, while
 // there was time left for the file.
-type late struct{ *recorded }
+type late struct {
+	*recorded
+}
 
 func (l late) Inspect(ctx context.Context, path string) codex.Inspection {
 	got := l.recorded.Inspect(ctx, path)
 	if path == "/slow" {
-		return codex.Inspection{Verified: true, Trusted: true, Unfinished: true}
+		return codex.Inspection{
+			Verified:   true,
+			Trusted:    true,
+			Unfinished: true,
+		}
 	}
 	return got
 }
 
 func TestDiscoverSaysNothingOfAFileWhoseSignatureWasNotFinished(t *testing.T) {
 	r := slow()
-	s := New(Deps{Places: places("", "x86"), Files: r, Signatures: late{r}, WithTimeout: context.WithTimeout})
+	s := New(Deps{
+		Places:      places("", "x86"),
+		Files:       r,
+		Signatures:  late{r},
+		WithTimeout: context.WithTimeout,
+	})
 	result, err := s.Discover(context.Background())
 	if err != nil || !result.Incomplete || !slices.Equal(paths(result), []string{"/first offer", "/last offer"}) ||
 		!slices.Equal(result.Searched, []string{chatgpt, local}) || r.asked != 3 {
@@ -157,7 +197,9 @@ func TestDiscoverSaysNothingOfAFileWhoseSignatureWasNotFinished(t *testing.T) {
 }
 
 // moving leads the first name elsewhere once the signature was asked.
-type moving struct{ *recorded }
+type moving struct {
+	*recorded
+}
 
 func (m moving) Resolve(name string) (string, codex.Refusal) {
 	if name == brew && m.asked > 0 {
@@ -169,7 +211,12 @@ func (m moving) Resolve(name string) (string, codex.Refusal) {
 func TestDiscoverOffersAStableNameOfAFileWhoseOtherNameMoved(t *testing.T) {
 	r := one(signed)
 	r.s.Nodes[local] = r.s.Nodes[brew]
-	s := New(Deps{Places: places("", "x86"), Files: moving{r}, Signatures: r, WithTimeout: context.WithTimeout})
+	s := New(Deps{
+		Places:      places("", "x86"),
+		Files:       moving{r},
+		Signatures:  r,
+		WithTimeout: context.WithTimeout,
+	})
 	result, err := s.Discover(context.Background())
 	if err != nil || result.Incomplete || len(result.Candidates) != 1 || result.Candidates[0].Requested != local ||
 		result.Candidates[0].Verdict != codex.Offer {
@@ -180,7 +227,10 @@ func TestDiscoverOffersAStableNameOfAFileWhoseOtherNameMoved(t *testing.T) {
 func TestDiscoverRefusesMorePlacesThanAnAnswerMayName(t *testing.T) {
 	listing := codex.Places{Listings: []codex.Listing{{Directory: "/d", Prefix: "v", Suffix: "codex"}}}
 	// The listed directory is named too.
-	for versions, refused := range map[int]bool{maximumPlaces - 1: false, maximumPlaces: true} {
+	for versions, refused := range map[int]bool{
+		maximumPlaces - 1: false,
+		maximumPlaces:     true,
+	} {
 		r := one(`{"listings":{"/d":[]}}`)
 		for i := range versions {
 			r.s.Listings["/d"] = append(r.s.Listings["/d"], fmt.Sprintf("v%d", i))
@@ -235,12 +285,24 @@ func (s *spent) Identify(ctx context.Context, path string) codex.Identified {
 }
 
 func TestDiscoverGivesALookAndItsFileATimeOfTheirOwn(t *testing.T) {
-	for name, later := range map[string]bool{"as the link is resolved": false, "while the file is read": true} {
+	for name, later := range map[string]bool{
+		"as the link is resolved": false,
+		"while the file is read":  true,
+	} {
 		t.Run(name, func(t *testing.T) {
 			c := &clocks{}
 			// Two names of "/slow", the first of them alone ahead of it.
-			r := &spent{recorded: slow(), c: c, later: later}
-			s := New(Deps{Places: places("", "x86"), Files: r, Signatures: r, WithTimeout: c.with})
+			r := &spent{
+				recorded: slow(),
+				c:        c,
+				later:    later,
+			}
+			s := New(Deps{
+				Places:      places("", "x86"),
+				Files:       r,
+				Signatures:  r,
+				WithTimeout: c.with,
+			})
 			result, err := s.Discover(context.Background())
 			if err != nil || result.Incomplete == later ||
 				!slices.Equal(paths(result), []string{"/first offer", "/slow offer", "/last offer"}) {
@@ -259,13 +321,17 @@ func TestDiscoverReadsNoFileOnceItsOwnTimeHasEnded(t *testing.T) {
 	r, c := slow(), &clocks{}
 	// The search, three bounds of the first file, the look at the next name, and
 	// then the whole time ends before that file is read.
-	s := New(Deps{Places: places("", "x86"), Files: r, Signatures: r,
+	s := New(Deps{
+		Places:     places("", "x86"),
+		Files:      r,
+		Signatures: r,
 		WithTimeout: func(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
 			if len(c.cancels) == 5 {
 				c.cancels[0]()
 			}
 			return c.with(ctx, d)
-		}})
+		},
+	})
 	result, err := s.Discover(context.Background())
 	if err != nil || !result.Incomplete || !slices.Equal(paths(result), []string{"/first offer"}) ||
 		!slices.Equal(result.Searched, []string{chatgpt}) || r.read["/slow"] != 0 || r.read["/last"] != 0 {
@@ -274,7 +340,12 @@ func TestDiscoverReadsNoFileOnceItsOwnTimeHasEnded(t *testing.T) {
 }
 
 func searcher(p codex.Places, r *recorded) *Capability {
-	return New(Deps{Places: p, Files: r, Signatures: r, WithTimeout: context.WithTimeout})
+	return New(Deps{
+		Places:      p,
+		Files:       r,
+		Signatures:  r,
+		WithTimeout: context.WithTimeout,
+	})
 }
 
 type reading struct {
@@ -335,7 +406,10 @@ func (r *recorded) Identify(_ context.Context, path string) codex.Identified {
 	at := r.read[path]
 	r.read[path] = at + 1
 	next := r.s.Files[path][at]
-	identified := codex.Identified{Refusal: codex.Refusal(next.Reason), Measured: next.Bytes != nil}
+	identified := codex.Identified{
+		Refusal:  codex.Refusal(next.Reason),
+		Measured: next.Bytes != nil,
+	}
 	if next.Bytes != nil {
 		identified.Identity.Size = *next.Bytes
 	}
@@ -356,7 +430,11 @@ func (r *recorded) Inspect(_ context.Context, path string) codex.Inspection {
 	if json.Unmarshal(r.s.Signatures[path], &answer) != nil {
 		return codex.Inspection{}
 	}
-	return codex.Inspection{Verified: answer.Verified, Trusted: answer.Trusted, Team: answer.Team}
+	return codex.Inspection{
+		Verified: answer.Verified,
+		Trusted:  answer.Trusted,
+		Team:     answer.Team,
+	}
 }
 
 // places are those the recorder's desktop searched for this architecture.
@@ -367,10 +445,18 @@ func places(home, arch string) codex.Places {
 		{Path: brew, Source: codex.SourceHomebrew},
 		{Path: "/usr/local/bin/codex", Source: codex.SourceHomebrew},
 	}}
-	platform, ok := map[string][2]string{"": {"arm64", "aarch64"}, "arm64": {"arm64", "aarch64"}, "x64": {"x64", "x86_64"}}[arch]
+	platform, ok := map[string][2]string{
+		"":      {"arm64", "aarch64"},
+		"arm64": {"arm64", "aarch64"},
+		"x64":   {"x64", "x86_64"},
+	}[arch]
 	if ok {
-		p.Listings = []codex.Listing{{Directory: home + "/.nvm/versions/node", Prefix: "v", Source: codex.SourceNPM,
-			Suffix: fmt.Sprintf("lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-%s/vendor/%s-apple-darwin/bin/codex", platform[0], platform[1])}}
+		p.Listings = []codex.Listing{{
+			Directory: home + "/.nvm/versions/node",
+			Prefix:    "v",
+			Source:    codex.SourceNPM,
+			Suffix:    fmt.Sprintf("lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-%s/vendor/%s-apple-darwin/bin/codex", platform[0], platform[1]),
+		}}
 	}
 	return p
 }
@@ -382,7 +468,10 @@ func one(body string) *recorded {
 	if err := json.Unmarshal([]byte(body), &s); err != nil {
 		panic(err)
 	}
-	return &recorded{s: s, read: map[string]int{}}
+	return &recorded{
+		s:    s,
+		read: map[string]int{},
+	}
 }
 
 const signed = `{"nodes":{"/opt/homebrew/bin/codex":{"kind":"link","to":"/c"}},` +
@@ -428,7 +517,10 @@ func paths(result codex.Discovery) []string {
 
 const npm = "/home/owner/.nvm/versions/node/v24/bin/codex"
 
-var openAI = codex.Inspection{Verified: true, Trusted: true}
+var openAI = codex.Inspection{
+	Verified: true,
+	Trusted:  true,
+}
 
 // program is one disposable stand-in executable: its bytes, its file, its
 // signature and what its schema would prove.
@@ -482,7 +574,10 @@ func (m *machine) Pick(_ context.Context, name string, expected *codex.Expected)
 		m.before(name)
 	}
 	file := m.files[name]
-	if expected == nil || *expected != (codex.Expected{Path: name, SHA256: file.identity.Digest}) {
+	if expected == nil || *expected != (codex.Expected{
+		Path:   name,
+		SHA256: file.identity.Digest,
+	}) {
 		return codex.Probed{}, &domain.CodexFailure{Code: codex.CandidateStale}
 	}
 	m.ran = append(m.ran, name)
@@ -496,17 +591,39 @@ func (m *machine) Pick(_ context.Context, name string, expected *codex.Expected)
 
 func proven(digest string) *program {
 	stands := codex.Witness{SchemaSHA256: "s"}
-	return &program{identity: codex.Identity{Inode: 1, Digest: digest}, signature: openAI,
-		proof: codex.Probed{Version: "1.0.0", Handoff: stands, Followup: stands, Message: stands, Interrupt: stands, Unattended: stands}}
+	return &program{
+		identity: codex.Identity{
+			Inode:  1,
+			Digest: digest,
+		},
+		signature: openAI,
+		proof: codex.Probed{
+			Version:    "1.0.0",
+			Handoff:    stands,
+			Followup:   stands,
+			Message:    stands,
+			Interrupt:  stands,
+			Unattended: stands,
+		},
+	}
 }
 
 // agents searches the places in the given order.
 func agents(m *machine, paths ...string) *Capability {
 	var places codex.Places
 	for _, path := range paths {
-		places.Fixed = append(places.Fixed, codex.Place{Path: path, Source: codex.SourceHomebrew})
+		places.Fixed = append(places.Fixed, codex.Place{
+			Path:   path,
+			Source: codex.SourceHomebrew,
+		})
 	}
-	return New(Deps{Places: places, Files: m, Signatures: m, Probe: m, WithTimeout: context.WithTimeout})
+	return New(Deps{
+		Places:      places,
+		Files:       m,
+		Signatures:  m,
+		Probe:       m,
+		WithTimeout: context.WithTimeout,
+	})
 }
 
 // resolved is the path that was answered, or the code of why there is none.

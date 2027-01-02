@@ -7,16 +7,17 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"golang.org/x/sys/unix"
+
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/pkg/descriptor"
-	"golang.org/x/sys/unix"
 )
 
 // Mutation makes the directory that only one raise at a time can make. It is
 // removed by its holder alone: a holder that died leaves it, and every later
 // raise and drain is refused.
-func (r *Repo) Mutation(ctx context.Context, limit time.Duration) (repo.FenceLock, error) {
+func (r *Repo) Mutation(ctx context.Context, limit time.Duration) (repoport.FenceLock, error) {
 	if err := r.safe(); err != nil {
 		return nil, err
 	}

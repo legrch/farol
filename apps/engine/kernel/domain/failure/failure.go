@@ -53,7 +53,11 @@ func Wrap(kind Kind, code string, cause error) *Error {
 	if kind >= kinds {
 		kind = Unknown
 	}
-	return &Error{kind: kind, code: code, cause: cause}
+	return &Error{
+		kind:  kind,
+		code:  code,
+		cause: cause,
+	}
 }
 
 func (e *Error) Error() string {
@@ -152,9 +156,13 @@ func scan(err error) summary {
 		}
 		var causes []error
 		switch wrapped := current.err.(type) {
-		case interface{ Unwrap() []error }:
+		case interface {
+			Unwrap() []error
+		}:
 			causes = wrapped.Unwrap()
-		case interface{ Unwrap() error }:
+		case interface {
+			Unwrap() error
+		}:
 			causes = []error{wrapped.Unwrap()}
 		}
 		if !covered && leaf(causes) {
@@ -164,7 +172,10 @@ func scan(err error) summary {
 			return s
 		}
 		for _, cause := range causes {
-			pending = append(pending, entry{err: cause, covered: covered})
+			pending = append(pending, entry{
+				err:     cause,
+				covered: covered,
+			})
 		}
 	}
 	s.complete = true

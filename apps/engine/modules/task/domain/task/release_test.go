@@ -5,10 +5,20 @@ import "testing"
 func TestOnlyAnUnresolvedStartCanRelease(t *testing.T) {
 	var row Task
 	row.binding.Provider = Codex
-	row.admission.Binding = AdmissionBinding{OwnerID: "owner", SessionID: "session", ParticipantID: "participant", TaskID: "task", TurnID: "turn", TaskEpoch: 1}
+	row.admission.Binding = AdmissionBinding{
+		OwnerID:       "owner",
+		SessionID:     "session",
+		ParticipantID: "participant",
+		TaskID:        "task",
+		TurnID:        "turn",
+		TaskEpoch:     1,
+	}
 	thread := Reference{ThreadID: "thread"}
 	row.run.Lifecycle = Unknown
-	if !row.Releasable(Create, thread) || row.Releasable(Create, Reference{}) || row.Releasable(Create, Reference{ThreadID: "thread", TurnID: "known"}) {
+	if !row.Releasable(Create, thread) || row.Releasable(Create, Reference{}) || row.Releasable(Create, Reference{
+		ThreadID: "thread",
+		TurnID:   "known",
+	}) {
 		t.Fatal("wrong create evidence")
 	}
 	row.run.Lifecycle = Completed
@@ -22,7 +32,10 @@ func TestOnlyAnUnresolvedStartCanRelease(t *testing.T) {
 		}
 	}
 	row.run.Lifecycle = Unknown
-	row.parent = Parent{ThreadID: "chat", TurnID: "turn"}
+	row.parent = Parent{
+		ThreadID: "chat",
+		TurnID:   "turn",
+	}
 	if row.Releasable(Create, thread) {
 		t.Fatal("chat task")
 	}

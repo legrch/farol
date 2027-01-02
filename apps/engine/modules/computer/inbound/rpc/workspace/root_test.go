@@ -9,7 +9,10 @@ import (
 )
 
 func TestComposableNeedsIdentityAndParts(t *testing.T) {
-	backend := wire.Context{ProfileId: "profile", BackendGeneration: "backend"}
+	backend := wire.Context{
+		ProfileId:         "profile",
+		BackendGeneration: "backend",
+	}
 	if err := Composable(backend, "owner", "computer", true, true); err != nil {
 		t.Fatal(err)
 	}

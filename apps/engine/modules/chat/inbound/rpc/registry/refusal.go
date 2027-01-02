@@ -4,7 +4,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	registrysvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -25,7 +25,7 @@ var codes = []struct {
 	{domain.ErrIdle, "TASK_NOT_RUNNING"},
 	{domain.ErrStale, "TASK_TURN_STALE"},
 	{domain.ErrConversationValue, "TASK_COMMAND_INVALID"},
-	{domain.ErrRevision, registry.ErrUnavailable.Code()},
+	{domain.ErrRevision, registrysvc.ErrUnavailable.Code()},
 	{domain.ErrOperationPending, "TASK_OPERATION_IN_PROGRESS"},
 	{domain.ErrFixtures, "TASKS_UNAVAILABLE"},
 	{domain.ErrUnwritable, "TASK_STATE_UNAVAILABLE"},
@@ -49,11 +49,17 @@ func refusal(err error) (*envelope.Outcome, error) {
 		case failure.Unknown:
 			status = "unknown"
 		}
-		return &envelope.Outcome{Status: status, Code: own.Code()}, nil
+		return &envelope.Outcome{
+			Status: status,
+			Code:   own.Code(),
+		}, nil
 	}
 	for _, known := range codes {
 		if errors.Is(err, known.err) {
-			return &envelope.Outcome{Status: "refused", Code: known.code}, nil
+			return &envelope.Outcome{
+				Status: "refused",
+				Code:   known.code,
+			}, nil
 		}
 	}
 	return nil, err

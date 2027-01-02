@@ -49,8 +49,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
@@ -88,11 +88,11 @@ type Deps struct {
 	State      Gate
 
 	Claims             func(state Gate, revoked func() bool) (func(string) error, error)
-	Store              repo.PublicationStore
-	Codec              client.PublicationCodec
+	Store              repoport.PublicationStore
+	Codec              clientport.PublicationCodec
 	Identity           func() authority.PublicationIdentity
 	Clock              func() clock.Clock
-	Timers             client.Timers
+	Timers             clientport.Timers
 	NewID              func() (string, error)
 	Unavailable        func() error
 	PublicationUnknown func() error
@@ -107,11 +107,11 @@ type Capability struct {
 	state      Gate
 
 	claims             func(string) error
-	store              repo.PublicationStore
-	codec              client.PublicationCodec
+	store              repoport.PublicationStore
+	codec              clientport.PublicationCodec
 	identity           func() authority.PublicationIdentity
 	clock              func() clock.Clock
-	timers             client.Timers
+	timers             clientport.Timers
 	newID              func() (string, error)
 	unavailable        func() error
 	publicationUnknown func() error
@@ -142,9 +142,21 @@ func New(d Deps) (*Capability, error) {
 		d.PublicationUnknown == nil || d.Native == nil {
 		return nil, errDependencies
 	}
-	s := &Capability{effects: d.Effects, projection: d.Projection, fence: d.Fence, state: d.State, store: d.Store, codec: d.Codec,
-		identity: d.Identity, clock: d.Clock, timers: d.Timers, newID: d.NewID, unavailable: d.Unavailable,
-		publicationUnknown: d.PublicationUnknown, native: d.Native}
+	s := &Capability{
+		effects:            d.Effects,
+		projection:         d.Projection,
+		fence:              d.Fence,
+		state:              d.State,
+		store:              d.Store,
+		codec:              d.Codec,
+		identity:           d.Identity,
+		clock:              d.Clock,
+		timers:             d.Timers,
+		newID:              d.NewID,
+		unavailable:        d.Unavailable,
+		publicationUnknown: d.PublicationUnknown,
+		native:             d.Native,
+	}
 	claims, err := d.Claims(d.State, s.revoked)
 	if err != nil {
 		return nil, err
@@ -231,7 +243,10 @@ func (s *Capability) disclosed(claimed bool, err error) error {
 	s.state.Lock()
 	defer s.state.Unlock()
 	if s.unknown {
-		return &domain.PublicationUncertain{Cause: err, Claimed: claimed}
+		return &domain.PublicationUncertain{
+			Cause:   err,
+			Claimed: claimed,
+		}
 	}
 	if claimed || failure.Marked(err) {
 		return err

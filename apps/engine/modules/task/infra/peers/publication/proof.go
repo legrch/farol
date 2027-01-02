@@ -1,20 +1,20 @@
 package publication
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	sourcepeer "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
 
 // Measured tells what the desktop proved of the interrupt of the Codex it runs
 // now: the digest of that file and the witness. held is false until a check of
 // the host proved it. It grants nothing: whoever takes it binds it to a file and
 // a schema of its own.
-func Measured(last func() *source.Controls) func() (executableSHA256 string, interrupt codex.InterruptSchemaWitness, held bool) {
-	return func() (string, codex.InterruptSchemaWitness, bool) {
+func Measured(last func() *sourcepeer.Controls) func() (executableSHA256 string, interrupt codexclient.InterruptSchemaWitness, held bool) {
+	return func() (string, codexclient.InterruptSchemaWitness, bool) {
 		controls := last()
 		if controls == nil || controls.Interrupt == nil {
-			return "", codex.InterruptSchemaWitness{}, false
+			return "", codexclient.InterruptSchemaWitness{}, false
 		}
-		return controls.ExecutableSHA256, codex.InterruptSchemaWitness(*controls.Interrupt), true
+		return controls.ExecutableSHA256, codexclient.InterruptSchemaWitness(*controls.Interrupt), true
 	}
 }

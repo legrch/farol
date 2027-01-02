@@ -33,15 +33,20 @@ func (l Lifecycle) valid() bool {
 // Tab is the durable part of a live tab. An empty model, mode or URL means
 // none; a codec must refuse a file that holds an empty string there.
 type Tab struct {
-	ID, SessionID, TurnID         string
-	Label                         string
-	RequestedModel, ObservedModel string
-	RequestedMode, ObservedMode   string
-	HasComputer, Pinned           bool
-	Lifecycle                     Lifecycle
-	Agent                         AgentSummary
-	Context                       ContextSummary
-	ConversationURL               string
+	ID              string
+	SessionID       string
+	TurnID          string
+	Label           string
+	RequestedModel  string
+	ObservedModel   string
+	RequestedMode   string
+	ObservedMode    string
+	HasComputer     bool
+	Pinned          bool
+	Lifecycle       Lifecycle
+	Agent           AgentSummary
+	Context         ContextSummary
+	ConversationURL string
 }
 
 // Presence keeps the difference the file keeps between a summary that was never

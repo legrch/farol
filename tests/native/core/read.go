@@ -15,39 +15,46 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/netgex/rpc"
+	"golang.org/x/sys/unix"
+
+	executioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	desktopserver "github.com/legrch/farol/pkg/server"
 	"github.com/legrch/farol/tests/support/memorygrants"
-	"github.com/legrch/netgex/rpc"
-	"golang.org/x/sys/unix"
 )
 
-type clock struct{ at time.Time }
+type clock struct {
+	at time.Time
+}
 
 func (c clock) Now() time.Time { return c.at }
 
 type observedWorkspace struct {
-	*filesystem.Client
+	*filesystemclient.Client
 	grant  *memorygrants.Grants
 	revoke bool
 	race   bool
 }
 
-func (w observedWorkspace) Read(ctx context.Context, r client.ReadRequest) (*client.ReadResponse, error) {
+func (w observedWorkspace) Read(ctx context.Context, r clientport.ReadRequest) (*clientport.ReadResponse, error) {
 	if w.race {
 		// Synthetic route-classification proof only; Computer owns real FS races.
-		return nil, &domain.AuthorityFailure{Code: "WORKSPACE_RACE_DETECTED", Source: "native-workspace", Retry: "never"}
+		return nil, &domain.AuthorityFailure{
+			Code:   "WORKSPACE_RACE_DETECTED",
+			Source: "native-workspace",
+			Retry:  "never",
+		}
 	}
 	out, err := w.Client.Read(ctx, r)
 	// Deterministic trusted test seam, after native IO and before disclosure.
@@ -75,7 +82,9 @@ func (w *lostResponse) Close() error { return w.target.Close() }
 
 // admitted is the one task admission this program trusts: it binds every read
 // to the identity its startup admitted.
-type admitted struct{ binding authority.Binding }
+type admitted struct {
+	binding authority.Binding
+}
 
 func (a admitted) WithCurrent(_ context.Context, inspect func(*authority.Binding) error) error {
 	binding := a.binding
@@ -103,21 +112,76 @@ func run() error {
 		return err
 	}
 	now := time.Now().UTC()
-	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 17, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "workspace", Root: root, Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: strconv.FormatUint(uint64(stat.Dev), 10), Inode: strconv.FormatUint(uint64(stat.Ino), 10)}}}, Capabilities: []authority.Capability{authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: now.Add(time.Hour)}
-	grant, err := authority.Derive(approval, authority.Admission{AuthorityID: "authority", Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993}, ComputerID: "computer", ComputerGeneration: 17, Policy: authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "workspace", Root: root, Mode: authority.Subtree, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: now.Add(time.Hour)}}, now)
+	approval := authority.Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: 17,
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID: "workspace",
+			Root:        root,
+			Access:      authority.ReadAccess,
+			RootIdentity: authority.RootIdentity{
+				Device: strconv.FormatUint(uint64(stat.Dev), 10),
+				Inode:  strconv.FormatUint(uint64(stat.Ino), 10),
+			},
+		}},
+		Capabilities: []authority.Capability{authority.Read},
+		Network:      authority.NoNetwork,
+		Commands:     authority.NoCommands,
+		ExpiresAt:    now.Add(time.Hour),
+	}
+	grant, err := authority.Derive(approval, authority.Admission{
+		AuthorityID: "authority",
+		Identity: authority.Identity{
+			OwnerID:   "owner",
+			SessionID: "session",
+			TaskID:    "task",
+			TaskEpoch: 9007199254740993,
+		},
+		ComputerID:         "computer",
+		ComputerGeneration: 17,
+		Policy: authority.Policy{
+			Workspaces: []authority.Scope{{
+				WorkspaceID: "workspace",
+				Root:        root,
+				Mode:        authority.Subtree,
+				Access:      authority.ReadAccess,
+			}},
+			Capabilities: []authority.Capability{authority.Read},
+			Network:      authority.NoNetwork,
+			Commands:     authority.NoCommands,
+			ExpiresAt:    now.Add(time.Hour),
+		},
+	}, now)
 	if err != nil {
 		return err
 	}
-	participant, err := authority.Create(*grant, authority.ParticipantAdmission{ParticipantID: "participant", Role: authority.Main, MutationOwnership: authority.NoOwnership})
+	participant, err := authority.Create(*grant, authority.ParticipantAdmission{
+		ParticipantID:     "participant",
+		Role:              authority.Main,
+		MutationOwnership: authority.NoOwnership,
+	})
 	if err != nil {
 		return err
 	}
 	grants := memorygrants.New()
 	grants.PutApproval(approval)
 	grants.PutParticipant(*participant)
-	native := observedWorkspace{Client: filesystem.New(root + "-home"), grant: grants, revoke: *revoke, race: *race}
-	current := admitted{authority.Binding{Identity: grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}
-	route, err := execution.NewRoute(grants, current, connector.ExecutionCeiling{Participant: *participant, Approval: approval}, native, clock{at: now})
+	native := observedWorkspace{
+		Client: filesystemclient.New(root + "-home"),
+		grant:  grants,
+		revoke: *revoke,
+		race:   *race,
+	}
+	current := admitted{authority.Binding{
+		Identity:      grant.Identity,
+		ParticipantID: participant.ParticipantID,
+		TurnID:        "turn",
+	}}
+	route, err := executioncap.NewRoute(grants, current, connector.ExecutionCeiling{
+		Participant: *participant,
+		Approval:    approval,
+	}, native, clock{at: now})
 	if err != nil {
 		return err
 	}
@@ -127,10 +191,21 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	service := workspace.New(workspace.Deps{Clock: route.Clock, Route: func() (capability.ReadRoute, error) { return route, nil }})
+	service := workspacesvc.New(workspacesvc.Deps{
+		Clock: route.Clock,
+		Route: func() (capabilityport.ReadRoute, error) { return route, nil },
+	})
 	read := workspacerpc.Read(opened)
-	peer := wire.Context{ProfileId: "k1-disposable", BackendGeneration: "k1-incarnation"}
-	server, err := desktopserver.New(desktopserver.Config{BuildID: "k1-test", ProfileID: peer.ProfileId, Generation: peer.BackendGeneration, Methods: map[string]envelope.Method{"computer.workspace.read": read(workspacerpc.Serve(service), peer)}})
+	peer := wire.Context{
+		ProfileId:         "k1-disposable",
+		BackendGeneration: "k1-incarnation",
+	}
+	server, err := desktopserver.New(desktopserver.Config{
+		BuildID:    "k1-test",
+		ProfileID:  peer.ProfileId,
+		Generation: peer.BackendGeneration,
+		Methods:    map[string]envelope.Method{"computer.workspace.read": read(workspacerpc.Serve(service), peer)},
+	})
 	if err != nil {
 		return err
 	}

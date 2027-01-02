@@ -15,7 +15,10 @@ func (b Binding) Valid() bool {
 
 func validReceipt(p Publication, r journal.RetirementReceipt) error {
 	w := r.Write
-	if !p.Binding.Valid() || !opaque.Valid(p.HandoffID) || p.ReceiptDigest == ([32]byte{}) || p.ReceiptDigest != r.PublicationDigest || w.Scope != (journal.Scope{ProfileID: p.Binding.ProfileID, BackendGeneration: p.Binding.BackendGeneration}) || w.Root != p.Binding.ChatRoot || w.Turns == nil || w.PreviousRevision >= math.MaxUint64-1 || w.Revision != w.PreviousRevision+1 {
+	if !p.Binding.Valid() || !opaque.Valid(p.HandoffID) || p.ReceiptDigest == ([32]byte{}) || p.ReceiptDigest != r.PublicationDigest || w.Scope != (journal.Scope{
+		ProfileID:         p.Binding.ProfileID,
+		BackendGeneration: p.Binding.BackendGeneration,
+	}) || w.Root != p.Binding.ChatRoot || w.Turns == nil || w.PreviousRevision >= math.MaxUint64-1 || w.Revision != w.PreviousRevision+1 {
 		return domain.ErrHandoffInvalid
 	}
 	if len(w.Turns) == 0 {
@@ -80,10 +83,24 @@ func neverDispatched(actual journal.RetirementTurn, scope journal.Scope) bool {
 		}
 	}
 	want := turn.Snapshot{
-		Identity: turn.Identity{ProfileID: b.ProfileID, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TurnID: b.TurnID, OperationID: b.OperationID, Generation: b.TurnGeneration},
-		Phase:    turn.Cancelled, HasResult: true,
-		Result:               turn.Result{ID: actual.Snapshot.Result.ID, Outcome: turn.CancelledOutcome, Code: "NOT_DISPATCHED"},
-		DeliveryAcknowledged: true, LifecycleSettled: true,
+		Identity: turn.Identity{
+			ProfileID:   b.ProfileID,
+			OwnerID:     b.OwnerID,
+			SessionID:   b.SessionID,
+			TaskID:      b.TaskID,
+			TurnID:      b.TurnID,
+			OperationID: b.OperationID,
+			Generation:  b.TurnGeneration,
+		},
+		Phase:     turn.Cancelled,
+		HasResult: true,
+		Result: turn.Result{
+			ID:      actual.Snapshot.Result.ID,
+			Outcome: turn.CancelledOutcome,
+			Code:    "NOT_DISPATCHED",
+		},
+		DeliveryAcknowledged: true,
+		LifecycleSettled:     true,
 	}
 	return actual.Snapshot == want && actual.SettledRevision == 0 && actual.ReleasedRevision == 0 && actual.Quiescence == (turn.QuiescenceEvidence{}) && actual.Disposal == (turn.DisposalEvidence{}) && actual.ResultPublication == (journal.ResultPublication{})
 }
@@ -102,7 +119,15 @@ func CompletedRetained(actual journal.RetirementTurn, scope journal.Scope, root 
 			return false
 		}
 	}
-	i := turn.Identity{ProfileID: b.ProfileID, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TurnID: b.TurnID, OperationID: b.OperationID, Generation: b.TurnGeneration}
+	i := turn.Identity{
+		ProfileID:   b.ProfileID,
+		OwnerID:     b.OwnerID,
+		SessionID:   b.SessionID,
+		TaskID:      b.TaskID,
+		TurnID:      b.TurnID,
+		OperationID: b.OperationID,
+		Generation:  b.TurnGeneration,
+	}
 	r := view.Reservation
 	if r.Identity != i || r.BackendGeneration != scope.BackendGeneration || r.Ordinal < 1 || r.Ordinal > turn.Slots || r.Generation == 0 || view.Binding.Reservation != r {
 		return false
@@ -114,9 +139,26 @@ func CompletedRetained(actual journal.RetirementTurn, scope journal.Scope, root 
 	if view.DeltaCount == 0 || view.LastSequence < view.DeltaCount {
 		return false
 	}
-	want := turn.Snapshot{Identity: i, Phase: turn.Delivered, Reserved: true, Reservation: r, Bound: true, Binding: view.Binding,
-		SendIntent: true, Accepted: true, DeltaCount: view.DeltaCount, LastSequence: view.LastSequence, HasResult: true,
-		Result: turn.Result{ID: b.OperationID, Outcome: turn.Completed, Code: "PROVIDER_COMPLETED"}, DeliveryAcknowledged: true, LifecycleSettled: true}
+	want := turn.Snapshot{
+		Identity:     i,
+		Phase:        turn.Delivered,
+		Reserved:     true,
+		Reservation:  r,
+		Bound:        true,
+		Binding:      view.Binding,
+		SendIntent:   true,
+		Accepted:     true,
+		DeltaCount:   view.DeltaCount,
+		LastSequence: view.LastSequence,
+		HasResult:    true,
+		Result: turn.Result{
+			ID:      b.OperationID,
+			Outcome: turn.Completed,
+			Code:    "PROVIDER_COMPLETED",
+		},
+		DeliveryAcknowledged: true,
+		LifecycleSettled:     true,
+	}
 	if view != want || actual.Disposal != (turn.DisposalEvidence{}) || !actual.Quiescence.Confirmed || actual.Quiescence.Binding != view.Binding || actual.Quiescence.ResultID != view.Result.ID || actual.Quiescence.Sequence <= view.LastSequence {
 		return false
 	}

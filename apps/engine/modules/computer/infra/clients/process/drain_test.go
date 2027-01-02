@@ -73,7 +73,8 @@ func (c *nativeDrainCollector) snapshot() []byte {
 
 type nativeDrainOwner struct {
 	*nativeChild
-	waits, stops atomic.Int32
+	waits atomic.Int32
+	stops atomic.Int32
 }
 
 func (o *nativeDrainOwner) Wait() (exit, error) {
@@ -154,7 +155,11 @@ func nativeDrainLeaf(t *testing.T, mode string) {
 	}
 	retained := cmd.Process
 	owner = &nativeDrainOwner{nativeChild: &nativeChild{command: cmd}}
-	child = &Child{handle: "disposable-leaf", process: owner, done: make(chan struct{})}
+	child = &Child{
+		handle:  "disposable-leaf",
+		process: owner,
+		done:    make(chan struct{}),
+	}
 	go child.wait() // One existing Child waiter, one original Cmd.Wait.
 	t.Logf("owned leaf: mode=%s imageSHA256=%s tree=%s retainedPID=%d", mode, hex.EncodeToString(digest[:]), base, retained.Pid)
 	if mode == "signal" {

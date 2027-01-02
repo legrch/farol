@@ -16,27 +16,72 @@ func TaskFacts(d *document.Object) *document.Object {
 		folder, _ := member.(*document.Object)
 		var pairs []document.Pair
 		for _, key := range []string{"workspaceId", "root", "access", "rootIdentity", "gitMetadata", "excludedPaths", "gitHistoryApproved"} {
-			pairs = append(pairs, document.Pair{Key: key, Value: folder.Get(key)})
+			pairs = append(pairs, document.Pair{
+				Key:   key,
+				Value: folder.Get(key),
+			})
 		}
 		folders = append(folders, document.New(pairs...))
 	}
 	return document.New(
-		document.Pair{Key: "status", Value: "parsed"},
-		document.Pair{Key: "tasks", Value: d.Get("tasks")},
-		document.Pair{Key: "nativeHosts", Value: document.New(
-			document.Pair{Key: "generation", Value: decimal("nativeHosts.generation")},
-			document.Pair{Key: "route", Value: d.Get("nativeHosts.taskRoute")},
-			document.Pair{Key: "host", Value: d.Get("nativeHosts.codex")},
-		)},
-		document.Pair{Key: "computer", Value: document.New(
-			document.Pair{Key: "computerId", Value: d.Text("computer.computerId")},
-			document.Pair{Key: "generation", Value: decimal("computer.generation")},
-			document.Pair{Key: "workspaces", Value: folders},
-		)},
-		document.Pair{Key: "setup", Value: document.New(
-			document.Pair{Key: "verified", Value: d.Get("setup.computer.verified")},
-			document.Pair{Key: "reachable", Value: d.Get("setup.computer.reachable")},
-			document.Pair{Key: "outcomeUnknown", Value: d.Get("setup.computer.outcomeUnknown")},
-		)},
+		document.Pair{
+			Key:   "status",
+			Value: "parsed",
+		},
+		document.Pair{
+			Key:   "tasks",
+			Value: d.Get("tasks"),
+		},
+		document.Pair{
+			Key: "nativeHosts",
+			Value: document.New(
+				document.Pair{
+					Key:   "generation",
+					Value: decimal("nativeHosts.generation"),
+				},
+				document.Pair{
+					Key:   "route",
+					Value: d.Get("nativeHosts.taskRoute"),
+				},
+				document.Pair{
+					Key:   "host",
+					Value: d.Get("nativeHosts.codex"),
+				},
+			),
+		},
+		document.Pair{
+			Key: "computer",
+			Value: document.New(
+				document.Pair{
+					Key:   "computerId",
+					Value: d.Text("computer.computerId"),
+				},
+				document.Pair{
+					Key:   "generation",
+					Value: decimal("computer.generation"),
+				},
+				document.Pair{
+					Key:   "workspaces",
+					Value: folders,
+				},
+			),
+		},
+		document.Pair{
+			Key: "setup",
+			Value: document.New(
+				document.Pair{
+					Key:   "verified",
+					Value: d.Get("setup.computer.verified"),
+				},
+				document.Pair{
+					Key:   "reachable",
+					Value: d.Get("setup.computer.reachable"),
+				},
+				document.Pair{
+					Key:   "outcomeUnknown",
+					Value: d.Get("setup.computer.outcomeUnknown"),
+				},
+			),
+		},
 	)
 }

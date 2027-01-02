@@ -3,8 +3,18 @@ package turn
 import "testing"
 
 func TestDeliveryRequiresTheWholeAdmission(t *testing.T) {
-	b := TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session",
-		TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 1}
+	b := TurnBinding{
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+		OwnerID:           "owner",
+		SessionID:         "session",
+		TaskID:            "task",
+		TaskEpoch:         1,
+		ParticipantID:     "participant",
+		TurnID:            "turn",
+		OperationID:       "operation",
+		TurnGeneration:    1,
+	}
 	if !b.Valid() {
 		t.Fatal("complete admission refused")
 	}
@@ -27,9 +37,27 @@ func TestDeliveryRequiresTheWholeAdmission(t *testing.T) {
 }
 
 func TestAdmissionNamesItsTurnWithoutTheTaskEpoch(t *testing.T) {
-	b := TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session",
-		TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 2}
-	want := Identity{ProfileID: "profile", OwnerID: "owner", SessionID: "session", TaskID: "task", TurnID: "turn", OperationID: "operation", Generation: 2}
+	b := TurnBinding{
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+		OwnerID:           "owner",
+		SessionID:         "session",
+		TaskID:            "task",
+		TaskEpoch:         1,
+		ParticipantID:     "participant",
+		TurnID:            "turn",
+		OperationID:       "operation",
+		TurnGeneration:    2,
+	}
+	want := Identity{
+		ProfileID:   "profile",
+		OwnerID:     "owner",
+		SessionID:   "session",
+		TaskID:      "task",
+		TurnID:      "turn",
+		OperationID: "operation",
+		Generation:  2,
+	}
 	if got := b.Identity(); got != want {
 		t.Fatal(got)
 	}

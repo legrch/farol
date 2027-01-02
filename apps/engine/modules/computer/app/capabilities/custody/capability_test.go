@@ -7,9 +7,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
@@ -51,29 +51,36 @@ func ready(t *testing.T) *document.Object {
 // fake is every owner around the capability: an in-memory record that applies the
 // real rules, and the key as scripted.
 type fake struct {
-	document            *document.Object
-	calls               []string
-	answers             map[string]connector.RecordStatus
-	sourceChanged       bool
-	stored              bool
-	key                 string
-	storeErr, statusErr error
-	beforeStore         func()
-	afterStore          func()
-	running, unresolved bool
-	left                bool
-	onAbsent            func()
-	swept               int
-	sweepErr            error
-	refusal             string
-	reserved            int
+	document      *document.Object
+	calls         []string
+	answers       map[string]connector.RecordStatus
+	sourceChanged bool
+	stored        bool
+	key           string
+	storeErr      error
+	statusErr     error
+	beforeStore   func()
+	afterStore    func()
+	running       bool
+	unresolved    bool
+	left          bool
+	onAbsent      func()
+	swept         int
+	sweepErr      error
+	refusal       string
+	reserved      int
 }
 
 func (f *fake) Current(context.Context) *document.Object { return f.document }
 
 // events names each change of the key.
-var events = map[string]string{"beginCredential": "begin", "completeCredential": "complete",
-	"releaseCredential": "release", "recordCredential": "credential", "selectTunnel": "tunnel"}
+var events = map[string]string{
+	"beginCredential":    "begin",
+	"completeCredential": "complete",
+	"releaseCredential":  "release",
+	"recordCredential":   "credential",
+	"selectTunnel":       "tunnel",
+}
 
 // Record applies the change unless an answer is scripted for the call, which
 // then leaves the document as it was.
@@ -81,14 +88,26 @@ func (f *fake) Record(_ context.Context, change request.Change) connector.Record
 	call := events[change.Kind]
 	f.calls = append(f.calls, call)
 	if status, scripted := f.answers[call]; scripted {
-		return connector.Recorded{Status: status, Code: "SETTINGS_WRITE_FAILED", Document: f.document, SourceChanged: f.sourceChanged}
+		return connector.Recorded{
+			Status:        status,
+			Code:          "SETTINGS_WRITE_FAILED",
+			Document:      f.document,
+			SourceChanged: f.sourceChanged,
+		}
 	}
 	next, err := changes.Over(change, f.document)
 	if err != nil {
-		return connector.Recorded{Status: connector.RecordRefused, Code: err.Error(), Document: f.document}
+		return connector.Recorded{
+			Status:   connector.RecordRefused,
+			Code:     err.Error(),
+			Document: f.document,
+		}
 	}
 	f.document = next
-	return connector.Recorded{Status: connector.RecordDone, Document: next}
+	return connector.Recorded{
+		Status:   connector.RecordDone,
+		Document: next,
+	}
 }
 
 func (f *fake) Stored() (bool, error) { return f.stored, f.statusErr }
@@ -114,14 +133,20 @@ func (f *fake) Store(value connector.Secret) error {
 // ReserveKeyChange is the authority owner: refusal, where set, is its answer.
 func (f *fake) ReserveKeyChange(context.Context) (func(), connector.Recorded) {
 	if f.refusal != "" {
-		return nil, connector.Recorded{Status: connector.RecordRefused, Code: f.refusal}
+		return nil, connector.Recorded{
+			Status: connector.RecordRefused,
+			Code:   f.refusal,
+		}
 	}
 	f.reserved++
 	return func() { f.reserved-- }, connector.Recorded{Status: connector.RecordDone}
 }
 
 func (f *fake) State() connector.Process {
-	return connector.Process{Running: f.running, Unresolved: f.unresolved}
+	return connector.Process{
+		Running:    f.running,
+		Unresolved: f.unresolved,
+	}
 }
 
 // ended is the proof that no client of an earlier core runs.
@@ -136,13 +161,24 @@ func (f *fake) ended(context.Context) error {
 }
 
 func composed(t *testing.T) (*Capability, *fake) {
-	f := &fake{document: ready(t), answers: map[string]connector.RecordStatus{}, stored: true, key: firstKey}
+	f := &fake{
+		document: ready(t),
+		answers:  map[string]connector.RecordStatus{},
+		stored:   true,
+		key:      firstKey,
+	}
 	return serve(f), f
 }
 
 // serve is the owner of one process over what the fake holds.
 func serve(f *fake) *Capability {
-	return New(Deps{Authority: f, Records: f, Keys: f, Process: f, Left: f.ended})
+	return New(Deps{
+		Authority: f,
+		Records:   f,
+		Keys:      f,
+		Process:   f,
+		Left:      f.ended,
+	})
 }
 
 // recovery is what the owner can still settle, asked between two commands.
@@ -159,17 +195,22 @@ func TestComposingTheServiceReadsAndWritesNothing(t *testing.T) {
 }
 
 // Setup is what a request says of the recovery it settles; nil says nothing.
-type Setup struct{ Recovery *connector.KeyRecovery }
+type Setup struct {
+	Recovery *connector.KeyRecovery
+}
 
-func asked(tunnelID string, key *connector.Secret, setup *Setup) capability.KeyRequest {
-	keyRequest := capability.KeyRequest{TunnelID: tunnelID, Key: key}
+func asked(tunnelID string, key *connector.Secret, setup *Setup) capabilityport.KeyRequest {
+	keyRequest := capabilityport.KeyRequest{
+		TunnelID: tunnelID,
+		Key:      key,
+	}
 	if setup != nil {
 		keyRequest.Named, keyRequest.Recovery = true, setup.Recovery
 	}
 	return keyRequest
 }
 
-func configure(t *testing.T, s *Capability, key string, setup *Setup) capability.KeyAnswer {
+func configure(t *testing.T, s *Capability, key string, setup *Setup) capabilityport.KeyAnswer {
 	t.Helper()
 	var secret *connector.Secret
 	if key != "" {
@@ -179,7 +220,7 @@ func configure(t *testing.T, s *Capability, key string, setup *Setup) capability
 	return s.Change(context.Background(), asked(tunnel, secret, setup))
 }
 
-func want(t *testing.T, out capability.KeyAnswer, status connector.RecordStatus, code string) {
+func want(t *testing.T, out capabilityport.KeyAnswer, status connector.RecordStatus, code string) {
 	t.Helper()
 	if out.Status != status || out.Code != code {
 		t.Fatalf("answered %d %q, want %d %q", out.Status, out.Code, status, code)
@@ -193,7 +234,10 @@ const newKey = "fixture-runtime-key-new-00000000"
 
 // standing names the fence the document shows, as the window does.
 func standing(f *fake) *Setup {
-	return &Setup{Recovery: &connector.KeyRecovery{Generation: f.document.Count("connectors.secureMcp.generation"), Revision: f.document.Count("revision")}}
+	return &Setup{Recovery: &connector.KeyRecovery{
+		Generation: f.document.Count("connectors.secureMcp.generation"),
+		Revision:   f.document.Count("revision"),
+	}}
 }
 
 // killed runs a key change whose process ends where hook panics.
@@ -220,7 +264,7 @@ func lost(t *testing.T) *fake {
 
 func TestARetainedReleaseLastsWhileTheDocumentStaysFenced(t *testing.T) {
 	s, f := composed(t)
-	f.storeErr, f.answers["release"] = errors.Join(repo.CredentialKept), connector.RecordUnknown
+	f.storeErr, f.answers["release"] = errors.Join(repoport.CredentialKept), connector.RecordUnknown
 	configure(t, s, otherKey, nil)
 	held := recovery(t, s)
 	if held == nil || held.TunnelID != nil || held.Generation != 3 || held.Revision != 8 {
@@ -233,7 +277,10 @@ func TestARetainedReleaseLastsWhileTheDocumentStaysFenced(t *testing.T) {
 		"released":   func() { f.document = fenced.With("setup.connect.outcomeUnknown", false) },
 		"unshown":    func() { f.document = nil },
 	} {
-		s.retain(&retained{generation: 3, revision: 8})
+		s.retain(&retained{
+			generation: 3,
+			revision:   8,
+		})
 		f.document = fenced
 		if recovery(t, s) == nil {
 			t.Fatal(label, "was dropped early")
@@ -305,7 +352,7 @@ func TestCustodyPublishesInSettlementOrder(t *testing.T) {
 }
 
 type fencedRecord struct {
-	repo.Documents
+	repoport.Documents
 	saved *document.Object
 }
 
@@ -318,17 +365,25 @@ func TestCustodyAndSettingsSettleBesideReaders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner := settings.New(settings.Deps{Documents: fencedRecord{saved: doc.With("setup.connect.outcomeUnknown", true)}})
+	owner := settingscap.New(settingscap.Deps{Documents: fencedRecord{saved: doc.With("setup.connect.outcomeUnknown", true)}})
 	first := owner.Initialize(t.Context(), false)
 	if first.Assessment.Recovery == nil {
 		t.Fatal("no fence on restart")
 	}
 	next := first.Assessment.Recovery
-	s := New(Deps{Records: owner, Display: owner})
+	s := New(Deps{
+		Records: owner,
+		Display: owner,
+	})
 	var group sync.WaitGroup
 	for range 64 {
 		group.Go(func() {
-			s.retain(&retained{generation: next.Generation, revision: next.Revision, complete: true, tunnelID: tunnel})
+			s.retain(&retained{
+				generation: next.Generation,
+				revision:   next.Revision,
+				complete:   true,
+				tunnelID:   tunnel,
+			})
 			s.owned(t.Context())
 			s.retain(nil)
 		})

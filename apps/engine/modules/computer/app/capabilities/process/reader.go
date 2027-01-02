@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -16,7 +16,7 @@ import (
 // observationGuard shares current READ policy between live and retained readers.
 // It has no execution lease, service, child, admission issuer or mutable owner.
 type observationGuard struct {
-	current   capability.ProcessReader
+	current   capabilityport.ProcessReader
 	binding   authority.Binding
 	deadline  time.Time
 	connector process.ReadScope
@@ -25,7 +25,7 @@ type observationGuard struct {
 
 // newGuard holds what was started under the scope started to the current READ
 // authority. It performs no owner or physical IO.
-func newGuard(started process.ConnectorScope, full bool, current capability.ProcessReader, workspace client.ObservationWorkspace, watch clock.Clock) (observationGuard, error) {
+func newGuard(started process.ConnectorScope, full bool, current capabilityport.ProcessReader, workspace clientport.ObservationWorkspace, watch clock.Clock) (observationGuard, error) {
 	var none observationGuard
 	if current == nil || workspace == nil && !full || watch == nil {
 		return none, fail("PROCESS_INPUT_INVALID", false)
@@ -39,7 +39,13 @@ func newGuard(started process.ConnectorScope, full bool, current capability.Proc
 		return none, err
 	}
 	now := watch.Now()
-	guard := observationGuard{current: current, binding: binding, deadline: deadline, connector: selected, clock: watch}
+	guard := observationGuard{
+		current:   current,
+		binding:   binding,
+		deadline:  deadline,
+		connector: selected,
+		clock:     watch,
+	}
 	if deadline.UnixMilli() <= 0 || deadline.UnixMilli() > 9007199254740991 || deadline.After(now.Add(authority.OrdinaryExecutionLifetime)) {
 		return none, authority.Fail("AUTHORITY_EXPIRED", "task-grant")
 	}
@@ -49,7 +55,7 @@ func newGuard(started process.ConnectorScope, full bool, current capability.Proc
 	return guard, nil
 }
 
-func withObservedWorkspace(ctx context.Context, workspace client.ObservationWorkspace, seal process.Seal, current func(context.Context, func() error) error, disclose func() error) error {
+func withObservedWorkspace(ctx context.Context, workspace clientport.ObservationWorkspace, seal process.Seal, current func(context.Context, func() error) error, disclose func() error) error {
 	if seal.Full {
 		return current(ctx, disclose)
 	}
@@ -113,7 +119,14 @@ func (g observationGuard) withAuthority(ctx context.Context, seal process.Seal, 
 			p.Grant.ComputerGeneration != g.connector.ComputerGeneration || a.Generation != g.connector.ComputerGeneration {
 			return reject(authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy"))
 		}
-		action := authority.Action{Identity: g.binding.Identity, Operation: authority.Operation{Kind: authority.Read, WorkspaceID: seal.WorkspaceID, Path: seal.Cwd}}
+		action := authority.Action{
+			Identity: g.binding.Identity,
+			Operation: authority.Operation{
+				Kind:        authority.Read,
+				WorkspaceID: seal.WorkspaceID,
+				Path:        seal.Cwd,
+			},
+		}
 		if seal.Full {
 			if p.Grant.Commands != authority.FullCommands || p.Grant.Network != authority.ApprovedNetwork || a.Network != authority.ApprovedNetwork {
 				return reject(authority.Fail("AUTHORITY_COMMAND_DENIED", "computer-policy"))

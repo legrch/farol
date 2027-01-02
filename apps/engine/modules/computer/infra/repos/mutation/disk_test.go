@@ -21,7 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -35,17 +35,35 @@ import (
 // or power-loss proof. No engine, ordinary Dev, HOME or installed profile is used.
 func nativeTerminalValue(scope process.ConnectorScope, intent process.Intent, stdout, stderr []byte) process.Completion {
 	code := 7
-	return process.Completion{Scope: scope, Intent: intent, Observation: process.Observation{
-		Handle: "terminal-fixture", Root: process.RootExited, Waited: true, ExitCode: &code,
-		GroupCleanup: process.CleanupConfirmed, DescendantCleanup: process.CleanupConfirmed, OutputDrained: true,
-		Stdout: stdout, Stderr: stderr, StdoutNext: uint64(len(stdout)), StderrNext: uint64(len(stderr)),
-		StdoutBytes: uint64(len(stdout)), StderrBytes: uint64(len(stderr)),
-	}}
+	return process.Completion{
+		Scope:  scope,
+		Intent: intent,
+		Observation: process.Observation{
+			Handle:            "terminal-fixture",
+			Root:              process.RootExited,
+			Waited:            true,
+			ExitCode:          &code,
+			GroupCleanup:      process.CleanupConfirmed,
+			DescendantCleanup: process.CleanupConfirmed,
+			OutputDrained:     true,
+			Stdout:            stdout,
+			Stderr:            stderr,
+			StdoutNext:        uint64(len(stdout)),
+			StderrNext:        uint64(len(stderr)),
+			StdoutBytes:       uint64(len(stdout)),
+			StderrBytes:       uint64(len(stderr)),
+		},
+	}
 }
 
 func nativeTerminalIdentity(v process.Completion) mutation.Identity {
-	return mutation.Identity{Scope: mutation.ScopeConnector, OperationID: v.Intent.OperationID,
-		OwnerID: v.Scope.OwnerID, ProfileID: v.Scope.Host.ProfileID, ComputerID: v.Scope.ComputerID}
+	return mutation.Identity{
+		Scope:       mutation.ScopeConnector,
+		OperationID: v.Intent.OperationID,
+		OwnerID:     v.Scope.OwnerID,
+		ProfileID:   v.Scope.Host.ProfileID,
+		ComputerID:  v.Scope.ComputerID,
+	}
 }
 
 func nativeTerminalHash(raw []byte) string {
@@ -55,7 +73,10 @@ func nativeTerminalHash(raw []byte) string {
 
 func requireNativeTerminal(t *testing.T, r *mutationrepo.Repo, want process.Completion) {
 	t.Helper()
-	got, err := r.LoadProcessTerminal(context.Background(), repo.LoadProcessTerminalParams{Identity: nativeTerminalIdentity(want), Client: want.Scope.Host.Client})
+	got, err := r.LoadProcessTerminal(context.Background(), repoport.LoadProcessTerminalParams{
+		Identity: nativeTerminalIdentity(want),
+		Client:   want.Scope.Host.Client,
+	})
 	if err != nil || got == nil {
 		t.Fatalf("load complete terminal: %v", err)
 	}
@@ -99,7 +120,12 @@ func nativeTerminalSnapshot(t *testing.T, root mutationrepo.Root) map[string]nat
 		if !ok || (!info.IsDir() && !info.Mode().IsRegular()) {
 			t.Fatalf("unexpected disposable entry: %s", entry.Name())
 		}
-		observed := nativeTerminalFile{Mode: info.Mode(), Size: info.Size(), Inode: stat.Ino, ModTime: info.ModTime()}
+		observed := nativeTerminalFile{
+			Mode:    info.Mode(),
+			Size:    info.Size(),
+			Inode:   stat.Ino,
+			ModTime: info.ModTime(),
+		}
 		if info.Mode().IsRegular() {
 			observed.Data, err = os.ReadFile(path)
 			if err != nil {
@@ -149,16 +175,19 @@ func inspectNativeTerminalRecords(t *testing.T, root mutationrepo.Root, parent s
 	}
 	var original struct {
 		Record struct {
-			Scope, Intent json.RawMessage
+			Scope  json.RawMessage
+			Intent json.RawMessage
 		}
 	}
 	var manifest struct {
 		Version int    `json:"schemaVersion"`
 		Kind    string `json:"kind"`
 		Record  struct {
-			Scope, Intent  json.RawMessage
-			Phase          string
-			Stdout, Stderr []nativeTerminalChunkDigest
+			Scope  json.RawMessage
+			Intent json.RawMessage
+			Phase  string
+			Stdout []nativeTerminalChunkDigest
+			Stderr []nativeTerminalChunkDigest
 		}
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, parent))
@@ -201,9 +230,11 @@ func inspectNativeTerminalRecords(t *testing.T, root mutationrepo.Root, parent s
 				Version int    `json:"schemaVersion"`
 				Kind    string `json:"kind"`
 				Record  struct {
-					Parent, Stream, SHA256 string
-					Offset                 uint64
-					Data                   []byte
+					Parent string
+					Stream string
+					SHA256 string
+					Offset uint64
+					Data   []byte
 				}
 			}
 			raw, err := os.ReadFile(filepath.Join(dir, name))
@@ -230,8 +261,10 @@ func requireNativeTerminalFailure(t *testing.T, err error, code string) {
 
 func TestNativeProcessTerminalPersistsAcrossKnownClose(t *testing.T) {
 	for _, test := range []struct {
-		name                   string
-		stdout, stderr, chunks int
+		name   string
+		stdout int
+		stderr int
+		chunks int
 	}{
 		{"empty", 0, 0, 0},
 		{"above-64-KiB", 70001, 39001, 5},
@@ -240,7 +273,7 @@ func TestNativeProcessTerminalPersistsAcrossKnownClose(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			root, scope, intent := nativeProcessFixture(t)
 			r := openProcessRepository(t, root)
-			reserveProcess(t, r, scope, intent, repo.Reserved)
+			reserveProcess(t, r, scope, intent, repoport.Reserved)
 			reserved, parent := processRecord(t, root)
 			output := make([]byte, test.stdout+test.stderr)
 			for index := range output {
@@ -294,7 +327,7 @@ func TestNativeProcessTerminalMissingChunkRefusesReadWithoutRepair(t *testing.T)
 	// Independent root; damage only this test's records after a known Close.
 	root, scope, intent := nativeProcessFixture(t)
 	r := openProcessRepository(t, root)
-	reserveProcess(t, r, scope, intent, repo.Reserved)
+	reserveProcess(t, r, scope, intent, repoport.Reserved)
 	reserved, parent := processRecord(t, root)
 	want := nativeTerminalValue(scope, intent, []byte{0, 255, 128}, []byte{254, 0})
 	if _, err := r.PublishProcessTerminal(context.Background(), want); err != nil {
@@ -310,7 +343,10 @@ func TestNativeProcessTerminalMissingChunkRefusesReadWithoutRepair(t *testing.T)
 	}
 	before := nativeTerminalSnapshot(t, root)
 	next := openProcessRepository(t, root)
-	got, err := next.LoadProcessTerminal(context.Background(), repo.LoadProcessTerminalParams{Identity: nativeTerminalIdentity(want), Client: want.Scope.Host.Client})
+	got, err := next.LoadProcessTerminal(context.Background(), repoport.LoadProcessTerminalParams{
+		Identity: nativeTerminalIdentity(want),
+		Client:   want.Scope.Host.Client,
+	})
 	requireNativeTerminalFailure(t, err, "WORKSPACE_MUTATION_STATE_CORRUPT")
 	if got != nil {
 		t.Fatal("missing chunk exposed an absent, partial or complete result")
@@ -351,20 +387,55 @@ func nativeProcessFixture(t *testing.T) (mutationrepo.Root, process.ConnectorSco
 		if !ok || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 			t.Fatal("invalid disposable directory")
 		}
-		return authority.RootIdentity{Device: strconv.FormatUint(uint64(stat.Dev), 10), Inode: strconv.FormatUint(stat.Ino, 10)}
+		return authority.RootIdentity{
+			Device: strconv.FormatUint(uint64(stat.Dev), 10),
+			Inode:  strconv.FormatUint(stat.Ino, 10),
+		}
 	}
 	id := physical(root)
 	device, _ := strconv.ParseUint(id.Device, 10, 64)
 	inode, _ := strconv.ParseUint(id.Inode, 10, 64)
-	binding := mutationrepo.Root{Path: root, Device: device, Inode: inode, OwnerUID: uint32(os.Geteuid())}
+	binding := mutationrepo.Root{
+		Path:     root,
+		Device:   device,
+		Inode:    inode,
+		OwnerUID: uint32(os.Geteuid()),
+	}
 	scope := process.ConnectorScope{
-		Host:    connector.Host{Client: identity.ChatGPT, ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("a", 64), ConnectorGeneration: 18446744073709551615},
-		OwnerID: "owner", ComputerID: "computer", ComputerGeneration: 3, Generation: 1, CallID: "call",
+		Host: connector.Host{
+			Client:              identity.ChatGPT,
+			ProfileID:           "profile",
+			BackendGeneration:   "backend",
+			BuildID:             "build",
+			RuntimeID:           "runtime",
+			LaunchDigest:        strings.Repeat("a", 64),
+			ConnectorGeneration: 18446744073709551615,
+		},
+		OwnerID:            "owner",
+		ComputerID:         "computer",
+		ComputerGeneration: 3,
+		Generation:         1,
+		CallID:             "call",
 	}
 	workspace := filepath.Join(root, "workspace")
 	intent := process.Intent{OperationID: "operation",
-		Binding:  authority.Binding{Identity: authority.Identity{OwnerID: scope.OwnerID, SessionID: "session", TaskID: "execution-scope", TaskEpoch: 1}, ParticipantID: "participant", TurnID: "turn"},
-		Seal:     process.Seal{Digest: strings.Repeat("b", 64), WorkspaceID: "workspace", Root: workspace, Cwd: workspace, RootIdentity: physical(workspace)},
+		Binding: authority.Binding{
+			Identity: authority.Identity{
+				OwnerID:   scope.OwnerID,
+				SessionID: "session",
+				TaskID:    "execution-scope",
+				TaskEpoch: 1,
+			},
+			ParticipantID: "participant",
+			TurnID:        "turn",
+		},
+		Seal: process.Seal{
+			Digest:       strings.Repeat("b", 64),
+			WorkspaceID:  "workspace",
+			Root:         workspace,
+			Cwd:          workspace,
+			RootIdentity: physical(workspace),
+		},
 		Deadline: time.Unix(1700000000, 123456789),
 	}
 	return binding, scope, intent
@@ -384,7 +455,7 @@ func openProcessRepository(t *testing.T, root mutationrepo.Root) *mutationrepo.R
 	return r
 }
 
-func reserveProcess(t *testing.T, r *mutationrepo.Repo, scope process.ConnectorScope, intent process.Intent, want repo.ReservationStatus) {
+func reserveProcess(t *testing.T, r *mutationrepo.Repo, scope process.ConnectorScope, intent process.Intent, want repoport.ReservationStatus) {
 	t.Helper()
 	selected, err := r.ConnectorProcessReservation(scope)
 	if err != nil {
@@ -417,7 +488,7 @@ func processRecord(t *testing.T, root mutationrepo.Root) ([]byte, string) {
 func TestNativeConnectorProcessReservationPersistsAcrossKnownClose(t *testing.T) {
 	root, scope, intent := nativeProcessFixture(t)
 	r := openProcessRepository(t, root)
-	reserveProcess(t, r, scope, intent, repo.Reserved)
+	reserveProcess(t, r, scope, intent, repoport.Reserved)
 	original, name := processRecord(t, root)
 	// Independent published operation-key formula: changing the action must not
 	// provide another namespace for the same external connector operation.
@@ -432,12 +503,12 @@ func TestNativeConnectorProcessReservationPersistsAcrossKnownClose(t *testing.T)
 	if json.Unmarshal(original, &envelope) != nil || envelope.Version != 4 || envelope.Kind != "workspace_connector_process" {
 		t.Fatal("record is not the explicit process reservation format")
 	}
-	reserveProcess(t, r, scope, intent, repo.Existing)
+	reserveProcess(t, r, scope, intent, repoport.Existing)
 	if err := r.Close(); err != nil {
 		t.Fatal(err)
 	}
 	next := openProcessRepository(t, root)
-	reserveProcess(t, next, scope, intent, repo.Existing)
+	reserveProcess(t, next, scope, intent, repoport.Existing)
 	changed := scope
 	changed.Host.BackendGeneration = "successor-backend"
 	selected, err := next.ConnectorProcessReservation(changed)
@@ -459,26 +530,47 @@ func TestNativeConnectorProcessSharesWriteEditOperationFence(t *testing.T) {
 			root, scope, intent := nativeProcessFixture(t)
 			r := openProcessRepository(t, root)
 			state, err := mutation.NewPrepared(mutation.Binding{
-				Identity:           mutation.Identity{Scope: mutation.ScopeConnector, OperationID: intent.OperationID, OwnerID: scope.OwnerID, ProfileID: scope.Host.ProfileID, ComputerID: scope.ComputerID},
-				ComputerGeneration: scope.ComputerGeneration, WorkspaceID: intent.Seal.WorkspaceID, RelativePath: "note.md", RequestDigest: strings.Repeat("c", 64),
-				Connector: mutation.ConnectorOrigin{Client: identity.ChatGPT, BuildID: scope.Host.BuildID, BackendGeneration: scope.Host.BackendGeneration, RuntimeID: scope.Host.RuntimeID, ConnectorGeneration: scope.Host.ConnectorGeneration,
-					SessionID: intent.Binding.SessionID, TaskID: intent.Binding.TaskID, TaskEpoch: intent.Binding.TaskEpoch, ParticipantID: intent.Binding.ParticipantID, TurnID: intent.Binding.TurnID,
-					CallID: scope.CallID, Generation: scope.Generation, Operation: mutation.WriteKind},
+				Identity: mutation.Identity{
+					Scope:       mutation.ScopeConnector,
+					OperationID: intent.OperationID,
+					OwnerID:     scope.OwnerID,
+					ProfileID:   scope.Host.ProfileID,
+					ComputerID:  scope.ComputerID,
+				},
+				ComputerGeneration: scope.ComputerGeneration,
+				WorkspaceID:        intent.Seal.WorkspaceID,
+				RelativePath:       "note.md",
+				RequestDigest:      strings.Repeat("c", 64),
+				Connector: mutation.ConnectorOrigin{
+					Client:              identity.ChatGPT,
+					BuildID:             scope.Host.BuildID,
+					BackendGeneration:   scope.Host.BackendGeneration,
+					RuntimeID:           scope.Host.RuntimeID,
+					ConnectorGeneration: scope.Host.ConnectorGeneration,
+					SessionID:           intent.Binding.SessionID,
+					TaskID:              intent.Binding.TaskID,
+					TaskEpoch:           intent.Binding.TaskEpoch,
+					ParticipantID:       intent.Binding.ParticipantID,
+					TurnID:              intent.Binding.TurnID,
+					CallID:              scope.CallID,
+					Generation:          scope.Generation,
+					Operation:           mutation.WriteKind,
+				},
 			})
 			if err != nil {
 				t.Fatal(err)
 			}
 			if first == "process" {
-				reserveProcess(t, r, scope, intent, repo.Reserved)
+				reserveProcess(t, r, scope, intent, repoport.Reserved)
 			} else {
 				admitted, err := r.Admit(context.Background(), state)
-				if err != nil || admitted.Status != repo.MutationAdmitted {
+				if err != nil || admitted.Status != repoport.MutationAdmitted {
 					t.Fatal("original mutation reservation", err)
 				}
 			}
 			original, name := processRecord(t, root)
 			if first == "process" {
-				if got, err := r.Admit(context.Background(), state); err != nil || got.Status != repo.MutationHeld || got.Record != nil {
+				if got, err := r.Admit(context.Background(), state); err != nil || got.Status != repoport.MutationHeld || got.Record != nil {
 					t.Fatal("process operation ID admitted a write", got, err)
 				}
 			} else {

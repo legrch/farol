@@ -4,8 +4,8 @@ import (
 	"context"
 	"strconv"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
@@ -13,7 +13,7 @@ import (
 
 // Lease checks whether the receipt can be pinned, even after withdrawal.
 // Only the lease retains the approval and checks it at every use.
-func (s *Capability) Lease(ctx context.Context, record identity.Publication) (capability.CurrentOwnerApproval, error) {
+func (s *Capability) Lease(ctx context.Context, record identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
 	leased, err := s.lease(ctx, record)
 	if err != nil {
 		return nil, err
@@ -29,7 +29,11 @@ func (s *Capability) lease(ctx context.Context, record identity.Publication) (*l
 	if unknown || p == nil || p.Publication != record {
 		return nil, s.disclosed(false, s.unavailable())
 	}
-	return &lease{root: s, publication: record, approval: p.Approval}, nil
+	return &lease{
+		root:        s,
+		publication: record,
+		approval:    p.Approval,
+	}, nil
 }
 
 // lease is the fixed Settings lease over one current publication. One Settings
@@ -45,7 +49,7 @@ type lease struct {
 	observed    bool
 }
 
-var _ capability.CurrentOwnerApproval = (*lease)(nil)
+var _ capabilityport.CurrentOwnerApproval = (*lease)(nil)
 
 // WithCurrent runs inspect over an independent copy of the owner approval
 // while the publication is still the leased one, holding the approval
@@ -67,7 +71,7 @@ func (l *lease) WithCurrent(ctx context.Context, inspect func(*authority.Approva
 	if err != nil || published == 0 {
 		return s.unavailable()
 	}
-	return s.store.WithOwnerApproval(ctx, func(status repo.ApprovalStatus, current *authority.Approval) error {
+	return s.store.WithOwnerApproval(ctx, func(status repoport.ApprovalStatus, current *authority.Approval) error {
 		// Access owner -> activation -> root state, matching the existing join.
 		return s.WithCurrent(ctx, func(held publication.Current) error {
 			named := s.identity()

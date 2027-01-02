@@ -3,11 +3,11 @@ package admission
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
-func (r *Route) Progress(ctx context.Context, p repo.ProgressParams) error {
+func (r *Route) Progress(ctx context.Context, p repoport.ProgressParams) error {
 	o := r.owner
 	o.write.Lock()
 	defer o.write.Unlock()

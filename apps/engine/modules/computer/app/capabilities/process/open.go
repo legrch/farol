@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -14,7 +14,7 @@ import (
 // adapter and here. Callers cannot replace its lease, prepared launch, deadline,
 // task/turn or participant on reconnect. There is no setter, restore path, new
 // journal or retrospective identity binding.
-func (c *Capability) Open(start capability.ProcessStart) (capability.Process, error) {
+func (c *Capability) Open(start capabilityport.ProcessStart) (capabilityport.Process, error) {
 	selected, original := start.Scope, start.Lease
 	if original == nil || !selected.Valid() {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
@@ -23,7 +23,12 @@ func (c *Capability) Open(start capability.ProcessStart) (capability.Process, er
 	if b.OwnerID != selected.OwnerID {
 		return nil, authority.Fail("AUTHORITY_OWNER_MISMATCH", "task-grant")
 	}
-	lease := &connectorExecution{Execution: original, selected: selected, binding: b, deadline: original.Deadline()}
+	lease := &connectorExecution{
+		Execution: original,
+		selected:  selected,
+		binding:   b,
+		deadline:  original.Deadline(),
+	}
 	gate, clock := c.d.Gate(), c.d.Clock()
 	if !identifier(start.OperationID) || start.Prepared == nil || start.Reservations == nil || gate == nil || clock == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
@@ -34,14 +39,27 @@ func (c *Capability) Open(start capability.ProcessStart) (capability.Process, er
 	if !identifier(binding.OwnerID) || !identifier(binding.SessionID) || !identifier(binding.TaskID) || !identifier(binding.ParticipantID) || !identifier(binding.TurnID) || !seal.Valid() || deadline.UnixMilli() <= 0 {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
-	return &live{lease: lease, background: start.Background, prepared: start.Prepared, connector: selected, reservations: start.Reservations, gate: gate, clock: clock,
-		intent: process.Intent{OperationID: start.OperationID, Binding: binding, Seal: seal, Deadline: deadline}}, nil
+	return &live{
+		lease:        lease,
+		background:   start.Background,
+		prepared:     start.Prepared,
+		connector:    selected,
+		reservations: start.Reservations,
+		gate:         gate,
+		clock:        clock,
+		intent: process.Intent{
+			OperationID: start.OperationID,
+			Binding:     binding,
+			Seal:        seal,
+			Deadline:    deadline,
+		},
+	}, nil
 }
 
 // Bind the original Computer selection to all original execution snapshots.
 // This wrapper never admits, renews or changes the captured execution deadline.
 type connectorExecution struct {
-	capability.Execution
+	capabilityport.Execution
 	selected process.ConnectorScope
 	binding  authority.Binding
 	deadline time.Time

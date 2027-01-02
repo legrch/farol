@@ -9,15 +9,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/netgex/rpc"
+
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	operationscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	system "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
-	"github.com/legrch/netgex/rpc"
 )
 
 const writer = "1790000000000-00000000-0000-4000-8000-000000000001"
@@ -41,7 +42,7 @@ func (m *memory) Append(entries []audit.Entry) error {
 	return nil
 }
 func (m *memory) Prune() error { return nil }
-func (m *memory) Read(repo.ReadParams) audit.Read {
+func (m *memory) Read(repoport.ReadParams) audit.Read {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return audit.Read{Entries: append([]audit.Entry(nil), m.entries...)}
@@ -49,7 +50,7 @@ func (m *memory) Read(repo.ReadParams) audit.Read {
 func (m *memory) Mark(...string) (string, bool)         { return "", false }
 func (m *memory) Labels() []audit.Label                 { return m.labels }
 func (m *memory) SaveLabels(labels []audit.Label) error { m.labels = labels; return nil }
-func (m *memory) SaveCounters(p repo.SaveCountersParams) error {
+func (m *memory) SaveCounters(p repoport.SaveCountersParams) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.counted = p.Counters
@@ -62,8 +63,13 @@ type clock struct{}
 
 func (clock) Now() time.Time { return time.UnixMilli(1_790_000_000_000) }
 
-func composed(store repo.Audit) *auditcap.Capability {
-	return auditcap.New(auditcap.Deps{Repository: store, Clock: clock{}, Limits: audit.Kept, Gate: &sync.Mutex{}})
+func composed(store repoport.Audit) *auditcap.Capability {
+	return auditcap.New(auditcap.Deps{
+		Repository: store,
+		Clock:      clock{},
+		Limits:     audit.Kept,
+		Gate:       &sync.Mutex{},
+	})
 }
 
 // hurried are the timers of the system with other lengths for some waits.
@@ -117,12 +123,21 @@ func bound(t *testing.T, served *Server, procedures ...string) map[string]rpc.Me
 func openedWith(t *testing.T, log *auditcap.Capability) opened {
 	t.Helper()
 	timers := &hurried{ticks: make(chan time.Time)}
-	lifetime := operations.New(t.Context(), operations.Deps{Log: log, Timers: timers, Gate: &sync.Mutex{}, Now: clock{}.Now, Stored: true})
+	lifetime := operationscap.New(t.Context(), operationscap.Deps{
+		Log:    log,
+		Timers: timers,
+		Gate:   &sync.Mutex{},
+		Now:    clock{}.Now,
+		Stored: true,
+	})
 	pipes, err := Open(lifetime)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return opened{Pipes: pipes, hurried: timers}
+	return opened{
+		Pipes:   pipes,
+		hurried: timers,
+	}
 }
 
 func call(t *testing.T, methods map[string]envelope.Method, method, body string) (string, string, map[string]any) {
@@ -131,7 +146,10 @@ func call(t *testing.T, methods map[string]envelope.Method, method, body string)
 	if !ok || !handler.Concurrent {
 		t.Fatal("not a concurrent method", method)
 	}
-	out, err := handler.Handle(context.Background(), envelope.Request{RequestID: "r", Body: []byte(body)})
+	out, err := handler.Handle(context.Background(), envelope.Request{
+		RequestID: "r",
+		Body:      []byte(body),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,15 +223,29 @@ func TestEveryAnswerIsSpelledAsTheWireSpellsIt(t *testing.T) {
 		computerv1connect.AuditServiceNoticeProcedure, computerv1connect.AuditServiceFlushProcedure, computerv1connect.AuditServiceLookupProcedure), peer{})
 	stage, reason := "stage", "reason"
 	for _, tc := range []struct {
-		method, body string
-		want         any
+		method string
+		body   string
+		want   any
 	}{
 		{"operation.log.append", `{"writer":"w","entries":[]}`, wire.OperationLogAppendResponse{Entries: []string{"kept", "refused"}}},
-		{"operation.log.labels", `{}`, wire.OperationLogLabelsResponse{Workspaces: []wire.OperationLogWorkspace{{Id: "ws", Label: "<Docs>"}}, Saved: true}},
+		{"operation.log.labels", `{}`, wire.OperationLogLabelsResponse{
+			Workspaces: []wire.OperationLogWorkspace{{
+				Id:    "ws",
+				Label: "<Docs>",
+			}},
+			Saved: true,
+		}},
 		{"operation.log.interrupted", `{}`, wire.OperationLogInterruptedResponse{}},
-		{"operation.log.flush", `{"writer":"w","closing":false}`, wire.OperationLogFlushResponse{Saved: true, Drained: true}},
+		{"operation.log.flush", `{"writer":"w","closing":false}`, wire.OperationLogFlushResponse{
+			Saved:   true,
+			Drained: true,
+		}},
 		{"operation.log.flush", `{"writer":"w","closing":true}`, wire.OperationLogFlushResponse{Saved: true}},
-		{"operation.log.lookup", lookupBody, wire.OperationLogLookupResponse{Status: "found", Stage: &stage, Reason: &reason}},
+		{"operation.log.lookup", lookupBody, wire.OperationLogLookupResponse{
+			Status: "found",
+			Stage:  &stage,
+			Reason: &reason,
+		}},
 	} {
 		out, err := methods[tc.method].Handle(t.Context(), envelope.Request{Body: []byte(tc.body)})
 		if err != nil || out.Status != "ok" || string(out.Data) != text(tc.want) {

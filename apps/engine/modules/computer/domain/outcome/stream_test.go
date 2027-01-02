@@ -14,12 +14,13 @@ import (
 
 func TestCut(t *testing.T) {
 	for name, test := range map[string]struct {
-		part            string
-		offset          uint64
-		more            bool
-		length, skipped int
-		text            string
-		plain           bool
+		part    string
+		offset  uint64
+		more    bool
+		length  int
+		skipped int
+		text    string
+		plain   bool
 	}{
 		"plain":                 {"abc", 0, true, 3, 0, "abc", true},
 		"empty":                 {"", 5, true, 0, 0, "", true},
@@ -65,7 +66,12 @@ func FuzzCut(f *testing.F) {
 
 func TestCommand(t *testing.T) {
 	look := func(state, root, stdout string, total int) *document.Object {
-		pair := func(key string, value any) document.Pair { return document.Pair{Key: key, Value: value} }
+		pair := func(key string, value any) document.Pair {
+			return document.Pair{
+				Key:   key,
+				Value: value,
+			}
+		}
 		return document.New(pair("state", state), pair("rootState", root),
 			pair("stdoutBase64", base64.StdEncoding.EncodeToString([]byte(stdout))), pair("stdoutOffset", "0"),
 			pair("stdoutNext", strconv.Itoa(len(stdout))), pair("stdoutBytes", strconv.Itoa(total)),
@@ -83,14 +89,19 @@ func TestCommand(t *testing.T) {
 		t.Errorf("%s %q", document.Compact(data), notes)
 	}
 	for text, want := range map[string]bool{
-		"fatal: not a git repository: /x\n": true, "ok\nfatal: gitfile does not point to a valid repository: /x": true,
-		"fatal: not a git repository: '/x'": false, "a fatal: not a git repository: /x": false,
+		"fatal: not a git repository: /x\n":                           true,
+		"ok\nfatal: gitfile does not point to a valid repository: /x": true,
+		"fatal: not a git repository: '/x'":                           false,
+		"a fatal: not a git repository: /x":                           false,
 	} {
 		if _, notes = command(look("terminal", "exited", text, len(text))); (len(notes) == 1) != want {
 			t.Errorf("%q: %q", text, notes)
 		}
 	}
-	for root, want := range map[string]string{"running": "Farol cannot tell", "exited": "The command ended with"} {
+	for root, want := range map[string]string{
+		"running": "Farol cannot tell",
+		"exited":  "The command ended with",
+	} {
 		if _, notes = command(look("unknown", root, "", 0)); len(notes) != 1 || !strings.HasPrefix(notes[0], want) {
 			t.Errorf("%s: %q", root, notes)
 		}
@@ -98,7 +109,12 @@ func TestCommand(t *testing.T) {
 }
 
 func TestDecimal(t *testing.T) {
-	for text, want := range map[string]uint64{"0": 0, "9007199254740993": 9007199254740993, "18446744073709551616": math.MaxUint64, "x": 0} {
+	for text, want := range map[string]uint64{
+		"0":                    0,
+		"9007199254740993":     9007199254740993,
+		"18446744073709551616": math.MaxUint64,
+		"x":                    0,
+	} {
 		if Decimal(text) != want {
 			t.Error(text, Decimal(text))
 		}

@@ -7,7 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
@@ -19,7 +19,9 @@ type ApproveCommand struct {
 }
 
 // ApproveResult is the approval's receipt.
-type ApproveResult struct{ Approved Approved }
+type ApproveResult struct {
+	Approved Approved
+}
 
 // Approve is called only for an explicit owner confirmation; observation alone
 // never approves an account. The private grant belongs to the original preview,
@@ -65,7 +67,13 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResu
 	expires, _ := strconv.ParseUint(in.ExpiresAtMillis, 10, 64)
 	// A known policy refusal precedes grant creation. The claim stays consumed:
 	// it does not authorize automatic retry.
-	if err = account.Approve(ctx, id, 0, peer.IntentObservation{State: in.State, Source: in.Source, PrincipalKey: in.PrincipalKey, ObservedAtMillis: observed, ExpiresAtMillis: expires}); err != nil {
+	if err = account.Approve(ctx, id, 0, peerport.IntentObservation{
+		State:            in.State,
+		Source:           in.Source,
+		PrincipalKey:     in.PrincipalKey,
+		ObservedAtMillis: observed,
+		ExpiresAtMillis:  expires,
+	}); err != nil {
 		return nil, err
 	}
 	c.account = account
@@ -76,7 +84,10 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResu
 		s.deps.Root.Poison()
 		return nil, errAccountUnconfirmed
 	}
-	approved := Approved{ApprovalID: id, PrincipalKey: in.ConfirmedPrincipalKey}
+	approved := Approved{
+		ApprovalID:   id,
+		PrincipalKey: in.ConfirmedPrincipalKey,
+	}
 	retained := approved
 	c.accountInput, c.accountReceipt = &in, &retained
 	return &ApproveResult{Approved: approved}, nil
@@ -87,10 +98,16 @@ var errAccountUnconfirmed = errors.New("read_intent_account_unconfirmed")
 // Confirmation is the owner's explicit word on one retained account
 // observation, kept exactly as it was sent so that a replay compares exactly.
 type Confirmation struct {
-	ConfirmedPrincipalKey             string
-	State, Source, PrincipalKey       string
-	ObservedAtMillis, ExpiresAtMillis string
+	ConfirmedPrincipalKey string
+	State                 string
+	Source                string
+	PrincipalKey          string
+	ObservedAtMillis      string
+	ExpiresAtMillis       string
 }
 
 // Approved is the receipt of an approval. Copying it selects no grant.
-type Approved struct{ ApprovalID, PrincipalKey string }
+type Approved struct {
+	ApprovalID   string
+	PrincipalKey string
+}

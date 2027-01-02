@@ -6,14 +6,18 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // A client over nothing served would end as one of unknown outcome: no start,
 // the owner's included, reaches it before the change is made again.
 func TestNoStartReachesAClientWhileAccessIsWithheld(t *testing.T) {
-	for name, command := range map[string]connector.StartIntent{"a start": connector.StartByOwner, "a repair": connector.RepairByOwner, "a resume": connector.ResumeAtLaunch} {
+	for name, command := range map[string]connector.StartIntent{
+		"a start":  connector.StartByOwner,
+		"a repair": connector.RepairByOwner,
+		"a resume": connector.ResumeAtLaunch,
+	} {
 		w, s := newWorld(t, "stopped")
 		w.withheld = true
 		outcome := run(t, s, command)
@@ -27,7 +31,10 @@ func TestNoStartReachesAClientWhileAccessIsWithheld(t *testing.T) {
 // A released Stop binds the owner's own start in nothing, and every other one
 // entirely: nothing but his click connects over what it left.
 func TestOnlyTheOwnersStartConnectsOverAReleasedStop(t *testing.T) {
-	for name, command := range map[string]connector.StartIntent{"a resume": connector.ResumeAtLaunch, "a resume that repairs": connector.RepairAtLaunch} {
+	for name, command := range map[string]connector.StartIntent{
+		"a resume":              connector.ResumeAtLaunch,
+		"a resume that repairs": connector.RepairAtLaunch,
+	} {
 		w, s := newWorld(t, "stopped")
 		w.answers["original-stop"] = "released"
 		outcome := run(t, s, command)
@@ -78,11 +85,14 @@ func TestAHeldStartRequiresWhatItsCallerHolds(t *testing.T) {
 // An exhausted limit is a certain refusal: nothing is stopped, sent or written,
 // and the next start is a start like any other.
 func TestAStartBeyondTheLimitIsRefusedWithNothingTouched(t *testing.T) {
-	for name, command := range map[string]connector.StartIntent{"a start": connector.StartByOwner, "a resume": connector.ResumeAtLaunch} {
+	for name, command := range map[string]connector.StartIntent{
+		"a start":  connector.StartByOwner,
+		"a resume": connector.ResumeAtLaunch,
+	} {
 		w, s := newWorld(t, "stopped")
 		w.answers["limit"] = "reached"
 		outcome := run(t, s, command)
-		if outcome.Status != connector.RecordRefused || outcome.Code != capability.CodeStartLimit || outcome.RetryAt != reopens ||
+		if outcome.Status != connector.RecordRefused || outcome.Code != capabilityport.CodeStartLimit || outcome.RetryAt != reopens ||
 			!slices.Equal(w.calls(), []string{"original-stop"}) {
 			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
 		}
@@ -94,7 +104,7 @@ func TestAStartBeyondTheLimitIsRefusedWithNothingTouched(t *testing.T) {
 	w, s, _ := lost(t)
 	w.answers["limit"] = "reached"
 	outcome := run(t, s, connector.RepairByOwner)
-	if outcome.Status != connector.RecordRefused || outcome.Code != capability.CodeStartLimit || !w.running || len(w.orders) != 0 {
+	if outcome.Status != connector.RecordRefused || outcome.Code != capabilityport.CodeStartLimit || !w.running || len(w.orders) != 0 {
 		t.Fatal("a repair beyond the limit stopped what runs:", outcome.Status, outcome.Code, w.calls())
 	}
 	// A recovery stops what it lost first: that is recorded, and the start after
@@ -102,7 +112,7 @@ func TestAStartBeyondTheLimitIsRefusedWithNothingTouched(t *testing.T) {
 	w, s, original := lost(t)
 	w.answers["limit"] = "reached"
 	recovered := recovery(t, s, original)
-	if recovered.Status != connector.RecordRefused || recovered.Code != capability.CodeStartLimit || len(w.opened) != 0 || w.called("runtime:unknown") {
+	if recovered.Status != connector.RecordRefused || recovered.Code != capabilityport.CodeStartLimit || len(w.opened) != 0 || w.called("runtime:unknown") {
 		t.Fatal(recovered.Status, recovered.Code, w.calls())
 	}
 }

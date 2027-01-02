@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/pkg/lease"
 )
 
@@ -43,7 +43,7 @@ func TestAdmissionIsTheAdmissionRole(t *testing.T) {
 	}
 	must(t, hold.Verify())
 	must(t, os.Remove(path))
-	if err := hold.Verify(); !errors.Is(err, client.ErrLeaseLost) {
+	if err := hold.Verify(); !errors.Is(err, clientport.ErrLeaseLost) {
 		t.Fatal(err)
 	}
 	must(t, hold.Release())
@@ -59,15 +59,15 @@ func TestAdmissionPublishesThePortsValues(t *testing.T) {
 	must(t, err)
 	must(t, os.MkdirAll(directory, 0o700))
 	must(t, os.Chmod(directory, 0o755))
-	if hold, busy, err := admission.Acquire(context.Background()); hold != nil || busy || !errors.Is(err, client.ErrLeaseUnsafe) {
+	if hold, busy, err := admission.Acquire(context.Background()); hold != nil || busy || !errors.Is(err, clientport.ErrLeaseUnsafe) {
 		t.Fatal(hold, busy, err)
 	}
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, _, err := admission.Acquire(cancelled); !errors.Is(err, context.Canceled) || errors.Is(err, client.ErrLeaseUnavailable) {
+	if _, _, err := admission.Acquire(cancelled); !errors.Is(err, context.Canceled) || errors.Is(err, clientport.ErrLeaseUnavailable) {
 		t.Fatal(err)
 	}
-	if err := published(errors.Join(lease.ErrUnavailable, os.ErrClosed)); !errors.Is(err, client.ErrLeaseUnavailable) || !errors.Is(err, os.ErrClosed) {
+	if err := published(errors.Join(lease.ErrUnavailable, os.ErrClosed)); !errors.Is(err, clientport.ErrLeaseUnavailable) || !errors.Is(err, os.ErrClosed) {
 		t.Fatal(err)
 	}
 }

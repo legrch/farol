@@ -3,15 +3,18 @@ package boot
 import (
 	"io"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
 	"github.com/legrch/netgex/command"
+
+	launchcli "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
 )
 
 // BuildID is set by the build via -ldflags; it cannot be overridden by a client.
 var BuildID = "development"
 
 // App is the engine as one start of it takes its arguments. It owns nothing.
-type App struct{ commands command.Table }
+type App struct {
+	commands command.Table
+}
 
 // New builds the application: it registers every command and builds no graph.
 func New() (*App, error) {
@@ -26,5 +29,5 @@ func New() (*App, error) {
 // stdout. Anything else answers with the usage line and writes nothing to
 // stdout.
 func (a *App) Run(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-	return launch.Dispatch(a.commands, args, in, out, diagnostics)
+	return launchcli.Dispatch(a.commands, args, in, out, diagnostics)
 }

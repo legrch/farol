@@ -12,9 +12,10 @@ import (
 
 // listening answers one address and records what else it is asked.
 type listening struct {
-	path, token string
-	failure     error
-	asked       []string
+	path    string
+	token   string
+	failure error
+	asked   []string
 }
 
 func (l *listening) Address() (string, string) { return l.path, l.token }
@@ -32,11 +33,29 @@ func (l *listening) PublishLaunch(_ context.Context, data []byte) (string, strin
 }
 
 func TestTransportOfAStartedListenerIsTheEndpointOfItsBinding(t *testing.T) {
-	binding := wire.ComputerConnectorBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "9007199254740993"}
-	held := &listening{path: "/fixture.sock", token: "token"}
+	binding := wire.ComputerConnectorBinding{
+		BuildId:             "build",
+		ProfileId:           "profile",
+		BackendGeneration:   "backend",
+		RuntimeId:           "runtime",
+		ConnectorGeneration: "9007199254740993",
+	}
+	held := &listening{
+		path:  "/fixture.sock",
+		token: "token",
+	}
 	transport := transportOf(binding, held)
-	want := connector.Endpoint{SocketPath: "/fixture.sock", Token: "token",
-		Binding: identity.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "9007199254740993"}}
+	want := connector.Endpoint{
+		SocketPath: "/fixture.sock",
+		Token:      "token",
+		Binding: identity.Binding{
+			BuildID:             "build",
+			ProfileID:           "profile",
+			BackendGeneration:   "backend",
+			RuntimeID:           "runtime",
+			ConnectorGeneration: "9007199254740993",
+		},
+	}
 	if got := transport.Endpoint(); got != want {
 		t.Fatal("endpoint", got)
 	}
@@ -48,7 +67,10 @@ func TestTransportOfAStartedListenerIsTheEndpointOfItsBinding(t *testing.T) {
 func TestTransportOfAFailedStartHasTheZeroEndpointAndTheListenersRefusals(t *testing.T) {
 	refused := errors.New("refused")
 	held := &listening{failure: refused}
-	transport := transportOf(wire.ComputerConnectorBinding{BuildId: "build", RuntimeId: "runtime"}, held)
+	transport := transportOf(wire.ComputerConnectorBinding{
+		BuildId:   "build",
+		RuntimeId: "runtime",
+	}, held)
 	if got := transport.Endpoint(); got != (connector.Endpoint{}) {
 		t.Fatal("endpoint of a failed start", got)
 	}

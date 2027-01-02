@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/tests/support/commandfixture"
 )
@@ -21,7 +21,10 @@ func TestAuditDisclosesOnlyAnAcknowledgedOriginal(t *testing.T) {
 		},
 		// The same acknowledged attempt held under another operation ID.
 		"foreign-operation": func(h *harness, p *Attempt, q *auditQuery) {
-			h.l.Records["other"] = &commandfixture.Record[*Attempt]{Attempt: p, Settled: true}
+			h.l.Records["other"] = &commandfixture.Record[*Attempt]{
+				Attempt: p,
+				Settled: true,
+			}
 			q.OperationID = "other"
 		},
 		"foreign-build":   func(_ *harness, _ *Attempt, q *auditQuery) { q.BuildID = "foreign" },
@@ -34,14 +37,18 @@ func TestAuditDisclosesOnlyAnAcknowledgedOriginal(t *testing.T) {
 			}
 			// Not p.execution.Result, which the release of the output replaces meanwhile.
 			scope := p.execution.Origin
-			query := auditQuery{OperationID: "operation", BuildID: scope.Host.BuildID, RuntimeID: scope.Host.RuntimeID}
+			query := auditQuery{
+				OperationID: "operation",
+				BuildID:     scope.Host.BuildID,
+				RuntimeID:   scope.Host.RuntimeID,
+			}
 			if end, observed := h.c.audit(query); !observed || end.OperationID != "operation" {
 				t.Fatal("acknowledged original was not audited", end)
 			}
 			if details, available := h.c.details(context.Background(), query); !available {
 				t.Fatal("acknowledged original had no details", details)
 			}
-			h.l.With(func(repo.LedgerHeld[*Attempt]) { change(h, p, &query) })
+			h.l.With(func(repoport.LedgerHeld[*Attempt]) { change(h, p, &query) })
 			if end, observed := h.c.audit(query); observed {
 				t.Fatal("audit disclosed", end)
 			}
@@ -59,7 +66,11 @@ func TestProcessEndIsReadOnlyInItsLifetimeAndWhereItWasObserved(t *testing.T) {
 	}
 	root := rootOver(h, &rootRecords{view: h.l})
 	host := h.inspect(p).Result.Scope.Host
-	reference := audit.Reference{OperationID: "operation", BuildID: host.BuildID, RuntimeID: host.RuntimeID}
+	reference := audit.Reference{
+		OperationID: "operation",
+		BuildID:     host.BuildID,
+		RuntimeID:   host.RuntimeID,
+	}
 	if fact, observed := root.ProcessEnd(context.Background(), reference); !observed || fact.OperationID != "operation" || fact.BuildID != host.BuildID || fact.RuntimeID != host.RuntimeID || fact.Details == nil || fact.Damaged {
 		t.Fatal("the end", fact, observed)
 	}

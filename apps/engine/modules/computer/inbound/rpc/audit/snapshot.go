@@ -19,9 +19,14 @@ func (s *Server) Snapshot(ctx context.Context, in *computerv1.OperationLogSnapsh
 	if err != nil {
 		return nil, err
 	}
-	out := &computerv1.OperationLogSnapshotResponse{Revision: result.Revision, Names: result.Names, Unchanged: result.Unchanged,
-		Entries:      append(append([]byte{'['}, bytes.Join(result.Entries, []byte{','})...), ']'),
-		CorruptLines: uint32(result.Corrupt), ReadIncomplete: result.Incomplete}
+	out := &computerv1.OperationLogSnapshotResponse{
+		Revision:       result.Revision,
+		Names:          result.Names,
+		Unchanged:      result.Unchanged,
+		Entries:        append(append([]byte{'['}, bytes.Join(result.Entries, []byte{','})...), ']'),
+		CorruptLines:   uint32(result.Corrupt),
+		ReadIncomplete: result.Incomplete,
+	}
 	// Empty bytes are no JSON: a page without counts has no such member.
 	if len(result.Counters) > 0 {
 		out.Diagnostics = result.Counters

@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -50,8 +50,10 @@ type ConnectionStopped struct {
 // start or a Stop is under way, and for good where a start begun after that
 // answer sent or wrote something.
 type ConnectionStop struct {
-	Owner, Renewed, Change bool
-	Since                  *uint64
+	Owner   bool
+	Renewed bool
+	Change  bool
+	Since   *uint64
 }
 
 // ConnectionEvent is one event of the host or the owner for the supervision.
@@ -75,7 +77,12 @@ const (
 // caller has the reservation and the slot, and Change that Farol asks it to give
 // back what a change of the folders ended. Resume says that the start or the
 // repair is that of the launch, which restores the saved runtime.
-type ConnectionStart struct{ Repair, Held, Change, Resume bool }
+type ConnectionStart struct {
+	Repair bool
+	Held   bool
+	Change bool
+	Resume bool
+}
 
 // ConnectionStarts is the owner of the connector's starts, stops and
 // supervision.
@@ -111,8 +118,10 @@ type LaunchFolders interface {
 // ConnectionLaunch is what the resume needs to know about the run that is
 // starting. Settled: the host and the approved folders allow a start.
 type ConnectionLaunch struct {
-	Environment, BuildEnvironment string
-	PreviousRunClean, Settled     bool
+	Environment      string
+	BuildEnvironment string
+	PreviousRunClean bool
+	Settled          bool
 	// Successor: this core takes the place of one whose end the desktop saw.
 	Successor bool
 }
@@ -182,7 +191,9 @@ type ConnectionKeys interface {
 
 // TunnelAdmission is the code that refuses what was asked of the tunnel, empty
 // where it is admitted.
-type TunnelAdmission struct{ Refused string }
+type TunnelAdmission struct {
+	Refused string
+}
 
 // TunnelJudgement is the code of what a sample found, empty for a healthy
 // transport. Evidence says that the sample is about the runtime: a refusal
@@ -221,5 +232,5 @@ type ConnectionHealth interface {
 
 // ConnectionCounters reads the polling counters of the sampled session.
 type ConnectionCounters interface {
-	Polling(ctx context.Context, binding identity.Binding, cycles, failures, lastSuccessMillis *uint64) (*client.ConnectorPolling, error)
+	Polling(ctx context.Context, binding identity.Binding, cycles, failures, lastSuccessMillis *uint64) (*clientport.ConnectorPolling, error)
 }

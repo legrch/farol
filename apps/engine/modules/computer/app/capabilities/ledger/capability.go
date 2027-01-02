@@ -18,7 +18,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 )
 
 // errDependencies reports an owner constructed without a required port.
@@ -30,7 +30,7 @@ var errDependencies = errors.New("operation: missing dependency")
 type Deps struct {
 	// Gate is one non-recursive lock. Lock blocks until it is held; Unlock releases exactly one held Lock.
 	Gate   gate.Gate
-	Claims *claim.Capability
+	Claims *claimcap.Capability
 	Ready  func() bool
 }
 
@@ -55,7 +55,15 @@ func New[M mutating, P supervised](d Deps, verify func(string) error) (*Capabili
 	out.mutations, err = newView(l, accessorsOf(verify,
 		func(r *row[M, P]) M { return r.Mutation },
 		func(a M) *row[M, P] {
-			return &row[M, P]{Workspace: a.Workspace(), Path: a.Path(), Generation: a.Generation(), Client: a.Client(), Pending: true, ConnectorScope: true, Mutation: a}
+			return &row[M, P]{
+				Workspace:      a.Workspace(),
+				Path:           a.Path(),
+				Generation:     a.Generation(),
+				Client:         a.Client(),
+				Pending:        true,
+				ConnectorScope: true,
+				Mutation:       a,
+			}
 		}))
 	if err != nil {
 		return nil, err
@@ -63,7 +71,13 @@ func New[M mutating, P supervised](d Deps, verify func(string) error) (*Capabili
 	out.processes, err = newView(l, accessorsOf(verify,
 		func(r *row[M, P]) P { return r.Process },
 		func(a P) *row[M, P] {
-			return &row[M, P]{Generation: a.Generation(), Client: a.Client(), Pending: true, ConnectorScope: true, Process: a}
+			return &row[M, P]{
+				Generation:     a.Generation(),
+				Client:         a.Client(),
+				Pending:        true,
+				ConnectorScope: true,
+				Process:        a,
+			}
 		}))
 	if err != nil {
 		return nil, err

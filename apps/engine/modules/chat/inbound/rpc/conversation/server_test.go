@@ -8,17 +8,18 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/retained"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/netgex/rpc"
+
+	retainedcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/retained"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	conversationsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 const (
@@ -27,10 +28,11 @@ const (
 )
 
 type shelf struct {
-	pending, review bool
-	record          *conversation.Record
-	answer          repo.SavedConversationWrite
-	err             error
+	pending bool
+	review  bool
+	record  *conversation.Record
+	answer  repoport.SavedConversationWrite
+	err     error
 	// reached counts the reads and the removals.
 	reached int
 }
@@ -40,34 +42,34 @@ func (s *shelf) Load(context.Context) (*conversation.Record, error) {
 	return s.record, s.err
 }
 
-func (s *shelf) SetAside(context.Context) repo.SavedConversationWrite {
+func (s *shelf) SetAside(context.Context) repoport.SavedConversationWrite {
 	s.record, s.err = nil, nil
 	return s.answer
 }
 
 func (s *shelf) Untold(context.Context) (bool, error) { return false, nil }
 
-func (s *shelf) Told(context.Context) repo.SavedConversationWrite { return s.answer }
+func (s *shelf) Told(context.Context) repoport.SavedConversationWrite { return s.answer }
 
-func (s *shelf) Save(_ context.Context, record conversation.Record) repo.SavedConversationWrite {
+func (s *shelf) Save(_ context.Context, record conversation.Record) repoport.SavedConversationWrite {
 	s.record = &record
 	return s.answer
 }
 
-func (s *shelf) Clear(context.Context) repo.SavedConversationWrite {
+func (s *shelf) Clear(context.Context) repoport.SavedConversationWrite {
 	s.reached++
 	return s.answer
 }
 
 // The shelf is also the read-only task's slot: pending holds a preview in it.
-func (s *shelf) Take() (*capability.Preview, error) {
+func (s *shelf) Take() (*capabilityport.Preview, error) {
 	if s.pending {
-		return &capability.Preview{}, nil
+		return &capabilityport.Preview{}, nil
 	}
 	return nil, nil
 }
 
-func (s *shelf) Release(*capability.Preview) {}
+func (s *shelf) Release(*capabilityport.Preview) {}
 
 // idle is a ledger with no shared operation.
 type idle struct{}
@@ -85,8 +87,8 @@ func (idle) Dismiss(context.Context) (operation.Record, string, error) {
 
 type noon struct{}
 
-func (noon) Now() time.Time                           { return time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC) }
-func (noon) After(time.Duration, func()) client.Alarm { return nil }
+func (noon) Now() time.Time                               { return time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC) }
+func (noon) After(time.Duration, func()) clientport.Alarm { return nil }
 
 type quiet struct{}
 
@@ -94,9 +96,15 @@ func (quiet) Println(...any) {}
 
 func savedMethods(t *testing.T, records *shelf) map[string]envelope.Method {
 	t.Helper()
-	record, err := retained.New(retained.Deps{
+	record, err := retainedcap.New(retainedcap.Deps{
 		Previews: records,
-		Settings: records, Gate: new(sync.Mutex), Records: records, Shared: idle{}, Clock: noon{}, Log: quiet{}})
+		Settings: records,
+		Gate:     new(sync.Mutex),
+		Records:  records,
+		Shared:   idle{},
+		Clock:    noon{},
+		Log:      quiet{},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +123,10 @@ func savedMethods(t *testing.T, records *shelf) map[string]envelope.Method {
 
 func ask(t *testing.T, methods map[string]envelope.Method, name, body string) (status, code, data string) {
 	t.Helper()
-	outcome, err := methods["chat.conversation."+name].Handle(context.Background(), envelope.Request{OperationID: "effect", Body: json.RawMessage(body)})
+	outcome, err := methods["chat.conversation."+name].Handle(context.Background(), envelope.Request{
+		OperationID: "effect",
+		Body:        json.RawMessage(body),
+	})
 	if err != nil {
 		t.Fatal(name, body, err)
 	}
@@ -134,7 +145,10 @@ func TestSavedNamesNoPlace(t *testing.T) {
 			t.Error(name, "is concurrent")
 		}
 		for _, body := range []string{`{"state":"/tmp/other"}`, `{"directory":"/tmp/other"}`, `[]`, ``} {
-			outcome, err := method.Handle(context.Background(), envelope.Request{OperationID: "effect", Body: json.RawMessage(body)})
+			outcome, err := method.Handle(context.Background(), envelope.Request{
+				OperationID: "effect",
+				Body:        json.RawMessage(body),
+			})
 			if err != nil || outcome.Status != "refused" {
 				t.Error(name, body, outcome, err)
 			}
@@ -148,13 +162,23 @@ func TestSavedNamesNoPlace(t *testing.T) {
 
 // A caller that left does not reach the record.
 func TestACallerThatLeftWritesNothing(t *testing.T) {
-	record := &conversation.Record{State: conversation.RecordRetained, OperationID: savedOperation, Address: savedAddress}
-	records := &shelf{record: record, answer: repo.SavedConversationWritten}
+	record := &conversation.Record{
+		State:       conversation.RecordRetained,
+		OperationID: savedOperation,
+		Address:     savedAddress,
+	}
+	records := &shelf{
+		record: record,
+		answer: repoport.SavedConversationWritten,
+	}
 	methods := savedMethods(t, records)
 	ctx, leave := context.WithCancel(t.Context())
 	leave()
 	for _, name := range []string{"recover", "remove"} {
-		out, err := methods["chat.conversation."+name].Handle(ctx, envelope.Request{OperationID: "effect", Body: json.RawMessage(`{}`)})
+		out, err := methods["chat.conversation."+name].Handle(ctx, envelope.Request{
+			OperationID: "effect",
+			Body:        json.RawMessage(`{}`),
+		})
 		if err != nil || out.Status != "refused" || out.Code != "CHATGPT_CONVERSATION_STATE_FAILED" || records.reached != 0 {
 			t.Error(name, out, err, records.reached)
 		}

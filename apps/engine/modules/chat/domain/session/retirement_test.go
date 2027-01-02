@@ -15,7 +15,14 @@ func TestResumeSourceRetirementCleanupOnlyFromTheRetirementStops(t *testing.T) {
 		{"CONTEXT_INVALID_TRANSITION", false},
 	} {
 		code := tc.code
-		s := Session{phase: Blocked, operation: &Operation{CheckpointID: &checkpoint, HostContextRef: &host}, blockedCode: &code}
+		s := Session{
+			phase: Blocked,
+			operation: &Operation{
+				CheckpointID:   &checkpoint,
+				HostContextRef: &host,
+			},
+			blockedCode: &code,
+		}
 		got, err := s.ResumeSourceRetirementCleanup()
 		if tc.ok != (err == nil) {
 			t.Errorf("%s: err %v", code, err)
@@ -29,9 +36,17 @@ func TestResumeSourceRetirementCleanupOnlyFromTheRetirementStops(t *testing.T) {
 func TestAProofNamesTheCompletedRequestAndItsOperation(t *testing.T) {
 	checkpoint, host, other := "c", "h", "another"
 	request := Request{"operation-1", RetainedAgent, "boundary-1"}
-	retired := Session{epoch: 1, phase: OldEpochRetired, operation: &Operation{
-		Request: request, SourceEpoch: 1, SummaryDispatch: ResultReceived, CheckpointID: &checkpoint, HostContextRef: &host,
-	}}
+	retired := Session{
+		epoch: 1,
+		phase: OldEpochRetired,
+		operation: &Operation{
+			Request:         request,
+			SourceEpoch:     1,
+			SummaryDispatch: ResultReceived,
+			CheckpointID:    &checkpoint,
+			HostContextRef:  &host,
+		},
+	}
 	next, err := retired.ActivateNextEpoch()
 	if err != nil || !retired.RetiredBy(next) {
 		t.Fatal(next, err)

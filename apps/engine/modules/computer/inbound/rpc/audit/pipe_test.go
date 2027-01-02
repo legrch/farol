@@ -13,7 +13,10 @@ import (
 
 func TestEveryMethodIsClosedAndRefusedWithoutADirectory(t *testing.T) {
 	log := openedWith(t, composed(nil))
-	for side, methods := range map[string]map[string]envelope.Method{"host": log.Host(), "socket": log.SocketFor(identity.ChatGPT, nil)} {
+	for side, methods := range map[string]map[string]envelope.Method{
+		"host":   log.Host(),
+		"socket": log.SocketFor(identity.ChatGPT, nil),
+	} {
 		want := []string{"operation.log.append", "operation.log.flush", "operation.log.labels", "operation.log.snapshot"}
 		if side == "socket" {
 			want[3] = "operation.log.lookup"
@@ -62,8 +65,15 @@ func TestPipesWithoutAnOwnerAreNoLog(t *testing.T) {
 		log   bool
 	}{
 		{"zero", Pipes{}, false},
-		{"methods alone", Pipes{Desktop: opened, Attached: opened}, false},
-		{"owned", Pipes{Owner: owned, Desktop: opened, Attached: opened}, true},
+		{"methods alone", Pipes{
+			Desktop:  opened,
+			Attached: opened,
+		}, false},
+		{"owned", Pipes{
+			Owner:    owned,
+			Desktop:  opened,
+			Attached: opened,
+		}, true},
 	} {
 		host, socket := tc.pipes.Host(), tc.pipes.SocketFor(identity.ChatGPT, nil)
 		if (host != nil) != tc.log || (socket != nil) != tc.log {

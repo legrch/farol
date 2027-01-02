@@ -5,32 +5,67 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
 // held keeps the query of the last read and what it answers with.
 type held struct {
-	query workspace.ReadQuery
+	query workspacesvc.ReadQuery
 	err   error
 }
 
-func (h *held) Read(_ context.Context, query workspace.ReadQuery) (*workspace.ReadResult, error) {
+func (h *held) Read(_ context.Context, query workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error) {
 	h.query = query
 	if h.err != nil {
 		return nil, h.err
 	}
-	return &workspace.ReadResult{Text: "text", Bytes: 4}, nil
+	return &workspacesvc.ReadResult{
+		Text:  "text",
+		Bytes: 4,
+	}, nil
 }
 
 func TestReadAsksForTheFileAndAnswersUnderTheNamesOfItsRequest(t *testing.T) {
 	owner := &held{}
-	request := ReadRequest{OwnerID: "o", SessionID: "s", TaskID: "t", TaskEpoch: 1, ParticipantID: "p", TurnID: "u", Generation: 2, CallID: "c", WorkspaceID: "w", RelativePath: "note.md"}
+	request := ReadRequest{
+		OwnerID:       "o",
+		SessionID:     "s",
+		TaskID:        "t",
+		TaskEpoch:     1,
+		ParticipantID: "p",
+		TurnID:        "u",
+		Generation:    2,
+		CallID:        "c",
+		WorkspaceID:   "w",
+		RelativePath:  "note.md",
+	}
 	out, err := New(owner).Read(context.Background(), request)
-	if err != nil || *out != (ReadResponse{TaskID: "t", TurnID: "u", CallID: "c", WorkspaceID: "w", RelativePath: "note.md", Text: "text", Bytes: 4}) {
+	if err != nil || *out != (ReadResponse{
+		TaskID:       "t",
+		TurnID:       "u",
+		CallID:       "c",
+		WorkspaceID:  "w",
+		RelativePath: "note.md",
+		Text:         "text",
+		Bytes:        4,
+	}) {
 		t.Fatal(out, err)
 	}
-	if owner.query != (workspace.ReadQuery{Expected: authority.Binding{Identity: authority.Identity{OwnerID: "o", SessionID: "s", TaskID: "t", TaskEpoch: 1}, ParticipantID: "p", TurnID: "u"}, WorkspaceID: "w", RelativePath: "note.md"}) {
+	if owner.query != (workspacesvc.ReadQuery{
+		Expected: authority.Binding{
+			Identity: authority.Identity{
+				OwnerID:   "o",
+				SessionID: "s",
+				TaskID:    "t",
+				TaskEpoch: 1,
+			},
+			ParticipantID: "p",
+			TurnID:        "u",
+		},
+		WorkspaceID:  "w",
+		RelativePath: "note.md",
+	}) {
 		t.Fatalf("asked %+v", owner.query)
 	}
 	owner.err = authority.Fail("WORKSPACE_NOT_TEXT", "native-workspace")

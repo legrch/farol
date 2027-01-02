@@ -39,7 +39,10 @@ func New(backend string) *client {
 			Writable:     host.writable != 0,
 			Translocated: host.translocated != 0,
 		},
-		installed: update.Release{Version: C.GoString(host.version), Build: C.GoString(host.build)},
+		installed: update.Release{
+			Version: C.GoString(host.version),
+			Build:   C.GoString(host.build),
+		},
 	}
 }
 
@@ -72,7 +75,10 @@ type outcome struct {
 //export acceptRelease
 func acceptRelease(token C.uintptr_t, version, build *C.char) C.int {
 	check := cgo.Handle(token).Value().(*cycle)
-	if check.offered != nil && check.offered(update.Release{Version: C.GoString(version), Build: C.GoString(build)}) {
+	if check.offered != nil && check.offered(update.Release{
+		Version: C.GoString(version),
+		Build:   C.GoString(build),
+	}) {
 		return 1
 	}
 	return 0
@@ -108,7 +114,10 @@ func (c *client) Check(ctx context.Context, offered func(update.Release) bool) (
 	if !update.Possible(c.place) {
 		return false, nil
 	}
-	check := &cycle{offered: offered, done: make(chan outcome, 1)}
+	check := &cycle{
+		offered: offered,
+		done:    make(chan outcome, 1),
+	}
 	token := cgo.NewHandle(check)
 	defer token.Delete()
 	C.startCheck(C.uintptr_t(token))

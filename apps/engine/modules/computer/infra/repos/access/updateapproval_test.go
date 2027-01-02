@@ -11,11 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	"golang.org/x/sys/unix"
+
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 )
 
 func TestNativeBootstrapRootReplacementAndShortenedApprovalRefuseNextPhase(t *testing.T) {
@@ -24,7 +25,7 @@ func TestNativeBootstrapRootReplacementAndShortenedApprovalRefuseNextPhase(t *te
 			f, ceiling, tasks := fixtureLeases(t)
 			writeInstruction(t, f, "AGENTS.md", "rules")
 			l := admittedLease(t, issuerLeases(t, f.store, f, ceiling, tasks), authority.List)
-			n := &discoveryNative{Workspace: filesystem.New(f.home)}
+			n := &discoveryNative{Workspace: filesystemclient.New(f.home)}
 			n.hook = func(verb, _ string) {
 				if verb == "read" && len(n.reads) == 1 {
 					if kind != "approval expiry" {
@@ -42,7 +43,10 @@ func TestNativeBootstrapRootReplacementAndShortenedApprovalRefuseNextPhase(t *te
 					} else {
 						a := f.approval.Clone()
 						a.ExpiresAt = f.clock.Now().Add(time.Millisecond)
-						if err := f.store.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: status(t, f.store).Revision, Approval: a}); err != nil {
+						if err := f.store.UpdateApproval(context.Background(), repoport.ApprovalParams{
+							Revision: status(t, f.store).Revision,
+							Approval: a,
+						}); err != nil {
 							t.Fatal(err)
 						}
 						f.clock.ms.Add(2)
@@ -65,8 +69,9 @@ func TestNativeBootstrapRootReplacementAndShortenedApprovalRefuseNextPhase(t *te
 
 func TestNativeLeaseCurrentChangesDefeatDisclosureAndSurviveRestart(t *testing.T) {
 	for _, test := range []struct {
-		name, code string
-		change     func(*testing.T, stateFixture, *leaseTasks)
+		name   string
+		code   string
+		change func(*testing.T, stateFixture, *leaseTasks)
 	}{
 		{"participant revoke", "COMPUTER_PARTICIPANT_NOT_FOUND", func(t *testing.T, f stateFixture, _ *leaseTasks) {
 			if err := f.store.RevokeParticipant(context.Background(), "main"); err != nil {
@@ -81,14 +86,20 @@ func TestNativeLeaseCurrentChangesDefeatDisclosureAndSurviveRestart(t *testing.T
 		{"generation", "AUTHORITY_COMPUTER_MISMATCH", func(t *testing.T, f stateFixture, _ *leaseTasks) {
 			a := f.approval.Clone()
 			a.Generation++
-			if err := f.store.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: status(t, f.store).Revision, Approval: a}); err != nil {
+			if err := f.store.UpdateApproval(context.Background(), repoport.ApprovalParams{
+				Revision: status(t, f.store).Revision,
+				Approval: a,
+			}); err != nil {
 				t.Fatal(err)
 			}
 		}},
 		{"owner expiry", "AUTHORITY_EXPIRED", func(t *testing.T, f stateFixture, _ *leaseTasks) {
 			a := f.approval.Clone()
 			a.ExpiresAt = f.clock.Now().Add(time.Millisecond)
-			if err := f.store.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: status(t, f.store).Revision, Approval: a}); err != nil {
+			if err := f.store.UpdateApproval(context.Background(), repoport.ApprovalParams{
+				Revision: status(t, f.store).Revision,
+				Approval: a,
+			}); err != nil {
 				t.Fatal(err)
 			}
 			f.clock.ms.Add(2)
@@ -102,7 +113,10 @@ func TestNativeLeaseCurrentChangesDefeatDisclosureAndSurviveRestart(t *testing.T
 			f, ceiling, tasks := fixtureLeases(t)
 			issuer := issuerLeases(t, f.store, f, ceiling, tasks)
 			l := admittedLease(t, issuer, authority.Read)
-			n := &leaseNative{Workspace: filesystem.New(f.home), hook: func() { test.change(t, f, tasks) }}
+			n := &leaseNative{
+				Workspace: filesystemclient.New(f.home),
+				hook:      func() { test.change(t, f, tasks) },
+			}
 			out, err := leasedWorkspace(t, f, l, n).Read(context.Background(), leaseRequest())
 			if out != nil || n.reads != 1 {
 				t.Fatal("disclosed/replayed")
@@ -132,7 +146,10 @@ func TestUnknownAuthorityPublicationIsRetainedAcrossRenewalObservation(t *testin
 	f.store.disk.syncDirectory = func(int) error { return unix.EIO }
 	a := f.approval.Clone()
 	a.ExpiresAt = a.ExpiresAt.Add(time.Hour)
-	err := f.store.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: status(t, f.store).Revision, Approval: a})
+	err := f.store.UpdateApproval(context.Background(), repoport.ApprovalParams{
+		Revision: status(t, f.store).Revision,
+		Approval: a,
+	})
 	if !OutcomeUnknown(err) {
 		t.Fatalf("missing original unknown: %v", err)
 	}
@@ -164,7 +181,14 @@ func TestEmptyApprovalSurvivesRestoreWithoutCreatingAccess(t *testing.T) {
 		t.Fatal("empty approval confused with missing approval or gained access")
 	}
 	for _, kind := range []authority.Capability{authority.List, authority.Read, authority.Search, authority.Write, authority.Verify, authority.Shell, authority.NetworkUse} {
-		if err := authority.AuthorizeComputer(*v.Participant, *v.Approval, authority.Action{Identity: f.admission.Identity, Operation: authority.Operation{Kind: kind, WorkspaceID: "work", Path: f.workspace}}, f.clock.Now()); err == nil {
+		if err := authority.AuthorizeComputer(*v.Participant, *v.Approval, authority.Action{
+			Identity: f.admission.Identity,
+			Operation: authority.Operation{
+				Kind:        kind,
+				WorkspaceID: "work",
+				Path:        f.workspace,
+			},
+		}, f.clock.Now()); err == nil {
 			t.Fatalf("restored empty authority permitted %s", kind)
 		}
 	}
@@ -174,7 +198,10 @@ func TestEmptyApprovalSurvivesRestoreWithoutCreatingAccess(t *testing.T) {
 	if snapshot(t, s, p.ParticipantID).Approval != nil {
 		t.Fatal("revocation became a connection-only approval")
 	}
-	if err := s.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: status(t, s).Revision, Approval: f.approval}); err == nil {
+	if err := s.UpdateApproval(context.Background(), repoport.ApprovalParams{
+		Revision: status(t, s).Revision,
+		Approval: f.approval,
+	}); err == nil {
 		t.Fatal("stale empty approval resurrected after revocation")
 	}
 }
@@ -185,17 +212,26 @@ func TestEmptyApprovalRequiresLaterGenerationForScopeChanges(t *testing.T) {
 	approve(t, f)
 	f.approval.Workspaces = nil
 	f.approval.Capabilities = nil
-	if err := f.store.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: status(t, f.store).Revision, Approval: f.approval}); err == nil {
+	if err := f.store.UpdateApproval(context.Background(), repoport.ApprovalParams{
+		Revision: status(t, f.store).Revision,
+		Approval: f.approval,
+	}); err == nil {
 		t.Fatal("scope removal reused current generation")
 	}
 	f.approval.Generation++
 	approve(t, f)
 	full.Generation = f.approval.Generation
-	if err := f.store.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: status(t, f.store).Revision, Approval: full}); err == nil {
+	if err := f.store.UpdateApproval(context.Background(), repoport.ApprovalParams{
+		Revision: status(t, f.store).Revision,
+		Approval: full,
+	}); err == nil {
 		t.Fatal("scope addition reused empty approval generation")
 	}
 	full.Generation++
-	if err := f.store.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: status(t, f.store).Revision, Approval: full}); err != nil {
+	if err := f.store.UpdateApproval(context.Background(), repoport.ApprovalParams{
+		Revision: status(t, f.store).Revision,
+		Approval: full,
+	}); err != nil {
 		t.Fatal("normal new owner grant refused", err)
 	}
 }
@@ -214,7 +250,10 @@ func TestEmptyApprovalAndAdmissionRefuseResidualPermissions(t *testing.T) {
 			f := emptyStateFixture(t)
 			a := f.approval.Clone()
 			change(&a)
-			if err := f.store.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: 0, Approval: a}); err == nil || status(t, f.store).Revision != 0 {
+			if err := f.store.UpdateApproval(context.Background(), repoport.ApprovalParams{
+				Revision: 0,
+				Approval: a,
+			}); err == nil || status(t, f.store).Revision != 0 {
 				t.Fatal("malformed empty approval persisted")
 			}
 		})
@@ -222,15 +261,20 @@ func TestEmptyApprovalAndAdmissionRefuseResidualPermissions(t *testing.T) {
 	f := emptyStateFixture(t)
 	approve(t, f)
 	f.admission.Capabilities = []authority.Capability{authority.List}
-	if _, err := f.store.Admit(context.Background(), repo.ParticipantParams{Revision: status(t, f.store).Revision, Admission: f.admission, Participant: f.participant}); err == nil {
+	if _, err := f.store.Admit(context.Background(), repoport.ParticipantParams{
+		Revision:    status(t, f.store).Revision,
+		Admission:   f.admission,
+		Participant: f.participant,
+	}); err == nil {
 		t.Fatal("empty admission gained listing authority")
 	}
 }
 
 func TestNativeContextDiscardsRootAfterCurrentOwnerOrLeaseChanges(t *testing.T) {
 	for _, test := range []struct {
-		name, code string
-		change     func(*testing.T, stateFixture, *leaseTasks)
+		name   string
+		code   string
+		change func(*testing.T, stateFixture, *leaseTasks)
 	}{
 		{"participant revoke", "COMPUTER_PARTICIPANT_NOT_FOUND", func(t *testing.T, f stateFixture, _ *leaseTasks) {
 			if err := f.store.RevokeParticipant(context.Background(), "main"); err != nil {
@@ -245,14 +289,20 @@ func TestNativeContextDiscardsRootAfterCurrentOwnerOrLeaseChanges(t *testing.T) 
 		{"generation", "AUTHORITY_COMPUTER_MISMATCH", func(t *testing.T, f stateFixture, _ *leaseTasks) {
 			a := f.approval.Clone()
 			a.Generation++
-			if err := f.store.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: status(t, f.store).Revision, Approval: a}); err != nil {
+			if err := f.store.UpdateApproval(context.Background(), repoport.ApprovalParams{
+				Revision: status(t, f.store).Revision,
+				Approval: a,
+			}); err != nil {
 				t.Fatal(err)
 			}
 		}},
 		{"approval expiry", "AUTHORITY_EXPIRED", func(t *testing.T, f stateFixture, _ *leaseTasks) {
 			a := f.approval.Clone()
 			a.ExpiresAt = f.clock.Now().Add(time.Millisecond)
-			if err := f.store.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: status(t, f.store).Revision, Approval: a}); err != nil {
+			if err := f.store.UpdateApproval(context.Background(), repoport.ApprovalParams{
+				Revision: status(t, f.store).Revision,
+				Approval: a,
+			}); err != nil {
 				t.Fatal(err)
 			}
 			f.clock.ms.Add(2)
@@ -271,8 +321,11 @@ func TestNativeContextDiscardsRootAfterCurrentOwnerOrLeaseChanges(t *testing.T) 
 		t.Run(test.name, func(t *testing.T) {
 			f, ceiling, tasks := fixtureLeases(t)
 			l := admittedLease(t, issuerLeases(t, f.store, f, ceiling, tasks), authority.List)
-			n := &contextNative{Workspace: filesystem.New(f.home), hook: func() { test.change(t, f, tasks) }}
-			out, err := leasedWorkspace(t, f, l, n).Catalogue(context.Background(), workspace.CatalogueQuery{})
+			n := &contextNative{
+				Workspace: filesystemclient.New(f.home),
+				hook:      func() { test.change(t, f, tasks) },
+			}
+			out, err := leasedWorkspace(t, f, l, n).Catalogue(context.Background(), workspacesvc.CatalogueQuery{})
 			if out != nil || n.inspections != 1 {
 				t.Fatal("stale context disclosed")
 			}
@@ -287,13 +340,19 @@ func TestNativeStoreSavesALargerApprovalOverEarlierMembers(t *testing.T) {
 	f := fixtureState(t)
 	ctx := context.Background()
 	approval, admission, larger, _ := twoApprovals(f)
-	if err := f.store.UpdateApproval(ctx, repo.ApprovalParams{Revision: status(t, f.store).Revision, Approval: approval}); err != nil {
+	if err := f.store.UpdateApproval(ctx, repoport.ApprovalParams{
+		Revision: status(t, f.store).Revision,
+		Approval: approval,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < maxParticipants && admitAs(f, t, admission, i) == nil; i++ {
 	}
 	reopen(t, &f)
-	if err := f.store.UpdateApproval(ctx, repo.ApprovalParams{Revision: status(t, f.store).Revision, Approval: larger}); err != nil {
+	if err := f.store.UpdateApproval(ctx, repoport.ApprovalParams{
+		Revision: status(t, f.store).Revision,
+		Approval: larger,
+	}); err != nil {
 		t.Fatal("the owner's approval is refused for members that are gone", err)
 	}
 	if len(f.store.current.Participants) != 0 {
@@ -328,7 +387,10 @@ func TestApprovalPublicationRefusalLeavesOriginalStateKnown(t *testing.T) {
 			if mode == "nil-guard" {
 				guard = nil
 			}
-			err = f.store.UpdateApprovalWithPublication(context.Background(), repo.ApprovalParams{Revision: before.Revision, Approval: renewed}, guard)
+			err = f.store.UpdateApprovalWithPublication(context.Background(), repoport.ApprovalParams{
+				Revision: before.Revision,
+				Approval: renewed,
+			}, guard)
 			if err == nil || OutcomeUnknown(err) || f.store.poisoned || status(t, f.store) != before {
 				t.Fatal("known refusal changed state or fenced observation", err)
 			}
@@ -358,7 +420,10 @@ func TestApprovalPublicationDoesNotHoldGuardDuringDurability(t *testing.T) {
 		syncs++
 		return unix.Fsync(fd)
 	}
-	err := f.store.UpdateApprovalWithPublication(context.Background(), repo.ApprovalParams{Revision: revision, Approval: renewed}, func(publish func() error) error {
+	err := f.store.UpdateApprovalWithPublication(context.Background(), repoport.ApprovalParams{
+		Revision: revision,
+		Approval: renewed,
+	}, func(publish func() error) error {
 		inGuard = true
 		defer func() { inGuard = false }()
 		calls++
@@ -380,7 +445,10 @@ func TestApprovalPublicationLostOrRepeatedReplyRemainsUnknown(t *testing.T) {
 			if mode == "durability" {
 				f.store.disk.syncDirectory = func(int) error { return unix.EIO }
 			}
-			err := f.store.UpdateApprovalWithPublication(context.Background(), repo.ApprovalParams{Revision: status(t, f.store).Revision, Approval: renewed}, func(publish func() error) error {
+			err := f.store.UpdateApprovalWithPublication(context.Background(), repoport.ApprovalParams{
+				Revision: status(t, f.store).Revision,
+				Approval: renewed,
+			}, func(publish func() error) error {
 				if err := publish(); err != nil {
 					return err
 				}
@@ -408,13 +476,22 @@ func TestApprovalGenerationAndRevocationDefeatCachedReissueAcrossRestart(t *test
 	admit(t, f)
 	stale := approval(f.approval)
 	stale.Generation--
-	failCode(t, f.store.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: 2, Approval: stale}), "AUTHORITY_COMPUTER_MISMATCH")
+	failCode(t, f.store.UpdateApproval(context.Background(), repoport.ApprovalParams{
+		Revision: 2,
+		Approval: stale,
+	}), "AUTHORITY_COMPUTER_MISMATCH")
 	widened := approval(f.approval)
 	widened.Capabilities = append(widened.Capabilities, authority.Shell)
-	failCode(t, f.store.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: 2, Approval: widened}), "AUTHORITY_COMPUTER_MISMATCH")
+	failCode(t, f.store.UpdateApproval(context.Background(), repoport.ApprovalParams{
+		Revision: 2,
+		Approval: widened,
+	}), "AUTHORITY_COMPUTER_MISMATCH")
 	renewed := approval(f.approval)
 	renewed.ExpiresAt = renewed.ExpiresAt.Add(time.Hour)
-	if err := f.store.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: 2, Approval: renewed}); err != nil {
+	if err := f.store.UpdateApproval(context.Background(), repoport.ApprovalParams{
+		Revision: 2,
+		Approval: renewed,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if v := snapshot(t, f.store, "main"); !v.Participant.Grant.ExpiresAt.Equal(f.admission.ExpiresAt) {
@@ -427,14 +504,27 @@ func TestApprovalGenerationAndRevocationDefeatCachedReissueAcrossRestart(t *test
 	if v := snapshot(t, s, "main"); v.Participant == nil || v.Approval != nil {
 		t.Fatal("revocation disappeared across restart")
 	}
-	failCode(t, s.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: 4, Approval: renewed}), "AUTHORITY_COMPUTER_MISMATCH")
+	failCode(t, s.UpdateApproval(context.Background(), repoport.ApprovalParams{
+		Revision: 4,
+		Approval: renewed,
+	}), "AUTHORITY_COMPUTER_MISMATCH")
 	renewed.Generation = 4
-	if err := s.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: 4, Approval: renewed}); err != nil {
+	if err := s.UpdateApproval(context.Background(), repoport.ApprovalParams{
+		Revision: 4,
+		Approval: renewed,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	// The old grant is still present, but the current approval generation wins.
 	v := snapshot(t, s, "main")
-	action := authority.Action{Identity: f.admission.Identity, Operation: authority.Operation{Kind: authority.Read, WorkspaceID: "work", Path: f.workspace + "/README.md"}}
+	action := authority.Action{
+		Identity: f.admission.Identity,
+		Operation: authority.Operation{
+			Kind:        authority.Read,
+			WorkspaceID: "work",
+			Path:        f.workspace + "/README.md",
+		},
+	}
 	failCode(t, authority.AuthorizeComputer(*v.Participant, *v.Approval, action, f.clock.Now()), "AUTHORITY_COMPUTER_MISMATCH")
 }
 
@@ -454,10 +544,17 @@ func TestPublishedUpdateErrorNeedsQualifiedRestoreAndDoesNotReplay(t *testing.T)
 			case "approval":
 				a := approval(f.approval)
 				a.Generation++
-				err = f.store.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: revision, Approval: a})
+				err = f.store.UpdateApproval(context.Background(), repoport.ApprovalParams{
+					Revision: revision,
+					Approval: a,
+				})
 			case "participant":
 				var p *authority.Participant
-				p, err = f.store.Admit(context.Background(), repo.ParticipantParams{Revision: revision, Admission: f.admission, Participant: f.participant})
+				p, err = f.store.Admit(context.Background(), repoport.ParticipantParams{
+					Revision:    revision,
+					Admission:   f.admission,
+					Participant: f.participant,
+				})
 				if p != nil {
 					t.Fatal("unknown commit returned admitted authority")
 				}
@@ -513,7 +610,10 @@ func TestNativeStoreAboveTheWriteBoundRevokesAndComesBackWithinIt(t *testing.T) 
 	if err = store.RevokeParticipant(context.Background(), "participant-299"); err != nil {
 		t.Fatal("revocation blocked above the write bound", err)
 	}
-	if err = store.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: status(t, store).Revision, Approval: f.approval}); err != nil {
+	if err = store.UpdateApproval(context.Background(), repoport.ApprovalParams{
+		Revision: status(t, store).Revision,
+		Approval: f.approval,
+	}); err != nil {
 		t.Fatal("approval renewal blocked above the write bound", err)
 	}
 	if err = store.RevokeApproval(context.Background(), status(t, store).Revision); err != nil {
@@ -538,12 +638,19 @@ func TestNativeStoreAboveTheWriteBoundRevokesAndComesBackWithinIt(t *testing.T) 
 	// The revocation of the approval keeps its generation, so a later one admits.
 	later := f.approval
 	later.Generation++
-	if err = store.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: status(t, store).Revision, Approval: later}); err != nil {
+	if err = store.UpdateApproval(context.Background(), repoport.ApprovalParams{
+		Revision: status(t, store).Revision,
+		Approval: later,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	admission := f.admission
 	admission.ComputerGeneration = later.Generation
-	if _, err = store.Admit(context.Background(), repo.ParticipantParams{Revision: status(t, store).Revision, Admission: admission, Participant: f.participant}); err != nil {
+	if _, err = store.Admit(context.Background(), repoport.ParticipantParams{
+		Revision:    status(t, store).Revision,
+		Admission:   admission,
+		Participant: f.participant,
+	}); err != nil {
 		t.Fatal("admission refused for members that are gone", err)
 	}
 	if len(store.current.Participants) != 1 {
@@ -561,7 +668,10 @@ func TestNativeStoreAboveTheByteBoundRevokesAndRenews(t *testing.T) {
 	f := fixtureState(t)
 	ctx := context.Background()
 	approval, admission := longApproval(f, f.approval.Generation, 32, func(int) int { return 1000 })
-	if err := f.store.UpdateApproval(ctx, repo.ApprovalParams{Revision: status(t, f.store).Revision, Approval: approval}); err != nil {
+	if err := f.store.UpdateApproval(ctx, repoport.ApprovalParams{
+		Revision: status(t, f.store).Revision,
+		Approval: approval,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.store.Close(); err != nil {
@@ -574,7 +684,11 @@ func TestNativeStoreAboveTheByteBoundRevokesAndRenews(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := range participants {
-		p, err := authority.Create(*g, authority.ParticipantAdmission{ParticipantID: fmt.Sprintf("participant-%d", i), Role: authority.Main, MutationOwnership: authority.NoOwnership})
+		p, err := authority.Create(*g, authority.ParticipantAdmission{
+			ParticipantID:     fmt.Sprintf("participant-%d", i),
+			Role:              authority.Main,
+			MutationOwnership: authority.NoOwnership,
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -603,7 +717,10 @@ func TestNativeStoreAboveTheByteBoundRevokesAndRenews(t *testing.T) {
 	}
 	renewed := approval
 	renewed.ExpiresAt = renewed.ExpiresAt.Add(time.Hour)
-	if err = store.UpdateApproval(ctx, repo.ApprovalParams{Revision: status(t, store).Revision, Approval: renewed}); err != nil {
+	if err = store.UpdateApproval(ctx, repoport.ApprovalParams{
+		Revision: status(t, store).Revision,
+		Approval: renewed,
+	}); err != nil {
 		t.Fatal("renewal blocked above the byte bound", err)
 	}
 	if len(store.current.Participants) != participants {
@@ -612,7 +729,11 @@ func TestNativeStoreAboveTheByteBoundRevokesAndRenews(t *testing.T) {
 	admission.AuthorityID = "authority-next"
 	member := f.participant
 	member.ParticipantID = "next"
-	if _, err = store.Admit(ctx, repo.ParticipantParams{Revision: status(t, store).Revision, Admission: admission, Participant: member}); err != nil || len(store.current.Participants) != 1 {
+	if _, err = store.Admit(ctx, repoport.ParticipantParams{
+		Revision:    status(t, store).Revision,
+		Admission:   admission,
+		Participant: member,
+	}); err != nil || len(store.current.Participants) != 1 {
 		t.Fatal("admission refused for members that are gone", err, len(store.current.Participants))
 	}
 	if err = predecessorAcceptsState(f.root, testBinding); err != nil {

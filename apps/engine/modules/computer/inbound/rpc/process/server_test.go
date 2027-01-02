@@ -11,8 +11,8 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/netgex/rpc"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -27,13 +27,23 @@ import (
 // An invented text in the place of a command and its input.
 const private = "fixture-private-command"
 
-type slotStub struct{ commands authority.Commands }
+type slotStub struct {
+	commands authority.Commands
+}
 
-func (slotStub) Background(capability.Execution) capability.Execution { return nil }
-func (slotStub) Host() connector.Host                                 { return connector.Host{} }
-func (slotStub) Publication() identity.Publication                    { return identity.Publication{} }
+func (slotStub) Background(capabilityport.Execution) capabilityport.Execution { return nil }
+func (slotStub) Host() connector.Host                                         { return connector.Host{} }
+func (slotStub) Publication() identity.Publication                            { return identity.Publication{} }
 func (slotStub) Execution() identity.Execution {
-	return identity.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "2"}
+	return identity.Execution{
+		OwnerID:       "owner",
+		SessionID:     "session",
+		TaskID:        "task",
+		TaskEpoch:     "1",
+		ParticipantID: "participant",
+		TurnID:        "turn",
+		Generation:    "2",
+	}
 }
 func (slotStub) Binding() identity.Binding                       { return identity.Binding{} }
 func (s slotStub) Commands() authority.Commands                  { return s.commands }
@@ -41,14 +51,15 @@ func (s slotStub) Sealed() authority.Approval                    { return author
 func (slotStub) Routed() bool                                    { return false }
 func (slotStub) Ready() bool                                     { return false }
 func (slotStub) Current(context.Context, func(bool) error) error { return nil }
-func (slotStub) Admit(context.Context, authority.Capability) (capability.Execution, error) {
+func (slotStub) Admit(context.Context, authority.Capability) (capabilityport.Execution, error) {
 	return nil, errors.New("unused")
 }
 
 type routed struct {
 	methods map[string]envelope.Method
 	// built and checked count the owners and the checks that were asked.
-	built, checked int
+	built   int
+	checked int
 	// fails is what the check of the slot answers.
 	fails error
 }
@@ -67,7 +78,7 @@ func routeWith(t *testing.T, slot slotStub) *routed {
 	}, slot, func(context.Context, identity.Execution) error {
 		r.checked++
 		return r.fails
-	}, func(context.Context, capability.Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+	}, func(context.Context, capabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 		t.Fatal("a command was prepared")
 		return nil, nil, nil
 	}).Register(server)
@@ -82,32 +93,73 @@ func routeWith(t *testing.T, slot slotStub) *routed {
 
 var effects = []string{"computer.process.input", "computer.process.start", "computer.process.cancel"}
 
-var current = wire.ComputerConnectorExecution{OwnerId: "owner", SessionId: "session", TaskId: "task", TaskEpoch: "1", ParticipantId: "participant", TurnId: "turn", Generation: "2"}
+var current = wire.ComputerConnectorExecution{
+	OwnerId:       "owner",
+	SessionId:     "session",
+	TaskId:        "task",
+	TaskEpoch:     "1",
+	ParticipantId: "participant",
+	TurnId:        "turn",
+	Generation:    "2",
+}
 
 func startBody() wire.ComputerConnectorProcessStart {
 	input := private
-	return wire.ComputerConnectorProcessStart{Execution: current, CallId: "call", WorkspaceId: new("work"), RelativeCwd: ".", Command: private, Stdin: &input, Write: new(false)}
+	return wire.ComputerConnectorProcessStart{
+		Execution:   current,
+		CallId:      "call",
+		WorkspaceId: new("work"),
+		RelativeCwd: ".",
+		Command:     private,
+		Stdin:       &input,
+		Write:       new(false),
+	}
 }
 
 func readBody() wire.ComputerConnectorProcessRead {
-	return wire.ComputerConnectorProcessRead{Execution: current, CallId: "call", OperationId: "original", Handle: "handle", StdoutOffset: "0", StderrOffset: "0"}
+	return wire.ComputerConnectorProcessRead{
+		Execution:    current,
+		CallId:       "call",
+		OperationId:  "original",
+		Handle:       "handle",
+		StdoutOffset: "0",
+		StderrOffset: "0",
+	}
 }
 
 func cancelBody() wire.ComputerConnectorProcessCancel {
-	return wire.ComputerConnectorProcessCancel{Execution: current, CallId: "call", OperationId: "original", Handle: "handle"}
+	return wire.ComputerConnectorProcessCancel{
+		Execution:   current,
+		CallId:      "call",
+		OperationId: "original",
+		Handle:      "handle",
+	}
 }
 
 // bodies is one admitted body of every method.
 func bodies() map[string]any {
 	return map[string]any{
-		"computer.process.list":  wire.ComputerConnectorProcessList{Execution: current, CallId: "call"},
-		"computer.process.input": wire.ComputerConnectorProcessInput{Execution: current, CallId: "call", OperationId: "original", Handle: "handle", Text: private},
-		"computer.process.start": startBody(), "computer.process.read": readBody(), "computer.process.cancel": cancelBody()}
+		"computer.process.list": wire.ComputerConnectorProcessList{Execution: current, CallId: "call"},
+		"computer.process.input": wire.ComputerConnectorProcessInput{
+			Execution:   current,
+			CallId:      "call",
+			OperationId: "original",
+			Handle:      "handle",
+			Text:        private,
+		},
+		"computer.process.start":  startBody(),
+		"computer.process.read":   readBody(),
+		"computer.process.cancel": cancelBody(),
+	}
 }
 
 func (r *routed) call(t *testing.T, ctx context.Context, name, operation string, body []byte) (*envelope.Outcome, error) {
 	t.Helper()
-	out, err := r.methods[name].Handle(ctx, envelope.Request{RequestID: "request", OperationID: operation, Body: body})
+	out, err := r.methods[name].Handle(ctx, envelope.Request{
+		RequestID:   "request",
+		OperationID: operation,
+		Body:        body,
+	})
 	if said, _ := json.Marshal(out); strings.Contains(string(said), private) || err != nil && strings.Contains(err.Error(), private) {
 		t.Fatal(name, "names a command")
 	}

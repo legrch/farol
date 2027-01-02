@@ -16,7 +16,9 @@ import (
 // VALUE structs. The typed adapter uses a type switch over these four types,
 // rather than marshaling private structs or supplying arbitrary
 // methods/scripts/URLs. Replies must also be VALUE structs.
-type Command interface{ browserCommand() }
+type Command interface {
+	browserCommand()
+}
 
 type PrepareCommand struct {
 	Target         conversation.Target
@@ -25,21 +27,24 @@ type PrepareCommand struct {
 }
 
 type VerifySendCommand struct {
-	Required                                          selection.RequiredControls
-	Binding                                           turn.Binding
-	Requested                                         selection.Selection
-	PreviousUserTurnID, PreviousReplyID, IntentDigest string
-	DeadlineMillis                                    uint64
+	Required           selection.RequiredControls
+	Binding            turn.Binding
+	Requested          selection.Selection
+	PreviousUserTurnID string
+	PreviousReplyID    string
+	IntentDigest       string
+	DeadlineMillis     uint64
 }
 
 // SendCommand carries the prompt only for its Send: it is never an Activity or
 // journal field. The desktop checks the exact binding and the inserted bytes
 // before its one Send.
 type SendCommand struct {
-	Binding              turn.Binding
-	Verification         SendVerification
-	IntentDigest, Prompt string
-	DeadlineMillis       uint64
+	Binding        turn.Binding
+	Verification   SendVerification
+	IntentDigest   string
+	Prompt         string
+	DeadlineMillis uint64
 }
 
 type ObserveCommand struct {

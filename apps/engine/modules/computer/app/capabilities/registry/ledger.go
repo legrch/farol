@@ -3,7 +3,7 @@ package registry
 import (
 	"slices"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // kept bounds what is remembered of the operations of one connection. One that
@@ -47,7 +47,7 @@ func (l *ledger[T]) drop(id string, value *T) {
 type start struct {
 	asked  string
 	handle string
-	target client.JournalTarget
+	target clientport.JournalTarget
 }
 
 // locked runs one step on the commands that were started.

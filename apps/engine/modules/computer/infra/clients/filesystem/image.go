@@ -46,5 +46,9 @@ func imageDirectory(executable string) string {
 // ProtectedRoot is denial-only metadata of a root its qualified owner
 // identified. It grants no access and replaces no lifetime check of the owner.
 func ProtectedRoot(path string, device, inode uint64) workspace.Root {
-	return workspace.Root{Path: path, Device: strconv.FormatUint(device, 10), Inode: strconv.FormatUint(inode, 10)}
+	return workspace.Root{
+		Path:   path,
+		Device: strconv.FormatUint(device, 10),
+		Inode:  strconv.FormatUint(inode, 10),
+	}
 }

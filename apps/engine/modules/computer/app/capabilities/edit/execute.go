@@ -5,9 +5,9 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -34,7 +34,7 @@ var errAttemptConsumed = errors.New("settings_mutation_attempt_consumed")
 // Execute makes the one attempt of an operation. Once admitted, the operation
 // ID is consumed whatever follows: a failure before execution settles the record
 // with that refusal, and a failure after execution started is never settled.
-func (e *Capability) Execute(ctx context.Context, selected mutation.SettingsSelection, in capability.EditInput) (*mutation.Outcome, error) {
+func (e *Capability) Execute(ctx context.Context, selected mutation.SettingsSelection, in capabilityport.EditInput) (*mutation.Outcome, error) {
 	operation, path := selected.OperationID, in.Operation.RelativePath
 	if !e.open(ctx) || e.d.Sizes() == nil || !e.shaped(operation, in) {
 		return nil, invalid()
@@ -54,7 +54,14 @@ func (e *Capability) Execute(ctx context.Context, selected mutation.SettingsSele
 	}
 	// One ledger critical section rechecks every exclusion, the ceiling
 	// included, and inserts the pending record; the claim follows outside it.
-	refusal, admission, err := e.d.Ledger.AdmitEdit(ctx, repo.EditParams{Operation: operation, Edit: ledger.Edit{Workspace: in.WorkspaceID, Path: path, Generation: generation}})
+	refusal, admission, err := e.d.Ledger.AdmitEdit(ctx, repoport.EditParams{
+		Operation: operation,
+		Edit: ledger.Edit{
+			Workspace:  in.WorkspaceID,
+			Path:       path,
+			Generation: generation,
+		},
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +69,13 @@ func (e *Capability) Execute(ctx context.Context, selected mutation.SettingsSele
 		return nil, errAttemptConsumed
 	}
 	refuse := func(err error) (*mutation.Outcome, error) {
-		admission.Finish(ctx, repo.SettingsFinishParams{Outcome: ledger.Outcome{Failure: err, Settled: true}, Observer: nil})
+		admission.Finish(ctx, repoport.SettingsFinishParams{
+			Outcome: ledger.Outcome{
+				Failure: err,
+				Settled: true,
+			},
+			Observer: nil,
+		})
 		return nil, err
 	}
 	if err := validate(in); err != nil {
@@ -75,15 +88,26 @@ func (e *Capability) Execute(ctx context.Context, selected mutation.SettingsSele
 	// The effect may have happened from here on: the record keeps its
 	// observer, never the edit, and only a durable terminal settles it.
 	out, err := execution.Execute(ctx, in.WorkspaceID, in.Operation)
-	out, err = disclosed(mutation.Asked{OperationID: operation, WorkspaceID: in.WorkspaceID, RelativePath: path, ComputerGeneration: generation}, out, err)
-	admission.Finish(ctx, repo.SettingsFinishParams{Outcome: ledger.Outcome{Failure: err, Settled: out.Settled()}, Observer: execution.Observer()})
+	out, err = disclosed(mutation.Asked{
+		OperationID:        operation,
+		WorkspaceID:        in.WorkspaceID,
+		RelativePath:       path,
+		ComputerGeneration: generation,
+	}, out, err)
+	admission.Finish(ctx, repoport.SettingsFinishParams{
+		Outcome: ledger.Outcome{
+			Failure: err,
+			Settled: out.Settled(),
+		},
+		Observer: execution.Observer(),
+	})
 	return out, err
 }
 
 // shaped reports an edit whose every part keeps its form and its own bound. It
 // is judged before the ledger is asked; whether the edit makes sense is judged
 // only once the operation ID is admitted.
-func (e *Capability) shaped(operation string, in capability.EditInput) bool {
+func (e *Capability) shaped(operation string, in capabilityport.EditInput) bool {
 	edit := in.Operation
 	if !e.d.Valid(operation) || !e.d.Valid(in.WorkspaceID) || !e.published(in.Authority) || !bounded(edit.RelativePath, 1, pathBytes) ||
 		!mutation.SHA256(edit.ExpectedSHA256) || len(edit.Edits) < 1 || len(edit.Edits) > editTexts {
@@ -109,8 +133,11 @@ func decimal(text string) bool {
 
 // bound judges the encoded size of the whole request, its publication included,
 // and reads the Computer generation it is made for.
-func (e *Capability) bound(in capability.EditInput) (uint64, error) {
-	size, err := e.d.Sizes().RequestSize(client.MutationDigestInput{WorkspaceID: in.WorkspaceID, Operation: in.Operation})
+func (e *Capability) bound(in capabilityport.EditInput) (uint64, error) {
+	size, err := e.d.Sizes().RequestSize(clientport.MutationDigestInput{
+		WorkspaceID: in.WorkspaceID,
+		Operation:   in.Operation,
+	})
 	if err != nil || size+publicationSize(in.Authority) > requestBytes {
 		return 0, invalid()
 	}
@@ -127,7 +154,7 @@ func publicationSize(p identity.Publication) int {
 }
 
 // validate judges the edit itself.
-func validate(in capability.EditInput) error {
+func validate(in capabilityport.EditInput) error {
 	if !mutation.Identifier(in.WorkspaceID, 120) {
 		return invalid()
 	}

@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -12,7 +12,9 @@ import (
 
 // StopCommand names the turn to stop. OperationID is a new one for every press.
 type StopCommand struct {
-	OperationID, TaskID, DispatchID string
+	OperationID string
+	TaskID      string
+	DispatchID  string
 	// DeadlineMillis is until when its caller waits, in Unix milliseconds.
 	DeadlineMillis string
 }
@@ -21,9 +23,10 @@ type StopCommand struct {
 // control of the turn for good. The receipt is known: Codex took it. Ended: the
 // turn was seen to have ended, which a turn may also do by itself.
 type StopResult struct {
-	TaskID           string
-	Requested, Ended bool
-	Receipt          task.Receipt
+	TaskID    string
+	Requested bool
+	Ended     bool
+	Receipt   task.Receipt
 }
 
 // Stop is always admitted: it needs no grant, lease or switch. It is the stop of
@@ -59,25 +62,40 @@ func (s *Service) Stop(ctx context.Context, cmd StopCommand) (*StopResult, error
 	if unproven(err) && ctx.Err() == nil {
 		// The journal is asked first again, so what was stored is only told.
 		again, failed := stop(ctx, parts, cmd, way{s.reaching(ctx, found.Task.Binding()), found.Task.Binding()})
-		if failed == nil || errors.Is(failed, capability.ErrHandoffHeld) {
+		if failed == nil || errors.Is(failed, capabilityport.ErrHandoffHeld) {
 			// Held: between the two ways another call took this very stop, and may send it.
 			out, err = again, failed
 		}
 	}
-	if err != nil && !errors.Is(err, domain.ErrConflict) && !errors.Is(err, capability.ErrHandoffHeld) && stored(ctx, parts, cmd) {
+	if err != nil && !errors.Is(err, domain.ErrConflict) && !errors.Is(err, capabilityport.ErrHandoffHeld) && stored(ctx, parts, cmd) {
 		// An earlier call stored this stop, and it may have been sent.
 		return nil, domain.ErrUnknown
 	}
 	return out, err
 }
 
-func stop(ctx context.Context, parts *capability.HandoffParts, cmd StopCommand, over way) (*StopResult, error) {
-	by := capability.HandoffParty{Caller: owner, Project: over.project, Grants: over, OwnWay: true}
-	stopped, err := parts.Effects.Stop(ctx, by, capability.HandoffEffect{Action: task.Cancel, OperationID: cmd.OperationID, TaskID: cmd.TaskID, DispatchID: cmd.DispatchID})
+func stop(ctx context.Context, parts *capabilityport.HandoffParts, cmd StopCommand, over way) (*StopResult, error) {
+	by := capabilityport.HandoffParty{
+		Caller:  owner,
+		Project: over.project,
+		Grants:  over,
+		OwnWay:  true,
+	}
+	stopped, err := parts.Effects.Stop(ctx, by, capabilityport.HandoffEffect{
+		Action:      task.Cancel,
+		OperationID: cmd.OperationID,
+		TaskID:      cmd.TaskID,
+		DispatchID:  cmd.DispatchID,
+	})
 	if err != nil {
 		return nil, err
 	}
-	return &StopResult{TaskID: cmd.TaskID, Requested: true, Ended: stopped.Ended, Receipt: stopped.Receipt}, nil
+	return &StopResult{
+		TaskID:    cmd.TaskID,
+		Requested: true,
+		Ended:     stopped.Ended,
+		Receipt:   stopped.Receipt,
+	}, nil
 }
 
 // unproven says that a stop may have failed for what its way proves beyond Codex
@@ -87,7 +105,7 @@ func unproven(err error) bool {
 	if err == nil {
 		return false
 	}
-	for _, own := range []error{domain.ErrInvalid, domain.ErrNotFound, domain.ErrConflict, domain.ErrDispatch, capability.ErrHandoffHeld} {
+	for _, own := range []error{domain.ErrInvalid, domain.ErrNotFound, domain.ErrConflict, domain.ErrDispatch, capabilityport.ErrHandoffHeld} {
 		if errors.Is(err, own) {
 			return false
 		}
@@ -96,7 +114,7 @@ func unproven(err error) bool {
 }
 
 // stored says that the journal has this stop, or cannot say that it has not.
-func stored(ctx context.Context, parts *capability.HandoffParts, cmd StopCommand) bool {
+func stored(ctx context.Context, parts *capabilityport.HandoffParts, cmd StopCommand) bool {
 	op, err := parts.Journal.Lookup(context.WithoutCancel(ctx), cmd.OperationID)
 	return err != nil || op != nil && op.Intent.Action == task.Cancel && op.Intent.TaskID == cmd.TaskID
 }
@@ -105,16 +123,16 @@ func stored(ctx context.Context, parts *capability.HandoffParts, cmd StopCommand
 // may look for Codex. Behind the turnstile the stop is given that same grant, or
 // the failure of this ask, so Codex is looked for at most once per press and
 // never there. The grant's own authority refuses one that went stale meanwhile.
-func (s *Service) reaching(ctx context.Context, binding task.Binding) func(context.Context, task.Binding) (*capability.HandoffGrant, error) {
+func (s *Service) reaching(ctx context.Context, binding task.Binding) func(context.Context, task.Binding) (*capabilityport.HandoffGrant, error) {
 	grant, err := s.d.Ways.Stopping(ctx, binding)
-	return func(context.Context, task.Binding) (*capability.HandoffGrant, error) {
+	return func(context.Context, task.Binding) (*capabilityport.HandoffGrant, error) {
 		return grant, err
 	}
 }
 
 // way is the grant the service's stop asks for, read for one binding.
 type way struct {
-	ask     func(context.Context, task.Binding) (*capability.HandoffGrant, error)
+	ask     func(context.Context, task.Binding) (*capabilityport.HandoffGrant, error)
 	binding task.Binding
 }
 
@@ -126,6 +144,6 @@ func (w way) project(_ context.Context, q publication.AgentProject) (bool, error
 	return true, nil
 }
 
-func (w way) Current(ctx context.Context) (*capability.HandoffGrant, error) {
+func (w way) Current(ctx context.Context) (*capabilityport.HandoffGrant, error) {
 	return w.ask(ctx, w.binding)
 }

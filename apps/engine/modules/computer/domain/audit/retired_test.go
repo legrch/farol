@@ -10,7 +10,10 @@ func TestALineWithARetiredCodeKeepsWhatItSaysHappened(t *testing.T) {
 		"UPDATE_FORWARD_ONLY", "INSTALLED_UPDATE_PREDECESSOR_STATE_UNQUALIFIED",
 		"AGENT_ALREADY_RUNNING", "AGENT_ASSIGNMENT_OUTCOME_UNKNOWN", "CODEX_HOST_TASK_IN_PROGRESS",
 	} {
-		for name, in := range map[string]map[string]any{"first": valid(), "execution": execution()} {
+		for name, in := range map[string]map[string]any{
+			"first":     valid(),
+			"execution": execution(),
+		} {
 			in["code"], in["outcome"] = code, "unknown"
 			entry, ok := stored(t, in)
 			if !ok || entry.Outcome != "unknown" || entry.Code == nil || *entry.Code != unmapped {

@@ -12,14 +12,15 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	"golang.org/x/sys/unix"
 )
 
-func fixture(t *testing.T) client.Descriptor {
+func fixture(t *testing.T) clientport.Descriptor {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -32,10 +33,18 @@ func fixture(t *testing.T) client.Descriptor {
 	if err := unix.Lstat(root, &info); err != nil {
 		t.Fatal(err)
 	}
-	return client.Descriptor{WorkspaceID: "fixture", Root: root, ApprovedRoot: workspace.Root{Path: root, Device: strconv.FormatUint(uint64(info.Dev), 10), Inode: strconv.FormatUint(uint64(info.Ino), 10)}}
+	return clientport.Descriptor{
+		WorkspaceID: "fixture",
+		Root:        root,
+		ApprovedRoot: workspace.Root{
+			Path:   root,
+			Device: strconv.FormatUint(uint64(info.Dev), 10),
+			Inode:  strconv.FormatUint(uint64(info.Ino), 10),
+		},
+	}
 }
 
-func put(t *testing.T, d client.Descriptor, name string, raw []byte) {
+func put(t *testing.T, d clientport.Descriptor, name string, raw []byte) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(d.Root, name), raw, 0600); err != nil {
 		t.Fatal(err)
@@ -54,7 +63,10 @@ func TestReadRawDigestAndBOM(t *testing.T) {
 	d := fixture(t)
 	raw := append([]byte{0xef, 0xbb, 0xbf}, []byte("# Brain\nПривет 🌊\n")...)
 	put(t, d, "note.md", raw)
-	out, err := New(d.Root+"-home").Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "note.md"})
+	out, err := New(d.Root+"-home").Read(context.Background(), clientport.ReadRequest{
+		Workspace:    d,
+		RelativePath: "note.md",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +84,14 @@ func TestReadRangeWholeCharacters(t *testing.T) {
 	var built strings.Builder
 	offset := uint64(0)
 	for calls := 0; calls < 10; calls++ {
-		out, err := w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "note.md", Range: &workspace.Range{Offset: offset, Length: 4}})
+		out, err := w.Read(context.Background(), clientport.ReadRequest{
+			Workspace:    d,
+			RelativePath: "note.md",
+			Range: &workspace.Range{
+				Offset: offset,
+				Length: 4,
+			},
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -91,14 +110,28 @@ func TestReadRangeWholeCharacters(t *testing.T) {
 	if built.String() != text {
 		t.Fatalf("got %q", built.String())
 	}
-	out, err := w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "note.md", Range: &workspace.Range{Offset: 2, Length: 4}})
+	out, err := w.Read(context.Background(), clientport.ReadRequest{
+		Workspace:    d,
+		RelativePath: "note.md",
+		Range: &workspace.Range{
+			Offset: 2,
+			Length: 4,
+		},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if out.Text != "b" || out.Page.Offset != 5 || out.Bytes != 1 {
 		t.Fatalf("unaligned result %+v", out)
 	}
-	out, err = w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "note.md", Range: &workspace.Range{Offset: 100, Length: 4}})
+	out, err = w.Read(context.Background(), clientport.ReadRequest{
+		Workspace:    d,
+		RelativePath: "note.md",
+		Range: &workspace.Range{
+			Offset: 100,
+			Length: 4,
+		},
+	})
 	if err != nil || out.Page.NextOffset != nil || out.Text != "" {
 		t.Fatalf("EOF: %+v %v", out, err)
 	}
@@ -123,8 +156,13 @@ func TestReadRangeRejectsChangedSnapshot(t *testing.T) {
 			}
 			w := New(d.Root + "-home")
 			w.afterRead = func() { put(t, d, "note.md", []byte(change.text)) }
-			out, err := w.Read(context.Background(), client.ReadRequest{
-				Workspace: d, RelativePath: "note.md", Range: &workspace.Range{Offset: 2, Length: 4},
+			out, err := w.Read(context.Background(), clientport.ReadRequest{
+				Workspace:    d,
+				RelativePath: "note.md",
+				Range: &workspace.Range{
+					Offset: 2,
+					Length: 4,
+				},
 			})
 			if out != nil {
 				t.Fatalf("range disclosed a changed snapshot: %+v", out)
@@ -145,22 +183,37 @@ func TestReadRefusals(t *testing.T) {
 	}{{"invalid.md", []byte{0xff}, "WORKSPACE_NOT_TEXT"}, {"nul.md", []byte{'a', 0}, "WORKSPACE_NOT_TEXT"}, {"truncated.md", []byte{0xf0, 0x9f}, "WORKSPACE_NOT_TEXT"}, {"large.md", make([]byte, maxReadBytes+1), "WORKSPACE_FILE_TOO_LARGE"}}
 	for _, c := range cases {
 		put(t, d, c.name, c.raw)
-		out, err := New(d.Root+"-home").Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: c.name})
+		out, err := New(d.Root+"-home").Read(context.Background(), clientport.ReadRequest{
+			Workspace:    d,
+			RelativePath: c.name,
+		})
 		if out != nil {
 			t.Fatal("failure disclosed response")
 		}
 		expectCode(t, err, c.code)
 	}
 	for _, path := range []string{"../escape", "/absolute", "a/../denied.md", "a\\b"} {
-		_, err := New(d.Root+"-home").Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: path})
+		_, err := New(d.Root+"-home").Read(context.Background(), clientport.ReadRequest{
+			Workspace:    d,
+			RelativePath: path,
+		})
 		expectCode(t, err, "WORKSPACE_INVALID_REQUEST")
 	}
-	_, err := New(d.Root+"-home").Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "denied.md"})
+	_, err := New(d.Root+"-home").Read(context.Background(), clientport.ReadRequest{
+		Workspace:    d,
+		RelativePath: "denied.md",
+	})
 	expectCode(t, err, "WORKSPACE_PATH_REFUSED")
-	_, err = New(d.Root+"-home").Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "missing.md"})
+	_, err = New(d.Root+"-home").Read(context.Background(), clientport.ReadRequest{
+		Workspace:    d,
+		RelativePath: "missing.md",
+	})
 	expectCode(t, err, "WORKSPACE_NOT_FOUND")
 	d.ExactFilePaths = []string{}
-	_, err = New(d.Root+"-home").Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "denied.md"})
+	_, err = New(d.Root+"-home").Read(context.Background(), clientport.ReadRequest{
+		Workspace:    d,
+		RelativePath: "denied.md",
+	})
 	expectCode(t, err, "WORKSPACE_PATH_REFUSED")
 }
 
@@ -169,7 +222,10 @@ func TestReadRootReplacementAndSnapshotRace(t *testing.T) {
 	put(t, d, "note.md", []byte("before"))
 	w := New(d.Root + "-home")
 	w.afterRead = func() { put(t, d, "note.md", []byte("changed")) }
-	out, err := w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "note.md"})
+	out, err := w.Read(context.Background(), clientport.ReadRequest{
+		Workspace:    d,
+		RelativePath: "note.md",
+	})
 	if out != nil {
 		t.Fatal("mixed snapshot disclosed")
 	}
@@ -185,7 +241,10 @@ func TestReadRootReplacementAndSnapshotRace(t *testing.T) {
 	put(t, d, "note.md", []byte("replacement"))
 	// Path-bound approval (owner decision 2026-11-22): the folder now at the
 	// approved path is the workspace; the stale saved pair no longer refuses.
-	replaced, err := New(d.Root+"-home").Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "note.md"})
+	replaced, err := New(d.Root+"-home").Read(context.Background(), clientport.ReadRequest{
+		Workspace:    d,
+		RelativePath: "note.md",
+	})
 	if err != nil || replaced == nil || replaced.Text != "replacement" {
 		t.Fatalf("folder at the approved path not read: %v", err)
 	}
@@ -198,21 +257,35 @@ func TestReadCancellationAndNarrowedRoot(t *testing.T) {
 	}
 	d.Root = filepath.Join(d.Root, "sub")
 	put(t, d, "note.md", []byte("narrow"))
-	if _, err := New(d.Root+"-home").Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "note.md"}); err != nil {
+	if _, err := New(d.Root+"-home").Read(context.Background(), clientport.ReadRequest{
+		Workspace:    d,
+		RelativePath: "note.md",
+	}); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := New(d.Root+"-home").Read(ctx, client.ReadRequest{Workspace: d, RelativePath: "note.md"})
+	_, err := New(d.Root+"-home").Read(ctx, clientport.ReadRequest{
+		Workspace:    d,
+		RelativePath: "note.md",
+	})
 	expectCode(t, err, "WORKSPACE_REQUEST_CANCELLED")
 }
 
 func TestReadDigestCoversEveryByte(t *testing.T) {
-	for name, raw := range map[string]string{"empty": "", "only a mark": "\ufeff", "CRLF": "first\r\nsecond\r\n", "largest": strings.Repeat("a", maxReadBytes)} {
+	for name, raw := range map[string]string{
+		"empty":       "",
+		"only a mark": "\ufeff",
+		"CRLF":        "first\r\nsecond\r\n",
+		"largest":     strings.Repeat("a", maxReadBytes),
+	} {
 		t.Run(name, func(t *testing.T) {
 			d := fixture(t)
 			put(t, d, "note.md", []byte(raw))
-			out, err := New(d.Root+"-home").Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "note.md"})
+			out, err := New(d.Root+"-home").Read(context.Background(), clientport.ReadRequest{
+				Workspace:    d,
+				RelativePath: "note.md",
+			})
 			if err != nil || out.Text != strings.TrimPrefix(raw, "\ufeff") || out.Bytes != uint64(len(raw)) || out.SHA256 != digest.Of([]byte(raw)) {
 				t.Fatalf("%d bytes, digest %q, %v", len(raw), out.SHA256, err)
 			}
@@ -224,8 +297,15 @@ func TestReadDigestCoversEveryByte(t *testing.T) {
 func TestReadRangeOfALargeFile(t *testing.T) {
 	d := fixture(t)
 	w := New(d.Root + "-home")
-	read := func(name string, offset uint64, length uint32) (*client.ReadResponse, error) {
-		return w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: name, Range: &workspace.Range{Offset: offset, Length: length}})
+	read := func(name string, offset uint64, length uint32) (*clientport.ReadResponse, error) {
+		return w.Read(context.Background(), clientport.ReadRequest{
+			Workspace:    d,
+			RelativePath: name,
+			Range: &workspace.Range{
+				Offset: offset,
+				Length: length,
+			},
+		})
 	}
 	text := strings.Repeat("line \u03bb \u2713 \U0001f600 status\n", 12000)
 	put(t, d, "large.txt", []byte(text))
@@ -272,7 +352,10 @@ func TestReadRangeOfALargeFile(t *testing.T) {
 
 	// A mark is one only at the start of the file.
 	put(t, d, "mark.txt", []byte("\ufeffab\ufeffcd"))
-	for offset, want := range map[uint64]string{0: "ab\ufeffcd", 5: "\ufeffcd"} {
+	for offset, want := range map[uint64]string{
+		0: "ab\ufeffcd",
+		5: "\ufeffcd",
+	} {
 		if out, err = read("mark.txt", offset, 16); err != nil || out.Text != want {
 			t.Fatalf("%d: %+v %v", offset, out, err)
 		}
@@ -282,9 +365,10 @@ func TestReadRangeOfALargeFile(t *testing.T) {
 	put(t, d, "cut.txt", []byte("ab\xc3"))
 	put(t, d, ".env", []byte("synthetic"))
 	for _, c := range []struct {
-		name, code string
-		offset     uint64
-		length     uint32
+		name   string
+		code   string
+		offset uint64
+		length uint32
 	}{
 		{"binary", "WORKSPACE_NOT_TEXT", 0, 16},
 		{"cut.txt", "WORKSPACE_NOT_TEXT", 0, 16},

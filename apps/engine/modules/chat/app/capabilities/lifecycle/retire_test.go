@@ -11,11 +11,11 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 )
 
 // CPU port fixtures exercise the real owner. They do not qualify filesystem,
@@ -34,7 +34,10 @@ func (j *retirementJournal) Retire(_ context.Context, w journal.RetirementWrite)
 	if j.retireHook != nil {
 		j.retireHook()
 	}
-	r := &journal.RetirementReceipt{Write: journal.CopyRetirement(w), PublicationDigest: [32]byte{1}}
+	r := &journal.RetirementReceipt{
+		Write:             journal.CopyRetirement(w),
+		PublicationDigest: [32]byte{1},
+	}
 	switch j.retireFault {
 	case "error":
 		return nil, errors.New("fixture lost retirement reply")
@@ -57,7 +60,17 @@ func (j *retirementJournal) Retire(_ context.Context, w journal.RetirementWrite)
 func retiringOwner(t *testing.T) (*Capability, *retirementJournal, *browserFixture) {
 	t.Helper()
 	j, b := &retirementJournal{}, &browserFixture{}
-	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Deps{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: &resultFixture{}, ResultBytesLimit: 1024, Codec: lifecycle.Codec{}})
+	s, err := New(context.Background(), journal.Scope{
+		ProfileID:         "fixture-profile",
+		BackendGeneration: "fixture-backend",
+	}, Deps{
+		Gate:             &sync.Mutex{},
+		Journal:          j,
+		Browser:          b,
+		Results:          &resultFixture{},
+		ResultBytesLimit: 1024,
+		Codec:            lifecyclerepo.Codec{},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +87,7 @@ func cleanCancelled(t *testing.T, s *Capability, n string) *handle {
 	return h
 }
 
-func receiptOf(t *testing.T, proof repo.CleanRetirement) journal.RetirementReceipt {
+func receiptOf(t *testing.T, proof repoport.CleanRetirement) journal.RetirementReceipt {
 	t.Helper()
 	var r journal.RetirementReceipt
 	if err := proof.WithRetirement(context.Background(), func(value *journal.RetirementReceipt) error { r = *value; return nil }); err != nil {
@@ -90,14 +103,23 @@ func TestRetirementRequiresTerminalExplicitACKCleanupAndRelease(t *testing.T) {
 			h := admit(t, s, "1")
 			b := running(t, s, h)
 			if missing != "result" {
-				if _, err := finishOn(s, context.Background(), h, b, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, nil); err != nil {
+				if _, err := finishOn(s, context.Background(), h, b, turn.Result{
+					ID:      "result",
+					Outcome: turn.Completed,
+					Code:    "COMPLETED",
+				}, nil); err != nil {
 					t.Fatal(err)
 				}
 				if missing != "ack" {
 					applyOK(t, s, h, acknowledge("result"))
 				}
 				if missing != "cleanup" {
-					applyOK(t, s, h, settle(turn.QuiescenceEvidence{Binding: b, ResultID: "result", Sequence: 70, Confirmed: true}))
+					applyOK(t, s, h, settle(turn.QuiescenceEvidence{
+						Binding:   b,
+						ResultID:  "result",
+						Sequence:  70,
+						Confirmed: true,
+					}))
 				}
 				if missing == "witness" {
 					applyOK(t, s, h, release(b.Reservation))
@@ -129,7 +151,7 @@ func TestRetirementCannotEraseUnknownPendingOrUnresolvedComputerCall(t *testing.
 
 	s, j, _ = retiringOwner(t)
 	h = admit(t, s, "1")
-	j.hook = func(repo.JournalWrite) {
+	j.hook = func(repoport.JournalWrite) {
 		if proof, err := retired(s, context.Background()); proof != nil || !errors.Is(err, domain.ErrLifecycleBusy) {
 			t.Fatal("pending owner retired", err)
 		}
@@ -202,11 +224,12 @@ func TestEmptyAndUnreservedCancelledOwnersCanRetireWithoutFabricatedCleanup(t *t
 // evidence of native durability, child termination or restart permission.
 type durableResultFixture struct {
 	resultFixture
-	publication   journal.ResultPublication
-	stored        repo.RetainRequest
-	reads, fences int
-	readFault     string
-	readHook      func()
+	publication journal.ResultPublication
+	stored      repoport.RetainRequest
+	reads       int
+	fences      int
+	readFault   string
+	readHook    func()
 }
 
 func TestGenericDurableResultCannotQualifyCompletedConversationRetirement(t *testing.T) {
@@ -215,12 +238,21 @@ func TestGenericDurableResultCannotQualifyCompletedConversationRetirement(t *tes
 	s.deps.Results = store
 	h := admit(t, s, "1")
 	b := running(t, s, h)
-	r := turn.Result{ID: h.fixed.OperationID, Outcome: turn.Completed, Code: "PROVIDER_COMPLETED"}
+	r := turn.Result{
+		ID:      h.fixed.OperationID,
+		Outcome: turn.Completed,
+		Code:    "PROVIDER_COMPLETED",
+	}
 	if _, err := finishOn(s, context.Background(), h, b, r, []byte("generic bytes")); err != nil {
 		t.Fatal(err)
 	}
 	applyOK(t, s, h, acknowledge(r.ID))
-	applyOK(t, s, h, settle(turn.QuiescenceEvidence{Binding: b, ResultID: r.ID, Sequence: 93, Confirmed: true}))
+	applyOK(t, s, h, settle(turn.QuiescenceEvidence{
+		Binding:   b,
+		ResultID:  r.ID,
+		Sequence:  93,
+		Confirmed: true,
+	}))
 	applyOK(t, s, h, release(b.Reservation))
 	if _, err := retired(s, context.Background()); !errors.Is(err, domain.ErrLifecycleUnsettled) || j.retireCalls != 0 || store.reads != 0 {
 		t.Fatal("generic terminal acquired conversation retirement", err)
@@ -228,9 +260,23 @@ func TestGenericDurableResultCannotQualifyCompletedConversationRetirement(t *tes
 }
 
 func publicationFixture() journal.ResultPublication {
-	return journal.ResultPublication{Version: 1, Root: journal.Root{Device: 11, Inode: 23, OwnerUID: 501}, StorageRoot: journal.Root{Device: 11, Inode: 24, OwnerUID: 501}, Digest: [32]byte{5}, EncodedBytes: 1024}
+	return journal.ResultPublication{
+		Version: 1,
+		Root: journal.Root{
+			Device:   11,
+			Inode:    23,
+			OwnerUID: 501,
+		},
+		StorageRoot: journal.Root{
+			Device:   11,
+			Inode:    24,
+			OwnerUID: 501,
+		},
+		Digest:       [32]byte{5},
+		EncodedBytes: 1024,
+	}
 }
-func (d *durableResultFixture) Retain(ctx context.Context, r repo.RetainRequest) (*repo.RetainReceipt, error) {
+func (d *durableResultFixture) Retain(ctx context.Context, r repoport.RetainRequest) (*repoport.RetainReceipt, error) {
 	d.stored = r
 	d.stored.Payload = append([]byte(nil), r.Payload...)
 	receipt, err := d.resultFixture.Retain(ctx, r)
@@ -239,7 +285,7 @@ func (d *durableResultFixture) Retain(ctx context.Context, r repo.RetainRequest)
 	}
 	return receipt, err
 }
-func (d *durableResultFixture) Read(_ context.Context, r repo.ResultRead) (*repo.RetainRequest, error) {
+func (d *durableResultFixture) Read(_ context.Context, r repoport.ResultRead) (*repoport.RetainRequest, error) {
 	d.reads++
 	if d.readHook != nil {
 		d.readHook()
@@ -275,7 +321,17 @@ func (d *durableResultFixture) Fence(context.Context) error {
 func durableConversationOwner(t *testing.T) (*Capability, *conversationBrowser, *retirementJournal, *durableResultFixture) {
 	t.Helper()
 	b, j, r := &conversationBrowser{}, &retirementJournal{}, &durableResultFixture{publication: publicationFixture()}
-	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Deps{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: r, ResultBytesLimit: OutputBytesLimit, Codec: lifecycle.Codec{}})
+	s, err := New(context.Background(), journal.Scope{
+		ProfileID:         "fixture-profile",
+		BackendGeneration: "fixture-backend",
+	}, Deps{
+		Gate:             &sync.Mutex{},
+		Journal:          j,
+		Browser:          b,
+		Results:          r,
+		ResultBytesLimit: OutputBytesLimit,
+		Codec:            lifecyclerepo.Codec{},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -336,7 +392,7 @@ func TestDurablePublicationMissingCrossedOrLateReplyStaysUnknown(t *testing.T) {
 			case "lost":
 				store.fault = "error"
 			case "late":
-				store.hook = func(repo.RetainRequest) { cancel() }
+				store.hook = func(repoport.RetainRequest) { cancel() }
 			}
 			writes := j.count()
 			if err := c.Observe(ctx, 100); !errors.Is(err, domain.ErrLifecycleUnsettled) {
@@ -441,14 +497,17 @@ func TestRetirementRecordsTurnsThatWereNeverQueued(t *testing.T) {
 			// The successor that takes its place meets the freeze of a quit.
 			gate := s.deps.Gate
 			frozen := false
-			s.deps.Gate = &unlockGate{Gate: gate, released: func() {
-				if !frozen && s.pending == nil && s.handles[secondFollowInput().Binding.OperationID] != nil {
-					frozen = true
-					if err := freezeOn(s, ctx); err != nil {
-						t.Fatal(err)
+			s.deps.Gate = &unlockGate{
+				Gate: gate,
+				released: func() {
+					if !frozen && s.pending == nil && s.handles[secondFollowInput().Binding.OperationID] != nil {
+						frozen = true
+						if err := freezeOn(s, ctx); err != nil {
+							t.Fatal(err)
+						}
 					}
-				}
-			}}
+				},
+			}
 			latest, err := followOn(s, ctx, previous, secondFollowInput())
 			s.deps.Gate = gate
 			if latest == nil || err != domain.ErrLifecycleFrozen {
@@ -480,7 +539,11 @@ func TestRetirementRecordsTurnsThatWereNeverQueued(t *testing.T) {
 			}{{replaced, domain.ErrLifecycleUnavailable}, {latest, domain.ErrLifecycleFrozen}} {
 				h := c.stranded.handle
 				n := slices.IndexFunc(turns, func(item journal.RetirementTurn) bool { return item.Binding == h.fixed })
-				outcome := turn.Result{ID: h.fixed.OperationID, Outcome: turn.CancelledOutcome, Code: "NOT_DISPATCHED"}
+				outcome := turn.Result{
+					ID:      h.fixed.OperationID,
+					Outcome: turn.CancelledOutcome,
+					Code:    "NOT_DISPATCHED",
+				}
 				if n < 0 || turns[n].Snapshot.Result != outcome || turns[n].Snapshot.Reserved || turns[n].ReleasedRevision != 0 || turns[n].AcknowledgedRevision == 0 || h.unqueued != c.refusal {
 					t.Fatal("wrong record of a never queued turn", n, turns, h.unqueued)
 				}
@@ -540,21 +603,24 @@ func TestRetirementResumesOnlyTheQueuedTurnsMissingAcknowledgement(t *testing.T)
 	gate := s.deps.Gate
 	entered, release := make(chan struct{}), make(chan struct{})
 	done := make(chan error, 1)
-	j.hook = func(w repo.JournalWrite) {
+	j.hook = func(w repoport.JournalWrite) {
 		if w.Entry.Binding == other.fixed {
 			close(entered)
 			<-release
 		}
 	}
-	s.deps.Gate = &unlockGate{Gate: gate, released: func() {
-		if j.count() == before+1 && s.pending == nil {
-			go func() {
-				_, err := other.transition(ctx, acknowledge("cancel-2"))
-				done <- err
-			}()
-			<-entered
-		}
-	}}
+	s.deps.Gate = &unlockGate{
+		Gate: gate,
+		released: func() {
+			if j.count() == before+1 && s.pending == nil {
+				go func() {
+					_, err := other.transition(ctx, acknowledge("cancel-2"))
+					done <- err
+				}()
+				<-entered
+			}
+		},
+	}
 	proof, err := retired(s, ctx)
 	close(release)
 	if writeErr := <-done; writeErr != nil || proof != nil || err != domain.ErrLifecycleBusy {
@@ -584,22 +650,25 @@ func TestRetirementLeavesATurnThatIsStillBeingQueued(t *testing.T) {
 	previous, in := completedFirst(t, s, b)
 	gate := s.deps.Gate
 	asked := false
-	s.deps.Gate = &unlockGate{Gate: gate, released: func() {
-		if !asked && s.pending == nil && s.handles[in.Binding.OperationID] != nil {
-			asked = true
-			before := j.count()
-			if _, err := retired(s, ctx); !errors.Is(err, domain.ErrLifecycleUnsettled) || j.count() != before || j.retireCalls != 0 {
-				t.Fatal("a turn still being queued was settled", err)
+	s.deps.Gate = &unlockGate{
+		Gate: gate,
+		released: func() {
+			if !asked && s.pending == nil && s.handles[in.Binding.OperationID] != nil {
+				asked = true
+				before := j.count()
+				if _, err := retired(s, ctx); !errors.Is(err, domain.ErrLifecycleUnsettled) || j.count() != before || j.retireCalls != 0 {
+					t.Fatal("a turn still being queued was settled", err)
+				}
 			}
-		}
-	}}
+		},
+	}
 	if _, err := followOn(s, ctx, previous, in); !asked || err != domain.ErrLifecycleFrozen {
 		t.Fatal(asked, err)
 	}
 }
 
 // retired returns the original proof only on success.
-func retired(s *Capability, ctx context.Context) (repo.CleanRetirement, error) {
+func retired(s *Capability, ctx context.Context) (repoport.CleanRetirement, error) {
 	out, err := s.Retire(ctx)
 	if (out == nil) == (err == nil) {
 		panic("retirement result disagrees with its refusal")
@@ -637,7 +706,7 @@ func TestPendingWriteWithdrawsBeforeIOAndLateCommitCannotUndoCancel(t *testing.T
 	s, j, _, _ := holder(t)
 	h := admit(t, s, "1")
 	entered, release := make(chan struct{}), make(chan struct{})
-	j.hook = func(w repo.JournalWrite) {
+	j.hook = func(w repoport.JournalWrite) {
 		if w.Entry.Kind == "enqueue" {
 			close(entered)
 			<-release
@@ -695,7 +764,12 @@ func TestCancelBeforeAndAfterSendPreservesConservativeLifecycle(t *testing.T) {
 				}
 				expectCurrent(t, h, false)
 				applyOK(t, s, h, acknowledge("cancel"))
-				applyOK(t, s, h, settle(turn.QuiescenceEvidence{Binding: binding, ResultID: "cancel", Sequence: 1, Confirmed: true}))
+				applyOK(t, s, h, settle(turn.QuiescenceEvidence{
+					Binding:   binding,
+					ResultID:  "cancel",
+					Sequence:  1,
+					Confirmed: true,
+				}))
 				applyOK(t, s, h, release(binding.Reservation))
 			}
 		})
@@ -709,7 +783,7 @@ func lateCancellationLeavesTheNextWriterAlone(t *testing.T) {
 	if _, err := cancelOn(s, ctx, old, "cancel"); err != nil {
 		t.Fatal(err)
 	}
-	j.hook = func(w repo.JournalWrite) {
+	j.hook = func(w repoport.JournalWrite) {
 		if _, err := cancelOn(s, ctx, old, "late"); err != domain.ErrTurnTransition {
 			t.Fatal("late cancellation reached another turn", err)
 		}

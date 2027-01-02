@@ -8,7 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -98,7 +98,10 @@ func TestReadIntentLostConfirmationStaysFencedAndIsNeverRepeated(t *testing.T) {
 // the writer held and the gate free. Either answer is final: no preparation ever
 // sees a turn that was refused.
 func TestReadIntentConfirmHoldsTheWriterUntilItsConsumerAnswers(t *testing.T) {
-	for name, keep := range map[string]bool{"kept": true, "refused": false} {
+	for name, keep := range map[string]bool{
+		"kept":    true,
+		"refused": false,
+	} {
 		t.Run(name, func(t *testing.T) {
 			s, _, j, _ := conversationOwner(t)
 			ctx := context.Background()
@@ -168,7 +171,7 @@ type recordingJournal struct {
 	contexts []context.Context
 }
 
-func (r *recordingJournal) Commit(ctx context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
+func (r *recordingJournal) Commit(ctx context.Context, w repoport.JournalWrite) (*repoport.JournalReceipt, error) {
 	r.contexts = append(r.contexts, ctx)
 	return r.journalFixture.Commit(ctx, w)
 }
@@ -186,7 +189,7 @@ func TestReadIntentConfirmWritesOutliveTheirCaller(t *testing.T) {
 	s.deps.Journal = recorded
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	j.hook = func(repo.JournalWrite) { cancel() }
+	j.hook = func(repoport.JournalWrite) { cancel() }
 	if err := staged.Confirm(ctx, func() bool { return ctx.Err() == nil }); err != nil || s.unknown || len(recorded.contexts) != 2 {
 		t.Fatal(err, s.unknown, len(recorded.contexts))
 	}

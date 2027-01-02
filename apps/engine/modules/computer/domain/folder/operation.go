@@ -107,7 +107,10 @@ func Terminal(record mutation.State, op mutation.Operation, receipt *mutation.Re
 	unknown := mutation.NativeFailure("")
 	var failure *domain.AuthorityFailure
 	if errors.As(err, &failure) && failure != nil {
-		refusal := mutation.Failure{Code: failure.Code, Source: failure.Source}
+		refusal := mutation.Failure{
+			Code:   failure.Code,
+			Source: failure.Source,
+		}
 		if failure.Source == "native-workspace" {
 			refusal = mutation.NativeFailure(failure.Code)
 		}

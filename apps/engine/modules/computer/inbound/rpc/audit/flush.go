@@ -20,11 +20,17 @@ func (s *Server) Flush(ctx context.Context, in *computerv1.OperationLogFlushRequ
 		if err != nil {
 			return nil, err
 		}
-		return &computerv1.OperationLogFlushResponse{Saved: saved, Drained: drained}, nil
+		return &computerv1.OperationLogFlushResponse{
+			Saved:   saved,
+			Drained: drained,
+		}, nil
 	}
 	saved, err := s.log.Flush(invocation.Connection(ctx), in.GetWriter(), in.GetDiagnostics())
 	if err != nil {
 		return nil, err
 	}
-	return &computerv1.OperationLogFlushResponse{Saved: saved, Drained: true}, nil
+	return &computerv1.OperationLogFlushResponse{
+		Saved:   saved,
+		Drained: true,
+	}, nil
 }

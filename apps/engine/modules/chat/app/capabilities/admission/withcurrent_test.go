@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -52,23 +52,23 @@ func TestBodyAndProviderCorrelationCannotCreateCurrentAdmission(t *testing.T) {
 func TestPendingUnknownAndCorruptedOwnerStatesNeverExposePositive(t *testing.T) {
 	tests := []struct {
 		name   string
-		change func(*capability.CurrentTurn)
+		change func(*capabilityport.CurrentTurn)
 		want   Code
 	}{
-		{"pending journal", func(v *capability.CurrentTurn) { v.Persistence = capability.PendingCommit }, Unsettled},
-		{"unknown journal", func(v *capability.CurrentTurn) { v.Persistence = capability.UnknownCommit }, Unsettled},
-		{"invalid journal status", func(v *capability.CurrentTurn) { v.Persistence = "cached" }, Unsettled},
-		{"wrong epoch", func(v *capability.CurrentTurn) { v.Binding.TaskEpoch++ }, Mismatch},
-		{"wrong participant", func(v *capability.CurrentTurn) { v.Binding.ParticipantID = "other-participant" }, Mismatch},
-		{"wrong task", func(v *capability.CurrentTurn) { v.Binding.TaskID = "other-task" }, Mismatch},
-		{"wrong owner", func(v *capability.CurrentTurn) { v.Binding.OwnerID = "other-owner" }, Mismatch},
-		{"wrong backend", func(v *capability.CurrentTurn) { v.Binding.BackendGeneration = "other-backend" }, Mismatch},
-		{"wrong turn", func(v *capability.CurrentTurn) { v.Turn.Identity.TurnID = "other-turn" }, Mismatch},
-		{"wrong turn generation", func(v *capability.CurrentTurn) { v.Turn.Identity.Generation++ }, Mismatch},
-		{"unknown effect", func(v *capability.CurrentTurn) { v.Turn.Phase = turn.Unknown }, Unsettled},
-		{"result in active phase", func(v *capability.CurrentTurn) { v.Turn.HasResult = true }, Invalid},
-		{"terminal without result", func(v *capability.CurrentTurn) { v.Turn.Phase = turn.Delivered }, Invalid},
-		{"invalid phase", func(v *capability.CurrentTurn) { v.Turn.Phase = "provider-ready" }, Invalid},
+		{"pending journal", func(v *capabilityport.CurrentTurn) { v.Persistence = capabilityport.PendingCommit }, Unsettled},
+		{"unknown journal", func(v *capabilityport.CurrentTurn) { v.Persistence = capabilityport.UnknownCommit }, Unsettled},
+		{"invalid journal status", func(v *capabilityport.CurrentTurn) { v.Persistence = "cached" }, Unsettled},
+		{"wrong epoch", func(v *capabilityport.CurrentTurn) { v.Binding.TaskEpoch++ }, Mismatch},
+		{"wrong participant", func(v *capabilityport.CurrentTurn) { v.Binding.ParticipantID = "other-participant" }, Mismatch},
+		{"wrong task", func(v *capabilityport.CurrentTurn) { v.Binding.TaskID = "other-task" }, Mismatch},
+		{"wrong owner", func(v *capabilityport.CurrentTurn) { v.Binding.OwnerID = "other-owner" }, Mismatch},
+		{"wrong backend", func(v *capabilityport.CurrentTurn) { v.Binding.BackendGeneration = "other-backend" }, Mismatch},
+		{"wrong turn", func(v *capabilityport.CurrentTurn) { v.Turn.Identity.TurnID = "other-turn" }, Mismatch},
+		{"wrong turn generation", func(v *capabilityport.CurrentTurn) { v.Turn.Identity.Generation++ }, Mismatch},
+		{"unknown effect", func(v *capabilityport.CurrentTurn) { v.Turn.Phase = turn.Unknown }, Unsettled},
+		{"result in active phase", func(v *capabilityport.CurrentTurn) { v.Turn.HasResult = true }, Invalid},
+		{"terminal without result", func(v *capabilityport.CurrentTurn) { v.Turn.Phase = turn.Delivered }, Invalid},
+		{"invalid phase", func(v *capabilityport.CurrentTurn) { v.Turn.Phase = "provider-ready" }, Invalid},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -85,7 +85,10 @@ func TestPendingUnknownAndCorruptedOwnerStatesNeverExposePositive(t *testing.T) 
 
 func TestCompletionAndUnknownUseExistingTurnLifecycle(t *testing.T) {
 	for _, unknown := range []bool{false, true} {
-		t.Run(map[bool]string{false: "known cancel", true: "lost send"}[unknown], func(t *testing.T) {
+		t.Run(map[bool]string{
+			false: "known cancel",
+			true:  "lost send",
+		}[unknown], func(t *testing.T) {
 			owner, bound := fixture(t)
 			id := owner.fixed.Identity()
 			var view turn.Snapshot
@@ -98,14 +101,23 @@ func TestCompletionAndUnknownUseExistingTurnLifecycle(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				prepared, err := owner.queue.Bind(reservation, turn.Document{ViewID: "fixture-view", ViewGeneration: 1, DocumentGeneration: 1, ConversationID: "fixture-conversation"})
+				prepared, err := owner.queue.Bind(reservation, turn.Document{
+					ViewID:             "fixture-view",
+					ViewGeneration:     1,
+					DocumentGeneration: 1,
+					ConversationID:     "fixture-conversation",
+				})
 				if err != nil {
 					t.Fatal(err)
 				}
 				if _, err := owner.queue.Dispatch(prepared.Binding); err != nil {
 					t.Fatal(err)
 				}
-				view, err = owner.queue.Finish(prepared.Binding, turn.Result{ID: "fixture-result", Outcome: turn.UnknownOutcome, Code: "SEND_REPLY_LOST"})
+				view, err = owner.queue.Finish(prepared.Binding, turn.Result{
+					ID:      "fixture-result",
+					Outcome: turn.UnknownOutcome,
+					Code:    "SEND_REPLY_LOST",
+				})
 			} else {
 				view, err = owner.queue.Cancel(id, "fixture-result")
 			}
@@ -230,7 +242,12 @@ func TestCurrentAdmissionTracksExistingLifecycleWithoutASecondEngine(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	prepared, err := owner.queue.Bind(reservation, turn.Document{ViewID: "fixture-view", ViewGeneration: 1, DocumentGeneration: 1, ConversationID: "fixture-conversation"})
+	prepared, err := owner.queue.Bind(reservation, turn.Document{
+		ViewID:             "fixture-view",
+		ViewGeneration:     1,
+		DocumentGeneration: 1,
+		ConversationID:     "fixture-conversation",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +261,11 @@ func TestCurrentAdmissionTracksExistingLifecycleWithoutASecondEngine(t *testing.
 	check(view, err, turn.Running, true)
 	view, err = owner.queue.Delta(prepared.Binding, 1)
 	check(view, err, turn.Running, true)
-	view, err = owner.queue.Finish(prepared.Binding, turn.Result{ID: "fixture-result", Outcome: turn.Completed, Code: "COMPLETED"})
+	view, err = owner.queue.Finish(prepared.Binding, turn.Result{
+		ID:      "fixture-result",
+		Outcome: turn.Completed,
+		Code:    "COMPLETED",
+	})
 	check(view, err, turn.ResultReady, false)
 	if view.DeliveryAcknowledged || view.LifecycleSettled {
 		t.Fatal("fixture accidentally proved slot reuse")

@@ -6,9 +6,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -16,29 +16,35 @@ import (
 
 // live is one command from its start to the capture of its end.
 type live struct {
-	lease                                                  capability.Execution
-	background                                             capability.Execution
-	prepared                                               client.Prepared
-	connector                                              process.ConnectorScope
-	reservations                                           repo.ProcessReservation
-	gate                                                   gate.Gate
-	clock                                                  clock.Clock
-	intent                                                 process.Intent
-	pending, started, uncertain, terminal, cancelAttempted bool
-	handle                                                 string
-	child                                                  client.Child
-	refusal                                                error
-	cancellation                                           *client.CancelReceipt
-	cancelFailure                                          error
-	completionAttempted, completionPending, completed      bool
-	completionOwner                                        *ownedSelection
-	completionFailure                                      error
+	lease               capabilityport.Execution
+	background          capabilityport.Execution
+	prepared            clientport.Prepared
+	connector           process.ConnectorScope
+	reservations        repoport.ProcessReservation
+	gate                gate.Gate
+	clock               clock.Clock
+	intent              process.Intent
+	pending             bool
+	started             bool
+	uncertain           bool
+	terminal            bool
+	cancelAttempted     bool
+	handle              string
+	child               clientport.Child
+	refusal             error
+	cancellation        *clientport.CancelReceipt
+	cancelFailure       error
+	completionAttempted bool
+	completionPending   bool
+	completed           bool
+	completionOwner     *ownedSelection
+	completionFailure   error
 	// recorded: the journal held the operation before this engine reserved it,
 	// so the engine never had a child.
 	recorded bool
 }
 
-var _ capability.Process = (*live)(nil)
+var _ capabilityport.Process = (*live)(nil)
 
 // Only a handed-off child may outlive its starting slot. All checks up to
 // Spawn, and every response disclosure, still require that slot.
@@ -56,7 +62,7 @@ func (s *live) withCurrent(ctx context.Context, disclose func() error) error {
 	return s.check(ctx, s.lease, disclose)
 }
 
-func (s *live) check(ctx context.Context, lease capability.Execution, disclose func() error) error {
+func (s *live) check(ctx context.Context, lease capabilityport.Execution, disclose func() error) error {
 	if ctx == nil || ctx.Err() != nil {
 		return fail("PROCESS_CANCELLED", false)
 	}
@@ -87,7 +93,15 @@ func (s *live) check(ctx context.Context, lease capability.Execution, disclose f
 			inspected = fail("PROCESS_UNAVAILABLE", false)
 			return inspected
 		}
-		action := authority.Action{Identity: s.intent.Binding.Identity, Operation: authority.Operation{Kind: authority.Shell, WorkspaceID: s.intent.Seal.WorkspaceID, Path: s.intent.Seal.Cwd, Write: s.intent.Seal.Write}}
+		action := authority.Action{
+			Identity: s.intent.Binding.Identity,
+			Operation: authority.Operation{
+				Kind:        authority.Shell,
+				WorkspaceID: s.intent.Seal.WorkspaceID,
+				Path:        s.intent.Seal.Cwd,
+				Write:       s.intent.Seal.Write,
+			},
+		}
 		inspected = authority.AuthorizeComputer(p, a, action, now)
 		if inspected != nil {
 			return inspected

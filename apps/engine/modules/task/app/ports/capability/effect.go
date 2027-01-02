@@ -3,13 +3,18 @@ package capability
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // HandoffCreation is the start of one new task in the granted project, at the
 // revision the caller saw.
-type HandoffCreation struct{ OperationID, ProjectID, Revision, Message string }
+type HandoffCreation struct {
+	OperationID string
+	ProjectID   string
+	Revision    string
+	Message     string
+}
 
 // HandoffStopped is what a stop came to. Ended says that the turn was seen to
 // have ended, which a turn may also do by itself; Receipt is that of the stop.
@@ -30,5 +35,5 @@ type HandoffEffects interface {
 	// ended.
 	Stop(ctx context.Context, by HandoffParty, effect HandoffEffect) (HandoffStopped, error)
 	// Offered is what the granted actions come to for a task as it stands.
-	Offered(ctx context.Context, grant *HandoffGrant, found *repo.Snapshot) task.Capabilities
+	Offered(ctx context.Context, grant *HandoffGrant, found *repoport.Snapshot) task.Capabilities
 }

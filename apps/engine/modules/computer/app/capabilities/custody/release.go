@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -14,7 +14,10 @@ import (
 // release takes the fence back. It is retained until the document proves it is
 // gone or no longer this owner's.
 func (c *Capability) release(ctx context.Context, generation, revision uint64) connector.Recorded {
-	c.retain(&retained{generation: generation, revision: revision})
+	c.retain(&retained{
+		generation: generation,
+		revision:   revision,
+	})
 	released := c.deps.Records.Record(ctx, request.KeyReleased(generation, revision))
 	if released.Status == connector.RecordDone || released.SourceChanged {
 		c.retain(nil)
@@ -29,7 +32,7 @@ func (c *Capability) release(ctx context.Context, generation, revision uint64) c
 // change that was fenced is repeated: the same key and the same tunnel, and the
 // file still holds that key. Any other key takes the fence over, if it names it;
 // otherwise it is refused and the fence stays.
-func (c *Capability) complete(ctx context.Context, held retained, named bool, tunnelID string, key *connector.Secret) capability.KeyAnswer {
+func (c *Capability) complete(ctx context.Context, held retained, named bool, tunnelID string, key *connector.Secret) capabilityport.KeyAnswer {
 	if key == nil || tunnelID != held.tunnelID || key.Digest() != held.digest {
 		return c.supersede(ctx, held, named, tunnelID, key)
 	}
@@ -51,11 +54,14 @@ func (c *Capability) complete(ctx context.Context, held retained, named bool, tu
 
 // supersede puts a new key in the place of the retained one, as adopt does over a
 // fence that nobody retains. A setup command here has named the fence.
-func (c *Capability) supersede(ctx context.Context, held retained, named bool, tunnelID string, key *connector.Secret) capability.KeyAnswer {
+func (c *Capability) supersede(ctx context.Context, held retained, named bool, tunnelID string, key *connector.Secret) capabilityport.KeyAnswer {
 	if !named || key == nil {
 		return c.refused(ctx, codeRuntime)
 	}
-	return c.adopt(ctx, retained{generation: held.generation, revision: held.revision}, tunnelID, *key)
+	return c.adopt(ctx, retained{
+		generation: held.generation,
+		revision:   held.revision,
+	}, tunnelID, *key)
 }
 
 // standing is the fence of a key change in the document as it is, whoever set
@@ -69,7 +75,10 @@ func (c *Capability) standing(ctx context.Context) *retained {
 	if err != nil || !record.CredentialFenced() {
 		return nil
 	}
-	return &retained{generation: record.Connector.Generation, revision: record.Revision}
+	return &retained{
+		generation: record.Connector.Generation,
+		revision:   record.Revision,
+	}
 }
 
 // adopt puts a new key behind a fence whose own change nobody can finish any
@@ -77,14 +86,14 @@ func (c *Capability) standing(ctx context.Context) *retained {
 // whatever it is, and nothing of the old change can still land, since the calls of a
 // change end before its owner lets go of the gate or of the profile. The fence
 // falls only over a file that is known to hold the new key.
-func (c *Capability) adopt(ctx context.Context, left retained, tunnelID string, key connector.Secret) capability.KeyAnswer {
+func (c *Capability) adopt(ctx context.Context, left retained, tunnelID string, key connector.Secret) capabilityport.KeyAnswer {
 	// The question for a client that was left takes its time, and the settings
 	// may have moved on.
 	if now := c.standing(ctx); now == nil || *now != left {
 		return c.refused(ctx, codeStale)
 	}
 	err := c.deps.Keys.Store(key)
-	if errors.Is(err, repo.CredentialKept) {
+	if errors.Is(err, repoport.CredentialKept) {
 		// This attempt wrote nothing. The fence is the earlier change's and stays.
 		return c.refused(ctx, codeStore)
 	}

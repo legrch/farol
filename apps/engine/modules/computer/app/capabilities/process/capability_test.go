@@ -10,9 +10,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -22,19 +22,22 @@ import (
 
 // Every producer below is an in-memory boundary double. These tests do NOT
 // spawn native children or qualify a sandbox, journal, provider or supervisor.
-type testClock struct{ now time.Time }
+type testClock struct {
+	now time.Time
+}
 
 func (c *testClock) Now() time.Time { return c.now }
 
 type startedExecution struct {
-	binding             authority.Binding
-	deadline            time.Time
-	p                   authority.Participant
-	a                   authority.Approval
-	inCallback, revoked bool
-	count               int
-	rawError            error
-	after               func()
+	binding    authority.Binding
+	deadline   time.Time
+	p          authority.Participant
+	a          authority.Approval
+	inCallback bool
+	revoked    bool
+	count      int
+	rawError   error
+	after      func()
 }
 
 func (e *startedExecution) Binding() authority.Binding { return e.binding }
@@ -58,7 +61,10 @@ func (e *startedExecution) WithSnapshot(_ context.Context, _ string, inspect fun
 			continue
 		}
 		p, a := e.p.Clone(), e.a.Clone()
-		err = inspect(authority.Snapshot{Participant: &p, Approval: &a})
+		err = inspect(authority.Snapshot{
+			Participant: &p,
+			Approval:    &a,
+		})
 	}
 	if e.after != nil {
 		e.after()
@@ -68,14 +74,14 @@ func (e *startedExecution) WithSnapshot(_ context.Context, _ string, inspect fun
 
 type reservation struct {
 	e       *startedExecution
-	status  repo.ReservationStatus
+	status  repoport.ReservationStatus
 	calls   int
 	before  func()
 	corrupt bool
 	err     error
 }
 
-func (r *reservation) Reserve(_ context.Context, intent process.Intent) (*repo.ProcessReceipt, error) {
+func (r *reservation) Reserve(_ context.Context, intent process.Intent) (*repoport.ProcessReceipt, error) {
 	if r.e.inCallback {
 		panic("journal under authority gate")
 	}
@@ -89,7 +95,10 @@ func (r *reservation) Reserve(_ context.Context, intent process.Intent) (*repo.P
 	if r.corrupt {
 		intent.OperationID = "different"
 	}
-	return &repo.ProcessReceipt{Status: r.status, Intent: intent}, nil
+	return &repoport.ProcessReceipt{
+		Status: r.status,
+		Intent: intent,
+	}, nil
 }
 
 type prepared struct {
@@ -107,7 +116,7 @@ func (*prepared) MatchesPolicy(authority.Snapshot) bool { return true }
 
 func (p *prepared) Seal() process.Seal { return p.seal }
 
-func (p *prepared) Spawn(ctx context.Context, r client.Spawn) (client.Child, error) {
+func (p *prepared) Spawn(ctx context.Context, r clientport.Spawn) (clientport.Child, error) {
 	if p.e.inCallback {
 		panic("spawn under authority gate")
 	}
@@ -126,13 +135,15 @@ func (p *prepared) Spawn(ctx context.Context, r client.Spawn) (client.Child, err
 }
 
 type child struct {
-	handle                 string
-	e                      *startedExecution
-	observation            process.Observation
-	reads, cancels         int
-	afterRead              func()
-	readError, cancelError error
-	cancelStatus           process.CancelStatus
+	handle       string
+	e            *startedExecution
+	observation  process.Observation
+	reads        int
+	cancels      int
+	afterRead    func()
+	readError    error
+	cancelError  error
+	cancelStatus process.CancelStatus
 }
 
 func (c *child) Handle() string {
@@ -160,12 +171,15 @@ func (c *child) Read(_ context.Context, w process.Window) (*process.Observation,
 	return &out, nil
 }
 
-func (c *child) Cancel(context.Context) (*client.CancelReceipt, error) {
+func (c *child) Cancel(context.Context) (*clientport.CancelReceipt, error) {
 	c.cancels++
 	if c.cancelError != nil {
 		return nil, c.cancelError
 	}
-	return &client.CancelReceipt{Handle: c.Handle(), Status: c.cancelStatus}, nil
+	return &clientport.CancelReceipt{
+		Handle: c.Handle(),
+		Status: c.cancelStatus,
+	}, nil
 }
 
 const (
@@ -174,9 +188,17 @@ const (
 )
 
 // opened is one command of an engine over the given gate and clock.
-func opened(operation string, scope process.ConnectorScope, lease capability.Execution, prepared client.Prepared, reservations repo.ProcessReservation, lock gate.Gate, now clock.Clock) (*live, error) {
-	made, err := New(Deps{Gate: func() gate.Gate { return lock }, Clock: func() clock.Clock { return now }}).Open(capability.ProcessStart{
-		OperationID: operation, Scope: scope, Lease: lease, Prepared: prepared, Reservations: reservations})
+func opened(operation string, scope process.ConnectorScope, lease capabilityport.Execution, prepared clientport.Prepared, reservations repoport.ProcessReservation, lock gate.Gate, now clock.Clock) (*live, error) {
+	made, err := New(Deps{
+		Gate:  func() gate.Gate { return lock },
+		Clock: func() clock.Clock { return now },
+	}).Open(capabilityport.ProcessStart{
+		OperationID:  operation,
+		Scope:        scope,
+		Lease:        lease,
+		Prepared:     prepared,
+		Reservations: reservations,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -185,13 +207,18 @@ func opened(operation string, scope process.ConnectorScope, lease capability.Exe
 
 // outputCommand names one window of one child.
 type outputCommand struct {
-	Tail                       bool
-	Handle                     string
-	StdoutOffset, StderrOffset uint64
+	Tail         bool
+	Handle       string
+	StdoutOffset uint64
+	StderrOffset uint64
 }
 
 func (r outputCommand) window() process.Window {
-	return process.Window{StdoutOffset: r.StdoutOffset, StderrOffset: r.StderrOffset, Tail: r.Tail}
+	return process.Window{
+		StdoutOffset: r.StdoutOffset,
+		StderrOffset: r.StderrOffset,
+		Tail:         r.Tail,
+	}
 }
 
 // output reads the live child under its own execution lease, which shows the
@@ -202,7 +229,7 @@ func (s *live) output(ctx context.Context, request outputCommand) (*process.Read
 
 // observationAuthority is a READ lifetime without its connector's correlation.
 type observationAuthority interface {
-	repo.AccessRepository
+	repoport.AccessRepository
 	Binding() authority.Binding
 	Deadline() time.Time
 }
@@ -211,14 +238,88 @@ func setup(t *testing.T) (*live, *testClock, *startedExecution, *reservation, *p
 	t.Helper()
 	now := time.UnixMilli(1900000000000)
 	c := &testClock{now}
-	binding := authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, ParticipantID: "participant", TurnID: "turn"}
-	policy := authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "code", Root: "/workspace/code", Mode: authority.Subtree, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.Shell}, Commands: authority.WorkspaceCommands, Network: authority.NoNetwork, ExpiresAt: now.Add(12 * time.Hour)}
-	participant := authority.Participant{ParticipantID: "participant", Role: authority.Main, MutationOwnership: authority.NoOwnership, Grant: authority.Grant{Identity: binding.Identity, AuthorityID: "authority", ComputerID: "computer", ComputerGeneration: 4, Policy: policy}}
-	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 4, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "code", Root: "/workspace/code", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}, ShellVerified: true}}, Capabilities: []authority.Capability{authority.Shell}, Commands: authority.WorkspaceCommands, Network: authority.NoNetwork, ExpiresAt: now.Add(12 * time.Hour)}
-	e := &startedExecution{binding: binding, deadline: now.Add(15 * time.Second), p: participant, a: approval}
-	r := &reservation{e: e, status: repo.Reserved}
-	p := &prepared{e: e, seal: process.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "code", Root: "/workspace/code", Cwd: "/workspace/code", RootIdentity: approval.Workspaces[0].RootIdentity}}
-	p.child = &child{e: e, cancelStatus: process.CancelStatusRequested, observation: process.Observation{Root: process.RootRunning, GroupCleanup: process.CleanupPending, DescendantCleanup: process.CleanupPending}}
+	binding := authority.Binding{
+		Identity: authority.Identity{
+			OwnerID:   "owner",
+			SessionID: "session",
+			TaskID:    "task",
+			TaskEpoch: 7,
+		},
+		ParticipantID: "participant",
+		TurnID:        "turn",
+	}
+	policy := authority.Policy{
+		Workspaces: []authority.Scope{{
+			WorkspaceID: "code",
+			Root:        "/workspace/code",
+			Mode:        authority.Subtree,
+			Access:      authority.ReadAccess,
+		}},
+		Capabilities: []authority.Capability{authority.Shell},
+		Commands:     authority.WorkspaceCommands,
+		Network:      authority.NoNetwork,
+		ExpiresAt:    now.Add(12 * time.Hour),
+	}
+	participant := authority.Participant{
+		ParticipantID:     "participant",
+		Role:              authority.Main,
+		MutationOwnership: authority.NoOwnership,
+		Grant: authority.Grant{
+			Identity:           binding.Identity,
+			AuthorityID:        "authority",
+			ComputerID:         "computer",
+			ComputerGeneration: 4,
+			Policy:             policy,
+		},
+	}
+	approval := authority.Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: 4,
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID: "code",
+			Root:        "/workspace/code",
+			Access:      authority.ReadAccess,
+			RootIdentity: authority.RootIdentity{
+				Device: "1",
+				Inode:  "2",
+			},
+			ShellVerified: true,
+		}},
+		Capabilities: []authority.Capability{authority.Shell},
+		Commands:     authority.WorkspaceCommands,
+		Network:      authority.NoNetwork,
+		ExpiresAt:    now.Add(12 * time.Hour),
+	}
+	e := &startedExecution{
+		binding:  binding,
+		deadline: now.Add(15 * time.Second),
+		p:        participant,
+		a:        approval,
+	}
+	r := &reservation{
+		e:      e,
+		status: repoport.Reserved,
+	}
+	p := &prepared{
+		e: e,
+		seal: process.Seal{
+			Digest:       strings.Repeat("a", 64),
+			WorkspaceID:  "code",
+			Root:         "/workspace/code",
+			Cwd:          "/workspace/code",
+			RootIdentity: approval.Workspaces[0].RootIdentity,
+		},
+	}
+	p.child = &child{
+		e:            e,
+		cancelStatus: process.CancelStatusRequested,
+		observation: process.Observation{
+			Root:              process.RootRunning,
+			GroupCleanup:      process.CleanupPending,
+			DescendantCleanup: process.CleanupPending,
+		},
+	}
 	service, err := opened("operation", connectorScopeDouble(), e, p, r, &sync.Mutex{}, c)
 	if err != nil {
 		t.Fatal(err)
@@ -267,8 +368,23 @@ func failureOf(t *testing.T, err error) *domain.ProcessFailure {
 }
 
 func connectorScopeDouble() process.ConnectorScope {
-	return process.ConnectorScope{ConnectionID: "configured", Host: connector.Host{Client: identity.ChatGPT, ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 2},
-		OwnerID: "owner", ComputerID: "computer", CallID: "original-call", ComputerGeneration: 4, Generation: 7}
+	return process.ConnectorScope{
+		ConnectionID: "configured",
+		Host: connector.Host{
+			Client:              identity.ChatGPT,
+			ProfileID:           "profile",
+			BackendGeneration:   "backend",
+			BuildID:             "build",
+			RuntimeID:           "runtime",
+			LaunchDigest:        strings.Repeat("b", 64),
+			ConnectorGeneration: 2,
+		},
+		OwnerID:            "owner",
+		ComputerID:         "computer",
+		CallID:             "original-call",
+		ComputerGeneration: 4,
+		Generation:         7,
+	}
 }
 
 // All authorities, physical observations, reservations and children in this
@@ -299,7 +415,16 @@ func connectorReadSelectionDouble(c *testClock, original *startedExecution) (*co
 	host.RuntimeID = "later-runtime"
 	host.LaunchDigest = strings.Repeat("c", 64)
 	host.ConnectorGeneration = 12
-	return &connectorReadDouble{observationAuthority: read, selected: process.ReadScope{ConnectionID: "configured", Host: host, OwnerID: "owner", ComputerID: "computer", ComputerGeneration: 9}}, read
+	return &connectorReadDouble{
+		observationAuthority: read,
+		selected: process.ReadScope{
+			ConnectionID:       "configured",
+			Host:               host,
+			OwnerID:            "owner",
+			ComputerID:         "computer",
+			ComputerGeneration: 9,
+		},
+	}, read
 }
 
 // Pure coherent-owner and child fixtures only: no native filesystem, process,
@@ -312,7 +437,12 @@ func readAuthority(c *testClock, original *startedExecution) *startedExecution {
 	a.Capabilities = []authority.Capability{authority.Read}
 	a.Commands = authority.NoCommands
 	a.Workspaces[0].ShellVerified = false
-	return &startedExecution{binding: original.binding, deadline: p.Grant.ExpiresAt, p: p, a: a}
+	return &startedExecution{
+		binding:  original.binding,
+		deadline: p.Grant.ExpiresAt,
+		p:        p,
+		a:        a,
+	}
 }
 
 // connected gives s the provenance of a connector launch, and current the
@@ -320,18 +450,27 @@ func readAuthority(c *testClock, original *startedExecution) *startedExecution {
 func connected(s *live, current observationAuthority) *connectorReadDouble {
 	scope := connectorScopeDouble()
 	s.connector = scope
-	return &connectorReadDouble{observationAuthority: current, selected: process.ReadScope{ConnectionID: scope.ConnectionID, Host: scope.Host, OwnerID: scope.OwnerID, ComputerID: scope.ComputerID, ComputerGeneration: scope.ComputerGeneration}}
+	return &connectorReadDouble{
+		observationAuthority: current,
+		selected: process.ReadScope{
+			ConnectionID:       scope.ConnectionID,
+			Host:               scope.Host,
+			OwnerID:            scope.OwnerID,
+			ComputerID:         scope.ComputerID,
+			ComputerGeneration: scope.ComputerGeneration,
+		},
+	}
 }
 
 type observedWorkspace struct {
-	value  *client.ObservedWorkspace
+	value  *clientport.ObservedWorkspace
 	e      *startedExecution
 	calls  int
 	err    error
 	before func()
 }
 
-func (w *observedWorkspace) ObserveWorkspace(context.Context) (*client.ObservedWorkspace, error) {
+func (w *observedWorkspace) ObserveWorkspace(context.Context) (*clientport.ObservedWorkspace, error) {
 	if w.e.inCallback {
 		panic("physical workspace IO under authority gate")
 	}
@@ -348,7 +487,14 @@ func (w *observedWorkspace) ObserveWorkspace(context.Context) (*client.ObservedW
 
 func workspaceFixture(s *live, e *startedExecution) *observedWorkspace {
 	seal := s.intent.Seal
-	return &observedWorkspace{value: &client.ObservedWorkspace{WorkspaceID: seal.WorkspaceID, Root: seal.Root, RootIdentity: seal.RootIdentity}, e: e}
+	return &observedWorkspace{
+		value: &clientport.ObservedWorkspace{
+			WorkspaceID:  seal.WorkspaceID,
+			Root:         seal.Root,
+			RootIdentity: seal.RootIdentity,
+		},
+		e: e,
+	}
 }
 
 func TestBoundaryPreservesClosedNativeRefusalReasons(t *testing.T) {
@@ -373,7 +519,10 @@ func TestBoundaryDoesNotDiscloseUnknownReasonOrReclassifyUnknownEffect(t *testin
 		if got.NativeRefusalReason != domain.RefusalUnclassified {
 			t.Fatalf("untrusted reason escaped: %#v", got)
 		}
-		errors.As(boundary(&domain.NativeFailure{Reason: reason, Unknown: true}), &got)
+		errors.As(boundary(&domain.NativeFailure{
+			Reason:  reason,
+			Unknown: true,
+		}), &got)
 		if got.Code != "PROCESS_OUTCOME_UNKNOWN" || !got.Unknown || got.NativeRefusalReason != "" {
 			t.Fatalf("unknown effect changed: %#v", got)
 		}

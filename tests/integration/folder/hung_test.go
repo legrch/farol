@@ -14,11 +14,11 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
+	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -41,7 +41,9 @@ const hungFolder = "00000000-0000-4000-8000-000000000001"
 // unmounted measures no folder until it is mounted again.
 type unmounted struct {
 	folderrepo.Roots
-	entered, mounted, returned chan struct{}
+	entered  chan struct{}
+	mounted  chan struct{}
+	returned chan struct{}
 }
 
 func (u unmounted) Identity(root string) (authority.RootIdentity, error) {
@@ -59,11 +61,11 @@ func (first) Approved(context.Context) (bool, error) { return false, nil }
 // quiet is a desktop with nothing under way, no stop to keep and a connector
 // that does not run; its slot is the real one.
 type quiet struct {
-	capability.AuthorityStarts
-	capability.ExecutionLifecycle
-	capability.OriginalStops
+	capabilityport.AuthorityStarts
+	capabilityport.ExecutionLifecycle
+	capabilityport.OriginalStops
 	*settingscap.Capability
-	s *slot.Capability
+	s *slotcap.Capability
 }
 
 func (quiet) Facts() host.Facts                 { return host.Facts{} }
@@ -78,7 +80,7 @@ func (quiet) Status(context.Context) (journal.StopLedger, error) {
 	return journal.StopLedger{}, nil
 }
 func (quiet) Miss(context.Context) {}
-func (quiet) Stop(context.Context, capability.StoppedPublication) (connector.Recorded, journal.StopSettingsReceipt) {
+func (quiet) Stop(context.Context, capabilityport.StoppedPublication) (connector.Recorded, journal.StopSettingsReceipt) {
 	panic("nothing runs that a change would stop")
 }
 
@@ -90,25 +92,46 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 	must(t, err)
 	file, err := settingsrepo.Open(state)
 	must(t, err)
-	saved := settingscap.New(settingscap.Deps{BuildID: buildID, Documents: file, History: first{},
-		NewID: func() string { return "00000000-0000-4000-8000-0000000000aa" }})
+	saved := settingscap.New(settingscap.Deps{
+		BuildID:   buildID,
+		Documents: file,
+		History:   first{},
+		NewID:     func() string { return "00000000-0000-4000-8000-0000000000aa" },
+	})
 	_ = saved.Initialize(ctx, false)
 	must(t, err)
 	records := saved
 	measured, err := folderrepo.Roots{}.Identity(root)
 	must(t, err)
-	added := records.Record(ctx, request.Added(settings.AddCommand{WorkspaceID: hungFolder, Root: root, Label: "Work",
-		Home: home, Access: authority.ReadAccess, RootIdentity: &measured}))
+	added := records.Record(ctx, request.Added(settings.AddCommand{
+		WorkspaceID:  hungFolder,
+		Root:         root,
+		Label:        "Work",
+		Home:         home,
+		Access:       authority.ReadAccess,
+		RootIdentity: &measured,
+	}))
 	if added.Status != connector.RecordDone {
 		t.Fatal(added.Status, added.Code)
 	}
 
-	disk := unmounted{entered: make(chan struct{}, 1), mounted: make(chan struct{}), returned: make(chan struct{})}
-	s := slot.New(&sync.Mutex{})
+	disk := unmounted{
+		entered:  make(chan struct{}, 1),
+		mounted:  make(chan struct{}),
+		returned: make(chan struct{}),
+	}
+	s := slotcap.New(&sync.Mutex{})
 	// The bound of the folder reads ends when the test says so.
 	bounds := make(chan context.CancelFunc, 1)
-	folders := folder.New(folder.Deps{Records: records, Roots: disk, Connector: quiet{s: s}, Slot: s,
-		BuildID: buildID, Home: home, Now: func() time.Time { return start }, NewID: profile.NewID,
+	folders := foldercap.New(foldercap.Deps{
+		Records:   records,
+		Roots:     disk,
+		Connector: quiet{s: s},
+		Slot:      s,
+		BuildID:   buildID,
+		Home:      home,
+		Now:       func() time.Time { return start },
+		NewID:     profile.NewID,
 		WithTimeout: func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
 			if limit != 20*time.Second {
 				return context.WithTimeout(ctx, limit)
@@ -116,12 +139,33 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 			bounded, end := context.WithCancel(ctx)
 			bounds <- end
 			return bounded, end
-		}})
-	beside := quiet{Capability: records, s: s}
-	route, err := invocation.Open(container.AuthorityCalls(authoritycap.New(authoritycap.Deps{Records: beside, Stops: beside, Lifecycle: beside,
-		Starts: beside, Session: beside, Slot: s,
-		Reservation: reservation.New(reservation.Deps{Desktop: beside, Slot: s, Stops: beside, Starts: beside}), Ended: func(bool) {}, Desktop: beside, Folders: folders,
-		Commanded: func(context.Context, bool) {}}), authoritysvc.New(authoritysvc.Deps{Desktop: beside, Slot: s}), settingsrpc.New(saved).Shown, invocation.Claims()))
+		},
+	})
+	beside := quiet{
+		Capability: records,
+		s:          s,
+	}
+	route, err := invocation.Open(container.AuthorityCalls(authoritycap.New(authoritycap.Deps{
+		Records:   beside,
+		Stops:     beside,
+		Lifecycle: beside,
+		Starts:    beside,
+		Session:   beside,
+		Slot:      s,
+		Reservation: reservationcap.New(reservationcap.Deps{
+			Desktop: beside,
+			Slot:    s,
+			Stops:   beside,
+			Starts:  beside,
+		}),
+		Ended:     func(bool) {},
+		Desktop:   beside,
+		Folders:   folders,
+		Commanded: func(context.Context, bool) {},
+	}), authoritysvc.New(authoritysvc.Deps{
+		Desktop: beside,
+		Slot:    s,
+	}), settingsrpc.New(saved).Shown, invocation.Claims()))
 	must(t, err)
 	operations := 0
 	change := func(command map[string]any, rest map[string]any) <-chan wire.ComputerAuthorityChanged {
@@ -135,7 +179,10 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 		answered := make(chan wire.ComputerAuthorityChanged, 1)
 		go func() {
 			var out wire.ComputerAuthorityChanged
-			got, err := route["computer.authority.change"].Handle(ctx, envelope.Request{OperationID: operation, Body: body})
+			got, err := route["computer.authority.change"].Handle(ctx, envelope.Request{
+				OperationID: operation,
+				Body:        body,
+			})
 			if err != nil || got.Status != "ok" || json.Unmarshal(got.Data, &out) != nil {
 				t.Error(got, err)
 			}
@@ -144,13 +191,22 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 		return answered
 	}
 	verify := func() <-chan wire.ComputerAuthorityChanged {
-		return change(map[string]any{"kind": "computer.verify-workspace", "workspaceId": hungFolder},
+		return change(map[string]any{
+			"kind":        "computer.verify-workspace",
+			"workspaceId": hungFolder,
+		},
 			map[string]any{"verify": map[string]any{"workspaceId": hungFolder}})
 	}
 	remove := func() <-chan wire.ComputerAuthorityChanged {
-		return change(map[string]any{"kind": "computer.remove-workspace", "workspaceId": hungFolder},
-			map[string]any{"change": map[string]any{"kind": "remove", "now": "2026-10-04T09:00:00.000Z",
-				"input": `{"workspaceId":"` + hungFolder + `"}`}})
+		return change(map[string]any{
+			"kind":        "computer.remove-workspace",
+			"workspaceId": hungFolder,
+		},
+			map[string]any{"change": map[string]any{
+				"kind":  "remove",
+				"now":   "2026-10-04T09:00:00.000Z",
+				"input": `{"workspaceId":"` + hungFolder + `"}`,
+			}})
 	}
 	expect := func(answered <-chan wire.ComputerAuthorityChanged, status, code string) {
 		t.Helper()

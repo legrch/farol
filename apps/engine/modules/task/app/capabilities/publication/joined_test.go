@@ -17,7 +17,12 @@ func formed() saved {
 	q := query()
 	q.Source.ConfigDigest, q.Source.ExecutableSHA256 = strings.Repeat("c", 64), strings.Repeat("a", 64)
 	q.Source.BaseSchemaSHA256, q.Source.HandoffSchemaSHA256 = strings.Repeat("e", 64), strings.Repeat("b", 64)
-	q.Source.Followup = &publication.Control{Kind: "codex-followup-schema/v1", Protocol: "codex-app-server/v2", BaseSchemaSHA256: strings.Repeat("b", 64), SchemaSHA256: strings.Repeat("d", 64)}
+	q.Source.Followup = &publication.Control{
+		Kind:             "codex-followup-schema/v1",
+		Protocol:         "codex-app-server/v2",
+		BaseSchemaSHA256: strings.Repeat("b", 64),
+		SchemaSHA256:     strings.Repeat("d", 64),
+	}
 	return q
 }
 
@@ -35,7 +40,10 @@ func TestDeriveRefusesBeforeAndAfterTheOwner(t *testing.T) {
 			t.Fatal(now, err)
 		}
 	}
-	for name, ctx := range map[string]context.Context{"nil": nil, "canceled": canceled} {
+	for name, ctx := range map[string]context.Context{
+		"nil":      nil,
+		"canceled": canceled,
+	} {
 		if _, err := derive(ctx, absent, facts, publication.Grant{}); !errors.Is(err, domain.ErrUnavailable) {
 			t.Fatal(name, err)
 		}
@@ -73,30 +81,50 @@ func TestDeriveRefusesBeforeAndAfterTheOwner(t *testing.T) {
 // nothing.
 func TestDeriveKeepsOnlyControlsMeasuredOverThePublishedSchema(t *testing.T) {
 	proof := func(kind string) *publication.Control {
-		return &publication.Control{Kind: kind, Protocol: "codex-app-server/v2", BaseSchemaSHA256: strings.Repeat("b", 64), SchemaSHA256: strings.Repeat("9", 64)}
+		return &publication.Control{
+			Kind:             kind,
+			Protocol:         "codex-app-server/v2",
+			BaseSchemaSHA256: strings.Repeat("b", 64),
+			SchemaSHA256:     strings.Repeat("9", 64),
+		}
 	}
 	message, interrupt := "codex-message-schema/v1", "codex-interrupt-schema/v1"
 	for name, tc := range map[string]struct {
-		change             func(*publication.Controls)
-		message, interrupt bool
-		lacks              bool
+		change    func(*publication.Controls)
+		message   bool
+		interrupt bool
+		lacks     bool
 	}{
 		"both":               {change: func(*publication.Controls) {}, message: true, interrupt: true},
 		"message only":       {change: func(c *publication.Controls) { c.Interrupt = nil }, message: true},
 		"another executable": {change: func(c *publication.Controls) { c.ExecutableSHA256 = strings.Repeat("0", 64) }},
-		"another schema":     {change: func(c *publication.Controls) { c.Message.BaseSchemaSHA256 = strings.Repeat("0", 64) }, interrupt: true},
-		"the schema itself":  {change: func(c *publication.Controls) { c.Interrupt.SchemaSHA256 = strings.Repeat("b", 64) }, message: true},
+		"another schema": {
+			change:    func(c *publication.Controls) { c.Message.BaseSchemaSHA256 = strings.Repeat("0", 64) },
+			interrupt: true,
+		},
+		"the schema itself": {
+			change:  func(c *publication.Controls) { c.Interrupt.SchemaSHA256 = strings.Repeat("b", 64) },
+			message: true,
+		},
 		"in the wrong place": {change: func(c *publication.Controls) { c.Message, c.Interrupt = proof(interrupt), proof(message) }},
 		// Only a Codex that was read and has no proof lacks it: a witness that did
 		// not come, or that covers nothing, says nothing.
-		"read and lacking": {change: func(c *publication.Controls) { c.Message, c.MessageLacking = nil, true }, interrupt: true, lacks: true},
-		"not read":         {change: func(c *publication.Controls) { c.Message = nil }, interrupt: true},
+		"read and lacking": {
+			change:    func(c *publication.Controls) { c.Message, c.MessageLacking = nil, true },
+			interrupt: true,
+			lacks:     true,
+		},
+		"not read": {change: func(c *publication.Controls) { c.Message = nil }, interrupt: true},
 		"another's lacking": {change: func(c *publication.Controls) {
 			c.ExecutableSHA256, c.Message, c.MessageLacking = strings.Repeat("0", 64), nil, true
 		}},
 	} {
 		in := formed()
-		controls := &publication.Controls{ExecutableSHA256: in.Source.ExecutableSHA256, Message: proof(message), Interrupt: proof(interrupt)}
+		controls := &publication.Controls{
+			ExecutableSHA256: in.Source.ExecutableSHA256,
+			Message:          proof(message),
+			Interrupt:        proof(interrupt),
+		}
 		tc.change(controls)
 		got, err := derive(t.Context(), answering(in.Source), &publication.Facts{Controls: controls}, in.Grant)
 		if err != nil || got == nil || got.Followup == nil || (got.Message != nil) != tc.message || (got.Interrupt != nil) != tc.interrupt {
@@ -164,9 +192,18 @@ func TestDeriveRefusesAMalformedMeasurement(t *testing.T) {
 		"schema":     func(c *publication.Controls) { c.Interrupt.SchemaSHA256 = "" },
 	} {
 		in := formed()
-		proof := publication.Control{Kind: "codex-message-schema/v1", Protocol: "codex-app-server/v2", BaseSchemaSHA256: strings.Repeat("b", 64), SchemaSHA256: strings.Repeat("9", 64)}
+		proof := publication.Control{
+			Kind:             "codex-message-schema/v1",
+			Protocol:         "codex-app-server/v2",
+			BaseSchemaSHA256: strings.Repeat("b", 64),
+			SchemaSHA256:     strings.Repeat("9", 64),
+		}
 		message, interrupt := proof, proof
-		controls := &publication.Controls{ExecutableSHA256: strings.Repeat("0", 64), Message: &message, Interrupt: &interrupt}
+		controls := &publication.Controls{
+			ExecutableSHA256: strings.Repeat("0", 64),
+			Message:          &message,
+			Interrupt:        &interrupt,
+		}
 		facts := &publication.Facts{Controls: controls}
 		if _, err := derive(t.Context(), answering(in.Source), facts, in.Grant); err != nil {
 			t.Fatal("unedited measurement refused", err)
@@ -190,7 +227,10 @@ func TestDeriveAsksWithTheFactsAndJoinsTheAnswer(t *testing.T) {
 		return in.Source, nil
 	})
 	for _, now := range []int64{9007199254740991, -9007199254740991, 0} {
-		got, err := derive(t.Context(), owner, &publication.Facts{Snapshot: []byte("snapshot"), NowMillis: now}, in.Grant)
+		got, err := derive(t.Context(), owner, &publication.Facts{
+			Snapshot:  []byte("snapshot"),
+			NowMillis: now,
+		}, in.Grant)
 		if err != nil || asked != "snapshot" || at != now {
 			t.Fatal(asked, at, err)
 		}
@@ -214,23 +254,66 @@ type saved struct {
 }
 
 func query() saved {
-	writer := task.Root{Path: "/writer", Device: "3", Inode: "4", GitCommonDirectory: "/project/.git"}
+	writer := task.Root{
+		Path:               "/writer",
+		Device:             "3",
+		Inode:              "4",
+		GitCommonDirectory: "/project/.git",
+	}
 	return saved{
 		Source: &publication.Source{
-			ProjectID: "project", WorkspaceID: "workspace",
-			Project: task.Root{Path: "/project", Device: "1", Inode: "2", GitCommonDirectory: "/project/.git"}, Writer: writer,
-			ModelAlias: "alias", Model: "model", Effort: "high", ConfigDigest: "config",
-			ExecutablePath: "/bin/codex", ExecutableSHA256: "executable-sha", SocketPath: "/run/socket", ExpectedCodexHome: "/home/codex",
-			Protocol: "codex-app-server/v2", BaseSchemaSHA256: "base", HandoffSchemaSHA256: "handoff",
-			Sandbox: "workspace-write", ApprovalPolicy: "on-request",
-			GrantedAt: granted.Format(time.RFC3339Nano), ExpiresAt: granted.Add(time.Hour).Format(time.RFC3339Nano),
-			HostGeneration: "3", ComputerGeneration: "7", GrantHostGeneration: "3", GrantComputerGeneration: "7",
-			VerifiedWorkspaceID: "workspace", VerifiedComputerGeneration: "7", Access: "write", ProjectBoundCreateStatus: true,
-			Followup: &publication.Control{Kind: "kind", Protocol: "codex-app-server/v2", BaseSchemaSHA256: "handoff", SchemaSHA256: "followup"},
+			ProjectID:   "project",
+			WorkspaceID: "workspace",
+			Project: task.Root{
+				Path:               "/project",
+				Device:             "1",
+				Inode:              "2",
+				GitCommonDirectory: "/project/.git",
+			},
+			Writer:                     writer,
+			ModelAlias:                 "alias",
+			Model:                      "model",
+			Effort:                     "high",
+			ConfigDigest:               "config",
+			ExecutablePath:             "/bin/codex",
+			ExecutableSHA256:           "executable-sha",
+			SocketPath:                 "/run/socket",
+			ExpectedCodexHome:          "/home/codex",
+			Protocol:                   "codex-app-server/v2",
+			BaseSchemaSHA256:           "base",
+			HandoffSchemaSHA256:        "handoff",
+			Sandbox:                    "workspace-write",
+			ApprovalPolicy:             "on-request",
+			GrantedAt:                  granted.Format(time.RFC3339Nano),
+			ExpiresAt:                  granted.Add(time.Hour).Format(time.RFC3339Nano),
+			HostGeneration:             "3",
+			ComputerGeneration:         "7",
+			GrantHostGeneration:        "3",
+			GrantComputerGeneration:    "7",
+			VerifiedWorkspaceID:        "workspace",
+			VerifiedComputerGeneration: "7",
+			Access:                     "write",
+			ProjectBoundCreateStatus:   true,
+			Followup: &publication.Control{
+				Kind:             "kind",
+				Protocol:         "codex-app-server/v2",
+				BaseSchemaSHA256: "handoff",
+				SchemaSHA256:     "followup",
+			},
 		},
-		Grant: publication.Grant{Generation: 7, ExpiresAt: granted.Add(2 * time.Hour), Workspaces: []publication.GrantWorkspace{
-			{WorkspaceID: "workspace", Root: "/writer", Access: "write", GitCommonDirectory: "/project/.git", HistoryApproved: true},
-		}},
+		Grant: publication.Grant{
+			Generation: 7,
+			ExpiresAt:  granted.Add(2 * time.Hour),
+			Workspaces: []publication.GrantWorkspace{
+				{
+					WorkspaceID:        "workspace",
+					Root:               "/writer",
+					Access:             "write",
+					GitCommonDirectory: "/project/.git",
+					HistoryApproved:    true,
+				},
+			},
+		},
 	}
 }
 

@@ -6,21 +6,22 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"golang.org/x/sys/unix"
+
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/pkg/descriptor"
-	"golang.org/x/sys/unix"
 )
 
-var _ client.Files = (*Client)(nil)
+var _ clientport.Files = (*Client)(nil)
 
 // Search is descriptor-bound, with the active helper's file/scan/result bounds.
 // It searches LF-delimited UTF-8 lines and returns workspace-relative paths.
 // Result flags are independent: neither an empty nor a partial result proves
 // absence. Like List/Read, this is not an atomic snapshot of the whole tree.
-func (w *Client) Search(ctx context.Context, request client.SearchRequest) (*client.SearchResponse, error) {
+func (w *Client) Search(ctx context.Context, request clientport.SearchRequest) (*clientport.SearchResponse, error) {
 	if err := cancelled(ctx); err != nil {
 		return nil, err
 	}
@@ -57,7 +58,18 @@ func (w *Client) Search(ctx context.Context, request client.SearchRequest) (*cli
 	if !end.IsZero() && end.Before(deadline) {
 		deadline = end
 	}
-	scan := searchScan{ctx: ctx, deadline: deadline, workspace: w, root: root, policy: p, expression: expression, result: &client.SearchResponse{Binding: binding, Matches: make([]workspace.Match, 0)}}
+	scan := searchScan{
+		ctx:        ctx,
+		deadline:   deadline,
+		workspace:  w,
+		root:       root,
+		policy:     p,
+		expression: expression,
+		result: &clientport.SearchResponse{
+			Binding: binding,
+			Matches: make([]workspace.Match, 0),
+		},
+	}
 	if len(parts) == 0 {
 		if p.exact != nil {
 			return nil, refusal("WORKSPACE_PATH_REFUSED")
@@ -124,15 +136,18 @@ func (w *Client) Search(ctx context.Context, request client.SearchRequest) (*cli
 }
 
 type searchScan struct {
-	ctx                                 context.Context
-	deadline                            time.Time
-	workspace                           *Client
-	root                                int
-	policy                              policy
-	expression                          *regexp.Regexp
-	result                              *client.SearchResponse
-	entries, directories, bytes, output int
-	stop                                bool
+	ctx         context.Context
+	deadline    time.Time
+	workspace   *Client
+	root        int
+	policy      policy
+	expression  *regexp.Regexp
+	result      *clientport.SearchResponse
+	entries     int
+	directories int
+	bytes       int
+	output      int
+	stop        bool
 	// stores are the repository directories to search last. What is passed over
 	// inside them is Git's own and goes into discarded, not into the result.
 	stores    []searchStore
@@ -189,9 +204,11 @@ func (s *searchScan) gap(err error) bool {
 // searchMark is what the result held, and the stores still to search, before a
 // directory was walked.
 type searchMark struct {
-	matches, output, stores int
-	limited                 bool
-	unshown                 folder.Unshown
+	matches int
+	output  int
+	stores  int
+	limited bool
+	unshown folder.Unshown
 }
 
 func (s *searchScan) mark() searchMark {

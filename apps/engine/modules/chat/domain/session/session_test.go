@@ -39,16 +39,21 @@ var transitions = map[string]func(Session, any) (Session, error){
 func rowSession(value any) Session {
 	f := members(value)
 	s := Session{
-		binding: rowBinding(f["binding"]), epoch: int64(f["epoch"].(float64)), phase: Phase(str(f["phase"])),
-		lastCheckpointID: optional(f["lastCheckpointId"]), lastCompletedOperationID: optional(f["lastCompletedOperationId"]),
-		blockedCode: optional(f["blockedCode"]),
+		binding:                  rowBinding(f["binding"]),
+		epoch:                    int64(f["epoch"].(float64)),
+		phase:                    Phase(str(f["phase"])),
+		lastCheckpointID:         optional(f["lastCheckpointId"]),
+		lastCompletedOperationID: optional(f["lastCompletedOperationId"]),
+		blockedCode:              optional(f["blockedCode"]),
 	}
 	if f["operation"] != nil {
 		o := members(f["operation"])
 		s.operation = &Operation{
-			Request: rowRequest(f["operation"]), SourceEpoch: int64(o["sourceEpoch"].(float64)),
+			Request:         rowRequest(f["operation"]),
+			SourceEpoch:     int64(o["sourceEpoch"].(float64)),
 			SummaryDispatch: Dispatch(str(o["summaryDispatch"])),
-			CheckpointID:    optional(o["checkpointId"]), HostContextRef: optional(o["hostContextRef"]),
+			CheckpointID:    optional(o["checkpointId"]),
+			HostContextRef:  optional(o["hostContextRef"]),
 		}
 	}
 	if f["lastCompletedRequest"] != nil {
@@ -61,7 +66,10 @@ func rowSession(value any) Session {
 // outcome spells a result as the rows do: the refusal, or what changed.
 func outcome(before, after Session, err error) []byte {
 	if err != nil {
-		return Encode(codec.Object{{Name: "code", Value: err.Error()}})
+		return Encode(codec.Object{{
+			Name:  "code",
+			Value: err.Error(),
+		}})
 	}
 	was := members(before.Value())
 	changed := codec.Object{}
@@ -70,7 +78,10 @@ func outcome(before, after Session, err error) []byte {
 			changed = append(changed, member)
 		}
 	}
-	return Encode(codec.Object{{Name: "set", Value: changed}})
+	return Encode(codec.Object{{
+		Name:  "set",
+		Value: changed,
+	}})
 }
 
 func TestTransitionRows(t *testing.T) {
@@ -169,7 +180,15 @@ func TestRowsCoverTheModel(t *testing.T) {
 // No transition takes an unresolved operation back to where a summary could be sent again.
 func TestAnUnknownOperationIsNeverResubmitted(t *testing.T) {
 	request := Request{"operation-1", RetainedAgent, "boundary-1"}
-	s := Session{epoch: 1, phase: OutcomeUnknown, operation: &Operation{Request: request, SourceEpoch: 1, SummaryDispatch: Observed}}
+	s := Session{
+		epoch: 1,
+		phase: OutcomeUnknown,
+		operation: &Operation{
+			Request:         request,
+			SourceEpoch:     1,
+			SummaryDispatch: Observed,
+		},
+	}
 	// Every argument the rows try, against this unresolved session.
 	for _, raw := range elements(t, rows(t, "session")["runs"]) {
 		run := members(raw)
@@ -183,10 +202,20 @@ func TestAnUnknownOperationIsNeverResubmitted(t *testing.T) {
 func TestWhatASessionGivesOutDoesNotChangeIt(t *testing.T) {
 	text := func() *string { return new("kept") }
 	held := func() Session {
-		return Session{binding: ThreadBinding("owner", "profile", "thread", "model"), epoch: 2, phase: Blocked,
-			operation:        &Operation{Request: Request{OperationID: "kept"}, CheckpointID: text(), HostContextRef: text()},
-			lastCheckpointID: text(), lastCompletedOperationID: text(), lastCompletedRequest: &Request{OperationID: "kept"},
-			blockedCode: text()}
+		return Session{
+			binding: ThreadBinding("owner", "profile", "thread", "model"),
+			epoch:   2,
+			phase:   Blocked,
+			operation: &Operation{
+				Request:        Request{OperationID: "kept"},
+				CheckpointID:   text(),
+				HostContextRef: text(),
+			},
+			lastCheckpointID:         text(),
+			lastCompletedOperationID: text(),
+			lastCompletedRequest:     &Request{OperationID: "kept"},
+			blockedCode:              text(),
+		}
 	}
 	s := held()
 	operation := s.Operation()

@@ -1,14 +1,14 @@
 package start
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
-func (a *attempt) startClient(intent connector.StartIntent) capability.ConnectionAnswer {
+func (a *attempt) startClient(intent connector.StartIntent) capabilityport.ConnectionAnswer {
 	s, deps := a.s, a.s.deps
 	if !a.permitted() {
 		return a.withdrawn()
@@ -45,10 +45,13 @@ func (a *attempt) startClient(intent connector.StartIntent) capability.Connectio
 }
 
 // rebind probes the shipped client and saves it as the choice.
-func (a *attempt) rebind(shipped tunnel.Executable) (capability.ConnectionAnswer, bool) {
+func (a *attempt) rebind(shipped tunnel.Executable) (capabilityport.ConnectionAnswer, bool) {
 	deps := a.s.deps
 	// The probe only asks the client what it is: a withdrawal ends it.
-	probed, err := deps.Tunnel.Probe(a.ctx, tunnel.Selection{Path: shipped.Path, Expected: &shipped})
+	probed, err := deps.Tunnel.Probe(a.ctx, tunnel.Selection{
+		Path:     shipped.Path,
+		Expected: &shipped,
+	})
 	if err != nil {
 		if !a.permitted() {
 			return a.withdrawn(), false
@@ -67,29 +70,38 @@ func (a *attempt) rebind(shipped tunnel.Executable) (capability.ConnectionAnswer
 		return a.withdrawn(), false
 	}
 	recorded := a.note(deps.Records.Record(a.kept, request.Client(connector.ClientSelection{
-		ExecutablePath: probed.Executable.Path, ExecutableSHA256: probed.Executable.SHA256,
-		Version: probed.Version, Protocol: "openai-tunnel-client/v1",
+		ExecutablePath:   probed.Executable.Path,
+		ExecutableSHA256: probed.Executable.SHA256,
+		Version:          probed.Version,
+		Protocol:         "openai-tunnel-client/v1",
 	}, deps.Now())))
 	if recorded.Status != connector.RecordDone {
 		return a.failed(recorded), false
 	}
-	return capability.ConnectionAnswer{}, true
+	return capabilityport.ConnectionAnswer{}, true
 }
 
 // launch verifies the selection, names the key and opens the session.
-func (a *attempt) launch(held connector.Settings, intent connector.StartIntent) capability.ConnectionAnswer {
+func (a *attempt) launch(held connector.Settings, intent connector.StartIntent) capabilityport.ConnectionAnswer {
 	deps := a.s.deps
 	selected := tunnel.Executable{
-		Path: held.Connector.TunnelClient.ExecutablePath, SHA256: held.Connector.TunnelClient.ExecutableSHA256,
+		Path:   held.Connector.TunnelClient.ExecutablePath,
+		SHA256: held.Connector.TunnelClient.ExecutableSHA256,
 	}
 	// Settings pin the bytes, not only the path.
 	if err := deps.Tunnel.Verify(a.kept, selected); err != nil {
-		refusal := connector.ClassifyStart(connector.StartFault{Stage: connector.StageVerify, Code: code(err)}).Refusal
+		refusal := connector.ClassifyStart(connector.StartFault{
+			Stage: connector.StageVerify,
+			Code:  code(err),
+		}).Refusal
 		if intent.Resumes() {
 			if !a.permitted() {
 				return a.withdrawn()
 			}
-			recorded := a.note(deps.Records.Record(a.kept, request.Stopped(connector.Stop{Refusal: refusal, Purpose: connector.StopRequested}, deps.Now())))
+			recorded := a.note(deps.Records.Record(a.kept, request.Stopped(connector.Stop{
+				Refusal: refusal,
+				Purpose: connector.StopRequested,
+			}, deps.Now())))
 			if recorded.Status != connector.RecordDone {
 				return a.failed(recorded)
 			}

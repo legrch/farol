@@ -3,7 +3,7 @@ package custody
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
@@ -15,7 +15,7 @@ import (
 // change falls between the look and the record. stored says whether a key is
 // saved, whatever came of recording it, and is nil where the key file cannot be
 // read.
-func (c *Capability) Settle(ctx context.Context) (answer capability.KeyAnswer, stored *bool) {
+func (c *Capability) Settle(ctx context.Context) (answer capabilityport.KeyAnswer, stored *bool) {
 	c.turn.Lock()
 	defer c.turn.Unlock()
 	_ = c.deps.Keys.Sweep()

@@ -20,7 +20,10 @@ func (s *Server) Read(ctx context.Context, in *computerv1.ConnectorMutationRead)
 		return nil, err
 	}
 	out, err := s.writes().Observe(ctx, mutationsvc.ObserveQuery{OperationID: in.GetOperationId(),
-		Request: mutationsvc.ConnectorObservation{WorkspaceID: in.GetWorkspaceId(), RelativePath: in.GetRelativePath()}})
+		Request: mutationsvc.ConnectorObservation{
+			WorkspaceID:  in.GetWorkspaceId(),
+			RelativePath: in.GetRelativePath(),
+		}})
 	var held *mutation.ConnectorOutcome
 	if out != nil {
 		held = out.Response

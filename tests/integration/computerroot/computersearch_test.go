@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/policy"
+	policyclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/policy"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/workspacefixture"
@@ -21,7 +21,19 @@ func TestComputerRootSearchUsesCurrentSelectedOwner(t *testing.T) {
 				capability = authority.Read
 			}
 			route, access, current, native, clock, read := computerFixture(t, capability)
-			body := wire.ComputerSearchRequest{OwnerId: read.OwnerId, SessionId: read.SessionId, TaskId: read.TaskId, TaskEpoch: read.TaskEpoch, ParticipantId: read.ParticipantId, TurnId: read.TurnId, Generation: read.Generation, CallId: read.CallId, WorkspaceId: read.WorkspaceId, RelativePath: ".", Pattern: "match"}
+			body := wire.ComputerSearchRequest{
+				OwnerId:       read.OwnerId,
+				SessionId:     read.SessionId,
+				TaskId:        read.TaskId,
+				TaskEpoch:     read.TaskEpoch,
+				ParticipantId: read.ParticipantId,
+				TurnId:        read.TurnId,
+				Generation:    read.Generation,
+				CallId:        read.CallId,
+				WorkspaceId:   read.WorkspaceId,
+				RelativePath:  ".",
+				Pattern:       "match",
+			}
 			switch mode {
 			case "wrong-turn":
 				body.TurnId = "other"
@@ -32,7 +44,10 @@ func TestComputerRootSearchUsesCurrentSelectedOwner(t *testing.T) {
 			case "expired":
 				native.After = func() { clock.now = clock.now.Add(16 * time.Second) }
 			}
-			method := workspaceCalls(route).Methods(wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, typedCalls(), true)["computer.workspace.search"]
+			method := workspaceCalls(route).Methods(wire.Context{
+				ProfileId:         "profile",
+				BackendGeneration: "backend",
+			}, typedCalls(), true)["computer.workspace.search"]
 			out := computerInvoke(t, method, body)
 			if mode == "allowed" {
 				if out.Status != "ok" || native.Calls != 1 {
@@ -59,7 +74,10 @@ func TestComputerConnectorSearchUsesOriginalOwner(t *testing.T) {
 func testComputerConnectorSearchUsesFileOwners(t *testing.T, mode authority.FilePolicy) {
 	s, j, native, _, in := newConnectorFixture(t)
 	unused := &workspacefixture.Settings{}
-	owners := &policy.Client{LegacyRead: native, RootRead: unused}
+	owners := &policyclient.Client{
+		LegacyRead: native,
+		RootRead:   unused,
+	}
 	if mode == authority.RootScopedFiles {
 		owners.LegacyRead, owners.RootRead = unused, native
 	}
@@ -79,7 +97,19 @@ func testComputerConnectorSearchUsesFileOwners(t *testing.T, mode authority.File
 		t.Fatal(err)
 	}
 	e := opened.Execution
-	body := wire.ComputerSearchRequest{OwnerId: e.OwnerId, SessionId: e.SessionId, TaskId: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantId: e.ParticipantId, TurnId: e.TurnId, Generation: e.Generation, CallId: "search", WorkspaceId: "work", RelativePath: ".", Pattern: "match"}
+	body := wire.ComputerSearchRequest{
+		OwnerId:       e.OwnerId,
+		SessionId:     e.SessionId,
+		TaskId:        e.TaskId,
+		TaskEpoch:     e.TaskEpoch,
+		ParticipantId: e.ParticipantId,
+		TurnId:        e.TurnId,
+		Generation:    e.Generation,
+		CallId:        "search",
+		WorkspaceId:   "work",
+		RelativePath:  ".",
+		Pattern:       "match",
+	}
 	method, ok := methods["computer.workspace.search"]
 	if !ok {
 		t.Fatal("external endpoint omitted search")
@@ -90,7 +120,10 @@ func testComputerConnectorSearchUsesFileOwners(t *testing.T, mode authority.File
 	}
 	s.root.rootState().Withdraw()
 	raw, _ := json.Marshal(body)
-	result, err = method.Handle(context.Background(), envelope.Request{RequestID: "withdrawn", Body: raw})
+	result, err = method.Handle(context.Background(), envelope.Request{
+		RequestID: "withdrawn",
+		Body:      raw,
+	})
 	if (err == nil && (result == nil || result.Status == "ok")) || native.Calls != 1 {
 		t.Fatal("withdrawn owner executed search")
 	}

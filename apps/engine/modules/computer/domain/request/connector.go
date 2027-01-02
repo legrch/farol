@@ -13,7 +13,10 @@ import (
 // decides it.
 
 func recorded(kind string, rule func(connector.Settings) (connector.Delta, error)) Change {
-	return Change{Kind: kind, Rule: settings.Recorded(rule)}
+	return Change{
+		Kind: kind,
+		Rule: settings.Recorded(rule),
+	}
 }
 
 // Stopped withdraws the live records of a stopped connector.

@@ -26,5 +26,8 @@ func (s *Service) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 	if err != nil {
 		return nil, err
 	}
-	return &CancelResult{Removed: got.Removed, Discard: got.Discard}, nil
+	return &CancelResult{
+		Removed: got.Removed,
+		Discard: got.Discard,
+	}, nil
 }

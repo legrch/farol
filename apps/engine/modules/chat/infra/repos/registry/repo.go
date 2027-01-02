@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
@@ -62,9 +62,11 @@ type file interface {
 
 // entry identifies the object behind a name and the last change of its content.
 type entry struct {
-	device, inode  uint64
-	size, modified int64
-	private        bool
+	device   uint64
+	inode    uint64
+	size     int64
+	modified int64
+	private  bool
 }
 
 // Repo is the one file of one directory. Constructing it touches nothing;
@@ -74,7 +76,7 @@ type Repo struct {
 	open      func(directory string) (folder, error)
 }
 
-var _ repo.Registry = (*Repo)(nil)
+var _ repoport.Registry = (*Repo)(nil)
 
 // folderName is the folder under the state directory that holds the file.
 const folderName = "live-tasks"
@@ -85,12 +87,15 @@ func New(state string) (*Repo, error) {
 	if !filepath.IsAbs(directory) {
 		return nil, errDirectory
 	}
-	return &Repo{directory: directory, open: openFolder}, nil
+	return &Repo{
+		directory: directory,
+		open:      openFolder,
+	}, nil
 }
 
 // Own opens the directory, making it if it is absent, and locks it. There is no
 // lock file. The lock is held until Close or the end of the process.
-func (r *Repo) Own(ctx context.Context) (repo.Owned, bool, error) {
+func (r *Repo) Own(ctx context.Context) (repoport.Owned, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, false, err
 	}
@@ -123,7 +128,7 @@ type owned struct {
 	closed bool
 }
 
-var _ repo.Owned = (*owned)(nil)
+var _ repoport.Owned = (*owned)(nil)
 
 // usable is the directory, while it is owned and still the one its path names.
 // calls is held.
@@ -142,7 +147,7 @@ func (o *owned) Load(ctx context.Context) (conversation.Stored, bool, error) {
 	o.calls.Lock()
 	defer o.calls.Unlock()
 	if err := o.usable(ctx); err != nil {
-		return conversation.Stored{}, false, errors.Join(repo.ErrRegistryUnreadable, err)
+		return conversation.Stored{}, false, errors.Join(repoport.ErrRegistryUnreadable, err)
 	}
 	return o.load()
 }

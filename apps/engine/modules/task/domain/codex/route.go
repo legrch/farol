@@ -39,7 +39,10 @@ const ProjectCatalogue = "project_catalogue"
 
 // RefuseRoute names the check that refused a project.
 func RefuseRoute(check string) *domain.CodexFailure {
-	return &domain.CodexFailure{Code: RouteRefused, Detail: check}
+	return &domain.CodexFailure{
+		Code:   RouteRefused,
+		Detail: check,
+	}
 }
 
 // ControlSocket is where the Codex of that home listens for its proxies.

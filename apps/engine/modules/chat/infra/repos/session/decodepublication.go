@@ -32,13 +32,31 @@ type Publication struct {
 // Value is the request in the key order its digest is taken over.
 func (p Publication) Value() codec.Object {
 	return codec.Object{
-		{Name: "checkpoint", Value: p.Checkpoint.Value()},
-		{Name: "expected", Value: codec.Object{
-			{Name: "source", Value: originalValue(p.Expected.Source)},
-			{Name: "sourceSHA256", Value: p.Expected.SourceSHA256},
-			{Name: "sourceEpoch", Value: float64(p.Expected.SourceEpoch)},
-			{Name: "policy", Value: p.Expected.Policy.value()},
-		}},
+		{
+			Name:  "checkpoint",
+			Value: p.Checkpoint.Value(),
+		},
+		{
+			Name: "expected",
+			Value: codec.Object{
+				{
+					Name:  "source",
+					Value: originalValue(p.Expected.Source),
+				},
+				{
+					Name:  "sourceSHA256",
+					Value: p.Expected.SourceSHA256,
+				},
+				{
+					Name:  "sourceEpoch",
+					Value: float64(p.Expected.SourceEpoch),
+				},
+				{
+					Name:  "policy",
+					Value: p.Expected.Policy.value(),
+				},
+			},
+		},
 	}
 }
 

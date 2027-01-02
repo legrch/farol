@@ -12,16 +12,24 @@ import (
 // owned is the task the owner's admission makes of candidate i.
 func owned(i int) Tab {
 	return Tab{
-		ID: fmt.Sprintf("task-%d", i), SessionID: fmt.Sprintf("session-%d", i), TurnID: fmt.Sprintf("turn-%d", i),
-		Label: fmt.Sprintf("ChatGPT task %d", i), RequestedModel: "Account default", RequestedMode: "Account default",
-		Lifecycle: Idle,
+		ID:             fmt.Sprintf("task-%d", i),
+		SessionID:      fmt.Sprintf("session-%d", i),
+		TurnID:         fmt.Sprintf("turn-%d", i),
+		Label:          fmt.Sprintf("ChatGPT task %d", i),
+		RequestedModel: "Account default",
+		RequestedMode:  "Account default",
+		Lifecycle:      Idle,
 	}
 }
 
 func summary(phase AgentPhase, delivery Delivery) AgentSummary {
 	return AgentSummary{
-		Presence: Reported, Binding: strings.Repeat("a", 64), Phase: phase, WorkspaceID: "workspace-a",
-		Delivery: delivery, Enforcement: EnforcementVerified,
+		Presence:    Reported,
+		Binding:     strings.Repeat("a", 64),
+		Phase:       phase,
+		WorkspaceID: "workspace-a",
+		Delivery:    delivery,
+		Enforcement: EnforcementVerified,
 	}
 }
 
@@ -36,7 +44,11 @@ func TestNormalizedRefusesAValueOutsideItsRule(t *testing.T) {
 	}
 	context := func(edit func(*ContextSummary)) func(*Tab) {
 		return func(task *Tab) {
-			task.Context = ContextSummary{Presence: Reported, Epoch: 1, Phase: session.Active}
+			task.Context = ContextSummary{
+				Presence: Reported,
+				Epoch:    1,
+				Phase:    session.Active,
+			}
 			edit(&task.Context)
 		}
 	}
@@ -88,7 +100,13 @@ func TestNormalizedKeepsEveryLegalWord(t *testing.T) {
 		session.Active, session.Quiescing, session.CheckpointRequested, session.Validated, session.DurablyStored,
 		session.HandoffOffered, session.HostContextConfirmed, session.OldEpochRetired, session.Blocked, session.OutcomeUnknown,
 	} {
-		task.Context = ContextSummary{Presence: Reported, Epoch: maxInteger, Phase: phase, Source: session.RetainedAgent, Code: " kept "}
+		task.Context = ContextSummary{
+			Presence: Reported,
+			Epoch:    maxInteger,
+			Phase:    phase,
+			Source:   session.RetainedAgent,
+			Code:     " kept ",
+		}
 		got, err := task.normalized()
 		if err != nil || got.Context != task.Context {
 			t.Fatal(phase, err)

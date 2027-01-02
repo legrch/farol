@@ -8,17 +8,72 @@ import (
 
 // sample has one field of every kind that the tools use.
 func sample() Schema {
-	pair := Schema{Kind: Object, Words: "pair", Rule: func(value any) bool { return value.(*document.Object).Text("x") != "" },
-		Fields: []Field{{Name: "x", Schema: Schema{Kind: Text}}}}
-	return Schema{Kind: Object, Fields: []Field{
-		{Name: "text", Schema: Schema{Kind: Text, Least: new(int64(1)), Most: new(int64(3))}},
-		{Name: "count", Optional: true, Schema: Schema{Kind: Count, Least: new(int64(4)), Most: new(int64(9))}},
-		{Name: "wide", Optional: true, Schema: Schema{Kind: Count, Least: new(int64(0)), Most: new(int64(safe))}},
-		{Name: "flag", Optional: true, Schema: Schema{Kind: Flag}},
-		{Name: "id", Optional: true, Schema: Schema{Kind: Text, Format: "uuid", Pattern: UUID}},
-		{Name: "hash", Optional: true, Schema: Schema{Kind: Text, Pattern: "^[a-f]{2}$", Nullable: true}},
-		{Name: "list", Optional: true, Schema: Schema{Kind: List, Items: &pair, Least: new(int64(1)), Most: new(int64(2))}},
-	}}
+	pair := Schema{
+		Kind:   Object,
+		Words:  "pair",
+		Rule:   func(value any) bool { return value.(*document.Object).Text("x") != "" },
+		Fields: []Field{{Name: "x", Schema: Schema{Kind: Text}}},
+	}
+	return Schema{
+		Kind: Object,
+		Fields: []Field{
+			{
+				Name: "text",
+				Schema: Schema{
+					Kind:  Text,
+					Least: new(int64(1)),
+					Most:  new(int64(3)),
+				},
+			},
+			{
+				Name:     "count",
+				Optional: true,
+				Schema: Schema{
+					Kind:  Count,
+					Least: new(int64(4)),
+					Most:  new(int64(9)),
+				},
+			},
+			{
+				Name:     "wide",
+				Optional: true,
+				Schema: Schema{
+					Kind:  Count,
+					Least: new(int64(0)),
+					Most:  new(int64(safe)),
+				},
+			},
+			{Name: "flag", Optional: true, Schema: Schema{Kind: Flag}},
+			{
+				Name:     "id",
+				Optional: true,
+				Schema: Schema{
+					Kind:    Text,
+					Format:  "uuid",
+					Pattern: UUID,
+				},
+			},
+			{
+				Name:     "hash",
+				Optional: true,
+				Schema: Schema{
+					Kind:     Text,
+					Pattern:  "^[a-f]{2}$",
+					Nullable: true,
+				},
+			},
+			{
+				Name:     "list",
+				Optional: true,
+				Schema: Schema{
+					Kind:  List,
+					Items: &pair,
+					Least: new(int64(1)),
+					Most:  new(int64(2)),
+				},
+			},
+		},
+	}
 }
 
 // The words are the ones the JavaScript validator gave for a schema of this
@@ -79,7 +134,12 @@ func TestClean(t *testing.T) {
 }
 
 func TestLengths(t *testing.T) {
-	for text, want := range map[string][2]int{"": {0, 0}, "aé€": {3, 3}, "😀": {1, 2}, "\xed\xa0\x80a": {2, 2}} {
+	for text, want := range map[string][2]int{
+		"":              {0, 0},
+		"aé€":           {3, 3},
+		"😀":             {1, 2},
+		"\xed\xa0\x80a": {2, 2},
+	} {
 		if Characters(text) != want[0] || Units(text) != want[1] {
 			t.Errorf("%q: %d, %d", text, Characters(text), Units(text))
 		}

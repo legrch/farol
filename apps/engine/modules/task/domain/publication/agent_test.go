@@ -4,8 +4,11 @@ import "testing"
 
 func TestAgentFactsRefuseByName(t *testing.T) {
 	fit := func() AgentFacts {
-		return AgentFacts{Grant: Grant{FullShell: true, Generation: 1,
-			Workspaces: []GrantWorkspace{{WorkspaceID: "read", Access: "read"}, {WorkspaceID: "work", Access: "write"}}}}
+		return AgentFacts{Grant: Grant{
+			FullShell:  true,
+			Generation: 1,
+			Workspaces: []GrantWorkspace{{WorkspaceID: "read", Access: "read"}, {WorkspaceID: "work", Access: "write"}},
+		}}
 	}
 	for name, c := range map[string]struct {
 		change func(*Grant)
@@ -38,10 +41,23 @@ func TestAgentWorkspaceIsTheLongestWholeNameParent(t *testing.T) {
 		{WorkspaceID: "bad", Root: "", Access: "write"},
 	}}}
 	for path, want := range map[string]string{
-		"/home": "home", "/home/repo": "home", "/home/a/b": "home", "/home/vaults": "home",
-		"/home/vault": "", "/home/vault/repo": "", "/home/vault/open/repo": "deep",
-		"/homework": "", "/Home/repo": "", "/": "", "/home/../other": "", "/home/repo/": "", "home/repo": "", "": "",
-		"/twice": "", "/twice/repo": "", "/twice/inner/repo": "inner",
+		"/home":                 "home",
+		"/home/repo":            "home",
+		"/home/a/b":             "home",
+		"/home/vaults":          "home",
+		"/home/vault":           "",
+		"/home/vault/repo":      "",
+		"/home/vault/open/repo": "deep",
+		"/homework":             "",
+		"/Home/repo":            "",
+		"/":                     "",
+		"/home/../other":        "",
+		"/home/repo/":           "",
+		"home/repo":             "",
+		"":                      "",
+		"/twice":                "",
+		"/twice/repo":           "",
+		"/twice/inner/repo":     "inner",
 	} {
 		got, ok := facts.Workspace(path)
 		if got.WorkspaceID != want || ok != (want != "") {
@@ -51,13 +67,22 @@ func TestAgentWorkspaceIsTheLongestWholeNameParent(t *testing.T) {
 }
 
 func TestReadableWorkspaceNeedsNoWriteAccess(t *testing.T) {
-	facts := AgentFacts{Grant: Grant{Workspaces: []GrantWorkspace{
-		{WorkspaceID: "read", Root: "/a", Access: "read"},
-		{WorkspaceID: "write", Root: "/a/b", Access: "write"},
-		{WorkspaceID: "none", Root: "/c", Access: ""},
-		{WorkspaceID: "excluded", Root: "/d", Access: "read"},
-	}, Excluded: []string{"excluded"}}}
-	for path, want := range map[string]string{"/a/x": "read", "/a/b/x": "write", "/c": "", "/d": "", "/e": ""} {
+	facts := AgentFacts{Grant: Grant{
+		Workspaces: []GrantWorkspace{
+			{WorkspaceID: "read", Root: "/a", Access: "read"},
+			{WorkspaceID: "write", Root: "/a/b", Access: "write"},
+			{WorkspaceID: "none", Root: "/c", Access: ""},
+			{WorkspaceID: "excluded", Root: "/d", Access: "read"},
+		},
+		Excluded: []string{"excluded"},
+	}}
+	for path, want := range map[string]string{
+		"/a/x":   "read",
+		"/a/b/x": "write",
+		"/c":     "",
+		"/d":     "",
+		"/e":     "",
+	} {
 		got, ok := facts.ReadableWorkspace(path)
 		if got.WorkspaceID != want || ok != (want != "") {
 			t.Error(path, got, ok)

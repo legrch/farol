@@ -4,10 +4,12 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 )
 
-type ListQuery struct{ After string }
+type ListQuery struct {
+	After string
+}
 
 type ListResult struct {
 	Observation string
@@ -24,17 +26,26 @@ func (s *Service) List(ctx context.Context, q ListQuery) (*ListResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	page, err := s.deps.Store.ListStoredReplies(ctx, repo.ArchiveListSelection{ProfileID: scope.ProfileID, OwnerID: scope.OwnerID, After: q.After})
+	page, err := s.deps.Store.ListStoredReplies(ctx, repoport.ArchiveListSelection{
+		ProfileID: scope.ProfileID,
+		OwnerID:   scope.OwnerID,
+		After:     q.After,
+	})
 	if err != nil {
 		return nil, Unavailable
 	}
 	if recheck(ctx, lease, scope) != nil {
 		return nil, Refused
 	}
-	if page == nil || page.Entries == nil || len(page.Entries) > repo.ArchivePageSize || page.Next != "" && (len(page.Entries) != repo.ArchivePageSize || page.Next != page.Entries[len(page.Entries)-1].Key) {
+	if page == nil || page.Entries == nil || len(page.Entries) > repoport.ArchivePageSize || page.Next != "" && (len(page.Entries) != repoport.ArchivePageSize || page.Next != page.Entries[len(page.Entries)-1].Key) {
 		return nil, Refused
 	}
-	out := &ListResult{Observation: Observation, Entries: make([]Summary, 0, len(page.Entries)), Next: page.Next, Unresolved: page.Unresolved}
+	out := &ListResult{
+		Observation: Observation,
+		Entries:     make([]Summary, 0, len(page.Entries)),
+		Next:        page.Next,
+		Unresolved:  page.Unresolved,
+	}
 	previous := q.After
 	for _, v := range page.Entries {
 		if !validSummary(v) || v.ProfileID != scope.ProfileID || v.OwnerID != scope.OwnerID || v.Key <= previous {
@@ -52,8 +63,12 @@ func (s *Service) List(ctx context.Context, q ListQuery) (*ListResult, error) {
 // Summary is an immutable observation DTO. It deliberately has no publication,
 // acknowledgement, live binding, provider capability or completed-result flag.
 type Summary struct {
-	Key, BackendGeneration, OperationID, ResultID, ConversationID string
-	RecordedOutcome                                               string
-	Bytes                                                         int
-	Digest                                                        [32]byte
+	Key               string
+	BackendGeneration string
+	OperationID       string
+	ResultID          string
+	ConversationID    string
+	RecordedOutcome   string
+	Bytes             int
+	Digest            [32]byte
 }

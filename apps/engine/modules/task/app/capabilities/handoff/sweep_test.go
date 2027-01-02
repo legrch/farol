@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -14,12 +14,12 @@ import (
 
 // collecting is a run whose reader looks over the engine's journal and Codex. Its
 // pause between observations is compressed.
-func collecting(t *testing.T, e *handofffixture.Engine, grants capability.HandoffGrants) *Capability {
+func collecting(t *testing.T, e *handofffixture.Engine, grants capabilityport.HandoffGrants) *Capability {
 	t.Helper()
 	d := parts()
 	d.Rights.Create = true
 	d.Clock, d.WithDeadline, d.Lifetime = e, e.Compressed(collectionPause), e.Retire
-	d.Open = func(launched func()) (capability.HandoffParts, error) { return e.Ports(grants, launched), nil }
+	d.Open = func(launched func()) (capabilityport.HandoffParts, error) { return e.Ports(grants, launched), nil }
 	run := New(d)
 	t.Cleanup(func() {
 		if err := run.Retire(context.Background()); err != nil {
@@ -29,7 +29,7 @@ func collecting(t *testing.T, e *handofffixture.Engine, grants capability.Handof
 	return run
 }
 
-func saved(t *testing.T, e *handofffixture.Engine) capability.HandoffGrants {
+func saved(t *testing.T, e *handofffixture.Engine) capabilityport.HandoffGrants {
 	t.Helper()
 	grant, err := e.Current(context.Background())
 	if err != nil {

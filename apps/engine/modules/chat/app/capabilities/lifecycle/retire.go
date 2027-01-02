@@ -9,7 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
@@ -21,7 +21,7 @@ import (
 // retirement IO; the frozen owner can finish only its existing settlement. Once
 // publication starts, every failed/late reply is sticky uncertainty and cannot
 // be retried or replaced by a new incarnation.
-func (s *Capability) Retire(ctx context.Context) (repo.CleanRetirement, error) {
+func (s *Capability) Retire(ctx context.Context) (repoport.CleanRetirement, error) {
 	if s == nil || ctx == nil {
 		return nil, domain.ErrLifecycleInvalid
 	}
@@ -47,12 +47,21 @@ func (s *Capability) Retire(ctx context.Context) (repo.CleanRetirement, error) {
 		s.deps.Gate.Unlock()
 		return nil, err
 	}
-	write := journal.RetirementWrite{Scope: s.scope, Root: s.root, PreviousRevision: s.revision, Revision: s.revision + 1, Turns: turns}
+	write := journal.RetirementWrite{
+		Scope:            s.scope,
+		Root:             s.root,
+		PreviousRevision: s.revision,
+		Revision:         s.revision + 1,
+		Turns:            turns,
+	}
 	retained := make([]retirementResult, 0, len(turns))
 	for _, item := range turns {
 		if item.ResultPublication != (journal.ResultPublication{}) {
 			h := s.handles[item.Binding.OperationID]
-			retained = append(retained, retirementResult{receipt: *h.retained, text: h.output.Text()})
+			retained = append(retained, retirementResult{
+				receipt: *h.retained,
+				text:    h.output.Text(),
+			})
 		}
 	}
 	s.fence++
@@ -94,7 +103,10 @@ func (s *Capability) Retire(ctx context.Context) (repo.CleanRetirement, error) {
 	known := *receipt
 	known.Write = journal.CopyRetirement(write)
 	s.revision, s.retiring = write.Revision, false
-	s.retired = &retirementProof{owner: s, receipt: known}
+	s.retired = &retirementProof{
+		owner:   s,
+		receipt: known,
+	}
 	return s.retired, nil
 }
 
@@ -155,7 +167,7 @@ func (s *Capability) settleNeverStarted(ctx context.Context) error {
 }
 
 type retirementResult struct {
-	receipt repo.RetainReceipt
+	receipt repoport.RetainReceipt
 	text    string
 }
 
@@ -168,7 +180,11 @@ func (s *Capability) verifyRetirementResults(ctx context.Context, retained []ret
 		if !expected.Publication.Valid() || expected.Publication.Root != s.root {
 			return domain.ErrLifecycleMismatch
 		}
-		read, err := s.deps.Results.Read(ctx, repo.ResultRead{Binding: expected.Binding, Result: expected.Result, Publication: expected.Publication})
+		read, err := s.deps.Results.Read(ctx, repoport.ResultRead{
+			Binding:     expected.Binding,
+			Result:      expected.Result,
+			Publication: expected.Publication,
+		})
 		if err != nil || ctx.Err() != nil || read == nil || read.Binding != expected.Binding || read.Result != expected.Result || read.Conversation != expected.Conversation || len(read.Payload) != expected.Bytes || !read.Conversation.Valid(read.Result, read.Payload) {
 			return domain.ErrLifecycleUnsettled
 		}
@@ -192,7 +208,14 @@ func (s *Capability) retirementTurns() ([]journal.RetirementTurn, error) {
 			return nil, domain.ErrLifecycleBusy
 		}
 		view, err := s.queue.Snapshot(h.fixed.Identity())
-		item := journal.RetirementTurn{Binding: h.fixed, Snapshot: view, AcknowledgedRevision: h.ackRevision, SettledRevision: h.settledRevision, ReleasedRevision: h.releasedRevision, Quiescence: h.quiescence}
+		item := journal.RetirementTurn{
+			Binding:              h.fixed,
+			Snapshot:             view,
+			AcknowledgedRevision: h.ackRevision,
+			SettledRevision:      h.settledRevision,
+			ReleasedRevision:     h.releasedRevision,
+			Quiescence:           h.quiescence,
+		}
 		if err != nil || !h.closed || !item.Settled() {
 			return nil, domain.ErrLifecycleUnsettled
 		}
@@ -215,9 +238,9 @@ func (s *Capability) retirementTurns() ([]journal.RetirementTurn, error) {
 func (h *handle) cancelUnstarted(ctx context.Context) error {
 	s := h.owner
 	var frames *stream.Buffer
-	m, err := s.stage(ctx, h, false, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
+	m, err := s.stage(ctx, h, false, func(q *turn.Queue, before turn.Snapshot) (repoport.JournalEntry, error) {
 		if before.Reserved || before.SendIntent {
-			return repo.JournalEntry{}, domain.ErrTurnTransition
+			return repoport.JournalEntry{}, domain.ErrTurnTransition
 		}
 		after, err := q.Cancel(h.fixed.Identity(), h.fixed.OperationID)
 		if err == nil {
@@ -227,7 +250,13 @@ func (h *handle) cancelUnstarted(ctx context.Context) error {
 		if err == nil {
 			h.closed, h.retirementCancel = true, true
 		}
-		return repo.JournalEntry{Binding: h.fixed, Kind: journal.Cancel, Before: before, After: after, Closed: true}, err
+		return repoport.JournalEntry{
+			Binding: h.fixed,
+			Kind:    journal.Cancel,
+			Before:  before,
+			After:   after,
+			Closed:  true,
+		}, err
 	})
 	if err != nil {
 		return err

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
@@ -134,7 +134,12 @@ func fault(r *Repo, at string, act func() error) *[]string {
 		if err != nil {
 			return nil, err
 		}
-		return &faulty{folder: held, at: at, act: act, seen: seen}, nil
+		return &faulty{
+			folder: held,
+			at:     at,
+			act:    act,
+			seen:   seen,
+		}, nil
 	}
 	return seen
 }
@@ -151,7 +156,10 @@ func TestSaveWritesInItsOrder(t *testing.T) {
 	r, _ := ledger(t)
 	seen := fault(r, "", nil)
 	verified := hold{func() error { *seen = append(*seen, "verify"); return nil }}
-	must(t, r.Save(background, repo.OperationSaveParams{Next: in(operation.Prepared), Hold: verified}))
+	must(t, r.Save(background, repoport.OperationSaveParams{
+		Next: in(operation.Prepared),
+		Hold: verified,
+	}))
 	want := []string{
 		"stat", "create", "write", "sync temporary", "close", "stat temporary",
 		"verify", "named", "rename", "renamed", "sync", "named",
@@ -171,27 +179,33 @@ func TestEveryStepOfASave(t *testing.T) {
 		verdict error
 		landed  bool
 	}{
-		{"stat", repo.ErrOperationUnsaved, false},
-		{"create", repo.ErrOperationUnsaved, false},
-		{"write", repo.ErrOperationUnsaved, false},
-		{"sync temporary", repo.ErrOperationUnsaved, false},
-		{"close", repo.ErrOperationUnsaved, false},
-		{"stat temporary", repo.ErrOperationUnsaved, false},
-		{"named", repo.ErrOperationUnsaved, false},
-		{"rename", repo.ErrOperationUnsaved, false},
-		{"renamed", repo.ErrOperationUnknown, true},
-		{"sync", repo.ErrOperationUnknown, true},
+		{"stat", repoport.ErrOperationUnsaved, false},
+		{"create", repoport.ErrOperationUnsaved, false},
+		{"write", repoport.ErrOperationUnsaved, false},
+		{"sync temporary", repoport.ErrOperationUnsaved, false},
+		{"close", repoport.ErrOperationUnsaved, false},
+		{"stat temporary", repoport.ErrOperationUnsaved, false},
+		{"named", repoport.ErrOperationUnsaved, false},
+		{"rename", repoport.ErrOperationUnsaved, false},
+		{"renamed", repoport.ErrOperationUnknown, true},
+		{"sync", repoport.ErrOperationUnknown, true},
 	} {
 		for _, cause := range []error{full, errDead} {
 			r, state := ledger(t)
-			must(t, r.Save(background, repo.OperationSaveParams{Next: old, Hold: nil}))
+			must(t, r.Save(background, repoport.OperationSaveParams{
+				Next: old,
+				Hold: nil,
+			}))
 			fault(r, c.step, func() error { return cause })
-			err := r.Save(background, repo.OperationSaveParams{Next: next, Hold: nil})
+			err := r.Save(background, repoport.OperationSaveParams{
+				Next: next,
+				Hold: nil,
+			})
 			// A dead process gives no answer; only what it left is judged.
 			if cause == full {
-				other := repo.ErrOperationUnknown
+				other := repoport.ErrOperationUnknown
 				if c.verdict == other {
-					other = repo.ErrOperationUnsaved
+					other = repoport.ErrOperationUnsaved
 				}
 				if !errors.Is(err, c.verdict) || errors.Is(err, other) || !errors.Is(err, full) {
 					t.Error(c.step, err)
@@ -220,8 +234,11 @@ func TestEveryStepOfASave(t *testing.T) {
 func TestAHoldThatDoesNotVerifyWritesNothing(t *testing.T) {
 	r, state := ledger(t)
 	lost := errors.New("lost")
-	err := r.Save(background, repo.OperationSaveParams{Next: in(operation.Prepared), Hold: hold{func() error { return lost }}})
-	if !errors.Is(err, repo.ErrOperationUnsaved) || !errors.Is(err, lost) || stored(t, state) != "" {
+	err := r.Save(background, repoport.OperationSaveParams{
+		Next: in(operation.Prepared),
+		Hold: hold{func() error { return lost }},
+	})
+	if !errors.Is(err, repoport.ErrOperationUnsaved) || !errors.Is(err, lost) || stored(t, state) != "" {
 		t.Fatal(err)
 	}
 }
@@ -230,7 +247,10 @@ func TestACallerThatGivesUpBeforeTheRenameWritesNothing(t *testing.T) {
 	r, state := ledger(t)
 	ctx, cancel := context.WithCancel(background)
 	gone := hold{func() error { cancel(); return nil }}
-	if err := r.Save(ctx, repo.OperationSaveParams{Next: in(operation.Prepared), Hold: gone}); !errors.Is(err, repo.ErrOperationUnsaved) || stored(t, state) != "" {
+	if err := r.Save(ctx, repoport.OperationSaveParams{
+		Next: in(operation.Prepared),
+		Hold: gone,
+	}); !errors.Is(err, repoport.ErrOperationUnsaved) || stored(t, state) != "" {
 		t.Fatal(err)
 	}
 }
@@ -244,7 +264,10 @@ func TestARenameThatLostTheTemporaryFileIsUnknown(t *testing.T) {
 		must(t, os.Remove(strays[0]))
 		return errors.New("gone")
 	})
-	if err := r.Save(background, repo.OperationSaveParams{Next: in(operation.Prepared), Hold: nil}); !errors.Is(err, repo.ErrOperationUnknown) {
+	if err := r.Save(background, repoport.OperationSaveParams{
+		Next: in(operation.Prepared),
+		Hold: nil,
+	}); !errors.Is(err, repoport.ErrOperationUnknown) {
 		t.Fatal(err)
 	}
 }
@@ -259,11 +282,17 @@ func TestSaveReplacesOnlyAPrivateFile(t *testing.T) {
 		},
 	} {
 		r, state := ledger(t)
-		must(t, r.Save(background, repo.OperationSaveParams{Next: in(operation.Prepared), Hold: nil}))
+		must(t, r.Save(background, repoport.OperationSaveParams{
+			Next: in(operation.Prepared),
+			Hold: nil,
+		}))
 		spoil(t, path(state))
 		before := stored(t, state)
-		err := r.Save(background, repo.OperationSaveParams{Next: in(operation.Intended), Hold: nil})
-		if !errors.Is(err, repo.ErrOperationUnsaved) || !errors.Is(err, repo.ErrOperationUnsafe) || stored(t, state) != before {
+		err := r.Save(background, repoport.OperationSaveParams{
+			Next: in(operation.Intended),
+			Hold: nil,
+		})
+		if !errors.Is(err, repoport.ErrOperationUnsaved) || !errors.Is(err, repoport.ErrOperationUnsafe) || stored(t, state) != before {
 			t.Error(name, err)
 		}
 	}
@@ -272,7 +301,10 @@ func TestSaveReplacesOnlyAPrivateFile(t *testing.T) {
 func TestSaveRefusesWhatNoJournalHolds(t *testing.T) {
 	r, state := ledger(t)
 	record := in("sent")
-	if err := r.Save(background, repo.OperationSaveParams{Next: record, Hold: nil}); !errors.Is(err, repo.ErrOperationUnsaved) || !errors.Is(err, errRecord) {
+	if err := r.Save(background, repoport.OperationSaveParams{
+		Next: record,
+		Hold: nil,
+	}); !errors.Is(err, repoport.ErrOperationUnsaved) || !errors.Is(err, errRecord) {
 		t.Fatal(err)
 	}
 	if _, err := os.Lstat(state); !errors.Is(err, os.ErrNotExist) {
@@ -300,7 +332,10 @@ func TestTheDirectoriesThatLeadToAJournalAreSynced(t *testing.T) {
 			run  func() error
 		}{
 			{"save", func() error {
-				return r.Save(background, repo.OperationSaveParams{Next: in(operation.Prepared), Hold: nil})
+				return r.Save(background, repoport.OperationSaveParams{
+					Next: in(operation.Prepared),
+					Hold: nil,
+				})
 			}},
 			{"persist", func() error { return r.Persist(background) }},
 		} {
@@ -323,14 +358,17 @@ func TestTheDirectoriesThatLeadToAJournalAreSynced(t *testing.T) {
 				}
 				return settle(directory)
 			}
-			err := r.Save(background, repo.OperationSaveParams{Next: in(operation.Intended), Hold: nil})
-			if !errors.Is(err, repo.ErrOperationUnsaved) || errors.Is(err, repo.ErrOperationUnknown) || !errors.Is(err, full) {
+			err := r.Save(background, repoport.OperationSaveParams{
+				Next: in(operation.Intended),
+				Hold: nil,
+			})
+			if !errors.Is(err, repoport.ErrOperationUnsaved) || errors.Is(err, repoport.ErrOperationUnknown) || !errors.Is(err, full) {
 				t.Error("save", err)
 			}
 			if stored(t, state) != before {
 				t.Error("replaced")
 			}
-			if err := r.Persist(background); !errors.Is(err, repo.ErrOperationUnknown) || !errors.Is(err, full) {
+			if err := r.Persist(background); !errors.Is(err, repoport.ErrOperationUnknown) || !errors.Is(err, full) {
 				t.Error("persist", err)
 			}
 		}

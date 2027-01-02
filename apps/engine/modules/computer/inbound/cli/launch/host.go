@@ -33,7 +33,10 @@ func Host[R Read, S, M any, A Application[M]](ctx context.Context, launch *Launc
 		if code == "PROFILE_IN_USE" && launch.Fresh() {
 			code = "FRESH_SESSION_CLAIM_BUSY"
 		}
-		return &openingFailure{cause: err, code: code}
+		return &openingFailure{
+			cause: err,
+			code:  code,
+		}
 	}
 	defer func() { result = errors.Join(result, application.Close()) }()
 	methods, err := application.Methods()

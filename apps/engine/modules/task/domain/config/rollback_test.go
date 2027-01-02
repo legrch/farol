@@ -69,8 +69,10 @@ func TestLayouts(t *testing.T) {
 	}
 
 	for _, tc := range []struct {
-		in, out string
-		b, s    bool
+		in  string
+		out string
+		b   bool
+		s   bool
 	}{
 		{"", "", false, false}, {"a = 1", "a = 1", false, false},
 		{b, "", true, false}, {s, "", false, true},

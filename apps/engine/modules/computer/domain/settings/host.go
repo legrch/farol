@@ -14,14 +14,18 @@ import (
 // Host is what one check of the selected Codex executable found. A nil
 // TaskSource reports no source evidence.
 type Host struct {
-	ExecutablePath, ExecutableSHA256 string
-	Version, Protocol, SchemaSHA256  string
-	BuildID                          string
-	TaskSource                       *document.Object
+	ExecutablePath   string
+	ExecutableSHA256 string
+	Version          string
+	Protocol         string
+	SchemaSHA256     string
+	BuildID          string
+	TaskSource       *document.Object
 	// SelectedPath is the path that was checked, which may lead to
 	// ExecutablePath, and MissingPath the saved one where no file was found at
 	// it. Empty is not measured, and allows nothing.
-	SelectedPath, MissingPath string
+	SelectedPath string
+	MissingPath  string
 }
 
 // Replaces refuses HostIncompatible for a host that may not take the place of the
@@ -49,7 +53,10 @@ func step(d *document.Object, id string, members ...document.Pair) *document.Obj
 }
 
 func kv(key string, value any) document.Pair {
-	return document.Pair{Key: key, Value: value}
+	return document.Pair{
+		Key:   key,
+		Value: value,
+	}
 }
 
 // optional is a saved null for an empty text.

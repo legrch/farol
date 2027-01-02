@@ -151,7 +151,8 @@ const (
 
 // Reverify is what Farol has done about one unknown file mark.
 type Reverify struct {
-	Attempts, Moved int
+	Attempts int
+	Moved    int
 	// Folder is the folder of the write, kept while its undelivered record names
 	// it.
 	Folder string

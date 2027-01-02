@@ -9,9 +9,25 @@ import (
 )
 
 func TestCandidateIDNamesTheChoice(t *testing.T) {
-	root := task.Root{Path: "/work/repo", Device: "1", Inode: "2", GitCommonDirectory: "/work/repo/.git"}
-	fit := Candidate{Binding: task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "host", ProjectID: "project", WorkspaceID: "work",
-		Project: root, Writer: root, ModelAlias: "default", Model: "model", Effort: "high", ConfigDigest: "digest"}}
+	root := task.Root{
+		Path:               "/work/repo",
+		Device:             "1",
+		Inode:              "2",
+		GitCommonDirectory: "/work/repo/.git",
+	}
+	fit := Candidate{Binding: task.Binding{
+		Provider:     task.Codex,
+		ProfileID:    "profile",
+		HostID:       "host",
+		ProjectID:    "project",
+		WorkspaceID:  "work",
+		Project:      root,
+		Writer:       root,
+		ModelAlias:   "default",
+		Model:        "model",
+		Effort:       "high",
+		ConfigDigest: "digest",
+	}}
 	id := fit.ID()
 	if !regexp.MustCompile(`^p-[0-9a-f]{64}$`).MatchString(id) {
 		t.Fatal(id)
@@ -57,7 +73,11 @@ func TestCandidateIDNamesTheChoice(t *testing.T) {
 func TestCandidateIDKeepsOverAnotherServer(t *testing.T) {
 	c := Candidate{Binding: task.Binding{ProjectID: "project"}}
 	id := c.ID()
-	c.Server = codex.ServerIdentity{Device: 1, Inode: 2, Made: 3}
+	c.Server = codex.ServerIdentity{
+		Device: 1,
+		Inode:  2,
+		Made:   3,
+	}
 	if c.ID() != id {
 		t.Fatal("the ID moved with the server")
 	}

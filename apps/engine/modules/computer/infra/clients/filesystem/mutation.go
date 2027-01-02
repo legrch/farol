@@ -6,11 +6,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"golang.org/x/sys/unix"
+
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	"golang.org/x/sys/unix"
 )
 
 var errIdentity = errors.New("invalid identity")
@@ -41,18 +42,30 @@ func NewMutableWithFilePolicy(trustedHome string, selected authority.FilePolicy,
 		if e1 != nil || e2 != nil || ino == 0 {
 			return nil, refusal("WORKSPACE_INVALID_REQUEST")
 		}
-		protected = append(protected, fileVersion{dev: dev, ino: ino})
+		protected = append(protected, fileVersion{
+			dev: dev,
+			ino: ino,
+		})
 	}
-	return &Mutable{home: trustedHome, filePolicy: selected, fs: nativeMutationFS(), protected: protected}, nil
+	return &Mutable{
+		home:       trustedHome,
+		filePolicy: selected,
+		fs:         nativeMutationFS(),
+		protected:  protected,
+	}, nil
 }
 
-var _ client.MutableWorkspace = (*Mutable)(nil)
+var _ clientport.MutableWorkspace = (*Mutable)(nil)
 
 type fileVersion struct {
-	dev, ino           uint64
-	mode, uid          uint32
-	links              uint64
-	size, mtime, ctime int64
+	dev   uint64
+	ino   uint64
+	mode  uint32
+	uid   uint32
+	links uint64
+	size  int64
+	mtime int64
+	ctime int64
 }
 
 func (v fileVersion) inode(w fileVersion) bool {
@@ -96,7 +109,7 @@ type mutationFS interface {
 	name() (string, error)
 }
 
-func checkMutation(ctx context.Context, request client.MutationRequest, walk *mutationWalk) error {
+func checkMutation(ctx context.Context, request clientport.MutationRequest, walk *mutationWalk) error {
 	if ctx == nil || ctx.Err() != nil {
 		return refusal("WORKSPACE_MUTATION_CANCELLED")
 	}
@@ -123,9 +136,16 @@ func expectedHash(op mutation.Operation) *string {
 	}
 	return nil
 }
-func (m *Mutable) policy(d client.MutationDescriptor, path string) error {
+func (m *Mutable) policy(d clientport.MutationDescriptor, path string) error {
 	denied := append(append([]string{}, d.DeniedPaths...), d.WriteDeniedPaths...)
-	p, err := (&Client{homeDirectory: m.home, filePolicy: m.filePolicy}).parsePolicy(client.Descriptor{FilePolicy: d.FilePolicy, Root: d.Root, DeniedPaths: denied})
+	p, err := (&Client{
+		homeDirectory: m.home,
+		filePolicy:    m.filePolicy,
+	}).parsePolicy(clientport.Descriptor{
+		FilePolicy:  d.FilePolicy,
+		Root:        d.Root,
+		DeniedPaths: denied,
+	})
 	if err != nil {
 		return err
 	}

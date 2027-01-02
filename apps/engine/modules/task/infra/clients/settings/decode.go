@@ -11,7 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -23,8 +23,8 @@ var errInvalid = errors.New("invalid Task current settings JSON")
 
 type JSONDecoder struct{}
 
-func (JSONDecoder) Decode(raw []byte) (client.TaskCurrentSettingsFacts, error) {
-	var empty client.TaskCurrentSettingsFacts
+func (JSONDecoder) Decode(raw []byte) (clientport.TaskCurrentSettingsFacts, error) {
+	var empty clientport.TaskCurrentSettingsFacts
 	if len(raw) > maxBytes || !utf8.Valid(raw) || !json.Valid(raw) || !codec.Paired(raw) {
 		return empty, errInvalid
 	}

@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
@@ -14,12 +14,16 @@ import (
 // Capture correlates the resolved selection with the account model policy under
 // the account gate, so the approval it keeps is the current one. A failure
 // returns a nil interface.
-func (c *Capability) Capture(ctx context.Context, cmd capability.CaptureModelCommand) (capability.CapturedModel, error) {
+func (c *Capability) Capture(ctx context.Context, cmd capabilityport.CaptureModelCommand) (capabilityport.CapturedModel, error) {
 	principal := cmd.Account
 	if ctx == nil || c == nil || c.models == nil || principal == nil || principal.Grant == nil || cmd.Clock == nil {
 		return nil, errCaptureInvalid
 	}
-	model := &capturedModel{owner: c, clock: cmd.Clock, capture: cmd.Capture}
+	model := &capturedModel{
+		owner:   c,
+		clock:   cmd.Clock,
+		capture: cmd.Capture,
+	}
 	err := principal.Grant.WithCurrent(ctx, cmd.Scope, principal.ApprovalID, cmd.Observation, func(granted account.Approval) error {
 		var err error
 		model.approval = granted
@@ -46,10 +50,10 @@ var (
 // authority; no model value can reconstruct it.
 type capturedModel struct {
 	owner    *Capability
-	clock    client.AccountClock
+	clock    clientport.AccountClock
 	capture  selection.Capture
 	approval account.Approval
-	original client.BrowserModel
+	original clientport.BrowserModel
 }
 
 // Dispatch runs under the SAME account gate. It mints only a per-turn detached

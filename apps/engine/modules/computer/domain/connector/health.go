@@ -116,11 +116,20 @@ func ObserveTunnel(runtime string, ended, exited bool) *TunnelObservation {
 	case runtime == "":
 		return nil
 	case exited:
-		return &TunnelObservation{State: tunnelExited, RuntimeGeneration: runtime}
+		return &TunnelObservation{
+			State:             tunnelExited,
+			RuntimeGeneration: runtime,
+		}
 	case ended:
-		return &TunnelObservation{State: tunnelUnknown, RuntimeGeneration: runtime}
+		return &TunnelObservation{
+			State:             tunnelUnknown,
+			RuntimeGeneration: runtime,
+		}
 	}
-	return &TunnelObservation{State: tunnelRunning, RuntimeGeneration: runtime}
+	return &TunnelObservation{
+		State:             tunnelRunning,
+		RuntimeGeneration: runtime,
+	}
 }
 
 // Verdict is one passive transport sample.
@@ -207,14 +216,19 @@ type Restarts [RestartLimit]int64
 // what an admitted recovery may continue. Each runtime is acted on once. The
 // zero value supervises and has used nothing.
 type Supervision struct {
-	revision, cancellation uint64
-	suspended, closed      bool
-	used                   map[string]bool
-	restarted              []time.Time
+	revision     uint64
+	cancellation uint64
+	suspended    bool
+	closed       bool
+	used         map[string]bool
+	restarted    []time.Time
 }
 
 // Epoch names what one observation started under.
-type Epoch struct{ revision, cancellation uint64 }
+type Epoch struct {
+	revision     uint64
+	cancellation uint64
+}
 
 // Epoch is the present one.
 func (s *Supervision) Epoch() Epoch {

@@ -28,7 +28,15 @@ func TestClaudeChoices(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := claude.Grant{Generation: 2, Enabled: true, Folders: []claude.Folder{{WorkspaceID: id, Access: authority.WriteAccess}}, Commands: authority.WorkspaceCommands}
+	want := claude.Grant{
+		Generation: 2,
+		Enabled:    true,
+		Folders: []claude.Folder{{
+			WorkspaceID: id,
+			Access:      authority.WriteAccess,
+		}},
+		Commands: authority.WorkspaceCommands,
+	}
 	got := Claude(saved)
 	if !reflect.DeepEqual(got, want) {
 		t.Fatal(got)

@@ -5,14 +5,14 @@ package session
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
 
 // Deps are the parts of one session's lifetime.
 type Deps struct {
 	Gate  owner.Gate
-	Claim client.SessionClaim
+	Claim clientport.SessionClaim
 	// Drain joins and freezes every owner of the lifetime in its order.
 	Drain func(context.Context) error
 	// Interrupted reports that an earlier session left a command whose outcome
@@ -29,8 +29,13 @@ type Service struct {
 // attempt is the one claim, read and written under the gate only. Every copy of
 // a Service shares it, so a copy is never a second attempt; composition builds
 // the original once.
-type attempt struct{ attempted bool }
+type attempt struct {
+	attempted bool
+}
 
 func New(deps Deps) *Service {
-	return &Service{deps: deps, attempt: &attempt{}}
+	return &Service{
+		deps:    deps,
+		attempt: &attempt{},
+	}
 }

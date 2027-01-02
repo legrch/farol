@@ -36,7 +36,10 @@ func RecoverObservation(state, code, partition, build, at string) Change {
 func recovered(state, code string) Sighting {
 	switch state {
 	case "completed":
-		return Sighting{State: "authenticated", Protocol: "chatgpt-page-task-recovery/1"}
+		return Sighting{
+			State:    "authenticated",
+			Protocol: "chatgpt-page-task-recovery/1",
+		}
 	case "not_authenticated":
 		return Sighting{State: "signed_out"}
 	case "outcome_unknown":
@@ -44,7 +47,10 @@ func recovered(state, code string) Sighting {
 	}
 	switch code {
 	case "CHATGPT_APP_SELECTION_MISSING", "CHATGPT_APP_SELECTION_AMBIGUOUS", "CHATGPT_APP_SELECTION_CONFLICT", "CHATGPT_APP_SELECTION_LOST", "CHATGPT_COMPOSER_DRAFT_PRESENT":
-		return Sighting{State: "authenticated", Protocol: "chatgpt-page-app-binding-block/1"}
+		return Sighting{
+			State:    "authenticated",
+			Protocol: "chatgpt-page-app-binding-block/1",
+		}
 	case "CHATGPT_PAGE_UNREACHABLE":
 		return Sighting{State: "unreachable"}
 	default:

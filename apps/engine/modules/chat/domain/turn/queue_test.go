@@ -35,7 +35,12 @@ func bind(t *testing.T, q *Queue) Binding {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := q.Bind(r, Document{ViewID: fmt.Sprintf("view-%d", r.Ordinal), ViewGeneration: r.Generation, DocumentGeneration: 1, ConversationID: "conversation-" + r.Identity.TaskID})
+	s, err := q.Bind(r, Document{
+		ViewID:             fmt.Sprintf("view-%d", r.Ordinal),
+		ViewGeneration:     r.Generation,
+		DocumentGeneration: 1,
+		ConversationID:     "conversation-" + r.Identity.TaskID,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +58,11 @@ func complete(t *testing.T, q *Queue, b Binding) {
 	if _, err := q.Delta(b, 1); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.Finish(b, Result{ID: "result-" + b.Reservation.Identity.TaskID, Outcome: Completed, Code: "COMPLETED"}); err != nil {
+	if _, err := q.Finish(b, Result{
+		ID:      "result-" + b.Reservation.Identity.TaskID,
+		Outcome: Completed,
+		Code:    "COMPLETED",
+	}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -106,7 +115,11 @@ func TestFinishAfterOwnerWait(t *testing.T) {
 			if _, err := q.AwaitOwner(b); err != nil {
 				t.Fatal(err)
 			}
-			result := Result{ID: "result", Outcome: outcome, Code: "PROVIDER_STOPPED"}
+			result := Result{
+				ID:      "result",
+				Outcome: outcome,
+				Code:    "PROVIDER_STOPPED",
+			}
 			if _, err := q.Finish(b, result); err != nil {
 				t.Fatal(err)
 			}
@@ -142,7 +155,12 @@ func TestFiveSlotsSixthWaitsAndReusesOnlyAfterSettlementAndAck(t *testing.T) {
 	if err := q.Release(b.Reservation); !errors.Is(err, domain.ErrTurnUnsettled) {
 		t.Fatal(err)
 	}
-	if _, err := q.Settle(QuiescenceEvidence{Binding: b, ResultID: "result-" + b.Reservation.Identity.TaskID, Sequence: 2, Confirmed: true}); err != nil {
+	if _, err := q.Settle(QuiescenceEvidence{
+		Binding:   b,
+		ResultID:  "result-" + b.Reservation.Identity.TaskID,
+		Sequence:  2,
+		Confirmed: true,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := q.Release(b.Reservation); !errors.Is(err, domain.ErrTurnUnsettled) {
@@ -261,7 +279,11 @@ func TestQueuedCancelAndPreparedDisposal(t *testing.T) {
 	if err := q.Release(r); !errors.Is(err, domain.ErrTurnUnsettled) {
 		t.Fatal(err)
 	}
-	if _, err := q.SettlePrepared(DisposalEvidence{Reservation: r, ResultID: "cancel-b", Confirmed: true}); err != nil {
+	if _, err := q.SettlePrepared(DisposalEvidence{
+		Reservation: r,
+		ResultID:    "cancel-b",
+		Confirmed:   true,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := q.Release(r); err != nil {
@@ -289,7 +311,12 @@ func TestOneTaskCannotOwnTwoViews(t *testing.T) {
 		t.Fatal("second turn occupied another view")
 	}
 	complete(t, q, first)
-	if _, err := q.Settle(QuiescenceEvidence{Binding: first, ResultID: "result-" + i.TaskID, Sequence: 2, Confirmed: true}); err != nil {
+	if _, err := q.Settle(QuiescenceEvidence{
+		Binding:   first,
+		ResultID:  "result-" + i.TaskID,
+		Sequence:  2,
+		Confirmed: true,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := q.Acknowledge(i, "result-"+i.TaskID); err != nil {
@@ -386,7 +413,11 @@ func TestGenericCancelledResultCannotReleasePreparedOrSentSlot(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := q.Finish(b, Result{ID: "unproven-cancel", Outcome: CancelledOutcome, Code: "CANCELLED"}); !errors.Is(err, domain.ErrTurnTransition) {
+			if _, err := q.Finish(b, Result{
+				ID:      "unproven-cancel",
+				Outcome: CancelledOutcome,
+				Code:    "CANCELLED",
+			}); !errors.Is(err, domain.ErrTurnTransition) {
 				t.Fatal("unproven cancellation accepted", err)
 			}
 			after, err := q.Snapshot(i)
@@ -396,7 +427,12 @@ func TestGenericCancelledResultCannotReleasePreparedOrSentSlot(t *testing.T) {
 			if after != before {
 				t.Fatal("rejected cancellation changed state")
 			}
-			if _, err := q.Settle(QuiescenceEvidence{Binding: b, ResultID: "unproven-cancel", Sequence: 1, Confirmed: true}); !errors.Is(err, domain.ErrTurnUnsettled) {
+			if _, err := q.Settle(QuiescenceEvidence{
+				Binding:   b,
+				ResultID:  "unproven-cancel",
+				Sequence:  1,
+				Confirmed: true,
+			}); !errors.Is(err, domain.ErrTurnUnsettled) {
 				t.Fatal(err)
 			}
 			if _, err := q.Acknowledge(i, "unproven-cancel"); !errors.Is(err, domain.ErrTurnCorrelation) {
@@ -425,7 +461,15 @@ func TestReservedCancellationNeedsPositiveCleanupEvidence(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			b := Binding{Reservation: r, Document: Document{ViewID: "view-a", ViewGeneration: 2, DocumentGeneration: 3, ConversationID: "conversation-a"}}
+			b := Binding{
+				Reservation: r,
+				Document: Document{
+					ViewID:             "view-a",
+					ViewGeneration:     2,
+					DocumentGeneration: 3,
+					ConversationID:     "conversation-a",
+				},
+			}
 			if bound {
 				if _, err := q.Bind(r, b.Document); err != nil {
 					t.Fatal(err)
@@ -452,7 +496,12 @@ func TestReservedCancellationNeedsPositiveCleanupEvidence(t *testing.T) {
 				}
 			}
 			if bound {
-				good := QuiescenceEvidence{Binding: b, ResultID: "cancel-a", Sequence: 1, Confirmed: true}
+				good := QuiescenceEvidence{
+					Binding:   b,
+					ResultID:  "cancel-a",
+					Sequence:  1,
+					Confirmed: true,
+				}
 				invalid := []struct {
 					evidence QuiescenceEvidence
 					code     domain.TurnCode
@@ -478,13 +527,21 @@ func TestReservedCancellationNeedsPositiveCleanupEvidence(t *testing.T) {
 					_, err := q.Settle(test.evidence)
 					unchanged(err, test.code)
 				}
-				_, err := q.SettlePrepared(DisposalEvidence{Reservation: r, ResultID: "cancel-a", Confirmed: true})
+				_, err := q.SettlePrepared(DisposalEvidence{
+					Reservation: r,
+					ResultID:    "cancel-a",
+					Confirmed:   true,
+				})
 				unchanged(err, domain.ErrTurnUnsettled)
 				if _, err := q.Settle(good); err != nil {
 					t.Fatal(err)
 				}
 			} else {
-				good := DisposalEvidence{Reservation: r, ResultID: "cancel-a", Confirmed: true}
+				good := DisposalEvidence{
+					Reservation: r,
+					ResultID:    "cancel-a",
+					Confirmed:   true,
+				}
 				invalid := []struct {
 					evidence DisposalEvidence
 					code     domain.TurnCode
@@ -499,7 +556,12 @@ func TestReservedCancellationNeedsPositiveCleanupEvidence(t *testing.T) {
 					_, err := q.SettlePrepared(test.evidence)
 					unchanged(err, test.code)
 				}
-				_, err := q.Settle(QuiescenceEvidence{Binding: b, ResultID: "cancel-a", Sequence: 1, Confirmed: true})
+				_, err := q.Settle(QuiescenceEvidence{
+					Binding:   b,
+					ResultID:  "cancel-a",
+					Sequence:  1,
+					Confirmed: true,
+				})
 				unchanged(err, domain.ErrTurnCorrelation)
 				if _, err := q.SettlePrepared(good); err != nil {
 					t.Fatal(err)
@@ -555,7 +617,11 @@ func TestReusedComputerIDAndStaleResolutionKeepNewCallFenced(t *testing.T) {
 	if _, err := q.Delta(b, 1); !errors.Is(err, domain.ErrTurnTransition) {
 		t.Fatal("stale resolution resumed output", err)
 	}
-	result := Result{ID: "result-a", Outcome: Completed, Code: "COMPLETED"}
+	result := Result{
+		ID:      "result-a",
+		Outcome: Completed,
+		Code:    "COMPLETED",
+	}
 	if _, err := q.Finish(b, result); !errors.Is(err, domain.ErrTurnTransition) {
 		t.Fatal("stale resolution permitted completion", err)
 	}

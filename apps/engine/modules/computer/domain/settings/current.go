@@ -26,7 +26,10 @@ func unbound(d *document.Object) *document.Object {
 	id := d.Text("setup.computer.verified.workspaceId")
 	state := State{Step: snapshot.Readiness{Verified: &snapshot.Verification{WorkspaceID: &id}}}
 	if folder, _ := folderAt(d.List("computer.workspaces"), id); folder != nil {
-		w := snapshot.Workspace{WorkspaceID: id, Label: folder.Text("label")}
+		w := snapshot.Workspace{
+			WorkspaceID: id,
+			Label:       folder.Text("label"),
+		}
 		if folder.At("rootIdentity") != nil {
 			w.RootIdentity = &authority.RootIdentity{}
 		}

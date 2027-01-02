@@ -8,13 +8,17 @@ import (
 // in. Device and Inode let the client boundary refuse a directory swapped in
 // later.
 type Scratch struct {
-	Path          string
-	Device, Inode uint64
+	Path   string
+	Device uint64
+	Inode  uint64
 }
 
 // ScratchJoins are the two original facts a scratch release requires. Neither is
 // inferred from cancellation or from a close request.
-type ScratchJoins struct{ ClientsExited, CallsReturned bool }
+type ScratchJoins struct {
+	ClientsExited bool
+	CallsReturned bool
+}
 
 // ScratchDirectory holds the scratch of one lifetime. Open allocates at most
 // once; Close releases the original pins once.

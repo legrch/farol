@@ -85,7 +85,11 @@ func apply(t *testing.T, document any, kind string, input any) (any, error) {
 	if err := strict(text(t, document), &saved); err != nil {
 		t.Fatal(kind, string(text(t, document)), err)
 	}
-	answer, err := run(saved, change{Kind: kind, Now: "2026-12-23T10:00:00.000Z", Input: text(t, input)})
+	answer, err := run(saved, change{
+		Kind:  kind,
+		Now:   "2026-12-23T10:00:00.000Z",
+		Input: text(t, input),
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +102,10 @@ func apply(t *testing.T, document any, kind string, input any) (any, error) {
 
 func TestEveryChoiceRefusesAnotherShape(t *testing.T) {
 	for kind := range choices {
-		if _, err := run(facts{}, change{Kind: kind, Input: []byte(`{"more":1}`)}); !errors.Is(err, domain.ErrPolicyInput) {
+		if _, err := run(facts{}, change{
+			Kind:  kind,
+			Input: []byte(`{"more":1}`),
+		}); !errors.Is(err, domain.ErrPolicyInput) {
 			t.Error(kind, err)
 		}
 	}

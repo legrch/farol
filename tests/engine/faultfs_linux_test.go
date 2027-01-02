@@ -46,7 +46,10 @@ func filtered() {
 		}
 		program := noticing(unix.SYS_OPENAT, unix.SYS_WRITE, unix.SYS_PWRITE64, unix.SYS_FSYNC, unix.SYS_FDATASYNC,
 			unix.SYS_RENAMEAT, unix.SYS_RENAMEAT2, unix.SYS_UNLINKAT)
-		table := unix.SockFprog{Len: uint16(len(program)), Filter: &program[0]}
+		table := unix.SockFprog{
+			Len:    uint16(len(program)),
+			Filter: &program[0],
+		}
 		// Killable waits only: a signal of the Go runtime would otherwise start
 		// an interrupted call again, after it was already answered for.
 		listener, _, errno := unix.Syscall(unix.SYS_SECCOMP, unix.SECCOMP_SET_MODE_FILTER,
@@ -69,17 +72,28 @@ func filtered() {
 func noticing(calls ...uint32) []unix.SockFilter {
 	program := []unix.SockFilter{{Code: unix.BPF_LD | unix.BPF_W | unix.BPF_ABS}}
 	for i, call := range calls {
-		program = append(program, unix.SockFilter{Code: unix.BPF_JMP | unix.BPF_JEQ | unix.BPF_K, Jt: uint8(len(calls) - i), K: call})
+		program = append(program, unix.SockFilter{
+			Code: unix.BPF_JMP | unix.BPF_JEQ | unix.BPF_K,
+			Jt:   uint8(len(calls) - i),
+			K:    call,
+		})
 	}
-	return append(program, unix.SockFilter{Code: unix.BPF_RET | unix.BPF_K, K: unix.SECCOMP_RET_ALLOW},
-		unix.SockFilter{Code: unix.BPF_RET | unix.BPF_K, K: unix.SECCOMP_RET_USER_NOTIF})
+	return append(program, unix.SockFilter{
+		Code: unix.BPF_RET | unix.BPF_K,
+		K:    unix.SECCOMP_RET_ALLOW,
+	},
+		unix.SockFilter{
+			Code: unix.BPF_RET | unix.BPF_K,
+			K:    unix.SECCOMP_RET_USER_NOTIF,
+		})
 }
 
 // step is one call on a file: what it does, to which file below the fixture's
 // root, and which of these it is.
 type step struct {
-	kind, file string
-	nth        int
+	kind string
+	file string
+	nth  int
 }
 
 func (s step) String() string { return fmt.Sprintf("%s %s #%d", s.kind, s.file, s.nth) }
@@ -96,10 +110,23 @@ type failure struct {
 }
 
 var (
-	noSpace = failure{name: "ENOSPC", errno: unix.ENOSPC}
-	ioError = failure{name: "EIO", errno: unix.EIO}
-	denied  = failure{name: "EACCES", errno: unix.EACCES}
-	lost    = failure{name: "lost", errno: unix.EIO, lost: true}
+	noSpace = failure{
+		name:  "ENOSPC",
+		errno: unix.ENOSPC,
+	}
+	ioError = failure{
+		name:  "EIO",
+		errno: unix.EIO,
+	}
+	denied = failure{
+		name:  "EACCES",
+		errno: unix.EACCES,
+	}
+	lost = failure{
+		name:  "lost",
+		errno: unix.EIO,
+		lost:  true,
+	}
 )
 
 // disk is the fault port over the engines of one fixture. While it is armed it
@@ -130,7 +157,10 @@ func newDisk(t *testing.T, fx *fixture) *disk {
 	t.Helper()
 	program, err := os.Stat(binary)
 	must(t, err)
-	d := &disk{root: fx.root, program: program}
+	d := &disk{
+		root:    fx.root,
+		program: program,
+	}
 	fx.wrap = d.wrap
 	return d
 }
@@ -258,10 +288,16 @@ func (d *disk) serve(listener int) {
 		if control(unix.SECCOMP_IOCTL_NOTIF_RECV, unsafe.Pointer(&n)) != 0 {
 			continue // The caller died.
 		}
-		reply := verdict{ID: n.ID, Flags: unix.SECCOMP_USER_NOTIF_FLAG_CONTINUE}
+		reply := verdict{
+			ID:    n.ID,
+			Flags: unix.SECCOMP_USER_NOTIF_FLAG_CONTINUE,
+		}
 		errno, freed := d.due(n)
 		if errno != 0 {
-			reply = verdict{ID: n.ID, Error: -int32(errno)}
+			reply = verdict{
+				ID:    n.ID,
+				Error: -int32(errno),
+			}
 		}
 		send := func() {
 			// A signal that met the lock left the caller unanswered.
@@ -379,7 +415,10 @@ func (d *disk) due(n notice) (unix.Errno, <-chan struct{}) {
 	if !d.armed {
 		return 0, nil
 	}
-	c := trapped{notice: n, thread: strconv.Itoa(int(n.Process))}
+	c := trapped{
+		notice: n,
+		thread: strconv.Itoa(int(n.Process)),
+	}
 	// The processes the engine starts keep the filter and are left alone.
 	if program, err := os.Stat("/proc/" + c.thread + "/exe"); err != nil || !os.SameFile(program, d.program) {
 		return 0, nil

@@ -7,13 +7,17 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 func TestTheLaunchIsNotSpentWhileClosed(t *testing.T) {
 	ctx := context.Background()
-	w := &world{closed: true, run: "started", folders: fine()}
+	w := &world{
+		closed:  true,
+		run:     "started",
+		folders: fine(),
+	}
 	s := serve(t, w)
 	if got, err := s.Launch(ctx, LaunchCommand{}); err != nil || got.Status != Refused || got.Run != "" || got.Folders != nil {
 		t.Fatal(got, err)
@@ -25,14 +29,20 @@ func TestTheLaunchIsNotSpentWhileClosed(t *testing.T) {
 	}
 	// The one launch was made: neither a folder nor the connection is looked at.
 	made := w.noted()
-	if got, err := s.Launch(ctx, LaunchCommand{MayStart: true, Successor: true}); err != nil || got.Status != Done || got.Run != runSkipped || got.Folders != nil {
+	if got, err := s.Launch(ctx, LaunchCommand{
+		MayStart:  true,
+		Successor: true,
+	}); err != nil || got.Status != Done || got.Run != runSkipped || got.Folders != nil {
 		t.Fatal(got, err)
 	}
 	expect(t, w, made...)
 }
 
 func TestAnUnknownRunOfTheLaunchIsAnUnknownAnswer(t *testing.T) {
-	s := serve(t, &world{run: runUnknown, folders: fine()})
+	s := serve(t, &world{
+		run:     runUnknown,
+		folders: fine(),
+	})
 	if got, err := s.Launch(context.Background(), LaunchCommand{MayStart: true}); err != nil || got.Status != Unknown || got.Code == "" || got.Run != runUnknown {
 		t.Fatal(got, err)
 	}
@@ -41,16 +51,25 @@ func TestAnUnknownRunOfTheLaunchIsAnUnknownAnswer(t *testing.T) {
 // The folders come first, and what the cores before this one started is counted
 // before anything is started.
 func TestTheLaunchHandsOverTheRestartsFirst(t *testing.T) {
-	w := &world{run: "started", folders: fine()}
+	w := &world{
+		run:     "started",
+		folders: fine(),
+	}
 	s := serve(t, w)
-	command := LaunchCommand{Successor: true, Restarts: connector.Restarts{1}}
+	command := LaunchCommand{
+		Successor: true,
+		Restarts:  connector.Restarts{1},
+	}
 	if _, err := s.Launch(context.Background(), command); err != nil {
 		t.Fatal(err)
 	}
 	expect(t, w, "folders", "inherit", "launch", "launched")
 
 	// A start that something busy holds back is still the launch's.
-	w = &world{run: runWaiting, folders: fine()}
+	w = &world{
+		run:     runWaiting,
+		folders: fine(),
+	}
 	if _, err := serve(t, w).Launch(context.Background(), command); err != nil {
 		t.Fatal(err)
 	}
@@ -63,11 +82,16 @@ func TestOnlySettledFoldersLetTheLaunchStart(t *testing.T) {
 	vanished := fine()
 	vanished.Vanished = 1
 	kept := func(status Status, code string) connector.LaunchWithdrawal {
-		return connector.LaunchWithdrawal{Status: status, Code: code, Vanished: 1}
+		return connector.LaunchWithdrawal{
+			Status:   status,
+			Code:     code,
+			Vanished: 1,
+		}
 	}
 	for name, row := range map[string]struct {
-		found            connector.LaunchWithdrawal
-		mayStart, starts bool
+		found    connector.LaunchWithdrawal
+		mayStart bool
+		starts   bool
 	}{
 		"all there":                 {fine(), true, true},
 		"one gone and withdrawn":    {vanished, true, true},
@@ -79,14 +103,28 @@ func TestOnlySettledFoldersLetTheLaunchStart(t *testing.T) {
 		"neither of the two allows": {kept(Unknown, "SETTINGS_WRITE_FAILED"), false, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			w := &world{run: runSkipped, folders: row.found}
-			got, err := serve(t, w).Launch(context.Background(), LaunchCommand{Environment: "e", BuildEnvironment: "b",
-				PreviousRunClean: true, Successor: true, MayStart: row.mayStart})
+			w := &world{
+				run:     runSkipped,
+				folders: row.found,
+			}
+			got, err := serve(t, w).Launch(context.Background(), LaunchCommand{
+				Environment:      "e",
+				BuildEnvironment: "b",
+				PreviousRunClean: true,
+				Successor:        true,
+				MayStart:         row.mayStart,
+			})
 			if err != nil || got.Status != Done || got.Folders == nil || !reflect.DeepEqual(*got.Folders, row.found) {
 				t.Fatal(got, err)
 			}
 			expect(t, w, "folders", "inherit", "launch", "launched")
-			if want := (capability.ConnectionLaunch{Environment: "e", BuildEnvironment: "b", PreviousRunClean: true, Successor: true, Settled: row.starts}); w.asked != want {
+			if want := (capabilityport.ConnectionLaunch{
+				Environment:      "e",
+				BuildEnvironment: "b",
+				PreviousRunClean: true,
+				Successor:        true,
+				Settled:          row.starts,
+			}); w.asked != want {
 				t.Fatalf("asked %+v, want %+v", w.asked, want)
 			}
 		})
@@ -97,7 +135,10 @@ func TestOnlySettledFoldersLetTheLaunchStart(t *testing.T) {
 // refused so is not counted as the one launch.
 func TestAQuitDuringTheWithdrawalStartsNothing(t *testing.T) {
 	ctx := context.Background()
-	w := &world{run: "started", folders: fine()}
+	w := &world{
+		run:     "started",
+		folders: fine(),
+	}
 	w.looking = func() { w.set(func() { w.closed = true }) }
 	s := serve(t, w)
 	got, err := s.Launch(ctx, LaunchCommand{MayStart: true})
@@ -117,7 +158,11 @@ func TestAQuitDuringTheWithdrawalStartsNothing(t *testing.T) {
 func TestTwoLaunchesAtOnceAreOne(t *testing.T) {
 	ctx := context.Background()
 	looking, looked := make(chan struct{}), make(chan struct{})
-	w := &world{run: "started", folders: fine(), looking: func() { close(looking); <-looked }}
+	w := &world{
+		run:     "started",
+		folders: fine(),
+		looking: func() { close(looking); <-looked },
+	}
 	s := serve(t, w)
 	first := make(chan *LaunchResult, 1)
 	go func() {
@@ -156,7 +201,12 @@ func TestAStartOfTheOwnerDuringTheWithdrawalKeepsTheLaunchFromStarting(t *testin
 		}, []string{"folders", "supersede", "gives back", "launch", "launched"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			w := &world{run: runSkipped, folders: fine(), taken: true, keeps: domain.ErrConnectorStart}
+			w := &world{
+				run:     runSkipped,
+				folders: fine(),
+				taken:   true,
+				keeps:   domain.ErrConnectorStart,
+			}
 			s := serve(t, w)
 			w.looking = func() {
 				if status := row.asks(s); status != Refused {
@@ -174,7 +224,11 @@ func TestAStartOfTheOwnerDuringTheWithdrawalKeepsTheLaunchFromStarting(t *testin
 // The first check of the folder failed and it is checked again: the start that
 // follows is the launch's too, and only then the launch ends.
 func TestAStartAfterARetriedCheckIsStillTheLaunchs(t *testing.T) {
-	w := &world{run: "check-failed", restoring: true, folders: fine()}
+	w := &world{
+		run:       "check-failed",
+		restoring: true,
+		folders:   fine(),
+	}
 	s := serve(t, w)
 	if _, err := s.Launch(context.Background(), LaunchCommand{Successor: true}); err != nil {
 		t.Fatal(err)

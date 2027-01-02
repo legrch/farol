@@ -6,9 +6,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -19,16 +19,16 @@ var errResultCrossed = errors.New("settings_mutation_result_crossed")
 
 // Deps are the edits' ports.
 type Deps struct {
-	Ledger repo.SettingsLedger
+	Ledger repoport.SettingsLedger
 	// Renew refreshes the current approval.
 	Renew func(context.Context) error
 	// Engine is asked at every edit and observation, so the owner's identity and
 	// clock are the ones its root holds then.
-	Engine func() capability.SettingsEngine
+	Engine func() capabilityport.SettingsEngine
 	// Sizes counts the encoded request. It is asked at every edit: an owner that
 	// lost its digester refuses one before the ledger is asked, and still answers
 	// what became of an earlier one.
-	Sizes func() client.MutationDigester
+	Sizes func() clientport.MutationDigester
 	// Valid accepts an identifier.
 	Valid func(string) bool
 }
@@ -36,9 +36,11 @@ type Deps struct {
 // Capability is the one owner of the Settings edits over one ledger. Production
 // reaches it only through the delivery, which saves the pending publication
 // first. It holds no state, and one without its ports refuses.
-type Capability struct{ d Deps }
+type Capability struct {
+	d Deps
+}
 
-var _ capability.SettingsEdits = (*Capability)(nil)
+var _ capabilityport.SettingsEdits = (*Capability)(nil)
 
 // New returns the owner over d.
 func New(d Deps) *Capability {

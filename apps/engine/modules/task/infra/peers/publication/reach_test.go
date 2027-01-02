@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
@@ -42,7 +42,7 @@ func (f *found) Reach(_ context.Context, binding task.Binding) (publication.Cand
 	return out, f.err
 }
 
-func (f *found) made() (capability.AgentReach, error) {
+func (f *found) made() (capabilityport.AgentReach, error) {
 	if f.unmade != nil {
 		return nil, f.unmade
 	}
@@ -51,13 +51,26 @@ func (f *found) made() (capability.AgentReach, error) {
 
 func reachedProgram(path, digest string) codex.Probed {
 	base := strings.Repeat("c", 64)
-	return codex.Probed{Path: path, SHA256: digest, Protocol: codex.Protocol,
-		Handoff:   codex.Witness{BaseSchemaSHA256: strings.Repeat("d", 64), SchemaSHA256: base},
-		Interrupt: codex.Witness{BaseSchemaSHA256: base, SchemaSHA256: strings.Repeat("e", 64)}}
+	return codex.Probed{
+		Path:     path,
+		SHA256:   digest,
+		Protocol: codex.Protocol,
+		Handoff: codex.Witness{
+			BaseSchemaSHA256: strings.Repeat("d", 64),
+			SchemaSHA256:     base,
+		},
+		Interrupt: codex.Witness{
+			BaseSchemaSHA256: base,
+			SchemaSHA256:     strings.Repeat("e", 64),
+		},
+	}
 }
 
 func managedCandidate() publication.Candidate {
-	return publication.Candidate{Program: reachedProgram("/managed/codex", strings.Repeat("7", 64)), Socket: "/fixture/home/socket"}
+	return publication.Candidate{
+		Program: reachedProgram("/managed/codex", strings.Repeat("7", 64)),
+		Socket:  "/fixture/home/socket",
+	}
 }
 
 // restarted is an owner's way of a run that has read nothing: no publication, and
@@ -72,7 +85,7 @@ func restarted(t *testing.T) (*stopping, *found) {
 }
 
 // cancelOnly asks the way that only stops and holds its grant to that.
-func cancelOnly(t *testing.T, s *stopping, binding task.Binding) *capability.HandoffGrant {
+func cancelOnly(t *testing.T, s *stopping, binding task.Binding) *capabilityport.HandoffGrant {
 	t.Helper()
 	got, err := s.way.Stopping(context.Background(), binding)
 	if err != nil {
@@ -110,13 +123,17 @@ func onDisk(t *testing.T, s *stopping) (publication.Candidate, func(content stri
 	}
 	s.way.Grants.Scratch, s.way.Grants.Verifier = at(directory), codexclient.NewNative().Verifier
 	s.way.Home = filepath.Dir(filepath.Dir(socket))
-	return publication.Candidate{Program: write("stand-in"), Socket: socket, Server: codexclient.ServerOf(socket)}, write
+	return publication.Candidate{
+		Program: write("stand-in"),
+		Socket:  socket,
+		Server:  codexclient.ServerOf(socket),
+	}, write
 }
 
 // at is a private directory of the machine the test runs on.
-func at(directory string) func(context.Context) (repo.Scratch, error) {
-	return func(context.Context) (repo.Scratch, error) {
-		return repo.Scratch{Path: directory}, nil
+func at(directory string) func(context.Context) (repoport.Scratch, error) {
+	return func(context.Context) (repoport.Scratch, error) {
+		return repoport.Scratch{Path: directory}, nil
 	}
 }
 
@@ -202,7 +219,7 @@ func TestAStopThatFindsNoCodexHasNoWay(t *testing.T) {
 	s, f := restarted(t)
 	opened := 0
 	scratch := s.way.Grants.Scratch
-	s.way.Grants.Scratch = func(ctx context.Context) (repo.Scratch, error) {
+	s.way.Grants.Scratch = func(ctx context.Context) (repoport.Scratch, error) {
 		opened++
 		return scratch(ctx)
 	}
@@ -232,7 +249,7 @@ func reproved(t *testing.T) (*stopping, *found, func(again bool)) {
 // refusedAGrant holds a grant made before its server was replaced to sending
 // nothing to the new one: its authority refuses, and it names the former server,
 // which the client asks for again at the write.
-func refusedAGrant(t *testing.T, grant *capability.HandoffGrant, binding task.Binding) {
+func refusedAGrant(t *testing.T, grant *capabilityport.HandoffGrant, binding task.Binding) {
 	t.Helper()
 	x := codexclient.SelectedProfile(grant.Selection).Selection
 	if err := grant.Authority.Recheck(context.Background(), binding); err == nil || x.Server == codexclient.ServerOf(x.SocketPath) {
@@ -283,13 +300,21 @@ func TestAStopLooksAgainOnceTheReachedServerWasReplaced(t *testing.T) {
 
 // What an agent was granted under was proven for one server too.
 func TestAnAgentsReadStopsOnlyAtTheServerItWasProvenFor(t *testing.T) {
-	for name, again := range map[string]bool{"replaced": true, "gone": false} {
+	for name, again := range map[string]bool{
+		"replaced": true,
+		"gone":     false,
+	} {
 		ctx := context.Background()
 		c := agentGrants(t)
 		c.grants.Retained = new(Retained)
 		binding := c.granted().Selection.Binding()
-		remembered := Owners{Grants: Grants{Publication: c.grants.Agents.Publication, HostID: "host", Retained: c.grants.Retained,
-			Verifier: c.grants.Verifier, Now: c.grants.Now}}
+		remembered := Owners{Grants: Grants{
+			Publication: c.grants.Agents.Publication,
+			HostID:      "host",
+			Retained:    c.grants.Retained,
+			Verifier:    c.grants.Verifier,
+			Now:         c.grants.Now,
+		}}
 		grant, err := remembered.Owner(ctx, binding)
 		if err != nil {
 			t.Fatal(name, err)
@@ -300,8 +325,9 @@ func TestAnAgentsReadStopsOnlyAtTheServerItWasProvenFor(t *testing.T) {
 		} else if err := grant.Authority.Recheck(ctx, binding); err == nil {
 			t.Fatal(name, "passed")
 		}
-		for way, ask := range map[string]func(context.Context, task.Binding) (*capability.HandoffGrant, error){
-			"owner": remembered.Owner, "stopping": remembered.Stopping,
+		for way, ask := range map[string]func(context.Context, task.Binding) (*capabilityport.HandoffGrant, error){
+			"owner":    remembered.Owner,
+			"stopping": remembered.Stopping,
 		} {
 			if got, err := ask(ctx, binding); got != nil || err != domain.ErrUnavailable {
 				t.Fatal(name, way, got, err)
@@ -320,8 +346,16 @@ func TestAReadOfTheManagedProgramIsNotAskedTheDesktopsProof(t *testing.T) {
 	c := agentGrants(t)
 	c.grants.Retained = new(Retained)
 	binding := c.granted().Selection.Binding()
-	remembered := Owners{Measured: other, Grants: Grants{Publication: c.grants.Agents.Publication, HostID: "host", Retained: c.grants.Retained,
-		Verifier: c.grants.Verifier, Now: c.grants.Now}}
+	remembered := Owners{
+		Measured: other,
+		Grants: Grants{
+			Publication: c.grants.Agents.Publication,
+			HostID:      "host",
+			Retained:    c.grants.Retained,
+			Verifier:    c.grants.Verifier,
+			Now:         c.grants.Now,
+		},
+	}
 	grant, err := remembered.Owner(ctx, binding)
 	if err != nil || grant.Capabilities != (task.Capabilities{Cancel: true}) {
 		t.Fatal("an agent's read", grant, err)

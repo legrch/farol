@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	fencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
@@ -25,8 +25,9 @@ import (
 // open is an execution fence that admits everything, and counts what it admitted
 // and what was given up.
 type open struct {
-	mu              sync.Mutex
-	admitted, given int
+	mu       sync.Mutex
+	admitted int
+	given    int
 	// admitting runs before an admission, and release is how each is given up.
 	admitting func()
 	release   error
@@ -54,7 +55,7 @@ func (a *admitted) Release() error {
 // its timers in the hands of the test.
 type membership struct {
 	*Service
-	owner  *lifecycle.Capability
+	owner  *lifecyclecap.Capability
 	files  *lifecyclerepo.Repo
 	fence  *open
 	timers *fake.Timers
@@ -68,7 +69,7 @@ var (
 )
 
 // fixture is one owner of a new launch root, and its markers.
-func fixture(t *testing.T) (*lifecycle.Capability, *lifecyclerepo.Repo, string) {
+func fixture(t *testing.T) (*lifecyclecap.Capability, *lifecyclerepo.Repo, string) {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err == nil {
@@ -85,14 +86,14 @@ func fixture(t *testing.T) (*lifecycle.Capability, *lifecyclerepo.Repo, string) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := lifecycle.New(markerRepo, fence.New(history, time.Now))
+	s, err := lifecyclecap.New(markerRepo, fencecap.New(history, time.Now))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return s, markerRepo, root
 }
 
-func current(t *testing.T, s *lifecycle.Capability) connector.StartRevision {
+func current(t *testing.T, s *lifecyclecap.Capability) connector.StartRevision {
 	t.Helper()
 	revision, err := s.Revision(ctx)
 	if err != nil {
@@ -101,12 +102,12 @@ func current(t *testing.T, s *lifecycle.Capability) connector.StartRevision {
 	return revision
 }
 
-func prepare(t *testing.T, s *lifecycle.Capability) error {
+func prepare(t *testing.T, s *lifecyclecap.Capability) error {
 	t.Helper()
 	return s.Prepare(ctx, a, current(t, s))
 }
 
-func stop(t *testing.T, s *lifecycle.Capability) {
+func stop(t *testing.T, s *lifecyclecap.Capability) {
 	t.Helper()
 	if _, err := s.BeginStop(ctx); err != nil {
 		t.Fatal(err)
@@ -119,8 +120,19 @@ func connected(t *testing.T) membership {
 	if err := prepare(t, s); err != nil {
 		t.Fatal(err)
 	}
-	m := membership{owner: s, files: store, fence: &open{}, timers: &fake.Timers{}, root: root}
-	m.Service = New(Deps{Gate: &sync.Mutex{}, Root: s, Fence: m.fence, Timers: m.timers})
+	m := membership{
+		owner:  s,
+		files:  store,
+		fence:  &open{},
+		timers: &fake.Timers{},
+		root:   root,
+	}
+	m.Service = New(Deps{
+		Gate:   &sync.Mutex{},
+		Root:   s,
+		Fence:  m.fence,
+		Timers: m.timers,
+	})
 	t.Cleanup(func() { end(t, m.Service) })
 	return m
 }
@@ -140,13 +152,13 @@ func depart(c *Service) error {
 }
 
 // other is one more owner of the root, whose Stop is only its marker.
-func (m membership) other(t *testing.T) *lifecycle.Capability {
+func (m membership) other(t *testing.T) *lifecyclecap.Capability {
 	t.Helper()
 	store, err := fencerepo.New(m.root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := lifecycle.New(m.files, fence.New(store, time.Now))
+	s, err := lifecyclecap.New(m.files, fencecap.New(store, time.Now))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,19 +166,21 @@ func (m membership) other(t *testing.T) *lifecycle.Capability {
 }
 
 // unread is a lifetime whose markers cannot be read.
-type unread struct{ capability.LaunchRoot }
+type unread struct {
+	capabilityport.LaunchRoot
+}
 
-func (unread) Observe(context.Context) (capability.LaunchState, error) {
-	return capability.LaunchState{}, errDisk
+func (unread) Observe(context.Context) (capabilityport.LaunchState, error) {
+	return capabilityport.LaunchState{}, errDisk
 }
 
 // looks tells of every finished look at the lifetime.
 type looks struct {
-	capability.LaunchRoot
+	capabilityport.LaunchRoot
 	done chan struct{}
 }
 
-func (l looks) Observe(ctx context.Context) (capability.LaunchState, error) {
+func (l looks) Observe(ctx context.Context) (capabilityport.LaunchState, error) {
 	defer func() { l.done <- struct{}{} }()
 	return l.LaunchRoot.Observe(ctx)
 }
@@ -197,7 +211,7 @@ func (m membership) fire(t *testing.T, i int) {
 	}
 }
 
-func (o *open) Admit(_ context.Context, giveWay func(error)) (repo.FenceLock, error) {
+func (o *open) Admit(_ context.Context, giveWay func(error)) (repoport.FenceLock, error) {
 	if o.admitting != nil {
 		o.admitting()
 	}
@@ -220,6 +234,9 @@ func end(t *testing.T, c *Service) {
 
 // Serve runs one call of the member.
 func (m membership) Serve(ctx context.Context, class Class, saysOutcome bool, run func(context.Context, Under)) error {
-	_, err := For(m.Service, run).Serve(ctx, ServeCommand{Class: class, SaysOutcome: saysOutcome})
+	_, err := For(m.Service, run).Serve(ctx, ServeCommand{
+		Class:       class,
+		SaysOutcome: saysOutcome,
+	})
 	return err
 }

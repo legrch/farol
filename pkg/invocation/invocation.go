@@ -43,7 +43,8 @@ func Name(method protoreflect.MethodDescriptor) string {
 type Call[Body any, Out proto.Message] struct {
 	// Request and Response are the shapes of the wire. Request is left out where
 	// Body is the generated type of the wire, which has the name of its shape.
-	Request, Response string
+	Request  string
+	Response string
 	// Ended is the refusal of a call that ended before its method began, whoever
 	// ended it: nothing was done. It is left out, and the refusal is then
 	// context.Canceled, where the module has no word of its own for it.
@@ -246,7 +247,10 @@ func (c Call[Body, Out]) answer(ctx context.Context, method rpc.Method, operatio
 	if err != nil {
 		return failed(err)
 	}
-	outcome := &envelope.Outcome{Status: "ok", Data: data}
+	outcome := &envelope.Outcome{
+		Status: "ok",
+		Data:   data,
+	}
 	if c.Status != nil {
 		if status, code := c.Status(out); status != "" {
 			outcome.Status, outcome.Code = status, code

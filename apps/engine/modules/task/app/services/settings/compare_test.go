@@ -10,9 +10,9 @@ import (
 	"testing"
 
 	policycap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	settingssvc "github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -51,8 +51,11 @@ const fixtureJSON = `{
 `
 
 // compared keeps the old value shape; a result beside an error is refused.
-func compared(s *settings.Service, ctx context.Context, before, candidate []byte) (bool, error) {
-	out, err := s.Compare(ctx, settings.CompareQuery{Before: before, Candidate: candidate})
+func compared(s *settingssvc.Service, ctx context.Context, before, candidate []byte) (bool, error) {
+	out, err := s.Compare(ctx, settingssvc.CompareQuery{
+		Before:    before,
+		Candidate: candidate,
+	})
 	if err != nil {
 		if out != nil {
 			panic("result beside error")
@@ -61,8 +64,12 @@ func compared(s *settings.Service, ctx context.Context, before, candidate []byte
 	}
 	return out.Changed, nil
 }
-func service() *settings.Service {
-	return settings.New(settingsclient.JSONDecoder{}, policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{"codex"}}), settingsclient.JSONComparator{})
+func service() *settingssvc.Service {
+	return settingssvc.New(settingsclient.JSONDecoder{}, policycap.New(policycap.Deps{
+		Decoder:   policyclient.JSONDecoder{},
+		Digester:  policyclient.SHA256Digester{},
+		Supported: []string{"codex"},
+	}), settingsclient.JSONComparator{})
 }
 func fixture(t *testing.T) map[string]any {
 	t.Helper()
@@ -115,8 +122,9 @@ func assertCompare(t *testing.T, before, after []byte, want bool) {
 
 func TestEveryOriginalProjectedChange(t *testing.T) {
 	for _, tc := range []struct {
-		name, path string
-		value      any
+		name  string
+		path  string
+		value any
 	}{
 		{"global task policy", "tasks.defaultHarness", "codex"},
 		{"unselected alias", "tasks.harnesses.codex.models.spare.model", "changed-spare"},
@@ -202,11 +210,19 @@ func TestNegativeEvidenceAndPolicyClasses(t *testing.T) {
 			}
 		}
 		set(after, "tasks.harnesses.other.models.other.model", "changed")
-		p := policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{"codex"}})
+		p := policycap.New(policycap.Deps{
+			Decoder:   policyclient.JSONDecoder{},
+			Digester:  policyclient.SHA256Digester{},
+			Supported: []string{"codex"},
+		})
 		if unsupported {
-			p = policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: nil})
+			p = policycap.New(policycap.Deps{
+				Decoder:   policyclient.JSONDecoder{},
+				Digester:  policyclient.SHA256Digester{},
+				Supported: nil,
+			})
 		}
-		got, err := compared(settings.New(settingsclient.JSONDecoder{}, p, settingsclient.JSONComparator{}), context.Background(), raw(t, before), raw(t, after))
+		got, err := compared(settingssvc.New(settingsclient.JSONDecoder{}, p, settingsclient.JSONComparator{}), context.Background(), raw(t, before), raw(t, after))
 		if err != nil || !got {
 			t.Fatalf("no-codex full policy identity lost: %v %v", got, err)
 		}
@@ -248,13 +264,13 @@ func TestOrderInvarianceAndInertFacts(t *testing.T) {
 }
 
 type factsDecoder struct {
-	facts  client.TaskCurrentSettingsFacts
+	facts  clientport.TaskCurrentSettingsFacts
 	cancel context.CancelFunc
 	calls  int
 	err    error
 }
 
-func (d *factsDecoder) Decode(raw []byte) (client.TaskCurrentSettingsFacts, error) {
+func (d *factsDecoder) Decode(raw []byte) (clientport.TaskCurrentSettingsFacts, error) {
 	d.calls++
 	if len(raw) > 0 {
 		raw[0] = 'x'
@@ -277,10 +293,14 @@ func TestFailureAndNoMutation(t *testing.T) {
 	}
 	f.Computer.Workspaces[0].ExcludedPaths = []string{"z", "a"}
 	d := &factsDecoder{facts: f}
-	p := policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{"codex"}})
+	p := policycap.New(policycap.Deps{
+		Decoder:   policyclient.JSONDecoder{},
+		Digester:  policyclient.SHA256Digester{},
+		Supported: []string{"codex"},
+	})
 	before := raw(t, f.Computer.Workspaces)
 	input := []byte("input")
-	if changed, err := compared(settings.New(d, p, settingsclient.JSONComparator{}), context.Background(), input, input); err != nil || changed {
+	if changed, err := compared(settingssvc.New(d, p, settingsclient.JSONComparator{}), context.Background(), input, input); err != nil || changed {
 		t.Fatalf("%v %v", changed, err)
 	}
 	if !bytes.Equal(before, raw(t, f.Computer.Workspaces)) || string(input) != "input" {
@@ -289,17 +309,25 @@ func TestFailureAndNoMutation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	d.cancel = cancel
 	d.calls = 0
-	if changed, err := compared(settings.New(d, p, settingsclient.JSONComparator{}), ctx, input, input); changed || err == nil || d.calls != 1 {
+	if changed, err := compared(settingssvc.New(d, p, settingsclient.JSONComparator{}), ctx, input, input); changed || err == nil || d.calls != 1 {
 		t.Fatal("canceled decode returned comparison")
 	}
-	for _, svc := range []*settings.Service{nil, settings.New(nil, p, settingsclient.JSONComparator{}), settings.New(settingsclient.JSONDecoder{}, nil, settingsclient.JSONComparator{}), settings.New(settingsclient.JSONDecoder{}, p, nil), settings.New(settingsclient.JSONDecoder{}, policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: badDigest{}, Supported: nil}), settingsclient.JSONComparator{}), settings.New(settingsclient.JSONDecoder{}, policycap.New(policycap.Deps{Decoder: nil, Digester: nil, Supported: nil}), settingsclient.JSONComparator{})} {
+	for _, svc := range []*settingssvc.Service{nil, settingssvc.New(nil, p, settingsclient.JSONComparator{}), settingssvc.New(settingsclient.JSONDecoder{}, nil, settingsclient.JSONComparator{}), settingssvc.New(settingsclient.JSONDecoder{}, p, nil), settingssvc.New(settingsclient.JSONDecoder{}, policycap.New(policycap.Deps{
+		Decoder:   policyclient.JSONDecoder{},
+		Digester:  badDigest{},
+		Supported: nil,
+	}), settingsclient.JSONComparator{}), settingssvc.New(settingsclient.JSONDecoder{}, policycap.New(policycap.Deps{
+		Decoder:   nil,
+		Digester:  nil,
+		Supported: nil,
+	}), settingsclient.JSONComparator{})} {
 		changed, err := compared(svc, context.Background(), []byte(fixtureJSON), []byte(fixtureJSON))
-		failure, ok := err.(*settings.Failure)
-		if changed || !ok || failure.Code != settings.Unavailable || strings.Contains(err.Error(), "private") {
+		failure, ok := err.(*settingssvc.Failure)
+		if changed || !ok || failure.Code != settingssvc.Unavailable || strings.Contains(err.Error(), "private") {
 			t.Fatalf("unavailable: %v %v", changed, err)
 		}
 	}
-	for _, input := range [][]byte{nil, []byte(`{}`), []byte(`{"status":"parsed"}`), bytes.Repeat([]byte(" "), settings.MaxSnapshotBytes+1)} {
+	for _, input := range [][]byte{nil, []byte(`{}`), []byte(`{"status":"parsed"}`), bytes.Repeat([]byte(" "), settingssvc.MaxSnapshotBytes+1)} {
 		changed, err := compared(service(), context.Background(), input, []byte(fixtureJSON))
 		if changed || err == nil {
 			t.Fatal("malformed facts compared")
@@ -320,13 +348,13 @@ func TestFailureAndNoMutation(t *testing.T) {
 }
 
 type policyResult struct {
-	identity capability.TaskSettingsPolicyIdentity
+	identity capabilityport.TaskSettingsPolicyIdentity
 	err      error
 	cancel   context.CancelFunc
 	calls    int
 }
 
-func (p *policyResult) IdentifyTaskPolicy(raw []byte) (capability.TaskSettingsPolicyIdentity, error) {
+func (p *policyResult) IdentifyTaskPolicy(raw []byte) (capabilityport.TaskSettingsPolicyIdentity, error) {
 	p.calls++
 	if len(raw) > 0 {
 		raw[0] = 'x'
@@ -338,21 +366,36 @@ func (p *policyResult) IdentifyTaskPolicy(raw []byte) (capability.TaskSettingsPo
 }
 func TestIdentityPortRefusalAndCancellation(t *testing.T) {
 	for _, p := range []*policyResult{
-		{identity: capability.TaskSettingsPolicyIdentity{Kind: capability.TaskSettingsPolicyValid, SHA256: "bad"}},
-		{identity: capability.TaskSettingsPolicyIdentity{Kind: 99}},
-		{identity: capability.TaskSettingsPolicyIdentity{Kind: capability.TaskSettingsPolicyMissing, SHA256: strings.Repeat("a", 64)}},
-		{identity: capability.TaskSettingsPolicyIdentity{Kind: capability.TaskSettingsPolicyInvalid, SHA256: strings.Repeat("a", 64)}},
+		{identity: capabilityport.TaskSettingsPolicyIdentity{
+			Kind:   capabilityport.TaskSettingsPolicyValid,
+			SHA256: "bad",
+		}},
+		{identity: capabilityport.TaskSettingsPolicyIdentity{Kind: 99}},
+		{identity: capabilityport.TaskSettingsPolicyIdentity{
+			Kind:   capabilityport.TaskSettingsPolicyMissing,
+			SHA256: strings.Repeat("a", 64),
+		}},
+		{identity: capabilityport.TaskSettingsPolicyIdentity{
+			Kind:   capabilityport.TaskSettingsPolicyInvalid,
+			SHA256: strings.Repeat("a", 64),
+		}},
 		{err: errors.New("private source contents")},
 	} {
-		changed, err := compared(settings.New(settingsclient.JSONDecoder{}, p, settingsclient.JSONComparator{}), context.Background(), []byte(fixtureJSON), []byte(fixtureJSON))
-		f, ok := err.(*settings.Failure)
-		if changed || !ok || f.Code != settings.Unavailable || err.Error() != settings.Unavailable {
+		changed, err := compared(settingssvc.New(settingsclient.JSONDecoder{}, p, settingsclient.JSONComparator{}), context.Background(), []byte(fixtureJSON), []byte(fixtureJSON))
+		f, ok := err.(*settingssvc.Failure)
+		if changed || !ok || f.Code != settingssvc.Unavailable || err.Error() != settingssvc.Unavailable {
 			t.Fatalf("%v %v", changed, err)
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	p := &policyResult{identity: capability.TaskSettingsPolicyIdentity{Kind: capability.TaskSettingsPolicyValid, SHA256: strings.Repeat("a", 64)}, cancel: cancel}
-	changed, err := compared(settings.New(settingsclient.JSONDecoder{}, p, settingsclient.JSONComparator{}), ctx, []byte(fixtureJSON), []byte(fixtureJSON))
+	p := &policyResult{
+		identity: capabilityport.TaskSettingsPolicyIdentity{
+			Kind:   capabilityport.TaskSettingsPolicyValid,
+			SHA256: strings.Repeat("a", 64),
+		},
+		cancel: cancel,
+	}
+	changed, err := compared(settingssvc.New(settingsclient.JSONDecoder{}, p, settingsclient.JSONComparator{}), ctx, []byte(fixtureJSON), []byte(fixtureJSON))
 	if changed || err == nil || p.calls != 1 {
 		t.Fatal("continued after identity cancellation")
 	}
@@ -375,15 +418,24 @@ func TestConcurrentIndependentComparisons(t *testing.T) {
 // once in the ordering key of a selected workspace and once in the comparison.
 func TestUnencodableSavedValuesAreInvalid(t *testing.T) {
 	const broken = task.SettingsNumber("not-a-number")
-	identity := &policyResult{identity: capability.TaskSettingsPolicyIdentity{Kind: capability.TaskSettingsPolicyMissing}}
-	selected := client.TaskCurrentSettingsFacts{Status: "parsed",
-		NativeHosts: client.TaskCurrentNativeHosts{Route: map[string]any{"workspaceId": "writer"}},
-		Computer:    client.TaskCurrentComputer{Workspaces: []source.Workspace{{WorkspaceID: "writer", RootIdentity: broken}}}}
-	outer := client.TaskCurrentSettingsFacts{Status: "parsed", Setup: client.TaskCurrentSetup{Verified: broken}}
-	for name, facts := range map[string]client.TaskCurrentSettingsFacts{"workspace": selected, "comparison": outer} {
-		changed, err := compared(settings.New(&factsDecoder{facts: facts}, identity, settingsclient.JSONComparator{}), context.Background(), nil, nil)
-		failure, ok := err.(*settings.Failure)
-		if changed || !ok || failure.Code != settings.Invalid {
+	identity := &policyResult{identity: capabilityport.TaskSettingsPolicyIdentity{Kind: capabilityport.TaskSettingsPolicyMissing}}
+	selected := clientport.TaskCurrentSettingsFacts{Status: "parsed",
+		NativeHosts: clientport.TaskCurrentNativeHosts{Route: map[string]any{"workspaceId": "writer"}},
+		Computer: clientport.TaskCurrentComputer{Workspaces: []source.Workspace{{
+			WorkspaceID:  "writer",
+			RootIdentity: broken,
+		}}}}
+	outer := clientport.TaskCurrentSettingsFacts{
+		Status: "parsed",
+		Setup:  clientport.TaskCurrentSetup{Verified: broken},
+	}
+	for name, facts := range map[string]clientport.TaskCurrentSettingsFacts{
+		"workspace":  selected,
+		"comparison": outer,
+	} {
+		changed, err := compared(settingssvc.New(&factsDecoder{facts: facts}, identity, settingsclient.JSONComparator{}), context.Background(), nil, nil)
+		failure, ok := err.(*settingssvc.Failure)
+		if changed || !ok || failure.Code != settingssvc.Invalid {
 			t.Errorf("%s: %v %v", name, changed, err)
 		}
 	}

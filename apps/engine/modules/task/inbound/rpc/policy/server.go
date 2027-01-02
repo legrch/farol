@@ -8,21 +8,24 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	"github.com/legrch/netgex/rpc"
+
+	policysvc "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // Owner is the model policy of Task, joined to the decoder of runtime catalogues.
 type Owner interface {
-	Resolve(context.Context, policy.ResolveQuery) (*policy.ResolveResult, error)
-	Describe(context.Context, policy.DescribeQuery) (*policy.DescribeResult, error)
+	Resolve(context.Context, policysvc.ResolveQuery) (*policysvc.ResolveResult, error)
+	Describe(context.Context, policysvc.DescribeQuery) (*policysvc.DescribeResult, error)
 }
 
 // Server holds the one owner of the policy.
-type Server struct{ owner Owner }
+type Server struct {
+	owner Owner
+}
 
 // New returns the server over owner.
 func New(owner Owner) *Server {

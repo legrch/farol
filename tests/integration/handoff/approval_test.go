@@ -27,11 +27,35 @@ func (m *machine) settings() {
 	m.t.Helper()
 	first, err := document.Default(computerID)
 	must(m.t, err)
-	models := document.New(document.Pair{Key: "chosen", Value: document.New(
-		document.Pair{Key: "model", Value: "stand-in-model"}, document.Pair{Key: "defaultEffort", Value: "high"})})
-	codex := document.New(document.Pair{Key: "defaultModel", Value: "chosen"}, document.Pair{Key: "models", Value: models})
-	tasks := document.New(document.Pair{Key: "defaultHarness", Value: "codex"},
-		document.Pair{Key: "harnesses", Value: document.New(document.Pair{Key: "codex", Value: codex})})
+	models := document.New(document.Pair{
+		Key: "chosen",
+		Value: document.New(
+			document.Pair{
+				Key:   "model",
+				Value: "stand-in-model",
+			}, document.Pair{
+				Key:   "defaultEffort",
+				Value: "high",
+			}),
+	})
+	codex := document.New(document.Pair{
+		Key:   "defaultModel",
+		Value: "chosen",
+	}, document.Pair{
+		Key:   "models",
+		Value: models,
+	})
+	tasks := document.New(document.Pair{
+		Key:   "defaultHarness",
+		Value: "codex",
+	},
+		document.Pair{
+			Key: "harnesses",
+			Value: document.New(document.Pair{
+				Key:   "codex",
+				Value: codex,
+			}),
+		})
 	must(m.t, os.WriteFile(m.at("state/config.json"), document.File(first.With("tasks", tasks)), 0600))
 }
 
@@ -58,7 +82,11 @@ func asked(command, kind string, input map[string]any) wire.ComputerAuthorityCha
 		panic(err)
 	}
 	return wire.ComputerAuthorityChange{Command: string(told),
-		Change: &wire.SettingsDocumentChange{Kind: kind, Now: time.Now().UTC().Format(instant), Input: string(body)}}
+		Change: &wire.SettingsDocumentChange{
+			Kind:  kind,
+			Now:   time.Now().UTC().Format(instant),
+			Input: string(body),
+		}}
 }
 
 func (m *machine) decide(command, kind string, input map[string]any) {
@@ -81,16 +109,31 @@ func (m *machine) approveCommands(commands string) {
 	device, inode := identity(m)
 	root, label, access := m.project, "Project", "write"
 	added := ok[wire.ComputerAuthorityChanged](m.engine.line, "computer.authority.change", "ComputerAuthorityChanged",
-		wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace","access":"` + access + `"}`, Add: &wire.ComputerAuthorityAdd{Access: &access,
-			Picked: &wire.FolderPicked{Answer: "chosen", Root: &root, Label: &label, Identity: &wire.FolderRootIdentity{Device: device, Inode: inode}}}}, "add-folder")
+		wire.ComputerAuthorityChange{
+			Command: `{"kind":"computer.add-workspace","access":"` + access + `"}`,
+			Add: &wire.ComputerAuthorityAdd{Access: &access,
+				Picked: &wire.FolderPicked{
+					Answer: "chosen",
+					Root:   &root,
+					Label:  &label,
+					Identity: &wire.FolderRootIdentity{
+						Device: device,
+						Inode:  inode,
+					},
+				}},
+		}, "add-folder")
 	if m.folder = text(added.WorkspaceId); added.Status != "done" || m.folder == "" {
 		t.Fatal("the folder ", added.Status, " ", text(added.Code))
 	}
 	m.decide("computer.update-file-policy", "policy", map[string]any{"filePolicy": "approved-roots-v1"})
 	m.decide("computer.update-commands", "commands", map[string]any{"commands": commands})
 	selected := ok[wire.SettingsDocumentAnswer](m.engine.line, "computer.settings.document.change", "SettingsDocumentAnswer",
-		*asked("", "selectClient", map[string]any{"executablePath": m.tunnel.Path, "executableSha256": m.tunnel.Sha256, "version": "1.0.0",
-			"protocol": "openai-tunnel-client/v1"}).Change, m.next("change"))
+		*asked("", "selectClient", map[string]any{
+			"executablePath":   m.tunnel.Path,
+			"executableSha256": m.tunnel.Sha256,
+			"version":          "1.0.0",
+			"protocol":         "openai-tunnel-client/v1",
+		}).Change, m.next("change"))
 	if selected.Status != "done" {
 		t.Fatal("the tunnel client ", selected.Status, " ", text(selected.Code))
 	}
@@ -202,7 +245,10 @@ func (m *machine) checks() int {
 func (m *machine) pick(path string) wire.ComputerAuthorityChanged {
 	m.t.Helper()
 	return ok[wire.ComputerAuthorityChanged](m.engine.line, "computer.authority.change", "ComputerAuthorityChanged",
-		wire.ComputerAuthorityChange{Command: `{"kind":"host.select-codex"}`, Codex: &wire.ComputerAuthorityCodex{Path: &path}}, m.next("codex"))
+		wire.ComputerAuthorityChange{
+			Command: `{"kind":"host.select-codex"}`,
+			Codex:   &wire.ComputerAuthorityCodex{Path: &path},
+		}, m.next("codex"))
 }
 
 // selectCodex has the owner choose the Codex of that version, whose schema proves the
@@ -258,17 +304,38 @@ func (m *machine) route(lifetime time.Duration) {
 func (m *machine) routed(how string, lifetime time.Duration) {
 	m.t.Helper()
 	m.verify()
-	m.decide("computer.update-git-history", "history", map[string]any{"workspaceId": m.folder, "approved": true})
+	m.decide("computer.update-git-history", "history", map[string]any{
+		"workspaceId": m.folder,
+		"approved":    true,
+	})
 	m.verify()
 	held := m.saved()
 	device, inode := identity(m)
-	rooted := map[string]any{"device": device, "inode": inode}
+	rooted := map[string]any{
+		"device": device,
+		"inode":  inode,
+	}
 	approved := time.Now().UTC()
-	m.seed(how, map[string]any{"transport": "codex-shared-proxy/v1", "socketPath": m.link, "expectedCodexHome": m.codex.home,
-		"workspaceId": m.folder, "projectId": m.projectID, "projectRoot": m.project, "projectIdentity": rooted, "writerIdentity": rooted,
-		"gitCommonDirectory": m.project + "/.git", "execution": map[string]any{"sandbox": "workspace-write", "approvalPolicy": "on-request"}, "harness": "codex",
-		"computerGeneration": held.Computer.Generation, "hostGeneration": held.NativeHosts.Generation,
-		"approvedAt": approved.Format(instant), "expiresAt": approved.Add(lifetime).UnixMilli()})
+	m.seed(how, map[string]any{
+		"transport":          "codex-shared-proxy/v1",
+		"socketPath":         m.link,
+		"expectedCodexHome":  m.codex.home,
+		"workspaceId":        m.folder,
+		"projectId":          m.projectID,
+		"projectRoot":        m.project,
+		"projectIdentity":    rooted,
+		"writerIdentity":     rooted,
+		"gitCommonDirectory": m.project + "/.git",
+		"execution": map[string]any{
+			"sandbox":        "workspace-write",
+			"approvalPolicy": "on-request",
+		},
+		"harness":            "codex",
+		"computerGeneration": held.Computer.Generation,
+		"hostGeneration":     held.NativeHosts.Generation,
+		"approvedAt":         approved.Format(instant),
+		"expiresAt":          approved.Add(lifetime).UnixMilli(),
+	})
 }
 
 // seed saves an approved route as its one writer would, which proves it against
@@ -305,9 +372,14 @@ func (m *machine) seed(how string, route map[string]any) {
 }
 
 type saved struct {
-	Revision    uint64
-	Computer    struct{ Generation, CommandGeneration uint64 }
-	NativeHosts struct{ Generation uint64 }
+	Revision uint64
+	Computer struct {
+		Generation        uint64
+		CommandGeneration uint64
+	}
+	NativeHosts struct {
+		Generation uint64
+	}
 }
 
 func (m *machine) saved() (held saved) {
@@ -341,7 +413,10 @@ func (m *machine) proves(let func()) wire.SettingsDocumentState {
 	// The present state is answered where none follows it in that time.
 	next := func(after string, wait time.Duration) wire.SettingsDocumentState {
 		return ok[wire.SettingsDocumentState](m.engine.line, "computer.settings.document.next", "SettingsDocumentState",
-			wire.SettingsDocumentNext{After: after, DeadlineMillis: strconv.FormatInt(time.Now().Add(wait).UnixMilli(), 10)}, "")
+			wire.SettingsDocumentNext{
+				After:          after,
+				DeadlineMillis: strconv.FormatInt(time.Now().Add(wait).UnixMilli(), 10),
+			}, "")
 	}
 	// What else moves the settings has been shown before the check may end.
 	before := next("0", time.Second)

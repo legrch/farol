@@ -45,7 +45,10 @@ func TestNativeSeatbeltCredentialAliases(t *testing.T) {
 			t.Fatal(err)
 		}
 		stat := info.Sys().(*syscall.Stat_t)
-		return authority.RootIdentity{Device: strconv.FormatUint(uint64(stat.Dev), 10), Inode: strconv.FormatUint(stat.Ino, 10)}
+		return authority.RootIdentity{
+			Device: strconv.FormatUint(uint64(stat.Dev), 10),
+			Inode:  strconv.FormatUint(stat.Ino, 10),
+		}
 	}
 	hash := func(path string) string {
 		t.Helper()
@@ -58,7 +61,9 @@ func TestNativeSeatbeltCredentialAliases(t *testing.T) {
 	}
 	allowed, secret, outside := filepath.Join(root, "allowed.txt"), filepath.Join(root, ".env"), filepath.Join(base, "outside.txt")
 	for path, value := range map[string]string{
-		allowed: "SYNTHETIC_ALLOWED\n", secret: "SYNTHETIC_PROTECTED\n", outside: "SYNTHETIC_OUTSIDE\n",
+		allowed: "SYNTHETIC_ALLOWED\n",
+		secret:  "SYNTHETIC_PROTECTED\n",
+		outside: "SYNTHETIC_OUTSIDE\n",
 	} {
 		if err = os.WriteFile(path, []byte(value), 0600); err != nil {
 			t.Fatal(err)

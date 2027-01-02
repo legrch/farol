@@ -12,7 +12,8 @@ import (
 // does not prove what a failed one lost.
 func (c *Capability) Intent(ctx context.Context, id string) (operation.Record, bool, error) {
 	record, wrote, err := c.apply(ctx, id, change{
-		leased: true, intent: true,
+		leased: true,
+		intent: true,
 		rule: func(held operation.Record, found bool, at time.Time) (operation.Record, bool, error) {
 			return operation.Intend(held, found, id, at)
 		},

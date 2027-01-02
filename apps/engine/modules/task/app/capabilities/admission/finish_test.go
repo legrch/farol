@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -13,17 +13,27 @@ import (
 func TestProgressAndFinishNeedPendingOperation(t *testing.T) {
 	_, m := filesystemFixture(t)
 	_, r, i, next := reservationOwner(t, m)
-	if err := r.Progress(filesystemCtx, repo.ProgressParams{OperationID: "missing", Lineage: task.Reference{}}); !errors.Is(err, domain.ErrState) {
+	if err := r.Progress(filesystemCtx, repoport.ProgressParams{
+		OperationID: "missing",
+		Lineage:     task.Reference{},
+	}); !errors.Is(err, domain.ErrState) {
 		t.Fatal(err)
 	}
 	ref := filesystemReference(task.Claude, i.OperationID)
-	if err := r.Progress(filesystemCtx, repo.ProgressParams{OperationID: i.OperationID, Lineage: ref}); err != nil {
+	if err := r.Progress(filesystemCtx, repoport.ProgressParams{
+		OperationID: i.OperationID,
+		Lineage:     ref,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	next = revised(t, next, func(v *task.Stored) {
 		v.Run.Reference, v.Run.Lifecycle, v.Run.DispatchID = ref, task.Running, i.OperationID
 	})
-	if err := r.Finish(filesystemCtx, repo.FinishParams{OperationID: i.OperationID, Receipt: task.Receipt{State: task.Uncertain}, Task: next}); !errors.Is(err, domain.ErrUnknown) {
+	if err := r.Finish(filesystemCtx, repoport.FinishParams{
+		OperationID: i.OperationID,
+		Receipt:     task.Receipt{State: task.Uncertain},
+		Task:        next,
+	}); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal("unknown receipt finished", err)
 	}
 	reservationCurrent(t, r, false)
@@ -37,7 +47,15 @@ func TestFinishTerminalClosesAdmission(t *testing.T) {
 		v.Run.Reference, v.Run.Lifecycle, v.Run.DispatchID = ref, task.Completed, i.OperationID
 		v.Admission.State = task.AdmissionClosed
 	})
-	if err := r.Finish(filesystemCtx, repo.FinishParams{OperationID: i.OperationID, Receipt: task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Completed}, Task: next}); err != nil {
+	if err := r.Finish(filesystemCtx, repoport.FinishParams{
+		OperationID: i.OperationID,
+		Receipt: task.Receipt{
+			State:     task.Known,
+			Reference: ref,
+			Lifecycle: task.Completed,
+		},
+		Task: next,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	reservationCurrent(t, r, false)
@@ -52,14 +70,36 @@ func TestFinishKeepsTheAdmissionThatAStopRevoked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stop := task.Intent{OperationID: "stop", TaskID: "task", Action: task.Cancel, Digest: strings.Repeat("b", 64), Binding: before.Task.Binding(), Parent: before.Task.Parent(), Expected: before.Task.Reference(), Admission: before.Task.Admission().Binding}
+	stop := task.Intent{
+		OperationID: "stop",
+		TaskID:      "task",
+		Action:      task.Cancel,
+		Digest:      strings.Repeat("b", 64),
+		Binding:     before.Task.Binding(),
+		Parent:      before.Task.Parent(),
+		Expected:    before.Task.Reference(),
+		Admission:   before.Task.Admission().Binding,
+	}
 	prepared := revised(t, before.Task, func(v *task.Stored) { v.Admission.State = task.AdmissionRevoked })
-	if admitted, err := route.Admit(filesystemCtx, repo.AdmitParams{Intent: stop, Revision: before.Revision, Prepared: prepared}); err != nil || !admitted.Claimed {
+	if admitted, err := route.Admit(filesystemCtx, repoport.AdmitParams{
+		Intent:   stop,
+		Revision: before.Revision,
+		Prepared: prepared,
+	}); err != nil || !admitted.Claimed {
 		t.Fatal(admitted, err)
 	}
 	active := revised(t, before.Task, func(v *task.Stored) { v.Run.CancelRequested = true })
-	receipt := task.Receipt{State: task.Known, Reference: active.Reference(), Lifecycle: task.Running, CancelRequested: true}
-	if err := route.Finish(filesystemCtx, repo.FinishParams{OperationID: "stop", Receipt: receipt, Task: active}); err != nil {
+	receipt := task.Receipt{
+		State:           task.Known,
+		Reference:       active.Reference(),
+		Lifecycle:       task.Running,
+		CancelRequested: true,
+	}
+	if err := route.Finish(filesystemCtx, repoport.FinishParams{
+		OperationID: "stop",
+		Receipt:     receipt,
+		Task:        active,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	after, err := route.Read(filesystemCtx, "task")

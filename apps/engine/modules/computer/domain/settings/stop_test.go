@@ -8,8 +8,14 @@ import (
 
 func TestTheStopPlanBindsTheExactDocuments(t *testing.T) {
 	d := rich(t)
-	s := Selection{EffectID: "effect", ExpectedRevision: 10, ExpectedDigest: DocumentDigest(d),
-		ComputerGeneration: 4, ConnectorGeneration: 3, ConsentDigest: ConsentDigest(d)}
+	s := Selection{
+		EffectID:            "effect",
+		ExpectedRevision:    10,
+		ExpectedDigest:      DocumentDigest(d),
+		ComputerGeneration:  4,
+		ConnectorGeneration: 3,
+		ConsentDigest:       ConsentDigest(d),
+	}
 	if !s.Selects(d) {
 		t.Fatal("selects")
 	}

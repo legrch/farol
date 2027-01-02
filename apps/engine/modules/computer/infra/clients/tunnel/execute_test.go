@@ -34,7 +34,11 @@ func TestRunCommandBoundsTimeAndOutput(t *testing.T) {
 			t.Fatalf("%s: %d remains", mode, pid)
 		}
 	}
-	launched, err := runCommand(context.Background(), command{path: filepath.Join(h.root, "absent"), directory: h.root, timeout: time.Minute})
+	launched, err := runCommand(context.Background(), command{
+		path:      filepath.Join(h.root, "absent"),
+		directory: h.root,
+		timeout:   time.Minute,
+	})
 	if launched || !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("absent: %v %v", launched, err)
 	}

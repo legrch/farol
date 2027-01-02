@@ -17,7 +17,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -37,7 +37,7 @@ type Config struct {
 // New prepares one command and starts nothing. The approval, scopes and
 // exclusions decide as in the Seatbelt compiler; what Landlock cannot express
 // is refused instead of being left out.
-func New(ctx context.Context, config Config, command processclient.Command, selection processclient.SeatbeltSelection, invocation process.Invocation) (client.Prepared, error) {
+func New(ctx context.Context, config Config, command processclient.Command, selection processclient.SeatbeltSelection, invocation process.Invocation) (clientport.Prepared, error) {
 	return prepare(ctx, config, command, selection, invocation, processclient.LiveRootIdentity)
 }
 
@@ -51,7 +51,7 @@ func discard(scratch string, err error) {
 	_ = os.Remove(scratch)
 }
 
-func prepare(ctx context.Context, config Config, command processclient.Command, selection processclient.SeatbeltSelection, invocation process.Invocation, identity func(string) (authority.RootIdentity, error)) (selected client.Prepared, err error) {
+func prepare(ctx context.Context, config Config, command processclient.Command, selection processclient.SeatbeltSelection, invocation process.Invocation, identity func(string) (authority.RootIdentity, error)) (selected clientport.Prepared, err error) {
 	defer func() {
 		if err != nil {
 			discard(selection.Scratch, err)
@@ -63,8 +63,17 @@ func prepare(ctx context.Context, config Config, command processclient.Command, 
 	}
 	invocation = invocation.Clone()
 	command.Args, command.Input = invocation.Arguments, invocation.Input
-	command.Binding = &processclient.InvocationBinding{RuntimeID: invocation.RuntimeID, SessionID: invocation.SessionID, ModelID: invocation.ModelID, AdmissionID: invocation.AdmissionID}
-	p := &policy{config: config, selection: selection, identities: map[string]authority.RootIdentity{}}
+	command.Binding = &processclient.InvocationBinding{
+		RuntimeID:   invocation.RuntimeID,
+		SessionID:   invocation.SessionID,
+		ModelID:     invocation.ModelID,
+		AdmissionID: invocation.AdmissionID,
+	}
+	p := &policy{
+		config:     config,
+		selection:  selection,
+		identities: map[string]authority.RootIdentity{},
+	}
 	command.Environment = p.environment(command.Write)
 	if !validCommand(command) {
 		return nil, refused(fence.Admission)
@@ -86,13 +95,30 @@ func prepare(ctx context.Context, config Config, command processclient.Command, 
 	if err != nil {
 		return nil, err
 	}
-	command.Confinement = &processclient.ConfinementBinding{ProfileSHA256: profile, MechanismSHA256: config.System.Engine.SHA256}
+	command.Confinement = &processclient.ConfinementBinding{
+		ProfileSHA256:   profile,
+		MechanismSHA256: config.System.Engine.SHA256,
+	}
 	encoded, err := json.Marshal(command)
 	if err != nil {
 		return nil, refused(fence.Admission)
 	}
-	seal := process.Seal{Digest: digest.Of(encoded), WorkspaceID: command.WorkspaceID, Root: command.Root, Cwd: command.Cwd, RootIdentity: command.RootIdentity, Write: command.Write}
-	return &prepared{policy: p, command: command, invocation: invocation, seal: seal, start: startFence, tools: fence.Tools}, nil
+	seal := process.Seal{
+		Digest:       digest.Of(encoded),
+		WorkspaceID:  command.WorkspaceID,
+		Root:         command.Root,
+		Cwd:          command.Cwd,
+		RootIdentity: command.RootIdentity,
+		Write:        command.Write,
+	}
+	return &prepared{
+		policy:     p,
+		command:    command,
+		invocation: invocation,
+		seal:       seal,
+		start:      startFence,
+		tools:      fence.Tools,
+	}, nil
 }
 
 type prepared struct {
@@ -108,8 +134,8 @@ type prepared struct {
 	attempted bool
 }
 
-var _ client.Prepared = (*prepared)(nil)
-var _ client.PolicyBound = (*prepared)(nil)
+var _ clientport.Prepared = (*prepared)(nil)
+var _ clientport.PolicyBound = (*prepared)(nil)
 
 func (p *prepared) Seal() process.Seal { return p.seal }
 
@@ -127,7 +153,7 @@ func (p *prepared) attempt() bool {
 }
 
 // Spawn is the one start attempt.
-func (p *prepared) Spawn(ctx context.Context, request client.Spawn) (client.Child, error) {
+func (p *prepared) Spawn(ctx context.Context, request clientport.Spawn) (clientport.Child, error) {
 	if !p.attempt() {
 		return nil, unknown()
 	}
@@ -139,7 +165,7 @@ func (p *prepared) Spawn(ctx context.Context, request client.Spawn) (client.Chil
 	return started, nil
 }
 
-func (p *prepared) spawn(ctx context.Context, request client.Spawn) (client.Child, error) {
+func (p *prepared) spawn(ctx context.Context, request clientport.Spawn) (clientport.Child, error) {
 	now, lifetime := p.policy.config.Clock, p.policy.config.Lifetime
 	left := request.Deadline.Sub(now.Now())
 	if ctx == nil || ctx.Err() != nil || lifetime.Err() != nil || request.Check == nil || left <= 0 || left > authority.ProcessExecutionLifetime {
@@ -176,12 +202,18 @@ func (p *prepared) spawn(ctx context.Context, request client.Spawn) (client.Chil
 		}
 		return os.RemoveAll(path)
 	}
-	running, err := p.start(bounded, fence.Launch{Plan: plan, Input: p.invocation.Input, Stdout: output{c, false}, Stderr: output{c, true}, Check: func() error {
-		if !now.Now().Before(request.Deadline) {
-			return context.DeadlineExceeded
-		}
-		return request.Check(bounded)
-	}})
+	running, err := p.start(bounded, fence.Launch{
+		Plan:   plan,
+		Input:  p.invocation.Input,
+		Stdout: output{c, false},
+		Stderr: output{c, true},
+		Check: func() error {
+			if !now.Now().Before(request.Deadline) {
+				return context.DeadlineExceeded
+			}
+			return request.Check(bounded)
+		},
+	})
 	if running == nil {
 		var refusal *fence.Refusal
 		if errors.As(err, &refusal) {

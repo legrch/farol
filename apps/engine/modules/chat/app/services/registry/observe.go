@@ -10,7 +10,8 @@ import (
 // ObserveCommand is one fact about a task, reported by whoever saw it: exactly
 // one of the fields after TurnID is set.
 type ObserveCommand struct {
-	ID, TurnID string
+	ID     string
+	TurnID string
 	// Opened: the task's window loaded, or failed to.
 	Opened   *bool
 	Activity *conversation.Activity
@@ -20,12 +21,17 @@ type ObserveCommand struct {
 	Context      *conversation.ContextSummary
 }
 
-type ObserveResult struct{ Change }
+type ObserveResult struct {
+	Change
+}
 
 // Observe records a fact. None is new work: it takes no lease, and a drained
 // service still records it.
 func (s *Service) Observe(ctx context.Context, cmd ObserveCommand) (*ObserveResult, error) {
-	next, err := s.apply(ctx, change{drained: true, transition: of(cmd.ID, cmd.TurnID, cmd.transition)})
+	next, err := s.apply(ctx, change{
+		drained:    true,
+		transition: of(cmd.ID, cmd.TurnID, cmd.transition),
+	})
 	if err != nil {
 		return nil, err
 	}

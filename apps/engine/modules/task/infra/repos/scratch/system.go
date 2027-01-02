@@ -12,7 +12,9 @@ import (
 // opens, physical spelling checks, stat mapping and checked original closes,
 // and says what each gives on Darwin and on Linux. The exclusive mkdirat below
 // is the same guarantee on both.
-type native struct{ profile.Native }
+type native struct {
+	profile.Native
+}
 
 var _ System = native{}
 

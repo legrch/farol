@@ -3,19 +3,19 @@ package publication
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/git"
+	gitclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/git"
 )
 
 // Journal is the grant to read the stored work of a binding, under any approval
 // that lets its folder be read. Its selection names no program, so no client can
 // be made of it.
-func (g *AgentGrants) Journal(ctx context.Context, binding task.Binding) (*capability.HandoffGrant, error) {
+func (g *AgentGrants) Journal(ctx context.Context, binding task.Binding) (*capabilityport.HandoffGrant, error) {
 	if g.Now == nil {
 		return nil, domain.ErrUnavailable
 	}
@@ -46,7 +46,7 @@ func (g *AgentGrants) Journal(ctx context.Context, binding task.Binding) (*capab
 		// the folders it checks. A folder is bound by its path and Git common
 		// directory: a reboot may renumber the volume, so the device and inode
 		// are those of today. A linked worktree of a saved route stays readable.
-		folders := git.Client{}
+		folders := gitclient.Client{}
 		for _, folder := range []task.Root{binding.Project, binding.Writer} {
 			now, err := folders.Measure(folder.Path)
 			if err != nil {
@@ -59,11 +59,15 @@ func (g *AgentGrants) Journal(ctx context.Context, binding task.Binding) (*capab
 		}
 		return classified(current(ctx))
 	}
-	return &capability.HandoffGrant{
-		ComputerGeneration: first.Grant.Generation, Origin: origin,
-		Selection: codexclient.ProfileSelection{Selection: codexclient.Selection{Binding: binding}},
-		Authority: journalOnly{}, RecheckJournal: recheck,
-		ExpiresAt: from.Add(stopWindow), See: true, Stored: true,
+	return &capabilityport.HandoffGrant{
+		ComputerGeneration: first.Grant.Generation,
+		Origin:             origin,
+		Selection:          codexclient.ProfileSelection{Selection: codexclient.Selection{Binding: binding}},
+		Authority:          journalOnly{},
+		RecheckJournal:     recheck,
+		ExpiresAt:          from.Add(stopWindow),
+		See:                true,
+		Stored:             true,
 	}, nil
 }
 

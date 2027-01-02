@@ -9,7 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -19,7 +19,7 @@ func TestCompletionDuringPendingWriteFencesWithoutRetentionOrRetry(t *testing.T)
 	h := admit(t, s, "1")
 	b := running(t, s, h)
 	entered, release := make(chan struct{}), make(chan struct{})
-	j.hook = func(w repo.JournalWrite) {
+	j.hook = func(w repoport.JournalWrite) {
 		if w.Entry.Kind == "delta" {
 			close(entered)
 			<-release
@@ -31,7 +31,11 @@ func TestCompletionDuringPendingWriteFencesWithoutRetentionOrRetry(t *testing.T)
 		done <- err
 	}()
 	<-entered
-	if _, err := finishOn(s, context.Background(), h, b, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("private answer")); !errors.Is(err, domain.ErrLifecycleUnsettled) {
+	if _, err := finishOn(s, context.Background(), h, b, turn.Result{
+		ID:      "result",
+		Outcome: turn.Completed,
+		Code:    "COMPLETED",
+	}, []byte("private answer")); !errors.Is(err, domain.ErrLifecycleUnsettled) {
 		t.Fatal(err)
 	}
 	if results.calls != 0 {
@@ -48,9 +52,13 @@ func TestFinishRetainsBeforePublicationAndMetadataNeverContainsText(t *testing.T
 	s, j, _, r := holder(t)
 	h := admit(t, s, "1")
 	binding := running(t, s, h)
-	result := turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}
+	result := turn.Result{
+		ID:      "result",
+		Outcome: turn.Completed,
+		Code:    "COMPLETED",
+	}
 	answer := []byte("private answer bytes")
-	r.hook = func(request repo.RetainRequest) {
+	r.hook = func(request repoport.RetainRequest) {
 		expectUnavailable(t, h)
 		if request.Binding != h.fixed || request.Result != result || string(request.Payload) != string(answer) {
 			t.Fatal("wrong retention scope")
@@ -80,14 +88,22 @@ func TestUnknownRetentionCannotPublishTerminalAbsence(t *testing.T) {
 			binding := running(t, s, h)
 			r.fault = fault
 			writes := j.count()
-			if _, err := finishOn(s, context.Background(), h, binding, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("answer")); !errors.Is(err, domain.ErrLifecycleUnsettled) {
+			if _, err := finishOn(s, context.Background(), h, binding, turn.Result{
+				ID:      "result",
+				Outcome: turn.Completed,
+				Code:    "COMPLETED",
+			}, []byte("answer")); !errors.Is(err, domain.ErrLifecycleUnsettled) {
 				t.Fatal(err)
 			}
 			if j.count() != writes {
 				t.Fatal("published unknown retention")
 			}
 			expectUnavailable(t, h)
-			if _, err := finishOn(s, context.Background(), h, binding, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("answer")); !errors.Is(err, domain.ErrLifecycleUnsettled) || r.calls != 1 {
+			if _, err := finishOn(s, context.Background(), h, binding, turn.Result{
+				ID:      "result",
+				Outcome: turn.Completed,
+				Code:    "COMPLETED",
+			}, []byte("answer")); !errors.Is(err, domain.ErrLifecycleUnsettled) || r.calls != 1 {
 				t.Fatal("retention retried", err)
 			}
 		})
@@ -99,11 +115,15 @@ func TestRevocationWhileRetainingResultRejectsLateRetentionReply(t *testing.T) {
 	h := admit(t, s, "1")
 	binding := running(t, s, h)
 	entered, release := make(chan struct{}), make(chan struct{})
-	r.hook = func(repo.RetainRequest) { close(entered); <-release }
+	r.hook = func(repoport.RetainRequest) { close(entered); <-release }
 	writes := j.count()
 	done := make(chan error, 1)
 	go func() {
-		_, err := finishOn(s, context.Background(), h, binding, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("answer"))
+		_, err := finishOn(s, context.Background(), h, binding, turn.Result{
+			ID:      "result",
+			Outcome: turn.Completed,
+			Code:    "COMPLETED",
+		}, []byte("answer"))
 		done <- err
 	}()
 	<-entered
@@ -162,8 +182,8 @@ func TestConversationRetentionPreservesPartialFailureMetadata(t *testing.T) {
 			}
 			observeOK(t, c)
 			observeOK(t, c)
-			var captured repo.RetainRequest
-			retained.hook = func(r repo.RetainRequest) { captured = r }
+			var captured repoport.RetainRequest
+			retained.hook = func(r repoport.RetainRequest) { captured = r }
 			observeOK(t, c)
 			m := captured.Conversation
 			if captured.Result.Outcome != terminal.outcome || string(captured.Payload) != "partial output" ||
@@ -205,8 +225,8 @@ func TestNotSentRetentionKeepsSelectionWithoutInventingProviderTurns(t *testing.
 	s, b, _, retained := conversationOwner(t)
 	c, _ := createPrepared(t, s)
 	b.sendReplyFault = "not-sent"
-	var captured repo.RetainRequest
-	retained.hook = func(r repo.RetainRequest) { captured = r }
+	var captured repoport.RetainRequest
+	retained.hook = func(r repoport.RetainRequest) { captured = r }
 	if err := c.Send(context.Background(), 100); err != nil {
 		t.Fatal(err)
 	}

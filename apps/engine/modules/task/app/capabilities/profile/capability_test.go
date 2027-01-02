@@ -8,10 +8,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -25,22 +25,22 @@ type fixtureSelection struct {
 func (s fixtureSelection) Binding() task.Binding { return s.binding }
 
 type fixtureRoute struct {
-	capability.SelectedJournal
+	capabilityport.SelectedJournal
 	f       *fixture
 	scope   task.CurrentBinding
-	op      *repo.OperationRecord
-	state   *repo.Snapshot
+	op      *repoport.OperationRecord
+	state   *repoport.Snapshot
 	current *task.CurrentBinding
 	errs    map[string]error
 	fenced  atomic.Int32
 }
 
-func (r *fixtureRoute) Lookup(context.Context, string) (*repo.OperationRecord, error) {
+func (r *fixtureRoute) Lookup(context.Context, string) (*repoport.OperationRecord, error) {
 	r.f.log("lookup")
 	return r.op, r.errs["lookup"]
 }
 
-func (r *fixtureRoute) Read(context.Context, string) (*repo.Snapshot, error) {
+func (r *fixtureRoute) Read(context.Context, string) (*repoport.Snapshot, error) {
 	r.f.log("read")
 	if r.f.onRead != nil {
 		r.f.onRead()
@@ -81,17 +81,21 @@ type fixtureOwner struct {
 	id string
 }
 
-func (o *fixtureOwner) Select(b task.CurrentBinding) (capability.SelectedJournal, error) {
+func (o *fixtureOwner) Select(b task.CurrentBinding) (capabilityport.SelectedJournal, error) {
 	if o.f.routeErr != nil {
 		return nil, o.f.routeErr
 	}
-	route := &fixtureRoute{f: o.f, scope: b, errs: map[string]error{}}
+	route := &fixtureRoute{
+		f:     o.f,
+		scope: b,
+		errs:  map[string]error{},
+	}
 	o.f.routes = append(o.f.routes, route)
 	return route, nil
 }
 
 type fixtureClient struct {
-	client.ProfileClient
+	clientport.ProfileClient
 	f   *fixture
 	err error
 	// closes counts the calls; abandoned records one whose context was over.
@@ -134,14 +138,14 @@ type fixture struct {
 
 	// client construction
 	opened     []*fixtureClient
-	open       func(client.ProfileClient) (client.ProfileClient, error)
+	open       func(clientport.ProfileClient) (clientport.ProfileClient, error)
 	grant      func(context.Context, task.Binding) error
 	dispatch   func(context.Context, task.Intent) error
 	journalErr error
 	onJournal  func()
 	onRead     func()
 	unreadable bool
-	found      *repo.OperationRecord
+	found      *repoport.OperationRecord
 	lookupErr  error
 	asked      task.Action
 
@@ -164,19 +168,22 @@ func (f *fixture) held() {
 	}
 }
 
-func (f *fixture) Owner(id string) (capability.ProfileOwner, error) {
+func (f *fixture) Owner(id string) (capabilityport.ProfileOwner, error) {
 	if f.ownerErr != nil {
 		return nil, f.ownerErr
 	}
 	f.owners++
-	return &fixtureOwner{f: f, id: id}, nil
+	return &fixtureOwner{
+		f:  f,
+		id: id,
+	}, nil
 }
 
 func (f *fixture) Unreadable() bool { return f.unreadable }
 
 func (*fixture) Fenced() bool { return false }
 
-func (f *fixture) RejectUnstarted(context.Context, repo.Snapshot) error {
+func (f *fixture) RejectUnstarted(context.Context, repoport.Snapshot) error {
 	return domain.ErrUnavailable
 }
 
@@ -184,16 +191,16 @@ func (f *fixture) Release(context.Context, string, task.Release, uint64) (uint64
 	return 0, domain.ErrUnavailable
 }
 
-func (f *fixture) List(context.Context) ([]repo.ProfileTask, error) {
+func (f *fixture) List(context.Context) ([]repoport.ProfileTask, error) {
 	return nil, domain.ErrUnavailable
 }
 
-func (f *fixture) Lookup(context.Context, string) (*repo.OperationRecord, error) {
+func (f *fixture) Lookup(context.Context, string) (*repoport.OperationRecord, error) {
 	f.log("journal")
 	return f.found, f.lookupErr
 }
 
-func (f *fixture) Read(context.Context, string) (*repo.Snapshot, error) {
+func (f *fixture) Read(context.Context, string) (*repoport.Snapshot, error) {
 	return nil, domain.ErrUnavailable
 }
 
@@ -205,7 +212,7 @@ func (f *fixture) Close() error {
 	return f.journalErr
 }
 
-func (f *fixture) Open(_ client.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (client.ProfileClient, error) {
+func (f *fixture) Open(_ clientport.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (clientport.ProfileClient, error) {
 	f.held()
 	f.grant, f.dispatch = grant, dispatch
 	c := &fixtureClient{f: f}
@@ -243,13 +250,33 @@ func (a *fixtureAuthority) run() {
 }
 
 func fixtureBinding() task.Binding {
-	root := task.Root{Path: "/fixture/project", Device: "1", Inode: "2", GitCommonDirectory: "/fixture/project/.git"}
-	return task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "host", ProjectID: "project", WorkspaceID: "workspace", Project: root, Writer: root, ModelAlias: "alias", Model: "model", Effort: "high", ConfigDigest: strings.Repeat("a", 64)}
+	root := task.Root{
+		Path:               "/fixture/project",
+		Device:             "1",
+		Inode:              "2",
+		GitCommonDirectory: "/fixture/project/.git",
+	}
+	return task.Binding{
+		Provider:     task.Codex,
+		ProfileID:    "profile",
+		HostID:       "host",
+		ProjectID:    "project",
+		WorkspaceID:  "workspace",
+		Project:      root,
+		Writer:       root,
+		ModelAlias:   "alias",
+		Model:        "model",
+		Effort:       "high",
+		ConfigDigest: strings.Repeat("a", 64),
+	}
 }
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	f := &fixture{t: t, bound: true}
+	f := &fixture{
+		t:     t,
+		bound: true,
+	}
 	f.authority = &fixtureAuthority{f: f}
 	made, err := New(f.dependencies())
 	if err != nil {
@@ -260,13 +287,19 @@ func newFixture(t *testing.T) *fixture {
 }
 
 func (f *fixture) dependencies() Deps {
-	return Deps{OwnerID: "owner", ProfileID: "profile", BackendGeneration: "generation",
-		Bound:   func() bool { return f.bound },
-		Journal: f, Clients: f, Gate: &f.gate, Closed: &f.closed,
-		Turns: buildFunc(func(route capability.SelectedJournal, over client.ProfileClient, authority peer.Authority, effects bool) (capability.HandoffTurn, error) {
+	return Deps{
+		OwnerID:           "owner",
+		ProfileID:         "profile",
+		BackendGeneration: "generation",
+		Bound:             func() bool { return f.bound },
+		Journal:           f,
+		Clients:           f,
+		Gate:              &f.gate,
+		Closed:            &f.closed,
+		Turns: buildFunc(func(route capabilityport.SelectedJournal, over clientport.ProfileClient, authority peerport.Authority, effects bool) (capabilityport.HandoffTurn, error) {
 			return f.build(route, over, authority, effects)
 		}),
-		NewFlag: func() client.ProfileFlag { return &atomic.Bool{} },
+		NewFlag: func() clientport.ProfileFlag { return &atomic.Bool{} },
 		Missing: func(v any) bool {
 			value := reflect.ValueOf(v)
 			return v == nil || value.Kind() == reflect.Pointer && value.IsNil()
@@ -276,15 +309,19 @@ func (f *fixture) dependencies() Deps {
 
 // held is what the lifetime holds, read under its gate.
 type held struct {
-	Tasks, Routes int
-	Clients       []string
+	Tasks   int
+	Routes  int
+	Clients []string
 }
 
 func (f *fixture) retained(t *testing.T) held {
 	t.Helper()
 	f.gate.Lock()
 	defer f.gate.Unlock()
-	out := held{Tasks: len(f.profile.tasks), Routes: len(f.profile.routes)}
+	out := held{
+		Tasks:  len(f.profile.tasks),
+		Routes: len(f.profile.routes),
+	}
 	for _, entry := range f.profile.clients {
 		out.Clients = append(out.Clients, entry.purpose)
 	}
@@ -292,27 +329,27 @@ func (f *fixture) retained(t *testing.T) held {
 }
 
 // buildFunc stands for the turns of composition.
-type buildFunc func(capability.SelectedJournal, client.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error)
+type buildFunc func(capabilityport.SelectedJournal, clientport.ProfileClient, peerport.Authority, bool) (capabilityport.HandoffTurn, error)
 
-func (b buildFunc) Build(route capability.SelectedJournal, over client.ProfileClient, authority peer.Authority, effects bool) (capability.HandoffTurn, error) {
+func (b buildFunc) Build(route capabilityport.SelectedJournal, over clientport.ProfileClient, authority peerport.Authority, effects bool) (capabilityport.HandoffTurn, error) {
 	return b(route, over, authority, effects)
 }
 
 // handoffFixture is a lifetime whose turns do what the test scripts.
 type handoffFixture struct {
 	*fixture
-	apply   func(context.Context, capability.HandoffEffect) (task.Receipt, error)
-	built   []client.ProfileClient
+	apply   func(context.Context, capabilityport.HandoffEffect) (task.Receipt, error)
+	built   []clientport.ProfileClient
 	effects []bool
 	caller  error
 }
 
 type handoffTurn struct {
-	capability.HandoffTurn
+	capabilityport.HandoffTurn
 	f *handoffFixture
 }
 
-func (t handoffTurn) Apply(ctx context.Context, effect capability.HandoffEffect) (task.Receipt, error) {
+func (t handoffTurn) Apply(ctx context.Context, effect capabilityport.HandoffEffect) (task.Receipt, error) {
 	return t.f.apply(ctx, effect)
 }
 
@@ -325,21 +362,37 @@ func newHandoffFixture(t *testing.T) *handoffFixture {
 func newHandoffOver(t *testing.T, over *fixture) *handoffFixture {
 	t.Helper()
 	f := &handoffFixture{fixture: over}
-	f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) {
+	f.apply = func(context.Context, capabilityport.HandoffEffect) (task.Receipt, error) {
 		return task.Receipt{State: task.Known}, nil
 	}
-	f.build = func(_ capability.SelectedJournal, over client.ProfileClient, _ peer.Authority, effects bool) (capability.HandoffTurn, error) {
+	f.build = func(_ capabilityport.SelectedJournal, over clientport.ProfileClient, _ peerport.Authority, effects bool) (capabilityport.HandoffTurn, error) {
 		f.built, f.effects = append(f.built, over), append(f.effects, effects)
 		return handoffTurn{f: f}, nil
 	}
 	return f
 }
 
-func (f *handoffFixture) scope(id string) capability.HandoffScope {
-	return capability.HandoffScope{
-		Turn: task.CurrentBinding{OwnerID: "owner", SessionID: "session", TaskID: id, TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn"},
-		Grant: &capability.HandoffGrant{Origin: codex.ProfileOrigin{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner"},
-			Selection: fixtureSelection{binding: fixtureBinding()}, Authority: f.authority, See: true, Control: true},
+func (f *handoffFixture) scope(id string) capabilityport.HandoffScope {
+	return capabilityport.HandoffScope{
+		Turn: task.CurrentBinding{
+			OwnerID:       "owner",
+			SessionID:     "session",
+			TaskID:        id,
+			TaskEpoch:     1,
+			ParticipantID: "participant",
+			TurnID:        "turn",
+		},
+		Grant: &capabilityport.HandoffGrant{
+			Origin: codex.ProfileOrigin{
+				ProfileID:         "profile",
+				BackendGeneration: "generation",
+				OwnerID:           "owner",
+			},
+			Selection: fixtureSelection{binding: fixtureBinding()},
+			Authority: f.authority,
+			See:       true,
+			Control:   true,
+		},
 	}
 }
 
@@ -353,17 +406,26 @@ func (f *handoffFixture) claim(t *testing.T, operation string) func() {
 }
 
 // run dispatches one claimed effect.
-func (f *handoffFixture) run(t *testing.T, scope capability.HandoffScope, action task.Action) (task.Receipt, error) {
+func (f *handoffFixture) run(t *testing.T, scope capabilityport.HandoffScope, action task.Action) (task.Receipt, error) {
 	t.Helper()
 	defer f.claim(t, "operation")()
-	return f.profile.Dispatch(context.Background(), scope, capability.HandoffEffect{Action: action, OperationID: "operation", TaskID: scope.Turn.TaskID})
+	return f.profile.Dispatch(context.Background(), scope, capabilityport.HandoffEffect{
+		Action:      action,
+		OperationID: "operation",
+		TaskID:      scope.Turn.TaskID,
+	})
 }
 
 // stop dispatches one claimed stop of exactly this turn.
-func (f *handoffFixture) stop(t *testing.T, scope capability.HandoffScope, turn task.Reference) (task.Receipt, error) {
+func (f *handoffFixture) stop(t *testing.T, scope capabilityport.HandoffScope, turn task.Reference) (task.Receipt, error) {
 	t.Helper()
 	defer f.claim(t, "operation")()
-	return f.profile.Dispatch(context.Background(), scope, capability.HandoffEffect{Action: task.Cancel, OperationID: "operation", TaskID: scope.Turn.TaskID, Expected: turn})
+	return f.profile.Dispatch(context.Background(), scope, capabilityport.HandoffEffect{
+		Action:      task.Cancel,
+		OperationID: "operation",
+		TaskID:      scope.Turn.TaskID,
+		Expected:    turn,
+	})
 }
 
 // boundary calls the client's hook from inside a dispatch, where the client
@@ -372,24 +434,58 @@ func (f *handoffFixture) boundary(t *testing.T, action task.Action, change func(
 	t.Helper()
 	scope := f.scope("task")
 	b := scope.Turn
-	intent := task.Intent{OperationID: "operation", TaskID: b.TaskID, Action: action, Binding: fixtureBinding(), Admission: task.AdmissionBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}}
+	intent := task.Intent{
+		OperationID: "operation",
+		TaskID:      b.TaskID,
+		Action:      action,
+		Binding:     fixtureBinding(),
+		Admission: task.AdmissionBinding{
+			OwnerID:       b.OwnerID,
+			SessionID:     b.SessionID,
+			TaskID:        b.TaskID,
+			TaskEpoch:     b.TaskEpoch,
+			ParticipantID: b.ParticipantID,
+			TurnID:        b.TurnID,
+		},
+	}
 	if action != task.Create {
-		intent.Expected = task.Reference{ThreadID: "thread", TurnID: "provider-turn"}
+		intent.Expected = task.Reference{
+			ThreadID: "thread",
+			TurnID:   "provider-turn",
+		}
 	}
 	state := task.AdmissionActive
 	if action == task.Cancel {
 		intent.ExactDispatchID, state = "dispatch", task.AdmissionRevoked
 	}
 	var refused error
-	f.apply = func(ctx context.Context, _ capability.HandoffEffect) (task.Receipt, error) {
+	f.apply = func(ctx context.Context, _ capabilityport.HandoffEffect) (task.Receipt, error) {
 		route := f.routes[len(f.routes)-1]
-		op, current := repo.OperationRecord{Intent: intent}, b
+		op, current := repoport.OperationRecord{Intent: intent}, b
 		route.op, route.current = &op, &current
 		reference := intent.Expected
 		if reference == (task.Reference{}) {
-			reference = task.Reference{ThreadID: "thread", TurnID: "provider-turn"}
+			reference = task.Reference{
+				ThreadID: "thread",
+				TurnID:   "provider-turn",
+			}
 		}
-		route.state = &repo.Snapshot{Pending: intent.OperationID, Task: restored(t, task.Stored{ID: intent.TaskID, Binding: intent.Binding, Admission: task.ExecutionAdmission{Binding: intent.Admission, State: state}, Run: task.Run{DispatchID: "dispatch", Reference: reference, Lifecycle: task.Running}})}
+		route.state = &repoport.Snapshot{
+			Pending: intent.OperationID,
+			Task: restored(t, task.Stored{
+				ID:      intent.TaskID,
+				Binding: intent.Binding,
+				Admission: task.ExecutionAdmission{
+					Binding: intent.Admission,
+					State:   state,
+				},
+				Run: task.Run{
+					DispatchID: "dispatch",
+					Reference:  reference,
+					Lifecycle:  task.Running,
+				},
+			}),
+		}
 		if change != nil {
 			change(route, &intent)
 		}
@@ -408,7 +504,11 @@ func TestNewRefusesALifetimeWithoutTurnsOrFlags(t *testing.T) {
 	f := newFixture(t)
 	turns, flags := f.dependencies(), f.dependencies()
 	turns.Turns, flags.NewFlag = nil, nil
-	for name, d := range map[string]Deps{"nothing": {}, "turns": turns, "flags": flags} {
+	for name, d := range map[string]Deps{
+		"nothing": {},
+		"turns":   turns,
+		"flags":   flags,
+	} {
 		if made, err := New(d); made != nil || err != domain.ErrUnavailable {
 			t.Fatal(name, made, err)
 		}
@@ -427,7 +527,13 @@ func restored(t *testing.T, s task.Stored) task.Task {
 // revised is the task with some of its parts stored differently.
 func revised(t *testing.T, v task.Task, change func(*task.Stored)) task.Task {
 	t.Helper()
-	s := task.Stored{Admission: v.Admission(), ID: v.ID(), Binding: v.Binding(), Parent: v.Parent(), Run: v.Run()}
+	s := task.Stored{
+		Admission: v.Admission(),
+		ID:        v.ID(),
+		Binding:   v.Binding(),
+		Parent:    v.Parent(),
+		Run:       v.Run(),
+	}
 	change(&s)
 	return restored(t, s)
 }

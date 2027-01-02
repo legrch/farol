@@ -59,10 +59,13 @@ func signalled(exit error) bool {
 func (d *disk) givenUp(t *testing.T, fx *fixture, at step) {
 	t.Helper()
 	asked := make(chan struct{})
-	d.arm(&at, failure{name: "SIGTERM", then: func(thread int) {
-		_ = unix.Kill(thread, unix.SIGTERM)
-		close(asked)
-	}})
+	d.arm(&at, failure{
+		name: "SIGTERM",
+		then: func(thread int) {
+			_ = unix.Kill(thread, unix.SIGTERM)
+			close(asked)
+		},
+	})
 	e := fx.launch(t)
 	// The way to the call takes what a start takes; departs bounds the leaving.
 	select {

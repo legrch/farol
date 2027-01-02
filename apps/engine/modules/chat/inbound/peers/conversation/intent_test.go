@@ -5,16 +5,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
+	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
-	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
-	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
+	admissionpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
+	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 )
 
 // promote stages and confirms as a consumer with no check of its own left.
-func promote(ctx context.Context, f *conversation.Server, r *conversation.ReadIntent, i conversation.Input) (*conversation.Handle, error) {
-	h, err := f.StageReadIntent(ctx, r, i, func(ctx context.Context, current *conversation.SendCurrent) error {
-		return current.WithCurrent(ctx, func(*conversation.Binding) error { return nil })
+func promote(ctx context.Context, f *conversationpeer.Server, r *conversationpeer.ReadIntent, i conversationpeer.Input) (*conversationpeer.Handle, error) {
+	h, err := f.StageReadIntent(ctx, r, i, func(ctx context.Context, current *conversationpeer.SendCurrent) error {
+		return current.WithCurrent(ctx, func(*conversationpeer.Binding) error { return nil })
 	})
 	if err != nil {
 		return nil, err
@@ -40,8 +40,15 @@ func TestReadIntentFacadeCapturesCurrentThroughPromotionAndFollow(t *testing.T) 
 	if err != nil || again != current {
 		t.Fatal("Current was reconstructed", err)
 	}
-	inspect := func(got *admission.TaskBinding) error {
-		want := admission.TaskBinding{OwnerID: i.Binding.OwnerID, SessionID: i.Binding.SessionID, TaskID: i.Binding.TaskID, TaskEpoch: i.Binding.TaskEpoch, ParticipantID: i.Binding.ParticipantID, TurnID: i.Binding.TurnID}
+	inspect := func(got *admissionpeer.TaskBinding) error {
+		want := admissionpeer.TaskBinding{
+			OwnerID:       i.Binding.OwnerID,
+			SessionID:     i.Binding.SessionID,
+			TaskID:        i.Binding.TaskID,
+			TaskEpoch:     i.Binding.TaskEpoch,
+			ParticipantID: i.Binding.ParticipantID,
+			TurnID:        i.Binding.TurnID,
+		}
 		if got == nil || *got != want {
 			t.Fatal("captured binding changed", got)
 		}
@@ -67,11 +74,11 @@ func TestReadIntentFacadeCapturesCurrentThroughPromotionAndFollow(t *testing.T) 
 	for n := 0; n < 3; n++ {
 		observeTurn(t, service)
 	}
-	read, err := service.Read(ctx, turn.ReadQuery{Handle: "handle"})
+	read, err := service.Read(ctx, turnsvc.ReadQuery{Handle: "handle"})
 	if err != nil || !read.Result.Complete || read.Result.Binding != toRetainBinding(i.Binding) || read.Result.Text != "<answer>\nline two" {
 		t.Fatal(read, err)
 	}
-	if err := current.WithCurrent(ctx, func(got *admission.TaskBinding) error {
+	if err := current.WithCurrent(ctx, func(got *admissionpeer.TaskBinding) error {
 		if got != nil {
 			t.Fatal("terminal result still grants admission")
 		}
@@ -79,12 +86,31 @@ func TestReadIntentFacadeCapturesCurrentThroughPromotionAndFollow(t *testing.T) 
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.Acknowledge(ctx, turn.AcknowledgeCommand{Handle: "handle", ResultID: read.Result.ResultID}); err != nil {
+	if _, err := service.Acknowledge(ctx, turnsvc.AcknowledgeCommand{
+		Handle:   "handle",
+		ResultID: read.Result.ResultID,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	observeTurn(t, service)
 	previous := "handle"
-	follow, err := service.Create(ctx, turn.CreateCommand{OperationID: "next-operation", SessionID: i.Binding.SessionID, Previous: &previous, Prompt: "fixture follow-up", Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "cheap", Effort: "low"}})
+	follow, err := service.Create(ctx, turnsvc.CreateCommand{
+		OperationID: "next-operation",
+		SessionID:   i.Binding.SessionID,
+		Previous:    &previous,
+		Prompt:      "fixture follow-up",
+		Required: selection.RequiredControls{
+			Model:  true,
+			Effort: true,
+		},
+		Selection: selection.Selection{
+			Provider:  "farol",
+			Alias:     "chatgpt",
+			AccountID: "account",
+			ModelID:   "cheap",
+			Effort:    "low",
+		},
+	})
 	if err != nil || follow == nil {
 		t.Fatal("promoted turn cannot be followed", err)
 	}
@@ -108,7 +134,7 @@ func TestReadIntentFacadeWithdrawalClosesCapturedCurrent(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := current.WithCurrent(context.Background(), func(got *admission.TaskBinding) error {
+	if err := current.WithCurrent(context.Background(), func(got *admissionpeer.TaskBinding) error {
 		if got != nil {
 			t.Fatal("withdrawn read still current")
 		}
@@ -128,7 +154,7 @@ func TestReadIntentFacadeRejectsOpaqueZeroForeignAndCrossedInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	other, _, _ := fixture(t)
-	for _, opaque := range []*conversation.ReadIntent{nil, {}, r} {
+	for _, opaque := range []*conversationpeer.ReadIntent{nil, {}, r} {
 		owner := f
 		if opaque == r {
 			owner = other
@@ -140,7 +166,7 @@ func TestReadIntentFacadeRejectsOpaqueZeroForeignAndCrossedInput(t *testing.T) {
 			t.Fatal("foreign/zero intent withdrawn")
 		}
 	}
-	var zero conversation.ReadIntent
+	var zero conversationpeer.ReadIntent
 	if c, err := zero.Current(); c != nil || err == nil {
 		t.Fatal("zero Current", err)
 	}

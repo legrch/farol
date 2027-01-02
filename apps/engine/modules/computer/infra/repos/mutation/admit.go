@@ -5,15 +5,15 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // Admit serializes comparison and publication under this one storage owner.
 // Existing (including Prepared) is observation only. Changed payload/workspace
 // is returned as Existing, letting the owning app classify its exact conflict.
-func (r *Repo) Admit(ctx context.Context, state *mutation.State) (repo.MutationAdmission, error) {
-	var out repo.MutationAdmission
+func (r *Repo) Admit(ctx context.Context, state *mutation.State) (repoport.MutationAdmission, error) {
+	var out repoport.MutationAdmission
 	raw, err := encode(state)
 	if err != nil {
 		return out, err
@@ -65,18 +65,24 @@ func (r *Repo) Admit(ctx context.Context, state *mutation.State) (repo.MutationA
 		r.fenced = true
 		return out, unknown()
 	}
-	return repo.MutationAdmission{Status: repo.MutationAdmitted, Record: observed}, nil
+	return repoport.MutationAdmission{
+		Status: repoport.MutationAdmitted,
+		Record: observed,
+	}, nil
 }
 
 // A command holds the same connector key as an edit. Only a complete record
 // under this exact identity proves that this attempt could not have written.
-func (r *Repo) existingEdit(key string, id mutation.Identity) (repo.MutationAdmission, error) {
+func (r *Repo) existingEdit(key string, id mutation.Identity) (repoport.MutationAdmission, error) {
 	state, raw, err := r.load(key, id)
 	if err != nil && id.Scope == mutation.ScopeConnector && raw != nil && commandClient(raw, id).Valid() {
-		return repo.MutationAdmission{Status: repo.MutationHeld}, nil
+		return repoport.MutationAdmission{Status: repoport.MutationHeld}, nil
 	}
 	if state == nil || err != nil {
-		return repo.MutationAdmission{}, err
+		return repoport.MutationAdmission{}, err
 	}
-	return repo.MutationAdmission{Status: repo.MutationExisting, Record: state}, nil
+	return repoport.MutationAdmission{
+		Status: repoport.MutationExisting,
+		Record: state,
+	}, nil
 }

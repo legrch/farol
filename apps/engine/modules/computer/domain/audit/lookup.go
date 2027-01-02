@@ -17,10 +17,12 @@ const (
 
 // LookupQuery names one retained read diagnostic.
 type LookupQuery struct {
-	Client                               identity.Client
-	Writer                               string
-	Counters                             []byte
-	RequestID, WorkspaceID, RelativePath string
+	Client       identity.Client
+	Writer       string
+	Counters     []byte
+	RequestID    string
+	WorkspaceID  string
+	RelativePath string
 }
 
 var requestPattern = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)

@@ -3,14 +3,14 @@ package tunnel
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 func TestTheOwnerBuiltReportsToWhoListens(t *testing.T) {
 	var reported func(tunnel.Report)
 	var taken []tunnel.Report
-	c := New(Deps{Build: func(_ tunnel.Host, report func(tunnel.Report)) (client.Tunnel, error) {
+	c := New(Deps{Build: func(_ tunnel.Host, report func(tunnel.Report)) (clientport.Tunnel, error) {
 		reported = report
 		return &owner{}, nil
 	}})

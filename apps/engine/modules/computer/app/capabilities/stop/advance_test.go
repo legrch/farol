@@ -15,13 +15,14 @@ func TestOriginalStopOwnerRequiresOriginalGoConnectorClosureReceipt(t *testing.T
 		t.Fatal(err)
 	}
 	closure := &journal.StopClosure{
-		EffectID:          first.Request.StopEffectID,
-		BackendGeneration: first.Request.BackendGeneration,
-		RuntimeID:         first.Request.RuntimeID,
-		LifecycleID:       "77777777-7777-4777-8777-777777777777",
-		StopRevision:      "1", PreparationRevision: "0",
-		ClosureOperationID: "44444444-4444-4444-8444-444444444444",
-		ClosureDigest:      strings.Repeat("f", 64),
+		EffectID:            first.Request.StopEffectID,
+		BackendGeneration:   first.Request.BackendGeneration,
+		RuntimeID:           first.Request.RuntimeID,
+		LifecycleID:         "77777777-7777-4777-8777-777777777777",
+		StopRevision:        "1",
+		PreparationRevision: "0",
+		ClosureOperationID:  "44444444-4444-4444-8444-444444444444",
+		ClosureDigest:       strings.Repeat("f", 64),
 	}
 	connector.verified = false
 	if _, err := owner.Advance(context.Background(), stopTestParent, journal.StopAcknowledged, closure, nil, nil, nil); err == nil {
@@ -53,22 +54,24 @@ func TestOriginalStopOwnerRefusesUnknownSettingsWithoutTerminalCertificate(t *te
 		t.Fatal(err)
 	}
 	closure := &journal.StopClosure{
-		EffectID:          first.Request.StopEffectID,
-		BackendGeneration: first.Request.BackendGeneration,
-		RuntimeID:         first.Request.RuntimeID,
-		LifecycleID:       "77777777-7777-4777-8777-777777777777",
-		StopRevision:      "1", PreparationRevision: "0",
-		ClosureOperationID: "44444444-4444-4444-8444-444444444444",
-		ClosureDigest:      strings.Repeat("f", 64),
+		EffectID:            first.Request.StopEffectID,
+		BackendGeneration:   first.Request.BackendGeneration,
+		RuntimeID:           first.Request.RuntimeID,
+		LifecycleID:         "77777777-7777-4777-8777-777777777777",
+		StopRevision:        "1",
+		PreparationRevision: "0",
+		ClosureOperationID:  "44444444-4444-4444-8444-444444444444",
+		ClosureDigest:       strings.Repeat("f", 64),
 	}
 	if _, err := owner.Advance(context.Background(), stopTestParent, journal.StopAcknowledged, closure, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	plan := &journal.StopSettingsPlan{
-		EffectID:         first.Request.SettingsEffectID,
-		ExpectedRevision: first.Request.ExpectedRevision,
-		ExpectedDigest:   first.Request.SettingsDigest,
-		NextRevision:     "4", NextDigest: strings.Repeat("1", 64),
+		EffectID:            first.Request.SettingsEffectID,
+		ExpectedRevision:    first.Request.ExpectedRevision,
+		ExpectedDigest:      first.Request.SettingsDigest,
+		NextRevision:        "4",
+		NextDigest:          strings.Repeat("1", 64),
 		ComputerGeneration:  first.Request.ComputerGeneration,
 		ConnectorGeneration: first.Request.ConnectorGeneration,
 		ConsentDigest:       first.Request.ConsentDigest,
@@ -92,22 +95,24 @@ func TestOriginalCleanupAndTerminalRequireFreshGoConnectorClosureWitness(t *test
 		t.Fatal(err)
 	}
 	closure := &journal.StopClosure{
-		EffectID:          entry.Request.StopEffectID,
-		BackendGeneration: entry.Request.BackendGeneration,
-		RuntimeID:         entry.Request.RuntimeID,
-		LifecycleID:       "77777777-7777-4777-8777-777777777777",
-		StopRevision:      "1", PreparationRevision: "0",
-		ClosureOperationID: "44444444-4444-4444-8444-444444444444",
-		ClosureDigest:      strings.Repeat("f", 64),
+		EffectID:            entry.Request.StopEffectID,
+		BackendGeneration:   entry.Request.BackendGeneration,
+		RuntimeID:           entry.Request.RuntimeID,
+		LifecycleID:         "77777777-7777-4777-8777-777777777777",
+		StopRevision:        "1",
+		PreparationRevision: "0",
+		ClosureOperationID:  "44444444-4444-4444-8444-444444444444",
+		ClosureDigest:       strings.Repeat("f", 64),
 	}
 	if _, err := owner.Advance(ctx, stopTestParent, journal.StopAcknowledged, closure, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	plan := &journal.StopSettingsPlan{
-		EffectID:         entry.Request.SettingsEffectID,
-		ExpectedRevision: entry.Request.ExpectedRevision,
-		ExpectedDigest:   entry.Request.SettingsDigest,
-		NextRevision:     "4", NextDigest: strings.Repeat("1", 64),
+		EffectID:            entry.Request.SettingsEffectID,
+		ExpectedRevision:    entry.Request.ExpectedRevision,
+		ExpectedDigest:      entry.Request.SettingsDigest,
+		NextRevision:        "4",
+		NextDigest:          strings.Repeat("1", 64),
 		ComputerGeneration:  entry.Request.ComputerGeneration,
 		ConnectorGeneration: entry.Request.ConnectorGeneration,
 		ConsentDigest:       entry.Request.ConsentDigest,
@@ -116,9 +121,12 @@ func TestOriginalCleanupAndTerminalRequireFreshGoConnectorClosureWitness(t *test
 		t.Fatal(err)
 	}
 	ack := &journal.StopSettingsReceipt{
-		EffectID: plan.EffectID, Revision: plan.NextRevision,
-		DocumentDigest: plan.NextDigest, ComputerGeneration: plan.ComputerGeneration,
-		ConnectorGeneration: plan.ConnectorGeneration, ConsentDigest: plan.ConsentDigest,
+		EffectID:            plan.EffectID,
+		Revision:            plan.NextRevision,
+		DocumentDigest:      plan.NextDigest,
+		ComputerGeneration:  plan.ComputerGeneration,
+		ConnectorGeneration: plan.ConnectorGeneration,
+		ConsentDigest:       plan.ConsentDigest,
 	}
 	if _, err := owner.Advance(ctx, stopTestParent, journal.StoppedSettingsAcknowledged, nil, nil, ack, nil); err != nil {
 		t.Fatal(err)
@@ -129,7 +137,8 @@ func TestOriginalCleanupAndTerminalRequireFreshGoConnectorClosureWitness(t *test
 	cleanup := &journal.StopCleanupReceipt{
 		EffectID:          entry.Request.CleanupEffectID,
 		BackendGeneration: entry.Request.BackendGeneration,
-		RuntimeID:         entry.Request.RuntimeID, Digest: strings.Repeat("9", 64),
+		RuntimeID:         entry.Request.RuntimeID,
+		Digest:            strings.Repeat("9", 64),
 	}
 	connector.verified = false
 	if _, err := owner.Advance(ctx, stopTestParent, journal.StopCleanupAcknowledged, nil, nil, nil, cleanup); err == nil {

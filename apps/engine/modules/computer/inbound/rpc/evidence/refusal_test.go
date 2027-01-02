@@ -9,8 +9,9 @@ import (
 
 func TestAFailureKeepsItsClass(t *testing.T) {
 	for _, each := range []struct {
-		err          error
-		status, code string
+		err    error
+		status string
+		code   string
 	}{
 		{failure.New(failure.Refused, "SUPPORT_EXPORT_TOO_LARGE"), "refused", "SUPPORT_EXPORT_TOO_LARGE"},
 		{failure.New(failure.Refused, "SUPPORT_EXPORT_UNSAFE"), "refused", "SUPPORT_EXPORT_UNSAFE"},

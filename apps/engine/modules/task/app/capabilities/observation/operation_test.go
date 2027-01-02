@@ -11,7 +11,10 @@ import (
 func TestAnOperationThatIsNotThereIsNotFound(t *testing.T) {
 	e := handofffixture.Start(t)
 	granted := e.Grant
-	for operation, want := range map[string]error{"": domain.ErrInvalid, "never": domain.ErrNotFound} {
+	for operation, want := range map[string]error{
+		"":      domain.ErrInvalid,
+		"never": domain.ErrNotFound,
+	} {
 		if found, err := e.Observation.Operation(context.Background(), &granted, operation); found != nil || err != want {
 			t.Fatal(operation, found, err)
 		}

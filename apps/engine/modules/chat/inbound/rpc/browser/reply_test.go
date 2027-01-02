@@ -24,9 +24,18 @@ func TestBrowserUnreadableReplyConsumesTheCommandItNames(t *testing.T) {
 			if json.Unmarshal(polled.Body, &send) != nil {
 				t.Fatal("bad command")
 			}
-			raw, _ := json.Marshal(wire.BrowserSent{Binding: send.Binding, VerificationId: send.Verification.EvidenceId, Status: "submitted", Code: ""})
+			raw, _ := json.Marshal(wire.BrowserSent{
+				Binding:        send.Binding,
+				VerificationId: send.Verification.EvidenceId,
+				Status:         "submitted",
+				Code:           "",
+			})
 			id := polled.ID
-			encoded, _ := json.Marshal(wire.BrowserReply{CommandId: id, Kind: "send", Body: raw})
+			encoded, _ := json.Marshal(wire.BrowserReply{
+				CommandId: id,
+				Kind:      "send",
+				Body:      raw,
+			})
 			corrected := string(encoded)
 			unusable := map[string]string{
 				"empty":           `{}`,
@@ -36,7 +45,10 @@ func TestBrowserUnreadableReplyConsumesTheCommandItNames(t *testing.T) {
 				"broken-json":     `{`,
 			}[variant]
 			for _, want := range []string{unusable, corrected} {
-				out, err := reply.Handle(context.Background(), envelope.Request{OperationID: id, Body: json.RawMessage(want)})
+				out, err := reply.Handle(context.Background(), envelope.Request{
+					OperationID: id,
+					Body:        json.RawMessage(want),
+				})
 				if err != nil || out.Status != "refused" || out.Code != "browser_reply_refused" {
 					t.Fatalf("outcome = %+v %v for %s", out, err, want)
 				}
@@ -59,7 +71,10 @@ func TestBrowserUnrelatedReplyConsumesNothing(t *testing.T) {
 	queued := b.State().Waiting[0].ID
 	invalid := func(operation, body string) {
 		t.Helper()
-		out, err := reply.Handle(context.Background(), envelope.Request{OperationID: operation, Body: json.RawMessage(body)})
+		out, err := reply.Handle(context.Background(), envelope.Request{
+			OperationID: operation,
+			Body:        json.RawMessage(body),
+		})
 		if err != nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
 			t.Fatalf("outcome = %+v %v", out, err)
 		}
@@ -71,13 +86,25 @@ func TestBrowserUnrelatedReplyConsumesNothing(t *testing.T) {
 	if json.Unmarshal(polled.Body, &send) != nil {
 		t.Fatal("bad command")
 	}
-	raw, _ := json.Marshal(wire.BrowserSent{Binding: send.Binding, VerificationId: send.Verification.EvidenceId, Status: "submitted", Code: ""})
-	encoded, _ := json.Marshal(wire.BrowserReply{CommandId: polled.ID, Kind: "send", Body: raw})
+	raw, _ := json.Marshal(wire.BrowserSent{
+		Binding:        send.Binding,
+		VerificationId: send.Verification.EvidenceId,
+		Status:         "submitted",
+		Code:           "",
+	})
+	encoded, _ := json.Marshal(wire.BrowserReply{
+		CommandId: polled.ID,
+		Kind:      "send",
+		Body:      raw,
+	})
 	for _, operation := range []string{"", "other", "00000000-0000-4000-8000-000000000009"} {
 		invalid(operation, `{}`)
 		invalid(operation, string(encoded))
 	}
-	out, err := reply.Handle(context.Background(), envelope.Request{OperationID: polled.ID, Body: encoded})
+	out, err := reply.Handle(context.Background(), envelope.Request{
+		OperationID: polled.ID,
+		Body:        encoded,
+	})
 	if err != nil || out.Status != "ok" {
 		t.Fatal("unrelated reply spent the command", out, err)
 	}

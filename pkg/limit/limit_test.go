@@ -11,7 +11,9 @@ import (
 )
 
 // counting reports how many bytes were taken from it.
-type counting struct{ taken int64 }
+type counting struct {
+	taken int64
+}
 
 func (c *counting) Read(p []byte) (int, error) {
 	for i := range p {

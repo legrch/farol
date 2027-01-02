@@ -14,25 +14,25 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	admissioncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 type eventJournal struct {
-	repo.AdmissionJournal // what no test here reaches
-	mu                    sync.Mutex
-	op                    *repo.OperationRecord
-	snapshot              *repo.Snapshot
-	failEvent             bool
+	repoport.AdmissionJournal // what no test here reaches
+	mu                        sync.Mutex
+	op                        *repoport.OperationRecord
+	snapshot                  *repoport.Snapshot
+	failEvent                 bool
 }
 
 func (j *eventJournal) Fenced() bool     { return false }
 func (j *eventJournal) Unreadable() bool { return false }
 
-func (j *eventJournal) Lookup(_ context.Context, id string) (*repo.OperationRecord, error) {
+func (j *eventJournal) Lookup(_ context.Context, id string) (*repoport.OperationRecord, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.op == nil || j.op.Intent.OperationID != id {
@@ -42,7 +42,7 @@ func (j *eventJournal) Lookup(_ context.Context, id string) (*repo.OperationReco
 	out.Events.Events = append([]task.ExecutionEvent(nil), out.Events.Events...)
 	return &out, nil
 }
-func (j *eventJournal) Read(_ context.Context, id string) (*repo.Snapshot, error) {
+func (j *eventJournal) Read(_ context.Context, id string) (*repoport.Snapshot, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.snapshot == nil || j.snapshot.Task.ID() != id {
@@ -51,7 +51,7 @@ func (j *eventJournal) Read(_ context.Context, id string) (*repo.Snapshot, error
 	out := *j.snapshot
 	return &out, nil
 }
-func (j *eventJournal) Admit(_ context.Context, p repo.AdmitParams) (*repo.Admission, error) {
+func (j *eventJournal) Admit(_ context.Context, p repoport.AdmitParams) (*repoport.Admission, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.op != nil {
@@ -60,11 +60,22 @@ func (j *eventJournal) Admit(_ context.Context, p repo.AdmitParams) (*repo.Admis
 	if p.Revision != 0 {
 		return nil, domain.ErrConflict
 	}
-	j.op = &repo.OperationRecord{Intent: p.Intent, Receipt: task.Receipt{State: task.Uncertain}}
-	j.snapshot = &repo.Snapshot{Task: p.Prepared, Pending: p.Intent.OperationID, Revision: 1}
-	return &repo.Admission{Operation: *j.op, Snapshot: *j.snapshot, Claimed: true}, nil
+	j.op = &repoport.OperationRecord{
+		Intent:  p.Intent,
+		Receipt: task.Receipt{State: task.Uncertain},
+	}
+	j.snapshot = &repoport.Snapshot{
+		Task:     p.Prepared,
+		Pending:  p.Intent.OperationID,
+		Revision: 1,
+	}
+	return &repoport.Admission{
+		Operation: *j.op,
+		Snapshot:  *j.snapshot,
+		Claimed:   true,
+	}, nil
 }
-func (j *eventJournal) Progress(_ context.Context, p repo.ProgressParams) error {
+func (j *eventJournal) Progress(_ context.Context, p repoport.ProgressParams) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.op == nil || p.OperationID != j.snapshot.Pending || !j.op.Lineage.Extend(p.Lineage, task.Codex) {
@@ -73,7 +84,7 @@ func (j *eventJournal) Progress(_ context.Context, p repo.ProgressParams) error 
 	j.op.Lineage = p.Lineage
 	return nil
 }
-func (j *eventJournal) Finish(_ context.Context, p repo.FinishParams) error {
+func (j *eventJournal) Finish(_ context.Context, p repoport.FinishParams) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.op == nil || p.OperationID != j.snapshot.Pending || j.op.Settled {
@@ -86,7 +97,7 @@ func (j *eventJournal) Finish(_ context.Context, p repo.FinishParams) error {
 	j.snapshot.Revision++
 	return nil
 }
-func (j *eventJournal) Observe(_ context.Context, p repo.ObserveParams) error {
+func (j *eventJournal) Observe(_ context.Context, p repoport.ObserveParams) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if p.Snapshot.Revision != j.snapshot.Revision || j.snapshot.Pending != "" || p.Task.Reference() != j.snapshot.Task.Reference() {
@@ -130,18 +141,25 @@ func (a *eventAuthority) Recheck(_ context.Context, b task.Binding) error {
 	}
 	return nil
 }
-func eventService(t *testing.T, c *Client) (capability.HandoffTurn, *eventJournal, *eventAuthority, capability.HandoffEffect) {
+func eventService(t *testing.T, c *Client) (capabilityport.HandoffTurn, *eventJournal, *eventAuthority, capabilityport.HandoffEffect) {
 	t.Helper()
 	j := &eventJournal{}
 	a := &eventAuthority{binding: c.selection.Binding}
 	c.recheck = a.Recheck
 	// The turn owns its admission, as every handed off one does.
 	c.message = messageQualification(c.selection)
-	owner, err := admission.New(j, "task-exact", &atomic.Pointer[task.Standing]{})
+	owner, err := admissioncap.New(j, "task-exact", &atomic.Pointer[task.Standing]{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	route, err := owner.Select(task.CurrentBinding{OwnerID: "owner", SessionID: "session", TaskID: "task-exact", TaskEpoch: 1, ParticipantID: "participant", TurnID: "farol-turn"})
+	route, err := owner.Select(task.CurrentBinding{
+		OwnerID:       "owner",
+		SessionID:     "session",
+		TaskID:        "task-exact",
+		TaskEpoch:     1,
+		ParticipantID: "participant",
+		TurnID:        "farol-turn",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,21 +168,51 @@ func eventService(t *testing.T, c *Client) (capability.HandoffTurn, *eventJourna
 		t.Fatal(err)
 	}
 	b := a.binding
-	req := capability.HandoffEffect{Action: task.Create, OperationID: "event-dispatch", TaskID: "task-exact", Message: "bounded fixture", Selection: task.Selection{Provider: b.Provider, ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}}
+	req := capabilityport.HandoffEffect{
+		Action:      task.Create,
+		OperationID: "event-dispatch",
+		TaskID:      "task-exact",
+		Message:     "bounded fixture",
+		Selection: task.Selection{
+			Provider:    b.Provider,
+			ProjectID:   b.ProjectID,
+			WorkspaceID: b.WorkspaceID,
+			ModelAlias:  b.ModelAlias,
+			Effort:      b.Effort,
+		},
+	}
 	return s, j, a, req
 }
 func sendEvent(conn net.Conn, method string, params map[string]any) error {
-	raw, err := json.Marshal(map[string]any{"method": method, "params": params})
+	raw, err := json.Marshal(map[string]any{
+		"method": method,
+		"params": params,
+	})
 	if err != nil {
 		return err
 	}
 	return fixtureSend(conn, 1, raw)
 }
 func turnParams(turn string, status string) map[string]any {
-	return map[string]any{"threadId": "thread-exact", "turn": map[string]any{"id": turn, "status": status}}
+	return map[string]any{
+		"threadId": "thread-exact",
+		"turn":     map[string]any{"id": turn, "status": status},
+	}
 }
 func itemParams(id, kind string) map[string]any {
-	return map[string]any{"threadId": "thread-exact", "turnId": "turn-exact", "item": map[string]any{"id": id, "type": kind, "status": "completed", "exitCode": 0, "command": "PRIVATE_COMMAND", "text": strings.Repeat("PRIVATE_BODY", 7000), "output": "PRIVATE_OUTPUT"}}
+	return map[string]any{
+		"threadId": "thread-exact",
+		"turnId":   "turn-exact",
+		"item": map[string]any{
+			"id":       id,
+			"type":     kind,
+			"status":   "completed",
+			"exitCode": 0,
+			"command":  "PRIVATE_COMMAND",
+			"text":     strings.Repeat("PRIVATE_BODY", 7000),
+			"output":   "PRIVATE_OUTPUT",
+		},
+	}
 }
 
 // The code of a failed command reaches the journal, and the -1 of one that could
@@ -204,12 +252,18 @@ func TestObservedFailedCommandsKeepTheirCodeAndTheConnection(t *testing.T) {
 // check that hangs ends with the call budget and counts as no grant, whichever
 // of the checks of one event it is.
 func TestAHungGrantCheckOfAnEventEndsWithTheCallBudget(t *testing.T) {
-	for name, tc := range map[string]struct{ hangs, recorded int }{
+	for name, tc := range map[string]struct {
+		hangs    int
+		recorded int
+	}{
 		"before the event is read":   {hangs: 1},
 		"before it is recorded":      {hangs: 2},
 		"after it has been recorded": {hangs: 3, recorded: 1},
 	} {
-		for answer, late := range map[string]error{"refused": domain.ErrIdentity, "granted too late": nil} {
+		for answer, late := range map[string]error{
+			"refused":          domain.ErrIdentity,
+			"granted too late": nil,
+		} {
 			t.Run(name+"/"+answer, func(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
 					c, _ := newFixture(t)
@@ -223,9 +277,17 @@ func TestAHungGrantCheckOfAnEventEndsWithTheCallBudget(t *testing.T) {
 					}
 					c.connection = &proxy{}
 					defer func() { c.connection = nil }()
-					c.events = &eventRoute{dispatch: dispatch(c.selection, "hung-check"), ref: completeRef(), stream: "stream-exact", generation: 1,
-						record: func(ctx context.Context, _ task.ExecutionEvent) error { recorded++; return ctx.Err() }}
-					raw, err := json.Marshal(map[string]any{"method": "turn/started", "params": turnParams("turn-exact", "inProgress")})
+					c.events = &eventRoute{
+						dispatch:   dispatch(c.selection, "hung-check"),
+						ref:        completeRef(),
+						stream:     "stream-exact",
+						generation: 1,
+						record:     func(ctx context.Context, _ task.ExecutionEvent) error { recorded++; return ctx.Err() },
+					}
+					raw, err := json.Marshal(map[string]any{
+						"method": "turn/started",
+						"params": turnParams("turn-exact", "inProgress"),
+					})
 					if err != nil {
 						t.Fatal(err)
 					}

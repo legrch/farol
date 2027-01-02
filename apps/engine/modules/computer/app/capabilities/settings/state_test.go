@@ -21,7 +21,10 @@ func TestNoConsumerCanWriteIntoTheHeldDocument(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	apply, err := (commanding{s}).Applied(authority.Change{Kind: "rename", Input: []byte(`{"name":"Desk"}`)})
+	apply, err := (commanding{s}).Applied(authority.Change{
+		Kind:  "rename",
+		Input: []byte(`{"name":"Desk"}`),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

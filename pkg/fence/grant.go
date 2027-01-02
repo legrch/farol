@@ -39,7 +39,9 @@ const minimumLandlock = 4
 // ruleset is what a version of Landlock is asked to handle: everything it
 // knows, so that a right no rule names is denied.
 type ruleset struct {
-	files, network, scoped uint64
+	files   uint64
+	network uint64
+	scoped  uint64
 	// signals reports that the kernel confines signals to the command's own
 	// processes. Without it the filter denies sending any.
 	signals bool
@@ -49,7 +51,10 @@ func rulesetFor(version int) (ruleset, error) {
 	if version < minimumLandlock {
 		return ruleset{}, refuse(Confined)
 	}
-	r := ruleset{files: fsTruncate<<1 - 1, network: netBindTCP | netConnectTCP}
+	r := ruleset{
+		files:   fsTruncate<<1 - 1,
+		network: netBindTCP | netConnectTCP,
+	}
 	if version >= 5 {
 		r.files |= fsIoctlDev
 	}

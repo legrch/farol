@@ -12,11 +12,26 @@ import (
 )
 
 func TestObserveAsksUnderItsDeadline(t *testing.T) {
-	written := &folder.Mutation{OperationID: "operation", WorkspaceID: "workspace", ResultRetention: "durable", Redelivered: true,
-		Receipt: mutation.Receipt{RelativePath: "a.txt", Operation: "edit", Bytes: 7, Replacements: 1, AfterSHA256: strings.Repeat("a", 64)}}
+	written := &folder.Mutation{
+		OperationID:     "operation",
+		WorkspaceID:     "workspace",
+		ResultRetention: "durable",
+		Redelivered:     true,
+		Receipt: mutation.Receipt{
+			RelativePath: "a.txt",
+			Operation:    "edit",
+			Bytes:        7,
+			Replacements: 1,
+			AfterSHA256:  strings.Repeat("a", 64),
+		},
+	}
 	digest := strings.Repeat("b", 64)
 	written.BeforeSHA256 = &digest
-	owner := &recorder{outcome: connector.Outcome{Status: connector.RecordDone}, mutation: written, offered: "operation"}
+	owner := &recorder{
+		outcome:  connector.Outcome{Status: connector.RecordDone},
+		mutation: written,
+		offered:  "operation",
+	}
 	methods := served(t, owner)
 	answers(t, call(t, methods, "computer.folder.observe", "one", bodies()["computer.folder.observe"]), `{"status":"done",`+shownState+
 		`,"mutation":{"operationId":"operation","workspaceId":"workspace","relativePath":"a.txt","operation":"edit","bytes":"7","replacements":1,`+

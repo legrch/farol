@@ -5,14 +5,14 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 )
 
 // The methods of the port name the failures that lose nothing in the port's
 // words.
 
 func busy(err error) error {
-	return known(err, domain.ErrLifecycleBusy, capability.ErrBusy)
+	return known(err, domain.ErrLifecycleBusy, capabilityport.ErrBusy)
 }
 
 // known makes err also the port's sentinel when it is code, and leaves every
@@ -21,7 +21,10 @@ func known(err, code, sentinel error) error {
 	if !errors.Is(err, code) {
 		return err
 	}
-	return classified{error: err, sentinel: sentinel}
+	return classified{
+		error:    err,
+		sentinel: sentinel,
+	}
 }
 
 // classified reads as the original error, which stays reachable.

@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/registry"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	registrycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/registry"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/claude"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -18,14 +18,16 @@ import (
 )
 
 type live struct {
-	repo.ClaudeLaunch
-	pointer          *claude.Launch
-	readErr, loadErr error
-	reads            int
-	launch           client.MemberLaunch
-	loads, opens     int
-	file             string
-	members          []client.Member
+	repoport.ClaudeLaunch
+	pointer *claude.Launch
+	readErr error
+	loadErr error
+	reads   int
+	launch  clientport.MemberLaunch
+	loads   int
+	opens   int
+	file    string
+	members []clientport.Member
 }
 
 func (l *live) Read(context.Context) (*claude.Launch, error) {
@@ -33,13 +35,13 @@ func (l *live) Read(context.Context) (*claude.Launch, error) {
 	return l.pointer, l.readErr
 }
 
-func (l *live) Load(file string) (client.MemberLaunch, error) {
+func (l *live) Load(file string) (clientport.MemberLaunch, error) {
 	l.loads++
 	l.file = file
 	return l.launch, l.loadErr
 }
 
-func (l *live) Open(context.Context, connector.Endpoint) (client.Member, error) {
+func (l *live) Open(context.Context, connector.Endpoint) (clientport.Member, error) {
 	m := l.members[l.opens]
 	l.opens++
 	return m, nil
@@ -48,9 +50,24 @@ func (l *live) Open(context.Context, connector.Endpoint) (client.Member, error) 
 func localOpening(t *testing.T) (*live, *entry, *Capability) {
 	t.Helper()
 	e, _, opener := opening(t, "")
-	pointer := &claude.Launch{File: "/run/computer-go-launch.json", SHA256: strings.Repeat("a", 64), RuntimeID: "runtime", Generation: 7}
-	l := &live{pointer: pointer, members: []client.Member{e.member}, launch: client.MemberLaunch{SHA256: pointer.SHA256, LifecycleRoot: "/local"}}
-	l.launch.Opened.Endpoint.Binding = identity.Binding{RuntimeID: "runtime", ConnectorGeneration: "7"}
+	pointer := &claude.Launch{
+		File:       "/run/computer-go-launch.json",
+		SHA256:     strings.Repeat("a", 64),
+		RuntimeID:  "runtime",
+		Generation: 7,
+	}
+	l := &live{
+		pointer: pointer,
+		members: []clientport.Member{e.member},
+		launch: clientport.MemberLaunch{
+			SHA256:        pointer.SHA256,
+			LifecycleRoot: "/local",
+		},
+	}
+	l.launch.Opened.Endpoint.Binding = identity.Binding{
+		RuntimeID:           "runtime",
+		ConnectorGeneration: "7",
+	}
 	l.launch.Opened.Commands = authority.WorkspaceCommands
 	opener.dependencies.Entry = l
 	opener.dependencies.Current = l
@@ -77,7 +94,7 @@ func TestLocalRefusalsBeforeConnecting(t *testing.T) {
 			l, _, opener := localOpening(t)
 			change(l, &opener.dependencies)
 			session, err := opener.OpenLocal(t.Context())
-			if session != nil || err != client.ErrNoLaunch || l.opens != 0 || l.reads > 1 || l.loads > 1 {
+			if session != nil || err != clientport.ErrNoLaunch || l.opens != 0 || l.reads > 1 || l.loads > 1 {
 				t.Fatalf("session opened %t, error %v, opens %d, reads %d, loads %d", session != nil, err, l.opens, l.reads, l.loads)
 			}
 		})
@@ -86,7 +103,8 @@ func TestLocalRefusalsBeforeConnecting(t *testing.T) {
 
 type changingMember struct {
 	*member
-	before, after func()
+	before func()
+	after  func()
 }
 
 func (m changingMember) Join(ctx context.Context, digest string) error {
@@ -100,20 +118,24 @@ func TestLocalRechecksAfterJoiningBeforeOpeningTools(t *testing.T) {
 	for _, when := range []string{"replace before join", "withdraw after join", "read error after join"} {
 		t.Run(when, func(t *testing.T) {
 			l, e, opener := localOpening(t)
-			l.members[0] = changingMember{member: e.member, before: func() {
-				if when == "replace before join" {
-					l.pointer.File = "/other/computer-go-launch.json"
-				}
-			}, after: func() {
-				switch when {
-				case "withdraw after join":
-					l.pointer = nil
-				case "read error after join":
-					l.readErr = errStep
-				}
-			}}
+			l.members[0] = changingMember{
+				member: e.member,
+				before: func() {
+					if when == "replace before join" {
+						l.pointer.File = "/other/computer-go-launch.json"
+					}
+				},
+				after: func() {
+					switch when {
+					case "withdraw after join":
+						l.pointer = nil
+					case "read error after join":
+						l.readErr = errStep
+					}
+				},
+			}
 			session, err := opener.OpenLocal(t.Context())
-			if err != client.ErrNoLaunch || session != nil || e.session.Member != nil {
+			if err != clientport.ErrNoLaunch || session != nil || e.session.Member != nil {
 				t.Fatalf("error %v, session opened %t, tools opened %t", err, session != nil, e.session.Member != nil)
 			}
 			if l.reads != 2 || l.loads != 1 || l.opens != 1 || e.joined != l.launch.SHA256 || !slices.Equal(e.left, []bool{false}) || e.closed != 1 {
@@ -149,20 +171,22 @@ func TestLocalSessionsLeaveIndependently(t *testing.T) {
 }
 
 type journal struct {
-	client.MemberLog
-	calls []client.LogCall
+	clientport.MemberLog
+	calls []clientport.LogCall
 }
 
-func (j *journal) Begin(call client.LogCall) func(*document.Object) {
+func (j *journal) Begin(call clientport.LogCall) func(*document.Object) {
 	j.calls = append(j.calls, call)
 	return func(*document.Object) {}
 }
 
 func (j *journal) Close(context.Context) {}
 
-type journals struct{ opened []*journal }
+type journals struct {
+	opened []*journal
+}
 
-func (j *journals) Open(context.Context, client.Member, identity.Binding) (client.MemberLog, error) {
+func (j *journals) Open(context.Context, clientport.Member, identity.Binding) (clientport.MemberLog, error) {
 	log := &journal{}
 	j.opened = append(j.opened, log)
 	return log, nil
@@ -174,24 +198,30 @@ func (callIDs) NewID() (string, error) {
 	return "ffffffff-0000-4000-9000-000000000000", nil
 }
 
-type answeringMember struct{ *member }
+type answeringMember struct {
+	*member
+}
 
 func (m answeringMember) Capabilities() []string {
 	return []string{"computer.connector.verification"}
 }
 
-func (m answeringMember) Call(_ context.Context, call client.MemberCall) (client.MemberAnswer, error) {
+func (m answeringMember) Call(_ context.Context, call clientport.MemberCall) (clientport.MemberAnswer, error) {
 	call.Placed()
 	call.Arrived()
-	return client.MemberAnswer{}, errStep
+	return clientport.MemberAnswer{}, errStep
 }
 
 func TestContractAndLocalCallsHaveTheirOwnLogSources(t *testing.T) {
 	l, e, opener := localOpening(t)
 	other, _, _ := opening(t, "")
-	l.members = []client.Member{answeringMember{e.member}, answeringMember{other.member}}
+	l.members = []clientport.Member{answeringMember{e.member}, answeringMember{other.member}}
 	logs := &journals{}
-	opener.dependencies.Tools = registry.New(registry.Deps{Client: identity.ChatGPT, Logs: logs, IDs: callIDs{}})
+	opener.dependencies.Tools = registrycap.New(registrycap.Deps{
+		Client: identity.ChatGPT,
+		Logs:   logs,
+		IDs:    callIDs{},
+	})
 	contract, err := opener.Open(t.Context(), "contract")
 	if err != nil || l.reads != 0 || l.file != "contract" {
 		t.Fatal(err, l.reads, l.file)

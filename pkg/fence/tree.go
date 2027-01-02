@@ -33,7 +33,10 @@ const (
 // reaper of all of them: an orphan of any depth becomes its child, so having no
 // child left proves that nothing of the command is left.
 type tree struct {
-	exited, stopping, asked, told bool
+	exited   bool
+	stopping bool
+	asked    bool
+	told     bool
 	// alone is a command that ended before any stop: nothing stops it any more.
 	alone bool
 	// left is such a command that left processes behind.

@@ -13,8 +13,8 @@ import (
 
 	deliverycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -25,10 +25,11 @@ import (
 const deliveryOperation = "00000000-0000-4000-8000-000000000003"
 
 type deliveryStoreFixture struct {
-	value        delivery.Snapshot
-	reads, saves int
-	saveFault    string
-	beforeSave   func(delivery.Change)
+	value      delivery.Snapshot
+	reads      int
+	saves      int
+	saveFault  string
+	beforeSave func(delivery.Change)
 }
 
 func copyDeliverySnapshot(v delivery.Snapshot) delivery.Snapshot {
@@ -60,7 +61,10 @@ func (s *deliveryStoreFixture) CompareAndSet(_ context.Context, c delivery.Chang
 		return delivery.Saved{Written: document.Unknown}, errors.New("lost publication")
 	}
 	copy := copyDeliverySnapshot(s.value)
-	return delivery.Saved{Written: document.Committed, Readback: &copy}, nil
+	return delivery.Saved{
+		Written:  document.Committed,
+		Readback: &copy,
+	}, nil
 }
 
 // deliveryRoot is the composed delivery owner over its mutation owner. The
@@ -70,37 +74,48 @@ type deliveryRoot struct {
 	mutations *SettingsMutationIngress
 }
 
-func (s deliveryRoot) observe(ctx context.Context, pending delivery.Pending) (capability.FolderOffer, error) {
+func (s deliveryRoot) observe(ctx context.Context, pending delivery.Pending) (capabilityport.FolderOffer, error) {
 	return offerOf(s.owner.Observe(ctx, pending))
 }
 
 func (s deliveryRoot) acknowledge(ctx context.Context, receipt string, pending delivery.Pending) error {
-	return s.owner.Acknowledge(ctx, capability.FolderReceipt{ID: receipt, Pending: pending})
+	return s.owner.Acknowledge(ctx, capabilityport.FolderReceipt{
+		ID:      receipt,
+		Pending: pending,
+	})
 }
 
 // offerOf is the offer of a call, the zero one of a refused one.
-func offerOf(offer *capability.FolderOffer, err error) (capability.FolderOffer, error) {
+func offerOf(offer *capabilityport.FolderOffer, err error) (capabilityport.FolderOffer, error) {
 	if err != nil {
-		return capability.FolderOffer{}, err
+		return capabilityport.FolderOffer{}, err
 	}
 	return *offer, nil
 }
 
 // pendingOf is a stored pending edit as the folder commands name it.
 func pendingOf(p delivery.Pending) delivery.Pending {
-	return delivery.Pending{Backend: p.Backend, OperationID: p.OperationID, ProfileID: p.ProfileID, WorkspaceID: p.WorkspaceID,
-		RelativePath: p.RelativePath, BeforeSHA256: p.BeforeSHA256, SubmittedAt: p.SubmittedAt, ComputerGeneration: p.ComputerGeneration}
+	return delivery.Pending{
+		Backend:            p.Backend,
+		OperationID:        p.OperationID,
+		ProfileID:          p.ProfileID,
+		WorkspaceID:        p.WorkspaceID,
+		RelativePath:       p.RelativePath,
+		BeforeSHA256:       p.BeforeSHA256,
+		SubmittedAt:        p.SubmittedAt,
+		ComputerGeneration: p.ComputerGeneration,
+	}
 }
 
 func (s deliveryRoot) freeze(ctx context.Context) error { return s.owner.FreezeForRetirement(ctx) }
 
-func composeDelivery(mutations *SettingsMutationIngress, store repo.DeliveryStore) (deliveryRoot, error) {
+func composeDelivery(mutations *SettingsMutationIngress, store repoport.DeliveryStore) (deliveryRoot, error) {
 	owner, err := newSettingsDelivery(mutations, store)
 	return deliveryRoot{owner, mutations}, err
 }
 
 // offered is an offer that carries an outcome and the ID to acknowledge it.
-func offered(o capability.FolderOffer) bool { return o.Phase != "" && o.Receipt.ID != "" }
+func offered(o capabilityport.FolderOffer) bool { return o.Phase != "" && o.Receipt.ID != "" }
 
 func deliveryFixture(t *testing.T) (deliveryRoot, *deliveryStoreFixture, *chatMutationJournal, *chatMutationNative, wire.ComputerSettingsEditRequest) {
 	t.Helper()
@@ -113,7 +128,15 @@ func deliveryFixture(t *testing.T) (deliveryRoot, *deliveryStoreFixture, *chatMu
 	m.computer.clock.(*computerClockFixture).now = time.Now().Truncate(time.Millisecond)
 	a.approval.ExpiresAt = m.computer.clock.Now().Add(time.Hour)
 	in.Publication = m.computer.approve(a.approval)
-	store := &deliveryStoreFixture{value: delivery.Snapshot{Revision: 8, Current: delivery.Identity{ProfileID: m.computer.peer.ProfileId, OwnerID: m.computer.ownerID, ComputerID: m.computer.computerID, Generation: 3}}}
+	store := &deliveryStoreFixture{value: delivery.Snapshot{
+		Revision: 8,
+		Current: delivery.Identity{
+			ProfileID:  m.computer.peer.ProfileId,
+			OwnerID:    m.computer.ownerID,
+			ComputerID: m.computer.computerID,
+			Generation: 3,
+		},
+	}}
 	root, err := composeDelivery(m, store)
 	if err != nil {
 		t.Fatal(err)
@@ -125,9 +148,28 @@ func TestSettingsDeliveryRootRestoredOriginalGeneration(t *testing.T) {
 	s, store, j, n, in := deliveryFixture(t)
 	pending := deliveryPendingFixture(store, in)
 	store.value.Pending = &pending
-	binding := mutation.Binding{Identity: mutation.Identity{Scope: mutation.ScopeOwnerSettings, OperationID: pending.OperationID, OwnerID: store.value.Current.OwnerID, ProfileID: pending.ProfileID, ComputerID: store.value.Current.ComputerID}, WorkspaceID: pending.WorkspaceID, RelativePath: pending.RelativePath, ComputerGeneration: pending.ComputerGeneration, RequestDigest: strings.Repeat("c", 64)}
+	binding := mutation.Binding{
+		Identity: mutation.Identity{
+			Scope:       mutation.ScopeOwnerSettings,
+			OperationID: pending.OperationID,
+			OwnerID:     store.value.Current.OwnerID,
+			ProfileID:   pending.ProfileID,
+			ComputerID:  store.value.Current.ComputerID,
+		},
+		WorkspaceID:        pending.WorkspaceID,
+		RelativePath:       pending.RelativePath,
+		ComputerGeneration: pending.ComputerGeneration,
+		RequestDigest:      strings.Repeat("c", 64),
+	}
 	beforeHash := pending.BeforeSHA256
-	record, err := mutation.Restore(binding, mutation.Completed, &mutation.Receipt{Operation: mutation.EditKind, RelativePath: binding.RelativePath, Bytes: 17, Replacements: 1, BeforeSHA256: &beforeHash, AfterSHA256: strings.Repeat("b", 64)}, nil)
+	record, err := mutation.Restore(binding, mutation.Completed, &mutation.Receipt{
+		Operation:    mutation.EditKind,
+		RelativePath: binding.RelativePath,
+		Bytes:        17,
+		Replacements: 1,
+		BeforeSHA256: &beforeHash,
+		AfterSHA256:  strings.Repeat("b", 64),
+	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +203,16 @@ func TestSettingsDeliveryRootRestoredOriginalGeneration(t *testing.T) {
 }
 
 func deliveryPendingFixture(store *deliveryStoreFixture, in wire.ComputerSettingsEditRequest) delivery.Pending {
-	return delivery.Pending{Backend: "go-owner-v2", OperationID: deliveryOperation, ProfileID: store.value.Current.ProfileID, WorkspaceID: in.WorkspaceId, RelativePath: in.RelativePath, ComputerGeneration: 3, BeforeSHA256: in.ExpectedSHA256, SubmittedAt: "2026-10-04T00:00:00.123456789Z"}
+	return delivery.Pending{
+		Backend:            "go-owner-v2",
+		OperationID:        deliveryOperation,
+		ProfileID:          store.value.Current.ProfileID,
+		WorkspaceID:        in.WorkspaceId,
+		RelativePath:       in.RelativePath,
+		ComputerGeneration: 3,
+		BeforeSHA256:       in.ExpectedSHA256,
+		SubmittedAt:        "2026-10-04T00:00:00.123456789Z",
+	}
 }
 
 func TestSettingsDeliveryRootRefusesIncompleteComposition(t *testing.T) {
@@ -170,7 +221,7 @@ func TestSettingsDeliveryRootRefusesIncompleteComposition(t *testing.T) {
 	*rootless.held = mutationcap.Deps{}
 	for name, attempt := range map[string]struct {
 		mutations *SettingsMutationIngress
-		store     repo.DeliveryStore
+		store     repoport.DeliveryStore
 	}{
 		"mutations": {nil, store},
 		"computer":  {rootless, store},
@@ -207,9 +258,28 @@ func TestSettingsDeliveryRootRetirementObservesRetainedPending(t *testing.T) {
 		s, store, j, n, in := deliveryFixture(t)
 		pending := deliveryPendingFixture(store, in)
 		store.value.Pending = &pending
-		binding := mutation.Binding{Identity: mutation.Identity{Scope: mutation.ScopeOwnerSettings, OperationID: pending.OperationID, OwnerID: store.value.Current.OwnerID, ProfileID: pending.ProfileID, ComputerID: store.value.Current.ComputerID}, WorkspaceID: pending.WorkspaceID, RelativePath: pending.RelativePath, ComputerGeneration: pending.ComputerGeneration, RequestDigest: strings.Repeat("c", 64)}
+		binding := mutation.Binding{
+			Identity: mutation.Identity{
+				Scope:       mutation.ScopeOwnerSettings,
+				OperationID: pending.OperationID,
+				OwnerID:     store.value.Current.OwnerID,
+				ProfileID:   pending.ProfileID,
+				ComputerID:  store.value.Current.ComputerID,
+			},
+			WorkspaceID:        pending.WorkspaceID,
+			RelativePath:       pending.RelativePath,
+			ComputerGeneration: pending.ComputerGeneration,
+			RequestDigest:      strings.Repeat("c", 64),
+		}
 		beforeHash := pending.BeforeSHA256
-		record, err := mutation.Restore(binding, mutation.Completed, &mutation.Receipt{Operation: mutation.EditKind, RelativePath: binding.RelativePath, Bytes: 17, Replacements: 1, BeforeSHA256: &beforeHash, AfterSHA256: strings.Repeat("b", 64)}, nil)
+		record, err := mutation.Restore(binding, mutation.Completed, &mutation.Receipt{
+			Operation:    mutation.EditKind,
+			RelativePath: binding.RelativePath,
+			Bytes:        17,
+			Replacements: 1,
+			BeforeSHA256: &beforeHash,
+			AfterSHA256:  strings.Repeat("b", 64),
+		}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

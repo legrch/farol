@@ -7,7 +7,7 @@ import (
 	"sync"
 
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/pkg/profile"
@@ -31,10 +31,18 @@ const MaxResults = turn.MaxRequests
 const MaxResultBytes = 8192
 const MaxTotalBytes = MaxResults * MaxResultBytes
 
-type Limits struct{ Results, ResultBytes, TotalBytes int }
+type Limits struct {
+	Results     int
+	ResultBytes int
+	TotalBytes  int
+}
 
 func TextLimits() Limits {
-	return Limits{Results: MaxResults, ResultBytes: MaxResultBytes, TotalBytes: MaxTotalBytes}
+	return Limits{
+		Results:     MaxResults,
+		ResultBytes: MaxResultBytes,
+		TotalBytes:  MaxTotalBytes,
+	}
 }
 
 const (
@@ -55,25 +63,45 @@ func (e *Failure) Error() string {
 func (e *Failure) Unwrap() error { return e.Code }
 
 func resultFailure(c Code, unknown bool) error {
-	return &Failure{Code: c, OutcomeUnknown: unknown}
+	return &Failure{
+		Code:           c,
+		OutcomeUnknown: unknown,
+	}
 }
 
 // Root is trusted boot input. Path names the already qualified Chat root.
 // The adapter owns only its fixed chat-results child.
 type Root struct {
-	Path, ProfileID string
-	Identity        journal.Root
+	Path      string
+	ProfileID string
+	Identity  journal.Root
 }
 
 // RootOf maps the chat profile root the start verified to the open result root.
 func RootOf(chat profile.Root) Root {
-	return Root{Path: chat.Path, ProfileID: chat.ProfileID, Identity: journal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}}
+	return Root{
+		Path:      chat.Path,
+		ProfileID: chat.ProfileID,
+		Identity: journal.Root{
+			Device:   chat.Device,
+			Inode:    chat.Inode,
+			OwnerUID: chat.OwnerUID,
+		},
+	}
 }
 
 // RetiredRootOf maps the bound profile root and the chat owner to the root of
 // the retired archive, which lives beside the profile rather than in Chat.
 func RetiredRootOf(binding profile.Binding, profileID string, owner uint32) Root {
-	return Root{Path: binding.Root, ProfileID: profileID, Identity: journal.Root{Device: binding.Device, Inode: binding.Inode, OwnerUID: owner}}
+	return Root{
+		Path:      binding.Root,
+		ProfileID: profileID,
+		Identity: journal.Root{
+			Device:   binding.Device,
+			Inode:    binding.Inode,
+			OwnerUID: owner,
+		},
+	}
 }
 
 // resultStorage is private: fixtures exercise codec/publication failure without
@@ -90,24 +118,33 @@ type resultStorage interface {
 // Repo holds one exclusive lifetime claim. Loaded records are historical data;
 // only publications known successful in this live owner qualify duplicate Retain.
 type Repo struct {
-	mu                 sync.Mutex
-	lifetime           context.Context
-	root               Root
-	scope              journal.Scope
-	limits             Limits
-	disk               resultStorage
-	known              map[string]journal.ResultPublication
-	poisoned, closed   bool
-	fenceErr, closeErr error
+	mu       sync.Mutex
+	lifetime context.Context
+	root     Root
+	scope    journal.Scope
+	limits   Limits
+	disk     resultStorage
+	known    map[string]journal.ResultPublication
+	poisoned bool
+	closed   bool
+	fenceErr error
+	closeErr error
 }
 
-var _ repo.DurableResults = (*Repo)(nil)
+var _ repoport.DurableResults = (*Repo)(nil)
 
 func validResultComposition(ctx, lifetime context.Context, root Root, scope journal.Scope, limits Limits, mode string) bool {
 	return !nilContext(ctx) && !nilContext(lifetime) && ctx.Err() == nil && lifetime.Err() == nil && opaque.Valid(root.ProfileID) && root.ProfileID == scope.ProfileID && opaque.Valid(scope.BackendGeneration) && root.Identity.Device != 0 && root.Identity.Inode != 0 && (mode == "create" || mode == "open") && limits.Results > 0 && limits.Results <= MaxResults && limits.ResultBytes > 0 && limits.ResultBytes <= MaxResultBytes && limits.TotalBytes >= limits.ResultBytes && limits.TotalBytes <= MaxTotalBytes
 }
 func newResultOwner(ctx, lifetime context.Context, root Root, scope journal.Scope, limits Limits, disk resultStorage) (*Repo, error) {
-	n := &Repo{lifetime: lifetime, root: root, scope: scope, limits: limits, disk: disk, known: make(map[string]journal.ResultPublication)}
+	n := &Repo{
+		lifetime: lifetime,
+		root:     root,
+		scope:    scope,
+		limits:   limits,
+		disk:     disk,
+		known:    make(map[string]journal.ResultPublication),
+	}
 	_, _, err := n.scan(ctx)
 	if err != nil {
 		_ = n.Close()

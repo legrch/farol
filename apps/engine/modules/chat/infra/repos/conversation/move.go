@@ -8,8 +8,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"golang.org/x/sys/unix"
+
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 )
 
 // asideNames is how many records one directory can keep set aside.
@@ -34,9 +35,9 @@ func untoldName(number int) string {
 // beside it, under its untold name, and syncs the directory. The entry itself
 // moves: it is not read, a link is not followed, and nothing is replaced or
 // removed.
-func (r *Repo) SetAside(ctx context.Context) repo.SavedConversationWrite {
+func (r *Repo) SetAside(ctx context.Context) repoport.SavedConversationWrite {
 	if ctx.Err() != nil {
-		return repo.SavedConversationRefused
+		return repoport.SavedConversationRefused
 	}
 	records, err := r.changing()
 	if err != nil {
@@ -51,7 +52,7 @@ func (r *Repo) SetAside(ctx context.Context) repo.SavedConversationWrite {
 			continue
 		}
 		if !errors.Is(err, unix.ENOENT) {
-			return repo.SavedConversationRefused
+			return repoport.SavedConversationRefused
 		}
 		err = r.system.moveAside(records.descriptor(), name, untoldName(number))
 		switch {
@@ -62,11 +63,11 @@ func (r *Repo) SetAside(ctx context.Context) repo.SavedConversationWrite {
 		}
 		// The entry still at the name proves that nothing moved.
 		if unix.Fstatat(records.descriptor(), name, &entry, unix.AT_SYMLINK_NOFOLLOW) != nil {
-			return repo.SavedConversationUnproven
+			return repoport.SavedConversationUnproven
 		}
-		return repo.SavedConversationRefused
+		return repoport.SavedConversationRefused
 	}
-	return repo.SavedConversationRefused
+	return repoport.SavedConversationRefused
 }
 
 // Untold reports whether a file that was set aside still has its untold name.
@@ -84,9 +85,9 @@ func (r *Repo) Untold(ctx context.Context) (bool, error) {
 }
 
 // Told gives every file set aside its plain name: the owner was told.
-func (r *Repo) Told(ctx context.Context) repo.SavedConversationWrite {
+func (r *Repo) Told(ctx context.Context) repoport.SavedConversationWrite {
 	if ctx.Err() != nil {
-		return repo.SavedConversationRefused
+		return repoport.SavedConversationRefused
 	}
 	records, err := r.changing()
 	if err != nil {
@@ -95,16 +96,16 @@ func (r *Repo) Told(ctx context.Context) repo.SavedConversationWrite {
 	defer records.file.Close()
 	numbers, err := untold(records)
 	if err != nil {
-		return repo.SavedConversationRefused
+		return repoport.SavedConversationRefused
 	}
 	for index, number := range numbers {
 		from := untoldName(number)
 		if err := r.system.moveAside(records.descriptor(), from, asideName(number)); err != nil {
 			var entry unix.Stat_t
 			if index == 0 && unix.Fstatat(records.descriptor(), from, &entry, unix.AT_SYMLINK_NOFOLLOW) == nil {
-				return repo.SavedConversationRefused
+				return repoport.SavedConversationRefused
 			}
-			return repo.SavedConversationUnproven
+			return repoport.SavedConversationUnproven
 		}
 	}
 	return r.settle(records)

@@ -4,22 +4,25 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
+	"github.com/legrch/netgex/rpc"
+
+	ownersvc "github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // Owned are the operations of the owner.
 type Owned interface {
-	List(context.Context, owner.ListQuery) (*owner.ListResult, error)
-	Release(context.Context, owner.ReleaseCommand) (*owner.ReleaseResult, error)
-	Stop(context.Context, owner.StopCommand) (*owner.StopResult, error)
+	List(context.Context, ownersvc.ListQuery) (*ownersvc.ListResult, error)
+	Release(context.Context, ownersvc.ReleaseCommand) (*ownersvc.ReleaseResult, error)
+	Stop(context.Context, ownersvc.StopCommand) (*ownersvc.StopResult, error)
 }
 
 // Owner holds the owner's operations.
-type Owner struct{ owned Owned }
+type Owner struct {
+	owned Owned
+}
 
 // NewOwner returns the owner's server over owned.
 func NewOwner(owned Owned) *Owner {

@@ -18,7 +18,10 @@ func TestSourceOnlyConnectionEpochChangeFencesBeforeMutation(t *testing.T) {
 	c, f := newFixture(t)
 	f.beforeReply = func(q fixtureRequest, conn net.Conn, _ *bufio.Reader) error {
 		if q.method == "model/list" {
-			raw, _ := json.Marshal(map[string]any{"method": "account/updated", "params": map[string]any{}})
+			raw, _ := json.Marshal(map[string]any{
+				"method": "account/updated",
+				"params": map[string]any{},
+			})
 			return fixtureSend(conn, 1, raw)
 		}
 		return nil
@@ -30,8 +33,10 @@ func TestSourceOnlyConnectionEpochChangeFencesBeforeMutation(t *testing.T) {
 }
 func TestAccountNotices(t *testing.T) {
 	for _, tc := range []struct {
-		name, method, params string
-		changed              bool
+		name    string
+		method  string
+		params  string
+		changed bool
 	}{
 		{"same owner, route known", "account/updated", `{"authMode":"chatgpt","reason":"workspaceRoutingReady"}`, false},
 		{"no reason", "account/updated", `{"authMode":"chatgpt","reason":null}`, true},
@@ -56,8 +61,14 @@ func TestCreateGoesOnAfterTheRouteNotice(t *testing.T) {
 		if q.method != "model/list" && q.method != "thread/start" && q.method != "turn/start" {
 			return nil
 		}
-		raw, _ := json.Marshal(map[string]any{"method": "account/updated", "params": map[string]any{
-			"authMode": "chatgpt", "planType": "pro", "reason": "workspaceRoutingReady"}})
+		raw, _ := json.Marshal(map[string]any{
+			"method": "account/updated",
+			"params": map[string]any{
+				"authMode": "chatgpt",
+				"planType": "pro",
+				"reason":   "workspaceRoutingReady",
+			},
+		})
 		return fixtureSend(conn, 1, raw)
 	}
 	r, err := c.Create(context.Background(), dispatch(c.selection, "route-known"), func(task.Reference) error { return nil })
@@ -71,7 +82,11 @@ func TestSourceOnlySharedConsentIsUnanswered(t *testing.T) {
 			c, f := newFixture(t)
 			f.beforeReply = func(q fixtureRequest, conn net.Conn, _ *bufio.Reader) error {
 				if q.method == "model/list" {
-					raw, _ := json.Marshal(map[string]any{"id": "unowned-consent", "method": method, "params": map[string]any{}})
+					raw, _ := json.Marshal(map[string]any{
+						"id":     "unowned-consent",
+						"method": method,
+						"params": map[string]any{},
+					})
 					return fixtureSend(conn, 1, raw)
 				}
 				return nil
@@ -91,7 +106,11 @@ func TestSourceOnlyUnownedServerRequestGetsNoApproval(t *testing.T) {
 		if q.method != "model/list" {
 			return nil
 		}
-		raw, _ := json.Marshal(map[string]any{"id": "unowned-tool", "method": "item/tool/call", "params": map[string]any{}})
+		raw, _ := json.Marshal(map[string]any{
+			"id":     "unowned-tool",
+			"method": "item/tool/call",
+			"params": map[string]any{},
+		})
 		if err := fixtureSend(conn, 1, raw); err != nil {
 			return err
 		}
@@ -185,7 +204,14 @@ func newStopOnlyFixture(t *testing.T, status *string) (*Client, *pipeFixture) {
 		}
 		return v, drop
 	}
-	c, err := New(Options{Selection: s, Interrupt: interruptQualification(s), Boundary: f, Now: func() time.Time { return s.GrantedAt.Add(time.Minute) }, Recheck: func(context.Context, task.Binding) error { return nil }, RecheckDispatch: fixtureDispatchCheck})
+	c, err := New(Options{
+		Selection:       s,
+		Interrupt:       interruptQualification(s),
+		Boundary:        f,
+		Now:             func() time.Time { return s.GrantedAt.Add(time.Minute) },
+		Recheck:         func(context.Context, task.Binding) error { return nil },
+		RecheckDispatch: fixtureDispatchCheck,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +226,12 @@ func TestSourceOnlyAStopOnlySelectionTakesNoProofThatStartsATurn(t *testing.T) {
 		"follow-up": func(o *Options) { o.Followup = followupQualification(s) },
 		"message":   func(o *Options) { o.Message = messageQualification(s) },
 	} {
-		o := Options{Selection: s, Boundary: &pipeFixture{selection: s}, Now: time.Now, Recheck: func(context.Context, task.Binding) error { return nil }}
+		o := Options{
+			Selection: s,
+			Boundary:  &pipeFixture{selection: s},
+			Now:       time.Now,
+			Recheck:   func(context.Context, task.Binding) error { return nil },
+		}
 		mutate(&o)
 		if c, err := New(o); c != nil || !errors.Is(err, domain.ErrInvalid) {
 			t.Fatal(name, c, err)
@@ -264,8 +295,9 @@ func TestSourceOnlyAStopOnlySelectionStartsSteersAndReadsNothing(t *testing.T) {
 func TestSourceOnlyAStopNeedsNoListAndTheExactThreadAndTurn(t *testing.T) {
 	status := "inProgress"
 	for name, tc := range map[string]struct {
-		field, value string
-		stopped      bool
+		field   string
+		value   string
+		stopped bool
 	}{
 		"as it was":       {"", "", true},
 		"another project": {"projectId", "other", true},

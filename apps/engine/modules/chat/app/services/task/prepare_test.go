@@ -11,12 +11,26 @@ import (
 func TestPrepareHandsTheValuesOn(t *testing.T) {
 	held := &one{}
 	s := over(t, held)
-	got, err := s.Prepare(ctx, PrepareCommand{ID: "id", Shown: "shown", Kind: operation.Readonly, Workspace: "w", Facts: task.Facts{Build: "build"}, Paths: []string{"/a"}})
+	got, err := s.Prepare(ctx, PrepareCommand{
+		ID:        "id",
+		Shown:     "shown",
+		Kind:      operation.Readonly,
+		Workspace: "w",
+		Facts:     task.Facts{Build: "build"},
+		Paths:     []string{"/a"},
+	})
 	if err != nil || !got.Until.Equal(until) || len(got.Files) != 1 || !slices.Equal(held.asked, []any{"id", "shown", operation.Readonly, "w", "build", "/a"}) {
 		t.Fatal(got, held.asked, err)
 	}
 	held.err = refused
-	if got, err := s.Prepare(ctx, PrepareCommand{ID: "id", Shown: "shown", Kind: operation.Readonly, Workspace: "w", Facts: task.Facts{Build: "build"}, Paths: []string{"/a"}}); got != nil || err != refused {
+	if got, err := s.Prepare(ctx, PrepareCommand{
+		ID:        "id",
+		Shown:     "shown",
+		Kind:      operation.Readonly,
+		Workspace: "w",
+		Facts:     task.Facts{Build: "build"},
+		Paths:     []string{"/a"},
+	}); got != nil || err != refused {
 		t.Fatal(got, err)
 	}
 }

@@ -8,8 +8,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 )
 
 var errAccountUnavailable = errors.New("chat_account_unavailable")
@@ -17,17 +17,23 @@ var errAccountUnavailable = errors.New("chat_account_unavailable")
 // account keeps the private grant of one explicit approval. A legacy
 // unqualified route does not acquire account authority by omission.
 type account struct {
-	scope      conversation.AccountScope
-	owner      *conversation.Account
-	grant      *conversation.AccountGrant
+	scope      conversationpeer.AccountScope
+	owner      *conversationpeer.Account
+	grant      *conversationpeer.AccountGrant
 	approvalID string
 }
 
 // Approve grants the observed principal; a policy refusal stays known.
-func (a *account) Approve(ctx context.Context, approvalID string, revision uint64, seen peer.IntentObservation) error {
-	grant, err := a.owner.Approve(ctx, approvalID, revision, conversation.AccountSnapshot{State: seen.State, Source: seen.Source, PrincipalKey: seen.PrincipalKey, ObservedAtMillis: seen.ObservedAtMillis, ExpiresAtMillis: seen.ExpiresAtMillis})
+func (a *account) Approve(ctx context.Context, approvalID string, revision uint64, seen peerport.IntentObservation) error {
+	grant, err := a.owner.Approve(ctx, approvalID, revision, conversationpeer.AccountSnapshot{
+		State:            seen.State,
+		Source:           seen.Source,
+		PrincipalKey:     seen.PrincipalKey,
+		ObservedAtMillis: seen.ObservedAtMillis,
+		ExpiresAtMillis:  seen.ExpiresAtMillis,
+	})
 	if err != nil {
-		var refusal conversation.AccountRefusal
+		var refusal conversationpeer.AccountRefusal
 		if errors.As(err, &refusal) {
 			return domain.IntentRefusal(refusal)
 		}
@@ -40,7 +46,7 @@ func (a *account) Approve(ctx context.Context, approvalID string, revision uint6
 // Guard takes an immutable fact copy before the outer guards. That read cannot
 // authorize a Send: the later Chat guard independently checks the same entire
 // verification.
-func (a *account) Guard(ctx context.Context, current peer.IntentSend) (peer.CurrentTaskAdmission, error) {
+func (a *account) Guard(ctx context.Context, current peerport.IntentSend) (peerport.CurrentTaskAdmission, error) {
 	if a == nil || a.grant == nil || current == nil {
 		return nil, unavailable()
 	}
@@ -48,23 +54,39 @@ func (a *account) Guard(ctx context.Context, current peer.IntentSend) (peer.Curr
 	if err != nil || seen == nil {
 		return nil, unavailable()
 	}
-	return &guarded{grant: a.grant, scope: a.scope, approvalID: a.approvalID, current: current,
-		seen: conversation.AccountSnapshot{State: seen.State, Source: seen.Source, PrincipalKey: seen.PrincipalKey, ObservedAtMillis: seen.ObservedAtMillis, ExpiresAtMillis: seen.ExpiresAtMillis}}, nil
+	return &guarded{
+		grant:      a.grant,
+		scope:      a.scope,
+		approvalID: a.approvalID,
+		current:    current,
+		seen: conversationpeer.AccountSnapshot{
+			State:            seen.State,
+			Source:           seen.Source,
+			PrincipalKey:     seen.PrincipalKey,
+			ObservedAtMillis: seen.ObservedAtMillis,
+			ExpiresAtMillis:  seen.ExpiresAtMillis,
+		},
+	}, nil
 }
 
 func unavailable() error { return errAccountUnavailable }
 
-func accountScope(b conversation.Binding) conversation.AccountScope {
-	return conversation.AccountScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID}
+func accountScope(b conversationpeer.Binding) conversationpeer.AccountScope {
+	return conversationpeer.AccountScope{
+		ProfileID:         b.ProfileID,
+		BackendGeneration: b.BackendGeneration,
+		OwnerID:           b.OwnerID,
+		SessionID:         b.SessionID,
+	}
 }
 
 // guarded is one Send's admission under the account grant.
 type guarded struct {
-	grant      *conversation.AccountGrant
-	scope      conversation.AccountScope
+	grant      *conversationpeer.AccountGrant
+	scope      conversationpeer.AccountScope
 	approvalID string
-	seen       conversation.AccountSnapshot
-	current    peer.CurrentTaskAdmission
+	seen       conversationpeer.AccountSnapshot
+	current    peerport.CurrentTaskAdmission
 }
 
 // WithCurrent holds the grant around the exact Send. Computer and activation

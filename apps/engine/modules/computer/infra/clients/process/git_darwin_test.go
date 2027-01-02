@@ -134,7 +134,10 @@ func nativeCLTGitRuntimeResources(t *testing.T, python, security, installed bool
 		info, e := os.Lstat(p)
 		must(e)
 		st := info.Sys().(*syscall.Stat_t)
-		return authority.RootIdentity{Device: strconv.FormatUint(uint64(st.Dev), 10), Inode: strconv.FormatUint(st.Ino, 10)}
+		return authority.RootIdentity{
+			Device: strconv.FormatUint(uint64(st.Dev), 10),
+			Inode:  strconv.FormatUint(st.Ino, 10),
+		}
 	}
 	hash := func(p string) string {
 		b, e := os.ReadFile(p)
@@ -186,10 +189,16 @@ Path(proof).write_text('hook-ran\n')
 	if installed {
 		s.GitRuntimeResources = nil
 		s.HostRuntime = hostRuntime
-		s.Login = Login{User: "fixture", Shell: "/bin/bash", Path: os.Getenv("PATH")}
+		s.Login = Login{
+			User:  "fixture",
+			Shell: "/bin/bash",
+			Path:  os.Getenv("PATH"),
+		}
 		raw, e := os.ReadFile("../../../../../../../tooling/shell-platform.json")
 		must(e)
-		var base struct{ Executables []ExecutablePin }
+		var base struct {
+			Executables []ExecutablePin
+		}
 		must(json.Unmarshal(raw, &base))
 		s.Executables = base.Executables
 	}
@@ -279,7 +288,10 @@ case "$result" in *"Operation not permitted"*) ;; *) exit 77;; esac
 		// exclusion overlaps the selected root. Do not silently discard it.
 		excluded := s
 		approval := s.Snapshot.Approval.Clone()
-		approval.ExcludedPaths = append(approval.ExcludedPaths, authority.Exclusion{WorkspaceID: s.WorkspaceID, Path: filepath.Join(home, ".ssh")})
+		approval.ExcludedPaths = append(approval.ExcludedPaths, authority.Exclusion{
+			WorkspaceID: s.WorkspaceID,
+			Path:        filepath.Join(home, ".ssh"),
+		})
 		excluded.Snapshot.Approval = &approval
 		if _, err := compileSeatbelt(excluded, command); err == nil {
 			t.Fatal("explicit exclusion discarded")
@@ -383,7 +395,10 @@ func TestNativeRootScopedBashGit(t *testing.T) {
 		info, err := os.Lstat(path)
 		must(err)
 		id := info.Sys().(*syscall.Stat_t)
-		return authority.RootIdentity{Device: strconv.FormatUint(uint64(id.Dev), 10), Inode: strconv.FormatUint(id.Ino, 10)}
+		return authority.RootIdentity{
+			Device: strconv.FormatUint(uint64(id.Dev), 10),
+			Inode:  strconv.FormatUint(id.Ino, 10),
+		}
 	}
 	hash := func(path string) string {
 		t.Helper()
@@ -412,12 +427,18 @@ func TestNativeRootScopedBashGit(t *testing.T) {
 	s.MechanismSHA256 = hash(seatbeltExecutable)
 	s.Executables = nil
 	for _, path := range []string{"/bin/bash", "/bin/sh", "/bin/cat", gitPath} {
-		s.Executables = append(s.Executables, ExecutablePin{Path: path, SHA256: hash(path)})
+		s.Executables = append(s.Executables, ExecutablePin{
+			Path:   path,
+			SHA256: hash(path),
+		})
 	}
 	s.Snapshot.Participant.Grant.Workspaces[0].Root = root
 	s.Snapshot.Approval.Workspaces[0].Root = root
 	s.Snapshot.Approval.Workspaces[0].RootIdentity = identity(root)
-	for name, path := range map[string]string{"home": home, "git-tools": gitRoot} {
+	for name, path := range map[string]string{
+		"home":      home,
+		"git-tools": gitRoot,
+	} {
 		addRootScope(&s, name, path, authority.ReadAccess)
 		s.Snapshot.Approval.Workspaces[len(s.Snapshot.Approval.Workspaces)-1].RootIdentity = identity(path)
 	}
@@ -501,7 +522,11 @@ printf 'git-journey-completed\n'
 	if out.String() != "test-passed\ncommit="+commit+"\nlinked="+linkedCommit+"\ngit-journey-completed\n" {
 		t.Fatalf("coding journey did not reach its exact terminal: %q", out.String())
 	}
-	for path, expected := range map[string]string{"source.txt": "after\n", ".git/hook-proof": "hook-ran\n", ".env": "SYNTHETIC_PROJECT_VALUE=local\n"} {
+	for path, expected := range map[string]string{
+		"source.txt":      "after\n",
+		".git/hook-proof": "hook-ran\n",
+		".env":            "SYNTHETIC_PROJECT_VALUE=local\n",
+	} {
 		data, err := os.ReadFile(filepath.Join(root, path))
 		must(err)
 		if string(data) != expected {
@@ -560,7 +585,10 @@ func nativeRootScopedOrdinaryGitWorkflow(t *testing.T, pythonHook bool) {
 		if !ok {
 			t.Fatal("native filesystem identity unavailable")
 		}
-		return authority.RootIdentity{Device: strconv.FormatUint(uint64(id.Dev), 10), Inode: strconv.FormatUint(id.Ino, 10)}
+		return authority.RootIdentity{
+			Device: strconv.FormatUint(uint64(id.Dev), 10),
+			Inode:  strconv.FormatUint(id.Ino, 10),
+		}
 	}
 	hash := func(path string) string {
 		t.Helper()
@@ -635,12 +663,18 @@ printf 'project-PASS\n'
 	s.MechanismSHA256 = hash(seatbeltExecutable)
 	s.Executables = nil
 	for _, path := range []string{"/bin/bash", "/bin/sh", "/bin/cat", gitPath, "/usr/bin/env"} {
-		s.Executables = append(s.Executables, ExecutablePin{Path: path, SHA256: hash(path)})
+		s.Executables = append(s.Executables, ExecutablePin{
+			Path:   path,
+			SHA256: hash(path),
+		})
 	}
 	s.Snapshot.Participant.Grant.Workspaces[0].Root = root
 	s.Snapshot.Approval.Workspaces[0].Root = root
 	s.Snapshot.Approval.Workspaces[0].RootIdentity = identity(root)
-	for _, grant := range []struct{ name, path string }{{"home", home}, {"clt", gitRoot}} {
+	for _, grant := range []struct {
+		name string
+		path string
+	}{{"home", home}, {"clt", gitRoot}} {
 		addRootScope(&s, grant.name, grant.path, authority.ReadAccess)
 		s.Snapshot.Approval.Workspaces[len(s.Snapshot.Approval.Workspaces)-1].RootIdentity = identity(grant.path)
 	}
@@ -855,7 +889,10 @@ func TestNativeRootScopedUserGitSettings(t *testing.T) {
 			identity := func(name string) authority.RootIdentity {
 				var s syscall.Stat_t
 				must(syscall.Lstat(name, &s))
-				return authority.RootIdentity{Device: strconv.FormatUint(uint64(s.Dev), 10), Inode: strconv.FormatUint(s.Ino, 10)}
+				return authority.RootIdentity{
+					Device: strconv.FormatUint(uint64(s.Dev), 10),
+					Inode:  strconv.FormatUint(s.Ino, 10),
+				}
 			}
 			hash := func(name string) string {
 				raw, err := os.ReadFile(name)
@@ -866,7 +903,10 @@ func TestNativeRootScopedUserGitSettings(t *testing.T) {
 			home, root := filepath.Join(base, "home"), filepath.Join(base, "workspace")
 			must(os.MkdirAll(filepath.Join(home, ".config/git"), 0700))
 			must(os.Mkdir(root, 0700))
-			probe := rootScopedProbe{Reads: map[string]string{}, Writes: map[string]string{}}
+			probe := rootScopedProbe{
+				Reads:  map[string]string{},
+				Writes: map[string]string{},
+			}
 			original := map[string]string{}
 			for _, name := range []string{".gitconfig", ".config/git/config", ".config/git/ignore", ".config/git/attributes", "private.txt", ".config/git/unapproved"} {
 				file := filepath.Join(home, name)

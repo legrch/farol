@@ -7,9 +7,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -171,7 +171,7 @@ func TestAnUnconfirmedEndOfAnUnsentTurnStaysUnknown(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.unsent = "prepare"
-	j.hook = func(w repo.JournalWrite) {
+	j.hook = func(w repoport.JournalWrite) {
 		if w.Entry.Kind == "cancel" {
 			j.fault = "error"
 		}
@@ -201,8 +201,9 @@ func TestAReadThatWasNotHandedOutChangesNothing(t *testing.T) {
 // handingGate lets another goroutine read after every release by the writer.
 type handingGate struct {
 	owner.Gate
-	reading  atomic.Bool
-	ask, had chan struct{}
+	reading atomic.Bool
+	ask     chan struct{}
+	had     chan struct{}
 }
 
 func (g *handingGate) Unlock() {
@@ -223,7 +224,11 @@ func TestAnUnsentTurnEndsTogetherWithItsFrame(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.unsent = "prepare"
-	g := &handingGate{Gate: s.deps.Gate, ask: make(chan struct{}), had: make(chan struct{})}
+	g := &handingGate{
+		Gate: s.deps.Gate,
+		ask:  make(chan struct{}),
+		had:  make(chan struct{}),
+	}
 	s.deps.Gate = g
 	busy, ended := 0, 0
 	read := func() {
@@ -298,7 +303,7 @@ func TestOnlyAPreparationReportsThatEveryPageIsInUse(t *testing.T) {
 	if binding != nil || len(b.prepares) != 5 {
 		t.Fatal(binding, len(b.prepares))
 	}
-	classedAs(t, err, domain.ErrTurnCapacity, capability.ErrFull)
+	classedAs(t, err, domain.ErrTurnCapacity, capabilityport.ErrFull)
 
 	// The full queue of an admission is the same code and is not classified.
 	s, _, _, _ = conversationOwner(t)
@@ -323,7 +328,7 @@ func TestWhatNoBrowserWasGivenIsNamed(t *testing.T) {
 	if binding == nil || *binding != route("1") {
 		t.Fatal(binding)
 	}
-	classedAs(t, err, domain.ErrLifecycleUnavailable, client.ErrNotHandedOut)
+	classedAs(t, err, domain.ErrLifecycleUnavailable, clientport.ErrNotHandedOut)
 	b.unsent = ""
 	live, err := c.Create(ctx, input("2"))
 	if err != nil {
@@ -333,7 +338,7 @@ func TestWhatNoBrowserWasGivenIsNamed(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.unsent = "send"
-	classedAs(t, live.Send(ctx, 100), domain.ErrLifecycleUnavailable, client.ErrNotHandedOut)
+	classedAs(t, live.Send(ctx, 100), domain.ErrLifecycleUnavailable, clientport.ErrNotHandedOut)
 }
 
 // A consumer that never confirms its promotion leaves it outside the queue, so

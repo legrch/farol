@@ -8,7 +8,9 @@ type observer interface {
 	Observe(context.Context) (bool, <-chan struct{}, error)
 }
 
-type Server struct{ owner observer }
+type Server struct {
+	owner observer
+}
 
 func New(owner observer) *Server {
 	return &Server{owner: owner}
@@ -26,5 +28,8 @@ func (c *Server) Observe(ctx context.Context, _ ObserveRequest) (*ObserveRespons
 	if err != nil {
 		return nil, err
 	}
-	return &ObserveResponse{OutcomeUnknown: unknown, Changed: changed}, nil
+	return &ObserveResponse{
+		OutcomeUnknown: unknown,
+		Changed:        changed,
+	}, nil
 }

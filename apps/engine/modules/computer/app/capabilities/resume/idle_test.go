@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 )
 
 func TestSleepHoldsRunsUntilWake(t *testing.T) {
@@ -38,7 +38,7 @@ func TestRunsHappenOneAtATimeInOrder(t *testing.T) {
 	w := compose(t, older(ready()))
 	var under, most int
 	var order []string
-	w.verify = func(_ context.Context, check capability.ResumeVerification) capability.ResumeAnswer {
+	w.verify = func(_ context.Context, check capabilityport.ResumeVerification) capabilityport.ResumeAnswer {
 		w.set(func() { under++; most = max(most, under); order = append(order, check.WorkspaceID) })
 		time.Sleep(5 * time.Millisecond)
 		w.set(func() { under-- })

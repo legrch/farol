@@ -10,7 +10,12 @@ import (
 // may ask it while the root's gates are held.
 func TestIdentityReadsTheRootEachTimeWithoutAGate(t *testing.T) {
 	h := newHarness(t)
-	h.identity = authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
+	h.identity = authority.PublicationIdentity{
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+		OwnerID:           "owner",
+		ComputerID:        "computer",
+	}
 	h.fence.Lock()
 	defer h.fence.Unlock()
 	h.state.Lock()

@@ -16,11 +16,25 @@ const output = "codex-cli 0.153.4\n"
 // The proofs that the desktop's inspectors gave for the very same bytes. The
 // owner's saved proof of a host is one of these digests, so they must not move.
 var desktop = codex.Probed{
-	Version: "0.153.4", Protocol: codex.Protocol, SchemaSHA256: "0edade1ef06e8eed602abda5671b7c4a49c1b1cdce3fd923ad2a5a4eecb23afc",
-	Handoff:   codex.Witness{BaseSchemaSHA256: "0edade1ef06e8eed602abda5671b7c4a49c1b1cdce3fd923ad2a5a4eecb23afc", SchemaSHA256: "5a0441f0dd116e65cce4e1cfc1e4a4b17a852bd6351386a3e8c7dcc4df293b4c"},
-	Followup:  codex.Witness{BaseSchemaSHA256: "5a0441f0dd116e65cce4e1cfc1e4a4b17a852bd6351386a3e8c7dcc4df293b4c", SchemaSHA256: "d69ef2375ec8ce20e17c3c5bb0096951a26adf1ea6781a425dfba578ea93812e"},
-	Message:   codex.Witness{BaseSchemaSHA256: "5a0441f0dd116e65cce4e1cfc1e4a4b17a852bd6351386a3e8c7dcc4df293b4c", SchemaSHA256: "93619cc3112d25dd3957bfbfa8805f220129a987b51c71ebd848aa44473d7872"},
-	Interrupt: codex.Witness{BaseSchemaSHA256: "5a0441f0dd116e65cce4e1cfc1e4a4b17a852bd6351386a3e8c7dcc4df293b4c", SchemaSHA256: "2caa57150d6a9a669fece147ca06fa1b9006406cb5f8be035610a7c159eba59b"},
+	Version:      "0.153.4",
+	Protocol:     codex.Protocol,
+	SchemaSHA256: "0edade1ef06e8eed602abda5671b7c4a49c1b1cdce3fd923ad2a5a4eecb23afc",
+	Handoff: codex.Witness{
+		BaseSchemaSHA256: "0edade1ef06e8eed602abda5671b7c4a49c1b1cdce3fd923ad2a5a4eecb23afc",
+		SchemaSHA256:     "5a0441f0dd116e65cce4e1cfc1e4a4b17a852bd6351386a3e8c7dcc4df293b4c",
+	},
+	Followup: codex.Witness{
+		BaseSchemaSHA256: "5a0441f0dd116e65cce4e1cfc1e4a4b17a852bd6351386a3e8c7dcc4df293b4c",
+		SchemaSHA256:     "d69ef2375ec8ce20e17c3c5bb0096951a26adf1ea6781a425dfba578ea93812e",
+	},
+	Message: codex.Witness{
+		BaseSchemaSHA256: "5a0441f0dd116e65cce4e1cfc1e4a4b17a852bd6351386a3e8c7dcc4df293b4c",
+		SchemaSHA256:     "93619cc3112d25dd3957bfbfa8805f220129a987b51c71ebd848aa44473d7872",
+	},
+	Interrupt: codex.Witness{
+		BaseSchemaSHA256: "5a0441f0dd116e65cce4e1cfc1e4a4b17a852bd6351386a3e8c7dcc4df293b4c",
+		SchemaSHA256:     "2caa57150d6a9a669fece147ca06fa1b9006406cb5f8be035610a7c159eba59b",
+	},
 	// The recorded schema knows no unattended turn.
 	Unattended: codex.Witness{Code: codex.HandoffLacking},
 }
@@ -49,7 +63,10 @@ func (g generated) source() source {
 			return file{}, refuse(codex.SchemaUnsafe)
 		}
 		raw, err := json.Marshal(value)
-		return file{bytes: raw, value: value}, err
+		return file{
+			bytes: raw,
+			value: value,
+		}, err
 	}
 }
 
@@ -83,7 +100,11 @@ func TestProofsAreThoseOfTheDesktop(t *testing.T) {
 	for name, tc := range map[string]struct {
 		control control
 		want    codex.Witness
-	}{"followup": {followup, desktop.Followup}, "message": {message, desktop.Message}, "interrupt": {interrupt, desktop.Interrupt}} {
+	}{
+		"followup":  {followup, desktop.Followup},
+		"message":   {message, desktop.Message},
+		"interrupt": {interrupt, desktop.Interrupt},
+	} {
 		if got := witness(read.control(output, tc.control)); got != tc.want {
 			t.Error(name, got)
 		}
@@ -91,8 +112,15 @@ func TestProofsAreThoseOfTheDesktop(t *testing.T) {
 }
 
 func TestVersionIsOnlyWhatCodexPrints(t *testing.T) {
-	for said, want := range map[string]string{"codex-cli 0.153.4\n": "0.153.4", "codex-cli 1.2.3-alpha.1": "1.2.3-alpha.1",
-		"codex 0.153.4": "", "codex-cli 0.153": "", "codex-cli 0.153.4 extra": "", "\ncodex-cli 0.153.4": "", "": ""} {
+	for said, want := range map[string]string{
+		"codex-cli 0.153.4\n":     "0.153.4",
+		"codex-cli 1.2.3-alpha.1": "1.2.3-alpha.1",
+		"codex 0.153.4":           "",
+		"codex-cli 0.153":         "",
+		"codex-cli 0.153.4 extra": "",
+		"\ncodex-cli 0.153.4":     "",
+		"":                        "",
+	} {
 		if got := versionOf(said); got != want {
 			t.Errorf("%q: %q", said, got)
 		}
@@ -267,8 +295,14 @@ func unattendable(t *testing.T) generated {
 		for _, variant := range list(child(schema, "definitions", "SandboxPolicy", "oneOf")) {
 			if includes(child(variant, "properties", "type", "enum"), "workspaceWrite") {
 				properties := record(child(variant, "properties"))
-				properties["excludeTmpdirEnvVar"] = map[string]any{"type": "boolean", "default": false}
-				properties["excludeSlashTmp"] = map[string]any{"type": "boolean", "default": false}
+				properties["excludeTmpdirEnvVar"] = map[string]any{
+					"type":    "boolean",
+					"default": false,
+				}
+				properties["excludeSlashTmp"] = map[string]any{
+					"type":    "boolean",
+					"default": false,
+				}
 			}
 		}
 	}
@@ -277,8 +311,11 @@ func unattendable(t *testing.T) generated {
 
 func TestUnattendedAsksForNeverAndBothTemporaryDirectories(t *testing.T) {
 	read := unattendable(t).source()
-	for name, proof := range map[string]codex.Witness{"handoff": witness(read.handoff(output)), "follow-up": witness(read.control(output, followup)),
-		"unattended": witness(read.control(output, unattended))} {
+	for name, proof := range map[string]codex.Witness{
+		"handoff":    witness(read.handoff(output)),
+		"follow-up":  witness(read.control(output, followup)),
+		"unattended": witness(read.control(output, unattended)),
+	} {
 		if !proof.Supported() {
 			t.Fatal(name, proof)
 		}

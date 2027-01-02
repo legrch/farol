@@ -17,7 +17,11 @@ func counted(value uint64) *uint64 { return &value }
 func TestPollingAdmitsOnlyUniqueSafeSeries(t *testing.T) {
 	report := "commands_poll_cycles_total{private=\"never-return\"} 1e2\ncommands_poll_errors_total 3\n" +
 		"commands_poll_last_successful_timestamp_seconds 1700000000.123\nsecret_metric{private=\"other\"} 7\n"
-	want := tunnel.Polling{Cycles: counted(100), Errors: counted(3), LastSuccessMillis: counted(1700000000123)}
+	want := tunnel.Polling{
+		Cycles:            counted(100),
+		Errors:            counted(3),
+		LastSuccessMillis: counted(1700000000123),
+	}
 	if got := parsePolling([]byte(report)); !reflect.DeepEqual(got, want) {
 		t.Fatalf("read %+v", got)
 	}
@@ -53,7 +57,10 @@ func TestPollingReadsOnlyTheRunningTunnel(t *testing.T) {
 	}
 	h.metrics.Store("commands_poll_errors_total 2\n")
 	got := h.supervisor.Polling(context.Background())
-	if want := (&tunnel.Polling{RuntimeGeneration: generation, Errors: counted(2)}); !reflect.DeepEqual(got, want) {
+	if want := (&tunnel.Polling{
+		RuntimeGeneration: generation,
+		Errors:            counted(2),
+	}); !reflect.DeepEqual(got, want) {
 		t.Fatalf("read %+v", got)
 	}
 	must(t, h.supervisor.Stop())

@@ -5,10 +5,10 @@
 package filesystem
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 )
 
-var _ client.Executables = Client{}
+var _ clientport.Executables = Client{}
 
 // Client is the local filesystem.
 type Client struct{}

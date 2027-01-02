@@ -12,7 +12,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
+	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -40,7 +40,10 @@ func TestTheLiveTasksLiveInTheLaunchStateDirectory(t *testing.T) {
 		}
 		call := func(method, body string) *envelope.Outcome {
 			t.Helper()
-			out, err := methods[method].Handle(context.Background(), envelope.Request{OperationID: "operation", Body: json.RawMessage(body)})
+			out, err := methods[method].Handle(context.Background(), envelope.Request{
+				OperationID: "operation",
+				Body:        json.RawMessage(body),
+			})
 			if err != nil {
 				t.Fatal(method, err)
 			}
@@ -76,7 +79,7 @@ func TestTheLiveTasksLiveInTheLaunchStateDirectory(t *testing.T) {
 			t.Fatal(opened.Status, opened.Code)
 		}
 		// The end of the run gives the live tasks up to the next one.
-		repository, err := registry.New(state)
+		repository, err := registryrepo.New(state)
 		if err != nil {
 			t.Fatal(err)
 		}

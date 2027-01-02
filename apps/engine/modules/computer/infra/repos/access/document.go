@@ -106,7 +106,11 @@ func encodeExclusions(in []authority.Exclusion) []exclusionValue {
 func decodeExclusions(in []exclusionValue) []authority.Exclusion {
 	out := make([]authority.Exclusion, len(in))
 	for i, v := range in {
-		out[i] = authority.Exclusion{WorkspaceID: v.WorkspaceID, Path: v.Path, RestrictionSource: v.RestrictionSource}
+		out[i] = authority.Exclusion{
+			WorkspaceID:       v.WorkspaceID,
+			Path:              v.Path,
+			RestrictionSource: v.RestrictionSource,
+		}
 	}
 	return out
 }
@@ -126,23 +130,64 @@ func decodeFilePolicy(p *authority.FilePolicy) authority.FilePolicy {
 	return *p
 }
 func encodePolicy(p authority.Policy) policyValue {
-	v := policyValue{FilePolicy: encodeFilePolicy(p.FilePolicy), Workspaces: make([]scopeValue, len(p.Workspaces)), ExcludedPaths: encodeExclusions(p.ExcludedPaths), Capabilities: p.Capabilities, Network: p.Network, Commands: p.Commands, ExpiresAt: p.ExpiresAt.UnixMilli()}
+	v := policyValue{
+		FilePolicy:    encodeFilePolicy(p.FilePolicy),
+		Workspaces:    make([]scopeValue, len(p.Workspaces)),
+		ExcludedPaths: encodeExclusions(p.ExcludedPaths),
+		Capabilities:  p.Capabilities,
+		Network:       p.Network,
+		Commands:      p.Commands,
+		ExpiresAt:     p.ExpiresAt.UnixMilli(),
+	}
 	for i, s := range p.Workspaces {
 		v.Workspaces[i] = scopeValue{s.WorkspaceID, s.Root, s.Mode, s.Paths, s.Access, s.RestrictionSource}
 	}
 	return v
 }
 func decodePolicy(v policyValue) authority.Policy {
-	p := authority.Policy{FilePolicy: decodeFilePolicy(v.FilePolicy), Workspaces: make([]authority.Scope, len(v.Workspaces)), ExcludedPaths: decodeExclusions(v.ExcludedPaths), Capabilities: v.Capabilities, Network: v.Network, Commands: v.Commands, ExpiresAt: time.UnixMilli(v.ExpiresAt)}
+	p := authority.Policy{
+		FilePolicy:    decodeFilePolicy(v.FilePolicy),
+		Workspaces:    make([]authority.Scope, len(v.Workspaces)),
+		ExcludedPaths: decodeExclusions(v.ExcludedPaths),
+		Capabilities:  v.Capabilities,
+		Network:       v.Network,
+		Commands:      v.Commands,
+		ExpiresAt:     time.UnixMilli(v.ExpiresAt),
+	}
 	for i, s := range v.Workspaces {
-		p.Workspaces[i] = authority.Scope{WorkspaceID: s.WorkspaceID, Root: s.Root, Mode: s.Mode, Paths: s.Paths, Access: s.Access, RestrictionSource: s.RestrictionSource}
+		p.Workspaces[i] = authority.Scope{
+			WorkspaceID:       s.WorkspaceID,
+			Root:              s.Root,
+			Mode:              s.Mode,
+			Paths:             s.Paths,
+			Access:            s.Access,
+			RestrictionSource: s.RestrictionSource,
+		}
 	}
 	return p
 }
 func encodeApproval(a authority.Approval) *approvalValue {
-	v := &approvalValue{FilePolicy: encodeFilePolicy(a.FilePolicy), OwnerID: a.OwnerID, ComputerID: a.ComputerID, Generation: decimal(a.Generation), Workspaces: make([]workspaceValue, len(a.Workspaces)), ExcludedPaths: encodeExclusions(a.ExcludedPaths), Capabilities: a.Capabilities, Network: a.Network, Commands: a.Commands, ExpiresAt: a.ExpiresAt.UnixMilli()}
+	v := &approvalValue{
+		FilePolicy:    encodeFilePolicy(a.FilePolicy),
+		OwnerID:       a.OwnerID,
+		ComputerID:    a.ComputerID,
+		Generation:    decimal(a.Generation),
+		Workspaces:    make([]workspaceValue, len(a.Workspaces)),
+		ExcludedPaths: encodeExclusions(a.ExcludedPaths),
+		Capabilities:  a.Capabilities,
+		Network:       a.Network,
+		Commands:      a.Commands,
+		ExpiresAt:     a.ExpiresAt.UnixMilli(),
+	}
 	for i, w := range a.Workspaces {
-		v.Workspaces[i] = workspaceValue{WorkspaceID: w.WorkspaceID, Root: w.Root, Access: w.Access, RootIdentity: rootValue{w.RootIdentity.Device, w.RootIdentity.Inode}, GitHistoryApproved: w.GitHistoryApproved, ShellVerified: w.ShellVerified}
+		v.Workspaces[i] = workspaceValue{
+			WorkspaceID:        w.WorkspaceID,
+			Root:               w.Root,
+			Access:             w.Access,
+			RootIdentity:       rootValue{w.RootIdentity.Device, w.RootIdentity.Inode},
+			GitHistoryApproved: w.GitHistoryApproved,
+			ShellVerified:      w.ShellVerified,
+		}
 		if w.GitMetadata != nil {
 			v.Workspaces[i].GitMetadata = &gitValue{w.GitMetadata.GitDirectory, w.GitMetadata.CommonDirectory}
 		}
@@ -157,22 +202,69 @@ func decodeApproval(v *approvalValue) (*authority.Approval, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &authority.Approval{FilePolicy: decodeFilePolicy(v.FilePolicy), OwnerID: v.OwnerID, ComputerID: v.ComputerID, Generation: gen, Workspaces: make([]authority.ApprovedWorkspace, len(v.Workspaces)), ExcludedPaths: decodeExclusions(v.ExcludedPaths), Capabilities: v.Capabilities, Network: v.Network, Commands: v.Commands, ExpiresAt: time.UnixMilli(v.ExpiresAt)}
+	a := &authority.Approval{
+		FilePolicy:    decodeFilePolicy(v.FilePolicy),
+		OwnerID:       v.OwnerID,
+		ComputerID:    v.ComputerID,
+		Generation:    gen,
+		Workspaces:    make([]authority.ApprovedWorkspace, len(v.Workspaces)),
+		ExcludedPaths: decodeExclusions(v.ExcludedPaths),
+		Capabilities:  v.Capabilities,
+		Network:       v.Network,
+		Commands:      v.Commands,
+		ExpiresAt:     time.UnixMilli(v.ExpiresAt),
+	}
 	for i, w := range v.Workspaces {
-		a.Workspaces[i] = authority.ApprovedWorkspace{WorkspaceID: w.WorkspaceID, Root: w.Root, Access: w.Access, RootIdentity: authority.RootIdentity{Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}, GitHistoryApproved: w.GitHistoryApproved, ShellVerified: w.ShellVerified}
+		a.Workspaces[i] = authority.ApprovedWorkspace{
+			WorkspaceID: w.WorkspaceID,
+			Root:        w.Root,
+			Access:      w.Access,
+			RootIdentity: authority.RootIdentity{
+				Device: w.RootIdentity.Device,
+				Inode:  w.RootIdentity.Inode,
+			},
+			GitHistoryApproved: w.GitHistoryApproved,
+			ShellVerified:      w.ShellVerified,
+		}
 		if w.GitMetadata != nil {
-			a.Workspaces[i].GitMetadata = &authority.GitMetadata{GitDirectory: w.GitMetadata.GitDirectory, CommonDirectory: w.GitMetadata.CommonDirectory}
+			a.Workspaces[i].GitMetadata = &authority.GitMetadata{
+				GitDirectory:    w.GitMetadata.GitDirectory,
+				CommonDirectory: w.GitMetadata.CommonDirectory,
+			}
 		}
 	}
 	return a, nil
 }
 func encodeParticipant(p authority.Participant, revoked bool) participantValue {
 	g := p.Grant
-	return participantValue{ParticipantID: p.ParticipantID, ParentParticipantID: p.ParentParticipantID, Role: p.Role, MutationOwnership: p.MutationOwnership, AuthorityID: g.AuthorityID, OwnerID: g.OwnerID, SessionID: g.SessionID, TaskID: g.TaskID, TaskEpoch: decimal(g.TaskEpoch), ComputerID: g.ComputerID, ComputerGeneration: decimal(g.ComputerGeneration), Policy: encodePolicy(g.Policy), Revoked: revoked}
+	return participantValue{
+		ParticipantID:       p.ParticipantID,
+		ParentParticipantID: p.ParentParticipantID,
+		Role:                p.Role,
+		MutationOwnership:   p.MutationOwnership,
+		AuthorityID:         g.AuthorityID,
+		OwnerID:             g.OwnerID,
+		SessionID:           g.SessionID,
+		TaskID:              g.TaskID,
+		TaskEpoch:           decimal(g.TaskEpoch),
+		ComputerID:          g.ComputerID,
+		ComputerGeneration:  decimal(g.ComputerGeneration),
+		Policy:              encodePolicy(g.Policy),
+		Revoked:             revoked,
+	}
 }
 
 func stateDocument(b Binding, s state) document {
-	d := document{Schema: 1, ProfileID: b.ProfileID, OwnerID: b.OwnerID, ComputerID: b.ComputerID, Revision: decimal(s.Revision), Generation: decimal(s.Generation), SeenApproval: s.SeenApproval, Participants: map[string]participantValue{}}
+	d := document{
+		Schema:       1,
+		ProfileID:    b.ProfileID,
+		OwnerID:      b.OwnerID,
+		ComputerID:   b.ComputerID,
+		Revision:     decimal(s.Revision),
+		Generation:   decimal(s.Generation),
+		SeenApproval: s.SeenApproval,
+		Participants: map[string]participantValue{},
+	}
 	if s.Approval != nil {
 		d.Approval = encodeApproval(*s.Approval)
 	}

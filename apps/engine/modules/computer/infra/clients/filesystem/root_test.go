@@ -8,19 +8,20 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"golang.org/x/sys/unix"
+
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	"golang.org/x/sys/unix"
 )
 
 func TestNativeRootBoundaryRejectsFilesystemRootBeforeDisclosure(t *testing.T) {
 	for _, test := range []struct {
 		name   string
-		change func(*client.Descriptor)
+		change func(*clientport.Descriptor)
 	}{
-		{"selected root", func(d *client.Descriptor) { d.Root, d.ApprovedRoot.Path = "/", "/" }},
-		{"approved ancestor", func(d *client.Descriptor) { d.ApprovedRoot.Path = "/" }},
+		{"selected root", func(d *clientport.Descriptor) { d.Root, d.ApprovedRoot.Path = "/", "/" }},
+		{"approved ancestor", func(d *clientport.Descriptor) { d.ApprovedRoot.Path = "/" }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			d := fixture(t)
@@ -29,12 +30,18 @@ func TestNativeRootBoundaryRejectsFilesystemRootBeforeDisclosure(t *testing.T) {
 			test.change(&d)
 			w := New(home)
 			w.afterRead = func() { t.Fatal("unsupported root reached native disclosure") }
-			read, err := w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "note.md"})
+			read, err := w.Read(context.Background(), clientport.ReadRequest{
+				Workspace:    d,
+				RelativePath: "note.md",
+			})
 			if read != nil {
 				t.Fatal("unsupported native root disclosed a read response")
 			}
 			expectCode(t, err, "WORKSPACE_INVALID_REQUEST")
-			listed, err := w.List(context.Background(), client.ListRequest{Workspace: d, RelativePath: "."})
+			listed, err := w.List(context.Background(), clientport.ListRequest{
+				Workspace:    d,
+				RelativePath: ".",
+			})
 			if listed != nil {
 				t.Fatal("unsupported native root disclosed a list response")
 			}
@@ -57,7 +64,10 @@ func TestReadRechecksNamedRootAfterNativeYield(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	out, err := w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "note.md"})
+	out, err := w.Read(context.Background(), clientport.ReadRequest{
+		Workspace:    d,
+		RelativePath: "note.md",
+	})
 	if out != nil {
 		t.Fatal("stale root disclosed")
 	}
@@ -72,7 +82,10 @@ func TestInspectReportsLiveApprovedRootWitnessForStaleSavedPair(t *testing.T) {
 	d := fixture(t)
 	live := d.ApprovedRoot
 	d.ApprovedRoot.Device, d.ApprovedRoot.Inode = "1", "1"
-	binding, err := New(d.Root+"-home").Inspect(context.Background(), client.ListRequest{Workspace: d, RelativePath: "."})
+	binding, err := New(d.Root+"-home").Inspect(context.Background(), clientport.ListRequest{
+		Workspace:    d,
+		RelativePath: ".",
+	})
 	if err != nil || binding == nil {
 		t.Fatalf("stale saved pair refused: %v", err)
 	}
@@ -103,7 +116,15 @@ func TestNarrowedReadAndInspectRefuseReplacedApprovedAncestor(t *testing.T) {
 			if err := unix.Lstat(approved, &info); err != nil {
 				t.Fatal(err)
 			}
-			d := client.Descriptor{WorkspaceID: "fixture", Root: sub, ApprovedRoot: workspace.Root{Path: approved, Device: strconv.FormatUint(uint64(info.Dev), 10), Inode: strconv.FormatUint(uint64(info.Ino), 10)}}
+			d := clientport.Descriptor{
+				WorkspaceID: "fixture",
+				Root:        sub,
+				ApprovedRoot: workspace.Root{
+					Path:   approved,
+					Device: strconv.FormatUint(uint64(info.Dev), 10),
+					Inode:  strconv.FormatUint(uint64(info.Ino), 10),
+				},
+			}
 			w := New(base.Root + "-home")
 			w.afterRead = func() {
 				previous := approved + "-previous"
@@ -119,14 +140,20 @@ func TestNarrowedReadAndInspectRefuseReplacedApprovedAncestor(t *testing.T) {
 			}
 			var err error
 			if op == "read" {
-				var out *client.ReadResponse
-				out, err = w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "AGENTS.md"})
+				var out *clientport.ReadResponse
+				out, err = w.Read(context.Background(), clientport.ReadRequest{
+					Workspace:    d,
+					RelativePath: "AGENTS.md",
+				})
 				if out != nil {
 					t.Fatal("read over a replaced ancestor disclosed")
 				}
 			} else {
-				var out *client.DirectoryBinding
-				out, err = w.Inspect(context.Background(), client.ListRequest{Workspace: d, RelativePath: "."})
+				var out *clientport.DirectoryBinding
+				out, err = w.Inspect(context.Background(), clientport.ListRequest{
+					Workspace:    d,
+					RelativePath: ".",
+				})
 				if out != nil {
 					t.Fatal("inspection over a replaced ancestor disclosed")
 				}
@@ -141,7 +168,10 @@ func TestReadReportsLiveRootWitness(t *testing.T) {
 	put(t, d, "note.md", []byte("text"))
 	live := d.ApprovedRoot
 	d.ApprovedRoot.Device, d.ApprovedRoot.Inode = "1", "1"
-	out, err := New(d.Root+"-home").Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "note.md"})
+	out, err := New(d.Root+"-home").Read(context.Background(), clientport.ReadRequest{
+		Workspace:    d,
+		RelativePath: "note.md",
+	})
 	if err != nil || out == nil || out.Physical != live || out.ApprovedPhysical != live {
 		t.Fatalf("read witness missing or stale: %+v %v", out, err)
 	}
@@ -171,7 +201,10 @@ func TestReadMissingFromSwappedTreeReportsRootChange(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	out, err := w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "AGENTS.md"})
+	out, err := w.Read(context.Background(), clientport.ReadRequest{
+		Workspace:    d,
+		RelativePath: "AGENTS.md",
+	})
 	if out != nil {
 		t.Fatal("swapped tree disclosed")
 	}
@@ -180,7 +213,7 @@ func TestReadMissingFromSwappedTreeReportsRootChange(t *testing.T) {
 
 // foreignOwnedRoot describes /usr, a directory the current user does not own on
 // any supported host. It is unavailable to a process that runs as root.
-func foreignOwnedRoot(t *testing.T) client.Descriptor {
+func foreignOwnedRoot(t *testing.T) clientport.Descriptor {
 	t.Helper()
 	if os.Getuid() == 0 {
 		t.Skip("running as root: no system directory is foreign-owned")
@@ -189,7 +222,15 @@ func foreignOwnedRoot(t *testing.T) client.Descriptor {
 	if err := unix.Lstat("/usr", &info); err != nil || info.Uid == uint32(os.Getuid()) || info.Mode&unix.S_IFMT != unix.S_IFDIR {
 		t.Skip("/usr is not a foreign-owned directory on this host")
 	}
-	return client.Descriptor{WorkspaceID: "foreign", Root: "/usr", ApprovedRoot: workspace.Root{Path: "/usr", Device: strconv.FormatUint(uint64(info.Dev), 10), Inode: strconv.FormatUint(info.Ino, 10)}}
+	return clientport.Descriptor{
+		WorkspaceID: "foreign",
+		Root:        "/usr",
+		ApprovedRoot: workspace.Root{
+			Path:   "/usr",
+			Device: strconv.FormatUint(uint64(info.Dev), 10),
+			Inode:  strconv.FormatUint(info.Ino, 10),
+		},
+	}
 }
 
 // Owner decision D49 (2026-11-25): a workspace root owned by the current user is
@@ -207,15 +248,24 @@ func TestWorkspaceRootWritableByOthersIsAllowedAndMarked(t *testing.T) {
 				t.Fatal(err)
 			}
 			w := New(d.Root + "-home")
-			binding, err := w.Inspect(context.Background(), client.ListRequest{Workspace: d, RelativePath: "."})
+			binding, err := w.Inspect(context.Background(), clientport.ListRequest{
+				Workspace:    d,
+				RelativePath: ".",
+			})
 			if err != nil || binding == nil || binding.WritableByOthers != test.writable {
 				t.Fatalf("inspect: %+v %v", binding, err)
 			}
-			listed, err := w.List(context.Background(), client.ListRequest{Workspace: d, RelativePath: "."})
+			listed, err := w.List(context.Background(), clientport.ListRequest{
+				Workspace:    d,
+				RelativePath: ".",
+			})
 			if err != nil || listed.Binding == nil || listed.Binding.WritableByOthers != test.writable {
 				t.Fatalf("list: %+v %v", listed, err)
 			}
-			read, err := w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "note.md"})
+			read, err := w.Read(context.Background(), clientport.ReadRequest{
+				Workspace:    d,
+				RelativePath: "note.md",
+			})
 			if err != nil || read.Text != "disposable" {
 				t.Fatalf("read: %+v %v", read, err)
 			}
@@ -228,15 +278,24 @@ func TestWorkspaceRootOwnedByAnotherUserIsStillRefused(t *testing.T) {
 	w := New(d.Root + "-home")
 	for name, call := range map[string]func() error{
 		"inspect": func() error {
-			_, err := w.Inspect(context.Background(), client.ListRequest{Workspace: d, RelativePath: "."})
+			_, err := w.Inspect(context.Background(), clientport.ListRequest{
+				Workspace:    d,
+				RelativePath: ".",
+			})
 			return err
 		},
 		"list": func() error {
-			_, err := w.List(context.Background(), client.ListRequest{Workspace: d, RelativePath: "."})
+			_, err := w.List(context.Background(), clientport.ListRequest{
+				Workspace:    d,
+				RelativePath: ".",
+			})
 			return err
 		},
 		"read": func() error {
-			_, err := w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "note.md"})
+			_, err := w.Read(context.Background(), clientport.ReadRequest{
+				Workspace:    d,
+				RelativePath: "note.md",
+			})
 			return err
 		},
 	} {
@@ -252,22 +311,32 @@ func TestWorkspaceRootOwnedByAnotherUserIsStillRefused(t *testing.T) {
 
 // A request names the approved folder it is inside, with its identity.
 func TestReadersRefuseARootWithoutItsApproval(t *testing.T) {
-	for name, change := range map[string]func(*client.Descriptor){
-		"no approved folder":       func(d *client.Descriptor) { d.ApprovedRoot = workspace.Root{} },
-		"no identity":              func(d *client.Descriptor) { d.ApprovedRoot.Device, d.ApprovedRoot.Inode = "", "" },
-		"root above the approved":  func(d *client.Descriptor) { d.Root = filepath.Dir(d.Root) },
-		"root beside the approved": func(d *client.Descriptor) { d.ApprovedRoot.Path += "-other" },
+	for name, change := range map[string]func(*clientport.Descriptor){
+		"no approved folder":       func(d *clientport.Descriptor) { d.ApprovedRoot = workspace.Root{} },
+		"no identity":              func(d *clientport.Descriptor) { d.ApprovedRoot.Device, d.ApprovedRoot.Inode = "", "" },
+		"root above the approved":  func(d *clientport.Descriptor) { d.Root = filepath.Dir(d.Root) },
+		"root beside the approved": func(d *clientport.Descriptor) { d.ApprovedRoot.Path += "-other" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := fixture(t)
 			put(t, d, "note.md", []byte("text"))
 			change(&d)
 			w := New("/synthetic-home")
-			read, err := w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "note.md"})
+			read, err := w.Read(context.Background(), clientport.ReadRequest{
+				Workspace:    d,
+				RelativePath: "note.md",
+			})
 			expectCode(t, err, "WORKSPACE_INVALID_REQUEST")
-			listed, err := w.List(context.Background(), client.ListRequest{Workspace: d, RelativePath: "."})
+			listed, err := w.List(context.Background(), clientport.ListRequest{
+				Workspace:    d,
+				RelativePath: ".",
+			})
 			expectCode(t, err, "WORKSPACE_INVALID_REQUEST")
-			found, err := w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "text"})
+			found, err := w.Search(context.Background(), clientport.SearchRequest{
+				Workspace:    d,
+				RelativePath: ".",
+				Pattern:      "text",
+			})
 			expectCode(t, err, "WORKSPACE_INVALID_REQUEST")
 			if read != nil || listed != nil || found != nil {
 				t.Fatal("disclosed", read, listed, found)

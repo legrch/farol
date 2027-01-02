@@ -13,7 +13,10 @@ func TestSnapshotResolvesIndependentlyInParallel(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := 0; i < 32; i++ {
 		wg.Go(func() {
-			r, err := Resolve(s, s.Scope, 150, Request{Slug: "text", Effort: "careful"})
+			r, err := Resolve(s, s.Scope, 150, Request{
+				Slug:   "text",
+				Effort: "careful",
+			})
 			if err != nil {
 				t.Error(err)
 			}

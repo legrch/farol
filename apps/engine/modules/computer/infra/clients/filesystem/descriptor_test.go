@@ -7,13 +7,18 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"golang.org/x/sys/unix"
+
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 func TestReadPathRefusalReportsSafeReason(t *testing.T) {
-	for _, scenario := range []struct{ name, stage, reason string }{
+	for _, scenario := range []struct {
+		name   string
+		stage  string
+		reason string
+	}{
 		{"policy", "policy", "policy_denied"},
 		{"symlink", "target", "link_not_supported"},
 		{"hardlink", "target", "hardlink_not_supported"},
@@ -50,7 +55,10 @@ func TestReadPathRefusalReportsSafeReason(t *testing.T) {
 				// root that another user owns is the unsafe one.
 				d = foreignOwnedRoot(t)
 			}
-			out, err := New(d.Root+"-home").Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: name})
+			out, err := New(d.Root+"-home").Read(context.Background(), clientport.ReadRequest{
+				Workspace:    d,
+				RelativePath: name,
+			})
 			var failure *domain.AuthorityFailure
 			if out != nil || !errors.As(err, &failure) || failure.Code != "WORKSPACE_PATH_REFUSED" || failure.Retry != "never" || failure.Stage != scenario.stage || failure.Reason != scenario.reason {
 				t.Fatalf("wrong refusal: %+v, %v", out, err)
@@ -75,17 +83,26 @@ func TestReadRejectsLinksAndFIFO(t *testing.T) {
 	if err := os.Symlink("note.md", filepath.Join(d.Root, "link.md")); err != nil {
 		t.Fatal(err)
 	}
-	_, err := New(d.Root+"-home").Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "link.md"})
+	_, err := New(d.Root+"-home").Read(context.Background(), clientport.ReadRequest{
+		Workspace:    d,
+		RelativePath: "link.md",
+	})
 	expectCode(t, err, "WORKSPACE_PATH_REFUSED")
 	if err := os.Link(filepath.Join(d.Root, "note.md"), filepath.Join(d.Root, "hard.md")); err != nil {
 		t.Fatal(err)
 	}
-	_, err = New(d.Root+"-home").Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "hard.md"})
+	_, err = New(d.Root+"-home").Read(context.Background(), clientport.ReadRequest{
+		Workspace:    d,
+		RelativePath: "hard.md",
+	})
 	expectCode(t, err, "WORKSPACE_PATH_REFUSED")
 	if err := unix.Mkfifo(filepath.Join(d.Root, "fifo"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	_, err = New(d.Root+"-home").Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "fifo"})
+	_, err = New(d.Root+"-home").Read(context.Background(), clientport.ReadRequest{
+		Workspace:    d,
+		RelativePath: "fifo",
+	})
 	expectCode(t, err, "WORKSPACE_NOT_A_FILE")
 }
 
@@ -93,7 +110,10 @@ func TestReadRejectsLinksAndFIFO(t *testing.T) {
 // nowhere, and the file it names outside the root is not told.
 func TestReadStaysInTheFolderItOpened(t *testing.T) {
 	d, outside := fixture(t), t.TempDir()
-	for root, text := range map[string]string{filepath.Join(d.Root, "stable"): "inside", outside: "outside"} {
+	for root, text := range map[string]string{
+		filepath.Join(d.Root, "stable"): "inside",
+		outside:                         "outside",
+	} {
 		if err := os.MkdirAll(filepath.Join(root, "nested"), 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -107,7 +127,10 @@ func TestReadStaysInTheFolderItOpened(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	request := client.ReadRequest{Workspace: d, RelativePath: "stable/nested/value.txt"}
+	request := clientport.ReadRequest{
+		Workspace:    d,
+		RelativePath: "stable/nested/value.txt",
+	}
 	if out, err := w.Read(context.Background(), request); err != nil || out.Text != "inside" {
 		t.Fatalf("%+v %v", out, err)
 	}
@@ -128,7 +151,10 @@ func TestReadRefusesAFileThatGainsAName(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	out, err := w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "note.md"})
+	out, err := w.Read(context.Background(), clientport.ReadRequest{
+		Workspace:    d,
+		RelativePath: "note.md",
+	})
 	if out != nil {
 		t.Fatal("disclosed a file with a second name")
 	}

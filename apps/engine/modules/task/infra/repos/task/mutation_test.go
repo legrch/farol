@@ -3,7 +3,7 @@ package task
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -18,7 +18,11 @@ func TestAdmitRefusesForgedPreparation(t *testing.T) {
 	i, _ := filesystemCreate(t, task.Codex)
 	i.OperationID, i.Action, i.Expected = "message", task.Message, running.Reference()
 	forged := revised(t, running, func(s *task.Stored) { s.Run.Result = "forged" })
-	if _, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: before.Revision, Prepared: forged}); err != domain.ErrIdentity {
+	if _, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+		Intent:   i,
+		Revision: before.Revision,
+		Prepared: forged,
+	}); err != domain.ErrIdentity {
 		t.Fatal(err)
 	}
 }
@@ -26,14 +30,30 @@ func TestAdmitRefusesForgedPreparation(t *testing.T) {
 func TestFinishRefusesForgedTask(t *testing.T) {
 	j, _ := filesystemFixture(t)
 	i, prepared := filesystemCreate(t, task.Codex)
-	if _, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Prepared: prepared}); err != nil {
+	if _, err := j.Admit(filesystemCtx, repoport.AdmitParams{
+		Intent:   i,
+		Prepared: prepared,
+	}); err != nil {
 		t.Fatal(err)
 	}
-	r := task.Receipt{State: task.Known, Reference: filesystemReference(task.Codex, i.OperationID), Lifecycle: task.Running}
+	r := task.Receipt{
+		State:     task.Known,
+		Reference: filesystemReference(task.Codex, i.OperationID),
+		Lifecycle: task.Running,
+	}
 	forged := revised(t, prepared, func(s *task.Stored) {
-		s.Run = task.Run{DispatchID: i.OperationID, Reference: r.Reference, Lifecycle: r.Lifecycle, Result: "forged"}
+		s.Run = task.Run{
+			DispatchID: i.OperationID,
+			Reference:  r.Reference,
+			Lifecycle:  r.Lifecycle,
+			Result:     "forged",
+		}
 	})
-	if err := j.Finish(filesystemCtx, repo.FinishParams{OperationID: i.OperationID, Receipt: r, Task: forged}); err != domain.ErrIdentity {
+	if err := j.Finish(filesystemCtx, repoport.FinishParams{
+		OperationID: i.OperationID,
+		Receipt:     r,
+		Task:        forged,
+	}); err != domain.ErrIdentity {
 		t.Fatal(err)
 	}
 }

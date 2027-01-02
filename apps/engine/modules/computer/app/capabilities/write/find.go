@@ -1,22 +1,25 @@
 package write
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // Find is the operation as one look at the ledger answers it for the target.
-func (c *Capability) Find(operation, workspace, path string, caller identity.Client) (capability.FoundWrite, error) {
+func (c *Capability) Find(operation, workspace, path string, caller identity.Client) (capabilityport.FoundWrite, error) {
 	view := c.view()
 	if view == nil || !caller.Valid() {
 		return nil, mutation.InvalidRequest()
 	}
-	out := &found{ledger: view, operation: operation}
+	out := &found{
+		ledger:    view,
+		operation: operation,
+	}
 	var refused error
-	view.With(func(held repo.LedgerHeld[*Attempt]) {
+	view.With(func(held repoport.LedgerHeld[*Attempt]) {
 		original, exists := held.Attempt(operation)
 		out.original, out.missing = original, !exists
 		if !exists {
@@ -48,23 +51,24 @@ func (c *Capability) Find(operation, workspace, path string, caller identity.Cli
 
 // found is one look: what the ledger held then, and the ledger it was.
 type found struct {
-	ledger           repo.Ledger[*Attempt]
-	operation        string
-	original         *Attempt
-	missing, earlier bool
-	engine           capability.MutationAttempt
-	failure          error
+	ledger    repoport.Ledger[*Attempt]
+	operation string
+	original  *Attempt
+	missing   bool
+	earlier   bool
+	engine    capabilityport.MutationAttempt
+	failure   error
 }
 
-func (f *found) Missing() bool                      { return f.missing }
-func (f *found) Earlier() bool                      { return f.earlier }
-func (f *found) Engine() capability.MutationAttempt { return f.engine }
-func (f *found) Failure() error                     { return f.failure }
+func (f *found) Missing() bool                          { return f.missing }
+func (f *found) Earlier() bool                          { return f.earlier }
+func (f *found) Engine() capabilityport.MutationAttempt { return f.engine }
+func (f *found) Failure() error                         { return f.failure }
 
 // Appeared reports that the ledger holds an attempt of the operation now.
 func (f *found) Appeared() bool {
 	appeared := false
-	f.ledger.With(func(held repo.LedgerHeld[*Attempt]) { _, appeared = held.Attempt(f.operation) })
+	f.ledger.With(func(held repoport.LedgerHeld[*Attempt]) { _, appeared = held.Attempt(f.operation) })
 	return appeared
 }
 
@@ -73,9 +77,12 @@ func (f *found) Settle() {
 	if f.original == nil {
 		return
 	}
-	f.ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+	f.ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
 		if current, _ := held.Attempt(f.operation); current == f.original {
-			held.Settle(repo.SettleParams{ID: f.operation, Settled: true})
+			held.Settle(repoport.SettleParams{
+				ID:      f.operation,
+				Settled: true,
+			})
 		}
 	})
 }

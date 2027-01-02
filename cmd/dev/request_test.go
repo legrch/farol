@@ -49,8 +49,10 @@ func TestParser(t *testing.T) {
 		}
 	}
 	for field, values := range map[string][]any{
-		"uid": {-1, 4294967296, "501", 501.5}, "token": {"", "ps lstart", fixtureRequest().Token + "\x00"},
-		"signal": {"SIGINT", "SIGSTOP", "9"}, "executable": {"/bin/sleep", "/Applications/Farol.app/Contents/MacOS/Farol"},
+		"uid":         {-1, 4294967296, "501", 501.5},
+		"token":       {"", "ps lstart", fixtureRequest().Token + "\x00"},
+		"signal":      {"SIGINT", "SIGSTOP", "9"},
+		"executable":  {"/bin/sleep", "/Applications/Farol.app/Contents/MacOS/Farol"},
 		"appPath":     {"/other/" + relativeAppPath, relativeAppPath},
 		"profilePath": {"", "/fixture/Farol", "/fixture/../Farol Dev"},
 	} {

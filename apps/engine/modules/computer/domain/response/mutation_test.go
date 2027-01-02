@@ -26,28 +26,46 @@ func TestMutation(t *testing.T) {
 	at := func(c Call, data string) Verdict { return Mutation(c, ok(t, data), every) }
 	bad := "unknown " + invalidMutation
 	verdicts(t, cases{
-		"written":                 {at(write, done), "ok"},
-		"looked at":               {at(look, done), "ok"},
-		"of an older connection":  {at(look, strings.Replace(done, `"connectorGeneration":"1"`, `"connectorGeneration":"9"`, 1)), "ok"},
-		"written by another":      {at(write, strings.Replace(done, `"connectorGeneration":"1"`, `"connectorGeneration":"9"`, 1)), bad},
-		"another operation":       {at(write, strings.Replace(done, `"operationId":"op"`, `"operationId":"oq"`, 1)), bad},
-		"another owner":           {at(look, strings.ReplaceAll(done, `"ownerId":"o"`, `"ownerId":"x"`)), bad},
-		"other bytes":             {at(write, strings.Replace(done, digest, strings.Repeat("0", 64), 1)), bad},
-		"a preimage not asked":    {at(write, strings.Replace(done, `"replacements"`, `"beforeSHA256":"x","replacements"`, 1)), bad},
-		"done and failed":         {at(write, record("completed", receipt+failure("WORKSPACE_NOT_FOUND", "native-workspace"))), bad},
-		"done without a receipt":  {at(write, record("completed", "")), bad},
-		"failed":                  {at(write, record("failed", failure("WORKSPACE_NOT_FOUND", "native-workspace"))), "refused WORKSPACE_NOT_FOUND"},
-		"failed as nobody can":    {at(write, record("failed", failure("GOLDEN", "native-workspace"))), bad},
-		"failed with a receipt":   {at(write, record("failed", receipt+failure("WORKSPACE_NOT_FOUND", "native-workspace"))), bad},
-		"unknown":                 {at(write, record("outcome_unknown", failure(MutationUnknown, "operation-store"))), "unknown " + MutationUnknown},
-		"unknown for a reason":    {at(write, record("outcome_unknown", failure("WORKSPACE_NOT_FOUND", "operation-store"))), bad},
-		"refused":                 {Mutation(write, Reply{Status: "refused", Code: "X"}, every), "refused X"},
-		"refused with data":       {Mutation(write, Reply{Status: "refused", Code: "X", Held: true, Data: document.New()}, every), bad},
-		"refused by a sentence":   {Mutation(write, Reply{Status: "refused", Code: "a b"}, every), bad},
+		"written":                {at(write, done), "ok"},
+		"looked at":              {at(look, done), "ok"},
+		"of an older connection": {at(look, strings.Replace(done, `"connectorGeneration":"1"`, `"connectorGeneration":"9"`, 1)), "ok"},
+		"written by another":     {at(write, strings.Replace(done, `"connectorGeneration":"1"`, `"connectorGeneration":"9"`, 1)), bad},
+		"another operation":      {at(write, strings.Replace(done, `"operationId":"op"`, `"operationId":"oq"`, 1)), bad},
+		"another owner":          {at(look, strings.ReplaceAll(done, `"ownerId":"o"`, `"ownerId":"x"`)), bad},
+		"other bytes":            {at(write, strings.Replace(done, digest, strings.Repeat("0", 64), 1)), bad},
+		"a preimage not asked":   {at(write, strings.Replace(done, `"replacements"`, `"beforeSHA256":"x","replacements"`, 1)), bad},
+		"done and failed":        {at(write, record("completed", receipt+failure("WORKSPACE_NOT_FOUND", "native-workspace"))), bad},
+		"done without a receipt": {at(write, record("completed", "")), bad},
+		"failed":                 {at(write, record("failed", failure("WORKSPACE_NOT_FOUND", "native-workspace"))), "refused WORKSPACE_NOT_FOUND"},
+		"failed as nobody can":   {at(write, record("failed", failure("GOLDEN", "native-workspace"))), bad},
+		"failed with a receipt":  {at(write, record("failed", receipt+failure("WORKSPACE_NOT_FOUND", "native-workspace"))), bad},
+		"unknown":                {at(write, record("outcome_unknown", failure(MutationUnknown, "operation-store"))), "unknown " + MutationUnknown},
+		"unknown for a reason":   {at(write, record("outcome_unknown", failure("WORKSPACE_NOT_FOUND", "operation-store"))), bad},
+		"refused": {Mutation(write, Reply{
+			Status: "refused",
+			Code:   "X",
+		}, every), "refused X"},
+		"refused with data": {Mutation(write, Reply{
+			Status: "refused",
+			Code:   "X",
+			Held:   true,
+			Data:   document.New(),
+		}, every), bad},
+		"refused by a sentence": {Mutation(write, Reply{
+			Status: "refused",
+			Code:   "a b",
+		}, every), bad},
 		"ok in a form not wanted": {Mutation(write, ok(t, done), func(string, any) bool { return false }), bad},
 	})
-	for code, want := range map[string]string{"AUTHORITY_PATH_DENIED": "workspace_read_only", "GOLDEN": ""} {
-		if got := Mutation(write, Reply{Status: "refused", Code: code, RefusalReason: "workspace_read_only"}, every); got.RefusalReason != want {
+	for code, want := range map[string]string{
+		"AUTHORITY_PATH_DENIED": "workspace_read_only",
+		"GOLDEN":                "",
+	} {
+		if got := Mutation(write, Reply{
+			Status:        "refused",
+			Code:          code,
+			RefusalReason: "workspace_read_only",
+		}, every); got.RefusalReason != want {
 			t.Errorf("%s: %q", code, got.RefusalReason)
 		}
 	}

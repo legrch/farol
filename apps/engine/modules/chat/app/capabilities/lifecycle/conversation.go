@@ -1,7 +1,7 @@
 package lifecycle
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -11,16 +11,18 @@ import (
 // Each handle captures one logical turn; Follow returns the next owned handle.
 // Earlier handles continue to read their own retained result and stream.
 type liveConversation struct {
-	owner                  *Capability
-	input                  conversation.Input
-	target                 conversation.Target
-	providerID             string
-	handle                 *handle
-	root, previous, latest *liveConversation
-	sendAuthorization      capability.SendAuthorization
+	owner             *Capability
+	input             conversation.Input
+	target            conversation.Target
+	providerID        string
+	handle            *handle
+	root              *liveConversation
+	previous          *liveConversation
+	latest            *liveConversation
+	sendAuthorization capabilityport.SendAuthorization
 }
 
-var _ capability.StagedTurn = (*liveConversation)(nil)
+var _ capabilityport.StagedTurn = (*liveConversation)(nil)
 
 // Admission returns the original binding by value, or false without an owner.
 func (c *liveConversation) Admission() (turn.TurnBinding, bool) {

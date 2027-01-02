@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -23,7 +23,9 @@ import (
 
 // All tests inject the private OS boundary and manual timer. NONE invokes
 // nativeBoundary.Start, exec/spawn, signals, a shell, a daemon or a provider.
-type testClock struct{ value time.Time }
+type testClock struct {
+	value time.Time
+}
 
 func (c *testClock) Now() time.Time { return c.value }
 
@@ -48,12 +50,13 @@ func (o *ownedDouble) Kill() error {
 func (o *ownedDouble) killCount() int { o.mutex.Lock(); defer o.mutex.Unlock(); return o.kills }
 
 type boundaryDouble struct {
-	root           *ownedDouble
-	calls          int
-	captured       Command
-	stdout, stderr io.Writer
-	before         func()
-	err            error
+	root     *ownedDouble
+	calls    int
+	captured Command
+	stdout   io.Writer
+	stderr   io.Writer
+	before   func()
+	err      error
 }
 
 func (b *boundaryDouble) Start(ctx context.Context, c Command, check func(context.Context) error, out, diag io.Writer) (owned, error) {
@@ -103,7 +106,10 @@ type timers struct {
 }
 
 func (t *timers) schedule(d time.Duration, f func()) timer {
-	m := &manualTimer{callback: f, duration: d}
+	m := &manualTimer{
+		callback: f,
+		duration: d,
+	}
 	t.mutex.Lock()
 	t.all = append(t.all, m)
 	t.mutex.Unlock()
@@ -113,7 +119,20 @@ func (t *timers) at(i int) *manualTimer { t.mutex.Lock(); defer t.mutex.Unlock()
 func fixture(t *testing.T) (*Prepared, *boundaryDouble, *testClock, *timers) {
 	t.Helper()
 	clock := &testClock{time.UnixMilli(1900000000000)}
-	command := Command{WorkspaceID: "code", Root: "/approved/code", Cwd: "/approved/code", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}, Executable: "/selected/command", ExecutableSHA256: strings.Repeat("a", 64), Args: []string{"arg"}, Environment: []string{"PATH=/usr/bin", "LANG=C.UTF-8"}, Input: []byte("input")}
+	command := Command{
+		WorkspaceID: "code",
+		Root:        "/approved/code",
+		Cwd:         "/approved/code",
+		RootIdentity: authority.RootIdentity{
+			Device: "1",
+			Inode:  "2",
+		},
+		Executable:       "/selected/command",
+		ExecutableSHA256: strings.Repeat("a", 64),
+		Args:             []string{"arg"},
+		Environment:      []string{"PATH=/usr/bin", "LANG=C.UTF-8"},
+		Input:            []byte("input"),
+	}
 	boundary := &boundaryDouble{root: &ownedDouble{result: make(chan waited, 1)}}
 	timers := &timers{}
 	p, err := newPrepared(command, boundary, clock, timers.schedule)
@@ -124,7 +143,10 @@ func fixture(t *testing.T) (*Prepared, *boundaryDouble, *testClock, *timers) {
 }
 func spawn(t *testing.T, p *Prepared, c *testClock, check func(context.Context) error) *Child {
 	t.Helper()
-	out, err := p.Spawn(context.Background(), client.Spawn{Deadline: c.Now().Add(15 * time.Second), Check: check})
+	out, err := p.Spawn(context.Background(), clientport.Spawn{
+		Deadline: c.Now().Add(15 * time.Second),
+		Check:    check,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +156,11 @@ func finish(t *testing.T, c *Child, b *boundaryDouble, valid bool) {
 	t.Helper()
 	code := 0
 	if valid {
-		b.root.result <- waited{result: exit{Code: &code, Waited: true, Drained: true}}
+		b.root.result <- waited{result: exit{
+			Code:    &code,
+			Waited:  true,
+			Drained: true,
+		}}
 	} else {
 		b.root.result <- waited{err: errors.New("Wait unavailable")}
 	}
@@ -156,7 +182,10 @@ func TestNativeOwningHandleSeparatesRootWaitAndCohort(t *testing.T) {
 	if err != nil || receipt.Status != process.CancelStatusAlreadyTerminal || b.root.killCount() != 0 {
 		t.Fatal("reaped root did not retain a no-effect cancel acknowledgement")
 	}
-	if _, err := p.Spawn(context.Background(), client.Spawn{Deadline: c.Now().Add(time.Hour), Check: func(context.Context) error { return nil }}); err == nil || b.calls != 1 {
+	if _, err := p.Spawn(context.Background(), clientport.Spawn{
+		Deadline: c.Now().Add(time.Hour),
+		Check:    func(context.Context) error { return nil },
+	}); err == nil || b.calls != 1 {
 		t.Fatal("redispatch after Wait")
 	}
 }
@@ -235,7 +264,10 @@ func TestBoundedBinaryOutputAndIndependentWindows(t *testing.T) {
 		t.Fatal("binary output/window changed", err)
 	}
 	first.Stdout[0] = 1
-	next, err := child.Read(context.Background(), process.Window{StdoutOffset: first.StdoutNext, StderrOffset: 2})
+	next, err := child.Read(context.Background(), process.Window{
+		StdoutOffset: first.StdoutNext,
+		StderrOffset: 2,
+	})
 	if err != nil || !bytes.Equal(next.Stdout, payload[process.WindowBytes:]) || len(next.Stderr) != 0 {
 		t.Fatal("bad next window", err)
 	}
@@ -259,7 +291,10 @@ func TestNativeAttemptFailureDoesNotReissueAndInputsAreCopied(t *testing.T) {
 	original.Environment[0] = "PATH=/changed"
 	original.Input[0] = 'X'
 	b.err = &domain.NativeFailure{Unknown: true}
-	req := client.Spawn{Deadline: c.Now().Add(15 * time.Second), Check: func(context.Context) error { return nil }}
+	req := clientport.Spawn{
+		Deadline: c.Now().Add(15 * time.Second),
+		Check:    func(context.Context) error { return nil },
+	}
 	if _, err := p.Spawn(context.Background(), req); err == nil {
 		t.Fatal("lost ACK accepted")
 	}
@@ -383,8 +418,15 @@ func TestWatchdogKeepsGenericPreflightRefusalCode(t *testing.T) {
 
 // Pure value/measurement doubles only. No filesystem, process, shell,
 // qualification, timer, admission, app, profile or provider is exercised.
-func observationSelection() client.ObservedWorkspace {
-	return client.ObservedWorkspace{WorkspaceID: "code", Root: "/workspace/code", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}
+func observationSelection() clientport.ObservedWorkspace {
+	return clientport.ObservedWorkspace{
+		WorkspaceID: "code",
+		Root:        "/workspace/code",
+		RootIdentity: authority.RootIdentity{
+			Device: "1",
+			Inode:  "2",
+		},
+	}
 }
 
 func TestWorkspaceObservationPureFixedSelectionAndEveryCall(t *testing.T) {
@@ -393,7 +435,11 @@ func TestWorkspaceObservationPureFixedSelectionAndEveryCall(t *testing.T) {
 	calls := 0
 	w, err := newObservationWorkspace(selected, func(_ context.Context, root workspace.Root) (workspace.Root, error) {
 		calls++
-		if root != (workspace.Root{Path: original.Root, Device: "1", Inode: "2"}) {
+		if root != (workspace.Root{
+			Path:   original.Root,
+			Device: "1",
+			Inode:  "2",
+		}) {
 			t.Fatal("measurement selected replacement values", root)
 		}
 		return root, nil
@@ -453,16 +499,16 @@ func TestWorkspaceObservationPureBoundaryFailuresRefuseWithoutRetry(t *testing.T
 }
 
 func TestWorkspaceObservationPureInvalidInputAndCancelledBeforeMeasure(t *testing.T) {
-	for _, change := range []func(*client.ObservedWorkspace){
-		func(s *client.ObservedWorkspace) { s.WorkspaceID = "" },
-		func(s *client.ObservedWorkspace) { s.WorkspaceID = "body/path" },
-		func(s *client.ObservedWorkspace) { s.Root = "/" },
-		func(s *client.ObservedWorkspace) { s.Root = "relative" },
-		func(s *client.ObservedWorkspace) { s.Root = "/workspace/../other" },
-		func(s *client.ObservedWorkspace) { s.RootIdentity.Device = "" },
-		func(s *client.ObservedWorkspace) { s.RootIdentity.Device = "01" },
-		func(s *client.ObservedWorkspace) { s.RootIdentity.Inode = "-1" },
-		func(s *client.ObservedWorkspace) { s.RootIdentity.Inode = "18446744073709551616" },
+	for _, change := range []func(*clientport.ObservedWorkspace){
+		func(s *clientport.ObservedWorkspace) { s.WorkspaceID = "" },
+		func(s *clientport.ObservedWorkspace) { s.WorkspaceID = "body/path" },
+		func(s *clientport.ObservedWorkspace) { s.Root = "/" },
+		func(s *clientport.ObservedWorkspace) { s.Root = "relative" },
+		func(s *clientport.ObservedWorkspace) { s.Root = "/workspace/../other" },
+		func(s *clientport.ObservedWorkspace) { s.RootIdentity.Device = "" },
+		func(s *clientport.ObservedWorkspace) { s.RootIdentity.Device = "01" },
+		func(s *clientport.ObservedWorkspace) { s.RootIdentity.Inode = "-1" },
+		func(s *clientport.ObservedWorkspace) { s.RootIdentity.Inode = "18446744073709551616" },
 	} {
 		selected := observationSelection()
 		change(&selected)
@@ -507,7 +553,9 @@ func TestWorkspaceObservationPurePublicAPIHasNoExecutionOrPathSelector(t *testin
 
 // Only value construction/digest mapping. Neither nativeBoundary.Start nor
 // Qualification is invoked. No CLI, filesystem, signals or provider effects.
-type qualificationDouble struct{ calls int }
+type qualificationDouble struct {
+	calls int
+}
 
 func (q *qualificationDouble) Qualify(context.Context, Command) error { q.calls++; return nil }
 func nativePreparerFixture(t *testing.T) (*Preparer, Command, *qualificationDouble, process.Invocation) {
@@ -521,7 +569,14 @@ func nativePreparerFixture(t *testing.T) (*Preparer, Command, *qualificationDoub
 	if err != nil {
 		t.Fatal(err)
 	}
-	invocation := process.Invocation{RuntimeID: "cli", SessionID: "exact-session", ModelID: "selected-model", AdmissionID: "authority", Arguments: []string{"--session-id", "exact-session", "--model", "selected-model"}, Input: []byte("synthetic input")}
+	invocation := process.Invocation{
+		RuntimeID:   "cli",
+		SessionID:   "exact-session",
+		ModelID:     "selected-model",
+		AdmissionID: "authority",
+		Arguments:   []string{"--session-id", "exact-session", "--model", "selected-model"},
+		Input:       []byte("synthetic input"),
+	}
 	return builder, template, qualifier, invocation
 }
 func TestInvocationProducerMapsExactSelectedCommandAndCopies(t *testing.T) {
@@ -612,7 +667,13 @@ func TestWorkspaceScriptBudget(t *testing.T) {
 			t.Fatal("the test did not preserve the developer PATH")
 		}
 		command.Args = []string{"--noprofile", "--norc", "-c", strings.Repeat("x", commandTextBytes)}
-		inv := process.Invocation{RuntimeID: "cli", SessionID: "session", ModelID: "chatgpt", AdmissionID: "authority", Arguments: command.Args}
+		inv := process.Invocation{
+			RuntimeID:   "cli",
+			SessionID:   "session",
+			ModelID:     "chatgpt",
+			AdmissionID: "authority",
+			Arguments:   command.Args,
+		}
 		if !inv.Valid() || !validCommand(command) {
 			t.Fatal("producer overhead consumed command budget")
 		}

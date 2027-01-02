@@ -49,7 +49,11 @@ func TestOnlyTheHostsClosingFlushBeginsTheCoresStop(t *testing.T) {
 }
 
 func TestAStalledLogLeavesOnlyTheStartOfTheStop(t *testing.T) {
-	store := blocked{memory: &memory{}, entered: make(chan struct{}, 4), release: make(chan struct{})}
+	store := blocked{
+		memory:  &memory{},
+		entered: make(chan struct{}, 4),
+		release: make(chan struct{}),
+	}
 	defer close(store.release)
 	log := openedWith(t, composed(store))
 	log.bound(50 * time.Millisecond)
@@ -64,19 +68,39 @@ func TestAStalledLogLeavesOnlyTheStartOfTheStop(t *testing.T) {
 }
 
 // over is a process that has always ended. It tells that it was asked.
-type over struct{ asked chan struct{} }
+type over struct {
+	asked chan struct{}
+}
 
 func (o over) ProcessEnd(_ context.Context, reference audit.Reference) (audit.Fact, bool) {
 	o.asked <- struct{}{}
 	code := uint32(0)
-	return audit.Fact{Client: identity.ChatGPT, OperationID: reference.OperationID, BuildID: reference.BuildID, RuntimeID: reference.RuntimeID, ExitCode: &code,
-		Facts: audit.Facts{RootWaited: true, OutputDrained: true, GroupCleanup: "confirmed", DescendantCleanup: "confirmed"}}, true
+	return audit.Fact{
+		Client:      identity.ChatGPT,
+		OperationID: reference.OperationID,
+		BuildID:     reference.BuildID,
+		RuntimeID:   reference.RuntimeID,
+		ExitCode:    &code,
+		Facts: audit.Facts{
+			RootWaited:        true,
+			OutputDrained:     true,
+			GroupCleanup:      "confirmed",
+			DescendantCleanup: "confirmed",
+		},
+	}, true
 }
 
 func TestAnEndIsObservedAfterThePublisherFlushedAndBeforeTheStop(t *testing.T) {
 	store := &memory{}
 	ended := over{asked: make(chan struct{}, 8)}
-	served := auditcap.New(auditcap.Deps{Repository: store, Ends: ended, Clock: clock{}, Limits: audit.Kept, Generation: "generation", Gate: &sync.Mutex{}})
+	served := auditcap.New(auditcap.Deps{
+		Repository: store,
+		Ends:       ended,
+		Clock:      clock{},
+		Limits:     audit.Kept,
+		Generation: "generation",
+		Gate:       &sync.Mutex{},
+	})
 	log := openedWith(t, served)
 	host, socket := log.Host(), log.SocketFor(identity.ChatGPT, nil)
 	request := `{"writer":"` + writer + `"`
@@ -123,7 +147,12 @@ func TestTheStopsOwnEntriesKeepTheLogWithinItsLimits(t *testing.T) {
 			var ticks atomic.Int64
 			now := func() time.Time { return clock{}.Now().Add(time.Duration(ticks.Add(1)) * time.Millisecond) }
 			on := func() opened {
-				return openedWith(t, auditcap.New(auditcap.Deps{Repository: auditrepo.New(directory, limits, now), Clock: clock{}, Limits: limits, Gate: &sync.Mutex{}}))
+				return openedWith(t, auditcap.New(auditcap.Deps{
+					Repository: auditrepo.New(directory, limits, now),
+					Clock:      clock{},
+					Limits:     limits,
+					Gate:       &sync.Mutex{},
+				}))
 			}
 			appended := func(log opened) {
 				for range 4 {

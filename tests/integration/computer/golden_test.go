@@ -29,8 +29,8 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
 	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	fencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
@@ -178,9 +178,15 @@ func snapshot(t *testing.T, root, known, relative string) []node {
 			if err != nil {
 				t.Fatal(err)
 			}
-			nodes = append(nodes, node{Path: normal(at, known), Link: &link})
+			nodes = append(nodes, node{
+				Path: normal(at, known),
+				Link: &link,
+			})
 		case info.IsDir():
-			nodes = append(nodes, node{Path: normal(at, known), Dir: &permissions})
+			nodes = append(nodes, node{
+				Path: normal(at, known),
+				Dir:  &permissions,
+			})
 			nodes = append(nodes, snapshot(t, root, known, at)...)
 		default:
 			raw, err := os.ReadFile(target)
@@ -188,7 +194,11 @@ func snapshot(t *testing.T, root, known, relative string) []node {
 				t.Fatal(err)
 			}
 			text := normal(string(raw), known)
-			nodes = append(nodes, node{Path: normal(at, known), File: &text, Mode: permissions})
+			nodes = append(nodes, node{
+				Path: normal(at, known),
+				File: &text,
+				Mode: permissions,
+			})
 		}
 	}
 	return nodes
@@ -226,7 +236,7 @@ func fenceOwner(t *testing.T, root string) owner {
 		return fencecap.New(store, time.Now)
 	}
 	current := open()
-	var held repo.FenceLock
+	var held repoport.FenceLock
 	return func(method string, args []string) string {
 		first := argument(args, 0)
 		switch method {
@@ -243,7 +253,10 @@ func fenceOwner(t *testing.T, root string) owner {
 		case "drop":
 			return said(held.Release(), "done")
 		case "raise":
-			return said(current.Raise(ctx, fence.Operation{ID: first, Task: argument(args, 1)}), "done")
+			return said(current.Raise(ctx, fence.Operation{
+				ID:   first,
+				Task: argument(args, 1),
+			}), "done")
 		case "lower":
 			return said(current.Lower(ctx, first), "done")
 		case "release":
@@ -252,7 +265,10 @@ func fenceOwner(t *testing.T, root string) owner {
 			var unresolved []fence.Operation
 			for _, pair := range args {
 				id, task, _ := strings.Cut(pair, "/")
-				unresolved = append(unresolved, fence.Operation{ID: id, Task: task})
+				unresolved = append(unresolved, fence.Operation{
+					ID:   id,
+					Task: task,
+				})
 			}
 			return said(current.Reconcile(ctx, unresolved), "done")
 		case "archive":
@@ -295,7 +311,7 @@ func lifecycleOwner(t *testing.T, root string) owner {
 		}
 		return now
 	}
-	var member *lifecycle.Service
+	var member *lifecyclesvc.Service
 	// A refused wait ends here. It is wide enough that a slow machine does not
 	// end a call that succeeds.
 	const short = 100 * time.Millisecond
@@ -307,8 +323,11 @@ func lifecycleOwner(t *testing.T, root string) owner {
 		case "prepare":
 			return said(current.Prepare(ctx, first, seen()), "done")
 		case "join":
-			joining := lifecycle.New(lifecycle.Deps{Gate: &sync.Mutex{}, Root: current})
-			_, err := joining.Admit(ctx, lifecycle.AdmitCommand{Digest: first})
+			joining := lifecyclesvc.New(lifecyclesvc.Deps{
+				Gate: &sync.Mutex{},
+				Root: current,
+			})
+			_, err := joining.Admit(ctx, lifecyclesvc.AdmitCommand{Digest: first})
 			if err == nil {
 				member = joining
 			}
@@ -317,7 +336,7 @@ func lifecycleOwner(t *testing.T, root string) owner {
 			if member == nil {
 				return "done"
 			}
-			_, err := member.Depart(ctx, lifecycle.DepartCommand{EffectsUnresolved: first == "unresolved"})
+			_, err := member.Depart(ctx, lifecyclesvc.DepartCommand{EffectsUnresolved: first == "unresolved"})
 			return said(err, "done")
 		case "stop":
 			_, err := current.BeginStop(ctx)

@@ -21,7 +21,11 @@ func TestReissueUsesCurrentApprovalAndChangesOnlyTime(t *testing.T) {
 	if !g.ExpiresAt.Equal(at.Add(time.Minute)) {
 		t.Fatal("wrong renewed expiry")
 	}
-	reissued, err := Create(*g, ParticipantAdmission{ParticipantID: p.ParticipantID, Role: p.Role, MutationOwnership: p.MutationOwnership})
+	reissued, err := Create(*g, ParticipantAdmission{
+		ParticipantID:     p.ParticipantID,
+		Role:              p.Role,
+		MutationOwnership: p.MutationOwnership,
+	})
 	if err != nil || !SameParticipantCeiling(p, *reissued) {
 		t.Fatalf("ceiling changed: %v", err)
 	}
@@ -39,7 +43,11 @@ func TestReissueDoesNotImportNewPermission(t *testing.T) {
 	ceiling.Capabilities = []Capability{Read}
 	ceiling.Workspaces[0].Access = ReadAccess
 	ceiling.Network, ceiling.Commands = NoNetwork, NoCommands
-	a.Workspaces = append(a.Workspaces, ApprovedWorkspace{WorkspaceID: "other", Root: "/other", Access: WriteAccess})
+	a.Workspaces = append(a.Workspaces, ApprovedWorkspace{
+		WorkspaceID: "other",
+		Root:        "/other",
+		Access:      WriteAccess,
+	})
 	g, err := Reissue(a, ceiling, now, time.Minute)
 	if err != nil {
 		t.Fatal(err)
@@ -50,8 +58,9 @@ func TestReissueDoesNotImportNewPermission(t *testing.T) {
 }
 func TestReissueRefusesRevokedPolicyAndInvalidTime(t *testing.T) {
 	for _, test := range []struct {
-		name, code string
-		change     func(*Approval, *Admission, *time.Time, *time.Duration)
+		name   string
+		code   string
+		change func(*Approval, *Admission, *time.Time, *time.Duration)
 	}{
 		{"generation", "AUTHORITY_COMPUTER_MISMATCH", func(a *Approval, n *Admission, at *time.Time, d *time.Duration) { a.Generation++ }},
 		{"owner", "AUTHORITY_OWNER_MISMATCH", func(a *Approval, n *Admission, at *time.Time, d *time.Duration) { a.OwnerID = "foreign" }},
@@ -129,7 +138,10 @@ func TestLeaseCapsDeadlineAtCurrentOwnerExpiry(t *testing.T) {
 }
 func TestSealedPolicyComparisonsCloneAllNestedValues(t *testing.T) {
 	a, _, p := fixtures(t)
-	a.Workspaces[0].GitMetadata = &GitMetadata{GitDirectory: "/work/.git", CommonDirectory: "/work/.git"}
+	a.Workspaces[0].GitMetadata = &GitMetadata{
+		GitDirectory:    "/work/.git",
+		CommonDirectory: "/work/.git",
+	}
 	b := a.Clone()
 	b.ExpiresAt = b.ExpiresAt.Add(time.Hour)
 	if !SameApprovalPolicy(a, b) {
@@ -139,7 +151,18 @@ func TestSealedPolicyComparisonsCloneAllNestedValues(t *testing.T) {
 	if SameApprovalPolicy(a, b) || a.Workspaces[0].GitMetadata.CommonDirectory != "/work/.git" {
 		t.Fatal("metadata alias or missed policy change")
 	}
-	child, err := Narrow(p.Grant, Narrowing{Workspaces: []Scope{{WorkspaceID: "work", Root: "/work", Mode: Exact, Paths: []string{"/work/a"}, Access: ReadAccess}}, Capabilities: []Capability{Read}, Network: NoNetwork, Commands: NoCommands})
+	child, err := Narrow(p.Grant, Narrowing{
+		Workspaces: []Scope{{
+			WorkspaceID: "work",
+			Root:        "/work",
+			Mode:        Exact,
+			Paths:       []string{"/work/a"},
+			Access:      ReadAccess,
+		}},
+		Capabilities: []Capability{Read},
+		Network:      NoNetwork,
+		Commands:     NoCommands,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,10 +190,17 @@ func TestExecutionLeaseRetainsMonotonicDeadlineAtPersistedOwnerCeiling(t *testin
 	if at == at.Round(0) {
 		t.Fatal("native clock sample lacks monotonic reading")
 	}
-	p := Participant{ParticipantID: "controlled-original-participant", Grant: Grant{
-		ComputerID: "controlled-computer", ComputerGeneration: 1,
-		Policy: Policy{FilePolicy: RootScopedFiles, ExpiresAt: at.Add(time.Hour)},
-	}}
+	p := Participant{
+		ParticipantID: "controlled-original-participant",
+		Grant: Grant{
+			ComputerID:         "controlled-computer",
+			ComputerGeneration: 1,
+			Policy: Policy{
+				FilePolicy: RootScopedFiles,
+				ExpiresAt:  at.Add(time.Hour),
+			},
+		},
+	}
 	for _, tc := range []struct {
 		name      string
 		remaining time.Duration
@@ -179,8 +209,12 @@ func TestExecutionLeaseRetainsMonotonicDeadlineAtPersistedOwnerCeiling(t *testin
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ownerExpiry := at.Add(tc.remaining).Round(0)
-			a := Approval{ComputerID: "controlled-computer", Generation: 1,
-				FilePolicy: RootScopedFiles, ExpiresAt: ownerExpiry}
+			a := Approval{
+				ComputerID: "controlled-computer",
+				Generation: 1,
+				FilePolicy: RootScopedFiles,
+				ExpiresAt:  ownerExpiry,
+			}
 			lease, err := Lease(p, a, at, VerificationExecutionLifetime)
 			if err != nil {
 				t.Fatal(err)
@@ -202,12 +236,26 @@ func TestExecutionLeaseRetainsMonotonicDeadlineAtPersistedOwnerCeiling(t *testin
 // approval is one writable, checked folder with an exclusion and every command.
 func approval() Approval {
 	return Approval{
-		OwnerID: "owner", ComputerID: "computer", Generation: 3, FilePolicy: RootScopedFiles,
-		Workspaces: []ApprovedWorkspace{{WorkspaceID: "a", Root: "/a", Access: WriteAccess, RootIdentity: RootIdentity{Device: "1", Inode: "2"},
-			GitHistoryApproved: true, ShellVerified: true}},
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: 3,
+		FilePolicy: RootScopedFiles,
+		Workspaces: []ApprovedWorkspace{{
+			WorkspaceID: "a",
+			Root:        "/a",
+			Access:      WriteAccess,
+			RootIdentity: RootIdentity{
+				Device: "1",
+				Inode:  "2",
+			},
+			GitHistoryApproved: true,
+			ShellVerified:      true,
+		}},
 		ExcludedPaths: []Exclusion{{WorkspaceID: "a", Path: "/a/x", RestrictionSource: ComputerApprovalSource}},
 		Capabilities:  []Capability{List, Read, Search, Verify, Shell, Write},
-		Network:       NoNetwork, Commands: WorkspaceCommands, ExpiresAt: time.UnixMilli(2000),
+		Network:       NoNetwork,
+		Commands:      WorkspaceCommands,
+		ExpiresAt:     time.UnixMilli(2000),
 	}
 }
 
@@ -216,14 +264,18 @@ func TestCoversWhatGrantsNoLess(t *testing.T) {
 		// change makes the second approval from the first.
 		change func(*Approval)
 		// covered: the first covers the second, and the second the first.
-		covered, back bool
+		covered bool
+		back    bool
 	}{
 		"the same":           {func(*Approval) {}, true, true},
 		"a later generation": {func(a *Approval) { a.Generation++ }, true, true},
 		"a folder gone":      {func(a *Approval) { a.Workspaces, a.ExcludedPaths = nil, nil }, true, false},
 		"read for write":     {func(a *Approval) { a.Workspaces[0].Access = ReadAccess }, true, false},
 		"a new exclusion": {func(a *Approval) {
-			a.ExcludedPaths = append(a.ExcludedPaths, Exclusion{WorkspaceID: "a", Path: "/a/y"})
+			a.ExcludedPaths = append(a.ExcludedPaths, Exclusion{
+				WorkspaceID: "a",
+				Path:        "/a/y",
+			})
 		}, true, false},
 		"no Shell evidence":     {func(a *Approval) { a.Workspaces[0].ShellVerified = false }, true, false},
 		"no Git history":        {func(a *Approval) { a.Workspaces[0].GitHistoryApproved = false }, true, false},

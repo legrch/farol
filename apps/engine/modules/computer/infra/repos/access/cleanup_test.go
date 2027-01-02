@@ -28,7 +28,11 @@ func TestConstructorRetainsPrimaryAndEveryCleanupCause(t *testing.T) {
 			if lost {
 				p.fdCauses = []error{lockCause, dirCause}
 			}
-			primary := &os.PathError{Op: "sync", Path: "private symbolic native diagnostic", Err: unix.EIO}
+			primary := &os.PathError{
+				Op:   "sync",
+				Path: "private symbolic native diagnostic",
+				Err:  unix.EIO,
+			}
 			var opened *disk
 			factory := func(root string) (*disk, error) {
 				d, err := openDiskWithCleanup(root, p.hooks())
@@ -267,7 +271,11 @@ func TestPublicationRetainsCausesWithoutConflatingCleanup(t *testing.T) {
 		}
 		next := f.store.current
 		next.Revision++
-		cause := &os.PathError{Op: "guard", Path: "private symbolic native diagnostic", Err: unix.EIO}
+		cause := &os.PathError{
+			Op:   "guard",
+			Path: "private symbolic native diagnostic",
+			Err:  unix.EIO,
+		}
 		err = f.store.commitWithPublication(context.Background(), next, func(publish func() error) error {
 			if attempted {
 				if err := publish(); err != nil {

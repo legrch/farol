@@ -10,7 +10,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -21,12 +21,12 @@ type Roots struct {
 	spelled func(string) (string, error)
 }
 
-var _ repo.FolderRoots = Roots{}
+var _ repoport.FolderRoots = Roots{}
 
 // proven names the failures which show that the folder is not there.
 func proven(err error) error {
 	if errors.Is(err, unix.ENOENT) || errors.Is(err, unix.ENOTDIR) || errors.Is(err, unix.ELOOP) {
-		return repo.RootGone
+		return repoport.RootGone
 	}
 	return err
 }
@@ -48,9 +48,12 @@ func (r Roots) Identity(root string) (authority.RootIdentity, error) {
 		return authority.RootIdentity{}, err
 	}
 	if found.Mode&unix.S_IFMT != unix.S_IFDIR {
-		return authority.RootIdentity{}, repo.RootGone
+		return authority.RootIdentity{}, repoport.RootGone
 	}
-	return authority.RootIdentity{Device: strconv.FormatUint(uint64(found.Dev), 10), Inode: strconv.FormatUint(found.Ino, 10)}, nil
+	return authority.RootIdentity{
+		Device: strconv.FormatUint(uint64(found.Dev), 10),
+		Inode:  strconv.FormatUint(found.Ino, 10),
+	}, nil
 }
 
 // Reachable reports that root is its own canonical path. A folder that may not
@@ -68,7 +71,7 @@ func (r Roots) Reachable(root string) error {
 	case err != nil:
 		return proven(err)
 	case found != root:
-		return repo.RootGone
+		return repoport.RootGone
 	}
 	return nil
 }
@@ -82,7 +85,7 @@ func (r Roots) linked(root string) error {
 			return err
 		}
 		if found.Mode&unix.S_IFMT == unix.S_IFLNK {
-			return repo.RootGone
+			return repoport.RootGone
 		}
 		if path == filepath.Dir(path) {
 			return nil

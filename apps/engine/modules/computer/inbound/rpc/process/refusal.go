@@ -32,7 +32,10 @@ func refusal(err error) (*envelope.Outcome, error) {
 }
 
 func unknown() error {
-	return &domain.ProcessFailure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}
+	return &domain.ProcessFailure{
+		Code:    "PROCESS_OUTCOME_UNKNOWN",
+		Unknown: true,
+	}
 }
 
 // ProcessOutcome is the outcome of a failed command call. A process Failure
@@ -45,13 +48,23 @@ func ProcessOutcome(err error) *envelope.Outcome {
 		if local.Unknown {
 			status = "unknown"
 		}
-		return &envelope.Outcome{Status: status, Code: local.Code, NativeRefusalReason: nativeRefusalReason(local.Code, local.NativeRefusalReason)}
+		return &envelope.Outcome{
+			Status:              status,
+			Code:                local.Code,
+			NativeRefusalReason: nativeRefusalReason(local.Code, local.NativeRefusalReason),
+		}
 	}
 	var denied *domain.AuthorityFailure
 	if errors.As(err, &denied) {
-		return &envelope.Outcome{Status: "refused", Code: denied.Code}
+		return &envelope.Outcome{
+			Status: "refused",
+			Code:   denied.Code,
+		}
 	}
-	return &envelope.Outcome{Status: "unknown", Code: "PROCESS_OUTCOME_UNKNOWN"}
+	return &envelope.Outcome{
+		Status: "unknown",
+		Code:   "PROCESS_OUTCOME_UNKNOWN",
+	}
 }
 
 // nativeRefusalReason maps only the native-refused public code. Unknown input

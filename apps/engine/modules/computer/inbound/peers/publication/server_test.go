@@ -9,8 +9,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -19,16 +19,21 @@ import (
 // The publication service is real. Its Store acknowledges the one publication
 // these tests make.
 type unused struct {
-	repo.PublicationStore
-	client.PublicationCodec
+	repoport.PublicationStore
+	clientport.PublicationCodec
 }
 
-type acknowledging struct{ unused }
+type acknowledging struct {
+	unused
+}
 
-func (acknowledging) UpdateApproval(context.Context, repo.ApprovalParams) error { return nil }
+func (acknowledging) UpdateApproval(context.Context, repoport.ApprovalParams) error { return nil }
 
-func (acknowledging) Status(context.Context) (repo.ApprovalStatus, error) {
-	return repo.ApprovalStatus{Revision: 1, ApprovalPresent: true}, nil
+func (acknowledging) Status(context.Context) (repoport.ApprovalStatus, error) {
+	return repoport.ApprovalStatus{
+		Revision:        1,
+		ApprovalPresent: true,
+	}, nil
 }
 
 func (acknowledging) ApprovalDigest(authority.Approval) (string, error) { return "digest", nil }
@@ -41,14 +46,24 @@ func root(t *testing.T, identity func() authority.PublicationIdentity) *publicat
 func rooted(t *testing.T, effects publicationcap.Gate, identity func() authority.PublicationIdentity) *publicationcap.Capability {
 	t.Helper()
 	refused := errors.New("root unavailable")
-	service, err := publicationcap.New(publicationcap.Deps{Effects: effects, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
+	service, err := publicationcap.New(publicationcap.Deps{
+		Effects:    effects,
+		Projection: &sync.RWMutex{},
+		Fence:      &sync.Mutex{},
+		State:      &sync.Mutex{},
 		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
 			return func(string) error { return nil }, nil
 		},
-		Store: acknowledging{}, Codec: acknowledging{}, Timers: systemclock.System{}, Identity: identity,
-		Clock: func() clock.Clock { return systemclock.System{} }, NewID: func() (string, error) { return "", refused },
-		Unavailable: func() error { return refused }, PublicationUnknown: func() error { return refused },
-		Native: func() bool { return true }})
+		Store:              acknowledging{},
+		Codec:              acknowledging{},
+		Timers:             systemclock.System{},
+		Identity:           identity,
+		Clock:              func() clock.Clock { return systemclock.System{} },
+		NewID:              func() (string, error) { return "", refused },
+		Unavailable:        func() error { return refused },
+		PublicationUnknown: func() error { return refused },
+		Native:             func() bool { return true },
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +80,11 @@ func publish(t *testing.T, service *publicationcap.Capability) {
 		}
 	}
 	prepare := func(context.Context) (*publication.Prepared, error) {
-		return &publication.Prepared{Task: "carried", Fence: "3", ExpectedRevision: "0"}, nil
+		return &publication.Prepared{
+			Task:             "carried",
+			Fence:            "3",
+			ExpectedRevision: "0",
+		}, nil
 	}
 	if _, err := service.Publish(ctx, "publication", prepare); err != nil {
 		t.Fatal(err)
@@ -94,19 +113,45 @@ func current(t *testing.T, c *Server) Current {
 
 func TestCurrentProjectsEveryFactOfTheRoot(t *testing.T) {
 	_, c := published(t)
-	if got := current(t, c); got != (Current{Active: true, Published: true, Fence: "3", Revision: 3, Carried: "carried"}) {
+	if got := current(t, c); got != (Current{
+		Active:    true,
+		Published: true,
+		Fence:     "3",
+		Revision:  3,
+		Carried:   "carried",
+	}) {
 		t.Fatalf("published %+v", got)
 	}
-	absent := New(broken{calls: 1, held: publication.Current{Unknown: true, Exhausted: true, Revision: 3}})
-	if got := current(t, absent); got != (Current{Unknown: true, Exhausted: true, Revision: 3}) {
+	absent := New(broken{
+		calls: 1,
+		held: publication.Current{
+			Unknown:   true,
+			Exhausted: true,
+			Revision:  3,
+		},
+	})
+	if got := current(t, absent); got != (Current{
+		Unknown:   true,
+		Exhausted: true,
+		Revision:  3,
+	}) {
 		t.Fatalf("absent %+v", got)
 	}
 }
 
 func TestIdentityCarriesTheBackendContextAndOwner(t *testing.T) {
-	identity := authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
+	identity := authority.PublicationIdentity{
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+		OwnerID:           "owner",
+		ComputerID:        "computer",
+	}
 	c := New(root(t, func() authority.PublicationIdentity { return identity }))
-	want := Identity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"}
+	want := Identity{
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+		OwnerID:           "owner",
+	}
 	if got, ok := c.Identity(context.Background()); !ok || got != want {
 		t.Fatal(got, ok)
 	}
@@ -178,20 +223,30 @@ func TestOnlyOneAcceptedInspectionSucceeds(t *testing.T) {
 	for _, calls := range []int{0, 2} {
 		for _, ignore := range []bool{false, true} {
 			seen := 0
-			err := New(broken{calls: calls, ignore: ignore}).WithCurrent(ctx, func(Current) error { seen++; return nil })
+			err := New(broken{
+				calls:  calls,
+				ignore: ignore,
+			}).WithCurrent(ctx, func(Current) error { seen++; return nil })
 			if err != ErrUnavailable || seen > 1 {
 				t.Fatal(calls, ignore, seen, err)
 			}
 		}
 	}
 	refused := errors.New("consumer refused")
-	for name, owner := range map[string]broken{"kept": {calls: 1}, "swallowed": {calls: 1, ignore: true}} {
+	for name, owner := range map[string]broken{
+		"kept":      {calls: 1},
+		"swallowed": {calls: 1, ignore: true},
+	} {
 		if err := New(owner).WithCurrent(ctx, func(Current) error { return refused }); err != refused {
 			t.Fatal(name, err)
 		}
 	}
 	failed := errors.New("private owner diagnostics")
-	if err := New(broken{calls: 1, ignore: true, failed: failed}).WithCurrent(ctx, func(Current) error { return nil }); err != ErrUnavailable {
+	if err := New(broken{
+		calls:  1,
+		ignore: true,
+		failed: failed,
+	}).WithCurrent(ctx, func(Current) error { return nil }); err != ErrUnavailable {
 		t.Fatal("owner failure", err)
 	}
 	if got, ok := New(broken{failed: failed}).Identity(ctx); ok || got != (Identity{}) {
@@ -203,7 +258,11 @@ func TestAbsentOwnerAndInspectionAreRefused(t *testing.T) {
 	ctx := context.Background()
 	var typed *publicationcap.Capability
 	var missing *Server
-	for name, c := range map[string]*Server{"nil": New(nil), "typed nil": New(typed), "no contract": missing} {
+	for name, c := range map[string]*Server{
+		"nil":         New(nil),
+		"typed nil":   New(typed),
+		"no contract": missing,
+	} {
 		if err := c.WithCurrent(ctx, func(Current) error { t.Fatal(name, "inspected"); return nil }); err != ErrUnavailable {
 			t.Fatal(name, err)
 		}
@@ -266,21 +325,29 @@ type renewed struct {
 	revision uint64
 }
 
-func (r *renewed) UpdateApproval(_ context.Context, p repo.ApprovalParams) error {
+func (r *renewed) UpdateApproval(_ context.Context, p repoport.ApprovalParams) error {
 	r.approval, r.revision = p.Approval, r.revision+1
 	return nil
 }
 
-func (r *renewed) Status(context.Context) (repo.ApprovalStatus, error) {
-	return repo.ApprovalStatus{Revision: r.revision, Generation: r.approval.Generation, ApprovalPresent: true}, nil
+func (r *renewed) Status(context.Context) (repoport.ApprovalStatus, error) {
+	return repoport.ApprovalStatus{
+		Revision:        r.revision,
+		Generation:      r.approval.Generation,
+		ApprovalPresent: true,
+	}, nil
 }
 
-func (r *renewed) WithOwnerApproval(_ context.Context, inspect func(repo.ApprovalStatus, *authority.Approval) error) error {
+func (r *renewed) WithOwnerApproval(_ context.Context, inspect func(repoport.ApprovalStatus, *authority.Approval) error) error {
 	approval := r.approval.Clone()
-	return inspect(repo.ApprovalStatus{Revision: r.revision, Generation: approval.Generation, ApprovalPresent: true}, &approval)
+	return inspect(repoport.ApprovalStatus{
+		Revision:        r.revision,
+		Generation:      approval.Generation,
+		ApprovalPresent: true,
+	}, &approval)
 }
 
-func (r *renewed) UpdateApprovalWithPublication(_ context.Context, p repo.ApprovalParams, publish func(func() error) error) error {
+func (r *renewed) UpdateApprovalWithPublication(_ context.Context, p repoport.ApprovalParams, publish func(func() error) error) error {
 	return publish(func() error {
 		r.approval, r.revision = p.Approval, r.revision+1
 		return nil
@@ -290,28 +357,54 @@ func (r *renewed) UpdateApprovalWithPublication(_ context.Context, p repo.Approv
 // The expiry is that of the latest acknowledged approval, read with the rest of
 // the publication: the published one, then the renewed one.
 func TestCurrentTellsWhenTheLiveApprovalEnds(t *testing.T) {
-	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, FilePolicy: authority.RootScopedFiles,
-		Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: time.Now().Truncate(time.Millisecond).Add(time.Minute)}
+	approval := authority.Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: 3,
+		FilePolicy: authority.RootScopedFiles,
+		Network:    authority.NoNetwork,
+		Commands:   authority.NoCommands,
+		ExpiresAt:  time.Now().Truncate(time.Millisecond).Add(time.Minute),
+	}
 	store := &renewed{}
 	refused := errors.New("root unavailable")
-	service, err := publicationcap.New(publicationcap.Deps{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
+	service, err := publicationcap.New(publicationcap.Deps{
+		Effects:    &sync.Mutex{},
+		Projection: &sync.RWMutex{},
+		Fence:      &sync.Mutex{},
+		State:      &sync.Mutex{},
 		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
 			return func(string) error { return nil }, nil
 		},
-		Store: store, Codec: store, Timers: systemclock.System{},
+		Store:  store,
+		Codec:  store,
+		Timers: systemclock.System{},
 		Identity: func() authority.PublicationIdentity {
-			return authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
+			return authority.PublicationIdentity{
+				ProfileID:         "profile",
+				BackendGeneration: "backend",
+				OwnerID:           "owner",
+				ComputerID:        "computer",
+			}
 		},
-		Clock: func() clock.Clock { return systemclock.System{} }, NewID: func() (string, error) { return "refresh", nil },
-		Unavailable: func() error { return refused }, PublicationUnknown: func() error { return refused },
-		Native: func() bool { return true }})
+		Clock:              func() clock.Clock { return systemclock.System{} },
+		NewID:              func() (string, error) { return "refresh", nil },
+		Unavailable:        func() error { return refused },
+		PublicationUnknown: func() error { return refused },
+		Native:             func() bool { return true },
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
 	c := New(service)
 	prepare := func(context.Context) (*publication.Prepared, error) {
-		return &publication.Prepared{Approval: approval, Fence: "1", ExpectedRevision: "0", Renewable: true}, nil
+		return &publication.Prepared{
+			Approval:         approval,
+			Fence:            "1",
+			ExpectedRevision: "0",
+			Renewable:        true,
+		}, nil
 	}
 	if _, err := service.Withdraw(); err != nil {
 		t.Fatal(err)

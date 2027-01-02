@@ -95,17 +95,31 @@ func TestReadRefusesAnotherShape(t *testing.T) {
 
 func TestTimesAndJournalPaths(t *testing.T) {
 	for value, want := range map[string]bool{
-		"2026-10-04T09:00:00.000Z": true, "2028-02-29T23:59:59.999Z": true, "+010000-01-01T00:00:00.000Z": true,
-		"2026-02-29T00:00:00.000Z": false, "2026-02-30T00:00:00.000Z": false, "2026-10-04T24:00:00.000Z": false,
-		"2026-10-04T09:00:00Z": false, "+002026-10-04T09:00:00.000Z": false, "-000000-01-01T00:00:00.000Z": false,
+		"2026-10-04T09:00:00.000Z":    true,
+		"2028-02-29T23:59:59.999Z":    true,
+		"+010000-01-01T00:00:00.000Z": true,
+		"2026-02-29T00:00:00.000Z":    false,
+		"2026-02-30T00:00:00.000Z":    false,
+		"2026-10-04T24:00:00.000Z":    false,
+		"2026-10-04T09:00:00Z":        false,
+		"+002026-10-04T09:00:00.000Z": false,
+		"-000000-01-01T00:00:00.000Z": false,
 	} {
 		if CanonicalTime(value) != want {
 			t.Error(value)
 		}
 	}
 	for value, want := range map[string]bool{
-		"a/b.md": true, "": false, "/a": false, "a/": false, `a\b`: false, "a//b": false, "../a": false, "a\tb": false,
-		strings.Repeat("a", 4096): true, strings.Repeat("a", 4097): false,
+		"a/b.md":                  true,
+		"":                        false,
+		"/a":                      false,
+		"a/":                      false,
+		`a\b`:                     false,
+		"a//b":                    false,
+		"../a":                    false,
+		"a\tb":                    false,
+		strings.Repeat("a", 4096): true,
+		strings.Repeat("a", 4097): false,
 	} {
 		if relative(value) != want {
 			t.Errorf("%q", value)
@@ -117,9 +131,12 @@ func TestTimesAndJournalPaths(t *testing.T) {
 // desktop calls a document with a time outside them corrupt.
 func TestTimesStayWithinAJavaScriptDate(t *testing.T) {
 	for value, want := range map[string]bool{
-		"+275760-09-13T00:00:00.000Z": true, "+275760-09-13T00:00:00.001Z": false,
-		"-271821-04-20T00:00:00.000Z": true, "-271821-04-19T23:59:59.999Z": false,
-		"+999999-01-01T00:00:00.000Z": false, "-999999-01-01T00:00:00.000Z": false,
+		"+275760-09-13T00:00:00.000Z": true,
+		"+275760-09-13T00:00:00.001Z": false,
+		"-271821-04-20T00:00:00.000Z": true,
+		"-271821-04-19T23:59:59.999Z": false,
+		"+999999-01-01T00:00:00.000Z": false,
+		"-999999-01-01T00:00:00.000Z": false,
 	} {
 		if CanonicalTime(value) != want {
 			t.Error(value, !want)

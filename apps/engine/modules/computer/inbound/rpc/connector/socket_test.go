@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -55,7 +55,13 @@ func TestAFailedStartIsUnavailable(t *testing.T) {
 }
 
 func nativeBinding() wire.ComputerConnectorBinding {
-	return wire.ComputerConnectorBinding{BuildId: "native-build", ProfileId: "native-profile", BackendGeneration: "native-backend", RuntimeId: "native-connector", ConnectorGeneration: "9007199254740993"}
+	return wire.ComputerConnectorBinding{
+		BuildId:             "native-build",
+		ProfileId:           "native-profile",
+		BackendGeneration:   "native-backend",
+		RuntimeId:           "native-connector",
+		ConnectorGeneration: "9007199254740993",
+	}
 }
 
 // The socket greets the hello of exactly its own binding, and compares the token
@@ -71,7 +77,10 @@ func TestTheSocketGreetsItsOwnBindingOnly(t *testing.T) {
 	if !socket.Valid("/private/tmp/farol-mcp-1/computer.sock", token) || socket.Valid("", token) || socket.Valid("/private/tmp/farol-mcp-1/computer.sock", "short") {
 		t.Fatal("the endpoint's shape changed")
 	}
-	raw, err := json.Marshal(wire.ComputerConnectorHello{Binding: binding, Token: token})
+	raw, err := json.Marshal(wire.ComputerConnectorHello{
+		Binding: binding,
+		Token:   token,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +93,10 @@ func TestTheSocketGreetsItsOwnBindingOnly(t *testing.T) {
 		other := binding
 		field := reflect.ValueOf(&other).Elem().Field(i)
 		field.SetString("7")
-		raw, err := json.Marshal(wire.ComputerConnectorHello{Binding: other, Token: token})
+		raw, err := json.Marshal(wire.ComputerConnectorHello{
+			Binding: other,
+			Token:   token,
+		})
 		if err != nil || wire.Validate("ComputerConnectorHello", raw) != nil {
 			t.Fatal("the fixture is malformed rather than mismatched", i)
 		}
@@ -206,17 +218,22 @@ func TestSocketMethodsMergeTheGroupsOfOneSlot(t *testing.T) {
 					offered := func(context.Context, envelope.Request) (*envelope.Outcome, error) {
 						return &envelope.Outcome{Code: names[i]}, nil
 					}
-					return map[string]envelope.Method{names[i]: {Handle: offered}, "shared": {Handle: offered}}, err
+					return map[string]envelope.Method{
+						names[i]: {Handle: offered},
+						"shared": {Handle: offered},
+					}, err
 				}
 			}
-			shell := func(context.Context, capability.Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+			shell := func(context.Context, capabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 				return nil, nil, nil
 			}
 			merged, err := SocketMethods{
-				Workspace: group(0), Verification: group(1), Reads: group(2),
-				Editing: func() bool { asked = append(asked, "editing"); return present&editing != 0 },
-				Edits:   group(3),
-				Selected: func() (capability.ShellSelection, MethodGroup) {
+				Workspace:    group(0),
+				Verification: group(1),
+				Reads:        group(2),
+				Editing:      func() bool { asked = append(asked, "editing"); return present&editing != 0 },
+				Edits:        group(3),
+				Selected: func() (capabilityport.ShellSelection, MethodGroup) {
 					asked = append(asked, "selected")
 					if present&selected == 0 {
 						return nil, group(4)
@@ -281,7 +298,10 @@ func TestSocketMethodsMergeTheGroupsOfOneSlot(t *testing.T) {
 
 func TestSocketMethodsWithoutTheReportOfEditsHaveNone(t *testing.T) {
 	refuse := func() (map[string]envelope.Method, error) { return nil, errors.New("asked") }
-	merged, err := SocketMethods{Edits: refuse, Selected: func() (capability.ShellSelection, MethodGroup) { return nil, refuse }}.Merge()
+	merged, err := SocketMethods{
+		Edits:    refuse,
+		Selected: func() (capabilityport.ShellSelection, MethodGroup) { return nil, refuse },
+	}.Merge()
 	if err != nil || len(merged) != 0 {
 		t.Fatal(merged, err)
 	}
@@ -289,14 +309,14 @@ func TestSocketMethodsWithoutTheReportOfEditsHaveNone(t *testing.T) {
 
 func TestSocketMethodsPublishTheCommandsOfASelectedShellOnly(t *testing.T) {
 	asked := errors.New("asked")
-	selected := func(context.Context, capability.Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+	selected := func(context.Context, capabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 		t.Fatal("started during method binding")
 		return nil, nil, nil
 	}
 	group := func() (map[string]envelope.Method, error) { return nil, asked }
-	merge := func(shell capability.ShellSelection, group MethodGroup) (map[string]envelope.Method, error) {
+	merge := func(shell capabilityport.ShellSelection, group MethodGroup) (map[string]envelope.Method, error) {
 		return SocketMethods{Editing: func() bool { return true },
-			Selected: func() (capability.ShellSelection, MethodGroup) { return shell, group }}.Merge()
+			Selected: func() (capabilityport.ShellSelection, MethodGroup) { return shell, group }}.Merge()
 	}
 	for name, without := range map[string]func() (map[string]envelope.Method, error){
 		"no shell": func() (map[string]envelope.Method, error) { return merge(nil, group) },

@@ -10,15 +10,17 @@ import (
 
 // ListCommand asks to renew the approval and list a directory under the held publication.
 type ListCommand struct {
-	Publication               identity.Publication
-	WorkspaceID, RelativePath string
+	Publication  identity.Publication
+	WorkspaceID  string
+	RelativePath string
 }
 
 // ListResult is what the directory holds.
 type ListResult struct {
-	WorkspaceID, RelativePath string
-	Root                      string
-	RootIdentity              authority.RootIdentity
+	WorkspaceID  string
+	RelativePath string
+	Root         string
+	RootIdentity authority.RootIdentity
 	// WritableByOthers marks a root that other local users can write to (D49).
 	WritableByOthers bool
 	Entries          []string
@@ -44,13 +46,22 @@ func (s *Service) List(ctx context.Context, cmd ListCommand) (*ListResult, error
 	if err != nil {
 		return nil, &Unread{Cause: err}
 	}
-	return &ListResult{WorkspaceID: out.WorkspaceID, RelativePath: out.RelativePath, Root: out.Root, RootIdentity: out.RootIdentity,
-		WritableByOthers: out.WritableByOthers, Entries: out.Entries, Truncated: out.Truncated}, nil
+	return &ListResult{
+		WorkspaceID:      out.WorkspaceID,
+		RelativePath:     out.RelativePath,
+		Root:             out.Root,
+		RootIdentity:     out.RootIdentity,
+		WritableByOthers: out.WritableByOthers,
+		Entries:          out.Entries,
+		Truncated:        out.Truncated,
+	}, nil
 }
 
 // Unread is a failure of the reading itself: the root was asked before it and is
 // known. It does not unwrap, so nobody takes its cause for one of the root.
-type Unread struct{ Cause error }
+type Unread struct {
+	Cause error
+}
 
 func (u *Unread) Error() string {
 	return "the folder was not read: " + u.Cause.Error()

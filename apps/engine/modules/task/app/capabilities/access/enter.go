@@ -3,14 +3,14 @@ package access
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // Enter asks the caller, then reads the live grant. Nothing is read for a caller
 // that may not see.
-func (c *Capability) Enter(ctx context.Context, by capability.HandoffParty) (*capability.HandoffGrant, error) {
+func (c *Capability) Enter(ctx context.Context, by capabilityport.HandoffParty) (*capabilityport.HandoffGrant, error) {
 	if err := asked(ctx, by.Caller); err != nil {
 		return nil, err
 	}
@@ -34,7 +34,7 @@ func (c *Capability) Enter(ctx context.Context, by capability.HandoffParty) (*ca
 }
 
 // asked asks the caller. Nothing is read for one that may not ask.
-func asked(ctx context.Context, caller capability.HandoffCaller) error {
+func asked(ctx context.Context, caller capabilityport.HandoffCaller) error {
 	if caller == nil {
 		return domain.ErrUnavailable
 	}

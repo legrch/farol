@@ -19,19 +19,33 @@ import (
 // The item shapes are fixtures after what CLI 0.177.4 stored for a scripted
 // model; they qualify no installed schema.
 func evidenceItem(id, kind string, fields map[string]any) any {
-	item := map[string]any{"id": id, "type": kind}
+	item := map[string]any{
+		"id":   id,
+		"type": kind,
+	}
 	for name, value := range fields {
 		item[name] = value
 	}
-	return map[string]any{"turnId": "turn-exact", "item": item}
+	return map[string]any{
+		"turnId": "turn-exact",
+		"item":   item,
+	}
 }
 
 func evidenceCommand(id, status string, exit any) any {
-	return evidenceItem(id, "commandExecution", map[string]any{"status": status, "exitCode": exit, "command": "PRIVATE_COMMAND", "aggregatedOutput": "PRIVATE_OUTPUT"})
+	return evidenceItem(id, "commandExecution", map[string]any{
+		"status":           status,
+		"exitCode":         exit,
+		"command":          "PRIVATE_COMMAND",
+		"aggregatedOutput": "PRIVATE_OUTPUT",
+	})
 }
 
 func evidenceChange(id, status string, changes ...any) any {
-	return evidenceItem(id, "fileChange", map[string]any{"status": status, "changes": changes})
+	return evidenceItem(id, "fileChange", map[string]any{
+		"status":  status,
+		"changes": changes,
+	})
 }
 
 // pathChange is one entry of a file change item. move is the new name of an
@@ -44,14 +58,21 @@ func pathChange(action, path, move string) any {
 			kind["move_path"] = move
 		}
 	}
-	return map[string]any{"path": path, "kind": kind, "diff": "PRIVATE_DIFF"}
+	return map[string]any{
+		"path": path,
+		"kind": kind,
+		"diff": "PRIVATE_DIFF",
+	}
 }
 
 // inRoot is a stored path under the writer root of the fixtures.
 func inRoot(name string) string { return testSelection().Binding.Writer.Path + "/" + name }
 
 func exited(code int) task.ReportedCommand {
-	return task.ReportedCommand{ReportedExitCode: code, HasExitCode: true}
+	return task.ReportedCommand{
+		ReportedExitCode: code,
+		HasExitCode:      true,
+	}
 }
 
 func unprovenGaps(more ...task.EvidenceGap) []task.EvidenceGap {
@@ -88,7 +109,10 @@ func evidencePages(f *pipeFixture, status string, page func(int) (rows []any, cu
 		case "thread/items/list":
 			rows, cursor := page(served)
 			served++
-			return map[string]any{"data": rows, "nextCursor": cursor}, false
+			return map[string]any{
+				"data":       rows,
+				"nextCursor": cursor,
+			}, false
 		}
 		return v, drop
 	}
@@ -96,46 +120,79 @@ func evidencePages(f *pipeFixture, status string, page func(int) (rows []any, cu
 
 func TestSourceOnlyEvidenceHoldsReportedCodesNamesAndGaps(t *testing.T) {
 	for _, test := range []struct {
-		name, status string
-		rows         []any
-		want         task.TurnEvidence
+		name   string
+		status string
+		rows   []any
+		want   task.TurnEvidence
 	}{
-		{name: "nothing recorded", status: "completed", rows: []any{},
-			want: task.TurnEvidence{Lifecycle: task.Completed, Gaps: unprovenGaps()}},
-		{name: "settled work", status: "failed", rows: []any{
-			evidenceCommand("zero", "completed", 0),
-			evidenceCommand("false", "failed", 1),
-			evidenceCommand("exit", "failed", 3),
-			evidenceCommand("not-found", "failed", 127),
-			evidenceCommand("killed", "failed", 137),
-			evidenceCommand("last", "completed", 255),
-			evidenceChange("made", "completed", pathChange("add", inRoot("added.txt"), ""), pathChange("delete", inRoot("gone.txt"), "")),
-			evidenceChange("moved", "completed", pathChange("update", inRoot("added.txt"), inRoot("sub/moved.txt"))),
-			evidenceChange("edited", "completed", pathChange("update", inRoot("sub/moved.txt"), "")),
-			evidenceItem("claim", "agentMessage", map[string]any{"text": "PRIVATE_TEXT"}),
-			evidenceItem("ask", "userMessage", nil),
-			evidenceItem("thought", "reasoning", nil),
-		}, want: task.TurnEvidence{Lifecycle: task.Failed,
-			ReportedCommands: []task.ReportedCommand{exited(0), exited(1), exited(3), exited(127), exited(137), exited(255)}, CommandCount: 6,
-			ReportedPaths: []string{"added.txt", "gone.txt", "sub/moved.txt"}, FileChangeCount: 3, Gaps: unprovenGaps()}},
-		{name: "unsettled work", status: "interrupted", rows: []any{
-			evidenceCommand("running", "inProgress", 0),
-			evidenceCommand("declined", "declined", 1),
-			evidenceCommand("null", "completed", nil),
-			evidenceItem("absent", "commandExecution", map[string]any{"status": "failed"}),
-			evidenceCommand("not-started", "failed", -1),
-			evidenceCommand("large", "completed", 256),
-			evidenceCommand("fraction", "completed", 1.5),
-			evidenceCommand("text", "completed", "PRIVATE_CODE"),
-			evidenceCommand("known", "completed", 3),
-			evidenceChange("unapplied", "failed", pathChange("add", inRoot("PRIVATE_HALF"), "")),
-			evidenceChange("refused", "declined", pathChange("add", inRoot("PRIVATE_REFUSED"), "")),
-			evidenceChange("applying", "inProgress", pathChange("add", inRoot("PRIVATE_PENDING"), "")),
-			evidenceItem("unread", "fileChange", map[string]any{"status": "failed", "changes": "PRIVATE_SHAPE"}),
-			evidenceItem("tool", "mcpToolCall", map[string]any{"tool": "PRIVATE_TOOL"}),
-			evidenceItem("new", "PRIVATE_KIND", nil),
-		}, want: task.TurnEvidence{Lifecycle: task.Interrupted, ReportedCommands: []task.ReportedCommand{{}, {}, {}, {}, {}, {}, {}, {}, exited(3)}, CommandCount: 9,
-			FileChangeCount: 4, FailedFileChangeCount: 2, OtherCount: 2, Gaps: unprovenGaps(task.GapExitCodes, task.GapOtherItems)}},
+		{
+			name:   "nothing recorded",
+			status: "completed",
+			rows:   []any{},
+			want: task.TurnEvidence{
+				Lifecycle: task.Completed,
+				Gaps:      unprovenGaps(),
+			},
+		},
+		{
+			name:   "settled work",
+			status: "failed",
+			rows: []any{
+				evidenceCommand("zero", "completed", 0),
+				evidenceCommand("false", "failed", 1),
+				evidenceCommand("exit", "failed", 3),
+				evidenceCommand("not-found", "failed", 127),
+				evidenceCommand("killed", "failed", 137),
+				evidenceCommand("last", "completed", 255),
+				evidenceChange("made", "completed", pathChange("add", inRoot("added.txt"), ""), pathChange("delete", inRoot("gone.txt"), "")),
+				evidenceChange("moved", "completed", pathChange("update", inRoot("added.txt"), inRoot("sub/moved.txt"))),
+				evidenceChange("edited", "completed", pathChange("update", inRoot("sub/moved.txt"), "")),
+				evidenceItem("claim", "agentMessage", map[string]any{"text": "PRIVATE_TEXT"}),
+				evidenceItem("ask", "userMessage", nil),
+				evidenceItem("thought", "reasoning", nil),
+			},
+			want: task.TurnEvidence{
+				Lifecycle:        task.Failed,
+				ReportedCommands: []task.ReportedCommand{exited(0), exited(1), exited(3), exited(127), exited(137), exited(255)},
+				CommandCount:     6,
+				ReportedPaths:    []string{"added.txt", "gone.txt", "sub/moved.txt"},
+				FileChangeCount:  3,
+				Gaps:             unprovenGaps(),
+			},
+		},
+		{
+			name:   "unsettled work",
+			status: "interrupted",
+			rows: []any{
+				evidenceCommand("running", "inProgress", 0),
+				evidenceCommand("declined", "declined", 1),
+				evidenceCommand("null", "completed", nil),
+				evidenceItem("absent", "commandExecution", map[string]any{"status": "failed"}),
+				evidenceCommand("not-started", "failed", -1),
+				evidenceCommand("large", "completed", 256),
+				evidenceCommand("fraction", "completed", 1.5),
+				evidenceCommand("text", "completed", "PRIVATE_CODE"),
+				evidenceCommand("known", "completed", 3),
+				evidenceChange("unapplied", "failed", pathChange("add", inRoot("PRIVATE_HALF"), "")),
+				evidenceChange("refused", "declined", pathChange("add", inRoot("PRIVATE_REFUSED"), "")),
+				evidenceChange("applying", "inProgress", pathChange("add", inRoot("PRIVATE_PENDING"), "")),
+				evidenceItem("unread", "fileChange", map[string]any{
+					"status":  "failed",
+					"changes": "PRIVATE_SHAPE",
+				}),
+				evidenceItem("tool", "mcpToolCall", map[string]any{"tool": "PRIVATE_TOOL"}),
+				evidenceItem("new", "PRIVATE_KIND", nil),
+			},
+			want: task.TurnEvidence{
+				Lifecycle:             task.Interrupted,
+				ReportedCommands:      []task.ReportedCommand{{}, {}, {}, {}, {}, {}, {}, {}, exited(3)},
+				CommandCount:          9,
+				FileChangeCount:       4,
+				FailedFileChangeCount: 2,
+				OtherCount:            2,
+				Gaps:                  unprovenGaps(task.GapExitCodes, task.GapOtherItems),
+			},
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			c, f := newEvidenceFixture(t)
@@ -268,11 +325,19 @@ func TestSourceOnlyEvidenceRefusesAChangeItCannotRead(t *testing.T) {
 		"path not a string":   good(func(c map[string]any) { c["path"] = 7 }),
 		"no kind":             good(func(c map[string]any) { delete(c, "kind") }),
 		"unknown kind":        good(func(c map[string]any) { c["kind"] = map[string]any{"type": "PRIVATE"} }),
-		"move not a string":   good(func(c map[string]any) { c["kind"] = map[string]any{"type": "update", "move_path": 7} }),
+		"move not a string": good(func(c map[string]any) {
+			c["kind"] = map[string]any{
+				"type":      "update",
+				"move_path": 7,
+			}
+		}),
 	} {
 		t.Run(name, func(t *testing.T) {
 			c, f := newEvidenceFixture(t)
-			rows := []any{evidenceItem("change", "fileChange", map[string]any{"status": "completed", "changes": changes})}
+			rows := []any{evidenceItem("change", "fileChange", map[string]any{
+				"status":  "completed",
+				"changes": changes,
+			})}
 			evidencePages(f, "completed", paged(rows))
 			got, err := c.Evidence(context.Background(), c.selection.Binding, completeRef())
 			if !errors.Is(err, domain.ErrUnknown) || !reflect.DeepEqual(got, task.TurnEvidence{}) {
@@ -319,7 +384,10 @@ func TestSourceOnlyEvidenceNeedsTheMessageWitness(t *testing.T) {
 // Paging ends while there is time left to check what was read, and the turn is
 // told as truncated.
 func TestSourceOnlyEvidenceStopsPagingInTimeToAnswer(t *testing.T) {
-	for _, test := range []struct{ spentAfter, pages int }{{0, 1}, {3, 3}} {
+	for _, test := range []struct {
+		spentAfter int
+		pages      int
+	}{{0, 1}, {3, 3}} {
 		served := 0
 		read := func(context.Context, string, any) (map[string]json.RawMessage, error) {
 			served++
@@ -455,7 +523,10 @@ func TestSourceOnlyEvidenceRefusesAnotherTargetWithoutLaunch(t *testing.T) {
 	for _, test := range []struct {
 		binding task.Binding
 		ref     task.Reference
-	}{{other, completeRef()}, {c.selection.Binding, task.Reference{ThreadID: "thread-exact"}}, {c.selection.Binding, task.Reference{ThreadID: "thread-exact", TurnID: "turn/other"}}} {
+	}{{other, completeRef()}, {c.selection.Binding, task.Reference{ThreadID: "thread-exact"}}, {c.selection.Binding, task.Reference{
+		ThreadID: "thread-exact",
+		TurnID:   "turn/other",
+	}}} {
 		if got, err := c.Evidence(context.Background(), test.binding, test.ref); !errors.Is(err, domain.ErrIdentity) || !reflect.DeepEqual(got, task.TurnEvidence{}) {
 			t.Fatalf("foreign target: %+v %v", got, err)
 		}

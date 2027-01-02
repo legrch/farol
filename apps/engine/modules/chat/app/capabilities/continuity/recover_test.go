@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	"github.com/legrch/farol/tests/support/retained"
@@ -19,14 +19,34 @@ import (
 
 func TestARecoveryRestoresOnceAndKeepsWhatItConcluded(t *testing.T) {
 	// Records that cannot be listed count as standing.
-	for name, up := range map[string]*fences{"standing": {standing: true, fail: true}, "unlisted": {unlisted: failed, fail: true}} {
+	for name, up := range map[string]*fences{
+		"standing": {
+			standing: true,
+			fail:     true,
+		},
+		"unlisted": {
+			unlisted: failed,
+			fail:     true,
+		},
+	} {
 		store, bound := newMemory(), session.StoredBinding("task")
 		store.sessions[bound] = session.New(bound)
 		var swept []session.Inventory
 		var asked []session.Binding
-		r := launch(Deps{Store: store, Tasks: stored{swept: &swept, bound: &asked}, Fences: up})
+		r := launch(Deps{
+			Store: store,
+			Tasks: stored{
+				swept: &swept,
+				bound: &asked,
+			},
+			Fences: up,
+		})
 		first, err := r.Recover(context.Background(), []string{"task"}, true)
-		shows := map[string]conversation.ContextSummary{"task": {Presence: conversation.Reported, Epoch: 1, Phase: session.Active}}
+		shows := map[string]conversation.ContextSummary{"task": {
+			Presence: conversation.Reported,
+			Epoch:    1,
+			Phase:    session.Active,
+		}}
 		if err != nil || !first.Restored || !reflect.DeepEqual(first.Shown, shows) {
 			t.Fatal(name, first, err)
 		}
@@ -37,7 +57,11 @@ func TestARecoveryRestoresOnceAndKeepsWhatItConcluded(t *testing.T) {
 		// The values an earlier version bound the contexts to.
 		if !reflect.DeepEqual(swept, []session.Inventory{{Loaded: true, Tasks: []string{"task"}}}) ||
 			!reflect.DeepEqual(asked, []session.Binding{bound}) ||
-			*fenceOf(r) != (session.Fence{Status: session.FenceKept, Code: fenceUnreconciled, Held: true}) {
+			*fenceOf(r) != (session.Fence{
+				Status: session.FenceKept,
+				Code:   fenceUnreconciled,
+				Held:   true,
+			}) {
 			t.Fatal(name, swept, asked, fenceOf(r))
 		}
 	}
@@ -46,7 +70,10 @@ func TestARecoveryRestoresOnceAndKeepsWhatItConcluded(t *testing.T) {
 func TestACutOffRecoveryConcludesNothing(t *testing.T) {
 	ctx, cut := context.WithCancel(context.Background())
 	var swept []session.Inventory
-	r := launch(Deps{Tasks: stored{swept: &swept}, Fences: cutting{&fences{standing: true}, cut}})
+	r := launch(Deps{
+		Tasks:  stored{swept: &swept},
+		Fences: cutting{&fences{standing: true}, cut},
+	})
 	for range 2 {
 		if got, err := r.Recover(ctx, nil, false); got.Restored || got.Shown != nil || !errors.Is(err, context.Canceled) {
 			t.Fatal(got, err)
@@ -61,7 +88,10 @@ func TestARecoveryCutOffWhileTheRecordsAreListedConcludesNothing(t *testing.T) {
 	ctx, cut := context.WithCancel(context.Background())
 	records := &fences{during: cut}
 	var swept []session.Inventory
-	r := launch(Deps{Tasks: stored{swept: &swept}, Fences: records})
+	r := launch(Deps{
+		Tasks:  stored{swept: &swept},
+		Fences: records,
+	})
 	if got, err := r.Recover(ctx, nil, false); got.Restored || got.Shown != nil || !errors.Is(err, context.Canceled) {
 		t.Fatal(got, err)
 	}
@@ -83,17 +113,49 @@ func TestARecoveryCutOffWhileTheRecordsAreListedConcludesNothing(t *testing.T) {
 func TestTabsShowRecoveredContextsAndForgetClosedOnes(t *testing.T) {
 	store, code := newMemory(), "D"
 	recovered, fresh := session.StoredBinding("task"), session.StoredBinding("fresh")
-	done := session.Request{OperationID: "done", Source: session.RetainedAgent, SourceBoundary: "boundary"}
+	done := session.Request{
+		OperationID:    "done",
+		Source:         session.RetainedAgent,
+		SourceBoundary: "boundary",
+	}
 	store.sessions[recovered] = retained.Stored(session.New(recovered),
-		codec.Member{Name: "epoch", Value: 2.0}, codec.Member{Name: "phase", Value: string(session.Blocked)}, codec.Member{Name: "blockedCode", Value: code},
-		codec.Member{Name: "lastCompletedOperationId", Value: done.OperationID}, codec.Member{Name: "lastCompletedRequest", Value: done.Value()})
+		codec.Member{
+			Name:  "epoch",
+			Value: 2.0,
+		}, codec.Member{
+			Name:  "phase",
+			Value: string(session.Blocked),
+		}, codec.Member{
+			Name:  "blockedCode",
+			Value: code,
+		},
+		codec.Member{
+			Name:  "lastCompletedOperationId",
+			Value: done.OperationID,
+		}, codec.Member{
+			Name:  "lastCompletedRequest",
+			Value: done.Value(),
+		})
 	store.sessions[fresh] = session.New(fresh)
 	var swept []session.Inventory
 	var deleted []string
-	tabs := launch(Deps{Store: store, Tasks: stored{swept: &swept, deleted: &deleted}, Fences: &fences{standing: true}})
+	tabs := launch(Deps{
+		Store: store,
+		Tasks: stored{
+			swept:   &swept,
+			deleted: &deleted,
+		},
+		Fences: &fences{standing: true},
+	})
 	got, err := tabs.Recover(context.Background(), []string{"task", "fresh"}, true)
 	want := map[string]conversation.ContextSummary{
-		"task":  {Presence: conversation.Reported, Epoch: 2, Phase: session.Blocked, Source: session.RetainedAgent, Code: "D"},
+		"task": {
+			Presence: conversation.Reported,
+			Epoch:    2,
+			Phase:    session.Blocked,
+			Source:   session.RetainedAgent,
+			Code:     "D",
+		},
 		"fresh": {Presence: conversation.Reported, Epoch: 1, Phase: session.Active},
 	}
 	if err != nil || !got.Restored || !reflect.DeepEqual(got.Shown, want) || len(swept) != 1 || !swept[0].Loaded || !reflect.DeepEqual(swept[0].Tasks, []string{"task", "fresh"}) {
@@ -108,8 +170,15 @@ func TestRestoreAndDelete(t *testing.T) {
 	store := newMemory()
 	store.sessions[binding] = session.New(binding)
 	f, deleted, gone := &fences{}, []string{}, []string{}
-	tasks := stored{deleted: &deleted, gone: &gone}
-	c := launch(Deps{Store: store, Tasks: tasks, Fences: f})
+	tasks := stored{
+		deleted: &deleted,
+		gone:    &gone,
+	}
+	c := launch(Deps{
+		Store:  store,
+		Tasks:  tasks,
+		Fences: f,
+	})
 	c.follow = true // as after a recovery
 	restore := func(loaded bool) (map[string]conversation.ContextSummary, session.Fence) {
 		t.Helper()
@@ -133,7 +202,7 @@ func TestRestoreAndDelete(t *testing.T) {
 
 // ending is a store whose caller ends at its first read.
 type ending struct {
-	repo.ContextStore
+	repoport.ContextStore
 	end func()
 }
 
@@ -148,14 +217,18 @@ func TestACutOffRestoreRecordsNothing(t *testing.T) {
 	for _, during := range []string{"the reconciliation", "the reading"} {
 		ctx, end := context.WithCancel(context.Background())
 		f, written := &fences{}, &records{}
-		var fenced client.ContextFences = f
-		var store repo.ContextStore = newMemory()
+		var fenced clientport.ContextFences = f
+		var store repoport.ContextStore = newMemory()
 		if during == "the reading" {
 			store = ending{store, end}
 		} else {
 			fenced = cutting{f, end}
 		}
-		c := launch(Deps{Store: store, Fences: fenced, Records: written})
+		c := launch(Deps{
+			Store:   store,
+			Fences:  fenced,
+			Records: written,
+		})
 		got, fence, err := c.restore(ctx, []string{"task"}, false)
 		if got != nil || fence != (session.Fence{}) || err != context.Canceled || len(f.raised) != 0 || written.count != 0 {
 			t.Fatal(during, got, err, f.raised, written.count)
@@ -165,11 +238,11 @@ func TestACutOffRestoreRecordsNothing(t *testing.T) {
 
 // cutting is a fence whose caller ends while it reconciles.
 type cutting struct {
-	client.ContextFences
+	clientport.ContextFences
 	end func()
 }
 
-func (f cutting) Reconcile(ctx context.Context, _ []client.FencedSummary) error {
+func (f cutting) Reconcile(ctx context.Context, _ []clientport.FencedSummary) error {
 	f.end()
 	return ctx.Err()
 }
@@ -182,7 +255,7 @@ type disk struct {
 	stored
 	directories []string
 	raised      map[string]string // fenced operation to its task
-	records     []repo.Recovery
+	records     []repoport.Recovery
 	unfenced    bool
 	unheld      bool
 	unrecorded  bool
@@ -200,7 +273,7 @@ func (d *disk) Attempts(_ context.Context, b session.Binding) ([]session.Attempt
 	return kept, d.attemptsErr
 }
 
-func (d *disk) DeleteAttempt(ctx context.Context, p repo.TraceParams) error {
+func (d *disk) DeleteAttempt(ctx context.Context, p repoport.TraceParams) error {
 	if err := d.traces.DeleteAttempt(ctx, p); err != nil {
 		return err
 	}
@@ -246,7 +319,7 @@ func (d *disk) Release(_ context.Context, task string) error {
 
 func (d *disk) Standing(context.Context) (bool, error) { return len(d.raised) > 0, nil }
 
-func (d *disk) Reconcile(_ context.Context, open []client.FencedSummary) error {
+func (d *disk) Reconcile(_ context.Context, open []clientport.FencedSummary) error {
 	if d.unfenced {
 		return failed
 	}
@@ -255,13 +328,13 @@ func (d *disk) Reconcile(_ context.Context, open []client.FencedSummary) error {
 	}
 	d.after("the missing raised")
 	maps.DeleteFunc(d.raised, func(op, _ string) bool {
-		return !slices.ContainsFunc(open, func(one client.FencedSummary) bool { return one.OperationID == op })
+		return !slices.ContainsFunc(open, func(one clientport.FencedSummary) bool { return one.OperationID == op })
 	})
 	d.after("the fence reconciled")
 	return nil
 }
 
-func (d *disk) PutRecovery(_ context.Context, recovery repo.Recovery) error {
+func (d *disk) PutRecovery(_ context.Context, recovery repoport.Recovery) error {
 	if d.unrecorded {
 		return failed
 	}
@@ -278,21 +351,37 @@ func TestRestoreAfterARestartAtAnyStep(t *testing.T) {
 		store *memory
 	}
 	concluded := "CHECKPOINT_CONTENT_INVALID"
-	unreadable := session.Fence{Status: session.FenceKept, Code: storeUnreadable}
-	done := session.Fence{Status: session.FenceReconciled, Unresolved: 1}
+	unreadable := session.Fence{
+		Status: session.FenceKept,
+		Code:   storeUnreadable,
+	}
+	done := session.Fence{
+		Status:     session.FenceReconciled,
+		Unresolved: 1,
+	}
 	cases := map[string]struct {
 		cut   func(*world)
 		first session.Fence
 	}{
-		"the sweep fails":    {func(w *world) { w.disk.sweepErr = failed }, done},
-		"the tasks fail":     {func(w *world) { w.disk.tasksErr = failed }, unreadable},
-		"the attempts fail":  {func(w *world) { w.disk.attemptsErr = failed }, unreadable},
-		"the session fails":  {func(w *world) { w.store.fail = "load" }, unreadable},
-		"the deletion fails": {func(w *world) { w.disk.fail = "deleteAttempt" }, session.Fence{Status: session.FenceReconciled, Unresolved: 2}},
+		"the sweep fails":   {func(w *world) { w.disk.sweepErr = failed }, done},
+		"the tasks fail":    {func(w *world) { w.disk.tasksErr = failed }, unreadable},
+		"the attempts fail": {func(w *world) { w.disk.attemptsErr = failed }, unreadable},
+		"the session fails": {func(w *world) { w.store.fail = "load" }, unreadable},
+		"the deletion fails": {func(w *world) { w.disk.fail = "deleteAttempt" }, session.Fence{
+			Status:     session.FenceReconciled,
+			Unresolved: 2,
+		}},
 		"the fence fails": {func(w *world) { w.disk.unfenced = true },
-			session.Fence{Status: session.FenceKept, Code: fenceUnreconciled, Held: true}},
+			session.Fence{
+				Status: session.FenceKept,
+				Code:   fenceUnreconciled,
+				Held:   true,
+			}},
 		"no fence at all": {func(w *world) { w.disk.unfenced, w.disk.unheld = true, true },
-			session.Fence{Status: session.FenceKept, Code: fenceUnreconciled}},
+			session.Fence{
+				Status: session.FenceKept,
+				Code:   fenceUnreconciled,
+			}},
 		"the record fails": {func(w *world) { w.disk.unrecorded = true }, done},
 	}
 	// The durable steps of a start, after each of which the process ends.
@@ -317,18 +406,30 @@ func TestRestoreAfterARestartAtAnyStep(t *testing.T) {
 		for which, raised := range standing {
 			t.Run(name+" over "+which, func(t *testing.T) {
 				attempt := func(op string, phase session.Progress) session.Attempt {
-					return session.Attempt{OperationID: op, Binding: binding, Phase: phase}
+					return session.Attempt{
+						OperationID: op,
+						Binding:     binding,
+						Phase:       phase,
+					}
 				}
-				w := &world{store: newMemory(), disk: &disk{
-					traces: &traces{attempts: map[string]session.Attempt{
-						"sent": attempt("sent", session.PossibleSend), "unknown": attempt("unknown", session.SentUnknown),
-					}},
-					stored:      stored{tasks: []session.TaskBinding{{Readable: true, Binding: binding}}},
-					directories: []string{binding.TaskID, "gone"},
-					raised:      maps.Clone(raised),
-					after:       func(string) {},
-				}}
-				current, err := retained.Begun(session.New(binding), session.Request{OperationID: "sent", Source: session.RetainedAgent, SourceBoundary: "boundary"}).
+				w := &world{
+					store: newMemory(),
+					disk: &disk{
+						traces: &traces{attempts: map[string]session.Attempt{
+							"sent":    attempt("sent", session.PossibleSend),
+							"unknown": attempt("unknown", session.SentUnknown),
+						}},
+						stored:      stored{tasks: []session.TaskBinding{{Readable: true, Binding: binding}}},
+						directories: []string{binding.TaskID, "gone"},
+						raised:      maps.Clone(raised),
+						after:       func(string) {},
+					},
+				}
+				current, err := retained.Begun(session.New(binding), session.Request{
+					OperationID:    "sent",
+					Source:         session.RetainedAgent,
+					SourceBoundary: "boundary",
+				}).
 					BlockContext(concluded)
 				if err != nil {
 					t.Fatal(err)
@@ -337,8 +438,15 @@ func TestRestoreAfterARestartAtAnyStep(t *testing.T) {
 				// restore is one process; ended says it did not return.
 				restore := func() (fence session.Fence, ended bool) {
 					t.Helper()
-					recovery := New(Deps{Store: w.store, Tasks: w.disk, Traces: w.disk, Fences: w.disk, Records: w.disk,
-						Clock: &outside{}, IDs: &outside{}})
+					recovery := New(Deps{
+						Store:   w.store,
+						Tasks:   w.disk,
+						Traces:  w.disk,
+						Fences:  w.disk,
+						Records: w.disk,
+						Clock:   &outside{},
+						IDs:     &outside{},
+					})
 					defer func() {
 						if recover() != nil {
 							ended = true

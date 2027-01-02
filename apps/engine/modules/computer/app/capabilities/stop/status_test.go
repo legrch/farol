@@ -5,14 +5,14 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 // A start reads every original Stop, and reads no answer as no Stop.
 func TestAStartReadsTheOriginalStops(t *testing.T) {
 	owner, _, _ := originalStopService()
-	var stops capability.StartStops = owner
+	var stops capabilityport.StartStops = owner
 	if _, _, err := owner.Begin(context.Background(), originalStopSelection()); err != nil {
 		t.Fatal(err)
 	}

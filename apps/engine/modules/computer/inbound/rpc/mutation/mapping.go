@@ -5,25 +5,40 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"google.golang.org/protobuf/encoding/protojson"
+
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 var errResultCrossed = errors.New("connector_mutation_result_crossed")
 
 func execution(in *computerv1.ConnectorExecution) identity.Execution {
-	return identity.Execution{OwnerID: in.GetOwnerId(), SessionID: in.GetSessionId(), TaskID: in.GetTaskId(), TaskEpoch: in.GetTaskEpoch(),
-		ParticipantID: in.GetParticipantId(), TurnID: in.GetTurnId(), Generation: in.GetGeneration()}
+	return identity.Execution{
+		OwnerID:       in.GetOwnerId(),
+		SessionID:     in.GetSessionId(),
+		TaskID:        in.GetTaskId(),
+		TaskEpoch:     in.GetTaskEpoch(),
+		ParticipantID: in.GetParticipantId(),
+		TurnID:        in.GetTurnId(),
+		Generation:    in.GetGeneration(),
+	}
 }
 
 func executionMessage(held identity.Execution) *computerv1.ConnectorExecution {
-	return &computerv1.ConnectorExecution{OwnerId: held.OwnerID, SessionId: held.SessionID, TaskId: held.TaskID, TaskEpoch: held.TaskEpoch,
-		ParticipantId: held.ParticipantID, TurnId: held.TurnID, Generation: held.Generation}
+	return &computerv1.ConnectorExecution{
+		OwnerId:       held.OwnerID,
+		SessionId:     held.SessionID,
+		TaskId:        held.TaskID,
+		TaskEpoch:     held.TaskEpoch,
+		ParticipantId: held.ParticipantID,
+		TurnId:        held.TurnID,
+		Generation:    held.Generation,
+	}
 }
 
 // text is a string of the ledger as a message holds it.
@@ -50,7 +65,7 @@ func target(op mutation.Operation) (string, mutation.Kind) {
 // particular, reconnect may read an older result but cannot rewrite its
 // host/call provenance. A result crossed with its request is an error. A nil
 // input is a read.
-func MutationResult(slot capability.Slot, call, operation, workspace, path string, input mutation.Operation, out *mutation.ConnectorOutcome) (*computerv1.ConnectorMutationResponse, error) {
+func MutationResult(slot capabilityport.Slot, call, operation, workspace, path string, input mutation.Operation, out *mutation.ConnectorOutcome) (*computerv1.ConnectorMutationResponse, error) {
 	invalid := func() (*computerv1.ConnectorMutationResponse, error) {
 		return nil, errResultCrossed
 	}
@@ -62,8 +77,22 @@ func MutationResult(slot capability.Slot, call, operation, workspace, path strin
 		return invalid()
 	}
 	current := slot.Execution()
-	binding := identity.Binding{BuildID: o.BuildID, ProfileID: slot.Binding().ProfileID, BackendGeneration: o.BackendGeneration, RuntimeID: o.RuntimeID, ConnectorGeneration: envelope.Decimal(o.ConnectorGeneration)}
-	original := identity.Execution{OwnerID: current.OwnerID, SessionID: o.SessionID, TaskID: o.TaskID, TaskEpoch: envelope.Decimal(o.TaskEpoch), ParticipantID: o.ParticipantID, TurnID: o.TurnID, Generation: envelope.Decimal(o.Generation)}
+	binding := identity.Binding{
+		BuildID:             o.BuildID,
+		ProfileID:           slot.Binding().ProfileID,
+		BackendGeneration:   o.BackendGeneration,
+		RuntimeID:           o.RuntimeID,
+		ConnectorGeneration: envelope.Decimal(o.ConnectorGeneration),
+	}
+	original := identity.Execution{
+		OwnerID:       current.OwnerID,
+		SessionID:     o.SessionID,
+		TaskID:        o.TaskID,
+		TaskEpoch:     envelope.Decimal(o.TaskEpoch),
+		ParticipantID: o.ParticipantID,
+		TurnID:        o.TurnID,
+		Generation:    envelope.Decimal(o.Generation),
+	}
 	var before *string
 	if input != nil {
 		_, kind := target(input)
@@ -82,14 +111,36 @@ func MutationResult(slot capability.Slot, call, operation, workspace, path strin
 		}
 	}
 	origin := &computerv1.ConnectorMutationOrigin{
-		Binding: &computerv1.ConnectorBinding{BuildId: text(binding.BuildID), ProfileId: text(binding.ProfileID), BackendGeneration: text(binding.BackendGeneration),
-			RuntimeId: text(binding.RuntimeID), ConnectorGeneration: binding.ConnectorGeneration},
-		Execution: executionMessage(identity.Execution{OwnerID: text(original.OwnerID), SessionID: text(original.SessionID), TaskID: text(original.TaskID), TaskEpoch: original.TaskEpoch,
-			ParticipantID: text(original.ParticipantID), TurnID: text(original.TurnID), Generation: original.Generation}),
-		CallId: text(o.CallID), Operation: text(string(o.Operation)),
+		Binding: &computerv1.ConnectorBinding{
+			BuildId:             text(binding.BuildID),
+			ProfileId:           text(binding.ProfileID),
+			BackendGeneration:   text(binding.BackendGeneration),
+			RuntimeId:           text(binding.RuntimeID),
+			ConnectorGeneration: binding.ConnectorGeneration,
+		},
+		Execution: executionMessage(identity.Execution{
+			OwnerID:       text(original.OwnerID),
+			SessionID:     text(original.SessionID),
+			TaskID:        text(original.TaskID),
+			TaskEpoch:     original.TaskEpoch,
+			ParticipantID: text(original.ParticipantID),
+			TurnID:        text(original.TurnID),
+			Generation:    original.Generation,
+		}),
+		CallId:    text(o.CallID),
+		Operation: text(string(o.Operation)),
 	}
-	result := &computerv1.ConnectorMutationResponse{Execution: executionMessage(current), CallId: call, OperationId: operation, WorkspaceId: workspace, RelativePath: path,
-		ComputerGeneration: out.ComputerGeneration, Origin: origin, Phase: text(out.Phase), Publication: text(out.Publication)}
+	result := &computerv1.ConnectorMutationResponse{
+		Execution:          executionMessage(current),
+		CallId:             call,
+		OperationId:        operation,
+		WorkspaceId:        workspace,
+		RelativePath:       path,
+		ComputerGeneration: out.ComputerGeneration,
+		Origin:             origin,
+		Phase:              text(out.Phase),
+		Publication:        text(out.Publication),
+	}
 	switch out.Phase {
 	case "completed":
 		v := out.Receipt
@@ -104,9 +155,19 @@ func MutationResult(slot capability.Slot, call, operation, workspace, path strin
 			if v.BeforeSHA256 == nil || v.Bytes != 0 || v.Replacements != 0 || v.AfterSHA256 != "" {
 				return invalid()
 			}
-			result.RemoveReceipt = &computerv1.RemoveReceipt{Operation: "remove", RelativePath: v.RelativePath, BeforeSha256: text(*v.BeforeSHA256)}
+			result.RemoveReceipt = &computerv1.RemoveReceipt{
+				Operation:    "remove",
+				RelativePath: v.RelativePath,
+				BeforeSha256: text(*v.BeforeSHA256),
+			}
 		} else {
-			result.Receipt = &computerv1.MutationReceipt{Operation: text(string(v.Operation)), RelativePath: v.RelativePath, Bytes: v.Bytes, Replacements: v.Replacements, AfterSha256: text(v.AfterSHA256)}
+			result.Receipt = &computerv1.MutationReceipt{
+				Operation:    text(string(v.Operation)),
+				RelativePath: v.RelativePath,
+				Bytes:        v.Bytes,
+				Replacements: v.Replacements,
+				AfterSha256:  text(v.AfterSHA256),
+			}
 			if v.BeforeSHA256 != nil {
 				hash := text(*v.BeforeSHA256)
 				result.Receipt.BeforeSha256 = &hash
@@ -117,7 +178,11 @@ func MutationResult(slot capability.Slot, call, operation, workspace, path strin
 		if v == nil || out.Receipt != nil || (out.Phase == "outcome_unknown") != (v.Code == "WORKSPACE_MUTATION_OUTCOME_UNKNOWN") {
 			return invalid()
 		}
-		result.Failure = &computerv1.MutationFailure{Code: text(v.Code), Source: text(v.Source), Retry: "never"}
+		result.Failure = &computerv1.MutationFailure{
+			Code:   text(v.Code),
+			Source: text(v.Source),
+			Retry:  "never",
+		}
 	default:
 		return invalid()
 	}

@@ -63,7 +63,10 @@ func TestAStoredLineKeepsNoNameItsIdentityDoesNotProve(t *testing.T) {
 	}
 	for _, name := range []string{"My private sentence", "Owner Docs\n", "w"} {
 		for _, identity := range []any{nil, Identity("removed")} {
-			target := map[string]any{"workspace": name, "relativePath": "private notes.txt"}
+			target := map[string]any{
+				"workspace":    name,
+				"relativePath": "private notes.txt",
+			}
 			if identity != nil {
 				target["workspaceIdentity"] = identity
 			}
@@ -73,7 +76,11 @@ func TestAStoredLineKeepsNoNameItsIdentityDoesNotProve(t *testing.T) {
 			}
 		}
 	}
-	got := line(map[string]any{"workspace": "An old name", "workspaceIdentity": Identity("w"), "relativePath": "README.md"})
+	got := line(map[string]any{
+		"workspace":         "An old name",
+		"workspaceIdentity": Identity("w"),
+		"relativePath":      "README.md",
+	})
 	if *got.Workspace != "Owner Docs" || *got.WorkspaceIdentity != Identity("w") || *got.RelativePath != "README.md" {
 		t.Fatalf("%+v", got)
 	}

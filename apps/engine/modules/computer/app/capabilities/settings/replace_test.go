@@ -10,7 +10,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-var scope = settings.Scope{ProfileID: "00000000-0000-4000-8000-00000000f00d", OwnerID: "owner"}
+var scope = settings.Scope{
+	ProfileID: "00000000-0000-4000-8000-00000000f00d",
+	OwnerID:   "owner",
+}
 
 func replace(t *testing.T, s *Capability, command Replacing) *Replaced {
 	t.Helper()
@@ -20,13 +23,25 @@ func replace(t *testing.T, s *Capability, command Replacing) *Replaced {
 }
 
 func pending() *delivery.Pending {
-	return &delivery.Pending{Backend: delivery.Backend, OperationID: "00000000-0000-4000-8000-000000000021", ProfileID: scope.ProfileID, WorkspaceID: folderID,
-		RelativePath: "a.md", ComputerGeneration: 1, BeforeSHA256: strings.Repeat("8", 64), SubmittedAt: "2026-10-04T09:00:00.000Z"}
+	return &delivery.Pending{
+		Backend:            delivery.Backend,
+		OperationID:        "00000000-0000-4000-8000-000000000021",
+		ProfileID:          scope.ProfileID,
+		WorkspaceID:        folderID,
+		RelativePath:       "a.md",
+		ComputerGeneration: 1,
+		BeforeSHA256:       strings.Repeat("8", 64),
+		SubmittedAt:        "2026-10-04T09:00:00.000Z",
+	}
 }
 
 func TestAnEditHoldsItsLeaseUntilItsSlotIsCleared(t *testing.T) {
 	s, w := open(t, verified(t))
-	prepared := replace(t, s, Replacing{Expected: slotFor(t, s), Next: pending(), Invalidate: true})
+	prepared := replace(t, s, Replacing{
+		Expected:   slotFor(t, s),
+		Next:       pending(),
+		Invalidate: true,
+	})
 	if prepared.Written != document.Committed || !prepared.Snapshot.VerificationInvalidated {
 		t.Fatal(prepared.Written)
 	}
@@ -55,7 +70,11 @@ func TestWhatAReplacementAnswers(t *testing.T) {
 		s, w := open(t, verified(t))
 		expected := slotFor(t, s)
 		row.fail(w)
-		got := replace(t, s, Replacing{Expected: expected, Next: pending(), Invalidate: true})
+		got := replace(t, s, Replacing{
+			Expected:   expected,
+			Next:       pending(),
+			Invalidate: true,
+		})
 		if order := w.order(); got.Written != row.want || order != row.order {
 			t.Error(name, got.Written, order)
 		}
@@ -66,14 +85,20 @@ func TestWhatAReplacementAnswers(t *testing.T) {
 // may be acknowledged as committed afterwards.
 func TestACutWhileAHoldEndsIsNotAcknowledged(t *testing.T) {
 	s, w := open(t, verified(t))
-	prepared := replace(t, s, Replacing{Expected: slotFor(t, s), Next: pending()})
+	prepared := replace(t, s, Replacing{
+		Expected: slotFor(t, s),
+		Next:     pending(),
+	})
 	w.order()
 	latched := w.latches()
 	releasing := make(chan struct{})
 	w.on = map[string]func(){"release": func() { close(releasing); <-latched }}
 	answered := make(chan *Replaced)
 	go func() {
-		result := s.Replace(context.Background(), Replacing{Scope: scope, Expected: prepared.Snapshot})
+		result := s.Replace(context.Background(), Replacing{
+			Scope:    scope,
+			Expected: prepared.Snapshot,
+		})
 		answered <- result
 	}()
 	<-releasing

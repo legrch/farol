@@ -15,21 +15,22 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
-	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	freshrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
+	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
+	chatlifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
+	resultrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	computerlifecycle "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
+	computerlifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
+	launchcli "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/tests/support/role"
-	"golang.org/x/sys/unix"
 )
 
 // abandonedRun is a launch over the profile of a run that ended without a
@@ -42,7 +43,10 @@ func abandonedRun(t *testing.T) role.Launch {
 	if err := os.Mkdir(workspace, 0700); err != nil {
 		t.Fatal(err)
 	}
-	for name, text := range map[string]string{"note.md": "retained native recovery text\n", "untouched.txt": "unrequested recovery canary\n"} {
+	for name, text := range map[string]string{
+		"note.md":       "retained native recovery text\n",
+		"untouched.txt": "unrequested recovery canary\n",
+	} {
 		if err := os.WriteFile(filepath.Join(workspace, name), []byte(text), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -56,19 +60,38 @@ func abandonedRun(t *testing.T) role.Launch {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	records, err := mutationrepo.New(ctx, mutationrepo.Root{Path: computer, Device: uint64(root.Dev), Inode: root.Ino, OwnerUID: root.Uid})
+	records, err := mutationrepo.New(ctx, mutationrepo.Root{
+		Path:     computer,
+		Device:   uint64(root.Dev),
+		Inode:    root.Ino,
+		OwnerUID: root.Uid,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	prepared, err := mutation.NewPrepared(mutation.Binding{Identity: mutation.Identity{Scope: mutation.ScopeOwnerSettings, OperationID: "unknown-write", OwnerID: abandoned.OwnerID, ProfileID: abandoned.Profile.ProfileID, ComputerID: abandoned.ComputerID},
-		ComputerGeneration: 1, WorkspaceID: "00000000-0000-4000-8000-000000000004", RelativePath: "note.md", RequestDigest: strings.Repeat("a", 64)})
+	prepared, err := mutation.NewPrepared(mutation.Binding{
+		Identity: mutation.Identity{
+			Scope:       mutation.ScopeOwnerSettings,
+			OperationID: "unknown-write",
+			OwnerID:     abandoned.OwnerID,
+			ProfileID:   abandoned.Profile.ProfileID,
+			ComputerID:  abandoned.ComputerID,
+		},
+		ComputerGeneration: 1,
+		WorkspaceID:        "00000000-0000-4000-8000-000000000004",
+		RelativePath:       "note.md",
+		RequestDigest:      strings.Repeat("a", 64),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := records.Admit(ctx, prepared); err != nil {
 		t.Fatal(err)
 	}
-	unknown, err := prepared.Refuse(mutation.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"})
+	unknown, err := prepared.Refuse(mutation.Failure{
+		Code:   "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+		Source: "operation-store",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +147,10 @@ func TestFreshSessionEndsTheDocumentWaitBeforeDrainReply(t *testing.T) {
 	r := role.Start(t, abandoned, "fresh-idle-settings")
 	// wait asks for a settings state later than any.
 	wait := func(within time.Duration) (*envelope.Outcome, error) {
-		return r.Ask(context.Background(), "computer.settings.document.next", "", map[string]string{"after": "18446744073709551615", "deadlineMillis": fmt.Sprint(time.Now().Add(within).UnixMilli())})
+		return r.Ask(context.Background(), "computer.settings.document.next", "", map[string]string{
+			"after":          "18446744073709551615",
+			"deadlineMillis": fmt.Sprint(time.Now().Add(within).UnixMilli()),
+		})
 	}
 	type answer struct {
 		out *envelope.Outcome
@@ -231,11 +257,14 @@ func TestFreshSessionTakesTheLaunchRootBeforeItCreatesAnything(t *testing.T) {
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	markers, err := computerlifecycle.New(root)
+	markers, err := computerlifecyclerepo.New(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	member, err := markers.Lock(context.Background(), repo.LockParams{Exclusive: false, Wait: 0})
+	member, err := markers.Lock(context.Background(), repoport.LockParams{
+		Exclusive: false,
+		Wait:      0,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -416,7 +445,7 @@ func TestFreshAdmissionRejectsContradictionsWithoutChangingHistory(t *testing.T)
 		"previous-drain": func(l *role.Launch) { l.PreviousHostDrainConfirmed = true },
 		"missing-host":   func(l *role.Launch) { l.HostLifetimeID = "" },
 		"missing-child":  func(l *role.Launch) { l.ChildLaunchID = "" },
-		"codex-read":     func(l *role.Launch) { l.CodexRead = &launch.Read{} },
+		"codex-read":     func(l *role.Launch) { l.CodexRead = &launchcli.Read{} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			abandoned := abandonedRun(t)
@@ -464,24 +493,56 @@ func TestFreshSessionRefusesBesideThreeOrdinaryOwnersOfOneProcess(t *testing.T) 
 	if err = unix.Lstat(chat, &st); err != nil {
 		t.Fatal(err)
 	}
-	root := profile.Root{Path: chat, ProfileID: "profile", Device: uint64(st.Dev), Inode: uint64(st.Ino), OwnerUID: st.Uid, Mode: uint32(st.Mode)}
+	root := profile.Root{
+		Path:      chat,
+		ProfileID: "profile",
+		Device:    uint64(st.Dev),
+		Inode:     uint64(st.Ino),
+		OwnerUID:  st.Uid,
+		Mode:      uint32(st.Mode),
+	}
 	ctx := context.Background()
-	handoffs, err := handoff.New(ctx, handoff.RootsOf(profile.Binding{ProfileID: "profile", Root: parent, Device: uint64(up.Dev), Inode: uint64(up.Ino)}, root))
+	handoffs, err := handoffrepo.New(ctx, handoffrepo.RootsOf(profile.Binding{
+		ProfileID: "profile",
+		Root:      parent,
+		Device:    uint64(up.Dev),
+		Inode:     uint64(up.Ino),
+	}, root))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer handoffs.Close()
-	records, err := chatlifecycle.New(ctx, chatlifecycle.Root{Path: chat, ProfileID: "profile", Device: root.Device, Inode: root.Inode, OwnerUID: root.OwnerUID}, chatlifecycle.Limits{Bytes: 1048576, Records: 4096})
+	records, err := chatlifecyclerepo.New(ctx, chatlifecyclerepo.Root{
+		Path:      chat,
+		ProfileID: "profile",
+		Device:    root.Device,
+		Inode:     root.Inode,
+		OwnerUID:  root.OwnerUID,
+	}, chatlifecyclerepo.Limits{
+		Bytes:   1048576,
+		Records: 4096,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer records.Close()
-	results, err := result.NewNative(ctx, ctx, result.Root{Path: chat, ProfileID: "profile", Identity: journal.Root{Device: root.Device, Inode: root.Inode, OwnerUID: root.OwnerUID}}, journal.Scope{ProfileID: "profile", BackendGeneration: "generation"}, result.TextLimits(), "create")
+	results, err := resultrepo.NewNative(ctx, ctx, resultrepo.Root{
+		Path:      chat,
+		ProfileID: "profile",
+		Identity: journal.Root{
+			Device:   root.Device,
+			Inode:    root.Inode,
+			OwnerUID: root.OwnerUID,
+		},
+	}, journal.Scope{
+		ProfileID:         "profile",
+		BackendGeneration: "generation",
+	}, resultrepo.TextLimits(), "create")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer results.Close()
-	if s, err := fresh.Acquire(ctx, root, "generation"); s != nil || err == nil {
+	if s, err := freshrepo.Acquire(ctx, root, "generation"); s != nil || err == nil {
 		t.Fatal("fresh session admitted beside ordinary owners", err)
 	}
 	if _, err = os.Lstat(filepath.Join(chat, "fresh-session.claim")); !os.IsNotExist(err) {
@@ -492,7 +553,9 @@ func TestFreshSessionRefusesBesideThreeOrdinaryOwnersOfOneProcess(t *testing.T) 
 // A session that lost its claim, before its close or while the close drained,
 // is never answered as ended.
 func TestNativeFreshSessionWithALostClaimIsNotReportedDrained(t *testing.T) {
-	for name, row := range map[string]struct{ during bool }{
+	for name, row := range map[string]struct {
+		during bool
+	}{
 		"before the close": {},
 		"during the drain": {during: true},
 	} {

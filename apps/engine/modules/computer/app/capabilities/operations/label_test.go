@@ -18,6 +18,8 @@ func TestALabelAnswersTheIndexAndWhetherItWasSaved(t *testing.T) {
 }
 
 // indexing takes the owner's index.
-type indexing struct{ *memory }
+type indexing struct {
+	*memory
+}
 
 func (indexing) SaveLabels([]audit.Label) error { return nil }

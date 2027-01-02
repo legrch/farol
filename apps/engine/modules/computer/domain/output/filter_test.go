@@ -9,8 +9,9 @@ import (
 
 func TestPreparation(t *testing.T) {
 	for _, test := range []struct {
-		source         Source
-		reason, masked string
+		source Source
+		reason string
+		masked string
 	}{
 		{Command("pwd"), "", "pwd"},
 		{Command("python3 -c 'print(42)'"), "inline_body", ""},
@@ -48,7 +49,12 @@ func TestFilteredChecksWholeResult(t *testing.T) {
 }
 
 func TestCompleteCapture(t *testing.T) {
-	in := Capture{OutputDrained: true, Stdout: []byte("ab"), StdoutNext: 2, StdoutBytes: 2}
+	in := Capture{
+		OutputDrained: true,
+		Stdout:        []byte("ab"),
+		StdoutNext:    2,
+		StdoutBytes:   2,
+	}
 	if !in.Complete() {
 		t.Fatal("complete capture rejected")
 	}
@@ -74,7 +80,11 @@ func TestEntryLimit(t *testing.T) {
 	if !Fits(12*1024) || Fits(12*1024+1) {
 		t.Fatal("incorrect measured size limit")
 	}
-	details := process.AuditDetails{Command: Filtered("pwd"), Stdout: Filtered(strings.Repeat("y", excerptLimit+1)), Stderr: empty("withheld", "invalid_utf8")}
+	details := process.AuditDetails{
+		Command: Filtered("pwd"),
+		Stdout:  Filtered(strings.Repeat("y", excerptLimit+1)),
+		Stderr:  empty("withheld", "invalid_utf8"),
+	}
 	withheld := empty("withheld", "entry_limit")
 	reduced := WithoutStreams(details)
 	if reduced.Command != details.Command || reduced.Stdout != withheld || reduced.Stderr != details.Stderr {

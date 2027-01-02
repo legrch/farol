@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -14,11 +14,11 @@ import (
 // current validates under the selected owners and retains their locks through
 // the callback. Only one workspace-parent mkdir, final file publication or value
 // disclosure runs inside it; preparation/staging and journal IO stay outside. Exclusions bind.
-func (s *engine) current(ctx context.Context, workspaceID, path string, expected *client.MutationDescriptor, disclose func() error) (client.MutationDescriptor, error) {
+func (s *engine) current(ctx context.Context, workspaceID, path string, expected *clientport.MutationDescriptor, disclose func() error) (clientport.MutationDescriptor, error) {
 	if s.owner != nil {
 		return s.owner.current(ctx, workspaceID, path, expected, disclose)
 	}
-	var descriptor client.MutationDescriptor
+	var descriptor clientport.MutationDescriptor
 	if ctx == nil || ctx.Err() != nil {
 		return descriptor, authority.Fail("WORKSPACE_MUTATION_CANCELLED", "native-workspace")
 	}
@@ -47,11 +47,28 @@ func (s *engine) current(ctx context.Context, workspaceID, path string, expected
 			return reject(authority.Fail("AUTHORITY_PATH_DENIED", "task-grant"))
 		}
 		absolute := strings.TrimSuffix(scope.Root, "/") + "/" + path
-		action := authority.Action{Identity: s.selected.Identity, Operation: authority.Operation{Kind: authority.Write, WorkspaceID: workspaceID, Path: absolute, Write: true}}
+		action := authority.Action{
+			Identity: s.selected.Identity,
+			Operation: authority.Operation{
+				Kind:        authority.Write,
+				WorkspaceID: workspaceID,
+				Path:        absolute,
+				Write:       true,
+			},
+		}
 		if err := authority.AuthorizeComputer(p, a, action, now); err != nil {
 			return reject(err)
 		}
-		descriptor = client.MutationDescriptor{FilePolicy: a.FilePolicy, WorkspaceID: workspaceID, Root: scope.Root, ApprovedRoot: workspace.Root{Path: approved.Root, Device: approved.RootIdentity.Device, Inode: approved.RootIdentity.Inode}}
+		descriptor = clientport.MutationDescriptor{
+			FilePolicy:  a.FilePolicy,
+			WorkspaceID: workspaceID,
+			Root:        scope.Root,
+			ApprovedRoot: workspace.Root{
+				Path:   approved.Root,
+				Device: approved.RootIdentity.Device,
+				Inode:  approved.RootIdentity.Inode,
+			},
+		}
 		depth := len(strings.Split(strings.TrimPrefix(scope.Root, "/"), "/"))
 		if scope.Root == "/" {
 			depth = 0

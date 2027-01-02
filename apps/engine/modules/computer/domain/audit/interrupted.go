@@ -16,7 +16,15 @@ const interrupted = "FRESH_SESSION_INTERRUPTED_COMMAND_UNKNOWN"
 func Interrupted(id string, at int64) Entry {
 	var duration int64
 	code := interrupted
-	return Entry{ID: id, At: at, Source: "Setup", Kind: "computer_shell_start", Outcome: "unknown", Code: &code, DurationMs: &duration}
+	return Entry{
+		ID:         id,
+		At:         at,
+		Source:     "Setup",
+		Kind:       "computer_shell_start",
+		Outcome:    "unknown",
+		Code:       &code,
+		DurationMs: &duration,
+	}
 }
 
 // NoticeID is the identity of the one notice of the command with this key: a

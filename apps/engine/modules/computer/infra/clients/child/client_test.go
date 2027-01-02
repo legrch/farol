@@ -5,7 +5,7 @@ package child
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // The end of its input is how an engine is told to leave; told twice, it is
@@ -22,7 +22,7 @@ func TestAnEngineLeavesAtTheEndOfItsInput(t *testing.T) {
 	}
 	engine.CloseInput()
 	engine.CloseInput()
-	if got := exit(t, engine); got != (client.EngineExit{}) {
+	if got := exit(t, engine); got != (clientport.EngineExit{}) {
 		t.Fatalf("it left with %+v", got)
 	}
 }

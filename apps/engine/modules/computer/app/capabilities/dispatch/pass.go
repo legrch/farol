@@ -3,7 +3,7 @@ package dispatch
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -23,15 +23,15 @@ type passage struct{}
 
 // Pass is the passage of the tools: it runs the work of the call that the context
 // belongs to and classifies its outcome.
-func (passage) Pass(ctx context.Context, work capability.ToolWork) *document.Object {
+func (passage) Pass(ctx context.Context, work capabilityport.ToolWork) *document.Object {
 	call, _ := ctx.Value(held{}).(*Call)
 	if call == nil {
-		return work.Fail(capability.ToolAttempt{}, statusRefused, codeHandler)
+		return work.Fail(capabilityport.ToolAttempt{}, statusRefused, codeHandler)
 	}
 	return call.pass(work)
 }
 
-func (c *Call) pass(work capability.ToolWork) *document.Object {
+func (c *Call) pass(work capabilityport.ToolWork) *document.Object {
 	s, effect := c.session, work.Effect()
 	over, end := context.WithCancel(c.ctx)
 	defer end()
@@ -42,7 +42,10 @@ func (c *Call) pass(work capability.ToolWork) *document.Object {
 		case <-over.Done():
 		}
 	}()
-	attempt := capability.ToolAttempt{Resent: s.resent(effect), Over: over.Done()}
+	attempt := capabilityport.ToolAttempt{
+		Resent: s.resent(effect),
+		Over:   over.Done(),
+	}
 	var (
 		answer          *document.Object
 		marked          *mark
@@ -51,7 +54,7 @@ func (c *Call) pass(work capability.ToolWork) *document.Object {
 	_, stopping := s.closing()
 	switch {
 	case c.Cancelled():
-		answer = work.Fail(attempt, statusRefused, capability.CodeUnstarted)
+		answer = work.Fail(attempt, statusRefused, capabilityport.CodeUnstarted)
 	case !c.entered || stopping:
 		answer = work.Fail(attempt, statusRefused, codeStopping)
 	default:
@@ -80,7 +83,7 @@ func (c *Call) pass(work capability.ToolWork) *document.Object {
 // known outcome, whatever the engine still said. That holds for a request that
 // was never written, too: it is too cautious and never wrong, and it is what the
 // JavaScript server says.
-func (c *Call) judge(work capability.ToolWork, attempt capability.ToolAttempt, answer *document.Object, effect capability.ToolEffect, dispatched, cut bool) *document.Object {
+func (c *Call) judge(work capabilityport.ToolWork, attempt capabilityport.ToolAttempt, answer *document.Object, effect capabilityport.ToolEffect, dispatched, cut bool) *document.Object {
 	closing, stopping := c.session.closing()
 	// The engine ends what a Stop overtakes and says so itself: that stands.
 	refused := dispatched && answer.Text("status") == statusRefused && answer.Text("code") == codeStopping
@@ -93,7 +96,7 @@ func (c *Call) judge(work capability.ToolWork, attempt capability.ToolAttempt, a
 	case c.Cancelled() && dispatched:
 		answer = work.Fail(attempt, overtaken, codeAborted)
 	case c.Cancelled():
-		answer = work.Fail(attempt, overtaken, capability.CodeUnstarted)
+		answer = work.Fail(attempt, overtaken, capabilityport.CodeUnstarted)
 	case stopping && !refused:
 		answer = work.Fail(attempt, overtaken, codeStopping)
 	}
@@ -108,7 +111,7 @@ func (c *Call) judge(work capability.ToolWork, attempt capability.ToolAttempt, a
 
 // work runs the work until it returns or the session answers what is overdue.
 // The call then stays under way until the tool returns.
-func (c *Call) work(work capability.ToolWork, attempt capability.ToolAttempt, changes bool) (answer *document.Object, cut bool) {
+func (c *Call) work(work capabilityport.ToolWork, attempt capabilityport.ToolAttempt, changes bool) (answer *document.Object, cut bool) {
 	done := make(chan *document.Object, 1)
 	go func() { done <- c.guarded(work, attempt) }()
 	select {
@@ -134,7 +137,7 @@ func (c *Call) work(work capability.ToolWork, attempt capability.ToolAttempt, ch
 }
 
 // guarded runs the tool. A panic proves nothing about the outcome.
-func (c *Call) guarded(work capability.ToolWork, attempt capability.ToolAttempt) (answer *document.Object) {
+func (c *Call) guarded(work capabilityport.ToolWork, attempt capabilityport.ToolAttempt) (answer *document.Object) {
 	defer func() {
 		if recover() != nil {
 			answer = work.Fail(attempt, statusUnknown, codeHandler)

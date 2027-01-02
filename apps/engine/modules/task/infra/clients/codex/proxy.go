@@ -35,7 +35,12 @@ type proxy struct {
 }
 
 func newProxy(p Process) *proxy {
-	return &proxy{process: p, ws: newWebsocket(p), done: make(chan struct{}), nextID: 1}
+	return &proxy{
+		process: p,
+		ws:      newWebsocket(p),
+		done:    make(chan struct{}),
+		nextID:  1,
+	}
 }
 func (p *proxy) fail() {
 	p.once.Do(func() { p.lost.Store(true); close(p.done); _ = p.process.Close() })
@@ -56,7 +61,13 @@ func (p *proxy) connect(ctx context.Context, home string) error {
 		return domain.ErrUnavailable
 	}
 	go p.receive()
-	m, err := p.request(ctx, "initialize", map[string]any{"clientInfo": map[string]any{"name": "farol-shared-handoff", "version": "1"}, "capabilities": map[string]any{"experimentalApi": true}})
+	m, err := p.request(ctx, "initialize", map[string]any{
+		"clientInfo": map[string]any{
+			"name":    "farol-shared-handoff",
+			"version": "1",
+		},
+		"capabilities": map[string]any{"experimentalApi": true},
+	})
 	if err != nil || !equals(m, "codexHome", home) || !equals(m, "platformFamily", "unix") || !equals(m, "platformOs", "macos") {
 		p.fail()
 		return domain.ErrUnavailable
@@ -65,7 +76,10 @@ func (p *proxy) connect(ctx context.Context, home string) error {
 		p.fail()
 		return domain.ErrUnavailable
 	}
-	if err := p.notify(ctx, map[string]any{"method": "initialized", "params": map[string]any{}}); err != nil {
+	if err := p.notify(ctx, map[string]any{
+		"method": "initialized",
+		"params": map[string]any{},
+	}); err != nil {
 		p.fail()
 		return domain.ErrUnavailable
 	}
@@ -114,7 +128,11 @@ func (p *proxy) requestChecked(ctx context.Context, method string, params any, b
 	p.pendingID = id
 	p.pending = done
 	p.mu.Unlock()
-	raw, err := json.Marshal(map[string]any{"id": id, "method": method, "params": params})
+	raw, err := json.Marshal(map[string]any{
+		"id":     id,
+		"method": method,
+		"params": params,
+	})
 	if err != nil || len(raw) > maxMessageBytes {
 		p.fail()
 		return nil, domain.ErrUnknown
@@ -239,7 +257,13 @@ func (p *proxy) receive() {
 				continue
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), callBudget)
-			err := p.notify(ctx, map[string]any{"id": id, "error": map[string]any{"code": -32601, "message": "Method not available"}})
+			err := p.notify(ctx, map[string]any{
+				"id": id,
+				"error": map[string]any{
+					"code":    -32601,
+					"message": "Method not available",
+				},
+			})
 			cancel()
 			if err != nil {
 				return

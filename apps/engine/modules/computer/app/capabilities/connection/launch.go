@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -21,8 +21,10 @@ const (
 // that a connector may start; without it a file mark is still looked after.
 // Restarts are the starts of a lost connector that the cores before this one made.
 type LaunchCommand struct {
-	Environment, BuildEnvironment string
-	PreviousRunClean, MayStart    bool
+	Environment      string
+	BuildEnvironment string
+	PreviousRunClean bool
+	MayStart         bool
 	// Successor: this core takes the place of one whose end the desktop saw.
 	Successor bool
 	Restarts  connector.Restarts
@@ -50,7 +52,10 @@ func (s *Capability) Launch(ctx context.Context, cmd LaunchCommand) (*LaunchResu
 	s.spent, s.looks = true, s.looks || !repeated
 	s.mu.Unlock()
 	if repeated {
-		return &LaunchResult{Outcome: ran(runSkipped), Run: runSkipped}, nil
+		return &LaunchResult{
+			Outcome: ran(runSkipped),
+			Run:     runSkipped,
+		}, nil
 	}
 	folders := s.deps.Folders.Withdraw(ctx)
 	closed := s.deps.Desktop.Facts().Closed
@@ -58,12 +63,20 @@ func (s *Capability) Launch(ctx context.Context, cmd LaunchCommand) (*LaunchResu
 	s.spent, s.looks = !closed, false
 	s.mu.Unlock()
 	if closed {
-		return &LaunchResult{Outcome: connection.Refused(domain.ErrConnectorAuthority), Folders: &folders}, nil
+		return &LaunchResult{
+			Outcome: connection.Refused(domain.ErrConnectorAuthority),
+			Folders: &folders,
+		}, nil
 	}
 	s.deps.Starts.Inherit(cmd.Restarts, cmd.Successor)
 	// Nothing is started for a caller that left meanwhile.
-	run, err := s.deps.Resume.Launch(ctx, capability.ConnectionLaunch{Environment: cmd.Environment, BuildEnvironment: cmd.BuildEnvironment,
-		PreviousRunClean: cmd.PreviousRunClean, Successor: cmd.Successor, Settled: cmd.MayStart && folders.Settled && ctx.Err() == nil})
+	run, err := s.deps.Resume.Launch(ctx, capabilityport.ConnectionLaunch{
+		Environment:      cmd.Environment,
+		BuildEnvironment: cmd.BuildEnvironment,
+		PreviousRunClean: cmd.PreviousRunClean,
+		Successor:        cmd.Successor,
+		Settled:          cmd.MayStart && folders.Settled && ctx.Err() == nil,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +92,11 @@ func (s *Capability) Launch(ctx context.Context, cmd LaunchCommand) (*LaunchResu
 	}
 	s.takeWaited()
 	s.move()
-	return &LaunchResult{Outcome: ran(run), Run: run, Folders: &folders}, nil
+	return &LaunchResult{
+		Outcome: ran(run),
+		Run:     run,
+		Folders: &folders,
+	}, nil
 }
 
 // overtake leaves the connector of the launch to the owner where his start comes
@@ -105,7 +122,10 @@ func (s *Capability) launched() {
 
 func ran(run string) connection.Outcome {
 	if run == runUnknown {
-		return connection.Outcome{Status: Unknown, Code: string(domain.ErrConnectorUnknown)}
+		return connection.Outcome{
+			Status: Unknown,
+			Code:   string(domain.ErrConnectorUnknown),
+		}
 	}
 	return connection.Outcome{Status: Done}
 }

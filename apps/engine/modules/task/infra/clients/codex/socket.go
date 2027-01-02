@@ -15,7 +15,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
+	filesystemclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
 )
 
 // The control socket of a Codex server, as every reader of it sees it: the path
@@ -39,9 +39,10 @@ type controlSockets struct {
 
 // controlLink is a link as it stands: what it says, and which link it is.
 type controlLink struct {
-	text          string
-	owner         uint32
-	device, inode uint64
+	text   string
+	owner  uint32
+	device uint64
+	inode  uint64
 }
 
 func readControlLink(path string) (controlLink, error) {
@@ -57,20 +58,30 @@ func readControlLink(path string) (controlLink, error) {
 	if err != nil {
 		return controlLink{}, err
 	}
-	return controlLink{text: text, owner: native.Uid, device: uint64(native.Dev), inode: native.Ino}, nil
+	return controlLink{
+		text:   text,
+		owner:  native.Uid,
+		device: uint64(native.Dev),
+		inode:  native.Ino,
+	}, nil
 }
 
 // controlSocket is what was verified: the path to connect to, and the identity
 // of the socket there. made is when it was made, which also tells it from a later
 // one in the same inode.
 type controlSocket struct {
-	path          string
-	device, inode uint64
-	made          int64
+	path   string
+	device uint64
+	inode  uint64
+	made   int64
 }
 
 func socketsOf(owner uint32) controlSockets {
-	return controlSockets{owner: owner, temporary: daemonTemporary, readlink: readControlLink}
+	return controlSockets{
+		owner:     owner,
+		temporary: daemonTemporary,
+		readlink:  readControlLink,
+	}
 }
 
 func (c controlSocket) identity() string {
@@ -88,7 +99,11 @@ func ServerOf(path string) codex.ServerIdentity {
 }
 
 func (c controlSocket) server() codex.ServerIdentity {
-	return codex.ServerIdentity{Device: c.device, Inode: c.inode, Made: c.made}
+	return codex.ServerIdentity{
+		Device: c.device,
+		Inode:  c.inode,
+		Made:   c.made,
+	}
 }
 
 // silent is positive evidence that no server listens at the path: the socket is
@@ -113,7 +128,7 @@ func (s controlSockets) silent(ctx context.Context, path string, bound time.Dura
 // find answers the socket of a canonical path. It answers errAlias, errSocket or
 // the error of the file system that kept it from looking.
 func (s controlSockets) find(path string) (controlSocket, error) {
-	if !filesystem.Canonical(path) {
+	if !filesystemclient.Canonical(path) {
 		return controlSocket{}, errSocket
 	}
 	info, err := os.Lstat(path)
@@ -187,7 +202,12 @@ func (s controlSockets) at(path string) (controlSocket, error) {
 	if err := direct(path); err != nil {
 		return controlSocket{}, err
 	}
-	return controlSocket{path: path, device: uint64(native.Dev), inode: native.Ino, made: info.ModTime().UnixNano()}, nil
+	return controlSocket{
+		path:   path,
+		device: uint64(native.Dev),
+		inode:  native.Ino,
+		made:   info.ModTime().UnixNano(),
+	}, nil
 }
 
 // direct holds where no link is on the way to the name.

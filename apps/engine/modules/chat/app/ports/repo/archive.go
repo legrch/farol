@@ -13,10 +13,16 @@ const (
 // live handle, delivery ACK or authority to resume/repeat an original effect.
 // Digest pins one exact canonical record for a later explicit content query.
 type ArchiveSummary struct {
-	Key, ProfileID, OwnerID, BackendGeneration, OperationID, ResultID, ConversationID string
-	RecordedOutcome                                                                   string
-	Bytes                                                                             int
-	Digest                                                                            [32]byte
+	Key               string
+	ProfileID         string
+	OwnerID           string
+	BackendGeneration string
+	OperationID       string
+	ResultID          string
+	ConversationID    string
+	RecordedOutcome   string
+	Bytes             int
+	Digest            [32]byte
 }
 
 // ArchivePage is a bounded current observation, not an immutable history origin.
@@ -30,11 +36,17 @@ type ArchivePage struct {
 	Unresolved bool
 }
 
-type ArchiveListSelection struct{ ProfileID, OwnerID, After string }
+type ArchiveListSelection struct {
+	ProfileID string
+	OwnerID   string
+	After     string
+}
 
 type ArchiveReadSelection struct {
-	ProfileID, OwnerID, Key string
-	Digest                  [32]byte
+	ProfileID string
+	OwnerID   string
+	Key       string
+	Digest    [32]byte
 }
 
 type ArchivedReply struct {

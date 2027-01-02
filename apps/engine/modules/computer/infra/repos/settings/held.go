@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -26,9 +26,11 @@ const (
 )
 
 // Mark is the held-access mark of one state folder.
-type Mark struct{ beside *Repo }
+type Mark struct {
+	beside *Repo
+}
 
-var _ repo.HeldMark = Mark{}
+var _ repoport.HeldMark = Mark{}
 
 // Held is the mark beside this document. Fence does not close it: a writer that
 // is lost still says what it could not save.
@@ -91,7 +93,10 @@ func heldFrom(raw []byte) (settings.HeldAccess, error) {
 		if len(pair.Keys()) != 2 {
 			return settings.HeldAccess{}, domain.ErrSettingsCorrupt
 		}
-		held.Reductions = append(held.Reductions, settings.Reduction{Before: before, Lowered: lowered})
+		held.Reductions = append(held.Reductions, settings.Reduction{
+			Before:  before,
+			Lowered: lowered,
+		})
 	}
 	return held, nil
 }
@@ -99,10 +104,25 @@ func heldFrom(raw []byte) (settings.HeldAccess, error) {
 func heldText(held settings.HeldAccess) []byte {
 	entries := make([]any, 0, len(held.Reductions))
 	for _, one := range held.Reductions {
-		entries = append(entries, document.New(document.Pair{Key: "before", Value: one.Before}, document.Pair{Key: "lowered", Value: one.Lowered}))
+		entries = append(entries, document.New(document.Pair{
+			Key:   "before",
+			Value: one.Before,
+		}, document.Pair{
+			Key:   "lowered",
+			Value: one.Lowered,
+		}))
 	}
-	return append(document.Compact(document.New(document.Pair{Key: "version", Value: heldVersion},
-		document.Pair{Key: "unknown", Value: held.Unknown}, document.Pair{Key: "reductions", Value: entries})), '\n')
+	return append(document.Compact(document.New(document.Pair{
+		Key:   "version",
+		Value: heldVersion,
+	},
+		document.Pair{
+			Key:   "unknown",
+			Value: held.Unknown,
+		}, document.Pair{
+			Key:   "reductions",
+			Value: entries,
+		})), '\n')
 }
 
 // Write replaces the mark through a synced sibling. What does not fit, or would

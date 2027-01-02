@@ -4,13 +4,13 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/update"
 )
 
 type Deps struct {
-	Desktop   client.Desktop
-	Updater   client.Updater
+	Desktop   clientport.Desktop
+	Updater   clientport.Updater
 	Installed update.Release
 	Clock     clock.Clock
 	Timer     func(time.Duration) (<-chan time.Time, func() bool)

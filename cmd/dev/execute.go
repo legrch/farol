@@ -3,16 +3,25 @@ package main
 func execute(q request, p ports) response {
 	if !validPID(q.PID) || (q.Action != "inspect" && q.Action != "signal") ||
 		(q.Action == "signal" && (!validSignal(q.Signal) || !validToken(q.Token) || !validCommandScope(q))) {
-		return response{Status: "error", Reason: "INVALID_REQUEST"}
+		return response{
+			Status: "error",
+			Reason: "INVALID_REQUEST",
+		}
 	}
 	if !p.supported {
-		return response{Status: "unsupported", Reason: "UNSUPPORTED_OS"}
+		return response{
+			Status: "unsupported",
+			Reason: "UNSUPPORTED_OS",
+		}
 	}
 	observed := p.inspect(q.PID)
 	if q.Action == "inspect" {
 		if q.Executable != "" && observed.Status == "present" {
 			if observed.identity == nil || p.command == nil || !validCommandScope(q) {
-				return response{Status: "unreadable", Reason: "IDENTITY_UNREADABLE"}
+				return response{
+					Status: "unreadable",
+					Reason: "IDENTITY_UNREADABLE",
+				}
 			}
 			command := p.command(q)
 			if command.Status != "present" {
@@ -40,11 +49,17 @@ func execute(q request, p ports) response {
 // execute supplies the first lifetime observation; both phases correlate argv.
 func checkedSignal(q request, inspect func(int) response, callerUID func() (uint32, bool), command func(request) response, kill func(int, string) response) response {
 	if !validPID(q.PID) || !validSignal(q.Signal) || !validToken(q.Token) || !validCommandScope(q) {
-		return response{Status: "error", Reason: "INVALID_REQUEST"}
+		return response{
+			Status: "error",
+			Reason: "INVALID_REQUEST",
+		}
 	}
 	uid, ok := callerUID()
 	if !ok || uid != q.UID {
-		return response{Status: "refused", Reason: "CALLER_UID_MISMATCH"}
+		return response{
+			Status: "refused",
+			Reason: "CALLER_UID_MISMATCH",
+		}
 	}
 	if observed := command(q); observed.Status != "present" {
 		return signalFailure(observed)
@@ -67,5 +82,8 @@ func signalFailure(r response) response {
 	if r.Reason == "" {
 		r.Reason = "IDENTITY_UNREADABLE"
 	}
-	return response{Status: "refused", Reason: r.Reason}
+	return response{
+		Status: "refused",
+		Reason: r.Reason,
+	}
 }

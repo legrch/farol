@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
@@ -70,7 +70,11 @@ func TestSearchNativeHoldsAFileOnce(t *testing.T) {
 	put(t, d, "long.md", []byte(strings.Repeat("a", searchFileBytes-4)+"hit\n"))
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
-	out, err := w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: "long.md", Pattern: "hit"})
+	out, err := w.Search(context.Background(), clientport.SearchRequest{
+		Workspace:    d,
+		RelativePath: "long.md",
+		Pattern:      "hit",
+	})
 	runtime.ReadMemStats(&after)
 	if err != nil || len(out.Matches) != 1 || !out.Matches[0].Truncated {
 		t.Fatalf("search: %+v %v", out, err)
@@ -98,7 +102,11 @@ func TestSearchNativeOutputByteBudget(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(nested, long), []byte(text), 0600); err != nil {
 		t.Fatal(err)
 	}
-	out, err := New(d.Root+"-home").Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
+	out, err := New(d.Root+"-home").Search(context.Background(), clientport.SearchRequest{
+		Workspace:    d,
+		RelativePath: ".",
+		Pattern:      "hit",
+	})
 	if err != nil || !out.ResultLimited || out.ScanLimited || len(out.Matches) >= 100 || len(out.Matches) == 0 {
 		t.Fatalf("serialized bound: %+v %v", out, err)
 	}
@@ -113,9 +121,11 @@ func TestSearchNativeOutputByteBudget(t *testing.T) {
 
 func TestSearchPureFileAndTotalByteBounds(t *testing.T) {
 	for _, test := range []struct {
-		size                       int64
-		explicit, allowed, limited bool
-		code                       string
+		size     int64
+		explicit bool
+		allowed  bool
+		limited  bool
+		code     string
 	}{
 		{0, true, true, false, ""}, {searchFileBytes, true, true, false, ""},
 		{searchFileBytes + 1, true, false, false, "WORKSPACE_FILE_TOO_LARGE"},
@@ -154,11 +164,23 @@ func TestSearchPureFileAndTotalByteBounds(t *testing.T) {
 		}
 	}
 	// HTML characters do not consume six bytes each in Python ensure_ascii JSON.
-	ascii := searchMatchBytes(workspace.Match{Path: "note.md", Line: 1, Text: "abc"})
-	if got := searchMatchBytes(workspace.Match{Path: "note.md", Line: 1, Text: "<>&"}); got != ascii {
+	ascii := searchMatchBytes(workspace.Match{
+		Path: "note.md",
+		Line: 1,
+		Text: "abc",
+	})
+	if got := searchMatchBytes(workspace.Match{
+		Path: "note.md",
+		Line: 1,
+		Text: "<>&",
+	}); got != ascii {
 		t.Fatal("HTML escaping altered output budget")
 	}
-	if got := searchMatchBytes(workspace.Match{Path: "note.md", Line: 1, Text: "\u2028"}); got-ascii != 3 {
+	if got := searchMatchBytes(workspace.Match{
+		Path: "note.md",
+		Line: 1,
+		Text: "\u2028",
+	}); got-ascii != 3 {
 		t.Fatal("U+2028 was charged twice")
 	}
 }
@@ -170,7 +192,11 @@ func TestSearchNativeHardLinkedFileIsAGap(t *testing.T) {
 	if err := os.Link(filepath.Join(d.Root, "hard.md"), filepath.Join(d.Root, "hard2.md")); err != nil {
 		t.Fatal(err)
 	}
-	out, err := New(d.Root+"-home").Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
+	out, err := New(d.Root+"-home").Search(context.Background(), clientport.SearchRequest{
+		Workspace:    d,
+		RelativePath: ".",
+		Pattern:      "hit",
+	})
 	if err != nil || len(out.Matches) != 0 || !out.ScanLimited {
 		t.Fatalf("a file left out reads as absent: %+v %v", out, err)
 	}

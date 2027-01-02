@@ -23,8 +23,9 @@ func TestStrictKeepsItsOwnOrderAndRefusesAnUnknownKey(t *testing.T) {
 		field{"d", anything},
 	)
 	for _, row := range []struct {
-		read, want string
-		ok         bool
+		read string
+		want string
+		ok   bool
 	}{
 		{`{"c":"x","a":1}`, `{"a":1,"c":"x"}`, true},
 		{`{"a":2,"b":false,"d":{"z":1}}`, `{"a":2,"b":false,"c":null,"d":{"z":1}}`, true},

@@ -15,14 +15,16 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/inspection"
+	inspectioncli "github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/inspection"
 )
 
 type terminalStreams struct {
-	in                io.Reader
-	reads, closedIn   int
-	out               bytes.Buffer
-	writes, closedOut int
+	in        io.Reader
+	reads     int
+	closedIn  int
+	out       bytes.Buffer
+	writes    int
+	closedOut int
 }
 
 func (s *terminalStreams) Read(p []byte) (int, error) {
@@ -33,18 +35,24 @@ func (s *terminalStreams) Read(p []byte) (int, error) {
 	return s.in.Read(p)
 }
 
-type terminalInput struct{ *terminalStreams }
+type terminalInput struct {
+	*terminalStreams
+}
 
 func (i terminalInput) Close() error { i.closedIn++; return nil }
 
-type terminalOutput struct{ *terminalStreams }
+type terminalOutput struct {
+	*terminalStreams
+}
 
 func (o terminalOutput) Write(p []byte) (int, error) { o.writes++; return o.out.Write(p) }
 
 func (o terminalOutput) Close() error { o.closedOut++; return nil }
 
 // unreadConfirmation is a claimed channel no refusal may read.
-type unreadConfirmation struct{ t *testing.T }
+type unreadConfirmation struct {
+	t *testing.T
+}
 
 func (c unreadConfirmation) Read(time.Time, int64) ([]byte, error) {
 	c.t.Error("confirmation read")
@@ -116,7 +124,10 @@ func TestTerminalCommandRefusesBeforeProfileEffects(t *testing.T) {
 		row{"exit-leading-zero", args, strings.Replace(valid, `"exitCode":"0"`, `"exitCode":"01"`, 1), 1, true, refused},
 	)
 	for name, stdin := range map[string]string{
-		"empty": "", "truncated": "{", "null": "null", "array": "[]",
+		"empty":      "",
+		"truncated":  "{",
+		"null":       "null",
+		"array":      "[]",
 		"duplicate":  strings.Replace(valid, `"forced":false`, `"forced":false,"forced":true`, 1),
 		"unknown":    strings.Replace(valid, `"forced":false`, `"forced":false,"other":1`, 1),
 		"second":     valid + valid,
@@ -152,8 +163,8 @@ func TestTerminalCommandRefusesBeforeProfileEffects(t *testing.T) {
 				// A row past the flags claims descriptor 3, which this process
 				// does not inherit: the composed command takes a stand-in.
 				dependencies := container.ChatInspection(boot.BuildID)
-				dependencies.Confirmation = func() (inspection.Confirmation, error) { return unreadConfirmation{t}, nil }
-				code = inspection.NewTerminal(dependencies).Run(r.args, terminalInput{streams}, terminalOutput{streams}, &diagnostics)
+				dependencies.Confirmation = func() (inspectioncli.Confirmation, error) { return unreadConfirmation{t}, nil }
+				code = inspectioncli.NewTerminal(dependencies).Run(r.args, terminalInput{streams}, terminalOutput{streams}, &diagnostics)
 			}
 			if code != r.code || (streams.reads != 0) != r.read || diagnostics.String() != r.diagnostics || streams.writes != 0 || streams.closedIn != 0 || streams.closedOut != 0 {
 				t.Fatalf("exit %d, reads %d, writes %d, closed %d/%d, diagnostics %q", code, streams.reads, streams.writes, streams.closedIn, streams.closedOut, diagnostics.String())

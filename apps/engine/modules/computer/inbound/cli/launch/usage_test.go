@@ -18,13 +18,16 @@ func (untouched) Close() error              { panic("a stream was closed") }
 
 func TestDispatchAnswersAnUnownedArgumentWithTheUsageLine(t *testing.T) {
 	calls := 0
-	commands, err := command.New(command.Command{Name: "go", Run: func(args []string, in io.ReadCloser, out io.WriteCloser, _ io.Writer) int {
-		calls++
-		if !slices.Equal(args, []string{"x"}) || in != io.ReadCloser(untouched{}) || out != io.WriteCloser(untouched{}) {
-			t.Errorf("arguments %q, streams %T %T", args, in, out)
-		}
-		return 7
-	}})
+	commands, err := command.New(command.Command{
+		Name: "go",
+		Run: func(args []string, in io.ReadCloser, out io.WriteCloser, _ io.Writer) int {
+			calls++
+			if !slices.Equal(args, []string{"x"}) || in != io.ReadCloser(untouched{}) || out != io.WriteCloser(untouched{}) {
+				t.Errorf("arguments %q, streams %T %T", args, in, out)
+			}
+			return 7
+		},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

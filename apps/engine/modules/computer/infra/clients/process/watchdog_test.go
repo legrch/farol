@@ -18,9 +18,9 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	processcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -111,7 +111,10 @@ func (h *watchdogTestHost) start(engine ExecutablePin, cwd string) (watchdogProc
 				if h.reply == "lost-prepared" {
 					return
 				}
-				response = map[string]any{"type": "prepared", "id": id}
+				response = map[string]any{
+					"type": "prepared",
+					"id":   id,
+				}
 			case "start":
 				h.starts.Add(1)
 				if h.reply == "stall" {
@@ -124,7 +127,10 @@ func (h *watchdogTestHost) start(engine ExecutablePin, cwd string) (watchdogProc
 					peer.Write([]byte("{\"type\":\"ready\",\"id\":false}\n"))
 					return
 				}
-				response = map[string]any{"type": "ready", "id": id}
+				response = map[string]any{
+					"type": "ready",
+					"id":   id,
+				}
 			case "stop":
 				h.stops.Add(1)
 				if h.beforeStop != nil {
@@ -134,10 +140,16 @@ func (h *watchdogTestHost) start(engine ExecutablePin, cwd string) (watchdogProc
 					return
 				}
 				if h.reply == "refused-stop" {
-					response = map[string]any{"type": "signal-refused", "id": id}
+					response = map[string]any{
+						"type": "signal-refused",
+						"id":   id,
+					}
 					break
 				}
-				response = map[string]any{"type": "stop-requested", "id": id}
+				response = map[string]any{
+					"type": "stop-requested",
+					"id":   id,
+				}
 			default:
 				return
 			}
@@ -155,7 +167,7 @@ func (h *watchdogTestHost) start(engine ExecutablePin, cwd string) (watchdogProc
 
 type watchdogFixture struct {
 	preparer     *SupervisedPreparer
-	route        capability.Process
+	route        capabilityport.Process
 	seal         process.Seal
 	lease        *watchdogLease
 	reservation  *watchdogReservation
@@ -175,7 +187,16 @@ func newWatchdogFixture(t *testing.T) *watchdogFixture {
 func newWatchdogFixtureFor(t *testing.T, selection SeatbeltSelection, command Command, evidence *confinementEvidenceDouble) *watchdogFixture {
 	t.Helper()
 	now := &watchdogClock{now: time.Now()}
-	binding := authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, ParticipantID: "participant", TurnID: "turn"}
+	binding := authority.Binding{
+		Identity: authority.Identity{
+			OwnerID:   "owner",
+			SessionID: "session",
+			TaskID:    "task",
+			TaskEpoch: 7,
+		},
+		ParticipantID: "participant",
+		TurnID:        "turn",
+	}
 	selection.Snapshot.Participant.Grant.Identity = binding.Identity
 	selection.Snapshot.Participant.Grant.ExpiresAt = now.Now().Add(time.Hour)
 	selection.Snapshot.Approval.ExpiresAt = now.Now().Add(time.Hour)
@@ -186,7 +207,11 @@ func newWatchdogFixtureFor(t *testing.T, selection SeatbeltSelection, command Co
 	command.Args = nil
 	command.Input = nil
 	command.Binding = nil
-	lease := &watchdogLease{binding: binding, deadline: now.Now().Add(15 * time.Second), snapshot: selection.Snapshot}
+	lease := &watchdogLease{
+		binding:  binding,
+		deadline: now.Now().Add(15 * time.Second),
+		snapshot: selection.Snapshot,
+	}
 	reservation := &watchdogReservation{lease: lease}
 	engine := ExecutablePin{"/selected/farol-backend", strings.Repeat("c", 64)}
 	execution, cancel := context.WithCancel(context.Background())
@@ -195,8 +220,21 @@ func newWatchdogFixtureFor(t *testing.T, selection SeatbeltSelection, command Co
 	if err != nil {
 		t.Fatal(err)
 	}
-	host := &watchdogTestHost{process: &watchdogTestProcess{ended: make(chan error, 1)}, frames: make(chan map[string]any, 8), reservation: reservation, lease: lease}
-	f := &watchdogFixture{preparer: preparer, lease: lease, reservation: reservation, clock: now, host: host, evidence: evidence, timers: &timers{}}
+	host := &watchdogTestHost{
+		process:     &watchdogTestProcess{ended: make(chan error, 1)},
+		frames:      make(chan map[string]any, 8),
+		reservation: reservation,
+		lease:       lease,
+	}
+	f := &watchdogFixture{
+		preparer:    preparer,
+		lease:       lease,
+		reservation: reservation,
+		clock:       now,
+		host:        host,
+		evidence:    evidence,
+		timers:      &timers{},
+	}
 	preparer.boundary.host = host
 	preparer.boundary.measure = func(_ context.Context, original Command, launch *confinedLaunch) (launchMeasurement, error) {
 		if lease.inspecting.Load() || reservation.calls != 1 {
@@ -230,7 +268,13 @@ func (f *watchdogFixture) prepareWith(t *testing.T, invocation process.Invocatio
 	}
 	if f.route == nil {
 		f.seal = prepared.Seal()
-		f.route, err = f.engine().Open(capability.ProcessStart{OperationID: "operation", Scope: f.scope(), Lease: f.lease, Prepared: prepared, Reservations: f.reservation})
+		f.route, err = f.engine().Open(capabilityport.ProcessStart{
+			OperationID:  "operation",
+			Scope:        f.scope(),
+			Lease:        f.lease,
+			Prepared:     prepared,
+			Reservations: f.reservation,
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -247,15 +291,33 @@ func (f *watchdogFixture) start(t *testing.T) string {
 }
 
 // engine is the engine of the one command.
-func (f *watchdogFixture) engine() capability.ProcessEngine {
-	return processcap.New(processcap.Deps{Gate: func() gate.Gate { return &sync.Mutex{} }, Clock: func() clock.Clock { return f.clock }})
+func (f *watchdogFixture) engine() capabilityport.ProcessEngine {
+	return processcap.New(processcap.Deps{
+		Gate:  func() gate.Gate { return &sync.Mutex{} },
+		Clock: func() clock.Clock { return f.clock },
+	})
 }
 
 // scope is the provenance of the one command, on the computer of its snapshot.
 func (f *watchdogFixture) scope() process.ConnectorScope {
 	grant := f.lease.snapshot.Participant.Grant
-	return process.ConnectorScope{ConnectionID: "configured", Host: connector.Host{Client: identity.ChatGPT, ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 2},
-		OwnerID: f.lease.binding.OwnerID, ComputerID: grant.ComputerID, CallID: "call", ComputerGeneration: grant.ComputerGeneration, Generation: 1}
+	return process.ConnectorScope{
+		ConnectionID: "configured",
+		Host: connector.Host{
+			Client:              identity.ChatGPT,
+			ProfileID:           "profile",
+			BackendGeneration:   "backend",
+			BuildID:             "build",
+			RuntimeID:           "runtime",
+			LaunchDigest:        strings.Repeat("b", 64),
+			ConnectorGeneration: 2,
+		},
+		OwnerID:            f.lease.binding.OwnerID,
+		ComputerID:         grant.ComputerID,
+		CallID:             "call",
+		ComputerGeneration: grant.ComputerGeneration,
+		Generation:         1,
+	}
 }
 
 // read reads the live child under the command's own lease.
@@ -267,13 +329,21 @@ func (f *watchdogFixture) read(handle string) (*process.Reading, error) {
 // watchdogReader is the command's own lease with READ added to what it allows.
 // Its workspace observation is the root the preparation sealed: no physical
 // root is looked at.
-type watchdogReader struct{ f *watchdogFixture }
+type watchdogReader struct {
+	f *watchdogFixture
+}
 
 func (r watchdogReader) Binding() authority.Binding { return r.f.lease.Binding() }
 func (r watchdogReader) Deadline() time.Time        { return r.f.lease.Deadline() }
 func (r watchdogReader) ConnectorScope() process.ReadScope {
 	s := r.f.scope()
-	return process.ReadScope{ConnectionID: s.ConnectionID, Host: s.Host, OwnerID: s.OwnerID, ComputerID: s.ComputerID, ComputerGeneration: s.ComputerGeneration}
+	return process.ReadScope{
+		ConnectionID:       s.ConnectionID,
+		Host:               s.Host,
+		OwnerID:            s.OwnerID,
+		ComputerID:         s.ComputerID,
+		ComputerGeneration: s.ComputerGeneration,
+	}
 }
 func (r watchdogReader) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
 	return r.f.lease.WithSnapshot(ctx, id, func(snapshot authority.Snapshot) error {
@@ -283,11 +353,18 @@ func (r watchdogReader) WithSnapshot(ctx context.Context, id string, inspect fun
 		p, a := snapshot.Participant.Clone(), snapshot.Approval.Clone()
 		p.Grant.Capabilities = append(p.Grant.Capabilities, authority.Read)
 		a.Capabilities = append(a.Capabilities, authority.Read)
-		return inspect(authority.Snapshot{Participant: &p, Approval: &a})
+		return inspect(authority.Snapshot{
+			Participant: &p,
+			Approval:    &a,
+		})
 	})
 }
-func (r watchdogReader) ObserveWorkspace(context.Context) (*client.ObservedWorkspace, error) {
-	return &client.ObservedWorkspace{WorkspaceID: r.f.seal.WorkspaceID, Root: r.f.seal.Root, RootIdentity: r.f.seal.RootIdentity}, nil
+func (r watchdogReader) ObserveWorkspace(context.Context) (*clientport.ObservedWorkspace, error) {
+	return &clientport.ObservedWorkspace{
+		WorkspaceID:  r.f.seal.WorkspaceID,
+		Root:         r.f.seal.Root,
+		RootIdentity: r.f.seal.RootIdentity,
+	}, nil
 }
 
 func (f *watchdogFixture) child() *Child {
@@ -333,9 +410,22 @@ func TestWatchdogServiceRetainsUsefulForkingRootFactsWithoutTerminal(t *testing.
 		t.Fatal("environment/image drift")
 	}
 	id := prepare["id"]
-	f.emit(t, map[string]any{"type": "stdout", "id": id, "data": "QQ=="})
-	f.emit(t, map[string]any{"type": "stderr", "id": id, "data": "RQ=="})
-	f.emit(t, map[string]any{"type": "close", "id": id, "code": 7, "signal": nil})
+	f.emit(t, map[string]any{
+		"type": "stdout",
+		"id":   id,
+		"data": "QQ==",
+	})
+	f.emit(t, map[string]any{
+		"type": "stderr",
+		"id":   id,
+		"data": "RQ==",
+	})
+	f.emit(t, map[string]any{
+		"type":   "close",
+		"id":     id,
+		"code":   7,
+		"signal": nil,
+	})
 	f.settle(t)
 	out, err := f.read(start)
 	if err != nil || out.State != process.Unknown || out.Observation.Root != process.RootExited || !out.Observation.Waited || !out.Observation.OutputDrained || out.Observation.ExitCode == nil || *out.Observation.ExitCode != 7 || string(out.Observation.Stdout) != "A" || string(out.Observation.Stderr) != "E" || out.Observation.GroupCleanup != process.CleanupUnverified || out.Observation.DescendantCleanup != process.CleanupUnverified {
@@ -421,7 +511,11 @@ func TestWatchdogRefusesOwnerLossDuringHelperPreflight(t *testing.T) {
 }
 
 func TestWatchdogFencePublishesUnknownBeforeHelperWait(t *testing.T) {
-	for _, scenario := range []struct{ name, root, fault string }{
+	for _, scenario := range []struct {
+		name  string
+		root  string
+		fault string
+	}{
 		{"running-lost-ipc", "", "disconnect"},
 		{"running-malformed-ipc", "", "malformed"},
 		{"running-signal-refused", "", "signal-refused"},
@@ -455,18 +549,38 @@ func TestWatchdogFencePublishesUnknownBeforeHelperWait(t *testing.T) {
 			}
 			prepare := <-f.host.frames
 			id := prepare["id"]
-			f.emit(t, map[string]any{"type": "stdout", "id": id, "data": "QQ=="})
-			f.emit(t, map[string]any{"type": "stderr", "id": id, "data": "RQ=="})
+			f.emit(t, map[string]any{
+				"type": "stdout",
+				"id":   id,
+				"data": "QQ==",
+			})
+			f.emit(t, map[string]any{
+				"type": "stderr",
+				"id":   id,
+				"data": "RQ==",
+			})
 			if scenario.root != "" {
-				f.emit(t, map[string]any{"type": scenario.root, "id": id, "code": 7, "signal": nil})
+				f.emit(t, map[string]any{
+					"type":   scenario.root,
+					"id":     id,
+					"code":   7,
+					"signal": nil,
+				})
 			}
 			switch scenario.fault {
 			case "disconnect":
 				f.host.peer.Close()
 			case "malformed":
-				f.emit(t, map[string]any{"type": "stdout", "id": id, "data": "invalid"})
+				f.emit(t, map[string]any{
+					"type": "stdout",
+					"id":   id,
+					"data": "invalid",
+				})
 			default:
-				f.emit(t, map[string]any{"type": scenario.fault, "id": id})
+				f.emit(t, map[string]any{
+					"type": scenario.fault,
+					"id":   id,
+				})
 			}
 			select {
 			case <-watchdog.done:
@@ -500,7 +614,10 @@ func TestWatchdogFencePublishesUnknownBeforeHelperWait(t *testing.T) {
 					// Root exit is a no-effect observation while this unknown helper
 					// remains held. Expiring that observation cannot signal it.
 					ctx, cancel := context.WithCancel(context.Background())
-					marked := &settlementContext{Context: ctx, waiting: make(chan struct{})}
+					marked := &settlementContext{
+						Context: ctx,
+						waiting: make(chan struct{}),
+					}
 					pending := settlementCancel(child, marked)
 					settlementReceive(t, marked.waiting)
 					cancel()
@@ -568,8 +685,17 @@ func TestWatchdogRootExitSurvivesOpenPipesAndLostChannel(t *testing.T) {
 	start := f.start(t)
 	prepare := <-f.host.frames
 	id := prepare["id"]
-	f.emit(t, map[string]any{"type": "exit", "id": id, "code": 0, "signal": nil})
-	f.emit(t, map[string]any{"type": "stdout", "id": id, "data": "QQ=="})
+	f.emit(t, map[string]any{
+		"type":   "exit",
+		"id":     id,
+		"code":   0,
+		"signal": nil,
+	})
+	f.emit(t, map[string]any{
+		"type": "stdout",
+		"id":   id,
+		"data": "QQ==",
+	})
 	live, err := f.read(start)
 	if err != nil || live.State != process.Unknown || live.Observation.Root != process.RootExited || !live.Observation.Waited || live.Observation.OutputDrained {
 		t.Fatal("root hidden behind helper/descendant Wait", live, err)
@@ -579,7 +705,10 @@ func TestWatchdogRootExitSurvivesOpenPipesAndLostChannel(t *testing.T) {
 		t.Fatal("root exit settled retained helper")
 	default:
 	}
-	ctx := &settlementContext{Context: context.Background(), waiting: make(chan struct{})}
+	ctx := &settlementContext{
+		Context: context.Background(),
+		waiting: make(chan struct{}),
+	}
 	cancel := settlementCancel(f.child(), ctx)
 	settlementReceive(t, ctx.waiting)
 	f.settle(t) // No close observation: descendant pipes/helper are unknown.
@@ -604,9 +733,23 @@ func TestWatchdogOriginalResponseDoesNotOwnExecutionLifetime(t *testing.T) {
 	cancel()
 	prepare := <-f.host.frames
 	id := prepare["id"]
-	f.emit(t, map[string]any{"type": "stdout", "id": id, "data": "QQ=="})
-	f.emit(t, map[string]any{"type": "exit", "id": id, "code": 0, "signal": nil})
-	f.emit(t, map[string]any{"type": "close", "id": id, "code": 0, "signal": nil})
+	f.emit(t, map[string]any{
+		"type": "stdout",
+		"id":   id,
+		"data": "QQ==",
+	})
+	f.emit(t, map[string]any{
+		"type":   "exit",
+		"id":     id,
+		"code":   0,
+		"signal": nil,
+	})
+	f.emit(t, map[string]any{
+		"type":   "close",
+		"id":     id,
+		"code":   0,
+		"signal": nil,
+	})
 	f.settle(t)
 	out, err := f.read(start)
 	if err != nil || !out.Observation.Waited || string(out.Observation.Stdout) != "A" || f.host.stops.Load() != 0 {
@@ -619,8 +762,15 @@ func TestWatchdogOutputLimitRetainsTruthWithoutInventedBytes(t *testing.T) {
 	f.prepare(t)
 	start := f.start(t)
 	prepare := <-f.host.frames
-	f.emit(t, map[string]any{"type": "stdout", "id": prepare["id"], "data": "QQ=="})
-	f.emit(t, map[string]any{"type": "output-limit", "id": prepare["id"]})
+	f.emit(t, map[string]any{
+		"type": "stdout",
+		"id":   prepare["id"],
+		"data": "QQ==",
+	})
+	f.emit(t, map[string]any{
+		"type": "output-limit",
+		"id":   prepare["id"],
+	})
 	f.settle(t)
 	out, err := f.read(start)
 	if err != nil || out.State != process.Unknown || !out.Observation.OutputLimitReached || out.Observation.OutputDrained || string(out.Observation.Stdout) != "A" || out.Observation.StdoutBytes != 1 {
@@ -654,7 +804,10 @@ func TestWatchdogPartialOrBackpressuredReleaseConsumesAttempt(t *testing.T) {
 		ctx, cancel := context.WithDeadline(context.Background(), c.deadline)
 		defer cancel()
 		for i := 0; i < 2; i++ {
-			if c.send(ctx, watchdogControl{Type: "start", ID: c.id}) == nil {
+			if c.send(ctx, watchdogControl{
+				Type: "start",
+				ID:   c.id,
+			}) == nil {
 				t.Fatal("write accepted")
 			}
 		}
@@ -834,7 +987,10 @@ func (e *watchdogLease) WithSnapshot(_ context.Context, id string, inspect func(
 		return inspect(authority.Snapshot{})
 	}
 	p, a := e.snapshot.Participant.Clone(), e.snapshot.Approval.Clone()
-	return inspect(authority.Snapshot{Participant: &p, Approval: &a})
+	return inspect(authority.Snapshot{
+		Participant: &p,
+		Approval:    &a,
+	})
 }
 func (e *watchdogLease) change(f func(*authority.Snapshot)) {
 	e.mutex.Lock()
@@ -848,16 +1004,26 @@ type watchdogReservation struct {
 	intent process.Intent
 }
 
-func (r *watchdogReservation) Reserve(_ context.Context, i process.Intent) (*repo.ProcessReceipt, error) {
+func (r *watchdogReservation) Reserve(_ context.Context, i process.Intent) (*repoport.ProcessReceipt, error) {
 	if r.lease.inspecting.Load() {
 		panic("reservation under owner gate")
 	}
 	r.calls++
 	r.intent = i
-	return &repo.ProcessReceipt{Status: repo.Reserved, Intent: i}, nil
+	return &repoport.ProcessReceipt{
+		Status: repoport.Reserved,
+		Intent: i,
+	}, nil
 }
 func sampleInvocation() process.Invocation {
-	return process.Invocation{RuntimeID: "cli", SessionID: "session", ModelID: "model", AdmissionID: "authority", Arguments: []string{"arg"}, Input: []byte("input")}
+	return process.Invocation{
+		RuntimeID:   "cli",
+		SessionID:   "session",
+		ModelID:     "model",
+		AdmissionID: "authority",
+		Arguments:   []string{"arg"},
+		Input:       []byte("input"),
+	}
 }
 
 func TestRootScopedSupervisedEnvironmentComesFromFrozenPolicy(t *testing.T) {
@@ -965,8 +1131,17 @@ func TestRootScopedPlatformWatchdogUsesOriginalReservationAndOneRelease(t *testi
 		!selected.frozen.deadline.value.Equal(f.lease.deadline) {
 		t.Fatal("reservation/wrapper/deadline/release mismatch")
 	}
-	f.emit(t, map[string]any{"type": "stdout", "id": prepare["id"], "data": "T0s="})
-	f.emit(t, map[string]any{"type": "close", "id": prepare["id"], "code": 0, "signal": nil})
+	f.emit(t, map[string]any{
+		"type": "stdout",
+		"id":   prepare["id"],
+		"data": "T0s=",
+	})
+	f.emit(t, map[string]any{
+		"type":   "close",
+		"id":     prepare["id"],
+		"code":   0,
+		"signal": nil,
+	})
 	f.settle(t)
 	result, err := f.read(start)
 	if err != nil || result.State != process.Exited || string(result.Observation.Stdout) != "OK" || !result.Observation.Waited || !result.Observation.OutputDrained ||
@@ -1102,7 +1277,10 @@ func supervisorWatchdogEvent(t *testing.T, f *watchdogFixture, kind string) {
 	c := f.child().process.(*watchdogChild)
 	// Feed the real decoder synchronously so intermediate reads need no polling
 	// or timing assumptions. The transport receiver still owns its EOF/fence.
-	event := map[string]any{"type": kind, "id": c.id}
+	event := map[string]any{
+		"type": kind,
+		"id":   c.id,
+	}
 	switch kind {
 	case "stdout":
 		event["data"] = "AP8=" // Synthetic binary output: NUL, 0xff.
@@ -1215,7 +1393,11 @@ func TestWatchdogSupervisorHelperFailureAndIPCFenceRemainUnknown(t *testing.T) {
 			helperErr := errors.New("synthetic unknown helper Wait")
 			if fence {
 				c := f.child().process.(*watchdogChild)
-				f.emit(t, map[string]any{"type": "stdout", "id": "crossed-resource", "data": "QQ=="})
+				f.emit(t, map[string]any{
+					"type": "stdout",
+					"id":   "crossed-resource",
+					"data": "QQ==",
+				})
 				select {
 				case <-c.failed:
 				case <-time.After(time.Second):
@@ -1311,10 +1493,22 @@ func TestChildSupervisorWaitRequiresCompleteUnfencedEvidence(t *testing.T) {
 	for _, name := range []string{"known", "legacy", "prior-unknown", "helper-unverified", "root-unwaited", "undrained", "wait-error", "stop-attempted", "stop-unknown"} {
 		t.Run(name, func(t *testing.T) {
 			code := 7
-			result := waited{result: exit{Code: &code, Waited: true, Drained: true, supervisorExited: true}}
+			result := waited{result: exit{
+				Code:             &code,
+				Waited:           true,
+				Drained:          true,
+				supervisorExited: true,
+			}}
 			root := &ownedDouble{result: make(chan waited, 1)}
-			c := &Child{handle: "cpu-child", process: root, supervisor: process.SupervisorRunning,
-				root: process.RootRunning, group: process.CleanupPending, descendants: process.CleanupPending, done: make(chan struct{})}
+			c := &Child{
+				handle:      "cpu-child",
+				process:     root,
+				supervisor:  process.SupervisorRunning,
+				root:        process.RootRunning,
+				group:       process.CleanupPending,
+				descendants: process.CleanupPending,
+				done:        make(chan struct{}),
+			}
 			switch name {
 			case "legacy":
 				c.supervisor = ""
@@ -1385,7 +1579,13 @@ func TestCurrentWatchPreservesOriginalDeadlineStopReason(t *testing.T) {
 		authorityLost bool
 	}{
 		{name: "watch-at-deadline", first: "watch", elapsed: 15 * time.Second, timedOut: true, authorityLost: true},
-		{name: "watch-after-deadline", first: "watch", elapsed: 15*time.Second + time.Millisecond, timedOut: true, authorityLost: true},
+		{
+			name:          "watch-after-deadline",
+			first:         "watch",
+			elapsed:       15*time.Second + time.Millisecond,
+			timedOut:      true,
+			authorityLost: true,
+		},
 		{name: "deadline-first", first: "deadline", elapsed: 15 * time.Second, timedOut: true},
 		{name: "denial-before-deadline", first: "watch", elapsed: 15*time.Second - time.Millisecond, authorityLost: true},
 		{name: "cancel-before-deadline", first: "cancel", elapsed: 15*time.Second - time.Millisecond},

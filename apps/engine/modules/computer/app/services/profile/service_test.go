@@ -5,16 +5,21 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 )
 
 // fake is one state directory, with what is asked of it in order.
 type fake struct {
-	calls                           []string
-	recorded, saved, made           string
-	opened                          repo.OpenedProfile
-	newer, home, unread, unopenable error
-	invalidNew                      bool
+	calls      []string
+	recorded   string
+	saved      string
+	made       string
+	opened     repoport.OpenedProfile
+	newer      error
+	home       error
+	unread     error
+	unopenable error
+	invalidNew bool
 }
 
 func (f *fake) asked(call string) {
@@ -36,7 +41,7 @@ func (f *fake) AdmitHome(string) error {
 	return f.home
 }
 
-func (f *fake) Open(p repo.OpenParams) (repo.OpenedProfile, error) {
+func (f *fake) Open(p repoport.OpenParams) (repoport.OpenedProfile, error) {
 	f.asked("open " + p.ComputerID)
 	return f.opened, f.unopenable
 }
@@ -52,10 +57,13 @@ func (f *fake) ValidNewID(string) bool {
 }
 
 func (f *fake) service() *Service {
-	return New(Deps{Profiles: f, Saved: func(string) (string, error) {
-		f.asked("saved")
-		return f.saved, f.unread
-	}})
+	return New(Deps{
+		Profiles: f,
+		Saved: func(string) (string, error) {
+			f.asked("saved")
+			return f.saved, f.unread
+		},
+	})
 }
 
 // A newer profile takes precedence over the arguments, and the settings are

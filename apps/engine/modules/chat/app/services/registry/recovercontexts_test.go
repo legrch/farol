@@ -5,8 +5,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
@@ -24,13 +24,24 @@ func summaries(state State) []conversation.ContextSummary {
 	return all
 }
 
-var reported = conversation.ContextSummary{Presence: conversation.Reported, Epoch: 3, Phase: session.OutcomeUnknown,
-	Source: session.RetainedAgent, Code: "CONTEXT_OUTCOME_UNKNOWN"}
+var reported = conversation.ContextSummary{
+	Presence: conversation.Reported,
+	Epoch:    3,
+	Phase:    session.OutcomeUnknown,
+	Source:   session.RetainedAgent,
+	Code:     "CONTEXT_OUTCOME_UNKNOWN",
+}
 
 func TestEachTaskShowsWhatWasFoundOfItsContext(t *testing.T) {
 	w, kept := keeping(t, 2)
 	first, second := w.recovered().Tasks[0].ID, w.recovered().Tasks[1].ID
-	kept.found = capability.ContextRecovery{Restored: true, Shown: map[string]conversation.ContextSummary{first: reported, "gone": reported}}
+	kept.found = capabilityport.ContextRecovery{
+		Restored: true,
+		Shown: map[string]conversation.ContextSummary{
+			first:  reported,
+			"gone": reported,
+		},
+	}
 	saves := w.disk.saves
 	got := w.recovered()
 	// A task without a view shows none, and nothing is written for it.
@@ -45,12 +56,12 @@ func TestEachTaskShowsWhatWasFoundOfItsContext(t *testing.T) {
 		t.Fatal(w.disk.saves - saves)
 	}
 	// Nothing to show clears what a task showed.
-	kept.found = capability.ContextRecovery{Restored: true}
+	kept.found = capabilityport.ContextRecovery{Restored: true}
 	if got := w.recovered(); got.Tasks[0].Context != (conversation.ContextSummary{Presence: conversation.Cleared}) {
 		t.Fatal(summaries(got))
 	}
 	// Nothing concluded changes nothing.
-	kept.found = capability.ContextRecovery{}
+	kept.found = capabilityport.ContextRecovery{}
 	saves = w.disk.saves
 	if w.recovered(); w.disk.saves != saves {
 		t.Fatal("written")
@@ -60,10 +71,13 @@ func TestEachTaskShowsWhatWasFoundOfItsContext(t *testing.T) {
 func TestAContextThatIsNotSavedDoesNotFailTheRest(t *testing.T) {
 	w, kept := keeping(t, 2)
 	tasks := w.recovered().Tasks
-	kept.found = capability.ContextRecovery{Restored: true,
-		Shown: map[string]conversation.ContextSummary{tasks[0].ID: reported, tasks[1].ID: reported}}
+	kept.found = capabilityport.ContextRecovery{Restored: true,
+		Shown: map[string]conversation.ContextSummary{
+			tasks[0].ID: reported,
+			tasks[1].ID: reported,
+		}}
 	saves := w.disk.saves
-	w.disk.next = func(conversation.Stored) error { return repo.ErrRegistryUnsaved }
+	w.disk.next = func(conversation.Stored) error { return repoport.ErrRegistryUnsaved }
 	if got := summaries(w.recovered()); !slices.Equal(got, []conversation.ContextSummary{{}, reported}) || w.disk.saves != saves+2 {
 		t.Fatal(got, w.disk.saves-saves)
 	}
@@ -99,8 +113,11 @@ func TestARegistryThatWasNotReadNamesNoTasks(t *testing.T) {
 func TestAContextWhoseSaveIsInDoubtEndsTheRecoveryUnknown(t *testing.T) {
 	w, kept := keeping(t, 2)
 	tasks := w.read().Tasks
-	kept.found = capability.ContextRecovery{Restored: true,
-		Shown: map[string]conversation.ContextSummary{tasks[0].ID: reported, tasks[1].ID: reported}}
+	kept.found = capabilityport.ContextRecovery{Restored: true,
+		Shown: map[string]conversation.ContextSummary{
+			tasks[0].ID: reported,
+			tasks[1].ID: reported,
+		}}
 	saves := w.disk.saves
 	w.disk.unsynced = true
 	if _, err := w.s.RecoverContexts(background, RecoverContextsCommand{}); !errors.Is(err, errUnconfirmed) || w.disk.saves != saves+1 {

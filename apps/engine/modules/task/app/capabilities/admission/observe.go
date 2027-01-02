@@ -3,12 +3,12 @@ package admission
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-func (r *Route) Observe(ctx context.Context, p repo.ObserveParams) error {
+func (r *Route) Observe(ctx context.Context, p repoport.ObserveParams) error {
 	o := r.owner
 	o.write.Lock()
 	defer o.write.Unlock()

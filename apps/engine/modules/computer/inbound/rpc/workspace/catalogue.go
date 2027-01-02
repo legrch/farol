@@ -14,9 +14,17 @@ import (
 )
 
 var cataloguing = operation[wire.ComputerCatalogueRequest, *computerv1.CatalogueResponse]{
-	name: "Catalogue", invalid: "invalid_catalogue_request", departed: "transport", envelope: correlated,
+	name:     "Catalogue",
+	invalid:  "invalid_catalogue_request",
+	departed: "transport",
+	envelope: correlated,
 	refusal: func(request *wire.ComputerCatalogueRequest, decided *domain.WorkspaceFailure) any {
-		return wire.ComputerCatalogueRefusal{Request: request, Code: decided.Code, Source: decided.Source, Retry: "never"}
+		return wire.ComputerCatalogueRefusal{
+			Request: request,
+			Code:    decided.Code,
+			Source:  decided.Source,
+			Retry:   "never",
+		}
 	},
 	result: catalogueResult,
 }
@@ -50,15 +58,30 @@ func (*Server) Catalogue(ctx context.Context, in *computerv1.CatalogueRequest) (
 		}
 		entries = append(entries, mapped)
 	}
-	return &computerv1.CatalogueResponse{OwnerId: in.GetOwnerId(), SessionId: in.GetSessionId(), TaskId: in.GetTaskId(), TaskEpoch: in.GetTaskEpoch(),
-		ParticipantId: in.GetParticipantId(), TurnId: in.GetTurnId(), Generation: in.GetGeneration(), CallId: in.GetCallId(),
-		Workspaces: entries, Consistency: out.Consistency, Next: out.Next}, nil
+	return &computerv1.CatalogueResponse{
+		OwnerId:       in.GetOwnerId(),
+		SessionId:     in.GetSessionId(),
+		TaskId:        in.GetTaskId(),
+		TaskEpoch:     in.GetTaskEpoch(),
+		ParticipantId: in.GetParticipantId(),
+		TurnId:        in.GetTurnId(),
+		Generation:    in.GetGeneration(),
+		CallId:        in.GetCallId(),
+		Workspaces:    entries,
+		Consistency:   out.Consistency,
+		Next:          out.Next,
+	}, nil
 }
 
 // publishedRefusal is the refusal as the module boundary admits it.
 func publishedRefusal(in workspacesvc.CatalogueRefusal) workspacesvc.CatalogueRefusal {
 	out := workspace.DisclosedRefusal(in.Code, in.Source, in.Stage, in.Reason)
-	return workspacesvc.CatalogueRefusal{Code: out.Code, Source: out.Source, Stage: out.Stage, Reason: out.Reason}
+	return workspacesvc.CatalogueRefusal{
+		Code:   out.Code,
+		Source: out.Source,
+		Stage:  out.Stage,
+		Reason: out.Reason,
+	}
 }
 
 func catalogueEntry(entry workspacesvc.CatalogueEntry) (*computerv1.CatalogueEntry, error) {
@@ -68,7 +91,10 @@ func catalogueEntry(entry workspacesvc.CatalogueEntry) (*computerv1.CatalogueEnt
 		if entry.WritableByOthers || !written(entry.WorkspaceID, refusal.Code, refusal.Source, refusal.Stage, refusal.Reason) {
 			return nil, errInvalid
 		}
-		mapped.Refusal = &computerv1.CatalogueEntryRefusal{Code: refusal.Code, Source: refusal.Source}
+		mapped.Refusal = &computerv1.CatalogueEntryRefusal{
+			Code:   refusal.Code,
+			Source: refusal.Source,
+		}
 		if refusal.Stage != "" {
 			mapped.Refusal.Stage = &refusal.Stage
 		}
@@ -97,19 +123,32 @@ func approvedRoot(root workspace.Root) (*computerv1.ApprovedRoot, error) {
 	if deviceErr != nil || inodeErr != nil || desktopenvelope.Decimal(device) != root.Device || desktopenvelope.Decimal(inode) != root.Inode || !written(root.Path) {
 		return nil, errInvalid
 	}
-	return &computerv1.ApprovedRoot{Path: root.Path, Device: device, Inode: inode}, nil
+	return &computerv1.ApprovedRoot{
+		Path:   root.Path,
+		Device: device,
+		Inode:  inode,
+	}, nil
 }
 
 func catalogueResult(out *computerv1.CatalogueResponse) (any, error) {
 	entries := make([]wire.ComputerCatalogueEntry, 0, len(out.GetWorkspaces()))
 	for _, entry := range out.GetWorkspaces() {
-		shown := wire.ComputerCatalogueEntry{WorkspaceId: entry.GetWorkspaceId(), Root: entry.Root, WritableByOthers: entry.WritableByOthers}
+		shown := wire.ComputerCatalogueEntry{
+			WorkspaceId:      entry.GetWorkspaceId(),
+			Root:             entry.Root,
+			WritableByOthers: entry.WritableByOthers,
+		}
 		if entry.GetApprovedRoot() != nil {
 			root := rootResult(entry.GetApprovedRoot())
 			shown.ApprovedRoot = &root
 		}
 		if refusal := entry.GetRefusal(); refusal != nil {
-			shown.Refusal = &wire.ComputerCatalogueEntryRefusal{Code: refusal.GetCode(), Source: refusal.GetSource(), Stage: refusal.Stage, Reason: refusal.Reason}
+			shown.Refusal = &wire.ComputerCatalogueEntryRefusal{
+				Code:   refusal.GetCode(),
+				Source: refusal.GetSource(),
+				Stage:  refusal.Stage,
+				Reason: refusal.Reason,
+			}
 		}
 		// The schema of the whole answer does not look into this list.
 		if desktopenvelope.ValidateValue("ComputerCatalogueEntry", shown) != nil {
@@ -121,13 +160,27 @@ func catalogueResult(out *computerv1.CatalogueResponse) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return wire.ComputerCatalogueResponse{OwnerId: out.GetOwnerId(), SessionId: out.GetSessionId(), TaskId: out.GetTaskId(), TaskEpoch: desktopenvelope.Decimal(out.GetTaskEpoch()),
-		ParticipantId: out.GetParticipantId(), TurnId: out.GetTurnId(), Generation: desktopenvelope.Decimal(out.GetGeneration()), CallId: out.GetCallId(),
-		Workspaces: workspaces, Consistency: out.GetConsistency(), Next: out.GetNext()}, nil
+	return wire.ComputerCatalogueResponse{
+		OwnerId:       out.GetOwnerId(),
+		SessionId:     out.GetSessionId(),
+		TaskId:        out.GetTaskId(),
+		TaskEpoch:     desktopenvelope.Decimal(out.GetTaskEpoch()),
+		ParticipantId: out.GetParticipantId(),
+		TurnId:        out.GetTurnId(),
+		Generation:    desktopenvelope.Decimal(out.GetGeneration()),
+		CallId:        out.GetCallId(),
+		Workspaces:    workspaces,
+		Consistency:   out.GetConsistency(),
+		Next:          out.GetNext(),
+	}, nil
 }
 
 func rootResult(root *computerv1.ApprovedRoot) wire.ComputerApprovedRoot {
-	return wire.ComputerApprovedRoot{Path: root.GetPath(), Device: desktopenvelope.Decimal(root.GetDevice()), Inode: desktopenvelope.Decimal(root.GetInode())}
+	return wire.ComputerApprovedRoot{
+		Path:   root.GetPath(),
+		Device: desktopenvelope.Decimal(root.GetDevice()),
+		Inode:  desktopenvelope.Decimal(root.GetInode()),
+	}
 }
 
 // correlated admits only a request that names itself and its peer as the wire

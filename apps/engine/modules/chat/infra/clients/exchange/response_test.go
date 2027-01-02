@@ -17,10 +17,34 @@ func TestBrowserExchangeReplyValues(t *testing.T) {
 		kind string
 		want browser.Reply
 	}{
-		{"prepare", browser.PreparedReply{Saved: true, Readiness: "ready", Binding: binding, Code: "PREPARED"}},
+		{"prepare", browser.PreparedReply{
+			Saved:     true,
+			Readiness: "ready",
+			Binding:   binding,
+			Code:      "PREPARED",
+		}},
 		{"verify-send", browser.VerifiedReply{Verification: verification}},
-		{"send", browser.SentReply{Binding: binding, VerificationID: "evidence", Status: "not-sent", Code: "NOT_SENT"}},
-		{"observe", browser.ObserveResponse{Events: []browser.Observation{{ProviderConversationID: "provider", Binding: binding, Sequence: 18, ObservedAtMillis: 19, Kind: "accepted", Text: "text", Code: "CODE", UserTurnID: "user", ReplyID: "reply", SegmentID: "segment"}}, Gap: true}},
+		{"send", browser.SentReply{
+			Binding:        binding,
+			VerificationID: "evidence",
+			Status:         "not-sent",
+			Code:           "NOT_SENT",
+		}},
+		{"observe", browser.ObserveResponse{
+			Events: []browser.Observation{{
+				ProviderConversationID: "provider",
+				Binding:                binding,
+				Sequence:               18,
+				ObservedAtMillis:       19,
+				Kind:                   "accepted",
+				Text:                   "text",
+				Code:                   "CODE",
+				UserTurnID:             "user",
+				ReplyID:                "reply",
+				SegmentID:              "segment",
+			}},
+			Gap: true,
+		}},
 	}
 	for i, reply := range replies {
 		body := pinnedReplyBytes[i]

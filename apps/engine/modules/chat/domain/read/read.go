@@ -48,13 +48,21 @@ func Compose(workspace, path, text string) (Prompt, error) {
 	if len(prompt) > PromptLimit {
 		return Prompt{}, domain.ErrPromptTooLarge
 	}
-	return Prompt{Text: prompt, Characters: characters}, nil
+	return Prompt{
+		Text:       prompt,
+		Characters: characters,
+	}, nil
 }
 
 // Publication is the publication of the approved folders that one admission
 // uses up.
 type Publication struct {
-	Fence, StoreRevision, SettingsRevision, Generation, ApprovalDigest, PublishOperationID string
+	Fence              string
+	StoreRevision      string
+	SettingsRevision   string
+	Generation         string
+	ApprovalDigest     string
+	PublishOperationID string
 }
 
 // Turn is the queued turn of a promoted preview. It is not sent.

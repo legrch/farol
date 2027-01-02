@@ -16,8 +16,8 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -39,11 +39,11 @@ const (
 
 // Deps are the owners around the key.
 type Deps struct {
-	Authority capability.KeyReservation
-	Records   capability.SettingsRecord
-	Display   capability.RecoveryDisplay
-	Keys      repo.CredentialFile
-	Process   capability.ConnectorProcess
+	Authority capabilityport.KeyReservation
+	Records   capabilityport.SettingsRecord
+	Display   capabilityport.RecoveryDisplay
+	Keys      repoport.CredentialFile
+	Process   capabilityport.ConnectorProcess
 	// Left proves that no client of an earlier core runs. It may wait a bounded
 	// time for such a client's end.
 	Left func(context.Context) error
@@ -61,36 +61,47 @@ type Capability struct {
 
 // New composes the owner. Nothing is read or written.
 func New(deps Deps) *Capability {
-	return &Capability{deps: deps, turn: gate.New(), mu: gate.New()}
+	return &Capability{
+		deps: deps,
+		turn: gate.New(),
+		mu:   gate.New(),
+	}
 }
 
-func (c *Capability) answer(ctx context.Context, status connector.RecordStatus, code string) capability.KeyAnswer {
-	return capability.KeyAnswer{Status: status, Code: code, Document: c.deps.Records.Current(ctx)}
+func (c *Capability) answer(ctx context.Context, status connector.RecordStatus, code string) capabilityport.KeyAnswer {
+	return capabilityport.KeyAnswer{
+		Status:   status,
+		Code:     code,
+		Document: c.deps.Records.Current(ctx),
+	}
 }
 
-func (c *Capability) done(ctx context.Context) capability.KeyAnswer {
+func (c *Capability) done(ctx context.Context) capabilityport.KeyAnswer {
 	return c.answer(ctx, connector.RecordDone, "")
 }
 
-func (c *Capability) refused(ctx context.Context, code string) capability.KeyAnswer {
+func (c *Capability) refused(ctx context.Context, code string) capabilityport.KeyAnswer {
 	return c.answer(ctx, connector.RecordRefused, code)
 }
 
-func (c *Capability) unknown(ctx context.Context, code string) capability.KeyAnswer {
+func (c *Capability) unknown(ctx context.Context, code string) capabilityport.KeyAnswer {
 	return c.answer(ctx, connector.RecordUnknown, code)
 }
 
 // passed is the record's own answer as this command's.
-func (c *Capability) passed(ctx context.Context, recorded connector.Recorded) capability.KeyAnswer {
+func (c *Capability) passed(ctx context.Context, recorded connector.Recorded) capabilityport.KeyAnswer {
 	return c.answer(ctx, recorded.Status, recorded.Code)
 }
 
 // unrecorded answers a settlement that failed after the key or its fence was
 // written: unknown, over the latest settings, whatever refused it. A code of
 // its own stays only where it already reads as unknown.
-func (c *Capability) unrecorded(ctx context.Context, recorded connector.Recorded) capability.KeyAnswer {
+func (c *Capability) unrecorded(ctx context.Context, recorded connector.Recorded) capabilityport.KeyAnswer {
 	if recorded.Status == connector.RecordDone {
-		return capability.KeyAnswer{Status: connector.RecordDone, Document: recorded.Document}
+		return capabilityport.KeyAnswer{
+			Status:   connector.RecordDone,
+			Document: recorded.Document,
+		}
 	}
 	switch recorded.Code {
 	case codeWrite, codeRuntime, codeCredential:
@@ -100,7 +111,7 @@ func (c *Capability) unrecorded(ctx context.Context, recorded connector.Recorded
 }
 
 // answered is the answer to one change, with what can still be settled after it.
-func (c *Capability) answered(ctx context.Context, answer capability.KeyAnswer) capability.KeyAnswer {
+func (c *Capability) answered(ctx context.Context, answer capabilityport.KeyAnswer) capabilityport.KeyAnswer {
 	answer.Recovery = c.owned(ctx).recovery()
 	return answer
 }
@@ -114,17 +125,22 @@ func (c *Capability) answered(ctx context.Context, answer capability.KeyAnswer) 
 // retains nothing and stays fenced. A new key that names the
 // fence takes it over, whether anybody retains it or not: see adopt.
 type retained struct {
-	generation, revision uint64
+	generation uint64
+	revision   uint64
 	// complete settles a stored key; otherwise the fence is only released.
-	complete         bool
-	digest, tunnelID string
+	complete bool
+	digest   string
+	tunnelID string
 }
 
 func (r *retained) recovery() *connector.KeyRecovery {
 	if r == nil {
 		return nil
 	}
-	out := &connector.KeyRecovery{Generation: r.generation, Revision: r.revision}
+	out := &connector.KeyRecovery{
+		Generation: r.generation,
+		Revision:   r.revision,
+	}
 	if r.complete {
 		tunnel := r.tunnelID
 		out.TunnelID = &tunnel

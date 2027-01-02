@@ -42,7 +42,11 @@ func TestNativeCLIComputerPublicationAdmissionAndRead(t *testing.T) {
 		journals[relative], err = os.ReadFile(filepath.Join(fx.profile, relative))
 		must(t, err)
 	}
-	asked := wire.ComputerSettingsListRequest{Publication: published, WorkspaceId: workspaceID, RelativePath: "."}
+	asked := wire.ComputerSettingsListRequest{
+		Publication:  published,
+		WorkspaceId:  workspaceID,
+		RelativePath: ".",
+	}
 	listed := data[wire.ComputerSettingsListResponse](t, "ComputerSettingsListResponse", e.ok("computer.settings.list", asked, ""))
 	if listed.Publication != published || listed.Root.Path != fx.workspace || listed.Root.Device != fmt.Sprint(device) ||
 		listed.Root.Inode != fmt.Sprint(inode) || string(listed.Entries) != `["note.md"]` || listed.Truncated {
@@ -54,9 +58,16 @@ func TestNativeCLIComputerPublicationAdmissionAndRead(t *testing.T) {
 		}
 	}
 	// An empty selection is published in the place of the folder.
-	e.ok("computer.desktop.facts", wire.ComputerDesktopFactsRequest{Counter: "1", Fresh: true}, "facts-1")
+	e.ok("computer.desktop.facts", wire.ComputerDesktopFactsRequest{
+		Counter: "1",
+		Fresh:   true,
+	}, "facts-1")
 	removed := e.authority("remove-1", wire.ComputerAuthorityChange{Command: fmt.Sprintf(`{"kind":"computer.remove-workspace","workspaceId":%q}`, workspaceID),
-		Change: &wire.SettingsDocumentChange{Kind: "remove", Now: time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), Input: fmt.Sprintf(`{"workspaceId":%q}`, workspaceID)}})
+		Change: &wire.SettingsDocumentChange{
+			Kind:  "remove",
+			Now:   time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
+			Input: fmt.Sprintf(`{"workspaceId":%q}`, workspaceID),
+		}})
 	if removed.State.Publication == nil || *removed.State.Publication == published {
 		t.Fatalf("removed: %+v", removed)
 	}
@@ -69,11 +80,34 @@ func TestNativeCLIComputerPublicationAdmissionAndRead(t *testing.T) {
 func (p *page) follows(operation string, after *string) wire.ChatHandle {
 	t := p.e.t
 	t.Helper()
-	selection := wire.BrowserSelection{Provider: "farol", Alias: "chatgpt", AccountId: "controlled-account", ModelId: "controlled-model", Effort: "low", Mode: "standard"}
-	return data[wire.ChatHandle](t, "ChatHandle", p.e.ok("chat.conversation.create", wire.ChatCreate{PreviousHandle: after,
-		Required: wire.BrowserRequiredControls{Model: true, Effort: true, Mode: true}, SessionId: "session", Prompt: "Prompt of " + operation, Selection: selection,
-		Resolution: wire.BrowserResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", RequestedMode: "standard",
-			ConfigSHA256: buildID, TranslationId: "configured", Resolved: selection}}, operation))
+	selection := wire.BrowserSelection{
+		Provider:  "farol",
+		Alias:     "chatgpt",
+		AccountId: "controlled-account",
+		ModelId:   "controlled-model",
+		Effort:    "low",
+		Mode:      "standard",
+	}
+	return data[wire.ChatHandle](t, "ChatHandle", p.e.ok("chat.conversation.create", wire.ChatCreate{
+		PreviousHandle: after,
+		Required: wire.BrowserRequiredControls{
+			Model:  true,
+			Effort: true,
+			Mode:   true,
+		},
+		SessionId: "session",
+		Prompt:    "Prompt of " + operation,
+		Selection: selection,
+		Resolution: wire.BrowserResolution{
+			RequestedAlias:    "chatgpt",
+			RequestedExecutor: "browser",
+			RequestedEffort:   "low",
+			RequestedMode:     "standard",
+			ConfigSHA256:      buildID,
+			TranslationId:     "configured",
+			Resolved:          selection,
+		},
+	}, operation))
 }
 
 // dispatches sends a turn and serves its page, which answers the Send with
@@ -87,19 +121,33 @@ func (p *page) dispatches(turn wire.ChatHandle, operation, status string) (wire.
 		if asked.Lease.Identity.OperationId != turn.Binding.OperationId {
 			t.Fatalf("the page is prepared for %s", asked.Lease.Identity.OperationId)
 		}
-		binding = wire.BrowserBinding{ProviderState: "bound", Lease: asked.Lease, ViewId: "controlled-view",
-			ViewGeneration: asked.Lease.SlotGeneration, DocumentGeneration: asked.Lease.SlotGeneration, ConversationId: conversation}
+		binding = wire.BrowserBinding{
+			ProviderState:      "bound",
+			Lease:              asked.Lease,
+			ViewId:             "controlled-view",
+			ViewGeneration:     asked.Lease.SlotGeneration,
+			DocumentGeneration: asked.Lease.SlotGeneration,
+			ConversationId:     conversation,
+		}
 		switch {
 		case asked.Target.Mode == "new-saved":
 			binding.ProviderState, binding.ConversationId = "home", ""
 		case asked.Target.Mode == "owned-saved" && asked.Target.ConversationId != conversation:
 			t.Fatalf("the follow-up went to %q", asked.Target.ConversationId)
 		}
-		return wire.BrowserPrepared{Saved: binding.ProviderState == "bound", Readiness: "ready", Binding: binding}
+		return wire.BrowserPrepared{
+			Saved:     binding.ProviderState == "bound",
+			Readiness: "ready",
+			Binding:   binding,
+		}
 	})
 	p.verifies()
 	serve(p, "send", func(asked wire.BrowserSend) any {
-		return wire.BrowserSent{Binding: asked.Binding, VerificationId: asked.Verification.EvidenceId, Status: status}
+		return wire.BrowserSent{
+			Binding:        asked.Binding,
+			VerificationId: asked.Verification.EvidenceId,
+			Status:         status,
+		}
 	})
 	return p.e.outcome(asked), binding
 }
@@ -119,12 +167,18 @@ func TestNativeCLIChatStreamsBeforeCompletionAndFollowsSameConversation(t *testi
 	}
 	outcome, prepared := p.dispatches(first, "send-first", "submitted")
 	sent(outcome)
-	if got := e.call("chat.conversation.observe", wire.ChatAction{HandleId: first.HandleId, DeadlineMillis: "0"}, "observe-expired"); got.Status != "refused" {
+	if got := e.call("chat.conversation.observe", wire.ChatAction{
+		HandleId:       first.HandleId,
+		DeadlineMillis: "0",
+	}, "observe-expired"); got.Status != "refused" {
 		t.Fatalf("an observation past its deadline: %s", got.Status)
 	}
 	p.observe(first.HandleId, "accepted")
 	p.observe(first.HandleId, "answer-delta")
-	frames := data[wire.ChatFrames](t, "ChatFrames", e.ok("chat.conversation.events", wire.ChatEventsRequest{HandleId: first.HandleId, AfterSequence: "0"}, ""))
+	frames := data[wire.ChatFrames](t, "ChatFrames", e.ok("chat.conversation.events", wire.ChatEventsRequest{
+		HandleId:      first.HandleId,
+		AfterSequence: "0",
+	}, ""))
 	streamed := false
 	for _, frame := range frames.Frames {
 		if frame.Kind == "response.completed" {
@@ -136,7 +190,10 @@ func TestNativeCLIChatStreamsBeforeCompletionAndFollowsSameConversation(t *testi
 		t.Fatal("no text was streamed before the end")
 	}
 	for _, frame := range frames.Frames {
-		e.ok("chat.conversation.frame.ack", wire.ChatFrameAck{HandleId: first.HandleId, Sequence: frame.Sequence}, "frame-"+frame.Sequence)
+		e.ok("chat.conversation.frame.ack", wire.ChatFrameAck{
+			HandleId: first.HandleId,
+			Sequence: frame.Sequence,
+		}, "frame-"+frame.Sequence)
 	}
 	p.observe(first.HandleId, "completed")
 	result := data[wire.ChatResult](t, "ChatResult", e.ok("chat.conversation.result", wire.ChatHandleRequest{HandleId: first.HandleId}, ""))
@@ -146,7 +203,10 @@ func TestNativeCLIChatStreamsBeforeCompletionAndFollowsSameConversation(t *testi
 	if result.Evidence.ObservationSource != "field-facts" || result.Evidence.Observed == nil {
 		t.Fatalf("evidence: %+v", result.Evidence)
 	}
-	e.ok("chat.conversation.result.ack", wire.ChatResultAck{HandleId: first.HandleId, ResultId: result.ResultId}, "result-ack")
+	e.ok("chat.conversation.result.ack", wire.ChatResultAck{
+		HandleId: first.HandleId,
+		ResultId: result.ResultId,
+	}, "result-ack")
 	p.observe(first.HandleId, "quiescent")
 
 	second := p.follows("create-second", &first.HandleId)
@@ -195,9 +255,12 @@ func TestCLIServeRecordsTheRunningBuildInItsRetirement(t *testing.T) {
 	fx := newFixture(t)
 	e := fx.start(t)
 	// The Task half of the registry is serve's to add.
-	e.ok("task.models.describe", wire.TaskModelCatalogueRequest{Revision: "7", Harness: "codex",
+	e.ok("task.models.describe", wire.TaskModelCatalogueRequest{
+		Revision:  "7",
+		Harness:   "codex",
 		Config:    json.RawMessage(`{"defaultHarness":"codex","harnesses":{"codex":{"defaultModel":"small","models":{"small":{"model":"fixture-model","defaultEffort":"high"}}}}}`),
-		Catalogue: json.RawMessage(`{"status":"unavailable","code":"fixture"}`)}, "")
+		Catalogue: json.RawMessage(`{"status":"unavailable","code":"fixture"}`),
+	}, "")
 	e.ok("core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-build"}, "prepare-build")
 	record, err := os.ReadFile(filepath.Join(fx.profile, "chat", "chat-handoff-0001.attempt"))
 	if err != nil || !bytes.Contains(record, []byte(`"`+buildID+`"`)) {

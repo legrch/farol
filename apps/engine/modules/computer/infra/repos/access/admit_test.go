@@ -15,32 +15,34 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	executioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	"github.com/legrch/farol/tests/support/workspacefixture"
-	"golang.org/x/sys/unix"
 )
 
 // Real disposable filesystem/state + published Computer contract. Task admission
 // and time are controlled fixtures; no provider, production settings or route is
 // exercised. Every composite uses ONE already admitted fixed operation lease.
 type discoveryNative struct {
-	client.Workspace
-	reads, inspections []string
-	hook               func(kind, path string)
+	clientport.Workspace
+	reads       []string
+	inspections []string
+	hook        func(kind, path string)
 }
 
-func (n *discoveryNative) Read(ctx context.Context, r client.ReadRequest) (*client.ReadResponse, error) {
+func (n *discoveryNative) Read(ctx context.Context, r clientport.ReadRequest) (*clientport.ReadResponse, error) {
 	n.reads = append(n.reads, r.RelativePath)
 	if r.Range != nil {
 		panic("instruction read is ranged")
@@ -51,15 +53,15 @@ func (n *discoveryNative) Read(ctx context.Context, r client.ReadRequest) (*clie
 	}
 	return out, err
 }
-func (n *discoveryNative) Inspect(ctx context.Context, r client.ListRequest) (*client.DirectoryBinding, error) {
+func (n *discoveryNative) Inspect(ctx context.Context, r clientport.ListRequest) (*clientport.DirectoryBinding, error) {
 	n.inspections = append(n.inspections, r.Workspace.WorkspaceID+":"+r.RelativePath)
-	out, err := n.Workspace.(client.Workspace).Inspect(ctx, r)
+	out, err := n.Workspace.(clientport.Workspace).Inspect(ctx, r)
 	if n.hook != nil {
 		n.hook("inspect", r.RelativePath)
 	}
 	return out, err
 }
-func (n *discoveryNative) List(context.Context, client.ListRequest) (*client.ListResponse, error) {
+func (n *discoveryNative) List(context.Context, clientport.ListRequest) (*clientport.ListResponse, error) {
 	panic("discovery must inspect the directory without enumerating children")
 }
 
@@ -85,14 +87,23 @@ type leasedReads interface {
 	Catalogue(context.Context, workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error)
 }
 
-func leasedWorkspace(t *testing.T, f stateFixture, lease capability.ExecutionAccessRepository, n client.Workspace) leasedReads {
+func leasedWorkspace(t *testing.T, f stateFixture, lease capabilityport.ExecutionAccessRepository, n clientport.Workspace) leasedReads {
 	t.Helper()
-	route := &workspacefixture.Route{Files: n, Access: lease}
-	s := workspacesvc.New(workspacesvc.Deps{Clock: f.clock, Route: route.Current})
+	route := &workspacefixture.Route{
+		Files:  n,
+		Access: lease,
+	}
+	s := workspacesvc.New(workspacesvc.Deps{
+		Clock: f.clock,
+		Route: route.Current,
+	})
 	return s
 }
 func bootstrapRequest(directory string) workspacesvc.BootstrapQuery {
-	return workspacesvc.BootstrapQuery{WorkspaceID: "work", RelativeDirectory: directory}
+	return workspacesvc.BootstrapQuery{
+		WorkspaceID:       "work",
+		RelativeDirectory: directory,
+	}
 }
 func writeInstruction(t *testing.T, f stateFixture, path, text string) {
 	t.Helper()
@@ -115,9 +126,16 @@ func TestNativeBootstrapNarrowedScopeInstructionsAndMissingAreIndependent(t *tes
 	f.admission.Workspaces[0].Root = filepath.Join(f.workspace, "src")
 	approve(t, f)
 	p := admit(t, f)
-	tasks := &leaseTasks{binding: &authority.Binding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn"}}
-	l := admittedLease(t, issuerLeases(t, f.store, f, connector.ExecutionCeiling{Participant: *p, Approval: f.approval}, tasks), authority.List)
-	n := &discoveryNative{Workspace: filesystem.New(f.home)}
+	tasks := &leaseTasks{binding: &authority.Binding{
+		Identity:      f.admission.Identity,
+		ParticipantID: p.ParticipantID,
+		TurnID:        "trusted-turn",
+	}}
+	l := admittedLease(t, issuerLeases(t, f.store, f, connector.ExecutionCeiling{
+		Participant: *p,
+		Approval:    f.approval,
+	}, tasks), authority.List)
+	n := &discoveryNative{Workspace: filesystemclient.New(f.home)}
 	out, err := leasedWorkspace(t, f, l, n).Bootstrap(context.Background(), bootstrapRequest("nested/leaf"))
 	if err != nil || out == nil || !out.Complete || out.Root != filepath.Join(f.workspace, "src") || out.ApprovedRoot.Path != f.workspace {
 		t.Fatalf("native bootstrap: %v", err)
@@ -139,8 +157,9 @@ func TestNativeBootstrapNarrowedScopeInstructionsAndMissingAreIndependent(t *tes
 }
 func TestNativeBootstrapUnavailableCannotExpandInstructionsOrAuthority(t *testing.T) {
 	for _, test := range []struct {
-		name, code string
-		prepare    func(*testing.T, stateFixture)
+		name    string
+		code    string
+		prepare func(*testing.T, stateFixture)
 	}{
 		{"denied", "AUTHORITY_PATH_DENIED", func(_ *testing.T, _ stateFixture) {}},
 		{"symlink", "WORKSPACE_PATH_REFUSED", func(t *testing.T, f stateFixture) {
@@ -162,13 +181,24 @@ func TestNativeBootstrapUnavailableCannotExpandInstructionsOrAuthority(t *testin
 			f := fixtureState(t)
 			test.prepare(t, f)
 			if test.name == "denied" {
-				f.admission.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: filepath.Join(f.workspace, "AGENTS.md"), RestrictionSource: authority.OwnerRestrictionSource}}
+				f.admission.ExcludedPaths = []authority.Exclusion{{
+					WorkspaceID:       "work",
+					Path:              filepath.Join(f.workspace, "AGENTS.md"),
+					RestrictionSource: authority.OwnerRestrictionSource,
+				}}
 			}
 			approve(t, f)
 			p := admit(t, f)
-			tasks := &leaseTasks{binding: &authority.Binding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn"}}
-			l := admittedLease(t, issuerLeases(t, f.store, f, connector.ExecutionCeiling{Participant: *p, Approval: f.approval}, tasks), authority.List)
-			out, err := leasedWorkspace(t, f, l, filesystem.New(f.home)).Bootstrap(context.Background(), bootstrapRequest("."))
+			tasks := &leaseTasks{binding: &authority.Binding{
+				Identity:      f.admission.Identity,
+				ParticipantID: p.ParticipantID,
+				TurnID:        "trusted-turn",
+			}}
+			l := admittedLease(t, issuerLeases(t, f.store, f, connector.ExecutionCeiling{
+				Participant: *p,
+				Approval:    f.approval,
+			}, tasks), authority.List)
+			out, err := leasedWorkspace(t, f, l, filesystemclient.New(f.home)).Bootstrap(context.Background(), bootstrapRequest("."))
 			if err != nil || out == nil || out.Complete {
 				t.Fatalf("unavailability: %v", err)
 			}
@@ -182,7 +212,7 @@ func TestNativeBootstrapConcurrentInstructionEditDiscardsAllText(t *testing.T) {
 	f, ceiling, tasks := fixtureLeases(t)
 	writeInstruction(t, f, "AGENTS.md", "first rules")
 	l := admittedLease(t, issuerLeases(t, f.store, f, ceiling, tasks), authority.List)
-	n := &discoveryNative{Workspace: filesystem.New(f.home)}
+	n := &discoveryNative{Workspace: filesystemclient.New(f.home)}
 	n.hook = func(kind, _ string) {
 		if kind == "read" && len(n.reads) == 1 {
 			writeInstruction(t, f, "AGENTS.md", "later rules")
@@ -196,8 +226,9 @@ func TestNativeBootstrapConcurrentInstructionEditDiscardsAllText(t *testing.T) {
 }
 func TestNativeBootstrapLaterPhaseRevocationAndFixedDeadlineDiscardCollection(t *testing.T) {
 	for _, test := range []struct {
-		name, code string
-		change     func(*testing.T, stateFixture, *leaseTasks)
+		name   string
+		code   string
+		change func(*testing.T, stateFixture, *leaseTasks)
 	}{
 		{"participant revoke", "COMPUTER_PARTICIPANT_NOT_FOUND", func(t *testing.T, f stateFixture, _ *leaseTasks) {
 			if err := f.store.RevokeParticipant(context.Background(), "main"); err != nil {
@@ -212,7 +243,10 @@ func TestNativeBootstrapLaterPhaseRevocationAndFixedDeadlineDiscardCollection(t 
 		{"generation", "AUTHORITY_COMPUTER_MISMATCH", func(t *testing.T, f stateFixture, _ *leaseTasks) {
 			a := f.approval.Clone()
 			a.Generation++
-			if err := f.store.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: status(t, f.store).Revision, Approval: a}); err != nil {
+			if err := f.store.UpdateApproval(context.Background(), repoport.ApprovalParams{
+				Revision: status(t, f.store).Revision,
+				Approval: a,
+			}); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -226,7 +260,7 @@ func TestNativeBootstrapLaterPhaseRevocationAndFixedDeadlineDiscardCollection(t 
 			writeInstruction(t, f, "AGENTS.md", "root")
 			writeInstruction(t, f, "nested/AGENTS.md", "nested")
 			l := admittedLease(t, issuerLeases(t, f.store, f, ceiling, tasks), authority.List)
-			n := &discoveryNative{Workspace: filesystem.New(f.home)}
+			n := &discoveryNative{Workspace: filesystemclient.New(f.home)}
 			n.hook = func(kind, _ string) {
 				if kind == "read" && len(n.reads) == 3 {
 					test.change(t, f, tasks)
@@ -251,16 +285,36 @@ func TestNativeCatalogueOnlyMaterializedScopeIDsAndCurrentPhysicalRoots(t *testi
 		if err := unix.Stat(root, &st); err != nil {
 			t.Fatal(err)
 		}
-		f.approval.Workspaces = append(f.approval.Workspaces, authority.ApprovedWorkspace{WorkspaceID: id, Root: root, Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: fmt.Sprint(st.Dev), Inode: fmt.Sprint(st.Ino)}})
+		f.approval.Workspaces = append(f.approval.Workspaces, authority.ApprovedWorkspace{
+			WorkspaceID: id,
+			Root:        root,
+			Access:      authority.ReadAccess,
+			RootIdentity: authority.RootIdentity{
+				Device: fmt.Sprint(st.Dev),
+				Inode:  fmt.Sprint(st.Ino),
+			},
+		})
 		if id == "second" {
-			f.admission.Workspaces = append([]authority.Scope{{WorkspaceID: id, Root: root, Mode: authority.Subtree, Access: authority.ReadAccess}}, f.admission.Workspaces...)
+			f.admission.Workspaces = append([]authority.Scope{{
+				WorkspaceID: id,
+				Root:        root,
+				Mode:        authority.Subtree,
+				Access:      authority.ReadAccess,
+			}}, f.admission.Workspaces...)
 		}
 	}
 	approve(t, f)
 	p := admit(t, f)
-	tasks := &leaseTasks{binding: &authority.Binding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn"}}
-	l := admittedLease(t, issuerLeases(t, f.store, f, connector.ExecutionCeiling{Participant: *p, Approval: f.approval}, tasks), authority.List)
-	n := &discoveryNative{Workspace: filesystem.New(f.home)}
+	tasks := &leaseTasks{binding: &authority.Binding{
+		Identity:      f.admission.Identity,
+		ParticipantID: p.ParticipantID,
+		TurnID:        "trusted-turn",
+	}}
+	l := admittedLease(t, issuerLeases(t, f.store, f, connector.ExecutionCeiling{
+		Participant: *p,
+		Approval:    f.approval,
+	}, tasks), authority.List)
+	n := &discoveryNative{Workspace: filesystemclient.New(f.home)}
 	out, err := leasedWorkspace(t, f, l, n).Catalogue(context.Background(), workspacesvc.CatalogueQuery{})
 	if err != nil || out == nil || len(out.Workspaces) != 2 || out.Workspaces[0].WorkspaceID != "second" || out.Workspaces[1].WorkspaceID != "work" || out.Workspaces[1].Root != f.workspace || out.Workspaces[1].ApprovedRoot.Device != f.approval.Workspaces[0].RootIdentity.Device || !slices.Equal(n.inspections, []string{"second:.", "work:.", "second:.", "work:."}) || len(n.reads) != 0 {
 		t.Fatalf("native catalogue: %v", err)
@@ -282,7 +336,7 @@ func TestNativeCatalogueOnlyMaterializedScopeIDsAndCurrentPhysicalRoots(t *testi
 // This wrapper observes phase boundaries BEFORE the real lease gate; it cannot
 // manufacture snapshots or change the captured Binding value.
 type observedLease struct {
-	capability.ExecutionAccessRepository
+	capabilityport.ExecutionAccessRepository
 	calls int
 	hook  func(int)
 }
@@ -298,7 +352,7 @@ func (l *observedLease) WithSnapshot(ctx context.Context, id string, inspect fun
 func TestNativeBootstrapAbsenceDoesNotHideOverallRevocation(t *testing.T) {
 	f, ceiling, tasks := fixtureLeases(t)
 	l := admittedLease(t, issuerLeases(t, f.store, f, ceiling, tasks), authority.List)
-	n := &discoveryNative{Workspace: filesystem.New(f.home)}
+	n := &discoveryNative{Workspace: filesystemclient.New(f.home)}
 	n.hook = func(kind, _ string) {
 		if kind == "read" && len(n.reads) == 2 {
 			if err := f.store.RevokeApproval(context.Background(), status(t, f.store).Revision); err != nil {
@@ -342,17 +396,24 @@ func fixtureLeases(t *testing.T) (stateFixture, connector.ExecutionCeiling, *lea
 	f.admission.ExpiresAt = f.clock.Now().Add(time.Second)
 	approve(t, f)
 	p := admit(t, f)
-	return f, connector.ExecutionCeiling{Participant: *p, Approval: f.approval}, &leaseTasks{binding: &authority.Binding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn-1"}}
+	return f, connector.ExecutionCeiling{
+		Participant: *p,
+		Approval:    f.approval,
+	}, &leaseTasks{binding: &authority.Binding{
+		Identity:      f.admission.Identity,
+		ParticipantID: p.ParticipantID,
+		TurnID:        "trusted-turn-1",
+	}}
 }
-func issuerLeases(t *testing.T, s *Repo, f stateFixture, ceiling connector.ExecutionCeiling, tasks *leaseTasks) *execution.Capability {
+func issuerLeases(t *testing.T, s *Repo, f stateFixture, ceiling connector.ExecutionCeiling, tasks *leaseTasks) *executioncap.Capability {
 	t.Helper()
-	issuer, err := execution.New(s, tasks, f.clock, ceiling)
+	issuer, err := executioncap.New(s, tasks, f.clock, ceiling)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return issuer
 }
-func admittedLease(t *testing.T, s *execution.Capability, kind authority.Capability) capability.Execution {
+func admittedLease(t *testing.T, s *executioncap.Capability, kind authority.Capability) capabilityport.Execution {
 	t.Helper()
 	l, err := s.Admit(context.Background(), kind)
 	if err != nil || l == nil {
@@ -361,11 +422,14 @@ func admittedLease(t *testing.T, s *execution.Capability, kind authority.Capabil
 	return l
 }
 func leaseRequest() workspacesvc.ReadQuery {
-	return workspacesvc.ReadQuery{WorkspaceID: "work", RelativePath: "README.md"}
+	return workspacesvc.ReadQuery{
+		WorkspaceID:  "work",
+		RelativePath: "README.md",
+	}
 }
-func nativeLeaseRead(t *testing.T, f stateFixture, l capability.Execution) {
+func nativeLeaseRead(t *testing.T, f stateFixture, l capabilityport.Execution) {
 	t.Helper()
-	out, err := leasedWorkspace(t, f, l, filesystem.New(f.home)).Read(context.Background(), leaseRequest())
+	out, err := leasedWorkspace(t, f, l, filesystemclient.New(f.home)).Read(context.Background(), leaseRequest())
 	if err != nil || out == nil || out.Text != "disposable Brain/code read\n" {
 		t.Fatalf("native renewed read: %v", err)
 	}
@@ -388,7 +452,10 @@ func TestNativeReadAcrossOuterExpiryNewTrustedTurnAndReconnect(t *testing.T) {
 	third := admittedLease(t, issuer, authority.Read)
 	nativeLeaseRead(t, f, third)
 	listLease := admittedLease(t, issuer, authority.List)
-	listing, err := leasedWorkspace(t, f, listLease, filesystem.New(f.home)).List(context.Background(), workspacesvc.ListQuery{WorkspaceID: "work", RelativePath: "."})
+	listing, err := leasedWorkspace(t, f, listLease, filesystemclient.New(f.home)).List(context.Background(), workspacesvc.ListQuery{
+		WorkspaceID:  "work",
+		RelativePath: ".",
+	})
 	if err != nil || listing == nil || len(listing.Entries) != 1 || listing.Entries[0] != "README.md" {
 		t.Fatalf("renewed native list: %v", err)
 	}
@@ -399,12 +466,12 @@ func TestNativeReadAcrossOuterExpiryNewTrustedTurnAndReconnect(t *testing.T) {
 }
 
 type leaseNative struct {
-	client.Workspace
+	clientport.Workspace
 	hook  func()
 	reads int
 }
 
-func (n *leaseNative) Read(ctx context.Context, r client.ReadRequest) (*client.ReadResponse, error) {
+func (n *leaseNative) Read(ctx context.Context, r clientport.ReadRequest) (*clientport.ReadResponse, error) {
 	n.reads++
 	out, err := n.Workspace.Read(ctx, r)
 	if n.hook != nil {
@@ -415,7 +482,11 @@ func (n *leaseNative) Read(ctx context.Context, r client.ReadRequest) (*client.R
 
 func TestNativeGenerationAndLineageTombstonesCannotBeRenewed(t *testing.T) {
 	f, ceiling, tasks := fixtureLeases(t)
-	child, err := seedChild(context.Background(), f.store, "main", authority.Delegation{ParticipantAdmission: authority.ParticipantAdmission{ParticipantID: "child", Role: authority.Agent, MutationOwnership: authority.NoOwnership}})
+	child, err := seedChild(context.Background(), f.store, "main", authority.Delegation{ParticipantAdmission: authority.ParticipantAdmission{
+		ParticipantID:     "child",
+		Role:              authority.Agent,
+		MutationOwnership: authority.NoOwnership,
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -436,7 +507,10 @@ func TestNativeGenerationAndLineageTombstonesCannotBeRenewed(t *testing.T) {
 	if err = s.RevokeApproval(context.Background(), status(t, s).Revision); err != nil {
 		t.Fatal(err)
 	}
-	failCode(t, s.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: status(t, s).Revision, Approval: f.approval}), "AUTHORITY_COMPUTER_MISMATCH")
+	failCode(t, s.UpdateApproval(context.Background(), repoport.ApprovalParams{
+		Revision: status(t, s).Revision,
+		Approval: f.approval,
+	}), "AUTHORITY_COMPUTER_MISMATCH")
 }
 
 func TestNativeQualificationRefusesBeforeTrustedTaskInspection(t *testing.T) {
@@ -469,13 +543,13 @@ func emptyStateFixture(t *testing.T) stateFixture {
 // Disposable native state + filesystem + published in-process contract. The
 // trusted Task projection and clock are symbolic; no live route is exercised.
 type contextNative struct {
-	client.Workspace
+	clientport.Workspace
 	hook        func()
 	inspections int
-	request     client.ListRequest
+	request     clientport.ListRequest
 }
 
-func (n *contextNative) Inspect(ctx context.Context, r client.ListRequest) (*client.DirectoryBinding, error) {
+func (n *contextNative) Inspect(ctx context.Context, r clientport.ListRequest) (*clientport.DirectoryBinding, error) {
 	n.inspections++
 	n.request = r
 	out, err := n.Workspace.Inspect(ctx, r)
@@ -491,9 +565,9 @@ func expectContextFailure(t *testing.T, err error, code string) {
 		t.Fatalf("want %s/never, got %v", code, err)
 	}
 }
-func nativeContext(t *testing.T, f stateFixture, l capability.Execution) {
+func nativeContext(t *testing.T, f stateFixture, l capabilityport.Execution) {
 	t.Helper()
-	out, err := leasedWorkspace(t, f, l, filesystem.New(f.home)).Catalogue(context.Background(), workspacesvc.CatalogueQuery{})
+	out, err := leasedWorkspace(t, f, l, filesystemclient.New(f.home)).Catalogue(context.Background(), workspacesvc.CatalogueQuery{})
 	if err != nil || out == nil || len(out.Workspaces) != 1 {
 		t.Fatalf("renewed native context: %v", err)
 	}
@@ -510,7 +584,7 @@ func TestNativeContextAcrossOuterExpiryNewTurnReconnectAndColdRestart(t *testing
 	f.clock.ms.Add(2000)
 	nativeContext(t, f, first)
 	tasks.change(func(b *authority.Binding) { b.TurnID = "trusted-turn-2" })
-	n := &contextNative{Workspace: filesystem.New(f.home)}
+	n := &contextNative{Workspace: filesystemclient.New(f.home)}
 	out, err := leasedWorkspace(t, f, first, n).Catalogue(context.Background(), workspacesvc.CatalogueQuery{})
 	if out != nil || n.inspections != 0 {
 		t.Fatal("old turn context reached native IO")
@@ -531,7 +605,7 @@ func TestNativeContextAcrossOuterExpiryNewTurnReconnectAndColdRestart(t *testing
 
 func TestNativeContextMissingTaskProofCannotAdmitAnOperation(t *testing.T) {
 	f, ceiling, tasks := fixtureLeases(t)
-	issuer, err := execution.New(f.store, nil, f.clock, ceiling)
+	issuer, err := executioncap.New(f.store, nil, f.clock, ceiling)
 	if issuer != nil {
 		t.Fatal("missing projection received issuer")
 	}
@@ -556,10 +630,17 @@ func TestNativeContextUsesNarrowedScopeRootAndDoesNotInspectAncestors(t *testing
 	f.admission.Workspaces[0].Root = filepath.Join(f.workspace, "src")
 	approve(t, f)
 	p := admit(t, f)
-	tasks := &leaseTasks{binding: &authority.Binding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn"}}
-	ceiling := connector.ExecutionCeiling{Participant: *p, Approval: f.approval}
+	tasks := &leaseTasks{binding: &authority.Binding{
+		Identity:      f.admission.Identity,
+		ParticipantID: p.ParticipantID,
+		TurnID:        "trusted-turn",
+	}}
+	ceiling := connector.ExecutionCeiling{
+		Participant: *p,
+		Approval:    f.approval,
+	}
 	l := admittedLease(t, issuerLeases(t, f.store, f, ceiling, tasks), authority.List)
-	n := &contextNative{Workspace: filesystem.New(f.home)}
+	n := &contextNative{Workspace: filesystemclient.New(f.home)}
 	out, err := leasedWorkspace(t, f, l, n).Bootstrap(context.Background(), bootstrapRequest("nested"))
 	if err != nil || out == nil || out.Root != filepath.Join(f.workspace, "src") || out.ApprovedRoot.Path != f.workspace || n.request.Workspace.Root != out.Root || n.request.RelativePath != "nested" {
 		t.Fatalf("narrowed context: %v", err)
@@ -569,7 +650,10 @@ func TestNativeContextUsesNarrowedScopeRootAndDoesNotInspectAncestors(t *testing
 func TestNativeContextKeepsObservedBindingOutOfPublishedList(t *testing.T) {
 	f, ceiling, tasks := fixtureLeases(t)
 	l := admittedLease(t, issuerLeases(t, f.store, f, ceiling, tasks), authority.List)
-	out, err := leasedWorkspace(t, f, l, filesystem.New(f.home)).List(context.Background(), workspacesvc.ListQuery{WorkspaceID: "work", RelativePath: "."})
+	out, err := leasedWorkspace(t, f, l, filesystemclient.New(f.home)).List(context.Background(), workspacesvc.ListQuery{
+		WorkspaceID:  "work",
+		RelativePath: ".",
+	})
 	if err != nil || out == nil {
 		t.Fatalf("published list: %v", err)
 	}
@@ -643,13 +727,17 @@ func hasFailureCode(err error, code string) bool {
 		return true
 	}
 	switch wrapped := err.(type) {
-	case interface{ Unwrap() []error }:
+	case interface {
+		Unwrap() []error
+	}:
 		for _, cause := range wrapped.Unwrap() {
 			if hasFailureCode(cause, code) {
 				return true
 			}
 		}
-	case interface{ Unwrap() error }:
+	case interface {
+		Unwrap() error
+	}:
 		return hasFailureCode(wrapped.Unwrap(), code)
 	}
 	return false
@@ -723,7 +811,11 @@ func fill(t *testing.T, f stateFixture) {
 	for i := range maxParticipants {
 		admission, member := f.admission, f.participant
 		admission.AuthorityID, member.ParticipantID = fmt.Sprintf("authority-%d", i), fmt.Sprintf("participant-%d", i)
-		if _, err := f.store.Admit(context.Background(), repo.ParticipantParams{Revision: status(t, f.store).Revision, Admission: admission, Participant: member}); err != nil {
+		if _, err := f.store.Admit(context.Background(), repoport.ParticipantParams{
+			Revision:    status(t, f.store).Revision,
+			Admission:   admission,
+			Participant: member,
+		}); err != nil {
 			t.Fatal(i, err)
 		}
 	}
@@ -741,8 +833,21 @@ func longApproval(f stateFixture, generation uint64, count int, length func(int)
 			root += "/" + strings.Repeat("r", 200)
 		}
 		id := fmt.Sprintf("work-%d", i)
-		approval.Workspaces = append(approval.Workspaces, authority.ApprovedWorkspace{WorkspaceID: id, Root: root, Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: fmt.Sprint(i + 1)}})
-		admission.Policy.Workspaces = append(admission.Policy.Workspaces, authority.Scope{WorkspaceID: id, Root: root, Mode: authority.Subtree, Access: authority.ReadAccess})
+		approval.Workspaces = append(approval.Workspaces, authority.ApprovedWorkspace{
+			WorkspaceID: id,
+			Root:        root,
+			Access:      authority.ReadAccess,
+			RootIdentity: authority.RootIdentity{
+				Device: "1",
+				Inode:  fmt.Sprint(i + 1),
+			},
+		})
+		admission.Policy.Workspaces = append(admission.Policy.Workspaces, authority.Scope{
+			WorkspaceID: id,
+			Root:        root,
+			Mode:        authority.Subtree,
+			Access:      authority.ReadAccess,
+		})
 	}
 	return approval, admission
 }
@@ -764,7 +869,11 @@ func admitAs(f stateFixture, t *testing.T, admission authority.Admission, i int)
 	t.Helper()
 	input, member := admission, f.participant
 	input.AuthorityID, member.ParticipantID = fmt.Sprintf("authority-%d", i), fmt.Sprintf("participant-%d", i)
-	_, err := f.store.Admit(context.Background(), repo.ParticipantParams{Revision: status(t, f.store).Revision, Admission: input, Participant: member})
+	_, err := f.store.Admit(context.Background(), repoport.ParticipantParams{
+		Revision:    status(t, f.store).Revision,
+		Admission:   input,
+		Participant: member,
+	})
 	return err
 }
 
@@ -775,7 +884,10 @@ func TestNativeStoreMakesRoomAtTheByteBound(t *testing.T) {
 	f := fixtureState(t)
 	ctx := context.Background()
 	approval, admission, larger, later := twoApprovals(f)
-	if err := f.store.UpdateApproval(ctx, repo.ApprovalParams{Revision: status(t, f.store).Revision, Approval: approval}); err != nil {
+	if err := f.store.UpdateApproval(ctx, repoport.ApprovalParams{
+		Revision: status(t, f.store).Revision,
+		Approval: approval,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	admit := func(i int) error { return admitAs(f, t, admission, i) }
@@ -791,7 +903,10 @@ func TestNativeStoreMakesRoomAtTheByteBound(t *testing.T) {
 		}
 	}
 	update := func() error {
-		return f.store.UpdateApproval(ctx, repo.ApprovalParams{Revision: status(t, f.store).Revision, Approval: larger})
+		return f.store.UpdateApproval(ctx, repoport.ApprovalParams{
+			Revision: status(t, f.store).Revision,
+			Approval: larger,
+		})
 	}
 
 	held := 0
@@ -871,14 +986,22 @@ func TestNativeStoreRoomByLineageAndAfterARefusedWrite(t *testing.T) {
 	ctx := context.Background()
 	child := func(t *testing.T, f stateFixture, parent, id string) error {
 		t.Helper()
-		_, err := seedChild(ctx, f.store, parent, authority.Delegation{ParticipantAdmission: authority.ParticipantAdmission{ParticipantID: id, Role: authority.Agent, MutationOwnership: authority.NoOwnership}})
+		_, err := seedChild(ctx, f.store, parent, authority.Delegation{ParticipantAdmission: authority.ParticipantAdmission{
+			ParticipantID:     id,
+			Role:              authority.Agent,
+			MutationOwnership: authority.NoOwnership,
+		}})
 		return err
 	}
 	admit := func(t *testing.T, f stateFixture, id string) error {
 		t.Helper()
 		admission, identity := f.admission, f.participant
 		admission.AuthorityID, identity.ParticipantID = "authority-"+id, id
-		_, err := f.store.Admit(ctx, repo.ParticipantParams{Revision: status(t, f.store).Revision, Admission: admission, Participant: identity})
+		_, err := f.store.Admit(ctx, repoport.ParticipantParams{
+			Revision:    status(t, f.store).Revision,
+			Admission:   admission,
+			Participant: identity,
+		})
 		return err
 	}
 	revoke := func(t *testing.T, f stateFixture, id string) {
@@ -934,7 +1057,11 @@ func TestNativeStoreRoomByLineageAndAfterARefusedWrite(t *testing.T) {
 			f.store.clock = lapsing{now, cancel}
 			admission, identity := f.admission, f.participant
 			identity.ParticipantID = "next"
-			_, err = f.store.Admit(cancelled, repo.ParticipantParams{Revision: revision, Admission: admission, Participant: identity})
+			_, err = f.store.Admit(cancelled, repoport.ParticipantParams{
+				Revision:    revision,
+				Admission:   admission,
+				Participant: identity,
+			})
 			failCode(t, err, "WORKSPACE_REQUEST_CANCELLED")
 			f.store.clock = now
 			if after, err := os.ReadFile(filepath.Join(f.root, stateName)); err != nil || !bytes.Equal(before, after) || len(saved(f, "filler-1", "next")) != 1 {
@@ -1017,11 +1144,19 @@ func TestNativeStoreMakingRoomKeepsWhatTheHolderWorksWith(t *testing.T) {
 	ctx, store := context.Background(), f.store
 	admission, member := f.admission, f.participant
 	admission.AuthorityID, member.ParticipantID = "authority-7", "participant-7"
-	if _, err := store.Admit(ctx, repo.ParticipantParams{Revision: status(t, store).Revision, Admission: admission, Participant: member}); err != nil {
+	if _, err := store.Admit(ctx, repoport.ParticipantParams{
+		Revision:    status(t, store).Revision,
+		Admission:   admission,
+		Participant: member,
+	}); err != nil {
 		t.Fatal("an identical admission is observed", err)
 	}
 	// This one passes the bound: the earlier holder's participants go.
-	child := authority.Delegation{ParticipantAdmission: authority.ParticipantAdmission{ParticipantID: "child", Role: authority.Agent, MutationOwnership: authority.NoOwnership}}
+	child := authority.Delegation{ParticipantAdmission: authority.ParticipantAdmission{
+		ParticipantID:     "child",
+		Role:              authority.Agent,
+		MutationOwnership: authority.NoOwnership,
+	}}
 	if _, err := seedChild(ctx, store, "participant-3", child); err != nil {
 		t.Fatal(err)
 	}

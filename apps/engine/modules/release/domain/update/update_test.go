@@ -52,13 +52,23 @@ func TestPossible(t *testing.T) {
 
 func TestInstall(t *testing.T) {
 	for _, tc := range []struct {
-		ended        Ended
-		staged, want bool
+		ended  Ended
+		staged bool
+		want   bool
 	}{
-		{Ended{Code: 0, Drained: true}, true, true},
+		{Ended{
+			Code:    0,
+			Drained: true,
+		}, true, true},
 		{Ended{}, true, false},
-		{Ended{Code: 3, Drained: true}, true, false},
-		{Ended{Code: 0, Drained: true}, false, false},
+		{Ended{
+			Code:    3,
+			Drained: true,
+		}, true, false},
+		{Ended{
+			Code:    0,
+			Drained: true,
+		}, false, false},
 	} {
 		if Reopen(tc.ended, tc.staged) {
 			t.Fatal("ordinary Quit requested a restart")
@@ -72,13 +82,22 @@ func TestInstall(t *testing.T) {
 
 func TestStatus(t *testing.T) {
 	for status, want := range map[Status]bool{
-		{}:                                false,
-		{State: "unknown"}:                false,
-		{State: Ready}:                    false,
-		{State: Ready, Version: "1.01.0"}: false,
-		{State: Ready, Version: "1.0.1"}:  true,
-		{State: Idle, Version: "1.0.1"}:   false,
-		{State: Blocked}:                  true,
+		{}:                 false,
+		{State: "unknown"}: false,
+		{State: Ready}:     false,
+		{
+			State:   Ready,
+			Version: "1.01.0",
+		}: false,
+		{
+			State:   Ready,
+			Version: "1.0.1",
+		}: true,
+		{
+			State:   Idle,
+			Version: "1.0.1",
+		}: false,
+		{State: Blocked}: true,
 	} {
 		if status.Valid() != want {
 			t.Errorf("status %+v, want valid %v", status, want)

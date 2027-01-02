@@ -5,14 +5,14 @@ import (
 	"encoding/json"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // DispatchObserved uses the same producer and RPC effects as Dispatch. The
 // pending turn's compact facts are released only AFTER durable exact lineage.
-func (c *Client) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (c *Client) DispatchObserved(ctx context.Context, d clientport.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	if progress == nil || record == nil {
 		return refused("CODEX_TASK_INVALID"), nil
 	}
@@ -29,7 +29,13 @@ func (c *Client) DispatchObserved(ctx context.Context, d client.Dispatch, progre
 			Selection Selection
 			Operation string
 		}{c.selection, d.Intent.OperationID})
-		route = &eventRoute{dispatch: client.Dispatch{Intent: d.Intent}, ref: ref, stream: digest.Of(identity), generation: epoch + 1, record: record}
+		route = &eventRoute{
+			dispatch:   clientport.Dispatch{Intent: d.Intent},
+			ref:        ref,
+			stream:     digest.Of(identity),
+			generation: epoch + 1,
+			record:     record,
+		}
 		c.events = route
 	}
 	lineage := func(ref task.Reference) error {

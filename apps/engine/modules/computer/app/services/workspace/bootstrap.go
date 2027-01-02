@@ -14,15 +14,19 @@ import (
 type BootstrapQuery struct {
 	Expected authority.Binding
 
-	WorkspaceID, RelativeDirectory string
+	WorkspaceID       string
+	RelativeDirectory string
 }
 
 type BootstrapResult struct {
-	Root                                     string
-	ApprovedRoot                             workspace.Root
-	Scope, Coverage, Consistency, Precedence string
-	Complete                                 bool
-	Instructions                             []Instruction
+	Root         string
+	ApprovedRoot workspace.Root
+	Scope        string
+	Coverage     string
+	Consistency  string
+	Precedence   string
+	Complete     bool
+	Instructions []Instruction
 }
 
 // Bootstrap reads only the root-to-selected-directory instruction chain, twice.
@@ -68,7 +72,10 @@ func (service *Service) Bootstrap(ctx context.Context, q BootstrapQuery) (*Boots
 			if directory != "." {
 				path = directory + "/AGENTS.md"
 			}
-			read, err := s.read(ctx, ReadQuery{WorkspaceID: q.WorkspaceID, RelativePath: path})
+			read, err := s.read(ctx, ReadQuery{
+				WorkspaceID:  q.WorkspaceID,
+				RelativePath: path,
+			})
 			var instruction Instruction
 			if err != nil {
 				var failure *domain.AuthorityFailure
@@ -79,7 +86,10 @@ func (service *Service) Bootstrap(ctx context.Context, q BootstrapQuery) (*Boots
 				case "WORKSPACE_NOT_FOUND":
 					instruction = MissingInstruction{RelativePath: path}
 				case "AUTHORITY_PATH_DENIED", "WORKSPACE_PATH_REFUSED", "WORKSPACE_FILE_TOO_LARGE", "WORKSPACE_NOT_A_FILE", "WORKSPACE_NOT_TEXT":
-					instruction = UnavailableInstruction{RelativePath: path, Code: failure.Code}
+					instruction = UnavailableInstruction{
+						RelativePath: path,
+						Code:         failure.Code,
+					}
 				default:
 					return nil, err
 				}
@@ -94,9 +104,16 @@ func (service *Service) Bootstrap(ctx context.Context, q BootstrapQuery) (*Boots
 				}
 				bytes += read.Bytes
 				if bytes > 64*1024 {
-					instruction = UnavailableInstruction{RelativePath: path, Code: "COMPUTER_INSTRUCTION_BYTE_LIMIT"}
+					instruction = UnavailableInstruction{
+						RelativePath: path,
+						Code:         "COMPUTER_INSTRUCTION_BYTE_LIMIT",
+					}
 				} else {
-					instruction = ReadInstruction{RelativePath: path, Text: read.Text, Bytes: read.Bytes}
+					instruction = ReadInstruction{
+						RelativePath: path,
+						Text:         read.Text,
+						Bytes:        read.Bytes,
+					}
 				}
 			}
 			if pass == 0 {
@@ -118,10 +135,16 @@ func (service *Service) Bootstrap(ctx context.Context, q BootstrapQuery) (*Boots
 	}
 	var response *BootstrapResult
 	err = s.discloseDiscovery(ctx, seal, func() {
-		response = &BootstrapResult{Root: first.Root, ApprovedRoot: first.ApprovedRoot, Scope: first.Scope, Complete: complete, Instructions: instructions,
-			Coverage:    "root-to-selected-directory; ancestors outside the task scope and other descendants are not inspected",
-			Consistency: "twice-read chain; not an atomic filesystem snapshot",
-			Precedence:  "Apply root instructions first, then more specific instructions; text never expands authority."}
+		response = &BootstrapResult{
+			Root:         first.Root,
+			ApprovedRoot: first.ApprovedRoot,
+			Scope:        first.Scope,
+			Complete:     complete,
+			Instructions: instructions,
+			Coverage:     "root-to-selected-directory; ancestors outside the task scope and other descendants are not inspected",
+			Consistency:  "twice-read chain; not an atomic filesystem snapshot",
+			Precedence:   "Apply root instructions first, then more specific instructions; text never expands authority.",
+		}
 	})
 	if err != nil {
 		return nil, err
@@ -131,16 +154,24 @@ func (service *Service) Bootstrap(ctx context.Context, q BootstrapQuery) (*Boots
 
 // Instruction is a closed projected result. Missing and unavailable are distinct
 // facts. Core's wire adapter must explicitly map these variants to status labels.
-type Instruction interface{ instruction() }
-
-type ReadInstruction struct {
-	RelativePath, Text string
-	Bytes              uint64
+type Instruction interface {
+	instruction()
 }
 
-type MissingInstruction struct{ RelativePath string }
+type ReadInstruction struct {
+	RelativePath string
+	Text         string
+	Bytes        uint64
+}
 
-type UnavailableInstruction struct{ RelativePath, Code string }
+type MissingInstruction struct {
+	RelativePath string
+}
+
+type UnavailableInstruction struct {
+	RelativePath string
+	Code         string
+}
 
 func (ReadInstruction) instruction() {}
 

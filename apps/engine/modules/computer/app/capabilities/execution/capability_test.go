@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -48,7 +48,9 @@ func (o *taskOwner) update(change func(*authority.Binding)) {
 	change(o.binding)
 }
 
-type testClock struct{ ms atomic.Int64 }
+type testClock struct {
+	ms atomic.Int64
+}
 
 func (c *testClock) Now() time.Time { return time.UnixMilli(c.ms.Load()) }
 
@@ -72,22 +74,72 @@ func newFixtureWith(t *testing.T, change func(*authority.Approval)) fixture {
 	t.Helper()
 	c := &testClock{}
 	c.ms.Store(1700000000000)
-	a := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Read, authority.List, authority.Search, authority.Verify, authority.Write, authority.Shell}, Commands: authority.WorkspaceCommands, Network: authority.NoNetwork, ExpiresAt: c.Now().Add(time.Hour)}
+	a := authority.Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: 3,
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID: "work",
+			Root:        "/work",
+			Access:      authority.WriteAccess,
+			RootIdentity: authority.RootIdentity{
+				Device: "1",
+				Inode:  "2",
+			},
+		}},
+		Capabilities: []authority.Capability{authority.Read, authority.List, authority.Search, authority.Verify, authority.Write, authority.Shell},
+		Commands:     authority.WorkspaceCommands,
+		Network:      authority.NoNetwork,
+		ExpiresAt:    c.Now().Add(time.Hour),
+	}
 	change(&a)
-	n := authority.Admission{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, AuthorityID: "authority", ComputerID: a.ComputerID, ComputerGeneration: a.Generation, Policy: authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/work", Mode: authority.Subtree, Access: authority.WriteAccess}}, Capabilities: append([]authority.Capability(nil), a.Capabilities...), Commands: a.Commands, Network: a.Network, ExpiresAt: c.Now().Add(time.Second)}}
+	n := authority.Admission{
+		Identity: authority.Identity{
+			OwnerID:   "owner",
+			SessionID: "session",
+			TaskID:    "task",
+			TaskEpoch: 7,
+		},
+		AuthorityID:        "authority",
+		ComputerID:         a.ComputerID,
+		ComputerGeneration: a.Generation,
+		Policy: authority.Policy{
+			Workspaces: []authority.Scope{{
+				WorkspaceID: "work",
+				Root:        "/work",
+				Mode:        authority.Subtree,
+				Access:      authority.WriteAccess,
+			}},
+			Capabilities: append([]authority.Capability(nil), a.Capabilities...),
+			Commands:     a.Commands,
+			Network:      a.Network,
+			ExpiresAt:    c.Now().Add(time.Second),
+		},
+	}
 	g, err := authority.Derive(a, n, c.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := authority.Create(*g, authority.ParticipantAdmission{ParticipantID: "main", Role: authority.Main, MutationOwnership: authority.TaskOwnership})
+	p, err := authority.Create(*g, authority.ParticipantAdmission{
+		ParticipantID:     "main",
+		Role:              authority.Main,
+		MutationOwnership: authority.TaskOwnership,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	r := memorygrants.New()
 	r.PutParticipant(*p)
 	r.PutApproval(a)
-	tasks := &taskOwner{binding: &authority.Binding{Identity: n.Identity, ParticipantID: p.ParticipantID, TurnID: "turn-1"}}
-	ceiling := connector.ExecutionCeiling{Participant: *p, Approval: a}
+	tasks := &taskOwner{binding: &authority.Binding{
+		Identity:      n.Identity,
+		ParticipantID: p.ParticipantID,
+		TurnID:        "turn-1",
+	}}
+	ceiling := connector.ExecutionCeiling{
+		Participant: *p,
+		Approval:    a,
+	}
 	s, err := New(r, tasks, c, ceiling)
 	if err != nil {
 		t.Fatal(err)
@@ -127,7 +179,10 @@ func emptyFixture(t *testing.T) fixture {
 	p.MutationOwnership = authority.NoOwnership
 	f.access.PutApproval(a)
 	f.access.PutParticipant(p)
-	f.ceiling = connector.ExecutionCeiling{Participant: p, Approval: a}
+	f.ceiling = connector.ExecutionCeiling{
+		Participant: p,
+		Approval:    a,
+	}
 	var err error
 	f.issuer, err = New(f.access, f.tasks, f.clock, f.ceiling)
 	if err != nil {
@@ -136,7 +191,9 @@ func emptyFixture(t *testing.T) fixture {
 	return f
 }
 
-type routeWorkspace struct{ client.Workspace }
+type routeWorkspace struct {
+	clientport.Workspace
+}
 
 func TestExpiryReissueNewTurnAndReconnectKeepOneCeiling(t *testing.T) {
 	f := newFixture(t)
@@ -182,8 +239,9 @@ func TestOuterExpiryDoesNotStopAdmittedExecution(t *testing.T) {
 
 func TestAllCurrentChangesWinBeforeAndAfterLeaseAdmission(t *testing.T) {
 	changes := []struct {
-		name, code string
-		change     func(fixture)
+		name   string
+		code   string
+		change func(fixture)
 	}{
 		{"task revoke", "AUTHORITY_TASK_MISMATCH", func(f fixture) { f.tasks.binding = nil }},
 		{"task unavailable", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", func(f fixture) { f.tasks.err = errors.New("private") }},
@@ -202,7 +260,11 @@ func TestAllCurrentChangesWinBeforeAndAfterLeaseAdmission(t *testing.T) {
 		}},
 		{"additional root", "AUTHORITY_COMPUTER_MISMATCH", func(f fixture) {
 			a := f.ceiling.Approval.Clone()
-			a.Workspaces = append(a.Workspaces, authority.ApprovedWorkspace{WorkspaceID: "other", Root: "/other", Access: authority.ReadAccess})
+			a.Workspaces = append(a.Workspaces, authority.ApprovedWorkspace{
+				WorkspaceID: "other",
+				Root:        "/other",
+				Access:      authority.ReadAccess,
+			})
 			f.access.PutApproval(a)
 		}},
 		{"exclusion", "AUTHORITY_COMPUTER_MISMATCH", func(f fixture) {
@@ -238,13 +300,20 @@ func TestAllCurrentChangesWinBeforeAndAfterLeaseAdmission(t *testing.T) {
 		}},
 		{"participant exclusion", "AUTHORITY_TASK_MISMATCH", func(f fixture) {
 			p := f.ceiling.Participant.Clone()
-			p.Grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/private", RestrictionSource: authority.OwnerRestrictionSource}}
+			p.Grant.ExcludedPaths = []authority.Exclusion{{
+				WorkspaceID:       "work",
+				Path:              "/work/private",
+				RestrictionSource: authority.OwnerRestrictionSource,
+			}}
 			f.access.PutParticipant(p)
 		}},
 	}
 	for _, test := range changes {
 		for _, after := range []bool{false, true} {
-			t.Run(test.name+map[bool]string{false: " before", true: " after"}[after], func(t *testing.T) {
+			t.Run(test.name+map[bool]string{
+				false: " before",
+				true:  " after",
+			}[after], func(t *testing.T) {
 				f := newFixture(t)
 				var l *granted
 				if after {
@@ -380,26 +449,33 @@ type native struct {
 	reads int
 }
 
-func (n *native) Read(ctx context.Context, r client.ReadRequest) (*client.ReadResponse, error) {
+func (n *native) Read(ctx context.Context, r clientport.ReadRequest) (*clientport.ReadResponse, error) {
 	n.reads++
 	if n.hook != nil {
 		n.hook()
 	}
-	return &client.ReadResponse{Text: "fixture", Bytes: 7}, nil
+	return &clientport.ReadResponse{
+		Text:  "fixture",
+		Bytes: 7,
+	}, nil
 }
 
-func (n *native) List(context.Context, client.ListRequest) (*client.ListResponse, error) {
-	return &client.ListResponse{Entries: []string{"README.md"}}, nil
+func (n *native) List(context.Context, clientport.ListRequest) (*clientport.ListResponse, error) {
+	return &clientport.ListResponse{Entries: []string{"README.md"}}, nil
 }
 
-func request() workspace.ReadQuery {
-	return workspace.ReadQuery{WorkspaceID: "work", RelativePath: "README.md"}
+func request() workspacesvc.ReadQuery {
+	return workspacesvc.ReadQuery{
+		WorkspaceID:  "work",
+		RelativePath: "README.md",
+	}
 }
 
 func TestExistingReadUsesOneLeaseAcrossAdmissionIOAndDisclosure(t *testing.T) {
 	for _, test := range []struct {
-		name, code string
-		change     func(fixture)
+		name   string
+		code   string
+		change func(fixture)
 	}{
 		{"outer expiry", "", func(f fixture) { f.clock.advance(2 * time.Second) }},
 		{"lease deadline", "AUTHORITY_EXPIRED", func(f fixture) { f.clock.advance(15 * time.Second) }},
@@ -411,8 +487,14 @@ func TestExistingReadUsesOneLeaseAcrossAdmissionIOAndDisclosure(t *testing.T) {
 			f := newFixture(t)
 			l := lease(t, f, authority.Read)
 			n := &native{hook: func() { test.change(f) }}
-			route := &workspacefixture.Route{Files: n, Access: l}
-			s := workspace.New(workspace.Deps{Clock: f.clock, Route: route.Current})
+			route := &workspacefixture.Route{
+				Files:  n,
+				Access: l,
+			}
+			s := workspacesvc.New(workspacesvc.Deps{
+				Clock: f.clock,
+				Route: route.Current,
+			})
 			out, err := s.Read(context.Background(), request())
 			if n.reads != 1 {
 				t.Fatal("read replayed")
@@ -455,8 +537,14 @@ func TestCancelledOrExpiredBeforeNativeIOIsNotReminted(t *testing.T) {
 	l := lease(t, f, authority.Read)
 	f.clock.advance(15 * time.Second)
 	n := &native{}
-	route := &workspacefixture.Route{Files: n, Access: l}
-	s := workspace.New(workspace.Deps{Clock: f.clock, Route: route.Current})
+	route := &workspacefixture.Route{
+		Files:  n,
+		Access: l,
+	}
+	s := workspacesvc.New(workspacesvc.Deps{
+		Clock: f.clock,
+		Route: route.Current,
+	})
 	out, err := s.Read(context.Background(), request())
 	if out != nil || n.reads != 0 {
 		t.Fatal("expired lease dispatched/reminted")
@@ -486,47 +574,47 @@ func (f accessFunc) WithSnapshot(ctx context.Context, id string, inspect func(au
 func TestUnavailableOrBrokenOwnerCallbackCannotIssueOrDisclose(t *testing.T) {
 	for _, test := range []struct {
 		name  string
-		tasks func(fixture) peer.CurrentTaskAdmission
-		repo  func(fixture) repo.AccessRepository
+		tasks func(fixture) peerport.CurrentTaskAdmission
+		repo  func(fixture) repoport.AccessRepository
 		code  string
 	}{
-		{"task silent", func(f fixture) peer.CurrentTaskAdmission {
+		{"task silent", func(f fixture) peerport.CurrentTaskAdmission {
 			return taskFunc(func(context.Context, func(*authority.Binding) error) error { return nil })
 		}, nil, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
-		{"task double", func(f fixture) peer.CurrentTaskAdmission {
+		{"task double", func(f fixture) peerport.CurrentTaskAdmission {
 			return taskFunc(func(ctx context.Context, cb func(*authority.Binding) error) error {
 				_ = cb(f.tasks.binding)
 				_ = cb(f.tasks.binding)
 				return nil
 			})
 		}, nil, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
-		{"task missing swallowed", func(f fixture) peer.CurrentTaskAdmission {
+		{"task missing swallowed", func(f fixture) peerport.CurrentTaskAdmission {
 			return taskFunc(func(ctx context.Context, cb func(*authority.Binding) error) error { _ = cb(nil); return nil })
 		}, nil, "AUTHORITY_TASK_MISMATCH"},
-		{"access silent", nil, func(f fixture) repo.AccessRepository {
+		{"access silent", nil, func(f fixture) repoport.AccessRepository {
 			return accessFunc(func(context.Context, string, func(authority.Snapshot) error) error { return nil })
 		}, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
-		{"access double", nil, func(f fixture) repo.AccessRepository {
+		{"access double", nil, func(f fixture) repoport.AccessRepository {
 			return accessFunc(func(ctx context.Context, id string, cb func(authority.Snapshot) error) error {
 				_ = f.access.WithSnapshot(ctx, id, cb)
 				_ = f.access.WithSnapshot(ctx, id, cb)
 				return nil
 			})
 		}, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
-		{"access missing swallowed", nil, func(f fixture) repo.AccessRepository {
+		{"access missing swallowed", nil, func(f fixture) repoport.AccessRepository {
 			return accessFunc(func(ctx context.Context, id string, cb func(authority.Snapshot) error) error {
 				_ = cb(authority.Snapshot{})
 				return nil
 			})
 		}, "COMPUTER_PARTICIPANT_NOT_FOUND"},
-		{"access unavailable", nil, func(f fixture) repo.AccessRepository {
+		{"access unavailable", nil, func(f fixture) repoport.AccessRepository {
 			return accessFunc(func(context.Context, string, func(authority.Snapshot) error) error { return errors.New("private") })
 		}, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f := newFixture(t)
-			var tasks peer.CurrentTaskAdmission = f.tasks
-			var store repo.AccessRepository = f.access
+			var tasks peerport.CurrentTaskAdmission = f.tasks
+			var store repoport.AccessRepository = f.access
 			if test.tasks != nil {
 				tasks = test.tasks(f)
 			}

@@ -38,7 +38,9 @@ func TestLoweredTakesAwayWhatWasAskedAndNoMore(t *testing.T) {
 	checked := d.With("nativeHosts.taskRoute.hostGeneration", 7.0)
 	approved := d.With("nativeHosts.taskRoute.approvedAt", "2026-12-24T00:00:00.000Z")
 	for name, row := range map[string]struct {
-		lowered, next, want *document.Object
+		lowered *document.Object
+		next    *document.Object
+		want    *document.Object
 	}{
 		"a folder removed, another added": {d.With("computer.workspaces", []any{}),
 			d.With("computer.workspaces", []any{folder, other}), d.With("computer.workspaces", []any{other})},
@@ -84,12 +86,17 @@ func TestAWiderFilePolicyTakesNothingAway(t *testing.T) {
 func TestFewerCommandsReadsTheChoice(t *testing.T) {
 	d := rich(t)
 	for name, row := range map[string]struct {
-		before, after string
-		fewer         bool
+		before string
+		after  string
+		fewer  bool
 	}{
-		"none for all": {"workspace", "none", true}, "some for all": {"workspace", "verification", true},
-		"full to workspace": {"full", "workspace", true}, "full to verification": {"full", "verification", true}, "no automatic full": {"workspace", "full", false},
-		"the same": {"none", "none", false}, "more": {"none", "verification", false},
+		"none for all":         {"workspace", "none", true},
+		"some for all":         {"workspace", "verification", true},
+		"full to workspace":    {"full", "workspace", true},
+		"full to verification": {"full", "verification", true},
+		"no automatic full":    {"workspace", "full", false},
+		"the same":             {"none", "none", false},
+		"more":                 {"none", "verification", false},
 	} {
 		if fewerCommands(d.With("computer.commands", row.before), d.With("computer.commands", row.after)) != row.fewer {
 			t.Error(name)
@@ -116,7 +123,10 @@ func TestFullWithdrawalSurvivesUncertainSave(t *testing.T) {
 	before := rich(t).With("computer.commands", "full")
 	for _, value := range []string{"none", "verification", "workspace"} {
 		lower := before.With("computer.commands", value)
-		withdrawal := Reduction{Before: before, Lowered: lower}
+		withdrawal := Reduction{
+			Before:  before,
+			Lowered: lower,
+		}
 		if !OnlyTakes(before, lower) || !withdrawal.Takes(before) {
 			t.Fatalf("unheld reduction to %s", value)
 		}
@@ -154,7 +164,9 @@ func TestHeldAccessIsTheSameInAnyOrder(t *testing.T) {
 		t.Error("order counts")
 	}
 	for name, other := range map[string]HeldAccess{
-		"fewer": {Reductions: []Reduction{read}}, "unknown": {Reductions: both.Reductions, Unknown: true}, "nothing": {},
+		"fewer":   {Reductions: []Reduction{read}},
+		"unknown": {Reductions: both.Reductions, Unknown: true},
+		"nothing": {},
 	} {
 		if both.Same(other) || other.Same(both) {
 			t.Error(name)

@@ -6,7 +6,13 @@ import (
 )
 
 func conversationSelection() Selection {
-	return Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "high"}
+	return Selection{
+		Provider:  "farol",
+		Alias:     "chatgpt",
+		AccountID: "account",
+		ModelID:   "model",
+		Effort:    "high",
+	}
 }
 
 func TestSelectionValidityPinsTheStableRouteAndConnectorPair(t *testing.T) {
@@ -39,7 +45,15 @@ func TestSelectionValidityPinsTheStableRouteAndConnectorPair(t *testing.T) {
 func TestModelResolutionIsAbsentOrExact(t *testing.T) {
 	selection := conversationSelection()
 	selection.Mode = "standard"
-	proof := ModelResolution{RequestedAlias: "alias", RequestedExecutor: "farol", RequestedEffort: "high", RequestedMode: "standard", Resolved: selection, ConfigSHA256: strings.Repeat("a", 64), TranslationID: "translation"}
+	proof := ModelResolution{
+		RequestedAlias:    "alias",
+		RequestedExecutor: "farol",
+		RequestedEffort:   "high",
+		RequestedMode:     "standard",
+		Resolved:          selection,
+		ConfigSHA256:      strings.Repeat("a", 64),
+		TranslationID:     "translation",
+	}
 	if !(ModelResolution{}).Valid(selection) || !proof.Valid(selection) {
 		t.Fatal("absent or exact resolution refused")
 	}

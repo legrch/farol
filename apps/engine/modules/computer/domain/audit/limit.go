@@ -14,7 +14,12 @@ type Limits struct {
 }
 
 // Kept is the limits of the existing files.
-var Kept = Limits{Days: 30, Bytes: 8 * 1024 * 1024, SegmentBytes: 64 * 1024, Entries: 20000}
+var Kept = Limits{
+	Days:         30,
+	Bytes:        8 * 1024 * 1024,
+	SegmentBytes: 64 * 1024,
+	Entries:      20000,
+}
 
 const (
 	// Slack is how far a segment may pass its size before it is not read: the

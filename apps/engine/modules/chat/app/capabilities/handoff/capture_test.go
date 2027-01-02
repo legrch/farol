@@ -10,10 +10,10 @@ import (
 	"testing"
 
 	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -137,7 +137,7 @@ func TestCaptureRejectsMissingOriginAndNonempty(t *testing.T) {
 			s, _ := New(m)
 			b := binding()
 			r := receipt(b)
-			var o repo.CleanRetirement
+			var o repoport.CleanRetirement
 			switch name {
 			case "nil-origin":
 			case "nil-turns":
@@ -255,7 +255,13 @@ func TestNeverDispatchedRegistryCannotExceedLiveQueueCapacity(t *testing.T) {
 func TestActualLiveRetireCopiesBeforePersistence(t *testing.T) {
 	b := binding()
 	g := &trackingGate{}
-	actual, err := lifecycle.New(context.Background(), journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, lifecycle.Deps{Gate: g, Journal: liveJournal{root: b.ChatRoot}})
+	actual, err := lifecyclecap.New(context.Background(), journal.Scope{
+		ProfileID:         b.ProfileID,
+		BackendGeneration: b.BackendGeneration,
+	}, lifecyclecap.Deps{
+		Gate:    g,
+		Journal: liveJournal{root: b.ChatRoot},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,12 +284,60 @@ func TestActualLiveRetireCopiesBeforePersistence(t *testing.T) {
 func completedReceipt(b handoff.Binding) journal.RetirementReceipt {
 	r := cancelledReceipt(b)
 	a := &r.Write.Turns[0]
-	slot := turn.Reservation{Identity: a.Snapshot.Identity, Ordinal: 1, Generation: 1, BackendGeneration: b.BackendGeneration}
-	physical := turn.Binding{Reservation: slot, Document: turn.Document{ProviderState: turn.ProviderBound, ViewID: "view", ViewGeneration: 1, DocumentGeneration: 1, ConversationID: "provider-conversation"}}
-	a.Snapshot = turn.Snapshot{Identity: slot.Identity, Phase: turn.Delivered, Reserved: true, Reservation: slot, Bound: true, Binding: physical, SendIntent: true, Accepted: true, DeltaCount: 1, LastSequence: 2, HasResult: true, Result: turn.Result{ID: a.Binding.OperationID, Outcome: turn.Completed, Code: "PROVIDER_COMPLETED"}, DeliveryAcknowledged: true, LifecycleSettled: true}
+	slot := turn.Reservation{
+		Identity:          a.Snapshot.Identity,
+		Ordinal:           1,
+		Generation:        1,
+		BackendGeneration: b.BackendGeneration,
+	}
+	physical := turn.Binding{
+		Reservation: slot,
+		Document: turn.Document{
+			ProviderState:      turn.ProviderBound,
+			ViewID:             "view",
+			ViewGeneration:     1,
+			DocumentGeneration: 1,
+			ConversationID:     "provider-conversation",
+		},
+	}
+	a.Snapshot = turn.Snapshot{
+		Identity:     slot.Identity,
+		Phase:        turn.Delivered,
+		Reserved:     true,
+		Reservation:  slot,
+		Bound:        true,
+		Binding:      physical,
+		SendIntent:   true,
+		Accepted:     true,
+		DeltaCount:   1,
+		LastSequence: 2,
+		HasResult:    true,
+		Result: turn.Result{
+			ID:      a.Binding.OperationID,
+			Outcome: turn.Completed,
+			Code:    "PROVIDER_COMPLETED",
+		},
+		DeliveryAcknowledged: true,
+		LifecycleSettled:     true,
+	}
 	a.AcknowledgedRevision, a.SettledRevision, a.ReleasedRevision = 10, 11, 12
-	a.Quiescence = turn.QuiescenceEvidence{Binding: physical, ResultID: a.Binding.OperationID, Sequence: 4, Confirmed: true}
-	a.ResultPublication = journal.ResultPublication{Version: 1, Root: b.ChatRoot, StorageRoot: journal.Root{Device: b.ChatRoot.Device, Inode: b.ChatRoot.Inode + 1, OwnerUID: b.ChatRoot.OwnerUID}, Digest: [32]byte{5}, EncodedBytes: 1024}
+	a.Quiescence = turn.QuiescenceEvidence{
+		Binding:   physical,
+		ResultID:  a.Binding.OperationID,
+		Sequence:  4,
+		Confirmed: true,
+	}
+	a.ResultPublication = journal.ResultPublication{
+		Version: 1,
+		Root:    b.ChatRoot,
+		StorageRoot: journal.Root{
+			Device:   b.ChatRoot.Device,
+			Inode:    b.ChatRoot.Inode + 1,
+			OwnerUID: b.ChatRoot.OwnerUID,
+		},
+		Digest:       [32]byte{5},
+		EncodedBytes: 1024,
+	}
 	r.Write.PreviousRevision, r.Write.Revision = 12, 13
 	return r
 }
@@ -389,28 +443,66 @@ func TestCompletedHandoffUsesActualOneBasedWorkerOrdinals(t *testing.T) {
 
 // Real lifecycle and handoff owners with CPU browser, storage, terminal and
 // host-drain fixtures. This is not native/provider/restart qualification.
-type completedBrowser struct{ sends int }
+type completedBrowser struct {
+	sends int
+}
 
-func (*completedBrowser) Prepare(r browser.PrepareCommand) (*client.PrepareResponse, error) {
-	b := turn.Binding{Reservation: r.Lease, Document: turn.Document{ProviderState: turn.ProviderHome, ViewID: "view", ViewGeneration: r.Lease.Generation, DocumentGeneration: r.Lease.Generation}}
+func (*completedBrowser) Prepare(r browser.PrepareCommand) (*clientport.PrepareResponse, error) {
+	b := turn.Binding{
+		Reservation: r.Lease,
+		Document: turn.Document{
+			ProviderState:      turn.ProviderHome,
+			ViewID:             "view",
+			ViewGeneration:     r.Lease.Generation,
+			DocumentGeneration: r.Lease.Generation,
+		},
+	}
 	saved := r.Target.Mode == conversation.OwnedSaved
 	if saved {
 		b.Document.ProviderState, b.Document.ConversationID = turn.ProviderBound, r.Target.ConversationID
 	}
-	return &client.PrepareResponse{Binding: b, Readiness: client.Ready, Saved: saved}, nil
+	return &clientport.PrepareResponse{
+		Binding:   b,
+		Readiness: clientport.Ready,
+		Saved:     saved,
+	}, nil
 }
 
 func (*completedBrowser) VerifySend(r browser.VerifySendCommand) (*browser.SendVerification, error) {
-	return &browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: "verify-" + r.Binding.Reservation.Identity.OperationID, Observed: selection.Facts{Model: selection.ControlFact{Value: r.Requested.ModelID, Literal: "Model", Source: selection.FactPublicControl}, ObservedAtMillis: 1}}, nil
+	return &browser.SendVerification{
+		Binding:            r.Binding,
+		Pinned:             r.Requested,
+		Required:           r.Required,
+		PreviousUserTurnID: r.PreviousUserTurnID,
+		PreviousReplyID:    r.PreviousReplyID,
+		IntentDigest:       r.IntentDigest,
+		EvidenceID:         "verify-" + r.Binding.Reservation.Identity.OperationID,
+		Observed: selection.Facts{
+			Model: selection.ControlFact{
+				Value:   r.Requested.ModelID,
+				Literal: "Model",
+				Source:  selection.FactPublicControl,
+			},
+			ObservedAtMillis: 1,
+		},
+	}, nil
 }
 
-func (b *completedBrowser) Send(r browser.SendCommand) (*client.SendResponse, error) {
+func (b *completedBrowser) Send(r browser.SendCommand) (*clientport.SendResponse, error) {
 	b.sends++
-	return &client.SendResponse{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: client.Submitted}, nil
+	return &clientport.SendResponse{
+		Binding:        r.Binding,
+		VerificationID: r.Verification.EvidenceID,
+		Status:         clientport.Submitted,
+	}, nil
 }
 
 func (*completedBrowser) Observe(r browser.ObserveCommand) (*browser.ObserveResponse, error) {
-	e := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user-" + r.Binding.Reservation.Identity.OperationID}
+	e := browser.Observation{
+		Binding:    r.Binding,
+		Sequence:   r.AfterSequence + 1,
+		UserTurnID: "user-" + r.Binding.Reservation.Identity.OperationID,
+	}
 	switch r.AfterSequence {
 	case 0:
 		e.Kind = browser.Accepted
@@ -431,20 +523,36 @@ func (*completedBrowser) Observe(r browser.ObserveCommand) (*browser.ObserveResp
 
 type completedResults struct {
 	root         journal.Root
-	records      map[string]repo.RetainRequest
+	records      map[string]repoport.RetainRequest
 	publications map[string]journal.ResultPublication
 	reads        int
 }
 
-func (s *completedResults) Retain(_ context.Context, r repo.RetainRequest) (*repo.RetainReceipt, error) {
+func (s *completedResults) Retain(_ context.Context, r repoport.RetainRequest) (*repoport.RetainReceipt, error) {
 	key := r.Binding.OperationID
-	p := journal.ResultPublication{Version: 1, Root: s.root, StorageRoot: journal.Root{Device: s.root.Device, Inode: s.root.Inode + 1, OwnerUID: s.root.OwnerUID}, Digest: [32]byte{byte(len(s.records) + 1)}, EncodedBytes: 1024}
+	p := journal.ResultPublication{
+		Version: 1,
+		Root:    s.root,
+		StorageRoot: journal.Root{
+			Device:   s.root.Device,
+			Inode:    s.root.Inode + 1,
+			OwnerUID: s.root.OwnerUID,
+		},
+		Digest:       [32]byte{byte(len(s.records) + 1)},
+		EncodedBytes: 1024,
+	}
 	r.Payload = append([]byte(nil), r.Payload...)
 	s.records[key], s.publications[key] = r, p
-	return &repo.RetainReceipt{Binding: r.Binding, Result: r.Result, Bytes: len(r.Payload), Conversation: r.Conversation, Publication: p}, nil
+	return &repoport.RetainReceipt{
+		Binding:      r.Binding,
+		Result:       r.Result,
+		Bytes:        len(r.Payload),
+		Conversation: r.Conversation,
+		Publication:  p,
+	}, nil
 }
 
-func (s *completedResults) Read(_ context.Context, r repo.ResultRead) (*repo.RetainRequest, error) {
+func (s *completedResults) Read(_ context.Context, r repoport.ResultRead) (*repoport.RetainRequest, error) {
 	s.reads++
 	v, ok := s.records[r.Binding.OperationID]
 	if !ok || v.Binding != r.Binding || v.Result != r.Result || s.publications[r.Binding.OperationID] != r.Publication {
@@ -461,12 +569,34 @@ func TestActualTwoTurnRetirementCarriesDurableResultsThroughHandoff(t *testing.T
 	bound := binding()
 	j := &withdrawalJournal{liveJournal: liveJournal{root: bound.ChatRoot}}
 	b := &completedBrowser{}
-	results := &completedResults{root: bound.ChatRoot, records: make(map[string]repo.RetainRequest), publications: make(map[string]journal.ResultPublication)}
-	s, err := lifecycle.New(ctx, receipt(bound).Write.Scope, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: results, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
+	results := &completedResults{
+		root:         bound.ChatRoot,
+		records:      make(map[string]repoport.RetainRequest),
+		publications: make(map[string]journal.ResultPublication),
+	}
+	s, err := lifecyclecap.New(ctx, receipt(bound).Write.Scope, lifecyclecap.Deps{
+		Gate:             &sync.Mutex{},
+		Journal:          j,
+		Browser:          b,
+		Results:          results,
+		ResultBytesLimit: lifecyclecap.OutputBytesLimit,
+		Codec:            lifecyclerepo.Codec{},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	i := conversation.Input{Binding: cancelledReceipt(bound).Write.Turns[0].Binding, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}, Required: selection.RequiredControls{Model: true}, Prompt: "synthetic handoff prompt"}
+	i := conversation.Input{
+		Binding: cancelledReceipt(bound).Write.Turns[0].Binding,
+		Selection: selection.Selection{
+			Provider:  "farol",
+			Alias:     "chatgpt",
+			AccountID: "account",
+			ModelID:   "model",
+			Effort:    "low",
+		},
+		Required: selection.RequiredControls{Model: true},
+		Prompt:   "synthetic handoff prompt",
+	}
 	c, err := createOn(s, ctx, i)
 	if err != nil {
 		t.Fatal(err)
@@ -555,12 +685,15 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 			b := binding()
 			g := &trackingGate{}
 			j := &withdrawalJournal{liveJournal: liveJournal{root: b.ChatRoot}}
-			deps := lifecycle.Deps{Gate: g, Journal: j}
+			deps := lifecyclecap.Deps{
+				Gate:    g,
+				Journal: j,
+			}
 			if name == "queued-cancel" {
 				deps.Browser, deps.Results = &completedBrowser{}, &completedResults{}
-				deps.Codec, deps.ResultBytesLimit = lifecyclerepo.Codec{}, lifecycle.OutputBytesLimit
+				deps.Codec, deps.ResultBytesLimit = lifecyclerepo.Codec{}, lifecyclecap.OutputBytesLimit
 			}
-			actual, err := lifecycle.New(ctx, receipt(b).Write.Scope, deps)
+			actual, err := lifecyclecap.New(ctx, receipt(b).Write.Scope, deps)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -569,18 +702,38 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 			if name == "multiple" {
 				ids = []string{"operation-z", "operation-a"}
 			}
-			var handles []capability.BoundTurn
+			var handles []capabilityport.BoundTurn
 			for _, id := range ids {
 				fixed.OperationID, fixed.TurnID = id, id
 				if name == "queued-cancel" {
-					i := conversation.Input{Binding: fixed, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}, Required: selection.RequiredControls{Model: true}, Prompt: "fixture"}
+					i := conversation.Input{
+						Binding: fixed,
+						Selection: selection.Selection{
+							Provider:  "farol",
+							Alias:     "chatgpt",
+							AccountID: "account",
+							ModelID:   "model",
+							Effort:    "low",
+						},
+						Required: selection.RequiredControls{Model: true},
+						Prompt:   "fixture",
+					}
 					c, err := createOn(actual, ctx, i)
 					if err != nil {
 						t.Fatal(err)
 					}
 					// An exact repeat of the admission answers the turn's handle.
-					target := conversation.Target{Mode: conversation.NewSaved, Required: i.Required, Selection: i.Selection, Resolution: i.Resolution}
-					intended, err := lifecyclerepo.Codec{}.TurnIntent(repo.TurnIntentParams{Binding: fixed, Target: target, Prompt: i.Prompt})
+					target := conversation.Target{
+						Mode:       conversation.NewSaved,
+						Required:   i.Required,
+						Selection:  i.Selection,
+						Resolution: i.Resolution,
+					}
+					intended, err := lifecyclerepo.Codec{}.TurnIntent(repoport.TurnIntentParams{
+						Binding: fixed,
+						Target:  target,
+						Prompt:  i.Prompt,
+					})
 					if err != nil || c == nil {
 						t.Fatal(err)
 					}
@@ -612,7 +765,7 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 				t.Fatal("the queued turn was not cancelled before handoff")
 			}
 			for _, h := range handles {
-				if err := h.WithCurrent(ctx, func(c *capability.CurrentTurn) error {
+				if err := h.WithCurrent(ctx, func(c *capabilityport.CurrentTurn) error {
 					if c != nil {
 						t.Fatal("closed read remained current")
 					}
@@ -669,11 +822,20 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 
 func TestActualUnknownWithdrawalCannotSupplyHandoffOrigin(t *testing.T) {
 	for _, revision := range []uint64{2, 3} {
-		t.Run(map[uint64]string{2: "cancel", 3: "ACK"}[revision], func(t *testing.T) {
+		t.Run(map[uint64]string{
+			2: "cancel",
+			3: "ACK",
+		}[revision], func(t *testing.T) {
 			ctx := context.Background()
 			b := binding()
-			j := &withdrawalJournal{liveJournal: liveJournal{root: b.ChatRoot}, failRevision: revision}
-			actual, err := lifecycle.New(ctx, receipt(b).Write.Scope, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: j})
+			j := &withdrawalJournal{
+				liveJournal:  liveJournal{root: b.ChatRoot},
+				failRevision: revision,
+			}
+			actual, err := lifecyclecap.New(ctx, receipt(b).Write.Scope, lifecyclecap.Deps{
+				Gate:    &sync.Mutex{},
+				Journal: j,
+			})
 			if err != nil {
 				t.Fatal(err)
 			}

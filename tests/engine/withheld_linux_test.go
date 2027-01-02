@@ -28,11 +28,19 @@ func (fx *fixture) excludes(paths ...string) wire.ComputerAuthorityChange {
 		excluded = append(excluded, filepath.Join(fx.workspace, path))
 	}
 	return command("computer.update-exclusions", "exclude",
-		map[string]any{"workspaceId": fx.folder, "excludedPaths": excluded}, "workspaceId")
+		map[string]any{
+			"workspaceId":   fx.folder,
+			"excludedPaths": excluded,
+		}, "workspaceId")
 }
 
 func lostChange(change wire.ComputerAuthorityChange) wire.SettingsDocumentPublish {
-	return wire.SettingsDocumentPublish{Operations: &[]wire.SettingsOperation{{OperationId: "remove", Engine: 1, Sent: 1, Change: &change}}}
+	return wire.SettingsDocumentPublish{Operations: &[]wire.SettingsOperation{{
+		OperationId: "remove",
+		Engine:      1,
+		Sent:        1,
+		Change:      &change,
+	}}}
 }
 
 // succeeded has the engine after a killed one serve nothing until the owner
@@ -169,10 +177,14 @@ func killedAt(t *testing.T, fx *fixture, at step, change func(*fixture) wire.Com
 func killAtWrite(t *testing.T, e *engine, faults *disk, at step, method string, body any, operation string) {
 	t.Helper()
 	reached := make(chan struct{})
-	faults.arm(&at, failure{name: "SIGKILL", errno: unix.EIO, then: func(thread int) {
-		_ = unix.Kill(thread, unix.SIGKILL)
-		close(reached)
-	}})
+	faults.arm(&at, failure{
+		name:  "SIGKILL",
+		errno: unix.EIO,
+		then: func(thread int) {
+			_ = unix.Kill(thread, unix.SIGKILL)
+			close(reached)
+		},
+	})
 	e.start(method, body, operation)
 	select {
 	case <-reached:
@@ -250,7 +262,12 @@ func TestGuideKilledAtEachWrite(t *testing.T) {
 			}
 			saved := fx.saved(t)
 			next := fx.start(t)
-			evidence := wire.SettingsDocumentPublish{Operations: &[]wire.SettingsOperation{{OperationId: req.OperationId, Engine: 1, Sent: 1, Guide: &req}}}
+			evidence := wire.SettingsDocumentPublish{Operations: &[]wire.SettingsOperation{{
+				OperationId: req.OperationId,
+				Engine:      1,
+				Sent:        1,
+				Guide:       &req,
+			}}}
 			a := data[wire.SettingsDocumentAnswer](t, "SettingsDocumentAnswer", next.call("computer.settings.document.publish", evidence, "next"))
 			if nth < 3 {
 				if a.Status != "refused" || a.State.Withheld == nil || a.State.Served != "none" || a.Settled != nil {

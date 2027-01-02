@@ -8,7 +8,20 @@ import (
 
 func TestRetirementCopyIsDetachedAndComparisonIsExact(t *testing.T) {
 	write := func() RetirementWrite {
-		return RetirementWrite{Scope: Scope{ProfileID: "profile", BackendGeneration: "backend"}, Root: Root{Device: 1, Inode: 2, OwnerUID: 3}, PreviousRevision: 4, Revision: 5, Turns: []RetirementTurn{{ReleasedRevision: 5}}}
+		return RetirementWrite{
+			Scope: Scope{
+				ProfileID:         "profile",
+				BackendGeneration: "backend",
+			},
+			Root: Root{
+				Device:   1,
+				Inode:    2,
+				OwnerUID: 3,
+			},
+			PreviousRevision: 4,
+			Revision:         5,
+			Turns:            []RetirementTurn{{ReleasedRevision: 5}},
+		}
 	}
 	original := write()
 	copied := CopyRetirement(original)
@@ -53,17 +66,54 @@ func TestRetirementCopyIsDetachedAndComparisonIsExact(t *testing.T) {
 }
 
 func TestARetiringTurnMustHaveNothingLeftToDo(t *testing.T) {
-	binding := turn.Binding{Reservation: turn.Reservation{Ordinal: 1, Generation: 1}, Document: turn.Document{ViewID: "view"}}
+	binding := turn.Binding{
+		Reservation: turn.Reservation{
+			Ordinal:    1,
+			Generation: 1,
+		},
+		Document: turn.Document{ViewID: "view"},
+	}
 	released := func() RetirementTurn {
 		return RetirementTurn{
-			Snapshot:             turn.Snapshot{Phase: turn.Delivered, Reserved: true, Bound: true, Binding: binding, SendIntent: true, LastSequence: 4, HasResult: true, Result: turn.Result{ID: "result", Outcome: turn.Completed}, DeliveryAcknowledged: true, LifecycleSettled: true},
-			AcknowledgedRevision: 1, SettledRevision: 2, ReleasedRevision: 3,
-			Quiescence: turn.QuiescenceEvidence{Binding: binding, ResultID: "result", Sequence: 5, Confirmed: true},
+			Snapshot: turn.Snapshot{
+				Phase:        turn.Delivered,
+				Reserved:     true,
+				Bound:        true,
+				Binding:      binding,
+				SendIntent:   true,
+				LastSequence: 4,
+				HasResult:    true,
+				Result: turn.Result{
+					ID:      "result",
+					Outcome: turn.Completed,
+				},
+				DeliveryAcknowledged: true,
+				LifecycleSettled:     true,
+			},
+			AcknowledgedRevision: 1,
+			SettledRevision:      2,
+			ReleasedRevision:     3,
+			Quiescence: turn.QuiescenceEvidence{
+				Binding:   binding,
+				ResultID:  "result",
+				Sequence:  5,
+				Confirmed: true,
+			},
 		}
 	}
 	cancelled := func() RetirementTurn {
 		return RetirementTurn{
-			Snapshot:             turn.Snapshot{Phase: turn.Cancelled, HasResult: true, Result: turn.Result{ID: "result", Outcome: turn.CancelledOutcome, Code: "NOT_DISPATCHED"}, DeliveryAcknowledged: true, LifecycleSettled: true},
+			Snapshot: turn.Snapshot{
+				Phase:     turn.Cancelled,
+				HasResult: true,
+				Result: turn.Result{
+					ID:      "result",
+					Outcome: turn.CancelledOutcome,
+					Code:    "NOT_DISPATCHED",
+				},
+				DeliveryAcknowledged: true,
+				LifecycleSettled:     true,
+			},
 			AcknowledgedRevision: 1,
 		}
 	}

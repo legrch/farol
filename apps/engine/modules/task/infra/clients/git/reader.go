@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
+	filesystemclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
 
 	"golang.org/x/sys/unix"
 )
@@ -24,13 +24,13 @@ type held struct {
 	file      *os.File
 	parent    *held
 	name      string
-	stamp     filesystem.Stamp
+	stamp     filesystemclient.Stamp
 	data      []byte // nil for directories; metadata files are always nonempty
 	directory bool
 }
 
 func (h *held) matches(s unix.Stat_t) bool {
-	got := filesystem.Identity(s)
+	got := filesystemclient.Identity(s)
 	if h.directory {
 		// Unrelated entries can change ancestor directory times and link counts.
 		// Their selected names, physical identities, modes and owners stay fixed.
@@ -58,7 +58,10 @@ type reader struct {
 }
 
 func newReader(ctx context.Context) *reader {
-	return &reader{ctx: ctx, dirs: make(map[string]*held)}
+	return &reader{
+		ctx:  ctx,
+		dirs: make(map[string]*held),
+	}
 }
 
 func (r *reader) check() error {
@@ -88,7 +91,13 @@ func (r *reader) hold(fd int, parent *held, name string, directory bool, limit i
 		_ = f.Close()
 		return nil, domain.ErrIdentity
 	}
-	h := &held{file: f, parent: parent, name: name, stamp: filesystem.Identity(s), directory: directory}
+	h := &held{
+		file:      f,
+		parent:    parent,
+		name:      name,
+		stamp:     filesystemclient.Identity(s),
+		directory: directory,
+	}
 	r.held = append(r.held, h)
 	return h, nil
 }
@@ -97,7 +106,7 @@ func (r *reader) directory(path string) (*held, error) {
 	if err := r.check(); err != nil {
 		return nil, err
 	}
-	if path != "/" && !filesystem.Canonical(path) {
+	if path != "/" && !filesystemclient.Canonical(path) {
 		return nil, domain.ErrIdentity
 	}
 	if held := r.dirs[path]; held != nil {
@@ -148,7 +157,7 @@ func (r *reader) upTo(path string, limit int64) ([]byte, error) {
 	if err := r.check(); err != nil {
 		return nil, err
 	}
-	if !filesystem.Canonical(path) || len(r.held) >= maxDescriptors {
+	if !filesystemclient.Canonical(path) || len(r.held) >= maxDescriptors {
 		return nil, domain.ErrIdentity
 	}
 	fd, err := unix.Openat(int(parent.file.Fd()), filepath.Base(path), unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
@@ -172,12 +181,12 @@ func (r *reader) bytes(h *held) ([]byte, error) {
 		return nil, err
 	}
 	var before, after unix.Stat_t
-	if unix.Fstat(int(h.file.Fd()), &before) != nil || filesystem.Identity(before) != h.stamp {
+	if unix.Fstat(int(h.file.Fd()), &before) != nil || filesystemclient.Identity(before) != h.stamp {
 		return nil, domain.ErrIdentity
 	}
 	data := make([]byte, int(h.stamp.Size)+1)
 	n, err := h.file.ReadAt(data, 0)
-	if n != int(h.stamp.Size) || err != io.EOF || unix.Fstat(int(h.file.Fd()), &after) != nil || filesystem.Identity(after) != h.stamp {
+	if n != int(h.stamp.Size) || err != io.EOF || unix.Fstat(int(h.file.Fd()), &after) != nil || filesystemclient.Identity(after) != h.stamp {
 		return nil, domain.ErrIdentity
 	}
 	if err := r.check(); err != nil {

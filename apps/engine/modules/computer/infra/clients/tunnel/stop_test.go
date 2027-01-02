@@ -17,7 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 func TestStopEndsAClientThatIgnoresTerm(t *testing.T) {
@@ -97,13 +97,27 @@ type scripted struct {
 
 func script(t *testing.T, anchorEnds bool, answers ...error) *scripted {
 	t.Helper()
-	s, err := New(Config{Root: "/r", Home: "/h", Temp: "/t", Anchor: []string{"/a"}})
+	s, err := New(Config{
+		Root:   "/r",
+		Home:   "/h",
+		Temp:   "/t",
+		Anchor: []string{"/a"},
+	})
 	must(t, err)
-	f := &scripted{supervisor: s, ended: make(chan struct{}), now: time.Unix(1000, 0), answers: answers}
-	f.run = &run{process: &process{group: 4321, ended: f.ended, reap: func() tunnel.Exit {
-		f.events = append(f.events, "reap")
-		return tunnel.Exit{}
-	}}}
+	f := &scripted{
+		supervisor: s,
+		ended:      make(chan struct{}),
+		now:        time.Unix(1000, 0),
+		answers:    answers,
+	}
+	f.run = &run{process: &process{
+		group: 4321,
+		ended: f.ended,
+		reap: func() tunnel.Exit {
+			f.events = append(f.events, "reap")
+			return tunnel.Exit{}
+		},
+	}}
 	s.current = f.run
 	s.system.now = func() time.Time { return f.now }
 	s.system.after = func(d time.Duration) <-chan time.Time {
@@ -199,8 +213,8 @@ func TestStopKeepsTheAnchorItCouldNotEnd(t *testing.T) {
 	if err := f.supervisor.Stop(); !errors.Is(err, errStopUnconfirmed) {
 		t.Fatal(err)
 	}
-	refusal(t, "configure", f.supervisor.Configure(context.Background(), client.TunnelConfiguration{}), errStopUnconfirmed.Code())
-	_, err := f.supervisor.Start(context.Background(), client.TunnelStart{})
+	refusal(t, "configure", f.supervisor.Configure(context.Background(), clientport.TunnelConfiguration{}), errStopUnconfirmed.Code())
+	_, err := f.supervisor.Start(context.Background(), clientport.TunnelStart{})
 	refusal(t, "start", err, errStopUnconfirmed.Code())
 	if len(f.events) != 0 || !f.supervisor.State().Unresolved {
 		t.Fatal(f.events, f.supervisor.State())

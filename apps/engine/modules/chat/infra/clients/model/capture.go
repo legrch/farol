@@ -34,13 +34,19 @@ func CaptureBrowser(capture selection.Capture, source BrowserSource, nowMillis u
 		return BrowserCapture{}, err
 	}
 	resolved, err := selection.Resolve(snapshot, snapshot.Scope, nowMillis, selection.Request{
-		Slug: capture.Selection.ModelID, Effort: capture.Selection.Effort,
+		Slug:         capture.Selection.ModelID,
+		Effort:       capture.Selection.Effort,
 		Requirements: selection.Requirements{Text: true},
 	})
 	if err != nil {
 		return BrowserCapture{}, err
 	}
-	return BrowserCapture{capture: capture, source: source, resolved: resolved, valid: true}, nil
+	return BrowserCapture{
+		capture:  capture,
+		source:   source,
+		resolved: resolved,
+		valid:    true,
+	}, nil
 }
 
 // RecheckBrowser is a first-dispatch correlation check, not account authority or
@@ -83,14 +89,31 @@ func browserSnapshot(capture selection.Capture, source BrowserSource, nowMillis 
 	// browser text-turn protocol. It says nothing about provider entitlement,
 	// image/tool support, subscription inference or current live public controls.
 	snapshot := selection.Snapshot{
-		Scope: selection.Scope{Route: selection.Route{Provider: "farol", Backend: selection.BrowserChat, Billing: selection.Plan}, AccountID: s.AccountID},
-		Epoch: a.Revision, Revision: capture.Resolution.ConfigSHA256,
-		ObservedAtMillis: o.ObservedAtMillis, ExpiresAtMillis: o.ExpiresAtMillis,
-		Source: selection.Browser, Complete: true,
+		Scope: selection.Scope{
+			Route: selection.Route{
+				Provider: "farol",
+				Backend:  selection.BrowserChat,
+				Billing:  selection.Plan,
+			},
+			AccountID: s.AccountID,
+		},
+		Epoch:            a.Revision,
+		Revision:         capture.Resolution.ConfigSHA256,
+		ObservedAtMillis: o.ObservedAtMillis,
+		ExpiresAtMillis:  o.ExpiresAtMillis,
+		Source:           selection.Browser,
+		Complete:         true,
 		Entries: []selection.Entry{{
-			Slug: s.ModelID, DisplayName: s.ModelID, Efforts: []string{s.Effort},
-			Capabilities: selection.Capabilities{Text: selection.Yes, Image: selection.Unknown, Tools: selection.Unknown,
-				Revision: capture.Resolution.TranslationID, Provenance: "farol-browser-text-turn-v1"},
+			Slug:        s.ModelID,
+			DisplayName: s.ModelID,
+			Efforts:     []string{s.Effort},
+			Capabilities: selection.Capabilities{
+				Text:       selection.Yes,
+				Image:      selection.Unknown,
+				Tools:      selection.Unknown,
+				Revision:   capture.Resolution.TranslationID,
+				Provenance: "farol-browser-text-turn-v1",
+			},
 		}},
 	}
 	if selection.ValidateSnapshot(snapshot) != nil {

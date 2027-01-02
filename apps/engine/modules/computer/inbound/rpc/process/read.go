@@ -12,7 +12,8 @@ import (
 )
 
 var reading = invocation.Call[wire.ComputerConnectorProcessRead, *computerv1.ConnectorProcessResult]{
-	Response: "ComputerConnectorProcessResult", Ended: ended[wire.ComputerConnectorProcessRead],
+	Response: "ComputerConnectorProcessResult",
+	Ended:    ended[wire.ComputerConnectorProcessRead],
 }
 
 // Read reads one window of each output of a command.
@@ -20,7 +21,11 @@ func (s *Server) Read(ctx context.Context, in *computerv1.ConnectorProcessRead) 
 	stdout, stdoutOK := offset(in.GetStdoutOffset())
 	stderr, stderrOK := offset(in.GetStderrOffset())
 	full := s.slot != nil && s.slot.Commands() == authority.FullCommands
-	window := process.Window{Tail: in.GetTail(), StdoutOffset: stdout, StderrOffset: stderr}
+	window := process.Window{
+		Tail:         in.GetTail(),
+		StdoutOffset: stdout,
+		StderrOffset: stderr,
+	}
 	// Without full access a request may not so much as name a tail, even a false one.
 	if !stdoutOK || !stderrOK || !full && in.Tail != nil || !window.Admits(full) {
 		return nil, errRequest
@@ -28,8 +33,11 @@ func (s *Server) Read(ctx context.Context, in *computerv1.ConnectorProcessRead) 
 	if err := s.check(ctx, execution(in.GetExecution())); err != nil {
 		return nil, err
 	}
-	out, err := s.commands().Read(ctx, processsvc.ReadQuery{OperationID: in.GetOperationId(),
-		Handle: in.GetHandle(), Window: window})
+	out, err := s.commands().Read(ctx, processsvc.ReadQuery{
+		OperationID: in.GetOperationId(),
+		Handle:      in.GetHandle(),
+		Window:      window,
+	})
 	if err != nil {
 		return nil, err
 	}

@@ -22,15 +22,37 @@ type harness struct {
 
 // arrange is a compaction whose summary is kept, with its original.
 func arrange(t *testing.T) *harness {
-	h := &harness{t: t, store: newMemory(), out: &outside{fail: map[string]error{}}, traces: &traces{
-		attempts: map[string]session.Attempt{},
-		summaries: map[string]session.Summary{request.OperationID: {OperationID: request.OperationID, Binding: binding,
-			ProviderOperationID: "provider-1", SourceCursor: "cursor-1",
-			Content: session.Content{Goal: "goal", NextSafeStep: "continue"}}},
-	}}
-	h.store.originals[binding.TaskID+"/"+request.OperationID] = session.Original{OperationID: request.OperationID,
-		Binding: binding, Source: request.Source, SourceBoundary: request.SourceBoundary}
-	h.service = New(Deps{Store: h.store, Traces: h.traces, Fences: &fences{}, Clock: h.out, IDs: h.out})
+	h := &harness{
+		t:     t,
+		store: newMemory(),
+		out:   &outside{fail: map[string]error{}},
+		traces: &traces{
+			attempts: map[string]session.Attempt{},
+			summaries: map[string]session.Summary{request.OperationID: {
+				OperationID:         request.OperationID,
+				Binding:             binding,
+				ProviderOperationID: "provider-1",
+				SourceCursor:        "cursor-1",
+				Content: session.Content{
+					Goal:         "goal",
+					NextSafeStep: "continue",
+				},
+			}},
+		},
+	}
+	h.store.originals[binding.TaskID+"/"+request.OperationID] = session.Original{
+		OperationID:    request.OperationID,
+		Binding:        binding,
+		Source:         request.Source,
+		SourceBoundary: request.SourceBoundary,
+	}
+	h.service = New(Deps{
+		Store:  h.store,
+		Traces: h.traces,
+		Fences: &fences{},
+		Clock:  h.out,
+		IDs:    h.out,
+	})
 	return h
 }
 
@@ -91,7 +113,10 @@ func (h *harness) envelope(s session.Session) session.Envelope {
 		h.t.Fatal(err)
 	}
 	c, err := session.NewEnvelope(s, valid, session.Metadata{
-		CheckpointID: "checkpoint-1", ProviderOperationID: "provider-1", SourceCursor: "cursor-1", CreatedAt: 1000,
+		CheckpointID:        "checkpoint-1",
+		ProviderOperationID: "provider-1",
+		SourceCursor:        "cursor-1",
+		CreatedAt:           1000,
 	})
 	if err != nil {
 		h.t.Fatal(err)
@@ -137,7 +162,10 @@ func TestSettle(t *testing.T) {
 		"a kept summary becomes the checkpoint": {session.CheckpointRequested, nil, nil, session.DurablyStored, "", []string{"known"}},
 		"what the records cannot say stays": {session.CheckpointRequested, func(h *harness) {
 			delete(h.traces.summaries, request.OperationID)
-			h.traces.attempts[request.OperationID] = session.Attempt{OperationID: request.OperationID, Phase: session.PossibleSend}
+			h.traces.attempts[request.OperationID] = session.Attempt{
+				OperationID: request.OperationID,
+				Phase:       session.PossibleSend,
+			}
 		}, nil, session.CheckpointRequested, "", []string{"known"}},
 		"a record that cannot be read concludes nothing": {session.CheckpointRequested, func(h *harness) { h.store.fail = "source" },
 			nil, session.CheckpointRequested, "", []string{"known"}},
@@ -301,10 +329,18 @@ func TestACompactionEndsOnlyUnderItsOwnLease(t *testing.T) {
 		"another holds it": {command, func(h *harness) { h.store.leased[binding.TaskID] = true }, inProgress},
 		"another request":  {other, func(*harness) {}, transitionFailed},
 		"another request that was admitted": {other, func(h *harness) {
-			h.store.admissions[binding.TaskID+"/1"] = session.Admission{Binding: binding, SourceEpoch: 1, Request: request}
+			h.store.admissions[binding.TaskID+"/1"] = session.Admission{
+				Binding:     binding,
+				SourceEpoch: 1,
+				Request:     request,
+			}
 		}, admissionConflict},
 		"another owner": {foreign, func(h *harness) {
-			h.store.admissions[binding.TaskID+"/1"] = session.Admission{Binding: binding, SourceEpoch: 1, Request: request}
+			h.store.admissions[binding.TaskID+"/1"] = session.Admission{
+				Binding:     binding,
+				SourceEpoch: 1,
+				Request:     request,
+			}
 		}, bindingConflict},
 		"a lease that is not given back": {command, func(h *harness) { h.store.fail = "release" }, repositoryFailed},
 	} {

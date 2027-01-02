@@ -31,13 +31,29 @@ func TestARealCodexInterruptsOnlyTheTurnThatIsNamed(t *testing.T) {
 	real.call("initialize", map[string]any{"clientInfo": map[string]any{"name": "probe", "version": "1"}}).ok(t)
 	real.send(map[string]any{"method": "initialized"})
 	var started struct {
-		Thread struct{ ID string }
+		Thread struct {
+			ID string
+		}
 	}
-	real.call("thread/start", map[string]any{"cwd": real.work, "approvalPolicy": "never", "sandbox": "read-only"}).into(t, &started)
+	real.call("thread/start", map[string]any{
+		"cwd":            real.work,
+		"approvalPolicy": "never",
+		"sandbox":        "read-only",
+	}).into(t, &started)
 	thread := started.Thread.ID
 	turn := func() string {
-		var made struct{ Turn struct{ ID string } }
-		real.call("turn/start", map[string]any{"threadId": thread, "input": []any{map[string]any{"type": "text", "text": "hello"}}}).into(t, &made)
+		var made struct {
+			Turn struct {
+				ID string
+			}
+		}
+		real.call("turn/start", map[string]any{
+			"threadId": thread,
+			"input": []any{map[string]any{
+				"type": "text",
+				"text": "hello",
+			}},
+		}).into(t, &made)
 		return made.Turn.ID
 	}
 	ended := turn()
@@ -49,8 +65,14 @@ func TestARealCodexInterruptsOnlyTheTurnThatIsNamed(t *testing.T) {
 		t.Fatal("no second turn")
 	}
 	time.Sleep(time.Second)
-	for name, named := range map[string]string{"the ended turn": ended, "an invented turn": "019b0000-0000-7000-8000-000000000000"} {
-		answer := real.call("turn/interrupt", map[string]any{"threadId": thread, "turnId": named})
+	for name, named := range map[string]string{
+		"the ended turn":   ended,
+		"an invented turn": "019b0000-0000-7000-8000-000000000000",
+	} {
+		answer := real.call("turn/interrupt", map[string]any{
+			"threadId": thread,
+			"turnId":   named,
+		})
 		want := fmt.Sprintf("expected active turn id %s but found %s", named, running)
 		if answer.Error == nil || answer.Error.Code != -32600 || answer.Error.Message != want {
 			t.Fatalf("interrupt of %s: %+v %s", name, answer.Error, answer.Result)
@@ -60,7 +82,10 @@ func TestARealCodexInterruptsOnlyTheTurnThatIsNamed(t *testing.T) {
 			t.Fatal(name, "ended the running turn", status)
 		}
 	}
-	real.call("turn/interrupt", map[string]any{"threadId": thread, "turnId": running}).ok(t)
+	real.call("turn/interrupt", map[string]any{
+		"threadId": thread,
+		"turnId":   running,
+	}).ok(t)
 	status, seen := real.turn("turn/completed", running, 10*time.Second)
 	if !seen || status != "interrupted" {
 		t.Fatal("interrupt of the running turn", status, seen)
@@ -77,7 +102,10 @@ type realAnswer struct {
 		Message string `json:"message"`
 	} `json:"error"`
 	Params struct {
-		Turn struct{ ID, Status string } `json:"turn"`
+		Turn struct {
+			ID     string
+			Status string
+		} `json:"turn"`
 	} `json:"params"`
 }
 
@@ -149,7 +177,12 @@ stream_max_retries = 0
 	if err := command.Start(); err != nil {
 		t.Fatal(err)
 	}
-	c := &realCodex{t: t, work: work, input: input, lines: make(chan realAnswer, 1024)}
+	c := &realCodex{
+		t:     t,
+		work:  work,
+		input: input,
+		lines: make(chan realAnswer, 1024),
+	}
 	read := make(chan struct{})
 	go func() {
 		defer close(read)
@@ -212,7 +245,11 @@ func (c *realCodex) next(end <-chan time.Time) (realAnswer, bool) {
 func (c *realCodex) call(method string, params any) realAnswer {
 	c.t.Helper()
 	c.asked++
-	c.send(map[string]any{"id": c.asked, "method": method, "params": params})
+	c.send(map[string]any{
+		"id":     c.asked,
+		"method": method,
+		"params": params,
+	})
 	for end := time.After(20 * time.Second); ; {
 		line, read := c.next(end)
 		if !read {
@@ -265,10 +302,25 @@ func standInModel(t *testing.T) string {
 			}
 			return
 		}
-		event("response.output_item.done", map[string]any{"output_index": 0, "item": map[string]any{"type": "message", "role": "assistant", "id": "m1",
-			"content": []any{map[string]any{"type": "output_text", "text": "done"}}}})
-		event("response.completed", map[string]any{"response": map[string]any{"id": "r1", "usage": map[string]any{
-			"input_tokens": 1, "input_tokens_details": nil, "output_tokens": 1, "output_tokens_details": nil, "total_tokens": 2}}})
+		event("response.output_item.done", map[string]any{
+			"output_index": 0,
+			"item": map[string]any{
+				"type":    "message",
+				"role":    "assistant",
+				"id":      "m1",
+				"content": []any{map[string]any{"type": "output_text", "text": "done"}},
+			},
+		})
+		event("response.completed", map[string]any{"response": map[string]any{
+			"id": "r1",
+			"usage": map[string]any{
+				"input_tokens":          1,
+				"input_tokens_details":  nil,
+				"output_tokens":         1,
+				"output_tokens_details": nil,
+				"total_tokens":          2,
+			},
+		}})
 	}))
 	t.Cleanup(func() { close(released); server.Close() })
 	return server.URL

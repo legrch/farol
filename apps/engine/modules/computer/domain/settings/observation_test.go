@@ -12,7 +12,13 @@ import (
 
 func TestObserve(t *testing.T) {
 	d := rich(t)
-	seen := Sighting{State: "authenticated", Profile: "p", RuntimeGeneration: "r", BuildID: strings.Repeat("c", 64), Protocol: "v"}
+	seen := Sighting{
+		State:             "authenticated",
+		Profile:           "p",
+		RuntimeGeneration: "r",
+		BuildID:           strings.Repeat("c", 64),
+		Protocol:          "v",
+	}
 	next := made(t, Observe(seen, docTime, false), d)
 	if !next.Flag("setup.chatgpt.configured") || next.Count("setup.chatgpt.verified.configRevision") != 1 || next.Count("revision") != 11 {
 		t.Fatal("authenticated")
@@ -33,9 +39,30 @@ func TestObserve(t *testing.T) {
 }
 
 func TestAStatedObservationIsRead(t *testing.T) {
-	seen, err := SightingOf(document.New(document.Pair{Key: "state", Value: "authenticated"}, document.Pair{Key: "profile", Value: "p"},
-		document.Pair{Key: "runtimeGeneration", Value: "r"}, document.Pair{Key: "buildId", Value: "b"}, document.Pair{Key: "protocol", Value: "v"}))
-	if err != nil || seen != (Sighting{State: "authenticated", Profile: "p", RuntimeGeneration: "r", BuildID: "b", Protocol: "v"}) {
+	seen, err := SightingOf(document.New(document.Pair{
+		Key:   "state",
+		Value: "authenticated",
+	}, document.Pair{
+		Key:   "profile",
+		Value: "p",
+	},
+		document.Pair{
+			Key:   "runtimeGeneration",
+			Value: "r",
+		}, document.Pair{
+			Key:   "buildId",
+			Value: "b",
+		}, document.Pair{
+			Key:   "protocol",
+			Value: "v",
+		}))
+	if err != nil || seen != (Sighting{
+		State:             "authenticated",
+		Profile:           "p",
+		RuntimeGeneration: "r",
+		BuildID:           "b",
+		Protocol:          "v",
+	}) {
 		t.Fatal(seen, err)
 	}
 	if _, err := SightingOf(nil); err == nil {

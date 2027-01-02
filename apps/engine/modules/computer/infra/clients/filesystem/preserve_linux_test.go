@@ -11,22 +11,34 @@ import (
 	"strconv"
 	"testing"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/pkg/descriptor"
-	"golang.org/x/sys/unix"
 )
 
 // editNote edits note.md of d from "old" to "new" with the native producer.
-func editNote(d client.Descriptor) error {
-	return mutateNote(d, mutation.Edit{RelativePath: "note.md", ExpectedSHA256: digest.Of([]byte("old")), Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}})
+func editNote(d clientport.Descriptor) error {
+	return mutateNote(d, mutation.Edit{
+		RelativePath:   "note.md",
+		ExpectedSHA256: digest.Of([]byte("old")),
+		Edits: []mutation.TextEdit{{
+			OldText: "old",
+			NewText: "new",
+		}},
+	})
 }
 
-func mutateNote(d client.Descriptor, operation mutation.Operation) error {
-	request := client.MutationRequest{
-		Workspace:     client.MutationDescriptor{WorkspaceID: d.WorkspaceID, Root: d.Root, ApprovedRoot: d.ApprovedRoot},
+func mutateNote(d clientport.Descriptor, operation mutation.Operation) error {
+	request := clientport.MutationRequest{
+		Workspace: clientport.MutationDescriptor{
+			WorkspaceID:  d.WorkspaceID,
+			Root:         d.Root,
+			ApprovedRoot: d.ApprovedRoot,
+		},
 		Operation:     operation,
 		BeforePublish: func(context.Context) error { return nil },
 		WithPublication: func(_ context.Context, publish func() error) error {
@@ -41,7 +53,7 @@ func mutateNote(d client.Descriptor, operation mutation.Operation) error {
 	return err
 }
 
-func noteFixture(t *testing.T) (client.Descriptor, string) {
+func noteFixture(t *testing.T) (clientport.Descriptor, string) {
 	t.Helper()
 	d := fixture(t)
 	put(t, d, "note.md", []byte("old"))
@@ -73,8 +85,9 @@ func attribute(t *testing.T, path, name string) []byte {
 func accessList(named uint32) []byte {
 	value := binary.LittleEndian.AppendUint32(nil, 2)
 	for _, entry := range []struct {
-		tag, rights uint16
-		id          uint32
+		tag    uint16
+		rights uint16
+		id     uint32
 	}{{0x01, 6, ^uint32(0)}, {0x02, 6, named}, {0x04, 4, ^uint32(0)}, {0x10, 6, ^uint32(0)}, {0x20, 0, ^uint32(0)}} {
 		value = binary.LittleEndian.AppendUint16(value, entry.tag)
 		value = binary.LittleEndian.AppendUint16(value, entry.rights)
@@ -109,7 +122,11 @@ func statOf(t *testing.T, path string) unix.Stat_t {
 
 func TestEditKeepsExtendedAttributes(t *testing.T) {
 	d, path := noteFixture(t)
-	values := map[string][]byte{"user.xdg.tags": []byte("work,later"), "user.xdg.comment": []byte("kept"), "user.empty": {}}
+	values := map[string][]byte{
+		"user.xdg.tags":    []byte("work,later"),
+		"user.xdg.comment": []byte("kept"),
+		"user.empty":       {},
+	}
 	for name, value := range values {
 		if err := unix.Setxattr(path, name, value, 0); err != nil {
 			t.Fatal(err)
@@ -242,8 +259,13 @@ func TestReadAttributesIsBounded(t *testing.T) {
 
 func TestAttributeKinds(t *testing.T) {
 	for name, want := range map[string]attributeKind{
-		"user.xdg.tags": attributeDescribes, "security.selinux": attributeGuards, "security.capability": attributeGuards,
-		posixAccessList: attributeGuards, "system.nfs4_acl": attributeGuards, "security.ima": attributeSystem, "security.evm": attributeSystem,
+		"user.xdg.tags":       attributeDescribes,
+		"security.selinux":    attributeGuards,
+		"security.capability": attributeGuards,
+		posixAccessList:       attributeGuards,
+		"system.nfs4_acl":     attributeGuards,
+		"security.ima":        attributeSystem,
+		"security.evm":        attributeSystem,
 	} {
 		if got := classifyAttribute(name); got != want {
 			t.Fatal(name, got)
@@ -258,7 +280,10 @@ func TestAttributeKinds(t *testing.T) {
 		{keptMetadata{mode: 0640}, true},
 		{keptMetadata{mode: 0604}, true},
 		{keptMetadata{mode: unix.S_ISGID | 0755}, true},
-		{keptMetadata{mode: 0644, attributes: []extendedAttribute{{name: posixAccessList}}}, true},
+		{keptMetadata{
+			mode:       0644,
+			attributes: []extendedAttribute{{name: posixAccessList}},
+		}, true},
 	} {
 		if groupDecides(c.kept) != c.decides {
 			t.Fatalf("group of %o", c.kept.mode)
@@ -272,7 +297,11 @@ func TestEditUnderADefaultListThatTakesFromTheOwner(t *testing.T) {
 	for name, test := range map[string]struct {
 		owner   byte
 		refused bool
-	}{"no search": {owner: 6}, "no write": {owner: 5}, "no read": {owner: 3, refused: true}} {
+	}{
+		"no search": {owner: 6},
+		"no write":  {owner: 5},
+		"no read":   {owner: 3, refused: true},
+	} {
 		t.Run(name, func(t *testing.T) {
 			d, path := noteFixture(t)
 			if err := unix.Setxattr(path, "user.xdg.tags", []byte("shared"), 0); err != nil {
@@ -315,7 +344,11 @@ func TestRemoveUnderADefaultListThatTakesFromTheOwner(t *testing.T) {
 	for name, test := range map[string]struct {
 		owner   byte
 		refused bool
-	}{"no search": {owner: 6}, "no write": {owner: 5}, "no read": {owner: 3, refused: true}} {
+	}{
+		"no search": {owner: 6},
+		"no write":  {owner: 5},
+		"no read":   {owner: 3, refused: true},
+	} {
 		t.Run(name, func(t *testing.T) {
 			d, path := noteFixture(t)
 			list := accessList(65534)
@@ -323,7 +356,10 @@ func TestRemoveUnderADefaultListThatTakesFromTheOwner(t *testing.T) {
 			if err := unix.Setxattr(d.Root, "system.posix_acl_default", list, 0); err != nil {
 				t.Skip("the temporary directory takes no access lists:", err)
 			}
-			err := mutateNote(d, mutation.Remove{RelativePath: "note.md", ExpectedSHA256: digest.Of([]byte("old"))})
+			err := mutateNote(d, mutation.Remove{
+				RelativePath:   "note.md",
+				ExpectedSHA256: digest.Of([]byte("old")),
+			})
 			if test.refused {
 				nativeCode(t, err, "WORKSPACE_PATH_REFUSED")
 			} else if err != nil {
@@ -347,7 +383,9 @@ func TestRemoveUnderADefaultListThatTakesFromTheOwner(t *testing.T) {
 
 // A kernel without renameat2 is a refusal with no effect, never an unknown
 // outcome. The answer is injected: no such kernel is available to a test.
-type missingRenameFS struct{ *fakeMutationFS }
+type missingRenameFS struct {
+	*fakeMutationFS
+}
 
 func (missingRenameFS) swap(int, string, int, string) error {
 	return descriptor.Unimplemented(unix.ENOSYS)
@@ -360,11 +398,19 @@ func (missingRenameFS) moveExclusive(int, string, int, string) error {
 func TestMutationMissingRenameRefusesWithoutEffect(t *testing.T) {
 	hash := digest.Of([]byte("old"))
 	for _, c := range []struct {
-		name, code string
-		op         mutation.Operation
+		name string
+		code string
+		op   mutation.Operation
 	}{
-		{"exchange", "WORKSPACE_PATH_REFUSED", mutation.Write{RelativePath: "note.md", Content: "new", ExpectedSHA256: &hash}},
-		{"exclusive", "WORKSPACE_MUTATION_CONFLICT", mutation.Remove{RelativePath: "note.md", ExpectedSHA256: hash}},
+		{"exchange", "WORKSPACE_PATH_REFUSED", mutation.Write{
+			RelativePath:   "note.md",
+			Content:        "new",
+			ExpectedSHA256: &hash,
+		}},
+		{"exclusive", "WORKSPACE_MUTATION_CONFLICT", mutation.Remove{
+			RelativePath:   "note.md",
+			ExpectedSHA256: hash,
+		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			m, f := fakeMutable()

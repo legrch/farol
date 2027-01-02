@@ -24,7 +24,10 @@ func TestSendEnd(t *testing.T) {
 	stored := func(phase Phase, code string, dispatch Dispatch) Session {
 		s := New(Binding{})
 		s.phase, s.blockedCode = phase, &code
-		s.operation = &Operation{Request: Request{OperationID: "sent"}, SummaryDispatch: dispatch}
+		s.operation = &Operation{
+			Request:         Request{OperationID: "sent"},
+			SummaryDispatch: dispatch,
+		}
 		return s
 	}
 	for name, c := range map[string]struct {

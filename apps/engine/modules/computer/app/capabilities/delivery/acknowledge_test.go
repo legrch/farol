@@ -150,11 +150,27 @@ func TestAnEndedRequestNeitherObservesNorAcknowledges(t *testing.T) {
 	ended, cancel := context.WithCancel(ctx)
 	cancel()
 	owner, _, _, port := commands(t, "pending")
-	port.snapshot.Pending = &delivery.Pending{Backend: "go-owner-v2", OperationID: saved, ProfileID: profile, WorkspaceID: folderA,
-		RelativePath: "notes/a.txt", ComputerGeneration: port.snapshot.Current.Generation,
-		BeforeSHA256: strings.Repeat("f", 64), SubmittedAt: "2026-10-04T08:59:00.000Z"}
-	port.out = &mutation.Outcome{OperationID: saved, WorkspaceID: folderA, ComputerGeneration: port.snapshot.Current.Generation,
-		Phase: "failed", Publication: "durable", Failure: &mutation.Failure{Code: "WORKSPACE_MUTATION_CONFLICT", Source: "operation-store"}}
+	port.snapshot.Pending = &delivery.Pending{
+		Backend:            "go-owner-v2",
+		OperationID:        saved,
+		ProfileID:          profile,
+		WorkspaceID:        folderA,
+		RelativePath:       "notes/a.txt",
+		ComputerGeneration: port.snapshot.Current.Generation,
+		BeforeSHA256:       strings.Repeat("f", 64),
+		SubmittedAt:        "2026-10-04T08:59:00.000Z",
+	}
+	port.out = &mutation.Outcome{
+		OperationID:        saved,
+		WorkspaceID:        folderA,
+		ComputerGeneration: port.snapshot.Current.Generation,
+		Phase:              "failed",
+		Publication:        "durable",
+		Failure: &mutation.Failure{
+			Code:   "WORKSPACE_MUTATION_CONFLICT",
+			Source: "operation-store",
+		},
+	}
 	observe := func(c context.Context) connector.Outcome {
 		result, err := owner.Observe(c, foldersvc.ObserveCommand{OperationID: saved})
 		if err != nil {

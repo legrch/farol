@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -21,7 +21,11 @@ func TestResumeConnectorReadsBackAndNeverWrites(t *testing.T) {
 
 func TestResumeConnectorRefusesAChangedRevision(t *testing.T) {
 	s := publishedStore()
-	c, err := New(Deps{Store: &moving{s}, ProfileID: "profile", Clock: fixedClock{}})
+	c, err := New(Deps{
+		Store:     &moving{s},
+		ProfileID: "profile",
+		Clock:     fixedClock{},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,10 +37,10 @@ func TestResumeConnectorRefusesAChangedRevision(t *testing.T) {
 }
 
 func TestResumeConnectorRefusals(t *testing.T) {
-	for name, arrange := range map[string]func(*memberStore, *capability.ConnectorLaunch){
-		"profile": func(_ *memberStore, in *capability.ConnectorLaunch) { in.Host.ProfileID = "other" },
-		"absent":  func(s *memberStore, _ *capability.ConnectorLaunch) { s.live = nil },
-		"status failure": func(s *memberStore, _ *capability.ConnectorLaunch) {
+	for name, arrange := range map[string]func(*memberStore, *capabilityport.ConnectorLaunch){
+		"profile": func(_ *memberStore, in *capabilityport.ConnectorLaunch) { in.Host.ProfileID = "other" },
+		"absent":  func(s *memberStore, _ *capabilityport.ConnectorLaunch) { s.live = nil },
+		"status failure": func(s *memberStore, _ *capabilityport.ConnectorLaunch) {
 			s.statusErr = map[int]error{1: authority.Fail("WORKSPACE_REQUEST_CANCELLED", "native-workspace")}
 		},
 	} {
@@ -51,7 +55,9 @@ func TestResumeConnectorRefusals(t *testing.T) {
 }
 
 // moving is a Store that another writer changes after the participant is read.
-type moving struct{ *memberStore }
+type moving struct {
+	*memberStore
+}
 
 func (s *moving) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
 	err := s.memberStore.WithSnapshot(ctx, id, inspect)

@@ -15,7 +15,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -31,24 +31,24 @@ const (
 )
 
 var (
-	_ capability.KeyReservation       = (*Capability)(nil)
-	_ capability.StartReservation     = (*Capability)(nil)
-	_ capability.ChangeReservation    = (*Capability)(nil)
-	_ capability.AuthorityReservation = (*Capability)(nil)
+	_ capabilityport.KeyReservation       = (*Capability)(nil)
+	_ capabilityport.StartReservation     = (*Capability)(nil)
+	_ capabilityport.ChangeReservation    = (*Capability)(nil)
+	_ capabilityport.AuthorityReservation = (*Capability)(nil)
 )
 
 // Deps are the owners around the reservation.
 type Deps struct {
-	Desktop capability.Admissions
+	Desktop capabilityport.Admissions
 	// Slot is the connector's one task, which a change of the key takes beside
 	// the reservation.
-	Slot  capability.AuthoritySlot
-	Stops capability.OriginalStops
+	Slot  capabilityport.AuthoritySlot
+	Stops capabilityport.OriginalStops
 	// Starts is the owner of the connector's starts and stops. It is composed
 	// after this one.
-	Starts capability.AuthorityStarts
+	Starts capabilityport.AuthorityStarts
 	// Records hold the document that a refusal shows.
-	Records capability.AuthorityRecords
+	Records capabilityport.AuthorityRecords
 }
 
 // Capability is the one owner of the reservation. A nil one is no owner, and
@@ -57,15 +57,19 @@ type Capability struct {
 	deps Deps
 	// mu guards the reservation: the token of the hold that has it, zero where
 	// it is free, the tokens given out, and who holds it for what.
-	mu             gate.Lock
-	current, holds uint64
-	holder         capability.Holder
-	running        admission.Command
+	mu      gate.Lock
+	current uint64
+	holds   uint64
+	holder  capabilityport.Holder
+	running admission.Command
 }
 
 // New composes the owner. Nothing is read or written.
 func New(deps Deps) *Capability {
-	return &Capability{deps: deps, mu: gate.New()}
+	return &Capability{
+		deps: deps,
+		mu:   gate.New(),
+	}
 }
 
 func (s *Capability) taken() bool {
@@ -75,11 +79,14 @@ func (s *Capability) taken() bool {
 }
 
 // try takes the reservation where it is free.
-func (s *Capability) try(holder capability.Holder, command admission.Command) (func(), capability.Held) {
+func (s *Capability) try(holder capabilityport.Holder, command admission.Command) (func(), capabilityport.Held) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.current != 0 {
-		return nil, capability.Held{HeldBy: s.holder, Running: s.running}
+		return nil, capabilityport.Held{
+			HeldBy:  s.holder,
+			Running: s.running,
+		}
 	}
 	s.holds++
 	token := s.holds
@@ -92,7 +99,7 @@ func (s *Capability) try(holder capability.Holder, command admission.Command) (f
 			return
 		}
 		s.current, s.holder, s.running = 0, "", ""
-	}, capability.Held{}
+	}, capabilityport.Held{}
 }
 
 func (s *Capability) answer(ctx context.Context, status connector.RecordStatus, code string) connector.Recorded {
@@ -100,7 +107,11 @@ func (s *Capability) answer(ctx context.Context, status connector.RecordStatus, 
 	if s.deps.Records != nil {
 		shown = s.deps.Records.Current(ctx)
 	}
-	return connector.Recorded{Status: status, Code: code, Document: shown}
+	return connector.Recorded{
+		Status:   status,
+		Code:     code,
+		Document: shown,
+	}
 }
 
 func (s *Capability) refused(ctx context.Context, code string) connector.Recorded {

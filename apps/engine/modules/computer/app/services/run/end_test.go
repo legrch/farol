@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/pkg/fake"
 )
 
@@ -19,13 +19,19 @@ type scripted struct {
 	mu    sync.Mutex
 	asked []string
 
-	greet, flush, drain, prepare, tell, connect, disconnect func(context.Context) error
+	greet      func(context.Context) error
+	flush      func(context.Context) error
+	drain      func(context.Context) error
+	prepare    func(context.Context) error
+	tell       func(context.Context) error
+	connect    func(context.Context) error
+	disconnect func(context.Context) error
 	// told are the facts it was given, until the limit of its last stop.
-	told  []client.HostFacts
+	told  []clientport.HostFacts
 	until time.Time
 	// leaves says whether the end of the input makes it leave, with exit.
 	leaves bool
-	exit   client.EngineExit
+	exit   clientport.EngineExit
 
 	exited chan struct{}
 	once   sync.Once
@@ -48,7 +54,10 @@ func (s *scripted) Kill() {
 func start(t *testing.T, engine *scripted) (*Session, *fake.Timers) {
 	t.Helper()
 	timers := &fake.Timers{}
-	started, err := For(New(Deps{Engines: engine, Timers: timers}), nil).Start(context.Background(), StartCommand{})
+	started, err := For(New(Deps{
+		Engines: engine,
+		Timers:  timers,
+	}), nil).Start(context.Background(), StartCommand{})
 	if err != nil || started == nil || started.ProfileID != "p" || started.BuildID != "b" {
 		t.Fatal(started, err)
 	}
@@ -82,12 +91,30 @@ func TestAnEndThatIsNotConfirmed(t *testing.T) {
 		err   string
 	}{
 		"the flush is never answered": {edit: func(s *scripted) { s.flush = hang }, fired: []int{0}, steps: whole},
-		"the close is never answered": {edit: func(s *scripted) { s.drain = hang }, fired: []int{1}, steps: whole, err: CodeUnconfirmed},
-		"the close is not drained":    {edit: func(s *scripted) { s.drain = refused }, steps: whole, err: CodeUnconfirmed},
-		"the engine never leaves": {edit: func(s *scripted) { s.leaves = false }, fired: []int{2},
-			steps: append(slices.Clone(whole), "kill"), err: CodeUnconfirmed},
+		"the close is never answered": {
+			edit:  func(s *scripted) { s.drain = hang },
+			fired: []int{1},
+			steps: whole,
+			err:   CodeUnconfirmed,
+		},
+		"the close is not drained": {edit: func(s *scripted) { s.drain = refused }, steps: whole, err: CodeUnconfirmed},
+		"the engine never leaves": {
+			edit:  func(s *scripted) { s.leaves = false },
+			fired: []int{2},
+			steps: append(slices.Clone(whole), "kill"),
+			err:   CodeUnconfirmed,
+		},
 		"another exit code": {edit: func(s *scripted) { s.exit.Code = 1 }, steps: whole, err: CodeUnconfirmed},
-		"a signal":          {edit: func(s *scripted) { s.exit = client.EngineExit{Code: -1, Signalled: true} }, steps: whole, err: CodeUnconfirmed},
+		"a signal": {
+			edit: func(s *scripted) {
+				s.exit = clientport.EngineExit{
+					Code:      -1,
+					Signalled: true,
+				}
+			},
+			steps: whole,
+			err:   CodeUnconfirmed,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			engine := newScripted()
@@ -107,7 +134,10 @@ func TestAnEngineThatIsNeverReapedIsGivenUp(t *testing.T) {
 	engine := newScripted()
 	engine.leaves = false
 	timers := &fake.Timers{}
-	session := &Session{engine: unkillable{engine}, timers: timers}
+	session := &Session{
+		engine: unkillable{engine},
+		timers: timers,
+	}
 	fire(t, timers, 2, 3)
 	if _, err := session.End(context.Background(), EndCommand{}); code(err) != CodeUnconfirmed {
 		t.Fatal(err)
@@ -117,7 +147,9 @@ func TestAnEngineThatIsNeverReapedIsGivenUp(t *testing.T) {
 	}
 }
 
-type unkillable struct{ *scripted }
+type unkillable struct {
+	*scripted
+}
 
 func (unkillable) Kill() {}
 

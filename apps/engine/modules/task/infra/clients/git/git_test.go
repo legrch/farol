@@ -15,8 +15,10 @@ import (
 
 // This fixture uses synthetic filesystem metadata and exercises only the reader.
 type fixture struct {
-	root               task.Root
-	common, admin, dot string
+	root   task.Root
+	common string
+	admin  string
+	dot    string
 }
 
 func writeMetadata(t *testing.T, name, value string) {
@@ -40,7 +42,11 @@ func newFixture(t *testing.T, linked bool) fixture {
 		}
 	}
 	writeMetadata(t, filepath.Join(common, "HEAD"), "ref: refs/heads/unborn\n")
-	f := fixture{common: common, admin: common, dot: common}
+	f := fixture{
+		common: common,
+		admin:  common,
+		dot:    common,
+	}
 	if linked {
 		root = filepath.Join(base, "writer")
 		f.admin = filepath.Join(common, "worktrees", "writer")
@@ -60,6 +66,11 @@ func newFixture(t *testing.T, linked bool) fixture {
 	if err := unix.Lstat(root, &stat); err != nil {
 		t.Fatal(err)
 	}
-	f.root = task.Root{Path: root, Device: strconv.FormatUint(uint64(stat.Dev), 10), Inode: strconv.FormatUint(uint64(stat.Ino), 10), GitCommonDirectory: common}
+	f.root = task.Root{
+		Path:               root,
+		Device:             strconv.FormatUint(uint64(stat.Dev), 10),
+		Inode:              strconv.FormatUint(uint64(stat.Ino), 10),
+		GitCommonDirectory: common,
+	}
 	return f
 }

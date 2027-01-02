@@ -33,7 +33,12 @@ func TestObserveRoundTripsEveryFact(t *testing.T) {
 		t.Fatal(*got)
 	}
 	source, code := "retained_agent", "CODE"
-	want := &wire.TaskRegistryContext{Epoch: "9007199254740991", Phase: "blocked", Source: &source, Code: &code}
+	want := &wire.TaskRegistryContext{
+		Epoch:  "9007199254740991",
+		Phase:  "blocked",
+		Source: &source,
+		Code:   &code,
+	}
 	if got := observe(`"context":{"summary":{"epoch":"9007199254740991","phase":"blocked","source":"retained_agent","code":"CODE"}}`).Context; !reflect.DeepEqual(got, want) {
 		t.Fatalf("%+v", got)
 	}

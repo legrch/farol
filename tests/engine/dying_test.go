@@ -69,7 +69,11 @@ func TestAKillDuringAConnectorReadRepeatsNothing(t *testing.T) {
 	e.approve(fx.workspace, "read")
 	c := e.connect()
 	c.discover()
-	query := map[string]any{"workspaceId": fx.folder, "relativePath": "tree", "pattern": "needle"}
+	query := map[string]any{
+		"workspaceId":  fx.folder,
+		"relativePath": "tree",
+		"pattern":      "needle",
+	}
 	// An access time does not tell who read, and on a hosted Mac something else
 	// reads these files. So a read found there is held against a time without an
 	// engine. When the files are read then too, the round proves nothing. When they
@@ -282,15 +286,24 @@ func TestAKillWhileACommandRunsLeavesNoProcessAndRunsItOnce(t *testing.T) {
 	if runs := noted("runs"); runs != "run" {
 		t.Fatalf("the command ran again by itself: %q", runs)
 	}
-	old := joined.call("computer.process.read", wire.ComputerConnectorProcessRead{Execution: joined.opened.Execution, CallId: joined.callID(),
-		OperationId: "first", Handle: started.Handle, StdoutOffset: "0", StderrOffset: "0"}, "")
+	old := joined.call("computer.process.read", wire.ComputerConnectorProcessRead{
+		Execution:    joined.opened.Execution,
+		CallId:       joined.callID(),
+		OperationId:  "first",
+		Handle:       started.Handle,
+		StdoutOffset: "0",
+		StderrOffset: "0",
+	}, "")
 	if old.Status == "ok" {
 		t.Fatalf("the next connector reads the killed command: %s", old.Data)
 	}
 	// The killed line meets the operation's durable reservation, and a computer
 	// that lost its commands would refuse it with another code. Any line after it
 	// meets this run's own record of the operation.
-	for _, repeat := range []struct{ line, code string }{{killedLine, "PROCESS_RESERVATION_UNKNOWN"}, {"echo run >>runs", "PROCESS_OUTCOME_UNKNOWN"}} {
+	for _, repeat := range []struct {
+		line string
+		code string
+	}{{killedLine, "PROCESS_RESERVATION_UNKNOWN"}, {"echo run >>runs", "PROCESS_OUTCOME_UNKNOWN"}} {
 		if got := joined.command("first", repeat.line); got.Status != "unknown" || value(got.Code) != repeat.code {
 			t.Fatalf("the killed operation sent again with %q: %s %s %s", repeat.line, got.Status, value(got.Code), got.Data)
 		}
@@ -298,8 +311,14 @@ func TestAKillWhileACommandRunsLeavesNoProcessAndRunsItOnce(t *testing.T) {
 	second := data[wire.ComputerConnectorProcessStarted](t, "ComputerConnectorProcessStarted", joined.command("second", "echo run >>again"))
 	until(t, "the end of the next command", func() bool {
 		return data[wire.ComputerConnectorProcessResult](t, "ComputerConnectorProcessResult", joined.ok("computer.process.read",
-			wire.ComputerConnectorProcessRead{Execution: joined.opened.Execution, CallId: joined.callID(), OperationId: "second",
-				Handle: second.Handle, StdoutOffset: "0", StderrOffset: "0"}, "")).RootState == "exited"
+			wire.ComputerConnectorProcessRead{
+				Execution:    joined.opened.Execution,
+				CallId:       joined.callID(),
+				OperationId:  "second",
+				Handle:       second.Handle,
+				StdoutOffset: "0",
+				StderrOffset: "0",
+			}, "")).RootState == "exited"
 	})
 	if ran := noted("again"); ran != "run" {
 		t.Fatalf("the next command did not run once: %q", ran)
@@ -349,7 +368,9 @@ func (e *engine) noticesOnce() {
 func allowCommands(e *engine) {
 	e.t.Helper()
 	var shown struct {
-		Computer struct{ CommandGeneration uint64 }
+		Computer struct {
+			CommandGeneration uint64
+		}
 	}
 	must(e.t, json.Unmarshal(e.fx.saved(e.t), &shown))
 	grant := command("computer.update-commands", "commands", map[string]any{"commands": "workspace"}, "commands")
@@ -363,8 +384,14 @@ func allowCommands(e *engine) {
 // command starts one command of the connector in the first folder.
 func (c *connector) command(operation, line string) wire.Outcome {
 	c.t.Helper()
-	return c.call("computer.process.start", wire.ComputerConnectorProcessStart{Execution: c.opened.Execution, CallId: c.callID(),
-		WorkspaceId: new(c.folder), RelativeCwd: ".", Command: line, Write: new(true)}, operation)
+	return c.call("computer.process.start", wire.ComputerConnectorProcessStart{
+		Execution:   c.opened.Execution,
+		CallId:      c.callID(),
+		WorkspaceId: new(c.folder),
+		RelativeCwd: ".",
+		Command:     line,
+		Write:       new(true),
+	}, operation)
 }
 
 // processState reads a Linux process: its parent and whether it still runs. One

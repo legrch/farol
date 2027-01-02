@@ -14,7 +14,8 @@ import (
 // returns only once released. An empty path holds that step of every path.
 type stuck struct {
 	*recorded
-	step, path string
+	step string
+	path string
 	// skip lets that many calls of the step through first.
 	skip    int32
 	calls   atomic.Int32
@@ -23,7 +24,13 @@ type stuck struct {
 }
 
 func hung(t *testing.T, r *recorded, step, path string, end func()) *stuck {
-	h := &stuck{recorded: r, step: step, path: path, end: end, release: make(chan struct{})}
+	h := &stuck{
+		recorded: r,
+		step:     step,
+		path:     path,
+		end:      end,
+		release:  make(chan struct{}),
+	}
 	t.Cleanup(h.free)
 	return h
 }
@@ -87,7 +94,12 @@ func (h *stuck) Inspect(ctx context.Context, path string) codex.Inspection {
 }
 
 func searching(p codex.Places, h *stuck, c *clocks) *Capability {
-	return New(Deps{Places: p, Files: h, Signatures: h, WithTimeout: c.with})
+	return New(Deps{
+		Places:      p,
+		Files:       h,
+		Signatures:  h,
+		WithTimeout: c.with,
+	})
 }
 
 // answered is one search, which must answer while its read still hangs.
@@ -136,9 +148,11 @@ func TestDiscoverAnswersBesideAReadThatHangs(t *testing.T) {
 	oneName := []string{chatgpt, brew, local}
 	noName := []string{chatgpt, local}
 	for name, held := range map[string]struct {
-		step, path      string
-		skip            int32
-		found, searched []string
+		step     string
+		path     string
+		skip     int32
+		found    []string
+		searched []string
 	}{
 		"the name":                      {"entry", app, 0, all, oneName},
 		"the link":                      {"resolve", app, 0, all, oneName},
@@ -205,7 +219,12 @@ func TestDiscoverAnswersBesideAListingThatHangs(t *testing.T) {
 func TestDiscoverEndsWithItsCallerWhileAReadHangs(t *testing.T) {
 	ctx, closing := context.WithCancel(context.Background())
 	h := hung(t, slow(), "inspect", "/slow", closing)
-	s := New(Deps{Places: places("", "x86"), Files: h, Signatures: h, WithTimeout: context.WithTimeout})
+	s := New(Deps{
+		Places:      places("", "x86"),
+		Files:       h,
+		Signatures:  h,
+		WithTimeout: context.WithTimeout,
+	})
 	result := answered(t, ctx, s, h)
 	// Nothing more is read for a caller that has gone.
 	if !result.Incomplete || !slices.Equal(paths(result), []string{"/first offer"}) ||
@@ -214,13 +233,20 @@ func TestDiscoverEndsWithItsCallerWhileAReadHangs(t *testing.T) {
 	}
 }
 
-type panicking struct{ *recorded }
+type panicking struct {
+	*recorded
+}
 
 func (panicking) Resolve(string) (string, codex.Refusal) { panic("resolve") }
 
 func TestDiscoverKeepsThePanicOfAReadItWaitsFor(t *testing.T) {
 	r := one(signed)
-	s := New(Deps{Places: places("", "x86"), Files: panicking{r}, Signatures: r, WithTimeout: context.WithTimeout})
+	s := New(Deps{
+		Places:      places("", "x86"),
+		Files:       panicking{r},
+		Signatures:  r,
+		WithTimeout: context.WithTimeout,
+	})
 	defer func() {
 		if recover() != "resolve" {
 			t.Fatal("the panic did not reach the search")

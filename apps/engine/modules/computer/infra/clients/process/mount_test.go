@@ -128,7 +128,10 @@ func nativeMountBoundaryCase(t *testing.T, filesystem string, write bool) {
 		info, err := os.Lstat(path)
 		must(err)
 		id := info.Sys().(*syscall.Stat_t)
-		return authority.RootIdentity{Device: strconv.FormatUint(uint64(id.Dev), 10), Inode: strconv.FormatUint(id.Ino, 10)}
+		return authority.RootIdentity{
+			Device: strconv.FormatUint(uint64(id.Dev), 10),
+			Inode:  strconv.FormatUint(id.Ino, 10),
+		}
 	}
 	hash := func(path string) string {
 		t.Helper()
@@ -288,9 +291,15 @@ func TestNativeMountBoundaryProbeHelper(t *testing.T) {
 		}
 		out := map[string]string{}
 		for label, dir := range map[string]string{
-			"ordinary": root, "ordinary-firmlink": dataVolumePath + root, "ordinary-symlink": filepath.Join(root, "ordinary-alias"),
-			"known": filepath.Join(root, "blocked"), "firmlink": dataVolumePath + filepath.Join(root, "blocked"), "symlink": filepath.Join(root, "known-alias"),
-			"late": filepath.Join(root, "late"), "late-firmlink": dataVolumePath + filepath.Join(root, "late"), "late-symlink": filepath.Join(root, "late-alias"),
+			"ordinary":          root,
+			"ordinary-firmlink": dataVolumePath + root,
+			"ordinary-symlink":  filepath.Join(root, "ordinary-alias"),
+			"known":             filepath.Join(root, "blocked"),
+			"firmlink":          dataVolumePath + filepath.Join(root, "blocked"),
+			"symlink":           filepath.Join(root, "known-alias"),
+			"late":              filepath.Join(root, "late"),
+			"late-firmlink":     dataVolumePath + filepath.Join(root, "late"),
+			"late-symlink":      filepath.Join(root, "late-alias"),
 		} {
 			_, err := os.ReadFile(filepath.Join(dir, "canary"))
 			out[label+"-read"] = probeFailure(err)

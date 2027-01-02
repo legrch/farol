@@ -18,9 +18,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
@@ -49,27 +49,27 @@ type Deps[A any] struct {
 
 	Lifetime     context.Context
 	Cancel       context.CancelFunc
-	Admission    capability.Admission
+	Admission    capabilityport.Admission
 	Clock        clock.Clock
-	Timers       client.Timers
+	Timers       clientport.Timers
 	Root         Root[A]
-	OriginalStop repo.OriginalStopValidator
-	Restriction  repo.StopRestriction
+	OriginalStop repoport.OriginalStopValidator
+	Restriction  repoport.StopRestriction
 	Unavailable  func() error
 
-	Settings capability.ConnectorSettings
-	Gate     capability.PublicationGate
-	Home     client.ConnectorHome
-	IDs      client.IDs
-	Codec    client.ConnectorCodec
-	Parts    capability.ConnectorParts[A, *Slot[A]]
-	Journal  repo.AccessRepository
-	Observer client.ConnectorObserver[A]
+	Settings capabilityport.ConnectorSettings
+	Gate     capabilityport.PublicationGate
+	Home     clientport.ConnectorHome
+	IDs      clientport.IDs
+	Codec    clientport.ConnectorCodec
+	Parts    capabilityport.ConnectorParts[A, *Slot[A]]
+	Journal  repoport.AccessRepository
+	Observer clientport.ConnectorObserver[A]
 
 	// Verifier serves the connection observation; a nil port refuses it.
-	Verifier capability.ConnectorVerifier[A]
+	Verifier capabilityport.ConnectorVerifier[A]
 	// Confirmations records that ChatGPT called; a nil port records nothing.
-	Confirmations capability.ConnectorConfirmations
+	Confirmations capabilityport.ConnectorConfirmations
 }
 
 // Capability is the only writer of the connector slot state.
@@ -78,23 +78,23 @@ type Capability[A any] struct {
 	policy        func(authority.Approval, bool, bool) (authority.Policy, authority.Ownership)
 	lifetime      context.Context
 	cancel        context.CancelFunc
-	admission     capability.Admission
+	admission     capabilityport.Admission
 	clock         clock.Clock
-	timers        client.Timers
+	timers        clientport.Timers
 	root          Root[A]
-	originalStop  repo.OriginalStopValidator
-	restriction   repo.StopRestriction
+	originalStop  repoport.OriginalStopValidator
+	restriction   repoport.StopRestriction
 	unavailable   func() error
-	settings      capability.ConnectorSettings
-	gate          capability.PublicationGate
-	home          client.ConnectorHome
-	ids           client.IDs
-	codec         client.ConnectorCodec
-	parts         capability.ConnectorParts[A, *Slot[A]]
-	journal       repo.AccessRepository
-	observer      client.ConnectorObserver[A]
-	confirmations capability.ConnectorConfirmations
-	verifier      capability.ConnectorVerifier[A]
+	settings      capabilityport.ConnectorSettings
+	gate          capabilityport.PublicationGate
+	home          clientport.ConnectorHome
+	ids           clientport.IDs
+	codec         clientport.ConnectorCodec
+	parts         capabilityport.ConnectorParts[A, *Slot[A]]
+	journal       repoport.AccessRepository
+	observer      clientport.ConnectorObserver[A]
+	confirmations capabilityport.ConnectorConfirmations
+	verifier      capabilityport.ConnectorVerifier[A]
 
 	current           *Slot[A]
 	recentOpens       []time.Time    // claimed Open attempts inside openWindow
@@ -108,9 +108,9 @@ type Capability[A any] struct {
 	retained *participant
 }
 
-var _ capability.StopConnectorEvidence = (*Capability[struct{}])(nil)
+var _ capabilityport.StopConnectorEvidence = (*Capability[struct{}])(nil)
 
-var _ capability.StartSessions = (*Capability[struct{}])(nil)
+var _ capabilityport.StartSessions = (*Capability[struct{}])(nil)
 
 // errDependencies reports a Capability constructed without a required port.
 var errDependencies = errors.New("session: missing dependency")
@@ -129,11 +129,29 @@ func New[A any](d Deps[A]) (*Capability[A], error) {
 	if d.Lifetime.Err() != nil {
 		return nil, d.Unavailable()
 	}
-	return &Capability[A]{client: d.Client, policy: d.Policy,
-		lifetime: d.Lifetime, cancel: d.Cancel, admission: d.Admission, clock: d.Clock, timers: d.Timers, root: d.Root,
-		originalStop: d.OriginalStop, restriction: d.Restriction, unavailable: d.Unavailable, settings: d.Settings, gate: d.Gate,
-		home: d.Home, ids: d.IDs, codec: d.Codec, parts: d.Parts, journal: d.Journal, observer: d.Observer,
-		verifier: d.Verifier, confirmations: d.Confirmations}, nil
+	return &Capability[A]{
+		client:        d.Client,
+		policy:        d.Policy,
+		lifetime:      d.Lifetime,
+		cancel:        d.Cancel,
+		admission:     d.Admission,
+		clock:         d.Clock,
+		timers:        d.Timers,
+		root:          d.Root,
+		originalStop:  d.OriginalStop,
+		restriction:   d.Restriction,
+		unavailable:   d.Unavailable,
+		settings:      d.Settings,
+		gate:          d.Gate,
+		home:          d.Home,
+		ids:           d.IDs,
+		codec:         d.Codec,
+		parts:         d.Parts,
+		journal:       d.Journal,
+		observer:      d.Observer,
+		verifier:      d.Verifier,
+		confirmations: d.Confirmations,
+	}, nil
 }
 
 // enter takes the one admission. A nil or ended context, or one that ends
@@ -239,18 +257,30 @@ func (s *Capability[A]) closeSlot(ctx context.Context, originalStopParent string
 // install makes a new slot current before its first possible publication.
 // Its startup stays uncertain until its Open completes.
 func (s *Capability[A]) install(spec slotSpec[A]) *Slot[A] {
-	slot := &Slot[A]{guard: spec.Guard, host: spec.Host, publication: spec.Publication, owner: spec.Owner,
-		attachment: spec.Attachment, participantID: spec.ParticipantID, startupUncertain: true}
+	slot := &Slot[A]{
+		guard:            spec.Guard,
+		host:             spec.Host,
+		publication:      spec.Publication,
+		owner:            spec.Owner,
+		attachment:       spec.Attachment,
+		participantID:    spec.ParticipantID,
+		startupUncertain: true,
+	}
 	s.current = slot
 	return slot
 }
 
 // IdentityOf is the connector identity of the root's publication identity and
 // the build, both read when called.
-func IdentityOf(buildID func() string, publication func() authority.PublicationIdentity) func() client.ConnectorIdentity {
-	return func() client.ConnectorIdentity {
+func IdentityOf(buildID func() string, publication func() authority.PublicationIdentity) func() clientport.ConnectorIdentity {
+	return func() clientport.ConnectorIdentity {
 		root := publication()
-		return client.ConnectorIdentity{BuildID: buildID(), ProfileID: root.ProfileID, BackendGeneration: root.BackendGeneration,
-			OwnerID: root.OwnerID, ComputerID: root.ComputerID}
+		return clientport.ConnectorIdentity{
+			BuildID:           buildID(),
+			ProfileID:         root.ProfileID,
+			BackendGeneration: root.BackendGeneration,
+			OwnerID:           root.OwnerID,
+			ComputerID:        root.ComputerID,
+		}
 	}
 }

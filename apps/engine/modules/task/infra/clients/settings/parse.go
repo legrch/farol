@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 )
 
@@ -210,8 +210,8 @@ func verified(v any) bool {
 	return ok && texts(o, "profile runtimeGeneration buildId protocol verifiedAt") && positiveNumber(o["configRevision"]) && (o["workspaceId"] == nil || text(o["workspaceId"]))
 }
 
-func facts(v any) (client.TaskCurrentSettingsFacts, error) {
-	var f client.TaskCurrentSettingsFacts
+func facts(v any) (clientport.TaskCurrentSettingsFacts, error) {
+	var f clientport.TaskCurrentSettingsFacts
 	o, ok := v.(map[string]any)
 	if !ok {
 		return f, errInvalid
@@ -220,7 +220,7 @@ func facts(v any) (client.TaskCurrentSettingsFacts, error) {
 		if len(o) != 1 {
 			return f, errInvalid
 		}
-		return client.TaskCurrentSettingsFacts{Status: "settings-invalid"}, nil
+		return clientport.TaskCurrentSettingsFacts{Status: "settings-invalid"}, nil
 	}
 	o, ok = object(v, "status tasks nativeHosts computer setup", "")
 	if !ok || o["status"] != "parsed" {
@@ -242,9 +242,20 @@ func facts(v any) (client.TaskCurrentSettingsFacts, error) {
 	if !ok {
 		return f, errInvalid
 	}
-	f = client.TaskCurrentSettingsFacts{Status: "parsed", NativeHosts: client.TaskCurrentNativeHosts{Generation: n["generation"].(string)},
-		Computer: client.TaskCurrentComputer{ComputerID: c["computerId"].(string), Generation: c["generation"].(string), Workspaces: []source.Workspace{}},
-		Setup:    client.TaskCurrentSetup{Verified: value(s["verified"]), Reachable: s["reachable"].(string), OutcomeUnknown: s["outcomeUnknown"].(bool)}}
+	f = clientport.TaskCurrentSettingsFacts{
+		Status:      "parsed",
+		NativeHosts: clientport.TaskCurrentNativeHosts{Generation: n["generation"].(string)},
+		Computer: clientport.TaskCurrentComputer{
+			ComputerID: c["computerId"].(string),
+			Generation: c["generation"].(string),
+			Workspaces: []source.Workspace{},
+		},
+		Setup: clientport.TaskCurrentSetup{
+			Verified:       value(s["verified"]),
+			Reachable:      s["reachable"].(string),
+			OutcomeUnknown: s["outcomeUnknown"].(bool),
+		},
+	}
 	f.Tasks, _ = json.Marshal(o["tasks"])
 	if n["route"] != nil {
 		f.NativeHosts.Route = value(n["route"]).(map[string]any)
@@ -255,20 +266,27 @@ func facts(v any) (client.TaskCurrentSettingsFacts, error) {
 	for _, v := range workspaces {
 		w, ok := object(v, "workspaceId root access rootIdentity gitMetadata excludedPaths gitHistoryApproved", "")
 		if !ok || !texts(w, "workspaceId root access") || !oneOf(w["access"], "read", "write") || !identity(w["rootIdentity"], true) || !git(w["gitMetadata"]) || (w["gitHistoryApproved"] != nil && !boolean(w["gitHistoryApproved"])) {
-			return client.TaskCurrentSettingsFacts{}, errInvalid
+			return clientport.TaskCurrentSettingsFacts{}, errInvalid
 		}
 		exclusions, ok := w["excludedPaths"].([]any)
 		if !ok {
-			return client.TaskCurrentSettingsFacts{}, errInvalid
+			return clientport.TaskCurrentSettingsFacts{}, errInvalid
 		}
-		workspace := source.Workspace{WorkspaceID: w["workspaceId"].(string), Root: w["root"].(string), Access: w["access"].(string), RootIdentity: value(w["rootIdentity"]), GitMetadata: value(w["gitMetadata"]), ExcludedPaths: []string{}}
+		workspace := source.Workspace{
+			WorkspaceID:   w["workspaceId"].(string),
+			Root:          w["root"].(string),
+			Access:        w["access"].(string),
+			RootIdentity:  value(w["rootIdentity"]),
+			GitMetadata:   value(w["gitMetadata"]),
+			ExcludedPaths: []string{},
+		}
 		if w["gitHistoryApproved"] != nil {
 			b := w["gitHistoryApproved"].(bool)
 			workspace.GitHistoryApproved = &b
 		}
 		for _, v := range exclusions {
 			if !text(v) {
-				return client.TaskCurrentSettingsFacts{}, errInvalid
+				return clientport.TaskCurrentSettingsFacts{}, errInvalid
 			}
 			workspace.ExcludedPaths = append(workspace.ExcludedPaths, v.(string))
 		}

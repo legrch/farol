@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -18,7 +18,7 @@ import (
 func (r *connection) Call(ctx context.Context, name string, arguments []byte) ([]byte, error) {
 	tool, ok := r.tools[name]
 	if !ok {
-		return nil, capability.ErrUnknownTool
+		return nil, capabilityport.ErrUnknownTool
 	}
 	if len(arguments) == 0 {
 		arguments = []byte("{}")
@@ -26,7 +26,7 @@ func (r *connection) Call(ctx context.Context, name string, arguments []byte) ([
 	value, err := document.Decode(arguments)
 	input, ok := value.(*document.Object)
 	if err != nil || !ok {
-		return nil, capability.ErrArguments
+		return nil, capabilityport.ErrArguments
 	}
 	// The protocol's own reader leaves this one name out.
 	input = input.Without("__proto__")
@@ -42,7 +42,13 @@ func (r *connection) Call(ctx context.Context, name string, arguments []byte) ([
 		if err != nil {
 			return nil, err
 		}
-		one := &attempt{registry: r, tool: tool, input: input, id: id, operationID: input.Text("operationId")}
+		one := &attempt{
+			registry:    r,
+			tool:        tool,
+			input:       input,
+			id:          id,
+			operationID: input.Text("operationId"),
+		}
 		return encoded(one.failure("refused", "connector_method_unsupported").With("message", outcome.Unoffered(tool, r.offer))), nil
 	}
 	input, mismatch := r.moded(tool, input)
@@ -57,7 +63,13 @@ func (r *connection) Call(ctx context.Context, name string, arguments []byte) ([
 	if err != nil {
 		return nil, err
 	}
-	one := &attempt{registry: r, tool: tool, input: input, id: id, operationID: input.Text("operationId")}
+	one := &attempt{
+		registry:    r,
+		tool:        tool,
+		input:       input,
+		id:          id,
+		operationID: input.Text("operationId"),
+	}
 	switch {
 	case off:
 		return encoded(one.failure("refused", "AUTHORITY_COMMAND_DENIED").With("message", outcome.Withheld(r.offer.ShellRefusal))), nil

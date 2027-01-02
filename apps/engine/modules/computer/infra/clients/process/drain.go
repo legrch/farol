@@ -10,8 +10,10 @@ import (
 // Cmd.Wait's preferred error. A nonzero/signal ExitError can hide IO failure.
 // Writers retain the existing bounded, nonblocking collector requirement.
 type drainWitness struct {
-	writer                  io.Writer
-	started, copied, failed atomic.Bool
+	writer  io.Writer
+	started atomic.Bool
+	copied  atomic.Bool
+	failed  atomic.Bool
 }
 
 func (w *drainWitness) Write(data []byte) (int, error) {
@@ -29,7 +31,11 @@ func (w *drainWitness) ReadFrom(source io.Reader) (int64, error) {
 	reader := &eofReader{source: source}
 	// Strip both optimization interfaces so EOF is observed by Read, and all
 	// bytes reach the SAME collector even when optimized copy methods exist.
-	n, err := io.Copy(struct{ io.Writer }{w}, struct{ io.Reader }{reader})
+	n, err := io.Copy(struct {
+		io.Writer
+	}{w}, struct {
+		io.Reader
+	}{reader})
 	w.copied.Store(err == nil && reader.eof)
 	return n, err
 }

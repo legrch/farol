@@ -11,13 +11,13 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
+	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 	"github.com/legrch/farol/pkg/fence"
 )
 
 type policy struct {
 	config     Config
-	selection  process.SeatbeltSelection
+	selection  processclient.SeatbeltSelection
 	identities map[string]authority.RootIdentity
 }
 
@@ -53,7 +53,7 @@ type scope struct {
 // It refuses every exclusion of a selected workspace and every one that
 // overlaps a selected directory: Landlock cannot take a path back from an
 // approved directory, so nothing here may leave one out silently.
-func scopesOf(s process.SeatbeltSelection, write bool) ([]scope, error) {
+func scopesOf(s processclient.SeatbeltSelection, write bool) ([]scope, error) {
 	participant, approval := s.Snapshot.Participant, s.Snapshot.Approval
 	if participant == nil || approval == nil || len(participant.Grant.Workspaces) == 0 || len(participant.Grant.Workspaces) > 64 {
 		return nil, refused(fence.Confined)
@@ -106,7 +106,7 @@ func scopesOf(s process.SeatbeltSelection, write bool) ([]scope, error) {
 }
 
 // compile turns the approval into the plan the kernel enforces, and its digest.
-func (p *policy) compile(snapshot authority.Snapshot, command process.Command) (fence.Plan, string, error) {
+func (p *policy) compile(snapshot authority.Snapshot, command processclient.Command) (fence.Plan, string, error) {
 	refuse := func() (fence.Plan, string, error) { return fence.Plan{}, "", refused(fence.Confined) }
 	s := p.selection
 	s.Snapshot = snapshot
@@ -117,7 +117,7 @@ func (p *policy) compile(snapshot authority.Snapshot, command process.Command) (
 		s.FilePolicy != authority.RootScopedFiles || participant.Grant.FilePolicy != s.FilePolicy || approval.FilePolicy != s.FilePolicy ||
 		// The filter has no form with a network, so an approved one is not
 		// silently narrowed either.
-		s.Network != authority.NoNetwork || s.Git != process.RootScopedGit || s.GitRead != nil || s.GitRuntimeResources != nil || s.HostRuntime != nil ||
+		s.Network != authority.NoNetwork || s.Git != processclient.RootScopedGit || s.GitRead != nil || s.GitRuntimeResources != nil || s.HostRuntime != nil ||
 		s.ProtectedBundle != nil || !digest.Valid(system.Engine.SHA256) || s.MechanismSHA256 != system.Engine.SHA256 {
 		return refuse()
 	}
@@ -130,7 +130,10 @@ func (p *policy) compile(snapshot authority.Snapshot, command process.Command) (
 		(command.Write && (granted.Access != authority.WriteAccess || workspace.Access != authority.WriteAccess || participant.MutationOwnership != authority.TaskOwnership)) {
 		return refuse()
 	}
-	executable := fence.Pin{Path: command.Executable, SHA256: command.ExecutableSHA256}
+	executable := fence.Pin{
+		Path:   command.Executable,
+		SHA256: command.ExecutableSHA256,
+	}
 	if !slices.Contains(system.Tools, executable) || !slices.Equal(command.Environment, p.environment(command.Write)) {
 		return refuse()
 	}
@@ -138,9 +141,19 @@ func (p *policy) compile(snapshot authority.Snapshot, command process.Command) (
 	if err != nil {
 		return fence.Plan{}, "", err
 	}
-	plan := fence.Plan{Executable: executable, Arguments: slices.Clone(command.Args),
-		Environment: slices.Clone(command.Environment), Cwd: command.Cwd, System: slices.Clone(system.Trees), Files: slices.Clone(system.Files),
-		Shields: []fence.Shield{{Path: s.ProtectedState.Path}, {Path: system.Engine.Path, WriteOnly: true}}, Budget: authority.ProcessExecutionLifetime}
+	plan := fence.Plan{
+		Executable:  executable,
+		Arguments:   slices.Clone(command.Args),
+		Environment: slices.Clone(command.Environment),
+		Cwd:         command.Cwd,
+		System:      slices.Clone(system.Trees),
+		Files:       slices.Clone(system.Files),
+		Shields: []fence.Shield{{Path: s.ProtectedState.Path}, {
+			Path:      system.Engine.Path,
+			WriteOnly: true,
+		}},
+		Budget: authority.ProcessExecutionLifetime,
+	}
 	for _, exclusion := range slices.Concat(approval.ExcludedPaths, participant.Grant.ExcludedPaths) {
 		plan.Shields = append(plan.Shields, fence.Shield{Path: exclusion.Path})
 	}
@@ -177,7 +190,7 @@ func (p *policy) compile(snapshot authority.Snapshot, command process.Command) (
 }
 
 // matches is the comparison of Seatbelt.matchesPolicy for this route.
-func (p *policy) matches(command process.Command, snapshot authority.Snapshot) bool {
+func (p *policy) matches(command processclient.Command, snapshot authority.Snapshot) bool {
 	if snapshot.Participant == nil || snapshot.Approval == nil || command.Confinement == nil {
 		return false
 	}
@@ -200,10 +213,15 @@ func (p *policy) measured(ctx context.Context, tools func(context.Context) ([]fe
 func tree(path string, identity authority.RootIdentity, access fence.Access) (fence.Tree, bool) {
 	device, deviceErr := strconv.ParseUint(identity.Device, 10, 64)
 	inode, inodeErr := strconv.ParseUint(identity.Inode, 10, 64)
-	return fence.Tree{Path: path, Device: device, Inode: inode, Access: access}, deviceErr == nil && inodeErr == nil && inode != 0
+	return fence.Tree{
+		Path:   path,
+		Device: device,
+		Inode:  inode,
+		Access: access,
+	}, deviceErr == nil && inodeErr == nil && inode != 0
 }
 
-func validState(state *process.ProtectedBundle) bool {
+func validState(state *processclient.ProtectedBundle) bool {
 	if state == nil || !plain(state.Path) {
 		return false
 	}
@@ -212,7 +230,7 @@ func validState(state *process.ProtectedBundle) bool {
 }
 
 // validCommand keeps the bounds of the Seatbelt route.
-func validCommand(c process.Command) bool {
+func validCommand(c processclient.Command) bool {
 	if c.WorkspaceID == "" || !plain(c.Root) || !plain(c.Cwd) || !plain(c.Executable) || !within(c.Root, c.Cwd) || c.RootIdentity.Device == "" || c.RootIdentity.Inode == "" ||
 		!digest.Valid(c.ExecutableSHA256) || len(c.Args) > 256 || len(c.Environment) > 64 || len(c.Input) > 1024*1024 || c.Binding == nil {
 		return false

@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 )
 
 var errKeys = errors.New(codeStore)
 
-var _ capability.StartKeys = (*Capability)(nil)
+var _ capabilityport.StartKeys = (*Capability)(nil)
 
 // Reference names the saved key to the tunnel client, never the key; stored is
 // false where none is saved. Without an owner, which is a launch with no state

@@ -8,8 +8,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/tests/support/commandfixture"
@@ -22,11 +22,17 @@ func TestDrainFencesUnsettledProcessesOnce(t *testing.T) {
 	c := h.capability()
 	done := make(chan struct{})
 	close(done)
-	h.stage("settled", staged{Origin: commandfixture.Scope(), CollectionDone: done}.Attempt(), true)
+	h.stage("settled", staged{
+		Origin:         commandfixture.Scope(),
+		CollectionDone: done,
+	}.Attempt(), true)
 	if err := c.DrainProcesses(context.Background()); err != nil || !h.l.State.Draining || h.l.State.Frozen {
 		t.Fatal("settled processes did not drain", err)
 	}
-	h.stage("unsettled", staged{Origin: commandfixture.Scope(), CollectionDone: done}.Attempt(), false)
+	h.stage("unsettled", staged{
+		Origin:         commandfixture.Scope(),
+		CollectionDone: done,
+	}.Attempt(), false)
 	if err := c.DrainProcesses(context.Background()); !errors.Is(err, retired) || !h.l.State.Frozen {
 		t.Fatal("unsettled process passed retirement", err)
 	}
@@ -46,7 +52,10 @@ func TestDrainFencesAProcessWithoutACollector(t *testing.T) {
 
 func TestDrainFencesWhenItsContextEnds(t *testing.T) {
 	h := newHarness(t)
-	h.stage("operation", staged{Origin: commandfixture.Scope(), CollectionDone: make(chan struct{})}.Attempt(), true)
+	h.stage("operation", staged{
+		Origin:         commandfixture.Scope(),
+		CollectionDone: make(chan struct{}),
+	}.Attempt(), true)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if err := h.capability().DrainProcesses(ctx); err == nil || !h.l.State.Frozen {
@@ -62,14 +71,21 @@ func TestDrainStopsOriginalChildrenBeforeWaitingForSettlement(t *testing.T) {
 	release := make(chan struct{})
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
-	for id, f := range map[string]commandfixture.Owned{"first": first, "second": second} {
+	for id, f := range map[string]commandfixture.Owned{
+		"first":  first,
+		"second": second,
+	} {
 		f.Child.BeforeCancel = func() { requested <- struct{}{}; <-release }
 		origin := commandfixture.Scope()
 		if id == "second" {
 			origin.Host.Client = identity.ClaudeLocal
 			origin.ConnectionID = origin.Host.ConnectionID()
 		}
-		p := staged{Origin: origin, Service: f.S, CollectionDone: make(chan struct{})}.Attempt()
+		p := staged{
+			Origin:         origin,
+			Service:        f.S,
+			CollectionDone: make(chan struct{}),
+		}.Attempt()
 		h.stage(id, p, false)
 	}
 	drained := make(chan error, 1)
@@ -90,8 +106,11 @@ func TestDrainStopsOriginalChildrenBeforeWaitingForSettlement(t *testing.T) {
 	close(release)
 	for id, r := range h.l.Records {
 		<-r.Attempt.cancelDone
-		h.l.With(func(held repo.LedgerHeld[*Attempt]) {
-			held.Settle(repo.SettleParams{ID: id, Settled: true})
+		h.l.With(func(held repoport.LedgerHeld[*Attempt]) {
+			held.Settle(repoport.SettleParams{
+				ID:      id,
+				Settled: true,
+			})
 			close(r.Attempt.collectionDone)
 		})
 	}
@@ -107,11 +126,15 @@ func TestDrainNeverRepeatsAnUnknownStop(t *testing.T) {
 	h := newHarness(t)
 	f := commandfixture.NewOwned(t, nil, nil, true)
 	f.Child.CancelStatus = process.CancelStatusUnknown
-	p := staged{Origin: commandfixture.Scope(), Service: f.S, CollectionDone: make(chan struct{})}.Attempt()
+	p := staged{
+		Origin:         commandfixture.Scope(),
+		Service:        f.S,
+		CollectionDone: make(chan struct{}),
+	}.Attempt()
 	h.stage("operation", p, false)
 	h.c.stopForDrain(t.Context(), p)
 	close(p.collectionDone)
-	h.l.With(func(held repo.LedgerHeld[*Attempt]) {
+	h.l.With(func(held repoport.LedgerHeld[*Attempt]) {
 		batch := collectDrain(held, p.Client())
 		if len(batch.live) != 1 || verifyDrain(held, p.Client()) || held.State().Retired != nil {
 			t.Fatal("an unknown stop escaped its client or retired the ledger")
@@ -134,7 +157,10 @@ func TestDrainWithoutAnOwnerHasNothingToDo(t *testing.T) {
 
 func TestAnUnreadableLedgerCannotDrain(t *testing.T) {
 	h := newHarness(t)
-	for name, records := range map[string]*rootRecords{"refused": {err: errors.New("no view")}, "no view": {}} {
+	for name, records := range map[string]*rootRecords{
+		"refused": {err: errors.New("no view")},
+		"no view": {},
+	} {
 		root := rootOver(h, records)
 		if err := root.DrainProcesses(context.Background()); err == nil || err.Error() != "retired" {
 			t.Fatal(name, "an unreadable ledger was reported drained", err)
@@ -150,7 +176,10 @@ func TestAnOwnerWithoutAJournalRefusesAndStillCounts(t *testing.T) {
 		t.Fatal("an owner with its journal is not ready")
 	}
 	h.journal = nil
-	h.stage("operation", staged{Origin: commandfixture.Scope(), CollectionDone: make(chan struct{})}.Attempt(), false)
+	h.stage("operation", staged{
+		Origin:         commandfixture.Scope(),
+		CollectionDone: make(chan struct{}),
+	}.Attempt(), false)
 	root := rootOver(h, &rootRecords{view: h.l})
 	if root.Ready() {
 		t.Fatal("an owner without a journal is ready")
@@ -165,7 +194,10 @@ func TestAnOwnerWithoutAJournalRefusesAndStillCounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := staged{Origin: commandfixture.Scope(), CollectionDone: make(chan struct{})}.Attempt()
+	p := staged{
+		Origin:         commandfixture.Scope(),
+		CollectionDone: make(chan struct{}),
+	}.Attempt()
 	if f := commandfixture.FailureOf(t, p.retain(context.Background(), c, "op")); f.Code != "PROCESS_UNAVAILABLE" || f.Unknown {
 		t.Fatal("retained without a journal", f)
 	}
@@ -175,8 +207,14 @@ func TestAnOwnerWithoutAJournalRefusesAndStillCounts(t *testing.T) {
 // answer otherwise.
 func TestADrainReadsTheLedgerOnce(t *testing.T) {
 	h := newHarness(t)
-	h.stage("operation", staged{Origin: commandfixture.Scope(), CollectionDone: make(chan struct{})}.Attempt(), false)
-	records := &rootRecords{view: h.l, once: true}
+	h.stage("operation", staged{
+		Origin:         commandfixture.Scope(),
+		CollectionDone: make(chan struct{}),
+	}.Attempt(), false)
+	records := &rootRecords{
+		view: h.l,
+		once: true,
+	}
 	bounded, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
 	defer cancel()
 	records.seen = 0
@@ -200,7 +238,8 @@ func TestDrainStopsAChildDisclosedAfterCancellation(t *testing.T) {
 		h := newHarness(t)
 		h.journal = &commandfixture.Publisher{
 			Journal: commandfixture.Journal{Reservation: h.owned.R},
-			Digest:  strings.Repeat("c", 64), L: &h.l.Held,
+			Digest:  strings.Repeat("c", 64),
+			L:       &h.l.Held,
 		}
 		ctx, end := context.WithCancel(t.Context())
 		defer end()
@@ -221,7 +260,7 @@ func TestDrainStopsAChildDisclosedAfterCancellation(t *testing.T) {
 		}
 		result := make(chan error, 1)
 		go func() {
-			_, err := start.Run(ctx, capability.CommandRun{Process: h.owned.S})
+			_, err := start.Run(ctx, capabilityport.CommandRun{Process: h.owned.S})
 			result <- err
 		}()
 		<-entered
@@ -239,10 +278,14 @@ func TestDrainStopsAChildDisclosedAfterCancellation(t *testing.T) {
 
 func TestDrainChecksOnlyItsClientUntilGlobalRetirement(t *testing.T) {
 	h := newHarness(t)
-	p := staged{Origin: commandfixture.Scope(), CollectionDone: make(chan struct{}), CancelUnknown: true}.Attempt()
+	p := staged{
+		Origin:         commandfixture.Scope(),
+		CollectionDone: make(chan struct{}),
+		CancelUnknown:  true,
+	}.Attempt()
 	close(p.collectionDone)
 	h.stage("operation", p, true)
-	h.l.With(func(held repo.LedgerHeld[*Attempt]) {
+	h.l.With(func(held repoport.LedgerHeld[*Attempt]) {
 		batch := collectDrain(held, identity.ClaudeLocal)
 		if len(batch.pending) != 0 || !verifyDrain(held, identity.ClaudeLocal) || verifyDrain(held, identity.ChatGPT) {
 			t.Fatal("a lost stop answer crossed clients")
@@ -263,7 +306,11 @@ func TestDrainWaitsForInputAndRefusesNewOwnerStopsAndInput(t *testing.T) {
 		p.collectionDone = make(chan struct{})
 		h.l.Records["operation"].Settled = false
 		c := h.capability()
-		cmd := capability.CommandWrite{OperationID: "operation", Handle: p.handle, ConnectionID: "configured"}
+		cmd := capabilityport.CommandWrite{
+			OperationID:  "operation",
+			Handle:       p.handle,
+			ConnectionID: "configured",
+		}
 		in, err := c.Write(cmd)
 		if err != nil {
 			t.Fatal(err)
@@ -280,8 +327,11 @@ func TestDrainWaitsForInputAndRefusesNewOwnerStopsAndInput(t *testing.T) {
 		if _, err := c.Write(cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" {
 			t.Fatal("another write entered during retirement", err)
 		}
-		h.l.With(func(held repo.LedgerHeld[*Attempt]) {
-			held.Settle(repo.SettleParams{ID: "operation", Settled: true})
+		h.l.With(func(held repoport.LedgerHeld[*Attempt]) {
+			held.Settle(repoport.SettleParams{
+				ID:      "operation",
+				Settled: true,
+			})
 			close(p.collectionDone)
 		})
 		synctest.Wait()

@@ -55,9 +55,9 @@ import (
 	"testing"
 
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
@@ -69,23 +69,31 @@ import (
 	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
-var scope = settings.Scope{ProfileID: "00000000-0000-4000-8000-00000000f00d", OwnerID: "owner-desktop"}
+var scope = settings.Scope{
+	ProfileID: "00000000-0000-4000-8000-00000000f00d",
+	OwnerID:   "owner-desktop",
+}
 
 type setup struct {
-	From, Base64, State string
-	Text                *string
-	Pad                 int
+	From   string
+	Base64 string
+	State  string
+	Text   *string
+	Pad    int
 }
 
 type row struct {
-	M           string
-	A           []json.RawMessage
-	C, Now      string
-	Tasks       bool
-	Fault, R, D string
-	V           string
-	E           []string
-	Plan        json.RawMessage
+	M     string
+	A     []json.RawMessage
+	C     string
+	Now   string
+	Tasks bool
+	Fault string
+	R     string
+	D     string
+	V     string
+	E     []string
+	Plan  json.RawMessage
 }
 
 type scenario struct {
@@ -201,7 +209,7 @@ type faults struct {
 	d *desktop
 }
 
-func (f faults) Save(p repo.SaveParams) (bool, error) {
+func (f faults) Save(p repoport.SaveParams) (bool, error) {
 	if f.d.step.Fault == "save" {
 		return false, errSynthetic
 	}
@@ -221,20 +229,20 @@ func (f faults) Load() (*document.Object, error) {
 	return f.Repo.Load()
 }
 
-func (f faults) SaveConditional(p repo.SaveConditionalParams) repo.DocumentWrite {
+func (f faults) SaveConditional(p repoport.SaveConditionalParams) repoport.DocumentWrite {
 	if f.d.step.Fault == "save" {
-		return repo.DocumentWrite{Written: document.NotWritten}
+		return repoport.DocumentWrite{Written: document.NotWritten}
 	}
 	written := f.Repo.SaveConditional(p)
 	if f.d.step.Fault == "readback" && written.Written == document.Committed {
 		f.d.told("readback-failed", "readback-failed")
 		f.Repo.Fence()
-		return repo.DocumentWrite{Written: document.Unknown}
+		return repoport.DocumentWrite{Written: document.Unknown}
 	}
 	return written
 }
 
-func (d *desktop) Withdraw(context.Context) (peer.DocumentPublisher, error) {
+func (d *desktop) Withdraw(context.Context) (peerport.DocumentPublisher, error) {
 	if d.step.Fault == "withdraw" {
 		d.told("withdraw-failed", "withdraw-failed")
 		return nil, errSynthetic
@@ -275,9 +283,16 @@ func (d *desktop) start(ctx context.Context) settingscap.Status {
 		d.t.Fatal(err)
 	}
 	d.file = file
-	d.service = settingscap.New(settingscap.Deps{BuildID: "build",
-		Documents: faults{file, d}, Held: file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Delivery: true, WithTimeout: context.WithTimeout,
-		NewID: func() string { return d.newID },
+	d.service = settingscap.New(settingscap.Deps{
+		BuildID:     "build",
+		Documents:   faults{file, d},
+		Held:        file.Held(),
+		Timers:      systemclock.System{},
+		History:     d,
+		Tasks:       d,
+		Delivery:    true,
+		WithTimeout: context.WithTimeout,
+		NewID:       func() string { return d.newID },
 	})
 	loaded := d.service.Initialize(ctx, false).Status
 	d.service.Attach(d)
@@ -304,9 +319,21 @@ func (d *desktop) view(ctx context.Context) (string, string) {
 }
 
 func shownAs(held *document.Object, fault string) string {
-	value := document.New(document.Pair{Key: "status", Value: "error"}, document.Pair{Key: "error", Value: fault})
+	value := document.New(document.Pair{
+		Key:   "status",
+		Value: "error",
+	}, document.Pair{
+		Key:   "error",
+		Value: fault,
+	})
 	if held != nil {
-		value = document.New(document.Pair{Key: "status", Value: "ready"}, document.Pair{Key: "settings", Value: held})
+		value = document.New(document.Pair{
+			Key:   "status",
+			Value: "ready",
+		}, document.Pair{
+			Key:   "settings",
+			Value: held,
+		})
 	}
 	return digest(document.Compact(value))
 }
@@ -376,17 +403,31 @@ func (d *desktop) shape() (kind string, input []byte, revision *uint64) {
 		}
 		return d.step.A[at]
 	}
-	failure := func() []byte { return object(document.Pair{Key: "failure", Value: d.text(0)}) }
+	failure := func() []byte {
+		return object(document.Pair{
+			Key:   "failure",
+			Value: d.text(0),
+		})
+	}
 	switch d.step.M {
 	case "updateGeneral":
 		return "general", raw(0), nil
 	case "recordChatGptObservation":
 		var preserve bool
 		d.arg(1, &preserve)
-		return "observeChatGpt", object(document.Pair{Key: "observation", Value: arg(0)},
-			document.Pair{Key: "preserve", Value: preserve}), nil
+		return "observeChatGpt", object(document.Pair{
+			Key:   "observation",
+			Value: arg(0),
+		},
+			document.Pair{
+				Key:   "preserve",
+				Value: preserve,
+			}), nil
 	case "markSetupVisited":
-		return "visitStep", object(document.Pair{Key: "step", Value: d.text(0)}), nil
+		return "visitStep", object(document.Pair{
+			Key:   "step",
+			Value: d.text(0),
+		}), nil
 	case "setSetupJourney":
 		return "journey", document.Compact(d.object(0).With("signIn", nil)), nil
 	case "recordCodexHost":
@@ -408,7 +449,9 @@ func (d *desktop) shape() (kind string, input []byte, revision *uint64) {
 	case "recordCodexTaskRoute":
 		return routeRow, raw(0), nil
 	case "recordComputerVerification":
-		var observed struct{ ExpectedRevision *uint64 }
+		var observed struct {
+			ExpectedRevision *uint64
+		}
 		d.arg(2, &observed)
 		revision = observed.ExpectedRevision
 	}
@@ -454,7 +497,9 @@ func (d *desktop) command() run {
 	}
 	now := d.step.Now
 	if d.step.C != "" {
-		var rule struct{ Now string }
+		var rule struct {
+			Now string
+		}
 		if json.Unmarshal([]byte(d.step.C), &rule) == nil {
 			now = rule.Now
 		}
@@ -468,7 +513,12 @@ func (d *desktop) command() run {
 	if kind == "codexHost" || kind == "codexHostFailure" {
 		return d.checkedCodex(kind, input, now)
 	}
-	change, err := request.Asked{Kind: kind, Now: now, Revision: revision, Input: input}.Command("")
+	change, err := request.Asked{
+		Kind:     kind,
+		Now:      now,
+		Revision: revision,
+		Input:    input,
+	}.Command("")
 	if err != nil {
 		return nil
 	}
@@ -485,7 +535,11 @@ func (d *desktop) checkedCodex(kind string, input []byte, now string) run {
 		if failure := read.Text("failure"); failure != "unreachable" && failure != "unsupported" {
 			return nil
 		}
-		return d.makes(request.Change{Rule: settings.HostFailed(read.Text("failure"), read.Text("version")), SkipUnchanged: true, Host: true})
+		return d.makes(request.Change{
+			Rule:          settings.HostFailed(read.Text("failure"), read.Text("version")),
+			SkipUnchanged: true,
+			Host:          true,
+		})
 	}
 	if _, held := read.Member("taskSource"); !held {
 		read = read.With("taskSource", nil)
@@ -493,16 +547,30 @@ func (d *desktop) checkedCodex(kind string, input []byte, now string) run {
 	if read, err = document.Host(read); err != nil {
 		return nil
 	}
-	host := settings.Host{ExecutablePath: read.Text("executablePath"), ExecutableSHA256: read.Text("executableSha256"), Version: read.Text("version"),
-		Protocol: read.Text("protocol"), SchemaSHA256: read.Text("schemaSha256"), BuildID: read.Text("buildId"), TaskSource: read.At("taskSource")}
-	return d.makes(request.Change{Rule: settings.RecordHost(host, now), Host: true})
+	host := settings.Host{
+		ExecutablePath:   read.Text("executablePath"),
+		ExecutableSHA256: read.Text("executableSha256"),
+		Version:          read.Text("version"),
+		Protocol:         read.Text("protocol"),
+		SchemaSHA256:     read.Text("schemaSha256"),
+		BuildID:          read.Text("buildId"),
+		TaskSource:       read.At("taskSource"),
+	}
+	return d.makes(request.Change{
+		Rule: settings.RecordHost(host, now),
+		Host: true,
+	})
 }
 
 type journalEntry struct {
-	Backend, OperationID, ProfileID, WorkspaceID, RelativePath string
-	ComputerGeneration                                         string
-	BeforeSHA256                                               string `json:"beforeSHA256"`
-	SubmittedAt                                                string
+	Backend            string
+	OperationID        string
+	ProfileID          string
+	WorkspaceID        string
+	RelativePath       string
+	ComputerGeneration string
+	BeforeSHA256       string `json:"beforeSHA256"`
+	SubmittedAt        string
 }
 
 func pending(t *testing.T, entry *journalEntry) *delivery.Pending {
@@ -513,20 +581,35 @@ func pending(t *testing.T, entry *journalEntry) *delivery.Pending {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &delivery.Pending{Backend: delivery.Backend, OperationID: entry.OperationID, ProfileID: entry.ProfileID, WorkspaceID: entry.WorkspaceID,
-		RelativePath: entry.RelativePath, ComputerGeneration: generation, BeforeSHA256: entry.BeforeSHA256, SubmittedAt: entry.SubmittedAt}
+	return &delivery.Pending{
+		Backend:            delivery.Backend,
+		OperationID:        entry.OperationID,
+		ProfileID:          entry.ProfileID,
+		WorkspaceID:        entry.WorkspaceID,
+		RelativePath:       entry.RelativePath,
+		ComputerGeneration: generation,
+		BeforeSHA256:       entry.BeforeSHA256,
+		SubmittedAt:        entry.SubmittedAt,
+	}
 }
 
 var publications = map[document.Written]string{
-	document.Committed: "committed", document.NotWritten: "not_written", document.Unknown: "unknown",
+	document.Committed:  "committed",
+	document.NotWritten: "not_written",
+	document.Unknown:    "unknown",
 }
 
 func (d *desktop) replace(ctx context.Context) string {
 	var change struct {
 		Expected struct {
 			Revision string
-			Current  struct{ ProfileID, OwnerID, ComputerID, Generation string }
-			Pending  *journalEntry
+			Current  struct {
+				ProfileID  string
+				OwnerID    string
+				ComputerID string
+				Generation string
+			}
+			Pending *journalEntry
 
 			VerificationInvalidated bool
 		}
@@ -550,11 +633,20 @@ func (d *desktop) replace(ctx context.Context) string {
 	}
 	return publications[d.service.Replace(ctx, settingscap.Replacing{
 		Scope: scope,
-		Expected: delivery.Snapshot{Revision: number(expected.Revision), Current: delivery.Identity{ProfileID: expected.Current.ProfileID,
-			OwnerID: expected.Current.OwnerID, ComputerID: expected.Current.ComputerID,
-			Generation: number(expected.Current.Generation)}, Pending: pending(d.t, expected.Pending),
-			VerificationInvalidated: expected.VerificationInvalidated, Checked: shown.Checked},
-		Next: pending(d.t, change.Next), Invalidate: change.InvalidateVerification,
+		Expected: delivery.Snapshot{
+			Revision: number(expected.Revision),
+			Current: delivery.Identity{
+				ProfileID:  expected.Current.ProfileID,
+				OwnerID:    expected.Current.OwnerID,
+				ComputerID: expected.Current.ComputerID,
+				Generation: number(expected.Current.Generation),
+			},
+			Pending:                 pending(d.t, expected.Pending),
+			VerificationInvalidated: expected.VerificationInvalidated,
+			Checked:                 shown.Checked,
+		},
+		Next:       pending(d.t, change.Next),
+		Invalidate: change.InvalidateVerification,
 	}).Written]
 }
 
@@ -622,7 +714,11 @@ func (d *desktop) stop(ctx context.Context) (string, settingscap.Status) {
 			d.t.Fatalf("the stop plan differs:\n%+v\n%+v\nreceipt %+v\n%+v", admitted, want, result.Receipt, recorded.Receipt)
 		}
 	}
-	return map[settingscap.Status]string{settingscap.Done: "committed", settingscap.Refused: "not_written", settingscap.Unknown: "unknown"}[result.Status], result.Status
+	return map[settingscap.Status]string{
+		settingscap.Done:    "committed",
+		settingscap.Refused: "not_written",
+		settingscap.Unknown: "unknown",
+	}[result.Status], result.Status
 }
 
 // keeps is the owner's word for the saved settings, where a refused change of his
@@ -671,13 +767,19 @@ func (d *desktop) run(ctx context.Context) (string, settingscap.Status) {
 		return d.stop(ctx)
 	case "clearPendingWorkspaceEdit":
 		cleared := d.service.Clear(ctx, d.text(0))
-		return word(settingscap.Outcome{Status: map[connector.RecordStatus]settingscap.Status{connector.RecordDone: settingscap.Done,
-			connector.RecordRefused: settingscap.Refused, connector.RecordUnknown: settingscap.Unknown}[cleared.Status], Code: cleared.Code})
+		return word(settingscap.Outcome{
+			Status: map[connector.RecordStatus]settingscap.Status{
+				connector.RecordDone:    settingscap.Done,
+				connector.RecordRefused: settingscap.Refused,
+				connector.RecordUnknown: settingscap.Unknown,
+			}[cleared.Status],
+			Code: cleared.Code,
+		})
 	}
 	// A change of the authority is the owner's write. Where the recorded desktop asked nothing, the owner here
 	// would still publish an owed approval: the replay keeps to what was recorded.
 	if kind, _, _ := d.shape(); (admission.Applied(kind) || kind == routeRow) && len(d.step.E) > 0 {
-		ctx = context.WithValue(ctx, capability.ByOwner{}, true)
+		ctx = context.WithValue(ctx, capabilityport.ByOwner{}, true)
 		d.keeps(ctx)
 	}
 	change := d.command()
@@ -685,7 +787,10 @@ func (d *desktop) run(ctx context.Context) (string, settingscap.Status) {
 		// The desktop refused before it asked any rule: the row holds no
 		// command to send, and the owner answers for its own state.
 		_, _, revision := d.shape()
-		return word(d.service.Change(ctx, request.Change{Rule: d.rule(), Revision: revision}))
+		return word(d.service.Change(ctx, request.Change{
+			Rule:     d.rule(),
+			Revision: revision,
+		}))
 	}
 	outcome, err := change(ctx)
 	if err != nil {
@@ -775,7 +880,9 @@ func TestDocumentRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var table struct{ Cases []scenario }
+	var table struct {
+		Cases []scenario
+	}
 	if err := json.Unmarshal(raw, &table); err != nil {
 		t.Fatal(err)
 	}
@@ -783,7 +890,9 @@ func TestDocumentRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var differs struct{ Rows map[string]map[string]string }
+	var differs struct {
+		Rows map[string]map[string]string
+	}
 	if err := json.Unmarshal(raw, &differs); err != nil {
 		t.Fatal(err)
 	}
@@ -795,7 +904,11 @@ func TestDocumentRows(t *testing.T) {
 	walked := 0
 	for _, c := range table.Cases {
 		ok := t.Run(c.Name, func(t *testing.T) {
-			d := &desktop{t: t, root: prepare(t, c.Name, c.Setup, sources), dropped: map[string]bool{}}
+			d := &desktop{
+				t:       t,
+				root:    prepare(t, c.Name, c.Setup, sources),
+				dropped: map[string]bool{},
+			}
 			ctx := t.Context()
 			last := d.fileDigest()
 			stopped := false

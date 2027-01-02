@@ -16,7 +16,11 @@ import (
 
 func TestProcessTerminalAuditReadsOnlyOriginalPublishedFacts(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
-	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+	publisher := &connectorProcessPublisherDouble{
+		connectorProcessJournalDouble: journal,
+		s:                             s,
+		digest:                        strings.Repeat("a", 64),
+	}
 	s.mutations().dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	build, runtime := journal.scope.Host.BuildID, journal.scope.Host.RuntimeID
@@ -44,7 +48,11 @@ func TestProcessTerminalAuditReadsOnlyOriginalPublishedFacts(t *testing.T) {
 func TestProcessEndDoesNotDiscloseRawOutput(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
 	s.AuditFilter = nil // Explicitly exercise the unavailable-filter path.
-	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+	publisher := &connectorProcessPublisherDouble{
+		connectorProcessJournalDouble: journal,
+		s:                             s,
+		digest:                        strings.Repeat("a", 64),
+	}
 	s.mutations().dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	child.terminal = true
@@ -66,7 +74,12 @@ func TestProcessEndDoesNotDiscloseRawOutput(t *testing.T) {
 
 func TestProcessTerminalAuditDoesNotPromoteLostPublication(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
-	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64), err: errors.New("ack lost")}
+	publisher := &connectorProcessPublisherDouble{
+		connectorProcessJournalDouble: journal,
+		s:                             s,
+		digest:                        strings.Repeat("a", 64),
+		err:                           errors.New("ack lost"),
+	}
 	s.mutations().dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	child.terminal = true
@@ -80,7 +93,11 @@ func TestProcessTerminalAuditDoesNotPromoteLostPublication(t *testing.T) {
 
 func TestProcessAuditProjectsOriginalDetailsOnce(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
-	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+	publisher := &connectorProcessPublisherDouble{
+		connectorProcessJournalDouble: journal,
+		s:                             s,
+		digest:                        strings.Repeat("a", 64),
+	}
 	s.mutations().dependencies.Repository = publisher
 	calls := 0
 	s.AuditFilter = func(value string) (string, error) { calls++; return value, nil }
@@ -115,7 +132,11 @@ func TestProcessAuditProjectsOriginalDetailsOnce(t *testing.T) {
 
 func TestSlowAuditFilterDoesNotHoldExecutionOrTerminalObservation(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
-	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+	publisher := &connectorProcessPublisherDouble{
+		connectorProcessJournalDouble: journal,
+		s:                             s,
+		digest:                        strings.Repeat("a", 64),
+	}
 	s.mutations().dependencies.Repository = publisher
 	gate := make(chan struct{})
 	s.AuditFilter = func(value string) (string, error) { <-gate; return value, nil }
@@ -157,7 +178,11 @@ func TestSlowAuditFilterDoesNotHoldExecutionOrTerminalObservation(t *testing.T) 
 func TestProcessEndNeverCarriesRawProcessSecrets(t *testing.T) {
 	for _, filterAvailable := range []bool{false, true} {
 		s, _, journal, child, _ := connectorProcessFixture(t)
-		publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+		publisher := &connectorProcessPublisherDouble{
+			connectorProcessJournalDouble: journal,
+			s:                             s,
+			digest:                        strings.Repeat("a", 64),
+		}
 		s.mutations().dependencies.Repository = publisher
 		child.stdoutData, child.stderrData = []byte("password=PRIVATE-STDOUT"), []byte("token=PRIVATE-STDERR")
 		if !filterAvailable {
@@ -180,7 +205,11 @@ func TestProcessEndNeverCarriesRawProcessSecrets(t *testing.T) {
 
 func TestProductionProcessEndMasksLibraryCredential(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
-	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+	publisher := &connectorProcessPublisherDouble{
+		connectorProcessJournalDouble: journal,
+		s:                             s,
+		digest:                        strings.Repeat("a", 64),
+	}
 	s.mutations().dependencies.Repository = publisher
 	secret := "ghp_" + strings.Repeat("A", 30)
 	child.stdoutData, child.stderrData = []byte("credential "+secret), []byte("fatal: not a git repository\n")
@@ -207,7 +236,11 @@ func TestProductionProcessEndMasksLibraryCredential(t *testing.T) {
 func TestProcessEndMasksCredentialArguments(t *testing.T) {
 	for _, value := range []string{"curl " + "-ufake:FAKE_SECRET example.test", "--auth FAKE_SECRET", "ftp://fake:FAKE_SECRET@example.test"} {
 		s, _, journal, child, _ := connectorProcessFixture(t)
-		publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+		publisher := &connectorProcessPublisherDouble{
+			connectorProcessJournalDouble: journal,
+			s:                             s,
+			digest:                        strings.Repeat("a", 64),
+		}
 		s.mutations().dependencies.Repository = publisher
 		child.stdoutData = []byte(value)
 		command := value
@@ -230,7 +263,11 @@ func TestProcessEndMasksCredentialArguments(t *testing.T) {
 // receives it, in the closed shape of the wire, nil where none was observed. It holds to the closed shape.
 func processEndBytes(t *testing.T, s *computerConnector, operation, build, runtime string) []byte {
 	t.Helper()
-	end, observed := s.Commands().ProcessEnd(context.Background(), audit.Reference{OperationID: operation, BuildID: build, RuntimeID: runtime})
+	end, observed := s.Commands().ProcessEnd(context.Background(), audit.Reference{
+		OperationID: operation,
+		BuildID:     build,
+		RuntimeID:   runtime,
+	})
 	if !observed {
 		return nil
 	}
@@ -238,12 +275,30 @@ func processEndBytes(t *testing.T, s *computerConnector, operation, build, runti
 		t.Fatal("process end without its details", end)
 	}
 	excerpt := func(value audit.Excerpt) wire.ComputerProcessAuditExcerpt {
-		return wire.ComputerProcessAuditExcerpt{State: value.State, Reason: value.Reason, Text: value.Text}
+		return wire.ComputerProcessAuditExcerpt{
+			State:  value.State,
+			Reason: value.Reason,
+			Text:   value.Text,
+		}
 	}
-	data, err := json.Marshal(wire.ComputerProcessTerminalAudit{OperationId: end.OperationID, BuildId: end.BuildID, RuntimeId: end.RuntimeID, ExitCode: end.ExitCode, ExitSignal: end.ExitSignal,
-		RootWaited: end.Facts.RootWaited, OutputDrained: end.Facts.OutputDrained, GroupCleanup: end.Facts.GroupCleanup, DescendantCleanup: end.Facts.DescendantCleanup,
-		TimedOut: end.Facts.TimedOut, AuthorityLost: end.Facts.AuthorityLost,
-		AuditDetails: &wire.ComputerProcessAuditDetails{Command: excerpt(end.Details.Command), Stdout: excerpt(end.Details.Stdout), Stderr: excerpt(end.Details.Stderr)}})
+	data, err := json.Marshal(wire.ComputerProcessTerminalAudit{
+		OperationId:       end.OperationID,
+		BuildId:           end.BuildID,
+		RuntimeId:         end.RuntimeID,
+		ExitCode:          end.ExitCode,
+		ExitSignal:        end.ExitSignal,
+		RootWaited:        end.Facts.RootWaited,
+		OutputDrained:     end.Facts.OutputDrained,
+		GroupCleanup:      end.Facts.GroupCleanup,
+		DescendantCleanup: end.Facts.DescendantCleanup,
+		TimedOut:          end.Facts.TimedOut,
+		AuthorityLost:     end.Facts.AuthorityLost,
+		AuditDetails: &wire.ComputerProcessAuditDetails{
+			Command: excerpt(end.Details.Command),
+			Stdout:  excerpt(end.Details.Stdout),
+			Stderr:  excerpt(end.Details.Stderr),
+		},
+	})
 	if err != nil || wire.Validate("ComputerProcessTerminalAudit", data) != nil {
 		t.Fatal("process end outside its shape", err)
 	}
@@ -256,7 +311,11 @@ func processEndBytes(t *testing.T, s *computerConnector, operation, build, runti
 // command, stdout and stderr excerpts keep their places.
 func TestProcessEndExactBytesPerOperation(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
-	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+	publisher := &connectorProcessPublisherDouble{
+		connectorProcessJournalDouble: journal,
+		s:                             s,
+		digest:                        strings.Repeat("a", 64),
+	}
 	s.mutations().dependencies.Repository = publisher
 	s.AuditFilter = func(value string) (string, error) { return value, nil }
 	child.stdoutData, child.stderrData = []byte("alpha-out"), []byte("alpha-err")
@@ -290,7 +349,11 @@ func TestProcessEndExactBytesPerOperation(t *testing.T) {
 			`,"exitSignal":0,"rootWaited":true,"outputDrained":true,"groupCleanup":"confirmed","descendantCleanup":"confirmed","timedOut":false,"authorityLost":false,` +
 			`"auditDetails":{"command":{"state":"filtered","text":"` + command + `"},"stdout":{"state":"filtered","text":"` + stdout + `"},"stderr":{"state":"filtered","text":"` + stderr + `"}}}`
 	}
-	for _, tc := range []struct{ name, operation, want string }{
+	for _, tc := range []struct {
+		name      string
+		operation string
+		want      string
+	}{
 		{"not-observed", "absent", ""},
 		{"first", "audit-a", fact("audit-a", "7", "git status", "alpha-out", "alpha-err")},
 		{"second", "audit-b", fact("audit-b", "3", "ls -la", "beta-out", "beta-err")},
@@ -311,7 +374,11 @@ func TestProcessEndExactBytesPerOperation(t *testing.T) {
 func TestProcessEndExactBytesWithoutFilter(t *testing.T) {
 	s, _, journal, child, _ := connectorProcessFixture(t)
 	s.AuditFilter = nil
-	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+	publisher := &connectorProcessPublisherDouble{
+		connectorProcessJournalDouble: journal,
+		s:                             s,
+		digest:                        strings.Repeat("a", 64),
+	}
 	s.mutations().dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	child.terminal = true

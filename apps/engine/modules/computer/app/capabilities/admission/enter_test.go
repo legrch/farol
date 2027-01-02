@@ -71,7 +71,11 @@ func TestEndedContextNeverAdmittedWhenSlotFree(t *testing.T) {
 	for i := 0; i < 200; i++ {
 		s := New()
 		inner, cancelInner := context.WithCancel(context.Background())
-		ctx := &lateEndedContext{Context: inner, cancel: cancelInner, slot: s}
+		ctx := &lateEndedContext{
+			Context: inner,
+			cancel:  cancelInner,
+			slot:    s,
+		}
 		if err := s.Enter(ctx); !errors.Is(err, context.Canceled) {
 			cancelInner()
 			t.Fatalf("round %d: Enter with a context that ended after the slot was taken = %v, want context.Canceled", i, err)

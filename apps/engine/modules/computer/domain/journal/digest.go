@@ -19,9 +19,21 @@ func CommandDigest(command *document.Object) string {
 // settings it was admitted over.
 func RequestDigest(command *document.Object, revision, computer, connector uint64) string {
 	return digest.Of(document.Compact(document.New(
-		document.Pair{Key: "command", Value: command},
-		document.Pair{Key: "revision", Value: float64(revision)},
-		document.Pair{Key: "computerGeneration", Value: float64(computer)},
-		document.Pair{Key: "connectorGeneration", Value: float64(connector)},
+		document.Pair{
+			Key:   "command",
+			Value: command,
+		},
+		document.Pair{
+			Key:   "revision",
+			Value: float64(revision),
+		},
+		document.Pair{
+			Key:   "computerGeneration",
+			Value: float64(computer),
+		},
+		document.Pair{
+			Key:   "connectorGeneration",
+			Value: float64(connector),
+		},
 	)))
 }

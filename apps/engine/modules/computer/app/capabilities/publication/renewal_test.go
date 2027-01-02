@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -17,8 +17,15 @@ import (
 var renewalNow = time.UnixMilli(1_700_000_000_000)
 
 func renewalApproval(expires time.Time) authority.Approval {
-	return authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, FilePolicy: authority.RootScopedFiles,
-		Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: expires}
+	return authority.Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: 3,
+		FilePolicy: authority.RootScopedFiles,
+		Network:    authority.NoNetwork,
+		Commands:   authority.NoCommands,
+		ExpiresAt:  expires,
+	}
 }
 
 // renewable is a root with one renewable publication at fence 1 whose
@@ -31,16 +38,36 @@ func renewable(t *testing.T) *harness {
 		t.Fatal(err)
 	}
 	h.now = renewalNow
-	h.identity = authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
+	h.identity = authority.PublicationIdentity{
+		ProfileID:         "profile",
+		BackendGeneration: "backend",
+		OwnerID:           "owner",
+		ComputerID:        "computer",
+	}
 	stored := renewalApproval(renewalNow.Add(time.Minute))
-	h.svc.known = &publication.Known{Publication: identity.Publication{Fence: "1", PublishOperationID: "publication"}, Approval: stored.Clone(), Renewable: true}
-	h.owner = func(read int) (repo.ApprovalStatus, *authority.Approval) {
+	h.svc.known = &publication.Known{
+		Publication: identity.Publication{
+			Fence:              "1",
+			PublishOperationID: "publication",
+		},
+		Approval:  stored.Clone(),
+		Renewable: true,
+	}
+	h.owner = func(read int) (repoport.ApprovalStatus, *authority.Approval) {
 		if read == 1 {
 			copy := stored.Clone()
-			return repo.ApprovalStatus{Revision: 4, Generation: 3, ApprovalPresent: true}, &copy
+			return repoport.ApprovalStatus{
+				Revision:        4,
+				Generation:      3,
+				ApprovalPresent: true,
+			}, &copy
 		}
 		renewed := h.renewed[len(h.renewed)-1].Clone()
-		return repo.ApprovalStatus{Revision: 5, Generation: 3, ApprovalPresent: true}, &renewed
+		return repoport.ApprovalStatus{
+			Revision:        5,
+			Generation:      3,
+			ApprovalPresent: true,
+		}, &renewed
 	}
 	return h
 }
@@ -82,7 +109,10 @@ func (g attachmentGate) Unlock() {
 
 func TestAttachAndDetachKeepOneRenewal(t *testing.T) {
 	h := newHarness(t)
-	session := Session[*Renewals]{Publications: h.svc, Slot: func(slot *Renewals) *Renewals { return slot }}
+	session := Session[*Renewals]{
+		Publications: h.svc,
+		Slot:         func(slot *Renewals) *Renewals { return slot },
+	}
 	older, newer := builtSlot(identity.ChatGPT), builtSlot(identity.ChatGPT)
 	recorded := false
 	h.svc.state = attachmentGate{&h.state, func() {
@@ -116,7 +146,10 @@ func builtSlot(client identity.Client) *Renewals {
 
 func TestBothClientsKeepTheirRenewals(t *testing.T) {
 	h, chat, owner := attached(t)
-	session := Session[*Renewals]{Publications: h.svc, Slot: func(slot *Renewals) *Renewals { return slot }}
+	session := Session[*Renewals]{
+		Publications: h.svc,
+		Slot:         func(slot *Renewals) *Renewals { return slot },
+	}
 	first := &Renewals{Built: chat}
 	claude := *chat
 	claude.Host.Client = identity.ClaudeLocal
@@ -134,7 +167,10 @@ func TestBothClientsKeepTheirRenewals(t *testing.T) {
 
 func TestStaleDetachKeepsReplacementAcrossClients(t *testing.T) {
 	h, chat, _ := attached(t)
-	session := Session[*Renewals]{Publications: h.svc, Slot: func(slot *Renewals) *Renewals { return slot }}
+	session := Session[*Renewals]{
+		Publications: h.svc,
+		Slot:         func(slot *Renewals) *Renewals { return slot },
+	}
 	older := &Renewals{Built: chat}
 	replacement := *chat
 	newer := &Renewals{Built: &replacement}
@@ -150,7 +186,10 @@ func TestStaleDetachKeepsReplacementAcrossClients(t *testing.T) {
 
 func TestInvalidClientCannotAttach(t *testing.T) {
 	h, chat, _ := attached(t)
-	session := Session[*Renewals]{Publications: h.svc, Slot: func(slot *Renewals) *Renewals { return slot }}
+	session := Session[*Renewals]{
+		Publications: h.svc,
+		Slot:         func(slot *Renewals) *Renewals { return slot },
+	}
 	invalid := builtSlot("unknown")
 	session.AttachRenewal(invalid)
 	if invalid.Renewal != nil || For(h.svc, chat).BeforeAdmission(t.Context()) != nil {

@@ -9,17 +9,29 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-func editNote(t *testing.T, d client.Descriptor) error {
+func editNote(t *testing.T, d clientport.Descriptor) error {
 	t.Helper()
-	request := client.MutationRequest{
-		Workspace:     client.MutationDescriptor{WorkspaceID: d.WorkspaceID, Root: d.Root, ApprovedRoot: d.ApprovedRoot},
-		Operation:     mutation.Edit{RelativePath: "note.md", ExpectedSHA256: digest.Of([]byte("old")), Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}},
+	request := clientport.MutationRequest{
+		Workspace: clientport.MutationDescriptor{
+			WorkspaceID:  d.WorkspaceID,
+			Root:         d.Root,
+			ApprovedRoot: d.ApprovedRoot,
+		},
+		Operation: mutation.Edit{
+			RelativePath:   "note.md",
+			ExpectedSHA256: digest.Of([]byte("old")),
+			Edits: []mutation.TextEdit{{
+				OldText: "old",
+				NewText: "new",
+			}},
+		},
 		BeforePublish: func(context.Context) error { return nil },
 		WithPublication: func(_ context.Context, publish func() error) error {
 			return publish()
@@ -29,7 +41,7 @@ func editNote(t *testing.T, d client.Descriptor) error {
 	return err
 }
 
-func noteFixture(t *testing.T) (client.Descriptor, string) {
+func noteFixture(t *testing.T) (clientport.Descriptor, string) {
 	t.Helper()
 	d := fixture(t)
 	put(t, d, "note.md", []byte("old"))
@@ -166,9 +178,20 @@ func TestReplacementContentNeverTakesTheFoldersList(t *testing.T) {
 	d, path := noteFixture(t)
 	addEntry(t, d.Root, "everyone allow read,file_inherit,directory_inherit")
 	staged := 0
-	request := client.MutationRequest{
-		Workspace: client.MutationDescriptor{WorkspaceID: d.WorkspaceID, Root: d.Root, ApprovedRoot: d.ApprovedRoot},
-		Operation: mutation.Edit{RelativePath: "note.md", ExpectedSHA256: digest.Of([]byte("old")), Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}},
+	request := clientport.MutationRequest{
+		Workspace: clientport.MutationDescriptor{
+			WorkspaceID:  d.WorkspaceID,
+			Root:         d.Root,
+			ApprovedRoot: d.ApprovedRoot,
+		},
+		Operation: mutation.Edit{
+			RelativePath:   "note.md",
+			ExpectedSHA256: digest.Of([]byte("old")),
+			Edits: []mutation.TextEdit{{
+				OldText: "old",
+				NewText: "new",
+			}},
+		},
 		BeforePublish: func(context.Context) error {
 			candidates, err := filepath.Glob(filepath.Join(d.Root, "*", "candidate"))
 			if err != nil {
@@ -195,9 +218,12 @@ func TestReplacementContentNeverTakesTheFoldersList(t *testing.T) {
 	if got := accessListOf(t, path); got != nil {
 		t.Fatalf("inherited access list: %x", got)
 	}
-	created := client.MutationRequest{
-		Workspace:       request.Workspace,
-		Operation:       mutation.Write{RelativePath: "new.md", Content: "new"},
+	created := clientport.MutationRequest{
+		Workspace: request.Workspace,
+		Operation: mutation.Write{
+			RelativePath: "new.md",
+			Content:      "new",
+		},
 		BeforePublish:   func(context.Context) error { return nil },
 		WithPublication: request.WithPublication,
 	}

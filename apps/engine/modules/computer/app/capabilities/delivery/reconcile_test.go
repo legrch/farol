@@ -112,7 +112,13 @@ func TestPreparedObserveCannotOfferPrematureACK(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o.out = &mutation.Outcome{OperationID: fixtureID("op"), WorkspaceID: fixtureID("workspace"), ComputerGeneration: 7, Phase: "prepared", Publication: "durable"}
+	o.out = &mutation.Outcome{
+		OperationID:        fixtureID("op"),
+		WorkspaceID:        fixtureID("workspace"),
+		ComputerGeneration: 7,
+		Phase:              "prepared",
+		Publication:        "durable",
+	}
 	_, err = restored.offer(context.Background(), p)
 	requireError(t, err, errNotReady)
 	o.out = completed(p)
@@ -149,7 +155,10 @@ func TestMalformedOutcomeCannotOfferOrClear(t *testing.T) {
 			case "kind":
 				o.out.Receipt.Operation = "write"
 			case "shape":
-				o.out.Failure = &mutation.Failure{Code: "WORKSPACE_EDIT_NO_MATCH", Source: "native-workspace"}
+				o.out.Failure = &mutation.Failure{
+					Code:   "WORKSPACE_EDIT_NO_MATCH",
+					Source: "native-workspace",
+				}
 			}
 			_, err := s.observe(context.Background(), p)
 			requireError(t, err, errInvalid)

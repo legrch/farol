@@ -58,7 +58,14 @@ func TestEveryRowIsWhole(t *testing.T) {
 			t.Errorf("%s is offered without %s", tool.Name, tool.Method)
 		}
 	}
-	for kind, effect := range map[Kind]bool{Read: false, Change: true, Start: true, Cancel: true, Input: true, Task: true} {
+	for kind, effect := range map[Kind]bool{
+		Read:   false,
+		Change: true,
+		Start:  true,
+		Cancel: true,
+		Input:  true,
+		Task:   true,
+	} {
 		if kind.Effect() != effect {
 			t.Error(kind)
 		}

@@ -12,7 +12,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/tests/support/role"
 )
@@ -113,7 +113,7 @@ func TestNativeRetirementOpensJournalOnlyForItsModeAndGeneration(t *testing.T) {
 	if err := os.WriteFile(journal, []byte("{}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	var failure *lifecycle.Failure
+	var failure *lifecyclerepo.Failure
 	if err := role.Refused(t, role.Next(launch, "2"), "generation-2"); !errors.As(err, &failure) {
 		t.Fatal("damaged journal", err)
 	}

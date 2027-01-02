@@ -35,7 +35,11 @@ func (c *Capability) Snapshot(ctx context.Context, writer, known, cursor string)
 	// What is answered now is the newest, also where an earlier read is it.
 	c.hold(read)
 	if known == read.Revision {
-		return &audit.Page{Revision: read.Revision, Names: read.Names, Unchanged: true}, nil
+		return &audit.Page{
+			Revision:  read.Revision,
+			Names:     read.Names,
+			Unchanged: true,
+		}, nil
 	}
 	// An older revision, or one of another backend, is answered in full.
 	if known != "" && known == last.Revision {
@@ -104,8 +108,14 @@ func (c *Capability) take(writer string) audit.Held {
 	if read.Counters.RecentRejections == nil {
 		read.Counters.RecentRejections = []audit.Rejection{}
 	}
-	out := audit.Held{Rows: read.Entries, Entries: audit.Written(read.Entries, last), Counters: audit.Marshal(read.Counters),
-		Corrupt: read.Corrupt, Incomplete: read.Incomplete, Names: audit.Names(labels)}
+	out := audit.Held{
+		Rows:       read.Entries,
+		Entries:    audit.Written(read.Entries, last),
+		Counters:   audit.Marshal(read.Counters),
+		Corrupt:    read.Corrupt,
+		Incomplete: read.Incomplete,
+		Names:      audit.Names(labels),
+	}
 	if mark != "" && now < read.Until && c.mark(writer, labels) == mark {
 		out.Mark, out.From, out.Until = mark, now, read.Until
 	}

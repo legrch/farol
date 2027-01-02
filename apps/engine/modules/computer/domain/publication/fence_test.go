@@ -33,7 +33,10 @@ func TestWithdrawalOutlivesEarlierPublication(t *testing.T) {
 	}
 }
 func TestExhaustionIsPermanent(t *testing.T) {
-	f := Fence{Revision: math.MaxUint64, Active: true}
+	f := Fence{
+		Revision: math.MaxUint64,
+		Active:   true,
+	}
 	for range 2 {
 		if rev, ok := f.Withdraw(); ok || rev != 0 || !f.Exhausted || f.Active || f.Revision != math.MaxUint64 {
 			t.Fatal(f)

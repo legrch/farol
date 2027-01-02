@@ -10,13 +10,19 @@ import (
 )
 
 func TestSourceOnlyNewTurnNamesExactlyOneOrCannotTell(t *testing.T) {
-	row := func(id, status string) any { return map[string]any{"id": id, "status": status} }
+	row := func(id, status string) any {
+		return map[string]any{
+			"id":     id,
+			"status": status,
+		}
+	}
 	parent, added := row("turn-exact", "completed"), row("turn-lost", "inProgress")
 	cases := map[string]struct {
-		known, more bool
-		rows        []any
-		want        string
-		unread      bool
+		known  bool
+		more   bool
+		rows   []any
+		want   string
+		unread bool
 	}{
 		"one after the known turn":        {known: true, rows: []any{added, parent}, want: "turn-lost"},
 		"older history past the known":    {known: true, more: true, rows: []any{added, parent}, want: "turn-lost"},
@@ -49,7 +55,10 @@ func TestSourceOnlyNewTurnNamesExactlyOneOrCannotTell(t *testing.T) {
 				if tc.more {
 					next = "older"
 				}
-				return map[string]any{"data": tc.rows, "nextCursor": next}, false
+				return map[string]any{
+					"data":       tc.rows,
+					"nextCursor": next,
+				}, false
 			}
 			known := task.Reference{ThreadID: "thread-exact"}
 			if tc.known {
@@ -80,7 +89,10 @@ func TestSourceOnlyNewTurnAfterAKnownOneNeedsTheFollowupWitness(t *testing.T) {
 // The message witness is held in memory, so a restart forgets it. A lost start
 // is looked for without it, and its own operation ID alone names the turn.
 func TestSourceOnlyNewTurnMatchesTheSentIDWithoutTheMessageWitness(t *testing.T) {
-	added := map[string]any{"id": "turn-lost", "status": "inProgress"}
+	added := map[string]any{
+		"id":     "turn-lost",
+		"status": "inProgress",
+	}
 	for name, tc := range map[string]struct {
 		named any
 		found bool
@@ -95,7 +107,10 @@ func TestSourceOnlyNewTurnMatchesTheSentIDWithoutTheMessageWitness(t *testing.T)
 		f.handle = func(q fixtureRequest) (any, bool) {
 			switch q.method {
 			case "thread/turns/list":
-				return map[string]any{"data": turns, "nextCursor": nil}, false
+				return map[string]any{
+					"data":       turns,
+					"nextCursor": nil,
+				}, false
 			case "thread/items/list":
 				text := "work"
 				if name == "the sent as text" {
@@ -119,7 +134,11 @@ func TestSourceOnlyNewTurnMatchesTheSentIDWithoutTheMessageWitness(t *testing.T)
 // also when it is the only new one and says the same words.
 func TestSourceOnlyNewTurnMustOpenWithTheSentMessageID(t *testing.T) {
 	const sent = "lost message"
-	agent := map[string]any{"id": "item-agent", "type": "agentMessage", "text": sent}
+	agent := map[string]any{
+		"id":   "item-agent",
+		"type": "agentMessage",
+		"text": sent,
+	}
 	unnamed := userMessage(nil, sent)
 	delete(unnamed, "clientId")
 	cases := map[string]struct {
@@ -128,7 +147,10 @@ func TestSourceOnlyNewTurnMustOpenWithTheSentMessageID(t *testing.T) {
 	}{
 		"the sent message":           {items: []map[string]any{userMessage("op-lost", sent)}, one: true},
 		"after another kind of item": {items: []map[string]any{agent, userMessage("op-lost", sent)}, one: true},
-		"steered afterwards":         {items: []map[string]any{userMessage("op-lost", sent), userMessage("op-steer", "more")}, one: true},
+		"steered afterwards": {
+			items: []map[string]any{userMessage("op-lost", sent), userMessage("op-steer", "more")},
+			one:   true,
+		},
 		"given back in another form": {items: []map[string]any{userMessage("op-lost", "context\n"+sent)}, one: true},
 		"same words, another ID":     {items: []map[string]any{userMessage("codex-window", sent)}},
 		"named only by a later one":  {items: []map[string]any{userMessage("codex-window", sent), userMessage("op-lost", sent)}},
@@ -145,7 +167,16 @@ func TestSourceOnlyNewTurnMustOpenWithTheSentMessageID(t *testing.T) {
 				case "thread/items/list":
 					return openedWith(q, tc.items...), false
 				case "thread/turns/list":
-					return map[string]any{"data": []any{map[string]any{"id": "turn-lost", "status": "inProgress"}, map[string]any{"id": "turn-exact", "status": "completed"}}, "nextCursor": nil}, false
+					return map[string]any{
+						"data": []any{map[string]any{
+							"id":     "turn-lost",
+							"status": "inProgress",
+						}, map[string]any{
+							"id":     "turn-exact",
+							"status": "completed",
+						}},
+						"nextCursor": nil,
+					}, false
 				}
 				return f.response(q)
 			}
@@ -174,24 +205,67 @@ func TestSourceOnlyNewTurnWithoutAMessageIDCannotTell(t *testing.T) {
 // A read that fails is told apart from a thread that was read and shows no such
 // turn: it is an error, never "not found".
 func TestSourceOnlyNewTurnThatCannotBeReadIsAnError(t *testing.T) {
-	turns := map[string]any{"data": []any{map[string]any{"id": "turn-lost", "status": "inProgress"}, map[string]any{"id": "turn-exact", "status": "completed"}}, "nextCursor": nil}
-	agent := map[string]any{"turnId": "turn-lost", "item": map[string]any{"id": "item-agent", "type": "agentMessage", "text": "no user message here"}}
+	turns := map[string]any{
+		"data": []any{map[string]any{
+			"id":     "turn-lost",
+			"status": "inProgress",
+		}, map[string]any{
+			"id":     "turn-exact",
+			"status": "completed",
+		}},
+		"nextCursor": nil,
+	}
+	agent := map[string]any{
+		"turnId": "turn-lost",
+		"item": map[string]any{
+			"id":   "item-agent",
+			"type": "agentMessage",
+			"text": "no user message here",
+		},
+	}
 	cases := map[string]struct {
 		method string
 		reply  any
 		drop   bool
 	}{
-		"client ID not a string":     {method: "thread/items/list", reply: map[string]any{"data": []any{map[string]any{"turnId": "turn-lost", "item": userMessage(7, "")}}, "nextCursor": nil}},
-		"membership lost":            {method: "thread/read", drop: true},
-		"another thread":             {method: "thread/read", reply: map[string]any{"thread": map[string]any{"id": "thread-other"}}},
-		"turns lost":                 {method: "thread/turns/list", drop: true},
-		"turns without rows":         {method: "thread/turns/list", reply: map[string]any{"nextCursor": nil}},
-		"turns without a cursor":     {method: "thread/turns/list", reply: map[string]any{"data": turns["data"]}},
-		"items lost":                 {method: "thread/items/list", drop: true},
-		"items without rows":         {method: "thread/items/list", reply: map[string]any{"nextCursor": nil}},
-		"items without a cursor":     {method: "thread/items/list", reply: map[string]any{"data": []any{agent}}},
-		"items of another turn":      {method: "thread/items/list", reply: map[string]any{"data": []any{map[string]any{"turnId": "turn-exact", "item": userMessage("op-lost", "")}}, "nextCursor": nil}},
-		"user message not yet paged": {method: "thread/items/list", reply: map[string]any{"data": []any{agent}, "nextCursor": "more"}},
+		"client ID not a string": {
+			method: "thread/items/list",
+			reply: map[string]any{
+				"data": []any{map[string]any{
+					"turnId": "turn-lost",
+					"item":   userMessage(7, ""),
+				}},
+				"nextCursor": nil,
+			},
+		},
+		"membership lost": {method: "thread/read", drop: true},
+		"another thread": {
+			method: "thread/read",
+			reply:  map[string]any{"thread": map[string]any{"id": "thread-other"}},
+		},
+		"turns lost":             {method: "thread/turns/list", drop: true},
+		"turns without rows":     {method: "thread/turns/list", reply: map[string]any{"nextCursor": nil}},
+		"turns without a cursor": {method: "thread/turns/list", reply: map[string]any{"data": turns["data"]}},
+		"items lost":             {method: "thread/items/list", drop: true},
+		"items without rows":     {method: "thread/items/list", reply: map[string]any{"nextCursor": nil}},
+		"items without a cursor": {method: "thread/items/list", reply: map[string]any{"data": []any{agent}}},
+		"items of another turn": {
+			method: "thread/items/list",
+			reply: map[string]any{
+				"data": []any{map[string]any{
+					"turnId": "turn-exact",
+					"item":   userMessage("op-lost", ""),
+				}},
+				"nextCursor": nil,
+			},
+		},
+		"user message not yet paged": {
+			method: "thread/items/list",
+			reply: map[string]any{
+				"data":       []any{agent},
+				"nextCursor": "more",
+			},
+		},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

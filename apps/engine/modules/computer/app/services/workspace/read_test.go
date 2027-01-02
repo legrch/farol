@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -15,7 +15,11 @@ func TestFilePolicyReadDescriptorPreservesExactScopeAndRestrictions(t *testing.T
 		p.p.Grant.FilePolicy, a.a.FilePolicy = mode, mode
 		p.p.Grant.Workspaces[0].Mode = authority.Exact
 		p.p.Grant.Workspaces[0].Paths = []string{"/work/readme"}
-		p.p.Grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/private", RestrictionSource: authority.OwnerRestrictionSource}}
+		p.p.Grant.ExcludedPaths = []authority.Exclusion{{
+			WorkspaceID:       "work",
+			Path:              "/work/private",
+			RestrictionSource: authority.OwnerRestrictionSource,
+		}}
 		a.a.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/cache"}}
 		if _, err := s.Read(context.Background(), r); err != nil {
 			t.Fatal(err)
@@ -58,7 +62,7 @@ func TestFilePolicyReadModeChangeDuringIOCannotDisclose(t *testing.T) {
 	}
 }
 
-func (c capturedBinding) BindReadDiagnostic(r client.ReadRequest, value client.ReadDiagnosticSnapshot) (string, error) {
+func (c capturedBinding) BindReadDiagnostic(r clientport.ReadRequest, value clientport.ReadDiagnosticSnapshot) (string, error) {
 	*c.value = value
 	return c.native.BindReadDiagnostic(r, value)
 }

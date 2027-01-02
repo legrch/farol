@@ -24,7 +24,10 @@ func (m *machine) withdraw(vendor, method string, body any, operation string) *w
 	call := m.chat.ask(method, body, operation)
 	m.await(arrived, call)
 	watching := m.chat.ask("computer.member.observe", wire.Empty{}, "")
-	changing := m.engine.ask("computer.authority.change", asked("computer.update-access", "access", map[string]any{"workspaceId": m.folder, "access": "read"}), m.next("change"))
+	changing := m.engine.ask("computer.authority.change", asked("computer.update-access", "access", map[string]any{
+		"workspaceId": m.folder,
+		"access":      "read",
+	}), m.next("change"))
 	if heard := <-watching; heard == nil || heard.Result == nil || !read[wire.ComputerMemberState](m.t, "ComputerMemberState", *heard.Result).Stopping {
 		m.t.Fatal("the MCP process was not told to leave: ", told(heard))
 	}
@@ -46,7 +49,10 @@ func (m *machine) withdraw(vendor, method string, body any, operation string) *w
 // restore approves the same folder and route again.
 func (m *machine) restore() {
 	m.t.Helper()
-	m.decide("computer.update-access", "access", map[string]any{"workspaceId": m.folder, "access": "write"})
+	m.decide("computer.update-access", "access", map[string]any{
+		"workspaceId": m.folder,
+		"access":      "write",
+	})
 	m.route(time.Hour)
 	m.connect()
 }
@@ -56,8 +62,10 @@ func (m *machine) restore() {
 func TestARouteWithdrawnBeforeTheTurnStartsNoWorker(t *testing.T) {
 	t.Parallel()
 	for name, moment := range map[string]struct {
-		vendor, last, repeat string
-		threads              int
+		vendor  string
+		last    string
+		repeat  string
+		threads int
 	}{
 		// Codex was only looked at: nothing was sent or stored, and the repeat is the
 		// first request of its name.
@@ -95,9 +103,13 @@ func TestARouteWithdrawnBeforeTheTurnStartsNoWorker(t *testing.T) {
 func TestARouteWithdrawnDuringAnEffectRepeatsNothing(t *testing.T) {
 	t.Parallel()
 	for name, effect := range map[string]struct {
-		method, vendor                       string
-		body                                 func(*machine, wire.TaskHandoffMutation) any
-		threads, turns, corrections, stopped int
+		method      string
+		vendor      string
+		body        func(*machine, wire.TaskHandoffMutation) any
+		threads     int
+		turns       int
+		corrections int
+		stopped     int
 	}{
 		"create": {"task.handoff.create", "turn/start", func(m *machine, _ wire.TaskHandoffMutation) any { return m.creating("goal") }, 1, 1, 0, 0},
 		"message": {"task.handoff.message", "turn/steer", func(_ *machine, at wire.TaskHandoffMutation) any {
@@ -180,7 +192,10 @@ func TestAnotherProjectChangesNothingOfTheTask(t *testing.T) {
 	if seen := m.status(made); seen.Row.TaskId != made.TaskId || seen.Row.Lifecycle != "running" || seen.Observed || seen.Capabilities != (wire.TaskCapabilities{}) {
 		t.Fatalf("status %+v", seen)
 	}
-	got := ok[wire.TaskHandoffResult](m.chat, "task.handoff.result", "TaskHandoffResult", wire.TaskHandoffResultRequest{TaskId: made.TaskId, DispatchId: "create-1"}, "")
+	got := ok[wire.TaskHandoffResult](m.chat, "task.handoff.result", "TaskHandoffResult", wire.TaskHandoffResultRequest{
+		TaskId:     made.TaskId,
+		DispatchId: "create-1",
+	}, "")
 	if got.TaskId != made.TaskId || got.Lifecycle != "running" || got.Retained || got.Observed || got.Text != "" {
 		t.Fatalf("result %+v", got)
 	}
@@ -226,8 +241,12 @@ func TestTheRightToSeeChangesNothing(t *testing.T) {
 	if seen := m.status(made); seen.Row.Lifecycle != "running" || seen.Observed || seen.Capabilities != (wire.TaskCapabilities{}) {
 		t.Fatalf("journal status %+v", seen)
 	}
-	for method, body := range map[string]any{"create": m.creating("another"), "message": following(made, "create-1", "correction"),
-		"continue": following(made, "create-1", "next"), "stop": stopping(made, "create-1")} {
+	for method, body := range map[string]any{
+		"create":   m.creating("another"),
+		"message":  following(made, "create-1", "correction"),
+		"continue": following(made, "create-1", "next"),
+		"stop":     stopping(made, "create-1"),
+	} {
 		if outcome := m.chat.call("task.handoff."+method, body, method); outcome.Status == "ok" || outcome.Status == "unknown" {
 			t.Error(method, " ", outcome.Status, " ", text(outcome.Code))
 		}
@@ -247,15 +266,28 @@ func (m *machine) removeFolder(made wire.TaskHandoffMutation, dispatch string) {
 	must(m.t, err)
 	stat := info.Sys().(*syscall.Stat_t)
 	added := ok[wire.ComputerAuthorityChanged](m.engine.line, "computer.authority.change", "ComputerAuthorityChanged",
-		wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace","access":"` + access + `"}`, Add: &wire.ComputerAuthorityAdd{Access: &access,
-			Picked: &wire.FolderPicked{Answer: "chosen", Root: &root, Label: &label,
-				Identity: &wire.FolderRootIdentity{Device: strconv.FormatUint(uint64(stat.Dev), 10), Inode: strconv.FormatUint(stat.Ino, 10)}}}}, m.next("add-folder"))
+		wire.ComputerAuthorityChange{
+			Command: `{"kind":"computer.add-workspace","access":"` + access + `"}`,
+			Add: &wire.ComputerAuthorityAdd{Access: &access,
+				Picked: &wire.FolderPicked{
+					Answer: "chosen",
+					Root:   &root,
+					Label:  &label,
+					Identity: &wire.FolderRootIdentity{
+						Device: strconv.FormatUint(uint64(stat.Dev), 10),
+						Inode:  strconv.FormatUint(stat.Ino, 10),
+					},
+				}},
+		}, m.next("add-folder"))
 	if added.Status != "done" {
 		m.t.Fatal("the other folder ", added.Status, " ", text(added.Code))
 	}
 	m.decide("computer.remove-workspace", "remove", map[string]any{"workspaceId": m.folder})
 	m.connect()
-	m.refused("task.handoff.result", wire.TaskHandoffResultRequest{TaskId: made.TaskId, DispatchId: dispatch}, "", "TASK_NOT_FOUND")
+	m.refused("task.handoff.result", wire.TaskHandoffResultRequest{
+		TaskId:     made.TaskId,
+		DispatchId: dispatch,
+	}, "", "TASK_NOT_FOUND")
 	rows := ok[wire.TaskHandoffList](m.chat, "task.handoff.list", "TaskHandoffList", wire.TaskHandoffListRequest{}, "").Rows
 	for _, row := range rows {
 		if row.TaskId == made.TaskId {
@@ -296,7 +328,10 @@ func TestWithheldShellKeepsSavedAnswersReadOnly(t *testing.T) {
 	}
 	m.reached(2, 2, 0, 1)
 	m.disconnect()
-	m.decide("computer.update-access", "access", map[string]any{"workspaceId": m.folder, "access": "read"})
+	m.decide("computer.update-access", "access", map[string]any{
+		"workspaceId": m.folder,
+		"access":      "read",
+	})
 	m.connect()
 	m.result(made, "create-1", "saved answer")
 	m.removeFolder(made, "create-1")
@@ -356,7 +391,10 @@ func TestSavedAnswerSurvivesAReplacedSocket(t *testing.T) {
 		t.Fatal("a journal read reached the replacement")
 	}
 	m.disconnect()
-	m.decide("computer.update-git-history", "history", map[string]any{"workspaceId": m.folder, "approved": false})
+	m.decide("computer.update-git-history", "history", map[string]any{
+		"workspaceId": m.folder,
+		"approved":    false,
+	})
 	m.connect()
 	m.result(made, "create-1", "saved answer")
 	m.removeFolder(made, "create-1")

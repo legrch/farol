@@ -19,7 +19,10 @@ func New(in ShellInput, full bool) (Command, bool) {
 		in.KeepStdinOpen && (!full || in.Stdin != "") {
 		return Command{}, false
 	}
-	return Command{input: in, full: full}, true
+	return Command{
+		input: in,
+		full:  full,
+	}, true
 }
 
 // Input classifies every Full launch as a write.

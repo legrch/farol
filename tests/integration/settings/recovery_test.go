@@ -22,21 +22,21 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	documentcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
+	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
+	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	resumecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
+	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -51,7 +51,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
 	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
@@ -74,7 +74,8 @@ type unreadable struct {
 	// mu guards the rest: the writer restores beside the test.
 	mu sync.Mutex
 	// armed readings fail after the next write; failing are those still to fail.
-	armed, failing int
+	armed   int
+	failing int
 	// full refuses every write before anything is sent, as a full disk does.
 	full bool
 	// stalls holds the next arrival at a point until its channel closes.
@@ -122,7 +123,7 @@ func (u *unreadable) Room() error {
 	return u.Repo.Room()
 }
 
-func (u *unreadable) Save(p repo.SaveParams) (bool, error) {
+func (u *unreadable) Save(p repoport.SaveParams) (bool, error) {
 	u.at("save")
 	if u.isFull() {
 		return false, errSynthetic
@@ -163,12 +164,12 @@ func (u *unreadable) unarmed() (armed int) {
 // around is everything no readback concerns: no connector, no Agent, no Quit and
 // no stop.
 type around struct {
-	capability.AuthorityStarts
-	capability.OriginalStops
-	capability.ExecutionLifecycle
-	repo.ContinuityCustody
-	capability.AuthorityRecords
-	slot        *slot.Capability
+	capabilityport.AuthorityStarts
+	capabilityport.OriginalStops
+	capabilityport.ExecutionLifecycle
+	repoport.ContinuityCustody
+	capabilityport.AuthorityRecords
+	slot        *slotcap.Capability
 	unconfirmed *bool
 }
 
@@ -185,7 +186,9 @@ func (around) Status(context.Context) (journal.StopLedger, error) {
 }
 
 // unconnected is a connector that does not run; nothing here starts one.
-type unconnected struct{ capability.ResumeConnector }
+type unconnected struct {
+	capabilityport.ResumeConnector
+}
 
 func (unconnected) State() connector.Process { return connector.Process{} }
 
@@ -199,13 +202,13 @@ type composed struct {
 	owner       *settingscap.Capability
 	root        *publicationcap.Capability
 	authority   *authoritycap.Capability
-	reservation *reservation.Capability
-	folders     *folder.Capability
-	browser     *browse.Capability
-	slot        *slot.Capability
+	reservation *reservationcap.Capability
+	folders     *foldercap.Capability
+	browser     *browsecap.Capability
+	slot        *slotcap.Capability
 	window      map[string]envelope.Method
 	change      map[string]envelope.Method
-	resume      *resume.Capability
+	resume      *resumecap.Capability
 }
 
 func must(t *testing.T, err error) {
@@ -228,54 +231,104 @@ func compose(t *testing.T) *composed {
 	}
 	file, err := settingsrepo.Open(config)
 	must(t, err)
-	c := &composed{t: t, base: base, file: &unreadable{Repo: file}, slot: slot.New(&sync.Mutex{})}
-	held, err := accessrepo.Create(grant, accessrepo.Binding{ProfileID: scope.ProfileID, OwnerID: scope.OwnerID,
-		ComputerID: composedComputer}, accessrepo.Clock{})
+	c := &composed{
+		t:    t,
+		base: base,
+		file: &unreadable{Repo: file},
+		slot: slotcap.New(&sync.Mutex{}),
+	}
+	held, err := accessrepo.Create(grant, accessrepo.Binding{
+		ProfileID:  scope.ProfileID,
+		OwnerID:    scope.OwnerID,
+		ComputerID: composedComputer,
+	}, accessrepo.Clock{})
 	must(t, err)
 	t.Cleanup(func() { _ = held.Close() })
-	claims, err := claim.New(claim.Deps{Gate: new(sync.Mutex), Revoked: func() bool { return false },
-		Valid: envelope.ValidID, Unavailable: workspace.Unavailable})
+	claims, err := claimcap.New(claimcap.Deps{
+		Gate:        new(sync.Mutex),
+		Revoked:     func() bool { return false },
+		Valid:       envelope.ValidID,
+		Unavailable: workspace.Unavailable,
+	})
 	must(t, err)
-	c.root, err = publicationcap.New(publicationcap.Deps{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{},
-		Fence: &sync.Mutex{}, State: &sync.Mutex{},
+	c.root, err = publicationcap.New(publicationcap.Deps{
+		Effects:    &sync.Mutex{},
+		Projection: &sync.RWMutex{},
+		Fence:      &sync.Mutex{},
+		State:      &sync.Mutex{},
 		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
 			return func(operation string) error {
-				_, err := claims.Claim(context.Background(), claim.ClaimCommand{OperationID: operation})
+				_, err := claims.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
 				return err
 			}, nil
 		},
 		Store: accessrepo.NewPublication(func() accessrepo.Held { return held }),
 		Codec: connectorclient.Digest{},
 		Identity: func() authority.PublicationIdentity {
-			return authority.PublicationIdentity{ProfileID: scope.ProfileID, BackendGeneration: "backend", OwnerID: scope.OwnerID, ComputerID: composedComputer}
+			return authority.PublicationIdentity{
+				ProfileID:         scope.ProfileID,
+				BackendGeneration: "backend",
+				OwnerID:           scope.OwnerID,
+				ComputerID:        composedComputer,
+			}
 		},
-		Clock: func() clock.Clock { return accessrepo.Clock{} }, Timers: systemclock.System{}, NewID: envelope.NewID,
-		Unavailable: workspace.Unavailable, PublicationUnknown: publication.Unknown,
-		Native: func() bool { return true }})
+		Clock:              func() clock.Clock { return accessrepo.Clock{} },
+		Timers:             systemclock.System{},
+		NewID:              envelope.NewID,
+		Unavailable:        workspace.Unavailable,
+		PublicationUnknown: publication.Unknown,
+		Native:             func() bool { return true },
+	})
 	must(t, err)
 	d := &desktop{t: t}
-	var booking struct{ *reservation.Capability }
-	c.owner = settingscap.New(settingscap.Deps{BuildID: "build", Documents: c.file, Held: file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Delivery: true,
-		WithTimeout: context.WithTimeout, NewID: func() string { return composedComputer },
+	var booking struct {
+		*reservationcap.Capability
+	}
+	c.owner = settingscap.New(settingscap.Deps{
+		BuildID:     "build",
+		Documents:   c.file,
+		Held:        file.Held(),
+		Timers:      systemclock.System{},
+		History:     d,
+		Tasks:       d,
+		Delivery:    true,
+		WithTimeout: context.WithTimeout,
+		NewID:       func() string { return composedComputer },
 		Hold:        func(ctx context.Context) (func(), bool) { return booking.HoldSettled(ctx) },
 		Publication: func(ctx context.Context) (func(), string) { return booking.HoldPublication(ctx) },
-		Now:         func() time.Time { return time.Now().Add(c.later) }})
+		Now:         func() time.Time { return time.Now().Add(c.later) },
+	})
 	c.owner.Initialize(ctx, false)
-	c.owner.Attach(documentcap.New(documentcap.Deps{Root: c.root,
-		Gate: &sync.Mutex{}, Tasks: noTasks{c.file}, NewID: envelope.NewID, Now: time.Now}))
+	c.owner.Attach(documentcap.New(documentcap.Deps{
+		Root:  c.root,
+		Gate:  &sync.Mutex{},
+		Tasks: noTasks{c.file},
+		NewID: envelope.NewID,
+		Now:   time.Now,
+	}))
 
 	records := c.owner
 	measured, err := folderrepo.Roots{}.Identity(work)
 	must(t, err)
-	if added := records.Record(ctx, request.Added(settings.AddCommand{WorkspaceID: composedFolder, Root: work, Label: "Work",
-		Home: house, Access: authority.ReadAccess, RootIdentity: &measured})); added.Status != connector.RecordDone {
+	if added := records.Record(ctx, request.Added(settings.AddCommand{
+		WorkspaceID:  composedFolder,
+		Root:         work,
+		Label:        "Work",
+		Home:         house,
+		Access:       authority.ReadAccess,
+		RootIdentity: &measured,
+	})); added.Status != connector.RecordDone {
 		t.Fatal(added.Status, added.Code)
 	}
 	// Root-scoped files and workspace commands: a passed check gives Shell, so
 	// its record moves the approval.
 	shown := c.owner.Snapshot(ctx)
 	for _, asked := range []authority.Change{
-		{Kind: "commands", CommandGeneration: new(shown.Document.Count("computer.commandGeneration")), Input: []byte(`{"commands":"workspace"}`)},
+		{
+			Kind:              "commands",
+			CommandGeneration: new(shown.Document.Count("computer.commandGeneration")),
+			Input:             []byte(`{"commands":"workspace"}`),
+		},
 		{Kind: "policy", Input: []byte(`{"filePolicy":"approved-roots-v1"}`)},
 	} {
 		owned, err := request.Owned(asked, composedBuild)
@@ -286,31 +339,77 @@ func compose(t *testing.T) *composed {
 		}
 	}
 
-	native, err := filesystem.NewWithFilePolicy(house, authority.RootScopedFiles)
+	native, err := filesystemclient.NewWithFilePolicy(house, authority.RootScopedFiles)
 	must(t, err)
-	beside := around{slot: c.slot, unconfirmed: &c.unconfirmed}
-	c.browser = browse.New(browse.Deps{Publication: c.root,
-		Native: func() client.Folders { return native }, Clock: func() clock.Clock { return accessrepo.Clock{} }})
-	c.folders = folder.New(folder.Deps{Records: records, Roots: folderrepo.Roots{},
-		Browser: c.browser, Connector: beside, Slot: c.slot, Authority: &booking, BuildID: composedBuild, Home: house,
-		Now: time.Now, NewID: profile.NewID, WithTimeout: context.WithTimeout})
+	beside := around{
+		slot:        c.slot,
+		unconfirmed: &c.unconfirmed,
+	}
+	c.browser = browsecap.New(browsecap.Deps{
+		Publication: c.root,
+		Native:      func() clientport.Folders { return native },
+		Clock:       func() clock.Clock { return accessrepo.Clock{} },
+	})
+	c.folders = foldercap.New(foldercap.Deps{
+		Records:     records,
+		Roots:       folderrepo.Roots{},
+		Browser:     c.browser,
+		Connector:   beside,
+		Slot:        c.slot,
+		Authority:   &booking,
+		BuildID:     composedBuild,
+		Home:        house,
+		Now:         time.Now,
+		NewID:       profile.NewID,
+		WithTimeout: context.WithTimeout,
+	})
 	beside.AuthorityRecords = c.owner
-	booking.Capability = reservation.New(reservation.Deps{Desktop: beside, Slot: c.slot, Stops: beside, Starts: beside, Records: beside})
+	booking.Capability = reservationcap.New(reservationcap.Deps{
+		Desktop: beside,
+		Slot:    c.slot,
+		Stops:   beside,
+		Starts:  beside,
+		Records: beside,
+	})
 	c.reservation = booking.Capability
-	c.authority = authoritycap.New(authoritycap.Deps{Records: beside, Stops: beside, Continuity: beside, Reservation: booking.Capability,
-		Lifecycle: beside, Starts: beside, Session: beside, Slot: c.slot, Ended: func(bool) {}, Desktop: beside,
-		Folders: c.folders, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: profile.NewID})
+	c.authority = authoritycap.New(authoritycap.Deps{
+		Records:     beside,
+		Stops:       beside,
+		Continuity:  beside,
+		Reservation: booking.Capability,
+		Lifecycle:   beside,
+		Starts:      beside,
+		Session:     beside,
+		Slot:        c.slot,
+		Ended:       func(bool) {},
+		Desktop:     beside,
+		Folders:     c.folders,
+		Commanded:   func(context.Context, bool) {},
+		Now:         time.Now,
+		NewID:       profile.NewID,
+	})
 	lease := invocation.Claims()
 	c.window, err = invocation.Open(container.SettingsCalls(c.owner, lease))
 	must(t, err)
-	c.change, err = invocation.Open(container.AuthorityCalls(c.authority, authoritysvc.New(authoritysvc.Deps{Desktop: beside, Slot: c.slot, NewID: profile.NewID, AfterFunc: context.AfterFunc}), settingsrpc.New(c.owner).Shown, lease))
+	c.change, err = invocation.Open(container.AuthorityCalls(c.authority, authoritysvc.New(authoritysvc.Deps{
+		Desktop:   beside,
+		Slot:      c.slot,
+		NewID:     profile.NewID,
+		AfterFunc: context.AfterFunc,
+	}), settingsrpc.New(c.owner).Shown, lease))
 	must(t, err)
-	c.resume = resume.New(resume.Deps{
-		Records: c.owner, Now: time.Now, Checks: records,
-		Connector: unconnected{}, Desktop: beside,
+	c.resume = resumecap.New(resumecap.Deps{
+		Records:   c.owner,
+		Now:       time.Now,
+		Checks:    records,
+		Connector: unconnected{},
+		Desktop:   beside,
 		Folders:   c.authority,
 		Authority: booking.Capability,
-		Slot:      c.slot, Timers: systemclock.System{}, BuildID: composedBuild})
+		Slot:      c.slot,
+		Timers:    systemclock.System{},
+		BuildID:   composedBuild,
+	})
 	t.Cleanup(func() { _ = c.resume.Close(context.Background()) })
 
 	if first := c.owner.Publish(ctx, settingscap.Left{}); first.Status != settingscap.Done || first.Served.Kind != "granted" {
@@ -369,8 +468,11 @@ func (c *composed) saved() *document.Object {
 // readable says the folder is read under whatever is published now.
 func (c *composed) readable() bool {
 	c.t.Helper()
-	_, err := c.browser.Inspect(context.Background(), capability.FolderScope{Generation: c.saved().Count("computer.generation"),
-		WorkspaceID: composedFolder, RelativePath: "."})
+	_, err := c.browser.Inspect(context.Background(), capabilityport.FolderScope{
+		Generation:   c.saved().Count("computer.generation"),
+		WorkspaceID:  composedFolder,
+		RelativePath: ".",
+	})
 	return err == nil
 }
 
@@ -381,7 +483,10 @@ func (c *composed) served(state wire.SettingsDocumentState) bool {
 }
 
 func TestAnApprovalComesBackByItselfAfterAFailedReadback(t *testing.T) {
-	for name, failures := range map[string]int{"the file was read again": 1, "the file was not read again": 2} {
+	for name, failures := range map[string]int{
+		"the file was read again":     1,
+		"the file was not read again": 2,
+	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
 			c := compose(t)
@@ -391,10 +496,16 @@ func TestAnApprovalComesBackByItselfAfterAFailedReadback(t *testing.T) {
 			before := c.saved().Count("revision")
 			c.file.set(func() { c.file.armed = failures })
 			body, err := json.Marshal(map[string]any{"command": `{"kind":"computer.update-access","workspaceId":"` + composedFolder + `","access":"write"}`,
-				"change": map[string]any{"kind": "access", "now": "2026-12-24T09:00:00.000Z",
-					"input": `{"workspaceId":"` + composedFolder + `","access":"write"}`}})
+				"change": map[string]any{
+					"kind":  "access",
+					"now":   "2026-12-24T09:00:00.000Z",
+					"input": `{"workspaceId":"` + composedFolder + `","access":"write"}`,
+				}})
 			must(t, err)
-			outcome, err := c.change["computer.authority.change"].Handle(ctx, envelope.Request{OperationID: "access", Body: body})
+			outcome, err := c.change["computer.authority.change"].Handle(ctx, envelope.Request{
+				OperationID: "access",
+				Body:        body,
+			})
 			must(t, err)
 			var changed wire.ComputerAuthorityChanged
 			must(t, json.Unmarshal(outcome.Data, &changed))
@@ -433,7 +544,10 @@ func TestAnApprovalComesBackByItselfAfterAFailedReadback(t *testing.T) {
 // The check of an unknown file mark is written and not read back: the resume
 // reads the file again, finds the record, and the approval is published anew.
 func TestAResumeSettlesItsCheckByReadingTheFileAgain(t *testing.T) {
-	for name, failures := range map[string]int{"the file was read again": 1, "the file was not read again": 2} {
+	for name, failures := range map[string]int{
+		"the file was read again":     1,
+		"the file was not read again": 2,
+	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
 			c := compose(t)
@@ -442,8 +556,12 @@ func TestAResumeSettlesItsCheckByReadingTheFileAgain(t *testing.T) {
 				t.Fatal(marked.Status, marked.Code)
 			}
 			c.file.set(func() { c.file.armed = failures })
-			launched, err := c.resume.Launch(ctx, capability.ConnectionLaunch{Environment: "preview", BuildEnvironment: "preview",
-				PreviousRunClean: true, Settled: true})
+			launched, err := c.resume.Launch(ctx, capabilityport.ConnectionLaunch{
+				Environment:      "preview",
+				BuildEnvironment: "preview",
+				PreviousRunClean: true,
+				Settled:          true,
+			})
 			must(t, err)
 			view, _ := c.resume.View(ctx)
 			saved := c.saved()
@@ -488,10 +606,16 @@ func TestAnApprovalComesBackAfterAWriteTheDiskRefused(t *testing.T) {
 	defer full(false)
 	c.file.set(func() { c.file.full = true })
 	body, err := json.Marshal(map[string]any{"command": `{"kind":"computer.update-access","workspaceId":"` + composedFolder + `","access":"write"}`,
-		"change": map[string]any{"kind": "access", "now": "2026-12-24T09:00:00.000Z",
-			"input": `{"workspaceId":"` + composedFolder + `","access":"write"}`}})
+		"change": map[string]any{
+			"kind":  "access",
+			"now":   "2026-12-24T09:00:00.000Z",
+			"input": `{"workspaceId":"` + composedFolder + `","access":"write"}`,
+		}})
 	must(t, err)
-	outcome, err := c.change["computer.authority.change"].Handle(ctx, envelope.Request{OperationID: "access", Body: body})
+	outcome, err := c.change["computer.authority.change"].Handle(ctx, envelope.Request{
+		OperationID: "access",
+		Body:        body,
+	})
 	must(t, err)
 	var changed wire.ComputerAuthorityChanged
 	must(t, json.Unmarshal(outcome.Data, &changed))
@@ -524,11 +648,17 @@ func (c *composed) refused(operation string) {
 	c.file.set(func() { c.file.full = true })
 	defer c.file.set(func() { c.file.full = false })
 	body, err := json.Marshal(map[string]any{"command": `{"kind":"computer.update-access","workspaceId":"` + composedFolder + `","access":"write"}`,
-		"change": map[string]any{"kind": "access", "now": "2026-12-24T09:00:00.000Z",
-			"input": `{"workspaceId":"` + composedFolder + `","access":"write"}`}})
+		"change": map[string]any{
+			"kind":  "access",
+			"now":   "2026-12-24T09:00:00.000Z",
+			"input": `{"workspaceId":"` + composedFolder + `","access":"write"}`,
+		}})
 	must(c.t, err)
 	outcome, err := c.change["computer.authority.change"].Handle(context.Background(),
-		envelope.Request{OperationID: operation, Body: body})
+		envelope.Request{
+			OperationID: operation,
+			Body:        body,
+		})
 	must(c.t, err)
 	var changed wire.ComputerAuthorityChanged
 	must(c.t, json.Unmarshal(outcome.Data, &changed))
@@ -560,7 +690,10 @@ func TestAStateIsAnsweredWhileAnApprovalIsRestoredSlowly(t *testing.T) {
 				var entered <-chan struct{}
 				entered, release = c.file.stall("save")
 				go func() {
-					visit := request.Asked{Kind: "visitStep", Input: []byte(`{"step":"verify"}`)}
+					visit := request.Asked{
+						Kind:  "visitStep",
+						Input: []byte(`{"step":"verify"}`),
+					}
 					c.owner.Ask(ctx, visit)
 				}()
 				within(t, "the turn taken", entered)
@@ -602,9 +735,16 @@ func TestARemovalTheDiskRefusedIsNotServedAgain(t *testing.T) {
 	c := compose(t)
 	c.file.set(func() { c.file.full = true })
 	body, err := json.Marshal(map[string]any{"command": `{"kind":"computer.remove-workspace","workspaceId":"` + composedFolder + `"}`,
-		"change": map[string]any{"kind": "remove", "now": "2026-12-24T09:00:00.000Z", "input": `{"workspaceId":"` + composedFolder + `"}`}})
+		"change": map[string]any{
+			"kind":  "remove",
+			"now":   "2026-12-24T09:00:00.000Z",
+			"input": `{"workspaceId":"` + composedFolder + `"}`,
+		}})
 	must(t, err)
-	outcome, err := c.change["computer.authority.change"].Handle(ctx, envelope.Request{OperationID: "remove", Body: body})
+	outcome, err := c.change["computer.authority.change"].Handle(ctx, envelope.Request{
+		OperationID: "remove",
+		Body:        body,
+	})
 	must(t, err)
 	var changed wire.ComputerAuthorityChanged
 	must(t, json.Unmarshal(outcome.Data, &changed))
@@ -622,9 +762,11 @@ func TestARemovalTheDiskRefusedIsNotServedAgain(t *testing.T) {
 
 // noTasks is an owner of the tasks that no publication carries anything for. It
 // is asked inside each publication, which can be stalled there.
-type noTasks struct{ file *unreadable }
+type noTasks struct {
+	file *unreadable
+}
 
-func (n noTasks) Carry(context.Context, *peer.DocumentFacts, authority.Approval) (any, error) {
+func (n noTasks) Carry(context.Context, *peerport.DocumentFacts, authority.Approval) (any, error) {
 	n.file.at("publish")
 	return nil, nil
 }
@@ -640,15 +782,23 @@ func (c *composed) off(id string) wire.ComputerAuthorityChanged {
 
 func (c *composed) commands(id, level string, generation *uint64) wire.ComputerAuthorityChanged {
 	c.t.Helper()
-	change := &wire.SettingsDocumentChange{Kind: "commands", Now: "2026-12-24T09:00:00.000Z",
-		Input: `{"commands":"` + level + `"}`}
+	change := &wire.SettingsDocumentChange{
+		Kind:  "commands",
+		Now:   "2026-12-24T09:00:00.000Z",
+		Input: `{"commands":"` + level + `"}`,
+	}
 	if generation != nil {
 		change.CommandGeneration = new(strconv.FormatUint(*generation, 10))
 	}
 	body, err := json.Marshal(wire.ComputerAuthorityChange{
-		Command: `{"kind":"computer.update-commands","commands":"` + level + `"}`, Change: change})
+		Command: `{"kind":"computer.update-commands","commands":"` + level + `"}`,
+		Change:  change,
+	})
 	must(c.t, err)
-	out, err := c.change["computer.authority.change"].Handle(c.t.Context(), envelope.Request{OperationID: id, Body: body})
+	out, err := c.change["computer.authority.change"].Handle(c.t.Context(), envelope.Request{
+		OperationID: id,
+		Body:        body,
+	})
 	must(c.t, err)
 	var reply wire.ComputerAuthorityChanged
 	if out.Status != "ok" {
@@ -662,7 +812,10 @@ func TestDirectCommandConsent(t *testing.T) {
 	c := compose(t)
 	old := c.saved().Count("computer.commandGeneration")
 	c.off("withdraw")
-	for id, generation := range map[string]*uint64{"missing": nil, "stale": &old} {
+	for id, generation := range map[string]*uint64{
+		"missing": nil,
+		"stale":   &old,
+	} {
 		got := c.commands(id, "workspace", generation)
 		if got.Status != "refused" || got.Code == nil || *got.Code != string(domain.ErrAuthorityMoved) {
 			t.Fatal(id, got.Status, got.Code)
@@ -676,14 +829,15 @@ func TestDirectCommandConsent(t *testing.T) {
 }
 
 type pausedGrant struct {
-	capability.GuideAuthority
-	capability.GuideConnection
-	entered, release chan struct{}
+	capabilityport.GuideAuthority
+	capabilityport.GuideConnection
+	entered chan struct{}
+	release chan struct{}
 }
 
 func (*pausedGrant) OwnerStops() uint64 { return 0 }
 func (*pausedGrant) OwesGuide() bool    { return false }
-func (p *pausedGrant) ApplyGuide(ctx context.Context, step access.Step) capability.GuideOutcome {
+func (p *pausedGrant) ApplyGuide(ctx context.Context, step access.Step) capabilityport.GuideOutcome {
 	if step.Kind == "commands" {
 		close(p.entered)
 		<-p.release
@@ -693,9 +847,18 @@ func (p *pausedGrant) ApplyGuide(ctx context.Context, step access.Step) capabili
 
 func (c *composed) choice(level string) access.Request {
 	d := c.saved()
-	return access.Request{OperationID: "choice", WorkspaceID: composedFolder, FolderIDs: []string{composedFolder},
-		BuildID: composedBuild, Credential: "missing", ConnectorGeneration: d.Count("connectors.secureMcp.generation"),
-		CommandGeneration: new(d.Count("computer.commandGeneration")), Generation: d.Count("computer.generation"), Commands: level, PreviousCommands: d.Text("computer.commands")}
+	return access.Request{
+		OperationID:         "choice",
+		WorkspaceID:         composedFolder,
+		FolderIDs:           []string{composedFolder},
+		BuildID:             composedBuild,
+		Credential:          "missing",
+		ConnectorGeneration: d.Count("connectors.secureMcp.generation"),
+		CommandGeneration:   new(d.Count("computer.commandGeneration")),
+		Generation:          d.Count("computer.generation"),
+		Commands:            level,
+		PreviousCommands:    d.Text("computer.commands"),
+	}
 }
 
 func (c *composed) assertOff() {
@@ -718,11 +881,22 @@ func TestCommandConsentOrder(t *testing.T) {
 					c.off("second")
 				}
 				choice := c.choice(level)
-				pause := &pausedGrant{GuideAuthority: c.authority, entered: make(chan struct{}), release: make(chan struct{})}
+				pause := &pausedGrant{
+					GuideAuthority: c.authority,
+					entered:        make(chan struct{}),
+					release:        make(chan struct{}),
+				}
 				release := sync.OnceFunc(func() { close(pause.release) })
 				defer release()
-				owner := guide.New(guide.Deps{Settings: c.owner, Authority: pause, Connection: pause, Resume: pause, BuildID: composedBuild, NewID: profile.NewID})
-				started, err := owner.Guide(t.Context(), guide.GuideCommand{Request: choice})
+				owner := guidesvc.New(guidesvc.Deps{
+					Settings:   c.owner,
+					Authority:  pause,
+					Connection: pause,
+					Resume:     pause,
+					BuildID:    composedBuild,
+					NewID:      profile.NewID,
+				})
+				started, err := owner.Guide(t.Context(), guidesvc.GuideCommand{Request: choice})
 				must(t, err)
 				if started.State != "running" {
 					t.Fatal(started)
@@ -736,9 +910,9 @@ func TestCommandConsentOrder(t *testing.T) {
 					c.off("second")
 				}
 				release()
-				var answer *guide.ObserveResult
+				var answer *guidesvc.ObserveResult
 				for until := time.Now().Add(5 * time.Second); time.Now().Before(until); {
-					answer, err = owner.Observe(t.Context(), guide.ObserveCommand{OperationID: choice.OperationID})
+					answer, err = owner.Observe(t.Context(), guidesvc.ObserveCommand{OperationID: choice.OperationID})
 					must(t, err)
 					if answer.State != "running" {
 						break

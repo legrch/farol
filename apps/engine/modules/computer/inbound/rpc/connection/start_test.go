@@ -15,9 +15,22 @@ import (
 // made is an outcome with every member.
 func made() connection.Outcome {
 	id := strings.Repeat("a", 32)
-	return connection.Outcome{Status: connectioncap.Unknown, Code: "CODE", RetryAt: time.UnixMilli(1900000600000), Gone: true,
-		Attempt:  &connection.Attempt{RequestID: id, OperationID: id, Unknown: true},
-		Evidence: &connection.Evidence{RuntimeGeneration: id, ComputerGeneration: 3, BuildID: id}}
+	return connection.Outcome{
+		Status:  connectioncap.Unknown,
+		Code:    "CODE",
+		RetryAt: time.UnixMilli(1900000600000),
+		Gone:    true,
+		Attempt: &connection.Attempt{
+			RequestID:   id,
+			OperationID: id,
+			Unknown:     true,
+		},
+		Evidence: &connection.Evidence{
+			RuntimeGeneration:  id,
+			ComputerGeneration: 3,
+			BuildID:            id,
+		},
+	}
 }
 
 var (
@@ -27,7 +40,11 @@ var (
 )
 
 func TestStartCarriesStopSettlement(t *testing.T) {
-	owner := &recorder{outcome: connection.Outcome{Status: connectioncap.Unknown, Code: "CONNECTOR_START_FAILED", StopSettles: true}}
+	owner := &recorder{outcome: connection.Outcome{
+		Status:      connectioncap.Unknown,
+		Code:        "CONNECTOR_START_FAILED",
+		StopSettles: true,
+	}}
 	answers(t, call(t, served(t, owner), "computer.connector.start", "pending", `{"kind":"start"}`),
 		`{"status":"unknown","code":"CONNECTOR_START_FAILED",`+shownState+`,"stopSettles":true}`)
 }
@@ -42,7 +59,10 @@ func TestAStartAnswersWhatCameOfIt(t *testing.T) {
 		`{"status":"unknown","code":"CODE","retryAtMillis":"1900000600000",`+shownState+`,`+madeAttempt+`,`+madeEvidence+`}`)
 	answers(t, call(t, methods, method, "flow", `{"kind":"start","resume":true}`),
 		`{"status":"unknown","code":"CODE","retryAtMillis":"1900000600000",`+shownState+`,`+madeAttempt+`,`+madeEvidence+`}`)
-	owner.outcome = connection.Outcome{Status: connectioncap.Refused, Code: "CODE"}
+	owner.outcome = connection.Outcome{
+		Status: connectioncap.Refused,
+		Code:   "CODE",
+	}
 	answers(t, call(t, methods, method, "first", `{"kind":"launch"}`), `{"status":"refused","code":"CODE",`+shownState+`}`)
 	want := []connectioncap.StartCommand{{}, {Repair: true}, {Resume: true}, {Launch: true}}
 	for i, command := range want {
@@ -75,7 +95,10 @@ func TestAnEndedRequestKeepsItsAnswer(t *testing.T) {
 	// A command whose caller left while it ran is answered all the same.
 	ctx, leave := context.WithCancel(t.Context())
 	methods := over(t, New(leaver{owner, leave}, owner.state), hooks{})
-	got, err := methods["computer.connector.start"].Handle(ctx, envelope.Request{OperationID: "operation", Body: json.RawMessage(`{"kind":"start"}`)})
+	got, err := methods["computer.connector.start"].Handle(ctx, envelope.Request{
+		OperationID: "operation",
+		Body:        json.RawMessage(`{"kind":"start"}`),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

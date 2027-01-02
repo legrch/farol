@@ -13,7 +13,7 @@ import (
 	"os"
 
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
@@ -24,7 +24,7 @@ import (
 // alone is every owner around the document in a process that has none.
 type alone struct{}
 
-func (alone) Withdraw(context.Context) (peer.DocumentPublisher, error) { return alone{}, nil }
+func (alone) Withdraw(context.Context) (peerport.DocumentPublisher, error) { return alone{}, nil }
 func (alone) Publish(context.Context, *document.Object, *settings.Controls) (bool, error) {
 	return true, nil
 }
@@ -52,23 +52,43 @@ type answer struct {
 	Code   string `json:"code,omitempty"`
 }
 
-var statuses = map[settingscap.Status]string{settingscap.Done: "done", settingscap.Refused: "refused", settingscap.Unknown: "unknown"}
+var statuses = map[settingscap.Status]string{
+	settingscap.Done:    "done",
+	settingscap.Refused: "refused",
+	settingscap.Unknown: "unknown",
+}
 
 func change(ctx context.Context, root string, in asked) (answer, error) {
-	made, err := request.Asked{Kind: in.Kind, Now: in.Now, Revision: in.Revision, Input: []byte(in.Input)}.Command("")
+	made, err := request.Asked{
+		Kind:     in.Kind,
+		Now:      in.Now,
+		Revision: in.Revision,
+		Input:    []byte(in.Input),
+	}.Command("")
 	if err != nil {
-		return answer{Status: "refused", Code: "SETTINGS_INPUT_INVALID"}, nil
+		return answer{
+			Status: "refused",
+			Code:   "SETTINGS_INPUT_INVALID",
+		}, nil
 	}
 	file, err := settingsrepo.Open(root)
 	if err != nil {
 		return answer{}, err
 	}
-	owner := settingscap.New(settingscap.Deps{Documents: file, History: alone{}, Tasks: alone{},
-		NewID: func() string { return "" }, WithTimeout: context.WithTimeout})
+	owner := settingscap.New(settingscap.Deps{
+		Documents:   file,
+		History:     alone{},
+		Tasks:       alone{},
+		NewID:       func() string { return "" },
+		WithTimeout: context.WithTimeout,
+	})
 	owner.Attach(alone{})
 	owner.Initialize(ctx, false)
 	outcome := owner.Change(ctx, made)
-	return answer{Status: statuses[outcome.Status], Code: outcome.Code}, nil
+	return answer{
+		Status: statuses[outcome.Status],
+		Code:   outcome.Code,
+	}, nil
 }
 
 func serve(ctx context.Context, args []string, input io.Reader, output io.Writer) error {

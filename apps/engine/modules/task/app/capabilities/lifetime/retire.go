@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -109,7 +109,10 @@ func (c *Capability) release() error {
 	go func() {
 		<-scratching
 		c.mu.Lock()
-		joins := repo.ScratchJoins{ClientsExited: !c.left, CallsReturned: !c.undrained}
+		joins := repoport.ScratchJoins{
+			ClientsExited: !c.left,
+			CallsReturned: !c.undrained,
+		}
 		c.mu.Unlock()
 		err := c.directory.Close(ctx, joins)
 		// The clock decides too: a late finish must not pass while the

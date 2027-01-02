@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
@@ -20,7 +20,9 @@ type ResolveCommand struct {
 }
 
 // ResolveResult is the preview's one resolved selection.
-type ResolveResult struct{ Capture intent.Capture }
+type ResolveResult struct {
+	Capture intent.Capture
+}
 
 // Resolve captures one detached selection for the approved account before
 // promotion. An exact replay returns it; a changed request conflicts.
@@ -88,12 +90,14 @@ type Resolver interface {
 
 type resolution struct {
 	service   *Service
-	catalogue func() (peer.IntentCatalogue, error)
+	catalogue func() (peerport.IntentCatalogue, error)
 	valid     func(intent.Capture) bool
 }
 
 // Previews exposes the root's operations with per-call model resolution.
-type Previews struct{ *Service }
+type Previews struct {
+	*Service
+}
 
 // Available reports whether this root has an intent owner.
 func (p Previews) Available() bool {
@@ -102,7 +106,7 @@ func (p Previews) Available() bool {
 
 // For binds the catalogue supplier and check to one resolution.
 // Both run under the effects gate.
-func (p Previews) For(catalogue func() (peer.IntentCatalogue, error), valid func(intent.Capture) bool) Resolver {
+func (p Previews) For(catalogue func() (peerport.IntentCatalogue, error), valid func(intent.Capture) bool) Resolver {
 	return resolution{p.Service, catalogue, valid}
 }
 

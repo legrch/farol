@@ -29,7 +29,10 @@ func (r Registry) Restore(stored Stored, results ...turn.Cancellation) (Registry
 		}
 		pending[result.TaskID] = result
 	}
-	next := Registry{revision: stored.Revision, entries: make([]entry, 0, len(stored.Tasks))}
+	next := Registry{
+		revision: stored.Revision,
+		entries:  make([]entry, 0, len(stored.Tasks)),
+	}
 	reconciled := false
 	for _, task := range stored.Tasks {
 		task, err := task.normalized()

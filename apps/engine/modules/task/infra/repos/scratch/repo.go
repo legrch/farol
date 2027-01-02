@@ -15,9 +15,11 @@ import (
 // inventory have been qualified. NativeBoundary still verifies before Launch;
 // this scratch does not select or replace ExpectedCodexHome (the server HOME).
 type Root struct {
-	Path           string
-	Device, Inode  uint64
-	OwnerUID, Mode uint32
+	Path     string
+	Device   uint64
+	Inode    uint64
+	OwnerUID uint32
+	Mode     uint32
 }
 
 // The trusted caller supplies these separately, after joining the ORIGINAL
@@ -35,9 +37,13 @@ type Joined struct {
 // Released is true only if all original descriptor closes reported success.
 // Every directory, including a successful empty scratch, is deliberately kept.
 type Retention struct {
-	Parent, Child                           Root
-	Attempted, Created, Qualified, Released bool
-	Observation                             Code
+	Parent      Root
+	Child       Root
+	Attempted   bool
+	Created     bool
+	Qualified   bool
+	Released    bool
+	Observation Code
 }
 
 // Repo is one scratch lifetime, held for trusted
@@ -45,7 +51,9 @@ type Retention struct {
 // trusted app.getPath("temp") value in canonical physical spelling, never
 // request/body, HOME, cwd or a discovered fallback. Copies share one serialized
 // lifetime.
-type Repo struct{ owner *owner }
+type Repo struct {
+	owner *owner
+}
 
 // New binds the native system. It performs no IO.
 func New(trustedTemp string) *Repo {
@@ -64,19 +72,24 @@ type System interface {
 }
 
 type owner struct {
-	mu                 sync.Mutex
-	os                 System
-	parentPath         string
-	uid                uint32
-	dirs               []profile.Directory
-	attempted, closing bool
-	failure, closeErr  error
-	retained           Retention
+	mu         sync.Mutex
+	os         System
+	parentPath string
+	uid        uint32
+	dirs       []profile.Directory
+	attempted  bool
+	closing    bool
+	failure    error
+	closeErr   error
+	retained   Retention
 }
 
 // NewWith is New over an explicit system.
 func NewWith(parent string, native System) *Repo {
-	return &Repo{owner: &owner{os: native, parentPath: parent}}
+	return &Repo{owner: &owner{
+		os:         native,
+		parentPath: parent,
+	}}
 }
 
 // Open makes at most one allocation/open attempt. Later calls only requalify the

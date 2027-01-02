@@ -60,7 +60,10 @@ func hostRuntimeACLVerdict(fd int) error {
 	var buffer [4 + 8 + hostRuntimeACLFilesecHeader + hostRuntimeACLMaxEntries*24]byte
 	// The syscall only reads these pinned Go buffers and writes the result
 	// buffer; nothing escapes as a retained pointer.
-	list := hostRuntimeACLAttrList{Bitmapcount: 5, Commonattr: hostRuntimeACLAttrExtendedSecurity} // ATTR_BIT_MAP_COUNT, ATTR_CMN_EXTENDED_SECURITY
+	list := hostRuntimeACLAttrList{
+		Bitmapcount: 5,
+		Commonattr:  hostRuntimeACLAttrExtendedSecurity,
+	} // ATTR_BIT_MAP_COUNT, ATTR_CMN_EXTENDED_SECURITY
 	if _, _, errno := unix.Syscall6(unix.SYS_FGETATTRLIST, uintptr(fd), uintptr(unsafe.Pointer(&list)), uintptr(unsafe.Pointer(&buffer[0])), uintptr(len(buffer)), 0, 0); errno != 0 {
 		return errno
 	}
@@ -138,7 +141,19 @@ func hostRuntimeStatNode(p string, info os.FileInfo) (hostRuntimeNode, error) {
 	} else if !info.Mode().IsRegular() {
 		return hostRuntimeNode{}, errHostRuntime
 	}
-	return hostRuntimeNode{Path: p, Kind: kind, Device: strconv.FormatUint(uint64(st.Dev), 10), Inode: strconv.FormatUint(st.Ino, 10), Modified: strconv.FormatInt(st.Mtimespec.Sec, 10) + ":" + strconv.FormatInt(st.Mtimespec.Nsec, 10), Changed: strconv.FormatInt(st.Ctimespec.Sec, 10) + ":" + strconv.FormatInt(st.Ctimespec.Nsec, 10), UID: st.Uid, GID: st.Gid, Mode: info.Mode(), Size: info.Size(), Links: uint64(st.Nlink)}, nil
+	return hostRuntimeNode{
+		Path:     p,
+		Kind:     kind,
+		Device:   strconv.FormatUint(uint64(st.Dev), 10),
+		Inode:    strconv.FormatUint(st.Ino, 10),
+		Modified: strconv.FormatInt(st.Mtimespec.Sec, 10) + ":" + strconv.FormatInt(st.Mtimespec.Nsec, 10),
+		Changed:  strconv.FormatInt(st.Ctimespec.Sec, 10) + ":" + strconv.FormatInt(st.Ctimespec.Nsec, 10),
+		UID:      st.Uid,
+		GID:      st.Gid,
+		Mode:     info.Mode(),
+		Size:     info.Size(),
+		Links:    uint64(st.Nlink),
+	}, nil
 }
 func sameHostRuntimeStat(a, b os.FileInfo) bool {
 	if a == nil || b == nil || !os.SameFile(a, b) {
@@ -226,7 +241,10 @@ func (nativeHostRuntimeFilesystem) node(ctx context.Context, p string) (hostRunt
 			return n, errHostRuntime
 		}
 		h := sha256.New()
-		count, err := io.Copy(h, &measurementContextReader{ctx: ctx, reader: io.NewSectionReader(file, 0, n.Size+1)})
+		count, err := io.Copy(h, &measurementContextReader{
+			ctx:    ctx,
+			reader: io.NewSectionReader(file, 0, n.Size+1),
+		})
 		if err != nil || count != n.Size {
 			return n, errHostRuntime
 		}

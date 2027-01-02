@@ -27,7 +27,12 @@ func fixture(t *testing.T) *Repo {
 }
 
 func launch() claude.Launch {
-	return claude.Launch{File: "/run/computer-go-launch.json", SHA256: strings.Repeat("ab", 32), RuntimeID: "runtime-1", Generation: 7}
+	return claude.Launch{
+		File:       "/run/computer-go-launch.json",
+		SHA256:     strings.Repeat("ab", 32),
+		RuntimeID:  "runtime-1",
+		Generation: 7,
+	}
 }
 
 func must(t *testing.T, err error) {
@@ -67,7 +72,11 @@ func TestFreshState(t *testing.T) {
 func TestPrivateDirectoryAndLock(t *testing.T) {
 	r := fixture(t)
 	must(t, r.Publish(t.Context(), launch()))
-	for name, mode := range map[string]os.FileMode{"": 0o700, "launch.json": 0o600, "launch.lock": 0o600} {
+	for name, mode := range map[string]os.FileMode{
+		"":            0o700,
+		"launch.json": 0o600,
+		"launch.lock": 0o600,
+	} {
 		path := filepath.Join(r.directory, name)
 		info, err := os.Lstat(path)
 		must(t, err)

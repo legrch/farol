@@ -11,19 +11,20 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
+	filesystemclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
 )
 
 // Daemon asks Codex about the shared server of an account and to start it. The
 // server is Codex's: all that ends with Daemon is the command it ran itself.
 type Daemon struct {
-	account, scratch string
-	signatures       client.Signatures
-	sockets          controlSockets
-	bounds           daemonBounds
+	account    string
+	scratch    string
+	signatures clientport.Signatures
+	sockets    controlSockets
+	bounds     daemonBounds
 	// life ends with Close, and every flight with it.
 	life   context.Context
 	end    context.CancelFunc
@@ -32,16 +33,22 @@ type Daemon struct {
 	// digest of the managed executable that was last read and found signed. Only a
 	// flight uses it.
 	digest struct {
-		stamp filesystem.Stamp
+		stamp filesystemclient.Stamp
 		value string
 	}
 }
 
-type daemonBounds struct{ flight, version, start, drain, connect time.Duration }
+type daemonBounds struct {
+	flight  time.Duration
+	version time.Duration
+	start   time.Duration
+	drain   time.Duration
+	connect time.Duration
+}
 
 // flight is one observation, which every caller that asks during it shares.
 type flight struct {
-	host client.CodexHost
+	host clientport.CodexHost
 	// starts says that this flight may start the server.
 	starts bool
 	done   chan struct{}
@@ -55,14 +62,25 @@ type flight struct {
 	err    error
 }
 
-var _ client.CodexDaemon = (*Daemon)(nil)
+var _ clientport.CodexDaemon = (*Daemon)(nil)
 
 // NewDaemon is inert. account is the home of the user, and scratch a private
 // folder in which the commands run.
-func NewDaemon(account, scratch string, signatures client.Signatures) *Daemon {
-	d := &Daemon{account: account, scratch: scratch, signatures: signatures, sockets: socketsOf(uint32(os.Getuid())),
+func NewDaemon(account, scratch string, signatures clientport.Signatures) *Daemon {
+	d := &Daemon{
+		account:    account,
+		scratch:    scratch,
+		signatures: signatures,
+		sockets:    socketsOf(uint32(os.Getuid())),
 		// The first start copies the whole of Codex into its home.
-		bounds: daemonBounds{flight: time.Minute, version: 10 * time.Second, start: 30 * time.Second, drain: time.Second, connect: time.Second}}
+		bounds: daemonBounds{
+			flight:  time.Minute,
+			version: 10 * time.Second,
+			start:   30 * time.Second,
+			drain:   time.Second,
+			connect: time.Second,
+		},
+	}
 	d.life, d.end = context.WithCancel(context.Background())
 	return d
 }
@@ -70,7 +88,7 @@ func NewDaemon(account, scratch string, signatures client.Signatures) *Daemon {
 // share waits for the one flight that runs, and begins it where none does. A
 // caller that may start does not take from a flight that may not that nothing
 // runs: it asks again. The answer says whether there is a server.
-func (d *Daemon) share(ctx context.Context, host client.CodexHost, starts bool) (codex.Server, bool, error) {
+func (d *Daemon) share(ctx context.Context, host clientport.CodexHost, starts bool) (codex.Server, bool, error) {
 	for {
 		if ctx.Err() != nil {
 			return codex.Server{}, false, failure(codex.DaemonUnavailable)
@@ -82,7 +100,11 @@ func (d *Daemon) share(ctx context.Context, host client.CodexHost, starts bool) 
 		}
 		current := d.flight
 		if current == nil {
-			current = &flight{host: host, starts: starts, done: make(chan struct{})}
+			current = &flight{
+				host:   host,
+				starts: starts,
+				done:   make(chan struct{}),
+			}
 			d.flight = current
 			go d.fly(current)
 		}
@@ -150,7 +172,7 @@ var (
 // and after it. At its bound only the command itself is killed: what it started
 // may hold its pipes, which are drained for a moment after its exit and then
 // closed.
-func (d *Daemon) command(ctx context.Context, host client.CodexHost, proven filesystem.Stamp, verb string, bound time.Duration) ([]byte, error) {
+func (d *Daemon) command(ctx context.Context, host clientport.CodexHost, proven filesystemclient.Stamp, verb string, bound time.Duration) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, bound)
 	defer cancel()
 	command := exec.CommandContext(ctx, host.Executable, "app-server", "daemon", verb)
@@ -182,7 +204,9 @@ func (d *Daemon) command(ctx context.Context, host client.CodexHost, proven file
 }
 
 // kept holds what a command said, up to one byte more than it may say.
-type kept struct{ data []byte }
+type kept struct {
+	data []byte
+}
 
 func (k *kept) Write(p []byte) (int, error) {
 	k.data = append(k.data, p[:min(len(p), codex.DaemonOutput+1-len(k.data))]...)

@@ -7,21 +7,21 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/probe"
+	probesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/probe"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	probeapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/probe"
+	probepeer "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/probe"
 )
 
 // checking answers as it is told and keeps what it was asked.
 type checking struct {
-	asked  probe.CheckQuery
-	answer *probe.CheckResult
+	asked  probesvc.CheckQuery
+	answer *probesvc.CheckResult
 	fails  error
 	during func()
 }
 
-func (c *checking) Check(_ context.Context, query probe.CheckQuery) (*probe.CheckResult, error) {
+func (c *checking) Check(_ context.Context, query probesvc.CheckQuery) (*probesvc.CheckResult, error) {
 	c.asked = query
 	if c.during != nil {
 		c.during()
@@ -30,53 +30,120 @@ func (c *checking) Check(_ context.Context, query probe.CheckQuery) (*probe.Chec
 }
 
 func proven() codex.Probed {
-	return codex.Probed{Path: "/c", SHA256: "x", Version: "1.2.3", Protocol: codex.Protocol, SchemaSHA256: "b",
-		Handoff: codex.Witness{BaseSchemaSHA256: "b", SchemaSHA256: "h"}, Followup: codex.Witness{BaseSchemaSHA256: "h", SchemaSHA256: "f"},
-		Message: codex.Witness{BaseSchemaSHA256: "h", SchemaSHA256: "m"}, Interrupt: codex.Witness{BaseSchemaSHA256: "h", SchemaSHA256: "i"}}
+	return codex.Probed{
+		Path:         "/c",
+		SHA256:       "x",
+		Version:      "1.2.3",
+		Protocol:     codex.Protocol,
+		SchemaSHA256: "b",
+		Handoff: codex.Witness{
+			BaseSchemaSHA256: "b",
+			SchemaSHA256:     "h",
+		},
+		Followup: codex.Witness{
+			BaseSchemaSHA256: "h",
+			SchemaSHA256:     "f",
+		},
+		Message: codex.Witness{
+			BaseSchemaSHA256: "h",
+			SchemaSHA256:     "m",
+		},
+		Interrupt: codex.Witness{
+			BaseSchemaSHA256: "h",
+			SchemaSHA256:     "i",
+		},
+	}
 }
 
-var request = probeapi.Request{ExecutablePath: "/c", Expected: &probeapi.Expected{CanonicalPath: "/c", SHA256: "x"}}
+var request = probepeer.Request{
+	ExecutablePath: "/c",
+	Expected: &probepeer.Expected{
+		CanonicalPath: "/c",
+		SHA256:        "x",
+	},
+}
 
 // The very file is asked for by its path and its bytes, and every proof is told
 // under the kind of its control.
 func TestCheckAsksForTheVeryFileAndTellsItsProofs(t *testing.T) {
-	message := &probeapi.Control{Kind: codex.MessageKind, Protocol: codex.Protocol, BaseSchemaSHA256: "h", SchemaSHA256: "m"}
-	interrupt := &probeapi.Control{Kind: codex.InterruptKind, Protocol: codex.Protocol, BaseSchemaSHA256: "h", SchemaSHA256: "i"}
+	message := &probepeer.Control{
+		Kind:             codex.MessageKind,
+		Protocol:         codex.Protocol,
+		BaseSchemaSHA256: "h",
+		SchemaSHA256:     "m",
+	}
+	interrupt := &probepeer.Control{
+		Kind:             codex.InterruptKind,
+		Protocol:         codex.Protocol,
+		BaseSchemaSHA256: "h",
+		SchemaSHA256:     "i",
+	}
 	for name, row := range map[string]struct {
 		change func(*codex.Probed)
-		want   func(*probeapi.Response)
+		want   func(*probepeer.Response)
 	}{
-		"both": {func(*codex.Probed) {}, func(*probeapi.Response) {}},
-		"a message it lacks": {func(p *codex.Probed) { p.Message = codex.Witness{Code: codex.MessageLacking} }, func(r *probeapi.Response) {
+		"both": {func(*codex.Probed) {}, func(*probepeer.Response) {}},
+		"a message it lacks": {func(p *codex.Probed) { p.Message = codex.Witness{Code: codex.MessageLacking} }, func(r *probepeer.Response) {
 			r.Found.Message, r.Found.MessageLacking = nil, true
-			r.Refused = &probeapi.Refusal{Proof: "message", Code: codex.MessageLacking}
+			r.Refused = &probepeer.Refusal{
+				Proof: "message",
+				Code:  codex.MessageLacking,
+			}
 		}},
-		"a message nobody could read": {func(p *codex.Probed) { p.Message = codex.Witness{Code: codex.SchemaUnsafe} }, func(r *probeapi.Response) {
+		"a message nobody could read": {func(p *codex.Probed) { p.Message = codex.Witness{Code: codex.SchemaUnsafe} }, func(r *probepeer.Response) {
 			r.Found.Message = nil
-			r.Refused = &probeapi.Refusal{Proof: "message", Code: codex.SchemaUnsafe}
+			r.Refused = &probepeer.Refusal{
+				Proof: "message",
+				Code:  codex.SchemaUnsafe,
+			}
 		}},
 		"no handoff": {func(p *codex.Probed) {
 			p.Handoff, p.Message, p.Interrupt = codex.Witness{Code: codex.HandoffLacking}, codex.Witness{}, codex.Witness{}
-		}, func(r *probeapi.Response) {
+		}, func(r *probepeer.Response) {
 			r.Found.Message, r.Found.Interrupt = nil, nil
-			r.Found.Handoff = probeapi.Proof{Code: codex.HandoffLacking}
-			r.Refused = &probeapi.Refusal{Proof: "handoff", Code: codex.HandoffLacking}
+			r.Found.Handoff = probepeer.Proof{Code: codex.HandoffLacking}
+			r.Refused = &probepeer.Refusal{
+				Proof: "handoff",
+				Code:  codex.HandoffLacking,
+			}
 		}},
 	} {
 		probed := proven()
 		row.change(&probed)
-		service := &checking{answer: &probe.CheckResult{Probed: probed}}
-		want := &probeapi.Response{Found: &probeapi.Found{ExecutablePath: "/c", ExecutableSHA256: "x", Version: "1.2.3", Protocol: codex.Protocol,
-			SchemaSHA256: "b", Capabilities: probeapi.Capabilities{DynamicTools: true, CorrelatedToolCalls: true, DescendantObservation: true,
-				CollabObservation: true, Compaction: true},
-			Handoff: probeapi.Proof{BaseSchemaSHA256: "b", SchemaSHA256: "h"}, Followup: probeapi.Proof{BaseSchemaSHA256: "h", SchemaSHA256: "f"},
-			Message: message, Interrupt: interrupt}}
+		service := &checking{answer: &probesvc.CheckResult{Probed: probed}}
+		want := &probepeer.Response{Found: &probepeer.Found{
+			ExecutablePath:   "/c",
+			ExecutableSHA256: "x",
+			Version:          "1.2.3",
+			Protocol:         codex.Protocol,
+			SchemaSHA256:     "b",
+			Capabilities: probepeer.Capabilities{
+				DynamicTools:          true,
+				CorrelatedToolCalls:   true,
+				DescendantObservation: true,
+				CollabObservation:     true,
+				Compaction:            true,
+			},
+			Handoff: probepeer.Proof{
+				BaseSchemaSHA256: "b",
+				SchemaSHA256:     "h",
+			},
+			Followup: probepeer.Proof{
+				BaseSchemaSHA256: "h",
+				SchemaSHA256:     "f",
+			},
+			Message:   message,
+			Interrupt: interrupt,
+		}}
 		row.want(want)
-		got, err := probeapi.New(service).Check(t.Context(), request)
+		got, err := probepeer.New(service).Check(t.Context(), request)
 		if err != nil || !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: %+v %v", name, got, err)
 		}
-		if service.asked.Path != "/c" || service.asked.Expected == nil || *service.asked.Expected != (codex.Expected{Path: "/c", SHA256: "x"}) {
+		if service.asked.Path != "/c" || service.asked.Expected == nil || *service.asked.Expected != (codex.Expected{
+			Path:   "/c",
+			SHA256: "x",
+		}) {
 			t.Fatalf("asked %+v", service.asked)
 		}
 	}
@@ -84,8 +151,8 @@ func TestCheckAsksForTheVeryFileAndTellsItsProofs(t *testing.T) {
 
 // A name may be a link, and then nobody says which file it has to lead to.
 func TestAFileIsCheckedByItsNameAlone(t *testing.T) {
-	service := &checking{answer: &probe.CheckResult{Probed: proven()}}
-	got, err := probeapi.New(service).Check(t.Context(), probeapi.Request{ExecutablePath: "/link"})
+	service := &checking{answer: &probesvc.CheckResult{Probed: proven()}}
+	got, err := probepeer.New(service).Check(t.Context(), probepeer.Request{ExecutablePath: "/link"})
 	if err != nil || got.Found.ExecutablePath != "/c" || service.asked.Path != "/link" || service.asked.Expected != nil {
 		t.Fatal(got, err, service.asked)
 	}
@@ -95,17 +162,28 @@ func TestAFileIsCheckedByItsNameAlone(t *testing.T) {
 func TestAPathThatIsNoTextIsNotFound(t *testing.T) {
 	probed := proven()
 	probed.Path = "/\xff"
-	got, err := probeapi.New(&checking{answer: &probe.CheckResult{Probed: probed}}).Check(t.Context(), request)
+	got, err := probepeer.New(&checking{answer: &probesvc.CheckResult{Probed: probed}}).Check(t.Context(), request)
 	if got != nil || err == nil || err.Error() != codex.ProbeFailed {
 		t.Fatal(got, err)
 	}
 }
 
 func TestABaselineThatRefusesIsARefusalAndNothingFound(t *testing.T) {
-	service := &checking{answer: &probe.CheckResult{Refused: &domain.CodexFailure{Code: codex.Incompatible, Detail: codex.CompactionLacking, Version: "1.2.3"}}}
-	got, err := probeapi.New(service).Check(t.Context(), request)
-	if err != nil || got.Found != nil || got.Refused == nil || *got.Refused != (probeapi.Refusal{Proof: "base", Code: codex.CompactionLacking}) ||
-		got.Failed == nil || *got.Failed != (probeapi.Failure{Code: codex.Incompatible, Check: codex.CompactionLacking, Version: "1.2.3"}) {
+	service := &checking{answer: &probesvc.CheckResult{Refused: &domain.CodexFailure{
+		Code:    codex.Incompatible,
+		Detail:  codex.CompactionLacking,
+		Version: "1.2.3",
+	}}}
+	got, err := probepeer.New(service).Check(t.Context(), request)
+	if err != nil || got.Found != nil || got.Refused == nil || *got.Refused != (probepeer.Refusal{
+		Proof: "base",
+		Code:  codex.CompactionLacking,
+	}) ||
+		got.Failed == nil || *got.Failed != (probepeer.Failure{
+		Code:    codex.Incompatible,
+		Check:   codex.CompactionLacking,
+		Version: "1.2.3",
+	}) {
 		t.Fatal(got, err)
 	}
 }
@@ -115,20 +193,23 @@ func TestABaselineThatRefusesIsARefusalAndNothingFound(t *testing.T) {
 func TestAFailedCheckIsAClosedCode(t *testing.T) {
 	left, leave := context.WithCancel(context.Background())
 	for name, row := range map[string]struct {
-		contract *probeapi.Server
+		contract *probepeer.Server
 		ctx      context.Context
 		code     string
 	}{
-		"stale":      {probeapi.New(&checking{answer: &probe.CheckResult{Refused: &domain.CodexFailure{Code: codex.CandidateStale}}}), t.Context(), codex.CandidateStale},
-		"failed":     {probeapi.New(&checking{fails: errors.New("/secret/path said something")}), t.Context(), codex.ProbeFailed},
-		"no answer":  {probeapi.New(&checking{}), t.Context(), codex.ProbeFailed},
-		"no service": {probeapi.New((*probe.Service)(nil)), t.Context(), codex.ProbeFailed},
+		"stale":      {probepeer.New(&checking{answer: &probesvc.CheckResult{Refused: &domain.CodexFailure{Code: codex.CandidateStale}}}), t.Context(), codex.CandidateStale},
+		"failed":     {probepeer.New(&checking{fails: errors.New("/secret/path said something")}), t.Context(), codex.ProbeFailed},
+		"no answer":  {probepeer.New(&checking{}), t.Context(), codex.ProbeFailed},
+		"no service": {probepeer.New((*probesvc.Service)(nil)), t.Context(), codex.ProbeFailed},
 		"absent":     {nil, t.Context(), codex.ProbeFailed},
-		"given up": {probeapi.New(&checking{answer: &probe.CheckResult{Refused: &domain.CodexFailure{Code: codex.Incompatible}}, during: leave}), left,
+		"given up": {probepeer.New(&checking{
+			answer: &probesvc.CheckResult{Refused: &domain.CodexFailure{Code: codex.Incompatible}},
+			during: leave,
+		}), left,
 			codex.ProbeFailed},
 	} {
 		got, err := row.contract.Check(row.ctx, request)
-		var failed *probeapi.Failure
+		var failed *probepeer.Failure
 		if got != nil || !errors.As(err, &failed) || failed.Code != row.code || strings.Contains(err.Error(), "/") {
 			t.Error(name, got, err)
 		}

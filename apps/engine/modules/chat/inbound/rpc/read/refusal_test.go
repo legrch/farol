@@ -9,8 +9,9 @@ import (
 
 func TestAFailureIsAnsweredByItsKind(t *testing.T) {
 	for _, row := range []struct {
-		err          error
-		status, code string
+		err    error
+		status string
+		code   string
 	}{
 		{errRequest, "refused", "invalid_ingress_request"},
 		{failure.New(failure.Refused, "NO"), "refused", "NO"},

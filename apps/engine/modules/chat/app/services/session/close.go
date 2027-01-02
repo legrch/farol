@@ -4,7 +4,9 @@ import "context"
 
 // CloseCommand reports a request the adapter could not admit: it is refused
 // under the same gate and claims nothing.
-type CloseCommand struct{ Malformed bool }
+type CloseCommand struct {
+	Malformed bool
+}
 
 type CloseResult struct{}
 

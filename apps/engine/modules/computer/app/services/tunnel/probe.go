@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
@@ -84,7 +84,7 @@ func (s *Service) leave() {
 
 // chosen is the code that refuses the choice of a client, empty where it may be
 // made. An answer that is lost refuses it.
-func chosen(ctx context.Context, judge capability.TunnelJudge, probed bool) string {
+func chosen(ctx context.Context, judge capabilityport.TunnelJudge, probed bool) string {
 	if judge == nil {
 		return tunnel.CodeUnjudged
 	}

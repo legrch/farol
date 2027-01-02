@@ -15,10 +15,10 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
@@ -81,10 +81,20 @@ func newReader(t *testing.T) *reader {
 			t.Error(err)
 		}
 	})
-	peer := wire.Context{ProfileId: launch.Profile.ProfileID, BackendGeneration: role.Generation}
+	peer := wire.Context{
+		ProfileId:         launch.Profile.ProfileID,
+		BackendGeneration: role.Generation,
+	}
 	pipe := taskfixture.TaskWireTestConnectMethods(t, runtime.Methods(), peer)
-	r = &reader{t: t, pipe: pipe, runtime: runtime, launch: launch,
-		replies: make(chan wire.Response, 16), early: map[string]wire.Response{}, asked: map[string]int{}}
+	r = &reader{
+		t:       t,
+		pipe:    pipe,
+		runtime: runtime,
+		launch:  launch,
+		replies: make(chan wire.Response, 16),
+		early:   map[string]wire.Response{},
+		asked:   map[string]int{},
+	}
 	r.publish("publish")
 	go func() {
 		defer close(r.replies)
@@ -131,22 +141,43 @@ func saveReadable(t *testing.T, launch role.Launch, root, device, inode string) 
 		}
 		return decoded
 	}
-	build, identity := strings.Repeat("c", 64), map[string]any{"device": device, "inode": inode}
+	build, identity := strings.Repeat("c", 64), map[string]any{
+		"device": device,
+		"inode":  inode,
+	}
 	saved, err := document.Parse(first.With("computer.workspaces", []any{decode(map[string]any{
-		"workspaceId": readOnlyFolder, "root": root, "label": "Work", "access": "read", "excludedPaths": []any{}, "rootIdentity": identity,
-		"accessCheck": map[string]any{"buildId": build, "computerGeneration": 1, "verifiedAt": "2026-10-04T09:00:00.000Z", "rootIdentity": identity},
+		"workspaceId":   readOnlyFolder,
+		"root":          root,
+		"label":         "Work",
+		"access":        "read",
+		"excludedPaths": []any{},
+		"rootIdentity":  identity,
+		"accessCheck": map[string]any{
+			"buildId":            build,
+			"computerGeneration": 1,
+			"verifiedAt":         "2026-10-04T09:00:00.000Z",
+			"rootIdentity":       identity,
+		},
 	})}).With("setup.computer.configured", true).With("setup.computer.reachable", "reachable").With("setup.computer.verified", decode(map[string]any{
-		"profile": "readonly-computer/1", "configRevision": 1, "workspaceId": readOnlyFolder,
-		"runtimeGeneration": "r", "buildId": build, "protocol": "p", "verifiedAt": "2026-10-04T09:00:00.000Z",
+		"profile":           "readonly-computer/1",
+		"configRevision":    1,
+		"workspaceId":       readOnlyFolder,
+		"runtimeGeneration": "r",
+		"buildId":           build,
+		"protocol":          "p",
+		"verifiedAt":        "2026-10-04T09:00:00.000Z",
 	})))
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := settings.Open(launch.StateDirectory)
+	files, err := settingsrepo.Open(launch.StateDirectory)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := files.Save(repo.SaveParams{Document: saved, Fence: repo.DocumentFence{}}); err != nil {
+	if _, err := files.Save(repoport.SaveParams{
+		Document: saved,
+		Fence:    repoport.DocumentFence{},
+	}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -158,7 +189,16 @@ func (r *reader) send(method, operation string, body any) string {
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	frame, err := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: id, Method: method, Params: wire.Call{Context: &at, OperationId: taskfixture.TaskWireOptional(operation), Body: raw}})
+	frame, err := json.Marshal(wire.Request{
+		Jsonrpc: "2.0",
+		Id:      id,
+		Method:  method,
+		Params: wire.Call{
+			Context:     &at,
+			OperationId: taskfixture.TaskWireOptional(operation),
+			Body:        raw,
+		},
+	})
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -258,7 +298,11 @@ func account() wire.BrowserAccountObservation {
 func (r *reader) answer(command *wire.BrowserCommand) string {
 	r.t.Helper()
 	fact := func(value string) wire.BrowserControlFact {
-		return wire.BrowserControlFact{Source: "public-control", Value: value, Literal: value}
+		return wire.BrowserControlFact{
+			Source:  "public-control",
+			Value:   value,
+			Literal: value,
+		}
 	}
 	r.asked[command.Kind]++
 	var answered any
@@ -266,13 +310,35 @@ func (r *reader) answer(command *wire.BrowserCommand) string {
 	case "prepare":
 		var asked wire.BrowserPrepare
 		r.decode(command.Body, &asked)
-		answered = wire.BrowserPrepared{Readiness: "ready", Binding: wire.BrowserBinding{ProviderState: "home", Lease: asked.Lease, ViewId: "view-" + asked.Lease.Identity.OperationId, ViewGeneration: asked.Lease.SlotGeneration, DocumentGeneration: asked.Lease.SlotGeneration}}
+		answered = wire.BrowserPrepared{
+			Readiness: "ready",
+			Binding: wire.BrowserBinding{
+				ProviderState:      "home",
+				Lease:              asked.Lease,
+				ViewId:             "view-" + asked.Lease.Identity.OperationId,
+				ViewGeneration:     asked.Lease.SlotGeneration,
+				DocumentGeneration: asked.Lease.SlotGeneration,
+			},
+		}
 	case "verify-send":
 		var check wire.BrowserVerifySend
 		r.decode(command.Body, &check)
-		verified := wire.BrowserVerification{Binding: check.Binding, Pinned: check.Requested, Required: check.Required,
-			Observed:           wire.BrowserSelectionFacts{Model: fact(check.Requested.ModelId), Effort: fact(check.Requested.Effort), Mode: fact(check.Requested.Mode), Connector: wire.BrowserControlFact{Source: "unknown"}, ObservedAtMillis: "1"},
-			PreviousUserTurnId: check.PreviousUserTurnId, PreviousReplyId: check.PreviousReplyId, IntentDigest: check.IntentDigest, EvidenceId: "proof-" + check.Binding.Lease.Identity.OperationId}
+		verified := wire.BrowserVerification{
+			Binding:  check.Binding,
+			Pinned:   check.Requested,
+			Required: check.Required,
+			Observed: wire.BrowserSelectionFacts{
+				Model:            fact(check.Requested.ModelId),
+				Effort:           fact(check.Requested.Effort),
+				Mode:             fact(check.Requested.Mode),
+				Connector:        wire.BrowserControlFact{Source: "unknown"},
+				ObservedAtMillis: "1",
+			},
+			PreviousUserTurnId: check.PreviousUserTurnId,
+			PreviousReplyId:    check.PreviousReplyId,
+			IntentDigest:       check.IntentDigest,
+			EvidenceId:         "proof-" + check.Binding.Lease.Identity.OperationId,
+		}
 		// The read-only turn is sent only for the account that was approved.
 		if seen := account(); check.Requested.AccountId == seen.PrincipalKey {
 			verified.Account = &seen
@@ -282,7 +348,11 @@ func (r *reader) answer(command *wire.BrowserCommand) string {
 		var physical wire.BrowserSend
 		r.decode(command.Body, &physical)
 		r.sends, r.prompt = append(r.sends, physical.Binding.Lease.Identity.OperationId), physical.Prompt
-		answered = wire.BrowserSent{Binding: physical.Binding, VerificationId: physical.Verification.EvidenceId, Status: "submitted"}
+		answered = wire.BrowserSent{
+			Binding:        physical.Binding,
+			VerificationId: physical.Verification.EvidenceId,
+			Status:         "submitted",
+		}
 	case "observe":
 		answered = wire.BrowserObserved{Events: []wire.BrowserObservation{}}
 	default:
@@ -292,7 +362,11 @@ func (r *reader) answer(command *wire.BrowserCommand) string {
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	return r.send("chat.browser.reply", command.CommandId, wire.BrowserReply{CommandId: command.CommandId, Kind: command.Kind, Body: body})
+	return r.send("chat.browser.reply", command.CommandId, wire.BrowserReply{
+		CommandId: command.CommandId,
+		Kind:      command.Kind,
+		Body:      body,
+	})
 }
 
 // drive answers the page's commands until the request is replied to. The last
@@ -315,23 +389,45 @@ func (r *reader) drive(request string) wire.Outcome {
 // facts is the desktop's saying of a verified setup over the folder.
 func facts() wire.ChatTaskFacts {
 	digest, build, work, generation := strings.Repeat("c", 64), "test", readOnlyFolder, "1"
-	return wire.ChatTaskFacts{BuildId: "test", Settings: &wire.ChatTaskSettings{Account: &digest, AccountBuildId: &build, ComputerGeneration: generation,
-		VerifiedWorkspaceId: &work, VerifiedGeneration: &generation, Workspaces: []wire.ChatTaskWorkspace{{WorkspaceId: work, Identified: true}}}}
+	return wire.ChatTaskFacts{
+		BuildId: "test",
+		Settings: &wire.ChatTaskSettings{
+			Account:             &digest,
+			AccountBuildId:      &build,
+			ComputerGeneration:  generation,
+			VerifiedWorkspaceId: &work,
+			VerifiedGeneration:  &generation,
+			Workspaces: []wire.ChatTaskWorkspace{{
+				WorkspaceId: work,
+				Identified:  true,
+			}},
+		},
+	}
 }
 
 func (r *reader) preparation(task, operation string) wire.ChatReadonlyPrepared {
 	r.t.Helper()
 	var out wire.ChatReadonlyPrepared
 	r.decode(r.await(r.send("chat.readonly.prepare", operation, wire.ChatReadonlyPrepare{
-		OperationId: task, SessionId: "session", TurnId: "turn-of-" + operation, WorkspaceId: readOnlyFolder, WorkspaceLabel: "Work", RelativePath: "note.md", Publication: r.at, Facts: facts(),
+		OperationId:    task,
+		SessionId:      "session",
+		TurnId:         "turn-of-" + operation,
+		WorkspaceId:    readOnlyFolder,
+		WorkspaceLabel: "Work",
+		RelativePath:   "note.md",
+		Publication:    r.at,
+		Facts:          facts(),
 	})).Data, &out)
 	return out
 }
 
 func (r *reader) approve() {
 	r.t.Helper()
-	r.await(r.send("chat.readonly.approve", "readonly-approve", wire.ChatReadonlyApprove{OperationId: readOnlyTask,
-		ConfirmedPrincipalKey: readintent.Account(intent.Receipt{}).ConfirmedPrincipalKey, Observation: account()}))
+	r.await(r.send("chat.readonly.approve", "readonly-approve", wire.ChatReadonlyApprove{
+		OperationId:           readOnlyTask,
+		ConfirmedPrincipalKey: readintent.Account(intent.Receipt{}).ConfirmedPrincipalKey,
+		Observation:           account(),
+	}))
 }
 
 // submit asks for the Send of the preview, of the given runtime model when one
@@ -343,7 +439,14 @@ func (r *reader) submit(operation, runtimeModel string) string {
 		in.Profiles[0].RuntimeModel = runtimeModel
 	}
 	return r.send("chat.readonly.submit", operation, wire.ChatReadonlySubmit{
-		OperationId: readOnlyTask, Facts: facts(), Saved: true, Confirmed: true, Policy: in.Policy, Profiles: in.Profiles, Requested: in.Requested})
+		OperationId: readOnlyTask,
+		Facts:       facts(),
+		Saved:       true,
+		Confirmed:   true,
+		Policy:      in.Policy,
+		Profiles:    in.Profiles,
+		Requested:   in.Requested,
+	})
 }
 
 func (r *reader) submitted(outcome wire.Outcome) (out wire.ChatReadonlySubmitted) {
@@ -425,7 +528,10 @@ func TestAReadOnlyTaskThatWasSentIsNotSentAgain(t *testing.T) {
 		t.Fatalf("%+v", again)
 	}
 	// The poll left by the first drive takes the command of the observation.
-	observed := r.send("chat.conversation.observe", "again", wire.ChatAction{HandleId: got.Started.Handle.HandleId, DeadlineMillis: soon(4 * time.Second)})
+	observed := r.send("chat.conversation.observe", "again", wire.ChatAction{
+		HandleId:       got.Started.Handle.HandleId,
+		DeadlineMillis: soon(4 * time.Second),
+	})
 	r.drive(observed)
 	if r.asked["prepare"] != 1 || r.asked["send"] != 1 || r.asked["observe"] != 1 {
 		t.Fatal(r.asked)
@@ -461,14 +567,39 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 	r := newReader(t)
 	r.preparation(readOnlyTask, "readonly-prepare")
 	r.approve()
-	selected := wire.BrowserSelection{Provider: "farol", Alias: "chatgpt", AccountId: "controlled-account", ModelId: "controlled-model", Effort: "low", Mode: "standard"}
+	selected := wire.BrowserSelection{
+		Provider:  "farol",
+		Alias:     "chatgpt",
+		AccountId: "controlled-account",
+		ModelId:   "controlled-model",
+		Effort:    "low",
+		Mode:      "standard",
+	}
 	var earlier wire.ChatHandle
 	r.decode(r.await(r.send("chat.conversation.create", "earlier", wire.ChatCreate{
-		Required: wire.BrowserRequiredControls{Model: true, Effort: true, Mode: true}, SessionId: "session", Prompt: "Controlled useful conversation", Selection: selected,
-		Resolution: wire.BrowserResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", RequestedMode: "standard", ConfigSHA256: strings.Repeat("a", 64), TranslationId: "configured", Resolved: selected},
+		Required: wire.BrowserRequiredControls{
+			Model:  true,
+			Effort: true,
+			Mode:   true,
+		},
+		SessionId: "session",
+		Prompt:    "Controlled useful conversation",
+		Selection: selected,
+		Resolution: wire.BrowserResolution{
+			RequestedAlias:    "chatgpt",
+			RequestedExecutor: "browser",
+			RequestedEffort:   "low",
+			RequestedMode:     "standard",
+			ConfigSHA256:      strings.Repeat("a", 64),
+			TranslationId:     "configured",
+			Resolved:          selected,
+		},
 	})).Data, &earlier)
 	progress := func(operation, handle string) string {
-		return r.send("chat.conversation.observe", operation, wire.ChatAction{HandleId: handle, DeadlineMillis: soon(4 * time.Second)})
+		return r.send("chat.conversation.observe", operation, wire.ChatAction{
+			HandleId:       handle,
+			DeadlineMillis: soon(4 * time.Second),
+		})
 	}
 	dispatch := progress("dispatch", earlier.HandleId)
 	held := r.command(r.next())
@@ -522,8 +653,16 @@ func TestTheSettingsAreServedAfterTheRootClosed(t *testing.T) {
 	if err := os.Chmod(journal, 0500); err != nil {
 		t.Fatal(err)
 	}
-	preparation := wire.ChatReadonlyPrepare{OperationId: readOnlyTask, SessionId: "session", TurnId: "turn", WorkspaceId: readOnlyFolder,
-		WorkspaceLabel: "Work", RelativePath: "note.md", Publication: r.at, Facts: facts()}
+	preparation := wire.ChatReadonlyPrepare{
+		OperationId:    readOnlyTask,
+		SessionId:      "session",
+		TurnId:         "turn",
+		WorkspaceId:    readOnlyFolder,
+		WorkspaceLabel: "Work",
+		RelativePath:   "note.md",
+		Publication:    r.at,
+		Facts:          facts(),
+	}
 	r.unsettled = true
 	lost := r.answered(r.send("chat.readonly.prepare", "lost-admission", preparation))
 	if err := os.Chmod(journal, 0700); err != nil {
@@ -552,7 +691,10 @@ func TestTheSettingsAreServedAfterTheRootClosed(t *testing.T) {
 		}
 	}
 	shown := role.Data[wire.SettingsDocumentState](t, r.runtime.Call(t, "computer.settings.document.next", "",
-		wire.SettingsDocumentNext{After: "0", DeadlineMillis: soon(time.Second)}))
+		wire.SettingsDocumentNext{
+			After:          "0",
+			DeadlineMillis: soon(time.Second),
+		}))
 	if shown.Document == nil {
 		t.Fatalf("%+v", shown)
 	}

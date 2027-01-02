@@ -3,8 +3,8 @@ package admission
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -14,7 +14,7 @@ type Route struct {
 	binding task.AdmissionBinding
 }
 
-var _ capability.SelectedJournal = (*Route)(nil)
+var _ capabilityport.SelectedJournal = (*Route)(nil)
 
 func (r *Route) Selection() task.CurrentBinding {
 	return r.binding.Current()
@@ -160,7 +160,7 @@ func (r *Route) published(version uint64, state task.AdmissionState, launch bool
 	return true
 }
 
-func (r *Route) operation(ctx context.Context, id string) (*repo.OperationRecord, error) {
+func (r *Route) operation(ctx context.Context, id string) (*repoport.OperationRecord, error) {
 	op, err := r.owner.store.Lookup(ctx, id)
 	if err != nil {
 		r.Fence()
@@ -172,11 +172,11 @@ func (r *Route) operation(ctx context.Context, id string) (*repo.OperationRecord
 	return op, nil
 }
 
-func (r *Route) Lookup(ctx context.Context, id string) (*repo.OperationRecord, error) {
+func (r *Route) Lookup(ctx context.Context, id string) (*repoport.OperationRecord, error) {
 	return r.operation(ctx, id)
 }
 
-func (r *Route) Read(ctx context.Context, id string) (*repo.Snapshot, error) {
+func (r *Route) Read(ctx context.Context, id string) (*repoport.Snapshot, error) {
 	if id != r.owner.taskID {
 		return nil, domain.ErrIdentity
 	}

@@ -5,9 +5,9 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -15,12 +15,15 @@ import (
 
 // ReadQuery reads one connector process's output window.
 type ReadQuery struct {
-	OperationID, Handle string
-	Window              process.Window
+	OperationID string
+	Handle      string
+	Window      process.Window
 }
 
 // ReadResult is one output window.
-type ReadResult struct{ Reading *process.Reading }
+type ReadResult struct {
+	Reading *process.Reading
+}
 
 // Read observes the original attempt through a fresh READ lease, or the
 // stored original result when this root holds no record of the operation.
@@ -51,7 +54,7 @@ func (on Slotted) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
 // can clear a retained owner, claim a new operation, renew its execution,
 // settle retirement, or reconstruct a child. The fixed original seal selects
 // the physical workspace; a request supplies no roots or callbacks.
-func (c *Service) cold(ctx context.Context, lease *readLease, q ReadQuery, found *capability.FoundCommand) (*ReadResult, error) {
+func (c *Service) cold(ctx context.Context, lease *readLease, q ReadQuery, found *capabilityport.FoundCommand) (*ReadResult, error) {
 	if !c.d.Commands.Ready() || lease == nil || ctx == nil || c.d.Observe == nil ||
 		!c.valid(q.OperationID) || !c.valid(q.Handle) || !q.Window.Valid(true) {
 		return nil, refuse("PROCESS_INPUT_INVALID")
@@ -65,14 +68,22 @@ func (c *Service) cold(ctx context.Context, lease *readLease, q ReadQuery, found
 		return nil, err
 	}
 	scope := lease.ConnectorScope()
-	identity := mutation.Identity{Scope: mutation.ScopeConnector, OperationID: operation,
-		OwnerID: scope.OwnerID, ProfileID: scope.Host.ProfileID, ComputerID: scope.ComputerID}
-	result, err := found.Journal.LoadProcessTerminal(ctx, repo.LoadProcessTerminalParams{Identity: identity, Client: scope.Host.Client})
+	identity := mutation.Identity{
+		Scope:       mutation.ScopeConnector,
+		OperationID: operation,
+		OwnerID:     scope.OwnerID,
+		ProfileID:   scope.Host.ProfileID,
+		ComputerID:  scope.ComputerID,
+	}
+	result, err := found.Journal.LoadProcessTerminal(ctx, repoport.LoadProcessTerminalParams{
+		Identity: identity,
+		Client:   scope.Host.Client,
+	})
 	if currentErr := current.Check(ctx); currentErr != nil {
 		return nil, currentErr
 	}
 	if err != nil {
-		var other repo.OtherKind
+		var other repoport.OtherKind
 		if errors.As(err, &other) && other.ForeignTo(scope.Host.Client) {
 			return nil, refuse("PROCESS_RESULT_UNAVAILABLE")
 		}
@@ -85,7 +96,7 @@ func (c *Service) cold(ctx context.Context, lease *readLease, q ReadQuery, found
 		result.Scope.OwnerID != identity.OwnerID || result.Scope.Host.ProfileID != identity.ProfileID || result.Scope.ComputerID != identity.ComputerID {
 		return nil, uncertain()
 	}
-	var workspace client.ObservationWorkspace
+	var workspace clientport.ObservationWorkspace
 	if !result.Intent.Seal.Full {
 		workspace, err = c.d.Observe(result.Intent.Seal)
 		if err != nil || workspace == nil {
@@ -103,7 +114,7 @@ func (c *Service) cold(ctx context.Context, lease *readLease, q ReadQuery, found
 // authority. The facts are the ones held, and the store gives only the chunks
 // this window needs, which must be the published ones: a store that cannot give
 // them back is an unknown outcome, never other or empty output.
-func (c *Service) stored(ctx context.Context, found *capability.FoundCommand, q ReadQuery) (*ReadResult, error) {
+func (c *Service) stored(ctx context.Context, found *capabilityport.FoundCommand, q ReadQuery) (*ReadResult, error) {
 	operation, kept, workspace, current := q.OperationID, found.Stored, found.Workspace, found.Reader
 	facts := kept.Facts
 	if workspace == nil && !facts.Intent.Seal.Full {
@@ -125,8 +136,17 @@ func (c *Service) stored(ctx context.Context, found *capability.FoundCommand, q 
 	stdout := process.WindowChunks("stdout", kept.Stdout, published.StdoutBytes, window.StdoutOffset)
 	stderr := process.WindowChunks("stderr", kept.Stderr, published.StderrBytes, window.StderrOffset)
 	chosen := slices.Concat(stdout, stderr)
-	loaded, err := found.Journal.LoadProcessOutput(ctx, repo.LoadProcessOutputParams{Identity: mutation.Identity{Scope: mutation.ScopeConnector, OperationID: operation,
-		OwnerID: facts.Scope.OwnerID, ProfileID: facts.Scope.Host.ProfileID, ComputerID: facts.Scope.ComputerID}, Digest: kept.Publication, Chunks: chosen})
+	loaded, err := found.Journal.LoadProcessOutput(ctx, repoport.LoadProcessOutputParams{
+		Identity: mutation.Identity{
+			Scope:       mutation.ScopeConnector,
+			OperationID: operation,
+			OwnerID:     facts.Scope.OwnerID,
+			ProfileID:   facts.Scope.Host.ProfileID,
+			ComputerID:  facts.Scope.ComputerID,
+		},
+		Digest: kept.Publication,
+		Chunks: chosen,
+	})
 	if currentErr := current.Check(ctx); currentErr != nil {
 		return nil, currentErr
 	}
@@ -148,7 +168,10 @@ func observed(out *process.Reading, err error) (*ReadResult, error) {
 		return nil, process.Refused(err)
 	}
 	if out == nil {
-		return nil, &domain.ProcessFailure{Code: "PROCESS_OBSERVATION_UNKNOWN", Unknown: true}
+		return nil, &domain.ProcessFailure{
+			Code:    "PROCESS_OBSERVATION_UNKNOWN",
+			Unknown: true,
+		}
 	}
 	if !out.Observation.Consistent(out.State) {
 		return nil, uncertain()
@@ -158,8 +181,12 @@ func observed(out *process.Reading, err error) (*ReadResult, error) {
 
 // ObserveOver observes the physical workspace of one original seal through the
 // native observer open builds over that workspace's identity.
-func ObserveOver[W client.ObservationWorkspace](open func(client.ObservedWorkspace) (W, error)) func(process.Seal) (client.ObservationWorkspace, error) {
-	return func(seal process.Seal) (client.ObservationWorkspace, error) {
-		return open(client.ObservedWorkspace{WorkspaceID: seal.WorkspaceID, Root: seal.Root, RootIdentity: seal.RootIdentity})
+func ObserveOver[W clientport.ObservationWorkspace](open func(clientport.ObservedWorkspace) (W, error)) func(process.Seal) (clientport.ObservationWorkspace, error) {
+	return func(seal process.Seal) (clientport.ObservationWorkspace, error) {
+		return open(clientport.ObservedWorkspace{
+			WorkspaceID:  seal.WorkspaceID,
+			Root:         seal.Root,
+			RootIdentity: seal.RootIdentity,
+		})
 	}
 }

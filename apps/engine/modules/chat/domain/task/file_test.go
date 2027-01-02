@@ -19,7 +19,11 @@ func TestASelectionIsOneToFourDistinctFiles(t *testing.T) {
 }
 
 func TestTheTypeOfAFile(t *testing.T) {
-	for _, row := range []struct{ name, data, want string }{
+	for _, row := range []struct {
+		name string
+		data string
+		want string
+	}{
 		{"a.bin", "\x89PNG\r\n\x1a\nrest", "image/png"},
 		{"a.txt", "\xff\xd8\xffx", "image/jpeg"},
 		{"a", "RIFF0000WEBP", "image/webp"},

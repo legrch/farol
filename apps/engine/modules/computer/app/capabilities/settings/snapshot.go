@@ -39,7 +39,13 @@ func (s *Capability) Snapshot(context.Context) *Shown {
 // its place in the order of shown states. The caller holds mu.
 func (s *Capability) shown() *Shown {
 	if s.held == nil {
-		return &Shown{Error: s.fault, Held: s.holding, Withheld: s.withheld, Sequence: s.sequence, Served: s.served}
+		return &Shown{
+			Error:    s.fault,
+			Held:     s.holding,
+			Withheld: s.withheld,
+			Sequence: s.sequence,
+			Served:   s.served,
+		}
 	}
 	doc := settings.Floored(s.held, s.floor)
 	folders := access.Describe(doc)
@@ -51,8 +57,18 @@ func (s *Capability) shown() *Shown {
 	if s.unread {
 		assessment = assessment.Unread()
 	}
-	return &Shown{Document: doc, Assessment: assessment,
-		Steps: settings.Assess(doc, s.deps.BuildID), Folders: folders, Held: s.holding, Withheld: s.withheld, Stays: s.stays, Unread: s.unread, Sequence: s.sequence, Served: s.served}
+	return &Shown{
+		Document:   doc,
+		Assessment: assessment,
+		Steps:      settings.Assess(doc, s.deps.BuildID),
+		Folders:    folders,
+		Held:       s.holding,
+		Withheld:   s.withheld,
+		Stays:      s.stays,
+		Unread:     s.unread,
+		Sequence:   s.sequence,
+		Served:     s.served,
+	}
 }
 
 func (s *Capability) done() Outcome {
@@ -70,7 +86,10 @@ func (s *Capability) unknown(code string) Outcome {
 func (s *Capability) outcome(status Status, code string) Outcome {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.restated(Outcome{Status: status, Code: code})
+	return s.restated(Outcome{
+		Status: status,
+		Code:   code,
+	})
 }
 
 // restated is the same answer over the state as it is now. The whole state is
@@ -78,7 +97,19 @@ func (s *Capability) outcome(status Status, code string) Outcome {
 // caller holds mu.
 func (s *Capability) restated(outcome Outcome) Outcome {
 	shown := s.shown()
-	return Outcome{Status: outcome.Status, Code: outcome.Code, SourceChanged: outcome.SourceChanged,
-		Document: shown.Document, Assessment: shown.Assessment, Steps: shown.Steps, Folders: shown.Folders,
-		Sequence: shown.Sequence, Error: shown.Error, Held: shown.Held, Withheld: shown.Withheld, Stays: shown.Stays, Served: shown.Served}
+	return Outcome{
+		Status:        outcome.Status,
+		Code:          outcome.Code,
+		SourceChanged: outcome.SourceChanged,
+		Document:      shown.Document,
+		Assessment:    shown.Assessment,
+		Steps:         shown.Steps,
+		Folders:       shown.Folders,
+		Sequence:      shown.Sequence,
+		Error:         shown.Error,
+		Held:          shown.Held,
+		Withheld:      shown.Withheld,
+		Stays:         shown.Stays,
+		Served:        shown.Served,
+	}
 }

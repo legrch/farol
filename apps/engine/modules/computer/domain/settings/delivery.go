@@ -27,14 +27,21 @@ func carriedByWire(p *delivery.Pending) bool {
 }
 
 // Scope is the composition's own profile and owner.
-type Scope struct{ ProfileID, OwnerID string }
+type Scope struct {
+	ProfileID string
+	OwnerID   string
+}
 
 // Project reads what edit delivery holds of one revision of a document.
 func Project(d *document.Object, scope Scope) (delivery.Snapshot, error) {
 	snapshot := delivery.Snapshot{
 		Revision: d.Count("revision"),
-		Current: delivery.Identity{ProfileID: scope.ProfileID, OwnerID: scope.OwnerID,
-			ComputerID: d.Text("computer.computerId"), Generation: d.Count("computer.generation")},
+		Current: delivery.Identity{
+			ProfileID:  scope.ProfileID,
+			OwnerID:    scope.OwnerID,
+			ComputerID: d.Text("computer.computerId"),
+			Generation: d.Count("computer.generation"),
+		},
 		VerificationInvalidated: d.Flag("setup.computer.configured") && d.Get("setup.computer.verified") == nil &&
 			d.Text("setup.computer.reachable") == "unknown" && d.Flag("setup.computer.outcomeUnknown") &&
 			d.Get("setup.computer.unavailable") == nil && d.Text("setup.computer.needsAction") == checkingNeeds,
@@ -50,9 +57,14 @@ func Project(d *document.Object, scope Scope) (delivery.Snapshot, error) {
 			return delivery.Snapshot{}, domain.ErrSettingsUnsupported
 		}
 		snapshot.Pending = &delivery.Pending{
-			Backend: delivery.Backend, OperationID: held.Text("operationId"), ProfileID: held.Text("profileId"), WorkspaceID: held.Text("workspaceId"),
-			RelativePath: held.Text("relativePath"), ComputerGeneration: held.Count("computerGeneration"),
-			BeforeSHA256: held.Text("beforeSha256"), SubmittedAt: held.Text("submittedAt"),
+			Backend:            delivery.Backend,
+			OperationID:        held.Text("operationId"),
+			ProfileID:          held.Text("profileId"),
+			WorkspaceID:        held.Text("workspaceId"),
+			RelativePath:       held.Text("relativePath"),
+			ComputerGeneration: held.Count("computerGeneration"),
+			BeforeSHA256:       held.Text("beforeSha256"),
+			SubmittedAt:        held.Text("submittedAt"),
 		}
 		if !carriedByWire(snapshot.Pending) {
 			return delivery.Snapshot{}, domain.ErrSettingsUnsupported

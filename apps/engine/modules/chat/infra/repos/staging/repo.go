@@ -26,7 +26,9 @@ var ErrDirectory = errors.New("attachment staging directory is not a clean absol
 
 // Repo is the staging of one state directory. It holds nothing between
 // calls; constructing it touches nothing.
-type Repo struct{ root string }
+type Repo struct {
+	root string
+}
 
 // New is inert: it touches nothing.
 func New(state string) (*Repo, error) {

@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	"github.com/legrch/farol/tests/support/retained"
 )
@@ -28,22 +28,47 @@ func TestRetiredEpochNamesOnlyTheExactStep(t *testing.T) {
 		"binding": func(_, n *session.Session) {
 			b := n.Binding()
 			b.ProviderProfileID = "another"
-			*n = retained.Stored(*n, codec.Member{Name: "binding", Value: b.Value()})
+			*n = retained.Stored(*n, codec.Member{
+				Name:  "binding",
+				Value: b.Value(),
+			})
 		},
 		"unaccepted": func(e, _ *session.Session) { *e = retained.Offered(*e) },
 		"phase": func(e, _ *session.Session) {
-			*e = retained.Stored(*e, codec.Member{Name: "phase", Value: string(session.HostContextConfirmed)})
+			*e = retained.Stored(*e, codec.Member{
+				Name:  "phase",
+				Value: string(session.HostContextConfirmed),
+			})
 		},
-		"no op": func(e, _ *session.Session) { *e = retained.Stored(*e, codec.Member{Name: "operation", Value: nil}) },
-		"epoch": func(_, n *session.Session) { *n = retained.Stored(*n, codec.Member{Name: "epoch", Value: 3.0}) },
+		"no op": func(e, _ *session.Session) {
+			*e = retained.Stored(*e, codec.Member{
+				Name:  "operation",
+				Value: nil,
+			})
+		},
+		"epoch": func(_, n *session.Session) {
+			*n = retained.Stored(*n, codec.Member{
+				Name:  "epoch",
+				Value: 3.0,
+			})
+		},
 		"no request": func(_, n *session.Session) {
-			*n = retained.Stored(*n, codec.Member{Name: "lastCompletedRequest", Value: nil})
+			*n = retained.Stored(*n, codec.Member{
+				Name:  "lastCompletedRequest",
+				Value: nil,
+			})
 		},
 		"checkpoint": func(_, n *session.Session) {
-			*n = retained.Stored(*n, codec.Member{Name: "lastCheckpointId", Value: other})
+			*n = retained.Stored(*n, codec.Member{
+				Name:  "lastCheckpointId",
+				Value: other,
+			})
 		},
 		"still busy": func(e, n *session.Session) {
-			*n = retained.Stored(*n, codec.Member{Name: "operation", Value: members(e.Value())["operation"]})
+			*n = retained.Stored(*n, codec.Member{
+				Name:  "operation",
+				Value: members(e.Value())["operation"],
+			})
 		},
 	} {
 		existing, after := retired, next
@@ -99,8 +124,14 @@ func TestConfirmsOnlyProvenOperations(t *testing.T) {
 		if request != nil {
 			value = request.Value()
 		}
-		changed := retained.Stored(active, codec.Member{Name: "lastCompletedRequest", Value: value})
-		check(t, s.Save(ctx, repo.ContextSaveParams{Next: changed, Grant: nil}))
+		changed := retained.Stored(active, codec.Member{
+			Name:  "lastCompletedRequest",
+			Value: value,
+		})
+		check(t, s.Save(ctx, repoport.ContextSaveParams{
+			Next:  changed,
+			Grant: nil,
+		}))
 		want("operation-2", false)
 	}
 }

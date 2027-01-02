@@ -15,10 +15,16 @@ func claudeChoice(input *document.Object) (settings.Change, error) {
 	if err != nil {
 		return nil, domain.ErrPolicyInput
 	}
-	grant := claude.Grant{Enabled: checked.Flag("enabled"), Commands: authority.Commands(checked.Text("commands"))}
+	grant := claude.Grant{
+		Enabled:  checked.Flag("enabled"),
+		Commands: authority.Commands(checked.Text("commands")),
+	}
 	for _, member := range checked.List("folders") {
 		folder := member.(*document.Object)
-		grant.Folders = append(grant.Folders, claude.Folder{WorkspaceID: folder.Text("workspaceId"), Access: authority.Access(folder.Text("access"))})
+		grant.Folders = append(grant.Folders, claude.Folder{
+			WorkspaceID: folder.Text("workspaceId"),
+			Access:      authority.Access(folder.Text("access")),
+		})
 	}
 	return settings.ChangeClaude(grant), nil
 }

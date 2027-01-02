@@ -10,34 +10,39 @@ const readyCatalogue = `{"status":"ready","source":"model/list","scope":"test","
 
 func TestCatalogueStrictBoundary(t *testing.T) {
 	cases := map[string]string{
-		"empty": "", "null": "null", "array": "[]", "trailing": readyCatalogue + ` {}`,
-		"unknown":           strings.Replace(readyCatalogue, `"scope":`, `"extra":true,"scope":`, 1),
-		"duplicate":         strings.Replace(readyCatalogue, `"scope":`, `"scope":"old","scope":`, 1),
-		"escaped duplicate": strings.Replace(readyCatalogue, `"scope":`, `"sc\u006fpe":"old","scope":`, 1),
-		"missing source":    strings.Replace(readyCatalogue, `"source":"model/list",`, ``, 1),
-		"wrong source":      strings.Replace(readyCatalogue, `model/list`, `other`, 1),
-		"null models":       strings.Replace(readyCatalogue, `[{"id"`, `null,"unexpected":[{"id"`, 1),
-		"missing models":    `{"status":"ready","source":"model/list","scope":"test","observedAt":0}`,
-		"missing hidden":    strings.Replace(readyCatalogue, `"hidden":false,`, ``, 1),
-		"null hidden":       strings.Replace(readyCatalogue, `"hidden":false`, `"hidden":null`, 1),
-		"missing efforts":   strings.Replace(readyCatalogue, `"supportedEfforts":["high"],`, ``, 1),
-		"null efforts":      strings.Replace(readyCatalogue, `["high"]`, `null`, 1),
-		"null optional":     strings.Replace(readyCatalogue, `"defaultEffort":"high"`, `"defaultEffort":null`, 1),
-		"invalid effort":    strings.Replace(readyCatalogue, `["high"]`, `["has space"]`, 1),
-		"runtime ascii":     strings.Replace(readyCatalogue, `gpt-5`, `gépt`, 1),
-		"fraction":          strings.Replace(readyCatalogue, `"observedAt":0`, `"observedAt":0.5`, 1),
-		"negative":          strings.Replace(readyCatalogue, `"observedAt":0`, `"observedAt":-1`, 1),
-		"unsafe":            strings.Replace(readyCatalogue, `"observedAt":0`, `"observedAt":9007199254740992`, 1),
-		"overflow":          strings.Replace(readyCatalogue, `"observedAt":0`, `"observedAt":1e999`, 1),
-		"string time":       strings.Replace(readyCatalogue, `"observedAt":0`, `"observedAt":"0"`, 1),
-		"high surrogate":    strings.Replace(readyCatalogue, `"Name"`, `"\ud800"`, 1),
-		"low surrogate":     strings.Replace(readyCatalogue, `"Name"`, `"\udc00"`, 1),
-		"utf8":              strings.Replace(readyCatalogue, `Name`, string([]byte{0xff}), 1),
-		"missing code":      `{"status":"unavailable"}`, "null code": `{"status":"unavailable","code":null}`,
-		"empty code": `{"status":"unavailable","code":""}`, "unknown unavailable": `{"status":"unavailable","code":"x","models":[]}`,
-		"nested duplicate": strings.Replace(readyCatalogue, `"hidden":false`, `"hidden":true,"hidden":false`, 1),
-		"models null":      `{"status":"ready","source":"model/list","scope":"x","observedAt":0,"models":null}`,
-		"oversize wire":    strings.Repeat(" ", 1<<20) + readyCatalogue,
+		"empty":               "",
+		"null":                "null",
+		"array":               "[]",
+		"trailing":            readyCatalogue + ` {}`,
+		"unknown":             strings.Replace(readyCatalogue, `"scope":`, `"extra":true,"scope":`, 1),
+		"duplicate":           strings.Replace(readyCatalogue, `"scope":`, `"scope":"old","scope":`, 1),
+		"escaped duplicate":   strings.Replace(readyCatalogue, `"scope":`, `"sc\u006fpe":"old","scope":`, 1),
+		"missing source":      strings.Replace(readyCatalogue, `"source":"model/list",`, ``, 1),
+		"wrong source":        strings.Replace(readyCatalogue, `model/list`, `other`, 1),
+		"null models":         strings.Replace(readyCatalogue, `[{"id"`, `null,"unexpected":[{"id"`, 1),
+		"missing models":      `{"status":"ready","source":"model/list","scope":"test","observedAt":0}`,
+		"missing hidden":      strings.Replace(readyCatalogue, `"hidden":false,`, ``, 1),
+		"null hidden":         strings.Replace(readyCatalogue, `"hidden":false`, `"hidden":null`, 1),
+		"missing efforts":     strings.Replace(readyCatalogue, `"supportedEfforts":["high"],`, ``, 1),
+		"null efforts":        strings.Replace(readyCatalogue, `["high"]`, `null`, 1),
+		"null optional":       strings.Replace(readyCatalogue, `"defaultEffort":"high"`, `"defaultEffort":null`, 1),
+		"invalid effort":      strings.Replace(readyCatalogue, `["high"]`, `["has space"]`, 1),
+		"runtime ascii":       strings.Replace(readyCatalogue, `gpt-5`, `gépt`, 1),
+		"fraction":            strings.Replace(readyCatalogue, `"observedAt":0`, `"observedAt":0.5`, 1),
+		"negative":            strings.Replace(readyCatalogue, `"observedAt":0`, `"observedAt":-1`, 1),
+		"unsafe":              strings.Replace(readyCatalogue, `"observedAt":0`, `"observedAt":9007199254740992`, 1),
+		"overflow":            strings.Replace(readyCatalogue, `"observedAt":0`, `"observedAt":1e999`, 1),
+		"string time":         strings.Replace(readyCatalogue, `"observedAt":0`, `"observedAt":"0"`, 1),
+		"high surrogate":      strings.Replace(readyCatalogue, `"Name"`, `"\ud800"`, 1),
+		"low surrogate":       strings.Replace(readyCatalogue, `"Name"`, `"\udc00"`, 1),
+		"utf8":                strings.Replace(readyCatalogue, `Name`, string([]byte{0xff}), 1),
+		"missing code":        `{"status":"unavailable"}`,
+		"null code":           `{"status":"unavailable","code":null}`,
+		"empty code":          `{"status":"unavailable","code":""}`,
+		"unknown unavailable": `{"status":"unavailable","code":"x","models":[]}`,
+		"nested duplicate":    strings.Replace(readyCatalogue, `"hidden":false`, `"hidden":true,"hidden":false`, 1),
+		"models null":         `{"status":"ready","source":"model/list","scope":"x","observedAt":0,"models":null}`,
+		"oversize wire":       strings.Repeat(" ", 1<<20) + readyCatalogue,
 	}
 	for name, raw := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -145,11 +150,17 @@ func TestCatalogueWireLimitAndUnavailableText(t *testing.T) {
 		t.Fatal("over limit accepted")
 	}
 	for _, code := range []string{strings.Repeat("é", 120), strings.Repeat("🚀", 60)} {
-		raw, _ := json.Marshal(map[string]any{"status": "unavailable", "code": code})
+		raw, _ := json.Marshal(map[string]any{
+			"status": "unavailable",
+			"code":   code,
+		})
 		if _, err := (JSONDecoder{}).DecodeCatalogue(raw); err != nil {
 			t.Fatalf("valid code rejected: %v", err)
 		}
-		raw, _ = json.Marshal(map[string]any{"status": "unavailable", "code": code + "x"})
+		raw, _ = json.Marshal(map[string]any{
+			"status": "unavailable",
+			"code":   code + "x",
+		})
 		if _, err := (JSONDecoder{}).DecodeCatalogue(raw); err == nil {
 			t.Fatal("long code accepted")
 		}

@@ -15,17 +15,18 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"golang.org/x/sys/unix"
+
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
+	freshrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
+	resultrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/profile"
-	"golang.org/x/sys/unix"
 )
 
 // chatRoot is a Chat root no owner used yet.
@@ -37,7 +38,14 @@ func chatRoot(t *testing.T) profile.Root {
 	must(t, os.Mkdir(path, 0700))
 	var st unix.Stat_t
 	must(t, unix.Lstat(path, &st))
-	return profile.Root{Path: path, ProfileID: "profile-1", Device: uint64(st.Dev), Inode: uint64(st.Ino), OwnerUID: st.Uid, Mode: uint32(st.Mode)}
+	return profile.Root{
+		Path:      path,
+		ProfileID: "profile-1",
+		Device:    uint64(st.Dev),
+		Inode:     uint64(st.Ino),
+		OwnerUID:  st.Uid,
+		Mode:      uint32(st.Mode),
+	}
 }
 
 func must(t *testing.T, err error) {
@@ -51,7 +59,7 @@ func must(t *testing.T, err error) {
 type stores struct {
 	scope   journal.Scope
 	roots   handoffrepo.Roots
-	journal *lifecycle.Repo
+	journal *lifecyclerepo.Repo
 	handoff *handoffrepo.Repo
 }
 
@@ -66,22 +74,43 @@ func idle(t *testing.T, root profile.Root, generation string) string {
 func made(t *testing.T, root profile.Root, generation string, more func(*testing.T, stores)) string {
 	t.Helper()
 	ctx := context.Background()
-	session, err := fresh.Acquire(ctx, root, generation)
+	session, err := freshrepo.Acquire(ctx, root, generation)
 	must(t, err)
 	chat := session.Root()
 	directory := filepath.Dir(chat.Path)
 	var st unix.Stat_t
 	must(t, unix.Lstat(directory, &st))
 	live := stores{
-		scope: journal.Scope{ProfileID: root.ProfileID, BackendGeneration: generation},
-		roots: handoffrepo.RootsOf(profile.Binding{Root: directory, ProfileID: root.ProfileID, Device: uint64(st.Dev), Inode: uint64(st.Ino)}, chat),
+		scope: journal.Scope{
+			ProfileID:         root.ProfileID,
+			BackendGeneration: generation,
+		},
+		roots: handoffrepo.RootsOf(profile.Binding{
+			Root:      directory,
+			ProfileID: root.ProfileID,
+			Device:    uint64(st.Dev),
+			Inode:     uint64(st.Ino),
+		}, chat),
 	}
-	results, err := result.NewNative(ctx, ctx, result.Root{Path: chat.Path, ProfileID: chat.ProfileID, Identity: live.roots.Chat.Identity}, live.scope, result.TextLimits(), "create")
+	results, err := resultrepo.NewNative(ctx, ctx, resultrepo.Root{
+		Path:      chat.Path,
+		ProfileID: chat.ProfileID,
+		Identity:  live.roots.Chat.Identity,
+	}, live.scope, resultrepo.TextLimits(), "create")
 	must(t, err)
 	live.handoff, err = handoffrepo.New(ctx, live.roots)
 	must(t, err)
-	live.journal, err = lifecycle.New(ctx, lifecycle.Root{Path: chat.Path, ProfileID: chat.ProfileID, Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID},
-		lifecycle.Limits{Bytes: 1 << 20, Records: 1000})
+	live.journal, err = lifecyclerepo.New(ctx, lifecyclerepo.Root{
+		Path:      chat.Path,
+		ProfileID: chat.ProfileID,
+		Device:    chat.Device,
+		Inode:     chat.Inode,
+		OwnerUID:  chat.OwnerUID,
+	},
+		lifecyclerepo.Limits{
+			Bytes:   1 << 20,
+			Records: 1000,
+		})
 	must(t, err)
 	_, err = live.journal.OpenFresh(ctx, live.scope)
 	must(t, err)
@@ -96,7 +125,12 @@ func made(t *testing.T, root profile.Root, generation string, more func(*testing
 // retire is what a Quit writes where no turn was made.
 func retire(t *testing.T, s stores) *journal.RetirementReceipt {
 	t.Helper()
-	receipt, err := s.journal.Retire(context.Background(), journal.RetirementWrite{Scope: s.scope, Root: s.roots.Chat.Identity, Revision: 1, Turns: []journal.RetirementTurn{}})
+	receipt, err := s.journal.Retire(context.Background(), journal.RetirementWrite{
+		Scope:    s.scope,
+		Root:     s.roots.Chat.Identity,
+		Revision: 1,
+		Turns:    []journal.RetirementTurn{},
+	})
 	must(t, err)
 	return receipt
 }
@@ -104,7 +138,7 @@ func retire(t *testing.T, s stores) *journal.RetirementReceipt {
 // later starts another session, whose start sweeps the root.
 func later(t *testing.T, root profile.Root) {
 	t.Helper()
-	session, err := fresh.Acquire(context.Background(), root, "a-later-start")
+	session, err := freshrepo.Acquire(context.Background(), root, "a-later-start")
 	must(t, err)
 	must(t, session.Close())
 }
@@ -179,7 +213,7 @@ func TestAStartRemovesFormerSessionsThatHoldNothing(t *testing.T) {
 	at, err := os.Open(root.Path)
 	must(t, err)
 	defer at.Close()
-	if fresh.Share(context.Background(), int(at.Fd())) == nil {
+	if freshrepo.Share(context.Background(), int(at.Fd())) == nil {
 		t.Fatal("an ordinary owner was admitted")
 	}
 }
@@ -316,8 +350,27 @@ func TestAStartLeavesOtherNamesAlone(t *testing.T) {
 func say(t *testing.T, s stores, sent bool) {
 	t.Helper()
 	const digest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	b := turn.TurnBinding{ProfileID: s.scope.ProfileID, BackendGeneration: s.scope.BackendGeneration, OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 1}
-	id := turn.Identity{ProfileID: b.ProfileID, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TurnID: b.TurnID, OperationID: b.OperationID, Generation: b.TurnGeneration}
+	b := turn.TurnBinding{
+		ProfileID:         s.scope.ProfileID,
+		BackendGeneration: s.scope.BackendGeneration,
+		OwnerID:           "owner",
+		SessionID:         "session",
+		TaskID:            "task",
+		TaskEpoch:         1,
+		ParticipantID:     "participant",
+		TurnID:            "turn",
+		OperationID:       "operation",
+		TurnGeneration:    1,
+	}
+	id := turn.Identity{
+		ProfileID:   b.ProfileID,
+		OwnerID:     b.OwnerID,
+		SessionID:   b.SessionID,
+		TaskID:      b.TaskID,
+		TurnID:      b.TurnID,
+		OperationID: b.OperationID,
+		Generation:  b.TurnGeneration,
+	}
 	q, err := turn.NewQueue(b.ProfileID, b.BackendGeneration)
 	must(t, err)
 	var now turn.Snapshot
@@ -325,8 +378,20 @@ func say(t *testing.T, s stores, sent bool) {
 	commit := func(kind, effect, intent string, after turn.Snapshot, err error) {
 		t.Helper()
 		must(t, err)
-		_, err = s.journal.Commit(context.Background(), repo.JournalWrite{Scope: s.scope, PreviousRevision: revision, Revision: revision + 1,
-			Entry: repo.JournalEntry{Binding: b, Kind: journal.Kind(kind), Before: now, After: after, Effect: effect, IntentDigest: intent, Closed: after.HasResult}})
+		_, err = s.journal.Commit(context.Background(), repoport.JournalWrite{
+			Scope:            s.scope,
+			PreviousRevision: revision,
+			Revision:         revision + 1,
+			Entry: repoport.JournalEntry{
+				Binding:      b,
+				Kind:         journal.Kind(kind),
+				Before:       now,
+				After:        after,
+				Effect:       effect,
+				IntentDigest: intent,
+				Closed:       after.HasResult,
+			},
+		})
 		must(t, err)
 		now, revision = after, revision+1
 	}
@@ -341,11 +406,20 @@ func say(t *testing.T, s stores, sent bool) {
 	must(t, err)
 	after, err = q.Snapshot(id)
 	commit("reserve", "prepare", "", after, err)
-	after, err = q.Bind(reservation, turn.Document{ProviderState: turn.ProviderHome, ViewID: "view", ViewGeneration: 1, DocumentGeneration: 1})
+	after, err = q.Bind(reservation, turn.Document{
+		ProviderState:      turn.ProviderHome,
+		ViewID:             "view",
+		ViewGeneration:     1,
+		DocumentGeneration: 1,
+	})
 	commit("prepared", "", "", after, err)
 	after, err = q.Dispatch(now.Binding)
 	commit("dispatch", "send", "", after, err)
-	after, err = q.Finish(now.Binding, turn.Result{ID: "result", Outcome: turn.UnknownOutcome, Code: "SEND_OUTCOME_UNKNOWN"})
+	after, err = q.Finish(now.Binding, turn.Result{
+		ID:      "result",
+		Outcome: turn.UnknownOutcome,
+		Code:    "SEND_OUTCOME_UNKNOWN",
+	})
 	commit("send-settled", "", "", after, err)
 }
 
@@ -356,9 +430,29 @@ func TestStartsKeepWhatTheOwnersOfASessionWrote(t *testing.T) {
 		"an unknown outcome": func(t *testing.T, s stores) { say(t, s, true) },
 		"a handoff step": func(t *testing.T, s stores) {
 			receipt := retire(t, s)
-			binding := handoff.Binding{ProfileID: s.scope.ProfileID, BackendGeneration: s.scope.BackendGeneration, BuildID: "build", HostLifetimeID: "host", ChildLaunchID: "child", ParentRoot: s.roots.Parent.Identity, ChatRoot: s.roots.Chat.Identity}
-			_, err := s.handoff.Publish(context.Background(), repo.HandoffParams{PriorDigest: [32]byte{}, Record: handoff.Record{Version: 1, Stage: handoff.Captured, Origin: handoff.LiveOwner,
-				Publication: handoff.Publication{Binding: binding, HandoffID: "handoff", ReceiptDigest: receipt.PublicationDigest}, Receipt: *receipt}})
+			binding := handoff.Binding{
+				ProfileID:         s.scope.ProfileID,
+				BackendGeneration: s.scope.BackendGeneration,
+				BuildID:           "build",
+				HostLifetimeID:    "host",
+				ChildLaunchID:     "child",
+				ParentRoot:        s.roots.Parent.Identity,
+				ChatRoot:          s.roots.Chat.Identity,
+			}
+			_, err := s.handoff.Publish(context.Background(), repoport.HandoffParams{
+				PriorDigest: [32]byte{},
+				Record: handoff.Record{
+					Version: 1,
+					Stage:   handoff.Captured,
+					Origin:  handoff.LiveOwner,
+					Publication: handoff.Publication{
+						Binding:       binding,
+						HandoffID:     "handoff",
+						ReceiptDigest: receipt.PublicationDigest,
+					},
+					Receipt: *receipt,
+				},
+			})
 			must(t, err)
 		},
 	} {
@@ -390,7 +484,7 @@ func TestAStartNeverWaitsForAFormerSession(t *testing.T) {
 			before := tree(t, session)
 			synctest.Test(t, func(t *testing.T) {
 				began := time.Now()
-				next, err := fresh.Acquire(descriptor.AwaitPredecessor(context.Background(), began.Add(time.Minute)), root, "next")
+				next, err := freshrepo.Acquire(descriptor.AwaitPredecessor(context.Background(), began.Add(time.Minute)), root, "next")
 				must(t, err)
 				must(t, next.Close())
 				if waited := time.Since(began); waited != 0 {
@@ -454,7 +548,7 @@ func TestAStartLeavesALongBacklogToLaterStarts(t *testing.T) {
 	whole := backlog(t, root, sessions)
 	synctest.Test(t, func(t *testing.T) {
 		began := time.Now()
-		session, err := fresh.Acquire(slow{Context: context.Background()}, root, "first")
+		session, err := freshrepo.Acquire(slow{Context: context.Background()}, root, "first")
 		must(t, err)
 		must(t, session.Close())
 		if took := time.Since(began); took < time.Second || took > 2*time.Second {
@@ -479,7 +573,7 @@ func TestAStartThatEndsWhileItRemovesSessionsIsRefused(t *testing.T) {
 	root := chatRoot(t)
 	whole := backlog(t, root, sessions)
 	synctest.Test(t, func(t *testing.T) {
-		session, err := fresh.Acquire(slow{context.Background(), time.Now().Add(500 * time.Millisecond)}, root, "first")
+		session, err := freshrepo.Acquire(slow{context.Background(), time.Now().Add(500 * time.Millisecond)}, root, "first")
 		if err == nil {
 			_ = session.Close()
 			t.Fatal("a start that ended was admitted")

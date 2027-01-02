@@ -18,8 +18,20 @@ const lookupBody = `{"writer":"w","requestId":"11111111-2222-4333-8444-555555555
 // retained is a log that holds the refusal lookupBody asks for, under binding.
 func retained(binding string) *memory {
 	id, workspace, path := "11111111-2222-4333-8444-555555555555", audit.Identity("ws"), "a"
-	return &memory{entries: []audit.Entry{{Source: "ChatGPT", Kind: "computer_workspace_read", RequestID: &id, DiagnosticBinding: &binding,
-		Target: audit.Target{WorkspaceIdentity: &workspace, RelativePath: &path}, ReadDiagnostic: &audit.Diagnostic{Stage: "target", Reason: "os_permission_denied"}}}}
+	return &memory{entries: []audit.Entry{{
+		Source:            "ChatGPT",
+		Kind:              "computer_workspace_read",
+		RequestID:         &id,
+		DiagnosticBinding: &binding,
+		Target: audit.Target{
+			WorkspaceIdentity: &workspace,
+			RelativePath:      &path,
+		},
+		ReadDiagnostic: &audit.Diagnostic{
+			Stage:  "target",
+			Reason: "os_permission_denied",
+		},
+	}}}
 }
 
 func TestAnotherSlotsReadIsNotRetainedForThisClient(t *testing.T) {
@@ -43,8 +55,18 @@ func TestALookupRunsUnderTheCurrentPathAuthority(t *testing.T) {
 		notRetained = `{"status":"not_retained"}`
 		unavailable = `{"status":"unavailable"}`
 	)
-	whole := &computerv1.ReadRequest{OwnerId: "o", SessionId: "s", TaskId: "t", TaskEpoch: 9007199254740993, ParticipantId: "p", TurnId: "u",
-		Generation: 18446744073709551615, CallId: "c", WorkspaceId: "ws", RelativePath: "a"}
+	whole := &computerv1.ReadRequest{
+		OwnerId:       "o",
+		SessionId:     "s",
+		TaskId:        "t",
+		TaskEpoch:     9007199254740993,
+		ParticipantId: "p",
+		TurnId:        "u",
+		Generation:    18446744073709551615,
+		CallId:        "c",
+		WorkspaceId:   "ws",
+		RelativePath:  "a",
+	}
 	for name, tc := range map[string]struct {
 		store *memory
 		// grants are the answers of the authority, one for each time it is asked.
@@ -98,7 +120,10 @@ func TestALookupTellsItsAuthorityOfARange(t *testing.T) {
 // lookedUp is the answer to one lookup in the bytes that leave.
 func lookedUp(t *testing.T, methods map[string]envelope.Method, body string) string {
 	t.Helper()
-	out, err := methods["operation.log.lookup"].Handle(context.Background(), envelope.Request{RequestID: "r", Body: []byte(body)})
+	out, err := methods["operation.log.lookup"].Handle(context.Background(), envelope.Request{
+		RequestID: "r",
+		Body:      []byte(body),
+	})
 	if err != nil || out.Status != "ok" {
 		t.Fatal(out, err)
 	}

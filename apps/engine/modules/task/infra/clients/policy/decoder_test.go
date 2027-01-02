@@ -13,7 +13,11 @@ import (
 )
 
 func service() *policycap.Capability {
-	return policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{"browser"}})
+	return policycap.New(policycap.Deps{
+		Decoder:   policyclient.JSONDecoder{},
+		Digester:  policyclient.SHA256Digester{},
+		Supported: []string{"browser"},
+	})
 }
 
 func resolved(s *policycap.Capability, config, selection []byte) policy.Resolution {
@@ -44,7 +48,11 @@ func TestWireSemanticRefusals(t *testing.T) {
 	}
 	for _, name := range []string{"constructor", "tostring", "hasownproperty"} {
 		own := fmt.Sprintf(`{"defaultHarness":%q,"harnesses":{%q:{"defaultModel":%q,"models":{%q:{"model":"fixture/own"}}}}}`, name, name, name, name)
-		s := policycap.New(policycap.Deps{Decoder: policyclient.JSONDecoder{}, Digester: policyclient.SHA256Digester{}, Supported: []string{name}})
+		s := policycap.New(policycap.Deps{
+			Decoder:   policyclient.JSONDecoder{},
+			Digester:  policyclient.SHA256Digester{},
+			Supported: []string{name},
+		})
 		if r := resolved(s, []byte(own), []byte(`{}`)); r.Status != policy.Ready || r.Selection.Harness != name || r.Selection.ModelAlias != name {
 			t.Fatal(r)
 		}

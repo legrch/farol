@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
@@ -34,7 +34,7 @@ func TestASegmentEndsAtItsSizeAndAtTheDay(t *testing.T) {
 	if got := len(segments(t, directory)); got != 3 {
 		t.Fatal("by day", got)
 	}
-	if read := r.Read(repo.ReadParams{Labels: nil}); len(read.Entries) != 4 || read.Corrupt != 0 || read.Incomplete {
+	if read := r.Read(repoport.ReadParams{Labels: nil}); len(read.Entries) != 4 || read.Corrupt != 0 || read.Incomplete {
 		t.Fatalf("%+v", read)
 	}
 }
@@ -60,7 +60,7 @@ func TestAFullDiskLosesTheBatchAndTheNextRecordStandsOnItsOwn(t *testing.T) {
 	if got := len(segments(t, directory)); got != 1 {
 		t.Fatal("segments", got)
 	}
-	read := r.Read(repo.ReadParams{Labels: nil})
+	read := r.Read(repoport.ReadParams{Labels: nil})
 	if len(read.Entries) != 2 || read.Corrupt != 1 || read.Incomplete {
 		t.Fatalf("%+v", read)
 	}
@@ -83,7 +83,7 @@ func TestARestartInTheMiddleOfASegmentKeepsItAndBeginsAnother(t *testing.T) {
 	if err := second.Append([]audit.Entry{entryAt(2, start+1)}); err != nil {
 		t.Fatal(err)
 	}
-	read := second.Read(repo.ReadParams{Labels: nil})
+	read := second.Read(repoport.ReadParams{Labels: nil})
 	if len(segments(t, directory)) != 2 || len(read.Entries) != 2 || !read.Incomplete || read.Counters.WriteFailures != 1 || read.Corrupt != 0 {
 		t.Fatalf("%+v", read)
 	}
@@ -101,7 +101,7 @@ func TestARowOfAKindThisBuildDoesNotHaveIsSkippedAlone(t *testing.T) {
 	if err := r.Prune(); err != nil {
 		t.Fatal(err)
 	}
-	read := r.Read(repo.ReadParams{Labels: nil})
+	read := r.Read(repoport.ReadParams{Labels: nil})
 	if len(read.Entries) != 2 || read.Corrupt != 1 || read.Incomplete {
 		t.Fatalf("%+v", read)
 	}
@@ -110,7 +110,7 @@ func TestARowOfAKindThisBuildDoesNotHaveIsSkippedAlone(t *testing.T) {
 func TestAnOpenedUpDirectoryOrALinkedFileIsNotTheLogs(t *testing.T) {
 	directory := private(t)
 	r := New(directory, audit.Kept, clockAt(start))
-	if read := r.Read(repo.ReadParams{Labels: nil}); read.Corrupt != 0 || len(read.Entries) != 0 {
+	if read := r.Read(repoport.ReadParams{Labels: nil}); read.Corrupt != 0 || len(read.Entries) != 0 {
 		t.Fatalf("an absent directory: %+v", read)
 	}
 	if err := r.Append([]audit.Entry{entryAt(1, start)}); err != nil {
@@ -119,13 +119,13 @@ func TestAnOpenedUpDirectoryOrALinkedFileIsNotTheLogs(t *testing.T) {
 	if err := os.Chmod(directory, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if r.Append([]audit.Entry{entryAt(2, start)}) == nil || r.Read(repo.ReadParams{Labels: nil}).Corrupt != 1 || r.Labels() != nil {
+	if r.Append([]audit.Entry{entryAt(2, start)}) == nil || r.Read(repoport.ReadParams{Labels: nil}).Corrupt != 1 || r.Labels() != nil {
 		t.Fatal("used an opened directory")
 	}
 	if err := errors.Join(os.Chmod(directory, 0o700), os.Link(segments(t, directory)[0], filepath.Join(t.TempDir(), "other"))); err != nil {
 		t.Fatal(err)
 	}
-	if r.Append([]audit.Entry{entryAt(3, start)}) == nil || r.Read(repo.ReadParams{Labels: nil}).Corrupt != 1 {
+	if r.Append([]audit.Entry{entryAt(3, start)}) == nil || r.Read(repoport.ReadParams{Labels: nil}).Corrupt != 1 {
 		t.Fatal("used a linked file")
 	}
 }
@@ -409,7 +409,10 @@ func TestATornLineHidesOnlyWhatPrecedesIt(t *testing.T) {
 	of := func(n int, phase string) audit.Entry {
 		entry := entryAt(n, start+int64(n))
 		if phase != "" {
-			entry.Lifecycle = &audit.Lifecycle{ID: "00000000-0000-4000-8000-0000000000aa", Phase: phase}
+			entry.Lifecycle = &audit.Lifecycle{
+				ID:    "00000000-0000-4000-8000-0000000000aa",
+				Phase: phase,
+			}
 		}
 		return entry
 	}
@@ -431,7 +434,7 @@ func TestATornLineHidesOnlyWhatPrecedesIt(t *testing.T) {
 	if err := later.Append([]audit.Entry{of(3, ""), of(4, "observed")}); err != nil {
 		t.Fatal(err)
 	}
-	read := later.Read(repo.ReadParams{Labels: nil})
+	read := later.Read(repoport.ReadParams{Labels: nil})
 	if read.Incomplete || read.Corrupt != 1 || read.Counters.WriteFailures != 0 {
 		t.Fatal(read.Incomplete, read.Corrupt, read.Counters.WriteFailures)
 	}
@@ -456,13 +459,13 @@ func TestWhatAFilesFactsSettleDoesNotStopAReadStanding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if read := r.Read(repo.ReadParams{Labels: nil}); read.Corrupt != 2 || len(read.Entries) != 1 || read.Until <= start {
+	if read := r.Read(repoport.ReadParams{Labels: nil}); read.Corrupt != 2 || len(read.Entries) != 1 || read.Until <= start {
 		t.Fatal(read.Corrupt, len(read.Entries), read.Until)
 	}
 	if err := os.Chmod(large, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if read := r.Read(repo.ReadParams{Labels: nil}); read.Corrupt != 2 || read.Until != 0 {
+	if read := r.Read(repoport.ReadParams{Labels: nil}); read.Corrupt != 2 || read.Until != 0 {
 		t.Fatal(read.Corrupt, read.Until)
 	}
 }

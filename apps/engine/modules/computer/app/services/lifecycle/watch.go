@@ -10,7 +10,9 @@ import (
 
 type WatchQuery struct{}
 
-type WatchResult struct{ Stopping bool }
+type WatchResult struct {
+	Stopping bool
+}
 
 // Watch is the waiting read by which a Stop reaches the member. It answers a
 // standing Stop at once, and that there is none when its patience is over.

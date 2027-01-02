@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 )
 
 func TestAHoldAnswersWhatItsOwnerSaid(t *testing.T) {
@@ -13,11 +13,17 @@ func TestAHoldAnswersWhatItsOwnerSaid(t *testing.T) {
 	methods := served(t, r)
 	for i, row := range []struct {
 		kind   string
-		result authority.AcquireResult
+		result authoritysvc.AcquireResult
 		want   string
 	}{
-		{"check", authority.AcquireResult{Status: authoritycap.Done, ID: "hold"}, `{"status":"done","id":"hold",` + shownState + `}`},
-		{"check", authority.AcquireResult{Status: authoritycap.Refused, Code: "CONNECTOR_ALREADY_RUNNING"}, `{"status":"refused","code":"CONNECTOR_ALREADY_RUNNING",` + shownState + `}`},
+		{"check", authoritysvc.AcquireResult{
+			Status: authoritycap.Done,
+			ID:     "hold",
+		}, `{"status":"done","id":"hold",` + shownState + `}`},
+		{"check", authoritysvc.AcquireResult{
+			Status: authoritycap.Refused,
+			Code:   "CONNECTOR_ALREADY_RUNNING",
+		}, `{"status":"refused","code":"CONNECTOR_ALREADY_RUNNING",` + shownState + `}`},
 	} {
 		r.hold, r.acquired = row.result, nil
 		answers(t, call(t, t.Context(), methods, holdName, "hold-"+strconv.Itoa(i), `{"kind":"`+row.kind+`"}`), row.want)

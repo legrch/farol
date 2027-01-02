@@ -16,7 +16,14 @@ func TestInvocationSelectionEvidenceRemainsImmutableWhileQueued(t *testing.T) {
 	ctx := context.Background()
 	i := input("1")
 	original := i.Selection
-	i.Resolution = selection.ModelResolution{RequestedAlias: "configured-cheap", RequestedExecutor: "farol", RequestedEffort: "", Resolved: original, ConfigSHA256: strings.Repeat("a", 64), TranslationID: "fixture-default-to-low"}
+	i.Resolution = selection.ModelResolution{
+		RequestedAlias:    "configured-cheap",
+		RequestedExecutor: "farol",
+		RequestedEffort:   "",
+		Resolved:          original,
+		ConfigSHA256:      strings.Repeat("a", 64),
+		TranslationID:     "fixture-default-to-low",
+	}
 	c, err := createOn(s, ctx, i)
 	if err != nil {
 		t.Fatal(err)

@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/lifetime"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	lifetimecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/lifetime"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -132,20 +132,22 @@ func TestRetireThatCannotJoinAReadTellsWhatItsEndSaidAndStillEndsTheLifetime(t *
 }
 
 // working is a scratch that shows how it was released.
-type working struct{ closed []repo.ScratchJoins }
-
-func (w *working) Open(context.Context) (repo.Scratch, error) {
-	return repo.Scratch{}, nil
+type working struct {
+	closed []repoport.ScratchJoins
 }
 
-func (w *working) Close(_ context.Context, joins repo.ScratchJoins) error {
+func (w *working) Open(context.Context) (repoport.Scratch, error) {
+	return repoport.Scratch{}, nil
+}
+
+func (w *working) Close(_ context.Context, joins repoport.ScratchJoins) error {
 	w.closed = append(w.closed, joins)
 	return nil
 }
 
 // shutting is a lifetime that shows its one end.
 type shutting struct {
-	capability.Profile
+	capabilityport.Profile
 	shut chan struct{}
 }
 
@@ -155,14 +157,14 @@ func (s *shutting) Close(context.Context) error { close(s.shut); return nil }
 // released as joined.
 func TestTheScratchOfACallThatWasNotJoinedIsNotCalledJoined(t *testing.T) {
 	directory, span := &working{}, &shutting{shut: make(chan struct{})}
-	shared := lifetime.New(directory, func() (capability.Profile, error) { return span, nil }, context.WithTimeout, time.Now)
+	shared := lifetimecap.New(directory, func() (capabilityport.Profile, error) { return span, nil }, context.WithTimeout, time.Now)
 	s := served(task.HandoffRights{See: true})
-	s.parts = func() (*capability.HandoffParts, error) {
+	s.parts = func() (*capabilityport.HandoffParts, error) {
 		if _, err := shared.Open(); err != nil {
 			return nil, err
 		}
 		_, err := shared.Scratch(context.Background())
-		return &capability.HandoffParts{}, err
+		return &capabilityport.HandoffParts{}, err
 	}
 	s.lifetime, s.total = shared.Retire, 50*time.Millisecond
 	held(t, s.Capability, false)
@@ -198,7 +200,10 @@ type ordered struct {
 }
 
 func ordering() *ordered {
-	o := &ordered{Deps: parts(), lost: map[string]error{}}
+	o := &ordered{
+		Deps: parts(),
+		lost: map[string]error{},
+	}
 	o.WithTimeout = func(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
 		o.bound = d
 		return context.WithValue(ctx, drained{}, true), func() { o.cancelled = true }
@@ -247,8 +252,10 @@ func TestRetireEndsTheAgentsInOrderWithinTheirBoundAndThenTheLifetime(t *testing
 
 func TestRetireFailsAtAStepThatWasNotGivenAndRunsTheOthers(t *testing.T) {
 	for name, without := range map[string]func(*Deps){
-		"agents": func(d *Deps) { d.Agents = nil }, "daemon": func(d *Deps) { d.Daemon = nil },
-		"discovery": func(d *Deps) { d.Discovery = nil }, "lifetime": func(d *Deps) { d.Lifetime = nil },
+		"agents":    func(d *Deps) { d.Agents = nil },
+		"daemon":    func(d *Deps) { d.Daemon = nil },
+		"discovery": func(d *Deps) { d.Discovery = nil },
+		"lifetime":  func(d *Deps) { d.Lifetime = nil },
 	} {
 		o := ordering()
 		without(&o.Deps)

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
@@ -20,10 +20,11 @@ type flight struct {
 	budget time.Duration
 	// starts says that this preparation may start the server, and absent that one
 	// which may not found none. absent is read only after done.
-	starts, absent bool
-	done           chan struct{}
-	result         Prepared
-	err            error
+	starts bool
+	absent bool
+	done   chan struct{}
+	result Prepared
+	err    error
 }
 
 func (c *Capability) fly(f *flight) {
@@ -69,12 +70,19 @@ func (c *Capability) measure(ctx context.Context, f *flight) (Prepared, error) {
 			return none, domain.ErrUnavailable
 		}
 	}
-	server, err := c.server(ctx, f, client.CodexHost{Executable: asking.Path, SHA256: asking.SHA256,
-		Socket: codex.ControlSocket(c.d.Home), Home: c.d.Home})
+	server, err := c.server(ctx, f, clientport.CodexHost{
+		Executable: asking.Path,
+		SHA256:     asking.SHA256,
+		Socket:     codex.ControlSocket(c.d.Home),
+		Home:       c.d.Home,
+	})
 	if err != nil {
 		return none, err
 	}
-	managed := codex.Expected{Path: server.ManagedPath, SHA256: server.ManagedDigest}
+	managed := codex.Expected{
+		Path:   server.ManagedPath,
+		SHA256: server.ManagedDigest,
+	}
 	program, err := proven(ctx, managed)
 	if err != nil {
 		return none, err
@@ -83,12 +91,15 @@ func (c *Capability) measure(ctx context.Context, f *flight) (Prepared, error) {
 	if program.Path != managed.Path || program.SHA256 != managed.SHA256 {
 		return none, &domain.CodexFailure{Code: codex.Incompatible}
 	}
-	return Prepared{Program: program, Server: server}, nil
+	return Prepared{
+		Program: program,
+		Server:  server,
+	}, nil
 }
 
 // server is the shared server of the flight. One that may not start it and finds
 // none is refused as unavailable.
-func (c *Capability) server(ctx context.Context, f *flight, host client.CodexHost) (codex.Server, error) {
+func (c *Capability) server(ctx context.Context, f *flight, host clientport.CodexHost) (codex.Server, error) {
 	if f.starts {
 		return c.d.Daemon.Ensure(ctx, host)
 	}

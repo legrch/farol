@@ -32,7 +32,10 @@ func TestPeerUserReadsTheLinuxCredential(t *testing.T) {
 			if level != unix.SOL_SOCKET || opt != unix.SO_PEERCRED || *size != unix.SizeofUcred {
 				return errors.New("another option")
 			}
-			*value, *size = unix.Ucred{Pid: 1, Uid: c.uid}, c.size
+			*value, *size = unix.Ucred{
+				Pid: 1,
+				Uid: c.uid,
+			}, c.size
 			return c.err
 		}
 		if got := admittedPeer(connection, func(fd int) (uint32, bool) { return peerUser(fd, read) }); got != c.want {

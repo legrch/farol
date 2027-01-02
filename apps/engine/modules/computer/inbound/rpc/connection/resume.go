@@ -24,16 +24,24 @@ const codeInput = "SETTINGS_INPUT_INVALID"
 func (s *Server) Resume(ctx context.Context, in *computerv1.ResumeSignal) (*computerv1.ResumeSignalled, error) {
 	// Each kind carries its own members and no other's.
 	if (in.GetKind() == "launch") != (in.Launch != nil) {
-		return signalled(connection.Outcome{Status: connectioncap.Refused, Code: codeInput}, ""), nil
+		return signalled(connection.Outcome{
+			Status: connectioncap.Refused,
+			Code:   codeInput,
+		}, ""), nil
 	}
 	done := signalled(connection.Outcome{Status: connectioncap.Done}, "")
 	var err error
 	switch in.GetKind() {
 	case "launch":
 		launch := in.GetLaunch()
-		result, err := s.owner.Launch(ctx, connectioncap.LaunchCommand{Environment: launch.GetEnvironment(),
-			BuildEnvironment: launch.GetBuildEnvironment(), PreviousRunClean: launch.GetPreviousRunClean(),
-			MayStart: launch.GetMayStart(), Successor: launch.GetSuccessor(), Restarts: restarted(launch.GetRestarts())})
+		result, err := s.owner.Launch(ctx, connectioncap.LaunchCommand{
+			Environment:      launch.GetEnvironment(),
+			BuildEnvironment: launch.GetBuildEnvironment(),
+			PreviousRunClean: launch.GetPreviousRunClean(),
+			MayStart:         launch.GetMayStart(),
+			Successor:        launch.GetSuccessor(),
+			Restarts:         restarted(launch.GetRestarts()),
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -47,7 +55,10 @@ func (s *Server) Resume(ctx context.Context, in *computerv1.ResumeSignal) (*comp
 	case "answered":
 		s.owner.Commanded(ctx, true)
 	default:
-		return signalled(connection.Outcome{Status: connectioncap.Refused, Code: codeInput}, ""), nil
+		return signalled(connection.Outcome{
+			Status: connectioncap.Refused,
+			Code:   codeInput,
+		}, ""), nil
 	}
 	if err != nil {
 		return nil, err
@@ -64,7 +75,11 @@ func restarted(told []*computerv1.ConnectorRestart) (taken connector.Restarts) {
 }
 
 func signalled(outcome connection.Outcome, run string) *computerv1.ResumeSignalled {
-	return &computerv1.ResumeSignalled{Status: statuses[outcome.Status], Code: optional(outcome.Code), Outcome: optional(run)}
+	return &computerv1.ResumeSignalled{
+		Status:  statuses[outcome.Status],
+		Code:    optional(outcome.Code),
+		Outcome: optional(run),
+	}
 }
 
 // looked is what the launch found of the folders, nil where it did not look.
@@ -72,7 +87,11 @@ func looked(found *connector.LaunchWithdrawal) *computerv1.ResumeFolders {
 	if found == nil {
 		return nil
 	}
-	out := &computerv1.ResumeFolders{Vanished: uint32(found.Vanished), Withdrawn: found.Withdrawn, Code: optional(found.Code)}
+	out := &computerv1.ResumeFolders{
+		Vanished:  uint32(found.Vanished),
+		Withdrawn: found.Withdrawn,
+		Code:      optional(found.Code),
+	}
 	for _, drift := range found.Drifts {
 		out.Drifts = append(out.Drifts, string(drift))
 	}

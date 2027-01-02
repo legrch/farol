@@ -48,8 +48,14 @@ func TestPickRefusesBeforeAnythingRuns(t *testing.T) {
 		expected *codex.Expected
 		want     string
 	}{
-		"other bytes":   {context.Background(), i.name, &codex.Expected{Path: i.name, SHA256: strings.Repeat("0", 64)}, codex.CandidateStale},
-		"another file":  {context.Background(), i.name, &codex.Expected{Path: writable, SHA256: sum}, codex.CandidateStale},
+		"other bytes": {context.Background(), i.name, &codex.Expected{
+			Path:   i.name,
+			SHA256: strings.Repeat("0", 64),
+		}, codex.CandidateStale},
+		"another file": {context.Background(), i.name, &codex.Expected{
+			Path:   writable,
+			SHA256: sum,
+		}, codex.CandidateStale},
 		"a relative":    {context.Background(), "codex", nil, codex.SelectionInvalid},
 		"writable":      {context.Background(), writable, nil, codex.ExecutableUnsafe},
 		"a caller gone": {gone, i.name, nil, codex.ProbeFailed},

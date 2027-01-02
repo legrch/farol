@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
@@ -24,20 +24,20 @@ func TestTheLaunchChecksTheOlderFoldersAndStartsOnce(t *testing.T) {
 }
 
 func TestTheLaunchStartsNothingWhereItMayNot(t *testing.T) {
-	for name, row := range map[string]func(*world, *capability.ConnectionLaunch){
-		"unsettled folders": func(_ *world, c *capability.ConnectionLaunch) { c.Settled = false },
-		"an unclean end":    func(_ *world, c *capability.ConnectionLaunch) { c.PreviousRunClean = false },
-		"another build":     func(_ *world, c *capability.ConnectionLaunch) { c.Environment = "dev" },
-		"Quit":              func(w *world, _ *capability.ConnectionLaunch) { w.facts.Closed = true },
-		"the owner's start": func(w *world, _ *capability.ConnectionLaunch) {
+	for name, row := range map[string]func(*world, *capabilityport.ConnectionLaunch){
+		"unsettled folders": func(_ *world, c *capabilityport.ConnectionLaunch) { c.Settled = false },
+		"an unclean end":    func(_ *world, c *capabilityport.ConnectionLaunch) { c.PreviousRunClean = false },
+		"another build":     func(_ *world, c *capabilityport.ConnectionLaunch) { c.Environment = "dev" },
+		"Quit":              func(w *world, _ *capabilityport.ConnectionLaunch) { w.facts.Closed = true },
+		"the owner's start": func(w *world, _ *capabilityport.ConnectionLaunch) {
 			w.service.Supersede()
 		},
-		"no settings":         func(w *world, _ *capability.ConnectionLaunch) { w.held = nil },
-		"unreadable settings": func(w *world, _ *capability.ConnectionLaunch) { w.held = w.held.With("revision", "one") },
+		"no settings":         func(w *world, _ *capabilityport.ConnectionLaunch) { w.held = nil },
+		"unreadable settings": func(w *world, _ *capabilityport.ConnectionLaunch) { w.held = w.held.With("revision", "one") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := compose(t, older(ready()))
-			if got := w.launch(func(c *capability.ConnectionLaunch) { row(w, c) }); got != skipped {
+			if got := w.launch(func(c *capabilityport.ConnectionLaunch) { row(w, c) }); got != skipped {
 				t.Fatal(got)
 			}
 			w.expect("")
@@ -49,7 +49,7 @@ func TestTheLaunchStartsNothingWhereItMayNot(t *testing.T) {
 // not end cleanly.
 func TestTheSuccessorOfALostCoreResumes(t *testing.T) {
 	w := compose(t, ready())
-	if got := w.launch(func(c *capability.ConnectionLaunch) { c.PreviousRunClean, c.Successor = false, true }); got != started {
+	if got := w.launch(func(c *capabilityport.ConnectionLaunch) { c.PreviousRunClean, c.Successor = false, true }); got != started {
 		t.Fatal(got)
 	}
 	w.expect("start")
@@ -65,7 +65,7 @@ func TestAWriteBesideTheCheckWinsOverTheResume(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := compose(t, older(ready()))
-			w.verify = func(_ context.Context, check capability.ResumeVerification) capability.ResumeAnswer {
+			w.verify = func(_ context.Context, check capabilityport.ResumeVerification) capabilityport.ResumeAnswer {
 				answer := w.passes(check)
 				w.write(write)
 				return answer
@@ -96,20 +96,23 @@ func TestAWriteBetweenThePlanAndTheFirstCheckEndsTheResume(t *testing.T) {
 }
 
 func TestAnUnknownAnswerIsNeverARefusalAndNothingRepeatsIt(t *testing.T) {
-	answer := func(status connector.RecordStatus, code string) capability.ResumeAnswer {
-		return capability.ResumeAnswer{Status: status, Code: code}
+	answer := func(status connector.RecordStatus, code string) capabilityport.ResumeAnswer {
+		return capabilityport.ResumeAnswer{
+			Status: status,
+			Code:   code,
+		}
 	}
 	checks := func(status connector.RecordStatus, code string) func(*world) {
 		return func(w *world) {
-			w.verify = func(context.Context, capability.ResumeVerification) capability.ResumeAnswer {
+			w.verify = func(context.Context, capabilityport.ResumeVerification) capabilityport.ResumeAnswer {
 				return answer(status, code)
 			}
 		}
 	}
 	starts := func(status connector.RecordStatus) func(*world) {
 		return func(w *world) {
-			w.start = func(context.Context) capability.ConnectionAnswer {
-				return capability.ConnectionAnswer{Status: status}
+			w.start = func(context.Context) capabilityport.ConnectionAnswer {
+				return capabilityport.ConnectionAnswer{Status: status}
 			}
 		}
 	}

@@ -4,13 +4,15 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
 type RecoverContextsCommand struct{}
 
-type RecoverContextsResult struct{ State }
+type RecoverContextsResult struct {
+	State
+}
 
 // RecoverContexts has the contexts of the tasks recovered and shows each task
 // what was found, then answers the state. It may wait long: the registry is not
@@ -70,18 +72,21 @@ func (s *Service) inventory() ([]string, bool) {
 // show writes what one task now shows of its context. A write that fails is not
 // repeated, and a task removed meanwhile is left alone. A write once begun is
 // finished, and none begins after the seal, which joins it.
-func (s *Service) show(ctx context.Context, id string, found capability.ContextRecovery) error {
-	_, err := s.apply(context.WithoutCancel(ctx), change{drained: true, transition: func(r conversation.Registry) (conversation.Registry, error) {
-		if ctx.Err() != nil {
-			return r, ErrUnavailable
-		}
-		if _, held := r.Tab(id); !held || !found.Restored {
-			return r, nil
-		}
-		if shown, ok := found.Shown[id]; ok {
-			return r.SetContext(id, shown)
-		}
-		return r.SetContext(id, conversation.ContextSummary{Presence: conversation.Cleared})
-	}})
+func (s *Service) show(ctx context.Context, id string, found capabilityport.ContextRecovery) error {
+	_, err := s.apply(context.WithoutCancel(ctx), change{
+		drained: true,
+		transition: func(r conversation.Registry) (conversation.Registry, error) {
+			if ctx.Err() != nil {
+				return r, ErrUnavailable
+			}
+			if _, held := r.Tab(id); !held || !found.Restored {
+				return r, nil
+			}
+			if shown, ok := found.Shown[id]; ok {
+				return r.SetContext(id, shown)
+			}
+			return r.SetContext(id, conversation.ContextSummary{Presence: conversation.Cleared})
+		},
+	})
 	return err
 }

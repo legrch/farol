@@ -22,5 +22,8 @@ func (s *Service) Remove(ctx context.Context, _ RemoveCommand) (*RemoveResult, e
 	if err != nil {
 		return nil, err
 	}
-	return &RemoveResult{Known: got.Known, Dismissed: got.Dismissed}, nil
+	return &RemoveResult{
+		Known:     got.Known,
+		Dismissed: got.Dismissed,
+	}, nil
 }

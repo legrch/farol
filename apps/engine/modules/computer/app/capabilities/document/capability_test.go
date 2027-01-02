@@ -11,9 +11,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
@@ -52,14 +52,16 @@ var (
 	errStatus      = errors.New("status")
 )
 
-type selection struct{ name string }
+type selection struct {
+	name string
+}
 
 // root is what the publication owner of a test is composed over: a Store that
 // confirms each approval, the receipt's codec and a claim set.
 type root struct {
-	repo.PublicationStore
+	repoport.PublicationStore
 	identity   authority.PublicationIdentity
-	status     repo.ApprovalStatus
+	status     repoport.ApprovalStatus
 	statusErr  error
 	statuses   int
 	updates    []authority.Approval
@@ -68,13 +70,17 @@ type root struct {
 	afterClaim func()
 }
 
-func (r *root) Status(context.Context) (repo.ApprovalStatus, error) {
+func (r *root) Status(context.Context) (repoport.ApprovalStatus, error) {
 	r.statuses++
 	return r.status, r.statusErr
 }
 
-func (r *root) UpdateApproval(_ context.Context, p repo.ApprovalParams) error {
-	r.status = repo.ApprovalStatus{Revision: p.Revision + 1, Generation: p.Approval.Generation, ApprovalPresent: true}
+func (r *root) UpdateApproval(_ context.Context, p repoport.ApprovalParams) error {
+	r.status = repoport.ApprovalStatus{
+		Revision:        p.Revision + 1,
+		Generation:      p.Approval.Generation,
+		ApprovalPresent: true,
+	}
 	r.updates = append(r.updates, p.Approval)
 	return nil
 }
@@ -105,7 +111,7 @@ type documented struct {
 	*Capability
 	owner     *publicationcap.Capability
 	at        time.Time
-	facts     []*peer.DocumentFacts
+	facts     []*peerport.DocumentFacts
 	approvals []authority.Approval
 	served    []string
 	fails     error
@@ -125,11 +131,13 @@ func (d *documented) state(t *testing.T) (state publication.Current) {
 }
 
 // stuckRoot is a root whose fence cannot move.
-type stuckRoot struct{ capability.DocumentPublication }
+type stuckRoot struct {
+	capabilityport.DocumentPublication
+}
 
 func (stuckRoot) Withdraw() (uint64, error) { return 0, errUnavailable }
 
-func (d *documented) Carry(_ context.Context, facts *peer.DocumentFacts, approval authority.Approval) (any, error) {
+func (d *documented) Carry(_ context.Context, facts *peerport.DocumentFacts, approval authority.Approval) (any, error) {
 	d.facts, d.approvals = append(d.facts, facts), append(d.approvals, approval)
 	d.served = append(d.served, d.Served().Kind)
 	if d.fails != nil {
@@ -140,25 +148,42 @@ func (d *documented) Carry(_ context.Context, facts *peer.DocumentFacts, approva
 
 func newDocumented(t *testing.T) *documented {
 	t.Helper()
-	d := &documented{root: &root{status: repo.ApprovalStatus{Revision: 7}}, at: time.UnixMilli(1000)}
-	d.identity = authority.PublicationIdentity{OwnerID: "owner-desktop", ComputerID: documentComputer}
-	owner, err := publicationcap.New(publicationcap.Deps{Effects: &d.effects, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{},
-		State:  &sync.Mutex{},
-		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) { return d.claim, nil },
-		Store:  d.root, Codec: d.root,
-		Identity: func() authority.PublicationIdentity { return d.identity },
-		Clock:    func() clock.Clock { return d.root }, Timers: systemclock.System{},
+	d := &documented{
+		root: &root{status: repoport.ApprovalStatus{Revision: 7}},
+		at:   time.UnixMilli(1000),
+	}
+	d.identity = authority.PublicationIdentity{
+		OwnerID:    "owner-desktop",
+		ComputerID: documentComputer,
+	}
+	owner, err := publicationcap.New(publicationcap.Deps{
+		Effects:            &d.effects,
+		Projection:         &sync.RWMutex{},
+		Fence:              &sync.Mutex{},
+		State:              &sync.Mutex{},
+		Claims:             func(publicationcap.Gate, func() bool) (func(string) error, error) { return d.claim, nil },
+		Store:              d.root,
+		Codec:              d.root,
+		Identity:           func() authority.PublicationIdentity { return d.identity },
+		Clock:              func() clock.Clock { return d.root },
+		Timers:             systemclock.System{},
 		NewID:              func() (string, error) { return "renewal", nil },
 		Unavailable:        func() error { return errUnavailable },
 		PublicationUnknown: publication.Unknown,
-		Native:             func() bool { return true }})
+		Native:             func() bool { return true },
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	d.owner = owner
 	operations := 0
-	d.Capability = New(Deps{Root: owner, Gate: &sync.Mutex{}, Tasks: d, Now: func() time.Time { return d.at },
-		NewID: func() (string, error) { operations++; return fmt.Sprint("operation-", operations), d.noID }})
+	d.Capability = New(Deps{
+		Root:  owner,
+		Gate:  &sync.Mutex{},
+		Tasks: d,
+		Now:   func() time.Time { return d.at },
+		NewID: func() (string, error) { operations++; return fmt.Sprint("operation-", operations), d.noID },
+	})
 	return d
 }
 

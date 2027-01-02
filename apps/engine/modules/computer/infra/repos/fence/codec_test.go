@@ -16,7 +16,13 @@ import (
 )
 
 func record(id string) fence.Record {
-	return fence.Record{Operation: fence.Operation{ID: id, Task: "task"}, RaisedAt: "2026-12-01T10:00:00.000Z"}
+	return fence.Record{
+		Operation: fence.Operation{
+			ID:   id,
+			Task: "task",
+		},
+		RaisedAt: "2026-12-01T10:00:00.000Z",
+	}
 }
 
 // The bytes are what the TypeScript writes for the same record.

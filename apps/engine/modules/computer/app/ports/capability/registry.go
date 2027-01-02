@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -31,10 +31,10 @@ type ToolEntry interface {
 
 // ToolSession is what the tools of one connection are about.
 type ToolSession struct {
-	Launch client.MemberLaunch
+	Launch clientport.MemberLaunch
 	// Member serves Call and Capabilities to the tools. Joining, observing,
 	// leaving and closing belong to the caller.
-	Member client.Member
+	Member clientport.Member
 	Gate   ToolGate
 }
 
@@ -86,7 +86,8 @@ type ToolEffect struct {
 	Changes bool
 	// Family and OperationID name the effect. The same pair again is a resent
 	// call. An empty OperationID names none.
-	Family, OperationID string
+	Family      string
+	OperationID string
 }
 
 // ToolAttempt is one run of a call.

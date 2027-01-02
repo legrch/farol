@@ -16,8 +16,12 @@ var chosenDigest, otherDigest = strings.Repeat("a", 64), strings.Repeat("d", 64)
 func measuredOf(digest string, message bool) *settings.Controls {
 	controls := &settings.Controls{ExecutableSHA256: digest}
 	if message {
-		controls.Message = &settings.Control{Kind: "codex-message-schema/v1", Protocol: "codex-app-server/v2",
-			BaseSchemaSHA256: strings.Repeat("e", 64), SchemaSHA256: otherDigest}
+		controls.Message = &settings.Control{
+			Kind:             "codex-message-schema/v1",
+			Protocol:         "codex-app-server/v2",
+			BaseSchemaSHA256: strings.Repeat("e", 64),
+			SchemaSHA256:     otherDigest,
+		}
 	}
 	return controls
 }
@@ -30,9 +34,21 @@ func enable(t *testing.T, s *Capability) {
 // recordHost states a bare host and its controls in the same writer turn.
 func recordHost(t *testing.T, s *Capability, controls *settings.Controls) Outcome {
 	t.Helper()
-	host := settings.Host{ExecutablePath: "/x/codex", ExecutableSHA256: controls.ExecutableSHA256, Version: "1.2.3", Protocol: "codex-app-server/v2",
-		SchemaSHA256: strings.Repeat("b", 64), BuildID: strings.Repeat("c", 64)}
-	return change(t, s, request.Change{Rule: settings.RecordHost(host, "2030-01-01T00:00:00.000Z"), Host: true}, stated{saved: host.Replaces, beside: s.beside(controls)})
+	host := settings.Host{
+		ExecutablePath:   "/x/codex",
+		ExecutableSHA256: controls.ExecutableSHA256,
+		Version:          "1.2.3",
+		Protocol:         "codex-app-server/v2",
+		SchemaSHA256:     strings.Repeat("b", 64),
+		BuildID:          strings.Repeat("c", 64),
+	}
+	return change(t, s, request.Change{
+		Rule: settings.RecordHost(host, "2030-01-01T00:00:00.000Z"),
+		Host: true,
+	}, stated{
+		saved:  host.Replaces,
+		beside: s.beside(controls),
+	})
 }
 
 func provenOf(t *testing.T, s *Capability) *settings.Controls {
@@ -110,7 +126,10 @@ func overARoute(t *testing.T) *document.Object {
 // none of the file is held.
 func TestUnprovenNamesTheChosenCodexOnlyWhereAMeasurementIsWanted(t *testing.T) {
 	saved := overARoute(t)
-	want := settings.Codex{ExecutablePath: "/x/codex", ExecutableSHA256: chosenDigest}
+	want := settings.Codex{
+		ExecutablePath:   "/x/codex",
+		ExecutableSHA256: chosenDigest,
+	}
 	owing := func(ask func() bool) *Capability {
 		s, _ := open(t, saved)
 		owe(s, ask)
@@ -136,7 +155,9 @@ func TestUnprovenNamesTheChosenCodexOnlyWhereAMeasurementIsWanted(t *testing.T) 
 		t.Fatalf("enabled %+v", got)
 	}
 	for name, without := range map[string]*document.Object{
-		"no document": nil, "no route": chosenCodex(t), "disproven": saved.With("nativeHosts.codex.localVerification", nil),
+		"no document": nil,
+		"no route":    chosenCodex(t),
+		"disproven":   saved.With("nativeHosts.codex.localVerification", nil),
 	} {
 		if got := on.unproven(without); got != nil {
 			t.Fatal(name, got)

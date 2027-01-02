@@ -17,7 +17,12 @@ import (
 func (e *engine) listed() (first, second publication.Candidate) {
 	bound := e.Grant.Selection.Binding()
 	other := bound
-	other.ProjectID, other.Project = "another", task.Root{Path: "/fixture/other", Device: "1", Inode: "3", GitCommonDirectory: "/fixture/other/.git"}
+	other.ProjectID, other.Project = "another", task.Root{
+		Path:               "/fixture/other",
+		Device:             "1",
+		Inode:              "3",
+		GitCommonDirectory: "/fixture/other/.git",
+	}
 	other.Writer = other.Project
 	first = handofffixture.Candidate(bound, e.Grant.ComputerGeneration, e.Grant.ExpiresAt)
 	second = handofffixture.Candidate(other, e.Grant.ComputerGeneration, e.Grant.ExpiresAt)
@@ -40,9 +45,24 @@ func TestCatalogueNamesTheProjectsTheCallerMayWorkIn(t *testing.T) {
 	if err != nil || out.Reason != "" || out.Partial || len(out.Projects) != 1 {
 		t.Fatal(out, err)
 	}
-	want := Project{ProjectID: second.ID(), WorkspaceID: "workspace", Folder: "/fixture/other", Revision: handofffixture.Head, Provider: task.Codex,
-		Model: "model", Effort: "high", Sandbox: "workspace-write", ApprovalPolicy: "never", ExpiresAt: second.ExpiresAt, See: true, Control: true,
-		Capabilities: task.Capabilities{Create: true, Message: true}}
+	want := Project{
+		ProjectID:      second.ID(),
+		WorkspaceID:    "workspace",
+		Folder:         "/fixture/other",
+		Revision:       handofffixture.Head,
+		Provider:       task.Codex,
+		Model:          "model",
+		Effort:         "high",
+		Sandbox:        "workspace-write",
+		ApprovalPolicy: "never",
+		ExpiresAt:      second.ExpiresAt,
+		See:            true,
+		Control:        true,
+		Capabilities: task.Capabilities{
+			Create:  true,
+			Message: true,
+		},
+	}
 	if out.Projects[0] != want || second.ID() == first.ID() || e.Reads != 0 {
 		t.Fatal(out.Projects[0], e.Reads)
 	}
@@ -92,7 +112,11 @@ func TestCatalogueFailsUnderTheCodeOfWhatFailed(t *testing.T) {
 
 // Only a further project that the caller may work in makes the answer partial.
 func TestCatalogueFillsItsHundredWithWhatTheCallerMayWorkIn(t *testing.T) {
-	for allowed, partial := range map[int]bool{1: false, 100: false, 101: true} {
+	for allowed, partial := range map[int]bool{
+		1:   false,
+		100: false,
+		101: true,
+	} {
 		e := start(t)
 		bound := e.Grant.Selection.Binding()
 		for i := range 100 + allowed {
@@ -153,12 +177,21 @@ func TestCatalogueTellsNothingToACallerThatLeft(t *testing.T) {
 func TestCatalogueTellsTheControlsThatTheProgramProves(t *testing.T) {
 	e := start(t)
 	first, _ := e.listed()
-	proof := codex.Witness{BaseSchemaSHA256: "base", SchemaSHA256: "schema"}
+	proof := codex.Witness{
+		BaseSchemaSHA256: "base",
+		SchemaSHA256:     "schema",
+	}
 	first.Program.Followup, first.Program.Interrupt = proof, proof
 	e.Listed = []publication.Candidate{first}
 	for rights, want := range map[task.HandoffRights]task.Capabilities{
-		{See: true, Control: true}: {Create: true, Continue: true, Message: true, Cancel: true},
-		{See: true, Create: true}:  {Create: true},
+		{
+			See:     true,
+			Control: true,
+		}: {Create: true, Continue: true, Message: true, Cancel: true},
+		{
+			See:    true,
+			Create: true,
+		}: {Create: true},
 	} {
 		e.rights = rights
 		if out, err := e.catalogued(); err != nil || len(out.Projects) != 1 || out.Projects[0].Capabilities != want {

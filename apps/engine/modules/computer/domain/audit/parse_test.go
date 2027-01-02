@@ -37,11 +37,29 @@ func TestTheSchemaIsClosed(t *testing.T) {
 	}
 	for name, change := range map[string]map[string]any{
 		"native without refusal": {"nativeRefusalReason": "cwd_fence"},
-		"exit above 255":         {"exit": map[string]any{"kind": "code", "value": 256}},
-		"signal zero":            {"exit": map[string]any{"kind": "signal", "value": 0}},
-		"long build":             {"operationRef": map[string]any{"owner": "release", "operationId": "o", "buildId": strings.Repeat("b", 121), "runtimeId": "r", "binding": "accepted"}},
-		"control in excerpt": {"auditDetails": map[string]any{"command": map[string]any{"state": "filtered", "text": "a\u0007"},
-			"stdout": map[string]any{"state": "filtered"}, "stderr": map[string]any{"state": "filtered"}}},
+		"exit above 255": {"exit": map[string]any{
+			"kind":  "code",
+			"value": 256,
+		}},
+		"signal zero": {"exit": map[string]any{
+			"kind":  "signal",
+			"value": 0,
+		}},
+		"long build": {"operationRef": map[string]any{
+			"owner":       "release",
+			"operationId": "o",
+			"buildId":     strings.Repeat("b", 121),
+			"runtimeId":   "r",
+			"binding":     "accepted",
+		}},
+		"control in excerpt": {"auditDetails": map[string]any{
+			"command": map[string]any{
+				"state": "filtered",
+				"text":  "a\u0007",
+			},
+			"stdout": map[string]any{"state": "filtered"},
+			"stderr": map[string]any{"state": "filtered"},
+		}},
 	} {
 		in := execution()
 		for key, value := range change {
@@ -97,7 +115,10 @@ func TestReadDiagnosticPairs(t *testing.T) {
 	}
 	for _, stage := range []string{"policy", "root", "ancestor", "target", "future", ""} {
 		for _, reason := range []string{"policy_denied", "unsafe_root", "os_permission_denied", "link_not_supported", "hardlink_not_supported", "future", "", "/private/path"} {
-			pair := Diagnostic{Stage: stage, Reason: reason}
+			pair := Diagnostic{
+				Stage:  stage,
+				Reason: reason,
+			}
 			got, ok := parseDiagnostic(Marshal(pair))
 			if ok != allowed[pair] || ok && got != pair {
 				t.Errorf("%+v: %v, %+v", pair, ok, got)

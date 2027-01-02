@@ -9,22 +9,24 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // Deps are what one engine run composes the service from.
 type Deps struct {
-	Run capability.HandoffRun
+	Run capabilityport.HandoffRun
 	// Ways are for the owner's own operations over the same lifetime.
-	Ways   capability.HandoffOwners
-	Budget capability.Budget
+	Ways   capabilityport.HandoffOwners
+	Budget capabilityport.Budget
 	Clock  clock.Clock
 }
 
 // Service are the operations of the owner over the lifetime of one engine run,
 // the same as the connector's.
-type Service struct{ d Deps }
+type Service struct {
+	d Deps
+}
 
 // New is nil without a part, and a nil service is not served.
 func New(d Deps) *Service {
@@ -35,7 +37,7 @@ func New(d Deps) *Service {
 }
 
 // entered admits one call and opens the lifetime for it; leave ends the call.
-func (s *Service) entered(effect bool) (*capability.HandoffParts, func(), error) {
+func (s *Service) entered(effect bool) (*capabilityport.HandoffParts, func(), error) {
 	leave, err := s.d.Run.Enter(effect)
 	if err != nil {
 		return nil, nil, err
@@ -49,7 +51,7 @@ func (s *Service) entered(effect bool) (*capability.HandoffParts, func(), error)
 }
 
 // owns is visible without a grant.
-func owns(parts *capability.HandoffParts, t task.Task) bool {
+func owns(parts *capabilityport.HandoffParts, t task.Task) bool {
 	return task.Owned(parts.Origin.OwnerID, t.Parent(), t.Admission().Binding)
 }
 

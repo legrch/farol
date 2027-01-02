@@ -16,8 +16,13 @@ func TestSessionStatusReadsTheCurrentStore(t *testing.T) {
 	}
 }
 
-type currentStore struct{ Held }
+type currentStore struct {
+	Held
+}
 
 func (currentStore) Status(context.Context) (Status, error) {
-	return Status{Generation: 5, ApprovalPresent: true}, nil
+	return Status{
+		Generation:      5,
+		ApprovalPresent: true,
+	}, nil
 }

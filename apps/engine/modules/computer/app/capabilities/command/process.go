@@ -3,9 +3,9 @@ package command
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
@@ -17,30 +17,32 @@ import (
 // The ledger Gate guards every field except the audit fields, which the
 // attempt's own audit locks guard.
 type Attempt struct {
-	startedAt               int64
-	handle                  string
-	full                    bool
-	inputOpen, inputUnknown bool
-	inputDone               chan struct{}
-	sequence                uint32
-	owner                   capability.Slot
-	client                  identity.Client
-	participant             string
-	endStart                context.CancelFunc
-	generation              uint64
-	execution               process.Execution
-	service                 capability.Process
-	workspace               client.ObservationWorkspace
-	capturing               bool
-	publicationDone         chan struct{}
-	cancelling              bool
-	cancelUnknown           bool
-	stopRequested           bool
-	shown, folder           string
-	cancelDone              chan struct{}
-	collectionDone          chan struct{}
-	collectionErr           error
-	auditCommand            output.CommandExcerpt
+	startedAt       int64
+	handle          string
+	full            bool
+	inputOpen       bool
+	inputUnknown    bool
+	inputDone       chan struct{}
+	sequence        uint32
+	owner           capabilityport.Slot
+	client          identity.Client
+	participant     string
+	endStart        context.CancelFunc
+	generation      uint64
+	execution       process.Execution
+	service         capabilityport.Process
+	workspace       clientport.ObservationWorkspace
+	capturing       bool
+	publicationDone chan struct{}
+	cancelling      bool
+	cancelUnknown   bool
+	stopRequested   bool
+	shown           string
+	folder          string
+	cancelDone      chan struct{}
+	collectionDone  chan struct{}
+	collectionErr   error
+	auditCommand    output.CommandExcerpt
 	// released: the output is in the store only. The result then holds the facts
 	// without it, and service is gone.
 	released *released
@@ -60,18 +62,27 @@ type Attempt struct {
 	auditAvailable bool
 }
 
-func newAttempt(owner capability.Slot, generation uint64, participant string, excerpt output.CommandExcerpt) *Attempt {
+func newAttempt(owner capabilityport.Slot, generation uint64, participant string, excerpt output.CommandExcerpt) *Attempt {
 	var admitted identity.Client
 	if owner != nil {
 		admitted = owner.Host().Client
 	}
-	return &Attempt{client: admitted, owner: owner, generation: generation, participant: participant, collectionDone: make(chan struct{}), auditCommand: excerpt,
-		auditOnce: make(chan struct{}, 1), auditLock: make(chan struct{}, 1), auditDone: make(chan struct{})}
+	return &Attempt{
+		client:         admitted,
+		owner:          owner,
+		generation:     generation,
+		participant:    participant,
+		collectionDone: make(chan struct{}),
+		auditCommand:   excerpt,
+		auditOnce:      make(chan struct{}, 1),
+		auditLock:      make(chan struct{}, 1),
+		auditDone:      make(chan struct{}),
+	}
 }
 
 // original is the operation's attempt as the owner of a child, and whether
 // this root owns the operation at all. The caller holds the ledger Gate.
-func original(held repo.LedgerHeld[*Attempt], operation string) (*Attempt, bool) {
+func original(held repoport.LedgerHeld[*Attempt], operation string) (*Attempt, bool) {
 	if held.Entry(operation).Earlier {
 		return nil, false
 	}
@@ -111,8 +122,14 @@ func (p *Attempt) hasService() bool {
 // Process is the attempt as the ledger's rules read it. Settlement is
 // qualified retained state, never a lack of telemetry.
 func (p *Attempt) Process() ledger.Process {
-	facts := ledger.Process{ParticipantID: p.participant, Full: p.full, Result: p.execution.Result != nil, Service: p.hasService(), Published: p.execution.Publication != "",
-		Released: p.released != nil}
+	facts := ledger.Process{
+		ParticipantID: p.participant,
+		Full:          p.full,
+		Result:        p.execution.Result != nil,
+		Service:       p.hasService(),
+		Published:     p.execution.Publication != "",
+		Released:      p.released != nil,
+	}
 	if p.inputUnknown || p.cancelUnknown || p.collectionErr != nil || p.execution.Unacknowledged() || p.collectionDone == nil {
 		facts.Unknown = true
 		return facts

@@ -138,9 +138,12 @@ func (p *Plan) Accept(step Step, before, after *document.Object) string {
 				return "changed"
 			}
 			bound, err := settings.Ruled(func(s settings.State) (settings.Delta, error) {
-				return settings.Bind(s, settings.BindCommand{WorkspaceID: step.WorkspaceID,
-					ExpectedRevision: s.Revision, ExpectedRoot: settingsFolder(before, step.WorkspaceID).Text("root"),
-					RootIdentity: binding.RootIdentity})
+				return settings.Bind(s, settings.BindCommand{
+					WorkspaceID:      step.WorkspaceID,
+					ExpectedRevision: s.Revision,
+					ExpectedRoot:     settingsFolder(before, step.WorkspaceID).Text("root"),
+					RootIdentity:     binding.RootIdentity,
+				})
 			})(before)
 			if err != nil || bound.Count("computer.generation") != binding.Generation {
 				return "changed"

@@ -6,22 +6,25 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
+	"github.com/legrch/netgex/rpc"
+
+	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // Folders reads an approved folder under the publication its caller holds.
 type Folders interface {
-	List(context.Context, browse.ListCommand) (*browse.ListResult, error)
+	List(context.Context, browsesvc.ListCommand) (*browsesvc.ListResult, error)
 }
 
-var _ Folders = (*browse.Service)(nil)
+var _ Folders = (*browsesvc.Service)(nil)
 
 // Server holds the one owner of the listing.
-type Server struct{ folders Folders }
+type Server struct {
+	folders Folders
+}
 
 // New returns the server over folders.
 func New(folders Folders) *Server {

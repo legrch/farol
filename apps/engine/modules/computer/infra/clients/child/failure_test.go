@@ -8,13 +8,19 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 func TestAConnectorThatDoesNotRunOrStopGivesTheCode(t *testing.T) {
-	for status, kind := range map[string]failure.Kind{"refused": failure.Refused, "unknown": failure.Unknown} {
-		engine, _ := connected(t, status+" with SOME_CODE", client.HostFacts{Home: "/home"})
-		for name, err := range map[string]error{"start": engine.Connect(within(t)), "stop": engine.Disconnect(within(t), time.Now())} {
+	for status, kind := range map[string]failure.Kind{
+		"refused": failure.Refused,
+		"unknown": failure.Unknown,
+	} {
+		engine, _ := connected(t, status+" with SOME_CODE", clientport.HostFacts{Home: "/home"})
+		for name, err := range map[string]error{
+			"start": engine.Connect(within(t)),
+			"stop":  engine.Disconnect(within(t), time.Now()),
+		} {
 			said, ok := err.(*failure.Error)
 			if !ok || said.Code() != "SOME_CODE" || failure.Of(err) != kind {
 				t.Error(status, name, err)
@@ -46,7 +52,10 @@ func TestAnEngineThatLeavesWithoutAnswering(t *testing.T) {
 	if _, err := engine.Greet(within(t)); err == nil {
 		t.Fatal("greeted")
 	}
-	if left := exit(t, engine); left != (client.EngineExit{Code: 1, Refusal: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}) {
+	if left := exit(t, engine); left != (clientport.EngineExit{
+		Code:    1,
+		Refusal: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
+	}) {
 		t.Fatal(left)
 	}
 	// Its standard error still arrived as it was written.

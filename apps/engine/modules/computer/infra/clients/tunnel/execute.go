@@ -59,8 +59,16 @@ func runCommand(ctx context.Context, run command) (launched bool, err error) {
 	execution.Dir, execution.Env = run.directory, run.environment
 	execution.Cancel = func() error { return execution.Process.Signal(syscall.SIGTERM) }
 	execution.WaitDelay = time.Second
-	stdout := &capped{keep: run.stdout, left: maximumOutputBytes, end: cancel}
-	stderr := &capped{keep: run.stderr, left: maximumOutputBytes, end: cancel}
+	stdout := &capped{
+		keep: run.stdout,
+		left: maximumOutputBytes,
+		end:  cancel,
+	}
+	stderr := &capped{
+		keep: run.stderr,
+		left: maximumOutputBytes,
+		end:  cancel,
+	}
 	execution.Stdout, execution.Stderr = stdout, stderr
 	if err := execution.Start(); err != nil {
 		return false, err

@@ -13,17 +13,17 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
+	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
@@ -37,8 +37,8 @@ func (digested) ApprovalDigest(authority.Approval) (string, error) {
 // on disk.
 type publishing struct {
 	*publicationcap.Capability
-	native    client.Folders
-	access    *access.Repo
+	native    clientport.Folders
+	access    *accessrepo.Repo
 	home      string
 	operation int
 }
@@ -58,39 +58,64 @@ func publisher(t *testing.T) *publishing {
 	if err = os.WriteFile(filepath.Join(home, "work", "a.txt"), []byte("disposable\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	store, err := access.Create(state, access.Binding{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}, access.Clock{})
+	store, err := accessrepo.Create(state, accessrepo.Binding{
+		ProfileID:  "profile",
+		OwnerID:    "owner",
+		ComputerID: "computer",
+	}, accessrepo.Clock{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
 	ids := 0
-	root, err := publicationcap.New(publicationcap.Deps{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{},
-		State: &sync.Mutex{},
+	root, err := publicationcap.New(publicationcap.Deps{
+		Effects:    &sync.Mutex{},
+		Projection: &sync.RWMutex{},
+		Fence:      &sync.Mutex{},
+		State:      &sync.Mutex{},
 		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
 			return func(string) error { return nil }, nil
 		},
-		Store: access.NewPublication(func() access.Held { return store }), Codec: digested{},
+		Store: accessrepo.NewPublication(func() accessrepo.Held { return store }),
+		Codec: digested{},
 		Identity: func() authority.PublicationIdentity {
-			return authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
+			return authority.PublicationIdentity{
+				ProfileID:         "profile",
+				BackendGeneration: "backend",
+				OwnerID:           "owner",
+				ComputerID:        "computer",
+			}
 		},
-		Clock: func() clock.Clock { return access.Clock{} }, Timers: systemclock.System{},
-		NewID:       func() (string, error) { ids++; return fmt.Sprintf("renewal-%d", ids), nil },
-		Unavailable: workspace.Unavailable, PublicationUnknown: func() error { return errors.New("SYNTHETIC_UNKNOWN") },
-		Native: func() bool { return true }})
+		Clock:              func() clock.Clock { return accessrepo.Clock{} },
+		Timers:             systemclock.System{},
+		NewID:              func() (string, error) { ids++; return fmt.Sprintf("renewal-%d", ids), nil },
+		Unavailable:        workspace.Unavailable,
+		PublicationUnknown: func() error { return errors.New("SYNTHETIC_UNKNOWN") },
+		Native:             func() bool { return true },
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	native := filesystem.New(home)
-	return &publishing{access: store, home: home, native: native, Capability: root}
+	native := filesystemclient.New(home)
+	return &publishing{
+		access:     store,
+		home:       home,
+		native:     native,
+		Capability: root,
+	}
 }
 
-var ticking = func() clock.Clock { return access.Clock{} }
+var ticking = func() clock.Clock { return accessrepo.Clock{} }
 
 // browser is the folder commands' reading over this publication.
-func (p *publishing) browser() *browse.Capability { return reads(p.Capability, p) }
+func (p *publishing) browser() *browsecap.Capability { return reads(p.Capability, p) }
 
-func reads(folderPublication capability.FolderPublication, p *publishing) *browse.Capability {
-	return browse.New(browse.Deps{Publication: folderPublication, Native: func() client.Folders { return p.native }, Clock: ticking})
+func reads(folderPublication capabilityport.FolderPublication, p *publishing) *browsecap.Capability {
+	return browsecap.New(browsecap.Deps{
+		Publication: folderPublication,
+		Native:      func() clientport.Folders { return p.native },
+		Clock:       ticking,
+	})
 }
 
 // publish withdraws the fence and publishes the folder at generation, for life.
@@ -107,19 +132,39 @@ func (p *publishing) publish(t *testing.T, generation uint64, life time.Duration
 	if err = syscall.Stat(work, &found); err != nil {
 		t.Fatal(err)
 	}
-	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: generation,
-		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: folderA, Root: work, Access: authority.ReadAccess,
-			RootIdentity: authority.RootIdentity{Device: fmt.Sprint(found.Dev), Inode: fmt.Sprint(found.Ino)}}},
+	approval := authority.Approval{
+		OwnerID:    "owner",
+		ComputerID: "computer",
+		Generation: generation,
+		Workspaces: []authority.ApprovedWorkspace{{
+			WorkspaceID: folderA,
+			Root:        work,
+			Access:      authority.ReadAccess,
+			RootIdentity: authority.RootIdentity{
+				Device: fmt.Sprint(found.Dev),
+				Inode:  fmt.Sprint(found.Ino),
+			},
+		}},
 		Capabilities: []authority.Capability{authority.Read, authority.List, authority.Search},
-		Network:      authority.NoNetwork, Commands: authority.NoCommands,
-		ExpiresAt: time.UnixMilli(time.Now().Add(life).UnixMilli())}
+		Network:      authority.NoNetwork,
+		Commands:     authority.NoCommands,
+		ExpiresAt:    time.UnixMilli(time.Now().Add(life).UnixMilli()),
+	}
 	for _, path := range exclusions {
-		approval.ExcludedPaths = append(approval.ExcludedPaths, authority.Exclusion{WorkspaceID: folderA, Path: filepath.Join(work, path),
-			RestrictionSource: authority.ComputerApprovalSource})
+		approval.ExcludedPaths = append(approval.ExcludedPaths, authority.Exclusion{
+			WorkspaceID:       folderA,
+			Path:              filepath.Join(work, path),
+			RestrictionSource: authority.ComputerApprovalSource,
+		})
 	}
 	if _, err = p.Publish(ctx, fmt.Sprintf("publish-%d", p.operation), func(context.Context) (*publication.Prepared, error) {
-		return &publication.Prepared{Approval: approval, Fence: fmt.Sprint(fence),
-			ExpectedRevision: fmt.Sprint(revision), SettingsRevision: "8", Renewable: true}, nil
+		return &publication.Prepared{
+			Approval:         approval,
+			Fence:            fmt.Sprint(fence),
+			ExpectedRevision: fmt.Sprint(revision),
+			SettingsRevision: "8",
+			Renewable:        true,
+		}, nil
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +204,11 @@ func code(err error) string {
 
 const unavailable = "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
 
-var listing = capability.FolderScope{Generation: 7, WorkspaceID: folderA, RelativePath: "."}
+var listing = capabilityport.FolderScope{
+	Generation:   7,
+	WorkspaceID:  folderA,
+	RelativePath: ".",
+}
 
 func TestAFolderIsReadUnderThePublicationOfItsGeneration(t *testing.T) {
 	ctx := context.Background()
@@ -265,16 +314,25 @@ func TestAnExcludedPathIsToldAsOne(t *testing.T) {
 	p := publisher(t)
 	p.publish(t, 7, time.Hour, "private")
 	browsed := p.browser()
-	read := func(at capability.FolderScope) map[string]error {
+	read := func(at capabilityport.FolderScope) map[string]error {
 		_, inspected := browsed.Inspect(ctx, at)
 		return map[string]error{"inspect": inspected}
 	}
 	for _, row := range []struct {
-		at             capability.FolderScope
-		refused, shown string
+		at      capabilityport.FolderScope
+		refused string
+		shown   string
 	}{
-		{capability.FolderScope{Generation: 7, WorkspaceID: folderA, RelativePath: "private/note.txt"}, folder.CodePathExcluded, folder.CodePathExcluded},
-		{capability.FolderScope{Generation: 7, WorkspaceID: "other", RelativePath: "note.txt"}, "AUTHORITY_PATH_DENIED", folder.CodeUnavailable},
+		{capabilityport.FolderScope{
+			Generation:   7,
+			WorkspaceID:  folderA,
+			RelativePath: "private/note.txt",
+		}, folder.CodePathExcluded, folder.CodePathExcluded},
+		{capabilityport.FolderScope{
+			Generation:   7,
+			WorkspaceID:  "other",
+			RelativePath: "note.txt",
+		}, "AUTHORITY_PATH_DENIED", folder.CodeUnavailable},
 	} {
 		for name, err := range read(row.at) {
 			if code(err) != row.refused || folder.Reads.Code(code(err)) != row.shown || folder.Withdraws(code(err)) {

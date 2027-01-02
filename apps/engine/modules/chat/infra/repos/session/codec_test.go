@@ -136,9 +136,13 @@ func TestDecodingRows(t *testing.T) {
 func looseBinding(value any) session.Binding {
 	f := members(value)
 	return session.Binding{
-		OwnerID: str(f["ownerId"]), TaskID: str(f["taskId"]), HostThreadID: str(f["hostThreadId"]),
-		SessionID: str(f["sessionId"]), ProviderProfileID: str(f["providerProfileId"]),
-		ModelID: str(f["modelId"]), Mode: str(f["mode"]),
+		OwnerID:           str(f["ownerId"]),
+		TaskID:            str(f["taskId"]),
+		HostThreadID:      str(f["hostThreadId"]),
+		SessionID:         str(f["sessionId"]),
+		ProviderProfileID: str(f["providerProfileId"]),
+		ModelID:           str(f["modelId"]),
+		Mode:              str(f["mode"]),
 	}
 }
 
@@ -203,8 +207,14 @@ func TestWritingRows(t *testing.T) {
 
 func TestFaultTellsALaterSchemaFromDamage(t *testing.T) {
 	for text, want := range map[string]Code{
-		`{"schemaVersion":2}`: "X_UNSUPPORTED", `{"schemaVersion":"1"}`: "X_UNSUPPORTED", `{"schemaVersion":null}`: "X_UNSUPPORTED",
-		`{"schemaVersion":1}`: "X_CORRUPT", `{}`: "X_CORRUPT", `[2]`: "X_CORRUPT", `"schemaVersion"`: "X_CORRUPT", `null`: "X_CORRUPT",
+		`{"schemaVersion":2}`:    "X_UNSUPPORTED",
+		`{"schemaVersion":"1"}`:  "X_UNSUPPORTED",
+		`{"schemaVersion":null}`: "X_UNSUPPORTED",
+		`{"schemaVersion":1}`:    "X_CORRUPT",
+		`{}`:                     "X_CORRUPT",
+		`[2]`:                    "X_CORRUPT",
+		`"schemaVersion"`:        "X_CORRUPT",
+		`null`:                   "X_CORRUPT",
 	} {
 		if got := fault(parsed(t, text), "X"); got != want {
 			t.Errorf("%s: %v", text, got)
@@ -233,14 +243,34 @@ func roundTripRetirement(v any, b session.Binding) ([]byte, error) {
 
 func looseRetirement(value any) Retirement {
 	f := members(value)
-	return Retirement{OperationID: str(f["operationId"]), Binding: looseBinding(f["binding"]), Epoch: number(f["epoch"]), SourceCursor: str(f["sourceCursor"])}
+	return Retirement{
+		OperationID:  str(f["operationId"]),
+		Binding:      looseBinding(f["binding"]),
+		Epoch:        number(f["epoch"]),
+		SourceCursor: str(f["sourceCursor"]),
+	}
 }
 
 func retirementValue(r Retirement) codec.Object {
 	return codec.Object{
-		{Name: "schemaVersion", Value: 1.0}, {Name: "operationId", Value: r.OperationID},
-		{Name: "binding", Value: r.Binding.Value()}, {Name: "epoch", Value: float64(r.Epoch)},
-		{Name: "sourceCursor", Value: r.SourceCursor},
+		{
+			Name:  "schemaVersion",
+			Value: 1.0,
+		}, {
+			Name:  "operationId",
+			Value: r.OperationID,
+		},
+		{
+			Name:  "binding",
+			Value: r.Binding.Value(),
+		}, {
+			Name:  "epoch",
+			Value: float64(r.Epoch),
+		},
+		{
+			Name:  "sourceCursor",
+			Value: r.SourceCursor,
+		},
 	}
 }
 
@@ -283,13 +313,23 @@ func looseEnvelope(t *testing.T, value any) session.Envelope {
 	p := members(f["provider"])
 	created, _ := f["createdAt"].(float64)
 	return session.Envelope{
-		SchemaVersion: 1, CheckpointID: str(f["checkpointId"]), OperationID: str(f["operationId"]),
-		ProviderOperationID: str(f["providerOperationId"]), Binding: looseBinding(f["binding"]),
-		Epoch: number(f["epoch"]), Source: session.Source(str(f["source"])),
-		SourceBoundary: str(f["sourceBoundary"]), SourceCursor: str(f["sourceCursor"]),
-		ParentCheckpointID: optional(f["parentCheckpointId"]),
-		Provider:           session.Provider{ProfileID: str(p["profileId"]), ModelID: str(p["modelId"]), Mode: str(p["mode"])},
-		CreatedAt:          created, Content: looseContent(t, f["content"]),
+		SchemaVersion:       1,
+		CheckpointID:        str(f["checkpointId"]),
+		OperationID:         str(f["operationId"]),
+		ProviderOperationID: str(f["providerOperationId"]),
+		Binding:             looseBinding(f["binding"]),
+		Epoch:               number(f["epoch"]),
+		Source:              session.Source(str(f["source"])),
+		SourceBoundary:      str(f["sourceBoundary"]),
+		SourceCursor:        str(f["sourceCursor"]),
+		ParentCheckpointID:  optional(f["parentCheckpointId"]),
+		Provider: session.Provider{
+			ProfileID: str(p["profileId"]),
+			ModelID:   str(p["modelId"]),
+			Mode:      str(p["mode"]),
+		},
+		CreatedAt: created,
+		Content:   looseContent(t, f["content"]),
 	}
 }
 

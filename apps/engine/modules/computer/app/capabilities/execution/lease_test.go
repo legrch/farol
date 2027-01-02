@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -19,7 +19,10 @@ func processBudgetFixture(t *testing.T, policy authority.FilePolicy) fixture {
 	a.FilePolicy, p.Grant.FilePolicy = policy, policy
 	f.access.PutApproval(a)
 	f.access.PutParticipant(p)
-	f.ceiling = connector.ExecutionCeiling{Participant: p, Approval: a}
+	f.ceiling = connector.ExecutionCeiling{
+		Participant: p,
+		Approval:    a,
+	}
 	var err error
 	f.issuer, err = New(f.access, f.tasks, f.clock, f.ceiling)
 	if err != nil {
@@ -175,8 +178,9 @@ func TestProcessBudgetOwnerRenewalNeverExtendsCappedShell(t *testing.T) {
 
 func TestProcessBudgetCurrentRevocationAndGenerationRefuseShell(t *testing.T) {
 	for _, test := range []struct {
-		name, code string
-		change     func(fixture)
+		name   string
+		code   string
+		change func(fixture)
 	}{
 		{"participant revoked", "COMPUTER_PARTICIPANT_NOT_FOUND", func(f fixture) { f.access.RevokeParticipant("main") }},
 		{"approval revoked", "COMPUTER_APPROVAL_NOT_FOUND", func(f fixture) { f.access.RevokeApproval("computer") }},
@@ -237,7 +241,7 @@ func TestFullShellBudget(t *testing.T) {
 		if _, err := f.issuer.Admit(t.Context(), authority.Read); err == nil {
 			t.Fatal("shell-only grant admitted file read")
 		}
-		if lease(t, f, capability.FullObservation).Deadline().Sub(f.clock.Now()) != 15*time.Second || !original.Deadline().Equal(deadline) {
+		if lease(t, f, capabilityport.FullObservation).Deadline().Sub(f.clock.Now()) != 15*time.Second || !original.Deadline().Equal(deadline) {
 			t.Fatal("wrong full or observation budget")
 		}
 	}

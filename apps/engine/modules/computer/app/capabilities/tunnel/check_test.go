@@ -10,7 +10,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -18,7 +18,10 @@ import (
 // of a ready tunnel alone, and answers a refusal by what it is worth.
 func TestACheckIsSampledOnceAndJudgedByTheConnectionsOwner(t *testing.T) {
 	count := uint64(3)
-	running := tunnel.State{Running: true, RuntimeGeneration: "run"}
+	running := tunnel.State{
+		Running:           true,
+		RuntimeGeneration: "run",
+	}
 	seen := connector.ObserveTunnel("run", false, false)
 	for name, row := range map[string]struct {
 		judge  judge
@@ -29,18 +32,35 @@ func TestACheckIsSampledOnceAndJudgedByTheConnectionsOwner(t *testing.T) {
 	}{
 		"not admitted": {judge{admit: "CONNECTOR_APP_VERIFICATION_NOT_READY"}, true,
 			"CONNECTOR_APP_VERIFICATION_NOT_READY", []string{}, nil},
-		"healthy": {judge{judged: capability.TunnelJudgement{Evidence: true}}, true,
-			"", []string{"ready", "polling"}, &connector.HealthSample{Runtime: "run", Seen: seen, Ready: true, Polled: "run"}},
-		"failed": {judge{judged: capability.TunnelJudgement{Refused: "CONNECTOR_DOCTOR_FAILED", Evidence: true}}, false,
-			"CONNECTOR_DOCTOR_FAILED", []string{"ready"}, &connector.HealthSample{Runtime: "run", Seen: seen}},
-		"no evidence": {judge{judged: capability.TunnelJudgement{Refused: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED"}}, false,
-			"CONNECTOR_APP_VERIFICATION_STATE_CHANGED", []string{"ready"}, &connector.HealthSample{Runtime: "run", Seen: seen}},
+		"healthy": {judge{judged: capabilityport.TunnelJudgement{Evidence: true}}, true,
+			"", []string{"ready", "polling"}, &connector.HealthSample{
+				Runtime: "run",
+				Seen:    seen,
+				Ready:   true,
+				Polled:  "run",
+			}},
+		"failed": {judge{judged: capabilityport.TunnelJudgement{
+			Refused:  "CONNECTOR_DOCTOR_FAILED",
+			Evidence: true,
+		}}, false,
+			"CONNECTOR_DOCTOR_FAILED", []string{"ready"}, &connector.HealthSample{
+				Runtime: "run",
+				Seen:    seen,
+			}},
+		"no evidence": {judge{judged: capabilityport.TunnelJudgement{Refused: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED"}}, false,
+			"CONNECTOR_APP_VERIFICATION_STATE_CHANGED", []string{"ready"}, &connector.HealthSample{
+				Runtime: "run",
+				Seen:    seen,
+			}},
 	} {
 		s := serve(t)
 		s.owned()
 		*s.judge = row.judge
 		s.owner.state, s.owner.ready = running, row.ready
-		s.owner.polled = &tunnel.Polling{RuntimeGeneration: "run", Cycles: &count}
+		s.owner.polled = &tunnel.Polling{
+			RuntimeGeneration: "run",
+			Cycles:            &count,
+		}
 		got := s.check("run")
 		if got.Refused != row.code || got.Evidence != row.judge.judged.Evidence || !slices.Equal(s.owner.said(), row.calls) || !slices.Equal(s.judge.asked, []string{"run"}) {
 			t.Errorf("%s: %+v after %v of %v", name, got, s.owner.said(), s.judge.asked)
@@ -103,7 +123,10 @@ func TestACheckJudgesTheSupervisedRuntime(t *testing.T) {
 		s.owner.ready = row.Input.Healthy
 		ready := row.Input.Healthy
 		if terminal := row.Input.Terminal; terminal != nil {
-			s.owner.state = tunnel.State{Running: true, RuntimeGeneration: terminal.RuntimeGeneration}
+			s.owner.state = tunnel.State{
+				Running:           true,
+				RuntimeGeneration: terminal.RuntimeGeneration,
+			}
 			if terminal.State != "running" {
 				s.owner.state.Exit = &tunnel.Exit{Exited: terminal.State == "exited"}
 			}
