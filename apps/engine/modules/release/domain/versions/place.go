@@ -10,12 +10,14 @@ import (
 // bundle names the production application and its folder in Application Support.
 const bundle = "io.github.legrch.farol"
 
-// Place returns the profile folder of a launch whose state directory is exactly
-// the production one of its home. Both paths are compared as clean absolute
-// paths; every other launch has none.
-func Place(home, state string) (profile string, ok bool) {
+// Place returns the profile folder of a launch on the operating system goos whose
+// state directory is exactly the production one of its home. Both paths are
+// compared as clean absolute paths; every other launch has none. Old versions
+// are removed on macOS ("darwin") alone: on Linux a bind mount has the device
+// number of the folder it covers, so the removal cannot tell it apart.
+func Place(goos, home, state string) (profile string, ok bool) {
 	rest, absolute := strings.CutPrefix(home, "/")
-	if !absolute || slices.ContainsFunc(strings.Split(rest, "/"), unclean) {
+	if goos != "darwin" || !absolute || slices.ContainsFunc(strings.Split(rest, "/"), unclean) {
 		return "", false
 	}
 	profile = home + "/Library/Application Support/" + bundle

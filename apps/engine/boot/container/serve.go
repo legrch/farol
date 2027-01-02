@@ -3,6 +3,7 @@ package container
 import (
 	"context"
 	"errors"
+	goruntime "runtime"
 
 	chatconversationpeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/conversation"
 	freshrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
@@ -50,7 +51,7 @@ func NewNativeRuntime(ctx context.Context, launch computerlaunchcli.Launch[*task
 		return nil, errors.Join(err, runtime.Close())
 	}
 	// start: the removal of old versions, once everything else has started.
-	runtime.removal = versionsjob.Start(runtime.lifetime.Context(), launch.Home, launch.StateDirectory, oldVersions(qualified))
+	runtime.removal = versionsjob.Start(runtime.lifetime.Context(), goruntime.GOOS, launch.Home, launch.StateDirectory, oldVersions(qualified))
 	return runtime, nil
 }
 

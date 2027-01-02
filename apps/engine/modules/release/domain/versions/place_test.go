@@ -25,9 +25,18 @@ func TestPlaceAdmitsOnlyTheProductionStateDirectoryOfTheHome(t *testing.T) {
 		{"root home", "/", "/Library/Application Support/" + bundle + "/farol-state", ""},
 		{"empty", "", "", ""},
 	} {
-		got, ok := Place(test.home, test.state)
+		got, ok := Place("darwin", test.home, test.state)
 		if got != test.want || ok != (test.want != "") {
 			t.Errorf("%s: %q %t", test.name, got, ok)
+		}
+	}
+}
+
+func TestPlaceAnswersOnlyOnMacOS(t *testing.T) {
+	const state = "/Users/owner/Library/Application Support/" + bundle + "/farol-state"
+	for _, goos := range []string{"linux", "windows", ""} {
+		if profile, ok := Place(goos, "/Users/owner", state); ok || profile != "" {
+			t.Fatal(goos, profile)
 		}
 	}
 }

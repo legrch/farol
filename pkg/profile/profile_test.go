@@ -554,3 +554,33 @@ func TestProfileOpenRefusesAndClosesWhatItOpened(t *testing.T) {
 		}
 	}
 }
+
+func TestProfileOpenRemembersNoFailureOfItsOwn(t *testing.T) {
+	d, binding := newProfileDouble()
+	q, err := qualify(binding, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.statErr[1] = errors.New("interrupted")
+	_, err = q.Open(binding.Root)
+	requireProfileFailure(t, err, Unavailable)
+	delete(d.statErr, 1)
+	if _, _, err := q.Roots(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.TaskRoot(); err != nil {
+		t.Fatal(err)
+	}
+	// A failure that Roots remembered refuses Open.
+	d.statErr[1] = errors.New("interrupted")
+	_, _, first := q.Roots()
+	requireProfileFailure(t, first, Unavailable)
+	delete(d.statErr, 1)
+	if _, err := q.Open(binding.Root); err != first {
+		t.Fatal("Open went past a remembered failure", err)
+	}
+	if err := q.Close(); err != nil {
+		t.Fatal(err)
+	}
+	requireExactProfileCleanup(t, d)
+}

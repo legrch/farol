@@ -386,7 +386,7 @@ func TestRemoveFolderRefusesAFolderReplacedSinceItsLook(t *testing.T) {
 		}
 		sealed(t, 0o500, outside)
 		before, beyond := snapshot(t, old), snapshot(t, outside)
-		if err := removeFolder(context.Background(), fd, "version", found, device); !errors.Is(err, domain.ErrMoved) {
+		if err := removeFolder(context.Background(), nil, fd, "version", found, device); !errors.Is(err, domain.ErrMoved) || errors.Is(err, errBroken) {
 			t.Fatal(replacement, err)
 		}
 		unchanged(t, old, before)
@@ -402,11 +402,11 @@ func TestRemoveFolderRefusesAnotherVolumeAndAnotherAccount(t *testing.T) {
 	fd, device := opened(t, old)
 	found := looked(t, fd, "version")
 	before := snapshot(t, old)
-	if err := removeFolder(context.Background(), fd, "version", found, device+1); !errors.Is(err, domain.ErrOtherVolume) {
+	if err := removeFolder(context.Background(), nil, fd, "version", found, device+1); !errors.Is(err, domain.ErrOtherVolume) {
 		t.Fatal(err)
 	}
 	found.Uid++
-	if err := removeFolder(context.Background(), fd, "version", found, device); !errors.Is(err, domain.ErrNotOwned) {
+	if err := removeFolder(context.Background(), nil, fd, "version", found, device); !errors.Is(err, domain.ErrNotOwned) {
 		t.Fatal(err)
 	}
 	unchanged(t, old, before)
@@ -504,5 +504,100 @@ func TestRemoveOldRefusesAProfileOrAnAncestorReplacedByALink(t *testing.T) {
 		}
 		unchanged(t, other, before)
 		holds(t, filepath.Join(name+"-real", below, folder, "version", "file"), "old")
+	}
+}
+
+// meddling is a context that changes the tree when it is asked for the time at,
+// which is before an entry. It never ends.
+type meddling struct {
+	context.Context
+	asked  int
+	at     int
+	meddle func()
+}
+
+func (m *meddling) Err() error {
+	m.asked++
+	if m.asked == m.at {
+		m.meddle()
+	}
+	return nil
+}
+
+func TestRemoveOldStopsWhenAFolderItEmptiesIsMovedOut(t *testing.T) {
+	// The asks go before the folder of the versions, the version, then what the
+	// version holds and what that folder holds.
+	for _, tc := range []struct {
+		name  string
+		at    int
+		moved []string
+	}{
+		{"emptying the version", 3, []string{"a"}},
+		{"emptying a folder of the version", 4, []string{"a"}},
+		{"the folder of the versions", 4, nil},
+	} {
+		selected := profileFolder(t)
+		versions := filepath.Join(selected, folder, "installed-execution")
+		inside := filepath.Join(versions, "a", "inside")
+		for _, name := range []string{"x", "y", "z"} {
+			write(t, filepath.Join(inside, name), name)
+		}
+		if tc.at == 3 {
+			// Whichever entry comes first, its folder would need a new mode.
+			sealed(t, 0o500, inside)
+		}
+		from := filepath.Join(append([]string{versions}, tc.moved...)...)
+		to := filepath.Join(selected, "moved")
+		var before map[string]string
+		ctx := &meddling{
+			Context: context.Background(),
+			at:      tc.at,
+			meddle: func() {
+				if err := os.Rename(from, to); err != nil {
+					t.Fatal(err)
+				}
+				write(t, filepath.Join(to, "new"), "new")
+				before = snapshot(t, to)
+			},
+		}
+		if err := over(selected).RemoveOld(ctx); !errors.Is(err, domain.ErrMoved) {
+			t.Fatal(tc.name, err)
+		}
+		if ctx.asked != tc.at {
+			t.Fatal(tc.name, "went on after the move", ctx.asked)
+		}
+		unchanged(t, to, before)
+	}
+}
+
+func TestRemoveOldKeepsAnEmptyFolderThatTookThePlaceOfTheEmptiedOne(t *testing.T) {
+	selected := profileFolder(t)
+	version := filepath.Join(selected, folder, "version")
+	write(t, filepath.Join(version, "file"), "old")
+	// Before the only file: it goes by another hand, so nothing but the removal
+	// of the folder itself is left to do.
+	ctx := &meddling{
+		Context: context.Background(),
+		at:      2,
+		meddle: func() {
+			err := os.Remove(filepath.Join(version, "file"))
+			if err == nil {
+				err = os.Rename(version, filepath.Join(selected, "moved"))
+			}
+			if err == nil {
+				err = os.Mkdir(version, 0o700)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		},
+	}
+	if err := over(selected).RemoveOld(ctx); !errors.Is(err, domain.ErrMoved) {
+		t.Fatal(err)
+	}
+	for _, kept := range []string{version, filepath.Join(selected, "moved")} {
+		if info, err := os.Lstat(kept); err != nil || !info.IsDir() {
+			t.Fatal(kept, err)
+		}
 	}
 }

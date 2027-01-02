@@ -76,10 +76,13 @@ func TestStartRunsTheJobOfTheProductionLaunchAlone(t *testing.T) {
 			composed = append(composed, folder)
 			return job(repo)
 		}
-		if other := Start(context.Background(), "/Users/owner", "/tmp/farol-state", compose); other != nil || composed != nil {
+		if other := Start(context.Background(), "darwin", "/Users/owner", "/tmp/farol-state", compose); other != nil || composed != nil {
 			t.Fatal("a job for another state directory", composed)
 		}
-		running := Start(context.Background(), "/Users/owner", profile+"/farol-state", compose)
+		if other := Start(context.Background(), "linux", "/Users/owner", profile+"/farol-state", compose); other != nil || composed != nil {
+			t.Fatal("a job on another system", composed)
+		}
+		running := Start(context.Background(), "darwin", "/Users/owner", profile+"/farol-state", compose)
 		if err := running.Join(); err != nil || repo.calls.Load() != 1 || len(composed) != 1 || composed[0] != profile {
 			t.Fatal(err, repo.calls.Load(), composed)
 		}

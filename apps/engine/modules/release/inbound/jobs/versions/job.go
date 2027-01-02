@@ -49,11 +49,12 @@ type Running struct {
 	failure error
 }
 
-// Start runs under ctx the job of the launch with this home and state directory.
+// Start runs under ctx the job of the launch on the operating system goos with
+// this home and state directory.
 // compose builds it over the profile folder. A launch whose profile keeps its
 // old versions has no job, and the answer is nil.
-func Start(ctx context.Context, home, state string, compose func(profile string) *Job) *Running {
-	profile, ok := versions.Place(home, state)
+func Start(ctx context.Context, goos, home, state string, compose func(profile string) *Job) *Running {
+	profile, ok := versions.Place(goos, home, state)
 	if !ok {
 		return nil
 	}
