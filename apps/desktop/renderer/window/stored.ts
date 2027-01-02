@@ -6,14 +6,14 @@ import {
 } from "../../ipc/shell/shortcuts";
 import type { Appearance } from "../contract/snapshot";
 
-const APPEARANCE_KEY = "farol.appearance.v1";
-const SHORTCUTS_KEY = "farol.navigation-shortcuts.v1";
+const APPEARANCE_ITEM = "farol.appearance.v1";
+const SHORTCUTS_ITEM = "farol.navigation-shortcuts.v1";
 
 type Kept = () => Storage;
 
 export function keepAppearance(storage: Kept, value: Appearance): void {
   try {
-    storage().setItem(APPEARANCE_KEY, JSON.stringify(value));
+    storage().setItem(APPEARANCE_ITEM, JSON.stringify(value));
   } catch {
     /* Preference persistence does not grant authority. */
   }
@@ -21,7 +21,7 @@ export function keepAppearance(storage: Kept, value: Appearance): void {
 
 export function keepShortcuts(storage: Kept, value: NavigationShortcuts): void {
   try {
-    storage().setItem(SHORTCUTS_KEY, JSON.stringify(value));
+    storage().setItem(SHORTCUTS_ITEM, JSON.stringify(value));
   } catch {
     /* Retain active preference. */
   }
@@ -37,7 +37,7 @@ export function restoreAppearance(
 ): void {
   try {
     const stored: unknown = JSON.parse(
-      storage().getItem(APPEARANCE_KEY) ?? "null",
+      storage().getItem(APPEARANCE_ITEM) ?? "null",
     );
     if (
       stored &&
@@ -66,7 +66,7 @@ export async function restoreShortcuts(
 ): Promise<void> {
   try {
     const stored = parseNavigationShortcuts(
-      JSON.parse(storage().getItem(SHORTCUTS_KEY) ?? "null"),
+      JSON.parse(storage().getItem(SHORTCUTS_ITEM) ?? "null"),
     );
     if (stored) await apply(stored);
   } catch {
