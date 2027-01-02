@@ -72,3 +72,6 @@ af7a64fa7c3985c31c3614cb54817737cf60dc64:src/modules/chat/app/service/handoffval
 9d8868cc15879876b8f186cde3a66cf35c88defb:tests/fixtures/context-record-rows.json:generic-api-key:42
 9d8868cc15879876b8f186cde3a66cf35c88defb:tests/fixtures/context-record-rows.json:generic-api-key:43
 9d8868cc15879876b8f186cde3a66cf35c88defb:tests/fixtures/context-record-rows.json:generic-api-key:44
+# The name under which the window keeps its shortcuts in local storage. No key;
+# the source now calls it an item.
+5de10030c0e87db19cb49a45a959d1a8cd504f91:apps/desktop/renderer/window/stored.ts:generic-api-key:10

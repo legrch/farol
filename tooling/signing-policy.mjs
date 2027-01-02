@@ -3,9 +3,9 @@ import lastUnsigned from "./last-unsigned-release.json" with { type: "json" };
 // Who signs Farol, what is signed and with which rights. The reasons are in
 // docs/reference/modules/release/signed-package.md.
 
-// The owner's Developer ID team. While it is empty, nothing can be signed and
-// nothing passes as signed.
-export const SIGNING_TEAM_ID = "";
+// The owner's Developer ID team. Nothing is signed for another team, and no
+// other team's signature passes as signed.
+export const SIGNING_TEAM_ID = "86WTRL7VG2";
 export const BUNDLE_ID = "io.github.legrch.farol";
 
 const TEAM = /^[A-Z0-9]{10}$/u;
