@@ -32,7 +32,7 @@ func (f *fixture) SaveConfig(p repoport.SaveConfigParams) error {
 	return f.save
 }
 func (f *fixture) SweepConfig() error { f.events += "sweep "; return f.sweep }
-func (f *fixture) SaveBackups(func(string) (string, error)) error {
+func (f *fixture) CleanBackups(func(string) (string, error)) error {
 	f.events += "backups"
 	return f.backups
 }

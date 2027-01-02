@@ -39,7 +39,7 @@ func (r *recorded) For(catalogue func() (peerport.IntentCatalogue, error), valid
 	return r
 }
 
-func (r *recorded) Resolve(_ context.Context, cmd intentsvc.ResolveCommand) (*intentsvc.ResolveResult, error) {
+func (r *recorded) ResolveSelection(_ context.Context, cmd intentsvc.ResolveSelectionCommand) (*intentsvc.ResolveSelectionResult, error) {
 	catalogue, err := r.catalogue()
 	if err != nil {
 		return nil, err
@@ -55,7 +55,7 @@ func (r *recorded) Resolve(_ context.Context, cmd intentsvc.ResolveCommand) (*in
 		return nil, errors.New("invalid")
 	}
 	r.said = cmd
-	return &intentsvc.ResolveResult{Capture: *out}, r.err
+	return &intentsvc.ResolveSelectionResult{Capture: *out}, r.err
 }
 func (r *recorded) PromoteIntent(_ context.Context, cmd intentsvc.PromoteIntentCommand) (*intentsvc.PromoteIntentResult, error) {
 	r.said = cmd
@@ -210,7 +210,7 @@ func TestEveryCallReachesTheOwnerWhole(t *testing.T) {
 				ExpiresAtMillis:       "20",
 			},
 		},
-		"resolve": intentsvc.ResolveCommand{OperationID: "c", Receipt: held, Digest: [32]byte{1}},
+		"resolve": intentsvc.ResolveSelectionCommand{OperationID: "c", Receipt: held, Digest: [32]byte{1}},
 		"promote": intentsvc.PromoteIntentCommand{
 			OperationID: "d",
 			Receipt:     held,

@@ -8,12 +8,12 @@ import (
 
 // Lower removes the record of exactly this operation.
 func (s *Capability) Lower(_ context.Context, operationID string) error {
-	removed, err := s.files.Remove(fence.Name(operationID))
+	removed, err := s.files.RemoveEntry(fence.Name(operationID))
 	if err != nil {
 		return changed(err, removed)
 	}
 	if removed {
-		if err := s.files.Sync(); err != nil {
+		if err := s.files.SyncEntries(); err != nil {
 			return fence.Doubtful(err)
 		}
 	}

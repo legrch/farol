@@ -814,13 +814,13 @@
     "codes": ["GO_USECASE_ORDER"],
     "files": {
       "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
-      "apps/engine/modules/chat/app/services/turn/retire.go": "package turn\nimport \"context\"\ntype PrepareCommand struct{}\ntype PrepareResult struct{}\nfunc (r *Retirement) Prepare(ctx context.Context, c PrepareCommand) (*PrepareResult, error) { return nil, nil }\ntype Retirement struct{}\ntype AcknowledgeCommand struct{}\ntype AcknowledgeResult struct{}\nfunc (r *Retirement) Acknowledge(ctx context.Context, c AcknowledgeCommand) (*AcknowledgeResult, error) { return nil, nil }\n"
+      "apps/engine/modules/chat/app/services/turn/retire.go": "package turn\nimport \"context\"\ntype PrepareTurnCommand struct{}\ntype PrepareTurnResult struct{}\nfunc (r *Retirement) PrepareTurn(ctx context.Context, c PrepareTurnCommand) (*PrepareTurnResult, error) { return nil, nil }\ntype Retirement struct{}\ntype AcknowledgeTurnCommand struct{}\ntype AcknowledgeTurnResult struct{}\nfunc (r *Retirement) AcknowledgeTurn(ctx context.Context, c AcknowledgeTurnCommand) (*AcknowledgeTurnResult, error) { return nil, nil }\n"
     },
     "reports": [
       {
         "code": "GO_USECASE_ORDER",
         "file": "apps/engine/modules/chat/app/services/turn/retire.go",
-        "detail": "One use case for each file: Retirement.Prepare, Retirement.Acknowledge"
+        "detail": "One use case for each file: Retirement.PrepareTurn, Retirement.AcknowledgeTurn"
       }
     ],
     "blocking": []
@@ -830,19 +830,19 @@
     "codes": ["GO_USECASE_ORDER"],
     "files": {
       "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
-      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\nimport \"context\"\ntype ReadQuery struct{}\nfunc Read(ctx context.Context, q ReadQuery) error { return nil }\ntype ListQuery struct{}\nfunc List(ctx context.Context, q ListQuery) error { return nil }\n",
-      "apps/engine/modules/chat/app/services/turn/send.go": "package turn\nimport \"context\"\ntype SendTurnCommand struct{}\nfunc (s *Service) SendTurn(ctx context.Context, c SendTurnCommand) error { return nil }\ntype StopCommand struct{}\nfunc Stop(c StopCommand) {}\n"
+      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\nimport \"context\"\ntype ReadTurnQuery struct{}\nfunc ReadTurn(ctx context.Context, q ReadTurnQuery) error { return nil }\ntype ListTurnQuery struct{}\nfunc ListTurn(ctx context.Context, q ListTurnQuery) error { return nil }\n",
+      "apps/engine/modules/chat/app/services/turn/send.go": "package turn\nimport \"context\"\ntype SendTurnCommand struct{}\nfunc (s *Service) SendTurn(ctx context.Context, c SendTurnCommand) error { return nil }\ntype StopTurnCommand struct{}\nfunc StopTurn(c StopTurnCommand) {}\n"
     },
     "reports": [
       {
         "code": "GO_USECASE_ORDER",
         "file": "apps/engine/modules/chat/app/services/turn/read.go",
-        "detail": "One use case for each file: Read, List"
+        "detail": "One use case for each file: ReadTurn, ListTurn"
       },
       {
         "code": "GO_USECASE_ORDER",
         "file": "apps/engine/modules/chat/app/services/turn/send.go",
-        "detail": "One use case for each file: Service.SendTurn, Stop"
+        "detail": "One use case for each file: Service.SendTurn, StopTurn"
       }
     ],
     "blocking": []
@@ -852,8 +852,8 @@
     "codes": ["GO_USECASE_ORDER"],
     "files": {
       "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
-      "apps/engine/modules/chat/app/services/turn/prepare.go": "package turn\nimport \"context\"\ntype PrepareCommand struct{}\ntype PrepareResult struct{}\nfunc (r *Retirement) Prepare(ctx context.Context, c PrepareCommand) (*PrepareResult, error) { return nil, nil }\ntype Retirement struct{}\n",
-      "apps/engine/modules/chat/app/services/turn/acknowledge.go": "package turn\nimport \"context\"\ntype AcknowledgeCommand struct{}\ntype AcknowledgeResult struct{}\nfunc (r *Retirement) Acknowledge(ctx context.Context, c AcknowledgeCommand) (*AcknowledgeResult, error) { return nil, nil }\n",
+      "apps/engine/modules/chat/app/services/turn/prepare.go": "package turn\nimport \"context\"\ntype PrepareTurnCommand struct{}\ntype PrepareTurnResult struct{}\nfunc (r *Retirement) PrepareTurn(ctx context.Context, c PrepareTurnCommand) (*PrepareTurnResult, error) { return nil, nil }\ntype Retirement struct{}\n",
+      "apps/engine/modules/chat/app/services/turn/acknowledge.go": "package turn\nimport \"context\"\ntype AcknowledgeTurnCommand struct{}\ntype AcknowledgeTurnResult struct{}\nfunc (r *Retirement) AcknowledgeTurn(ctx context.Context, c AcknowledgeTurnCommand) (*AcknowledgeTurnResult, error) { return nil, nil }\n",
       "apps/engine/modules/chat/app/services/turn/restore.go": "package turn\nimport \"context\"\ntype view struct{}\nfunc (v view) Raise(ctx context.Context, id string) error { return nil }\nfunc (v view) Lower(ctx context.Context, id string) error { return nil }\n"
     },
     "reports": [],
@@ -864,14 +864,14 @@
     "codes": ["GO_USECASE_ORDER"],
     "files": {
       "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
-      "apps/engine/modules/chat/app/services/turn/prepare.go": "package turn\nimport \"context\"\nfunc (r *Retirement) Prepare(ctx context.Context, c PrepareCommand) (*PrepareResult, error) { return nil, nil }\ntype Retirement struct{}\n",
-      "apps/engine/modules/chat/app/services/turn/types.go": "package turn\ntype PrepareResult struct{}\n"
+      "apps/engine/modules/chat/app/services/turn/prepare.go": "package turn\nimport \"context\"\nfunc (r *Retirement) PrepareTurn(ctx context.Context, c PrepareTurnCommand) (*PrepareTurnResult, error) { return nil, nil }\ntype Retirement struct{}\n",
+      "apps/engine/modules/chat/app/services/turn/types.go": "package turn\ntype PrepareTurnResult struct{}\n"
     },
     "reports": [
       {
         "code": "GO_USECASE_ORDER",
         "file": "apps/engine/modules/chat/app/services/turn/types.go",
-        "detail": "PrepareResult belongs with Retirement.Prepare in prepare.go"
+        "detail": "PrepareTurnResult belongs with Retirement.PrepareTurn in prepare.go"
       }
     ],
     "blocking": []
@@ -995,7 +995,7 @@
     "files": {
       "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
       "apps/engine/modules/chat/app/services/turn/read.go": "package turn\nimport \"context\"\ntype ReadTurnQuery struct{}\ntype ReadTurnResult struct{}\nfunc (s *Service) ReadTurn(ctx context.Context, q ReadTurnQuery) (*ReadTurnResult, error) { return nil, nil }\nfunc (s *Slot) ReadTurn(ctx context.Context, q ReadTurnQuery) (*ReadTurnResult, error) { return nil, nil }\nfunc helper() {}\ntype Slot struct{}\n",
-      "apps/engine/modules/chat/app/services/turn/stop.go": "package turn\nimport \"context\"\ntype StopCommand struct{}\ntype StopResult struct{}\nfunc (c oneCall) Stop(ctx context.Context, d StopCommand) (*StopResult, error) { return nil, nil }\nfunc (c *Connector) Stop(ctx context.Context, d StopCommand) (*StopResult, error) { return nil, nil }\ntype oneCall struct{}\ntype Connector struct{}\n"
+      "apps/engine/modules/chat/app/services/turn/stop.go": "package turn\nimport \"context\"\ntype StopTurnCommand struct{}\ntype StopTurnResult struct{}\nfunc (c oneCall) StopTurn(ctx context.Context, d StopTurnCommand) (*StopTurnResult, error) { return nil, nil }\nfunc (c *Connector) StopTurn(ctx context.Context, d StopTurnCommand) (*StopTurnResult, error) { return nil, nil }\ntype oneCall struct{}\ntype Connector struct{}\n"
     },
     "reports": [],
     "blocking": []
@@ -1021,13 +1021,13 @@
     "codes": ["GO_USECASE_ORDER"],
     "files": {
       "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
-      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\nimport \"context\"\ntype ReadQuery struct{}\nfunc (s *Slot) Read(ctx context.Context, q ReadQuery) error { return nil }\nfunc (s *Door) Peek(ctx context.Context, q ReadQuery) error { return nil }\ntype Slot struct{}\ntype Door struct{}\n"
+      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\nimport \"context\"\ntype ReadTurnQuery struct{}\nfunc (s *Slot) ReadTurn(ctx context.Context, q ReadTurnQuery) error { return nil }\nfunc (s *Door) PeekTurn(ctx context.Context, q ReadTurnQuery) error { return nil }\ntype Slot struct{}\ntype Door struct{}\n"
     },
     "reports": [
       {
         "code": "GO_USECASE_ORDER",
         "file": "apps/engine/modules/chat/app/services/turn/read.go",
-        "detail": "One use case for each file: Slot.Read, Door.Peek"
+        "detail": "One use case for each file: Slot.ReadTurn, Door.PeekTurn"
       }
     ],
     "blocking": []
@@ -1126,13 +1126,13 @@
     "codes": ["GO_USECASE_ORDER"],
     "files": {
       "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
-      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\nimport \"context\"\ntype ReadQuery struct{}\ntype UpdateCommand struct{}\nfunc (s *Slot) Read(ctx context.Context, q ReadQuery, c UpdateCommand) error { return nil }\nfunc (s *Door) Read(ctx context.Context, q ReadQuery, c UpdateCommand) error { return nil }\ntype Slot struct{}\ntype Door struct{}\n"
+      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\nimport \"context\"\ntype ReadTurnQuery struct{}\ntype UpdateTurnCommand struct{}\nfunc (s *Slot) ReadTurn(ctx context.Context, q ReadTurnQuery, c UpdateTurnCommand) error { return nil }\nfunc (s *Door) ReadTurn(ctx context.Context, q ReadTurnQuery, c UpdateTurnCommand) error { return nil }\ntype Slot struct{}\ntype Door struct{}\n"
     },
     "reports": [
       {
         "code": "GO_USECASE_ORDER",
         "file": "apps/engine/modules/chat/app/services/turn/read.go",
-        "detail": "One use case for each file: Slot.Read, Door.Read"
+        "detail": "One use case for each file: Slot.ReadTurn, Door.ReadTurn"
       }
     ],
     "blocking": []
@@ -1142,13 +1142,13 @@
     "codes": ["GO_USECASE_ORDER"],
     "files": {
       "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
-      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\nimport \"context\"\ntype ReadQuery struct{}\nfunc (s *Slot) Read(ctx context.Context, a, b ReadQuery) error { return nil }\nfunc (s *Door) Read(ctx context.Context, a, b ReadQuery) error { return nil }\ntype Slot struct{}\ntype Door struct{}\n"
+      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\nimport \"context\"\ntype ReadTurnQuery struct{}\nfunc (s *Slot) ReadTurn(ctx context.Context, a, b ReadTurnQuery) error { return nil }\nfunc (s *Door) ReadTurn(ctx context.Context, a, b ReadTurnQuery) error { return nil }\ntype Slot struct{}\ntype Door struct{}\n"
     },
     "reports": [
       {
         "code": "GO_USECASE_ORDER",
         "file": "apps/engine/modules/chat/app/services/turn/read.go",
-        "detail": "One use case for each file: Slot.Read, Door.Read"
+        "detail": "One use case for each file: Slot.ReadTurn, Door.ReadTurn"
       }
     ],
     "blocking": []
@@ -1158,13 +1158,13 @@
     "codes": ["GO_USECASE_ORDER"],
     "files": {
       "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
-      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\nimport \"context\"\ntype ReadQuery struct{}\nfunc (s *Slot) Read(ctx context.Context, q ReadQuery) error { return nil }\nfunc (s *Door) Read(ctx context.Context, q []ReadQuery) error { return nil }\ntype Slot struct{}\ntype Door struct{}\n"
+      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\nimport \"context\"\ntype ReadTurnQuery struct{}\nfunc (s *Slot) ReadTurn(ctx context.Context, q ReadTurnQuery) error { return nil }\nfunc (s *Door) ReadTurn(ctx context.Context, q []ReadTurnQuery) error { return nil }\ntype Slot struct{}\ntype Door struct{}\n"
     },
     "reports": [
       {
         "code": "GO_USECASE_ORDER",
         "file": "apps/engine/modules/chat/app/services/turn/read.go",
-        "detail": "One use case for each file: Slot.Read, Door.Read"
+        "detail": "One use case for each file: Slot.ReadTurn, Door.ReadTurn"
       }
     ],
     "blocking": []
@@ -1174,13 +1174,13 @@
     "codes": ["GO_USECASE_ORDER"],
     "files": {
       "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
-      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\nimport \"context\"\ntype ReadQuery struct{}\nfunc (s *Slot) Read(ctx context.Context, q ReadQuery) error { return nil }\nfunc (s *Door) Read(ctx context.Context, q *ReadQuery) error { return nil }\ntype Slot struct{}\ntype Door struct{}\n"
+      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\nimport \"context\"\ntype ReadTurnQuery struct{}\nfunc (s *Slot) ReadTurn(ctx context.Context, q ReadTurnQuery) error { return nil }\nfunc (s *Door) ReadTurn(ctx context.Context, q *ReadTurnQuery) error { return nil }\ntype Slot struct{}\ntype Door struct{}\n"
     },
     "reports": [
       {
         "code": "GO_USECASE_ORDER",
         "file": "apps/engine/modules/chat/app/services/turn/read.go",
-        "detail": "One use case for each file: Slot.Read, Door.Read"
+        "detail": "One use case for each file: Slot.ReadTurn, Door.ReadTurn"
       }
     ],
     "blocking": []

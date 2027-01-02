@@ -78,10 +78,10 @@ func (r *Repo) change(step func(dir int) (bool, error)) error {
 	return err
 }
 
-func (r *Repo) Entries() (*repoport.EntriesResult, error) {
+func (r *Repo) ListEntries() (*repoport.ListEntriesResult, error) {
 	dir, err := r.open()
 	if errors.Is(err, unix.ENOENT) {
-		return &repoport.EntriesResult{
+		return &repoport.ListEntriesResult{
 			Names:   nil,
 			Present: false,
 		}, nil
@@ -95,13 +95,13 @@ func (r *Repo) Entries() (*repoport.EntriesResult, error) {
 		return nil, err
 	}
 	slices.Sort(names)
-	return &repoport.EntriesResult{
+	return &repoport.ListEntriesResult{
 		Names:   names,
 		Present: true,
 	}, nil
 }
 
-func (r *Repo) Remove(name string) (bool, error) {
+func (r *Repo) RemoveEntry(name string) (bool, error) {
 	removed := false
 	err := r.change(func(dir int) (bool, error) {
 		err := unix.Unlinkat(dir, name, 0)
@@ -114,7 +114,7 @@ func (r *Repo) Remove(name string) (bool, error) {
 	return removed, err
 }
 
-func (r *Repo) Private(name string) error {
+func (r *Repo) CheckEntry(name string) error {
 	return r.in(func(dir int) error {
 		var info unix.Stat_t
 		if err := unix.Fstatat(dir, name, &info, unix.AT_SYMLINK_NOFOLLOW); err != nil {
@@ -127,7 +127,7 @@ func (r *Repo) Private(name string) error {
 	})
 }
 
-func (r *Repo) Exists(name string) (bool, error) {
+func (r *Repo) HasEntry(name string) (bool, error) {
 	err := r.in(func(dir int) error {
 		var info unix.Stat_t
 		return unix.Fstatat(dir, name, &info, unix.AT_SYMLINK_NOFOLLOW)
@@ -138,14 +138,14 @@ func (r *Repo) Exists(name string) (bool, error) {
 	return err == nil, err
 }
 
-func (r *Repo) Rename(p repoport.RenameParams) error {
+func (r *Repo) RenameEntry(p repoport.RenameEntryParams) error {
 	return r.change(func(dir int) (bool, error) {
 		err := unix.Renameat(dir, p.From, dir, p.To)
 		return err == nil, fence.Doubtful(err)
 	})
 }
 
-func (r *Repo) Sync() error {
+func (r *Repo) SyncEntries() error {
 	return r.in(func(dir int) error { return r.sync(dir) })
 }
 

@@ -48,10 +48,10 @@ func wait(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// Admission takes the shared or the exclusive lock on the admission file. The
+// LockAdmission takes the shared or the exclusive lock on the admission file. The
 // lock belongs to this descriptor, so two holders in one process exclude each
 // other too, and the kernel drops it when its holder dies.
-func (r *Repo) Admission(ctx context.Context, exclusive bool) (*repoport.AdmissionResult, error) {
+func (r *Repo) LockAdmission(ctx context.Context, exclusive bool) (*repoport.LockAdmissionResult, error) {
 	if err := os.MkdirAll(r.directory, 0o700); err != nil {
 		return nil, err
 	}
@@ -70,7 +70,7 @@ func (r *Repo) Admission(ctx context.Context, exclusive bool) (*repoport.Admissi
 		fd, err := r.take(how)
 		if errors.Is(err, unix.EWOULDBLOCK) {
 			if attempt == attempts {
-				return &repoport.AdmissionResult{
+				return &repoport.LockAdmissionResult{
 					Lock: nil,
 					Busy: true,
 				}, nil
@@ -88,7 +88,7 @@ func (r *Repo) Admission(ctx context.Context, exclusive bool) (*repoport.Admissi
 		}
 		// The lease closes over the bare descriptor: nothing that the collector
 		// finalizes may own the lock.
-		return &repoport.AdmissionResult{
+		return &repoport.LockAdmissionResult{
 			Lock: &lease{release: func() error { return unix.Close(fd) }},
 			Busy: false,
 		}, nil
@@ -120,17 +120,17 @@ func takeAt(dir, how int) (int, error) {
 	return fd, nil
 }
 
-// Within is the clock of the fence's owner.
-func (r *Repo) Within(ctx context.Context, limit time.Duration) *repoport.WithinResult {
+// BoundWait is the clock of the fence's owner.
+func (r *Repo) BoundWait(ctx context.Context, limit time.Duration) *repoport.BoundWaitResult {
 	bounded, cancel := context.WithTimeout(ctx, limit)
-	return &repoport.WithinResult{
+	return &repoport.BoundWaitResult{
 		Context: bounded,
 		Cancel:  cancel,
 	}
 }
 
-// Held says whether the mutation directory stands.
-func (r *Repo) Held() (bool, error) {
+// HasMutationLock says whether the mutation directory stands.
+func (r *Repo) HasMutationLock() (bool, error) {
 	var info unix.Stat_t
 	switch err := unix.Lstat(r.mutation, &info); {
 	case errors.Is(err, unix.ENOENT):
@@ -141,8 +141,8 @@ func (r *Repo) Held() (bool, error) {
 	return true, nil
 }
 
-// Reclaim removes the mutation directory only when it is one empty directory.
-func (r *Repo) Reclaim() error {
+// ReclaimMutationLock removes the mutation directory only when it is one empty directory.
+func (r *Repo) ReclaimMutationLock() error {
 	switch err := unix.Rmdir(r.mutation); {
 	case errors.Is(err, unix.ENOENT), errors.Is(err, unix.ENOTEMPTY), errors.Is(err, unix.EEXIST), errors.Is(err, unix.ENOTDIR):
 		return nil

@@ -14,10 +14,10 @@ import (
 	"github.com/legrch/farol/pkg/descriptor"
 )
 
-// Mutation makes the directory that only one raise at a time can make. It is
+// LockMutation makes the directory that only one raise at a time can make. It is
 // removed by its holder alone: a holder that died leaves it, and every later
 // raise and drain is refused.
-func (r *Repo) Mutation(ctx context.Context, limit time.Duration) (repoport.FenceLock, error) {
+func (r *Repo) LockMutation(ctx context.Context, limit time.Duration) (repoport.FenceLock, error) {
 	if err := r.safe(); err != nil {
 		return nil, err
 	}

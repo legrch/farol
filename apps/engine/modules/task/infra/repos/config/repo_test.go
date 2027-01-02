@@ -253,7 +253,7 @@ func TestChangedBackup(t *testing.T) {
 	f := fixture(t)
 	path := f.path + backups[0]
 	put(t, path, provider)
-	err := f.SaveBackups(func(string) (string, error) { put(t, path, "owner"); return "discarded", nil })
+	err := f.CleanBackups(func(string) (string, error) { put(t, path, "owner"); return "discarded", nil })
 	if !errors.Is(err, domain.ErrConfigChanged) || contents(t, path) != "owner" {
 		t.Fatal("changed backup", err)
 	}

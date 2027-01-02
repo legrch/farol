@@ -61,7 +61,7 @@ func contents(fd int, name string, bound int64) ([]byte, error) {
 	return raw, errors.Join(err, file.Close())
 }
 
-func (r *Repo) Inspect(name string) *repoport.InspectResult {
+func (r *Repo) InspectEntry(name string) *repoport.InspectEntryResult {
 	var record fence.Record
 	entry := fence.Unreadable
 	err := r.in(func(dir int) error {
@@ -87,23 +87,23 @@ func (r *Repo) Inspect(name string) *repoport.InspectResult {
 	})
 	switch {
 	case errors.Is(err, unix.ENOENT):
-		return &repoport.InspectResult{
+		return &repoport.InspectEntryResult{
 			Record: fence.Record{},
 			Entry:  fence.Gone,
 		}
 	case err != nil:
-		return &repoport.InspectResult{
+		return &repoport.InspectEntryResult{
 			Record: fence.Record{},
 			Entry:  fence.Unreadable,
 		}
 	}
-	return &repoport.InspectResult{
+	return &repoport.InspectEntryResult{
 		Record: record,
 		Entry:  entry,
 	}
 }
 
-func (r *Repo) Load(name string) *fence.Record {
+func (r *Repo) LoadRecord(name string) *fence.Record {
 	var record fence.Record
 	var ok bool
 
@@ -136,10 +136,10 @@ func (r *Repo) create(dir int, name string, raw []byte) (made bool, err error) {
 	return true, durable.Write(file, raw, func() error { return r.sync(fd) })
 }
 
-// Write publishes a record by rename, so a reader never sees half of it. A
+// WriteRecord publishes a record by rename, so a reader never sees half of it. A
 // temporary that a crash leaves fences nothing and goes at the next fence
 // reconciliation.
-func (r *Repo) Write(record fence.Record) error {
+func (r *Repo) WriteRecord(record fence.Record) error {
 	raw, err := encode(record)
 	if err != nil {
 		return err

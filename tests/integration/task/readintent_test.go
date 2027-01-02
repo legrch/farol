@@ -1335,7 +1335,7 @@ func (s *ComputerIngress) resolveRead(ctx context.Context, operation string, in 
 		return readCatalogue{cmd.Policy, cmd.Profiles}, nil
 	},
 		func(intent.Capture) bool { return true })
-	out, err := resolver.Resolve(ctx, intentsvc.ResolveCommand{
+	out, err := resolver.ResolveSelection(ctx, intentsvc.ResolveSelectionCommand{
 		OperationID: operation,
 		Receipt:     in.Admission,
 		Digest:      sha256.Sum256(raw),

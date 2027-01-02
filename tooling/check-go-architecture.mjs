@@ -646,7 +646,8 @@ function nameReports(file, zone, tokens, report) {
       /^modules\/[^/]+\/infra\/repos\//u.test(inEngine(directory)) &&
       !refusedStems.has(stem) &&
       declarations(tokens).functions.some(
-        (fn) => exported(fn.name) && namesOperation(fn.name, stem),
+        (fn) =>
+          fn.receiver && exported(fn.name) && namesOperation(fn.name, stem),
       )
     ) &&
     !(
@@ -2788,8 +2789,8 @@ function operationReports(file, zone, tokens, parsed, report, add) {
   const directory = path.posix.dirname(file);
   if (zone.service)
     for (const fn of parsed.functions) {
-      if (!fn.receiver || !exported(fn.name)) continue;
-      if (receiverType(tokens, fn.receiver) !== "Service") continue;
+      const operation = operationOf(tokens, fn);
+      if (!operation) continue;
       const words = operationWords(fn.name);
       if (
         words.length < 2 ||
@@ -2799,8 +2800,9 @@ function operationReports(file, zone, tokens, parsed, report, add) {
         add(
           "GO_OPERATION_NAME",
           file,
-          `Service.${fn.name} must name a verb and its entity in camel case`,
+          `${operation.name} must name a verb and its entity in camel case`,
         );
+      if (!operation.method) continue;
       if (sessionPackages.has(directory)) continue;
       const params = splitList(tokens, fn.params);
       const input = params[1] ?? [];
@@ -3768,52 +3770,108 @@ function exportReports(directory, home, files, used, report) {
 }
 
 // ADR-0002: a method of a repository port names a verb and what the store keeps.
-// A value that another port hands out, a transaction or an open file, is named
-// by its type already, so its methods may keep one word. So may Close.
+// A value that a port method takes or hands out, a transaction or an open file,
+// is named by its type already, so its methods may keep one word. So may Close.
 function storeNameReports(files, report) {
-  const modules = new Map();
+  const types = new Map();
   for (const file of files) {
     const [module, rest] = file.name.split("/app/ports/");
     if (!rest) continue;
-    if (!modules.has(module))
-      modules.set(module, { handed: new Set(), own: [] });
-    const { handed, own } = modules.get(module);
     const { tokens } = file;
-    for (const { name, at } of typeSpecs(tokens)) {
-      const open = afterTypeParameters(tokens, at + 1);
-      const kind = tokens[open]?.value;
-      if (kind !== "struct" && kind !== "interface") continue;
-      const end = closing(tokens, open + 1);
-      if (kind === "struct") {
-        for (let k = open + 2; k < end; k++) handed.add(tokens[k].value);
-        continue;
-      }
-      for (const [start, to] of statements(tokens, open + 2, end)) {
-        if (tokens[start + 1]?.value !== "(") continue;
-        const close = closing(tokens, start + 1);
-        for (let k = close + 1; k < to; k++) handed.add(tokens[k].value);
-        for (let k = start + 2; k < close; k++)
-          if (tokens[k].value === "func" && tokens[k + 1]?.value === "(") {
-            const last = closing(tokens, k + 1);
-            for (k += 2; k < last; k++) handed.add(tokens[k].value);
-          }
-        if (rest.startsWith("repo/"))
-          own.push({ file: file.name, name, method: tokens[start].value });
-      }
+    const home = path.posix.dirname(file.name);
+    const near = new Map();
+    for (const { alias, specifier } of file.dependencies)
+      if (specifier.startsWith(`${modulePath}/${module}/app/ports/`))
+        near.set(alias, specifier.slice(modulePath.length + 1));
+    for (const [start, end] of specs(tokens, "type")) {
+      const name = tokens[start].value;
+      let from = afterTypeParameters(tokens, start + 1);
+      if (tokens[from]?.value === "=") from++;
+      types.set(`${home}.${name}`, {
+        file: file.name,
+        name,
+        tokens,
+        home,
+        near,
+        from,
+        end,
+        store: rest.startsWith("repo/"),
+      });
     }
   }
-  for (const { handed, own } of modules.values())
-    for (const { file, name, method } of own)
-      if (
-        !handed.has(name) &&
-        method !== "Close" &&
-        operationWords(method).length < 2
-      )
-        report(
-          "GO_PORT_METHOD",
-          file,
-          `${name}.${method} must name a verb and what the store keeps`,
-        );
+  const methodsOf = ({ tokens, from, end }) =>
+    tokens[from]?.value !== "interface"
+      ? []
+      : statements(tokens, from + 2, end - 1)
+          .filter(([at]) => tokens[at + 1]?.value === "(")
+          .map(([at, to]) => {
+            const last = closing(tokens, at + 1);
+            return {
+              name: tokens[at].value,
+              takes: [at + 2, last],
+              gives: [last + 1, to],
+            };
+          });
+  // The port types that a method of some port takes or gives: values that pass
+  // between a store and its caller, not stores.
+  const passed = new Set();
+  const follow = ({ tokens, home, near }, [start, end]) => {
+    for (let k = start; k < end; k++) {
+      const { value, kind } = tokens[k];
+      if (value === "func" && tokens[k + 1]?.value === "(") {
+        const last = closing(tokens, k + 1);
+        for (const each of listed(tokens, k + 2, last))
+          follow({ tokens, home, near }, each);
+        const to =
+          tokens[last + 1]?.value === "(" ? closing(tokens, last + 1) + 1 : end;
+        for (const each of answered(tokens, last + 1, to))
+          follow({ tokens, home, near }, each);
+        k = to - 1;
+      } else if (value === "struct" && tokens[k + 1]?.value === "{") {
+        const last = closing(tokens, k + 1);
+        for (const [at, to] of statements(tokens, k + 2, last)) {
+          // `A, B T` holds its type behind its names, an embedded type is all.
+          let held = at;
+          while (tokens[held + 1]?.value === ",") held += 2;
+          const next = tokens[held + 1];
+          const embedded =
+            held + 1 >= to ||
+            tokens[at].value === "*" ||
+            next.value === "." ||
+            next.kind === "string";
+          follow({ tokens, home, near }, [embedded ? at : held + 1, to]);
+        }
+        k = last;
+      } else if (value === "interface" && tokens[k + 1]?.value === "{")
+        k = closing(tokens, k + 1);
+      else if (kind === "identifier") {
+        const other = tokens[k + 1]?.value === ".";
+        const folder = other ? near.get(value) : home;
+        if (other) k += 2;
+        const key = `${folder}.${tokens[k].value}`;
+        const named = types.get(key);
+        if (!named || passed.has(key)) continue;
+        passed.add(key);
+        follow(named, [named.from, named.end]);
+      }
+    }
+  };
+  for (const port of types.values())
+    for (const { takes, gives } of methodsOf(port))
+      for (const each of [
+        ...listed(port.tokens, ...takes),
+        ...answered(port.tokens, ...gives),
+      ])
+        follow(port, each);
+  for (const [key, port] of types)
+    if (port.store && !passed.has(key))
+      for (const { name } of methodsOf(port))
+        if (name !== "Close" && operationWords(name).length < 2)
+          report(
+            "GO_PORT_METHOD",
+            port.file,
+            `${port.name}.${name} must name a verb and what the store keeps`,
+          );
 }
 
 // The services and capabilities of the modules. A capability is consumed through

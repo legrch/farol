@@ -3558,6 +3558,24 @@ func (s *session) End() {}
       check({ [file]: closeRegistry.replace("CloseRegistry", "CloseURL") })
         .status,
     ).toBe(0);
+    const handle = (head: string) =>
+      `package turn\nimport "context"\ntype ResolveCommand struct{ ID string }\ntype ResolveResult struct{ ID string }\nfunc ${head}(ctx context.Context, cmd ResolveCommand) (*ResolveResult, error) { return nil, nil }\n`;
+    for (const head of ["(resolution) Resolve", "Resolve"])
+      denied(
+        check({ [`${service}/resolve.go`]: handle(head) }),
+        "GO_OPERATION_NAME",
+        `${service}/resolve.go`,
+      );
+    expect(
+      reportsOf(
+        {
+          [`${service}/resolve.go`]: handle(
+            "(resolution) ResolveSelection",
+          ).replaceAll(/Resolve(?=Command|Result)/gu, "ResolveSelection"),
+        },
+        "GO_OPERATION_NAME",
+      ),
+    ).toEqual([]);
   });
 
   it("GO_SERVICE_EXTRA admits use cases and judges service folders only", () => {
@@ -4390,9 +4408,18 @@ type File interface{ Sync() error }
 type Lease interface{ Release() error }
 type Held struct{ Lease Lease }
 type Loose interface{ Release() error }
+type Config interface{ Save() error }
+type Guard interface{ Verify() error }
+type SaveWorkParams struct{ Guard Guard }
+type Works interface {
+\tLease(context.Context) (*Held, error)
+\tSaveWork(SaveWorkParams) error
+}
 `,
       [`${at}/client/task.go`]: `package client
 type Runner interface{ Run() error }
+type Model struct{ Config []byte }
+type Models interface{ Find(Config int) (Loose int, err error) }
 `,
       "apps/engine/modules/chat/app/ports/repo/task.go": `package repo
 type Work interface{ Commit() error }
@@ -4412,9 +4439,11 @@ type Work interface{ Commit() error }
         .sort(),
     ).toEqual([
       "chat Work.Commit must name a verb and what the store keeps",
+      "task Config.Save must name a verb and what the store keeps",
       "task Loose.Release must name a verb and what the store keeps",
       "task Tasks.Begin must name a verb and what the store keeps",
       "task Tasks.Save must name a verb and what the store keeps",
+      "task Works.Lease must name a verb and what the store keeps",
     ]);
   });
 
@@ -4425,6 +4454,8 @@ type Work interface{ Commit() error }
         "package task\nfunc (r *Repo) AppendEntries() error { return nil }\n",
       [`${at}/prune.go`]:
         "package task\nfunc (r *Repo) pruneEntries() error { return nil }\n",
+      [`${at}/trim.go`]:
+        "package task\nfunc TrimEntries() error { return nil }\n",
       [`${at}/mixed.go`]:
         "package task\nfunc (r *Repo) ReadEntries() error { return nil }\n",
       [enforcementFile]: enforcement({
@@ -4436,7 +4467,7 @@ type Work interface{ Commit() error }
         .filter(({ code }) => code === "GO_FILE_WORD")
         .map(({ file }) => file)
         .sort(),
-    ).toEqual([`${at}/mixed.go`, `${at}/prune.go`]);
+    ).toEqual([`${at}/mixed.go`, `${at}/prune.go`, `${at}/trim.go`]);
   });
 
   it("GO_DOMAIN_ENTITY keeps the fields of an entity private", () => {

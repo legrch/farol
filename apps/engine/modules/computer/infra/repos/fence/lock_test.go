@@ -25,9 +25,9 @@ func TestMain(m *testing.M) {
 		os.Exit(2)
 	}
 	if how == "mutation" {
-		_, err = repo.Mutation(context.Background(), 0)
+		_, err = repo.LockMutation(context.Background(), 0)
 	} else {
-		admission, failure := repo.Admission(context.Background(), how == "exclusive")
+		admission, failure := repo.LockAdmission(context.Background(), how == "exclusive")
 		err = failure
 		if admission != nil && admission.Busy {
 			os.Exit(3)
@@ -83,7 +83,7 @@ func TestAdmissionExcludesAcrossProcessesUntilTheHolderDies(t *testing.T) {
 	}{{"shared", true, false}, {"exclusive", false, false}} {
 		repo := fixture(t)
 		kill := hold(t, repo, held.how)
-		shared, err := repo.Admission(ctx, false)
+		shared, err := repo.LockAdmission(ctx, false)
 		if err != nil || shared.Busy == held.shared {
 			t.Fatal(held.how, "shared", shared, err)
 		}
@@ -92,11 +92,11 @@ func TestAdmissionExcludesAcrossProcessesUntilTheHolderDies(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if admission, err := repo.Admission(ctx, true); err != nil || !admission.Busy || admission.Lock != nil {
+		if admission, err := repo.LockAdmission(ctx, true); err != nil || !admission.Busy || admission.Lock != nil {
 			t.Fatal(held.how, "exclusive", admission, err)
 		}
 		kill()
-		admission, err := repo.Admission(ctx, true)
+		admission, err := repo.LockAdmission(ctx, true)
 		if err != nil || admission.Busy {
 			t.Fatal(held.how, "after the death", admission, err)
 		}
