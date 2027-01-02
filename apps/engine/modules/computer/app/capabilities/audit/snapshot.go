@@ -67,8 +67,8 @@ func (c *Capability) mark(writer string, labels []audit.Label) string {
 	sum := sha256.Sum256(append([]byte(*files), fields.Marshal(struct {
 		Writer string
 		Labels []audit.Label
-		Own    audit.Counters
-	}{writer, labels, c.own})...))
+		Own    audit.SavedCounters
+	}{writer, labels, audit.Saved(c.own)})...))
 	return string(sum[:])
 }
 
@@ -111,7 +111,7 @@ func (c *Capability) take(writer string) audit.Held {
 	out := audit.Held{
 		Rows:       read.Entries,
 		Entries:    audit.Written(read.Entries, last),
-		Counters:   fields.Marshal(read.Counters),
+		Counters:   fields.Marshal(audit.Saved(read.Counters)),
 		Corrupt:    read.Corrupt,
 		Incomplete: read.Incomplete,
 		Names:      audit.Names(labels),

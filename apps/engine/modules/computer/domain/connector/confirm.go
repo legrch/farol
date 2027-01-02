@@ -8,9 +8,9 @@ import (
 // Confirmation records that ChatGPT reached Farol over this tunnel with this
 // key. It grants nothing: every call is authorised on its own.
 type Confirmation struct {
-	TunnelID            string `json:"tunnelId"`
-	ConnectorGeneration uint64 `json:"connectorGeneration"`
-	ConfirmedAt         string `json:"confirmedAt"`
+	TunnelID            string
+	ConnectorGeneration uint64
+	ConfirmedAt         string
 }
 
 // Confirmed reports a confirmation of the tunnel and the connector generation

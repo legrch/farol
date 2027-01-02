@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -34,8 +35,8 @@ func TestADiagnosticsFileIsClosed(t *testing.T) {
 	}
 	written := `{"unmappedCodes":1,"rejectedMetadata":2,"recentRejections":[{"kind":"unparsed","issues":[{"path":"(root)","code":"custom"}]}],"writeFailures":3,"droppedEntries":4,"unrecordedUncertainEntries":5}`
 	value, ok = ParseCounters([]byte(written))
-	if !ok || string(fields.Marshal(value)) != written {
-		t.Fatalf("%s", fields.Marshal(value))
+	if !ok || string(fields.Marshal(Saved(value))) != written {
+		t.Fatalf("%s", fields.Marshal(Saved(value)))
 	}
 	for _, bad := range []string{`{}`, `{"writeFailures":1,"more":1}`, `{"writeFailures":-1}`, `[]`, `{"writeFailures":0,"recentRejections":[{},{}]}`} {
 		if _, ok := ParseCounters([]byte(bad)); ok {
@@ -190,6 +191,99 @@ func TestAPageIsCutAtItsRoomAndCarriesOn(t *testing.T) {
 		page, ok := Further([]Held{read}, cursor)
 		if ok != (want > 0) || ok && len(page.Entries) < want {
 			t.Error(cursor, ok)
+		}
+	}
+}
+
+func TestADiagnosticsFileIsReadByItsExactSpelling(t *testing.T) {
+	none := []Rejection{}
+	rejected := func(kind, path, code string) string {
+		return `{"writeFailures":0,"recentRejections":[{"kind":"` + kind + `","issues":[{"path":"` + path + `","code":"` + code + `"}]}]}`
+	}
+	long := func(n int) string { return strings.Repeat("a", n) }
+	one := func(kind, path, code string) Counters {
+		return Counters{RecentRejections: []Rejection{{
+			Kind: kind,
+			Issues: []Issue{{
+				Path: path,
+				Code: code,
+			}},
+		}}}
+	}
+	failed := func(count int64) Counters {
+		return Counters{
+			WriteFailures:    count,
+			RecentRejections: none,
+		}
+	}
+	for raw, want := range map[string]Counters{
+		`{"writeFailures":0}`:                       failed(0),
+		` { "writeFailures" : 7 } `:                 failed(7),
+		`{"writeFailures":-0}`:                      failed(0),
+		`{"writeFailures":2.0}`:                     failed(2),
+		`{"writeFailures":1e3}`:                     failed(1000),
+		`{"writeFailures":9007199254740991}`:        failed(9007199254740991),
+		`{"writeFailures":-1,"writeFailures":3}`:    failed(3),
+		`{"writeFailures":0,"recentRejections":[]}`: failed(0),
+		`{"writeFailures":0,"recentRejections":[{"kind":"","issues":[]}]}`: {RecentRejections: []Rejection{{
+			Kind:   "",
+			Issues: []Issue{},
+		}}},
+		rejected(long(80), long(120), long(40)): one(long(80), long(120), long(40)),
+	} {
+		got, ok := ParseCounters([]byte(raw))
+		if !ok || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %+v %v", raw, got, ok)
+		}
+	}
+	refused := []string{
+		``,
+		`null`,
+		`1`,
+		`"writeFailures"`,
+		`[]`,
+		`{"writeFailures":1`,
+		`{"writeFailures":1}{}`,
+		`{"droppedEntries":1}`,
+		`{"WriteFailures":1}`,
+		`{"writeFailures":1,"DroppedEntries":1}`,
+		`{"writeFailures":1,"more":1}`,
+		`{"writeFailures":1,"writeFailures":-1}`,
+		`{"writeFailures":-1}`,
+		`{"writeFailures":1.5}`,
+		`{"writeFailures":9007199254740992}`,
+		`{"writeFailures":1e400}`,
+		`{"writeFailures":"1"}`,
+		`{"writeFailures":true}`,
+		`{"writeFailures":{}}`,
+		`{"writeFailures":0,"recentRejections":{}}`,
+		`{"writeFailures":0,"recentRejections":""}`,
+		`{"writeFailures":0,"recentRejections":[null]}`,
+		`{"writeFailures":0,"recentRejections":[{"kind":"a"}]}`,
+		`{"writeFailures":0,"recentRejections":[{"issues":[]}]}`,
+		`{"writeFailures":0,"recentRejections":[{"kind":"a","issues":[],"more":1}]}`,
+		`{"writeFailures":0,"recentRejections":[{"Kind":"a","issues":[]}]}`,
+		`{"writeFailures":0,"recentRejections":[{"kind":null,"issues":[]}]}`,
+		`{"writeFailures":0,"recentRejections":[{"kind":1,"issues":[]}]}`,
+		`{"writeFailures":0,"recentRejections":[{"kind":"a","issues":null}]}`,
+		`{"writeFailures":0,"recentRejections":[{"kind":"a","issues":[null]}]}`,
+		`{"writeFailures":0,"recentRejections":[{"kind":"a","issues":[{"path":"p"}]}]}`,
+		`{"writeFailures":0,"recentRejections":[{"kind":"a","issues":[{"path":"p","Code":"c"}]}]}`,
+		`{"writeFailures":0,"recentRejections":[{"kind":"a","issues":[{"path":null,"code":"c"}]}]}`,
+		`{"writeFailures":0,"recentRejections":[{"kind":"a","issues":[{"path":"p","code":1}]}]}`,
+		`{"writeFailures":0,"recentRejections":[{"kind":"a","issues":[` + strings.Repeat(`{"path":"p","code":"c"},`, 4) + `{"path":"p","code":"c"}]}]}`,
+		`{"writeFailures":0,"recentRejections":[` + strings.Repeat(`{"kind":"a","issues":[]},`, 5) + `{"kind":"a","issues":[]}]}`,
+		rejected(long(81), "p", "c"),
+		rejected("a", long(121), "c"),
+		rejected("a", "p", long(41)),
+	}
+	for _, key := range []string{"unmappedCodes", "rejectedMetadata", "recentRejections", "droppedEntries", "unrecordedUncertainEntries"} {
+		refused = append(refused, `{"writeFailures":0,"`+key+`":null}`, `{"writeFailures":0,"`+key+`":-1}`)
+	}
+	refused = append(refused, `{"writeFailures":null}`)
+	for _, raw := range refused {
+		if got, ok := ParseCounters([]byte(raw)); ok || !reflect.DeepEqual(got, Counters{}) {
+			t.Errorf("%s accepted: %+v", raw, got)
 		}
 	}
 }

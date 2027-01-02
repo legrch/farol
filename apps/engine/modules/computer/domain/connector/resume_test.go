@@ -12,7 +12,7 @@ func TestShouldResumeAnswersLikeTheDesktop(t *testing.T) {
 		Launch launchRow     `json:"launch"`
 		Saved  restorableRow `json:"saved"`
 	}) any {
-		return map[string]any{"resume": ShouldResume(input.Launch.launch(), Restorable(input.Saved))}
+		return map[string]any{"resume": ShouldResume(input.Launch.launch(), input.Saved.restorable())}
 	})
 }
 
@@ -21,7 +21,7 @@ func TestRenewalOrderAnswersLikeTheDesktop(t *testing.T) {
 		Saved   restorableRow `json:"saved"`
 		BuildID string        `json:"buildId"`
 	}) any {
-		order, resume := RenewalOrder(input.Saved.Settings, input.BuildID, false)
+		order, resume := RenewalOrder(input.Saved.Settings.value(), input.BuildID, false)
 		if !resume {
 			t.Fatal("an admitted resume was skipped")
 		}

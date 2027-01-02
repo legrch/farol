@@ -26,104 +26,104 @@ const (
 
 // ClientSelection names the exact tunnel client executable the owner chose.
 type ClientSelection struct {
-	ExecutablePath   string `json:"executablePath"`
-	ExecutableSHA256 string `json:"executableSha256"`
-	Version          string `json:"version"`
-	Protocol         string `json:"protocol"`
+	ExecutablePath   string
+	ExecutableSHA256 string
+	Version          string
+	Protocol         string
 }
 
 // TunnelClient is a saved client selection.
 type TunnelClient struct {
 	ClientSelection
-	VerifiedAt string `json:"verifiedAt"`
+	VerifiedAt string
 }
 
 // AppSelection is the owner's ChatGPT app choice for one connector generation.
 // It routes a check and proves nothing.
 type AppSelection struct {
-	Name                string `json:"name"`
-	TunnelID            string `json:"tunnelId"`
-	ConnectorGeneration uint64 `json:"connectorGeneration"`
+	Name                string
+	TunnelID            string
+	ConnectorGeneration uint64
 }
 
 // RuntimeObservation is what one start or probe saw.
 type RuntimeObservation struct {
-	State              RuntimeState `json:"state"`
-	RuntimeGeneration  string       `json:"runtimeGeneration"`
-	ComputerGeneration uint64       `json:"computerGeneration"`
-	BuildID            string       `json:"buildId"`
+	State              RuntimeState
+	RuntimeGeneration  string
+	ComputerGeneration uint64
+	BuildID            string
 }
 
 // Runtime is a saved observation under the connector generation it saw.
 type Runtime struct {
 	RuntimeObservation
-	ConnectorGeneration uint64 `json:"connectorGeneration"`
-	ObservedAt          string `json:"observedAt"`
+	ConnectorGeneration uint64
+	ObservedAt          string
 }
 
 // Connector is the saved connector record. Confirmation is nil unless ChatGPT
 // called Farol over this tunnel with this key.
 type Connector struct {
-	Generation   uint64        `json:"generation"`
-	Profile      string        `json:"profile"`
-	TunnelID     *string       `json:"tunnelId"`
-	TunnelClient *TunnelClient `json:"tunnelClient"`
-	Credential   Credential    `json:"credential"`
-	ChatGPTApp   *AppSelection `json:"chatgptApp,omitempty"`
-	Runtime      *Runtime      `json:"runtime"`
-	Confirmation *Confirmation `json:"confirmed"`
+	Generation   uint64
+	Profile      string
+	TunnelID     *string
+	TunnelClient *TunnelClient
+	Credential   Credential
+	ChatGPTApp   *AppSelection
+	Runtime      *Runtime
+	Confirmation *Confirmation
 }
 
 // Readiness is the Connect setup step.
 type Readiness struct {
-	Visited        bool                  `json:"visited"`
-	Skipped        bool                  `json:"skipped"`
-	Configured     bool                  `json:"configured"`
-	Reachable      snapshot.Reachability `json:"reachable"`
-	NeedsAction    *string               `json:"needsAction"`
-	Unavailable    *string               `json:"unavailable"`
-	OutcomeUnknown bool                  `json:"outcomeUnknown"`
-	Recovery       string                `json:"recovery,omitempty"`
+	Visited        bool
+	Skipped        bool
+	Configured     bool
+	Reachable      snapshot.Reachability
+	NeedsAction    *string
+	Unavailable    *string
+	OutcomeUnknown bool
+	Recovery       string
 }
 
 // RootIdentity is the folder the owner approved, by device and inode.
 type RootIdentity struct {
-	Device string `json:"device"`
-	Inode  string `json:"inode"`
+	Device string
+	Inode  string
 }
 
 // AccessCheck is what the last folder check saw.
 type AccessCheck struct {
-	BuildID            string       `json:"buildId"`
-	ComputerGeneration uint64       `json:"computerGeneration"`
-	VerifiedAt         string       `json:"verifiedAt"`
-	RootIdentity       RootIdentity `json:"rootIdentity"`
+	BuildID            string
+	ComputerGeneration uint64
+	VerifiedAt         string
+	RootIdentity       RootIdentity
 }
 
 // Workspace is one approved folder. One saved before folder identities existed
 // has no RootIdentity and carries no authority. Only the resume rules read the
 // identity and the check.
 type Workspace struct {
-	WorkspaceID  string        `json:"workspaceId"`
-	RootIdentity *RootIdentity `json:"rootIdentity,omitempty"`
-	AccessCheck  *AccessCheck  `json:"accessCheck,omitempty"`
+	WorkspaceID  string
+	RootIdentity *RootIdentity
+	AccessCheck  *AccessCheck
 }
 
 // Computer is what the connector rules read of the Computer settings.
 // Verification is the Computer setup step's, not the connector's.
 type Computer struct {
-	Generation   uint64                 `json:"generation"`
-	Workspaces   []Workspace            `json:"workspaces"`
-	Verification *snapshot.Verification `json:"verified"`
+	Generation   uint64
+	Workspaces   []Workspace
+	Verification *snapshot.Verification
 }
 
 // Settings is one revision of the facts the connector rules read. The settings
 // writer applies the returned Delta. Times are canonical text from the caller.
 type Settings struct {
-	Revision  uint64    `json:"revision"`
-	Computer  Computer  `json:"computer"`
-	Connector Connector `json:"connector"`
-	Connect   Readiness `json:"connect"`
+	Revision  uint64
+	Computer  Computer
+	Connector Connector
+	Connect   Readiness
 }
 
 // RecordStatus is what became of one change of the connector record.
