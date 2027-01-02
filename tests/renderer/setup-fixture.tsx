@@ -1,10 +1,10 @@
 import { StrictMode, act, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, vi } from "vitest";
-import { Setup } from "../../apps/desktop/renderer/pages/setup/setup";
-import { Settings } from "../../apps/desktop/renderer/pages/settings/settings";
-import { Shell } from "../../apps/desktop/renderer/shell/shell";
-import { Services } from "../../apps/desktop/renderer/shell/services";
+import { Setup } from "../../apps/desktop/renderer/pages/setup/Setup";
+import { Settings } from "../../apps/desktop/renderer/pages/settings/Settings";
+import { Shell } from "../../apps/desktop/renderer/shell/Shell";
+import { Services } from "../../apps/desktop/renderer/shell/Services";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import type { RendererFacade } from "../../apps/desktop/renderer/contract/facade";
 import {

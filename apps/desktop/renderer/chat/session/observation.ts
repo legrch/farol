@@ -1,4 +1,4 @@
-import type { SignInPorts } from "./ports";
+import type { SignInPorts } from "./signin";
 import { commandAllowed } from "../../command/admission/allowed";
 import { refusalAnswered } from "../../computer/check/attempt";
 import type { Consequence } from "../../kit/change";

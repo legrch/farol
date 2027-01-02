@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { observeBoundChatGptAccount } from "./observation.ts";
-import type { PhysicalSurface } from "../../chatgpt/physical/port.ts";
+import type { PhysicalSurface } from "../../chatgpt/physical/surface.ts";
 
 // Host mechanics only. Page execution and native surfaces are explicit doubles;
 // the real page parser has its separate VM corpus. No provider/approval/Send.

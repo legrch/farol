@@ -2,7 +2,7 @@ import {
   ProductConfigurationCommandSchema,
   ProductConfigurationResultSchema,
 } from "../../../ipc/configuration/contract";
-import type { SignInPorts } from "./ports";
+import type { SignInPorts } from "./signin";
 
 const settleDelayMs = 2_500;
 

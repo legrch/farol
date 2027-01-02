@@ -11,7 +11,7 @@ import {
 } from "../operations/configuration";
 import { observeOperation } from "../operations/observe";
 import type { OperationsStore } from "../operations/store";
-import type { ChatgptConfigurationCommand } from "./ports";
+import type { ChatgptConfigurationCommand } from "./conversation";
 import type { createConfigurationChatgpt } from "./chatgpt";
 import type {
   ComputerConfigurationCommand,

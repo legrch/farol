@@ -16,7 +16,7 @@ import {
 import type { Entry } from "../../host/computer/facts";
 import type { RetainedConversation } from "../history/retained";
 import { createChatgptConversation } from "./conversation";
-import type { GoReadonlyConversation } from "../../settings/ports";
+import type { GoReadonlyConversation } from "../../settings/conversation";
 
 // Command routing, refusal order and effect order only; no Go core, ledger or
 // real ChatGPT page is involved.

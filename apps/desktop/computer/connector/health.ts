@@ -5,7 +5,7 @@ import {
   type ConnectorHealthCapture,
   type OwnerStoppedCapture,
 } from "./capture";
-import type { ConnectorSupervisorPorts } from "./ports";
+import type { ConnectorSupervisorPorts } from "./host";
 
 /** The health capture with its currency predicate. */
 export function connectorHealth(

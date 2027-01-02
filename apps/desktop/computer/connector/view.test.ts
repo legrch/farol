@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { channels } from "../../ipc/channels";
-import type { ConnectorSupervisorPorts } from "./ports";
+import type { ConnectorSupervisorPorts } from "./host";
 import { connectorHealth } from "./health";
 import { connectorStatus } from "./view";
 

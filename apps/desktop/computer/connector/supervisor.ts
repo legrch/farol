@@ -1,4 +1,4 @@
-import type { ConnectorSupervisorPorts } from "./ports";
+import type { ConnectorSupervisorPorts } from "./host";
 import { connectorHealth } from "./health";
 import { connectorStatus } from "./view";
 import { connectorWatch } from "./watch";

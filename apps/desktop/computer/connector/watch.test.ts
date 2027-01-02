@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { channels } from "../../ipc/channels";
 import type { ComputerConnectorReport } from "../../engine/bridge/wire";
-import type { ConnectorSupervisorPorts } from "./ports";
+import type { ConnectorSupervisorPorts } from "./host";
 import { connectionRuntime } from "./projection";
 import { connectorStatus } from "./view";
 import { connectorWatch } from "./watch";

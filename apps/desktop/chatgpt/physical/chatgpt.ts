@@ -13,7 +13,7 @@ import type {
   PhysicalPageObservation,
   PhysicalSubmission,
   PhysicalSurface,
-} from "./port";
+} from "./surface";
 import {
   failureSchema,
   rawObserveSchema,

@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import type { ChatGptRoute } from "../../chatgpt/route";
 import type { ProductConfigurationService } from "../../settings/product";
-import type { PendingChatGptReadonlyTask } from "../../settings/ports";
+import type { PendingChatGptReadonlyTask } from "../../settings/conversation";
 import type { DesktopGoCore } from "../../engine/host";
 import { taskFacts } from "../preview/facts";
 import type { PreparedTasks } from "../preview/prepared";

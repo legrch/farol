@@ -82,12 +82,12 @@ const legacyHostTypes = new Map([
   ["settings/composition.ts", "DesktopGoCore"],
   ["computer/connector/commands.ts", "DesktopGoCore"],
   ["computer/host.ts", "DesktopGoCore"],
-  ["settings/ports.ts", "DesktopGoCore"],
+  ["settings/conversation.ts", "DesktopGoCore"],
   ["settings/service.ts", "DesktopGoCore"],
   ["settings/support/commands.ts", "DesktopGoCore"],
   ["computer/connector/assembly.ts", "DesktopGoCore"],
   ["computer/connector/capture.ts", "DesktopGoCore"],
-  ["computer/connector/ports.ts", "DesktopGoCore"],
+  ["computer/connector/host.ts", "DesktopGoCore"],
   ["computer/connector/watch.ts", "DesktopGoCore"],
   ["chat/tabs/assembly.ts", "DesktopGoCore"],
 ]);
@@ -104,6 +104,8 @@ const boundaryTargets =
 const goModules = ["chat", "computer", "release", "task"];
 const bootLineBudget = 400;
 const word = /^[a-z][a-z0-9]*$/u;
+// A file is named after its theme, never after the kind of thing it holds.
+const kindNames = new Set(["port", "ports", "type", "types"]);
 const testName = /\.test\.[cm]?[jt]sx?$/u;
 const generatedHeader = /^\/\/ Generated .*DO NOT EDIT\./u;
 
@@ -212,6 +214,76 @@ function children(node, visit) {
         if (item && typeof item === "object") visit(item, node, key);
     } else if (child && typeof child === "object") visit(child, node, key);
   }
+}
+
+// The names of the components a file exports, one empty for a component that has
+// none. A component is a function, a class of React or what a call makes of
+// them, as memo does; a plain value or a name from another file is none.
+function componentsOf(ast) {
+  const values = new Map();
+  for (const statement of ast.program.body) {
+    const declared = statement.declaration ?? statement;
+    for (const { id, init } of declared.declarations ?? [])
+      values.set(id.name, init);
+    if (/^(?:Function|Class)Declaration$/u.test(declared.type))
+      values.set(declared.id?.name, declared);
+  }
+  const plain = (node) => {
+    while (/^(?:TS\w+|Parenthesized)Expression$/u.test(node?.type))
+      node = node.expression;
+    return node;
+  };
+  const component = (node, seen = new Set()) => {
+    const value = plain(node);
+    if (value?.type === "Identifier")
+      return (
+        values.has(value.name) &&
+        !seen.has(value.name) &&
+        component(values.get(value.name), seen.add(value.name))
+      );
+    return /^Class/u.test(value?.type)
+      ? /Component$/u.test(lastName(value.superClass))
+      : /^(?:Arrow)?Function|^CallExpression$/u.test(value?.type);
+  };
+  const nameOf = (node) => {
+    const value = plain(node);
+    return value?.type === "CallExpression"
+      ? nameOf(value.arguments[0])
+      : (value?.name ?? value?.id?.name ?? "");
+  };
+  const exported = ast.program.body.flatMap((statement) => {
+    const { type, declaration, source, exportKind } = statement;
+    if (source || exportKind === "type") return [];
+    if (type === "ExportDefaultDeclaration")
+      return [[nameOf(declaration), declaration]];
+    if (type !== "ExportNamedDeclaration") return [];
+    if (declaration)
+      return (declaration.declarations ?? [declaration]).map((made) => [
+        made.id?.name,
+        made.init ?? made,
+      ]);
+    return statement.specifiers
+      .filter((specifier) => specifier.exportKind !== "type")
+      .map(({ local, exported: { name } }) => [
+        name === "default" ? local.name : name,
+        local,
+      ]);
+  });
+  return [
+    ...new Set(
+      exported
+        .filter(
+          ([name, node]) =>
+            /^(?:[A-Z][A-Za-z0-9]*)?$/u.test(name) && component(node),
+        )
+        .map(([name]) => name),
+    ),
+  ];
+}
+
+// The last word of a name: Component of React.Component.
+function lastName(node) {
+  return node?.property?.name ?? node?.name ?? "";
 }
 
 // A file has behavior when it executes a statement at module level other
@@ -948,15 +1020,36 @@ export function checkArchitecture(root, options = {}) {
   }
 
   // File names, test pairing and the composition folders.
+  // A component file carries the name of its component, and so does its test.
   const named = new Map();
+  const components = new Set();
   for (const file of [...files, ...tests]) {
     const name = fileName(path.basename(file));
     named.set(file, name);
-    if (!word.test(name.stem))
+    const own = `${path.dirname(file)}/${name.stem}`;
+    const held =
+      !name.test && file.endsWith(".tsx")
+        ? componentsOf(syntax(file).ast)
+        : undefined;
+    if (held?.length) {
+      components.add(own);
+      if (!held.includes(name.stem))
+        report(
+          "TS_FILE_WORD",
+          relative(file),
+          `File name is not its component: ${name.stem} (${held.map((component) => component || "without a name").join(", ")})`,
+        );
+    } else if (!word.test(name.stem) && !(name.test && components.has(own)))
       report(
         "TS_FILE_WORD",
         relative(file),
         `File name is not one lowercase word: ${name.stem}`,
+      );
+    else if (kindNames.has(name.stem))
+      report(
+        "TS_FILE_WORD",
+        relative(file),
+        `File name says what it holds, not its theme: ${name.stem}`,
       );
   }
   const pairKey = (file) => `${path.dirname(file)}/${named.get(file).stem}`;

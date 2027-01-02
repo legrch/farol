@@ -9,7 +9,7 @@ import { projectReadConversation } from "../history/projection";
 import type {
   ConfigurationChatgptPorts,
   ChatgptConfigurationCommand,
-} from "../../settings/ports";
+} from "../../settings/conversation";
 import { ledgerFailure } from "../preview/ledger";
 
 type ConversationCommand = Extract<

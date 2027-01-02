@@ -1,8 +1,8 @@
 import { StrictMode, act, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Settings } from "../../apps/desktop/renderer/pages/settings/settings";
-import { UnresolvedSheet } from "../../apps/desktop/renderer/command/controls/sheet";
+import { Settings } from "../../apps/desktop/renderer/pages/settings/Settings";
+import { UnresolvedSheet } from "../../apps/desktop/renderer/command/controls/UnresolvedSheet";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import { unresolvedActions } from "../../apps/desktop/renderer/command/controls/unresolved";
 import { commandAllowed } from "../../apps/desktop/renderer/command/admission/allowed";
