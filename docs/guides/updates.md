@@ -15,6 +15,8 @@ A copy that can update itself shows a row about updates under **Version** in **S
 
 To update by hand, quit Farol, delete **Farol** from **Applications** in Finder and put the new **Farol.app** from the [latest release](https://github.com/legrch/farol/releases/latest) there. Open it and check **Version**.
 
+Farol does not keep an older version; if you want one, install it by hand from its [release](https://github.com/legrch/farol/releases).
+
 Do not delete the profile folder or the files in it. The public build is unsigned and not notarized; see [macOS security status](../start/installation.md#4-understand-the-macos-security-status).
 
 [User guides](README.md) · [Uninstall safely](uninstall.md)

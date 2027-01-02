@@ -18,6 +18,7 @@ import (
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
+	versionsjob "github.com/legrch/farol/apps/engine/modules/release/inbound/jobs/versions"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
 	"github.com/legrch/farol/pkg/profile"
@@ -37,6 +38,7 @@ func (r *container) ending() *draincap.Capability {
 		lifetime:  &r.lifetime,
 		computers: computers,
 		profile:   &r.profile,
+		removal:   &r.removal,
 	}
 	return draincap.New(complete(draincap.Deps{
 		Run:       shutdown,
@@ -55,10 +57,20 @@ type shutdownRun struct {
 	computers *computerOwners
 	lifetime  *desktoplifetime.Lifetime
 	profile   **profile.Qualified
+	removal   **versionsjob.Running
 }
 
 func (s shutdownRun) Close(release func() error) error {
-	return s.lifetime.Close(release)
+	return s.lifetime.Close(release, s.joinRemoval)
+}
+
+// joinRemoval waits for the removal of old versions, which the end of the
+// lifetime stops. What it ended with is dropped: a removal that failed or was
+// cut short neither fails the close nor is shown, and the next start tries
+// again.
+func (s shutdownRun) joinRemoval() error {
+	_ = desktoplifetime.Owned(*s.removal, (*versionsjob.Running).Join)()
+	return nil
 }
 
 func (s shutdownRun) CancelLifetime(context.Context) error {

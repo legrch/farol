@@ -36,7 +36,7 @@ identities. See [identity cutover](docs/identity-cutover.md).
   APIs, networking, filesystem, ambient clocks, or concrete infrastructure. `apps/engine/boot/`
   composes Go; `apps/desktop/boot/` composes the desktop.
 - Every call enters a Go module through `inbound`, one adapter for each kind of
-  caller: `rpc`, `cli` and `peers`. What is a call is described in `api/proto`
+  caller: `rpc`, `cli`, `jobs` and `peers`. What is a call is described in `api/proto`
   ([ADR-0007](docs/decisions/0007-every-entry-through-inbound.md)).
 - A neighbor is visible only through its Go `inbound/peers`, adapted by the
   consumer's `infra/peers`. Never import neighbor domain/app/infra. Peers

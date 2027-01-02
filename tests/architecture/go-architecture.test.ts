@@ -849,6 +849,22 @@ describe("the executable root Go architecture boundary", () => {
       ).status,
     ).toBe(0);
   });
+  it("lets a job reach its own use cases and no infrastructure", () => {
+    const job = "apps/engine/modules/release/inbound/jobs/versions";
+    for (const target of [
+      "apps/engine/modules/release/app/services/versions",
+      "apps/engine/modules/release/domain/versions",
+      "apps/engine/kernel/app/pkg/clock",
+      "pkg/limit",
+    ])
+      expect(edge(job, target).status, target).toBe(0);
+    for (const target of [
+      "apps/engine/modules/release/infra/repos/versions",
+      "apps/engine/modules/release/inbound/cli/launcher",
+      "gen/desktop/v1",
+    ])
+      denied(edge(job, target), "GO_LAYER_DIRECTION");
+  });
   it("keeps the call libraries out of every other layer", () => {
     for (const from of [
       "apps/engine/modules/computer/domain/authority",

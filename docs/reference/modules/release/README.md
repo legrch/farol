@@ -12,6 +12,15 @@ The desktop writes Quit frames on descriptor 7, and [update orders](update.md) o
 
 Launcher loss starts a 90-second deadline. If admission is still pending when it expires, the desktop ends immediately and leaves the run marker for recovery. Once Quit is armed, the deadline shares the record gate with Force Quit. A failed Quit frame on a watched launch also signals launcher loss. After loss the desktop skips Electron teardown and reports a clean end only for a fully recorded drain.
 
+## Old versions
+
+A profile folder can hold whole copies of other versions of Farol in `installed-updates`. Nothing reads them. The engine removes that folder without a question and without a copy, two minutes after it has started, through the job in `inbound/jobs/versions`.
+
+- There is a job only when the state directory of the launch is exactly `farol-state` in `Library/Application Support/io.github.legrch.farol` of the launch's home (`domain/versions`). Dev, Owner Preview and an engine run over another directory have none.
+- `infra/repos/versions` opens, lists and changes nothing else in the profile folder and follows no link. A link, a file or a folder of another account under that name is left as it is.
+- The folder goes entry by entry, and the folder of each version by itself, so the end of the engine waits for one version at most. The next start goes on with what is left.
+- A failure is not shown and is not retried in the same run. It does not end or fail the engine.
+
 ## Module documents
 
 - [Updates](update.md) covers the optional Sparkle client, the check schedule and the decision at Quit.

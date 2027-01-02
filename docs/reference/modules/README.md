@@ -7,7 +7,7 @@ acceptance limits.
 - [Computer](computer/README.md): access, admission, files and process execution.
 - [Chat](chat/README.md): turns, lifecycle, browser exchange and retained results.
 - [Task](task/README.md): coding-task control.
-- [Release](release/README.md): the desktop launcher and the signed package.
+- [Release](release/README.md): the desktop launcher, the signed package and the removal of old versions.
 
 Read [AGENTS.md](../../../AGENTS.md) for current ownership and checkpoint policy.
 Go source presence does not establish runtime activation, native qualification,
