@@ -28,8 +28,8 @@ func TestTheResumesCheckIsAnAdmittedChange(t *testing.T) {
 	// last look, it is told to the folders' owner.
 	release := func() {}
 	w.on["status"] = func() {
-		claimed, ok := s.deps.Slot.Claim()
-		if !ok {
+		claimed := s.deps.Slot.Claim()
+		if claimed == nil {
 			t.Fatal("the slot was taken")
 		}
 		release = claimed

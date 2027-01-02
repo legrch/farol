@@ -29,7 +29,7 @@ func (s *Service) Cancel(_ context.Context, cmd CancelCommand) (*CancelResult, e
 	if err != nil {
 		return nil, err
 	}
-	name, err := s.parts.NewID()
+	name, err := s.parts.IDs.NewID()
 	if err != nil {
 		return nil, ErrUnavailable
 	}

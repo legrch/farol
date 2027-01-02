@@ -33,12 +33,12 @@ func (s *Service) Probe(ctx context.Context, cmd ProbeCommand) (*ProbeResult, er
 	if code := chosen(ctx, judge, false); code != "" {
 		return &ProbeResult{Refused: code}, nil
 	}
-	owner, code := s.deps.Tunnel.Use(cmd.Host)
-	if code != "" {
-		return &ProbeResult{Refused: code}, nil
+	used := s.deps.Tunnel.Use(cmd.Host)
+	if used.Code != "" {
+		return &ProbeResult{Refused: used.Code}, nil
 	}
 	return s.job(func(ctx context.Context) Done {
-		probed, err := owner.Probe(ctx, cmd.Selection)
+		probed, err := used.Tunnel.Probe(ctx, cmd.Selection)
 		if err != nil {
 			return ended(err)
 		}

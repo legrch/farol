@@ -29,7 +29,7 @@ func TestQuitStaysClosed(t *testing.T) {
 // arrives: neither waits for the other, whatever else is under way.
 func TestAQuitIsPushedWhileADrainAsksInsideItsTurn(t *testing.T) {
 	c := open(t)
-	release, _ := c.Quiet()
+	release := c.Quiet()
 	var turn sync.Mutex
 	turn.Lock()
 	defer turn.Unlock()

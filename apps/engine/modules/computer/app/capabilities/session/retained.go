@@ -92,7 +92,12 @@ func (s *Capability[A]) join(slot *Slot[A], ceiling connector.ExecutionCeiling, 
 	if ceiling.Participant.Grant.Commands != authority.FullCommands {
 		return nil, nil
 	}
-	_, revoke := s.parts.Guard(slot.host, slot.publication, connector.PublicationFence(slot.publication))
+	guarded := s.parts.Guard(capabilityport.GuardParams{
+		Host:        slot.host,
+		Publication: slot.publication,
+		Fence:       connector.PublicationFence(slot.publication),
+	})
+	revoke := guarded.Revocation
 	guard, ok := revoke.(capabilityport.CurrentConnectorGuard)
 	if !ok {
 		if revoke != nil {

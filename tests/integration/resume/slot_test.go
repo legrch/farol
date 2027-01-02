@@ -23,11 +23,11 @@ func TestTheSlotHoldClaimsTheConnectorsOperation(t *testing.T) {
 	if hold.Busy() {
 		t.Fatal("held")
 	}
-	release, ok := hold.Claim()
-	if !ok || !hold.Busy() || !owner.Busy() {
+	release := hold.Claim()
+	if release == nil || !hold.Busy() || !owner.Busy() {
 		t.Fatal("not claimed")
 	}
-	if _, again := hold.Claim(); again {
+	if again := hold.Claim(); again != nil {
 		t.Fatal("it was given twice")
 	}
 	release()
@@ -55,7 +55,10 @@ func checks(t *testing.T, tried *slotcap.Capability) []checked {
 			folders, _ := foldersOver(a)
 			a.reading = during
 			// The owner's click carries no connector fact of its own.
-			result, err := folders.Folders.Verify(ctx, folder.Facts{}, authority.Verification{WorkspaceID: workspaceID})
+			result, err := folders.Folders.Verify(ctx, capabilityport.FolderVerifyParams{
+				Facts:        folder.Facts{},
+				Verification: authority.Verification{WorkspaceID: workspaceID},
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -79,7 +82,7 @@ func TestAStartAndADrainAreRefusedWhileACheckIsUnderWay(t *testing.T) {
 			if answer.Status != connector.RecordRefused || answer.Code != "CONNECTOR_ALREADY_RUNNING" || around.running {
 				t.Fatal(one.name, answer.Status, answer.Code)
 			}
-			if _, ok := around.s.Claim(); ok {
+			if release := around.s.Claim(); release != nil {
 				t.Fatal(one.name, "the drain took the slot")
 			}
 		})
@@ -122,7 +125,7 @@ func TestAStopRefusesNewHoldsButAllowsFolderVerification(t *testing.T) {
 	seat := slotcap.New(&sync.Mutex{})
 	stopped := seat.Stop()
 	seat.EndChecks()
-	if release, ok := seat.Hold(func() {}); ok || release != nil {
+	if release := seat.Hold(func() {}); release != nil {
 		t.Fatal("a hold began during stop")
 	}
 	verify := func() {
@@ -136,8 +139,8 @@ func TestAStopRefusesNewHoldsButAllowsFolderVerification(t *testing.T) {
 	}
 	verify()
 	stopped()
-	release, ok := seat.Hold(func() {})
-	if !ok {
+	release := seat.Hold(func() {})
+	if release == nil {
 		t.Fatal("a hold was refused after stop")
 	}
 	release()
@@ -188,7 +191,7 @@ func TestTheResumesFolderCheckIsNotRefusedByTheResumesOwnHolds(t *testing.T) {
 		// The drain, which took both holds, recorded the connection as owed.
 		owed = records.Current(ctx).Text("connectors.secureMcp.runtime.state")
 		// The check's own claim: a start is refused while it reads.
-		if _, ok := a.slot.Claim(); !ok {
+		if release := a.slot.Claim(); release == nil {
 			held++
 		}
 	}

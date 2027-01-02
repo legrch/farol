@@ -23,7 +23,7 @@ func TestBeforeTheFirstPushEveryAnswerIsTheCarefulOne(t *testing.T) {
 	if entered := c.Enter("one", host.ChatTask); entered != host.Closed {
 		t.Fatal(entered)
 	}
-	if _, ok := c.Quiet(); ok {
+	if release := c.Quiet(); release != nil {
 		t.Fatal("quiet over an unknown desktop")
 	}
 	// A counter of zero is a first push too.
@@ -40,7 +40,7 @@ func TestEveryOwnerReadsTheSameFacts(t *testing.T) {
 	if _, err := c.Resources(context.Background()); err == nil {
 		t.Fatal("resources before the first push")
 	}
-	if _, ok := c.Quiet(); ok {
+	if release := c.Quiet(); release != nil {
 		t.Fatal("quiet before the first push")
 	}
 	c.Push(1, host.Snapshot{Fresh: true,
@@ -57,8 +57,8 @@ func TestEveryOwnerReadsTheSameFacts(t *testing.T) {
 	}) {
 		t.Fatal(named, err)
 	}
-	release, ok := c.Quiet()
-	if !ok {
+	release := c.Quiet()
+	if release == nil {
 		t.Fatal("not quiet")
 	}
 	release()
@@ -68,7 +68,7 @@ func TestEveryOwnerReadsTheSameFacts(t *testing.T) {
 	}
 	c.Leave("one")
 	c.Push(2, host.Snapshot{Quit: true})
-	if _, ok := c.Quiet(); ok {
+	if release := c.Quiet(); release != nil {
 		t.Fatal("a drain after Quit")
 	}
 }

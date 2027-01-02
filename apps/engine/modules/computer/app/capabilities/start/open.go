@@ -3,9 +3,8 @@ package start
 import (
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
@@ -29,7 +28,7 @@ func (a *attempt) open(held connector.Settings, selected tunnel.Executable, refe
 	if err != nil {
 		return a.end(domain.ErrConnectorStart)
 	}
-	request := capabilityport.OpenRequest{
+	request := capabilityport.StartSessionOpenParams{
 		RequestID:           deps.NewID(),
 		OperationID:         deps.NewID(),
 		RuntimeID:           runtimeID,
@@ -49,7 +48,10 @@ func (a *attempt) open(held connector.Settings, selected tunnel.Executable, refe
 	if !a.permitted() {
 		return a.withdrawn()
 	}
-	if err := deps.Lifecycle.Prepare(a.kept, opened.LaunchSHA256, a.seen); err != nil {
+	if err := deps.Lifecycle.Prepare(a.kept, capabilityport.LifecyclePrepareParams{
+		Digest: opened.LaunchSHA256,
+		Seen:   a.seen,
+	}); err != nil {
 		// The Stop which withdrew this start outranks its preparation.
 		if !a.permitted() {
 			return a.withdrawn()
@@ -64,7 +66,7 @@ func (a *attempt) open(held connector.Settings, selected tunnel.Executable, refe
 
 // unopened classifies the end of an open. An unknown one keeps its identities as
 // the sticky runtime generation, and is never opened again.
-func (a *attempt) unopened(err error, request capabilityport.OpenRequest) capabilityport.ConnectionAnswer {
+func (a *attempt) unopened(err error, request capabilityport.StartSessionOpenParams) capabilityport.ConnectionAnswer {
 	var failed *domain.OpenError
 	if !errors.As(err, &failed) {
 		failed = &domain.OpenError{Unknown: true}

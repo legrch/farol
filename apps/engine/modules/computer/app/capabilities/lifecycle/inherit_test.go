@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 )
 
 // The successor of a run whose drain its start has proven is past that run's
@@ -28,7 +30,10 @@ func TestTheSuccessorOfADrainedRunPassesItsStop(t *testing.T) {
 		}
 	}
 	expected("a member lives", nil, true)
-	if err := earlier.Leave(ctx, member, false); err != nil {
+	if err := earlier.Leave(ctx, capabilityport.LeaveParams{
+		Member:            member,
+		EffectsUnresolved: false,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	expected("the drain was not proven", errDisk, true)

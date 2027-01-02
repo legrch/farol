@@ -19,6 +19,7 @@ import (
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	executioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	computercapabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
@@ -32,15 +33,15 @@ import (
 	budgetcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	profilecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
 	turncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
-	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	taskcapabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	taskclientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	profileclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/profile"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
 	taskpublicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
-	childrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/child"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -205,7 +206,10 @@ func (s *ComputerIngress) Publish(ctx context.Context, operation string, in publ
 			Renewable:        in.Renewable,
 		}, nil
 	}
-	out, err := s.root.Publish(ctx, operation, prepare)
+	out, err := s.root.Publish(ctx, computercapabilityport.DocumentPublishParams{
+		Operation: operation,
+		Prepare:   prepare,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -229,7 +233,7 @@ func shareChat(chat *container.ChatIngress, computer *ComputerIngress) error {
 // TaskProfile is the product's profile beside the journal, clients and lifetime
 // that a test gave it.
 type TaskProfile struct {
-	capabilityport.Profile
+	taskcapabilityport.Profile
 	gate     sync.Mutex
 	closed   atomic.Bool
 	peer     wire.Context
@@ -237,7 +241,7 @@ type TaskProfile struct {
 	chat     *container.ChatIngress
 	journal  *admissioncap.Profile
 	clients  *codexclient.ProfileClients
-	owners   map[string]capabilityport.ProfileOwner
+	owners   map[string]taskcapabilityport.ProfileOwner
 	routes   map[task.CurrentBinding]*admissioncap.Route
 	original taskclientport.ProfileClient
 	// opened counts the clients that the lifetime asked for.
@@ -248,11 +252,11 @@ type TaskProfile struct {
 
 // Observe the fixture's own factories without exposing handles through inspection.
 type observedJournal struct {
-	capabilityport.ProfileJournal
+	taskcapabilityport.ProfileJournal
 	profile *TaskProfile
 }
 
-func (j observedJournal) Owner(id string) (capabilityport.ProfileOwner, error) {
+func (j observedJournal) Owner(id string) (taskcapabilityport.ProfileOwner, error) {
 	owner, err := j.ProfileJournal.Owner(id)
 	if err != nil {
 		return nil, err
@@ -262,11 +266,11 @@ func (j observedJournal) Owner(id string) (capabilityport.ProfileOwner, error) {
 }
 
 type observedOwner struct {
-	capabilityport.ProfileOwner
+	taskcapabilityport.ProfileOwner
 	profile *TaskProfile
 }
 
-func (o observedOwner) Select(scope task.CurrentBinding) (capabilityport.SelectedJournal, error) {
+func (o observedOwner) Select(scope task.CurrentBinding) (taskcapabilityport.SelectedJournal, error) {
 	route, err := o.ProfileOwner.Select(scope)
 	if err == nil {
 		o.profile.routes[scope], _ = route.(*admissioncap.Route)
@@ -299,7 +303,7 @@ func newTaskProfile(peer wire.Context, owner string, chat *container.ChatIngress
 		},
 		clients: clients,
 	}
-	p.owners = make(map[string]capabilityport.ProfileOwner)
+	p.owners = make(map[string]taskcapabilityport.ProfileOwner)
 	p.routes = make(map[task.CurrentBinding]*admissioncap.Route)
 	turns, err := turncap.New(providerclient.NewProgress, budgetcap.New(time.Now, context.WithDeadline))
 	if err != nil {
@@ -310,16 +314,15 @@ func newTaskProfile(peer wire.Context, owner string, chat *container.ChatIngress
 		OwnerID:           owner,
 		ProfileID:         peer.ProfileId,
 		BackendGeneration: peer.BackendGeneration,
-		Bound:             func() bool { return parentpeer.Bound(peer, owner, chat, envelope.ValidateValue, envelope.ValidID) },
+		Parent:            parentpeer.New(peer, owner, chat, envelope.ValidateValue, envelope.ValidID),
 		Journal:           observedJournal{p.journal, p},
 		Clients:           observedClients{p},
 		Gate:              &p.gate,
 		Closed:            &p.closed,
-		Turns: handoffBuild(func(input capabilityport.BuildParams) (capabilityport.HandoffTurn, error) {
+		Turns: handoffBuild(func(input taskcapabilityport.BuildParams) (taskcapabilityport.HandoffTurn, error) {
 			return p.build(input)
 		}),
-		NewFlag: func() taskclientport.ProfileFlag { return &atomic.Bool{} },
-		Missing: childrepo.Missing,
+		Flags: profileclient.New(),
 	})
 	if err != nil {
 		panic(err)

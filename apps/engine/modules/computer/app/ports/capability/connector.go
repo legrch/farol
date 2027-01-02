@@ -8,6 +8,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
+type WithConnectorCurrentParams struct {
+	Host    connector.Host
+	Inspect func(bool) error
+}
+
 // CurrentConnectorGuard is mandatory, root-selected and synchronous; its entry
 // performs no IO. It serializes host/settings fences with inspect exactly once.
 // Only MutationRequest.WithPublication may perform bounded final native file
@@ -21,7 +26,12 @@ import (
 // or the connector owner. Neither inspect nor the guard may reenter these owners.
 // Authentication, physical host qualification and shutdown remain root duties.
 type CurrentConnectorGuard interface {
-	WithConnectorCurrent(context.Context, connector.Host, func(bool) error) error
+	WithConnectorCurrent(context.Context, WithConnectorCurrentParams) error
+}
+
+type WithdrawConnectorForStopParams struct {
+	ParentID      string
+	ParticipantID string
 }
 
 // ConnectorLaunch is constructor-only input. Root mints the admission SessionID,
@@ -66,5 +76,5 @@ type ConnectorJournal interface {
 	PublishConnector(context.Context, ConnectorLaunch) (ConnectorPublication, error)
 	ResumeConnector(context.Context, ConnectorLaunch) (ConnectorPublication, error)
 	WithdrawConnector(context.Context, string) error
-	WithdrawConnectorForStop(ctx context.Context, parentID, participantID string) error
+	WithdrawConnectorForStop(context.Context, WithdrawConnectorForStopParams) error
 }

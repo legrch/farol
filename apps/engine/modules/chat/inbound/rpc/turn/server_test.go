@@ -37,6 +37,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	browserclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/browser"
+	identityclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/identity"
 	modelclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	resultrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
@@ -65,7 +66,7 @@ func newTurns(service *lifecyclecap.Capability, peer wire.Context, holder string
 		Owners:            approvalcap.Owners{Gate: func() owner.Gate { return &sync.Mutex{} }},
 		Consent:           consentcap.New(modelclient.Client{}),
 		Clock:             &accountClock{now: 1},
-		NewID:             envelope.NewID,
+		IDs:               identityclient.New(envelope.NewID),
 		Gate:              &sync.Mutex{},
 		Pages:             &sync.Mutex{},
 	}
@@ -473,12 +474,12 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, holder owner.Gate, ch
 	}
 	minted := &[]string{}
 	choose = append(choose, func(parts *turncap.Deps) {
-		newID := parts.NewID
-		parts.NewID = func() (string, error) {
-			id, err := newID()
+		ids := parts.IDs
+		parts.IDs = identityclient.New(func() (string, error) {
+			id, err := ids.NewID()
 			*minted = append(*minted, id)
 			return id, err
-		}
+		})
 	})
 	live, turns, err := newTurns(service, wire.Context{
 		ProfileId:         scope.ProfileID,

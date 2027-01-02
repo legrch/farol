@@ -27,7 +27,7 @@ func (c *Capability) enter(in capabilityport.HandoffScope, operation string) (*o
 	if record.served.operation != "" {
 		return nil, false, domain.ErrUnavailable
 	}
-	record.served.operation, record.served.sent = operation, c.d.NewFlag()
+	record.served.operation, record.served.sent = operation, c.d.Flags.NewFlag()
 	selected := record.turns[in.Turn]
 	selected.authority = c.asking(in.Grant, in.Turn.TaskID, operation)
 	record.turns[in.Turn] = selected

@@ -8,6 +8,7 @@ import (
 
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
 	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
@@ -115,16 +116,19 @@ func TestOwnerStoppedHealthRefusesMissingCrossedOrObsoleteOrigin(t *testing.T) {
 	s, _, _, _, _ := connectorMutationFixture(t)
 	binding := connectorEndpointOf(t, s).opened(t).Endpoint.Binding
 	var disposition string
-	if _, err := s.Service.Close(context.Background(), connector.CloseCommand{
-		OperationID: "foreign-stop",
-		Binding:     binding,
-		Ordinary:    false,
-		OwnerStop:   true,
-		OwnerID:     "foreign",
-		ComputerID:  s.root.computerID,
-	}, func(recovery string) (string, error) {
-		disposition = recovery
-		return "digest", nil
+	if _, err := s.Service.Close(context.Background(), capabilityport.StartSessionsCloseParams{
+		Command: connector.CloseCommand{
+			OperationID: "foreign-stop",
+			Binding:     binding,
+			Ordinary:    false,
+			OwnerStop:   true,
+			OwnerID:     "foreign",
+			ComputerID:  s.root.computerID,
+		},
+		Acknowledge: func(recovery string) (string, error) {
+			disposition = recovery
+			return "digest", nil
+		},
 	}); err != nil {
 		t.Fatal(err)
 	}

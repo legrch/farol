@@ -3,8 +3,8 @@ package session
 import (
 	"context"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // Close closes the current slot of exactly the given binding. An original
@@ -14,7 +14,10 @@ import (
 // error, and every later Close returns that error without new IO. acknowledge
 // records the recovery disposition and returns the digest while the closed slot
 // is still guarded; the answer is that disposition.
-func (s *Capability[A]) Close(ctx context.Context, cmd connector.CloseCommand, acknowledge func(string) (string, error)) (string, error) {
+func (s *Capability[A]) Close(ctx context.Context, params capabilityport.StartSessionsCloseParams) (string, error) {
+	cmd := params.Command
+	acknowledge := params.Acknowledge
+
 	// Read before the wait: a ledger composed meanwhile is not the origin's.
 	ledger := s.home.Ledger()
 	if err := s.enter(ctx); err != nil {

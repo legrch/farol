@@ -8,15 +8,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-	"github.com/legrch/farol/tests/support/changes"
-
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
+	"github.com/legrch/farol/tests/support/changes"
 )
 
 // world is every owner around the connection, in memory. It notes each effect in
@@ -163,15 +162,19 @@ func (w *world) Stop() func() {
 	return func() { w.set(func() { w.withheld-- }) }
 }
 
-func (w *world) ReserveKeyChange(context.Context) (func(), connector.Recorded) {
+func (w *world) ReserveKeyChange(context.Context) *capabilityport.ReserveKeyChangeResult {
 	w.note("reserve")
 	if w.taken {
-		return nil, connector.Recorded{
-			Status: connector.RecordRefused,
-			Code:   "AUTHORITY_CHANGE_IN_PROGRESS",
+		return &capabilityport.ReserveKeyChangeResult{
+			Recorded: connector.Recorded{
+				Status: connector.RecordRefused,
+				Code:   "AUTHORITY_CHANGE_IN_PROGRESS",
+			},
 		}
 	}
-	return func() { w.note("release") }, connector.Recorded{}
+	return &capabilityport.ReserveKeyChangeResult{
+		Release: func() { w.note("release") },
+	}
 }
 
 func (w *world) Configure(_ context.Context, change capabilityport.KeyChange) capabilityport.KeyAnswer {
@@ -289,7 +292,10 @@ func (s starts) Observe(ctx context.Context) []connection.Report {
 	}
 }
 
-func (s starts) Inherit(restarts connector.Restarts, successor bool) {
+func (s starts) Inherit(params capabilityport.InheritParams) {
+	restarts := params.Restarts
+	successor := params.Successor
+
 	if successor || restarts != (connector.Restarts{}) {
 		s.note("inherit")
 	}
@@ -352,7 +358,7 @@ func (r resumes) Suspend() { r.note("suspend") }
 
 func (r resumes) Wake() { r.note("wake") }
 
-func (r resumes) View(context.Context) (connector.FolderCheck, bool) {
+func (r resumes) View(context.Context) *capabilityport.ViewResult {
 	r.mu.Lock()
 	viewing := r.viewing
 	r.mu.Unlock()
@@ -361,7 +367,9 @@ func (r resumes) View(context.Context) (connector.FolderCheck, bool) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return "", r.restoring
+	return &capabilityport.ViewResult{
+		Restoring: r.restoring,
+	}
 }
 
 func (w *world) Timer(time.Duration) (<-chan time.Time, func() bool) {

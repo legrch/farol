@@ -4,8 +4,7 @@ import (
 	"context"
 	"strconv"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 )
 
 // Amend replaces, in place, what the named publication carries for another
@@ -13,7 +12,10 @@ import (
 // publication stays bound. A publication that was withdrawn or replaced is left
 // alone. It answers whether the publication carries the new selection. choose
 // runs outside every gate.
-func (s *Capability) Amend(ctx context.Context, publication identity.Publication, choose func(context.Context, authority.Approval) (any, error)) (bool, error) {
+func (s *Capability) Amend(ctx context.Context, params capabilityport.AmendParams) (bool, error) {
+	publication := params.Publication
+	choose := params.Choose
+
 	if ctx == nil || ctx.Err() != nil || choose == nil {
 		return false, s.unavailable()
 	}

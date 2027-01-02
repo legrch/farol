@@ -46,7 +46,10 @@ func (s *Capability) Unavailable() error {
 // part of it. inspect takes none of those gates again. It performs no IO but
 // the bounded final publications capability.CurrentConnectorGuard names; a renewal's
 // check reads the record under the gates already held.
-func (g *Guard) WithConnectorCurrent(ctx context.Context, host connector.Host, inspect func(bool) error) error {
+func (g *Guard) WithConnectorCurrent(ctx context.Context, params capabilityport.WithConnectorCurrentParams) error {
+	host := params.Host
+	inspect := params.Inspect
+
 	if ctx == nil || inspect == nil {
 		return g.root.Unavailable()
 	}

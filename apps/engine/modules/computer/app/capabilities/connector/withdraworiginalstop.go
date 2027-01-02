@@ -2,6 +2,8 @@ package connector
 
 import (
 	"context"
+
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 )
 
 // WithdrawOriginalStop consumes the existing connector participant exactly
@@ -19,7 +21,10 @@ func (c *Capability) WithdrawOriginalStop(ctx context.Context, parentID string) 
 	c.phase = withdrawn
 	id := c.binding.ParticipantID
 	c.gate.Unlock()
-	if err := c.journal.WithdrawConnectorForStop(ctx, parentID, id); err != nil {
+	if err := c.journal.WithdrawConnectorForStop(ctx, capabilityport.WithdrawConnectorForStopParams{
+		ParentID:      parentID,
+		ParticipantID: id,
+	}); err != nil {
 		return classify(err)
 	}
 	c.gate.Lock()

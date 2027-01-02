@@ -31,7 +31,7 @@ func (r *Service) Acknowledge(ctx context.Context, cmd AcknowledgeCommand) (*Ack
 	}
 	// Missing/unknown cleanup never becomes an ACK, including when a late
 	// original process supplies exit proof after the first deadline.
-	if err := d.Release(); err != nil {
+	if err := d.Drain.Handoff(); err != nil {
 		return nil, err
 	}
 	ack, err := d.Owner.Acknowledge(ctx, handoff.ACK{Publication: *published})

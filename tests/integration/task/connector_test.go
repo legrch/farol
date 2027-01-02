@@ -64,7 +64,7 @@ func (j readConnectorJournal) PublishConnector(ctx context.Context, in computerc
 func (readConnectorJournal) ResumeConnector(context.Context, computercapabilityport.ConnectorLaunch) (computercapabilityport.ConnectorPublication, error) {
 	return computercapabilityport.ConnectorPublication{}, errors.New("unexpected resume")
 }
-func (readConnectorJournal) WithdrawConnectorForStop(context.Context, string, string) error {
+func (readConnectorJournal) WithdrawConnectorForStop(context.Context, computercapabilityport.WithdrawConnectorForStopParams) error {
 	return errors.New("unexpected original stop")
 }
 func (j readConnectorJournal) WithdrawConnector(_ context.Context, id string) error {

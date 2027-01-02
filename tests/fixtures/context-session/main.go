@@ -33,6 +33,7 @@ import (
 	leaseclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
 	sessionrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -79,7 +80,10 @@ func member(directory string, methods map[string]envelope.Method) (func(), error
 		}
 		seen, err := launch.Revision(ctx)
 		if err == nil {
-			err = launch.Prepare(ctx, body.Digest, seen)
+			err = launch.Prepare(ctx, capabilityport.LifecyclePrepareParams{
+				Digest: body.Digest,
+				Seen:   seen,
+			})
 		}
 		if err != nil {
 			return nil, err
@@ -157,7 +161,7 @@ func lay(directory, left string) error {
 // made answers the identities of the laid task.
 type made []string
 
-func (m *made) New() (string, error) {
+func (m *made) NewID() (string, error) {
 	next := (*m)[0]
 	*m = (*m)[1:]
 	return next, nil
@@ -173,7 +177,7 @@ func live(directory string, contexts *continuitycap.Capability) (*registrysvc.Se
 	parts := registrysvc.Deps{
 		Ready:    func(context.Context) bool { return true },
 		Now:      clock.System{}.Now,
-		NewID:    (&made{LeftTask, "session-left", "turn-left"}).New,
+		IDs:      (&made{LeftTask, "session-left", "turn-left"}),
 		Log:      silent{},
 		Gate:     &sync.Mutex{},
 		Contexts: contexts,

@@ -89,8 +89,8 @@ func TestThePushAndTheEntriesOverTheWire(t *testing.T) {
 	}
 	s.ok("computer.desktop.leave", `{"operationId":"task"}`, `{}`)
 	s.ok("computer.desktop.leave", `{"operationId":"task"}`, `{}`)
-	release, ok := s.owner.Quiet()
-	if !ok || release == nil {
+	release := s.owner.Quiet()
+	if release == nil {
 		t.Fatal("still entered")
 	}
 	defer release()

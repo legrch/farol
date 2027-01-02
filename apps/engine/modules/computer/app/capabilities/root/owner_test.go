@@ -60,11 +60,21 @@ func launch() capabilityport.ConnectorLaunch {
 func TestOwnerIsBuiltOverTheGuardOfTheSlot(t *testing.T) {
 	f := newFixture(t)
 	c := New(f.dependencies())
-	parts, _ := c.Guard(connector.Host{}, identity.Publication{}, 1)
-	if owner, err := c.Owner(parts, capabilityport.ConnectorLaunch{}); owner != nil || err == nil || parts.Owner != nil {
+	parts := c.Guard(capabilityport.GuardParams{
+		Host:        connector.Host{},
+		Publication: identity.Publication{},
+		Fence:       1,
+	}).Attachment
+	if owner, err := c.Owner(capabilityport.OwnerParams[*Parts[methods]]{
+		Attachment: parts,
+		Launch:     capabilityport.ConnectorLaunch{},
+	}); owner != nil || err == nil || parts.Owner != nil {
 		t.Fatal("a refused launch wrote an owner", owner, err, parts.Owner)
 	}
-	owner, err := c.Owner(parts, launch())
+	owner, err := c.Owner(capabilityport.OwnerParams[*Parts[methods]]{
+		Attachment: parts,
+		Launch:     launch(),
+	})
 	if err != nil || owner == nil || parts.Owner == nil || owner != any(parts.Owner) {
 		t.Fatal("owner of the slot", err)
 	}

@@ -25,7 +25,10 @@ var _ capabilityport.DocumentPublication = (*Capability)(nil)
 // only when its outcome is unknown; an unconfirmed Store state or a receipt
 // digest failure poisons it. A known effect that crossed a withdrawal leaves
 // the root unknown and installs nothing.
-func (s *Capability) Publish(ctx context.Context, operation string, prepare func(context.Context) (*publication.Prepared, error)) (identity.Publication, error) {
+func (s *Capability) Publish(ctx context.Context, params capabilityport.DocumentPublishParams) (identity.Publication, error) {
+	operation := params.Operation
+	prepare := params.Prepare
+
 	s.effects.Lock()
 	defer s.effects.Unlock()
 	if s.retiring || ctx == nil || ctx.Err() != nil || prepare == nil {

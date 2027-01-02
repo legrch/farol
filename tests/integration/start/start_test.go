@@ -285,22 +285,22 @@ func (r records) Record(ctx context.Context, change request.Change) connector.Re
 
 // The reservation and the slot.
 
-func (d *desktop) HoldStart(context.Context) (func(), bool) {
+func (d *desktop) HoldStart(context.Context) func() {
 	if d.reservationHeld {
-		return nil, false
+		return nil
 	}
 	d.reservationHeld = true
-	return func() { d.reservationHeld = false }, true
+	return func() { d.reservationHeld = false }
 }
 func (d *desktop) Held(context.Context) bool   { return d.reservationHeld }
 func (d *desktop) Stands(context.Context) bool { return d.reservationHeld }
 
-func (d *desktop) Claim() (func(), bool) {
+func (d *desktop) Claim() func() {
 	if d.slotHeld {
-		return nil, false
+		return nil
 	}
 	d.slotHeld = true
-	return func() { d.slotHeld = false }, true
+	return func() { d.slotHeld = false }
 }
 func (d *desktop) Busy() bool    { return d.slotHeld }
 func (d *desktop) Claimed() bool { return d.slotHeld }
@@ -325,7 +325,9 @@ func (d *desktop) Revision(context.Context) (connector.StartRevision, error) {
 		Stop:     d.stops,
 	}, nil
 }
-func (d *desktop) Prepare(_ context.Context, _ string, seen connector.StartRevision) error {
+func (d *desktop) Prepare(_ context.Context, params capabilityport.LifecyclePrepareParams) error {
+	seen := params.Seen
+
 	how := d.note("prepare", "")
 	if seen.Stop != d.stops {
 		how = "stopped"
@@ -367,7 +369,7 @@ type session struct {
 	d *desktop
 }
 
-func (s session) Open(_ context.Context, asked capabilityport.OpenRequest) (capabilityport.Opened, error) {
+func (s session) Open(_ context.Context, asked capabilityport.StartSessionOpenParams) (capabilityport.Opened, error) {
 	d := s.d
 	detail := asked.IntentDigest[:16]
 	if asked.RecoveryFrom != nil {
@@ -401,19 +403,23 @@ func (s session) Open(_ context.Context, asked capabilityport.OpenRequest) (capa
 	}, nil
 }
 
-func (s session) Binding() (identity.Binding, bool) {
+func (s session) Binding() *identity.Binding {
 	if s.d.binding == nil {
-		return identity.Binding{}, false
+		return nil
 	}
-	return *s.d.binding, true
+	binding := *s.d.binding
+	return &binding
 }
-func (session) LimitReached(context.Context) (time.Time, bool) { return time.Time{}, false }
+func (session) LimitReached(context.Context) *time.Time { return nil }
 
 func (s session) Last() connector.Session {
-	binding, open := s.Binding()
+	binding := s.Binding()
+	if binding == nil {
+		return connector.Session{}
+	}
 	return connector.Session{
-		Binding: binding,
-		Open:    open,
+		Binding: *binding,
+		Open:    true,
 	}
 }
 
@@ -540,14 +546,15 @@ func (c desktopTunnel) State() tunnel.State {
 
 // The key file and the desktop's own facts.
 
-func (d *desktop) Reference(context.Context) (string, bool, error) {
+func (d *desktop) Reference(context.Context) (*string, error) {
 	switch d.note("key", "") {
 	case "":
-		return "file:/controlled/key/control-plane-api-key", true, nil
+		reference := "file:/controlled/key/control-plane-api-key"
+		return &reference, nil
 	case "missing":
-		return "", false, nil
+		return nil, nil
 	}
-	return "", false, errors.New("SYNTHETIC_KEY_FAILURE")
+	return nil, errors.New("SYNTHETIC_KEY_FAILURE")
 }
 
 func (d *desktop) Quitting() bool { return false }
@@ -662,8 +669,9 @@ func open(t *testing.T, script row, text string) *desktop {
 }
 
 // Sample answers that the transport is lost, which a recovery acts on at once.
-func (d *desktop) Sample(context.Context, string) (connector.Verdict, bool) {
-	return connector.TransportExited, true
+func (d *desktop) Sample(context.Context, string) *connector.Verdict {
+	sample := connector.Verdict(connector.TransportExited)
+	return &sample
 }
 
 // recovered is the report's code of a recovery that opened anew.

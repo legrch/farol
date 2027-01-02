@@ -81,9 +81,9 @@ type outside struct {
 // hold takes both holds, as the resume's drain does.
 func (o *outside) hold(t *testing.T) {
 	t.Helper()
-	_, reserved := o.reservation.HoldStart(context.Background())
-	_, claimed := o.s.Claim()
-	if !reserved || !claimed {
+	reserved := o.reservation.HoldStart(context.Background())
+	claimed := o.s.Claim()
+	if reserved == nil || claimed == nil {
 		t.Fatal("a hold was taken")
 	}
 }
@@ -97,8 +97,8 @@ func (o *outside) ForgetReleasedStop(context.Context) error { return nil }
 func (o *outside) Revision(context.Context) (connector.StartRevision, error) {
 	return connector.StartRevision{}, nil
 }
-func (o *outside) Prepare(context.Context, string, connector.StartRevision) error { return nil }
-func (o *outside) HasUnconfirmedStop(context.Context) (bool, error)               { return false, nil }
+func (o *outside) Prepare(context.Context, capabilityport.LifecyclePrepareParams) error { return nil }
+func (o *outside) HasUnconfirmedStop(context.Context) (bool, error)                     { return false, nil }
 func (o *outside) BeginStop(context.Context) (connector.StartRevision, error) {
 	return connector.StartRevision{}, nil
 }
@@ -109,7 +109,7 @@ func (o *outside) ConfirmStop(context.Context, connector.StartRevision) error {
 	}
 	return nil
 }
-func (o *outside) Open(_ context.Context, request capabilityport.OpenRequest) (capabilityport.Opened, error) {
+func (o *outside) Open(_ context.Context, request capabilityport.StartSessionOpenParams) (capabilityport.Opened, error) {
 	o.binding = &identity.Binding{
 		BuildID:             strings.Repeat("a", 64),
 		ProfileID:           "profile",
@@ -122,27 +122,34 @@ func (o *outside) Open(_ context.Context, request capabilityport.OpenRequest) (c
 		LaunchSHA256: strings.Repeat("a", 64),
 	}, nil
 }
-func (o *outside) Binding() (identity.Binding, bool) {
+func (o *outside) Binding() *identity.Binding {
 	if o.binding == nil {
-		return identity.Binding{}, false
+		return nil
 	}
-	return *o.binding, true
+	binding := *o.binding
+	return &binding
 }
-func (o *outside) LimitReached(context.Context) (time.Time, bool) { return time.Time{}, false }
+func (o *outside) LimitReached(context.Context) *time.Time { return nil }
 func (o *outside) Last() connector.Session {
-	binding, open := o.Binding()
+	binding := o.Binding()
+	if binding == nil {
+		return connector.Session{}
+	}
 	return connector.Session{
-		Binding: binding,
-		Open:    open,
+		Binding: *binding,
+		Open:    true,
 	}
 }
 func (o *outside) Close(context.Context, capabilityport.CloseOrder) (connector.Closure, error) {
 	return connector.Closure{}, nil
 }
-func (o *outside) Write(context.Context, audit.Own)                         {}
-func (o *outside) Sample(context.Context, string) (connector.Verdict, bool) { return "", false }
-func (o *outside) Reference(context.Context) (string, bool, error)          { return "file:/key", true, nil }
-func (o *outside) Facts() host.Facts                                        { return host.Facts{} }
+func (o *outside) Write(context.Context, audit.Own)                  {}
+func (o *outside) Sample(context.Context, string) *connector.Verdict { return nil }
+func (o *outside) Reference(context.Context) (*string, error) {
+	reference := "file:/key"
+	return &reference, nil
+}
+func (o *outside) Facts() host.Facts { return host.Facts{} }
 func (o *outside) Fence() *connector.FenceRecovery {
 	return &connector.FenceRecovery{Status: "reconciled"}
 }
@@ -311,7 +318,7 @@ func TestTheStartsAnswerAndStateArePassedOn(t *testing.T) {
 
 func TestAStartOverATakenSlotIsRefused(t *testing.T) {
 	c, around, _ := starts(t)
-	if _, ok := around.s.Claim(); !ok {
+	if release := around.s.Claim(); release == nil {
 		t.Fatal("the slot was taken")
 	}
 	answer := c.Start(context.Background(), capabilityport.ConnectionStart{})

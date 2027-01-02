@@ -137,6 +137,11 @@ func (w *world) Withdraw(_ context.Context, params peerport.WithdrawParams) erro
 	return w.say("withdraw")
 }
 
+func (w *world) NewID() (string, error) {
+	w.ids++
+	return "id-" + strconv.Itoa(w.ids), w.fail["id"]
+}
+
 // held is the owner of the prepared task.
 type held struct {
 	// The task's other methods are not the read-only operation's to ask.
@@ -203,7 +208,7 @@ func (w *world) parts() Deps {
 		Models:   models{w},
 		Sender:   sending{w},
 		Clock:    w,
-		NewID:    func() (string, error) { w.ids++; return "id-" + strconv.Itoa(w.ids), w.fail["id"] },
+		IDs:      w,
 	}
 }
 
@@ -291,7 +296,7 @@ func TestAServiceNeedsAllItsPorts(t *testing.T) {
 		"models":   func(d *Deps) { d.Models = nil },
 		"sender":   func(d *Deps) { d.Sender = nil },
 		"clock":    func(d *Deps) { d.Clock = nil },
-		"ids":      func(d *Deps) { d.NewID = nil },
+		"ids":      func(d *Deps) { d.IDs = nil },
 	} {
 		parts := (&world{t: t}).parts()
 		drop(&parts)

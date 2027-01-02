@@ -11,6 +11,7 @@ import (
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
+	identityclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/identity"
 	modelclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	intentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/intent"
@@ -51,7 +52,7 @@ func NewChatIngress(chat *lifecyclecap.Capability, peer wire.Context, holder str
 		Owners:            approvalcap.Owners{Gate: func() owner.Gate { return &sync.Mutex{} }},
 		Consent:           consentcap.New(modelclient.Client{}),
 		Clock:             systemclock.System{},
-		NewID:             envelope.NewID,
+		IDs:               identityclient.New(envelope.NewID),
 		Gate:              &sync.Mutex{},
 		Pages:             &sync.Mutex{},
 	})

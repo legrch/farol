@@ -178,7 +178,10 @@ func (s *Capability) recording(change request.Change) func(context.Context) (con
 
 func (s *Capability) add(asked authority.Addition, result *ApplyResult) func(context.Context) (connector.Recorded, error) {
 	return func(ctx context.Context) (connector.Recorded, error) {
-		added, err := s.deps.Folders.Add(ctx, s.folderFacts(false), asked)
+		added, err := s.deps.Folders.Add(ctx, capabilityport.AddParams{
+			Facts:    s.folderFacts(false),
+			Addition: asked,
+		})
 		if err != nil {
 			return connector.Recorded{}, err
 		}
@@ -190,7 +193,10 @@ func (s *Capability) add(asked authority.Addition, result *ApplyResult) func(con
 func (s *Capability) verify(asked authority.Verification, result *ApplyResult) func(context.Context) (connector.Recorded, error) {
 	return func(ctx context.Context) (connector.Recorded, error) {
 		// This change has no slot of its own: whoever holds it works beside it.
-		verified, err := s.deps.Folders.Verify(ctx, s.folderFacts(s.deps.Slot.Busy()), asked)
+		verified, err := s.deps.Folders.Verify(ctx, capabilityport.FolderVerifyParams{
+			Facts:        s.folderFacts(s.deps.Slot.Busy()),
+			Verification: asked,
+		})
 		if err != nil {
 			return connector.Recorded{}, err
 		}

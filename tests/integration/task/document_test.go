@@ -366,7 +366,10 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	}
 	guard := publicationcap.NewGuard(ingress.root, &sync.Mutex{}, ctx, host, mapping.PublicationFromWire(*first), fence)
 	connected := func() (current bool) {
-		_ = guard.WithConnectorCurrent(ctx, host, func(ok bool) error { current = ok; return nil })
+		_ = guard.WithConnectorCurrent(ctx, capabilityport.WithConnectorCurrentParams{
+			Host:    host,
+			Inspect: func(ok bool) error { current = ok; return nil },
+		})
 		return current
 	}
 	renewable := func() error { return ingress.root.Refresh(ctx) }

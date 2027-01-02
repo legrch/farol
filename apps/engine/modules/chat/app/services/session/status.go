@@ -13,5 +13,5 @@ type StatusResult struct {
 // Status tells what an earlier session left behind. It does not wait for a
 // close under way.
 func (s *Service) Status(context.Context, StatusQuery) (*StatusResult, error) {
-	return &StatusResult{Interrupted: s.deps.Interrupted()}, nil
+	return &StatusResult{Interrupted: s.deps.History.Interrupted()}, nil
 }

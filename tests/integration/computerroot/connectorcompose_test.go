@@ -194,7 +194,10 @@ func TestConnectorReadsItsRootWhenCalled(t *testing.T) {
 	if c.Edits().Identity().OwnerID != in.held.ownerID {
 		t.Fatal("root facts", c.Edits().Identity())
 	}
-	if c.SettingsCurrent(context.Background(), identity.Publication{}) == nil || c.WithApproval(context.Background(), identity.Publication{}, nil) == nil {
+	if c.SettingsCurrent(context.Background(), identity.Publication{}) == nil || c.WithApproval(context.Background(), computercapabilityport.WithApprovalParams{
+		Publication: identity.Publication{},
+		Inspect:     nil,
+	}) == nil {
 		t.Fatal("a publication without authority was accepted")
 	}
 	if got := c.Methods(); len(got) != 0 {

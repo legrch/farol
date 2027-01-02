@@ -28,6 +28,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	registrysvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	identityclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/identity"
 	leaseclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
@@ -166,7 +167,7 @@ func compose(ctx context.Context, profile, directory string, set faultSettings, 
 	parts := registrysvc.Deps{
 		Ready: func(context.Context) bool { return true },
 		Now:   clock.System{}.Now,
-		NewID: id.Random{}.New,
+		IDs:   identityclient.New(id.Random{}.New),
 		Log:   log.New(diagnostic, "", 0),
 		Gate:  &sync.Mutex{},
 	}

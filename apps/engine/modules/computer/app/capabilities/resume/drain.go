@@ -76,13 +76,13 @@ func (s *Capability) drain(decided *document.Object, returns bool) (drain, *docu
 	end := s.begin(func() {})
 	s.mu.Unlock()
 	defer end()
-	authority, ok := s.deps.Authority.HoldStart(context.Background())
-	if !ok {
+	authority := s.deps.Authority.HoldStart(context.Background())
+	if authority == nil {
 		return drainBusy, nil
 	}
 	defer authority()
-	slot, ok := s.deps.Slot.Claim()
-	if !ok {
+	slot := s.deps.Slot.Claim()
+	if slot == nil {
 		return drainBusy, nil
 	}
 	defer slot()
@@ -93,8 +93,9 @@ func (s *Capability) drain(decided *document.Object, returns bool) (drain, *docu
 	// taken, so that nothing begins until the stop and its record have ended.
 	facts, quiet := host.Facts{}, true
 	if state.Running {
-		release, taken := s.deps.Desktop.Quiet()
-		if quiet = taken; taken {
+		release := s.deps.Desktop.Quiet()
+		quiet = release != nil
+		if quiet {
 			defer release()
 		}
 	} else {

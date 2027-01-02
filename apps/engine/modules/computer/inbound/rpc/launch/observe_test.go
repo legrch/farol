@@ -44,7 +44,10 @@ func TestTheDesktopObservesTheLaunch(t *testing.T) {
 	}
 	observed(`"stopRevision":"0","stopping":false,"unconfirmed":false,"interrupted":false,"fenced":false}`)
 	digest := strings.Repeat("a", 64)
-	err := p.lifetime.Prepare(ctx, digest, seen())
+	err := p.lifetime.Prepare(ctx, capabilityport.LifecyclePrepareParams{
+		Digest: digest,
+		Seen:   seen(),
+	})
 	check(err)
 	member := lifecyclesvc.New(lifecyclesvc.Deps{
 		Gate: &sync.Mutex{},

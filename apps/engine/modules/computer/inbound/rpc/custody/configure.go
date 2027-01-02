@@ -10,7 +10,7 @@ import (
 
 // Configure changes the tunnel, the key or both, or settles a failed change.
 func (s *Server) Configure(ctx context.Context, in *computerv1.CustodyConfigure) (*computerv1.CustodyAnswer, error) {
-	request := capabilityport.KeyRequest{TunnelID: in.GetTunnelId()}
+	request := capabilityport.ChangeParams{TunnelID: in.GetTunnelId()}
 	if in.Key != nil {
 		// The message would print the key, so it gives it up.
 		key := connector.NewSecret(*in.Key)

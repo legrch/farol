@@ -8,32 +8,32 @@ import (
 // from the parent and from RPC request IDs. Child fields are all absent for an
 // ordinary non-migration command; a migration fixes all of them before Stop.
 type StopRequest struct {
-	OperationID         string `json:"operationId"`
-	RequestDigest       string `json:"requestDigest"`
-	CommandKind         string `json:"commandKind"`
-	CommandDigest       string `json:"commandDigest"`
-	Purpose             string `json:"purpose"`
-	ProfileID           string `json:"profileId"`
-	OwnerID             string `json:"ownerId"`
-	ComputerID          string `json:"computerId"`
-	WorkspaceID         string `json:"workspaceId"`
-	Root                string `json:"root"`
-	ConsentDigest       string `json:"consentDigest"`
-	ExpectedRevision    string `json:"expectedRevision"`
-	ComputerGeneration  string `json:"computerGeneration"`
-	ConnectorGeneration string `json:"connectorGeneration"`
-	SettingsDigest      string `json:"settingsDigest"`
-	BootUUID            string `json:"bootUuid"`
-	HostLifetimeID      string `json:"hostLifetimeId"`
-	BackendGeneration   string `json:"backendGeneration"`
-	RuntimeID           string `json:"runtimeId"`
-	BuildID             string `json:"buildId"`
-	StopEffectID        string `json:"stopEffectId"`
-	SettingsEffectID    string `json:"settingsEffectId"`
-	CleanupEffectID     string `json:"cleanupEffectId"`
-	ChildOperationID    string `json:"childOperationId,omitempty"`
-	ChildMode           string `json:"childMode,omitempty"`
-	ChildIntentDigest   string `json:"childIntentDigest,omitempty"`
+	OperationID         string
+	RequestDigest       string
+	CommandKind         string
+	CommandDigest       string
+	Purpose             string
+	ProfileID           string
+	OwnerID             string
+	ComputerID          string
+	WorkspaceID         string
+	Root                string
+	ConsentDigest       string
+	ExpectedRevision    string
+	ComputerGeneration  string
+	ConnectorGeneration string
+	SettingsDigest      string
+	BootUUID            string
+	HostLifetimeID      string
+	BackendGeneration   string
+	RuntimeID           string
+	BuildID             string
+	StopEffectID        string
+	SettingsEffectID    string
+	CleanupEffectID     string
+	ChildOperationID    string
+	ChildMode           string
+	ChildIntentDigest   string
 }
 
 func ValidStopRequest(r StopRequest) bool {

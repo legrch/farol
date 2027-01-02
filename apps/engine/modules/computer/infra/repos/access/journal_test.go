@@ -3,6 +3,7 @@ package access
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -327,5 +328,129 @@ func TestStoredJournalRestoreRequiresExactSync(t *testing.T) {
 				t.Fatal("marked before the journal was confirmed", mark, err)
 			}
 		})
+	}
+}
+
+func TestTransitionPhaseBytes(t *testing.T) {
+	sums := map[string]string{
+		"close-ack":        "6160cd9e93f15c4525945e45491119f82b68069d66bc96ae4dcb1b529a7903df",
+		"close-intent":     "cda011be98685f3abb486a46bd9fcd0f7e34be7f4f9b4472ffeba541d310ae6f",
+		"committed":        "433e93103025615ce460146ac7e42f5479868c0464ece46940ccfe8065be992a",
+		"discharged":       "da6dc19bd03a8774dd561f15a7c67b9ed7e2b7b9c4c4330b13e040fceacb8b15",
+		"intent":           "620775ca701a8502a40560fe1a5057bf1dc7cedfe527fbe457c43d29e49c5b2b",
+		"linked-committed": "36c27cd5f374f3d7707f906c846dec6fe1109fb8cc6424bc4690cb1ed8177a1e",
+		"linked-refused":   "f5b052afadb1c34021310b10e19b721e9a22ee0ab9c6f80329b068350e39eb93",
+		"linked":           "2fee1486cd170476381d03d2998241e54a3f25c33932b8ea0717ab8f78ad7582",
+		"prepared":         "c3fa4c1b75fb60e21f8aec9b97c990454f43a9255e5ab04ec770627209948aed",
+		"publish-ack":      "d1f175c920e4b5cb9c1159c380f184e8bdb4875ecefe95d6bec7341f478ffbbe",
+		"publish-intent":   "c7c6a5ecce3d1de2ae05c9bdb35ecacd710722e312be2fca6c2a5232419d124c",
+		"recovery-pending": "1b78339330a82af91d5dcee3de9d31b46bdb6dfaf791cd211b3e5c6615779300",
+		"refused-intent":   "1e528ded0593841ab3bd6d7d0eba3adba47d9c411f889027f41622e3c87c8f76",
+		"refused-prepared": "36ef13421455a215f888d8d7e8eebbeb9c6678d5da5c56a25ff6f325bfdcae52",
+		"settings-ack":     "c6605a03ca1f63716017d71f3fc26cc203702fec16a3d728ea71763d245f445a",
+		"settings-intent":  "84ffe5c2d6cf818ea04cb2a327f46819498f117136b4be679802fcc52c0f31f5",
+		"withdraw-ack":     "b18c5c3e4e6fc6b314e33432ac9bd23e06b04d8c44c705d822267c9f3547674d",
+		"withdraw-intent":  "4c9fb940883580fa37d73e5ab75ba67ed8b198f24a04a45c76186a66aa521653",
+	}
+	for _, row := range storedJournals {
+		t.Run(row.name, func(t *testing.T) {
+			want := storedJournal(t, row.name)
+			value, err := decodeJournal(testBinding, want)
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := encodeJournal(testBinding, value)
+			if err != nil || !bytes.Equal(raw, want) || fmt.Sprintf("%x", digest(raw)) != sums[row.name] {
+				t.Fatalf("changed journal %q %x %v", raw, digest(raw), err)
+			}
+		})
+	}
+}
+
+// An empty receipt is a value struct. Its omitempty tag still writes both fields.
+func TestJournalGoldenBytes(t *testing.T) {
+	const a = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	const b = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	const id1 = "11111111-1111-4111-8111-111111111111"
+	const id2 = "22222222-2222-4222-8222-222222222222"
+	const boot1 = "33333333-3333-4333-8333-333333333333"
+	request := journal.Request{
+		OperationID:        id1,
+		RequestDigest:      a,
+		ConsentDigest:      b,
+		ProfileID:          "profile",
+		OwnerID:            "owner",
+		ComputerID:         "computer",
+		WorkspaceID:        "workspace",
+		Root:               "/Users/a<b>&c\u2028ж",
+		ExpectedRevision:   "18446744073709551615",
+		ExpectedGeneration: "2",
+		BootUUID:           boot1,
+		HostLifetimeID:     "runtime",
+	}
+	recovery := request
+	recovery.OperationID, recovery.RecoveryParent = id2, id1
+	other := func(n string) journal.Receipt {
+		return journal.Receipt{
+			EffectID: n,
+			Digest:   a,
+		}
+	}
+	link := journal.AdmissionLink{
+		ParentOperationID:  "parent",
+		CertificateDigest:  a,
+		Mode:               "legacy-confirm",
+		ChildIntentDigest:  b,
+		FullRequestDigest:  a,
+		SettingsRevision:   "4",
+		SettingsGeneration: "2",
+		SettingsDigest:     b,
+	}
+	full := journal.Entry{
+		Request:        recovery,
+		Parent:         &link,
+		Phase:          journal.Committed,
+		Native:         other("native"),
+		Withdraw:       other("withdraw"),
+		WithdrawAck:    other("withdraw-ack"),
+		Settings:       other("settings"),
+		SettingsAck:    other("settings-ack"),
+		Publication:    other("publish"),
+		PublicationAck: other("publish-ack"),
+		Cleanup:        other("close"),
+		CleanupAck:     other("close-ack"),
+		Certificate: &journal.Certificate{
+			Kind:          journal.Committed,
+			RequestDigest: a,
+			ConsentDigest: b,
+			Settings:      other("settings-ack"),
+			Publication:   other("publish-ack"),
+			Cleanup:       other("close-ack"),
+		},
+		DischargedBy: id2,
+	}
+	type body struct {
+		Entries []entryRow `json:"entries"`
+	}
+	for _, tc := range []struct {
+		name  string
+		value journal.Journal
+		want  string
+	}{
+		{"JournalNil", journal.Journal{}, `{"entries":null}`},
+		{"JournalEmpty", journal.Journal{Entries: []journal.Entry{}}, `{"entries":[]}`},
+		{"JournalFull", journal.Journal{Entries: []journal.Entry{{
+			Request: request,
+			Phase:   journal.Intent,
+		}, full}}, `{"entries":[{"request":{"operationId":"11111111-1111-4111-8111-111111111111","requestDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","consentDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","profileId":"profile","ownerId":"owner","computerId":"computer","workspaceId":"workspace","root":"/Users/a\u003cb\u003e\u0026c\u2028ж","expectedRevision":"18446744073709551615","expectedGeneration":"2","bootUuid":"33333333-3333-4333-8333-333333333333","hostLifetimeId":"runtime"},"phase":"intent","native":{"effectId":"","digest":""},"withdrawIntent":{"effectId":"","digest":""},"withdrawAck":{"effectId":"","digest":""},"settingsIntent":{"effectId":"","digest":""},"settingsAck":{"effectId":"","digest":""},"publishIntent":{"effectId":"","digest":""},"publishAck":{"effectId":"","digest":""},"closeIntent":{"effectId":"","digest":""},"closeAck":{"effectId":"","digest":""}},{"request":{"operationId":"22222222-2222-4222-8222-222222222222","requestDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","consentDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","profileId":"profile","ownerId":"owner","computerId":"computer","workspaceId":"workspace","root":"/Users/a\u003cb\u003e\u0026c\u2028ж","expectedRevision":"18446744073709551615","expectedGeneration":"2","bootUuid":"33333333-3333-4333-8333-333333333333","hostLifetimeId":"runtime","recoveryParent":"11111111-1111-4111-8111-111111111111"},"parent":{"parentOperationId":"parent","certificateDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","mode":"legacy-confirm","childIntentDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","fullRequestDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","settingsRevision":"4","settingsGeneration":"2","settingsDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},"phase":"committed","native":{"effectId":"native","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"withdrawIntent":{"effectId":"withdraw","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"withdrawAck":{"effectId":"withdraw-ack","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"settingsIntent":{"effectId":"settings","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"settingsAck":{"effectId":"settings-ack","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"publishIntent":{"effectId":"publish","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"publishAck":{"effectId":"publish-ack","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"closeIntent":{"effectId":"close","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"closeAck":{"effectId":"close-ack","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"certificate":{"kind":"committed","requestDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","consentDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","settings":{"effectId":"settings-ack","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"publication":{"effectId":"publish-ack","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"cleanup":{"effectId":"close-ack","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},"dischargedBy":"22222222-2222-4222-8222-222222222222"}]}`},
+	} {
+		got, err := json.Marshal(body{Entries: entryRows(tc.value.Entries)})
+		if err != nil || string(got) != tc.want {
+			t.Errorf("changed bytes: %s %s %v", tc.name, got, err)
+		}
+		var read body
+		if err := json.Unmarshal([]byte(tc.want), &read); err != nil || !reflect.DeepEqual(journalEntries(read.Entries), tc.value.Entries) {
+			t.Error(tc.name, "no longer reads", err)
+		}
 	}
 }

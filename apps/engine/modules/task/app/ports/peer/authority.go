@@ -12,3 +12,7 @@ type Authority interface {
 	Resolve(context.Context, task.Selection) (task.Binding, error)
 	Recheck(context.Context, task.Binding) error
 }
+
+type Parent interface {
+	Bound() bool
+}

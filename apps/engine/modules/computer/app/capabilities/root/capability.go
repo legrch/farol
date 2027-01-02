@@ -76,7 +76,10 @@ func New[M any](d Deps[M]) *Capability[M] {
 			return p.Route.Admit(ctx, kind)
 		},
 		Current: func(ctx context.Context, p *Parts[M], host connector.Host, inspect func(bool) error) error {
-			return p.Guard.WithConnectorCurrent(ctx, host, inspect)
+			return p.Guard.WithConnectorCurrent(ctx, capabilityport.WithConnectorCurrentParams{
+				Host:    host,
+				Inspect: inspect,
+			})
 		},
 	}
 	return c

@@ -10,7 +10,10 @@ import (
 // Leave ends a member once; a second call answers as the first did. A departure
 // that cannot be recorded keeps the lifetime held, so that no Stop is proven
 // until the member's connection ends.
-func (s *Capability) Leave(_ context.Context, joined capabilityport.LaunchMember, effectsUnresolved bool) error {
+func (s *Capability) Leave(_ context.Context, params capabilityport.LeaveParams) error {
+	joined := params.Member
+	effectsUnresolved := params.EffectsUnresolved
+
 	member, ok := joined.(*member)
 	if !ok {
 		return domain.ErrLifecycleUnjoined

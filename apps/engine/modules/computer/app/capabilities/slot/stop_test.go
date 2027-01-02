@@ -14,14 +14,14 @@ func TestAStopLetsNoCheckBegin(t *testing.T) {
 		t.Fatal("a Stop holds the slot")
 	}
 	refused := func() bool {
-		_, held := slot.Hold(func() {})
-		return !held
+		held := slot.Hold(func() {})
+		return held == nil
 	}
 	if !refused() {
 		t.Fatal("a check began")
 	}
-	release, ok := slot.Check()
-	if !ok {
+	release := slot.Check()
+	if release == nil {
 		t.Fatal("a record was refused")
 	}
 	release()
@@ -31,8 +31,8 @@ func TestAStopLetsNoCheckBegin(t *testing.T) {
 		t.Fatal("one Stop ended the other")
 	}
 	second()
-	held, ok := slot.Hold(func() {})
-	if !ok || !slot.Busy() {
+	held := slot.Hold(func() {})
+	if held == nil || !slot.Busy() {
 		t.Fatal("not free after the Stops")
 	}
 	held()

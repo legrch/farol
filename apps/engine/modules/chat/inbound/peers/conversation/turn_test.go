@@ -15,6 +15,7 @@ import (
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
+	identityclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/identity"
 	modelclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -70,7 +71,7 @@ func turnsOver(t *testing.T, s *lifecyclecap.Capability) (*conversationpeer.Serv
 		Owners:            approvalcap.Owners{},
 		Consent:           consentcap.New(modelclient.Client{}),
 		Clock:             systemclock.System{},
-		NewID:             envelope.NewID,
+		IDs:               identityclient.New(envelope.NewID),
 		Gate:              &sync.Mutex{},
 		Pages:             &sync.Mutex{},
 	})

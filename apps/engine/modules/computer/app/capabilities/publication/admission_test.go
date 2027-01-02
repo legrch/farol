@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
@@ -24,12 +25,19 @@ func (c *activationCurrent) WithCurrent(_ context.Context, inspect func(*authori
 
 func admission(t *testing.T, s *Capability, fence uint64, current peerport.CurrentTaskAdmission) peerport.CurrentTaskAdmission {
 	t.Helper()
-	return s.Admission(fence, current)
+	return s.Admission(capabilityport.AdmissionParams{
+		Fence:   fence,
+		Current: current,
+	})
 }
 
 // activate commits an admission that installs nothing.
 func activate(s *Capability, fence uint64) error {
-	return s.Commit(fence, true, nil)
+	return s.Commit(capabilityport.CommitParams{
+		Fence:    fence,
+		Activate: true,
+		Install:  nil,
+	})
 }
 
 // attemptGate signals each lock attempt on the fence, before it waits.

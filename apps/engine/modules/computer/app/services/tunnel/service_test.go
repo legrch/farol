@@ -178,7 +178,7 @@ func (s *served) close() error {
 // owned builds the owner of the host, as the first start does.
 func (s *served) owned() {
 	s.t.Helper()
-	if _, code := s.client.Use(host); code != "" {
+	if code := s.client.Use(host).Code; code != "" {
 		s.t.Fatal(code)
 	}
 }

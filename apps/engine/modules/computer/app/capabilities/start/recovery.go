@@ -4,9 +4,8 @@ import (
 	"context"
 	"strconv"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -38,13 +37,13 @@ func (s *Capability) recover(
 	if !observed() || !s.free(ctx) || !s.stands(ctx, original, original.Revision, false) {
 		return busy()
 	}
-	end, held := s.deps.Reservation.HoldStart(ctx)
-	if !held {
+	end := s.deps.Reservation.HoldStart(ctx)
+	if end == nil {
 		return busy()
 	}
 	defer end()
-	release, claimed := s.deps.Slot.Claim()
-	if !claimed {
+	release := s.deps.Slot.Claim()
+	if release == nil {
 		return busy()
 	}
 	defer release()
@@ -180,13 +179,13 @@ func (s *Capability) capture(ctx context.Context) (transport, bool) {
 		return transport{}, false
 	}
 	held, _, steady := s.steady(ctx)
-	binding, open := s.deps.Session.Binding()
-	if !steady || !open || !s.ready(held) || binding.BuildID != s.deps.BuildID ||
+	binding := s.deps.Session.Binding()
+	if !steady || binding == nil || !s.ready(held) || binding.BuildID != s.deps.BuildID ||
 		binding.ConnectorGeneration != strconv.FormatUint(held.Connector.Generation, 10) {
 		return transport{}, false
 	}
 	return transport{
-		Binding:             binding,
+		Binding:             *binding,
 		Revision:            held.Revision,
 		ComputerGeneration:  held.Computer.Generation,
 		ConnectorGeneration: held.Connector.Generation,
@@ -221,12 +220,12 @@ func (s *Capability) stands(ctx context.Context, original transport, revision ui
 		held.Connector.Generation != original.ConnectorGeneration {
 		return false
 	}
-	binding, open := s.deps.Session.Binding()
+	binding := s.deps.Session.Binding()
 	if stopped {
-		return held.Connector.Runtime == nil && !open
+		return held.Connector.Runtime == nil && binding == nil
 	}
 	return s.ready(held) && held.Connector.Runtime.RuntimeGeneration == original.RuntimeGeneration &&
-		open && binding == original.Binding
+		binding != nil && *binding == original.Binding
 }
 
 func (s *Capability) restart() bool {

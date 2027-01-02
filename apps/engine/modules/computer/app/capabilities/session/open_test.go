@@ -122,7 +122,10 @@ func (p *openPorts) SettingsCurrent(_ context.Context, publication identity.Publ
 
 func (p *openPorts) RefreshApproval(context.Context) error { p.step("refresh"); return p.refreshErr }
 
-func (p *openPorts) WithApproval(_ context.Context, publication identity.Publication, inspect func(*authority.Approval) error) error {
+func (p *openPorts) WithApproval(_ context.Context, params capabilityport.WithApprovalParams) error {
+	publication := params.Publication
+	inspect := params.Inspect
+
 	p.step("approval " + publication.Fence)
 	if p.approvalErr != nil {
 		return p.approvalErr
@@ -198,12 +201,21 @@ func (p *openPorts) WithSnapshot(ctx context.Context, params repoport.WithSnapsh
 	return inspect(authority.Snapshot{Participant: p.live})
 }
 
-func (p *openPorts) Guard(host connector.Host, publication identity.Publication, fence uint64) (parts, capabilityport.ConnectorRevocation) {
+func (p *openPorts) Guard(params capabilityport.GuardParams) *capabilityport.GuardResult[parts] {
+	host := params.Host
+	publication := params.Publication
+	fence := params.Fence
+
 	p.step("guard %s %s %d", host.RuntimeID, publication.Fence, fence)
-	return parts{"opened"}, guardDouble{p.calls}
+	return &capabilityport.GuardResult[parts]{
+		Attachment: parts{"opened"},
+		Revocation: guardDouble{p.calls},
+	}
 }
 
-func (p *openPorts) Owner(_ parts, launch capabilityport.ConnectorLaunch) (capabilityport.ConnectorParticipant, error) {
+func (p *openPorts) Owner(params capabilityport.OwnerParams[parts]) (capabilityport.ConnectorParticipant, error) {
+	launch := params.Launch
+
 	p.step("owner %s", launch.Participant.ParticipantID)
 	p.launch = launch
 	if p.ownerErr != nil {
@@ -212,13 +224,20 @@ func (p *openPorts) Owner(_ parts, launch capabilityport.ConnectorLaunch) (capab
 	return p.participant, nil
 }
 
-func (p *openPorts) Route(a parts, slot *Slot[parts], ceiling connector.ExecutionCeiling) error {
+func (p *openPorts) Route(params capabilityport.RouteParams[parts, *Slot[parts]]) error {
+	a := params.Attachment
+	slot := params.Slot
+	ceiling := params.Ceiling
+
 	p.step("route %s %s", a.name, ceiling.Participant.ParticipantID)
 	p.routeSlot = slot
 	return p.routeErr
 }
 
-func (p *openPorts) Start(lifetime context.Context, a parts, binding identity.Binding) (clientport.ConnectorTransport, error) {
+func (p *openPorts) Start(lifetime context.Context, params capabilityport.ConnectorStartParams[parts]) (clientport.ConnectorTransport, error) {
+	a := params.Attachment
+	binding := params.Binding
+
 	p.step("start %s %s", a.name, binding.RuntimeID)
 	p.startLifetime = lifetime
 	if p.startNil {

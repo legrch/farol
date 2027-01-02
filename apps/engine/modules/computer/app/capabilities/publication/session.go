@@ -4,7 +4,6 @@ import (
 	"context"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
@@ -67,7 +66,10 @@ func (s Session[A]) SettingsCurrent(ctx context.Context, record identity.Publica
 
 // WithApproval inspects the approval behind the current Settings publication
 // under its hold.
-func (s Session[A]) WithApproval(ctx context.Context, record identity.Publication, inspect func(*authority.Approval) error) error {
+func (s Session[A]) WithApproval(ctx context.Context, params capabilityport.WithApprovalParams) error {
+	record := params.Publication
+	inspect := params.Inspect
+
 	current, err := s.Authority(ctx, record)
 	if err != nil {
 		return err

@@ -94,7 +94,10 @@ func slotSession(root *Capability) Session[*slotParts] {
 
 func TestAPublicationWithoutAuthorityIsRefused(t *testing.T) {
 	s := slotSession(nil)
-	if s.SettingsCurrent(context.Background(), identity.Publication{}) == nil || s.WithApproval(context.Background(), identity.Publication{}, nil) == nil {
+	if s.SettingsCurrent(context.Background(), identity.Publication{}) == nil || s.WithApproval(context.Background(), capabilityport.WithApprovalParams{
+		Publication: identity.Publication{},
+		Inspect:     nil,
+	}) == nil {
 		t.Fatal("a publication without authority was accepted")
 	}
 }

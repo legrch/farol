@@ -3,6 +3,7 @@ package connector
 import (
 	"context"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -18,7 +19,12 @@ var polling = invocation.Call[wire.ComputerConnectorPollingRequest, *computerv1.
 // journal, proof or lifetime.
 func (s *Server) Polling(ctx context.Context, in *computerv1.ConnectorPollingRequest) (*computerv1.ConnectorPollingState, error) {
 	samples := in.GetSamples()
-	observed, err := s.session.Polling(ctx, binding(in.GetBinding()), samples.Cycles, samples.Errors, samples.LastSuccessMillis)
+	observed, err := s.session.Polling(ctx, capabilityport.ConnectionPollingParams{
+		Binding:           binding(in.GetBinding()),
+		Cycles:            samples.Cycles,
+		Failures:          samples.Errors,
+		LastSuccessMillis: samples.LastSuccessMillis,
+	})
 	if err != nil {
 		return nil, err
 	}

@@ -14,6 +14,21 @@ type Publications interface {
 	WithCurrent(context.Context, func(publication.Current) error) error
 }
 
+type DeactivateAfterAdmissionResult struct {
+	Fence    uint64
+	Revision uint64
+}
+
+type AmendParams struct {
+	Publication identity.Publication
+	Choose      func(context.Context, authority.Approval) (any, error)
+}
+
+type DocumentPublishParams struct {
+	Operation string
+	Prepare   func(context.Context) (*publication.Prepared, error)
+}
+
 // DocumentPublication is the root's publication as the approval of the saved
 // settings uses it.
 type DocumentPublication interface {
@@ -22,11 +37,11 @@ type DocumentPublication interface {
 	// DeactivateAfterAdmission withdraws under the operation once the admission
 	// under way has ended or has taken too long, and answers the new fence
 	// revision and the Store revision.
-	DeactivateAfterAdmission(ctx context.Context, operation string) (fence, revision uint64, err error)
+	DeactivateAfterAdmission(ctx context.Context, operation string) (*DeactivateAfterAdmissionResult, error)
 	// Amend replaces what the publication carries, and reports whether it did.
-	Amend(ctx context.Context, publication identity.Publication, choose func(context.Context, authority.Approval) (any, error)) (bool, error)
+	Amend(context.Context, AmendParams) (bool, error)
 	// Publish publishes what prepare returns, under the operation.
-	Publish(ctx context.Context, operation string, prepare func(context.Context) (*publication.Prepared, error)) (identity.Publication, error)
+	Publish(context.Context, DocumentPublishParams) (identity.Publication, error)
 	// Identity is the identity the root was built for.
 	Identity() authority.PublicationIdentity
 }

@@ -10,8 +10,8 @@ func (a *attempt) endSession(intent connector.StartIntent) capabilityport.Connec
 	s, deps := a.s, a.s.deps
 	// A repair ends what is there; so does a start over the session which one
 	// with a client that is gone left open.
-	binding, open := deps.Session.Binding()
-	if spent := open && binding == s.spent; intent.Repairs() || spent {
+	binding := deps.Session.Binding()
+	if spent := binding != nil && *binding == s.spent; intent.Repairs() || spent {
 		if !a.permitted() {
 			return a.withdrawn()
 		}

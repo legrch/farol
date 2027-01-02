@@ -3,9 +3,8 @@ package connection
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -68,7 +67,10 @@ func (s *Capability) Launch(ctx context.Context, cmd LaunchCommand) (*LaunchResu
 			Folders: &folders,
 		}, nil
 	}
-	s.deps.Starts.Inherit(cmd.Restarts, cmd.Successor)
+	s.deps.Starts.Inherit(capabilityport.InheritParams{
+		Restarts:  cmd.Restarts,
+		Successor: cmd.Successor,
+	})
 	// Nothing is started for a caller that left meanwhile.
 	run, err := s.deps.Resume.Launch(ctx, capabilityport.ConnectionLaunch{
 		Environment:      cmd.Environment,
@@ -82,8 +84,8 @@ func (s *Capability) Launch(ctx context.Context, cmd LaunchCommand) (*LaunchResu
 	}
 	// A start that waits for something busy, or for a folder that is checked
 	// again, is still the launch's own.
-	_, restoring := s.deps.Resume.View(context.WithoutCancel(ctx))
-	if run == runWaiting || restoring {
+	view := s.deps.Resume.View(context.WithoutCancel(ctx))
+	if run == runWaiting || view.Restoring {
 		s.mu.Lock()
 		s.launching = true
 		s.mu.Unlock()

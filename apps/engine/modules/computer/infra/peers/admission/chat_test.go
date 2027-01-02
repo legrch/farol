@@ -586,7 +586,10 @@ func TestRequestTaskIDsCannotSelectAdmissionOrReachWorkspace(t *testing.T) {
 	// takes; only the selected binding gets a lease to read under.
 	expected := selected()
 	expected.TaskID = "request-selected-other-task"
-	lease, err := f.execution.Select(context.Background(), expected, authority.Read)
+	lease, err := f.execution.Select(context.Background(), capabilityport.ReadRouteSelectParams{
+		Expected: expected,
+		Kind:     authority.Read,
+	})
 	if lease != nil || f.native.calls != 0 {
 		t.Fatal("body selected native admission")
 	}

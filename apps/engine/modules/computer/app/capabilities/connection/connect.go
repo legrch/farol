@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
@@ -129,14 +129,20 @@ func (s *Capability) discover(ctx context.Context, held connector.Settings, fixt
 }
 
 func (s *Capability) health(ctx context.Context, process connector.Process) (*connection.Polling, string) {
-	sample, code := s.deps.Health.SampleHealth(ctx, process.Runtime)
-	if code != "" {
-		return nil, code
+	result := s.deps.Health.SampleHealth(ctx, process.Runtime)
+	sample := result.Polling
+	if result.Code != "" {
+		return nil, result.Code
 	}
 	if sample == nil || sample.RuntimeGeneration != process.Runtime || ctx.Err() != nil {
 		return nil, string(domain.ErrConnectorAppChanged)
 	}
-	read, err := s.deps.Counters.Polling(ctx, process.Session.Binding, sample.Cycles, sample.Errors, sample.LastSuccessMillis)
+	read, err := s.deps.Counters.Polling(ctx, capabilityport.ConnectionPollingParams{
+		Binding:           process.Session.Binding,
+		Cycles:            sample.Cycles,
+		Failures:          sample.Errors,
+		LastSuccessMillis: sample.LastSuccessMillis,
+	})
 	if err != nil {
 		return nil, "CONNECTOR_POLLING_EXPIRED"
 	}

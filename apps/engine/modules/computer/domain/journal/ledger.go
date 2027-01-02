@@ -7,10 +7,10 @@ import (
 )
 
 type StopLedger struct {
-	Entries []StopEntry `json:"entries"`
+	Entries []StopEntry
 	// Released names an unfinished entry of an earlier lifetime that a proven
 	// fresh start released. It is never stored: the entry stays as it is.
-	Released string `json:"-"`
+	Released string
 }
 
 func (l StopLedger) Valid() bool {

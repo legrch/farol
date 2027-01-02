@@ -166,7 +166,7 @@ type evidence struct {
 }
 
 func (e evidence) CurrentStopBinding(context.Context) (capabilityport.StopConnectorBinding, error) {
-	binding, _ := e.running.Binding()
+	binding := e.running.Binding()
 	return capabilityport.StopConnectorBinding{
 		BuildID:             binding.BuildID,
 		BackendGeneration:   binding.BackendGeneration,

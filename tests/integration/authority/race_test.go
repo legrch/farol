@@ -61,7 +61,7 @@ func (r *racing) serves(step string) {
 	})
 }
 
-func (r *racing) Open(_ context.Context, asked capabilityport.OpenRequest) (capabilityport.Opened, error) {
+func (r *racing) Open(_ context.Context, asked capabilityport.StartSessionOpenParams) (capabilityport.Opened, error) {
 	r.serves("open")
 	r.set(func() {
 		r.serving = true
@@ -79,20 +79,24 @@ func (r *racing) Open(_ context.Context, asked capabilityport.OpenRequest) (capa
 		LaunchSHA256: asked.IntentDigest,
 	}, nil
 }
-func (r *racing) Binding() (identity.Binding, bool) {
+func (r *racing) Binding() *identity.Binding {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.binding == nil {
-		return identity.Binding{}, false
+		return nil
 	}
-	return *r.binding, true
+	binding := *r.binding
+	return &binding
 }
-func (r *racing) LimitReached(context.Context) (time.Time, bool) { return time.Time{}, false }
+func (r *racing) LimitReached(context.Context) *time.Time { return nil }
 func (r *racing) Last() connector.Session {
-	binding, open := r.Binding()
+	binding := r.Binding()
+	if binding == nil {
+		return connector.Session{}
+	}
 	return connector.Session{
-		Binding: binding,
-		Open:    open,
+		Binding: *binding,
+		Open:    true,
 	}
 }
 func (r *racing) Close(context.Context, capabilityport.CloseOrder) (connector.Closure, error) {
@@ -160,8 +164,9 @@ func (*racing) Resources(context.Context) (clientport.TunnelResources, error) {
 		Directory:  "/controlled/resources",
 	}, nil
 }
-func (*racing) Reference(context.Context) (string, bool, error) {
-	return "file:/controlled/key", true, nil
+func (*racing) Reference(context.Context) (*string, error) {
+	reference := "file:/controlled/key"
+	return &reference, nil
 }
 func (*racing) Clear(context.Context) error { return nil }
 func (*racing) TransitionStatus(context.Context) (journal.Custody, error) {
@@ -367,8 +372,8 @@ func TestAPreviewsPublicationAndAStartNeverCross(t *testing.T) {
 	if got := publishes(); got != "done" || served.withdrawn != 1 || served.published != 1 {
 		t.Fatal("a preview over a stopped connector:", got, served.withdrawn, served.published)
 	}
-	if _, opened := a.Binding(); beside != "AUTHORITY_CHANGE_IN_PROGRESS" || opened {
-		t.Fatal("a start while the approval is published:", beside, opened)
+	if binding := a.Binding(); beside != "AUTHORITY_CHANGE_IN_PROGRESS" || binding != nil {
+		t.Fatal("a start while the approval is published:", beside, binding)
 	}
 	a.configuring = nil
 	if got := starts(); got != "done" {

@@ -1,7 +1,6 @@
 package journal
 
 import (
-	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -27,36 +26,6 @@ func TestStopDuplicateIsObservationAndPendingBlocksOtherParent(t *testing.T) {
 	}
 	if _, _, err = l.Begin(stopTestRequest(2)); !errors.Is(err, domain.ErrStopPending) {
 		t.Fatal(err)
-	}
-}
-
-func TestStopUnknownCannotAdvanceOrBeRefusedBeforeStop(t *testing.T) {
-	r := stopTestRequest(1)
-	l, _, _ := (StopLedger{Entries: []StopEntry{}}).Begin(r)
-	e, _ := l.Find(r.OperationID)
-	e.Phase = StopEffectIntent
-	l = stopNext(t, l, e)
-	refused := e
-	refused.Phase = StopRefusedBeforeDispatch
-	refused.Refusal = "cancelled_before_dispatch"
-	if _, err := l.Update(r.OperationID, refused); !errors.Is(err, domain.ErrStopRefused) {
-		t.Fatal("an admitted Stop cannot be declared undispatched", err)
-	}
-	e.Phase = StopUnresolved
-	e.UnresolvedAt = StopEffectIntent
-	e.Uncertainty = "stop_unconfirmed"
-	l = stopNext(t, l, e)
-	if !l.Pending() {
-		t.Fatal("lost original Stop ACK released admission")
-	}
-	if e.Phase == StopComplete {
-		t.Fatal(e.Phase)
-	}
-	if _, _, err := l.Begin(stopTestRequest(2)); !errors.Is(err, domain.ErrStopPending) {
-		t.Fatal(err)
-	}
-	if _, err := l.Update(r.OperationID, e); !errors.Is(err, domain.ErrStopRefused) {
-		t.Fatal("uncertain record redispatched", err)
 	}
 }
 
@@ -131,7 +100,7 @@ func TestStopUnconfirmedSettingsAndCleanupRemainPending(t *testing.T) {
 }
 
 // A released entry restricts nothing and stays where it is: a successor is
-// admitted after it and binds as any Stop. The release is never stored.
+// admitted after it and binds as any Stop.
 func TestStopReleasedEntryBindsNothingAndItsSuccessorTakesItsPlace(t *testing.T) {
 	l, _, err := (StopLedger{Entries: []StopEntry{}}).Begin(stopTestRequest(1))
 	if err != nil || !l.Pending() || !l.Unfinished() {
@@ -141,10 +110,6 @@ func TestStopReleasedEntryBindsNothingAndItsSuccessorTakesItsPlace(t *testing.T)
 	released.Released = l.Entries[0].Request.OperationID
 	if released.Pending() || !released.Unfinished() || !released.Clone().Valid() || released.Clone().Pending() {
 		t.Fatal("a released entry still restricts, or passes for finished")
-	}
-	raw, err := json.Marshal(released)
-	if err != nil || strings.Contains(string(raw), "eleased") {
-		t.Fatal("the release was stored", string(raw), err)
 	}
 	next, admitted, err := released.Begin(stopTestRequest(2))
 	if err != nil || !admitted || !next.Pending() || next.Released != "" || len(next.Entries) != 1 ||

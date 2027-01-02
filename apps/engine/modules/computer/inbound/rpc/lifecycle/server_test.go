@@ -120,7 +120,10 @@ func (p *product) seen(t *testing.T) connector.StartRevision {
 
 func (p *product) prepare(t *testing.T, digest string) {
 	t.Helper()
-	if err := p.lifetime.Prepare(ctx, digest, p.seen(t)); err != nil {
+	if err := p.lifetime.Prepare(ctx, capabilityport.LifecyclePrepareParams{
+		Digest: digest,
+		Seen:   p.seen(t),
+	}); err != nil {
 		t.Fatal(err)
 	}
 }

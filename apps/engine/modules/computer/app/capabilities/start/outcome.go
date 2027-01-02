@@ -4,10 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
@@ -117,8 +116,8 @@ func (a *attempt) failed(recorded connector.Recorded) capabilityport.ConnectionA
 // start is still open, and Connect may be pressed again.
 func (a *attempt) gone(code domain.ConnectorRefusal) capabilityport.ConnectionAnswer {
 	// Its session stays open over nothing: the next start ends it first.
-	if binding, open := a.s.deps.Session.Binding(); open {
-		a.s.spent = binding
+	if binding := a.s.deps.Session.Binding(); binding != nil {
+		a.s.spent = *binding
 	}
 	ended := a.end(code)
 	ended.Gone = true

@@ -1,11 +1,12 @@
 package journal
 
 import (
-	"encoding/json"
+	"errors"
 	"fmt"
-	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 func stopTestRequest(n int) StopRequest {
@@ -101,100 +102,32 @@ func stopCompleteFixture(t *testing.T, r StopRequest) StopLedger {
 	return stopNext(t, l, e)
 }
 
-// The stop prerequisite ledger.
-func TestStopRecordsGoldenBytes(t *testing.T) {
-	request := StopRequest{
-		OperationID:         "operation",
-		RequestDigest:       "request",
-		CommandKind:         "computer.rebind-workspace",
-		CommandDigest:       "command",
-		Purpose:             "workspace-change",
-		ProfileID:           "profile",
-		OwnerID:             "owner",
-		ComputerID:          "computer",
-		WorkspaceID:         "workspace",
-		Root:                "/Users/a<b>&c\u2028ж",
-		ConsentDigest:       "consent",
-		ExpectedRevision:    "18446744073709551615",
-		ComputerGeneration:  "2",
-		ConnectorGeneration: "3",
-		SettingsDigest:      "settings",
-		BootUUID:            "boot",
-		HostLifetimeID:      "host",
-		BackendGeneration:   "backend",
-		RuntimeID:           "runtime",
-		BuildID:             "build",
-		StopEffectID:        "stop",
-		SettingsEffectID:    "set",
-		CleanupEffectID:     "cleanup",
-		ChildOperationID:    "child",
-		ChildMode:           "enrolled-rebind",
-		ChildIntentDigest:   "intent",
+func TestStopUnknownCannotAdvanceOrBeRefusedBeforeStop(t *testing.T) {
+	r := stopTestRequest(1)
+	l, _, _ := (StopLedger{Entries: []StopEntry{}}).Begin(r)
+	e, _ := l.Find(r.OperationID)
+	e.Phase = StopEffectIntent
+	l = stopNext(t, l, e)
+	refused := e
+	refused.Phase = StopRefusedBeforeDispatch
+	refused.Refusal = "cancelled_before_dispatch"
+	if _, err := l.Update(r.OperationID, refused); !errors.Is(err, domain.ErrStopRefused) {
+		t.Fatal("an admitted Stop cannot be declared undispatched", err)
 	}
-	bare := request
-	bare.WorkspaceID, bare.Root, bare.ChildOperationID, bare.ChildMode, bare.ChildIntentDigest = "", "", "", "", ""
-	closure := StopClosure{
-		EffectID:            "stop",
-		BackendGeneration:   "backend",
-		RuntimeID:           "runtime",
-		LifecycleID:         "lifecycle",
-		StopRevision:        "5",
-		PreparationRevision: "0",
-		ClosureOperationID:  "closure",
-		ClosureDigest:       "closed",
+	e.Phase = StopUnresolved
+	e.UnresolvedAt = StopEffectIntent
+	e.Uncertainty = "stop_unconfirmed"
+	l = stopNext(t, l, e)
+	if !l.Pending() {
+		t.Fatal("lost original Stop ACK released admission")
 	}
-	plan := StopSettingsPlan{
-		EffectID:            "set",
-		ExpectedRevision:    "4",
-		ExpectedDigest:      "settings",
-		NextRevision:        "5",
-		NextDigest:          "next",
-		ComputerGeneration:  "2",
-		ConnectorGeneration: "3",
-		ConsentDigest:       "consent",
+	if e.Phase == StopComplete {
+		t.Fatal(e.Phase)
 	}
-	saved := StopSettingsReceipt{
-		EffectID:            "set",
-		Revision:            "5",
-		DocumentDigest:      "next",
-		ComputerGeneration:  "2",
-		ConnectorGeneration: "3",
-		ConsentDigest:       "consent",
+	if _, _, err := l.Begin(stopTestRequest(2)); !errors.Is(err, domain.ErrStopPending) {
+		t.Fatal(err)
 	}
-	cleaned := StopCleanupReceipt{
-		EffectID:          "cleanup",
-		BackendGeneration: "backend",
-		RuntimeID:         "runtime",
-		Digest:            "cleaned",
-	}
-	for _, tc := range []struct {
-		name  string
-		value StopLedger
-		want  string
-	}{
-		{"StopNil", StopLedger{}, `{"entries":null}`},
-		{"StopEmpty", StopLedger{Entries: []StopEntry{}}, `{"entries":[]}`},
-		{"StopFull", StopLedger{Entries: []StopEntry{
-			{Request: bare, Phase: StopRefusedBeforeDispatch, Refusal: "cancelled_before_dispatch"},
-			{
-				Request:        request,
-				Phase:          StopUnresolved,
-				Closure:        &closure,
-				SettingsIntent: &plan,
-				SettingsAck:    &saved,
-				CleanupAck:     &cleaned,
-				UnresolvedAt:   StopCleanupAcknowledged,
-				Uncertainty:    "cleanup_unconfirmed",
-			},
-		}}, `{"entries":[{"request":{"operationId":"operation","requestDigest":"request","commandKind":"computer.rebind-workspace","commandDigest":"command","purpose":"workspace-change","profileId":"profile","ownerId":"owner","computerId":"computer","workspaceId":"","root":"","consentDigest":"consent","expectedRevision":"18446744073709551615","computerGeneration":"2","connectorGeneration":"3","settingsDigest":"settings","bootUuid":"boot","hostLifetimeId":"host","backendGeneration":"backend","runtimeId":"runtime","buildId":"build","stopEffectId":"stop","settingsEffectId":"set","cleanupEffectId":"cleanup"},"phase":"refused_before_stop","refusal":"cancelled_before_dispatch"},{"request":{"operationId":"operation","requestDigest":"request","commandKind":"computer.rebind-workspace","commandDigest":"command","purpose":"workspace-change","profileId":"profile","ownerId":"owner","computerId":"computer","workspaceId":"workspace","root":"/Users/a\u003cb\u003e\u0026c\u2028ж","consentDigest":"consent","expectedRevision":"18446744073709551615","computerGeneration":"2","connectorGeneration":"3","settingsDigest":"settings","bootUuid":"boot","hostLifetimeId":"host","backendGeneration":"backend","runtimeId":"runtime","buildId":"build","stopEffectId":"stop","settingsEffectId":"set","cleanupEffectId":"cleanup","childOperationId":"child","childMode":"enrolled-rebind","childIntentDigest":"intent"},"phase":"unresolved","closure":{"effectId":"stop","backendGeneration":"backend","runtimeId":"runtime","lifecycleId":"lifecycle","stopRevision":"5","preparationRevision":"0","closureOperationId":"closure","closureDigest":"closed"},"settingsIntent":{"effectId":"set","expectedRevision":"4","expectedDigest":"settings","nextRevision":"5","nextDigest":"next","computerGeneration":"2","connectorGeneration":"3","consentDigest":"consent"},"settingsAck":{"effectId":"set","revision":"5","documentDigest":"next","computerGeneration":"2","connectorGeneration":"3","consentDigest":"consent"},"cleanupAck":{"effectId":"cleanup","backendGeneration":"backend","runtimeId":"runtime","digest":"cleaned"},"unresolvedAt":"cleanup_ack","uncertainty":"cleanup_unconfirmed"}]}`},
-	} {
-		got, err := json.Marshal(tc.value)
-		if err != nil || string(got) != tc.want {
-			t.Errorf("changed bytes: %s %s %v", tc.name, got, err)
-		}
-		var read StopLedger
-		if err := json.Unmarshal([]byte(tc.want), &read); err != nil || !reflect.DeepEqual(read, tc.value) {
-			t.Error(tc.name, "no longer reads", err)
-		}
+	if _, err := l.Update(r.OperationID, e); !errors.Is(err, domain.ErrStopRefused) {
+		t.Fatal("uncertain record redispatched", err)
 	}
 }

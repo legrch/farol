@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -800,7 +801,10 @@ func TestRouteRefusesMissingParts(t *testing.T) {
 	}
 	var missing *Capability
 	for _, route := range []*Capability{missing, {}} {
-		if out, err := route.Select(context.Background(), authority.Binding{}, authority.List); out != nil || !reflect.DeepEqual(err, unavailable()) {
+		if out, err := route.Select(context.Background(), capabilityport.ReadRouteSelectParams{
+			Expected: authority.Binding{},
+			Kind:     authority.List,
+		}); out != nil || !reflect.DeepEqual(err, unavailable()) {
 			t.Fatal("lease without an issuer", err)
 		}
 		if out, err := route.SelectCatalogue(context.Background(), authority.Binding{}); out != nil || !reflect.DeepEqual(err, unavailable()) {

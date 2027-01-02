@@ -42,8 +42,8 @@ func (s *Service) check(result *AcquireResult) func() {
 	if s.deps.Desktop.Facts().Closed {
 		return nil
 	}
-	release, claimed := s.deps.Slot.Hold(func() {})
-	if !claimed {
+	release := s.deps.Slot.Hold(func() {})
+	if release == nil {
 		result.Code = codeRunning
 		return nil
 	}

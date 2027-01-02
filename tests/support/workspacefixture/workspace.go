@@ -164,7 +164,7 @@ func (r *Route) Current() (capabilityport.ReadRoute, error) {
 
 func (r *Route) Native() clientport.Workspace { return r.Files }
 
-func (r *Route) Select(context.Context, authority.Binding, authority.Capability) (capabilityport.ExecutionAccessRepository, error) {
+func (r *Route) Select(context.Context, capabilityport.ReadRouteSelectParams) (capabilityport.ExecutionAccessRepository, error) {
 	return r.Access, nil
 }
 

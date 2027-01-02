@@ -12,27 +12,27 @@ func TestTheHoldsOfChecksAreEnded(t *testing.T) {
 	told := 0
 	hold := func() func() {
 		t.Helper()
-		release, ok := slot.Hold(func() { told++; slot.Busy() })
-		if !ok {
+		release := slot.Hold(func() { told++; slot.Busy() })
+		if release == nil {
 			t.Fatal("not held")
 		}
 		return release
 	}
 	first, second := hold(), hold()
-	call, _ := slot.Check()
+	call := slot.Check()
 	second()
 	slot.EndChecks()
-	if _, ok := slot.Claim(); ok || told != 1 {
+	if release := slot.Claim(); release != nil || told != 1 {
 		t.Fatal("a call under way was overtaken, or a check that ended was told", told)
 	}
 	call()
-	claim, ok := slot.Claim()
-	if !ok {
+	claim := slot.Claim()
+	if claim == nil {
 		t.Fatal("an ended hold kept the slot")
 	}
 	// What was ended frees nothing any more, and nothing is held over a claim.
 	first()
-	if _, ok := slot.Hold(func() {}); ok || !slot.Claimed() {
+	if release := slot.Hold(func() {}); release != nil || !slot.Claimed() {
 		t.Fatal("held beside a claim")
 	}
 	slot.EndChecks()

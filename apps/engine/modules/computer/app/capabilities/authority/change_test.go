@@ -9,11 +9,10 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -47,7 +46,7 @@ func TestASecondChangeIsRefusedWhileTheFirstRuns(t *testing.T) {
 	var start func()
 	w.on["apply"] = func() {
 		second = change(t, s, w, rename)
-		start, _ = reservationOf(s).Take(capabilityport.HolderStart, "")
+		start = reservationOf(s).Take(capabilityport.TakeParams{Holder: capabilityport.HolderStart}).Release
 	}
 	if first := change(t, s, w, rename); first.Status != Done || !first.Applied {
 		t.Fatal(first.Status, first.Code)
@@ -83,7 +82,10 @@ func TestTheFactsAreJudgedAgainUnderTheReservation(t *testing.T) {
 		for _, text := range []string{rename, folder} {
 			s, w := open(t)
 			w.on["looked"] = func() {
-				held, _ := reservationOf(s).Take(row.holder, "")
+				held := reservationOf(s).Take(capabilityport.TakeParams{
+					Holder:  row.holder,
+					Command: "",
+				}).Release
 				row.activate(w)
 				held()
 			}
@@ -184,15 +186,15 @@ func TestAClosedDesktopAdmitsNoNewAuthorityWork(t *testing.T) {
 		t.Fatal("a refused revocation ended a check", got.Code)
 	}
 	w.checking = false
-	if release, refused := reservationOf(s).ReserveKeyChange(ctx); release != nil || refused.Status != Refused || refused.Code != codeTransition || w.claimed || reservationOf(s).Changing() {
-		t.Fatal("a key change", refused.Code)
+	if refused := reservationOf(s).ReserveKeyChange(ctx); refused.Release != nil || refused.Recorded.Status != Refused || refused.Recorded.Code != codeTransition || w.claimed || reservationOf(s).Changing() {
+		t.Fatal("a key change", refused.Recorded.Code)
 	}
 	w.closed = false
-	release, reserved := reservationOf(s).ReserveKeyChange(ctx)
-	if release == nil {
-		t.Fatal("an open desktop still refuses", reserved.Code)
+	reserved := reservationOf(s).ReserveKeyChange(ctx)
+	if reserved.Release == nil {
+		t.Fatal("an open desktop still refuses", reserved.Recorded.Code)
 	}
-	release()
+	reserved.Release()
 	got, err := (Writer{
 		Authority: s,
 		Apply: func(context.Context) (connector.Recorded, error) {
@@ -257,7 +259,7 @@ func TestARevocationEndsTheHoldOfACheck(t *testing.T) {
 		"more access": {`{"kind":"computer.update-access",` + folder + `,"access":"write"}`, nil, "CONNECTOR_STOP_REQUIRED"},
 		"a rename":    {rename, nil, "CONNECTOR_STOP_REQUIRED"},
 		"a holder": {remove, func(_ *world, s *Capability) {
-			_, _ = reservationOf(s).Take(capabilityport.HolderChange, "")
+			reservationOf(s).Take(capabilityport.TakeParams{Holder: capabilityport.HolderChange})
 		}, codeTransition},
 	} {
 		s, w := open(t)
@@ -654,11 +656,11 @@ func TestNoCheckBeginsBesideAChangeOverAnIdleConnector(t *testing.T) {
 	} {
 		targetSlot, seen := slotcap.New(&sync.Mutex{}), map[string]bool{}
 		check := func(at string) {
-			release, ok := targetSlot.Check()
-			if ok {
+			release := targetSlot.Check()
+			if release != nil {
 				release()
 			}
-			seen[at] = ok
+			seen[at] = release != nil
 		}
 		o := &owned{
 			did:    true,
@@ -790,7 +792,7 @@ func TestAdmissionAnswers(t *testing.T) {
 		if got.Status != row.status || got.Code != row.code || !slices.Equal(w.asked, row.asked) {
 			t.Error(name, got.Status, got.Code, w.asked)
 		}
-		if free, _ := reservationOf(s).Take(capabilityport.HolderStart, ""); free == nil || w.claimed {
+		if free := reservationOf(s).Take(capabilityport.TakeParams{Holder: capabilityport.HolderStart}).Release; free == nil || w.claimed {
 			t.Error(name, "keeps the authority")
 		}
 	}
@@ -814,8 +816,8 @@ func TestTheConnectorIsAskedOfItsOwners(t *testing.T) {
 		t.Fatal(facts)
 	}
 	w.starting = false
-	release, ok := s.deps.Slot.Claim()
-	if facts := s.facts(); !ok || !facts.ConnectorRunning || facts.Drainable {
+	release := s.deps.Slot.Claim()
+	if facts := s.facts(); release == nil || !facts.ConnectorRunning || facts.Drainable {
 		t.Fatal("the slot was not claimed", facts)
 	}
 	release()

@@ -259,7 +259,7 @@ type counter struct {
 	failure error
 }
 
-func (c *counter) New() (string, error) {
+func (c *counter) NewID() (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.failure != nil {
@@ -308,7 +308,7 @@ func (w *world) parts() Deps {
 		Repository: w.disk,
 		Lease:      w.lease,
 		Now:        fixed{}.Now,
-		NewID:      w.ids.New,
+		IDs:        w.ids,
 		Log:        w.log,
 		Gate:       &sync.Mutex{},
 		Ready:      func(context.Context) bool { return true },

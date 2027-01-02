@@ -7,16 +7,16 @@ import (
 
 func TestAHoldIsRefusedBesideAClaimAndRefusesOne(t *testing.T) {
 	slot := New(&sync.Mutex{})
-	held, ok := slot.Hold(func() {})
-	if !ok {
+	held := slot.Hold(func() {})
+	if held == nil {
 		t.Fatal("not held")
 	}
-	if _, ok := slot.Claim(); ok {
+	if release := slot.Claim(); release != nil {
 		t.Fatal("claimed over a hold")
 	}
 	held()
-	claim, _ := slot.Claim()
-	if _, ok := slot.Hold(func() {}); ok {
+	claim := slot.Claim()
+	if release := slot.Hold(func() {}); release != nil {
 		t.Fatal("held beside a claim")
 	}
 	claim()

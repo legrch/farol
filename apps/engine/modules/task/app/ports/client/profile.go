@@ -52,3 +52,7 @@ type ProfileFlag interface {
 	Load() bool
 	Store(bool)
 }
+
+type ProfileFlags interface {
+	NewFlag() ProfileFlag
+}

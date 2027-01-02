@@ -110,7 +110,9 @@ func TestNativeOriginalStopWithdrawalCancelledAfterCommitIsUnknown(t *testing.T)
 // currentHost is a host guard that never loses the connector.
 type currentHost struct{}
 
-func (currentHost) WithConnectorCurrent(_ context.Context, _ connector.Host, inspect func(bool) error) error {
+func (currentHost) WithConnectorCurrent(_ context.Context, params capabilityport.WithConnectorCurrentParams) error {
+	inspect := params.Inspect
+
 	return inspect(true)
 }
 

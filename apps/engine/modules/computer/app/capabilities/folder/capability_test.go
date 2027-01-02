@@ -129,12 +129,12 @@ func opened(t *testing.T, name string) (*world, *Capability) {
 	})
 }
 
-func (w *world) HoldChange(context.Context) (func(), bool) {
+func (w *world) HoldChange(context.Context) func() {
 	if w.taken {
-		return nil, false
+		return nil
 	}
 	w.holding++
-	return func() { w.holding-- }, true
+	return func() { w.holding-- }
 }
 
 func (w *world) note(call string) { w.calls = append(w.calls, call) }
@@ -323,7 +323,10 @@ func verify(t *testing.T, s *Capability, asked authority.Verification, facts ...
 	for _, one := range facts {
 		held = one
 	}
-	return must[connector.AuthorityVerified](t)(s.Verify(context.Background(), held, asked))
+	return must[connector.AuthorityVerified](t)(s.Verify(context.Background(), capabilityport.FolderVerifyParams{
+		Facts:        held,
+		Verification: asked,
+	}))
 }
 
 func withdraw(t *testing.T, s *Capability, facts folder.Facts) connector.LaunchWithdrawal {
@@ -344,9 +347,15 @@ func TestEveryRecordWriteIsDetachedAndBounded(t *testing.T) {
 		return w, s
 	}
 	_, s := over("ready")
-	_, _ = s.Verify(ended, folder.Facts{}, authority.Verification{WorkspaceID: folderA})
+	_, _ = s.Verify(ended, capabilityport.FolderVerifyParams{
+		Facts:        folder.Facts{},
+		Verification: authority.Verification{WorkspaceID: folderA},
+	})
 	_, _ = s.Check(ended, capabilityport.FolderCheckParams{WorkspaceID: folderA})
-	_, _ = s.Verify(ended, folder.Facts{}, authority.Verification{WorkspaceID: "00000000-0000-4000-8000-00000000000b"})
+	_, _ = s.Verify(ended, capabilityport.FolderVerifyParams{
+		Facts:        folder.Facts{},
+		Verification: authority.Verification{WorkspaceID: "00000000-0000-4000-8000-00000000000b"},
+	})
 	w, s := over("ready")
 	delete(w.disk, "/farol-folders/a")
 	s.Withdraw(present)
@@ -357,7 +366,10 @@ func TestEveryRecordWriteIsDetachedAndBounded(t *testing.T) {
 		Label:    "c",
 		Identity: w.disk["/farol-folders/c"],
 	}}))
-	_, _ = s.Add(ended, folder.Facts{}, authority.Addition{SelectionID: picked.SelectionID})
+	_, _ = s.Add(ended, capabilityport.AddParams{
+		Facts:    folder.Facts{},
+		Addition: authority.Addition{SelectionID: picked.SelectionID},
+	})
 	for _, kind := range []string{"add", "check", "bind", "verify", "withdraw"} {
 		if !writes[kind] {
 			t.Error(kind, "was not reached")
@@ -411,14 +423,14 @@ type taken struct {
 	held int
 }
 
-func (s *taken) Check() (func(), bool) {
+func (s *taken) Check() func() {
 	s.held++
-	return func() { s.held-- }, true
+	return func() { s.held-- }
 }
 
-func (s *taken) Send() (func(), bool) { return s.Check() }
+func (s *taken) Send() func() { return s.Check() }
 
-func (s *taken) Hold(func()) (func(), bool) { return s.Check() }
+func (s *taken) Hold(func()) func() { return s.Check() }
 
 // writes counts the changes that were asked of the settings.
 func (w *world) writes() int {
@@ -481,7 +493,10 @@ func TestEveryCommandAnswersAtItsBound(t *testing.T) {
 					Label:    "c",
 					Identity: w.disk["/farol-folders/c"],
 				}}))
-				return must[capabilityport.AuthorityAdded](t)(s.Add(ctx, folder.Facts{}, authority.Addition{SelectionID: picked.SelectionID})).Outcome()
+				return must[capabilityport.AuthorityAdded](t)(s.Add(ctx, capabilityport.AddParams{
+					Facts:    folder.Facts{},
+					Addition: authority.Addition{SelectionID: picked.SelectionID},
+				})).Outcome()
 			}, refusal(folder.CodeRootChanged), refusal(folder.CodeRootChanged)},
 		{"check while measuring", "ready", hungRoot, (*world).onMeasurement,
 			func(t *testing.T, _ *world, s *Capability) connector.Outcome { return checkOf(t, s) },

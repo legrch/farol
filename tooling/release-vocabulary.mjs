@@ -172,7 +172,10 @@ const test = /(\.test\.|_test\.go$|\/testdata\/)/u;
 const comments = /^[ \t]*(?:\/\/.*|\/\*[\s\S]*?\*\/)/gmu;
 
 // The exported fields of every struct that no JSON tag names: encoding/json
-// writes them under their Go names.
+// writes them under their Go names. The repositories of Computer map every
+// domain struct to a row of their own. So a field of its domain is no new word,
+// but still keeps a word of the release from being called gone: it ends in "?".
+const domain = /^apps\/engine\/modules\/computer\/domain\//u;
 function goFields(code) {
   const names = [];
   for (const opening of code.matchAll(/\bstruct\s*\{/gu)) {
@@ -226,7 +229,11 @@ export function words(file, text) {
   const named = patterns.flatMap((pattern) =>
     [...code.matchAll(pattern)].map((match) => match[1]),
   );
-  return go ? named.concat(goFields(code)) : named;
+  if (!go) return named;
+  const fields = goFields(code);
+  return named.concat(
+    domain.test(file) ? fields.map((name) => `${name}?`) : fields,
+  );
 }
 
 /** The file names one source file spells: by their suffix, or one by one. */
@@ -419,7 +426,8 @@ export function undecided(release, current, decided) {
   const result = {};
   for (const name of Object.keys(stores)) {
     const before = new Set(release[name]);
-    const now = new Set(current[name]);
+    const now = new Set(current[name].filter((word) => !word.endsWith("?")));
+    const kept = (word) => now.has(word) || current[name].includes(`${word}?`);
     const named = (side) =>
       new Set((decided[name] ?? []).flatMap((entry) => entry[side] ?? []));
     const added = named("added");
@@ -428,11 +436,11 @@ export function undecided(release, current, decided) {
       added: [...now].filter((word) => !before.has(word) && !added.has(word)),
       gone: stores[name].rewritten
         ? []
-        : [...before].filter((word) => !now.has(word) && !gone.has(word)),
+        : [...before].filter((word) => !kept(word) && !gone.has(word)),
       // A decision about a word that no longer differs is removed.
       stale: [
         ...[...added].filter((word) => before.has(word) || !now.has(word)),
-        ...[...gone].filter((word) => now.has(word) || !before.has(word)),
+        ...[...gone].filter((word) => kept(word) || !before.has(word)),
       ],
     };
     if (Object.values(difference).some((words) => words.length))

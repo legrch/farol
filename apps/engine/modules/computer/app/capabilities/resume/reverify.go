@@ -162,13 +162,13 @@ func (s *Capability) reverify() reverified {
 	}
 	// Another directory at the path is the owner's to judge. A device number
 	// alone moves at every reboot, and the check's path-bound rule ignores it.
-	measured, unread, err := s.deps.Folders.Identify(s.ctx, folder.Root)
+	measured, err := s.deps.Folders.Identify(s.ctx, folder.Root)
 	// Not measured in time is not another directory: it costs no attempt and
 	// nothing is withdrawn.
-	if unread {
+	if measured != nil && measured.Unread {
 		return s.wait()
 	}
-	if err != nil || measured.Inode != folder.RootIdentity.Inode {
+	if err != nil || measured.Identity.Inode != folder.RootIdentity.Inode {
 		return s.giveUp(first)
 	}
 	held := s.marked()
@@ -200,7 +200,7 @@ func (s *Capability) reverify() reverified {
 		answer = s.deps.Folders.Verify(s.ctx, capabilityport.ResumeVerification{
 			WorkspaceID: folder.WorkspaceID,
 			Revision:    &revision,
-			Confirms:    &measured,
+			Confirms:    &measured.Identity,
 		})
 	}
 	passed, unjudged := succeeded(answer.Status, answer.Code), false

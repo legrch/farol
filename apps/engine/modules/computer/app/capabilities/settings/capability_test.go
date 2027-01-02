@@ -403,7 +403,7 @@ func TestTheStoppedDocumentIsOneTurnOfTheSettingsOwner(t *testing.T) {
 		owner.Initialize(ctx, false)
 		before := out.Current(ctx)
 		var intent journal.StopSettingsPlan
-		recorded, receipt := out.Stop(ctx, capabilityport.StoppedPublication{
+		stopped := out.Stop(ctx, capabilityport.AuthorityRecordsStopParams{
 			Selection: settings.Selection{
 				EffectID:            "effect",
 				ExpectedRevision:    before.Count("revision"),
@@ -416,6 +416,7 @@ func TestTheStoppedDocumentIsOneTurnOfTheSettingsOwner(t *testing.T) {
 			Admit:   func(_ context.Context, plan journal.StopSettingsPlan) error { intent = plan; return nil },
 			Current: func() bool { return row.current },
 		})
+		recorded, receipt := stopped.Recorded, stopped.Receipt
 		if recorded.Status != row.status {
 			t.Fatal(name, recorded.Status, recorded.Code)
 		}

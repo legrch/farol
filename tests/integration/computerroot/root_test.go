@@ -253,7 +253,10 @@ func (s *ComputerIngress) Publish(ctx context.Context, operation string, in publ
 			Renewable:        in.Renewable,
 		}, nil
 	}
-	out, err := s.root.Publish(ctx, operation, prepare)
+	out, err := s.root.Publish(ctx, capabilityport.DocumentPublishParams{
+		Operation: operation,
+		Prepare:   prepare,
+	})
 	if err != nil {
 		return nil, err
 	}

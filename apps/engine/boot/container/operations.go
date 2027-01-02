@@ -16,6 +16,7 @@ import (
 	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	tasksvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	clockclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/clock"
+	identityclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/identity"
 	leaseclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	chatconversationpeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/conversation"
 	chatintentpeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/intent"
@@ -48,7 +49,7 @@ func readOnlyTask(state func(func(string) error) error, previews *previewcap.Cap
 			Intents:  chatintentpeer.New(computerintentpeer.New(intentsvc.Previews{Service: computer.intents}), workspacepeer.New(computer.files).Read, envelope.NewID),
 			Sender:   chat.Live,
 			Clock:    systemclock.System{},
-			NewID:    envelope.NewID,
+			IDs:      identityclient.New(envelope.NewID),
 		}
 		owned, err = readsvc.New(deps)
 		return err

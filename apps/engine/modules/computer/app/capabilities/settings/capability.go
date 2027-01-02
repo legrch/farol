@@ -115,12 +115,12 @@ type Deps struct {
 	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 	// Hold takes the authority where no change or stop holds it, without waiting
 	// for it, for an owed publication. Without it none is made again.
-	Hold func(context.Context) (release func(), ok bool)
+	Hold func(context.Context) func()
 	// HoldConfirmation takes the authority where no change or stop holds it,
 	// without waiting, to record that ChatGPT called Farol. It claims nothing of
 	// the connector's slot: a check of the connection holds that one while
 	// ChatGPT calls. Without it no call is recorded.
-	HoldConfirmation func(context.Context) (release func(), ok bool)
+	HoldConfirmation func(context.Context) func()
 	// Now paces the asking of a volume that had no room, and dates a recorded call.
 	Now func() time.Time
 	// Publication takes the authority for a publication the desktop asks for, or

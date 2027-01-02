@@ -3,10 +3,9 @@ package connection
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -89,15 +88,15 @@ func (w *workflow) admit() func() {
 		return nil
 	}
 	w.connection.overtake()
-	release, denied := w.connection.deps.Reservation.ReserveKeyChange(w.ctx)
-	if release == nil {
+	reservation := w.connection.deps.Reservation.ReserveKeyChange(w.ctx)
+	if reservation.Release == nil {
 		w.result.Outcome = connection.Outcome{
-			Status: denied.Status,
-			Code:   denied.Code,
+			Status: reservation.Recorded.Status,
+			Code:   reservation.Recorded.Code,
 		}
 		return nil
 	}
-	return release
+	return reservation.Release
 }
 
 func (w *workflow) binding() connector.KeyBinding {

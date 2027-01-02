@@ -200,14 +200,17 @@ func TestTheComposedOwnerObservesASavedEditWithoutAnOutcome(t *testing.T) {
 		Commands:     authority.NoCommands,
 		ExpiresAt:    time.UnixMilli(time.Now().Add(time.Hour).UnixMilli()),
 	}
-	_, err = root.Publish(ctx, "publish", func(context.Context) (*publication.Prepared, error) {
-		return &publication.Prepared{
-			Approval:         approval,
-			Fence:            fmt.Sprint(fence),
-			ExpectedRevision: fmt.Sprint(revision),
-			SettingsRevision: fmt.Sprint(before.Revision),
-			Renewable:        true,
-		}, nil
+	_, err = root.Publish(ctx, capabilityport.DocumentPublishParams{
+		Operation: "publish",
+		Prepare: func(context.Context) (*publication.Prepared, error) {
+			return &publication.Prepared{
+				Approval:         approval,
+				Fence:            fmt.Sprint(fence),
+				ExpectedRevision: fmt.Sprint(revision),
+				SettingsRevision: fmt.Sprint(before.Revision),
+				Renewable:        true,
+			}, nil
+		},
 	})
 	must(t, err)
 

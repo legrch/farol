@@ -4,41 +4,41 @@ package journal
 // Go composition also checks ClosureOperationID/Digest against its own retained
 // connector-close receipt, not just a desktop's claim that the process stopped.
 type StopClosure struct {
-	EffectID            string `json:"effectId"`
-	BackendGeneration   string `json:"backendGeneration"`
-	RuntimeID           string `json:"runtimeId"`
-	LifecycleID         string `json:"lifecycleId"`
-	StopRevision        string `json:"stopRevision"`
-	PreparationRevision string `json:"preparationRevision"`
-	ClosureOperationID  string `json:"closureOperationId"`
-	ClosureDigest       string `json:"closureDigest"`
+	EffectID            string
+	BackendGeneration   string
+	RuntimeID           string
+	LifecycleID         string
+	StopRevision        string
+	PreparationRevision string
+	ClosureOperationID  string
+	ClosureDigest       string
 }
 
 // StopSettingsPlan precedes the sole writer's conditional publication. A
 // matching later document does not supply its original acknowledgement.
 type StopSettingsPlan struct {
-	EffectID            string `json:"effectId"`
-	ExpectedRevision    string `json:"expectedRevision"`
-	ExpectedDigest      string `json:"expectedDigest"`
-	NextRevision        string `json:"nextRevision"`
-	NextDigest          string `json:"nextDigest"`
-	ComputerGeneration  string `json:"computerGeneration"`
-	ConnectorGeneration string `json:"connectorGeneration"`
-	ConsentDigest       string `json:"consentDigest"`
+	EffectID            string
+	ExpectedRevision    string
+	ExpectedDigest      string
+	NextRevision        string
+	NextDigest          string
+	ComputerGeneration  string
+	ConnectorGeneration string
+	ConsentDigest       string
 }
 
 type StopSettingsReceipt struct {
-	EffectID            string `json:"effectId"`
-	Revision            string `json:"revision"`
-	DocumentDigest      string `json:"documentDigest"`
-	ComputerGeneration  string `json:"computerGeneration"`
-	ConnectorGeneration string `json:"connectorGeneration"`
-	ConsentDigest       string `json:"consentDigest"`
+	EffectID            string
+	Revision            string
+	DocumentDigest      string
+	ComputerGeneration  string
+	ConnectorGeneration string
+	ConsentDigest       string
 }
 
 type StopCleanupReceipt struct {
-	EffectID          string `json:"effectId"`
-	BackendGeneration string `json:"backendGeneration"`
-	RuntimeID         string `json:"runtimeId"`
-	Digest            string `json:"digest"`
+	EffectID          string
+	BackendGeneration string
+	RuntimeID         string
+	Digest            string
 }

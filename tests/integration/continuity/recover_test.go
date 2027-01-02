@@ -62,7 +62,7 @@ type made struct {
 	ids []string
 }
 
-func (m *made) New() (string, error) {
+func (m *made) NewID() (string, error) {
 	next := m.ids[0]
 	m.ids = m.ids[1:]
 	return next, nil
@@ -99,7 +99,7 @@ func boot(t *testing.T, root string, fences func(string) (clientport.ContextFenc
 		Repository: repository,
 		Lease:      admission,
 		Now:        wallClock{}.Now,
-		NewID:      ids.New,
+		IDs:        ids,
 		Log:        log.New(io.Discard, "", 0),
 		Gate:       &sync.Mutex{},
 		Contexts:   contexts,

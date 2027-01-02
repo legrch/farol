@@ -68,11 +68,11 @@ type quiet struct {
 	s *slotcap.Capability
 }
 
-func (quiet) Facts() host.Facts                 { return host.Facts{} }
-func (quiet) QuietForUpdate() (func(), bool)    { return func() {}, true }
-func (quiet) Running() bool                     { return false }
-func (quiet) State() connector.Process          { return connector.Process{} }
-func (quiet) Binding() (identity.Binding, bool) { return identity.Binding{}, false }
+func (quiet) Facts() host.Facts              { return host.Facts{} }
+func (quiet) QuietForUpdate() (func(), bool) { return func() {}, true }
+func (quiet) Running() bool                  { return false }
+func (quiet) State() connector.Process       { return connector.Process{} }
+func (quiet) Binding() *identity.Binding     { return nil }
 
 func (quiet) StopIdle(context.Context) (bool, error)           { return true, nil }
 func (quiet) HasUnconfirmedStop(context.Context) (bool, error) { return false, nil }
@@ -80,7 +80,7 @@ func (quiet) Status(context.Context) (journal.StopLedger, error) {
 	return journal.StopLedger{}, nil
 }
 func (quiet) Miss(context.Context) {}
-func (quiet) Stop(context.Context, capabilityport.StoppedPublication) (connector.Recorded, journal.StopSettingsReceipt) {
+func (quiet) Stop(context.Context, capabilityport.AuthorityRecordsStopParams) *capabilityport.AuthorityRecordsStopResult {
 	panic("nothing runs that a change would stop")
 }
 

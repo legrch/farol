@@ -24,9 +24,9 @@ func TestTheFileAndTheVolumeAreAskedBeforeTheAuthorityIsTaken(t *testing.T) {
 	w.on = map[string]func(){}
 	note("load")
 	note("room")
-	s.deps.Hold = func(context.Context) (func(), bool) {
+	s.deps.Hold = func(context.Context) func() {
 		asked = append(asked, "hold")
-		return func() { asked = append(asked, "release") }, true
+		return func() { asked = append(asked, "release") }
 	}
 	if got := s.Restore(t.Context()); got.Status != Done {
 		t.Fatal(got)

@@ -8,12 +8,12 @@ import (
 
 func TestOneOwnerIsBuiltForOneHost(t *testing.T) {
 	s := serve(t)
-	if owner, code := s.Use(tunnel.Host{Root: "/other"}); owner != nil || code != tunnel.CodeUnusable {
-		t.Fatal("an owner that was not built", code)
+	if used := s.Use(tunnel.Host{Root: "/other"}); used.Tunnel != nil || used.Code != tunnel.CodeUnusable {
+		t.Fatal("an owner that was not built", used.Code)
 	}
-	first, code := s.Use(at)
-	again, repeated := s.Use(at)
-	if code != "" || repeated != "" || first != again || s.builds != 1 {
-		t.Fatal(code, repeated, s.builds)
+	first := s.Use(at)
+	again := s.Use(at)
+	if first.Code != "" || again.Code != "" || first.Tunnel != again.Tunnel || s.builds != 1 {
+		t.Fatal(first.Code, again.Code, s.builds)
 	}
 }

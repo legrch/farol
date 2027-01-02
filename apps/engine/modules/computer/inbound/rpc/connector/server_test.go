@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/netgex/rpc"
 
 	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
@@ -117,12 +118,12 @@ func (s sessionDouble) Health(ctx context.Context, binding identity.Binding, ins
 		Snapshot:           snapshot,
 	})
 }
-func (s sessionDouble) Polling(ctx context.Context, binding identity.Binding, cycles, errs, last *uint64) (*clientport.ConnectorPolling, error) {
+func (s sessionDouble) Polling(ctx context.Context, params capabilityport.ConnectionPollingParams) (*clientport.ConnectorPolling, error) {
 	return s.polling(ctx, pollingQuery{
-		Binding:           binding,
-		Cycles:            cycles,
-		Errors:            errs,
-		LastSuccessMillis: last,
+		Binding:           params.Binding,
+		Cycles:            params.Cycles,
+		Errors:            params.Failures,
+		LastSuccessMillis: params.LastSuccessMillis,
 	})
 }
 func (s sessionDouble) ObserveVerification(ctx context.Context, slot sessioncap.SlotHandle, binding identity.Binding) (identity.VerificationState, error) {

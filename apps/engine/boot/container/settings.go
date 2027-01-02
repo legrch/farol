@@ -152,9 +152,9 @@ func (r *container) startDocument(ctx context.Context, area *settingsArea, direc
 		WithTimeout: context.WithTimeout,
 		// An owed publication is made under the reservation, which the owner of
 		// the authority takes once it is composed; before that it is refused.
-		Hold:             func(ctx context.Context) (func(), bool) { return r.computer().reserving.HoldSettled(ctx) },
+		Hold:             func(ctx context.Context) func() { return r.computer().reserving.HoldSettled(ctx) },
 		Now:              time.Now,
-		HoldConfirmation: func(ctx context.Context) (func(), bool) { return r.computer().reserving.HoldChange(ctx) },
+		HoldConfirmation: func(ctx context.Context) func() { return r.computer().reserving.HoldChange(ctx) },
 		Codex:            computerprobepeer.Client{Task: taskprobepeer.New(codexCheck(directory))},
 		CodexFiles:       filesystemclient.Codex{},
 		Refusals:         r.computer().log,

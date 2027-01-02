@@ -93,6 +93,13 @@ type correlated struct{}
 func (correlated) Resolved() selection.Resolved { return selection.Resolved{} }
 func (correlated) Recheck(uint64) error         { return nil }
 
+func (s *steps) NewID() (string, error) {
+	if err := s.enter("identify"); err != nil {
+		return "", err
+	}
+	return "approval", nil
+}
+
 // build is the service whose every port is s, and its one admission the last step.
 func build(t *testing.T, s *steps, change ...func(*Deps)) *registry {
 	t.Helper()
@@ -100,12 +107,7 @@ func build(t *testing.T, s *steps, change ...func(*Deps)) *registry {
 	r.chats.admitting = func() { r.chats.err = s.enter("admit") }
 	parts := r.parts
 	parts.Resolver, parts.Owners, parts.Consent, parts.Clock = s, s, consentcap.New(s), s
-	parts.NewID = func() (string, error) {
-		if err := s.enter("identify"); err != nil {
-			return "", err
-		}
-		return "approval", nil
-	}
+	parts.IDs = s
 	for _, c := range change {
 		c(&parts)
 	}

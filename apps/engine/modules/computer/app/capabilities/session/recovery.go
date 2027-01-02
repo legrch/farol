@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -110,11 +111,14 @@ func (s *Capability[A]) recoveryAuthority(ctx context.Context, origin clientport
 		origin.Binding.ProfileID != id.ProfileID || origin.Binding.BackendGeneration != id.BackendGeneration || origin.Binding.BuildID != id.BuildID {
 		return false
 	}
-	return s.settings.WithApproval(ctx, origin.Publication, func(approval *authority.Approval) error {
-		if approval == nil || strconv.FormatUint(approval.Generation, 10) != origin.Publication.Generation || !s.clock.Now().Before(approval.ExpiresAt) {
-			return s.unavailable()
-		}
-		return nil
+	return s.settings.WithApproval(ctx, capabilityport.WithApprovalParams{
+		Publication: origin.Publication,
+		Inspect: func(approval *authority.Approval) error {
+			if approval == nil || strconv.FormatUint(approval.Generation, 10) != origin.Publication.Generation || !s.clock.Now().Before(approval.ExpiresAt) {
+				return s.unavailable()
+			}
+			return nil
+		},
 	}) == nil
 }
 

@@ -11,13 +11,13 @@ import (
 func TestTheBindingIsTheOpenSessions(t *testing.T) {
 	held := identity.Binding{RuntimeID: "runtime"}
 	s := New(Deps{State: &sync.Mutex{}})
-	if binding, open := s.Binding(); open || binding != (identity.Binding{}) {
-		t.Fatal(binding, open)
+	if binding := s.Binding(); binding != nil {
+		t.Fatal(binding)
 	}
 	s.current = &held
-	binding, open := s.Binding()
-	if !open || binding != held {
-		t.Fatal(binding, open)
+	binding := s.Binding()
+	if binding == nil || *binding != held {
+		t.Fatal(binding)
 	}
 	binding.RuntimeID = "changed"
 	if s.current.RuntimeID != "runtime" {

@@ -113,12 +113,15 @@ func (s *Capability[A]) open(ctx context.Context, cmd connector.OpenCommand, pub
 // currentApproval copies the approval behind the publication under its hold.
 func (s *Capability[A]) currentApproval(ctx context.Context, publication identity.Publication) (authority.Approval, error) {
 	var approval authority.Approval
-	err := s.settings.WithApproval(ctx, publication, func(value *authority.Approval) error {
-		if value == nil {
-			return s.unavailable()
-		}
-		approval = value.Clone()
-		return nil
+	err := s.settings.WithApproval(ctx, capabilityport.WithApprovalParams{
+		Publication: publication,
+		Inspect: func(value *authority.Approval) error {
+			if value == nil {
+				return s.unavailable()
+			}
+			approval = value.Clone()
+			return nil
+		},
 	})
 	return approval, err
 }
@@ -152,11 +155,15 @@ func (s *Capability[A]) publish(ctx context.Context, cmd connector.OpenCommand, 
 		ConnectorGeneration: generation,
 		LaunchDigest:        cmd.LaunchDigest,
 	}
-	attachment, guard := s.parts.Guard(host, cmd.Publication, connector.PublicationFence(cmd.Publication))
+	guarded := s.parts.Guard(capabilityport.GuardParams{
+		Host:        host,
+		Publication: cmd.Publication,
+		Fence:       connector.PublicationFence(cmd.Publication),
+	})
 	ids := make([]string, 5)
 	for i := range ids {
 		if ids[i], err = s.ids.NewID(); err != nil {
-			guard.Close()
+			guarded.Revocation.Close()
 			return connector.Opened{}, err
 		}
 	}
@@ -186,16 +193,19 @@ func (s *Capability[A]) publish(ctx context.Context, cmd connector.OpenCommand, 
 	}
 	resume, err := s.selectRetained(ctx, cmd, &launch)
 	if err != nil {
-		guard.Close()
+		guarded.Revocation.Close()
 		return connector.Opened{}, err
 	}
-	owner, err := s.parts.Owner(attachment, launch)
+	owner, err := s.parts.Owner(capabilityport.OwnerParams[A]{
+		Attachment: guarded.Attachment,
+		Launch:     launch,
+	})
 	if err != nil {
-		guard.Close()
+		guarded.Revocation.Close()
 		return connector.Opened{}, err
 	}
 	if err = s.checkRecovery(ctx, origin); err != nil {
-		guard.Close()
+		guarded.Revocation.Close()
 		return connector.Opened{}, err
 	}
 	// A manual Open also retires the old recovery opportunity. It still uses
@@ -205,11 +215,11 @@ func (s *Capability[A]) publish(ctx context.Context, cmd connector.OpenCommand, 
 	}
 	// Retain the slot before the first possible publication.
 	slot := s.install(slotSpec[A]{
-		Guard:         guard,
+		Guard:         guarded.Revocation,
 		Host:          host,
 		Publication:   cmd.Publication,
 		Owner:         owner,
-		Attachment:    attachment,
+		Attachment:    guarded.Attachment,
 		ParticipantID: launch.Participant.ParticipantID,
 	})
 	*published = true
@@ -224,14 +234,14 @@ func (s *Capability[A]) publish(ctx context.Context, cmd connector.OpenCommand, 
 	}
 	if err != nil {
 		prior.close()
-		guard.Close()
+		guarded.Revocation.Close()
 		return connector.Opened{}, err
 	}
 	// Written: every failure below is unknown.
 	opened, err := s.start(ctx, cmd, origin, slot, owner, launch, composition.ShellRefusal, prior)
 	if err != nil {
 		prior.close()
-		guard.Close()
+		guarded.Revocation.Close()
 		return connector.Opened{}, connector.AfterPublication(err)
 	}
 	return opened, nil
@@ -248,7 +258,11 @@ func (s *Capability[A]) start(ctx context.Context, cmd connector.OpenCommand, or
 	// Start handlers can check the command form as soon as the socket opens.
 	// Publish this field before routing and never replace the whole report.
 	slot.opened.Commands = ceiling.Participant.Grant.Commands
-	if err := s.parts.Route(slot.attachment, slot, *ceiling); err != nil {
+	if err := s.parts.Route(capabilityport.RouteParams[A, *Slot[A]]{
+		Attachment: slot.attachment,
+		Slot:       slot,
+		Ceiling:    *ceiling,
+	}); err != nil {
 		return connector.Opened{}, err
 	}
 	host := slot.host
@@ -262,7 +276,10 @@ func (s *Capability[A]) start(ctx context.Context, cmd connector.OpenCommand, or
 	if err = s.checkRecovery(ctx, origin); err != nil {
 		return connector.Opened{}, err
 	}
-	transport, err := s.parts.Start(s.lifetime, slot.attachment, binding)
+	transport, err := s.parts.Start(s.lifetime, capabilityport.ConnectorStartParams[A]{
+		Attachment: slot.attachment,
+		Binding:    binding,
+	})
 	// A failed start's endpoint is still the slot's: its Close settles it.
 	slot.transport = transport
 	if err != nil || transport == nil {

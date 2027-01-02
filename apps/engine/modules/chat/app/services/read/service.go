@@ -33,7 +33,7 @@ type Deps struct {
 	Models   capabilityport.ModelResolver
 	Sender   capabilityport.Sender
 	Clock    clientport.AccountClock
-	NewID    func() (string, error)
+	IDs      clientport.IDs
 }
 
 // Service holds the read-only preview of one running core.
@@ -43,7 +43,7 @@ type Service struct {
 
 // New is inert: it calls no port.
 func New(parts Deps) (*Service, error) {
-	if parts.Previews == nil || parts.Tasks == nil || parts.Intents == nil || parts.Models == nil || parts.Sender == nil || parts.Clock == nil || parts.NewID == nil {
+	if parts.Previews == nil || parts.Tasks == nil || parts.Intents == nil || parts.Models == nil || parts.Sender == nil || parts.Clock == nil || parts.IDs == nil {
 		return nil, errDependencies
 	}
 	return &Service{parts: parts}, nil
@@ -71,7 +71,7 @@ func (s *Service) forget(ctx context.Context, id string) {
 // answers every later question from what it knows.
 func (s *Service) withdraw(ctx context.Context, held *capabilityport.Preview) error {
 	held.Kept = true
-	operation, err := s.parts.NewID()
+	operation, err := s.parts.IDs.NewID()
 	if err != nil {
 		return domain.ErrReadReview
 	}

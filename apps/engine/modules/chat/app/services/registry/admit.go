@@ -25,7 +25,7 @@ func (s *Service) Admit(ctx context.Context, _ AdmitCommand) (*AdmitResult, erro
 			}
 			var ids [3]string
 			for i := range ids {
-				made, err := s.parts.NewID()
+				made, err := s.parts.IDs.NewID()
 				if err != nil {
 					return r, ErrUnavailable
 				}

@@ -18,6 +18,7 @@ import (
 	"github.com/legrch/netgex/rpc"
 
 	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -29,7 +30,7 @@ import (
 // Session is the owner of the slots as a peer reaches it.
 type Session interface {
 	Health(context.Context, identity.Binding, string, *connection.Sample) (*sessioncap.HealthResult, error)
-	Polling(context.Context, identity.Binding, *uint64, *uint64, *uint64) (*clientport.ConnectorPolling, error)
+	Polling(context.Context, capabilityport.ConnectionPollingParams) (*clientport.ConnectorPolling, error)
 	ObserveVerification(context.Context, sessioncap.SlotHandle, identity.Binding) (identity.VerificationState, error)
 }
 

@@ -21,7 +21,10 @@ func TestAClosedDesktopPicksNothing(t *testing.T) {
 	s.deps.Facts = func() folder.Facts { return closed }
 	expect(t, must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: chosen()})).Outcome, connector.RecordRefused, folder.CodeAuthority)
 	expect(t, must[*DiscardResult](t)(s.Discard(ctx, DiscardCommand{})).Outcome, connector.RecordRefused, folder.CodeAuthority)
-	expect(t, must[capabilityport.AuthorityAdded](t)(s.Add(ctx, folder.Facts{}, authority.Addition{SelectionID: pending.SelectionID})).Outcome(), connector.RecordDone, "")
+	expect(t, must[capabilityport.AuthorityAdded](t)(s.Add(ctx, capabilityport.AddParams{
+		Facts:    folder.Facts{},
+		Addition: authority.Addition{SelectionID: pending.SelectionID},
+	})).Outcome(), connector.RecordDone, "")
 }
 
 const added = "/farol-folders/new"

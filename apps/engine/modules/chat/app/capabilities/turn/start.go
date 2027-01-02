@@ -95,7 +95,7 @@ func (c *Capability) approve(ctx context.Context, asked capabilityport.TurnStart
 	if owner == nil {
 		return nil, unanswered()
 	}
-	approvalID, err := c.parts.NewID()
+	approvalID, err := c.parts.IDs.NewID()
 	if err != nil {
 		return nil, err
 	}

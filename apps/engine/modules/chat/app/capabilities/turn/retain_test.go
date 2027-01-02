@@ -49,7 +49,7 @@ func TestAHandleCannotBeReboundToAnotherTurn(t *testing.T) {
 	}); err != capabilityport.ErrHandleRefused {
 		t.Fatal(err)
 	}
-	r.parts.NewID = func() (string, error) { return first.Handle, nil }
+	r.parts.IDs = &turnIDs{fixed: first.Handle}
 	if createResult, err := r.Create(ctx, capabilityport.NewTurn{
 		OperationID: "second",
 		SessionID:   "session",

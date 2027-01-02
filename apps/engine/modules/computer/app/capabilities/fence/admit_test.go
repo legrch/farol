@@ -14,6 +14,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
@@ -132,7 +133,10 @@ func TestBorrowedReaderLeavesOnEveryExit(t *testing.T) {
 		t.Fatal(err)
 	}
 	digest := strings.Repeat("a", 64)
-	if err := owner.Prepare(ctx, digest, seen); err != nil {
+	if err := owner.Prepare(ctx, capabilityport.LifecyclePrepareParams{
+		Digest: digest,
+		Seen:   seen,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	member := lifecyclesvc.New(lifecyclesvc.Deps{

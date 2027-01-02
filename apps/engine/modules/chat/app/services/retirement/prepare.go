@@ -32,7 +32,7 @@ func (r *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 		return nil, domain.ErrHandoffInvalid
 	}
 	r.attempted = true
-	origin, err := d.Freeze(ctx)
+	origin, err := d.Drain.Retire(ctx)
 	if err != nil {
 		return nil, err
 	}

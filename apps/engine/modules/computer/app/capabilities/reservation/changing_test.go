@@ -13,8 +13,8 @@ func TestDesktopReadsReservationAtCallTime(t *testing.T) {
 	if changing() {
 		t.Fatal("free reservation blocked the desktop")
 	}
-	release, ok := r.HoldStart(t.Context())
-	if !ok {
+	release := r.HoldStart(t.Context())
+	if release == nil {
 		t.Fatal("refused start")
 	}
 	defer release()

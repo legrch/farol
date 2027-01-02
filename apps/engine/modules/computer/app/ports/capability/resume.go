@@ -54,7 +54,7 @@ type ResumeFolders interface {
 	// Identify says which directory stands at an approved path, within the bound
 	// of a folder read. unread: it was not measured in time, so nothing was
 	// found out about it.
-	Identify(ctx context.Context, root string) (identity authority.RootIdentity, unread bool, err error)
+	Identify(ctx context.Context, root string) (*IdentifyResult, error)
 }
 
 // ResumeVerification is one check the resume asks for. A Revision narrows it to
@@ -71,7 +71,7 @@ type ResumeDesktop interface {
 	// Facts answers from memory.
 	Facts() host.Facts
 	// Quiet holds every task off until release, in the one step they
-	// are taken in; false where a task or a configuration request is
+	// are taken in; nil where a task or a configuration request is
 	// under way, or nothing is admitted. It never waits.
-	Quiet() (release func(), ok bool)
+	Quiet() func()
 }

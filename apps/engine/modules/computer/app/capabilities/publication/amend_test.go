@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
@@ -15,7 +16,10 @@ import (
 // withdrawn or is another one is left alone.
 func TestAmendReplacesOnlyTheCarriedSelection(t *testing.T) {
 	h, prepare := publishable(t)
-	out, err := h.svc.Publish(context.Background(), "op", prepare)
+	out, err := h.svc.Publish(context.Background(), capabilityport.DocumentPublishParams{
+		Operation: "op",
+		Prepare:   prepare,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +31,10 @@ func TestAmendReplacesOnlyTheCarriedSelection(t *testing.T) {
 		return &selection{name: "amended"}, nil
 	}
 	amend := func(publication identity.Publication, sel func(context.Context, authority.Approval) (any, error)) (bool, error) {
-		return h.svc.Amend(context.Background(), publication, sel)
+		return h.svc.Amend(context.Background(), capabilityport.AmendParams{
+			Publication: publication,
+			Choose:      sel,
+		})
 	}
 	other := out
 	other.PublishOperationID = "another"

@@ -173,11 +173,11 @@ type around struct {
 }
 
 func (around) Facts() host.Facts                                  { return host.Facts{} }
-func (around) Quiet() (func(), bool)                              { return func() {}, true }
+func (around) Quiet() func()                                      { return func() {} }
 func (around) QuietForUpdate() (func(), bool)                     { return func() {}, true }
 func (around) Running() bool                                      { return false }
 func (around) State() connector.Process                           { return connector.Process{} }
-func (around) Binding() (identity.Binding, bool)                  { return identity.Binding{}, false }
+func (around) Binding() *identity.Binding                         { return nil }
 func (around) StopIdle(context.Context) (bool, error)             { return true, nil }
 func (a around) HasUnconfirmedStop(context.Context) (bool, error) { return *a.unconfirmed, nil }
 func (around) Status(context.Context) (journal.StopLedger, error) {
@@ -293,7 +293,7 @@ func compose(t *testing.T) *composed {
 		Delivery:    true,
 		WithTimeout: context.WithTimeout,
 		NewID:       func() string { return composedComputer },
-		Hold:        func(ctx context.Context) (func(), bool) { return booking.HoldSettled(ctx) },
+		Hold:        func(ctx context.Context) func() { return booking.HoldSettled(ctx) },
 		Publication: func(ctx context.Context) (func(), string) { return booking.HoldPublication(ctx) },
 		Now:         func() time.Time { return time.Now().Add(c.later) },
 	})
@@ -515,8 +515,8 @@ func TestAnApprovalComesBackByItselfAfterAFailedReadback(t *testing.T) {
 				t.Fatal("served before the file was read back")
 			}
 			// Another holder of the authority: nothing is published beside it.
-			held, ok := c.reservation.HoldStart(ctx)
-			if !ok {
+			held := c.reservation.HoldStart(ctx)
+			if held == nil {
 				t.Fatal("start refused")
 			}
 			if !c.stays() {
@@ -562,7 +562,7 @@ func TestAResumeSettlesItsCheckByReadingTheFileAgain(t *testing.T) {
 				Settled:          true,
 			})
 			must(t, err)
-			view, _ := c.resume.View(ctx)
+			view := c.resume.View(ctx).Check
 			saved := c.saved()
 			if launched != "passed" || view != "" || c.file.unarmed() != 0 ||
 				saved.Flag("setup.computer.outcomeUnknown") || !strings.Contains(string(document.Compact(saved)), `"accessCheck":{"buildId":"`+composedBuild) {

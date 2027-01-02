@@ -47,6 +47,8 @@ import (
 	sourcepeer "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	handoffrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/handoff"
 	gitclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/git"
+	launchclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/launch"
+	profileclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/profile"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	settingsclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 	taskapprovalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
@@ -446,14 +448,13 @@ func hosted(t *testing.T) *host {
 		OwnerID:           "owner",
 		ProfileID:         "profile",
 		BackendGeneration: "generation",
-		Bound:             func() bool { return true },
+		Parent:            joined{},
 		Journal:           journal,
 		Clients:           h,
 		Gate:              &sync.Mutex{},
 		Closed:            &atomic.Bool{},
 		Turns:             turns,
-		NewFlag:           func() clientport.ProfileFlag { return &atomic.Bool{} },
-		Missing:           func(v any) bool { return v == nil },
+		Flags:             profileclient.New(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -498,7 +499,7 @@ func hosted(t *testing.T) *host {
 			IDs:         id.Random{},
 			Clock:       h,
 			Budget:      limits,
-			Launched:    launched,
+			Launches:    launchclient.New(launched),
 			Projects:    h,
 		})
 		return capabilityport.HandoffParts{
@@ -720,3 +721,9 @@ func move(t *testing.T, from, to string) {
 
 // idle is a step of an owner that has nothing to end.
 func idle(context.Context) error { return nil }
+
+type joined struct{}
+
+func (joined) Bound() bool {
+	return true
+}

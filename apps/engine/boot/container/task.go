@@ -43,6 +43,7 @@ import (
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	filesystemclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
 	gitclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/git"
+	launchclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/launch"
 	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
 	probeclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/probe"
 	settingsclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
@@ -277,7 +278,7 @@ func (a *taskArea) handoff(measured func() *sourcepeer.Controls) (*handoffcap.Ca
 				IDs:         id.Random{},
 				Clock:       systemclock.System{},
 				Budget:      deadlines,
-				Launched:    launched,
+				Launches:    launchclient.New(launched),
 			})
 			return capabilityport.HandoffParts{
 				Origin:      origin,

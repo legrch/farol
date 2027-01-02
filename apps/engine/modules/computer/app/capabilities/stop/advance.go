@@ -13,10 +13,14 @@ import (
 // trusted effect owners. Neither equals-bytes nor a caller success boolean is
 // an alternative proof of a lost original ACK.
 func (o *Capability) Advance(
-	ctx context.Context, parentID string, phase journal.StopPhase,
-	closure *journal.StopClosure, plan *journal.StopSettingsPlan,
-	settings *journal.StopSettingsReceipt, cleanup *journal.StopCleanupReceipt,
-) (journal.StopEntry, error) {
+	ctx context.Context, params capabilityport.AdvanceParams) (journal.StopEntry, error) {
+	parentID := params.ParentID
+	phase := params.Phase
+	closure := params.Closure
+	plan := params.Plan
+	settings := params.Saved
+	cleanup := params.Cleanup
+
 	if o == nil || o.store == nil || ctx == nil || ctx.Err() != nil {
 		return journal.StopEntry{}, domain.ErrStopRefused
 	}

@@ -105,12 +105,12 @@ func TestDecodeJournalRejectsForeignAckIdentities(t *testing.T) {
 					e.Certificate.Cleanup = e.CleanupAck
 				}
 			}
-			raw, err := json.Marshal(journalDocument{
+			raw, err := json.Marshal(journalRow{
 				Schema:     1,
 				ProfileID:  testBinding.ProfileID,
 				OwnerID:    testBinding.OwnerID,
 				ComputerID: testBinding.ComputerID,
-				Entries:    bad.Entries,
+				Entries:    entryRows(bad.Entries),
 			})
 			if err != nil {
 				t.Fatal(err)

@@ -16,6 +16,7 @@ import (
 
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	identityclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/identity"
 	leaseclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
 	"github.com/legrch/farol/pkg/clock"
@@ -277,7 +278,7 @@ func composed(t *testing.T, directory string) (*Service, Deps) {
 		Repository: repository,
 		Lease:      held,
 		Now:        clock.System{}.Now,
-		NewID:      id.Random{}.New,
+		IDs:        identityclient.New(id.Random{}.New),
 		Log:        &lines{},
 		Gate:       &sync.Mutex{},
 		Ready:      func(context.Context) bool { return true },

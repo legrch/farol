@@ -5,17 +5,16 @@ import (
 	"time"
 )
 
-// OpenLimit asks whether the present window admits one more Open. reached: an
-// Open asked now would be refused, and the window alone changes that, at until.
-// It is asked before anything is stopped or written for an Open. Time only
-// frees room, so a false answer still holds for a caller that alone opens.
-func (s *Capability[A]) OpenLimit(ctx context.Context) (until time.Time, reached bool, err error) {
+// OpenLimit returns the time when another Open is allowed, or nil if the
+// window has room now. A caller that alone opens keeps that room as time passes.
+func (s *Capability[A]) OpenLimit(ctx context.Context) (*time.Time, error) {
 	if err := s.enter(ctx); err != nil {
-		return time.Time{}, false, err
+		return nil, err
 	}
 	defer s.admission.Leave()
 	if s.openAttemptAvailable() {
-		return time.Time{}, false, nil
+		return nil, nil
 	}
-	return s.reopens(), true, nil
+	until := s.reopens()
+	return &until, nil
 }

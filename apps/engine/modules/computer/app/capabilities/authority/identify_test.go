@@ -7,11 +7,11 @@ import (
 
 func TestARootIsMeasuredByTheFoldersOwner(t *testing.T) {
 	s, w := open(t)
-	if _, unread, err := s.Identify(t.Context(), "/work"); unread || err != nil {
-		t.Fatal(unread, err)
+	if result, err := s.Identify(t.Context(), "/work"); err != nil || result.Unread {
+		t.Fatal(result, err)
 	}
 	w.fails = errPort
-	if _, _, err := s.Identify(t.Context(), "/work"); !errors.Is(err, errPort) {
+	if _, err := s.Identify(t.Context(), "/work"); !errors.Is(err, errPort) {
 		t.Fatal(err)
 	}
 }

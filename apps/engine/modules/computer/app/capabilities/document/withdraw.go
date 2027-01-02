@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strconv"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
@@ -21,14 +22,14 @@ func (d *Capability) Withdraw(ctx context.Context) (peerport.DocumentPublisher, 
 	if err != nil {
 		return nil, err
 	}
-	fence, revision, err := d.dependencies.Root.DeactivateAfterAdmission(ctx, operation)
+	withdrawal, err := d.dependencies.Root.DeactivateAfterAdmission(ctx, operation)
 	if err != nil {
 		return nil, err
 	}
 	return withdrawn{
 		documents: d,
-		fence:     strconv.FormatUint(fence, 10),
-		revision:  strconv.FormatUint(revision, 10),
+		fence:     strconv.FormatUint(withdrawal.Fence, 10),
+		revision:  strconv.FormatUint(withdrawal.Revision, 10),
 	}, nil
 }
 
@@ -59,8 +60,11 @@ func (w withdrawn) Publish(ctx context.Context, params peerport.PublishParams) (
 		return false, err
 	}
 	facts := documentFacts(saved, now, measured)
-	published, err := d.dependencies.Root.Publish(ctx, operation, func(ctx context.Context) (*publication.Prepared, error) {
-		return d.prepare(ctx, w, derived.Approval, facts, strconv.FormatUint(saved.Count("revision"), 10))
+	published, err := d.dependencies.Root.Publish(ctx, capabilityport.DocumentPublishParams{
+		Operation: operation,
+		Prepare: func(ctx context.Context) (*publication.Prepared, error) {
+			return d.prepare(ctx, w, derived.Approval, facts, strconv.FormatUint(saved.Count("revision"), 10))
+		},
 	})
 	if err != nil {
 		return false, err
