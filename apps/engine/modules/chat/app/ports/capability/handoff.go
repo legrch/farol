@@ -16,7 +16,7 @@ type HandoffRecorder interface {
 
 // HandoffRecorders opens the handoff owner over an open store as a recorder.
 type HandoffRecorders interface {
-	Open(repoport.HandoffStore) (HandoffRecorder, error)
+	Open(repoport.Handoffs) (HandoffRecorder, error)
 }
 
 // HandoffPublisher records the clean retirement of this start: the publication
@@ -39,7 +39,7 @@ type CaptureHandoffParams struct {
 type HandoffHistory interface {
 	Scope() journal.Scope
 	Anchor() repoport.HistoryAnchor
-	WithCurrent(ctx context.Context, admitted func() error, read func(repoport.HandoffHistoryStore) error) error
+	WithCurrent(ctx context.Context, admitted func() error, read func(repoport.HandoffHistories) error) error
 }
 
 type RetirementDrain interface {

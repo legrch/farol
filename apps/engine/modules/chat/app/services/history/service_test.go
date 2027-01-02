@@ -268,7 +268,7 @@ type successor struct {
 }
 
 // succeed records a clean retirement of value and opens its successor.
-func succeed(t *testing.T, store repoport.HandoffStore, value journal.RetirementReceipt) (*successor, handoff.Publication) {
+func succeed(t *testing.T, store repoport.Handoffs, value journal.RetirementReceipt) (*successor, handoff.Publication) {
 	t.Helper()
 	ctx := context.Background()
 	holder, err := handoffcap.New(store)

@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
 
-// HandoffStore is the consumer-owned persistence seam. Publish compares exact
+// Handoffs is the consumer-owned persistence seam. Publish compares exact
 // prior bytes and durably publishes one transition; it never retries. A nil,
 // mismatched, late or errored reply is uncertain, not permission to repeat.
 // Load returns an empty head only for a qualified never-used store. Existing
@@ -19,8 +19,8 @@ import (
 // current receipt and every retirement in the preceding prefix are empty.
 // Boot injects the native adapter at the exact approved physical roots; a memory
 // fixture is not native authority. Store IO occurs outside the origin's gate.
-type HandoffStore interface {
-	HandoffHistoryStore
+type Handoffs interface {
+	HandoffHistories
 	// HandoffGuard supplies dedicated service serialization, not the live origin gate.
 	HandoffGuard() owner.Gate
 	// DigestHandoff is deterministic, bounded and performs no IO or origin reentry.

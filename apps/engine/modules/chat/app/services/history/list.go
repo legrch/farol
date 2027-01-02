@@ -41,7 +41,7 @@ func (r *Service) ListAnswers(ctx context.Context, q ListAnswersQuery) (*ListAns
 		return &ListAnswersResult{Entries: []Entry{}}, nil
 	}
 	var page *repoport.HistoryPage
-	err = r.deps.Origin.WithCurrent(ctx, func() error { return r.currentLocked(ctx, lease, scope) }, func(history repoport.HandoffHistoryStore) (err error) {
+	err = r.deps.Origin.WithCurrent(ctx, func() error { return r.currentLocked(ctx, lease, scope) }, func(history repoport.HandoffHistories) (err error) {
 		page, err = history.ReadHistoryPage(ctx, repoport.ReadHistoryPageParams{
 			Anchor:  r.deps.Origin.Anchor(),
 			OwnerID: scope.OwnerID,

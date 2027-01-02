@@ -221,13 +221,13 @@ func TestRestoreAndDelete(t *testing.T) {
 
 // ending is a store whose caller ends at its first read.
 type ending struct {
-	repoport.ContextStore
+	repoport.Contexts
 	end func()
 }
 
 func (s ending) FindSession(ctx context.Context, b session.Binding) (*session.Session, error) {
 	s.end()
-	return s.ContextStore.FindSession(ctx, b)
+	return s.Contexts.FindSession(ctx, b)
 }
 
 // Whatever step it reached, a cut off start raises no sentinel and records
@@ -237,7 +237,7 @@ func TestACutOffRestoreRecordsNothing(t *testing.T) {
 		ctx, end := context.WithCancel(context.Background())
 		f, written := &fences{}, &records{}
 		var fenced clientport.ContextFences = f
-		var store repoport.ContextStore = newMemory()
+		var store repoport.Contexts = newMemory()
 		if during == "the reading" {
 			store = ending{store, end}
 		} else {

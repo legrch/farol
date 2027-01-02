@@ -333,7 +333,7 @@ and the sweep of closed tasks; their schemas, digests and stored bytes are
 bounded read and atomic write) are `internal/disk`. Original sources, summaries,
 summary attempts and retirements are only read and removed: nothing writes them
 any more.
-`app/ports/repo.ContextStore` is what the end of a compaction needs of it.
+`app/ports/repo.Contexts` is what the end of a compaction needs of it.
 Only the core opens that root: the desktop holds no reader or writer of it.
 
 Every change is done, refused with nothing changed (`failure.Refused`), or
@@ -441,7 +441,7 @@ processing.
 `app/capabilities/retained` owns the record for a run, behind
 `ports/capability.Saved`, with `app/services/conversation` as its door for the
 callers of the module, and
-`infra/repos/conversation` implements `SavedConversationStore`
+`infra/repos/conversation` implements `SavedConversations`
 (`app/ports/repo/conversation.go`) over
 `<state>/chatgpt-conversation/chatgpt-conversation.json`: the names, bytes, mode
 0600 and 16 KiB bound of the TypeScript store it replaced, so an old profile

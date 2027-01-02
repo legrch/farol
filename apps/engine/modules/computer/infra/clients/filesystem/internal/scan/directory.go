@@ -101,7 +101,7 @@ func (s *Search) Directory(fd int, parts []string, inherited []searchIgnoreRule,
 		switch kind {
 		case unix.S_IFDIR:
 			if strings.EqualFold(name, ".git") {
-				s.stores = append(s.stores, searchStore{target, rules, depth + 1})
+				s.stores = append(s.stores, searches{target, rules, depth + 1})
 				continue
 			}
 			kept := s.mark()

@@ -564,7 +564,7 @@ func TestACanceledCallChangesNothing(t *testing.T) {
 }
 
 // The store is the one the use case asks for.
-var _ repoport.ContextStore = (*Repo)(nil)
+var _ repoport.Contexts = (*Repo)(nil)
 
 // The folder the product keeps its state in may be a link: only what is under
 // the root is private to the store.

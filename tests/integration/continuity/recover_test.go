@@ -213,8 +213,8 @@ func tree(t *testing.T, root string) map[string]string {
 	return found
 }
 
-// contextStore is the store where the product looks for it.
-func contextStore(t *testing.T, root string) *sessionrepo.Repo {
+// contexts are kept where the product looks for them.
+func contexts(t *testing.T, root string) *sessionrepo.Repo {
 	t.Helper()
 	opened, err := sessionrepo.New(filepath.Join(root, storeName), sessionrepo.Defaults())
 	if err != nil {
@@ -226,7 +226,7 @@ func contextStore(t *testing.T, root string) *sessionrepo.Repo {
 // settled stores the session of a task that owes nothing.
 func settled(t *testing.T, root, task string) {
 	t.Helper()
-	if err := contextStore(t, root).SaveSession(ctx, repoport.SaveSessionParams{
+	if err := contexts(t, root).SaveSession(ctx, repoport.SaveSessionParams{
 		Next:  session.New(stored(task)),
 		Grant: nil,
 	}); err != nil {
