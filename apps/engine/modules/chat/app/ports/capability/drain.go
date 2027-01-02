@@ -12,7 +12,8 @@ import (
 type Run interface {
 	Close(release func() error) error
 	// CancelLifetime cancels the shared context of the run. A close does it
-	// after the history reads are revoked and before any owner is released.
+	// after the history reads are revoked and local Claude was asked to stop, and
+	// before any other owner is released.
 	CancelLifetime(context.Context) error
 	// CloseProfile lets go of the qualified profile, the last to be released.
 	CloseProfile(context.Context) error
