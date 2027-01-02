@@ -11,19 +11,19 @@ import (
 )
 
 // participant is the known live durable participant of one slot. A clean
-// ordinary Close keeps it for the next Open of the same client and connector generation in
-// this backend lifetime, so reconnects do not admit one participant each. The
-// generation is the exact Settings connector generation and consent receipt
-// plus a participant seal derived from current approval that equals the
-// retained one; time is not part of it. Anything else, owner stop, a failed
-// slot and shutdown revoke instead. Volatile liveness is never retained: a
-// later owner must Resume through its own host guard. A restart starts a new
+// ordinary Close keeps it for the next Open of the same client and connector
+// generation in this backend lifetime. Reuse requires the exact Settings
+// consent receipt, the launch approval policy and the participant seal
+// derived from it. The seal omits folder evidence. Both comparisons ignore
+// expiry. A mismatch, owner stop, a failed slot and shutdown revoke instead.
+// A later owner must Resume through its own host guard. A restart starts a new
 // backend lifetime and a new participant.
 type participant struct {
 	Client      identity.Client
 	background  *background
 	Generation  string
 	Publication identity.Publication
+	Approval    authority.Approval
 	Admission   authority.Admission
 	Identity    authority.ParticipantAdmission
 	Seal        authority.Participant
@@ -63,7 +63,8 @@ func (s *Capability[A]) selectRetained(ctx context.Context, cmd connector.OpenCo
 	candidate := *launch
 	candidate.Admission.Identity, candidate.Admission.AuthorityID = r.Admission.Identity, r.Admission.AuthorityID
 	candidate.Participant.ParticipantID = r.Identity.ParticipantID
-	if r.revokeErr == nil && r.Client == launch.Host.Client && cmd.ConnectorGeneration == r.Generation && cmd.Publication == r.Publication {
+	if r.revokeErr == nil && r.Client == launch.Host.Client && cmd.ConnectorGeneration == r.Generation &&
+		cmd.Publication == r.Publication && authority.SameApprovalPolicy(r.Approval, launch.Approval) {
 		if g, err := authority.Derive(candidate.Approval, candidate.Admission, s.clock.Now()); err == nil {
 			if p, err := authority.Create(*g, candidate.Participant); err == nil && authority.SameParticipantCeiling(*p, r.Seal) {
 				*launch = candidate

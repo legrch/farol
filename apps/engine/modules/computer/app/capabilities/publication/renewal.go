@@ -4,7 +4,9 @@ import (
 	"context"
 	"time"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
@@ -17,6 +19,13 @@ type Renewal struct {
 	Publication identity.Publication
 	Host        connector.Host
 	Seal        connector.ExecutionCeiling
+	// A nil projection uses the owner's whole approval.
+	Projection capabilityport.ApprovalProjection
+}
+
+func (r *Renewal) matchesApproval(raw *authority.Approval) bool {
+	current := project(r.Projection, raw)
+	return current != nil && authority.SameApprovalPolicy(*current, r.Seal.Approval)
 }
 
 // Renewals are the renewal scopes of one connector slot: the one its route was

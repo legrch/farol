@@ -50,7 +50,7 @@ export function Rail({
               aria-current={destination.page === page ? "page" : undefined}
               onClick={() => facade.navigate({ area: "settings", page })}
             >
-              <Icon name={page} />
+              <Icon name={page === "claude" ? "connection" : page} />
               <span className="rail-label">{label}</span>
             </button>
           ))}

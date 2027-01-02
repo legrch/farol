@@ -1,5 +1,6 @@
 /** Known failures that still let the owning phase decide the outcome. */
 export const failedCodes = [
+  "CLAUDE_START_FAILED",
   // Chat turn terminals owned by the TypeScript turn state machine. A
   // dispatched turn is recorded as unknown by its phase, not by these codes.
   "local_persistence_failed_before_dispatch",

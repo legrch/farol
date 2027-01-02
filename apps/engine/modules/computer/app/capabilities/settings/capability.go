@@ -92,6 +92,7 @@ type Outcome struct {
 
 // Deps are the owners around the document.
 type Deps struct {
+	Claude    Claude
 	Documents repoport.Documents
 	// Held is the mark of what the owner took away and is not known as saved. It
 	// may be absent: then only this owner withholds that, and says so.
@@ -144,9 +145,12 @@ type Deps struct {
 
 // Capability is the one writer of the settings document.
 type Capability struct {
-	retained     *connector.KeyRecovery // guarded by mu
-	deps         Deps
-	shellRefusal domain.NativeRefusalReason
+	// claudeReady admits publication only after startup has settled the document. The turn protects it.
+	claudeReady   bool
+	claudeChanged chan struct{}
+	retained      *connector.KeyRecovery // guarded by mu
+	deps          Deps
+	shellRefusal  domain.NativeRefusalReason
 	// turn admits one owner change at a time, with its checks, through to the
 	// write. It is taken before mu and never while mu is held.
 	turn gate.Lock

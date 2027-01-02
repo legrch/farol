@@ -18,6 +18,7 @@ import (
 	ownersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/owner"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -277,7 +278,10 @@ func TestTheOwnerStopsANativeCommandWithoutAConnection(t *testing.T) {
 	if got := list.Commands[0]; got.OperationID != "job" || got.Folder != home || got.Text != "exec /bin/cat" || got.State != process.OwnedRunning || !got.CanStop {
 		t.Fatalf("%+v", got)
 	}
-	if out, err := commands.Stop(ctx, ownersvc.StopCommand{OperationID: "job"}); err != nil || out.Ended {
+	if out, err := commands.Stop(ctx, ownersvc.StopCommand{
+		OperationID: "job",
+		Client:      identity.ChatGPT,
+	}); err != nil || out.Ended {
 		t.Fatal("stop", out, err)
 	}
 	awaitProcessCollectionDone(t, done)

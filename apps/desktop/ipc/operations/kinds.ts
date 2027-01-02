@@ -87,6 +87,7 @@ export const operationKinds = [
   "connector.test-connection",
   "dev-proof.prepare",
   "dev-proof.run",
+  "claude",
   "general.update",
   "host.clear-codex-tasks",
   "host.codex-base-schema",

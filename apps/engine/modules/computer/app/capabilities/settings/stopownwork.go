@@ -8,6 +8,7 @@ import "context"
 // too: once it returned nothing is published, measured or shown by itself. Ending
 // ctx ends the waiting, not the refusal. The caller may not hold the turn.
 func (s *Capability) StopOwnWork(ctx context.Context) error {
+	s.retireClaude()
 	s.mu.Lock()
 	s.stopped = true
 	restoring, probing := s.restoring, s.probing

@@ -18,6 +18,7 @@ export type PreloadApi = Readonly<{
   chatHistory?(request: unknown): Promise<unknown>;
   retiredReplies?(request: unknown): Promise<unknown>;
   readonly agents?: AskAgents;
+  readonly copyClaudeSetup?: () => Promise<unknown>;
   readonly commands?: AskCommands;
   task(command: ProductTaskCommand): Promise<unknown>;
   setNavigationShortcuts(shortcuts: unknown): Promise<unknown>;
@@ -33,6 +34,7 @@ export type PreloadApi = Readonly<{
   onConfigurationChanged(listener: () => void): () => void;
   onTasksState(listener: (value: unknown) => void): () => void;
   onRuntimeEvent(listener: (value: unknown) => void): () => void;
+  onClaudeState?(listener: (value: unknown) => void): () => void;
   onConnectionStatus?(listener: (value: unknown) => void): () => void;
   onBrowserRouteState(listener: (value: unknown) => void): () => void;
   browserHistory?(request: {

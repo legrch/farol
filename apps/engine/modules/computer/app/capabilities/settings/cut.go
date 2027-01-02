@@ -18,5 +18,12 @@ func (s *Capability) Cut(ctx context.Context) Outcome {
 	return s.done()
 }
 
+// Every loss, including one reported by the writer itself, ends the grant
+// before the file fence or a withdrawal can wait.
+func (s *Capability) lose() {
+	s.retireClaude()
+	s.fenceDocument()
+}
+
 // How long the one withdrawal of a lost writer may take.
 const withdrawalLimit = 10 * time.Second

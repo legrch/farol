@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ClaudeGrantSchema } from "./claude.ts";
 import {
   ReadConversationHandleSchema,
   ReadConversationCursorSchema,
@@ -63,6 +64,11 @@ const guideCommand = z
   );
 
 export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("claude"),
+    revision: z.number().int().positive().safe(),
+    choice: ClaudeGrantSchema.omit({ generation: true }),
+  }),
   ProductGeneralSettingsSchema.extend({ kind: z.literal("general.update") }),
   z.strictObject({ kind: z.literal("chatgpt.open-sign-in") }),
   z.strictObject({ kind: z.literal("chatgpt.open-browser") }),

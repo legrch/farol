@@ -49,6 +49,7 @@ export interface RendererFacade {
     intention: string,
   ): Promise<Intent>;
   readonly agents?: AskAgents;
+  readonly copyClaudeSetup?: () => Promise<unknown>;
   readonly commands?: AskCommands;
   task(command: ProductTaskCommand, intention: string): Promise<Intent>;
   observeWorkspaceEdit(operationId: string): Promise<Intent>;

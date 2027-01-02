@@ -7,6 +7,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/input"
 )
 
 var (
@@ -19,6 +21,7 @@ var (
 
 // Offer is what of the tools one connection can serve.
 type Offer struct {
+	local    bool
 	served   map[string]bool
 	Commands authority.Commands
 	// ShellRefusal explains a withheld launch. It grants no method.
@@ -90,6 +93,9 @@ func (o Offer) Serves(method string) bool {
 
 // Offers says whether this connection can serve the tool now.
 func (o Offer) Offers(tool Tool) bool {
+	if o.local {
+		return tool.Family == Connection || o.Serves(tool.Method) && (tool.needs == nil || tool.needs(o))
+	}
 	return tool.Always || o.Serves(tool.Method) && (tool.needs == nil || tool.needs(o))
 }
 
@@ -108,4 +114,93 @@ func (o Offer) full() bool {
 
 func (o Offer) runs() bool {
 	return o.Serves(processes[0])
+}
+
+// Restrict removes methods before the socket advertises its capabilities.
+// The narrowed policy already accounts for the host's available executors.
+func Restrict[M any](client identity.Client, policy authority.Policy, methods map[string]M) {
+	if client != identity.ClaudeLocal {
+		return
+	}
+	for name := range methods {
+		if !permitted(policy, name) {
+			delete(methods, name)
+		}
+	}
+}
+
+func permitted(policy authority.Policy, name string) bool {
+	switch name {
+	case "computer.workspace.catalogue", "computer.workspace.bootstrap", "computer.workspace.list":
+		return slices.Contains(policy.Capabilities, authority.List)
+	case "computer.workspace.read", "operation.log.lookup":
+		return slices.Contains(policy.Capabilities, authority.Read)
+	case "computer.workspace.search":
+		return slices.Contains(policy.Capabilities, authority.Search)
+	}
+	if slices.Contains(mutations, name) {
+		return slices.Contains(policy.Capabilities, authority.Write)
+	}
+	if slices.Contains(processes, name) {
+		return policy.Commands == authority.WorkspaceCommands && slices.Contains(policy.Capabilities, authority.Shell)
+	}
+	return false
+}
+
+// ForClaude applies the same allowlist to discovery and to a call made by name.
+// An older or more generous peer cannot add tasks or a full shell.
+func (o Offer) ForClaude() (Offer, []Tool, []byte) {
+	o.local = true
+	if o.Commands != authority.WorkspaceCommands || !o.runs() {
+		o.Commands = authority.NoCommands
+	}
+	allowed := map[string]bool{}
+	for _, tool := range table {
+		switch tool.Family {
+		case Workspace, Diagnostic, Mutation:
+			allowed[tool.Method] = o.Serves(tool.Method)
+		case Process:
+			allowed[tool.Method] = !tool.FullOnly() && o.Commands == authority.WorkspaceCommands && o.Serves(tool.Method)
+		}
+	}
+	o.served = allowed
+	selected := []Tool{}
+	for _, tool := range table {
+		if !o.Offers(tool) {
+			continue
+		}
+		switch tool.Family {
+		case Connection:
+			tool.Description = "Check this local Claude connection and its registered tools. No file or command is tested."
+		case Process:
+			tool = workspaceOnly(tool)
+		}
+		selected = append(selected, tool)
+	}
+	return o, selected, describe(selected)
+}
+
+func workspaceOnly(tool Tool) Tool {
+	tool.OpenWorld = false
+	// Copy the schema before narrowing. Other connections share the table.
+	tool.Input.Fields = slices.DeleteFunc(slices.Clone(tool.Input.Fields), func(f input.Field) bool {
+		return f.Name == "keepStdinOpen" || f.Name == "tail"
+	})
+	for i := range tool.Input.Fields {
+		f := &tool.Input.Fields[i]
+		switch f.Name {
+		case "access":
+			f.Pattern = "^workspace$"
+		case "workspaceId", "write":
+			f.Optional = false
+		}
+	}
+	if tool.Kind == Start {
+		tool.Description = "Start one sandboxed command in an approved workspace without network access. Supply a new operationId, workspaceId, relativeCwd, command and write. Leave access out or use workspace. Never retry an unknown start."
+	} else if tool.Kind == Read {
+		tool.Description = "Read the output of a workspace command started on this connection by its operationId and handle."
+	} else {
+		tool.Description = "Cancel a workspace command started on this connection. Acknowledgement alone does not prove it ended."
+	}
+	return tool
 }

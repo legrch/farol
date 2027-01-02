@@ -135,6 +135,9 @@ func (s *Capability[A]) publish(ctx context.Context, cmd connector.OpenCommand, 
 		return connector.Opened{}, err
 	}
 	if origin != nil {
+		if !authority.SameApprovalPolicy(origin.approval, approval) {
+			return connector.Opened{}, s.unavailable()
+		}
 		if err = s.reserveRecovery(ctx, origin.recovery()); err != nil {
 			return connector.Opened{}, err
 		}
@@ -346,6 +349,7 @@ func (s *Capability[A]) start(ctx context.Context, cmd connector.OpenCommand, or
 		background:  background,
 		Generation:  cmd.ConnectorGeneration,
 		Publication: slot.publication,
+		Approval:    launch.Approval.Clone(),
 		Admission:   launch.Admission,
 		Identity:    launch.Participant,
 		Seal:        ceiling.Participant.Clone(),

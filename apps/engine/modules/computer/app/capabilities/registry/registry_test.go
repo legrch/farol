@@ -386,6 +386,11 @@ func open(t testing.TB, capabilities []string, exchanges []exchange) session {
 
 func openCommands(t testing.TB, capabilities []string, exchanges []exchange, refusal *string, commands authority.Commands) session {
 	t.Helper()
+	return openClient(t, identity.ChatGPT, capabilities, exchanges, refusal, commands)
+}
+
+func openClient(t testing.TB, client identity.Client, capabilities []string, exchanges []exchange, refusal *string, commands authority.Commands) session {
+	t.Helper()
 	e := &engine{
 		t:            t,
 		binder:       &binder{map[string]string{}, map[string]string{}},
@@ -424,7 +429,7 @@ func openCommands(t testing.TB, capabilities []string, exchanges []exchange, ref
 		log: &log{},
 	}
 	opened, err := New(Deps{
-		Client: identity.ChatGPT,
+		Client: client,
 		Shapes: connectorclient.Shapes{},
 		IDs:    &ids{},
 		Timers: s.clock,

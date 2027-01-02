@@ -9,7 +9,7 @@ import (
 
 // retirementOrder is the order of a retirement and of a fresh-session close.
 var retirementOrder = []string{
-	"handoff.retire", "guide.seal", "connection.close", "guide.close", "settings.stopownwork",
+	"handoff.retire", "guide.seal", "local.stop", "connection.close", "guide.close", "settings.stopownwork",
 	"publication.freeze", "history.revoke", "delivery.freeze", "processes.drain", "mutations.retire",
 	"contexts.seal", "chat.freeze", "chat.retire", "browser.quiesce", "settings.retire",
 }
@@ -20,8 +20,8 @@ func TestRetireEndsAtTheFirstFailedStep(t *testing.T) {
 	for at, name := range retirementOrder {
 		t.Run(name, func(t *testing.T) {
 			want := retirementOrder[:at+1]
-			if name == "guide.seal" || name == "connection.close" {
-				want = retirementOrder[:4]
+			if name == "guide.seal" || name == "local.stop" || name == "connection.close" {
+				want = retirementOrder[:5]
 			}
 			o := failing(name)
 			retired, err := o.capability().Retire(context.Background())
@@ -40,7 +40,7 @@ func TestRefusedRetirementLeavesChatAdmissionsFrozen(t *testing.T) {
 	if _, err := o.capability().Retire(context.Background()); err == nil {
 		t.Fatal("retirement was not refused")
 	}
-	o.requireRan(t, retirementOrder[:13]...)
+	o.requireRan(t, retirementOrder[:14]...)
 }
 
 type callerKey struct{}
@@ -56,7 +56,7 @@ func TestRetireReturnsTheCleanRetirement(t *testing.T) {
 	}
 	o.requireRan(t, retirementOrder...)
 	for at, name := range retirementOrder {
-		if got := o.contexts[name].Value(callerKey{}) != nil; got != (at >= 5) {
+		if got := o.contexts[name].Value(callerKey{}) != nil; got != (at >= 6) {
 			t.Error(name, "under the caller:", got)
 		}
 	}
@@ -66,12 +66,12 @@ func TestRetireReturnsTheCleanRetirement(t *testing.T) {
 }
 
 func TestRetireJoinsTheFailuresOfTheGuideAndTheConnection(t *testing.T) {
-	o := failing("guide.seal", "connection.close", "guide.close")
+	o := failing("guide.seal", "local.stop", "connection.close", "guide.close")
 	_, err := o.capability().Retire(context.Background())
-	if want := strings.Join([]string{"guide.seal", "connection.close", "guide.close"}, "\n"); err == nil || err.Error() != want {
+	if want := strings.Join([]string{"guide.seal", "local.stop", "connection.close", "guide.close"}, "\n"); err == nil || err.Error() != want {
 		t.Fatal(err)
 	}
-	o.requireRan(t, retirementOrder[:4]...)
+	o.requireRan(t, retirementOrder[:5]...)
 }
 
 // An unknown opening of the handoff leaves its end unknown: neither a prepare,
@@ -96,8 +96,8 @@ func TestRetireStopsAtAStepThatWasNotGiven(t *testing.T) {
 		forget func(*Deps)
 		ran    int
 	}{
-		"processes.drain": {func(d *Deps) { d.Processes.Drain = nil }, 8},
-		"chat.retire":     {func(d *Deps) { d.Chat.Retire = nil }, 12},
+		"processes.drain": {func(d *Deps) { d.Processes.Drain = nil }, 9},
+		"chat.retire":     {func(d *Deps) { d.Chat.Retire = nil }, 13},
 	} {
 		t.Run(name, func(t *testing.T) {
 			o := failing()

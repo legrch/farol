@@ -28,6 +28,7 @@ func (c *Capability) release() error {
 		d.Lifetime.Cancel.run(ctx),
 		// Nothing is started or checked by itself any more.
 		d.Guide.Seal.run(ctx),
+		d.Local.Stop.run(ctx),
 		d.Connection.Close.run(ctx),
 		d.Guide.Close.run(ctx),
 		d.Settings.Retire.run(ctx),

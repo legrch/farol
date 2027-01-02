@@ -19,7 +19,12 @@ export class CommandBridge {
     const id = randomUUID();
     const operationId = request.kind === "stop" ? randomUUID() : undefined;
     const body =
-      request.kind === "stop" ? { commandId: request.commandId } : {};
+      request.kind === "stop"
+        ? {
+            commandId: request.commandId,
+            ...(request.client ? { client: request.client } : {}),
+          }
+        : {};
     const shapes = {
       list: ["Empty", "ComputerOwnedCommands"],
       stop: ["ComputerOwnedCommandStop", "ComputerOwnedCommandStopped"],
@@ -46,8 +51,9 @@ export class CommandBridge {
         return list.success ? list.data : null;
       }
       const stop = answer.data as unknown as ComputerOwnedCommandStopped;
-      return stop.commandId === request.commandId
-        ? { ended: stop.ended }
+      return stop.commandId === request.commandId &&
+        stop.client === request.client
+        ? { ended: stop.ended, ...(stop.client ? { client: stop.client } : {}) }
         : null;
     } catch {
       // The pipe or its verified context may have gone away during the call.

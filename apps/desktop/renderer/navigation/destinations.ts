@@ -1,5 +1,10 @@
 /** Every renderer navigation surface has an explicit rendered home. */
-export const settingsPages = ["general", "appearance", "shortcuts"] as const;
+export const settingsPages = [
+  "general",
+  "claude",
+  "appearance",
+  "shortcuts",
+] as const;
 export const setupPages = [
   "overview",
   "signin",

@@ -40,6 +40,7 @@ export const doneCodes = [
   "ok",
   "qualified",
   "ready",
+  "off",
   "recent",
   "recent_transport",
   "reconciled",

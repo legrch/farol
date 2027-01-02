@@ -371,24 +371,52 @@ describe("the link of a core started in place of a lost one", () => {
     expect(next.link.change).toHaveBeenCalledOnce();
   });
 
-  it("leaves a change under way unknown and never sends it again", async () => {
-    let answer!: (reply: SettingsReply) => void;
-    const h = await attached(
-      () => new Promise<SettingsReply>((resolve) => (answer = resolve)),
-    );
-    const change = h.view.updateGeneral({});
-    await vi.waitFor(() => expect(h.link.change).toHaveBeenCalled());
-    const next = core(() => done);
-    const replaced = h.view.replaceDocuments(next.link);
-    answer({ status: "unknown" });
-    await expect(change).resolves.toMatchObject({
-      ok: false,
-      error: "SETTINGS_WRITE_FAILED",
-    });
-    await replaced;
-    expect(next.link.change).not.toHaveBeenCalled();
-    expect(h.link.change).toHaveBeenCalledOnce();
-  });
+  it.each(["CLAUDE_FOLDER_NOT_APPROVED", "CLAUDE_FOLDER_REQUIRED"])(
+    "passes through the Claude refusal %s",
+    async (code) => {
+      const h = await attached(() => ({ status: "refused", code }));
+      await expect(
+        h.view.updateClaude(
+          { enabled: true, folders: [], commands: "none" },
+          shown(h.view).revision,
+        ),
+      ).resolves.toMatchObject({ ok: false, error: code });
+    },
+  );
+
+  it.each(["general", "claude"])(
+    "keeps a lost %s reply unknown and never sends the write again",
+    async (kind) => {
+      let answer!: (reply: SettingsReply) => void;
+      const h = await attached(
+        () => new Promise<SettingsReply>((resolve) => (answer = resolve)),
+      );
+      const choice = { enabled: false, folders: [], commands: "none" };
+      const revision = shown(h.view).revision;
+      const change =
+        kind === "claude"
+          ? h.view.updateClaude(choice, revision)
+          : h.view.updateGeneral({});
+      await vi.waitFor(() =>
+        expect(h.link.change).toHaveBeenCalledExactlyOnceWith(
+          kind,
+          expect.any(String),
+          JSON.stringify(kind === "claude" ? choice : {}),
+          ...(kind === "claude" ? [revision] : []),
+        ),
+      );
+      const next = core(() => done);
+      const replaced = h.view.replaceDocuments(next.link);
+      answer({ status: "unknown" });
+      await expect(change).resolves.toMatchObject({
+        ok: false,
+        error: "SETTINGS_WRITE_FAILED",
+      });
+      await replaced;
+      expect(next.link.change).not.toHaveBeenCalled();
+      expect(h.link.change).toHaveBeenCalledOnce();
+    },
+  );
 });
 
 describe("the requests", () => {

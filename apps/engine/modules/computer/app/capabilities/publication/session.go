@@ -13,6 +13,8 @@ import (
 // attachment is A.
 type Session[A comparable] struct {
 	Publications *Capability
+	// Projection narrows the approval inspected by this slot after renewal.
+	Projection capabilityport.ApprovalProjection
 	// Authority takes the Settings authority of one publication.
 	Authority func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error)
 	// Slot is the renewal scopes of an attachment that is not the zero one.
@@ -73,6 +75,13 @@ func (s Session[A]) WithApproval(ctx context.Context, params capabilityport.With
 	current, err := s.Authority(ctx, record)
 	if err != nil {
 		return err
+	}
+	if s.Projection != nil {
+		current = scopedLease{
+			owner:      current,
+			projection: s.Projection,
+			root:       s.Publications,
+		}
 	}
 	return current.WithCurrent(ctx, inspect)
 }

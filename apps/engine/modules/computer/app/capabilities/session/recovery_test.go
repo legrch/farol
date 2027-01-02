@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -17,6 +18,54 @@ func (h *harness) recoveryOrigin() clientport.ConnectorRecoveryOrigin {
 	h.t.Helper()
 	h.closeForRecovery()
 	return h.service.closed.recovery()
+}
+
+func TestRecoveryChecksTheLaunchApproval(t *testing.T) {
+	for _, client := range []identity.Client{identity.ChatGPT, identity.ClaudeLocal} {
+		t.Run(string(client), func(t *testing.T) {
+			for _, change := range []string{"expiry", "folder evidence", "narrower", "disabled"} {
+				t.Run(change, func(t *testing.T) {
+					h := keptSession(t, client, false)
+					before := h.ports.approval.Clone()
+					changeApproval(h, change)
+					_, err := h.openWith(h.recoveryCommand())
+					log := h.calls.take()
+					if change == "expiry" {
+						if err != nil || countOf(log, "publish*") != 1 {
+							t.Fatal("renewal refused", err, log)
+						}
+						return
+					}
+					if !errors.Is(err, errUnavailable) || unknownPublication(err) || h.service.current != nil || h.service.closed == nil ||
+						!h.service.closed.consumed || h.ports.ledger.reserved != "" ||
+						slices.Contains(log, "reserve runtime*") || slices.Contains(log, "publish*") || slices.Contains(log, "resume*") {
+						t.Fatal("changed approval reached recovery", err, log)
+					}
+					if got := h.service.recoveryDisposition(t.Context(), h.service.closed.recovery(), false); got != "authority_unknown" {
+						t.Fatal("lost the unknown disposition", got)
+					}
+					h.ports.approval = before
+					h.ports.withdrawn = false
+					h.calls.take()
+					if _, err := h.openWith(h.recoveryCommand()); !errors.Is(err, errUnavailable) || len(h.calls.take()) != 0 {
+						t.Fatal("retried the consumed recovery", err)
+					}
+				})
+			}
+			t.Run("changed during reservation", func(t *testing.T) {
+				h := keptSession(t, client, false)
+				h.ports.ledger.onCheck = func(int) {
+					changeApproval(h, "folder evidence")
+				}
+				_, err := h.openWith(h.recoveryCommand())
+				log := h.calls.take()
+				if !unknownPublication(err) || h.ports.ledger.reserved != "" || countOf(log, "publish*") != 1 ||
+					countOf(log, "start opened recovered*") != 0 || countOf(log, "release recovery") != 1 {
+					t.Fatal("late policy change exposed an endpoint or lost uncertainty", err, log)
+				}
+			})
+		})
+	}
 }
 
 func TestRecoveryReservationBelongsToTheSessionClient(t *testing.T) {

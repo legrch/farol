@@ -3,8 +3,11 @@ import type { Intent } from "../../contract/intent";
 import { outcomeUnconfirmed, toMakeAgain } from "./unconfirmed";
 import { savedWhole } from "../../computer/settings/shown";
 
-/** A write of the general settings, which a read of the saved value answers. */
-const GENERAL_WRITE = "settings:general.update:";
+// The saved document answers these choices after an interrupted write.
+const documentWrites = new Set([
+  "settings:general.update:",
+  "settings:claude:",
+]);
 
 /**
  * A write nobody confirmed that a read of the saved settings answers: what it
@@ -16,7 +19,7 @@ export function answeredByRead(intent: Intent): boolean {
 
 /** Whether what such a write left is in the saved settings at all. */
 export function shownByRead(intent: Intent): boolean {
-  if (intent.id === GENERAL_WRITE) return outcomeUnconfirmed(intent);
+  if (documentWrites.has(intent.id)) return outcomeUnconfirmed(intent);
   const [scope, kind] = intent.id.split(":");
   return (
     scope === "settings" &&

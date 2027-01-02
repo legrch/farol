@@ -16,7 +16,10 @@ import (
 	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	stopcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/stop"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	claudesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/claude"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
@@ -37,8 +40,8 @@ import (
 	"github.com/legrch/farol/pkg/socket"
 )
 
-// lateConfirmations connects ChatGPT to the settings writer once it is ready.
-type lateConfirmations struct {
+// lateSettings connects both slots to the writer after the log is ready.
+type lateSettings struct {
 	*settingscap.Capability
 }
 
@@ -49,7 +52,8 @@ type computerOwners struct {
 	shared                   *ConnectorParts
 	chatGPT                  *Connector
 	local                    *Connector
-	confirmations            lateConfirmations
+	claude                   *claudesvc.Service
+	slotSettings             lateSettings
 	mutations                *ownercap.Capability
 	settingsDelivery         *deliverycap.Capability
 	settings                 *settingscap.Capability
@@ -141,7 +145,6 @@ type computerArea struct {
 	files *policyclient.Client
 
 	ingresses  assembly.Lazy[*ComputerIngress]
-	journals   assembly.Lazy[*grantcap.Capability]
 	connectors assembly.Lazy[*Connector]
 	stops      assembly.Once[*stopcap.Capability]
 }
@@ -160,21 +163,16 @@ func (a *computerArea) ingress() (*ComputerIngress, error) {
 	})
 }
 
-func (a *computerArea) journal() (*grantcap.Capability, error) {
-	return a.journals.Get(func() (*grantcap.Capability, error) {
-		store := a.owned.computer().store
-		return grantcap.New(grantcap.Deps{
-			Store:     accessrepo.NewPublication(func() accessrepo.Held { return store }),
-			ProfileID: a.launch.Profile.ProfileID,
-			Clock:     accessrepo.Clock{},
-		})
-	})
-}
-
-// connector opens one backend log and binds both slots. Only ChatGPT has a launch policy.
+// connector opens one backend log and binds each client to its own journal.
 func (a *computerArea) connector() (*Connector, error) {
 	return a.connectors.Get(func() (*Connector, error) {
-		journal, err := a.journal()
+		owners := a.owned.computer()
+		grants := grantcap.Deps{
+			Store:     accessrepo.NewPublication(func() accessrepo.Held { return owners.store }),
+			ProfileID: a.launch.Profile.ProfileID,
+			Clock:     accessrepo.Clock{},
+		}
+		journal, err := grantcap.New(grants)
 		if err != nil {
 			return nil, err
 		}
@@ -183,8 +181,7 @@ func (a *computerArea) connector() (*Connector, error) {
 		if err != nil {
 			return nil, err
 		}
-		owners := a.owned.computer()
-		shared := owners.ingress.connectorParts(a.lifetime, a.buildID, journal, accessrepo.Clock{})
+		shared := owners.ingress.connectorParts(a.lifetime, a.buildID, accessrepo.Clock{})
 		owners.log = a.stores.operationsLog(shared.Backend(), shared.Commands())
 		owners.support = owners.supportOver(owners.log.Log)
 		shared.Log, err = auditrpc.Open(owners.log)
@@ -193,13 +190,19 @@ func (a *computerArea) connector() (*Connector, error) {
 			_ = shared.Close(nil)
 			return nil, err
 		}
-		deps := SlotDeps(identity.ChatGPT, connector.LaunchPolicy, &owners.confirmations, owners.store, owners.store, dial)
+		// The empty writer has no published choice while Settings starts.
+		owners.slotSettings.Capability = &settingscap.Capability{}
+		deps := SlotDeps(identity.ChatGPT, journal, nil, connector.LaunchPolicy, &owners.slotSettings, owners.store, owners.store, dial)
 		link, err := NewConnectorSlot(shared, deps)
 		if err != nil {
 			_ = shared.Close(nil)
 			return nil, err
 		}
-		owners.local, err = NewLocalConnector(shared, ConnectorMembers(launch.local, launch.fence))
+		err = a.launch.State(func(string) error {
+			var slotErr error
+			owners.local, slotErr = NewLocalConnector(shared, ConnectorMembers(launch.local, launch.fence), grants, &owners.slotSettings, owners.store)
+			return slotErr
+		})
 		if err != nil {
 			_ = shared.Close(link)
 			return nil, err
@@ -209,13 +212,25 @@ func (a *computerArea) connector() (*Connector, error) {
 	})
 }
 
-// NewLocalConnector binds the local client without launch authority or desktop ports.
-func NewLocalConnector(shared *ConnectorParts, members socket.Sessions) (*Connector, error) {
+// NewLocalConnector narrows the local journal and publication to the same Settings choice.
+func NewLocalConnector(shared *ConnectorParts, members socket.Sessions, grants grantcap.Deps, projection capabilityport.ApprovalProjection, restriction repoport.StopRestriction) (*Connector, error) {
 	dial, err := DialConnector(members)
 	if err != nil {
 		return nil, err
 	}
-	return NewConnectorSlot(shared, SlotDeps(identity.ClaudeLocal, nil, nil, nil, nil, dial))
+	view, err := grantcap.NewView(grantcap.ViewDeps{
+		Store:      grants.Store,
+		Projection: projection,
+	})
+	if err != nil {
+		return nil, err
+	}
+	grants.Store = view
+	journal, err := grantcap.New(grants)
+	if err != nil {
+		return nil, err
+	}
+	return NewConnectorSlot(shared, SlotDeps(identity.ClaudeLocal, journal, projection, connector.LaunchPolicy, nil, nil, restriction, dial))
 }
 
 // stopOwner is the root-selected Go owner over the native boot reader. No

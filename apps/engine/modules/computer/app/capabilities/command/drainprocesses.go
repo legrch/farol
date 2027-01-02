@@ -48,16 +48,36 @@ func (r *Capability) DrainProcesses(ctx context.Context) error {
 			batches[i] = collectDrain(held, owner)
 		}
 	})
+	if retired != nil {
+		return retired
+	}
+	if !c.awaitDrain(ctx, batches[:]) {
+		return fence()
+	}
+	fenced := false
+	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
+		for _, owner := range clients {
+			if !verifyDrain(held, owner) {
+				fenced = true
+			}
+		}
+	})
+	if fenced {
+		return fence()
+	}
+	return nil
+}
+
+// awaitDrain runs outside the gate. Each pending start owns its late child
+// until Run has stopped it and handed it to the collector.
+func (c *call) awaitDrain(ctx context.Context, batches []drainBatch) bool {
 	for _, batch := range batches {
 		for _, end := range batch.preparing {
 			end()
 		}
 	}
-	switch {
-	case retired != nil:
-		return retired
-	case ctx == nil || ctx.Err() != nil:
-		return fence()
+	if ctx == nil || ctx.Err() != nil {
+		return false
 	}
 	// A blocked acknowledgement must not prevent stopping the other jobs.
 	var pending []<-chan struct{}
@@ -75,26 +95,16 @@ func (r *Capability) DrainProcesses(ctx context.Context) error {
 		}
 	}
 	if fenced {
-		return fence()
+		return false
 	}
 	for _, done := range pending {
 		select {
 		case <-done:
 		case <-ctx.Done():
-			return fence()
+			return false
 		}
 	}
-	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
-		for _, owner := range clients {
-			if !verifyDrain(held, owner) {
-				fenced = true
-			}
-		}
-	})
-	if fenced {
-		return fence()
-	}
-	return nil
+	return ctx.Err() == nil
 }
 
 type drainBatch struct {
@@ -149,7 +159,8 @@ func verifyDrain(held repoport.LedgerHeld[*Attempt], owner identity.Client) bool
 		if p.Client() != owner {
 			continue
 		}
-		if held.Entry(id).Phase != ledger.Settled || p.collectionErr != nil || p.inputDone != nil || p.inputUnknown || p.cancelling || p.cancelUnknown {
+		entry := held.Entry(id)
+		if entry.Phase != ledger.Settled || entry.Process == nil || entry.Process.Busy || entry.Process.Unknown {
 			return false
 		}
 	}
@@ -175,7 +186,7 @@ func (c *call) stopForDrain(ctx context.Context, p *Attempt) {
 			switch {
 			case p.cancelling:
 				wait = p.cancelDone
-			case p.service != nil && !p.cancelUnknown && !p.capturing && !p.execution.Attempted:
+			case p.service != nil && !p.stopRequested && !p.cancelUnknown && !p.capturing && !p.execution.Attempted:
 				service = p.service
 				p.cancelling = true
 				p.cancelDone = make(chan struct{})

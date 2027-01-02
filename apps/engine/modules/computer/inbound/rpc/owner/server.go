@@ -1,4 +1,4 @@
-// Package owner serves Full commands on the desktop pipe.
+// Package owner serves commands on the desktop pipe.
 package owner
 
 import (

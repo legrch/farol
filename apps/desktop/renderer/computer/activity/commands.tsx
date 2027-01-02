@@ -51,7 +51,7 @@ function Command({
     outcome && (outcome.through === undefined || poll <= outcome.through)
       ? outcome.message
       : "";
-  const { commandId, text, folder } = row;
+  const { commandId, client, text, folder } = row;
   const label = text || "Command hidden";
   const at = Number(row.startedAt);
   const seconds = Math.max(0, Math.floor((now - at) / 1000));
@@ -61,8 +61,14 @@ function Command({
     setOutcome({ message: states.stopping });
     let message = "Farol could not confirm the stop.";
     try {
-      const answer = await ask({ kind: "stop", commandId });
-      if (CommandStoppedSchema.safeParse(answer).success)
+      const answer = CommandStoppedSchema.safeParse(
+        await ask({
+          kind: "stop",
+          commandId,
+          ...(client && { client }),
+        }),
+      );
+      if (answer.success && answer.data.client === client)
         message = states.stopping;
     } catch {
       // Only a later list can offer another stop.
@@ -75,6 +81,7 @@ function Command({
   return (
     <div className="activity-command">
       <div>
+        {client === "claude-local" && <small>Claude</small>}
         <code title={text}>{label}</code>
         {named && <small>{commandId}</small>}
         {folder && <small>{folder}</small>}
@@ -86,7 +93,7 @@ function Command({
       {available && !result && row.canStop && (
         <button
           type="button"
-          aria-label={`Stop ${label}${named ? `, ${commandId}` : ""}`}
+          aria-label={`Stop ${label}${named ? `, ${commandId}` : ""}${client ? ", Claude" : ""}`}
           onClick={() => void stop()}
         >
           Stop
@@ -166,7 +173,7 @@ export function Commands({ ask }: { ask: AskCommands }) {
       )}
       {list.commands.map((row) => (
         <Command
-          key={row.commandId}
+          key={`${row.client ?? ""}:${row.commandId}`}
           row={row}
           ask={ask}
           now={now}

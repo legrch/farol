@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -14,15 +15,21 @@ type inventory struct {
 }
 
 func (i inventory) Owned() ([]process.OwnedCommand, error) {
-	rows := make([]process.OwnedCommand, 51)
-	rows[50].OperationID = "live"
-	rows[50].StartedAt = -1
-	return rows, i.err
+	rows := make([]process.OwnedCommand, 50)
+	for i := range rows {
+		rows[i].Client = identity.ChatGPT
+	}
+	return append(rows, process.OwnedCommand{
+		Client:      identity.ClaudeLocal,
+		OperationID: "live",
+		StartedAt:   -1,
+		CanStop:     true,
+	}), i.err
 }
 
 func TestListBoundsAndPropagatesLedgerErrors(t *testing.T) {
 	result, err := New(Deps{Commands: inventory{}}).List(t.Context(), ListQuery{})
-	if err != nil || !result.More || len(result.Commands) != 50 || result.Commands[0].OperationID != "live" {
+	if err != nil || !result.More || len(result.Commands) != 50 || result.Commands[0].OperationID != "live" || result.Commands[0].Client != identity.ClaudeLocal {
 		t.Fatal(result, err)
 	}
 	failure := errors.New("ledger")

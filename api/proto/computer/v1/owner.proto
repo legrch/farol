@@ -6,7 +6,7 @@ import "method/v1/name.proto";
 
 option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
 
-// Full commands of this engine, served only on the owner's desktop pipe.
+// Commands of this engine, served only on the owner's desktop pipe.
 service OwnerService {
   rpc List(OwnedCommandsRequest) returns (OwnedCommands) {
     option (farol.method.v1.outer_name) = "computer.owner.list";
@@ -25,6 +25,7 @@ message OwnedCommand {
   string started_at = 4;
   string state = 5;
   bool can_stop = 6;
+  optional string client = 7;
 }
 
 message OwnedCommands {
@@ -34,9 +35,11 @@ message OwnedCommands {
 
 message OwnedCommandStop {
   string command_id = 1;
+  optional string client = 2;
 }
 
 message OwnedCommandStopped {
   string command_id = 1;
   bool ended = 2;
+  optional string client = 3;
 }

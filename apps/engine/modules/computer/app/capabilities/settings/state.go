@@ -98,9 +98,9 @@ func (s *Capability) readable() bool {
 	return !s.unread || s.lost() || s.again()
 }
 
-// again reads the file as it now stands and adopts it, false where it cannot.
+// reloadDocument reads the file as it now stands and adopts it, false where it cannot.
 // The caller holds the turn.
-func (s *Capability) again() bool {
+func (s *Capability) reloadDocument() bool {
 	saved, err := s.deps.Documents.Load()
 	if err != nil || saved == nil {
 		return false
@@ -108,9 +108,9 @@ func (s *Capability) again() bool {
 	return s.reread(saved, saved, false)
 }
 
-// lose records a write whose outcome is unknown. It takes no turn: a fence
+// fenceDocument records a write whose outcome is unknown. It takes no turn: a fence
 // marks the loss while a write is still under way.
-func (s *Capability) lose() {
+func (s *Capability) fenceDocument() {
 	s.mu.Lock()
 	s.fenced, s.held, s.fault = true, nil, codeReadFailed
 	s.mark()

@@ -17,7 +17,10 @@ import (
 func (s *Capability) Initialize(ctx context.Context, fresh bool) Outcome {
 	s.turn.Lock()
 	defer s.turn.Unlock()
-	return s.initialize(ctx, fresh)
+	out := s.initialize(ctx, fresh)
+	s.claudeReady = true
+	s.refreshClaude(ctx)
+	return out
 }
 
 // load reads the document, saving the default where none is and none was lost.

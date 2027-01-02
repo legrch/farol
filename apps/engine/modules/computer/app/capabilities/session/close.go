@@ -67,6 +67,9 @@ func (s *Capability[A]) Close(ctx context.Context, params capabilityport.StartSe
 		attachment:  slot.attachment,
 		sequence:    s.closedSequence,
 	}
+	if slot.participant != nil {
+		s.closed.approval = slot.participant.Approval
+	}
 	// The receipt of an earlier close never answers for this one.
 	s.closedParentID, s.closedOperationID, s.closedDigest = "", "", ""
 	// The original endpoint close and journal withdrawal already acknowledged.

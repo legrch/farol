@@ -27,3 +27,13 @@ func (s *Capability) readFile(context.Context) *document.Object {
 	defer s.mu.Unlock()
 	return s.shown().Document
 }
+
+// again also settles an unread save on the next ordinary turn. The owner
+// adopts the file before publishing its choices under the Store gate.
+func (s *Capability) again() bool {
+	if !s.reloadDocument() {
+		return false
+	}
+	s.refreshClaude(context.Background())
+	return true
+}

@@ -66,6 +66,7 @@ type OwnedCommand struct {
 	StartedAt     string                 `protobuf:"bytes,4,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
 	State         string                 `protobuf:"bytes,5,opt,name=state,proto3" json:"state,omitempty"`
 	CanStop       bool                   `protobuf:"varint,6,opt,name=can_stop,json=canStop,proto3" json:"can_stop,omitempty"`
+	Client        *string                `protobuf:"bytes,7,opt,name=client,proto3,oneof" json:"client,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -142,6 +143,13 @@ func (x *OwnedCommand) GetCanStop() bool {
 	return false
 }
 
+func (x *OwnedCommand) GetClient() string {
+	if x != nil && x.Client != nil {
+		return *x.Client
+	}
+	return ""
+}
+
 type OwnedCommands struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Commands      []*OwnedCommand        `protobuf:"bytes,1,rep,name=commands,proto3" json:"commands,omitempty"`
@@ -197,6 +205,7 @@ func (x *OwnedCommands) GetMore() bool {
 type OwnedCommandStop struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	CommandId     string                 `protobuf:"bytes,1,opt,name=command_id,json=commandId,proto3" json:"command_id,omitempty"`
+	Client        *string                `protobuf:"bytes,2,opt,name=client,proto3,oneof" json:"client,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -238,10 +247,18 @@ func (x *OwnedCommandStop) GetCommandId() string {
 	return ""
 }
 
+func (x *OwnedCommandStop) GetClient() string {
+	if x != nil && x.Client != nil {
+		return *x.Client
+	}
+	return ""
+}
+
 type OwnedCommandStopped struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	CommandId     string                 `protobuf:"bytes,1,opt,name=command_id,json=commandId,proto3" json:"command_id,omitempty"`
 	Ended         bool                   `protobuf:"varint,2,opt,name=ended,proto3" json:"ended,omitempty"`
+	Client        *string                `protobuf:"bytes,3,opt,name=client,proto3,oneof" json:"client,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -290,12 +307,19 @@ func (x *OwnedCommandStopped) GetEnded() bool {
 	return false
 }
 
+func (x *OwnedCommandStopped) GetClient() string {
+	if x != nil && x.Client != nil {
+		return *x.Client
+	}
+	return ""
+}
+
 var File_computer_v1_owner_proto protoreflect.FileDescriptor
 
 const file_computer_v1_owner_proto_rawDesc = "" +
 	"\n" +
 	"\x17computer/v1/owner.proto\x12\x11farol.computer.v1\x1a\x14method/v1/name.proto\"\x16\n" +
-	"\x14OwnedCommandsRequest\"\xc7\x01\n" +
+	"\x14OwnedCommandsRequest\"\xef\x01\n" +
 	"\fOwnedCommand\x12\x1d\n" +
 	"\n" +
 	"command_id\x18\x01 \x01(\tR\tcommandId\x12\x17\n" +
@@ -304,19 +328,25 @@ const file_computer_v1_owner_proto_rawDesc = "" +
 	"\n" +
 	"started_at\x18\x04 \x01(\tR\tstartedAt\x12\x14\n" +
 	"\x05state\x18\x05 \x01(\tR\x05state\x12\x19\n" +
-	"\bcan_stop\x18\x06 \x01(\bR\acanStopB\a\n" +
+	"\bcan_stop\x18\x06 \x01(\bR\acanStop\x12\x1b\n" +
+	"\x06client\x18\a \x01(\tH\x02R\x06client\x88\x01\x01B\a\n" +
 	"\x05_textB\t\n" +
-	"\a_folder\"`\n" +
+	"\a_folderB\t\n" +
+	"\a_client\"`\n" +
 	"\rOwnedCommands\x12;\n" +
 	"\bcommands\x18\x01 \x03(\v2\x1f.farol.computer.v1.OwnedCommandR\bcommands\x12\x12\n" +
-	"\x04more\x18\x02 \x01(\bR\x04more\"1\n" +
+	"\x04more\x18\x02 \x01(\bR\x04more\"Y\n" +
 	"\x10OwnedCommandStop\x12\x1d\n" +
 	"\n" +
-	"command_id\x18\x01 \x01(\tR\tcommandId\"J\n" +
+	"command_id\x18\x01 \x01(\tR\tcommandId\x12\x1b\n" +
+	"\x06client\x18\x02 \x01(\tH\x00R\x06client\x88\x01\x01B\t\n" +
+	"\a_client\"r\n" +
 	"\x13OwnedCommandStopped\x12\x1d\n" +
 	"\n" +
 	"command_id\x18\x01 \x01(\tR\tcommandId\x12\x14\n" +
-	"\x05ended\x18\x02 \x01(\bR\x05ended2\xe8\x01\n" +
+	"\x05ended\x18\x02 \x01(\bR\x05ended\x12\x1b\n" +
+	"\x06client\x18\x03 \x01(\tH\x00R\x06client\x88\x01\x01B\t\n" +
+	"\a_client2\xe8\x01\n" +
 	"\fOwnerService\x12j\n" +
 	"\x04List\x12'.farol.computer.v1.OwnedCommandsRequest\x1a .farol.computer.v1.OwnedCommands\"\x17\xca\xf3\x18\x13computer.owner.list\x12l\n" +
 	"\x04Stop\x12#.farol.computer.v1.OwnedCommandStop\x1a&.farol.computer.v1.OwnedCommandStopped\"\x17\xca\xf3\x18\x13computer.owner.stopB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
@@ -360,6 +390,8 @@ func file_computer_v1_owner_proto_init() {
 		return
 	}
 	file_computer_v1_owner_proto_msgTypes[1].OneofWrappers = []any{}
+	file_computer_v1_owner_proto_msgTypes[3].OneofWrappers = []any{}
+	file_computer_v1_owner_proto_msgTypes[4].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

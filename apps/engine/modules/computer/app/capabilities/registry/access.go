@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/response"
@@ -11,6 +12,19 @@ import (
 
 func (a *attempt) connection(ctx context.Context) *document.Object {
 	r := a.registry
+	if r.source == audit.Claude {
+		return a.answer(a.id, true, response.Verdict{
+			Status: "ok",
+			Data: document.New(
+				pair("connection", "responding"),
+				pair("client", "claude"),
+				pair("commands", string(r.offer.Commands)),
+				pair("fileReads", r.offer.Serves("computer.workspace.read")),
+				pair("fileMutations", r.offer.Serves("computer.workspace.write")),
+				pair("newFileOrCommandTests", false),
+			),
+		})
+	}
 	verdict := a.verified(ctx, joined(document.New(pair("binding", r.binding)), a.input))
 	if verdict.Status != "ok" {
 		return a.failure(verdict.Status, verdict.Code)

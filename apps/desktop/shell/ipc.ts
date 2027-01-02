@@ -1,5 +1,6 @@
 import type { BrowserWindow, IpcMainEvent, IpcMainInvokeEvent } from "electron";
 import { z } from "zod";
+import { observeClaude } from "./claude";
 import { isTrustedIpcSender } from "../window/sender";
 import type { ChatGptRoute } from "../chatgpt/route";
 import type { ProductConfigurationService } from "../settings/product";
@@ -55,6 +56,7 @@ export type IpcPorts = Readonly<{
   >;
   startupConnectionChecking: () => boolean;
   connectionAdmissionInProgress: () => boolean;
+  copyClaudeSetup: () => boolean;
   desktopGoCore: () => DesktopGoCore | null;
   bootstrap: () => unknown;
   engine: EnginePort;
@@ -139,9 +141,17 @@ export function createIpc(ports: IpcPorts) {
         ),
       };
     });
+    const claude = observeClaude(
+      () => desktopGoCore(),
+      () => {
+        const owner = window();
+        return owner && !owner.isDestroyed() ? owner.webContents : null;
+      },
+    );
     ipcMain.handle(channels.bootstrap, (event, settle: unknown) => {
       if (!isTrustedIpcSender(event, window()))
         return { error: "IPC_SENDER_DENIED" };
+      claude();
       if (settle !== true) return bootstrap();
       // Read behind every change under way, so that what it shows answers a
       // write nobody confirmed.
@@ -206,6 +216,14 @@ export function createIpc(ports: IpcPorts) {
       isTrustedIpcSender(event, window()) && !desktopAdmission.closed()
         ? (desktopGoCore()?.agents.ask(value) ?? null)
         : null,
+    );
+    ipcMain.handle(
+      channels.copyClaudeSetup,
+      (event, ...args) =>
+        isTrustedIpcSender(event, window()) &&
+        !desktopAdmission.closed() &&
+        args.length === 0 &&
+        ports.copyClaudeSetup(),
     );
     ipcMain.handle(channels.commands, (event, value: unknown) =>
       isTrustedIpcSender(event, window()) && !desktopAdmission.closed()

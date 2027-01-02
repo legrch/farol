@@ -5,6 +5,7 @@ import (
 
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -137,5 +138,10 @@ type CommandInput interface {
 // OwnedCommands is the desktop owner's access to the live command ledger.
 type OwnedCommands interface {
 	Owned() ([]process.OwnedCommand, error)
-	StopOwned(ctx context.Context, operation string) (bool, error)
+	StopOwned(context.Context, StopOwnedParams) (bool, error)
+}
+
+type StopOwnedParams struct {
+	Client      identity.Client
+	OperationID string
 }

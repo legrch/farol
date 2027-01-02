@@ -1,6 +1,7 @@
 // The start of the window, in named steps: subscribe, read the bootstrap, adopt
 // it, choose the first page, read again what was missed.
 import type { z } from "zod";
+import { ClaudeStateSchema } from "../../ipc/configuration/claude";
 import { ProductTasksStateSchema } from "../../ipc/task/task";
 import { engineDown } from "../../ipc/shell/runtime";
 import { UpdateStateSchema, WindowStateSchema } from "../../ipc/shell/state";
@@ -155,6 +156,11 @@ export function createBoot(ports: BootPorts): Boot {
         else readback.adoptTasks(parsed.data);
       }),
       api.onRuntimeEvent(ports.record),
+      api.onClaudeState?.((value) => {
+        patch({
+          claudeState: ClaudeStateSchema.safeParse(value).data ?? "unavailable",
+        });
+      }) ?? (() => {}),
       api.onConnectionStatus?.((value) => ports.connection.adopt(value)) ??
         (() => {}),
       api.onBrowserHistoryState?.(browser.adoptHistory) ?? (() => {}),

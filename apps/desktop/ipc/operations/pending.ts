@@ -73,6 +73,7 @@ export const pendingCodes = [
   "result-ready",
   "running",
   "starting",
+  "stopping",
   "startup",
   "steered",
   "submitted",

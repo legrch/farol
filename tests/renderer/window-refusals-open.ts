@@ -44,6 +44,7 @@ export const openHoles: Record<string, string> = {
     "SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART SETTINGS_SAVED_NOT_RESTORED",
   "silent | activity | chatgpt.present-browser": "* but SETTINGS_WRITE_FAILED",
   "silent | home | chatgpt.present-browser": "* but SETTINGS_WRITE_FAILED",
+  "silent | settings/claude | chatgpt.present-browser": "*",
   "silent | settings/general | chatgpt.present-browser": "*",
   "silent | setup/attachment | chatgpt.present-browser":
     "* but SETTINGS_WRITE_FAILED",

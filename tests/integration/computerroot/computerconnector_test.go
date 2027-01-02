@@ -68,8 +68,8 @@ func composeConnector(ctx context.Context, composed *ComputerIngress, journal co
 // renewal that the test chooses.
 func composeTimedConnector(ctx context.Context, composed *ComputerIngress, journal computercapabilityport.ConnectorJournal, now clock.Clock, timers clientport.Timers, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (clientport.ConnectorTransport, error), originalStop repoport.OriginalStopValidator, restriction repoport.StopRestriction) (*computerConnector, error) {
 	shared := container.NewConnectorShared(ctx, composed.shared(), composed.root, composed.typed, composed.lateEdits, composed.lateCommands, composed.lateShell,
-		func(taskcapabilityport.HandoffSlot) *handoffsvc.Service { return nil }, BuildID, journal, now, timers)
-	opened, err := container.NewConnectorSlot(shared, container.SlotDeps(identity.ChatGPT, connector.LaunchPolicy, nil, originalStop, holding.Restriction(restriction), start))
+		func(taskcapabilityport.HandoffSlot) *handoffsvc.Service { return nil }, BuildID, now, timers)
+	opened, err := container.NewConnectorSlot(shared, container.SlotDeps(identity.ChatGPT, journal, nil, connector.LaunchPolicy, nil, originalStop, holding.Restriction(restriction), start))
 	if err != nil {
 		return nil, err
 	}

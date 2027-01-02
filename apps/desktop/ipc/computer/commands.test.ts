@@ -43,3 +43,30 @@ it("accepts masked commands and rejects extra fields at every boundary", () => {
     expect(CommandRequestSchema.safeParse(request).success).toBe(false);
   }
 });
+
+it("accepts only the local client when a command has a client", () => {
+  for (const client of [
+    "claude-local",
+    "",
+    "chatgpt",
+    "other",
+    null,
+    0,
+    undefined,
+  ]) {
+    const valid = client === "claude-local";
+    expect(
+      CommandStoppedSchema.safeParse({ ended: true, client }).success,
+    ).toBe(valid);
+    expect(
+      CommandRequestSchema.safeParse({ kind: "stop", commandId: "job", client })
+        .success,
+    ).toBe(valid);
+    expect(
+      CommandListSchema.safeParse({
+        commands: [{ ...command, client }],
+        more: false,
+      }).success,
+    ).toBe(valid);
+  }
+});

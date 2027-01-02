@@ -79,6 +79,7 @@ func (o *owners) dependencies() Deps {
 			Seal:  o.step("guide.seal"),
 			Close: o.step("guide.close"),
 		},
+		Local:      Local{Stop: o.step("local.stop")},
 		Connection: Connection{Close: o.step("connection.close")},
 		Settings: Settings{
 			StopOwnWork: o.step("settings.stopownwork"),
