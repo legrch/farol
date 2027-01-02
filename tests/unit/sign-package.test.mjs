@@ -359,9 +359,9 @@ describe("reading a whole signed app with scripted Apple tools", () => {
         }).run,
       }),
     ).rejects.toThrow("TOOL_UNANSWERED");
-    await expect(
-      verifyPackageContent({ ...input, team: undefined }),
-    ).rejects.toThrow("SIGNING_TEAM_UNPINNED");
+    await expect(verifyPackageContent({ ...input, team: "" })).rejects.toThrow(
+      "SIGNING_TEAM_UNPINNED",
+    );
     await expect(
       verifyPackageContent({ ...input, team: "OTHERTEAM1" }),
     ).rejects.toThrow("PACKAGE_SIGNING_IDENTITY_INVALID");
@@ -616,13 +616,15 @@ describe("the signing stage", () => {
       await expect(fs.lstat(gone)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
-  // The updater compiles the same team, so it cannot trust one that nobody signs
-  // with, nor miss the one that somebody does.
+  // The installer carries the same team, so it cannot trust one that nobody
+  // signs with, nor miss the one that somebody does.
   it("does nothing without the pinned team and its Developer ID", async () => {
-    expect(SIGNING_TEAM_ID).toBe("");
+    expect(SIGNING_TEAM_ID).toBe("86WTRL7VG2");
     for (const [code, options] of [
-      ["SIGNING_TEAM_UNPINNED", { team: undefined }],
+      ["SIGNING_TEAM_UNPINNED", { team: "" }],
       ["SIGNING_TEAM_UNPINNED", { team: "testteam01" }],
+      // Without an override the pin applies, and it is not the fixture's team.
+      ["SIGNING_IDENTITY_REFUSED", { team: undefined }],
       ["SIGNING_IDENTITY_REFUSED", { identity: undefined }],
       ["SIGNING_IDENTITY_REFUSED", { identity: "-" }],
       [
@@ -641,14 +643,14 @@ describe("the signing stage", () => {
     }
   });
 
-  it("refuses as a command while no team is pinned", () => {
+  it("refuses as a command an identity of another team", () => {
     const result = spawnSync(
       process.execPath,
       ["tooling/sign-package.mjs", `--identity=${IDENTITY}`],
       { encoding: "utf8" },
     );
     expect(result.status).toBe(1);
-    expect(result.stderr).toBe("SIGNING_TEAM_UNPINNED\n");
+    expect(result.stderr).toBe("SIGNING_IDENTITY_REFUSED\n");
   });
 
   it.each([
@@ -1156,14 +1158,14 @@ describe("the first signed version", () => {
       assertAboveLastUnsigned({ version, buildVersion }, floor),
     ).not.toThrow();
   });
-  // Until a team is pinned, every release is unsigned and moves the pin.
-  it("has a pin that follows the unsigned releases", async () => {
-    if (SIGNING_TEAM_ID !== "") return;
+  it("has a source version and build number above the pin", async () => {
     const { version, farolRelease } = await readJSON("package.json");
-    expect(LAST_UNSIGNED_RELEASE).toEqual({
-      version,
-      buildVersion: farolRelease.buildVersion,
-    });
+    expect(() =>
+      assertAboveLastUnsigned({
+        version,
+        buildVersion: farolRelease.buildVersion,
+      }),
+    ).not.toThrow();
   });
 });
 
