@@ -145,7 +145,10 @@ starts a second core yet.
 When a run marker remains, the desktop asks Go to check the profile and
 `config.json` before it archives the marker. The probe (`serve --check-settings`)
 reads only. It refuses a newer profile, an unsafe or unreadable document and a
-document that names a different Computer from the profile.
+document that names a different Computer from the profile. A check that passes
+answers one handshake, offers no method beyond the status and ends when the
+desktop closes its pipe. It builds no tunnel client, Codex search or model
+policy.
 
 The native launch checks again. Go takes the Computer from the profile or the
 saved document. If neither names one, Go makes an identity. The handshake's

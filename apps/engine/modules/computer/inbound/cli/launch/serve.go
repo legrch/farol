@@ -52,6 +52,9 @@ type Deps[F any, P Flag[F], R Read, S any] struct {
 	// Serve serves one profile until it ends; launch is nil without a state
 	// directory.
 	Serve func(ctx context.Context, profileID string, launch *Launch[R, S], in io.ReadCloser, out io.WriteCloser) error
+	// Check serves the handshake of a start that only checked the settings,
+	// until the peer closes its end.
+	Check func(ctx context.Context, profileID string, in io.ReadCloser, out io.WriteCloser) error
 }
 
 // New returns the serve command. Flag errors exit 2 without a handshake.
@@ -152,7 +155,7 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Deps[F, P, R, S], descr
 		}
 	}
 	// Inspect the profile and settings before crash history moves.
-	// A successful check serves the ordinary profile-free handshake.
+	// A successful check answers the handshake and ends the start there.
 	if check.count != 0 {
 		if check.count != 1 || native || *id != "settings-check" || !nativeprofile.ValidPath(check.value) {
 			return invalid()
@@ -160,6 +163,7 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Deps[F, P, R, S], descr
 		if _, err := dependencies.Profiles().InspectProfile(context.Background(), profilesvc.InspectProfileQuery{StateDirectory: check.value}); err != nil {
 			return refuse(dependencies.Refuse, err, in, out, diagnostics)
 		}
+		return ended(dependencies.Refuse, dependencies.Check(context.Background(), *id, in, out), in, out, diagnostics)
 	}
 	var launch *Launch[R, S]
 	if native {
@@ -193,15 +197,21 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Deps[F, P, R, S], descr
 			return refuse(dependencies.Refuse, err, in, out, diagnostics)
 		}
 	}
-	if err := dependencies.Serve(context.Background(), *id, launch, in, out); err != nil {
-		var rejected *openingFailure
-		if errors.As(err, &rejected) {
-			_ = dependencies.Refuse(in, out, rejected.code)
-		}
-		fmt.Fprintln(diagnostics, "farol backend:", err)
-		return 1
+	return ended(dependencies.Refuse, dependencies.Serve(context.Background(), *id, launch, in, out), in, out, diagnostics)
+}
+
+// ended is the exit code of a served connection. A failed opening also answers
+// the handshake with its code.
+func ended(answer func(io.Reader, io.Writer, string) error, err error, in io.Reader, out io.Writer, diagnostics io.Writer) int {
+	if err == nil {
+		return 0
 	}
-	return 0
+	var rejected *openingFailure
+	if errors.As(err, &rejected) {
+		_ = answer(in, out, rejected.code)
+	}
+	fmt.Fprintln(diagnostics, "farol backend:", err)
+	return 1
 }
 
 // refuse says why the profile of this start cannot be served. The desktop shows

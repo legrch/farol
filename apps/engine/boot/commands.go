@@ -78,6 +78,7 @@ func commandTable() (command.Table, error) {
 			Identifier:  envelope.ValidID,
 			Refuse:      refuse,
 			Serve:       serve,
+			Check:       check,
 		}),
 	)
 }

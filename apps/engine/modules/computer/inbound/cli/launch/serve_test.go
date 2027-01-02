@@ -59,6 +59,10 @@ type spy struct {
 	in       io.ReadCloser
 	out      io.WriteCloser
 	serveErr error
+
+	checks   int
+	checked  string
+	checkErr error
 }
 
 func (s *spy) dependencies() Deps[occurrences, *occurrences, *readSelection, *shellSelection] {
@@ -85,6 +89,11 @@ func (s *spy) dependencies() Deps[occurrences, *occurrences, *readSelection, *sh
 			s.serves++
 			s.ctx, s.profile, s.launch, s.in, s.out = ctx, profileID, launch, in, out
 			return s.serveErr
+		},
+		Check: func(_ context.Context, profileID string, in io.ReadCloser, out io.WriteCloser) error {
+			s.checks++
+			s.checked, s.in, s.out = profileID, in, out
+			return s.checkErr
 		},
 	}
 }
@@ -414,8 +423,32 @@ func TestCheckSettingsRefusesBeforeOpening(t *testing.T) {
 		before := tree(t, state)
 		s := &spy{saved: "1c1f9e6f-7d2b-4a1f-8e4c-2b3c4d5e6f70"}
 		status, _ := run(s, -1, "--profile=settings-check", "--check-settings="+state)
-		if status != 1 || s.serves != 0 || !slices.Equal(s.refused, []string{want}) || !slices.Equal(before, tree(t, state)) {
+		if status != 1 || s.serves != 0 || s.checks != 0 || !slices.Equal(s.refused, []string{want}) || !slices.Equal(before, tree(t, state)) {
 			t.Error(schema, status, s.refused)
+		}
+	}
+}
+
+// A check that passes, and one whose handshake fails, never reach the server of
+// a profile.
+func TestCheckSettingsServesOnlyItsHandshake(t *testing.T) {
+	for name, c := range map[string]struct {
+		err         error
+		status      int
+		diagnostics string
+	}{
+		"passed": {},
+		"failed": {
+			err:         errors.New("pipe failed"),
+			status:      1,
+			diagnostics: "farol backend: pipe failed\n",
+		},
+	} {
+		s := &spy{checkErr: c.err}
+		state := private(t)
+		status, diagnostics := run(s, -1, "--profile=settings-check", "--check-settings="+state)
+		if status != c.status || diagnostics != c.diagnostics || s.checks != 1 || s.checked != "settings-check" || s.serves != 0 || len(s.refused) != 0 || len(tree(t, state)) != 1 {
+			t.Error(name, status, diagnostics, s.checks, s.checked, s.serves, s.refused)
 		}
 	}
 }
