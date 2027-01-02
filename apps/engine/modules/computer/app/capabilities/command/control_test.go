@@ -22,6 +22,7 @@ func cancelFixture(t *testing.T) (*harness, *Attempt) {
 
 func TestControlClaimsOneCancellationUntilItEnds(t *testing.T) {
 	h, p := cancelFixture(t)
+	h.l.State.Reserved = identity.ClaudeLocal
 	control, err := h.capability().Control("operation", "owned-child", h.slot)
 	if err != nil || control.Exited() || control.Full() || !p.cancelling || h.l.Records["operation"].Settled {
 		t.Fatal("not claimed", err)
@@ -51,7 +52,7 @@ func TestControlClaimsOneCancellationUntilItEnds(t *testing.T) {
 // A ledger reserved for recovery admits no cancellation, and none is claimed.
 func TestControlClaimsNothingOnAReservedLedger(t *testing.T) {
 	h, p := cancelFixture(t)
-	h.l.State.Reserved = true
+	h.l.State.Reserved = identity.ChatGPT
 	control, err := h.capability().Control("operation", "owned-child", h.slot)
 	if control != nil || commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" || p.cancelling || p.cancelDone != nil {
 		t.Fatal("a reserved ledger claimed a cancel", err)

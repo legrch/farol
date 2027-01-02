@@ -1,5 +1,7 @@
 package ledger
 
+import "github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+
 // Disposition is how settled a ledger is for a connector recovery.
 type Disposition string
 
@@ -17,6 +19,7 @@ const (
 
 // Recovery is what a disposition reads besides the records.
 type Recovery struct {
+	Client identity.Client
 	// Ready: the ledger has its repository, workspace and digester.
 	Ready bool
 	State State
@@ -24,18 +27,23 @@ type Recovery struct {
 	Reserved bool
 }
 
-// Dispose judges every original record, Settings ones included. Settlement is
+// Dispose judges this client's records and all Settings edits. Settlement is
 // retained state, never a lack of telemetry. The first uncertain record
 // decides; otherwise any pending one does.
 func Dispose(r Recovery, entries Entries) Disposition {
-	if !r.Ready || r.State.Frozen || r.State.Draining || r.State.Retired != nil || r.State.Reserved != r.Reserved {
+	if !r.Client.Valid() || !r.Ready || r.State.Frozen || r.State.Draining || r.State.Retired != nil {
+		return Unavailable
+	}
+	if (r.State.Reserved == r.Client) != r.Reserved {
 		return Unavailable
 	}
 	pending, unknown := false, false
 	entries(func(e Entry) bool {
 		switch {
-		case e.Missing:
+		case e.Missing || (e.Edit == nil && !e.Client.Valid()):
 			unknown = true
+		case e.foreign(r.Client):
+			return true
 		case e.Process != nil && e.Process.Unknown:
 			unknown = true
 		case e.Process != nil && (e.Process.Busy || e.Phase == Pending):

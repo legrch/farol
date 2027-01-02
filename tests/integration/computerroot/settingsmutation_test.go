@@ -26,6 +26,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
@@ -178,7 +179,7 @@ func TestSettingsMutationRechecksExclusionBeforeClaim(t *testing.T) {
 		if ledgerSize(s) != 0 || operationClaims(s.computer) != claims {
 			t.Fatal("operation already admitted before approval refresh")
 		}
-		taken, err := s.ReserveRecovery(context.Background())
+		taken, err := s.ReserveRecovery(context.Background(), identity.ChatGPT)
 		reserved = taken && err == nil
 	}
 	out, err := s.edit(context.Background(), "raced-edit", in)
@@ -188,7 +189,7 @@ func TestSettingsMutationRechecksExclusionBeforeClaim(t *testing.T) {
 	if ledgerSize(s) != 0 || operationClaims(s.computer) != claims || operationClaimed(s.computer, "raced-edit") || journal.admits != 0 || journal.saves != 0 || native.calls != 0 {
 		t.Fatal("refused edit recorded a claim or dispatched an effect")
 	}
-	if !ledgerState(s).Reserved {
+	if ledgerState(s).Reserved == "" {
 		t.Fatal("refused edit released another owner's reservation")
 	}
 }
@@ -579,7 +580,7 @@ func ledgerSettled(s *SettingsMutationIngress, operation string) bool {
 }
 
 func ledgerRecoveryReserved(s *SettingsMutationIngress) bool {
-	return ledgerState(s).Reserved
+	return ledgerState(s).Reserved != ""
 }
 
 // settled is the outcome of an attempt which ended as known.
@@ -766,7 +767,7 @@ func TestSettingsMutationEarlyRefusalPrecedesRenewal(t *testing.T) {
 	reads := 0
 	store.after = func() { reads++ }
 	claims := operationClaims(s.computer)
-	if taken, err := s.ReserveRecovery(context.Background()); !taken || err != nil {
+	if taken, err := s.ReserveRecovery(context.Background(), identity.ChatGPT); !taken || err != nil {
 		t.Fatal("the empty ledger refused the reservation", err)
 	}
 	out, err := s.edit(context.Background(), "early", in)
@@ -913,7 +914,7 @@ func TestSettingsMutationLedgerRulesTakeNoRootLock(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		_, checkErr := s.CheckEdit(context.Background())
-		_, readErr := s.RecoveryDisposition(context.Background(), false)
+		_, readErr := s.RecoveryDisposition(context.Background(), repo.RecoveryDispositionParams{Client: identity.ChatGPT, Reserved: false})
 		done <- errors.Join(checkErr, readErr, s.freezeForRetirement())
 	}()
 	select {

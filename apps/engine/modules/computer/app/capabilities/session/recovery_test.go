@@ -34,7 +34,7 @@ func TestRecoveryStepsReadConsentBeforeTheLedger(t *testing.T) {
 	if got := h.service.recoveryDisposition(context.Background(), origin, false); got != "unavailable" {
 		t.Fatal("an unreserved view of a reserved ledger", got)
 	}
-	h.ports.ledger.ReleaseRecovery()
+	h.ports.ledger.ReleaseRecovery(identity.ChatGPT)
 	if got := h.service.recoveryDisposition(context.Background(), origin, false); got != "settled" {
 		t.Fatal(got)
 	}

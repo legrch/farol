@@ -3,13 +3,15 @@ package ledger
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
 // RecoveryDisposition, ReserveRecovery and ReleaseRecovery are the ledger as
 // a closed connector slot's recovery reaches it: repo.ConnectorLedger.
-func (r *Capability[M, P]) RecoveryDisposition(ctx context.Context, reserved bool) (ledger.Disposition, error) {
-	out, err := r.ledger.recoveryDisposition(ctx, recoveryDispositionQuery{Reserved: reserved})
+func (r *Capability[M, P]) RecoveryDisposition(ctx context.Context, arg repo.RecoveryDispositionParams) (ledger.Disposition, error) {
+	out, err := r.ledger.recoveryDisposition(ctx, recoveryDispositionQuery{Client: arg.Client, Reserved: arg.Reserved})
 	if err != nil {
 		return "", err
 	}
@@ -19,6 +21,7 @@ func (r *Capability[M, P]) RecoveryDisposition(ctx context.Context, reserved boo
 // recoveryDispositionQuery asks how settled the ledger is, holding the
 // recovery reservation or not.
 type recoveryDispositionQuery struct {
+	Client   identity.Client
 	Reserved bool
 }
 
@@ -27,14 +30,14 @@ type recoveryDispositionResult struct {
 	Disposition ledger.Disposition
 }
 
-// recoveryDisposition judges every record under the Gate.
+// recoveryDisposition judges the client's records and Settings under the Gate.
 func (l *book[P]) recoveryDisposition(_ context.Context, q recoveryDispositionQuery) (*recoveryDispositionResult, error) {
 	l.gate.Lock()
 	defer l.gate.Unlock()
-	return &recoveryDispositionResult{Disposition: l.disposition(q.Reserved)}, nil
+	return &recoveryDispositionResult{Disposition: l.disposition(q.Client, q.Reserved)}, nil
 }
 
 // disposition judges the ledger. The caller holds the Gate.
-func (l *book[P]) disposition(reserved bool) ledger.Disposition {
-	return ledger.Dispose(ledger.Recovery{Ready: l.ready(), State: l.state, Reserved: reserved}, l.entries)
+func (l *book[P]) disposition(client identity.Client, reserved bool) ledger.Disposition {
+	return ledger.Dispose(ledger.Recovery{Client: client, Ready: l.ready(), State: l.state, Reserved: reserved}, l.entries)
 }

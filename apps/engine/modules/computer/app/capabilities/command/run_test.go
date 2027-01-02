@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/tests/support/commandfixture"
 )
 
@@ -39,13 +40,13 @@ func TestAStartedAttemptIsFinishedOnEveryPath(t *testing.T) {
 	over("unreserved", true)
 
 	command, _ = begin("blocked")
-	h.l.State.Reserved = true
+	h.l.State.Reserved = identity.ChatGPT
 	_, err = command.Run(ctx, capability.CommandRun{Process: h.owned.S})
 	if commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" || h.owned.R.Calls != 0 {
 		t.Fatal("dispatched over a blocked ledger", err)
 	}
 	over("blocked", true)
-	h.l.State.Reserved = false
+	h.l.State.Reserved = identity.ClaudeLocal
 
 	command, p = begin("operation")
 	handle, err := command.Run(ctx, capability.CommandRun{Process: h.owned.S, KeepOpen: true})

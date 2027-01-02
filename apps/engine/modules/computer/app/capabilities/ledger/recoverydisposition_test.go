@@ -5,12 +5,13 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
 func disposition(t *testing.T, h *harness, reserved bool) ledger.Disposition {
 	t.Helper()
-	out, err := h.ledger.recoveryDisposition(context.Background(), recoveryDispositionQuery{Reserved: reserved})
+	out, err := h.ledger.recoveryDisposition(context.Background(), recoveryDispositionQuery{Client: identity.ChatGPT, Reserved: reserved})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +37,7 @@ func TestRecoveryReservationRefusesUnsettledLedger(t *testing.T) {
 		}
 		var reserved bool
 		taken := reserve(t, h)
-		under(h.ledger, func() { reserved = h.ledger.state.Reserved })
+		under(h.ledger, func() { reserved = h.ledger.state.Reserved != "" })
 		if taken || reserved {
 			t.Fatal(name, "unsettled ledger was reserved")
 		}

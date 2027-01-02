@@ -70,7 +70,7 @@ func (s *started) Run(ctx context.Context, run capability.CommandRun) (string, e
 		}
 		attempt.startedAt = c.d.Clock.Now().UnixMilli()
 		// Retirement or recovery may have begun during preparation.
-		blocked = ledger.StartBlocked(*held.State())
+		blocked = ledger.StartBlocked(*held.State(), attempt.Client())
 	})
 	if blocked {
 		err = refuse("PROCESS_UNAVAILABLE")

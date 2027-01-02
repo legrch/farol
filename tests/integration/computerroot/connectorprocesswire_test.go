@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -695,7 +696,7 @@ func TestConnectorProcessWireExactOutcomePerRefusal(t *testing.T) {
 			freeze(s)
 		}, request: cancel, want: refused("PROCESS_UNAVAILABLE"), reserves: 1},
 		{name: "cancel-reserved", started: true, prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, _ *processWireNative) {
-			change(s, func(v *ledger.State) { v.Reserved = true })
+			change(s, func(v *ledger.State) { v.Reserved = identity.ChatGPT })
 		}, request: cancel, want: refused("PROCESS_UNAVAILABLE"), reserves: 1},
 		{name: "cancel-capturing", started: true, publisher: func(t *testing.T, p *connectorProcessPublisherDouble) {
 			p.after = func() { close(capturing); <-captured }

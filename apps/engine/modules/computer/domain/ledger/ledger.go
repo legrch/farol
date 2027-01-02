@@ -66,10 +66,14 @@ type State struct {
 	Frozen bool
 	// Draining refuses new processes while retirement drains them.
 	Draining bool
-	// Reserved holds the ledger for one connector recovery Open.
-	Reserved bool
+	// Reserved names the recovery owner, or is empty when there is none.
+	Reserved identity.Client
 	// Retired is the retirement refusal once one was decided.
 	Retired error
+}
+
+func (s State) blocks(client identity.Client) bool {
+	return s.Reserved != "" && (s.Reserved == client || !client.Valid())
 }
 
 // Process is the state of a record's original process as the ledger's
@@ -116,6 +120,11 @@ type Entry struct {
 	// Edit is the identity of a Settings edit record, nil for every
 	// connector-scoped record.
 	Edit *Edit
+}
+
+// Only a known connector admission can belong exclusively to another client.
+func (e Entry) foreign(client identity.Client) bool {
+	return !e.Missing && e.Edit == nil && e.Client.Valid() && e.Client != client
 }
 
 // Entries yields entries until yield returns false.

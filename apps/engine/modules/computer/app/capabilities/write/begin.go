@@ -21,7 +21,7 @@ func (c *Capability) Begin(ctx context.Context, in capability.WriteAttempt) (cap
 	decision, err := view.Admit(ctx, repo.LedgerAdmission[*Attempt]{OperationID: operation, Attempt: attempt,
 		Decide: func(held repo.LedgerHeld[*Attempt]) ledger.Refusal {
 			_, exists := held.Attempt(operation)
-			return ledger.AdmitConnectorMutation(*held.State(), exists, held.Len())
+			return ledger.AdmitConnectorMutation(*held.State(), in.Client, exists, held.Len())
 		}})
 	switch {
 	case decision != ledger.Admitted:

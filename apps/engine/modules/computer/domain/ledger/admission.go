@@ -1,5 +1,7 @@
 package ledger
 
+import "github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+
 // Refusal is why a ledger refuses an admission. The zero value admits. Each
 // entry point maps a refusal to its own existing result; a refusal is never a
 // shared wire outcome.
@@ -25,7 +27,7 @@ const (
 // CheckSettings is the early Settings check, before the approval refresh:
 // it refuses only for a recovery reservation.
 func CheckSettings(s State) Refusal {
-	if s.Reserved {
+	if s.Reserved != "" {
 		return Reserved
 	}
 	return Admitted
@@ -37,7 +39,7 @@ func AdmitSettings(s State, exists bool, size int) Refusal {
 	switch {
 	case s.Frozen:
 		return Frozen
-	case s.Reserved:
+	case s.Reserved != "":
 		return Reserved
 	case exists:
 		return Exists
@@ -51,11 +53,11 @@ func AdmitSettings(s State, exists bool, size int) Refusal {
 // AdmitConnectorMutation decides one connector mutation admission. Draining
 // does not refuse a mutation. It is evaluated in the same critical section
 // that inserts the record.
-func AdmitConnectorMutation(s State, exists bool, size int) Refusal {
+func AdmitConnectorMutation(s State, client identity.Client, exists bool, size int) Refusal {
 	switch {
 	case s.Frozen:
 		return Frozen
-	case s.Reserved:
+	case s.blocks(client):
 		return Reserved
 	case exists:
 		return Exists
@@ -72,12 +74,15 @@ const MaximumCommandsPerParticipant = 4
 
 // AdmitConnectorProcess decides one connector process admission. It is
 // evaluated in the same critical section that inserts the record.
-func AdmitConnectorProcess(s State, entries Entries, exists bool, size int, participant string, full bool) Refusal {
+func AdmitConnectorProcess(s State, client identity.Client, entries Entries, exists bool, size int, participant string, full bool) Refusal {
 	active := 0
 	entries(func(e Entry) bool {
 		// Count preparation and unresolved outcomes too. A missing
 		// acknowledgement cannot free a participant's place.
-		if full && !e.Missing && e.Phase != Settled && e.Process != nil && e.Process.Full && e.Process.ParticipantID == participant {
+		if !full || e.Missing || e.foreign(client) || e.Phase == Settled {
+			return true
+		}
+		if e.Process != nil && e.Process.Full && e.Process.ParticipantID == participant {
 			active++
 		}
 		return true
@@ -87,7 +92,7 @@ func AdmitConnectorProcess(s State, entries Entries, exists bool, size int, part
 		return Frozen
 	case s.Draining:
 		return Draining
-	case s.Reserved:
+	case s.blocks(client):
 		return Reserved
 	case exists:
 		return Exists
@@ -102,6 +107,6 @@ func AdmitConnectorProcess(s State, entries Entries, exists bool, size int, part
 
 // StartBlocked reports that a selected process may no longer enter Start:
 // retirement or a recovery Open already holds the ledger.
-func StartBlocked(s State) bool {
-	return s.Frozen || s.Draining || s.Reserved
+func StartBlocked(s State, client identity.Client) bool {
+	return s.Frozen || s.Draining || s.blocks(client)
 }

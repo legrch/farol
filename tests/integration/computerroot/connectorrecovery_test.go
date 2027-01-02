@@ -16,6 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -87,7 +88,7 @@ func TestConnectorRecoverySettledExactReopenRetainsOriginal(t *testing.T) {
 	}
 	out := connectorOpen(t, s, "recovery-open", in)
 	if out.Endpoint.Binding.RuntimeId != in.RuntimeId || out.Endpoint.Binding.ConnectorGeneration != original.ConnectorGeneration ||
-		access.publications != 1 || ledgerState(s.mutations()).Reserved {
+		access.publications != 1 || ledgerState(s.mutations()).Reserved != "" {
 		t.Fatal("exact settled recovery failed", out)
 	}
 	observed, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationsvc.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
@@ -222,18 +223,18 @@ type repairableRecords struct {
 	repaired bool
 }
 
-func (r *repairableRecords) RecoveryDisposition(ctx context.Context, reserved bool) (ledger.Disposition, error) {
+func (r *repairableRecords) RecoveryDisposition(ctx context.Context, arg repo.RecoveryDispositionParams) (ledger.Disposition, error) {
 	if r.repaired {
 		return ledger.SettledLedger, nil
 	}
-	return r.Records.RecoveryDisposition(ctx, reserved)
+	return r.Records.RecoveryDisposition(ctx, arg)
 }
 
-func (r *repairableRecords) ReserveRecovery(ctx context.Context) (bool, error) {
+func (r *repairableRecords) ReserveRecovery(ctx context.Context, client identity.Client) (bool, error) {
 	if r.repaired {
 		return true, nil
 	}
-	return r.Records.ReserveRecovery(ctx)
+	return r.Records.ReserveRecovery(ctx, client)
 }
 
 func TestConnectorRecoveryBlockedLedgerConsumesAttempt(t *testing.T) {
@@ -312,7 +313,7 @@ func TestConnectorRecoveryBlockedLedgerConsumesAttempt(t *testing.T) {
 				t.Fatalf("disposition %s, want %s", disposition, want)
 			}
 			probe := probeConnectorClaims(t, s)
-			if out, err := s.Open(context.Background(), "recovery-refused", in); err == nil || out != nil || access.publications != 1 || ledgerState(s.mutations()).Reserved {
+			if out, err := s.Open(context.Background(), "recovery-refused", in); err == nil || out != nil || access.publications != 1 || ledgerState(s.mutations()).Reserved != "" {
 				t.Fatal("unsettled recovery admitted or leaked reservation", out, err)
 			}
 			if kept, ok := ledgerRecord(s.mutations(), "original"); !ok || !reflect.DeepEqual(kept, record) || kept.Process != record.Process {
@@ -467,7 +468,7 @@ func TestConnectorRecoveryReservationRefusesConcurrentAdmissions(t *testing.T) {
 		t.Error("Settings waited on publication IO instead of refusing reservation")
 	}
 	close(release)
-	if err := <-done; err != nil || ledgerState(s.mutations()).Reserved || ledgerSize(s.mutations()) != 0 || journal.reserves != 0 || child.spawns != 0 {
+	if err := <-done; err != nil || ledgerState(s.mutations()).Reserved != "" || ledgerSize(s.mutations()) != 0 || journal.reserves != 0 || child.spawns != 0 {
 		t.Fatal("reservation leaked or racing effect admitted", err)
 	}
 }
@@ -492,7 +493,7 @@ func TestConnectorRecoveryRevokeRaceNeverDisclosesEndpoint(t *testing.T) {
 			// tests TestOpenRecoveryConsumesTheOriginBeforeAnyRefusal and
 			// TestOpenFailuresAfterPublicationAreUnknown pin the consumed
 			// origin and the failed Open's startup-uncertain slot.
-			if out != nil || err == nil || ledgerState(s.mutations()).Reserved || (stage == "before-endpoint" && starts != 0) {
+			if out != nil || err == nil || ledgerState(s.mutations()).Reserved != "" || (stage == "before-endpoint" && starts != 0) {
 				t.Fatal("late revoke disclosed or reset publication uncertainty", out, err)
 			}
 			if _, err := s.Open(context.Background(), "recovery-retry", in); err == nil || access.publications != 2 {
@@ -767,7 +768,7 @@ func pauseSettingsEditInRefresh(t *testing.T, s *computerConnector, ctx context.
 // reserveRecovery takes the ledger's recovery reservation as a recovery Open
 // does once its consent is current.
 func reserveRecovery(s *computerConnector) bool {
-	reserved, err := s.mutations().ReserveRecovery(context.Background())
+	reserved, err := s.mutations().ReserveRecovery(context.Background(), identity.ChatGPT)
 	return reserved && err == nil
 }
 
@@ -796,10 +797,10 @@ func TestConnectorRecoveryReservedAfterSettingsEarlyCheckRefusesEdit(t *testing.
 		journal.admits != 0 || native.calls != 0 || !ledgerRecoveryReserved(s.mutations()) {
 		t.Fatal("refused edit recorded, claimed, reached an effect or released the reservation")
 	}
-	if disposition, err := s.mutations().RecoveryDisposition(context.Background(), true); err != nil || disposition != ledger.SettledLedger {
+	if disposition, err := s.mutations().RecoveryDisposition(context.Background(), repo.RecoveryDispositionParams{Client: identity.ChatGPT, Reserved: true}); err != nil || disposition != ledger.SettledLedger {
 		t.Fatal("refused edit unsettled the reserved ledger", disposition, err)
 	}
-	s.mutations().ReleaseRecovery()
+	s.mutations().ReleaseRecovery(identity.ChatGPT)
 	if out, err := s.mutations().edit(context.Background(), "after-release", recoverySettingsEdit(in)); err != nil || out == nil || out.Phase != "completed" {
 		t.Fatal("released reservation still refused a fresh edit", out, err)
 	}
@@ -850,7 +851,7 @@ func TestConnectorRecoveryRefusesReservationWhileSettingsEditPending(t *testing.
 	if out, err := s.mutations().edit(context.Background(), "reserved-edit", recoverySettingsEdit(in)); out != nil || err == nil || err.Error() != "settings_mutation_attempt_consumed" {
 		t.Fatal("edit crossed the later reservation", out, err)
 	}
-	s.mutations().ReleaseRecovery()
+	s.mutations().ReleaseRecovery(identity.ChatGPT)
 }
 
 // R11, cancellation. Every terminal path of a cancelled edit leaves the ledger
@@ -907,7 +908,7 @@ func TestConnectorRecoverySettingsCancellationLeavesNoPendingRecord(t *testing.T
 				t.Fatal("recovery reservation after cancellation")
 			}
 			if test.want.reserve {
-				s.mutations().ReleaseRecovery()
+				s.mutations().ReleaseRecovery(identity.ChatGPT)
 			}
 			// Refused before admission, the ID was never consumed; once
 			// admitted, it never regains an attempt.
@@ -1164,7 +1165,10 @@ func TestConnectorRecoveryReleasesTheOriginalLedger(t *testing.T) {
 	start := s.Dial
 	reserved := false
 	s.Dial = func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]envelope.Method) (connectorEndpoint, error) {
-		reserved = ledgerRecoveryReserved(original)
+		reserved = ledgerState(original).Reserved == identity.ChatGPT
+		if taken, err := replacement.ReserveRecovery(ctx, identity.ChatGPT); err != nil || !taken {
+			t.Fatal("replacement reservation", taken, err)
+		}
 		s.root.mutations = replacement
 		return start(ctx, binding, methods)
 	}
@@ -1172,7 +1176,7 @@ func TestConnectorRecoveryReleasesTheOriginalLedger(t *testing.T) {
 	if out != nil || !hasCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") {
 		t.Fatal("a replaced ledger passed the recheck", out, err)
 	}
-	if !reserved || ledgerRecoveryReserved(original) || ledgerRecoveryReserved(replacement) {
+	if !reserved || ledgerRecoveryReserved(original) || ledgerState(replacement).Reserved != identity.ChatGPT {
 		t.Fatal("the original reservation was not released exactly", reserved, ledgerRecoveryReserved(original), ledgerRecoveryReserved(replacement))
 	}
 }

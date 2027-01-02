@@ -129,7 +129,7 @@ func (s *Capability[A]) publish(ctx context.Context, cmd connector.OpenCommand, 
 			return connector.Opened{}, err
 		}
 		// The exact ledger the Close named stays the owner.
-		defer origin.ledger.ReleaseRecovery()
+		defer origin.ledger.ReleaseRecovery(identity.ChatGPT)
 	}
 	generation, valid := connector.ParseGeneration(cmd.ConnectorGeneration)
 	if !valid {

@@ -169,13 +169,15 @@ func (p *starting) Close() {}
 
 type settledLedger struct{}
 
-func (settledLedger) RecoveryDisposition(context.Context, bool) (ledger.Disposition, error) {
+func (settledLedger) RecoveryDisposition(context.Context, repo.RecoveryDispositionParams) (ledger.Disposition, error) {
 	return ledger.SettledLedger, nil
 }
 
-func (settledLedger) ReserveRecovery(context.Context) (bool, error) { return true, nil }
+func (settledLedger) ReserveRecovery(context.Context, identity.Client) (bool, error) {
+	return true, nil
+}
 
-func (settledLedger) ReleaseRecovery() {}
+func (settledLedger) ReleaseRecovery(identity.Client) {}
 
 type startingTransport struct {
 	p       *starting

@@ -71,7 +71,7 @@ func (s *Capability[A]) reserveRecovery(ctx context.Context, origin client.Conne
 	if !original {
 		return s.unavailable()
 	}
-	if reserved, err := current.ReserveRecovery(ctx); err != nil || !reserved {
+	if reserved, err := current.ReserveRecovery(ctx, identity.ChatGPT); err != nil || !reserved {
 		return s.unavailable()
 	}
 	return nil
@@ -130,7 +130,7 @@ func (s *Capability[A]) recoveryDisposition(ctx context.Context, origin client.C
 	if !original {
 		return string(ledger.Unavailable)
 	}
-	disposition, err := current.RecoveryDisposition(ctx, reserved)
+	disposition, err := current.RecoveryDisposition(ctx, repo.RecoveryDispositionParams{Client: identity.ChatGPT, Reserved: reserved})
 	if err != nil {
 		return string(ledger.Unavailable)
 	}

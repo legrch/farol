@@ -293,10 +293,10 @@ func (l *ledgerDouble) called() {
 	}
 }
 
-func (l *ledgerDouble) RecoveryDisposition(_ context.Context, reserved bool) (ledger.Disposition, error) {
+func (l *ledgerDouble) RecoveryDisposition(_ context.Context, arg repo.RecoveryDispositionParams) (ledger.Disposition, error) {
 	l.called()
 	closed := l.p.service.closed
-	if reserved {
+	if arg.Reserved {
 		l.p.checks++
 		l.p.step("check %d %s", l.p.checks, closed.binding.RuntimeID)
 		if err := l.p.checkErr[l.p.checks]; err != nil {
@@ -320,7 +320,7 @@ func (l *ledgerDouble) RecoveryDisposition(_ context.Context, reserved bool) (le
 	return l.disposition, l.err
 }
 
-func (l *ledgerDouble) ReserveRecovery(context.Context) (bool, error) {
+func (l *ledgerDouble) ReserveRecovery(context.Context, identity.Client) (bool, error) {
 	l.called()
 	l.p.step("reserve %s", l.p.service.closed.binding.RuntimeID)
 	if l.p.reserveErr != nil || l.p.unreserved || l.reserved {
@@ -330,7 +330,7 @@ func (l *ledgerDouble) ReserveRecovery(context.Context) (bool, error) {
 	return true, nil
 }
 
-func (l *ledgerDouble) ReleaseRecovery() {
+func (l *ledgerDouble) ReleaseRecovery(identity.Client) {
 	l.reserved = false
 	l.p.calls.add("release recovery")
 }

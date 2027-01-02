@@ -7,12 +7,13 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
 func reserve(t *testing.T, h *harness) bool {
 	t.Helper()
-	out, err := h.ledger.reserveRecovery(context.Background(), reserveRecoveryCommand{})
+	out, err := h.ledger.reserveRecovery(context.Background(), reserveRecoveryCommand{Client: identity.ChatGPT})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +27,7 @@ func TestAdmitSettingsEditRefusesWithoutRecordOrClaim(t *testing.T) {
 		want    ledger.Refusal
 	}{
 		"frozen":   {func(h *harness) { under(h.ledger, func() { h.ledger.state.Frozen = true }) }, ledger.Frozen},
-		"reserved": {func(h *harness) { under(h.ledger, func() { h.ledger.state.Reserved = true }) }, ledger.Reserved},
+		"reserved": {func(h *harness) { under(h.ledger, func() { h.ledger.state.Reserved = identity.ChatGPT }) }, ledger.Reserved},
 		"exists":   {func(h *harness) { under(h.ledger, func() { h.ledger.records["op"] = &record{settled: true} }) }, ledger.Exists},
 		"exhausted": {func(h *harness) {
 			under(h.ledger, func() {
