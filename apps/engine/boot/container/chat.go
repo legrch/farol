@@ -30,6 +30,7 @@ import (
 	leaseclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	profileclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/profile"
 	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/conversation"
+	freshrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
@@ -110,16 +111,16 @@ type chatArea struct {
 }
 
 // session is the one close of this fresh session. Only a fresh session serves
-// it, so another start never reaches its absent claim.
+// it, and the claim of another start never verifies.
 func (a *chatArea) session() *sessionsvc.Service {
 	return a.sessions.Get(func() *sessionsvc.Service {
-		return sessionsvc.New(sessionsvc.Deps{
+		return sessionsvc.New(complete(sessionsvc.Deps{
 			Gate:  new(sync.Mutex),
-			Claim: a.owned.fresh,
+			Claim: freshrepo.Guard(a.owned.fresh),
 			Drain: a.drain,
 			// The mutation journal is read later in the start, before anything is served.
 			History: a.owned.computer(),
-		})
+		}))
 	})
 }
 
@@ -214,19 +215,16 @@ func (a *chatArea) openHistory() error {
 			return err
 		},
 		Empty: func() (err error) {
-			owned.chat().history, err = historysvc.NewEmpty(historysvc.Deps{
-				Scope:     a.scope,
-				Authority: owned.chat().historyAuthority,
-			})
+			owned.chat().history, err = historysvc.NewEmpty(a.scope, owned.chat().historyAuthority)
 			return err
 		},
 		Recorded: func() (err error) {
-			owned.chat().history, err = historysvc.New(historysvc.Deps{
+			owned.chat().history, err = historysvc.New(complete(historysvc.Deps{
 				Origin:           owned.chat().historyOrigin,
 				Authority:        owned.chat().historyAuthority,
 				Results:          owned.chat().results,
 				ResultBytesLimit: lifecyclecap.OutputBytesLimit,
-			})
+			}))
 			return err
 		},
 		Archive: func() (err error) {

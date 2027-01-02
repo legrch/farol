@@ -24,7 +24,7 @@ func (s *Capability[A]) Settle(ctx context.Context, clientGone bool) error {
 		return err
 	}
 	defer s.admission.Leave()
-	if ctx.Err() != nil || s.restriction == nil {
+	if ctx.Err() != nil {
 		return workspace.Unavailable()
 	}
 	if restricted, err := s.restriction.StopRestricted(ctx); err != nil || restricted {

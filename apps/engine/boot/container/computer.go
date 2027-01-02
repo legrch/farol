@@ -15,6 +15,7 @@ import (
 	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	operationscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	ownercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/owner"
+	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	stopcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/stop"
@@ -232,7 +233,8 @@ func NewLocalConnector(shared *ConnectorParts, members socket.Sessions, grants g
 	if err != nil {
 		return nil, err
 	}
-	return NewConnectorSlot(shared, SlotDeps(identity.ClaudeLocal, journal, projection, nil, nil, restriction, dial))
+	return NewConnectorSlot(shared, SlotDeps(identity.ClaudeLocal, journal, projection,
+		sessioncap.NoConfirmations{}, sessioncap.NoOriginalStop{}, restriction, dial))
 }
 
 // stopOwner is the root-selected Go owner over the native boot reader. No

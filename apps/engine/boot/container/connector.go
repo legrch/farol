@@ -109,7 +109,7 @@ func (s *ComputerIngress) connectorParts(ctx context.Context, buildID string, no
 		s, s,
 		func() computercapabilityport.ShellSelector { return s.processes },
 		func(slot taskcapabilityport.HandoffSlot) *handoffsvc.Service {
-			return handoffsvc.New(s.handoff.For(slot))
+			return handoffsvc.New(s.handoff, slot)
 		}, buildID, now, systemclock.System{})
 }
 
@@ -151,7 +151,7 @@ type slotDeps struct {
 	dial          func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (clientport.ConnectorTransport, error)
 }
 
-// SlotDeps binds the trusted client and its optional ports before admission.
+// SlotDeps binds the trusted client and its ports before admission.
 func SlotDeps(id identity.Client, journal computercapabilityport.ConnectorJournal, projection computercapabilityport.ApprovalProjection,
 	confirmations computercapabilityport.ConnectorConfirmations, original repoport.OriginalStopValidator, restriction repoport.StopRestriction,
 	dial func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (clientport.ConnectorTransport, error)) slotDeps {
@@ -188,7 +188,7 @@ func NewConnectorSlot(shared *ConnectorParts, deps slotDeps) (*Connector, error)
 		Deadlines:    systemclock.System{},
 	}))
 	var err error
-	c.Service, err = sessioncap.New(sessioncap.Deps[*rootcap.Parts[map[string]envelope.Method]]{
+	c.Service, err = sessioncap.New(complete(sessioncap.Deps[*rootcap.Parts[map[string]envelope.Method]]{
 		Client:        deps.client,
 		Lifetime:      c.Lifetime,
 		Cancel:        c,
@@ -208,7 +208,7 @@ func NewConnectorSlot(shared *ConnectorParts, deps slotDeps) (*Connector, error)
 		Observer:      c,
 		Verifier:      c,
 		Confirmations: deps.confirmations,
-	})
+	}))
 	if err != nil {
 		c.Cancel()
 		return nil, err

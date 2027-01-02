@@ -13,6 +13,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	computercapabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -120,7 +121,7 @@ func readConnector(t *testing.T, f *taskReadSourceFixture, endpoint *connectorEn
 		func() computercapabilityport.ShellSelector { return nil },
 		func(taskcapabilityport.HandoffSlot) *handoffsvc.Service { return nil }, readBuildID, p.store.clock, systemclock.System{})
 	var err error
-	s.Connector, err = container.NewConnectorSlot(shared, container.SlotDeps(identity.ChatGPT, journal, nil, nil, nil, holding.Restriction(journal), start))
+	s.Connector, err = container.NewConnectorSlot(shared, container.SlotDeps(identity.ChatGPT, journal, nil, sessioncap.NoConfirmations{}, sessioncap.NoOriginalStop{}, holding.Restriction(journal), start))
 	if err != nil {
 		t.Fatal(err)
 	}

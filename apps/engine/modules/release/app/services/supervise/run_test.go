@@ -139,14 +139,13 @@ func run(t *testing.T, child clientport.Desktop, u *updater) (*RunDesktopResult,
 	u.start = time.Now()
 	s := New(Deps{
 		Clock:   wall{},
-		Desktop: child,
 		Updater: u,
 		Installed: update.Release{
 			Version: "1.0.0",
 			Build:   "1",
 		},
 		Timers: wall{},
-	})
+	}, child)
 	return s.RunDesktop(t.Context())
 }
 

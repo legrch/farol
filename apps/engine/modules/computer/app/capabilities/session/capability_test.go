@@ -267,6 +267,8 @@ func (h *harness) dependencies(lifetime context.Context, cancel context.CancelFu
 		Parts:        h.ports,
 		Journal:      h.ports,
 		Observer:     h.observer,
+
+		Confirmations: NoConfirmations{},
 	}
 }
 
@@ -362,56 +364,36 @@ func (h *harness) close(operation string, change func(*connector.CloseCommand)) 
 
 func localSession(d *Deps[parts]) {
 	d.Client = identity.ClaudeLocal
-	d.OriginalStop = nil
+	d.OriginalStop = NoOriginalStop{}
 }
 
-func TestNewRefusesInvalidClientsAndLocalOriginalStop(t *testing.T) {
+func TestNewRefusesInvalidClientsAndLocalPorts(t *testing.T) {
 	h := newHarness(t)
 	d := h.dependencies(h.lifetime, func() {})
-	d.Client = identity.ClaudeLocal
-	if service, err := New(d); service != nil || !errors.Is(err, errDependencies) {
-		t.Fatal("accepted local client with original Stop validation", err)
+	localSession(&d)
+	if service, err := New(d); service == nil || err != nil {
+		t.Fatal("refused the local client without either port", err)
 	}
-	d.OriginalStop = nil
-	for _, id := range []identity.Client{"", "unknown"} {
-		d.Client = id
-		if service, err := New(d); service != nil || !errors.Is(err, errDependencies) {
-			t.Fatal("accepted invalid client", id, err)
+	for name, change := range map[string]func(*Deps[parts]){
+		"original Stop validation": func(d *Deps[parts]) { d.OriginalStop = h.stop },
+		"no original Stop port":    func(d *Deps[parts]) { d.OriginalStop = nil },
+		"confirmations":            func(d *Deps[parts]) { d.Confirmations = &verifierDouble{} },
+		"no confirmations port":    func(d *Deps[parts]) { d.Confirmations = nil },
+		"no client":                func(d *Deps[parts]) { d.Client = "" },
+		"unknown client":           func(d *Deps[parts]) { d.Client = "unknown" },
+	} {
+		local := d
+		change(&local)
+		if service, err := New(local); service != nil || !errors.Is(err, errDependencies) {
+			t.Fatal("accepted", name, err)
 		}
 	}
 	requireCalls(t, h.calls.take())
 }
 
-func TestNewRefusesMissingDependencies(t *testing.T) {
+func TestNewRefusesAnEndedLifetime(t *testing.T) {
 	h := newHarness(t)
 	complete := h.dependencies(h.lifetime, func() {})
-	complete.OriginalStop, complete.Restriction = nil, nil
-	if _, err := New(complete); err != nil {
-		t.Fatal("optional stop ports are not required", err)
-	}
-	for name, clear := range map[string]func(*Deps[parts]){
-		"lifetime":  func(d *Deps[parts]) { d.Lifetime = nil },
-		"cancel":    func(d *Deps[parts]) { d.Cancel = nil },
-		"admission": func(d *Deps[parts]) { d.Admission = nil },
-		"clock":     func(d *Deps[parts]) { d.Clock = nil },
-		"root":      func(d *Deps[parts]) { d.Root = nil },
-
-		"timers":   func(d *Deps[parts]) { d.Timers = nil },
-		"settings": func(d *Deps[parts]) { d.Settings = nil },
-		"gate":     func(d *Deps[parts]) { d.Gate = nil },
-		"home":     func(d *Deps[parts]) { d.Home = nil },
-		"ids":      func(d *Deps[parts]) { d.IDs = nil },
-		"codec":    func(d *Deps[parts]) { d.Codec = nil },
-		"parts":    func(d *Deps[parts]) { d.Parts = nil },
-		"journal":  func(d *Deps[parts]) { d.Journal = nil },
-		"observer": func(d *Deps[parts]) { d.Observer = nil },
-	} {
-		d := complete
-		clear(&d)
-		if s, err := New(d); !errors.Is(err, errDependencies) || s != nil {
-			t.Fatal(name, "accepted", err)
-		}
-	}
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
 	complete.Lifetime = ended

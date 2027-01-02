@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fields"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
@@ -102,7 +103,7 @@ func (in *connectorInputs) parts() *container.ConnectorParts {
 }
 
 func (in *connectorInputs) compose(shared *container.ConnectorParts) (*container.Connector, error) {
-	return container.NewConnectorSlot(shared, container.SlotDeps(identity.ChatGPT, in.journal, nil, nil, nil, holding.Restriction(in.store), in.start))
+	return container.NewConnectorSlot(shared, container.SlotDeps(identity.ChatGPT, in.journal, nil, sessioncap.NoConfirmations{}, sessioncap.NoOriginalStop{}, holding.Restriction(in.store), in.start))
 }
 
 func (in *connectorInputs) composed(t *testing.T) *container.Connector {
@@ -114,30 +115,22 @@ func (in *connectorInputs) composed(t *testing.T) *container.Connector {
 	return c
 }
 
-func TestConnectorCompositionRefusesAnIncompleteOne(t *testing.T) {
+func TestConnectorCompositionRefusesAnEndedContext(t *testing.T) {
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
-	for name, remove := range map[string]func(*connectorInputs){
-		"ended context": func(in *connectorInputs) { in.ctx = ended },
-		"clock":         func(in *connectorInputs) { in.clock = nil },
-		"timers":        func(in *connectorInputs) { in.timers = nil },
-	} {
-		in := connectorComposition(t)
-		remove(in)
-		parts := in.parts()
-		log := &carriedLog{}
-		parts.Log.Owner = log
-		// An ended lifetime is the session's refusal; its missing ports are its
-		// own private error.
-		if c, err := in.compose(parts); c != nil || err == nil || name == "ended context" && !reflect.DeepEqual(err, workspace.Unavailable()) {
-			t.Fatal(name, "accepted", err)
-		}
-		if parts.Backend().Err() != in.ctx.Err() || log.closed != 0 {
-			t.Fatal(name, "constructor released a borrowed owner")
-		}
-		if err := parts.Close(nil); err != nil || log.closed != 1 {
-			t.Fatal(name, "backend cleanup", err, log.closed)
-		}
+	in := connectorComposition(t)
+	in.ctx = ended
+	parts := in.parts()
+	log := &carriedLog{}
+	parts.Log.Owner = log
+	if c, err := in.compose(parts); c != nil || !reflect.DeepEqual(err, workspace.Unavailable()) {
+		t.Fatal("accepted", err)
+	}
+	if parts.Backend().Err() != ended.Err() || log.closed != 0 {
+		t.Fatal("constructor released a borrowed owner")
+	}
+	if err := parts.Close(nil); err != nil || log.closed != 1 {
+		t.Fatal("backend cleanup", err, log.closed)
 	}
 }
 
@@ -375,7 +368,7 @@ func TestSlotFailureLeavesTheBackendAndItsSessionAlive(t *testing.T) {
 	shared := in.parts()
 	owner := &carriedLog{}
 	shared.Log.Owner = owner
-	good := container.SlotDeps(identity.ChatGPT, in.journal, nil, nil, nil, holding.Restriction(in.store), in.start)
+	good := container.SlotDeps(identity.ChatGPT, in.journal, nil, sessioncap.NoConfirmations{}, sessioncap.NoOriginalStop{}, holding.Restriction(in.store), in.start)
 	live, err := container.NewConnectorSlot(shared, good)
 	if err != nil {
 		t.Fatal(err)
@@ -389,10 +382,10 @@ func TestSlotFailureLeavesTheBackendAndItsSessionAlive(t *testing.T) {
 		id   identity.Client
 		stop repoport.OriginalStopValidator
 	}{
-		"unknown client":        {},
+		"unknown client":        {"", sessioncap.NoOriginalStop{}},
 		"foreign original stop": {identity.ClaudeLocal, connectorOriginalStopFixture{}},
 	} {
-		deps := container.SlotDeps(bad.id, in.journal, nil, nil, bad.stop, nil, in.start)
+		deps := container.SlotDeps(bad.id, in.journal, nil, sessioncap.NoConfirmations{}, bad.stop, holding.Restriction(in.store), in.start)
 		if refused, err := container.NewConnectorSlot(shared, deps); err == nil || refused != nil {
 			t.Fatal("accepted invalid slot", name)
 		}

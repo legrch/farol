@@ -88,7 +88,7 @@ func (r *container) task() *taskOwners {
 // calls of tunnel.
 func ServeMethods(conduit *tunnelcap.Capability, desktop *tunnelsvc.Service) (map[string]envelope.Method, error) {
 	decoder := policyclient.JSONDecoder{}
-	return invocation.Open(CodexCalls(codexDiscovery(nil)), TunnelCalls(desktop, conduit), PolicyCalls(policysvc.New(complete(policysvc.Deps{
+	return invocation.Open(CodexCalls(codexDiscovery(probeclient.Off())), TunnelCalls(desktop, conduit), PolicyCalls(policysvc.New(complete(policysvc.Deps{
 		Policy:    modelPolicy(),
 		Catalogue: decoder,
 	}))))
@@ -105,15 +105,15 @@ func modelPolicy() *policycap.Capability {
 }
 
 // codexDiscovery looks for Codex in this account's places. pick runs a found one
-// where the caller resolves it, and is nil where it only searches.
+// where the caller resolves it, and is off where it only searches.
 func codexDiscovery(pick clientport.CodexPick) *discovercap.Capability {
-	return discovercap.New(discovercap.Deps{
+	return discovercap.New(complete(discovercap.Deps{
 		Places:     filesystemclient.Places(runtime.GOARCH),
 		Files:      filesystemclient.Client{},
 		Signatures: signatureclient.New(),
 		Probe:      pick,
 		Deadlines:  systemclock.System{},
-	})
+	}))
 }
 
 // taskReaders answers in process what the settings writer asks of Task.
@@ -254,7 +254,7 @@ func (a *taskArea) handoff(measured func() *sourcepeer.Controls) (*handoffcap.Ca
 			deadlines: deadlines,
 		},
 	}))
-	served := handoffsvc.Deps{
+	served := complete(handoffsvc.Deps{
 		Rights:    a.rights,
 		Run:       run,
 		Grants:    grants,
@@ -262,7 +262,7 @@ func (a *taskArea) handoff(measured func() *sourcepeer.Controls) (*handoffcap.Ca
 		Revisions: gitclient.Client{},
 		Clock:     systemclock.System{},
 		Deadlines: systemclock.System{},
-	}
+	})
 	// The owner's stop reaches the same server where this run remembers no way.
 	owners := grants.Owners(measured)
 	owners.Reach, owners.Home = func() (capabilityport.AgentReach, error) {

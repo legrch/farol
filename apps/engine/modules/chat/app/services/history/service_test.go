@@ -428,13 +428,10 @@ func TestHistoryKnownFirstProvisioningHasOnlyAuthorizedEmptyCatalogue(t *testing
 			OwnerID:           "owner",
 		},
 	}
-	r, err := NewEmpty(Deps{
-		Scope: journal.Scope{
-			ProfileID:         "profile",
-			BackendGeneration: "fresh",
-		},
-		Authority: a,
-	})
+	r, err := NewEmpty(journal.Scope{
+		ProfileID:         "profile",
+		BackendGeneration: "fresh",
+	}, a)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -459,7 +456,7 @@ func TestHistoryKnownFirstProvisioningHasOnlyAuthorizedEmptyCatalogue(t *testing
 	if p, err := r.ListAnswers(ctx, ListAnswersQuery{}); err == nil || p != nil {
 		t.Fatal("replacement backend admitted")
 	}
-	if r, err := NewEmpty(Deps{Authority: a}); err == nil || r != nil {
+	if r, err := NewEmpty(journal.Scope{}, a); err == nil || r != nil {
 		t.Fatal("invalid scope admitted")
 	}
 }
@@ -580,7 +577,7 @@ func historyKey() ReadAnswerQuery {
 
 func TestHistoryReadConstructorAndSelectionRefuseWithoutIO(t *testing.T) {
 	r, s, a, results, next := historyFixture(t)
-	for _, origin := range []capabilityport.HandoffHistory{nil, (*handoffcap.Origin)(nil), &handoffcap.Origin{}} {
+	for _, origin := range []capabilityport.HandoffHistory{(*handoffcap.Origin)(nil), &handoffcap.Origin{}} {
 		if got, err := New(Deps{
 			Origin:           origin,
 			Authority:        a,

@@ -71,7 +71,7 @@ func composeConnector(ctx context.Context, composed *ComputerIngress, journal co
 func composeTimedConnector(ctx context.Context, composed *ComputerIngress, journal computercapabilityport.ConnectorJournal, now clock.Clock, timers clientport.Timers, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (clientport.ConnectorTransport, error), originalStop repoport.OriginalStopValidator, restriction repoport.StopRestriction) (*computerConnector, error) {
 	shared := container.NewConnectorShared(ctx, composed.shared(), composed.root, composed.typed, computerfixture.Writer(composed.lateEdits), computerfixture.Commands(composed.lateCommands), composed.lateShell,
 		func(taskcapabilityport.HandoffSlot) *handoffsvc.Service { return nil }, BuildID, now, timers)
-	opened, err := container.NewConnectorSlot(shared, container.SlotDeps(identity.ChatGPT, journal, nil, nil, originalStop, holding.Restriction(restriction), start))
+	opened, err := container.NewConnectorSlot(shared, container.SlotDeps(identity.ChatGPT, journal, nil, sessioncap.NoConfirmations{}, originalStop, holding.Restriction(restriction), start))
 	if err != nil {
 		return nil, err
 	}

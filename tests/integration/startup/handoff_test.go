@@ -170,11 +170,11 @@ func (l *lent) Stopped(call context.Context) func(context.Context) bool {
 
 // unasked is a whole composition of the handoff's service that nothing is asked
 // of: its methods are registered and never called.
-func unasked(rights task.HandoffRights) handoffsvc.Deps {
+func unasked(rights task.HandoffRights) (handoffsvc.Deps, capabilityport.HandoffSlot) {
 	lease := func(context.Context) (*capabilityport.HandoffLease, error) {
 		return nil, domain.ErrUnavailable
 	}
-	return handoffsvc.Deps{
+	served := handoffsvc.Deps{
 		Rights: rights,
 		Run: struct {
 			capabilityport.HandoffRun
@@ -190,15 +190,15 @@ func unasked(rights task.HandoffRights) handoffsvc.Deps {
 		}{},
 		Clock:     systemclock.System{},
 		Deadlines: systemclock.System{},
-		Slot: capabilityport.HandoffSlot{
-			Client: task.ChatGPT,
-			Access: &lent{
-				admit:     func(context.Context, publication.AgentProject) (bool, error) { return false, domain.ErrUnavailable },
-				read:      lease,
-				write:     lease,
-				published: func(context.Context) error { return nil },
-				stopped:   func(context.Context) func(context.Context) bool { return nil },
-			},
+	}
+	return served, capabilityport.HandoffSlot{
+		Client: task.ChatGPT,
+		Access: &lent{
+			admit:     func(context.Context, publication.AgentProject) (bool, error) { return false, domain.ErrUnavailable },
+			read:      lease,
+			write:     lease,
+			published: func(context.Context) error { return nil },
+			stopped:   func(context.Context) func(context.Context) bool { return nil },
 		},
 	}
 }

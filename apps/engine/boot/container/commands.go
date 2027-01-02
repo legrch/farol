@@ -2,7 +2,6 @@ package container
 
 import (
 	"os"
-	"path/filepath"
 	"time"
 
 	handoffcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
@@ -24,7 +23,6 @@ import (
 	tunnelclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel"
 	clauderepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/claude"
 	evidencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/evidence"
-	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	profilerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/profile"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	launchercli "github.com/legrch/farol/apps/engine/modules/release/inbound/cli/launcher"
@@ -73,7 +71,7 @@ func ComputerHost(buildID string) *runsvc.Service {
 
 // ComputerServer is the role of the command that serves the Computer tools to a
 // client of the Model Context Protocol.
-func ComputerServer() (*dispatchcap.Capability, error) {
+func ComputerServer() *dispatchcap.Capability {
 	clock, ids := systemclock.System{}, connectorclient.IDs{}
 	logs := logcap.New(complete(logcap.Deps{
 		IDs:       ids,
@@ -95,18 +93,8 @@ func ComputerServer() (*dispatchcap.Capability, error) {
 		Timers:    clock,
 		Deadlines: systemclock.System{},
 	}
-	// Only the installed app serves a local profile. Dev and Preview have none yet.
-	config, err := os.UserConfigDir()
-	if err != nil {
-		return dispatchcap.New(deps)
-	}
-	state := filepath.Join(config, "io.github.legrch.farol", "farol-state")
-	current, err := clauderepo.New(state)
-	if err != nil {
-		return dispatchcap.New(deps)
-	}
-	deps.Current, deps.Root = current, lifecyclerepo.LocalRoot(state)
-	return dispatchcap.New(deps)
+	deps.Current, deps.Root = clauderepo.Installed()
+	return dispatchcap.New(complete(deps))
 }
 
 // ComputerProfiles is the service that opens the profile of a launch.

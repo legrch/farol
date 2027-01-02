@@ -18,6 +18,7 @@ import (
 	tunnelclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel"
 	launchercli "github.com/legrch/farol/apps/engine/modules/release/inbound/cli/launcher"
 	tasklaunchcli "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
+	"github.com/legrch/farol/pkg/assembly"
 	"github.com/legrch/farol/pkg/envelope"
 	fenceinfra "github.com/legrch/farol/pkg/fence"
 )
@@ -36,11 +37,7 @@ func commandTable() (command.Table, error) {
 		command.Command{
 			Name: servercli.Name,
 			Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-				service, err := container.ComputerServer()
-				if err != nil {
-					return 1
-				}
-				return servercli.New(service).Run(args, in, out, diagnostics)
+				return servercli.New(container.ComputerServer()).Run(args, in, out, diagnostics)
 			},
 		},
 		hostcli.New(func(diagnostics clientport.Diagnostics) runsvc.Host {
@@ -70,7 +67,7 @@ func commandTable() (command.Table, error) {
 				return fenceinfra.Run(args)
 			},
 		},
-		computerlaunchcli.New(computerlaunchcli.Deps[tasklaunchcli.Flag, *tasklaunchcli.Flag, *tasklaunchcli.Read, *shellclient.Config]{
+		computerlaunchcli.New(assembly.Complete(computerlaunchcli.Deps[tasklaunchcli.Flag, *tasklaunchcli.Flag, *tasklaunchcli.Read, *shellclient.Config]{
 			DecodeRead:  tasklaunchcli.Decode,
 			DecodeShell: decodeShellLaunch,
 			ShellLimit:  shellclient.LaunchMaximumBytes,
@@ -79,7 +76,7 @@ func commandTable() (command.Table, error) {
 			Refuse:      refuse,
 			Serve:       serve,
 			Check:       check,
-		}),
+		})),
 	)
 }
 

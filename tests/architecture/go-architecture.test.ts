@@ -146,6 +146,7 @@ describe("the executable root Go architecture boundary", () => {
       "apps/engine/modules/release/infra/clients/desktop",
       "apps/engine/modules/release/infra/clients/sparkle",
       "apps/engine/modules/release/app/services/supervise",
+      "pkg/assembly",
       "pkg/clock",
     ];
     expect(
@@ -224,6 +225,44 @@ describe("the executable root Go architecture boundary", () => {
     denied(
       edge("pkg/server", "apps/engine/boot/container"),
       "GO_KIT_DEPENDENCY",
+    );
+  });
+  it("makes boot hand every Deps to a constructor through complete", () => {
+    const file = "apps/engine/boot/container/chat.go";
+    const built = (body: string) =>
+      check({
+        [file]: `package container\nfunc wire() {\n${body}\n}\n`,
+      }).report.violations.filter(({ code }) => code === "GO_UNCHECKED_PARTS");
+    for (const refused of [
+      "chat.New(chat.Deps{Gate: gate})",
+      "chat.NewEmpty(scope, &chat.Deps{})",
+      "chat.New[Parts](chat.Deps[Parts]{})",
+      "chat.New(wrap(chat.Deps{}))",
+      "outer.New(complete(outer.Deps{Log: inner.New(inner.Deps{})}))",
+      "deps := chat.Deps{}\nchat.New(deps)",
+      "var deps = chat.Deps{}\ndeps.Gate = gate\nchat.New(ctx, &deps)",
+    ])
+      expect(built(refused), refused).toEqual([
+        expect.objectContaining({ file }),
+      ]);
+    for (const accepted of [
+      "chat.New(complete(chat.Deps{Gate: gate}))",
+      "chat.New(ctx, assembly.Complete(chat.Deps[Parts]{}), slot)",
+      "outer.New(complete(outer.Deps{Log: inner.New(complete(inner.Deps{}))}))",
+      "deps := chat.Deps{}\nchat.New(complete(deps))",
+      "deps := complete(chat.Deps{})\nchat.New(deps)",
+      "deps := chat.Deps{}\nchat.New(other.deps, deps.Gate)\nreturn deps",
+      "// chat.New(chat.Deps{})",
+      'log("chat.New(chat.Deps{})")',
+      "chat.Newest(chat.Deps{})",
+    ])
+      expect(built(accepted), accepted).toEqual([]);
+    const literal = "package fixture\nfunc wire() { chat.New(chat.Deps{}) }\n";
+    expect(
+      check({ "apps/engine/modules/chat/app/services/turn/create.go": literal })
+        .report.violations,
+    ).not.toContainEqual(
+      expect.objectContaining({ code: "GO_UNCHECKED_PARTS" }),
     );
   });
   it("checks a representative K0 root without needing Go installed", () => {

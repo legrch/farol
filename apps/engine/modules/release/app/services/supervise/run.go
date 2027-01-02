@@ -14,7 +14,7 @@ type RunDesktopResult struct {
 
 func (s *Service) RunDesktop(ctx context.Context) (*RunDesktopResult, error) {
 	updater := s.deps.Updater
-	child := s.deps.Desktop
+	child := s.desktop
 	var place update.Place
 	if updater != nil {
 		place = updater.Place()

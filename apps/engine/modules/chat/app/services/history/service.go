@@ -16,9 +16,6 @@ import (
 
 // Deps are what one start reads its earlier answers from.
 type Deps struct {
-	// Scope is the backend of a start without a predecessor; NewEmpty reads it,
-	// New takes the origin's own.
-	Scope     journal.Scope
 	Authority capabilityport.HistoryReadAuthority
 	// Origin is the consumed predecessor.
 	Origin           capabilityport.HandoffHistory
@@ -32,10 +29,10 @@ type Service struct {
 	deps  Deps
 }
 
-// New returns the reader of a consumed predecessor. An absent origin is
-// refused, never read as the empty history.
+// New returns the reader of a consumed predecessor. An origin without an anchor
+// is refused, never read as the empty history.
 func New(deps Deps) (*Service, error) {
-	if deps.Origin == nil || deps.Origin.Anchor().HeadDigest == ([32]byte{}) || deps.Authority == nil || deps.Results == nil || deps.ResultBytesLimit < 1 || deps.ResultBytesLimit > journal.MaxResultRecordBytes {
+	if deps.Origin.Anchor().HeadDigest == ([32]byte{}) || deps.ResultBytesLimit < 1 || deps.ResultBytesLimit > journal.MaxResultRecordBytes {
 		return nil, domain.ErrHandoffInvalid
 	}
 	return &Service{
@@ -48,14 +45,13 @@ func New(deps Deps) (*Service, error) {
 // storage or be upgraded to a successor reader. An open failure must never fall
 // back to this constructor. Current-lifetime answers remain live conversation
 // results; this catalogue contains consumed ancestors only.
-func NewEmpty(deps Deps) (*Service, error) {
-	scope := deps.Scope
-	if !opaque.Valid(scope.ProfileID) || !opaque.Valid(scope.BackendGeneration) || deps.Authority == nil {
+func NewEmpty(scope journal.Scope, authority capabilityport.HistoryReadAuthority) (*Service, error) {
+	if !opaque.Valid(scope.ProfileID) || !opaque.Valid(scope.BackendGeneration) || authority == nil {
 		return nil, domain.ErrHandoffInvalid
 	}
 	return &Service{
 		scope: scope,
-		deps:  Deps{Authority: deps.Authority},
+		deps:  Deps{Authority: authority},
 	}, nil
 }
 

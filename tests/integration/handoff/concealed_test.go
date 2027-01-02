@@ -541,15 +541,14 @@ func hosted(t *testing.T) *host {
 		Budget:    limits,
 		Clock:     h,
 		Deadlines: systemclock.System{},
-		Slot: capabilityport.HandoffSlot{
-			Client: task.ChatGPT,
-			Access: &lent{
-				admit:     taskapprovalpeer.New(computerapprovalpeer.New(h)).AdmitProject,
-				read:      lease,
-				write:     lease,
-				published: func(context.Context) error { return nil },
-				stopped:   envelope.StopOf,
-			},
+	}, capabilityport.HandoffSlot{
+		Client: task.ChatGPT,
+		Access: &lent{
+			admit:     taskapprovalpeer.New(computerapprovalpeer.New(h)).AdmitProject,
+			read:      lease,
+			write:     lease,
+			published: func(context.Context) error { return nil },
+			stopped:   envelope.StopOf,
 		},
 	})
 	t.Cleanup(func() { _ = run.Retire(context.Background()) })

@@ -312,6 +312,8 @@ func started(t *testing.T) (*Capability, *starting) {
 		Parts:        p,
 		Journal:      p,
 		Observer:     p,
+
+		Confirmations: sessioncap.NoConfirmations{},
 	})
 	if err != nil {
 		t.Fatal(err)

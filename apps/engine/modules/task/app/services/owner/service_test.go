@@ -119,18 +119,17 @@ func (e *engine) slotFor(client task.Client) *handoffsvc.Service {
 			}
 			return e.Within(ctx, until)
 		}),
-		Slot: capabilityport.HandoffSlot{
-			Client: client,
-			Access: &lent{
-				admit: func(ctx context.Context, project publication.AgentProject) (bool, error) {
-					return e.Project(ctx, project)
-				},
-				read:      lease,
-				write:     lease,
-				published: handofffixture.Allowed,
-				stopped: func(context.Context) func(context.Context) bool {
-					return func(context.Context) bool { return false }
-				},
+	}, capabilityport.HandoffSlot{
+		Client: client,
+		Access: &lent{
+			admit: func(ctx context.Context, project publication.AgentProject) (bool, error) {
+				return e.Project(ctx, project)
+			},
+			read:      lease,
+			write:     lease,
+			published: handofffixture.Allowed,
+			stopped: func(context.Context) func(context.Context) bool {
+				return func(context.Context) bool { return false }
 			},
 		},
 	})

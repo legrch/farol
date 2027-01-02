@@ -45,14 +45,13 @@ func New(dependencies Deps) command.Command {
 				return 78
 			}
 			run := func() int {
-				deps := dependencies.Supervision
-				deps.Desktop = packaged{
+				child := packaged{
 					tell: dependencies.Tell,
 					start: func(asked func()) update.Ended {
 						return dependencies.Launch(executable, args, input, output, diagnostics, asked)
 					},
 				}
-				result, err := supervisesvc.New(deps).RunDesktop(context.Background())
+				result, err := supervisesvc.New(dependencies.Supervision, child).RunDesktop(context.Background())
 				if err != nil {
 					return 78
 				}

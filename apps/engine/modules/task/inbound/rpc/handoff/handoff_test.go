@@ -482,15 +482,14 @@ func running(t *testing.T) *engine {
 		Budget:    deadlines(),
 		Clock:     e.publication,
 		Deadlines: systemclock.System{},
-		Slot: capabilityport.HandoffSlot{
-			Client: task.ChatGPT,
-			Access: &lent{
-				admit:     func(context.Context, publication.AgentProject) (bool, error) { return true, nil },
-				read:      leased(false),
-				write:     leased(true),
-				published: func(context.Context) error { return nil },
-				stopped:   envelope.StopOf,
-			},
+	}, capabilityport.HandoffSlot{
+		Client: task.ChatGPT,
+		Access: &lent{
+			admit:     func(context.Context, publication.AgentProject) (bool, error) { return true, nil },
+			read:      leased(false),
+			write:     leased(true),
+			published: func(context.Context) error { return nil },
+			stopped:   envelope.StopOf,
 		},
 	}))
 	t.Cleanup(func() { _ = e.run.Retire(context.Background()) })

@@ -39,9 +39,9 @@ type Root[A any] interface {
 
 // Deps are the Capability's ports. Lifetime is the backend lifetime and
 // Cancel ends it.
-// A nil OriginalStop or Restriction refuses the Close that needs it. The
-// remaining ports serve Open; Timers paces the slot's renewal and Journal
-// reads the retained participant's liveness.
+// OriginalStop and Restriction admit the two kinds of Close. The remaining
+// ports serve Open; Timers paces the slot's renewal and Journal reads the
+// retained participant's liveness.
 type Deps[A any] struct {
 	// Client is fixed for the slot's lifetime.
 	Client identity.Client
@@ -63,9 +63,9 @@ type Deps[A any] struct {
 	Journal      repoport.AccessRepository
 	Observer     clientport.ConnectorObserver[A]
 
-	// Verifier serves the connection observation; a nil port refuses it.
+	// Verifier serves the connection observation.
 	Verifier capabilityport.ConnectorVerifier[A]
-	// Confirmations records that ChatGPT called; a nil port records nothing.
+	// Confirmations records that ChatGPT called.
 	Confirmations capabilityport.ConnectorConfirmations
 }
 
@@ -107,18 +107,23 @@ var _ capabilityport.StopConnectorEvidence = (*Capability[struct{}])(nil)
 
 var _ capabilityport.StartSessions = (*Capability[struct{}])(nil)
 
-// errDependencies reports a Capability constructed without a required port.
-var errDependencies = errors.New("session: missing dependency")
+// errDependencies reports a Capability constructed over a client it cannot
+// serve, or over ports that client may not have.
+var errDependencies = errors.New("session: invalid dependencies")
 
 // New binds one slot to a valid client. Only ChatGPT can confirm a call
-// in Settings or validate an original Stop.
+// in Settings or validate an original Stop: the local client is given
+// NoConfirmations and NoOriginalStop.
 func New[A any](d Deps[A]) (*Capability[A], error) {
-	if !d.Client.Valid() || (d.Client == identity.ClaudeLocal && (d.Confirmations != nil || d.OriginalStop != nil)) {
+	if !d.Client.Valid() {
 		return nil, errDependencies
 	}
-	if d.Lifetime == nil || d.Cancel == nil || d.Admission == nil || d.Clock == nil || d.Timers == nil || d.Root == nil ||
-		d.Settings == nil || d.Gate == nil || d.Home == nil || d.IDs == nil || d.Codec == nil || d.Parts == nil || d.Journal == nil || d.Observer == nil {
-		return nil, errDependencies
+	if d.Client == identity.ClaudeLocal {
+		_, unconfirmed := d.Confirmations.(NoConfirmations)
+		_, unstopped := d.OriginalStop.(NoOriginalStop)
+		if !unconfirmed || !unstopped {
+			return nil, errDependencies
+		}
 	}
 	// The slot of an ended lifetime would never be served.
 	if d.Lifetime.Err() != nil {

@@ -77,7 +77,6 @@ func localOpening(t *testing.T) (*live, *entry, *Capability) {
 
 func TestLocalRefusalsBeforeConnecting(t *testing.T) {
 	for name, change := range map[string]func(*live, *Deps){
-		"missing repo":    func(l *live, d *Deps) { d.Current = nil },
 		"missing root":    func(l *live, d *Deps) { d.Root = "" },
 		"invalid pointer": func(l *live, d *Deps) { l.pointer.Generation = 0 },
 		"absent":          func(l *live, d *Deps) { l.pointer = nil },

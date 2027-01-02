@@ -153,8 +153,7 @@ func (e *engine) over(slot capabilityport.HandoffSlot) *Service {
 			}
 			return e.within(ctx, end)
 		}),
-		Slot: slot,
-	})
+	}, slot)
 }
 
 // call is the service as one caller asks it.
@@ -517,9 +516,7 @@ func served(t *testing.T, rights task.HandoffRights) *serving {
 }
 
 func (s *serving) over(slot capabilityport.HandoffSlot) *Service {
-	d := s.d
-	d.Slot = slot
-	return New(d)
+	return New(s.d, slot)
 }
 
 func (s *serving) connector() *Service { return s.over(s.slotted.slot()) }
@@ -592,28 +589,26 @@ func TestANilServiceHasNoRights(t *testing.T) {
 	}
 }
 
-func TestNewNeedsEveryPort(t *testing.T) {
+func TestNewNeedsTheRightToSeeAndEveryPartOfTheSlot(t *testing.T) {
 	s := served(t, task.HandoffRights{See: true})
-	whole := s.d
-	whole.Slot = s.slotted.slot()
-	if New(whole) == nil {
+	whole := s.slotted.slot()
+	if New(s.d, whole) == nil {
 		t.Fatal("not composed")
 	}
-	for name, missing := range map[string]func(*Deps){
-		"sight":          func(d *Deps) { d.Rights.See = false },
-		"run":            func(d *Deps) { d.Run = nil },
-		"grants":         func(d *Deps) { d.Grants = nil },
-		"budget":         func(d *Deps) { d.Budget = nil },
-		"revisions":      func(d *Deps) { d.Revisions = nil },
-		"clock":          func(d *Deps) { d.Clock = nil },
-		"deadline":       func(d *Deps) { d.Deadlines = nil },
-		"missing client": func(d *Deps) { d.Slot.Client = "" },
-		"unknown client": func(d *Deps) { d.Slot.Client = "unknown" },
-		"slot":           func(d *Deps) { d.Slot = capabilityport.HandoffSlot{} },
+	blind := s.d
+	blind.Rights.See = false
+	if New(blind, whole) != nil || New(Deps{}, whole) != nil {
+		t.Fatal("composed without sight")
+	}
+	for name, missing := range map[string]func(*capabilityport.HandoffSlot){
+		"missing client": func(slot *capabilityport.HandoffSlot) { slot.Client = "" },
+		"unknown client": func(slot *capabilityport.HandoffSlot) { slot.Client = "unknown" },
+		"access":         func(slot *capabilityport.HandoffSlot) { slot.Access = nil },
+		"slot":           func(slot *capabilityport.HandoffSlot) { *slot = capabilityport.HandoffSlot{} },
 	} {
-		d := whole
-		missing(&d)
-		if New(d) != nil {
+		slot := whole
+		missing(&slot)
+		if New(s.d, slot) != nil {
 			t.Fatal("composed without", name)
 		}
 	}
@@ -1045,17 +1040,6 @@ func TestACallWithoutACallerReadsNothing(t *testing.T) {
 	}
 	if e.Reads != 0 || e.Codex.Sent() != 1 || !bytes.Equal(stored, e.Bytes()) {
 		t.Fatal("something was read, stored or sent", e.Reads)
-	}
-}
-
-func TestForServesTheSlotAndKeepsTheRest(t *testing.T) {
-	composed := Deps{Rights: task.HandoffRights{See: true}}
-	served := composed.For(capabilityport.HandoffSlot{
-		Client: task.ChatGPT,
-		Access: &lent{},
-	})
-	if served.Slot.Access == nil || served.Rights != composed.Rights || composed.Slot.Access != nil {
-		t.Fatal("slot of the handoff", served.Rights)
 	}
 }
 

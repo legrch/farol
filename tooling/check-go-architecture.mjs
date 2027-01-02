@@ -2628,6 +2628,86 @@ function bootReports(file, source, tokens, functions, dependencies, report) {
     report("GO_BOOT_LOGIC", file, kind, total);
 }
 
+// The brace that opens the literal x.Deps{ or x.Deps[...]{ whose package name
+// stands at k, and -1 where none does.
+function depsLiteral(tokens, k) {
+  if (
+    tokens[k]?.kind !== "identifier" ||
+    tokens[k + 1]?.value !== "." ||
+    tokens[k + 2]?.value !== "Deps"
+  )
+    return -1;
+  const at = tokens[k + 3]?.value === "[" ? closing(tokens, k + 3) + 1 : k + 3;
+  return tokens[at]?.value === "{" ? at : -1;
+}
+
+// The parenthesis that closes a call of complete or assembly.Complete at k, and
+// -1 where no such call starts there.
+function completed(tokens, k) {
+  const plain = tokens[k]?.value === "complete" && tokens[k - 1]?.value !== ".";
+  const qualified =
+    tokens[k]?.value === "assembly" &&
+    tokens[k + 1]?.value === "." &&
+    tokens[k + 2]?.value === "Complete";
+  if (!plain && !qualified) return -1;
+  const at = plain ? k + 1 : k + 3;
+  return tokens[at]?.value === "(" ? closing(tokens, at) : -1;
+}
+
+// A constructor x.New... of boot gets the Deps of its owner, as a literal or as
+// a variable made from one, through complete.
+function partsReports(file, tokens, functions, add) {
+  const made = functions
+    .filter(({ body }) => body)
+    .map(({ at, body: [start, end] }) => {
+      const names = new Set();
+      for (let k = start; k < end; k++) {
+        if (tokens[k].kind !== "identifier") continue;
+        let value = k + 1;
+        if (tokens[value]?.value === ":") value++;
+        if (tokens[value]?.value !== "=") continue;
+        value++;
+        if (tokens[value]?.value === "&") value++;
+        if (depsLiteral(tokens, value) !== -1) names.add(tokens[k].value);
+      }
+      return { at, end, names };
+    });
+  for (let i = 2; i < tokens.length; i++) {
+    const { kind, value } = tokens[i];
+    if (
+      kind !== "identifier" ||
+      !/^New(?![\p{Ll}])/u.test(value) ||
+      tokens[i - 1].value !== "." ||
+      tokens[i - 2].kind !== "identifier"
+    )
+      continue;
+    let open = i + 1;
+    if (tokens[open]?.value === "[") open = closing(tokens, open) + 1;
+    if (tokens[open]?.value !== "(") continue;
+    const end = closing(tokens, open);
+    const names = made.find((fn) => fn.at < i && i < fn.end)?.names;
+    for (let k = open + 1; k < end; k++) {
+      const checked = completed(tokens, k);
+      if (checked !== -1) {
+        k = checked;
+        continue;
+      }
+      const literal = depsLiteral(tokens, k);
+      const variable =
+        names?.has(tokens[k].value) &&
+        tokens[k - 1].value !== "." &&
+        ![".", ":"].includes(tokens[k + 1].value);
+      if (literal === -1 && !variable) continue;
+      add(
+        "GO_UNCHECKED_PARTS",
+        file,
+        `${tokens[i - 2].value}.${value} gets ${variable ? tokens[k].value : `${tokens[k].value}.Deps`} without complete`,
+      );
+      if (literal !== -1) k = closing(tokens, literal);
+    }
+  }
+}
+
 function receiverType(tokens, [start, end]) {
   const ids = [];
   for (let k = start; k < end; k++) {
@@ -2995,6 +3075,7 @@ const launcherImports = new Set([
   `${modulePath}/${engineRoot}/modules/release/infra/clients/desktop`,
   `${modulePath}/${engineRoot}/modules/release/infra/clients/sparkle`,
   `${modulePath}/${engineRoot}/modules/release/app/services/supervise`,
+  `${modulePath}/pkg/assembly`,
   `${modulePath}/pkg/clock`,
   commandTable,
 ]);
@@ -4519,7 +4600,7 @@ export function checkGoArchitecture(root, options = {}) {
           report,
         );
       }
-      if (zone.kind === "boot")
+      if (zone.kind === "boot") {
         bootReports(
           file,
           source,
@@ -4528,6 +4609,8 @@ export function checkGoArchitecture(root, options = {}) {
           dependencies,
           report,
         );
+        partsReports(file, parsed.tokens, shape.functions, add);
+      }
     }
     if (
       parsed.comments.some((comment) =>

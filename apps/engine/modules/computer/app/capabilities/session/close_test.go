@@ -63,14 +63,13 @@ func TestOriginalStopCloseValidatesItsParentAndConsumesTheParticipant(t *testing
 func TestCloseRefusesBeforeAnyEffect(t *testing.T) {
 	for name, setup := range map[string]func(*harness, *connector.CloseCommand){
 		"no original stop validator": func(h *harness, c *connector.CloseCommand) {
-			h.service.originalStop = nil
+			h.service.originalStop = NoOriginalStop{}
 			c.OriginalStopParent = "parent"
 		},
 		"original stop mismatch": func(h *harness, c *connector.CloseCommand) {
 			h.stop.validateErr = errors.New("other connector")
 			c.OriginalStopParent = "parent"
 		},
-		"no stop restriction":  func(h *harness, _ *connector.CloseCommand) { h.service.restriction = nil },
 		"stop pending":         func(h *harness, _ *connector.CloseCommand) { h.stop.restricted = true },
 		"crossed binding":      func(_ *harness, c *connector.CloseCommand) { c.Binding.RuntimeID = "other" },
 		"claimed operation ID": func(h *harness, _ *connector.CloseCommand) { h.root.claimErr = errors.New("claimed") },

@@ -135,15 +135,12 @@ func newEngine() *engine {
 }
 
 func (e *engine) run(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-	opener, err := dispatchcap.New(dispatchcap.Deps{
+	opener := dispatchcap.New(dispatchcap.Deps{
 		Entry:     e,
 		Tools:     tools{engine: e},
 		Timers:    clock.System{},
 		Deadlines: clock.System{},
 	})
-	if err != nil {
-		panic(err)
-	}
 	return New(opener).Run(args, in, out, diagnostics)
 }
 
