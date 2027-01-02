@@ -1,10 +1,9 @@
 // Private-draft handoff only. The supplied digest is not qualification evidence.
-import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { productName } from "./harness-identity.ts";
+import { releaseAssets } from "./release-assets.mjs";
 import { releaseBuildFields } from "./release-identity.mjs";
 import { verifyReleaseAssets } from "./verify-release-assets.mjs";
 import { verifyReleaseTag } from "./verify-release-tag.mjs";
@@ -19,12 +18,21 @@ const id = (value) => Number.isSafeInteger(value) && value > 0;
 function requireThat(condition, reason) {
   if (!condition) throw Error(`RELEASE_CANDIDATE_${reason}`);
 }
+// Every file a draft of this version may have. A prerelease never has the feed.
 function limits(identity) {
-  return new Map([
-    [`${productName}-${identity.version}-darwin-arm64.zip`, 2147483648],
-    ["farol-release.json", 16384],
-    ["SHA256SUMS", 1024],
-  ]);
+  return releaseAssets(identity.version, !candidatePrerelease(identity));
+}
+// The names of a draft: the three of any release, and no other than the feed of
+// a stable one. Whether the feed belongs there, the manifest says later.
+function allowedSet(names, identity) {
+  const allowed = limits(identity);
+  return (
+    new Set(names).size === names.length &&
+    names.every((name) => allowed.has(name)) &&
+    [...releaseAssets(identity.version, false).keys()].every((name) =>
+      names.includes(name),
+    )
+  );
 }
 function candidatePrerelease(identity) {
   const version = identity?.version;
@@ -167,16 +175,14 @@ export async function verifyCandidateAssets(
     "MANIFEST_INVALID",
   );
   requireThat(
-    createHash("sha256").update(fs.readFileSync(manifestPath)).digest("hex") ===
-      expectedDigest,
-    "MANIFEST_DIGEST_MISMATCH",
-  );
-  requireThat(
-    JSON.stringify(fs.readdirSync(directory).sort()) ===
-      JSON.stringify([...limits(identity).keys()].sort()),
+    allowedSet(fs.readdirSync(directory), identity),
     "PUBLIC_FILES_REQUIRED",
   );
-  return verifyReleaseAssets(directory, identity);
+  // The digest is checked on the manifest bytes that the verification judges.
+  return verifyReleaseAssets(directory, {
+    ...identity,
+    manifestSha256: expectedDigest,
+  });
 }
 
 export function verifySource(identity, dispatchSha, git) {
@@ -205,12 +211,12 @@ function requireQualifiedShell(git, commit) {
 function assetIdentities(assets, identity) {
   const expected = limits(identity);
   requireThat(
-    Array.isArray(assets) && assets.length === 3,
-    "ASSET_SET_INVALID",
-  );
-  requireThat(
-    new Set(assets.map((asset) => asset.id)).size === 3 &&
-      new Set(assets.map((asset) => asset.name)).size === 3,
+    Array.isArray(assets) &&
+      new Set(assets.map((asset) => asset.id)).size === assets.length &&
+      allowedSet(
+        assets.map((asset) => asset.name),
+        identity,
+      ),
     "ASSET_SET_INVALID",
   );
   for (const asset of assets)
@@ -324,10 +330,16 @@ export async function publishCandidate({
     releaseId,
   );
   await download(draft.assets, directory, metadata.identity);
-  await verifyCandidateAssets(
+  const verified = await verifyCandidateAssets(
     directory,
     metadata.identity,
     metadata.expectedDigest,
+  );
+  // Publication makes every asset of the draft public, so each was verified.
+  requireThat(
+    JSON.stringify([...verified].sort()) ===
+      JSON.stringify(draft.assets.map((asset) => asset.name).sort()),
+    "ASSET_SET_INVALID",
   );
   // Refresh original run/attempt, remote annotated tag and private draft/asset
   // identities after download. Nothing creates tags, releases or assets here.
