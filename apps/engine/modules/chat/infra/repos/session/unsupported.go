@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 )
 
 // ErrExists refuses a Create over a record that is already there.
@@ -55,7 +56,7 @@ func (Disk) sync(string) error {
 	return errUnsupported
 }
 
-func (Disk) Private(string, Code) (bool, error) {
+func (Disk) Private(string, document.Code) (bool, error) {
 	return false, errUnsupported
 }
 

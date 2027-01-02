@@ -1,8 +1,7 @@
-// Package session holds the records of the private context store as
-// TypeScript writes them: their schemas, digests, directory layout, bounded
-// read and atomic write. It does not combine records; nothing here decides
-// whether a write may happen.
-package session
+// Package document holds the records of the private context store as
+// TypeScript writes them: their schemas and digests. It does not combine
+// records; nothing here decides whether a write may happen.
+package document
 
 import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"

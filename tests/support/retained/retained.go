@@ -11,6 +11,7 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
@@ -138,7 +139,13 @@ func Attempt(a session.Attempt) []byte {
 
 // Original is the record of the history a summary was asked from.
 func Original(o session.Original) []byte {
-	return record("context_source", "source", codec.Object{
+	return record("context_source", "source", OriginalValue(o))
+}
+
+// OriginalValue is the history as a record holds it, which is what the digest
+// of a source is taken over.
+func OriginalValue(o session.Original) codec.Object {
+	return codec.Object{
 		{
 			Name:  "schemaVersion",
 			Value: 1.0,
@@ -164,7 +171,52 @@ func Original(o session.Original) []byte {
 			Name:  "history",
 			Value: o.History,
 		},
+	}
+}
+
+// Retirement is the record of the conversation a compaction replaced.
+func Retirement(r session.Retirement) []byte {
+	return record("context_retirement", "retirement", codec.Object{
+		{
+			Name:  "schemaVersion",
+			Value: 1.0,
+		}, {
+			Name:  "operationId",
+			Value: r.OperationID,
+		},
+		{
+			Name:  "binding",
+			Value: r.Binding.Value(),
+		}, {
+			Name:  "epoch",
+			Value: float64(r.Epoch),
+		},
+		{
+			Name:  "sourceCursor",
+			Value: r.SourceCursor,
+		},
 	})
+}
+
+// Publication is the record of the intent to publish the checkpoint of request,
+// with the digest of that request.
+func Publication(request codec.Object) []byte {
+	return append(session.Encode(codec.Object{
+		{
+			Name:  "schemaVersion",
+			Value: 1.0,
+		}, {
+			Name:  "kind",
+			Value: "context_checkpoint_publication",
+		},
+		{
+			Name:  "request",
+			Value: request,
+		}, {
+			Name:  "requestSHA256",
+			Value: digest.Of(session.Encode(request)),
+		},
+	}), '\n')
 }
 
 // Summary is the record of the content a summary gave.

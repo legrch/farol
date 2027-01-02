@@ -10,12 +10,14 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/durable"
 	"github.com/legrch/farol/pkg/limit"
-	"golang.org/x/sys/unix"
 )
 
 // A write has three answers: nil is done; an error of failure.Refused left the
@@ -98,11 +100,11 @@ func (d Disk) Read(path string, class Class) (Stored, bool, error) {
 		switch {
 		case err != nil:
 		case !private(stat, class.Maximum, 1):
-			err = Code(class.Code + "_UNSAFE")
+			err = document.Code(class.Code + "_UNSAFE")
 		default:
 			// A record that grew past its budget after the check is refused.
 			if data, err = limit.Read(file, int64(class.Maximum)); errors.Is(err, limit.ErrTooLarge) {
-				err = Code(class.Code + "_UNSAFE")
+				err = document.Code(class.Code + "_UNSAFE")
 			}
 		}
 		if closed := file.Close(); err == nil {
@@ -113,16 +115,16 @@ func (d Disk) Read(path string, class Class) (Stored, bool, error) {
 		}
 		value, ok := codec.Parse(data)
 		if !ok {
-			return Stored{}, false, Code(class.Code + "_CORRUPT")
+			return Stored{}, false, document.Code(class.Code + "_CORRUPT")
 		}
 		return Stored{value, data}, true, nil
 	}
-	return Stored{}, false, Code(class.Code + "_PUBLICATION_INCOMPLETE")
+	return Stored{}, false, document.Code(class.Code + "_PUBLICATION_INCOMPLETE")
 }
 
 // finish removes the one temporary that is a second name of the record.
 func (d Disk) finish(path string, class Class) error {
-	incomplete := Code(class.Code + "_PUBLICATION_INCOMPLETE")
+	incomplete := document.Code(class.Code + "_PUBLICATION_INCOMPLETE")
 	file, err := openRecord(path)
 	if errors.Is(err, unix.ENOENT) {
 		return nil
@@ -261,7 +263,7 @@ func (d Disk) Directory(path string) error {
 
 // Private reports whether there is a directory at path, and refuses with code
 // one that is not a directory of the current user alone.
-func (d Disk) Private(path string, code Code) (bool, error) {
+func (d Disk) Private(path string, code document.Code) (bool, error) {
 	var stat unix.Stat_t
 	if err := unix.Lstat(path, &stat); errors.Is(err, unix.ENOENT) {
 		return false, nil

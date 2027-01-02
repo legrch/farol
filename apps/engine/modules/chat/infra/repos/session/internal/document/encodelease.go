@@ -1,4 +1,4 @@
-package session
+package document
 
 import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
@@ -7,7 +7,7 @@ import (
 
 const (
 	leaseKind = "context_admission_lease"
-	leaseCode = "CONTEXT_LEASE"
+	LeaseCode = "CONTEXT_LEASE"
 )
 
 const tokenLength = 32
@@ -20,7 +20,7 @@ type Lease struct {
 }
 
 func EncodeLease(lease Lease) ([]byte, error) {
-	return line(leaseCode, leaseKind,
+	return line(LeaseCode, leaseKind,
 		codec.Member{
 			Name:  "processId",
 			Value: float64(lease.ProcessID),
@@ -35,8 +35,8 @@ func EncodeLease(lease Lease) ([]byte, error) {
 		})
 }
 
-// hexadecimal reports whether s is length lowercase hexadecimal bytes.
-func hexadecimal(s string, length int) bool {
+// Hexadecimal reports whether s is length lowercase hexadecimal bytes.
+func Hexadecimal(s string, length int) bool {
 	if len(s) != length {
 		return false
 	}
@@ -57,10 +57,10 @@ func DecodeLease(value any) (Lease, error) {
 		lease.ProcessInstanceID, _ = f["processInstanceId"].(string)
 		lease.Token, valid[1] = session.Text(f["token"], tokenLength)
 		_, short := session.Text(f["token"], tokenLength-1)
-		ok = valid == [2]bool{true, true} && !short && hexadecimal(lease.ProcessInstanceID, tokenLength)
+		ok = valid == [2]bool{true, true} && !short && Hexadecimal(lease.ProcessInstanceID, tokenLength)
 	}
 	if !ok {
-		return Lease{}, fault(value, leaseCode)
+		return Lease{}, fault(value, LeaseCode)
 	}
 	return lease, nil
 }

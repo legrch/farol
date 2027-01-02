@@ -13,11 +13,12 @@ import (
 
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 )
 
 func leaseFile(t *testing.T, s *Repo) string {
 	t.Helper()
-	path, err := s.layout.Lease(BindingKey(binding))
+	path, err := s.layout.Lease(document.BindingKey(binding))
 	check(t, err)
 	return path
 }
@@ -108,7 +109,11 @@ func TestGivesUpOnALeaseThatKeepsChanging(t *testing.T) {
 	other := byte('0')
 	s.staleRead = func() {
 		other++
-		data, err := EncodeLease(Lease{4101, s.instance, string(make32(other))})
+		data, err := document.EncodeLease(document.Lease{
+			ProcessID:         4101,
+			ProcessInstanceID: s.instance,
+			Token:             string(make32(other)),
+		})
 		check(t, err)
 		put(t, leaseFile(t, s), string(data), 0o600)
 	}
@@ -226,7 +231,11 @@ func TestASlowReclaimerIsNotOvertaken(t *testing.T) {
 	ended := exec.Command("true")
 	check(t, ended.Run())
 	check(t, s.directory(s.layout.Task(binding)))
-	stale, err := EncodeLease(Lease{int64(ended.Process.Pid), strings.Repeat("d", 32), strings.Repeat("e", 32)})
+	stale, err := document.EncodeLease(document.Lease{
+		ProcessID:         int64(ended.Process.Pid),
+		ProcessInstanceID: strings.Repeat("d", 32),
+		Token:             strings.Repeat("e", 32),
+	})
 	check(t, err)
 	put(t, leaseFile(t, s), string(stale), 0o600)
 

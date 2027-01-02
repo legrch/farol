@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 )
 
 func TestRejectsAConflictingOrOverBudgetCheckpoint(t *testing.T) {
@@ -30,7 +31,7 @@ func TestARecordUnderAnotherIdIsNotTheCheckpoint(t *testing.T) {
 	s := opened(t, root(t))
 	check(t, s.PutCheckpoint(ctx, loose(t, binding, "checkpoint-1", 1)))
 	directory := s.layout.Checkpoints(binding)
-	put(t, Keyed(directory, "checkpoint-2"), files(t, directory)[CheckpointKey("checkpoint-1")+".json"], 0o600)
+	put(t, Keyed(directory, "checkpoint-2"), files(t, directory)[document.CheckpointKey("checkpoint-1")+".json"], 0o600)
 	_, _, err := s.checkpoint(binding, "checkpoint-2")
 	refusal(t, err, "CHECKPOINT_ID_MISMATCH")
 }

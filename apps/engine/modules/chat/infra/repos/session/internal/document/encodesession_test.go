@@ -1,7 +1,9 @@
-package session
+package document
 
 import (
 	"testing"
+
+	"github.com/legrch/farol/tests/support/retained"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
@@ -16,8 +18,8 @@ func roundTripSession(v any, b session.Binding) ([]byte, error) {
 }
 
 func TestTaskBindingRows(t *testing.T) {
-	for i, row := range section(t, rows(t, "record"), "tasks") {
-		entry := DecodeTaskBinding(parsed(t, row["value"]), str(row["session"]))
+	for i, row := range retained.Section(t, retained.Rows(t, "record"), "tasks") {
+		entry := DecodeTaskBinding(retained.Parsed(t, row["value"]), retained.Text(row["session"]))
 		want := codec.Object{{
 			Name:  "readable",
 			Value: entry.Readable,
@@ -31,7 +33,7 @@ func TestTaskBindingRows(t *testing.T) {
 				Value: entry.Binding.Value(),
 			}
 		}
-		if got := string(session.Encode(want)); got != str(row["entry"]) {
+		if got := string(session.Encode(want)); got != retained.Text(row["entry"]) {
 			t.Errorf("%d: %s want %s", i, got, row["entry"])
 		}
 	}

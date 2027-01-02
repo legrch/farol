@@ -22,7 +22,7 @@ func TestReadsTheExactSource(t *testing.T) {
 	})
 	found := got != nil
 	check(t, err)
-	if !found || string(session.Encode(originalValue(*got))) != string(session.Encode(originalValue(kept))) {
+	if !found || string(session.Encode(retained.OriginalValue(*got))) != string(session.Encode(retained.OriginalValue(kept))) {
 		t.Error(found)
 	}
 	_, err = s.FindOriginal(ctx, repoport.TraceParams{
@@ -35,7 +35,7 @@ func TestReadsTheExactSource(t *testing.T) {
 func TestReadsAndDeletesAKeptSummary(t *testing.T) {
 	dir := root(t)
 	s := opened(t, dir)
-	summary := Summary{
+	summary := session.Summary{
 		OperationID:         "operation-1",
 		Binding:             binding,
 		ProviderOperationID: "provider-1",

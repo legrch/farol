@@ -4,11 +4,12 @@ import (
 	"path/filepath"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 )
 
 const (
-	publicationConflict = Code("CONTEXT_PUBLICATION_CHECKPOINT_CONFLICT")
-	operationMismatch   = Code("CONTEXT_PUBLICATION_OPERATION_MISMATCH")
+	publicationConflict = document.Code("CONTEXT_PUBLICATION_CHECKPOINT_CONFLICT")
+	operationMismatch   = document.Code("CONTEXT_PUBLICATION_OPERATION_MISMATCH")
 )
 
 // Standing is what the store can prove about one publication.
@@ -24,30 +25,30 @@ const (
 // records say the operation was admitted.
 type Observation struct {
 	Standing Standing
-	Request  *Publication
+	Request  *document.Publication
 	SHA256   string
 }
 
 type intent struct {
-	request Publication
+	request document.Publication
 	sha     string
 }
 
 func (s *Repo) intent(path string, binding session.Binding) (intent, bool, error) {
 	return record(s, path, s.limits.PublicationClass(), func(value any) (intent, error) {
-		request, sha, err := DecodePublication(value, binding, s.limits.Content)
+		request, sha, err := document.DecodePublication(value, binding, s.limits.Content)
 		return intent{request, sha}, err
 	})
 }
 
 // publications reads every publication intent of a context.
-func (s *Repo) publications(binding session.Binding) ([]Publication, error) {
+func (s *Repo) publications(binding session.Binding) ([]document.Publication, error) {
 	directory := s.layout.Checkpoints(binding)
 	entries, err := names(directory)
 	if err != nil {
 		return nil, err
 	}
-	var out []Publication
+	var out []document.Publication
 	for _, name := range entries {
 		if !prefixed(name, "publication-") {
 			continue

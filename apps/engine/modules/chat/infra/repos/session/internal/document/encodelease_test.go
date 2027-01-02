@@ -1,10 +1,12 @@
 //go:build darwin || linux
 
-package session
+package document
 
 import (
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/tests/support/retained"
 )
 
 func TestLeaseRequiresHexadecimalOnlyForTheProcessInstance(t *testing.T) {
@@ -13,12 +15,12 @@ func TestLeaseRequiresHexadecimalOnlyForTheProcessInstance(t *testing.T) {
 		ProcessInstanceID: strings.Repeat("a", 32),
 		Token:             strings.Repeat("Z", 32),
 	}
-	value := parsed(t, string(must(EncodeLease(lease))(t)))
+	value := retained.Parsed(t, string(must(EncodeLease(lease))(t)))
 	if got, err := DecodeLease(value); err != nil || got != lease {
 		t.Fatal(got, err)
 	}
 	lease.ProcessInstanceID = strings.ToUpper(lease.ProcessInstanceID)
-	if _, err := DecodeLease(parsed(t, string(must(EncodeLease(lease))(t)))); err != Code("CONTEXT_LEASE_CORRUPT") {
+	if _, err := DecodeLease(retained.Parsed(t, string(must(EncodeLease(lease))(t)))); err != Code("CONTEXT_LEASE_CORRUPT") {
 		t.Fatal(err)
 	}
 }

@@ -8,21 +8,22 @@ import (
 	"path/filepath"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 )
 
 const (
-	admissionEpoch = Code("CONTEXT_ADMISSION_EPOCH_INVALID")
-	admissionRace  = Code("CONTEXT_ADMISSION_RACE")
+	admissionEpoch = document.Code("CONTEXT_ADMISSION_EPOCH_INVALID")
+	admissionRace  = document.Code("CONTEXT_ADMISSION_RACE")
 )
 
 func (s *Repo) admission(path string) (session.Admission, bool, error) {
-	return record(s, path, s.limits.AdmissionClass(), DecodeAdmission)
+	return record(s, path, s.limits.AdmissionClass(), document.DecodeAdmission)
 }
 
 // admissionFiles are the two records of one admitted compaction: by its source
 // boundary and by its epoch.
 func (s *Repo) admissionFiles(a session.Admission) (string, string) {
-	return filepath.Join(s.layout.Boundaries(a.Binding), BoundaryKey(a.Request.Source, a.Request.SourceBoundary)+".json"),
+	return filepath.Join(s.layout.Boundaries(a.Binding), document.BoundaryKey(a.Request.Source, a.Request.SourceBoundary)+".json"),
 		filepath.Join(s.layout.Epochs(a.Binding), epochName(a.SourceEpoch))
 }
 
@@ -92,7 +93,7 @@ func (s *Repo) admit(asked session.Admission) (session.Admitted, bool, error) {
 			return session.Admitted{Conflict: conflict}, false, nil
 		}
 	}
-	data, err := EncodeAdmission(asked)
+	data, err := document.EncodeAdmission(asked)
 	if err != nil {
 		return none, false, refused(err)
 	}

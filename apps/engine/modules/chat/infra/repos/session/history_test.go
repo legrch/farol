@@ -12,8 +12,8 @@ import (
 	"github.com/legrch/farol/tests/support/retained"
 )
 
-func attemptAt(operation string, phase Progress) Attempt {
-	return Attempt{
+func attemptAt(operation string, phase session.Progress) session.Attempt {
+	return session.Attempt{
 		OperationID:    operation,
 		Binding:        binding,
 		Source:         session.RetainedAgent,
@@ -28,7 +28,7 @@ func TestListsEveryAttemptAndRefusesPastAnUnreadableOne(t *testing.T) {
 		t.Fatal(got, err)
 	}
 	for _, operation := range []string{"operation-1", "operation-2"} {
-		laid(t, Keyed(s.layout.Attempts(binding), operation), retained.Attempt(attemptAt(operation, Prepared)))
+		laid(t, Keyed(s.layout.Attempts(binding), operation), retained.Attempt(attemptAt(operation, session.Prepared)))
 	}
 	if got, err := s.ListAttempts(ctx, binding); len(got) != 2 || err != nil {
 		t.Fatal(got, err)

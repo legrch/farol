@@ -7,11 +7,11 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 )
 
 const (
-	completionAdmissionMismatch = Code("CONTEXT_COMPLETION_ADMISSION_MISMATCH")
-	completionCorrupt           = Code("CONTEXT_COMPLETION_CORRUPT")
+	completionAdmissionMismatch = document.Code("CONTEXT_COMPLETION_ADMISSION_MISMATCH")
 )
 
 // accepted reads the same proof when saving a transition and when recovering it.
@@ -42,9 +42,11 @@ func (s *Repo) admitted(asked session.Admission) error {
 	return nil
 }
 
-func (s *Repo) completion(binding session.Binding, operationID string) (Completion, bool, error) {
+func (s *Repo) completion(binding session.Binding, operationID string) (document.Completion, bool, error) {
 	proof, found, err := record(s, s.layout.Completion(binding, operationID), s.limits.CompletionClass(),
-		func(value any) (Completion, error) { return DecodeCompletion(value, binding, operationID) })
+		func(value any) (document.Completion, error) {
+			return document.DecodeCompletion(value, binding, operationID)
+		})
 	if err != nil || !found {
 		return proof, found, err
 	}
@@ -71,7 +73,7 @@ func (s *Repo) confirmed(binding session.Binding, operationID string) (bool, err
 	}
 	if head.OperationID == operationID {
 		return !proven || (proof.Admission.SourceEpoch == head.Epoch && proof.CheckpointID == head.CheckpointID &&
-			proof.CheckpointSHA256 == Digest(head.Value())), nil
+			proof.CheckpointSHA256 == document.Digest(head.Value())), nil
 	}
 	originals, err := s.checkpoints(binding)
 	if err != nil {
@@ -91,7 +93,7 @@ func (s *Repo) confirmed(binding session.Binding, operationID string) (bool, err
 		return false, nil
 	}
 	return len(own) == 0 || (len(own) == 1 && own[0].CheckpointID == proof.CheckpointID &&
-		Digest(own[0].Value()) == proof.CheckpointSHA256), nil
+		document.Digest(own[0].Value()) == proof.CheckpointSHA256), nil
 }
 
 // operations are the ids of every operation the store holds a trace of. closing
@@ -106,7 +108,7 @@ func (s *Repo) operations(binding session.Binding, closing bool) (map[string]boo
 	}
 	if stored {
 		if current.Binding() != binding {
-			return nil, refused(publicationBinding)
+			return nil, refused(document.PublicationBinding)
 		}
 		if current.Operation() != nil {
 			ids[current.Operation().OperationID] = true
@@ -159,15 +161,15 @@ func (s *Repo) completed(binding session.Binding, ids map[string]bool) error {
 			continue
 		}
 		operation, found, err := record(s, s.layout.Task(binding)+"/"+name, s.limits.CompletionClass(),
-			func(value any) (string, error) { return completedOperation(value) })
+			func(value any) (string, error) { return document.CompletedOperation(value) })
 		if err != nil {
 			return err
 		}
 		if !found {
-			return refused(completionCorrupt)
+			return refused(document.CompletionCorrupt)
 		}
 		if !strings.HasSuffix(s.layout.Completion(binding, operation), "/"+name) {
-			return refused(completionMismatch)
+			return refused(document.CompletionMismatch)
 		}
 		if _, _, err := s.completion(binding, operation); err != nil {
 			return err
@@ -205,7 +207,7 @@ func (s *Repo) recorded(binding session.Binding, ids map[string]bool, abandoned 
 				return err
 			}
 			if found && admission.Binding != binding {
-				return refused(publicationBinding)
+				return refused(document.PublicationBinding)
 			}
 			if !found {
 				continue

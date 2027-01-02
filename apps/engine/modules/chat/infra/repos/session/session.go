@@ -5,12 +5,13 @@ import (
 
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 )
 
 const (
-	stateBindingMismatch = Code("CONTEXT_STATE_BINDING_MISMATCH")
-	completionCheckpoint = Code("CONTEXT_COMPLETION_CHECKPOINT_MISMATCH")
-	completionConflict   = Code("CONTEXT_COMPLETION_CONFLICT")
+	stateBindingMismatch = document.Code("CONTEXT_STATE_BINDING_MISMATCH")
+	completionCheckpoint = document.Code("CONTEXT_COMPLETION_CHECKPOINT_MISMATCH")
+	completionConflict   = document.Code("CONTEXT_COMPLETION_CONFLICT")
 )
 
 // FindSession reads the session of a context.
@@ -27,7 +28,7 @@ func (s *Repo) FindSession(ctx context.Context, binding session.Binding) (*sessi
 
 func (s *Repo) load(binding session.Binding) (session.Session, bool, error) {
 	return record(s, s.layout.Session(binding), s.limits.SessionClass(), func(value any) (session.Session, error) {
-		return DecodeSession(value, binding)
+		return document.DecodeSession(value, binding)
 	})
 }
 
@@ -39,7 +40,7 @@ func (s *Repo) SaveSession(ctx context.Context, p repoport.SaveSessionParams) er
 		return err
 	}
 	defer s.owner(p.Next.Binding())()
-	data, err := EncodeSession(p.Next)
+	data, err := document.EncodeSession(p.Next)
 	if err != nil {
 		return refused(err)
 	}
@@ -76,15 +77,15 @@ func (s *Repo) complete(next session.Session, grant *session.Grant) error {
 	if !found {
 		return completionCheckpoint
 	}
-	proof := Completion{
+	proof := document.Completion{
 		Admission:        checkpoint.Admission(),
 		CheckpointID:     checkpoint.CheckpointID,
-		CheckpointSHA256: Digest(checkpoint.Value()),
+		CheckpointSHA256: document.Digest(checkpoint.Value()),
 	}
 	if err := s.admitted(proof.Admission); err != nil {
 		return err
 	}
-	data, err := EncodeCompletion(proof)
+	data, err := document.EncodeCompletion(proof)
 	if err != nil {
 		return err
 	}

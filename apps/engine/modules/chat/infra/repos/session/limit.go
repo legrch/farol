@@ -1,14 +1,12 @@
 package session
 
 import (
-	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 )
 
 const (
-	maximumCompletion  = 8 * 1024
-	maximumRetirement  = 8 * 1024
-	maximumPublication = 2 * 1024 * 1024
+	maximumCompletion = 8 * 1024
+	maximumRetirement = 8 * 1024
 	// largest is Number.MAX_SAFE_INTEGER.
 	largest = 1<<53 - 1
 )
@@ -41,7 +39,7 @@ func Defaults() Limits {
 func (l Limits) Check() error {
 	for _, budget := range []struct {
 		value int
-		code  Code
+		code  document.Code
 	}{
 		{l.Session, "CONTEXT_SESSION_BUDGET_INVALID"},
 		{l.Content, "CHECKPOINT_CONTENT_BUDGET_INVALID"},
@@ -58,51 +56,6 @@ func (l Limits) Check() error {
 	return nil
 }
 
-// Policy is the budgets a publication is bound to.
-type Policy struct {
-	Limits Limits
-}
-
-var policyFields = []string{
-	"maximumSessionBytes", "maximumCheckpointContentBytes", "maximumCheckpointRecordBytes",
-	"maximumSourceRecordBytes", "maximumSummaryRecordBytes", "maximumSummaryAttemptRecordBytes",
-	"maxCheckpointsPerTask",
-}
-
-func (p Policy) value() codec.Object {
-	l := p.Limits
-	out := codec.Object{{
-		Name:  "schemaVersion",
-		Value: 1.0,
-	}}
-	for i, budget := range []int{l.Session, l.Content, l.Checkpoint, l.Original, l.Summary, l.Attempt, l.Retention} {
-		out = append(out, codec.Member{
-			Name:  policyFields[i],
-			Value: float64(budget),
-		})
-	}
-	return append(out, codec.Member{
-		Name:  "maximumPublicationRecordBytes",
-		Value: float64(maximumPublication),
-	})
-}
-
-func readPolicy(value any) (Policy, bool) {
-	f, ok := session.Fields(value, append([]string{"schemaVersion", "maximumPublicationRecordBytes"}, policyFields...)...)
-	if !ok || f["schemaVersion"] != 1.0 || f["maximumPublicationRecordBytes"] != float64(maximumPublication) {
-		return Policy{}, false
-	}
-	var l Limits
-	for i, into := range []*int{&l.Session, &l.Content, &l.Checkpoint, &l.Original, &l.Summary, &l.Attempt, &l.Retention} {
-		budget, ok := session.Positive(f[policyFields[i]])
-		if !ok {
-			return Policy{}, false
-		}
-		*into = int(budget)
-	}
-	return Policy{l}, true
-}
-
 // Class is how one kind of record is bounded and classified. A sealed record is
 // created once and never replaced, so a second name on it is a publication that
 // stopped before removing its temporary.
@@ -115,15 +68,15 @@ type Class struct {
 
 func (l Limits) SessionClass() Class {
 	return Class{
-		Code:      sessionCode,
-		Oversized: sessionCode + "_OVERSIZED",
+		Code:      document.SessionCode,
+		Oversized: document.SessionCode + "_OVERSIZED",
 		Maximum:   l.Session,
 	}
 }
 
 func (l Limits) CheckpointClass() Class {
 	return Class{
-		Code:      checkpointCode,
+		Code:      document.CheckpointCode,
 		Oversized: "CHECKPOINT_RECORD_OVERSIZED",
 		Maximum:   l.Checkpoint,
 		Sealed:    true,
@@ -132,8 +85,8 @@ func (l Limits) CheckpointClass() Class {
 
 func (l Limits) OriginalClass() Class {
 	return Class{
-		Code:      sourceCode,
-		Oversized: sourceCode + "_OVERSIZED",
+		Code:      document.SourceCode,
+		Oversized: document.SourceCode + "_OVERSIZED",
 		Maximum:   l.Original,
 		Sealed:    true,
 	}
@@ -141,24 +94,24 @@ func (l Limits) OriginalClass() Class {
 
 func (l Limits) SummaryClass() Class {
 	return Class{
-		Code:      summaryCode,
-		Oversized: summaryCode + "_OVERSIZED",
+		Code:      document.SummaryCode,
+		Oversized: document.SummaryCode + "_OVERSIZED",
 		Maximum:   l.Summary,
 	}
 }
 
 func (l Limits) AttemptClass() Class {
 	return Class{
-		Code:      attemptCode,
-		Oversized: attemptCode + "_OVERSIZED",
+		Code:      document.AttemptCode,
+		Oversized: document.AttemptCode + "_OVERSIZED",
 		Maximum:   l.Attempt,
 	}
 }
 
 func (l Limits) RetirementClass() Class {
 	return Class{
-		Code:      retirementCode,
-		Oversized: retirementCode + "_OVERSIZED",
+		Code:      document.RetirementCode,
+		Oversized: document.RetirementCode + "_OVERSIZED",
 		Maximum:   maximumRetirement,
 	}
 }
@@ -166,8 +119,8 @@ func (l Limits) RetirementClass() Class {
 // AdmissionClass and LeaseClass share the session's budget.
 func (l Limits) AdmissionClass() Class {
 	return Class{
-		Code:      admissionCode,
-		Oversized: admissionCode + "_OVERSIZED",
+		Code:      document.AdmissionCode,
+		Oversized: document.AdmissionCode + "_OVERSIZED",
 		Maximum:   l.Session,
 		Sealed:    true,
 	}
@@ -175,8 +128,8 @@ func (l Limits) AdmissionClass() Class {
 
 func (l Limits) LeaseClass() Class {
 	return Class{
-		Code:      leaseCode,
-		Oversized: leaseCode + "_OVERSIZED",
+		Code:      document.LeaseCode,
+		Oversized: document.LeaseCode + "_OVERSIZED",
 		Maximum:   l.Session,
 		Sealed:    true,
 	}
@@ -184,8 +137,8 @@ func (l Limits) LeaseClass() Class {
 
 func (l Limits) CompletionClass() Class {
 	return Class{
-		Code:      completionCode,
-		Oversized: completionCode + "_OVERSIZED",
+		Code:      document.CompletionCode,
+		Oversized: document.CompletionCode + "_OVERSIZED",
 		Maximum:   maximumCompletion,
 		Sealed:    true,
 	}
@@ -193,9 +146,9 @@ func (l Limits) CompletionClass() Class {
 
 func (l Limits) PublicationClass() Class {
 	return Class{
-		Code:      publicationCode,
-		Oversized: publicationCode + "_OVERSIZED",
-		Maximum:   maximumPublication,
+		Code:      document.PublicationCode,
+		Oversized: document.PublicationCode + "_OVERSIZED",
+		Maximum:   document.MaximumPublication,
 		Sealed:    true,
 	}
 }

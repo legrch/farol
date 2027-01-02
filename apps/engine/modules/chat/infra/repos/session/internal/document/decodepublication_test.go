@@ -1,4 +1,4 @@
-package session
+package document
 
 import (
 	"math"
@@ -29,7 +29,7 @@ func roundTripPublication(v any, b session.Binding) ([]byte, error) {
 func publicationLine(p Publication) ([]byte, string, error) {
 	value := p.Value()
 	sum := Digest(value)
-	data, err := line(publicationCode, publicationKind,
+	data, err := line(PublicationCode, publicationKind,
 		codec.Member{
 			Name:  "request",
 			Value: value,
@@ -72,9 +72,9 @@ func TestAPublicationShapeItCannotReadIsRefused(t *testing.T) {
 
 func publicationRow(t *testing.T) string {
 	t.Helper()
-	for _, e := range section(t, rows(t, "tree"), "entries") {
-		if strings.Contains(str(e["path"]), "/publication-") {
-			return str(e["text"])
+	for _, e := range retained.Section(t, retained.Rows(t, "tree"), "entries") {
+		if strings.Contains(retained.Text(e["path"]), "/publication-") {
+			return retained.Text(e["text"])
 		}
 	}
 	t.Fatal("no publication in the tree")
@@ -154,7 +154,7 @@ func TestOnlyTheOrderedRepresentationIsRead(t *testing.T) {
 // decodedPublication is the publication of the tree TypeScript wrote.
 func decodedPublication(t *testing.T) Publication {
 	t.Helper()
-	p, _, err := DecodePublication(parsed(t, publicationRow(t)), recordBinding(t), contentBudget)
+	p, _, err := DecodePublication(retained.Parsed(t, publicationRow(t)), retained.RecordBinding(t), contentBudget)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func decodedPublication(t *testing.T) Publication {
 
 // A decoded record shares nothing with the value it was decoded from.
 func TestDecodedRecordsOwnTheirHistory(t *testing.T) {
-	binding := recordBinding(t)
+	binding := retained.RecordBinding(t)
 	history := func() []any {
 		return []any{codec.Object{{
 			Name:  "role",
@@ -181,19 +181,19 @@ func TestDecodedRecordsOwnTheirHistory(t *testing.T) {
 
 	original := deepOriginal(t, history())
 	data := retained.Original(original)
-	input := parsed(t, string(data))
+	input := retained.Parsed(t, string(data))
 	decoded, err := DecodeOriginal(input, binding)
 	if err != nil {
 		t.Fatal(err)
 	}
-	change(members(members(input)["source"])["history"].([]any))
+	change(retained.Members(retained.Members(input)["source"])["history"].([]any))
 	if got := string(session.Encode(decoded.History)); got != stored {
 		t.Errorf("the input reaches the source: %s", got)
 	}
-	input = parsed(t, string(data))
+	input = retained.Parsed(t, string(data))
 	decoded, _ = DecodeOriginal(input, binding)
 	change(decoded.History)
-	if got := string(session.Encode(members(members(input)["source"])["history"])); got != stored {
+	if got := string(session.Encode(retained.Members(retained.Members(input)["source"])["history"])); got != stored {
 		t.Errorf("the source reaches the input: %s", got)
 	}
 
@@ -210,13 +210,13 @@ func TestDecodedRecordsOwnTheirHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	record, sum := publicationRecord(t, request)
-	wire := parsed(t, string(record))
+	wire := retained.Parsed(t, string(record))
 	read, _, err := DecodePublication(wire, binding, contentBudget)
 	if err != nil {
 		t.Fatal(err)
 	}
 	change(request.Expected.Source.History)
-	change(members(members(members(members(wire)["request"])["expected"])["source"])["history"].([]any))
+	change(retained.Members(retained.Members(retained.Members(retained.Members(wire)["request"])["expected"])["source"])["history"].([]any))
 	for name, p := range map[string]Publication{
 		"checked": checked,
 		"decoded": read,

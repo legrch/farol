@@ -6,25 +6,31 @@ import (
 	"errors"
 	"os"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
+	"github.com/legrch/farol/tests/support/retained"
 )
 
 // pending is a validated compaction and the publication made for it.
-func pending(t *testing.T, s *Repo) (*flight, Publication) {
+func pending(t *testing.T, s *Repo) (*flight, document.Publication) {
 	t.Helper()
 	f := admit(t, s, asked).validated("checkpoint-1", 1000)
 	source := original(asked)
-	return f, Publication{f.checkpoint, Expected{
-		Source:       source,
-		SourceSHA256: Digest(originalValue(source)),
-		SourceEpoch:  1,
-		Policy:       Policy{s.limits},
-	}}
+	return f, document.Publication{
+		Checkpoint: f.checkpoint,
+		Expected: document.Expected{
+			Source:       source,
+			SourceSHA256: document.Digest(retained.OriginalValue(source)),
+			SourceEpoch:  1,
+			Policy:       document.Policy(s.limits),
+		},
+	}
 }
 
 // intended stores the intent of a publication, without its checkpoint.
-func intended(t *testing.T, s *Repo, p Publication) string {
+func intended(t *testing.T, s *Repo, p document.Publication) string {
 	t.Helper()
-	data, _ := publicationRecord(t, p)
+	data := retained.Publication(p.Value())
 	check(t, s.directory(s.layout.Checkpoints(p.Checkpoint.Binding)))
 	path := s.layout.Publication(p.Checkpoint.Binding, p.Checkpoint.OperationID)
 	check(t, s.disk.Create(path, s.limits.PublicationClass(), data, nil))
@@ -32,7 +38,7 @@ func intended(t *testing.T, s *Repo, p Publication) string {
 }
 
 // published stores the intent of a publication and its checkpoint.
-func published(t *testing.T, s *Repo, p Publication) {
+func published(t *testing.T, s *Repo, p document.Publication) {
 	t.Helper()
 	intended(t, s, p)
 	check(t, s.PutCheckpoint(ctx, p.Checkpoint))
@@ -57,7 +63,7 @@ func TestAStoredPublicationIsProvenByItsCheckpointAndOnlyObserved(t *testing.T) 
 	observed(t, s, Unproven)
 	check(t, s.PutCheckpoint(ctx, f.checkpoint))
 	got := observed(t, s, Published)
-	if got.SHA256 != Digest(request.Value()) || !same(got.Request.Checkpoint, f.checkpoint) {
+	if got.SHA256 != document.Digest(request.Value()) || !same(got.Request.Checkpoint, f.checkpoint) {
 		t.Errorf("%+v", got)
 	}
 	before := files(t, dir)

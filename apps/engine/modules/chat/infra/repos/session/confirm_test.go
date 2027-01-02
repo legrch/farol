@@ -67,7 +67,7 @@ func TestRetiredEpochNamesOnlyTheExactStep(t *testing.T) {
 		"still busy": func(e, n *session.Session) {
 			*n = retained.Stored(*n, codec.Member{
 				Name:  "operation",
-				Value: members(e.Value())["operation"],
+				Value: retained.Members(e.Value())["operation"],
 			})
 		},
 	} {

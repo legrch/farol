@@ -1,12 +1,17 @@
 package session
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
+	"github.com/legrch/farol/tests/support/retained"
+)
 
 func TestPathRows(t *testing.T) {
 	layout := Layout{"/r"}
-	for i, row := range section(t, rows(t, "record"), "keys") {
-		b := looseBinding(row["binding"])
-		lease, err := layout.Lease(BindingKey(b))
+	for i, row := range retained.Section(t, retained.Rows(t, "record"), "keys") {
+		b := retained.LooseBinding(row["binding"])
+		lease, err := layout.Lease(document.BindingKey(b))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -21,12 +26,12 @@ func TestPathRows(t *testing.T) {
 			"publication": layout.Publication(b, "operation-1"),
 			"lease":       lease,
 		}
-		want := members(row["paths"])
+		want := retained.Members(row["paths"])
 		if len(want) != len(got) {
 			t.Fatalf("rows name %d paths", len(want))
 		}
 		for name, path := range got {
-			if path != str(want[name]) {
+			if path != retained.Text(want[name]) {
 				t.Errorf("%d %s: %s want %s", i, name, path, want[name])
 			}
 		}
@@ -34,7 +39,7 @@ func TestPathRows(t *testing.T) {
 }
 
 func TestLeaseRefusesAKeyThatIsNotOne(t *testing.T) {
-	for _, key := range []string{"", "..", "a/b", BindingKey(looseBinding(nil))[1:]} {
+	for _, key := range []string{"", "..", "a/b", document.BindingKey(retained.LooseBinding(nil))[1:]} {
 		if path, err := (Layout{"/r"}).Lease(key); err != leaseKeyInvalid || path != "" {
 			t.Errorf("%q: %q %v", key, path, err)
 		}

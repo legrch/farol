@@ -3,12 +3,14 @@ package session
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
+	"github.com/legrch/farol/tests/support/retained"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 )
 
 func TestLimitRows(t *testing.T) {
-	for _, row := range section(t, rows(t, "record"), "limits") {
+	for _, row := range retained.Section(t, retained.Rows(t, "record"), "limits") {
 		limits := Defaults()
 		into := map[string]*int{
 			"maximumSessionBytes":              &limits.Session,
@@ -20,36 +22,21 @@ func TestLimitRows(t *testing.T) {
 			"maxCheckpointsPerTask":            &limits.Retention,
 		}
 		options := string(session.Encode(row["options"]))
-		for name, value := range members(row["options"]) {
+		for name, value := range retained.Members(row["options"]) {
 			*into[name] = int(value.(float64))
 		}
 		err := limits.Check()
-		if code := str(row["code"]); code != "" || err != nil {
+		if code := retained.Text(row["code"]); code != "" || err != nil {
 			if err == nil || err.Error() != code {
 				t.Errorf("%s: %v want %q", options, err, code)
 			}
 			continue
 		}
-		if got := string(session.Encode(Policy{limits}.value())); got != str(row["policy"]) {
+		// The publication states the budgets the store converts.
+		value := document.Publication{Expected: document.Expected{Policy: document.Policy(limits)}}.Value()
+		expected := retained.Members(retained.Members(value)["expected"])
+		if got := string(session.Encode(expected["policy"])); got != retained.Text(row["policy"]) {
 			t.Errorf("%s: %s want %s", options, got, row["policy"])
-		}
-		read, ok := readPolicy(Policy{limits}.value())
-		if !ok || read != (Policy{limits}) {
-			t.Errorf("%s: the policy does not read back: %v", options, read)
-		}
-	}
-}
-
-func TestPolicyRefusesAnotherShape(t *testing.T) {
-	base := Policy{Defaults()}.value()
-	for i := range base {
-		changed := append(codec.Object{}, base...)
-		changed[i].Value = 0.0
-		if _, ok := readPolicy(changed); ok {
-			t.Errorf("%s accepted as zero", base[i].Name)
-		}
-		if _, ok := readPolicy(append(changed[:i:i], base[i+1:]...)); ok {
-			t.Errorf("%s accepted as absent", base[i].Name)
 		}
 	}
 }

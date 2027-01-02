@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 	"github.com/legrch/farol/tests/support/retained"
 )
 
@@ -113,7 +114,7 @@ func TestKeepsEverythingWhileAnOperationIsNotProvenOver(t *testing.T) {
 				SourceEpoch: 1,
 				Request:     request,
 			})
-			data, err := EncodeAdmission(session.Admission{
+			data, err := document.EncodeAdmission(session.Admission{
 				Binding:     binding,
 				SourceEpoch: 2,
 				Request:     request,

@@ -1,4 +1,4 @@
-package session
+package document
 
 import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
@@ -8,8 +8,9 @@ import (
 
 const (
 	completionKind     = "context_completion"
-	completionCode     = "CONTEXT_COMPLETION"
-	completionMismatch = Code("CONTEXT_COMPLETION_BINDING_MISMATCH")
+	CompletionCode     = "CONTEXT_COMPLETION"
+	CompletionMismatch = Code("CONTEXT_COMPLETION_BINDING_MISMATCH")
+	CompletionCorrupt  = Code("CONTEXT_COMPLETION_CORRUPT")
 )
 
 // Completion proves that an admitted operation reached the next epoch.
@@ -20,7 +21,7 @@ type Completion struct {
 }
 
 func EncodeCompletion(completion Completion) ([]byte, error) {
-	return line(completionCode, completionKind,
+	return line(CompletionCode, completionKind,
 		codec.Member{
 			Name:  "admission",
 			Value: admissionValue(completion.Admission),
@@ -48,17 +49,17 @@ func DecodeCompletion(value any, binding session.Binding, operationID string) (C
 		ok = valid == [2]bool{true, true} && digest.Valid(c.CheckpointSHA256)
 	}
 	if !ok {
-		return Completion{}, fault(value, completionCode)
+		return Completion{}, fault(value, CompletionCode)
 	}
 	if c.Admission.Binding != binding || c.Admission.Request.OperationID != operationID {
-		return Completion{}, completionMismatch
+		return Completion{}, CompletionMismatch
 	}
 	return c, nil
 }
 
-// completedOperation is the operation a completion record names, before the
+// CompletedOperation is the operation a completion record names, before the
 // binding it must belong to is judged.
-func completedOperation(value any) (string, error) {
+func CompletedOperation(value any) (string, error) {
 	f, ok := wrapped(value, completionKind, "admission", "checkpointId", "checkpointSHA256")
 	if ok {
 		var admission session.Admission
@@ -66,5 +67,5 @@ func completedOperation(value any) (string, error) {
 			return admission.Request.OperationID, nil
 		}
 	}
-	return "", completionCorrupt
+	return "", CompletionCorrupt
 }

@@ -1,4 +1,4 @@
-package session
+package document
 
 import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
@@ -7,7 +7,7 @@ import (
 
 const (
 	sourceKind     = "context_source"
-	sourceCode     = "CONTEXT_SOURCE"
+	SourceCode     = "CONTEXT_SOURCE"
 	sourceMismatch = Code("CONTEXT_SOURCE_BINDING_MISMATCH")
 )
 
@@ -74,7 +74,7 @@ func DecodeOriginal(value any, binding session.Binding) (session.Original, error
 		o, ok = readOriginal(f["source"])
 	}
 	if !ok {
-		return session.Original{}, fault(value, sourceCode)
+		return session.Original{}, fault(value, SourceCode)
 	}
 	if o.Binding != binding {
 		return session.Original{}, sourceMismatch

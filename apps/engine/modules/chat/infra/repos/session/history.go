@@ -9,11 +9,12 @@ import (
 
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 )
 
 const (
-	attemptIDInvalid  = Code("CONTEXT_SUMMARY_ATTEMPT_ID_INVALID")
-	attemptIDMismatch = Code("CONTEXT_SUMMARY_ATTEMPT_ID_MISMATCH")
+	attemptIDInvalid  = document.Code("CONTEXT_SUMMARY_ATTEMPT_ID_INVALID")
+	attemptIDMismatch = document.Code("CONTEXT_SUMMARY_ATTEMPT_ID_MISMATCH")
 )
 
 // FindAttempt reads the summary request of an operation.
@@ -34,28 +35,28 @@ func (s *Repo) FindAttempt(ctx context.Context, p repoport.TraceParams) (*sessio
 	return &attempt, err
 }
 
-func (s *Repo) attempt(path string, binding session.Binding) (Attempt, bool, error) {
-	return record(s, path, s.limits.AttemptClass(), func(value any) (Attempt, error) {
-		return DecodeAttempt(value, binding)
+func (s *Repo) attempt(path string, binding session.Binding) (session.Attempt, bool, error) {
+	return record(s, path, s.limits.AttemptClass(), func(value any) (session.Attempt, error) {
+		return document.DecodeAttempt(value, binding)
 	})
 }
 
 // ListAttempts lists every summary request a context still holds. One that cannot
 // be read is an error, not a missing one.
-func (s *Repo) ListAttempts(ctx context.Context, binding session.Binding) ([]Attempt, error) {
+func (s *Repo) ListAttempts(ctx context.Context, binding session.Binding) ([]session.Attempt, error) {
 	if err := begin(ctx); err != nil {
 		return nil, err
 	}
 	return s.attempts(binding)
 }
 
-func (s *Repo) attempts(binding session.Binding) ([]Attempt, error) {
+func (s *Repo) attempts(binding session.Binding) ([]session.Attempt, error) {
 	directory := s.layout.Attempts(binding)
 	entries, err := names(directory)
 	if err != nil {
 		return nil, err
 	}
-	var out []Attempt
+	var out []session.Attempt
 	for _, name := range entries {
 		if !keyed(name) {
 			continue
@@ -84,8 +85,8 @@ func (s *Repo) DeleteAttempt(ctx context.Context, p repoport.TraceParams) error 
 }
 
 // retirement reads the retirement of a context, or false when there is none.
-func (s *Repo) retirement(binding session.Binding) (Retirement, bool, error) {
-	return record(s, s.layout.Retirement(binding), s.limits.RetirementClass(), func(value any) (Retirement, error) {
-		return DecodeRetirement(value, binding)
+func (s *Repo) retirement(binding session.Binding) (session.Retirement, bool, error) {
+	return record(s, s.layout.Retirement(binding), s.limits.RetirementClass(), func(value any) (session.Retirement, error) {
+		return document.DecodeRetirement(value, binding)
 	})
 }

@@ -5,9 +5,10 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session/internal/document"
 )
 
-const leaseKeyInvalid = Code("CONTEXT_ADMISSION_LEASE_KEY_INVALID")
+const leaseKeyInvalid = document.Code("CONTEXT_ADMISSION_LEASE_KEY_INVALID")
 
 // Layout is where the records of a context store live under its root.
 type Layout struct {
@@ -20,7 +21,7 @@ func (l Layout) Tasks() string {
 }
 
 func (l Layout) Task(b session.Binding) string {
-	return filepath.Join(l.Tasks(), BindingKey(b))
+	return filepath.Join(l.Tasks(), document.BindingKey(b))
 }
 
 func (l Layout) Session(b session.Binding) string {
@@ -32,7 +33,7 @@ func (l Layout) Retirement(b session.Binding) string {
 }
 
 func (l Layout) Completion(b session.Binding, operationID string) string {
-	return filepath.Join(l.Task(b), "completion-"+CheckpointKey(operationID)+".json")
+	return filepath.Join(l.Task(b), "completion-"+document.CheckpointKey(operationID)+".json")
 }
 
 func (l Layout) Epochs(b session.Binding) string {
@@ -66,11 +67,11 @@ func attemptsIn(task string) string {
 
 // Keyed is a checkpoint, original, summary or attempt in its directory.
 func Keyed(directory, id string) string {
-	return filepath.Join(directory, CheckpointKey(id)+".json")
+	return filepath.Join(directory, document.CheckpointKey(id)+".json")
 }
 
 func (l Layout) Publication(b session.Binding, operationID string) string {
-	return filepath.Join(l.Checkpoints(b), "publication-"+CheckpointKey(operationID)+".json")
+	return filepath.Join(l.Checkpoints(b), "publication-"+document.CheckpointKey(operationID)+".json")
 }
 
 // Lease is the admission lock of a session, by its key.
