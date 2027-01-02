@@ -7,6 +7,12 @@ import (
 	"fmt"
 )
 
+// ErrProxyClosed reports a close frame from the Codex proxy.
+var ErrProxyClosed = errors.New("CODEX_PROXY_CLOSED")
+
+// ErrProxyProtocol marks an invalid Codex proxy frame or reply.
+var ErrProxyProtocol = errors.New("CODEX_PROXY_PROTOCOL_INVALID")
+
 // The refusals of a task.
 var (
 	ErrInvalid     = errors.New("TASK_INVALID")

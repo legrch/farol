@@ -47,7 +47,7 @@ const (
 // The test launch chooses the handoff rights. Without a packaged restricted
 // shell, compose a test producer that refuses every launch before dispatch.
 // This exercises the real admission and grant, never native shell execution.
-const daemonTemporaryFile = "apps/engine/modules/task/infra/clients/codex/process_" + runtime.GOOS + ".go"
+const daemonTemporaryFile = "apps/engine/modules/task/infra/clients/boundary/process_" + runtime.GOOS + ".go"
 
 var switched = []struct {
 	file    string
@@ -75,10 +75,10 @@ func (StandIn) Inspect(_ context.Context, path string) codex.Inspection {
 	return codex.Inspection{Verified: signed, Trusted: signed}
 }
 `},
-	{"apps/engine/boot/container/task.go", "codexclient.NewDaemon(a.home, work, signatureclient.New())", "codexclient.NewDaemon(a.home, work, signatureclient.StandIn{})"},
+	{"apps/engine/boot/container/task.go", "daemonclient.NewDaemon(a.home, work, signatureclient.New())", "daemonclient.NewDaemon(a.home, work, signatureclient.StandIn{})"},
 	{"apps/engine/boot/container/task.go", "Signatures: signatureclient.New(),", "Signatures: signatureclient.StandIn{},"},
 	// The sockets that its links lead to stay in a folder of the case.
-	{daemonTemporaryFile, "package codex\n", "package codex\n\nimport \"os\"\n"},
+	{daemonTemporaryFile, "package boundary\n", "package boundary\n\nimport \"os\"\n"},
 	{daemonTemporaryFile, "const daemonTemporary = ", "var daemonTemporary = os.Getenv(\"HANDOFF_DAEMON_TEMPORARY\")\n\nconst _ = "},
 	{"apps/engine/boot/container/connector.go", "import (\n", "import (\n\t\"os\"\n"},
 	{"apps/engine/boot/container/connector.go", "return s.processes }", `

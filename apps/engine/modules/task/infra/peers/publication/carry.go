@@ -8,7 +8,7 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	sourcepeer "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
-	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 	taskapprovalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
 )
 
@@ -36,12 +36,12 @@ func (c Carrier) Carry(ctx context.Context, facts *sourcepeer.Facts, granted com
 	}
 	if joined != nil && joined.JournalOnly {
 		return &Selection{
-			Journal: codexclient.Published(joined),
+			Journal: selectionclient.Published(joined),
 			Agent:   agent,
 		}, nil
 	}
 	return &Selection{
-		Codex: codexclient.Published(joined),
+		Codex: selectionclient.Published(joined),
 		Agent: agent,
 	}, nil
 }

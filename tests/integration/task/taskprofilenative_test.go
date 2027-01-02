@@ -14,6 +14,7 @@ package task_test
 // This qualifies local Darwin profile/journal composition only. Chat identity,
 // authority and its browser are CPU fixtures; no Chat/Task turn, provider call,
 // process, schema, T0, exposure, installed profile or power-loss proof is supplied.
+
 import (
 	"context"
 	"errors"
@@ -32,6 +33,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/profile"
@@ -147,7 +149,7 @@ func (f *taskProfileNativeFixture) checkPaths(t *testing.T) {
 
 func (f *taskProfileNativeFixture) open(peer wire.Context, chat *container.ChatIngress) (*taskProfileNativeOwner, error) {
 	clients := codexclient.NewNative().Clients
-	clients.New = func(codexclient.ProfileSelection, func(context.Context, task.Binding) error, func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+	clients.New = func(selectionclient.ProfileSelection, func(context.Context, task.Binding) error, func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 		f.built = true
 		return nil, domain.ErrUnavailable
 	}

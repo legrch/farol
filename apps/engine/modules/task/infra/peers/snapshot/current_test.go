@@ -6,12 +6,12 @@ import (
 
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
-	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 )
 
 func TestCurrentRefusesBeforeReadingWithoutAPublication(t *testing.T) {
 	var p Client
-	if got, err := p.Current(t.Context(), "host", "/scratch"); err != domain.ErrUnavailable || got != (codexclient.AuthoritySnapshot{}) {
+	if got, err := p.Current(t.Context(), "host", "/scratch"); err != domain.ErrUnavailable || got != (selectionclient.AuthoritySnapshot{}) {
 		t.Fatal(got, err)
 	}
 }

@@ -9,6 +9,7 @@ import (
 
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/pkg/websocket"
 )
 
 func TestSourceOnlyObserveExactAndUniqueTerminal(t *testing.T) {
@@ -95,7 +96,7 @@ func TestSourceOnlyObserveExactAndUniqueTerminal(t *testing.T) {
 					case "text-not-a-string":
 						item["text"] = 7
 					case "oversized-page":
-						item["text"] = strings.Repeat("x", maxMessageBytes)
+						item["text"] = strings.Repeat("x", websocket.MaxMessageBytes)
 					case "unending-items":
 						itemPages++
 						page := strconv.Itoa(itemPages)

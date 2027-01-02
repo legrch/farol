@@ -18,7 +18,7 @@ service and no second selection engine.
 and grant values: it refuses a source or a measurement with a value of another
 form, adds what was measured beside the saved facts and joins the source with the
 grant. `infra/peers/publication` maps the approval to that grant, asks the source's
-owner through its contract, and shapes the result with `infra/clients/codex` into
+owner through its contract, and shapes the result with `infra/clients/selection` into
 the selection the Computer publication carries. No value of it passes through the
 desktop's wire.
 

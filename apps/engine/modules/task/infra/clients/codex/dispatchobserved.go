@@ -8,6 +8,7 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 )
 
 // DispatchObserved uses the same producer and RPC effects as Dispatch. The
@@ -28,7 +29,7 @@ func (c *Client) DispatchObserved(ctx context.Context, input clientport.Dispatch
 	// gate, after operation ownership and before the one follow-up effect.
 	install := func(ref task.Reference, epoch uint64) {
 		identity, _ := json.Marshal(struct {
-			Selection Selection
+			Selection selectionclient.Selection
 			Operation string
 		}{c.selection, d.Intent.OperationID})
 		route = &eventRoute{

@@ -11,6 +11,7 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	boundaryclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/boundary"
 )
 
 func TestClientCloseWaitsForOriginalLaunchRegistrationAndExit(t *testing.T) {
@@ -252,7 +253,7 @@ func TestClientCloseFailedOriginalLaunchStaysUnknownWithoutReplacement(t *testin
 		t.Run(mode, func(t *testing.T) {
 			p := newClientCloseProcess()
 			p.autoExit = true
-			var process Process
+			var process boundaryclient.Process
 			if mode == "error-with-child" {
 				process = p
 			}

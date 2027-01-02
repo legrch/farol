@@ -193,7 +193,7 @@ const words = new Set(
   machine move probe protocol route scratch slot stop tree wait
   activation chat cli computer install ledger publication read relay
   retirement session
-  descriptor digest exchange failure fake fence limit profile root
+  descriptor digest exchange failure fake fence fields limit page profile root
   contract doc server service unsupported
   cleanup custody guide remove stable stage
   host macho measure mount namespace path platform python scope spawn watchdog

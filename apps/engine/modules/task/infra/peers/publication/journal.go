@@ -8,8 +8,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	gitclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/git"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 )
 
 // Journal is the grant to read the stored work of a binding, under any approval
@@ -62,7 +62,7 @@ func (g *AgentGrants) Journal(ctx context.Context, binding task.Binding) (*capab
 	return &capabilityport.HandoffGrant{
 		ComputerGeneration: first.Grant.Generation,
 		Origin:             origin,
-		Selection:          codexclient.ProfileSelection{Selection: codexclient.Selection{Binding: binding}},
+		Selection:          selectionclient.ProfileSelection{Selection: selectionclient.Selection{Binding: binding}},
 		Authority:          journalOnly{},
 		RecheckJournal:     recheck,
 		ExpiresAt:          from.Add(stopWindow),

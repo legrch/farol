@@ -4,7 +4,7 @@ import (
 	"context"
 
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
-	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 )
 
 type contract interface {
@@ -15,10 +15,10 @@ type contract interface {
 type Client struct {
 	published   contract
 	valid       func(string) bool
-	selectRoute func(publicationpeer.Current) (*codexclient.AuthoritySnapshot, error)
+	selectRoute func(publicationpeer.Current) (*selectionclient.AuthoritySnapshot, error)
 }
 
-func New(published contract, valid func(string) bool, selectRoute func(publicationpeer.Current) (*codexclient.AuthoritySnapshot, error)) Client {
+func New(published contract, valid func(string) bool, selectRoute func(publicationpeer.Current) (*selectionclient.AuthoritySnapshot, error)) Client {
 	return Client{
 		published:   published,
 		valid:       valid,

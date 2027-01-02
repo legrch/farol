@@ -13,6 +13,9 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/pkg/fields"
+	"github.com/legrch/farol/pkg/websocket"
+	"github.com/legrch/farol/tests/support/frame"
 )
 
 func TestSourceOnlyConnectionEpochChangeFencesBeforeMutation(t *testing.T) {
@@ -23,7 +26,7 @@ func TestSourceOnlyConnectionEpochChangeFencesBeforeMutation(t *testing.T) {
 				"method": "account/updated",
 				"params": map[string]any{},
 			})
-			return fixtureSend(conn, 1, raw)
+			return frame.Send(conn, 1, raw)
 		}
 		return nil
 	}
@@ -70,7 +73,7 @@ func TestCreateGoesOnAfterTheRouteNotice(t *testing.T) {
 				"reason":   "workspaceRoutingReady",
 			},
 		})
-		return fixtureSend(conn, 1, raw)
+		return frame.Send(conn, 1, raw)
 	}
 	r, err := c.Create(context.Background(), dispatch(c.selection, "route-known"), func(task.Reference) error { return nil })
 	if err != nil || r.State != task.Known || len(f.seen("turn/start")) != 1 {
@@ -88,7 +91,7 @@ func TestSourceOnlySharedConsentIsUnanswered(t *testing.T) {
 						"method": method,
 						"params": map[string]any{},
 					})
-					return fixtureSend(conn, 1, raw)
+					return frame.Send(conn, 1, raw)
 				}
 				return nil
 			}
@@ -112,19 +115,19 @@ func TestSourceOnlyUnownedServerRequestGetsNoApproval(t *testing.T) {
 			"method": "item/tool/call",
 			"params": map[string]any{},
 		})
-		if err := fixtureSend(conn, 1, raw); err != nil {
+		if err := frame.Send(conn, 1, raw); err != nil {
 			return err
 		}
-		_, reply, err := fixtureRead(r)
+		_, reply, err := frame.Read(r, websocket.MaxMessageBytes)
 		if err != nil {
 			return err
 		}
-		m, err := parse(reply)
+		m, err := fields.Parse(reply)
 		if err != nil {
-			return err
+			return domain.ErrProxyProtocol
 		}
-		e, ok := object(m, "error")
-		answered = equals(m, "id", "unowned-tool") && ok && string(e["code"]) == "-32601"
+		e, ok := fields.Object(m, "error")
+		answered = fields.Equals(m, "id", "unowned-tool") && ok && string(e["code"]) == "-32601"
 		return nil
 	}
 	if _, err := c.Supports(context.Background(), c.selection.Binding); err != nil || !answered {
@@ -138,10 +141,10 @@ func TestSourceOnlyPingUsesMaskedPong(t *testing.T) {
 		if q.method != "model/list" {
 			return nil
 		}
-		if err := fixtureSend(conn, 9, []byte("fixture-ping")); err != nil {
+		if err := frame.Send(conn, 9, []byte("fixture-ping")); err != nil {
 			return err
 		}
-		op, raw, err := fixtureRead(r)
+		op, raw, err := frame.Read(r, websocket.MaxMessageBytes)
 		pong = op == 10 && string(raw) == "fixture-ping"
 		return err
 	}
@@ -169,22 +172,6 @@ func TestMethodAllowlistAndMutationClassification(t *testing.T) {
 	for _, m := range []string{"thread/read", "initialize", "model/list"} {
 		if mutationMethod(m) {
 			t.Fatalf("%s is not a mutation", m)
-		}
-	}
-}
-
-func TestConsentMethodsAndRPCIdentifiers(t *testing.T) {
-	if !consent("applyPatchApproval") || consent("item/tool/call") || consent("") {
-		t.Fatal("consent classification")
-	}
-	for _, id := range []string{`"abc"`, `7`, `-9007199254740991`} {
-		if !rpcID(json.RawMessage(id)) {
-			t.Fatalf("%s refused", id)
-		}
-	}
-	for _, id := range []string{`9007199254740992`, `1.5`, `null`, `{}`, `""`, `"a b"`} {
-		if rpcID(json.RawMessage(id)) {
-			t.Fatalf("%s accepted", id)
 		}
 	}
 }
@@ -373,7 +360,7 @@ func TestSourceOnlyAStopOnlySelectionReachesItsBindingAlone(t *testing.T) {
 // message over the bound ends the connection as well, and proves nothing of the
 // turn that was read.
 func TestSourceOnlyAMessageOverTheBoundIsAPageOnlyAsTheOpenAnswer(t *testing.T) {
-	body := strings.Repeat("x", maxMessageBytes)
+	body := strings.Repeat("x", websocket.MaxMessageBytes)
 	for name, tc := range map[string]struct {
 		message    func(id string) string
 		unreadable bool
@@ -393,7 +380,7 @@ func TestSourceOnlyAMessageOverTheBoundIsAPageOnlyAsTheOpenAnswer(t *testing.T) 
 				if q.method != "thread/items/list" {
 					return nil
 				}
-				if err := fixtureSend(conn, 1, []byte(tc.message(string(q.id)))); err != nil {
+				if err := frame.Send(conn, 1, []byte(tc.message(string(q.id)))); err != nil {
 					return err
 				}
 				return errors.New("the message took the place of the answer")

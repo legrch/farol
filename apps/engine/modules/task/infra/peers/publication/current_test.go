@@ -15,7 +15,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	boundaryclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/boundary"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 )
 
 func TestGrantIsOfThePublicationAsItIsNow(t *testing.T) {
@@ -26,7 +27,7 @@ func TestGrantIsOfThePublicationAsItIsNow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	selected := codexclient.SelectedProfile(grant.Selection).Selection
+	selected := selectionclient.SelectedProfile(grant.Selection).Selection
 	binding := grant.Selection.Binding()
 	if grant.Origin != (codex.ProfileOrigin{
 		ProfileID:         "profile",
@@ -156,7 +157,7 @@ func TestJournalSelectionCannotReachTheProvider(t *testing.T) {
 	g.Control, g.Create = true, true
 	s := carried.Codex
 	carried.Journal, carried.Codex = s, nil
-	s.State = codexclient.AuthorityJournal
+	s.State = selectionclient.AuthorityJournal
 	s.Approved, s.Selection.FullShell = false, false
 	s.ComputerGeneration++
 	s.VerifiedComputerGeneration, s.VerifiedWorkspaceID = 0, ""
@@ -225,14 +226,14 @@ func TestEveryReadOfAGrantMeasuresTheServer(t *testing.T) {
 	g, _, _ := grants(source)
 	made := 0
 	verifier := &verified{}
-	g.Verifier = func() codexclient.SelectionVerifier { made++; return verifier }
+	g.Verifier = func() selectionclient.SelectionVerifier { made++; return verifier }
 	current := func(name string) (*capabilityport.HandoffGrant, task.Binding) {
 		t.Helper()
 		grant, err := g.Current(ctx)
 		if err != nil {
 			t.Fatal(name, err)
 		}
-		if got := codexclient.SelectedProfile(grant.Selection).Selection.Server; got != codexclient.ServerOf(socket) {
+		if got := selectionclient.SelectedProfile(grant.Selection).Selection.Server; got != boundaryclient.ServerOf(socket) {
 			t.Fatal(name, "not the server that listens", got)
 		}
 		return grant, grant.Selection.Binding()

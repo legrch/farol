@@ -2,6 +2,7 @@ package codex
 
 // The real producer, RPC parser, mapper and application run against an in-memory
 // WebSocket peer and journal. No socket, executable, daemon or provider is used.
+
 import (
 	"bufio"
 	"context"
@@ -19,6 +20,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
+	"github.com/legrch/farol/pkg/fields"
+	"github.com/legrch/farol/tests/support/frame"
 )
 
 type eventJournal struct {
@@ -196,7 +199,7 @@ func sendEvent(conn net.Conn, method string, params map[string]any) error {
 	if err != nil {
 		return err
 	}
-	return fixtureSend(conn, 1, raw)
+	return frame.Send(conn, 1, raw)
 }
 func turnParams(turn string, status string) map[string]any {
 	return map[string]any{
@@ -296,7 +299,7 @@ func TestAHungGrantCheckOfAnEventEndsWithTheCallBudget(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					event, err := parse(raw)
+					event, err := fields.Parse(raw)
 					if err != nil {
 						t.Fatal(err)
 					}

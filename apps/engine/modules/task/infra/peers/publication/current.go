@@ -7,7 +7,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	boundaryclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/boundary"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 )
 
 // Current is the grant of the publication as it is now. Without the right to
@@ -25,17 +26,17 @@ func (g Grants) Current(ctx context.Context) (*capabilityport.HandoffGrant, erro
 	if origin == (codex.ProfileOrigin{}) {
 		return nil, domain.ErrUnavailable
 	}
-	read := func(ctx context.Context) (codexclient.AuthoritySnapshot, error) {
+	read := func(ctx context.Context) (selectionclient.AuthoritySnapshot, error) {
 		snapshot, err := g.Publication.Current(ctx, g.HostID, root.Path)
 		if err != nil {
-			return codexclient.AuthoritySnapshot{}, err
+			return selectionclient.AuthoritySnapshot{}, err
 		}
 		if g.Publication.Origin() != origin {
-			return codexclient.AuthoritySnapshot{}, domain.ErrIdentity
+			return selectionclient.AuthoritySnapshot{}, domain.ErrIdentity
 		}
 		// Codex's server is replaced while Farol runs, so every read asks which one
 		// listens now.
-		return snapshot.WithScratchIdentity(root.Device, root.Inode).WithServer(codexclient.ServerOf(snapshot.Selection.SocketPath)), nil
+		return snapshot.WithScratchIdentity(root.Device, root.Inode).WithServer(boundaryclient.ServerOf(snapshot.Selection.SocketPath)), nil
 	}
 	snapshot, err := read(ctx)
 	if err != nil {
@@ -45,7 +46,7 @@ func (g Grants) Current(ctx context.Context) (*capabilityport.HandoffGrant, erro
 	if selected.ApprovalPolicy != "untrusted" && selected.ApprovalPolicy != "on-request" {
 		return nil, domain.ErrUnavailable
 	}
-	authority, err := codexclient.NewSelectionAuthority(codexclient.SelectionAuthorityOptions{
+	authority, err := selectionclient.NewSelectionAuthority(selectionclient.SelectionAuthorityOptions{
 		Selected:    snapshot,
 		ReadCurrent: read,
 		Verifier:    g.Verifier(),
@@ -54,11 +55,11 @@ func (g Grants) Current(ctx context.Context) (*capabilityport.HandoffGrant, erro
 	if err != nil {
 		return nil, domain.ErrUnavailable
 	}
-	if snapshot.State == codexclient.AuthorityJournal {
+	if snapshot.State == selectionclient.AuthorityJournal {
 		return &capabilityport.HandoffGrant{
 			ComputerGeneration: snapshot.ComputerGeneration,
 			Origin:             origin,
-			Selection:          snapshot.Profile(),
+			Selection:          selectionclient.Profile(snapshot),
 			Authority:          authority,
 			RecheckJournal:     authority.RecheckJournal,
 			Sandbox:            selected.Sandbox,
@@ -75,7 +76,7 @@ func (g Grants) Current(ctx context.Context) (*capabilityport.HandoffGrant, erro
 	return &capabilityport.HandoffGrant{
 		ComputerGeneration: snapshot.ComputerGeneration,
 		Origin:             origin,
-		Selection:          snapshot.Profile(),
+		Selection:          selectionclient.Profile(snapshot),
 		Authority:          authority,
 		RecheckJournal:     authority.RecheckJournal,
 		Sandbox:            selected.Sandbox,

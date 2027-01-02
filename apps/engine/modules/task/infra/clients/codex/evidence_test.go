@@ -15,16 +15,17 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/pkg/fields"
 )
 
 // The item shapes are fixtures after what CLI 0.177.4 stored for a scripted
 // model; they qualify no installed schema.
-func evidenceItem(id, kind string, fields map[string]any) any {
+func evidenceItem(id, kind string, properties map[string]any) any {
 	item := map[string]any{
 		"id":   id,
 		"type": kind,
 	}
-	for name, value := range fields {
+	for name, value := range properties {
 		item[name] = value
 	}
 	return map[string]any{
@@ -214,7 +215,7 @@ func TestSourceOnlyEvidenceHoldsReportedCodesNamesAndGaps(t *testing.T) {
 				t.Fatal("history read not exact")
 			}
 			for _, q := range asked {
-				if !equals(q.params, "threadId", completeRef().ThreadID) || !equals(q.params, "turnId", completeRef().TurnID) || !equals(q.params, "sortDirection", "asc") || string(q.params["limit"]) != "10" {
+				if !fields.Equals(q.params, "threadId", completeRef().ThreadID) || !fields.Equals(q.params, "turnId", completeRef().TurnID) || !fields.Equals(q.params, "sortDirection", "asc") || string(q.params["limit"]) != "10" {
 					t.Fatal("history page not as asked")
 				}
 			}
@@ -370,7 +371,7 @@ func TestSourceOnlyEvidenceRefusesAChangeItCannotRead(t *testing.T) {
 // cannot be read.
 func TestSourceOnlyEvidenceRefusesAStatusItCannotRead(t *testing.T) {
 	for _, kind := range []string{"commandExecution", "fileChange"} {
-		for name, fields := range map[string]map[string]any{
+		for name, properties := range map[string]map[string]any{
 			"no status":      {},
 			"null":           {"status": nil},
 			"not a string":   {"status": 7},
@@ -379,8 +380,8 @@ func TestSourceOnlyEvidenceRefusesAStatusItCannotRead(t *testing.T) {
 		} {
 			t.Run(kind+" "+name, func(t *testing.T) {
 				c, f := newEvidenceFixture(t)
-				fields["exitCode"], fields["changes"] = 0, []any{}
-				evidencePages(f, "completed", paged([]any{evidenceItem("item", kind, fields)}))
+				properties["exitCode"], properties["changes"] = 0, []any{}
+				evidencePages(f, "completed", paged([]any{evidenceItem("item", kind, properties)}))
 				got, err := c.Evidence(context.Background(), clientport.EvidenceParams{
 					Binding: c.selection.Binding,
 					At:      completeRef(),
@@ -416,7 +417,7 @@ func TestSourceOnlyEvidenceStopsPagingInTimeToAnswer(t *testing.T) {
 		served := 0
 		read := func(context.Context, string, any) (map[string]json.RawMessage, error) {
 			served++
-			return parse([]byte(fmt.Sprintf(`{"data":[{"turnId":"turn-exact","item":{"id":"reason-%d","type":"reasoning"}}],"nextCursor":"page-%d"}`, served, served)))
+			return fields.Parse([]byte(fmt.Sprintf(`{"data":[{"turnId":"turn-exact","item":{"id":"reason-%d","type":"reasoning"}}],"nextCursor":"page-%d"}`, served, served)))
 		}
 		got, err := readEvidence(context.Background(), read, completeRef(), testSelection().Binding.Writer.Path, func() bool { return served >= test.spentAfter })
 		if err != nil || served != test.pages || !reflect.DeepEqual(got.Gaps, unprovenGaps(task.GapTruncated)) {
@@ -441,7 +442,7 @@ func TestSourceOnlyEvidenceBoundsAreTold(t *testing.T) {
 			t.Fatalf("bounded commands: %d %d %v %v", got.CommandCount, len(got.ReportedCommands), got.Gaps, err)
 		}
 		asked := f.seen("thread/items/list")
-		if len(asked) != 8 || !equals(asked[1].params, "cursor", "page-1") {
+		if len(asked) != 8 || !fields.Equals(asked[1].params, "cursor", "page-1") {
 			t.Fatal("cursor not followed")
 		}
 	})

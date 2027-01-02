@@ -6,8 +6,9 @@ import (
 	"context"
 	"os"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"golang.org/x/sys/unix"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
 // Identify reads the file through one descriptor. The descriptor and the name

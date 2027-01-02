@@ -12,6 +12,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	catalogueclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/catalogue"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
+	"github.com/legrch/farol/pkg/fields"
 )
 
 // observe keeps one look inside the original Client gate/budget and holds it to
@@ -46,8 +49,8 @@ func (c *Client) observe(parent context.Context, b task.Binding, ref task.Refere
 		// Few items at a time only for a handed off task, which only a publication
 		// with the message proof has: what reads a delegated turn asks for as many
 		// calls as ever.
-		limit, pages := pageSize, maxPages
-		if c.message.valid(c.selection) {
+		limit, pages := catalogueclient.PageSize, catalogueclient.MaxPages
+		if selectionclient.ValidMessage(c.message, c.selection) {
 			limit, pages = evidencePageLimit, evidencePageCount
 		}
 		text, err = readFinal(ctx, read, ref, limit, pages)
@@ -107,8 +110,8 @@ func namedThread(ctx context.Context, read historyRead, id string) (map[string]j
 	if err != nil {
 		return nil, err
 	}
-	thread, ok := object(m, "thread")
-	if !ok || !equals(thread, "id", id) {
+	thread, ok := fields.Object(m, "thread")
+	if !ok || !fields.Equals(thread, "id", id) {
 		return nil, domain.ErrUnknown
 	}
 	return thread, nil
@@ -119,7 +122,7 @@ func readThread(ctx context.Context, read historyRead, b task.Binding, id string
 	if err != nil {
 		return err
 	}
-	if !equals(thread, "projectId", b.ProjectID) || !equals(thread, "cwd", b.Writer.Path) || !equals(thread, "model", b.Model) {
+	if !fields.Equals(thread, "projectId", b.ProjectID) || !fields.Equals(thread, "cwd", b.Writer.Path) || !fields.Equals(thread, "model", b.Model) {
 		return domain.ErrUnknown
 	}
 	return nil
@@ -131,41 +134,41 @@ func readTurn(ctx context.Context, read historyRead, ref task.Reference) (task.L
 	ids := map[string]bool{}
 	lifecycle := task.Unknown
 	matches := 0
-	for page := 0; page < maxPages; page++ {
+	for page := 0; page < catalogueclient.MaxPages; page++ {
 		m, err := read(ctx, "thread/turns/list", map[string]any{
 			"threadId":  ref.ThreadID,
 			"cursor":    cursor,
-			"limit":     pageSize,
+			"limit":     catalogueclient.PageSize,
 			"itemsView": "notLoaded",
 		})
 		if err != nil {
 			return task.Unknown, err
 		}
-		rows, ok := array(m, "data", pageSize)
+		rows, ok := fields.Array(m, "data", catalogueclient.PageSize)
 		if !ok {
-			return task.Unknown, protocolError()
+			return task.Unknown, domain.ErrProxyProtocol
 		}
 		for _, raw := range rows {
-			r, err := parse(raw)
+			r, err := fields.Parse(raw)
 			if err != nil {
-				return task.Unknown, err
+				return task.Unknown, domain.ErrProxyProtocol
 			}
-			id, ok := str(r, "id")
+			id, ok := fields.Text(r, "id")
 			if !ok || !codex.Identifier(id) || ids[id] {
-				return task.Unknown, protocolError()
+				return task.Unknown, domain.ErrProxyProtocol
 			}
 			ids[id] = true
 			if id == ref.TurnID {
 				lifecycle, ok = turnLifecycle(r)
 				if !ok {
-					return task.Unknown, protocolError()
+					return task.Unknown, domain.ErrProxyProtocol
 				}
 				matches++
 			}
 		}
-		n, done, ok := next(m)
+		n, done, ok := fields.Next(m)
 		if !ok {
-			return task.Unknown, protocolError()
+			return task.Unknown, domain.ErrProxyProtocol
 		}
 		if done {
 			if matches == 1 {
@@ -174,18 +177,18 @@ func readTurn(ctx context.Context, read historyRead, ref task.Reference) (task.L
 			return task.Unknown, domain.ErrUnknown
 		}
 		if seen[n] {
-			return task.Unknown, protocolError()
+			return task.Unknown, domain.ErrProxyProtocol
 		}
 		seen[n] = true
 		cursor = n
 	}
-	return task.Unknown, protocolError()
+	return task.Unknown, domain.ErrProxyProtocol
 }
 
 // errFinalUnreadable says that the items of a completed turn give no one final
 // answer within the client's bounds. It never leaves the client, so it has no
 // code of its own.
-var errFinalUnreadable = fmt.Errorf("%w", errProtocol)
+var errFinalUnreadable = fmt.Errorf("%w", domain.ErrProxyProtocol)
 
 // pagingWindow is the shortest call that reserves time for final checks.
 const pagingWindow = callBudget / 4
@@ -225,29 +228,29 @@ func readFinal(ctx context.Context, read historyRead, ref task.Reference, limit,
 		if err != nil {
 			return "", err
 		}
-		rows, ok := array(m, "data", limit)
+		rows, ok := fields.Array(m, "data", limit)
 		if !ok {
-			return "", protocolError()
+			return "", domain.ErrProxyProtocol
 		}
 		for _, raw := range rows {
-			r, err := parse(raw)
+			r, err := fields.Parse(raw)
 			if err != nil {
-				return "", err
+				return "", domain.ErrProxyProtocol
 			}
-			item, ok := object(r, "item")
-			id, haveID := str(item, "id")
-			if !equals(r, "turnId", ref.TurnID) || !ok || !haveID || !codex.Identifier(id) || ids[id] {
-				return "", protocolError()
+			item, ok := fields.Object(r, "item")
+			id, haveID := fields.Text(item, "id")
+			if !fields.Equals(r, "turnId", ref.TurnID) || !ok || !haveID || !codex.Identifier(id) || ids[id] {
+				return "", domain.ErrProxyProtocol
 			}
 			ids[id] = true
 			// A saved output left out of an entry is not all of what was said.
-			if equals(item, "type", "agentMessage") && bytes.Equal(r["outputDeferred"], []byte("true")) {
+			if fields.Equals(item, "type", "agentMessage") && bytes.Equal(r["outputDeferred"], []byte("true")) {
 				return "", errFinalUnreadable
 			}
-			if equals(item, "type", "agentMessage") && equals(item, "phase", "final_answer") {
-				s, ok := str(item, "text")
+			if fields.Equals(item, "type", "agentMessage") && fields.Equals(item, "phase", "final_answer") {
+				s, ok := fields.Text(item, "text")
 				if !ok {
-					return "", protocolError()
+					return "", domain.ErrProxyProtocol
 				}
 				if !task.Text(s, maxResultBytes) {
 					return "", errFinalUnreadable
@@ -256,9 +259,9 @@ func readFinal(ctx context.Context, read historyRead, ref task.Reference, limit,
 				text = s
 			}
 		}
-		n, done, ok := next(m)
+		n, done, ok := fields.Next(m)
 		if !ok {
-			return "", protocolError()
+			return "", domain.ErrProxyProtocol
 		}
 		if done {
 			if matches == 1 {
@@ -267,7 +270,7 @@ func readFinal(ctx context.Context, read historyRead, ref task.Reference, limit,
 			return "", errFinalUnreadable
 		}
 		if seen[n] {
-			return "", protocolError()
+			return "", domain.ErrProxyProtocol
 		}
 		seen[n] = true
 		cursor = n

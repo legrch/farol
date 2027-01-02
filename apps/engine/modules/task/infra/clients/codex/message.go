@@ -11,6 +11,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	catalogueclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/catalogue"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
+	"github.com/legrch/farol/pkg/fields"
 )
 
 // steerWitness exists only inside the original dispatch gate of a steer or an
@@ -39,14 +42,14 @@ func (c *Client) Message(parent context.Context, d clientport.Dispatch, progress
 		}},
 	}
 	// Named as a start is, so that FindSteering can tell a message whose reply was lost.
-	if c.message.valid(c.selection) {
+	if selectionclient.ValidMessage(c.message, c.selection) {
 		nameMessage(params, i)
 	}
 	return c.control(parent, d, progress, turnControl{
 		valid:        i.Action == task.Message && task.Text(d.Message, 8192) && strings.TrimSpace(d.Message) != "",
 		method:       "turn/steer",
 		params:       params,
-		acknowledged: func(m map[string]json.RawMessage) bool { return equals(m, "turnId", i.Expected.TurnID) },
+		acknowledged: func(m map[string]json.RawMessage) bool { return fields.Equals(m, "turnId", i.Expected.TurnID) },
 	})
 }
 
@@ -180,23 +183,23 @@ func (c *Client) activeTurn(ctx context.Context, ref task.Reference) bool {
 	cursors := map[string]bool{}
 	ids := map[string]bool{}
 	active := ""
-	for page := 0; page < maxPages; page++ {
+	for page := 0; page < catalogueclient.MaxPages; page++ {
 		m, err := c.rpc(ctx, "thread/turns/list", map[string]any{
 			"threadId":  ref.ThreadID,
 			"cursor":    cursor,
-			"limit":     pageSize,
+			"limit":     catalogueclient.PageSize,
 			"itemsView": "notLoaded",
 		})
 		if err != nil {
 			return false
 		}
-		rows, ok := array(m, "data", pageSize)
+		rows, ok := fields.Array(m, "data", catalogueclient.PageSize)
 		if !ok {
 			return false
 		}
 		for _, raw := range rows {
-			row, err := parse(raw)
-			id, haveID := str(row, "id")
+			row, err := fields.Parse(raw)
+			id, haveID := fields.Text(row, "id")
 			lifecycle, valid := turnLifecycle(row)
 			if err != nil || !haveID || !codex.Identifier(id) || ids[id] || !valid {
 				return false
@@ -209,7 +212,7 @@ func (c *Client) activeTurn(ctx context.Context, ref task.Reference) bool {
 				active = id
 			}
 		}
-		nextCursor, done, valid := next(m)
+		nextCursor, done, valid := fields.Next(m)
 		if !valid {
 			return false
 		}
@@ -232,13 +235,13 @@ func (c *Client) activeTurn(ctx context.Context, ref task.Reference) bool {
 // Without it no age is known and another running turn says nothing, nor does a turn
 // that this client cannot read: a stop is never refused for good over either.
 func (c *Client) runningTurn(ctx context.Context, ref task.Reference) bool {
-	ordered := c.followup.valid(c.selection)
+	ordered := selectionclient.ValidFollowup(c.followup, c.selection)
 	var cursor any
-	for range maxPages {
+	for range catalogueclient.MaxPages {
 		params := map[string]any{
 			"threadId":  ref.ThreadID,
 			"cursor":    cursor,
-			"limit":     pageSize,
+			"limit":     catalogueclient.PageSize,
 			"itemsView": "notLoaded",
 		}
 		if ordered {
@@ -248,13 +251,13 @@ func (c *Client) runningTurn(ctx context.Context, ref task.Reference) bool {
 		if err != nil {
 			return false
 		}
-		rows, ok := array(m, "data", pageSize)
+		rows, ok := fields.Array(m, "data", catalogueclient.PageSize)
 		if !ok {
 			return false
 		}
 		for _, raw := range rows {
-			row, err := parse(raw)
-			id, named := str(row, "id")
+			row, err := fields.Parse(raw)
+			id, named := fields.Text(row, "id")
 			if err != nil || !named || !codex.Identifier(id) {
 				continue
 			}
@@ -267,7 +270,7 @@ func (c *Client) runningTurn(ctx context.Context, ref task.Reference) bool {
 				return false
 			}
 		}
-		nextCursor, done, valid := next(m)
+		nextCursor, done, valid := fields.Next(m)
 		if done || !valid {
 			return false
 		}

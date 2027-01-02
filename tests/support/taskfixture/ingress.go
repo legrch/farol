@@ -3,6 +3,7 @@ package taskfixture
 // Source-only aggregate: shipping Owner and concrete Codex Client; existing
 // atomic memory backing port and a strict net.Pipe RPC script.
 // No native socket/process, filesystem qualification, account or inference.
+
 import (
 	"bufio"
 	"context"
@@ -25,7 +26,9 @@ import (
 	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	boundaryclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/boundary"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 )
 
@@ -41,7 +44,7 @@ type TaskIngressTestTurn struct {
 }
 
 type TaskIngressTestPipe struct {
-	Selection           codexclient.Selection
+	Selection           selectionclient.Selection
 	Mu                  sync.Mutex
 	Requests            []TaskIngressTestRPC
 	ReplyError          string
@@ -70,14 +73,14 @@ func (p *taskIngressTestProcess) Wait(ctx context.Context) error {
 	}
 }
 
-func (f *TaskIngressTestPipe) Verify(ctx context.Context, s codexclient.Selection) error {
+func (f *TaskIngressTestPipe) Verify(ctx context.Context, s selectionclient.Selection) error {
 	if ctx.Err() != nil || s != f.Selection {
 		return domain.ErrIdentity
 	}
 	return nil // A matching scripted value is not a native qualification.
 }
 
-func (f *TaskIngressTestPipe) Launch(ctx context.Context, s codexclient.Selection) (codexclient.Process, error) {
+func (f *TaskIngressTestPipe) Launch(ctx context.Context, s selectionclient.Selection) (boundaryclient.Process, error) {
 	if err := f.Verify(ctx, s); err != nil {
 		return nil, err
 	}
@@ -445,7 +448,7 @@ type TaskIngressTestFixture struct {
 	Pipe      *TaskIngressTestPipe
 }
 
-func TaskIngressTestSetupProfile(t *testing.T, drop bool, profile string, options ...func(*codexclient.Selection)) *TaskIngressTestFixture {
+func TaskIngressTestSetupProfile(t *testing.T, drop bool, profile string, options ...func(*selectionclient.Selection)) *TaskIngressTestFixture {
 	t.Helper()
 	now := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
 	b := task.Binding{
@@ -471,7 +474,7 @@ func TaskIngressTestSetupProfile(t *testing.T, drop bool, profile string, option
 		Effort:       "high",
 		ConfigDigest: strings.Repeat("a", 64),
 	}
-	selected := codexclient.Selection{
+	selected := selectionclient.Selection{
 		Binding:           b,
 		ExecutablePath:    "/fixture/bin/codex",
 		ExecutableSHA256:  strings.Repeat("b", 64),
@@ -501,10 +504,10 @@ func TaskIngressTestSetupProfile(t *testing.T, drop bool, profile string, option
 		RecheckDispatch: func(ctx context.Context, intent task.Intent) error {
 			return a.Recheck(ctx, intent.Binding)
 		},
-		Followup: codexclient.FollowupQualification{
+		Followup: selectionclient.FollowupQualification{
 			Selection: selected,
-			Witness: codexclient.FollowupSchemaWitness{
-				Kind:             codexclient.FollowupSchemaKind,
+			Witness: selectionclient.FollowupSchemaWitness{
+				Kind:             selectionclient.FollowupSchemaKind,
 				Protocol:         selected.Protocol,
 				BaseSchemaSHA256: selected.SchemaSHA256,
 				SchemaSHA256:     strings.Repeat("d", 64),

@@ -98,7 +98,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "task.go-daemon",
-      "apps/engine/modules/task/infra/clients/codex/daemon.go",
+      "apps/engine/modules/task/infra/clients/daemon/daemon.go",
       "Daemon.command",
       "go.CommandContext",
       "host.Executable",
@@ -106,7 +106,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "task.go-route-proxy",
-      "apps/engine/modules/task/infra/clients/codex/session.go",
+      "apps/engine/modules/task/infra/clients/daemon/session.go",
       "connection.start",
       "go.Command",
       "c.host.Executable",
@@ -122,7 +122,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "task.go-proxy",
-      "apps/engine/modules/task/infra/clients/codex/process.go",
+      "apps/engine/modules/task/infra/clients/boundary/process.go",
       "nativeBoundary.Launch",
       "go.Command",
       "s.ExecutablePath",

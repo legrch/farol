@@ -10,6 +10,10 @@ import (
 	"sync/atomic"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
+	boundaryclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/boundary"
+	catalogueclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/catalogue"
+	"github.com/legrch/farol/pkg/fields"
+	"github.com/legrch/farol/pkg/websocket"
 )
 
 type reply struct {
@@ -18,8 +22,8 @@ type reply struct {
 }
 type proxy struct {
 	notification func(map[string]json.RawMessage) error
-	process      Process
-	ws           *websocket
+	process      boundaryclient.Process
+	ws           *websocket.Conn
 	once         sync.Once
 	lost         atomic.Bool
 	// oversized says that the connection was lost to an answer over the bound, to
@@ -34,10 +38,10 @@ type proxy struct {
 	pending   chan reply
 }
 
-func newProxy(p Process) *proxy {
+func newProxy(p boundaryclient.Process) *proxy {
 	return &proxy{
 		process: p,
-		ws:      newWebsocket(p),
+		ws:      websocket.New(p, domain.ErrProxyProtocol),
 		done:    make(chan struct{}),
 		nextID:  1,
 	}
@@ -47,7 +51,7 @@ func (p *proxy) fail() {
 }
 func (p *proxy) connect(ctx context.Context, home string) error {
 	ready := make(chan error, 1)
-	go func() { ready <- p.ws.handshake() }()
+	go func() { ready <- p.ws.Handshake("/rpc", "codex-app-server") }()
 	select {
 	case err := <-ready:
 		if err != nil {
@@ -68,11 +72,11 @@ func (p *proxy) connect(ctx context.Context, home string) error {
 		},
 		"capabilities": map[string]any{"experimentalApi": true},
 	})
-	if err != nil || !equals(m, "codexHome", home) || !equals(m, "platformFamily", "unix") || !equals(m, "platformOs", "macos") {
+	if err != nil || !fields.Equals(m, "codexHome", home) || !fields.Equals(m, "platformFamily", "unix") || !fields.Equals(m, "platformOs", "macos") {
 		p.fail()
 		return domain.ErrUnavailable
 	}
-	if _, ok := str(m, "userAgent"); !ok {
+	if _, ok := fields.Text(m, "userAgent"); !ok {
 		p.fail()
 		return domain.ErrUnavailable
 	}
@@ -133,7 +137,7 @@ func (p *proxy) requestChecked(ctx context.Context, method string, params any, b
 		"method": method,
 		"params": params,
 	})
-	if err != nil || len(raw) > maxMessageBytes {
+	if err != nil || len(raw) > websocket.MaxMessageBytes {
 		p.fail()
 		return nil, domain.ErrUnknown
 	}
@@ -166,7 +170,7 @@ func (p *proxy) sendChecked(ctx context.Context, raw []byte, beforeWrite func() 
 	}
 	written := make(chan error, 1)
 	go func() {
-		written <- p.ws.sendChecked(1, raw, func() error {
+		written <- p.ws.SendChecked(1, raw, func() error {
 			// A cancelled/lost request queued behind the write lock must never
 			// write later, even if the outer send already returned unknown.
 			if ctx.Err() != nil || p.lost.Load() {
@@ -197,13 +201,6 @@ func (p *proxy) sendChecked(ctx context.Context, raw []byte, beforeWrite func() 
 		return domain.ErrUnknown
 	}
 }
-func consent(method string) bool {
-	switch method {
-	case "item/commandExecution/requestApproval", "item/fileChange/requestApproval", "item/permissions/requestApproval", "item/tool/requestUserInput", "mcpServer/elicitation/request", "execCommandApproval", "applyPatchApproval":
-		return true
-	}
-	return false
-}
 
 const accountUpdated = "account/updated"
 
@@ -215,30 +212,30 @@ func accountChanged(method string, params json.RawMessage) bool {
 	if method != accountUpdated {
 		return method == "account/login/completed"
 	}
-	notice, err := parse(params)
+	notice, err := fields.Parse(params)
 	if err != nil {
 		return true
 	}
-	reason, _ := str(notice, "reason")
+	reason, _ := fields.Text(notice, "reason")
 	return reason != "workspaceRoutingReady"
 }
 
 func (p *proxy) receive() {
 	for {
-		raw, err := p.ws.receive()
+		raw, err := p.ws.Receive(domain.ErrProxyClosed)
 		if err != nil {
-			var over oversize
-			p.oversized.Store(errors.As(err, &over) && p.answers(over.head))
+			var over websocket.Oversize
+			p.oversized.Store(errors.As(err, &over) && p.answers(over.Head))
 			p.fail()
 			return
 		}
-		m, err := parse(raw)
+		m, err := fields.Parse(raw)
 		if err != nil {
 			p.fail()
 			return
 		}
 		id, hasID := m["id"]
-		method, hasMethod := str(m, "method")
+		method, hasMethod := fields.Text(m, "method")
 		_, methodField := m["method"]
 		_, hasResult := m["result"]
 		_, hasError := m["error"]
@@ -247,13 +244,13 @@ func (p *proxy) receive() {
 			return
 		}
 		if hasID && hasMethod {
-			if hasResult || hasError || !rpcID(id) {
+			if hasResult || hasError || !catalogueclient.RPCID(id) {
 				p.fail()
 				return
 			}
 			// No ownership of another client's consent request. Do not reply or
 			// retain its params; no approval, token refresh or user-input route.
-			if consent(method) {
+			if catalogueclient.Consent(method) {
 				continue
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), callBudget)
@@ -310,7 +307,7 @@ func (p *proxy) receive() {
 			ch <- reply{err: domain.ErrUnknown}
 			return
 		}
-		out, err := parse(m["result"])
+		out, err := fields.Parse(m["result"])
 		if err != nil {
 			p.fail()
 			ch <- reply{err: domain.ErrUnknown}
@@ -336,12 +333,4 @@ func (p *proxy) answers(head []byte) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.pending != nil && said == [4]json.Token{json.Delim('{'), "id", json.Number(strconv.FormatUint(p.pendingID, 10)), "result"}
-}
-func rpcID(raw json.RawMessage) bool {
-	var s string
-	if json.Unmarshal(raw, &s) == nil {
-		return token(s, 128)
-	}
-	n, err := strconv.ParseInt(string(raw), 10, 64)
-	return err == nil && n >= -9007199254740991 && n <= 9007199254740991
 }

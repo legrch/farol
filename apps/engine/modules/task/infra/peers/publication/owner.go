@@ -7,7 +7,8 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	boundaryclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/boundary"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 )
 
 const (
@@ -28,7 +29,7 @@ type Owners struct {
 	// of the file and the witness of its interrupt. Without one, nil or false,
 	// the proof of the remembered read stands. It speaks of the Codex of the
 	// settings, so it is asked of a read of the saved route alone.
-	Measured func() (executableSHA256 string, interrupt codexclient.InterruptSchemaWitness, held bool)
+	Measured func() (executableSHA256 string, interrupt selectionclient.InterruptSchemaWitness, held bool)
 	// Reach gives what finds the shared server for a task of which nothing that
 	// can stop it is remembered. It may be made on its first use. Nil looks for
 	// none.
@@ -84,12 +85,12 @@ func (o Owners) stopOnly(ctx context.Context, binding task.Binding) *capabilityp
 	if !ok {
 		return nil
 	}
-	read := func(context.Context) (codexclient.AuthoritySnapshot, error) { return o.cut(binding, from) }
+	read := func(context.Context) (selectionclient.AuthoritySnapshot, error) { return o.cut(binding, from) }
 	selected, err := o.cut(binding, from)
 	if err != nil {
 		return nil
 	}
-	selection, construct := codexclient.ProfileCurrent(codexclient.SelectionAuthorityOptions{
+	selection, construct := selectionclient.ProfileCurrent(selectionclient.SelectionAuthorityOptions{
 		Selected:    selected,
 		ReadCurrent: read,
 		Verifier:    o.Grants.Verifier(),
@@ -120,8 +121,8 @@ func (o Owners) stopOnly(ctx context.Context, binding task.Binding) *capabilityp
 // none: Codex is written to only under the binding the task was started with. The
 // authority refuses a witness that does not cover the schema, and its verifier
 // measures the file at every use.
-func (o Owners) cut(binding task.Binding, from time.Time) (codexclient.AuthoritySnapshot, error) {
-	var none codexclient.AuthoritySnapshot
+func (o Owners) cut(binding task.Binding, from time.Time) (selectionclient.AuthoritySnapshot, error) {
+	var none selectionclient.AuthoritySnapshot
 	read, made, ok := o.Grants.Retained.of(binding)
 	if !ok || read.Selection.Binding != binding {
 		return none, domain.ErrUnavailable
@@ -136,7 +137,7 @@ func (o Owners) cut(binding task.Binding, from time.Time) (codexclient.Authority
 		}
 	}
 	read.Selection.GrantedAt, read.Selection.ExpiresAt, read.Selection.StopOnly = from, from.Add(stopWindow), true
-	switch now := codexclient.ServerOf(read.Selection.SocketPath); {
+	switch now := boundaryclient.ServerOf(read.Selection.SocketPath); {
 	case made == saved:
 		// The turn is stopped at the server that listens now, not at the remembered one.
 		read.Selection.Server = now
@@ -145,8 +146,8 @@ func (o Owners) cut(binding task.Binding, from time.Time) (codexclient.Authority
 	}
 	// The two are left out here, not found missing: of a lost message or turn
 	// this selection knows nothing, which is not that Codex has none.
-	read.Followup, read.Message, read.Measured = codexclient.FollowupQualification{}, codexclient.MessageQualification{}, false
-	read.Interrupt = codexclient.InterruptQualification{
+	read.Followup, read.Message, read.Measured = selectionclient.FollowupQualification{}, selectionclient.MessageQualification{}, false
+	read.Interrupt = selectionclient.InterruptQualification{
 		Selection: read.Selection,
 		Witness:   proof,
 	}

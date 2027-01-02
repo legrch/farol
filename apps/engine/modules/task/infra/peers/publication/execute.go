@@ -10,7 +10,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
-	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	boundaryclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/boundary"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 )
 
 // Execute is the grant of work on the candidate under the publication as it is
@@ -29,8 +30,8 @@ func (g *AgentGrants) Execute(ctx context.Context, candidate publication.Candida
 		return nil, classified(err)
 	}
 	from := g.from()
-	read := func(ctx context.Context) (codexclient.AuthoritySnapshot, error) {
-		var none codexclient.AuthoritySnapshot
+	read := func(ctx context.Context) (selectionclient.AuthoritySnapshot, error) {
+		var none selectionclient.AuthoritySnapshot
 		facts, err := g.fit(ctx, origin, candidate)
 		if err != nil {
 			return none, err
@@ -47,7 +48,7 @@ func (g *AgentGrants) Execute(ctx context.Context, candidate publication.Candida
 		return g.composed(candidate, from, scratch), nil
 	}
 	snapshot := g.composed(candidate, from, root)
-	authority, err := codexclient.NewSelectionAuthority(codexclient.SelectionAuthorityOptions{
+	authority, err := selectionclient.NewSelectionAuthority(selectionclient.SelectionAuthorityOptions{
 		Selected:    snapshot,
 		ReadCurrent: read,
 		Verifier:    g.Verifier(),
@@ -61,7 +62,7 @@ func (g *AgentGrants) Execute(ctx context.Context, candidate publication.Candida
 	return &capabilityport.HandoffGrant{
 		ComputerGeneration: snapshot.ComputerGeneration,
 		Origin:             origin,
-		Selection:          snapshot.Profile(),
+		Selection:          selectionclient.Profile(snapshot),
 		Authority:          authority,
 		RecheckJournal:     authority.RecheckJournal,
 		Sandbox:            selected.Sandbox,
@@ -100,7 +101,7 @@ func (g *AgentGrants) fit(ctx context.Context, origin codex.ProfileOrigin, candi
 		return none, domain.ErrIdentity
 	// The proven server has to be the one at the path still: a replaced one ends
 	// the grant, and the next look prepares anew.
-	case candidate.Server == (codex.ServerIdentity{}), codexclient.ServerOf(candidate.Socket) != candidate.Server:
+	case candidate.Server == (codex.ServerIdentity{}), boundaryclient.ServerOf(candidate.Socket) != candidate.Server:
 		return none, domain.ErrIdentity
 	case candidate.Program.Joined().Delegable() != nil:
 		return none, domain.ErrUnavailable
@@ -110,7 +111,7 @@ func (g *AgentGrants) fit(ctx context.Context, origin codex.ProfileOrigin, candi
 
 // composed is the snapshot of the candidate over the window, with the server
 // that was proven for it.
-func (g *AgentGrants) composed(candidate publication.Candidate, from time.Time, scratch repoport.Scratch) codexclient.AuthoritySnapshot {
+func (g *AgentGrants) composed(candidate publication.Candidate, from time.Time, scratch repoport.Scratch) selectionclient.AuthoritySnapshot {
 	program := candidate.Program.Joined()
 	control := func(kind string, witness codex.Witness) *publication.Control {
 		return &publication.Control{
@@ -141,7 +142,7 @@ func (g *AgentGrants) composed(candidate publication.Candidate, from time.Time, 
 		GrantComputerGeneration:    candidate.ComputerGeneration,
 		VerifiedComputerGeneration: candidate.ComputerGeneration,
 		VerifiedWorkspaceID:        candidate.Binding.WorkspaceID,
-		Access:                     string(codexclient.WorkspaceWrite),
+		Access:                     string(selectionclient.WorkspaceWrite),
 		Measured:                   true,
 		Message:                    control(codex.MessageKind, program.Message),
 		Interrupt:                  control(codex.InterruptKind, program.Interrupt),
@@ -154,6 +155,6 @@ func (g *AgentGrants) composed(candidate publication.Candidate, from time.Time, 
 			SchemaSHA256:     program.Followup.SchemaSHA256,
 		}
 	}
-	return codexclient.Published(composed).WithRoute(g.HostID, scratch.Path).
+	return selectionclient.Published(composed).WithRoute(g.HostID, scratch.Path).
 		WithScratchIdentity(scratch.Device, scratch.Inode).WithServer(candidate.Server)
 }

@@ -15,6 +15,8 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/pkg/fields"
+	"github.com/legrch/farol/tests/support/frame"
 )
 
 func TestSourceOnlySelectedCreateAndObserve(t *testing.T) {
@@ -42,19 +44,19 @@ func TestSourceOnlySelectedCreateAndObserve(t *testing.T) {
 	}
 	start := f.seen("thread/start")[0].params
 	turn := f.seen("turn/start")[0].params
-	if !equals(start, "projectId", c.selection.Binding.ProjectID) || !equals(start, "cwd", c.selection.Binding.Writer.Path) || !equals(start, "model", c.selection.Binding.Model) {
+	if !fields.Equals(start, "projectId", c.selection.Binding.ProjectID) || !fields.Equals(start, "cwd", c.selection.Binding.Writer.Path) || !fields.Equals(start, "model", c.selection.Binding.Model) {
 		t.Fatal("thread route not exact")
 	}
-	if fallback, ok := boolean(start, "allowProviderModelFallback"); !ok || fallback {
+	if fallback, ok := fields.Bool(start, "allowProviderModelFallback"); !ok || fallback {
 		t.Fatal("model fallback enabled")
 	}
-	if ephemeral, ok := boolean(start, "ephemeral"); !ok || ephemeral {
+	if ephemeral, ok := fields.Bool(start, "ephemeral"); !ok || ephemeral {
 		t.Fatal("persistent thread not requested")
 	}
-	policy, ok := object(turn, "sandboxPolicy")
-	network, haveNetwork := boolean(policy, "networkAccess")
-	roots, haveRoots := array(policy, "writableRoots", 1)
-	if !equals(turn, "threadId", "thread-exact") || !equals(turn, "effort", "high") || !ok || !haveNetwork || network || !haveRoots || string(roots[0]) != `"/fixture/writer"` {
+	policy, ok := fields.Object(turn, "sandboxPolicy")
+	network, haveNetwork := fields.Bool(policy, "networkAccess")
+	roots, haveRoots := fields.Array(policy, "writableRoots", 1)
+	if !fields.Equals(turn, "threadId", "thread-exact") || !fields.Equals(turn, "effort", "high") || !ok || !haveNetwork || network || !haveRoots || string(roots[0]) != `"/fixture/writer"` {
 		t.Fatal("turn policy not exact")
 	}
 	o, err := c.Observe(context.Background(), clientport.ObserveParams{
@@ -189,7 +191,7 @@ func TestSourceOnlyRPCErrorAfterPossibleMutationIsUnknown(t *testing.T) {
 				"message": "synthetic source-only error",
 			},
 		})
-		if err := fixtureSend(conn, 1, raw); err != nil {
+		if err := frame.Send(conn, 1, raw); err != nil {
 			return err
 		}
 		return errors.New("fixture completed its error response")
@@ -246,12 +248,55 @@ func TestSourceOnlyHandoffUsesTheExactReadOnlySandbox(t *testing.T) {
 				t.Fatal(r, err, len(threads), len(turns))
 			}
 			thread, turn := threads[0].params, turns[0].params
-			policy, ok := object(turn, "sandboxPolicy")
-			network, explicit := boolean(policy, "networkAccess")
-			if !equals(thread, "sandbox", "read-only") || !equals(thread, "approvalPolicy", "on-request") ||
-				!equals(turn, "approvalPolicy", "on-request") || !equals(turn, "clientUserMessageId", d.Intent.OperationID) ||
-				!ok || !equals(policy, "type", "readOnly") || !explicit || network || len(policy) != 2 {
+			policy, ok := fields.Object(turn, "sandboxPolicy")
+			network, explicit := fields.Bool(policy, "networkAccess")
+			if !fields.Equals(thread, "sandbox", "read-only") || !fields.Equals(thread, "approvalPolicy", "on-request") ||
+				!fields.Equals(turn, "approvalPolicy", "on-request") || !fields.Equals(turn, "clientUserMessageId", d.Intent.OperationID) ||
+				!ok || !fields.Equals(policy, "type", "readOnly") || !explicit || network || len(policy) != 2 {
 				t.Fatal("read-only handoff changed its execution limits")
+			}
+		})
+	}
+}
+
+func TestSourceOnlyWebSocketPostEffectReadFailureNeverResends(t *testing.T) {
+	for name, raw := range map[string][]byte{
+		"noncanonical-16": {0x81, 126, 0, 125},
+		"truncated-64":    {0x81, 127, 0, 0, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, f := newFixture(t)
+			f.beforeReply = func(q fixtureRequest, conn net.Conn, _ *bufio.Reader) error {
+				if q.method != "turn/start" {
+					return nil
+				}
+				if err := frame.WriteAll(conn, raw); err != nil {
+					return err
+				}
+				return errors.New("source-only post-effect reply failure")
+			}
+			d := dispatch(c.selection, "post-effect-frame-failure")
+			r, err := c.Create(context.Background(), d, func(task.Reference) error { return nil })
+			if err != nil || r.State != task.Uncertain || r.Reference != (task.Reference{ThreadID: "thread-exact"}) {
+				t.Fatalf("failed acknowledgement misclassified: %+v %v", r, err)
+			}
+			for _, id := range []string{"post-effect-frame-failure", "other-after-frame-failure"} {
+				again, err := c.Create(context.Background(), dispatch(c.selection, id), func(task.Reference) error { t.Fatal("late effect callback"); return nil })
+				if err != nil || again.State != task.Uncertain {
+					t.Fatalf("read failure enabled dispatch: %+v %v", again, err)
+				}
+			}
+			if _, err := c.Supports(context.Background(), c.selection.Binding); !errors.Is(err, domain.ErrUnavailable) {
+				t.Fatal("connection failure did not fence capability", err)
+			}
+			if _, err := c.Observe(context.Background(), clientport.ObserveParams{
+				Binding: c.selection.Binding,
+				At:      completeRef(),
+			}); !errors.Is(err, domain.ErrUnknown) {
+				t.Fatal("connection failure produced observation", err)
+			}
+			if f.launches.Load() != 1 || len(f.seen("thread/start")) != 1 || len(f.seen("turn/start")) != 1 || len(f.seen("thread/read")) != 0 {
+				t.Fatal("post-effect read failure reopened a proxy or sent another effect")
 			}
 		})
 	}

@@ -5,6 +5,7 @@ package task_test
 // Codex RPC client are real; the journal, the grant's authority and the provider
 // behind a net.Pipe stay controlled. Withdrawal of the participant that made the
 // call stands where withdrawal of the Chat parent stands there.
+
 import (
 	"context"
 	"errors"
@@ -26,6 +27,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/tests/support/taskfixture"
 )
@@ -55,7 +57,7 @@ func taskHandoffSetup(t *testing.T, drop bool) *taskHandoffFixture {
 func taskHandoffOver(t *testing.T, over *taskProfileTestFixture) *taskHandoffFixture {
 	t.Helper()
 	f := &taskHandoffFixture{taskProfileTestFixture: over}
-	f.profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+	f.profile.clients.New = func(selected selectionclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 		selection := selected.Selection
 		return codexclient.New(codexclient.Options{
 			Selection:       selection,
@@ -67,10 +69,10 @@ func taskHandoffOver(t *testing.T, over *taskProfileTestFixture) *taskHandoffFix
 			RecheckDispatch: dispatch,
 		})
 	}
-	message := codexclient.MessageQualification{
+	message := selectionclient.MessageQualification{
 		Selection: f.input.Selection,
-		Witness: codexclient.MessageSchemaWitness{
-			Kind:             codexclient.MessageSchemaKind,
+		Witness: selectionclient.MessageSchemaWitness{
+			Kind:             selectionclient.MessageSchemaKind,
 			Protocol:         f.input.Selection.Protocol,
 			BaseSchemaSHA256: f.input.Selection.SchemaSHA256,
 			SchemaSHA256:     strings.Repeat("9", 64),
@@ -82,7 +84,7 @@ func taskHandoffOver(t *testing.T, over *taskProfileTestFixture) *taskHandoffFix
 			BackendGeneration: f.profile.peer.BackendGeneration,
 			OwnerID:           "owner",
 		},
-		Selection: codexclient.ProfileSelection{
+		Selection: selectionclient.ProfileSelection{
 			Selection: f.input.Selection,
 			Followup:  f.input.Followup,
 			Message:   message,
@@ -163,7 +165,7 @@ func (f *taskHandoffFixture) wrote(t *testing.T, threads, turns int) {
 // on, with the boundary itself to call.
 func (f *taskHandoffFixture) hooked(hook func(context.Context, task.Intent, func(context.Context, task.Intent) error) error) {
 	factory := f.profile.clients.New
-	f.profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+	f.profile.clients.New = func(selected selectionclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 		return factory(selected, grant, func(ctx context.Context, original task.Intent) error {
 			return hook(ctx, original, dispatch)
 		})

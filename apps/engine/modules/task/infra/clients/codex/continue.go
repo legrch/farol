@@ -10,6 +10,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
+	"github.com/legrch/farol/pkg/fields"
 )
 
 // Continue starts one new vendor turn after the exact latest parent, however it
@@ -23,7 +25,7 @@ func (c *Client) Continue(parent context.Context, d clientport.Dispatch, progres
 // prepare stages observed follow-up metadata inside the same dispatch gate. It
 // never publishes a partial new lineage or makes a second provider call.
 func (c *Client) continueTurn(parent context.Context, d clientport.Dispatch, progress func(task.Reference) error, prepare func(uint64)) (task.Receipt, error) {
-	if !c.selection.FullShell || !c.followup.valid(c.selection) {
+	if !c.selection.FullShell || !selectionclient.ValidFollowup(c.followup, c.selection) {
 		return refused("TASK_CONTROL_NOT_QUALIFIED"), domain.ErrUnsupported
 	}
 	ctx, leave, err := c.enter(parent)
@@ -79,9 +81,9 @@ func (c *Client) continueTurn(parent context.Context, d clientport.Dispatch, pro
 	if err != nil {
 		return refused("CODEX_PARENT_UNAVAILABLE"), nil
 	}
-	thread, ok := object(m, "thread")
-	if !ok || !equals(thread, "id", i.Expected.ThreadID) || !equals(thread, "projectId", i.Binding.ProjectID) ||
-		!equals(thread, "cwd", i.Binding.Writer.Path) || !equals(thread, "model", i.Binding.Model) {
+	thread, ok := fields.Object(m, "thread")
+	if !ok || !fields.Equals(thread, "id", i.Expected.ThreadID) || !fields.Equals(thread, "projectId", i.Binding.ProjectID) ||
+		!fields.Equals(thread, "cwd", i.Binding.Writer.Path) || !fields.Equals(thread, "model", i.Binding.Model) {
 		return refused("CODEX_PARENT_MISMATCH"), nil
 	}
 	ended, ok := c.followupTurns(ctx, i.Expected, task.Reference{})
@@ -102,7 +104,7 @@ func (c *Client) continueTurn(parent context.Context, d clientport.Dispatch, pro
 		"sandbox":        c.selection.Sandbox,
 		"approvalPolicy": c.selection.ApprovalPolicy,
 	}, i, qualified)
-	if resumed, matches := c.selection.checkedThread(m); err != nil || !matches || resumed != i.Expected.ThreadID {
+	if resumed, matches := checkedThread(c.selection, m); err != nil || !matches || resumed != i.Expected.ThreadID {
 		return c.unanswered(errNotWritten, i, i.Expected)
 	}
 	if latest, ok := c.followupTurns(ctx, i.Expected, task.Reference{}); !ok || latest != ended {
@@ -113,7 +115,7 @@ func (c *Client) continueTurn(parent context.Context, d clientport.Dispatch, pro
 	}
 	ref := i.Expected
 	uncertain := func() (task.Receipt, error) { c.blocked = true; return unknown(ref), nil }
-	params := c.selection.turnParams(i.Expected.ThreadID, d)
+	params := turnParameters(c.selection, i.Expected.ThreadID, d)
 	// The vendor method has no parent CAS. Pre/post history witnesses detect a
 	// changed parent conservatively; any failure from the first byte is uncertain.
 	if prepare != nil {
@@ -123,8 +125,8 @@ func (c *Client) continueTurn(parent context.Context, d clientport.Dispatch, pro
 	if err != nil {
 		return c.unanswered(err, i, ref)
 	}
-	turn, ok := object(m, "turn")
-	id, haveID := str(turn, "id")
+	turn, ok := fields.Object(m, "turn")
+	id, haveID := fields.Text(turn, "id")
 	if !ok || !haveID || !codex.Identifier(id) || id == i.Expected.TurnID {
 		return uncertain()
 	}
@@ -163,15 +165,15 @@ func (c *Client) followupTurns(ctx context.Context, parent, started task.Referen
 	if err != nil {
 		return task.Unknown, false
 	}
-	rows, ok := array(m, "data", limit)
+	rows, ok := fields.Array(m, "data", limit)
 	if !ok || len(rows) != limit {
 		return task.Unknown, false
 	}
-	if _, _, ok := next(m); !ok {
+	if _, _, ok := fields.Next(m); !ok {
 		return task.Unknown, false
 	}
-	last, err := parse(rows[limit-1])
-	if err != nil || !equals(last, "id", parent.TurnID) {
+	last, err := fields.Parse(rows[limit-1])
+	if err != nil || !fields.Equals(last, "id", parent.TurnID) {
 		return task.Unknown, false
 	}
 	ended, ok := turnLifecycle(last)
@@ -179,8 +181,8 @@ func (c *Client) followupTurns(ctx context.Context, parent, started task.Referen
 		return task.Unknown, false
 	}
 	if limit == 2 {
-		first, err := parse(rows[0])
-		if err != nil || !equals(first, "id", started.TurnID) {
+		first, err := fields.Parse(rows[0])
+		if err != nil || !fields.Equals(first, "id", started.TurnID) {
 			return task.Unknown, false
 		}
 		if _, ok := turnLifecycle(first); !ok {

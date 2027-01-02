@@ -12,7 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 )
 
 // AgentGrants grants an agent work on a project it may work in, and the reading
@@ -25,7 +25,7 @@ type AgentGrants struct {
 	Home    string
 	Scratch func(context.Context) (repoport.Scratch, error)
 	// Verifier makes the check of one sealed authority.
-	Verifier func() codexclient.SelectionVerifier
+	Verifier func() selectionclient.SelectionVerifier
 	Now      func() time.Time
 	// Retained remembers what was granted for the owner's stop. Nil remembers
 	// nothing.

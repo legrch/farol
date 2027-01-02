@@ -15,7 +15,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	catalogueclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/catalogue"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
+	"github.com/legrch/farol/pkg/fields"
 )
 
 const (
@@ -26,7 +29,7 @@ const (
 	// them at once than other reads, to keep one reply within the transport's
 	// bound, and for as many pages as reach the same number of items.
 	evidencePageLimit = 10
-	evidencePageCount = maxPages * pageSize / evidencePageLimit
+	evidencePageCount = catalogueclient.MaxPages * catalogueclient.PageSize / evidencePageLimit
 	// A read with less time than this is not started.
 	evidenceLeast = time.Second
 )
@@ -58,7 +61,7 @@ func (c *Client) Evidence(parent context.Context, input clientport.EvidenceParam
 		return task.TurnEvidence{}, domain.ErrIdentity
 	}
 	// The message witness covers the order the items are asked in.
-	if !c.message.valid(c.selection) {
+	if !selectionclient.ValidMessage(c.message, c.selection) {
 		return task.TurnEvidence{}, domain.ErrUnknown
 	}
 	if err := c.verify(ctx); err != nil {
@@ -117,26 +120,26 @@ func readEvidence(ctx context.Context, read historyRead, ref task.Reference, roo
 		if err != nil {
 			return task.TurnEvidence{}, err
 		}
-		rows, ok := array(m, "data", evidencePageLimit)
+		rows, ok := fields.Array(m, "data", evidencePageLimit)
 		if !ok {
-			return task.TurnEvidence{}, protocolError()
+			return task.TurnEvidence{}, domain.ErrProxyProtocol
 		}
 		for _, raw := range rows {
-			r, err := parse(raw)
+			r, err := fields.Parse(raw)
 			if err != nil {
-				return task.TurnEvidence{}, err
+				return task.TurnEvidence{}, domain.ErrProxyProtocol
 			}
-			item, ok := object(r, "item")
-			id, haveID := str(item, "id")
-			kind, haveKind := str(item, "type")
-			if !equals(r, "turnId", ref.TurnID) || !ok || !haveID || !codex.Identifier(id) || ids[id] || !haveKind {
-				return task.TurnEvidence{}, protocolError()
+			item, ok := fields.Object(r, "item")
+			id, haveID := fields.Text(item, "id")
+			kind, haveKind := fields.Text(item, "type")
+			if !fields.Equals(r, "turnId", ref.TurnID) || !ok || !haveID || !codex.Identifier(id) || ids[id] || !haveKind {
+				return task.TurnEvidence{}, domain.ErrProxyProtocol
 			}
 			ids[id] = true
 			switch kind {
 			case "commandExecution":
 				if _, known := itemEnded(item); !known {
-					return task.TurnEvidence{}, protocolError()
+					return task.TurnEvidence{}, domain.ErrProxyProtocol
 				}
 				command := commandExit(item)
 				missingExit = missingExit || !command.HasExitCode
@@ -147,10 +150,10 @@ func readEvidence(ctx context.Context, read historyRead, ref task.Reference, roo
 			case "fileChange":
 				completed, known := itemEnded(item)
 				if !known {
-					return task.TurnEvidence{}, protocolError()
+					return task.TurnEvidence{}, domain.ErrProxyProtocol
 				}
 				out.FileChangeCount++
-				if equals(item, "status", "failed") {
+				if fields.Equals(item, "status", "failed") {
 					out.FailedFileChangeCount++
 				}
 				if !completed {
@@ -179,9 +182,9 @@ func readEvidence(ctx context.Context, read historyRead, ref task.Reference, roo
 				out.OtherCount++
 			}
 		}
-		n, done, ok := next(m)
+		n, done, ok := fields.Next(m)
 		if !ok || seen[n] {
-			return task.TurnEvidence{}, protocolError()
+			return task.TurnEvidence{}, domain.ErrProxyProtocol
 		}
 		if !done {
 			seen[n] = true
@@ -206,7 +209,7 @@ func readEvidence(ctx context.Context, read historyRead, ref task.Reference, roo
 // completed, and whether it is one of the four that CLI 0.177.4 names at all. Any
 // other, or none, cannot be read.
 func itemEnded(item map[string]json.RawMessage) (completed, known bool) {
-	switch status, _ := str(item, "status"); status {
+	switch status, _ := fields.Text(item, "status"); status {
 	case "completed":
 		return true, true
 	case "failed", "declined", "inProgress":
@@ -228,27 +231,27 @@ func commandExit(item map[string]json.RawMessage) task.ReportedCommand {
 // move_path. The diff is never decoded.
 func changedPaths(item map[string]json.RawMessage) ([]string, error) {
 	// The frame that carried the item bounds how many changes it can hold.
-	changes, ok := array(item, "changes", math.MaxInt)
+	changes, ok := fields.Array(item, "changes", math.MaxInt)
 	if !ok {
-		return nil, protocolError()
+		return nil, domain.ErrProxyProtocol
 	}
 	paths := []string{}
 	for _, raw := range changes {
-		change, err := parse(raw)
+		change, err := fields.Parse(raw)
 		if err != nil {
-			return nil, err
+			return nil, domain.ErrProxyProtocol
 		}
-		path, havePath := str(change, "path")
-		kind, ok := object(change, "kind")
-		action, _ := str(kind, "type")
+		path, havePath := fields.Text(change, "path")
+		kind, ok := fields.Object(change, "kind")
+		action, _ := fields.Text(kind, "type")
 		if !havePath || !ok || action != "add" && action != "delete" && action != "update" {
-			return nil, protocolError()
+			return nil, domain.ErrProxyProtocol
 		}
 		paths = append(paths, path)
 		if moved, present := kind["move_path"]; action == "update" && present && !bytes.Equal(moved, []byte("null")) {
-			target, ok := str(kind, "move_path")
+			target, ok := fields.Text(kind, "move_path")
 			if !ok {
-				return nil, protocolError()
+				return nil, domain.ErrProxyProtocol
 			}
 			paths = append(paths, target)
 		}

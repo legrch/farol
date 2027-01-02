@@ -12,7 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	sourcepeer "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
-	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 	taskapprovalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
 )
 
@@ -81,7 +81,7 @@ func TestCarryJoinsUnderTheApprovalsGrant(t *testing.T) {
 		},
 	}
 	if err != nil || !reflect.DeepEqual(seen, want) || !reflect.DeepEqual(given, taskapprovalpeer.Grant(grant)) || given.Generation != 9 ||
-		carried.Codex == nil || *carried.Codex != *codexclient.Published(joined) {
+		carried.Codex == nil || *carried.Codex != *selectionclient.Published(joined) {
 		t.Fatal(out, err, seen, given)
 	}
 	if _, err := carrier.Carry(ctx, &sourcepeer.Facts{}, grant); err != nil || seen.Controls != nil {

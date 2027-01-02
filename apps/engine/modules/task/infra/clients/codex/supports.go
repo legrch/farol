@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	selectionclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/selection"
 )
 
 func (c *Client) Supports(parent context.Context, b task.Binding) (task.Capabilities, error) {
@@ -28,8 +29,8 @@ func (c *Client) Supports(parent context.Context, b task.Binding) (task.Capabili
 	starts := !c.selection.StopOnly
 	return task.Capabilities{
 		Create:   starts,
-		Continue: c.followup.valid(c.selection),
+		Continue: selectionclient.ValidFollowup(c.followup, c.selection),
 		Message:  starts,
-		Cancel:   c.interrupt.valid(c.selection),
+		Cancel:   selectionclient.ValidInterrupt(c.interrupt, c.selection),
 	}, nil
 }
