@@ -14,9 +14,9 @@ import (
 func TestSessionReadsItsRootWhenCalled(t *testing.T) {
 	writer, shell := Writer{}, capabilityport.ShellSelection(nil)
 	s := New(Deps{
-		Writer:   func() Writer { return writer },
-		Shell:    func() (capabilityport.ShellSelection, domain.NativeRefusalReason) { return shell, "" },
-		Identity: func() clientport.ConnectorIdentity { return clientport.ConnectorIdentity{OwnerID: "owner"} },
+		Writer:   writerStub(func() Writer { return writer }),
+		Shell:    shellStub(func() (capabilityport.ShellSelection, domain.NativeRefusalReason) { return shell, "" }),
+		Identity: identityStub(func() clientport.ConnectorIdentity { return clientport.ConnectorIdentity{OwnerID: "owner"} }),
 	})
 	shell = func(context.Context, capabilityport.Execution, process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 		return nil, nil, nil

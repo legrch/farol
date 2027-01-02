@@ -413,18 +413,11 @@ func serveWithResume(t *testing.T, w *world, owner capabilityport.ConnectionResu
 		Reservation: w,
 		Slot:        w,
 		Folders:     w,
-		Taken:       func() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.taken },
-		Busy:        func() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.busy },
-		Earlier: func() bool {
-			w.note("lock")
-			w.mu.Lock()
-			defer w.mu.Unlock()
-			return w.earlier
-		},
-		Desktop: w,
-		Timers:  w,
-		BuildID: "build",
-		Now:     func() time.Time { return time.Unix(0, 0) },
+		Earlier:     w,
+		Desktop:     w,
+		Timers:      w,
+		BuildID:     "build",
+		Now:         func() time.Time { return time.Unix(0, 0) },
 	})
 	t.Cleanup(func() {
 		if err := s.Close(context.Background()); err != nil {
@@ -499,4 +492,23 @@ func TestGuideKeepsUnclassifiedConnectionAnswersUnknown(t *testing.T) {
 	if got := guideAnswer(connection.Outcome{}); got.Status != "unknown" {
 		t.Fatal(got)
 	}
+}
+
+func (w *world) Changing() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.taken
+}
+
+func (w *world) Busy() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.busy
+}
+
+func (w *world) Earlier() bool {
+	w.note("lock")
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.earlier
 }

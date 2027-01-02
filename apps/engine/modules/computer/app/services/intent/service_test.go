@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -54,9 +53,15 @@ type heldGate struct {
 	held bool
 }
 
-func (g *heldGate) Lock() { g.Mutex.Lock(); g.held = true }
+func (g *heldGate) Lock() {
+	g.Mutex.Lock()
+	g.held = true
+}
 
-func (g *heldGate) Unlock() { g.held = false; g.Mutex.Unlock() }
+func (g *heldGate) Unlock() {
+	g.held = false
+	g.Mutex.Unlock()
+}
 
 func (w *world) at(name string) error {
 	w.log = append(w.log, name)
@@ -363,7 +368,9 @@ type leaseFake struct {
 
 func (l leaseFake) Binding() authority.Binding { return l.binding }
 
-func (l leaseFake) Deadline() time.Time { return l.w.now }
+func (l leaseFake) Deadline() time.Time {
+	return l.w.now
+}
 
 func (l leaseFake) WithSnapshot(ctx context.Context, params repoport.WithSnapshotParams) error {
 	participant := params.ParticipantID
@@ -415,9 +422,13 @@ type clockFake struct {
 	w *world
 }
 
-func (c clockFake) Now() time.Time { return c.w.now }
+func (c clockFake) Now() time.Time {
+	return c.w.now
+}
 
-func (c clockFake) NowMillis() uint64 { return uint64(c.w.now.UnixMilli()) }
+func (c clockFake) NowMillis() uint64 {
+	return uint64(c.w.now.UnixMilli())
+}
 
 func (w *world) dependencies() Deps {
 	claim := func(string) error {
@@ -431,42 +442,22 @@ func (w *world) dependencies() Deps {
 		State:          &w.state,
 		Root:           w,
 		Store:          w,
-		Claim:          claim,
-		ClaimAdmission: func(id string) (bool, error) { return true, claim(id) },
-		Identity: func() authority.PublicationIdentity {
+		Claim:          consumeStub(claim),
+		ClaimAdmission: admitStub(func(id string) (bool, error) { return true, claim(id) }),
+		Identity: publicationIdentityStub(func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{
 				ProfileID:         "profile",
 				BackendGeneration: "backend",
 				OwnerID:           "owner",
 				ComputerID:        "computer",
 			}
-		},
-		Clock:       clockFake{w},
-		Approvals:   func() peerport.IntentClock { return w.approvals },
-		NewID:       func() (string, error) { w.ids++; return fmt.Sprintf("id-%d", w.ids), w.at("id") },
-		ValidID:     func(id string) bool { return id != "" },
-		Unavailable: func() error { return errRoot },
-		Issue: func(_ repoport.AccessRepository, current peerport.CurrentTaskAdmission, _ clock.Clock, _ authority.Participant, _ authority.Approval) (capabilityport.IntentIssuer, error) {
-			return issuerFake{
-				w:       w,
-				current: current,
-			}, w.at("new-issuer")
-		},
-		Route: func(current peerport.CurrentTaskAdmission, _ authority.Participant, _ authority.Approval) (capabilityport.IntentRoute, error) {
-			return capabilityport.IntentRoute{
-				Access: accessFake{},
-				Issuer: issuerFake{
-					w:       w,
-					current: current,
-				},
-				Clock:   clockFake{w},
-				Install: func() { _ = w.at("install") },
-			}, w.at("route")
-		},
+		}),
+		Clock:     clockFake{w},
+		Approvals: w,
+		IDs:       freshIDs(func() (string, error) { w.ids++; return fmt.Sprintf("id-%d", w.ids), w.at("id") }),
+		Execution: w,
 	}
 }
-
-var errRoot = errors.New("unavailable")
 
 // newWorld is a Service with an attached and shared Chat over an inactive root.
 func newWorld(t *testing.T) *world {
@@ -581,9 +572,8 @@ func TestNewRefusesAMissingDependency(t *testing.T) {
 		func(d *Deps) { d.ClaimAdmission = nil },
 		func(d *Deps) { d.Store = nil }, func(d *Deps) { d.Identity = nil },
 		func(d *Deps) { d.Clock = nil }, func(d *Deps) { d.Approvals = nil },
-		func(d *Deps) { d.NewID = nil }, func(d *Deps) { d.ValidID = nil },
-		func(d *Deps) { d.Unavailable = nil }, func(d *Deps) { d.Issue = nil },
-		func(d *Deps) { d.Route = nil },
+		func(d *Deps) { d.IDs = nil },
+		func(d *Deps) { d.Execution = nil },
 	}
 	for i, drop := range strip {
 		d := w.dependencies()
@@ -597,13 +587,13 @@ func TestNewRefusesAMissingDependency(t *testing.T) {
 func TestSharedChatIsInstalledOnceBeforeTheFirstPreview(t *testing.T) {
 	ctx := context.Background()
 	w := newWorld(t)
-	if err := Share(w.service, chatFake{w, "second"}, chatHost, rootIdentity); !errors.Is(err, errRoot) {
+	if err := Share(w.service, chatFake{w, "second"}, chatHost, rootIdentity); !errors.As(err, new(*domain.WorkspaceFailure)) {
 		t.Fatal("shared Chat replaced", err)
 	}
-	if err := Share(w.service, nil, chatHost, rootIdentity); !errors.Is(err, errRoot) {
+	if err := Share(w.service, nil, chatHost, rootIdentity); !errors.As(err, new(*domain.WorkspaceFailure)) {
 		t.Fatal("missing Chat shared", err)
 	}
-	if err := Attach(w.service, nil); !errors.Is(err, errRoot) {
+	if err := Attach(w.service, nil); !errors.As(err, new(*domain.WorkspaceFailure)) {
 		t.Fatal("missing Chat attached", err)
 	}
 	if _, err := w.service.Admit(ctx, admitCommand("admit")); err != nil || w.logged("shared-admit") != 1 || w.logged("attached-admit") != 0 {
@@ -613,7 +603,7 @@ func TestSharedChatIsInstalledOnceBeforeTheFirstPreview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = late.Admit(ctx, admitCommand("admit")); !errors.Is(err, errRoot) {
+	if _, err = late.Admit(ctx, admitCommand("admit")); !errors.As(err, new(*domain.WorkspaceFailure)) {
 		t.Fatal("admitted without Chat", err)
 	}
 	// An unshared Chat admits, but nothing can look its preview up, and it can
@@ -633,7 +623,7 @@ func TestSharedChatIsInstalledOnceBeforeTheFirstPreview(t *testing.T) {
 	}); outcome(err) != "read_intent_unavailable" {
 		t.Fatal(err)
 	}
-	if err = Share(late, chatFake{w, "shared"}, chatHost, rootIdentity); !errors.Is(err, errRoot) {
+	if err = Share(late, chatFake{w, "shared"}, chatHost, rootIdentity); !errors.As(err, new(*domain.WorkspaceFailure)) {
 		t.Fatal("Chat shared after a preview", err)
 	}
 }
@@ -721,3 +711,46 @@ func TestFixtureReadsOneService(t *testing.T) {
 		t.Fatal("approval clock not replaced", err)
 	}
 }
+
+type freshIDs func() (string, error)
+
+func (f freshIDs) NewID() (string, error) {
+	return f()
+}
+
+type publicationIdentityStub func() authority.PublicationIdentity
+
+func (f publicationIdentityStub) PublicationIdentity() authority.PublicationIdentity {
+	return f()
+}
+
+type consumeStub func(id string) error
+
+func (f consumeStub) Consume(id string) error {
+	return f(id)
+}
+
+type admitStub func(id string) (bool, error)
+
+func (f admitStub) AdmitOperation(id string) (bool, error) {
+	return f(id)
+}
+
+func (w *world) Issue(p capabilityport.IssueParams) (capabilityport.IntentIssuer, error) {
+	return issuerFake{
+		w:       w,
+		current: p.Current,
+	}, w.at("new-issuer")
+}
+func (w *world) Route(p capabilityport.ComposeParams) (capabilityport.IntentRoute, error) {
+	return capabilityport.IntentRoute{
+		Access: accessFake{},
+		Issuer: issuerFake{
+			w:       w,
+			current: p.Current,
+		},
+		Clock:   clockFake{w},
+		Install: func() { _ = w.at("install") },
+	}, w.at("route")
+}
+func (w *world) IntentClock() peerport.IntentClock { return w.approvals }

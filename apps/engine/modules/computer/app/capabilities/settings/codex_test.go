@@ -17,6 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 const unavailable = "CODEX_HOST_HANDOFF_UNAVAILABLE"
@@ -134,7 +135,7 @@ func TestNothingIsHeldWhileTheProgramRuns(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s, w, p, _ := choosing(t, verified(t))
 		p.answer, p.let = handing("/x/codex", chosenDigest), make(chan struct{})
-		s.deps.Publication = func(context.Context) (func(), string) { return func() {}, "" }
+		s.deps.Reservation = booking{publish: func(context.Context) (func(), string) { return func() {}, "" }}
 		over := make(chan capabilityport.CodexChecked)
 		go func() { over <- pick(t, s, "/x/codex") }()
 		synctest.Wait()
@@ -450,9 +451,9 @@ func TestAFailedCheckIsRecordedOnlyOfTheSavedCodex(t *testing.T) {
 		"no document":              {nil, "/y/codex", "/y/codex", false},
 	} {
 		s := New(Deps{
-			WithTimeout: context.WithTimeout,
-			Now:         time.Now,
-			CodexFiles:  &places{links: map[string]string{row.path: row.canonical}},
+			Deadlines:  systemclock.System{},
+			Now:        time.Now,
+			CodexFiles: &places{links: map[string]string{row.path: row.canonical}},
 			Codex: &program{
 				fails: &domain.CodexFailure{
 					Code:    domain.CodexIncompatible,

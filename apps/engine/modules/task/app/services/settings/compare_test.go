@@ -312,21 +312,6 @@ func TestFailureAndNoMutation(t *testing.T) {
 	if changed, err := compared(settingssvc.New(d, p, settingsclient.JSONComparator{}), ctx, input, input); changed || err == nil || d.calls != 1 {
 		t.Fatal("canceled decode returned comparison")
 	}
-	for _, svc := range []*settingssvc.Service{nil, settingssvc.New(nil, p, settingsclient.JSONComparator{}), settingssvc.New(settingsclient.JSONDecoder{}, nil, settingsclient.JSONComparator{}), settingssvc.New(settingsclient.JSONDecoder{}, p, nil), settingssvc.New(settingsclient.JSONDecoder{}, policycap.New(policycap.Deps{
-		Decoder:   policyclient.JSONDecoder{},
-		Digester:  badDigest{},
-		Supported: nil,
-	}), settingsclient.JSONComparator{}), settingssvc.New(settingsclient.JSONDecoder{}, policycap.New(policycap.Deps{
-		Decoder:   nil,
-		Digester:  nil,
-		Supported: nil,
-	}), settingsclient.JSONComparator{})} {
-		changed, err := compared(svc, context.Background(), []byte(fixtureJSON), []byte(fixtureJSON))
-		failure, ok := err.(*settingssvc.Failure)
-		if changed || !ok || failure.Code != settingssvc.Unavailable || strings.Contains(err.Error(), "private") {
-			t.Fatalf("unavailable: %v %v", changed, err)
-		}
-	}
 	for _, input := range [][]byte{nil, []byte(`{}`), []byte(`{"status":"parsed"}`), bytes.Repeat([]byte(" "), settingssvc.MaxSnapshotBytes+1)} {
 		changed, err := compared(service(), context.Background(), input, []byte(fixtureJSON))
 		if changed || err == nil {

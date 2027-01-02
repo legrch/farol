@@ -793,7 +793,7 @@ func queueView(t *testing.T, s *Capability, c *liveConversation) turn.Snapshot {
 func TestAConversationWithoutAHandleOwnsNoAdmission(t *testing.T) {
 	var none *liveConversation
 	for _, absent := range []*liveConversation{none, {}} {
-		if binding, ok := absent.Admission(); ok || binding != (turn.TurnBinding{}) {
+		if absent.Admission() != nil {
 			t.Fatal("forged owner")
 		}
 	}

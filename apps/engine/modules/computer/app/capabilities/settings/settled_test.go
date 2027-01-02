@@ -26,10 +26,10 @@ func TestASettledReadWaitsForWhatIsUnderWay(t *testing.T) {
 			change(t, s, excluding("/a/b"))
 		}
 		looks := 0
-		s.deps.Changing = func() bool {
+		s.deps.Reservation = booking{changing: func() bool {
 			looks++
 			return looks <= len(row.changing) && row.changing[looks-1]
-		}
+		}}
 		waiting, done := context.WithTimeout(t.Context(), 50*time.Millisecond)
 		shown := s.Next(waiting, 0, true)
 		done()

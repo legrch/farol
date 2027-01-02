@@ -394,7 +394,7 @@ func TestTheStoppedDocumentIsOneTurnOfTheSettingsOwner(t *testing.T) {
 		}
 		owner := New(Deps{
 			Documents: file,
-			NewID:     func() string { return "00000000-0000-4000-8000-000000000001" },
+			IDs:       freshIDs(func() string { return "00000000-0000-4000-8000-000000000001" }),
 		})
 		out := owner
 		if out.Current(ctx) != nil {
@@ -494,4 +494,36 @@ func TestWithdrawalAfterPolicySaveAndInterveningReduction(t *testing.T) {
 			t.Fatal("lost the withdrawal", got.Status, got.Code)
 		}
 	}
+}
+
+type booking struct {
+	settled  func(context.Context) func()
+	publish  func(context.Context) (func(), string)
+	changing func() bool
+}
+
+func (b booking) HoldSettled(ctx context.Context) func() {
+	if b.settled == nil {
+		return nil
+	}
+	return b.settled(ctx)
+}
+
+func (booking) HoldChange(context.Context) func() {
+	return nil
+}
+
+func (b booking) HoldPublication(ctx context.Context) *capabilityport.HoldPublicationResult {
+	if b.publish == nil {
+		return &capabilityport.HoldPublicationResult{Release: func() {}}
+	}
+	release, refusal := b.publish(ctx)
+	return &capabilityport.HoldPublicationResult{
+		Release: release,
+		Refused: refusal,
+	}
+}
+
+func (b booking) Changing() bool {
+	return b.changing != nil && b.changing()
 }

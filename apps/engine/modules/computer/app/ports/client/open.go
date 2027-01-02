@@ -51,3 +51,12 @@ type ConnectorHome interface {
 type IDs interface {
 	NewID() (string, error)
 }
+
+// FreshIDs supplies names from a source that always answers a string.
+type FreshIDs interface {
+	NewID() string
+}
+
+type AuthorityObserver interface {
+	Observed(string)
+}

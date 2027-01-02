@@ -277,6 +277,8 @@ const migrationCodes = [
   "GO_CAPABILITY_DIRECTION",
   "GO_INFRA_SERVICE",
   "GO_DTO_ALIAS",
+  "GO_PORT_NAME",
+  "GO_PORT_METHOD",
   // ADR-0004: passive ports, capabilities behind ports, formats and errors.
   "GO_PORT_SHAPE",
   "GO_PORT_IMPORT",
@@ -693,28 +695,66 @@ function inPorts(file) {
   );
 }
 
-// ADR-0004: a method of a repository takes the context and at most one value;
-// more of them stand by name in a struct {Method}Params. A function it calls back
-// does not count.
-function repositoryValueReports(file, tokens, report) {
-  if (!/\/app\/ports\/repo\/[^/]+$/u.test(file)) return;
+function signatureTypes(tokens, items) {
+  return items.map(([at, to]) =>
+    tokens
+      .slice(at, to)
+      .map(({ value }) => value)
+      .join(""),
+  );
+}
+
+function portReports(file, tokens, report) {
+  if (!inPorts(file)) return;
   for (const { name, at } of typeSpecs(tokens)) {
-    const open = afterTypeParameters(tokens, at + 1);
+    if (
+      /(?:Key|Lookup|Claim|Proof|Filter|Query|Command|Request|Response|Outcome)$/u.test(
+        name,
+      )
+    )
+      report(
+        "GO_PORT_NAME",
+        file,
+        `Port type ${name} ends in a reserved suffix`,
+      );
+    let open = afterTypeParameters(tokens, at + 1);
+    if (tokens[open]?.value === "=") open++;
     if (tokens[open]?.value !== "interface") continue;
     const end = closing(tokens, open + 1);
-    for (let k = open + 2; k < end; k++) {
-      const starts = k === open + 2 || boundary(tokens, k);
-      if (tokens[k + 1]?.value !== "(" || !starts) continue;
-      const close = closing(tokens, k + 1);
-      const values = parameterParts(tokens, k + 2, close).filter(
-        (part) =>
-          !part.includes("func") && !part.join("").endsWith("context.Context"),
+    for (const [at, to] of statements(tokens, open + 2, end)) {
+      if (tokens[at + 1]?.value !== "(") continue;
+      const method = tokens[at].value;
+      const close = closing(tokens, at + 1);
+      const inputs = signatureTypes(
+        tokens,
+        listed(tokens, at + 2, close, true),
+      ).filter(
+        (type) => type !== "context.Context" && !type.startsWith("func("),
       );
-      if (values.length > 1)
+      if (inputs.length > 1)
         report(
-          `${name}.${tokens[k].value} takes ${values.length} values: give it one struct ${tokens[k].value}Params`,
+          "GO_PORT_METHOD",
+          file,
+          `${name}.${method} takes ${inputs.length} values: give it one struct ${method}Params`,
         );
-      k = close;
+      const results = signatureTypes(
+        tokens,
+        answered(tokens, close + 1, to, true),
+      ).filter((type) => type !== "error");
+      if (results.length < 2) continue;
+      const [value, stop] = results;
+      if (
+        results.length === 2 &&
+        ((value.startsWith("<-chan") &&
+          ["func()", "func()bool"].includes(stop)) ||
+          (value === "context.Context" && stop === "context.CancelFunc"))
+      )
+        continue;
+      report(
+        "GO_PORT_METHOD",
+        file,
+        `${name}.${method} returns ${results.length} values: give it one result besides error`,
+      );
     }
   }
 }
@@ -752,20 +792,6 @@ function entityReports(file, tokens, report) {
       }
     }
   }
-}
-
-// The parameters between two brackets, each as its token values.
-function parameterParts(tokens, from, to) {
-  const parts = [[]];
-  let depth = 0;
-  for (let k = from; k < to; k++) {
-    const { value } = tokens[k];
-    if (openers.has(value)) depth++;
-    else if (closers.has(value)) depth--;
-    if (value === "," && !depth) parts.push([]);
-    else parts.at(-1).push(value);
-  }
-  return parts.filter((part) => part.length);
 }
 
 // A row is identified by code, file and detail, so a repeated detail takes an
@@ -1084,6 +1110,42 @@ function errorInlineReports(file, tokens, functions, errorsName, report) {
         ? `errors.New(${argument.value})`
         : `errors.New in ${bodies.enclosing(i)}`,
     );
+  }
+}
+
+// A dependency written as a function belongs behind a port. Named types
+// such as the steps of a shutdown are outside this source rule.
+function functionDependencyReports(file, tokens, add) {
+  for (const { name, at } of typeSpecs(tokens)) {
+    if (!name.endsWith("Deps")) continue;
+    let type = afterTypeParameters(tokens, at + 1);
+    if (tokens[type]?.value === "=") type++;
+    if (tokens[type]?.value !== "struct") continue;
+    const end = closing(tokens, type + 1);
+    for (const [start, stop] of statements(tokens, type + 2, end)) {
+      let last = start;
+      while (tokens[last + 1]?.value === ",") last += 2;
+      let from = last + 1;
+      let to = tokens[stop - 1].kind === "string" ? stop - 1 : stop;
+      while (tokens[from]?.value === "(" && closing(tokens, from) === to - 1) {
+        from++;
+        to--;
+      }
+      if (tokens[from]?.value !== "func") continue;
+      const signature = tokens
+        .slice(from, to)
+        .map(({ value }) => value)
+        .join(" ");
+      for (let k = start; k <= last; k += 2) {
+        const field = tokens[k].value;
+        if (field === "Now" && signature === "func ( ) time . Time") continue;
+        add(
+          "GO_FUNCTION_DEPENDENCY",
+          file,
+          `${name}.${field} is a function: give it a port`,
+        );
+      }
+    }
   }
 }
 
@@ -3055,14 +3117,9 @@ const clientProtocols = new Map(
 
 function protocolMethod(tokens, fn) {
   if (fn.name === "Close") return true;
-  const types = (items) =>
-    items.map(([at, to]) =>
-      tokens
-        .slice(at, to)
-        .map(({ value }) => value)
-        .join(""),
-    );
-  const shape = `${types(listed(tokens, ...fn.params, true))}->${types(answered(tokens, ...fn.results, true))}`;
+  const inputs = signatureTypes(tokens, listed(tokens, ...fn.params, true));
+  const results = signatureTypes(tokens, answered(tokens, ...fn.results, true));
+  const shape = `${inputs}->${results}`;
   return clientProtocols.get(fn.name)?.includes(shape) ?? false;
 }
 
@@ -4112,6 +4169,8 @@ export function checkGoArchitecture(root, options = {}) {
       add("GO_PARSE", file, error.message);
       continue;
     }
+    if (/^apps\/engine\/modules\/[^/]+\/app\//u.test(file))
+      functionDependencyReports(file, parsed.tokens, add);
     parsedFiles.push({ name: file, tokens: parsed.tokens, dependencies });
     domainErrorReports(
       (detail) => add("GO_DOMAIN_ERROR", file, detail),
@@ -4122,9 +4181,7 @@ export function checkGoArchitecture(root, options = {}) {
     entityReports(file, parsed.tokens, (detail) =>
       add("GO_DOMAIN_ENTITY", file, detail),
     );
-    repositoryValueReports(file, parsed.tokens, (detail) =>
-      add("GO_REPO_VALUE", file, detail),
-    );
+    portReports(file, parsed.tokens, report);
     edges.push({
       directory,
       targets: buildTargets.filter((target) => builtFor(name, source, target)),

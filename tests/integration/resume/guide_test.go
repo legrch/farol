@@ -32,7 +32,7 @@ type intervening struct {
 	change func()
 }
 
-func (i *intervening) ApplyGuide(ctx context.Context, step access.Step) capabilityport.GuideOutcome {
+func (i *intervening) ApplyGuide(ctx context.Context, step access.Step) capabilityport.GuideResult {
 	if step.Kind == i.kind {
 		i.kind = ""
 		i.change()
@@ -65,12 +65,12 @@ func TestGuideBindsEachGrantToItsScope(t *testing.T) {
 					Slot:        connectorOwner{a: a},
 					Reservation: a.reservation,
 					Session:     connectorOwner{a: a},
-					Ended:       func(bool) {},
+					Resume:      idleEvents{},
 					Desktop:     admissions{a: a},
 					Folders:     folders.Folders,
-					Commanded:   func(context.Context, bool) {},
+					Connection:  idleEvents{},
 					Now:         time.Now,
-					Observed:    func(string) {},
+					Observer:    idleEvents{},
 				})
 				hook := &intervening{
 					Capability: auth,
@@ -92,7 +92,7 @@ func TestGuideBindsEachGrantToItsScope(t *testing.T) {
 					Connection: offlineGuide{},
 					Resume:     offlineGuide{},
 					BuildID:    build,
-					NewID:      func() string { n++; return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) },
+					IDs:        fixtureIDs(func() string { n++; return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) }),
 				})
 				d := a.Current(ctx)
 				req := access.Request{
@@ -160,12 +160,12 @@ func TestGuideRestoresTheCheckAfterFull(t *testing.T) {
 		Slot:        connectorOwner{a: a},
 		Reservation: a.reservation,
 		Session:     connectorOwner{a: a},
-		Ended:       func(bool) {},
+		Resume:      idleEvents{},
 		Desktop:     admissions{a: a},
 		Folders:     folders.Folders,
-		Commanded:   func(context.Context, bool) {},
+		Connection:  idleEvents{},
 		Now:         time.Now,
-		Observed:    func(string) {},
+		Observer:    idleEvents{},
 	})
 	build := strings.Repeat("a", 64)
 	n := 0
@@ -176,7 +176,7 @@ func TestGuideRestoresTheCheckAfterFull(t *testing.T) {
 		Connection: offlineGuide{},
 		Resume:     offlineGuide{},
 		BuildID:    build,
-		NewID:      func() string { n++; return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) },
+		IDs:        fixtureIDs(func() string { n++; return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) }),
 	})
 	d := a.Current(ctx)
 	answer, err := s.Guide(ctx, guidesvc.GuideCommand{Request: access.Request{
@@ -211,3 +211,19 @@ func TestGuideRestoresTheCheckAfterFull(t *testing.T) {
 		t.Fatal(got, w)
 	}
 }
+
+type fixtureIDs func() string
+
+func (f fixtureIDs) NewID() string {
+	return f()
+}
+
+type idleEvents struct{}
+
+func (idleEvents) Ended(bool) {}
+
+func (idleEvents) Moved() {}
+
+func (idleEvents) Observed(string) {}
+
+func (idleEvents) Commanded(context.Context, capabilityport.CommandedParams) {}

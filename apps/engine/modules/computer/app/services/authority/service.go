@@ -7,10 +7,9 @@
 package authority
 
 import (
-	"context"
-
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -28,11 +27,9 @@ type Deps struct {
 	Desktop capabilityport.Admissions
 	// Slot is the connector's one task as a check holds it.
 	Slot capabilityport.CheckSlot
-	// NewID names a hold.
-	NewID func() string
-	// AfterFunc is the context function of that name, injected because this layer
-	// may not reach it. It ends a hold with its connection.
-	AfterFunc func(context.Context, func()) (stop func() bool)
+	// IDs name a hold.
+	IDs    clientport.FreshIDs
+	Timers clientport.HoldTimers
 }
 
 // Service is the one owner of the holds by name.

@@ -28,7 +28,7 @@ type flight struct {
 }
 
 func (c *Capability) fly(f *flight) {
-	ctx, cancel := c.d.WithTimeout(c.life, f.budget)
+	ctx, cancel := c.d.Deadlines.WithTimeout(c.life, f.budget)
 	f.result, f.err = c.measure(ctx, f)
 	cancel()
 	// The end of the flight's own context is not an end of any caller's.

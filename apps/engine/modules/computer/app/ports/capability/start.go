@@ -177,3 +177,12 @@ type StartDesktop interface {
 	// Resources confirms the current execution resources before a start.
 	Resources(context.Context) (clientport.TunnelResources, error)
 }
+
+type TunnelRoot interface {
+	Root() *RootResult
+}
+
+type RootResult struct {
+	Directory string
+	Known     bool
+}

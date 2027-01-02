@@ -26,6 +26,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/tests/support/computerfixture"
 )
 
 // CPU only: injected image/physical measurement, evidence, socket and owning
@@ -293,8 +294,8 @@ func (f *watchdogFixture) start(t *testing.T) string {
 // engine is the engine of the one command.
 func (f *watchdogFixture) engine() capabilityport.ProcessEngine {
 	return processcap.New(processcap.Deps{
-		Gate:  func() gate.Gate { return &sync.Mutex{} },
-		Clock: func() clock.Clock { return f.clock },
+		Gate:  computerfixture.Gate(func() gate.Gate { return &sync.Mutex{} }),
+		Clock: computerfixture.Clock(func() clock.Clock { return f.clock }),
 	})
 }
 
@@ -338,8 +339,12 @@ type watchdogReader struct {
 	f *watchdogFixture
 }
 
-func (r watchdogReader) Binding() authority.Binding { return r.f.lease.Binding() }
-func (r watchdogReader) Deadline() time.Time        { return r.f.lease.Deadline() }
+func (r watchdogReader) Binding() authority.Binding {
+	return r.f.lease.Binding()
+}
+func (r watchdogReader) Deadline() time.Time {
+	return r.f.lease.Deadline()
+}
 func (r watchdogReader) ConnectorScope() process.ReadScope {
 	s := r.f.scope()
 	return process.ReadScope{
@@ -795,7 +800,9 @@ type watchdogWriteFault struct {
 	short  bool
 }
 
-func (*watchdogWriteFault) Read([]byte) (int, error) { return 0, io.EOF }
+func (*watchdogWriteFault) Read([]byte) (int, error) {
+	return 0, io.EOF
+}
 func (c *watchdogWriteFault) Write(raw []byte) (int, error) {
 	c.writes++
 	if c.short {
@@ -803,7 +810,10 @@ func (c *watchdogWriteFault) Write(raw []byte) (int, error) {
 	}
 	return 0, errors.New("synthetic write backpressure")
 }
-func (c *watchdogWriteFault) Close() error                   { c.closed = true; return nil }
+func (c *watchdogWriteFault) Close() error {
+	c.closed = true
+	return nil
+}
 func (*watchdogWriteFault) SetReadDeadline(time.Time) error  { return nil }
 func (*watchdogWriteFault) SetWriteDeadline(time.Time) error { return nil }
 
@@ -959,7 +969,9 @@ func (m *watchdogMeasurementDouble) Recheck(ctx context.Context) error {
 	}
 	return ctx.Err()
 }
-func (m *watchdogMeasurementDouble) Close() { m.closes++ }
+func (m *watchdogMeasurementDouble) Close() {
+	m.closes++
+}
 
 // CPU doubles shared by the supervised route tests. No exec.Cmd, measurement,
 // shell, signal or provider is invoked by these values.
@@ -968,7 +980,11 @@ type watchdogClock struct {
 	now   time.Time
 }
 
-func (c *watchdogClock) Now() time.Time { c.mutex.Lock(); defer c.mutex.Unlock(); return c.now }
+func (c *watchdogClock) Now() time.Time {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	return c.now
+}
 func (c *watchdogClock) advance(d time.Duration) {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()

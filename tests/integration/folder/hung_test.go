@@ -96,7 +96,7 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 		BuildID:   buildID,
 		Documents: file,
 		History:   first{},
-		NewID:     func() string { return "00000000-0000-4000-8000-0000000000aa" },
+		IDs:       fixtureIDs(func() string { return "00000000-0000-4000-8000-0000000000aa" }),
 	})
 	_ = saved.Initialize(ctx, false)
 	must(t, err)
@@ -131,15 +131,15 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 		BuildID:   buildID,
 		Home:      home,
 		Now:       func() time.Time { return start },
-		NewID:     profile.NewID,
-		WithTimeout: func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+		IDs:       fixtureIDs(profile.NewID),
+		Deadlines: hungTimeout(func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
 			if limit != 20*time.Second {
 				return context.WithTimeout(ctx, limit)
 			}
 			bounded, end := context.WithCancel(ctx)
 			bounds <- end
 			return bounded, end
-		},
+		}),
 	})
 	beside := quiet{
 		Capability: records,
@@ -158,10 +158,10 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 			Stops:   beside,
 			Starts:  beside,
 		}),
-		Ended:     func(bool) {},
-		Desktop:   beside,
-		Folders:   folders,
-		Commanded: func(context.Context, bool) {},
+		Resume:     idleEvents{},
+		Desktop:    beside,
+		Folders:    folders,
+		Connection: idleEvents{},
 	}), authoritysvc.New(authoritysvc.Deps{
 		Desktop: beside,
 		Slot:    s,
@@ -263,4 +263,30 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 	if after := records.Current(ctx); after.Count("revision") != current.Count("revision") {
 		t.Fatal("written afterwards")
 	}
+}
+
+type fixtureIDs func() string
+
+func (f fixtureIDs) NewID() string {
+	return f()
+}
+
+type idleEvents struct{}
+
+func (idleEvents) Ended(bool) {}
+
+func (idleEvents) Moved() {}
+
+func (idleEvents) Observed(string) {}
+
+func (idleEvents) Commanded(context.Context, capabilityport.CommandedParams) {}
+
+type hungTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+
+func (f hungTimeout) WithTimeout(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	return f(ctx, limit)
+}
+
+func (hungTimeout) WithDeadline(ctx context.Context, end time.Time) (context.Context, context.CancelFunc) {
+	return context.WithDeadline(ctx, end)
 }

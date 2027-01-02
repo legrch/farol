@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	"github.com/legrch/farol/tests/support/computerfixture"
 	"github.com/legrch/farol/tests/support/files"
 	"github.com/legrch/farol/tests/support/workspacefixture"
 )
@@ -33,8 +34,12 @@ type testClock struct {
 	ms atomic.Int64
 }
 
-func (c *testClock) Now() time.Time          { return time.UnixMilli(c.ms.Load()) }
-func (c *testClock) advance(d time.Duration) { c.ms.Add(d.Milliseconds()) }
+func (c *testClock) Now() time.Time {
+	return time.UnixMilli(c.ms.Load())
+}
+func (c *testClock) advance(d time.Duration) {
+	c.ms.Add(d.Milliseconds())
+}
 
 type guard struct {
 	gate    sync.Mutex
@@ -60,7 +65,11 @@ func (g *guard) WithConnectorCurrent(c context.Context, params capabilityport.Wi
 	}
 	return cb(g.current && host == g.host && c.Err() == nil)
 }
-func (g *guard) change(fn func(*guard)) { g.gate.Lock(); defer g.gate.Unlock(); fn(g) }
+func (g *guard) change(fn func(*guard)) {
+	g.gate.Lock()
+	defer g.gate.Unlock()
+	fn(g)
+}
 
 type journal struct {
 	gate        sync.Mutex
@@ -181,7 +190,11 @@ func (j *journal) WithdrawConnectorForStop(_ context.Context, params capabilityp
 	j.revision++
 	return nil
 }
-func (j *journal) change(fn func(*journal)) { j.gate.Lock(); defer j.gate.Unlock(); fn(j) }
+func (j *journal) change(fn func(*journal)) {
+	j.gate.Lock()
+	defer j.gate.Unlock()
+	fn(j)
+}
 
 type fixture struct {
 	root    *rootFixture
@@ -596,17 +609,17 @@ type reader struct {
 	reads int
 }
 
-func (r *reader) Read(context.Context, clientport.ReadParams) (*clientport.ReadResponse, error) {
+func (r *reader) Read(context.Context, clientport.ReadParams) (*clientport.ReadResult, error) {
 	r.reads++
 	if r.hook != nil {
 		r.hook()
 	}
-	return &clientport.ReadResponse{
+	return &clientport.ReadResult{
 		Text:  "fixture secret",
 		Bytes: 14,
 	}, nil
 }
-func (*reader) List(context.Context, clientport.ListParams) (*clientport.ListResponse, error) {
+func (*reader) List(context.Context, clientport.ListParams) (*clientport.ListResult, error) {
 	return nil, errors.New("unused fixture")
 }
 func TestFinalDisclosureUsesOneExistingExecutionLease(t *testing.T) {
@@ -626,7 +639,7 @@ func TestFinalDisclosureUsesOneExistingExecutionLease(t *testing.T) {
 		}
 		w := workspacesvc.New(workspacesvc.Deps{
 			Clock: f.clock,
-			Route: route.Current,
+			Route: computerfixture.Route(route.Current),
 		})
 		out, err := w.Read(ctx, workspacesvc.ReadQuery{
 			WorkspaceID:  "work",
@@ -802,8 +815,14 @@ type observedGate struct {
 	held  atomic.Bool
 }
 
-func (g *observedGate) Lock()   { g.mutex.Lock(); g.held.Store(true) }
-func (g *observedGate) Unlock() { g.held.Store(false); g.mutex.Unlock() }
+func (g *observedGate) Lock() {
+	g.mutex.Lock()
+	g.held.Store(true)
+}
+func (g *observedGate) Unlock() {
+	g.held.Store(false)
+	g.mutex.Unlock()
+}
 
 func TestInjectedGateProtectsInspectionAndReleasesBeforeJournalCalls(t *testing.T) {
 	f := newFixture(t)

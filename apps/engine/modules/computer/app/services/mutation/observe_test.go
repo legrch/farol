@@ -3,6 +3,7 @@ package mutation
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -185,10 +186,9 @@ func TestObservationNeedsARoutedSlot(t *testing.T) {
 	if _, err := For(h.c, h.slot).observation(context.Background(), identityOf("owner")()); err == nil {
 		t.Fatal("unrouted slot admitted a read")
 	}
-	unavailable := errors.New("unavailable")
-	h.d.Unavailable = func() error { return unavailable }
-	if _, err := For(New(h.d), h.slot).observation(context.Background(), identityOf("owner")()); err != unavailable {
-		t.Fatal("composition's refusal was not used", err)
+	unavailable := authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
+	if _, err := For(New(h.d), h.slot).observation(context.Background(), identityOf("owner")()); !reflect.DeepEqual(err, unavailable) {
+		t.Fatal("wrong authority refusal", err)
 	}
 }
 

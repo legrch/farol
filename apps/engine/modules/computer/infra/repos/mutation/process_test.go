@@ -23,6 +23,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/pkg/fake"
+	"github.com/legrch/farol/tests/support/computerfixture"
 )
 
 // All storage, clocks and child producers here are private memory doubles.
@@ -420,8 +421,12 @@ type processTestLease struct {
 	a      authority.Approval
 }
 
-func (e *processTestLease) Binding() authority.Binding { return e.intent.Binding }
-func (e *processTestLease) Deadline() time.Time        { return e.intent.Deadline }
+func (e *processTestLease) Binding() authority.Binding {
+	return e.intent.Binding
+}
+func (e *processTestLease) Deadline() time.Time {
+	return e.intent.Deadline
+}
 func (e *processTestLease) WithSnapshot(_ context.Context, params repoport.WithSnapshotParams) error {
 	inspect := params.Inspect
 
@@ -541,8 +546,8 @@ func processServiceFixture(i process.Intent, s process.ConnectorScope) (*process
 // processCommand is the command of one selected operation over its own engine.
 func processCommand(operation string, scope process.ConnectorScope, lease capabilityport.Execution, prepared clientport.Prepared, reservations repoport.ProcessReservation, now clock.Clock) (capabilityport.Process, error) {
 	engine := processcap.New(processcap.Deps{
-		Gate:  func() gate.Gate { return &sync.Mutex{} },
-		Clock: func() clock.Clock { return now },
+		Gate:  computerfixture.Gate(func() gate.Gate { return &sync.Mutex{} }),
+		Clock: computerfixture.Clock(func() clock.Clock { return now }),
 	})
 	return engine.Open(capabilityport.ProcessStart{
 		OperationID:  operation,

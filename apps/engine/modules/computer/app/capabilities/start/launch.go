@@ -25,7 +25,7 @@ func (a *attempt) startClient(intent connector.StartIntent) capabilityport.Conne
 	saved := held.Connector.TunnelClient
 	var shipped *tunnel.Executable
 	if deps.Shipped != nil {
-		shipped = deps.Shipped()
+		shipped = deps.Shipped.Facts().Shipped()
 	}
 	if shipped != nil && (saved.ExecutablePath != shipped.Path || saved.ExecutableSHA256 != shipped.SHA256) {
 		if answer, bound := a.rebind(*shipped); !bound {

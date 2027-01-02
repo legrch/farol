@@ -13,15 +13,17 @@ func TestShutdownEndsBothLifetimesBeforeSettlingEither(t *testing.T) {
 		var calls []string
 		left, right := "left", "right"
 		s := New(Deps[string]{Slots: []*string{&left, &right},
-			Cancel: func(slot *string) { calls = append(calls, "cancel "+*slot) },
-			Settle: func(slot *string) error {
-				calls = append(calls, "settle "+*slot)
-				if slot == &left {
-					return first
-				}
-				return last
+			Lifetimes: slotStub[string]{
+				cancel: func(slot *string) { calls = append(calls, "cancel "+*slot) },
+				settle: func(slot *string) error {
+					calls = append(calls, "settle "+*slot)
+					if slot == &left {
+						return first
+					}
+					return last
+				},
 			},
-			CloseLog: func() { calls = append(calls, "log") }})
+			Log: logStub(func() { calls = append(calls, "log") })})
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 		err := s.Shutdown(ctx, ShutdownCommand{})

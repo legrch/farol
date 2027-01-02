@@ -24,6 +24,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	"github.com/legrch/farol/tests/support/computerfixture"
 )
 
 // This bounded witness uses disposable native Store persistence and actual
@@ -187,18 +188,18 @@ func TestNativeMutationPublicationSerializesSoleStoreWithdrawal(t *testing.T) {
 						Native:   native,
 						Digester: filesystemclient.Digester{},
 					},
-					Gate:  func() gate.Gate { return &sync.Mutex{} },
-					Clock: func() clock.Clock { return f.clock },
-					Identity: func() authority.PublicationIdentity {
+					Gate:  computerfixture.Gate(func() gate.Gate { return &sync.Mutex{} }),
+					Clock: computerfixture.Clock(func() clock.Clock { return f.clock }),
+					Identity: computerfixture.Identity(func() authority.PublicationIdentity {
 						return authority.PublicationIdentity{
 							ProfileID:  testBinding.ProfileID,
 							OwnerID:    "owner",
 							ComputerID: "computer",
 						}
-					},
-					Authority: func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
+					}),
+					Authority: computerfixture.Approval(func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
 						return nativePublicationApproval{f.store}, nil
-					},
+					}),
 				})
 				var execute func() error
 				if route == "settings" {

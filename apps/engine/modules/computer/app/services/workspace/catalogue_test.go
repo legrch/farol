@@ -20,11 +20,11 @@ type discoveryNative struct {
 	files.Unasked
 	reads []string
 	lists []string
-	read  func(clientport.ReadParams) (*clientport.ReadResponse, error)
-	list  func(clientport.ListParams) (*clientport.ListResponse, error)
+	read  func(clientport.ReadParams) (*clientport.ReadResult, error)
+	list  func(clientport.ListParams) (*clientport.ListResult, error)
 }
 
-func (n *discoveryNative) Read(_ context.Context, r clientport.ReadParams) (*clientport.ReadResponse, error) {
+func (n *discoveryNative) Read(_ context.Context, r clientport.ReadParams) (*clientport.ReadResult, error) {
 	n.reads = append(n.reads, r.RelativePath)
 	if r.Range != nil {
 		panic("bootstrap issued a ranged read")
@@ -32,7 +32,7 @@ func (n *discoveryNative) Read(_ context.Context, r clientport.ReadParams) (*cli
 	if n.read != nil {
 		return n.read(r)
 	}
-	return &clientport.ReadResponse{
+	return &clientport.ReadResult{
 		Text:             "rules",
 		Bytes:            5,
 		SHA256:           strings.Repeat("a", 64),
@@ -40,9 +40,9 @@ func (n *discoveryNative) Read(_ context.Context, r clientport.ReadParams) (*cli
 		ApprovedPhysical: testWitness,
 	}, nil
 }
-func (n *discoveryNative) List(_ context.Context, r clientport.ListParams) (*clientport.ListResponse, error) {
+func (n *discoveryNative) List(_ context.Context, r clientport.ListParams) (*clientport.ListResult, error) {
 	n.lists = append(n.lists, r.Workspace.WorkspaceID+":"+r.RelativePath)
-	out := &clientport.ListResponse{Binding: &clientport.DirectoryBinding{
+	out := &clientport.ListResult{Binding: &clientport.DirectoryBinding{
 		RelativePath:     r.RelativePath,
 		Root:             r.Workspace.Root,
 		ApprovedRoot:     r.Workspace.ApprovedRoot,
@@ -111,7 +111,7 @@ func TestCatalogueSealedSubtreeIDsOnlyAndTwoCompletePasses(t *testing.T) {
 		Access:      authority.ReadAccess,
 	})
 	route, asked := &observed{Route: s.Route}, 0
-	s.Service.route = func() (capabilityport.ReadRoute, error) { asked++; return route, nil }
+	s.Service.route = selectedStub(func() (capabilityport.ReadRoute, error) { asked++; return route, nil })
 	r.Expected = s.selected
 	out, err := s.Catalogue(context.Background(), r)
 	if err != nil || out == nil {
@@ -153,7 +153,7 @@ func twoWorkspaceCatalogue(t *testing.T) (fixtureService, *discoveryNative, Cata
 // keeps its verified root and the writable-by-others mark.
 func TestCatalogueReportsRefusedWorkspaceBesideUsableOne(t *testing.T) {
 	s, n, r := twoWorkspaceCatalogue(t)
-	n.list = func(q clientport.ListParams) (*clientport.ListResponse, error) {
+	n.list = func(q clientport.ListParams) (*clientport.ListResult, error) {
 		if q.Workspace.WorkspaceID == "second" {
 			return nil, &domain.AuthorityFailure{
 				Code:   "WORKSPACE_PATH_REFUSED",
@@ -163,7 +163,7 @@ func TestCatalogueReportsRefusedWorkspaceBesideUsableOne(t *testing.T) {
 				Reason: "unsafe_root",
 			}
 		}
-		return &clientport.ListResponse{Binding: &clientport.DirectoryBinding{
+		return &clientport.ListResult{Binding: &clientport.DirectoryBinding{
 			RelativePath:     q.RelativePath,
 			Root:             q.Workspace.Root,
 			ApprovedRoot:     q.Workspace.ApprovedRoot,
@@ -193,7 +193,7 @@ func TestCatalogueReportsRefusedWorkspaceBesideUsableOne(t *testing.T) {
 
 func TestCatalogueRefusalWithoutSafeDiagnosticDropsStageAndReason(t *testing.T) {
 	s, n, r := twoWorkspaceCatalogue(t)
-	n.list = func(q clientport.ListParams) (*clientport.ListResponse, error) {
+	n.list = func(q clientport.ListParams) (*clientport.ListResult, error) {
 		if q.Workspace.WorkspaceID == "second" {
 			return nil, &domain.AuthorityFailure{
 				Code:   "WORKSPACE_PATH_REFUSED",
@@ -203,7 +203,7 @@ func TestCatalogueRefusalWithoutSafeDiagnosticDropsStageAndReason(t *testing.T) 
 				Reason: "/Users/private/path",
 			}
 		}
-		return &clientport.ListResponse{Binding: &clientport.DirectoryBinding{
+		return &clientport.ListResult{Binding: &clientport.DirectoryBinding{
 			RelativePath: q.RelativePath,
 			Root:         q.Workspace.Root,
 			ApprovedRoot: q.Workspace.ApprovedRoot,
@@ -223,13 +223,13 @@ func TestCatalogueRefusalWithoutSafeDiagnosticDropsStageAndReason(t *testing.T) 
 func TestCatalogueRefusalChangingBetweenPassesDiscardsCollection(t *testing.T) {
 	s, n, r := twoWorkspaceCatalogue(t)
 	calls := 0
-	n.list = func(q clientport.ListParams) (*clientport.ListResponse, error) {
+	n.list = func(q clientport.ListParams) (*clientport.ListResult, error) {
 		if q.Workspace.WorkspaceID == "second" {
 			if calls++; calls == 1 {
 				return nil, authority.Fail("WORKSPACE_NOT_FOUND", "native-workspace")
 			}
 		}
-		return &clientport.ListResponse{Binding: &clientport.DirectoryBinding{
+		return &clientport.ListResult{Binding: &clientport.DirectoryBinding{
 			RelativePath: q.RelativePath,
 			Root:         q.Workspace.Root,
 			ApprovedRoot: q.Workspace.ApprovedRoot,
@@ -247,11 +247,11 @@ func TestCatalogueRefusalChangingBetweenPassesDiscardsCollection(t *testing.T) {
 func TestCatalogueOtherFailuresStillFailTheWholeCall(t *testing.T) {
 	for _, code := range []string{"WORKSPACE_HELPER_FAILED", "WORKSPACE_RACE_DETECTED", "WORKSPACE_INVALID_REQUEST"} {
 		s, n, r := twoWorkspaceCatalogue(t)
-		n.list = func(q clientport.ListParams) (*clientport.ListResponse, error) {
+		n.list = func(q clientport.ListParams) (*clientport.ListResult, error) {
 			if q.Workspace.WorkspaceID == "second" {
 				return nil, authority.Fail(code, "native-workspace")
 			}
-			return &clientport.ListResponse{Binding: &clientport.DirectoryBinding{
+			return &clientport.ListResult{Binding: &clientport.DirectoryBinding{
 				RelativePath: q.RelativePath,
 				Root:         q.Workspace.Root,
 				ApprovedRoot: q.Workspace.ApprovedRoot,
@@ -340,11 +340,11 @@ func TestEmptyCatalogueStillRequiresCurrentFinalAuthority(t *testing.T) {
 }
 func TestCatalogueRefusalDiscardsEarlierRootsWithoutRetry(t *testing.T) {
 	s, _, _, n, _, r := discoveryFixture(t)
-	n.list = func(q clientport.ListParams) (*clientport.ListResponse, error) {
+	n.list = func(q clientport.ListParams) (*clientport.ListResult, error) {
 		if len(n.lists) == 2 {
 			return nil, authority.Fail("WORKSPACE_ROOT_CHANGED", "native-workspace")
 		}
-		return &clientport.ListResponse{Binding: &clientport.DirectoryBinding{
+		return &clientport.ListResult{Binding: &clientport.DirectoryBinding{
 			RelativePath: q.RelativePath,
 			Root:         q.Workspace.Root,
 			ApprovedRoot: q.Workspace.ApprovedRoot,
@@ -405,7 +405,7 @@ func TestNewForExecutionRejectsIncompleteBindingAndCapturesItOnce(t *testing.T) 
 		},
 		binding: s.selected,
 	}
-	for _, missing := range []*Service{nil, New(Deps{Clock: c}), New(Deps{Route: s.Current})} {
+	for _, missing := range []*Service{nil, New(Deps{Clock: c}), New(Deps{Route: selectedStub(s.Current)})} {
 		_, err := missing.Catalogue(context.Background(), CatalogueQuery{})
 		expectAdmission(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
 	}

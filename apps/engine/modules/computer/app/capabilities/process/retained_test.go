@@ -554,7 +554,7 @@ func TestFullRetainedReadAndAuditAfterWithdrawal(t *testing.T) {
 }
 
 func newRetainedObserver(result process.Completion, current capabilityport.ProcessReader, workspace clientport.ObservationWorkspace, now clock.Clock) (*retained, error) {
-	out, err := New(Deps{Clock: func() clock.Clock { return now }}).Retained(capabilityport.ProcessRetainedParams{
+	out, err := New(Deps{Clock: currentClockStub(func() clock.Clock { return now })}).Retained(capabilityport.ProcessRetainedParams{
 		Result:    result,
 		State:     result.State(),
 		Reader:    current,

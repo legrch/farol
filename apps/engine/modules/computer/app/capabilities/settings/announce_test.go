@@ -346,7 +346,7 @@ func TestAStartComparesTheMarkWithTheFile(t *testing.T) {
 		Timers:    systemTimers{},
 		History:   w,
 		Delivery:  true,
-		NewID:     func() string { return computerID },
+		IDs:       freshIDs(func() string { return computerID }),
 	})
 	if got := s.Initialize(t.Context(), false); got.Status == Done || !got.Withheld || w.mark.held.None() {
 		t.Fatal(got)
@@ -709,7 +709,7 @@ func TestARestoreThatPublishesNothingHoldsNoAuthority(t *testing.T) {
 	w.save = errPort
 	outcome(t, owned(t, s, removal), Refused, codeWriteFailed)
 	held := false
-	s.deps.Hold = func(context.Context) func() { held = true; return func() {} }
+	s.deps.Reservation = booking{settled: func(context.Context) func() { held = true; return func() {} }}
 	got := s.Restore(t.Context())
 	if got.Status != Done || !got.Owed || held {
 		t.Fatal(got, held)

@@ -31,7 +31,7 @@ type Deps struct {
 	// Gate is one non-recursive lock. Lock blocks until it is held; Unlock releases exactly one held Lock.
 	Gate   gate.Gate
 	Claims capabilityport.Claims
-	Ready  func() bool
+	Ready  capabilityport.Readiness
 }
 
 // Capability is the operation ledger of one Settings mutation owner over its own
@@ -46,7 +46,7 @@ type Capability[M mutating, P supervised] struct {
 // New returns an empty ledger over its ports and its two views.
 // claim is how a view claims an operation ID in the root's one claim set; a
 // Settings edit claims in the ledger's own Claims.
-func New[M mutating, P supervised](d Deps, verify func(string) error) (*Capability[M, P], error) {
+func New[M mutating, P supervised](d Deps, verify capabilityport.Operations) (*Capability[M, P], error) {
 	l, err := newBook[*row[M, P]](d)
 	if err != nil {
 		return nil, err

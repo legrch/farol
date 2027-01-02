@@ -74,12 +74,12 @@ type native struct {
 	hook        func()
 	err         error
 	bindErr     error
-	read        *clientport.ReadResponse
-	list        *clientport.ListResponse
+	read        *clientport.ReadResult
+	list        *clientport.ListResult
 	ctx         context.Context
 }
 
-func (n *native) Read(ctx context.Context, r clientport.ReadParams) (*clientport.ReadResponse, error) {
+func (n *native) Read(ctx context.Context, r clientport.ReadParams) (*clientport.ReadResult, error) {
 	n.reads++
 	n.readRequest = r
 	n.ctx = ctx
@@ -100,7 +100,7 @@ func (n *native) BindReadDiagnostic(params clientport.BindReadDiagnosticParams) 
 	return fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(nil, "%#v", value))), nil
 }
 
-func (n *native) List(ctx context.Context, r clientport.ListParams) (*clientport.ListResponse, error) {
+func (n *native) List(ctx context.Context, r clientport.ListParams) (*clientport.ListResult, error) {
 	n.lists++
 	n.listRequest = r
 	n.ctx = ctx
@@ -167,12 +167,12 @@ func fixture(t *testing.T) (fixtureService, *authorities, *approvals, *native, *
 	}
 	repo := &authorities{p: p}
 	n := &native{
-		read: &clientport.ReadResponse{
+		read: &clientport.ReadResult{
 			Text:   "private text",
 			Bytes:  12,
 			SHA256: "digest",
 		},
-		list: &clientport.ListResponse{Entries: []string{"readme"}},
+		list: &clientport.ListResult{Entries: []string{"readme"}},
 	}
 	binding := authority.Binding{
 		Identity:      p.Grant.Identity,
@@ -480,7 +480,7 @@ func fixed(native clientport.Workspace, now clock.Clock, access capabilityport.E
 	return fixtureService{
 		Service: New(Deps{
 			Clock: now,
-			Route: route.Current,
+			Route: selectedStub(route.Current),
 		}),
 		Route:    route,
 		selected: access.Binding(),
@@ -569,7 +569,7 @@ func TestEachCallSelectsOnceAndStopsAtARefusal(t *testing.T) {
 			calls := 0
 			service := New(Deps{
 				Clock: now,
-				Route: func() (capabilityport.ReadRoute, error) { calls++; return route, nil },
+				Route: selectedStub(func() (capabilityport.ReadRoute, error) { calls++; return route, nil }),
 			})
 			err := tc.run(service)
 			expectAdmission(t, err, "AUTHORITY_EXPIRED", "task-grant")
@@ -594,7 +594,7 @@ func TestReadUsesTheReplacementRouteAndItsFileClient(t *testing.T) {
 	active := first.Route
 	service := New(Deps{
 		Clock: now,
-		Route: func() (capabilityport.ReadRoute, error) { return active, nil },
+		Route: selectedStub(func() (capabilityport.ReadRoute, error) { return active, nil }),
 	})
 	for _, next := range []*workspacefixture.Route{first.Route, second.Route} {
 		active = next
@@ -617,7 +617,7 @@ func TestDiscoveryChecksTheCallerAfterSelection(t *testing.T) {
 		}
 		service := New(Deps{
 			Clock: now,
-			Route: func() (capabilityport.ReadRoute, error) { return route, nil },
+			Route: selectedStub(func() (capabilityport.ReadRoute, error) { return route, nil }),
 		})
 		var err error
 		if bootstrap {
@@ -636,10 +636,10 @@ func TestDiscoveryChecksTheCallerAfterSelection(t *testing.T) {
 func TestCancellationBeforeSelectionDoesNotAskForARoute(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	service := New(Deps{Route: func() (capabilityport.ReadRoute, error) {
+	service := New(Deps{Route: selectedStub(func() (capabilityport.ReadRoute, error) {
 		t.Fatal("called after cancellation")
 		return nil, nil
-	}})
+	})})
 	_, err := service.Read(ctx, ReadQuery{})
 	expectFailure(t, err, "WORKSPACE_REQUEST_CANCELLED", "native-workspace")
 }
@@ -654,7 +654,7 @@ func TestRefusalDoesNotRetainTheRoute(t *testing.T) {
 	var current capabilityport.ReadRoute = refused
 	service := New(Deps{
 		Clock: c,
-		Route: func() (capabilityport.ReadRoute, error) { return current, nil },
+		Route: selectedStub(func() (capabilityport.ReadRoute, error) { return current, nil }),
 	})
 	_, err := service.Read(context.Background(), q)
 	expectAdmission(t, err, "AUTHORITY_EXPIRED", "task-grant")
@@ -731,7 +731,7 @@ func TestReadBuildsNativeAuthorityAndIndependentResponse(t *testing.T) {
 		Length: 4,
 	}
 	next := uint64(6)
-	n.read = &clientport.ReadResponse{
+	n.read = &clientport.ReadResult{
 		Text:  "text",
 		Bytes: 4,
 		Page: &workspace.Page{
@@ -778,4 +778,20 @@ func TestNativeRefusalsRemainOneShot(t *testing.T) {
 		t.Fatal("nil success")
 	}
 	expectFailure(t, err, "WORKSPACE_HELPER_FAILED", "native-workspace")
+}
+
+type selectedStub func() (capabilityport.ReadRoute, error)
+
+func (f selectedStub) Selected() (capabilityport.ReadRoute, error) {
+	return f()
+}
+
+func TestFixed(t *testing.T) {
+	r := &struct {
+		capabilityport.ReadRoute
+	}{}
+	got, err := (Fixed{Route: r}).Selected()
+	if err != nil || got != r {
+		t.Fatal(got, err)
+	}
 }

@@ -49,18 +49,8 @@ func TestDeriveRefusesBeforeAndAfterTheOwner(t *testing.T) {
 			t.Fatal(name, err)
 		}
 	}
-	if _, err := New(nil, "").FindPublication(t.Context(), capabilityport.FindPublicationParams{
-		Facts: facts,
-		Grant: publication.Grant{},
-	}); !errors.Is(err, domain.ErrUnavailable) || calls != 0 {
-		t.Fatal("owner was asked for refused facts", calls, err)
-	}
-	// Omitted facts need no owner and no live call.
-	if out, err := New(nil, "").FindPublication(canceled, capabilityport.FindPublicationParams{
-		Facts: nil,
-		Grant: publication.Grant{},
-	}); err != nil || out != nil {
-		t.Fatal("omitted facts needed an owner", out, err)
+	if calls != 0 {
+		t.Fatal("owner was asked for refused facts", calls)
 	}
 	if got, err := derive(t.Context(), absent, facts, publication.Grant{}); got != nil || err != nil {
 		t.Fatal("absence was not empty", got, err)

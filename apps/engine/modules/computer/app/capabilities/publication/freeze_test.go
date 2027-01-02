@@ -5,6 +5,8 @@ import (
 	"errors"
 	"math"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 func TestFreezeClosesUnderTheEffectsGateAndWithdraws(t *testing.T) {
@@ -33,9 +35,13 @@ func (p *fenceProbe) Lock() {
 	p.h.fence.Lock()
 }
 
-func (p *fenceProbe) TryLock() bool { return p.h.fence.TryLock() }
+func (p *fenceProbe) TryLock() bool {
+	return p.h.fence.TryLock()
+}
 
-func (p *fenceProbe) Unlock() { p.h.fence.Unlock() }
+func (p *fenceProbe) Unlock() {
+	p.h.fence.Unlock()
+}
 
 // Freeze withdraws with the effects gate held, so it joins in-flight
 // publication and admission work before it closes.
@@ -70,13 +76,13 @@ func TestFreezeRefusalsStillClose(t *testing.T) {
 	} {
 		h := newHarness(t)
 		c.edit(h.svc)
-		if err := h.svc.Freeze(c.ctx); !errors.Is(err, errUnavailable) || !h.svc.retiring || h.svc.activation.Active {
+		if err := h.svc.Freeze(c.ctx); !errors.As(err, new(*domain.WorkspaceFailure)) || !h.svc.retiring || h.svc.activation.Active {
 			t.Fatal(name, err)
 		}
 	}
 	h := newHarness(t)
 	var none context.Context
-	if err := h.svc.Freeze(none); !errors.Is(err, errUnavailable) || h.svc.retiring {
+	if err := h.svc.Freeze(none); !errors.As(err, new(*domain.WorkspaceFailure)) || h.svc.retiring {
 		t.Fatal("nil context", err)
 	}
 }

@@ -35,10 +35,10 @@ func (on Slotted) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, 
 	c := on.c
 	request, operation := q.Request, q.OperationID
 	engines, ready := c.ready()
-	if !ready || ctx == nil || ctx.Err() != nil || !c.d.Valid(operation) || !c.d.Valid(request.WorkspaceID) || !mutation.RelativePath(request.RelativePath) {
+	if !ready || ctx == nil || ctx.Err() != nil || !identity.OperationID(operation) || !identity.OperationID(request.WorkspaceID) || !mutation.RelativePath(request.RelativePath) {
 		return nil, mutation.InvalidRequest()
 	}
-	id := c.d.Identity()
+	id := c.d.Identity.Identity()
 	guard, err := on.observation(ctx, id)
 	if err != nil {
 		return nil, err
@@ -140,7 +140,7 @@ type ConnectorObservation struct {
 func (on Slotted) observation(ctx context.Context, id clientport.ConnectorIdentity) (capabilityport.CurrentMutationObservation, error) {
 	c := on.c
 	if c == nil || on.slot == nil || !on.slot.Routed() || !on.slot.Host().Client.Valid() {
-		return nil, c.unavailable()
+		return nil, unavailable()
 	}
 	lease, err := on.slot.Admit(ctx, authority.Read)
 	if err != nil {
@@ -152,8 +152,7 @@ func (on Slotted) observation(ctx context.Context, id clientport.ConnectorIdenti
 		owner:    id.OwnerID,
 		computer: id.ComputerID,
 		lease:    lease,
-		clock:    c.d.Clock(),
-		valid:    c.d.Valid,
+		clock:    c.d.Clock.CurrentClock(),
 	}, nil
 }
 
@@ -168,14 +167,10 @@ type observation struct {
 	computer string
 	lease    capabilityport.Execution
 	clock    clock.Clock
-	valid    func(string) bool
 }
 
-func (c *Service) unavailable() error {
-	if c == nil || c.d.Unavailable == nil {
-		return authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
-	}
-	return c.d.Unavailable()
+func unavailable() error {
+	return authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
 }
 
 func (s *observation) Client() identity.Client { return s.client }
@@ -184,13 +179,13 @@ func (s *observation) Client() identity.Client { return s.client }
 // authority for path in workspace.
 func (s *observation) WithMutationObservation(ctx context.Context, params capabilityport.WithMutationObservationParams) error {
 	bindingID := params.Identity
-	workspace := params.WorkspaceID
+	folder := params.WorkspaceID
 	path := params.RelativePath
 	inspect := params.Inspect
 
-	if s == nil || s.lease == nil || s.clock == nil || s.valid == nil || ctx == nil || ctx.Err() != nil || inspect == nil ||
+	if s == nil || s.lease == nil || s.clock == nil || ctx == nil || ctx.Err() != nil || inspect == nil ||
 		!mutation.ValidIdentity(bindingID) || bindingID.Scope != mutation.ScopeConnector || bindingID.OwnerID != s.owner ||
-		bindingID.ProfileID != s.profile || bindingID.ComputerID != s.computer || !s.valid(workspace) || !mutation.RelativePath(path) {
+		bindingID.ProfileID != s.profile || bindingID.ComputerID != s.computer || !identity.OperationID(folder) || !mutation.RelativePath(path) {
 		return authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
 	}
 	b := s.lease.Binding()
@@ -215,7 +210,7 @@ func (s *observation) WithMutationObservation(ctx context.Context, params capabi
 			if p == nil || a == nil || p.ParticipantID != b.ParticipantID || p.Grant.ComputerID != s.computer || a.ComputerID != s.computer {
 				return reject(authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy"))
 			}
-			scope, ok := authority.FindScope(p.Grant, workspace)
+			scope, ok := authority.FindScope(p.Grant, folder)
 			if !ok || !authority.CanonicalPath(scope.Root) {
 				return reject(authority.Fail("AUTHORITY_PATH_DENIED", "task-grant"))
 			}
@@ -223,7 +218,7 @@ func (s *observation) WithMutationObservation(ctx context.Context, params capabi
 				Identity: b.Identity,
 				Operation: authority.Operation{
 					Kind:        authority.Read,
-					WorkspaceID: workspace,
+					WorkspaceID: folder,
 					Path:        strings.TrimSuffix(scope.Root, "/") + "/" + path,
 				},
 			}

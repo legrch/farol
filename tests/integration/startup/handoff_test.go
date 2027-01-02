@@ -159,8 +159,8 @@ func unasked(rights task.HandoffRights) handoffsvc.Deps {
 		Revisions: struct {
 			clientport.Revisions
 		}{},
-		Clock:        systemclock.System{},
-		WithDeadline: context.WithDeadline,
+		Clock:     systemclock.System{},
+		Deadlines: systemclock.System{},
 		Slot: capabilityport.HandoffSlot{
 			Client:    task.ChatGPT,
 			Read:      lease,

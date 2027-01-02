@@ -39,6 +39,7 @@ import (
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/id"
 	"github.com/legrch/farol/tests/support/handofffixture"
@@ -373,7 +374,7 @@ func running(t *testing.T) *engine {
 			return nil, err
 		}
 		return made, nil
-	}, context.WithTimeout, time.Now)
+	}, systemclock.System{}, time.Now)
 	leased := func(write bool) func(context.Context) (time.Time, func(context.Context) error, error) {
 		return func(context.Context) (time.Time, func(context.Context) error, error) {
 			e.writes, e.lease = append(e.writes, write), time.Now().Add(20*time.Second)
@@ -385,14 +386,13 @@ func running(t *testing.T) *engine {
 			See:     true,
 			Control: true,
 		},
-		Lifetime:     e.shared.Retire,
-		WithTimeout:  context.WithTimeout,
-		Agents:       idle,
-		Daemon:       idle,
-		Discovery:    idle,
-		Clock:        e.publication,
-		WithDeadline: context.WithDeadline,
-		Open: func(launched func()) (none capabilityport.HandoffParts, err error) {
+		Lifetime:  e.shared,
+		Deadlines: systemclock.System{},
+		Agents:    idle,
+		Daemon:    idle,
+		Discovery: idle,
+		Clock:     e.publication,
+		Open: handoffOpener(func(launched func()) (none capabilityport.HandoffParts, err error) {
 			span, err := e.shared.Open()
 			if err != nil {
 				return none, err
@@ -439,19 +439,19 @@ func running(t *testing.T) *engine {
 				Projects:    e.publication,
 				Effects:     changes,
 			}, err
-		},
+		}),
 	})
 	e.methods = methods(handoffsvc.New(handoffsvc.Deps{
 		Rights: task.HandoffRights{
 			See:     true,
 			Control: true,
 		},
-		Run:          e.run,
-		Grants:       e.publication,
-		Revisions:    e.publication,
-		Budget:       deadlines(),
-		Clock:        e.publication,
-		WithDeadline: context.WithDeadline,
+		Run:       e.run,
+		Grants:    e.publication,
+		Revisions: e.publication,
+		Budget:    deadlines(),
+		Clock:     e.publication,
+		Deadlines: systemclock.System{},
 		Slot: capabilityport.HandoffSlot{
 			Client:    task.ChatGPT,
 			Project:   func(context.Context, publication.AgentProject) (bool, error) { return true, nil },
@@ -761,4 +761,10 @@ type joined struct{}
 
 func (joined) Bound() bool {
 	return true
+}
+
+type handoffOpener func(func()) (capabilityport.HandoffParts, error)
+
+func (f handoffOpener) Open(launched func()) (capabilityport.HandoffParts, error) {
+	return f(launched)
 }

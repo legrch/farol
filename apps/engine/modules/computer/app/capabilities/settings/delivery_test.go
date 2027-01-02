@@ -83,7 +83,7 @@ func slots(t *testing.T, name string) (deliveries, *disk, *Capability) {
 	documents := &disk{Documents: file}
 	owner := New(Deps{
 		Documents: documents,
-		NewID:     func() string { return "00000000-0000-4000-8000-000000000999" },
+		IDs:       freshIDs(func() string { return "00000000-0000-4000-8000-000000000999" }),
 	})
 	owner.Initialize(context.Background(), false)
 	return deliveries{

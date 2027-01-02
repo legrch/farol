@@ -7,8 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
@@ -19,6 +17,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/tests/support/computerfixture"
+	"golang.org/x/sys/unix"
 )
 
 // Pure owner/lease/journal doubles and the inode/syscall model. These exercise
@@ -36,8 +36,10 @@ type publicationOwners struct {
 	inside      bool
 }
 
-func (o *publicationOwners) Now() time.Time             { return o.now }
-func (o *publicationOwners) Deadline() time.Time        { return o.now.Add(15 * time.Second) }
+func (o *publicationOwners) Now() time.Time { return o.now }
+func (o *publicationOwners) Deadline() time.Time {
+	return o.now.Add(15 * time.Second)
+}
 func (o *publicationOwners) Binding() authority.Binding { return o.binding }
 func (o *publicationOwners) WithCurrent(_ context.Context, inspect func(*authority.Approval) error) error {
 	o.access.Lock()
@@ -235,18 +237,18 @@ func publicationFixture(t *testing.T, route, kind string, paths ...string) (*Mut
 			Native:   m,
 			Digester: Digester{},
 		},
-		Gate:  func() gate.Gate { return &sync.Mutex{} },
-		Clock: func() clock.Clock { return o },
-		Identity: func() authority.PublicationIdentity {
+		Gate:  computerfixture.Gate(func() gate.Gate { return &sync.Mutex{} }),
+		Clock: computerfixture.Clock(func() clock.Clock { return o }),
+		Identity: computerfixture.Identity(func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{
 				ProfileID:  "profile",
 				OwnerID:    "owner",
 				ComputerID: "computer",
 			}
-		},
-		Authority: func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
+		}),
+		Authority: computerfixture.Approval(func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
 			return o, nil
-		},
+		}),
 	})
 	// The settings write is an edit of texts: it makes no other change.
 	if route == "settings" {

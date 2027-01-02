@@ -186,7 +186,7 @@ func serve(f *fake) *Capability {
 		Records:   f,
 		Keys:      f,
 		Process:   f,
-		Left:      f.ended,
+		Tunnel:    clientExit(f.ended),
 	})
 }
 
@@ -407,4 +407,10 @@ func TestCustodyAndSettingsSettleBesideReaders(t *testing.T) {
 	if last.Sequence <= first.Sequence || !last.Assessment.Recovery.Same(next) {
 		t.Fatal("a notification was lost or reordered", last)
 	}
+}
+
+type clientExit func(context.Context) error
+
+func (f clientExit) Left(ctx context.Context) error {
+	return f(ctx)
 }

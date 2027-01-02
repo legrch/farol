@@ -56,6 +56,7 @@ import (
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/id"
 	"github.com/legrch/farol/pkg/invocation"
@@ -439,7 +440,7 @@ func hosted(t *testing.T) *host {
 			return &taskrepo.Standing{}
 		},
 	}
-	limits := budgetcap.New(time.Now, context.WithDeadline)
+	limits := budgetcap.New(time.Now, systemclock.System{})
 	turns, err := turncap.New(providerclient.NewProgress, limits)
 	if err != nil {
 		t.Fatal(err)
@@ -517,18 +518,17 @@ func hosted(t *testing.T) *host {
 			See:    true,
 			Create: true,
 		},
-		Clock:        h,
-		WithDeadline: context.WithDeadline,
-		WithTimeout:  context.WithTimeout,
-		Agents:       idle,
-		Daemon:       idle,
-		Discovery:    idle,
-		Lifetime: func(ctx context.Context, join func(context.Context) bool) error {
+		Clock:     h,
+		Deadlines: systemclock.System{},
+		Agents:    idle,
+		Daemon:    idle,
+		Discovery: idle,
+		Lifetime: concealedRetirement(func(ctx context.Context, join func(context.Context) bool) error {
 			err := lifetime.Close(ctx)
 			join(ctx)
 			return err
-		},
-		Open: open,
+		}),
+		Open: concealedOpener(open),
 	})
 	lease := func(context.Context) (time.Time, func(context.Context) error, error) {
 		return time.Now().Add(20 * time.Second), func(context.Context) error { return nil }, nil
@@ -538,12 +538,12 @@ func hosted(t *testing.T) *host {
 			See:    true,
 			Create: true,
 		},
-		Run:          run,
-		Grants:       h,
-		Revisions:    h,
-		Budget:       limits,
-		Clock:        h,
-		WithDeadline: context.WithDeadline,
+		Run:       run,
+		Grants:    h,
+		Revisions: h,
+		Budget:    limits,
+		Clock:     h,
+		Deadlines: systemclock.System{},
 		Slot: capabilityport.HandoffSlot{
 			Client:    task.ChatGPT,
 			Project:   taskapprovalpeer.Project(computerapprovalpeer.New(h)),
@@ -726,4 +726,16 @@ type joined struct{}
 
 func (joined) Bound() bool {
 	return true
+}
+
+type concealedOpener func(func()) (capabilityport.HandoffParts, error)
+
+func (f concealedOpener) Open(launched func()) (capabilityport.HandoffParts, error) {
+	return f(launched)
+}
+
+type concealedRetirement func(context.Context, func(context.Context) bool) error
+
+func (f concealedRetirement) Retire(ctx context.Context, join func(context.Context) bool) error {
+	return f(ctx, join)
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 // refusing ends a flight at its first step.
@@ -27,8 +28,8 @@ func (refusing) Stopping(context.Context, codex.Expected) (codex.Probed, error) 
 func TestAFlightThatLeftItsSlotIsFinished(t *testing.T) {
 	c := &Capability{
 		d: Deps{
-			Hosts:       refusing{},
-			WithTimeout: context.WithTimeout,
+			Hosts:     refusing{},
+			Deadlines: systemclock.System{},
 		},
 		life: context.Background(),
 		mu:   gate.New(),

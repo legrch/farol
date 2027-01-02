@@ -16,9 +16,9 @@ func TestAnOldAnswerAboutNamesIsNotKept(t *testing.T) {
 		hold:   make(chan struct{}),
 	}
 	o.scripted[methodLabels] = []reply{slow}
-	j.deps.WithTimeout = func(ctx context.Context, _ time.Duration) (context.Context, context.CancelFunc) {
+	j.deps.Deadlines = labelTimeout(func(ctx context.Context, _ time.Duration) (context.Context, context.CancelFunc) {
 		return context.WithCancel(ctx)
-	}
+	})
 	got := make(chan string, 1)
 	go func() { got <- j.Label(context.Background(), "w") }()
 	<-o.arrived
@@ -29,4 +29,14 @@ func TestAnOldAnswerAboutNamesIsNotKept(t *testing.T) {
 	if name := <-got; name != "Mine" {
 		t.Error("an older answer replaced a newer one:", name)
 	}
+}
+
+type labelTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+
+func (f labelTimeout) WithTimeout(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	return f(ctx, limit)
+}
+
+func (labelTimeout) WithDeadline(ctx context.Context, end time.Time) (context.Context, context.CancelFunc) {
+	return context.WithDeadline(ctx, end)
 }

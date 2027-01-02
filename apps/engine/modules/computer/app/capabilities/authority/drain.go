@@ -96,7 +96,7 @@ func (s *Capability) drained(
 	}
 	number := func(n uint64) string { return strconv.FormatUint(n, 10) }
 	d.request = journal.StopRequest{
-		OperationID:         s.deps.NewID(),
+		OperationID:         s.deps.IDs.NewID(),
 		CommandKind:         command.Text("kind"),
 		Purpose:             "workspace-change",
 		RequestDigest:       journal.RequestDigest(command, d.revision, d.computer, d.connector),
@@ -106,9 +106,9 @@ func (s *Capability) drained(
 		ExpectedRevision:    number(d.revision),
 		ComputerGeneration:  number(d.computer),
 		ConnectorGeneration: number(d.connector),
-		StopEffectID:        s.deps.NewID(),
-		SettingsEffectID:    s.deps.NewID(),
-		CleanupEffectID:     s.deps.NewID(),
+		StopEffectID:        s.deps.IDs.NewID(),
+		SettingsEffectID:    s.deps.IDs.NewID(),
+		CleanupEffectID:     s.deps.IDs.NewID(),
 	}
 	if target != nil {
 		d.request.WorkspaceID, d.request.Root = target.Text("workspaceId"), target.Text("root")

@@ -20,6 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 // These providers and atomic in-memory journals prove application policy only.
@@ -569,7 +570,7 @@ func (c asClient) Observe(ctx context.Context, input clientport.ObserveParams) (
 }
 
 func shared() *Capability {
-	c, err := New(providerclient.NewProgress, budgetcap.New(time.Now, context.WithDeadline))
+	c, err := New(providerclient.NewProgress, budgetcap.New(time.Now, systemclock.System{}))
 	if err != nil {
 		panic(err)
 	}
@@ -643,7 +644,7 @@ func observing(t *testing.T, j repoport.AdmissionJournal, a peerport.Authority, 
 }
 
 func TestConstructorRequiresProgressAndBudgetOwners(t *testing.T) {
-	within := budgetcap.New(time.Now, context.WithDeadline)
+	within := budgetcap.New(time.Now, systemclock.System{})
 	for _, deps := range []struct {
 		progress clientport.ProgressFactory
 		budget   capabilityport.Budget

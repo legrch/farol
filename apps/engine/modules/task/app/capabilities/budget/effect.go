@@ -30,7 +30,7 @@ func (b *Capability) Effect(parent context.Context, millis string) (*capabilityp
 	}
 	// Preserve the original absolute budget. WithDeadline retains any earlier
 	// caller ceiling without moving this metadata or restarting either budget.
-	total, cancel := b.within(parent, settlement)
+	total, cancel := b.deadlines.WithDeadline(parent, settlement)
 	return &capabilityport.EffectResult{
 		Context: context.WithValue(total, executionKey{}, execution),
 		Cancel:  cancel,

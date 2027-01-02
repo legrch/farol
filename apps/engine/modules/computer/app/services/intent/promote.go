@@ -9,6 +9,7 @@ import (
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
@@ -57,13 +58,13 @@ func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResu
 	if c.modelCapture == nil || c.modelCapture.Selection != in.Selection || c.modelCapture.Resolution != in.Resolution || c.modelCapture.Required != in.Required {
 		return nil, domain.IntentRefusal("read_intent_selection_not_owned")
 	}
-	if err = s.deps.Claim(cmd.OperationID); err != nil {
+	if err = s.deps.Claim.Consume(cmd.OperationID); err != nil {
 		return nil, err
 	}
 	if !s.deps.Root.Active(c.fence) {
 		return nil, errAuthorityWithdrawn
 	}
-	id, err := s.deps.NewID()
+	id, err := s.deps.IDs.NewID()
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +87,7 @@ func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResu
 		ID:         id,
 		BeforeSend: c.checkDisclosure,
 	})
-	if err != nil || handle.ID != id || !s.deps.ValidID(handle.ID) || handle.Binding != c.binding {
+	if err != nil || handle.ID != id || !identity.OperationID(handle.ID) || handle.Binding != c.binding {
 		// Chat has staged the admission. Never confirm or replace it.
 		s.deps.Root.Poison()
 		return nil, errPromotionUnconfirmed
@@ -169,10 +170,18 @@ func (c *preview) authorize(ctx context.Context, send peerport.IntentSend) error
 			return err
 		}
 	}
-	issuer, err := c.issue(c.access, c.activation.Admission(capabilityport.AdmissionParams{
-		Fence:   c.fence,
-		Current: admitted,
-	}), c.clock, c.seal.participant, c.seal.approval)
+	issuer, err := c.execution.Issue(capabilityport.IssueParams{
+		Access: c.access,
+		Clock:  c.clock,
+		ComposeParams: capabilityport.ComposeParams{
+			Current: c.activation.Admission(capabilityport.AdmissionParams{
+				Fence:   c.fence,
+				Current: admitted,
+			}),
+			Participant: c.seal.participant,
+			Approval:    c.seal.approval,
+		},
+	})
 	if err != nil {
 		return err
 	}

@@ -5,11 +5,12 @@ import (
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 )
 
 func TestTheResumesCheckIsAnAdmittedChange(t *testing.T) {
 	s, w := open(t)
-	s.deps.Runtime = func() string { return "runtime" }
+	s.deps.Runtime = runtimeFacts{}
 	revision, confirms := uint64(3), &authority.RootIdentity{
 		Device: "1",
 		Inode:  "2",
@@ -52,4 +53,10 @@ func TestTheResumesCheckIsAnAdmittedChange(t *testing.T) {
 	if answer := s.Verify(t.Context(), asked); answer.Status != Unknown {
 		t.Fatalf("%+v", answer)
 	}
+}
+
+type runtimeFacts struct{}
+
+func (runtimeFacts) Facts() host.Facts {
+	return host.Facts{Told: &host.Resources{Runtime: "runtime"}}
 }

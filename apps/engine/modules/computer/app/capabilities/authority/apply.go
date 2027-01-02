@@ -124,8 +124,8 @@ func (s *Capability) choose(ctx context.Context, cmd ApplyCommand, result *Apply
 
 // admitted makes the change of one command and answers it.
 func (w Writer) admitted(ctx context.Context, cmd ChangeCommand, result *ApplyResult) error {
-	w.Authority.deps.Commanded(ctx, false)
-	defer w.Authority.deps.Commanded(ctx, true)
+	w.Authority.deps.Connection.Commanded(ctx, capabilityport.CommandedParams{Answered: false})
+	defer w.Authority.deps.Connection.Commanded(ctx, capabilityport.CommandedParams{Answered: true})
 	changed, err := w.Change(ctx, cmd)
 	if err != nil {
 		return err

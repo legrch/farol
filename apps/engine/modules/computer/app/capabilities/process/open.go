@@ -30,7 +30,7 @@ func (c *Capability) Open(start capabilityport.ProcessStart) (capabilityport.Pro
 		binding:   b,
 		deadline:  original.Deadline(),
 	}
-	gate, clock := c.d.Gate(), c.d.Clock()
+	gate, clock := c.d.Gate.NewGate(), c.d.Clock.CurrentClock()
 	if !identifier(start.OperationID) || start.Prepared == nil || start.Reservations == nil || gate == nil || clock == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}

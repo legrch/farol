@@ -24,10 +24,10 @@ func (s *Capability) Pick(_ context.Context, cmd PickCommand) (*PickResult, erro
 	if code := cmd.Picked.Refusal(); code != "" {
 		return &PickResult{Outcome: connector.Declined(code)}, nil
 	}
-	if s.deps.Facts().Closed {
+	if s.deps.Desktop.LaunchFacts().Closed {
 		return &PickResult{Outcome: connector.Declined(folder.CodeAuthority)}, nil
 	}
-	id := s.deps.NewID()
+	id := s.deps.IDs.NewID()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.picked = &pick{

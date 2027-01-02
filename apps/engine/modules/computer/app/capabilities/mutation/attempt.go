@@ -23,7 +23,7 @@ func (c *Capability) Attempt(params capabilityport.AttemptParams) (capabilitypor
 		Execution: params.Lease,
 		selected:  selected,
 	}
-	engine, err := newEngine(bound, c.d.Writes.Repository, c.d.Writes.Native, c.d.Writes.Digester, c.d.Gate(), c.clock())
+	engine, err := newEngine(bound, c.d.Writes.Repository, c.d.Writes.Native, c.d.Writes.Digester, c.d.Gate.NewGate(), c.clock())
 	if err != nil {
 		return nil, err
 	}

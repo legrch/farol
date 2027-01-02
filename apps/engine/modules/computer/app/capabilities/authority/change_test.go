@@ -607,7 +607,7 @@ func TestAnIdleStopIsNotAskedConfirmedOrAnError(t *testing.T) {
 	s := &Capability{deps: Deps{
 		Starts:  o,
 		Session: o,
-		Ended:   func(live bool) { ended = append(ended, live) },
+		Resume:  endings(func(live bool) { ended = append(ended, live) }),
 	}}
 	lost := errors.New("unconfirmed")
 	for _, row := range []struct {
@@ -675,7 +675,7 @@ func TestNoCheckBeginsBesideAChangeOverAnIdleConnector(t *testing.T) {
 			Starts:      o,
 			Session:     o,
 			Slot:        targetSlot,
-			Ended:       func(bool) {},
+			Resume:      endings(func(bool) {}),
 		})
 		result, err := (Writer{Authority: changes,
 			Apply: func(context.Context) (connector.Recorded, error) {
@@ -712,11 +712,11 @@ func TestAHaltIsConfirmedOrAnError(t *testing.T) {
 	ended := 0
 	s := &Capability{deps: Deps{
 		Starts: o,
-		Ended: func(live bool) {
+		Resume: endings(func(live bool) {
 			if live {
 				ended++
 			}
-		},
+		}),
 	}}
 	halt := capabilityport.OriginalHalt{
 		Parent: "parent",

@@ -158,7 +158,7 @@ func folderRecords(t *testing.T, name string) (*settingscap.Capability, *memory)
 	}
 	owner := settingscap.New(settingscap.Deps{
 		Documents: file,
-		NewID:     func() string { return folderA },
+		IDs:       freshIDs(func() string { return folderA }),
 	})
 	out := owner
 	if out.Current(context.Background()) != nil {

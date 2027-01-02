@@ -17,7 +17,7 @@ type Deps struct {
 	// Saved is the Computer the saved settings document of a state directory
 	// names, or none where no document is saved. It only reads, and answers
 	// domain.ErrProfileStorage where there is no state directory.
-	Saved func(directory string) (string, error)
+	Saved repoport.SavedSettings
 }
 
 // Service opens profiles.
@@ -42,7 +42,7 @@ func (s *Service) inspect(directory, claimed string, validate func() error) (str
 			return "", false, err
 		}
 	}
-	document, err := s.Saved(directory)
+	document, err := s.Saved.SavedComputer(directory)
 	if errors.Is(err, domain.ErrProfileStorage) {
 		return "", false, domain.ErrProfileStorage
 	}

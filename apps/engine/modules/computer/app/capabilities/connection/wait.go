@@ -93,7 +93,7 @@ func (s *Capability) askAgain() {
 	if !due || s.deps.Desktop.Facts().Closed {
 		return
 	}
-	if s.deps.Earlier() {
+	if s.deps.Earlier.Earlier() {
 		s.asked(owed)
 		return
 	}

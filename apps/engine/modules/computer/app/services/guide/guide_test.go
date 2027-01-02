@@ -1094,7 +1094,7 @@ func setup(t *testing.T) *fixture {
 		Resume:     f,
 		Folder:     f,
 		BuildID:    "build",
-		NewID:      func() string { return fmt.Sprintf("00000000-0000-4000-8000-%012d", len(f.calls)+1) },
+		IDs:        freshIDs(func() string { return fmt.Sprintf("00000000-0000-4000-8000-%012d", len(f.calls)+1) }),
 	})
 	return f
 }
@@ -1146,7 +1146,7 @@ func (f *fixture) Current(context.Context) *document.Object {
 	return f.d
 }
 
-func (f *fixture) StopGuide(ctx context.Context) capabilityport.GuideOutcome {
+func (f *fixture) StopGuide(ctx context.Context) capabilityport.GuideResult {
 	answer := f.ApplyGuide(ctx, access.Step{Kind: "stop"})
 	answer.StopNumber = f.stops
 	if f.returning != nil && answer.Status == "done" {
@@ -1155,9 +1155,9 @@ func (f *fixture) StopGuide(ctx context.Context) capabilityport.GuideOutcome {
 	return answer
 }
 
-func (f *fixture) StartGuide(ctx context.Context, n uint64) capabilityport.GuideOutcome {
+func (f *fixture) StartGuide(ctx context.Context, n uint64) capabilityport.GuideResult {
 	if n != f.stops || f.returning != nil && f.returning.GivesBack() != "" {
-		return capabilityport.GuideOutcome{Status: "refused"}
+		return capabilityport.GuideResult{Status: "refused"}
 	}
 	return f.ApplyGuide(ctx, access.Step{Kind: "start"})
 }
@@ -1183,19 +1183,19 @@ func (f *fixture) Check(ctx context.Context, c capabilityport.FolderCheckParams)
 	}}, nil
 }
 
-func (f *fixture) ApplyGuide(_ context.Context, s access.Step) capabilityport.GuideOutcome {
+func (f *fixture) ApplyGuide(_ context.Context, s access.Step) capabilityport.GuideResult {
 	if f.before != nil {
 		f.before(s)
 	}
 	f.calls = append(f.calls, s.Kind)
 	if f.fail == s.Kind && f.status != "unknown" {
-		return capabilityport.GuideOutcome{
+		return capabilityport.GuideResult{
 			Status: f.status,
 			Code:   "denied",
 		}
 	}
 	if s.Revision != nil && *s.Revision != f.d.Count("revision") {
-		return capabilityport.GuideOutcome{
+		return capabilityport.GuideResult{
 			Status: "refused",
 			Code:   "WORKSPACE_ROOT_CHANGED",
 		}
@@ -1246,12 +1246,12 @@ func (f *fixture) ApplyGuide(_ context.Context, s access.Step) capabilityport.Gu
 	list[i] = w
 	f.d = f.d.With("computer.workspaces", list).With("computer.generation", g)
 	if f.fail == s.Kind {
-		return capabilityport.GuideOutcome{
+		return capabilityport.GuideResult{
 			Status: "unknown",
 			Code:   "lost",
 		}
 	}
-	return capabilityport.GuideOutcome{Status: "done"}
+	return capabilityport.GuideResult{Status: "done"}
 }
 
 func (f *fixture) ask() string {
@@ -1279,4 +1279,10 @@ func (f *fixture) wait(t *testing.T) access.Answer {
 func (f *fixture) withResume() {
 	f.returning = &permission{}
 	f.deps.Resume = f.returning
+}
+
+type freshIDs func() string
+
+func (f freshIDs) NewID() string {
+	return f()
 }

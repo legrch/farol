@@ -27,7 +27,7 @@ func pureSearch(t *testing.T, pattern string) *searchScan {
 		ctx:        context.Background(),
 		deadline:   time.Now().Add(time.Minute),
 		expression: expression,
-		result:     &clientport.SearchResponse{Matches: []workspace.Match{}},
+		result:     &clientport.SearchResult{Matches: []workspace.Match{}},
 	}
 }
 func TestSearchPureSaysThatItStoppedEarly(t *testing.T) {
@@ -49,7 +49,7 @@ func TestSearchPureSaysThatItStoppedEarly(t *testing.T) {
 }
 
 // found is the paths of the matches, in order.
-func found(out *clientport.SearchResponse) string {
+func found(out *clientport.SearchResult) string {
 	var paths []string
 	for _, match := range out.Matches {
 		paths = append(paths, match.Path)

@@ -78,7 +78,7 @@ func TestTheKeyChangeHoldsTheAuthorityAndTheSlot(t *testing.T) {
 		Starts:      w,
 		Slot:        w,
 		Reservation: held,
-		Commanded:   func(context.Context, bool) {},
+		Connection:  events{},
 	})
 	reserved := held.ReserveKeyChange(ctx)
 	if reserved.Recorded.Status != connector.RecordDone || reserved.Release == nil || !w.claimed {

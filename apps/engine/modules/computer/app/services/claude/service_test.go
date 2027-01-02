@@ -82,10 +82,7 @@ func setup(t *testing.T) *fixture {
 		Timers:      f,
 		BuildID:     "build",
 		Root:        "/private/local",
-		NewID: func() string {
-			f.ids++
-			return "id" + strconv.Itoa(f.ids)
-		},
+		IDs:         f,
 	})
 	return f
 }
@@ -94,6 +91,11 @@ func (f *fixture) pause(at string) {
 	if f.barrier == at {
 		<-f.release
 	}
+}
+
+func (f *fixture) NewID() string {
+	f.ids++
+	return "id" + strconv.Itoa(f.ids)
 }
 
 func (f *fixture) Changed() <-chan struct{} { return f.signal }

@@ -20,9 +20,8 @@ import (
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	computerpublicationpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -128,10 +127,10 @@ func (s *ComputerIngress) compose() (err error) {
 	s.published = computerpublicationpeer.New(s.root)
 	s.browsing = Browsing(s.held, s.root)
 	var route *executioncap.Holder
-	s.intents, route, err = ComputerIntents(s.held, s.root, func() *claimcap.Capability { return s.claimSet })
+	s.intents, route, err = ComputerIntents(s.held, s.root, s)
 	s.files = workspacesvc.New(workspacesvc.Deps{
 		Clock: accessrepo.Clock{},
-		Route: route.Selected,
+		Route: route,
 	})
 	return err
 }
@@ -142,31 +141,22 @@ func (s *ComputerIngress) compose() (err error) {
 // activation fence. The one claim set is gated by the state lock, so a poison
 // and a claim stay one serialized decision.
 func ComputerPublication(held accessrepo.Root) (root *publicationcap.Capability, claimSet *claimcap.Capability, err error) {
+	builder := &publicationcap.Builder{Operations: held}
 	root, err = publicationcap.New(publicationcap.Deps{
 		Effects:    held.Effects,
 		Projection: held.Projection,
 		Fence:      held.Fence,
 		State:      held.State,
-		Claims: func(state publicationcap.Gate, revoked func() bool) (_ func(string) error, err error) {
-			claimSet, err = claimcap.New(claimcap.Deps{
-				Gate:        state,
-				Revoked:     revoked,
-				Valid:       envelope.ValidID,
-				Unavailable: workspace.Unavailable,
-			})
-			return held.Claim, err
-		},
-		Store:              heldStore(held),
-		Codec:              connectorclient.Digest{},
-		Identity:           held.Identity,
-		Clock:              held.Clock,
-		Timers:             systemclock.System{},
-		NewID:              envelope.NewID,
-		Unavailable:        workspace.Unavailable,
-		PublicationUnknown: publication.Unknown,
-		Native:             func() bool { return held.Native() != nil },
+		Claims:     builder,
+		Store:      heldStore(held),
+		Codec:      connectorclient.Digest{},
+		Identity:   held,
+		Clock:      held,
+		Timers:     systemclock.System{},
+		IDs:        connectorrpc.Operations{},
+		Native:     held,
 	})
-	return root, claimSet, err
+	return root, builder.Set, err
 }
 
 // heldStore adapts the Store the root holds when it is used.
@@ -205,23 +195,24 @@ func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
 // ComputerIntents builds a root's read intent owner over the root's own effects
 // and state gates, publication, claim set and Store, with the holder of
 // the route that an admission installs inside its commit.
-func ComputerIntents(held accessrepo.Root, root *publicationcap.Capability, claims func() *claimcap.Capability) (*intentsvc.Service, *executioncap.Holder, error) {
+func ComputerIntents(held accessrepo.Root, root *publicationcap.Capability, claims capabilityport.AdmissionClaims) (*intentsvc.Service, *executioncap.Holder, error) {
 	holder := executioncap.NewHolder(held.State, root.Unknown)
 	intents, err := intentsvc.New(intentsvc.Deps{
 		Effects:        held.Effects,
 		State:          held.State,
 		Root:           root,
-		Claim:          held.Claim,
-		ClaimAdmission: claimcap.AdmissionClaim(claims, root.AdmissionBarred),
+		Claim:          held,
+		ClaimAdmission: claims,
 		Store:          heldStore(held),
-		Identity:       held.Identity,
+		Identity:       held,
 		Clock:          accessrepo.Clock{},
-		Approvals:      held.Approvals,
-		NewID:          envelope.NewID,
-		ValidID:        envelope.ValidID,
-		Unavailable:    workspace.Unavailable,
-		Issue:          executioncap.Issue,
-		Route:          executioncap.Admission(holder, func() repoport.AccessRepository { return held.Store() }, held.Native, accessrepo.Clock{}, workspace.RouteFailure),
+		Approvals:      held,
+		IDs:            connectorrpc.Operations{},
+		Execution: executioncap.Routes{
+			Holder: holder,
+			Root:   held,
+			Clock:  accessrepo.Clock{},
+		},
 	})
 	return intents, holder, err
 }
@@ -238,4 +229,8 @@ func (s *ComputerIngress) Methods() map[string]envelope.Method {
 func ComputerMethods(held accessrepo.Root, service *workspacesvc.Service, typed workspacerpc.Typed) map[string]envelope.Method {
 	id := held.Identity()
 	return workspacerpc.Serve(service).Methods(workspacerpc.Peer(id.ProfileID, id.BackendGeneration), typed, false)
+}
+
+func (s *ComputerIngress) AdmitOperation(id string) (bool, error) {
+	return s.claimSet.AdmitOperation(id)
 }

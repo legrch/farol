@@ -8,9 +8,10 @@ import (
 
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
-func taskBudgetTest() *Capability { return New(time.Now, context.WithDeadline) }
+func taskBudgetTest() *Capability { return New(time.Now, systemclock.System{}) }
 
 type taskBudgetProviderTest struct {
 	clientport.Provider

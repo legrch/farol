@@ -11,19 +11,19 @@ import (
 )
 
 // ApplyGuide sends each change through the same admission and journal as Apply.
-func (s *Capability) ApplyGuide(ctx context.Context, step access.Step) capabilityport.GuideOutcome {
+func (s *Capability) ApplyGuide(ctx context.Context, step access.Step) capabilityport.GuideResult {
 	command, ok := s.request(step)
 	if !ok {
-		return capabilityport.GuideOutcome{
+		return capabilityport.GuideResult{
 			Status: "refused",
 			Code:   codeInput,
 		}
 	}
 	result, err := s.Apply(ctx, command)
 	if err != nil || result == nil {
-		return capabilityport.GuideOutcome{Status: "unknown"}
+		return capabilityport.GuideResult{Status: "unknown"}
 	}
-	answer := capabilityport.GuideOutcome{
+	answer := capabilityport.GuideResult{
 		Status: "unknown",
 		Code:   result.Code,
 	}
@@ -102,6 +102,6 @@ func (s *Capability) request(step access.Step) (ApplyCommand, bool) {
 // A changed device number is diagnostic only. Never log the folder path.
 func (s *Capability) report(drift folder.Drift) {
 	if drift == folder.Renumbered || drift == folder.Different {
-		s.deps.Observed(`FAROL_WORKSPACE_ROOT_OBSERVED:{"drift":"` + string(drift) + `"}`)
+		s.deps.Observer.Observed(`FAROL_WORKSPACE_ROOT_OBSERVED:{"drift":"` + string(drift) + `"}`)
 	}
 }

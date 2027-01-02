@@ -6,10 +6,10 @@
 package settings
 
 import (
-	"context"
 	"errors"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -106,31 +106,15 @@ type Deps struct {
 	Stops  repoport.StopRestriction
 	Tasks  peerport.DocumentTasks
 	Leases peerport.DocumentLeases
-	// NewID names the computer of a first run.
-	NewID func() string
+	// IDs name the computer of a first run.
+	IDs clientport.FreshIDs
 	// Delivery says a guarded edit's delivery uses this writer, so that a lost
 	// serving answer fences it.
-	Delivery bool
-	// WithTimeout is the context function of that name, injected because this
-	// layer may not reach it. It bounds the withdrawal of a lost writer.
-	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
-	// Hold takes the authority where no change or stop holds it, without waiting
-	// for it, for an owed publication. Without it none is made again.
-	Hold func(context.Context) func()
-	// HoldConfirmation takes the authority where no change or stop holds it,
-	// without waiting, to record that ChatGPT called Farol. It claims nothing of
-	// the connector's slot: a check of the connection holds that one while
-	// ChatGPT calls. Without it no call is recorded.
-	HoldConfirmation func(context.Context) func()
-	// Now paces the asking of a volume that had no room, and dates a recorded call.
-	Now func() time.Time
-	// Publication takes the authority for a publication the desktop asks for, or
-	// answers the code of what refuses it. What a write publishes is made under the
-	// rules of that write. Without it nothing excludes one.
-	Publication func(context.Context) (release func(), refused string)
-	// Changing reports a change under way that writes the settings later than it
-	// began. Without it nothing does.
-	Changing func() bool
+	Delivery  bool
+	Deadlines clock.Deadlines
+	// Reservation is consulted on each hold because the authority starts after the writer.
+	Reservation capabilityport.SettingsReservation
+	Now         func() time.Time
 	// BuildID is the running build, over which a first Finish is judged.
 	BuildID string
 	// Codex checks the chosen Codex, by itself once in this engine, and each that a

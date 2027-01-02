@@ -284,3 +284,19 @@ type Admissions interface {
 	// it inside the settings turn. A Quit is set in it before Quit goes on.
 	Facts() host.Facts
 }
+
+// SettingsReservation shares one authority across reads and publications.
+type SettingsReservation interface {
+	// HoldSettled excludes a change until the withdrawn approval is served again.
+	HoldSettled(context.Context) func()
+	HoldChange(context.Context) func()
+	// HoldPublication refuses a desktop publication while a change owns the authority.
+	HoldPublication(context.Context) *HoldPublicationResult
+	Changing() bool
+}
+
+// HoldPublicationResult carries the refusal code when Release is nil.
+type HoldPublicationResult struct {
+	Release func()
+	Refused string
+}

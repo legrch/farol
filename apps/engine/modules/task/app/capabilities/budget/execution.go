@@ -12,7 +12,7 @@ import (
 func (b *Capability) Execution(ctx context.Context) *capabilityport.ExecutionResult {
 	bounded, cancel := ctx, context.CancelFunc(func() {})
 	if deadline, ok := ctx.Value(executionKey{}).(time.Time); ok {
-		bounded, cancel = b.within(ctx, deadline)
+		bounded, cancel = b.deadlines.WithDeadline(ctx, deadline)
 	}
 	over := ending(ctx)
 	if over == nil {

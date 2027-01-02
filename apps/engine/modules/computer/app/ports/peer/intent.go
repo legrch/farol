@@ -100,3 +100,7 @@ type IntentTurn interface {
 	// for the writer. An error leaves the outcome unknown.
 	Confirm(ctx context.Context, live func() bool) error
 }
+
+type Approvals interface {
+	IntentClock() IntentClock
+}

@@ -6,8 +6,7 @@ import (
 )
 
 type Intent struct {
-	// Omit zero to preserve fingerprints of the existing unowned preparation.
-	Admission   AdmissionBinding `json:",omitzero"`
+	Admission   AdmissionBinding
 	OperationID string
 	TaskID      string
 	Digest      string
@@ -16,8 +15,8 @@ type Intent struct {
 	Parent      Parent
 	Expected    Reference
 	// ExactDispatchID is opt-in Cancel/Deliver scope. Expected already retains
-	// its full provider reference. Omit zero preserves all legacy journal bytes.
-	ExactDispatchID string `json:",omitzero"`
+	// its full provider reference.
+	ExactDispatchID string
 }
 
 func (i Intent) Valid() bool {

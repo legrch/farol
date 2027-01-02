@@ -97,7 +97,7 @@ func pendEdit(t *testing.T, launch role.Launch) {
 	saved := settingscap.New(settingscap.Deps{
 		BuildID:   "build",
 		Documents: file,
-		NewID:     func() string { return "00000000-0000-4000-8000-0000000000aa" },
+		IDs:       fixtureIDs(func() string { return "00000000-0000-4000-8000-0000000000aa" }),
 	})
 	_ = saved.Initialize(context.Background(), false)
 	held := saved.Deliveries(settings.Scope{
@@ -199,4 +199,10 @@ func TestNativeRetirementFailedAfterTheJournalAdmitsNoSuccessor(t *testing.T) {
 	requireHandoffNames(t, launch, 0, "chat-handoff-0001.attempt chat-handoff.unknown")
 	_ = runtime.Close()
 	_ = role.Refused(t, role.Next(launch, "2"), "generation-2")
+}
+
+type fixtureIDs func() string
+
+func (f fixtureIDs) NewID() string {
+	return f()
 }

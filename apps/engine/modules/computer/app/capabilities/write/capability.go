@@ -9,7 +9,6 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
@@ -99,9 +98,9 @@ func (a *Attempt) Unran() bool {
 // Deps are what the attempts and the home of one root's edits are made
 // of. A function is read when it is called.
 type Deps struct {
-	Writer   func() Writer
-	Identity func() clientport.ConnectorIdentity
-	Shell    func() (capabilityport.ShellSelection, domain.NativeRefusalReason)
+	Writer   capabilityport.Writer[Writer]
+	Identity capabilityport.ConnectorHost
+	Shell    capabilityport.ShellSource
 }
 
 // Capability is the attempts of the edits over what one root holds, and the home
@@ -124,7 +123,7 @@ func (c *Capability) writer() Writer {
 	if c.d.Writer == nil {
 		return Writer{}
 	}
-	return c.d.Writer()
+	return c.d.Writer.Writer()
 }
 
 // view is the one read of the writer's ledger for the edits: nil without this

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
@@ -31,10 +32,10 @@ func TestWithCurrentInspectsUnderTheFenceAndStateGates(t *testing.T) {
 		t.Fatal(seen, fence, state)
 	}
 	refused := errors.New("refused")
-	if err := h.svc.WithCurrent(context.Background(), func(publication.Current) error { return refused }); !errors.Is(err, refused) {
+	if err := h.svc.WithCurrent(context.Background(), func(publication.Current) error { return refused }); !matchesRefusal(err, refused) {
 		t.Fatal(err)
 	}
-	if err := h.svc.WithCurrent(context.Background(), nil); !errors.Is(err, errUnavailable) {
+	if err := h.svc.WithCurrent(context.Background(), nil); !errors.As(err, new(*domain.WorkspaceFailure)) {
 		t.Fatal(err)
 	}
 	if mutexHeld(&h.fence) || mutexHeld(&h.state) {

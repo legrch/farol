@@ -104,7 +104,7 @@ func sequence(t *testing.T, s *Capability) uint64 {
 func TestAPublicationHasTheChosenCodexCheckedBesideIt(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s, w, p := probes(t, overARoute(t))
-		s.deps.Publication = func(context.Context) (func(), string) { return func() {}, "" }
+		s.deps.Reservation = booking{publish: func(context.Context) (func(), string) { return func() {}, "" }}
 		published := publishes(t, s)
 		outcome(t, published, Done, "")
 		synctest.Wait()
@@ -117,10 +117,10 @@ func TestAPublicationHasTheChosenCodexCheckedBesideIt(t *testing.T) {
 		}) || !p.bounded {
 			t.Fatal("asked", p.asked, p.bounded)
 		}
-		s.deps.Publication = func(context.Context) (func(), string) {
+		s.deps.Reservation = booking{publish: func(context.Context) (func(), string) {
 			t.Error("the authority was taken for a check")
 			return nil, "AUTHORITY_CHANGE_IN_PROGRESS"
-		}
+		}}
 		file := w.file
 		close(p.let)
 		synctest.Wait()
@@ -174,7 +174,7 @@ func TestALookThatFindsNothingLeavesTheCheckToTheNextPublication(t *testing.T) {
 		outcome(t, change(t, s, request.Change{Edit: func(d *document.Object) (*document.Object, error) {
 			return d.With("nativeHosts.taskRoute", route(t, "1")), nil
 		}}), Done, "")
-		s.deps.Publication = func(context.Context) (func(), string) { return nil, codeAuthority }
+		s.deps.Reservation = booking{publish: func(context.Context) (func(), string) { return nil, codeAuthority }}
 		if got := publishes(t, s); got.Status != Refused {
 			t.Fatal(got.Status)
 		}
@@ -361,10 +361,10 @@ func TestTheCheckHasALimitOfItsOwn(t *testing.T) {
 func TestOnlyACheckOfTheVeryChosenCodexIsTaken(t *testing.T) {
 	good := found("/x/codex", chosenDigest)
 	s, w := open(t, overARoute(t))
-	s.deps.Publication = func(context.Context) (func(), string) {
+	s.deps.Reservation = booking{publish: func(context.Context) (func(), string) {
 		t.Error("the authority was taken for a measurement")
 		return nil, ""
-	}
+	}}
 	enable(t, s)
 	before := s.Snapshot(t.Context())
 	for name, differ := range map[string]func(*settings.Checked){

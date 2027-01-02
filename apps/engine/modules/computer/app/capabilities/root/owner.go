@@ -11,7 +11,7 @@ func (c *Capability[M]) Owner(params capabilityport.OwnerParams[*Parts[M]]) (cap
 	parts := params.Attachment
 	launch := params.Launch
 
-	owner, err := connectorcap.New(c.d.Gate(), c.d.Journal(), parts.Guard, c.d.Clock(), launch)
+	owner, err := connectorcap.New(c.d.Gate.NewGuard(), c.d.Journal.ConnectorJournal(), parts.Guard, c.d.Clock.CurrentClock(), launch)
 	if err != nil {
 		return nil, err
 	}

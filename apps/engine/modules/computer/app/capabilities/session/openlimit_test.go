@@ -39,7 +39,7 @@ func TestOpenAttemptsAreBoundedPerWindow(t *testing.T) {
 	_, err := h.openWith(h.openCommand("beyond"))
 	var limited *limited
 	var unpublished *domain.UnpublishedError
-	if !errors.Is(err, errUnavailable) || !errors.As(err, &unpublished) || !errors.As(err, &limited) ||
+	if !errors.As(err, new(*domain.WorkspaceFailure)) || !errors.As(err, &unpublished) || !errors.As(err, &limited) ||
 		limited.Code() != capabilityport.CodeStartLimit || !limited.Until.Equal(h.clock.now.Add(openWindow)) || len(h.calls.take()) != 0 {
 		t.Fatal("burst beyond the allowance admitted", err)
 	}

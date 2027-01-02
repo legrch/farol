@@ -424,7 +424,7 @@ func over(d *bench, starting capabilityport.StartLifecycle, stopped capabilitypo
 		Session:     sessions,
 		Desktop:     onDesktop{},
 		Log:         unlogged{},
-		RowID:       func() string { return "row" },
+		RowIDs:      freshIDs(func() string { return "row" }),
 		Now:         time.Now,
 	})
 	return starts{holder, d, stopped}
@@ -615,7 +615,7 @@ func open(t *testing.T, given plan, text string) *bench {
 	d.holder = settingscap.New(settingscap.Deps{
 		BuildID:   buildID,
 		Documents: documents{file, d},
-		NewID:     func() string { return id("aa") },
+		IDs:       freshIDs(func() string { return id("aa") }),
 	})
 	_ = d.holder.Initialize(context.Background(), false)
 	must(t, err)
@@ -629,10 +629,10 @@ func open(t *testing.T, given plan, text string) *bench {
 		Starts:     over(d, d, authorityTunnel{d: d}, session{d: d}),
 		Session:    d,
 		Slot:       benchSlot{bench: d},
-		Ended:      func(bool) {},
+		Resume:     events{},
 		Desktop:    d,
 		Now:        func() time.Time { return at },
-		NewID:      func() string { d.ids++; return id(fmt.Sprintf("%02d", d.ids)) },
+		IDs:        freshIDs(func() string { d.ids++; return id(fmt.Sprintf("%02d", d.ids)) }),
 	}
 	if given.Unconfigured {
 		deps.Records = nil
@@ -977,10 +977,10 @@ func TestAnOwnerStopOverlappingAStoppedChange(t *testing.T) {
 			Starts:      idle,
 			Session:     d,
 			Slot:        benchSlot{bench: d},
-			Ended:       func(bool) {},
+			Resume:      events{},
 			Desktop:     d,
 			Now:         clock{}.Now,
-			NewID:       func() string { return id("01") },
+			IDs:         freshIDs(func() string { return id("01") }),
 		})
 		d.service = changes
 		var stopped capabilityport.ConnectionStopped
@@ -1008,3 +1008,17 @@ func TestAnOwnerStopOverlappingAStoppedChange(t *testing.T) {
 		}
 	})
 }
+
+type freshIDs func() string
+
+func (f freshIDs) NewID() string {
+	return f()
+}
+
+type events struct{}
+
+func (events) Ended(bool) {}
+
+func (events) Moved() {}
+
+func (events) Commanded(context.Context, capabilityport.CommandedParams) {}

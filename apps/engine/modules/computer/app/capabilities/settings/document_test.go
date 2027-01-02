@@ -60,7 +60,7 @@ func owned(file *memory) *settingscap.Capability {
 	return settingscap.New(settingscap.Deps{
 		Documents: file,
 		History:   file,
-		NewID:     func() string { return "00000000-0000-4000-8000-000000000001" },
+		IDs:       freshIDs(func() string { return "00000000-0000-4000-8000-000000000001" }),
 	})
 }
 

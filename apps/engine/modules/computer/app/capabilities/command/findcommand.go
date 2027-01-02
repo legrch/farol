@@ -9,10 +9,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-// Find looks once at the ledger for the operation reader asks about. A record
+// FindCommand looks once at the ledger for the operation reader asks about. A record
 // this root does not own is Missing, a released one is Stored, and any other
 // found command is the live one.
-func (r *Capability) Find(params capabilityport.CommandFindParams) (*capabilityport.FoundCommand, error) {
+func (r *Capability) FindCommand(params capabilityport.FindCommandParams) (*capabilityport.FindCommandResult, error) {
 	operation := params.Operation
 
 	c, _ := r.read()
@@ -54,7 +54,7 @@ func (r *Capability) Find(params capabilityport.CommandFindParams) (*capabilityp
 		}
 	})
 	if stored {
-		return &capabilityport.FoundCommand{
+		return &capabilityport.FindCommandResult{
 			Reader:  c.guard(params.Reader, operation, nil),
 			Journal: c.d.Journal,
 			Missing: true,
@@ -63,14 +63,14 @@ func (r *Capability) Find(params capabilityport.CommandFindParams) (*capabilityp
 	if err != nil {
 		return nil, err
 	}
-	found := &capabilityport.FoundCommand{
+	found := &capabilityport.FindCommandResult{
 		Reader:    c.guard(params.Reader, operation, retained),
 		Journal:   c.d.Journal,
 		Process:   service,
 		Workspace: workspace,
 	}
 	if kept != nil {
-		found.Stored = &capabilityport.StoredCommand{
+		found.Stored = &capabilityport.StoredProcess{
 			Facts:       facts,
 			State:       kept.state,
 			Publication: kept.publication,

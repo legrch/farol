@@ -69,9 +69,9 @@ type Deps struct {
 	Connector capabilityport.ResumeConnector
 	Folders   capabilityport.ResumeFolders
 	Desktop   capabilityport.ResumeDesktop
-	// Changed says that what the window shows about a file mark moved. It never
+	// Connection says that what the window shows about a file mark moved. It never
 	// blocks and never calls back. Nil tells nobody.
-	Changed func()
+	Connection capabilityport.ConnectionEvents
 	// Authority is the authority reservation as a connector start takes it, and
 	// Slot the connector's one operation: the two holds of a quiet drain.
 	// Neither refuses over a closed admission: the resume reads that under both.

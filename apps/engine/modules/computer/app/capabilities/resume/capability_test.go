@@ -168,17 +168,17 @@ func compose(t *testing.T, held *document.Object) *world {
 		withdraw: connector.RecordDone,
 	}
 	w.service = New(Deps{
-		Now:       func() time.Time { return time.Date(2026, 10, 1, 1, 0, 0, 0, time.UTC) },
-		Records:   w,
-		Checks:    w,
-		Connector: w,
-		Folders:   w,
-		Desktop:   w,
-		Changed:   w.Changed,
-		Authority: &hold{w, "authority"},
-		Slot:      &hold{w, "slot"},
-		Timers:    w,
-		BuildID:   build,
+		Now:        func() time.Time { return time.Date(2026, 10, 1, 1, 0, 0, 0, time.UTC) },
+		Records:    w,
+		Checks:     w,
+		Connector:  w,
+		Folders:    w,
+		Desktop:    w,
+		Connection: movement(w.Changed),
+		Authority:  &hold{w, "authority"},
+		Slot:       &hold{w, "slot"},
+		Timers:     w,
+		BuildID:    build,
 	})
 	t.Cleanup(w.close)
 	return w
@@ -664,3 +664,11 @@ func TestAWaitExpiredOverASleepIsNotTaken(t *testing.T) {
 		t.Fatal(events)
 	}
 }
+
+type movement func()
+
+func (f movement) Moved() {
+	f()
+}
+
+func (movement) Commanded(context.Context, capabilityport.CommandedParams) {}

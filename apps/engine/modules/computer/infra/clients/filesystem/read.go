@@ -15,11 +15,11 @@ import (
 	"github.com/legrch/farol/pkg/descriptor"
 )
 
-func (w *Client) Read(ctx context.Context, request clientport.ReadParams) (*clientport.ReadResponse, error) {
+func (w *Client) Read(ctx context.Context, request clientport.ReadParams) (*clientport.ReadResult, error) {
 	return w.read(ctx, request)
 }
 
-func (w *Client) read(ctx context.Context, request clientport.ReadParams) (*clientport.ReadResponse, error) {
+func (w *Client) read(ctx context.Context, request clientport.ReadParams) (*clientport.ReadResult, error) {
 	if err := cancelled(ctx); err != nil {
 		return nil, err
 	}
@@ -154,7 +154,7 @@ func (w *Client) read(ctx context.Context, request clientport.ReadParams) (*clie
 	if offset+uint64(start) == 0 {
 		text = bytes.TrimPrefix(text, []byte{0xef, 0xbb, 0xbf})
 	}
-	response := &clientport.ReadResponse{
+	response := &clientport.ReadResult{
 		Text:             string(text),
 		Bytes:            uint64(len(payload)),
 		Physical:         witness.Physical,

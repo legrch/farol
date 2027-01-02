@@ -26,6 +26,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/tests/support/taskfixture"
 )
 
@@ -684,7 +685,7 @@ func (f *taskHandoffFixture) provider(wrapped taskHandoffProvider) {
 // with the end of that execution.
 func taskHandoffBudget(t *testing.T) (context.Context, time.Time, <-chan struct{}) {
 	t.Helper()
-	budgets := budgetcap.New(time.Now, context.WithDeadline)
+	budgets := budgetcap.New(time.Now, systemclock.System{})
 	deadline := time.Now().Add(2100 * time.Millisecond).Truncate(time.Millisecond)
 	budgeted, err := budgets.Effect(context.Background(), strconv.FormatInt(deadline.UnixMilli(), 10))
 	if err != nil {
@@ -720,9 +721,9 @@ func (x *taskHandoffExpiry) now() time.Time {
 	return time.Now()
 }
 
-// within answers the execution itself for its deadline, and a real context for
+// WithDeadline answers the execution itself for its deadline, and a real context for
 // every other one.
-func (x *taskHandoffExpiry) within(parent context.Context, at time.Time) (context.Context, context.CancelFunc) {
+func (x *taskHandoffExpiry) WithDeadline(parent context.Context, at time.Time) (context.Context, context.CancelFunc) {
 	if !at.Equal(x.end) {
 		return context.WithDeadline(parent, at)
 	}
@@ -854,7 +855,7 @@ func TestTaskHandoffExpiredExecutionReachesNoAdmissionOrProvider(t *testing.T) {
 				end:  settlement.Add(-2 * time.Second),
 				over: make(chan struct{}),
 			}
-			budgets := budgetcap.New(expiry.now, expiry.within)
+			budgets := budgetcap.New(expiry.now, expiry)
 			limited, err := turncap.New(providerclient.NewProgress, budgets)
 			if err != nil {
 				t.Fatal(err)
@@ -921,4 +922,8 @@ func TestTaskHandoffExpiredExecutionReachesNoAdmissionOrProvider(t *testing.T) {
 			}
 		})
 	}
+}
+
+func (*taskHandoffExpiry) WithTimeout(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, limit)
 }

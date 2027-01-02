@@ -53,19 +53,22 @@ func editSaid(err error) string {
 	return err.Error()
 }
 
-func (p *editProbe) call(name string) { p.calls = append(p.calls, name) }
+func (p *editProbe) call(name string) {
+	p.calls = append(p.calls, name)
+}
 
 func (p *editProbe) dependencies() Deps {
 	return Deps{
 		Ledger: p,
-		Renew:  func(context.Context) error { p.call("renew"); return p.renew },
-		Engine: func() capabilityport.SettingsEngine { return p },
-		Sizes:  func() clientport.MutationDigester { return editSizes{p: p} },
-		Valid:  func(id string) bool { return id != "" && !strings.Contains(id, " ") },
+		Renew:  refreshStub(func(context.Context) error { p.call("renew"); return p.renew }),
+		Engine: engineStub(func() capabilityport.SettingsEngine { return p }),
+		Sizes:  digestStub(func() clientport.MutationDigester { return editSizes{p: p} }),
 	}
 }
 
-func (p *editProbe) service() *Capability { return New(p.dependencies()) }
+func (p *editProbe) service() *Capability {
+	return New(p.dependencies())
+}
 
 func (p *editProbe) CheckEdit(context.Context) (ledger.Refusal, error) {
 	p.call("check")
@@ -136,7 +139,9 @@ func (e editExecution) Execute(_ context.Context, params capabilityport.Settings
 	}
 	return e.p.answer, nil
 }
-func (e editExecution) Observer() repoport.SettingsObserver { return editRetained(e) }
+func (e editExecution) Observer() repoport.SettingsObserver {
+	return editRetained(e)
+}
 
 // retained is what the record may keep: never the execution itself.
 type editRetained struct {
@@ -218,7 +223,6 @@ func TestEditsRefuseWithoutTheirPorts(t *testing.T) {
 		"renew":  func(d *Deps) { d.Renew = nil },
 		"engine": func(d *Deps) { d.Engine = nil },
 		"sizes":  func(d *Deps) { d.Sizes = nil },
-		"valid":  func(d *Deps) { d.Valid = nil },
 	} {
 		d := p.dependencies()
 		drop(&d)
@@ -259,7 +263,7 @@ func TestALostDigesterRefusesOnlyTheEdit(t *testing.T) {
 		Observer: editRetained{p},
 	}
 	d := p.dependencies()
-	d.Sizes = func() clientport.MutationDigester { return nil }
+	d.Sizes = digestStub(func() clientport.MutationDigester { return nil })
 	if out, err := New(d).Execute(context.Background(), capabilityport.SettingsEditsExecuteParams{
 		Selected: editSelected,
 		Input:    editInput(),
@@ -282,4 +286,29 @@ func TestDisclosedKeepsTheEnginesError(t *testing.T) {
 	if out, err := disclosed(mutation.Asked{}, editCompleted("durable"), nil); out != nil || editSaid(err) != crossedCode {
 		t.Fatal(out, err)
 	}
+}
+
+type refreshStub func(ctx context.Context) error
+
+func (f refreshStub) Refresh(ctx context.Context) error {
+	return f(ctx)
+}
+
+type engineStub func() capabilityport.SettingsEngine
+
+func (f engineStub) SettingsEngine() capabilityport.SettingsEngine {
+	return f()
+}
+
+type digestStub func() clientport.MutationDigester
+
+func (f digestStub) Sizes() clientport.MutationDigester {
+	return f()
+}
+
+func (engineStub) Sizes() clientport.MutationDigester {
+	panic("unexpected digester")
+}
+func (digestStub) SettingsEngine() capabilityport.SettingsEngine {
+	panic("unexpected engine")
 }

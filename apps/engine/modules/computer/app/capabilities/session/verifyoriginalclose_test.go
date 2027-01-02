@@ -6,10 +6,13 @@ import (
 	"testing"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-func (g guardDouble) Close() { g.calls.add("guard close") }
+func (g guardDouble) Close() {
+	g.calls.add("guard close")
+}
 
 func (t *transportDouble) Close(context.Context) error {
 	t.calls.add("transport close")
@@ -52,12 +55,12 @@ func TestVerifyOriginalCloseMatchesOnlyTheExactAcknowledgement(t *testing.T) {
 	} {
 		q := exact
 		change(&q)
-		if err := h.verifyClose(q); !errors.Is(err, errUnavailable) {
+		if err := h.verifyClose(q); !errors.As(err, new(*domain.WorkspaceFailure)) {
 			t.Fatal(name, "accepted", err)
 		}
 	}
 	h.open("second")
-	if err := h.verifyClose(exact); !errors.Is(err, errUnavailable) {
+	if err := h.verifyClose(exact); !errors.As(err, new(*domain.WorkspaceFailure)) {
 		t.Fatal("verified while a slot is current", err)
 	}
 }
@@ -71,7 +74,7 @@ func TestVerifyOriginalCloseRefusesWithoutAClose(t *testing.T) {
 		BackendGeneration: "backend",
 		RuntimeID:         "runtime",
 	}
-	if err := h.verifyClose(q); !errors.Is(err, errUnavailable) {
+	if err := h.verifyClose(q); !errors.As(err, new(*domain.WorkspaceFailure)) {
 		t.Fatal("verified with no Close", err)
 	}
 }

@@ -3,8 +3,9 @@
 package budget
 
 import (
-	"context"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 )
 
 // Budget metadata only, set by the closed routed effect ingress. It carries no
@@ -19,18 +20,15 @@ type endingKey struct{}
 // reserve is what an effect keeps for settlement after its execution.
 const reserve = 2 * time.Second
 
-// Within derives a context bounded by an absolute deadline.
-type Within func(context.Context, time.Time) (context.Context, context.CancelFunc)
-
 // Capability takes the clock and the deadline timer from composition.
 type Capability struct {
-	now    func() time.Time
-	within Within
+	now       func() time.Time
+	deadlines clock.Deadlines
 }
 
-func New(now func() time.Time, within Within) *Capability {
+func New(now func() time.Time, deadlines clock.Deadlines) *Capability {
 	return &Capability{
-		now:    now,
-		within: within,
+		now:       now,
+		deadlines: deadlines,
 	}
 }

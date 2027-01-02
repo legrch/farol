@@ -25,15 +25,16 @@ type root struct {
 
 type testClock struct{}
 
-func (testClock) Now() time.Time { return time.Unix(1, 0) }
+func (testClock) Now() time.Time {
+	return time.Unix(1, 0)
+}
 
 // inputs is one complete root, its claim set and the write owners.
 type inputs struct {
 	mutationcap.Deps
-	Claim  func(string) error
+	Claim  capabilityport.Operations
 	Claims capabilityport.Claims
-	Valid  func(string) bool
-	NewID  func() (string, error)
+	IDs    clientport.IDs
 }
 
 func (d inputs) owner() Deps {
@@ -41,38 +42,35 @@ func (d inputs) owner() Deps {
 		Root:   d.Deps,
 		Claim:  d.Claim,
 		Claims: d.Claims,
-		Valid:  d.Valid,
-		NewID:  d.NewID,
+		IDs:    d.IDs,
 	}
 }
 
 func complete(t *testing.T) inputs {
 	t.Helper()
 	claims, err := claimcap.New(claimcap.Deps{
-		Gate:        &sync.Mutex{},
-		Revoked:     func() bool { return false },
-		Valid:       func(string) bool { return true },
-		Unavailable: workspace.Unavailable,
+		Gate:    &sync.Mutex{},
+		Revoked: unknownStub(func() bool { return false }),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return inputs{
 		Deps: mutationcap.Deps{
-			Gate: func() gate.Gate { return &sync.Mutex{} },
+			Gate: gateStub(func() gate.Gate { return &sync.Mutex{} }),
 			ID:   mutationcap.RootOf(&root{"root"}),
-			Identity: func() authority.PublicationIdentity {
+			Identity: identityStub(func() authority.PublicationIdentity {
 				return authority.PublicationIdentity{
 					ProfileID:  "00000000-0000-4000-8000-000000000001",
 					OwnerID:    "owner",
 					ComputerID: "00000000-0000-4000-8000-000000000002",
 				}
-			},
-			Renew: func(context.Context) error { return nil },
-			Authority: func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
+			}),
+			Renew: renewStub(func(context.Context) error { return nil }),
+			Authority: authorityStub(func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
 				return nil, nil
-			},
-			Clock:    func() clock.Clock { return nil },
+			}),
+			Clock:    clockStub(func() clock.Clock { return nil }),
 			Fallback: testClock{},
 			Writes: capabilityport.MutationOwners{
 				Repository: struct {
@@ -86,10 +84,9 @@ func complete(t *testing.T) inputs {
 				}{},
 			},
 		},
-		Claim:  func(string) error { return nil },
+		Claim:  consumeStub(func(string) error { return nil }),
 		Claims: claims,
-		Valid:  func(id string) bool { return id != "" },
-		NewID:  func() (string, error) { return "id", nil },
+		IDs:    freshIDs(func() (string, error) { return "id", nil }),
 	}
 }
 
@@ -105,13 +102,13 @@ func composed(t *testing.T) *Capability {
 
 func TestNewNeedsACompleteRootAClaimAndItsSet(t *testing.T) {
 	for name, edit := range map[string]func(*inputs){
-		"root":   func(d *inputs) { d.ID = mutationcap.RootID{} },
-		"gate":   func(d *inputs) { d.Gate = nil },
-		"valid":  func(d *inputs) { d.Valid = nil },
-		"new ID": func(d *inputs) { d.NewID = nil },
+		"root": func(d *inputs) { d.ID = mutationcap.RootID{} },
+		"gate": func(d *inputs) { d.Gate = nil },
+
+		"new ID": func(d *inputs) { d.IDs = nil },
 		"clock":  func(d *inputs) { d.Clock = nil },
 		"profile": func(d *inputs) {
-			d.Identity = func() authority.PublicationIdentity { return authority.PublicationIdentity{} }
+			d.Identity = identityStub(func() authority.PublicationIdentity { return authority.PublicationIdentity{} })
 		},
 		"digester":  func(d *inputs) { d.Writes.Digester = nil },
 		"claim set": func(d *inputs) { d.Claims = nil },
@@ -131,4 +128,52 @@ func TestNewNeedsACompleteRootAClaimAndItsSet(t *testing.T) {
 	if o.Ready() {
 		t.Fatal("the ledger did not read the write owners it holds now")
 	}
+}
+
+type freshIDs func() (string, error)
+
+func (f freshIDs) NewID() (string, error) {
+	return f()
+}
+
+type consumeStub func(id string) error
+
+func (f consumeStub) Consume(id string) error {
+	return f(id)
+}
+
+type gateStub func() gate.Gate
+
+func (f gateStub) NewGate() gate.Gate {
+	return f()
+}
+
+type identityStub func() authority.PublicationIdentity
+
+func (f identityStub) PublicationIdentity() authority.PublicationIdentity {
+	return f()
+}
+
+type clockStub func() clock.Clock
+
+func (f clockStub) CurrentClock() clock.Clock {
+	return f()
+}
+
+type renewStub func(ctx context.Context) error
+
+func (f renewStub) Refresh(ctx context.Context) error {
+	return f(ctx)
+}
+
+type authorityStub func(ctx context.Context, v identity.Publication) (capabilityport.CurrentOwnerApproval, error)
+
+func (f authorityStub) Approval(ctx context.Context, v identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
+	return f(ctx, v)
+}
+
+type unknownStub func() bool
+
+func (f unknownStub) Unknown() bool {
+	return f()
 }

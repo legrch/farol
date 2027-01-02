@@ -1,6 +1,7 @@
 package ledger
 
 import (
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
@@ -106,7 +107,7 @@ func (r *row[M, P]) Finish(o ledger.Outcome) {
 
 // access is the record accessors every attempt kind shares, around the kind's
 // own attempt and pending record.
-func accessorsOf[M mutating, P supervised, A comparable](claim func(string) error, attempt func(*row[M, P]) A, pending func(A) *row[M, P]) accessors[*row[M, P], A] {
+func accessorsOf[M mutating, P supervised, A comparable](claim capabilityport.Operations, attempt func(*row[M, P]) A, pending func(A) *row[M, P]) accessors[*row[M, P], A] {
 	return accessors[*row[M, P], A]{
 		Attempt: attempt,
 		New:     pending,

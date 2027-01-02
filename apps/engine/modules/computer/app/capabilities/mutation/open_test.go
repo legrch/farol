@@ -19,10 +19,10 @@ func TestSettingsOpensUnderTheRequestedPublication(t *testing.T) {
 	}
 	var asked identity.Publication
 	m := settingsEngine()
-	m.d.Authority = func(_ context.Context, publication identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
+	m.d.Authority = approvalStub(func(_ context.Context, publication identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
 		asked = publication
 		return nil, refusal
-	}
+	})
 	if out, err := m.Open(context.Background(), capabilityport.SettingsOpenParams{
 		Operation:   "op",
 		Generation:  3,
@@ -30,9 +30,9 @@ func TestSettingsOpensUnderTheRequestedPublication(t *testing.T) {
 	}); out != nil || err != refusal || asked != want {
 		t.Fatal(out, err, asked)
 	}
-	m.d.Authority = func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
+	m.d.Authority = approvalStub(func(context.Context, identity.Publication) (capabilityport.CurrentOwnerApproval, error) {
 		return nil, nil
-	}
+	})
 	if out, err := m.Open(context.Background(), capabilityport.SettingsOpenParams{
 		Operation:   "op",
 		Generation:  3,

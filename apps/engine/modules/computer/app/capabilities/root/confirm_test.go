@@ -32,7 +32,9 @@ func (*opening) Withdraw(context.Context) error { return nil }
 func (*opening) ExecutionCeiling(context.Context) (*connector.ExecutionCeiling, error) {
 	return &connector.ExecutionCeiling{}, nil
 }
-func (*opening) Reconnect(context.Context) (*authority.Binding, error) { return nil, nil }
+func (*opening) Reconnect(context.Context) (*authority.Binding, error) {
+	return nil, nil
+}
 func (*opening) SettingsCurrent(context.Context, identity.Publication) error {
 	return nil
 }
@@ -46,7 +48,9 @@ func (*opening) WithApproval(_ context.Context, params capabilityport.WithApprov
 		Generation: 1,
 	})
 }
-func (*opening) HoldPublication(run func() error) error { return run() }
+func (*opening) HoldPublication(run func() error) error {
+	return run()
+}
 func (*opening) HoldWithdrawal(ctx context.Context, run func(context.Context) error) error {
 	return run(context.WithoutCancel(ctx))
 }
@@ -60,8 +64,10 @@ func (*opening) Identity() clientport.ConnectorIdentity {
 func (*opening) Composition() clientport.ConnectorComposition {
 	return clientport.ConnectorComposition{Write: true}
 }
-func (*opening) Ledger() repoport.ConnectorLedger      { return nil }
-func (*opening) NewID() (string, error)                { return "id", nil }
+func (*opening) Ledger() repoport.ConnectorLedger { return nil }
+func (*opening) NewID() (string, error) {
+	return "id", nil
+}
 func (*opening) ValidLifecycleRoot(string) bool        { return true }
 func (*opening) ValidEndpoint(connector.Endpoint) bool { return true }
 func (*opening) ValidOpened(connector.Opened) bool     { return true }
@@ -101,7 +107,9 @@ type endpoint struct {
 	binding identity.Binding
 }
 
-func (e *endpoint) Endpoint() connector.Endpoint { return connector.Endpoint{Binding: e.binding} }
+func (e *endpoint) Endpoint() connector.Endpoint {
+	return connector.Endpoint{Binding: e.binding}
+}
 func (e *endpoint) Close(context.Context) error {
 	e.of.ended = append(e.of.ended, "session")
 	return nil
@@ -121,28 +129,26 @@ func opened(t *testing.T, d Deps[methods]) (*Capability[methods], *opening, conn
 	lifetime, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	var sessions *sessioncap.Capability[*Parts[methods]]
-	d.Claim = func(string) error { return nil }
-	d.Sessions = func() *sessioncap.Capability[*Parts[methods]] { return sessions }
+	d.Claim = consumeStub(func(string) error { return nil })
+	d.Sessions = testSessions(func() *sessioncap.Capability[*Parts[methods]] { return sessions })
 	c, o := New(d), &opening{}
 	var err error
 	sessions, err = sessioncap.New(sessioncap.Deps[*Parts[methods]]{
-		Client:      identity.ChatGPT,
-		Policy:      connector.LaunchPolicy,
-		Lifetime:    lifetime,
-		Cancel:      cancel,
-		Admission:   fake.NewAdmission(),
-		Clock:       testClock{},
-		Timers:      &fake.Timers{},
-		Root:        rooted{c, o},
-		Unavailable: func() error { return context.Canceled },
-		Settings:    o,
-		Gate:        o,
-		Home:        o,
-		IDs:         o,
-		Codec:       o,
-		Parts:       o,
-		Journal:     c,
-		Observer:    o,
+		Client:    identity.ChatGPT,
+		Lifetime:  lifetime,
+		Cancel:    cancelStub(cancel),
+		Admission: fake.NewAdmission(),
+		Clock:     testClock{},
+		Timers:    &fake.Timers{},
+		Root:      rooted{c, o},
+		Settings:  o,
+		Gate:      o,
+		Home:      o,
+		IDs:       o,
+		Codec:     o,
+		Parts:     o,
+		Journal:   c,
+		Observer:  o,
 	})
 	if err != nil {
 		t.Fatal(err)

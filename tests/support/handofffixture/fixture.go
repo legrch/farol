@@ -32,6 +32,7 @@ import (
 	profileclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/profile"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/id"
 )
 
@@ -320,7 +321,7 @@ func Turns(t *testing.T) *turncap.Capability {
 }
 
 // Deadlines is the real budget over the wall clock.
-func Deadlines() *budgetcap.Capability { return budgetcap.New(time.Now, context.WithDeadline) }
+func Deadlines() *budgetcap.Capability { return budgetcap.New(time.Now, systemclock.System{}) }
 
 // Grant is the saved route every run starts with.
 func Grant() capabilityport.HandoffGrant {

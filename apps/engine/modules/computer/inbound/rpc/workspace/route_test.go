@@ -17,6 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	workspacepeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/tests/support/computerfixture"
 )
 
 func TestARouteWithoutItsPartsHasNoContract(t *testing.T) {
@@ -41,7 +42,7 @@ type composed struct {
 func fixedCalls(route *executioncap.Capability) Calls {
 	return Serve(workspacesvc.New(workspacesvc.Deps{
 		Clock: composed{},
-		Route: func() (capabilityport.ReadRoute, error) { return route, nil },
+		Route: computerfixture.Route(func() (capabilityport.ReadRoute, error) { return route, nil }),
 	}))
 }
 
@@ -51,7 +52,7 @@ func TestSelectedServesTheRouteOfEachCall(t *testing.T) {
 	selections := 0
 	selected := Serve(workspacesvc.New(workspacesvc.Deps{
 		Clock: composed{},
-		Route: func() (capabilityport.ReadRoute, error) { selections++; return current, refusal },
+		Route: computerfixture.Route(func() (capabilityport.ReadRoute, error) { selections++; return current, refusal }),
 	}))
 	registered := typed(opened(t))
 	methods := selected.Methods(testPeer, registered, false)
@@ -117,7 +118,7 @@ func TestPeerReadsOnlyThroughTheCurrentRoute(t *testing.T) {
 	holder := executioncap.NewHolder(&sync.Mutex{}, func() bool { return unknown })
 	owner := workspacepeer.New(workspacesvc.New(workspacesvc.Deps{
 		Clock: composed{},
-		Route: holder.Selected,
+		Route: holder,
 	}))
 	read := func() error {
 		out, err := owner.Read(context.Background(), workspacepeer.ReadRequest{})

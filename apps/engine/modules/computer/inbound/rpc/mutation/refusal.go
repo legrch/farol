@@ -89,16 +89,7 @@ func (e unknownCause) Error() string {
 	return string(e)
 }
 
-// mutationFailure is a refused or unknown mutation as the adapter hands it on.
-type mutationFailure struct {
-	Code   string
-	Source string
-	Retry  string
-}
-
-func (f *mutationFailure) Error() string {
-	return f.Code + " (" + f.Source + ")"
-}
+type mutationFailure = domain.MutationRefusal
 
 // boundary is an engine's error as the adapter hands it on.
 func boundary(err error) error {
@@ -108,12 +99,6 @@ func boundary(err error) error {
 		Source: source,
 		Retry:  "never",
 	}
-}
-
-// ProcessRetirement reports a failed process drain on the shared operation
-// ledger. A missing terminal record cannot authorize a second attempt.
-func ProcessRetirement() error {
-	return boundary(nil)
 }
 
 // connectorFailure translates marked causes and strips private error types. An

@@ -149,14 +149,14 @@ func serve(t *testing.T) *served {
 		owner: &owner{},
 		judge: &judge{},
 	}
-	s.client = tunnelcap.New(tunnelcap.Deps{Build: func(got tunnel.Host, report func(tunnel.Report)) (clientport.Tunnel, error) {
+	s.client = tunnelcap.New(tunnelcap.Deps{Factory: tunnelBuild(func(got tunnel.Host, report func(tunnel.Report)) (clientport.Tunnel, error) {
 		if got != host {
 			return nil, errors.New("another host")
 		}
 		s.builds++
 		s.report = report
 		return s.owner, nil
-	}})
+	})})
 	s.Service = New(Deps{
 		Tunnel: s.client,
 		Timers: clock.System{},
@@ -223,3 +223,11 @@ func TestEveryStateCarriesARisingRevision(t *testing.T) {
 		last = got
 	}
 }
+
+type tunnelBuild func(tunnel.Host, func(tunnel.Report)) (clientport.Tunnel, error)
+
+func (f tunnelBuild) Build(p clientport.BuildParams) (clientport.Tunnel, error) {
+	return f(p.Host, p.Observer.Report)
+}
+func (tunnelBuild) Held(string) bool     { return false }
+func (tunnelBuild) Unowned(string) error { return nil }

@@ -451,7 +451,7 @@ func (h *holds) Hold(context.Context) func() {
 
 func restore(t *testing.T, s *Capability, h *holds) Outcome {
 	t.Helper()
-	s.deps.Hold = h.Hold
+	s.deps.Reservation = booking{settled: h.Hold}
 	result := s.Restore(context.Background())
 	if h.held != 0 {
 		t.Fatal(h.held)
@@ -529,7 +529,7 @@ func TestNothingIsPublishedWhileTheAuthorityIsHeld(t *testing.T) {
 	h := &holds{taken: true}
 	before := s.Snapshot(t.Context())
 	outcome(t, restore(t, s, h), Refused, "AUTHORITY_CHANGE_IN_PROGRESS")
-	s.deps.Hold = nil
+	s.deps.Reservation = nil
 	if got := s.Restore(t.Context()); got.Status != Refused {
 		t.Fatal("published without a way to take the authority", got)
 	}
@@ -1428,7 +1428,7 @@ func TestAReductionAskedAgainIsAnsweredAsHeld(t *testing.T) {
 func TestAPublicationIsMadeUnderTheAuthority(t *testing.T) {
 	held, refusal := false, "CONNECTOR_STOP_REQUIRED"
 	s, w := open(t, verified(t))
-	s.deps.Publication = func(context.Context) (func(), string) {
+	s.deps.Reservation = booking{publish: func(context.Context) (func(), string) {
 		if refusal != "" {
 			return nil, refusal
 		}
@@ -1439,7 +1439,7 @@ func TestAPublicationIsMadeUnderTheAuthority(t *testing.T) {
 			}
 			held = false
 		}, ""
-	}
+	}}
 	publish := func(left Left) Outcome {
 		t.Helper()
 		result := s.Publish(t.Context(), left)
@@ -1503,7 +1503,7 @@ const removeSavedFolder = `{"kind":"computer.remove-workspace","workspaceId":"` 
 
 func TestFailedPublicationKeepsAllEvidence(t *testing.T) {
 	s, w := open(t, verified(t))
-	s.deps.Publication = func(context.Context) (func(), string) { return nil, codeAuthority }
+	s.deps.Reservation = booking{publish: func(context.Context) (func(), string) { return nil, codeAuthority }}
 	for _, op := range []request.Operation{
 		{
 			ID:     "attempt",
@@ -1746,7 +1746,7 @@ func TestGrantOnlyUnsettledAdmissionAcrossReplacements(t *testing.T) {
 		},
 	}
 	s, w := open(t, verified(t))
-	s.deps.Publication = func(context.Context) (func(), string) { return nil, codeAuthority }
+	s.deps.Reservation = booking{publish: func(context.Context) (func(), string) { return nil, codeAuthority }}
 	first := s.Publish(t.Context(), Left{Operations: []request.Operation{op}})
 	if first.Withheld || w.served || len(first.Settled) != 0 || first.Code != codeAuthority {
 		t.Fatalf("first replacement: %+v", first)

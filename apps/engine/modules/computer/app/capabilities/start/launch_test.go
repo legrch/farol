@@ -37,12 +37,10 @@ func TestAWithdrawnReadIsToldAsAWithdrawalAndRecordsNothing(t *testing.T) {
 			w, s := newWorld(t, "stopped")
 			if step == "probe" {
 				// A shipped client that is not the saved one is probed first.
-				s.deps.Shipped = func() *tunnel.Executable {
-					return &tunnel.Executable{
-						Path:   "/shipped",
-						SHA256: build,
-					}
-				}
+				s.deps.Shipped = shippedClient{executable: &tunnel.Executable{
+					Path:   "/shipped",
+					SHA256: build,
+				}}
 			}
 			w.hooks[step] = func() {
 				// Quit closes the desktop's admission, then stops.

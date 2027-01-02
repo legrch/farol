@@ -15,9 +15,6 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/netgex/rpc"
-	"golang.org/x/sys/unix"
-
 	executioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -31,7 +28,10 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	desktopserver "github.com/legrch/farol/pkg/server"
+	"github.com/legrch/farol/tests/support/computerfixture"
 	"github.com/legrch/farol/tests/support/memorygrants"
+	"github.com/legrch/netgex/rpc"
+	"golang.org/x/sys/unix"
 )
 
 type clock struct {
@@ -47,7 +47,7 @@ type observedWorkspace struct {
 	race   bool
 }
 
-func (w observedWorkspace) Read(ctx context.Context, r clientport.ReadParams) (*clientport.ReadResponse, error) {
+func (w observedWorkspace) Read(ctx context.Context, r clientport.ReadParams) (*clientport.ReadResult, error) {
 	if w.race {
 		// Synthetic route-classification proof only; Computer owns real FS races.
 		return nil, &domain.AuthorityFailure{
@@ -78,7 +78,9 @@ func (w *lostResponse) Write(p []byte) (int, error) {
 	return w.target.Write(p)
 }
 
-func (w *lostResponse) Close() error { return w.target.Close() }
+func (w *lostResponse) Close() error {
+	return w.target.Close()
+}
 
 // admitted is the one task admission this program trusts: it binds every read
 // to the identity its startup admitted.
@@ -193,7 +195,7 @@ func run() error {
 	}
 	service := workspacesvc.New(workspacesvc.Deps{
 		Clock: route.Clock,
-		Route: func() (capabilityport.ReadRoute, error) { return route, nil },
+		Route: computerfixture.Route(func() (capabilityport.ReadRoute, error) { return route, nil }),
 	})
 	read := workspacerpc.Read(opened)
 	peer := wire.Context{

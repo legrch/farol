@@ -608,7 +608,7 @@ func compose(t *testing.T, root string, script row) *desktop {
 	d.owner = settingscap.New(settingscap.Deps{
 		BuildID:   buildID,
 		Documents: documents{file, d},
-		NewID:     d.id,
+		IDs:       fixtureIDs(d.id),
 	})
 	_ = d.owner.Initialize(context.Background(), script.Setup.FreshStart)
 	must(t, err)
@@ -627,18 +627,16 @@ func compose(t *testing.T, root string, script row) *desktop {
 		Desktop:     d,
 		Recovery:    d,
 		Log:         unlogged{},
-		RowID:       func() string { return "row" },
-		Shipped: func() *tunnel.Executable {
-			return &tunnel.Executable{
-				Path:   shipped,
-				SHA256: shippedSHA,
-			}
-		},
+		RowIDs:      fixtureIDs(func() string { return "row" }),
+		Shipped: carried{client: &tunnel.Executable{
+			Path:   shipped,
+			SHA256: shippedSHA,
+		}},
 		BuildID: buildID,
 		Now:     func() time.Time { return at },
-		NewID:   d.id,
+		IDs:     fixtureIDs(d.id),
 		Samples: d,
-		Wait:    func(ctx context.Context, _ time.Duration) error { return ctx.Err() },
+		Waits:   cancelledWait{},
 	})
 	return d
 }
@@ -840,3 +838,21 @@ func (d *desktop) same(events []string, digest string) {
 type unlogged struct{}
 
 func (unlogged) Write(context.Context, audit.Own) {}
+
+type fixtureIDs func() string
+
+func (f fixtureIDs) NewID() string {
+	return f()
+}
+
+type carried struct {
+	client *tunnel.Executable
+}
+
+func (c carried) Facts() host.Facts {
+	return host.Facts{Told: &host.Resources{Client: c.client}}
+}
+
+type cancelledWait struct{}
+
+func (cancelledWait) Wait(ctx context.Context, _ time.Duration) error { return ctx.Err() }

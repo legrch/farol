@@ -75,8 +75,8 @@ func NewRoute(access repoport.AccessRepository, current peerport.CurrentTaskAdmi
 	return route, nil
 }
 
-// Issue is New behind the issuer port, over the ceiling's two parts.
-func Issue(access repoport.AccessRepository, tasks peerport.CurrentTaskAdmission, now clock.Clock, participant authority.Participant, approval authority.Approval) (capabilityport.IntentIssuer, error) {
+// issue is New behind the issuer port, over the ceiling's two parts.
+func issue(access repoport.AccessRepository, tasks peerport.CurrentTaskAdmission, now clock.Clock, participant authority.Participant, approval authority.Approval) (capabilityport.IntentIssuer, error) {
 	c, err := New(access, tasks, now, connector.ExecutionCeiling{
 		Participant: participant,
 		Approval:    approval,

@@ -14,7 +14,7 @@ type named struct {
 }
 
 func (c *Capability) look(ctx context.Context, path string) (named, bool) {
-	ctx, end := c.d.WithTimeout(ctx, candidateBudget)
+	ctx, end := c.d.Deadlines.WithTimeout(ctx, candidateBudget)
 	defer end()
 	return within(ctx, c, path, func(ctx context.Context) named {
 		found := named{entry: c.d.Files.Entry(path)}
@@ -35,7 +35,7 @@ type judgment struct {
 // read judges one canonical file. There is no evidence of one that was not
 // finished within ctx.
 func (c *Capability) read(ctx context.Context, canonical string) *codex.Candidate {
-	ctx, end := c.d.WithTimeout(ctx, candidateBudget)
+	ctx, end := c.d.Deadlines.WithTimeout(ctx, candidateBudget)
 	defer end()
 	got, ok := within(ctx, c, canonical, func(ctx context.Context) judgment {
 		candidate, finished := c.judge(ctx, canonical)

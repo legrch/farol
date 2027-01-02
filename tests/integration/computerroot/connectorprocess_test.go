@@ -12,8 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"google.golang.org/protobuf/encoding/protojson"
-
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
@@ -28,11 +26,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	processrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/process"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/tests/support/computerfixture"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 // The process family's former boot methods, rebuilt over the app operations
@@ -143,7 +141,7 @@ func (s *computerConnector) processObservation(ctx context.Context, slot *connec
 func (s *computerConnector) observeStoredProcess(ctx context.Context, selected *connectorProcessObservation, operation string, request processWindow,
 	selectWorkspace func(process.Seal) (clientport.ObservationWorkspace, error)) (*process.Reading, error) {
 	observing := *s.Connector
-	observing.Observe = selectWorkspace
+	observing.Observe = computerfixture.Observe(selectWorkspace)
 	on := processsvc.For(observing.Runs(), selected, nil)
 	out, err := on.Read(ctx, request.query(operation))
 	if err != nil {
@@ -322,7 +320,9 @@ func (n *connectorProcessNativeDouble) Spawn(ctx context.Context, request client
 // ledgerGateFree reports whether the caller runs outside the ledger gate. A
 // release holds it for a moment on its own goroutine, so a taken gate is waited
 // for: one that the caller itself holds never comes free.
-func ledgerGateFree(s *computerConnector) bool { return ledgerFree(s.mutations()) }
+func ledgerGateFree(s *computerConnector) bool {
+	return ledgerFree(s.mutations())
+}
 
 func (n *connectorProcessNativeDouble) unlocked() bool {
 	return ledgerGateFree(n.s) && connectorGuardFree(n.s)
@@ -830,7 +830,9 @@ func (g *ledgerProbeGate) Lock() {
 	g.free = append(g.free, free)
 }
 
-func (g *ledgerProbeGate) Unlock() { g.root.Unlock() }
+func (g *ledgerProbeGate) Unlock() {
+	g.root.Unlock()
+}
 
 // probeConnectorClaims gives the root a claim set over the same root lock
 // whose gate records, for every later claim, that the ledger gate was free.
@@ -843,10 +845,8 @@ func probeConnectorClaims(t *testing.T, s *computerConnector) *ledgerProbeGate {
 		ledger: s.mutations(),
 	}
 	claims, err := claimcap.New(claimcap.Deps{
-		Gate:        probe,
-		Revoked:     s.root.revoked,
-		Valid:       envelope.ValidID,
-		Unavailable: workspace.Unavailable,
+		Gate:    probe,
+		Revoked: computerfixture.Revoked(s.root.revoked),
 	})
 	if err != nil {
 		t.Fatal(err)

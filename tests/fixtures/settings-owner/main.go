@@ -19,6 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 // alone is every owner around the document in a process that has none.
@@ -76,11 +77,11 @@ func change(ctx context.Context, root string, in asked) (answer, error) {
 		return answer{}, err
 	}
 	owner := settingscap.New(settingscap.Deps{
-		Documents:   file,
-		History:     alone{},
-		Tasks:       alone{},
-		NewID:       func() string { return "" },
-		WithTimeout: context.WithTimeout,
+		Documents: file,
+		History:   alone{},
+		Tasks:     alone{},
+		IDs:       fixtureIDs(func() string { return "" }),
+		Deadlines: systemclock.System{},
 	})
 	owner.Attach(alone{})
 	owner.Initialize(ctx, false)
@@ -132,4 +133,10 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+}
+
+type fixtureIDs func() string
+
+func (f fixtureIDs) NewID() string {
+	return f()
 }

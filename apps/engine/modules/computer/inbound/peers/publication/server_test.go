@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	systemclock "github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/tests/support/computerfixture"
 )
 
 // The publication service is real. Its Store acknowledges the one publication
@@ -41,7 +42,9 @@ func (a *acknowledging) Status(context.Context) (repoport.ApprovalStatus, error)
 	}, nil
 }
 
-func (acknowledging) ApprovalDigest(authority.Approval) (string, error) { return "digest", nil }
+func (acknowledging) ApprovalDigest(authority.Approval) (string, error) {
+	return "digest", nil
+}
 
 func root(t *testing.T, identity func() authority.PublicationIdentity) *publicationcap.Capability {
 	t.Helper()
@@ -51,23 +54,22 @@ func root(t *testing.T, identity func() authority.PublicationIdentity) *publicat
 func rooted(t *testing.T, effects publicationcap.Gate, identity func() authority.PublicationIdentity) *publicationcap.Capability {
 	t.Helper()
 	refused := errors.New("root unavailable")
+
 	service, err := publicationcap.New(publicationcap.Deps{
 		Effects:    effects,
 		Projection: &sync.RWMutex{},
 		Fence:      &sync.Mutex{},
 		State:      &sync.Mutex{},
-		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
+		Claims: computerfixture.Builder(func(publicationcap.Gate, func() bool) (func(string) error, error) {
 			return func(string) error { return nil }, nil
-		},
-		Store:              &acknowledging{},
-		Codec:              acknowledging{},
-		Timers:             systemclock.System{},
-		Identity:           identity,
-		Clock:              func() clock.Clock { return systemclock.System{} },
-		NewID:              func() (string, error) { return "", refused },
-		Unavailable:        func() error { return refused },
-		PublicationUnknown: func() error { return refused },
-		Native:             func() bool { return true },
+		}),
+		Store:    &acknowledging{},
+		Codec:    acknowledging{},
+		Timers:   systemclock.System{},
+		Identity: computerfixture.Identity(identity),
+		Clock:    computerfixture.Clock(func() clock.Clock { return systemclock.System{} }),
+		IDs:      computerfixture.IDs(func() (string, error) { return "", refused }),
+		Native:   computerfixture.Native(func() bool { return true }),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -227,7 +229,9 @@ func (o broken) WithCurrent(_ context.Context, inspect func(publication.Current)
 	return o.failed
 }
 
-func (o broken) Identity() authority.PublicationIdentity { return authority.PublicationIdentity{} }
+func (o broken) Identity() authority.PublicationIdentity {
+	return authority.PublicationIdentity{}
+}
 
 func TestOnlyOneAcceptedInspectionSucceeds(t *testing.T) {
 	ctx := context.Background()
@@ -381,31 +385,29 @@ func TestCurrentTellsWhenTheLiveApprovalEnds(t *testing.T) {
 		ExpiresAt:  time.Now().Truncate(time.Millisecond).Add(time.Minute),
 	}
 	store := &renewed{}
-	refused := errors.New("root unavailable")
+
 	service, err := publicationcap.New(publicationcap.Deps{
 		Effects:    &sync.Mutex{},
 		Projection: &sync.RWMutex{},
 		Fence:      &sync.Mutex{},
 		State:      &sync.Mutex{},
-		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
+		Claims: computerfixture.Builder(func(publicationcap.Gate, func() bool) (func(string) error, error) {
 			return func(string) error { return nil }, nil
-		},
+		}),
 		Store:  store,
 		Codec:  store,
 		Timers: systemclock.System{},
-		Identity: func() authority.PublicationIdentity {
+		Identity: computerfixture.Identity(func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{
 				ProfileID:         "profile",
 				BackendGeneration: "backend",
 				OwnerID:           "owner",
 				ComputerID:        "computer",
 			}
-		},
-		Clock:              func() clock.Clock { return systemclock.System{} },
-		NewID:              func() (string, error) { return "refresh", nil },
-		Unavailable:        func() error { return refused },
-		PublicationUnknown: func() error { return refused },
-		Native:             func() bool { return true },
+		}),
+		Clock:  computerfixture.Clock(func() clock.Clock { return systemclock.System{} }),
+		IDs:    computerfixture.IDs(func() (string, error) { return "refresh", nil }),
+		Native: computerfixture.Native(func() bool { return true }),
 	})
 	if err != nil {
 		t.Fatal(err)

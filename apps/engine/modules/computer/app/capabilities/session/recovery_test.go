@@ -8,6 +8,7 @@ import (
 	"time"
 
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
@@ -36,7 +37,7 @@ func TestRecoveryChecksTheLaunchApproval(t *testing.T) {
 						}
 						return
 					}
-					if !errors.Is(err, errUnavailable) || unknownPublication(err) || h.service.current != nil || h.service.closed == nil ||
+					if !errors.As(err, new(*domain.WorkspaceFailure)) || unknownPublication(err) || h.service.current != nil || h.service.closed == nil ||
 						!h.service.closed.consumed || h.ports.ledger.reserved != "" ||
 						slices.Contains(log, "reserve runtime*") || slices.Contains(log, "publish*") || slices.Contains(log, "resume*") {
 						t.Fatal("changed approval reached recovery", err, log)
@@ -47,7 +48,7 @@ func TestRecoveryChecksTheLaunchApproval(t *testing.T) {
 					h.ports.approval = before
 					h.ports.withdrawn = false
 					h.calls.take()
-					if _, err := h.openWith(h.recoveryCommand()); !errors.Is(err, errUnavailable) || len(h.calls.take()) != 0 {
+					if _, err := h.openWith(h.recoveryCommand()); !errors.As(err, new(*domain.WorkspaceFailure)) || len(h.calls.take()) != 0 {
 						t.Fatal("retried the consumed recovery", err)
 					}
 				})
@@ -78,10 +79,10 @@ func TestRecoveryReservationBelongsToTheSessionClient(t *testing.T) {
 	if err := original.service.reserveRecovery(ctx, origin); err != nil {
 		t.Fatal(err)
 	}
-	if err := local.service.recheckRecovery(ctx, origin); !errors.Is(err, errUnavailable) {
+	if err := local.service.recheckRecovery(ctx, origin); !errors.As(err, new(*domain.WorkspaceFailure)) {
 		t.Fatal("another client used the reservation", err)
 	}
-	if _, err := local.openWith(local.recoveryCommand()); !errors.Is(err, errUnavailable) {
+	if _, err := local.openWith(local.recoveryCommand()); !errors.As(err, new(*domain.WorkspaceFailure)) {
 		t.Fatal("another client opened over the reservation", err)
 	}
 	if err := original.service.recheckRecovery(ctx, origin); err != nil {
@@ -117,7 +118,7 @@ func TestRecoveryStepsReadConsentBeforeTheLedger(t *testing.T) {
 		t.Fatal(got)
 	}
 	h.clock.now = h.ports.approval.ExpiresAt
-	if err := h.service.recheckRecovery(context.Background(), origin); !errors.Is(err, errUnavailable) {
+	if err := h.service.recheckRecovery(context.Background(), origin); !errors.As(err, new(*domain.WorkspaceFailure)) {
 		t.Fatal("the constructor's clock was not read", err)
 	}
 }
@@ -128,7 +129,7 @@ func TestRecoveryStepsReadConsentBeforeTheLedger(t *testing.T) {
 // recovery as unknown authority, reserves nothing and never asks the ledger.
 func TestRecoveryNeedsCurrentAuthorityBeforeTheLedger(t *testing.T) {
 	for name, arrange := range map[string]func(*harness, *clientport.ConnectorRecoveryOrigin){
-		"ended lifetime": func(h *harness, _ *clientport.ConnectorRecoveryOrigin) { h.service.cancel() },
+		"ended lifetime": func(h *harness, _ *clientport.ConnectorRecoveryOrigin) { h.service.cancel.CancelLifetime() },
 		"origin owner":   func(_ *harness, o *clientport.ConnectorRecoveryOrigin) { o.OwnerID = "other" },
 		"origin computer": func(_ *harness, o *clientport.ConnectorRecoveryOrigin) {
 			o.ComputerID = "other"
@@ -148,10 +149,10 @@ func TestRecoveryNeedsCurrentAuthorityBeforeTheLedger(t *testing.T) {
 			if got := h.service.recoveryDisposition(context.Background(), origin, false); got != "authority_unknown" {
 				t.Fatal(got)
 			}
-			if err := h.service.reserveRecovery(context.Background(), origin); !errors.Is(err, errUnavailable) {
+			if err := h.service.reserveRecovery(context.Background(), origin); !errors.As(err, new(*domain.WorkspaceFailure)) {
 				t.Fatal(err)
 			}
-			if err := h.service.recheckRecovery(context.Background(), origin); !errors.Is(err, errUnavailable) {
+			if err := h.service.recheckRecovery(context.Background(), origin); !errors.As(err, new(*domain.WorkspaceFailure)) {
 				t.Fatal(err)
 			}
 			for _, entry := range h.calls.take() {
@@ -186,7 +187,7 @@ func TestRecoveryAsksOnlyTheOriginalLedger(t *testing.T) {
 			if got := h.service.recoveryDisposition(context.Background(), origin, false); got != string(ledger.Unavailable) {
 				t.Fatal(got)
 			}
-			if err := h.service.reserveRecovery(context.Background(), origin); !errors.Is(err, errUnavailable) {
+			if err := h.service.reserveRecovery(context.Background(), origin); !errors.As(err, new(*domain.WorkspaceFailure)) {
 				t.Fatal(err)
 			}
 			requireCalls(t, h.calls.take(), "approval 1", "approval 1")
@@ -209,20 +210,20 @@ func TestRecoveryLedgerAnswers(t *testing.T) {
 	if got := h.service.recoveryDisposition(ctx, origin, false); got != string(ledger.Unavailable) {
 		t.Fatal(got)
 	}
-	if err := h.service.recheckRecovery(ctx, origin); !errors.Is(err, errUnavailable) {
+	if err := h.service.recheckRecovery(ctx, origin); !errors.As(err, new(*domain.WorkspaceFailure)) {
 		t.Fatal("a failed recheck passed", err)
 	}
 	h.ports.ledger.err = nil
 	h.ports.unreserved = true
-	if err := h.service.reserveRecovery(ctx, origin); !errors.Is(err, errUnavailable) {
+	if err := h.service.reserveRecovery(ctx, origin); !errors.As(err, new(*domain.WorkspaceFailure)) {
 		t.Fatal("an unreserved ledger was taken", err)
 	}
 	h.ports.unreserved, h.ports.reserveErr = false, errors.New("ledger")
-	if err := h.service.reserveRecovery(ctx, origin); !errors.Is(err, errUnavailable) {
+	if err := h.service.reserveRecovery(ctx, origin); !errors.As(err, new(*domain.WorkspaceFailure)) {
 		t.Fatal("a failed reservation was taken", err)
 	}
 	h.ports.reserveErr = nil
-	if err := h.service.recheckRecovery(ctx, origin); !errors.Is(err, errUnavailable) {
+	if err := h.service.recheckRecovery(ctx, origin); !errors.As(err, new(*domain.WorkspaceFailure)) {
 		t.Fatal("a recheck passed without the reservation", err)
 	}
 	if err := h.service.reserveRecovery(ctx, origin); err != nil {
@@ -236,7 +237,7 @@ func TestRecoveryLedgerAnswers(t *testing.T) {
 	if err := h.service.checkRecovery(ctx, &closedSlot[parts]{
 		binding:     identity.Binding{},
 		publication: origin.Publication,
-	}); !errors.Is(err, errUnavailable) {
+	}); !errors.As(err, new(*domain.WorkspaceFailure)) {
 		t.Fatal("another origin passed the recheck", err)
 	}
 	if err := h.service.checkRecovery(ctx, nil); err != nil {

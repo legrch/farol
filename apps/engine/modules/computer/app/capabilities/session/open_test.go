@@ -18,6 +18,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/pkg/fake"
 )
 
@@ -120,7 +121,10 @@ func (p *openPorts) SettingsCurrent(_ context.Context, publication identity.Publ
 	return p.settingsErr
 }
 
-func (p *openPorts) RefreshApproval(context.Context) error { p.step("refresh"); return p.refreshErr }
+func (p *openPorts) RefreshApproval(context.Context) error {
+	p.step("refresh")
+	return p.refreshErr
+}
 
 func (p *openPorts) WithApproval(_ context.Context, params capabilityport.WithApprovalParams) error {
 	publication := params.Publication
@@ -172,11 +176,17 @@ func (p *openPorts) NewID() (string, error) {
 	return fmt.Sprintf("id-%d", p.ids), nil
 }
 
-func (p *openPorts) ValidLifecycleRoot(string) bool { return !p.invalidRoot }
+func (p *openPorts) ValidLifecycleRoot(string) bool {
+	return !p.invalidRoot
+}
 
-func (p *openPorts) ValidEndpoint(connector.Endpoint) bool { return !p.invalidEndpoint }
+func (p *openPorts) ValidEndpoint(connector.Endpoint) bool {
+	return !p.invalidEndpoint
+}
 
-func (p *openPorts) ValidOpened(opened connector.Opened) bool { return !p.invalidOpened }
+func (p *openPorts) ValidOpened(opened connector.Opened) bool {
+	return !p.invalidOpened
+}
 
 func (p *openPorts) EncodeLaunch(params clientport.EncodeLaunchParams) ([]byte, error) {
 	opened := params.Opened
@@ -257,7 +267,9 @@ func (p *openPorts) Start(lifetime context.Context, params capabilityport.Connec
 	}, p.startErr
 }
 
-func (p *openPorts) AttachRenewal(a parts) { p.step("attach renewal %s", a.name) }
+func (p *openPorts) AttachRenewal(a parts) {
+	p.step("attach renewal %s", a.name)
+}
 
 func (p *openPorts) Renew(ctx context.Context, a parts) error {
 	err := p.renewErr // read before the report: the test changes it after
@@ -281,7 +293,9 @@ func (t *openTransport) Close(context.Context) error {
 	return t.p.closeErr
 }
 
-func (t *openTransport) Retire() { t.p.calls.add("transport retire") }
+func (t *openTransport) Retire() {
+	t.p.calls.add("transport retire")
+}
 
 func (t *openTransport) PublishLaunch(_ context.Context, data []byte) (*clientport.PublishLaunchResult, error) {
 	t.p.step("launch %d", len(data))
@@ -448,31 +462,13 @@ func countOf(log []string, entry string) int {
 	return n
 }
 
-func TestOpenWithoutPolicyRefusesBeforeAnyEffect(t *testing.T) {
-	h := newHarnessWith(t, func(d *Deps[parts]) {
-		d.Policy = nil
-	})
-	out, err := h.service.Open(t.Context(), h.openCommand("denied"))
-	var unpublished *domain.UnpublishedError
-	if out != (connector.Opened{}) || !errors.Is(err, errUnavailable) || !errors.As(err, &unpublished) {
-		t.Fatal(out, err)
-	}
-	requireCalls(t, h.calls.take())
-	if len(h.service.recentOpens) != 0 || h.service.current != nil {
-		t.Fatal("a missing policy spent an attempt or installed a slot")
-	}
-}
-
 func TestOpenBindsTheHostAndPolicyToTheSession(t *testing.T) {
 	original := newHarness(t)
 	local := newHarnessWith(t, func(d *Deps[parts]) {
 		localSession(d)
-		d.Policy = func(approval authority.Approval, _, _ bool) (authority.Policy, authority.Ownership) {
-			return connector.LaunchPolicy(approval, false, false)
-		}
 	})
 	for _, h := range []*harness{original, local} {
-		h.ports.composition.Write = true
+		h.ports.composition.Write = h == original
 		if _, err := h.openWith(h.openCommand("open")); err != nil {
 			t.Fatal(err)
 		}
@@ -598,7 +594,7 @@ func TestOpenRefusalsBeforeTheClaimConsumeNothing(t *testing.T) {
 			return ctx
 		}},
 		"ended lifetime": {func(h *harness, _ *connector.OpenCommand) context.Context {
-			h.service.cancel()
+			h.service.cancel.CancelLifetime()
 			return context.Background()
 		}},
 		"current slot": {func(h *harness, _ *connector.OpenCommand) context.Context {
@@ -629,7 +625,7 @@ func TestOpenRefusalsBeforeTheClaimConsumeNothing(t *testing.T) {
 			before := len(h.service.recentOpens)
 			out, err := h.service.Open(ctx, cmd)
 			var unpublished *domain.UnpublishedError
-			if out != (connector.Opened{}) || !errors.Is(err, errUnavailable) || !errors.As(err, &unpublished) {
+			if out != (connector.Opened{}) || !errors.As(err, new(*domain.WorkspaceFailure)) || !errors.As(err, &unpublished) {
 				t.Fatal(out, err)
 			}
 			if log := h.calls.take(); len(log) != 0 || len(h.service.recentOpens) != before {
@@ -660,7 +656,7 @@ func TestOpenRefusalsAfterTheClaimPublishNothing(t *testing.T) {
 		{"refresh", func(h *harness, _ *connector.OpenCommand) { h.ports.refreshErr = cause }, cause, []string{"claim open", "settings 9", "refresh"}, 1},
 		{"approval", func(h *harness, _ *connector.OpenCommand) { h.ports.approvalErr = cause }, cause,
 			[]string{"claim open", "settings 9", "refresh", "gate", "approval 9*", "gate free"}, 1},
-		{"generation", func(_ *harness, cmd *connector.OpenCommand) { cmd.ConnectorGeneration = "0" }, errUnavailable,
+		{"generation", func(_ *harness, cmd *connector.OpenCommand) { cmd.ConnectorGeneration = "0" }, workspace.Unavailable(),
 			[]string{"claim open", "settings 9", "refresh", "gate", "approval 9*", "gate free"}, 1},
 		{"id", func(h *harness, _ *connector.OpenCommand) { h.ports.idErrAt = 3 }, nil,
 			[]string{"claim open", "settings 9", "refresh", "gate", "approval 9*", "guard runtime 9 9*", "guard close", "gate free"}, 1},
@@ -674,7 +670,7 @@ func TestOpenRefusalsAfterTheClaimPublishNothing(t *testing.T) {
 			cmd := h.openCommand("open")
 			test.arrange(h, &cmd)
 			out, err := h.openWith(cmd)
-			if out != nil || err == nil || test.err != nil && !errors.Is(err, test.err) || unknownPublication(err) {
+			if out != nil || err == nil || test.err != nil && !matchesRefusal(err, test.err) || unknownPublication(err) {
 				t.Fatal(out, err)
 			}
 			var unpublished *domain.UnpublishedError
@@ -755,7 +751,7 @@ func TestOpenFailuresAfterPublicationAreUnknown(t *testing.T) {
 			}
 			// Its Close withdraws the participant and still reports the
 			// uncertain startup.
-			if err := h.service.closeSlot(context.Background(), "", false); !errors.Is(err, errUnavailable) || !slot.Closing() {
+			if err := h.service.closeSlot(context.Background(), "", false); !errors.As(err, new(*domain.WorkspaceFailure)) || !slot.Closing() {
 				t.Fatal("close of an uncertain slot", err)
 			}
 			if log := h.calls.take(); countOf(log, "owner withdraw") != 1 || countOf(log, "transport close") != boolInt(slot.transport != nil) {
@@ -799,13 +795,13 @@ func TestOpenRecoveryConsumesTheOriginBeforeAnyRefusal(t *testing.T) {
 			}
 			h.root.claimErr = nil
 			h.service.recentOpens = nil
-			if _, err = h.openWith(h.recoveryCommand()); !errors.Is(err, errUnavailable) {
+			if _, err = h.openWith(h.recoveryCommand()); !errors.As(err, new(*domain.WorkspaceFailure)) {
 				t.Fatal("the consumed origin opened again", err)
 			}
 		})
 	}
 	h := newHarness(t)
-	if _, err := h.openWith(h.recoveryCommand()); !errors.Is(err, errUnavailable) || len(h.calls.take()) != 0 {
+	if _, err := h.openWith(h.recoveryCommand()); !errors.As(err, new(*domain.WorkspaceFailure)) || len(h.calls.take()) != 0 {
 		t.Fatal("recovery without an origin", err)
 	}
 }
@@ -931,7 +927,7 @@ func TestOpenRecoveryRechecksTheLedgerAndReleasesIt(t *testing.T) {
 			cause := errors.New("unsettled")
 			h.ports.checkErr[check] = cause
 			_, err := h.openWith(cmd)
-			if !errors.Is(err, errUnavailable) || unknownPublication(err) == plain {
+			if !errors.As(err, new(*domain.WorkspaceFailure)) || unknownPublication(err) == plain {
 				t.Fatal(err)
 			}
 			log := h.calls.take()
@@ -944,7 +940,7 @@ func TestOpenRecoveryRechecksTheLedgerAndReleasesIt(t *testing.T) {
 	h = newHarness(t)
 	h.closeForRecovery()
 	h.ports.reserveErr = errors.New("unsettled")
-	if _, err := h.openWith(h.recoveryCommand()); !errors.Is(err, errUnavailable) || unknownPublication(err) {
+	if _, err := h.openWith(h.recoveryCommand()); !errors.As(err, new(*domain.WorkspaceFailure)) || unknownPublication(err) {
 		t.Fatal(err)
 	}
 	requireCalls(t, h.calls.take(), "claim recover", "settings 1", "refresh", "gate", "approval 1*", "approval 1*", "reserve runtime*", "gate free")
@@ -961,7 +957,7 @@ func TestOpenRecoveryEndedDuringTheFinalLedgerWaitNeverSucceeds(t *testing.T) {
 		h.ports.ledger.onCheck = func(check int) {
 			// Without a launch file the third check is the last.
 			if check == 3 && ended == "lifetime" {
-				h.service.cancel()
+				h.service.cancel.CancelLifetime()
 			} else if check == 3 {
 				cancel()
 			}

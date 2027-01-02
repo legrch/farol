@@ -114,12 +114,12 @@ func settingsDocument(ctx context.Context, directory, computer string) (map[stri
 		return nil, err
 	}
 	writer := settingscap.New(settingscap.Deps{
-		BuildID:     "task-registry",
-		Documents:   file,
-		History:     alone{},
-		Tasks:       alone{},
-		NewID:       func() string { return computer },
-		WithTimeout: context.WithTimeout,
+		BuildID:   "task-registry",
+		Documents: file,
+		History:   alone{},
+		Tasks:     alone{},
+		IDs:       firstComputer(computer),
+		Deadlines: clock.System{},
 	})
 	writer.Attach(alone{})
 	writer.Initialize(ctx, false)
@@ -299,4 +299,10 @@ func main() {
 		received: os.Getenv("TASK_REGISTRY_RECEIVED"),
 	}
 	os.Exit(run(os.Args[1:], set, os.Stdin, os.Stdout, os.Stderr))
+}
+
+type firstComputer string
+
+func (computer firstComputer) NewID() string {
+	return string(computer)
 }

@@ -20,9 +20,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	systemclock "github.com/legrch/farol/pkg/clock"
+
 	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/pkg/envelope"
 )
 
 // The engine normally serves this entry point. The test binary runs the same
@@ -267,9 +268,8 @@ func TestTheOwnerStopsANativeCommandWithoutAConnection(t *testing.T) {
 	done := processCollectionDone(s, "job")
 	connectorClose(t, s)
 	commands := ownersvc.New(ownersvc.Deps{
-		Commands:    s.Commands(),
-		Valid:       envelope.ValidID,
-		WithTimeout: context.WithTimeout,
+		Commands:  s.Commands(),
+		Deadlines: systemclock.System{},
 	})
 	list, err := commands.List(ctx, ownersvc.ListQuery{})
 	if err != nil || len(list.Commands) != 1 {

@@ -18,6 +18,7 @@ import (
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -32,14 +33,16 @@ func (r *container) Close() error {
 // its owner when it is called, for owners are made after some steps are named.
 func (r *container) ending() *draincap.Capability {
 	chats, computers, tasks := r.chat(), r.computer(), r.task()
+	shutdown := shutdownRun{
+		lifetime:  &r.lifetime,
+		computers: computers,
+	}
 	return draincap.New(draincap.Deps{
-		Once:        func(release func() error) error { return r.lifetime.Close(release) },
-		WithTimeout: context.WithTimeout,
-		Stopped: func(closed error) {
-			_ = desktoplifetime.Owned(computers.shared, func(c *ConnectorParts) error { c.Stopped(closed); return nil })()
-		},
-		History:  draincap.History{Revoke: func(context.Context) error { chats.historyAuthority.Close(); return nil }},
-		Lifetime: draincap.Lifetime{Cancel: func(context.Context) error { return r.lifetime.Cancel() }},
+		Run:       shutdown,
+		Deadlines: systemclock.System{},
+		Listener:  shutdown,
+		History:   draincap.History{Revoke: func(context.Context) error { chats.historyAuthority.Close(); return nil }},
+		Lifetime:  draincap.Lifetime{Cancel: func(context.Context) error { return r.lifetime.Cancel() }},
 		Handoff: draincap.Handoff{
 			Settle: func(ctx context.Context) error { tasks.handoff.Settle(ctx); return nil },
 			Retire: func(ctx context.Context) error { return tasks.handoff.Retire(ctx) },
@@ -125,4 +128,17 @@ func (r *container) ending() *draincap.Capability {
 		},
 		Profile: draincap.Profile{Close: func(context.Context) error { return desktoplifetime.Owned(r.profile, (*profile.Qualified).Close)() }},
 	})
+}
+
+type shutdownRun struct {
+	computers *computerOwners
+	lifetime  *desktoplifetime.Lifetime
+}
+
+func (s shutdownRun) Close(release func() error) error {
+	return s.lifetime.Close(release)
+}
+
+func (s shutdownRun) Stopped(closed error) {
+	_ = desktoplifetime.Owned(s.computers.shared, func(c *ConnectorParts) error { c.Stopped(closed); return nil })()
 }

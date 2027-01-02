@@ -29,6 +29,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 type approvalGate struct {
@@ -424,7 +425,7 @@ func TestClaudeStoreCallback(t *testing.T) {
 		Session:     bridge,
 		Timers:      systemTimers{},
 		BuildID:     "build",
-		NewID:       func() string { return "id" },
+		IDs:         freshIDs(func() string { return "id" }),
 	})
 	started := make(chan error, 1)
 	go func() { started <- service.Reconcile(t.Context(), claudesvc.ReconcileCommand{}) }()
@@ -668,8 +669,8 @@ func claudeWriter(t *testing.T, before *document.Object) (*Capability, *world, *
 		History:     w,
 		Tasks:       w,
 		Leases:      w,
-		Hold:        (&holds{}).Hold,
-		WithTimeout: context.WithTimeout,
+		Reservation: booking{settled: (&holds{}).Hold},
+		Deadlines:   systemclock.System{},
 		BuildID:     strings.Repeat("c", 64),
 		Claude:      NewClaude("owner", store, &atomic.Pointer[Choices]{}),
 	}
@@ -702,7 +703,7 @@ func claudeWriter(t *testing.T, before *document.Object) (*Capability, *world, *
 		Pointer:     launchPointer{},
 		Entry:       bridge,
 		Commands:    bridge,
-		NewID:       func() string { return "id" },
+		IDs:         freshIDs(func() string { return "id" }),
 	})
 	return s, w, service, bridge, store
 }

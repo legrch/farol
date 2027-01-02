@@ -10,6 +10,7 @@ import (
 	"time"
 
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 // owners are the steps of one run, each of which records that it ran. A step
@@ -57,22 +58,11 @@ func (o *owners) capability() *Capability {
 func (o *owners) dependencies() Deps {
 	return Deps{
 		// One run, whose failure every later caller receives.
-		Once: func(release func() error) error {
-			if !o.closed {
-				o.closed, o.failure = true, release()
-			}
-			return o.failure
-		},
-		WithTimeout: func(ctx context.Context, bound time.Duration) (context.Context, context.CancelFunc) {
-			o.bounds = append(o.bounds, bound)
-			return context.WithTimeout(ctx, bound)
-		},
-		Stopped: func(closed error) {
-			o.ran = append(o.ran, "stopped")
-			o.told = append(o.told, closed)
-		},
-		History:  History{Revoke: o.step("history.revoke")},
-		Lifetime: Lifetime{Cancel: o.step("lifetime.cancel")},
+		Run:       o,
+		Deadlines: o,
+		Listener:  o,
+		History:   History{Revoke: o.step("history.revoke")},
+		Lifetime:  Lifetime{Cancel: o.step("lifetime.cancel")},
 		Handoff: Handoff{
 			Settle: o.step("handoff.settle"),
 			Retire: o.step("handoff.retire"),
@@ -131,9 +121,9 @@ func (o *owners) requireRan(t *testing.T, want ...string) {
 func TestAStepThatWasNotGivenFails(t *testing.T) {
 	var told error
 	c := New(Deps{
-		Once:        func(release func() error) error { return release() },
-		WithTimeout: context.WithTimeout,
-		Stopped:     func(closed error) { told = closed },
+		Run:       closeRun(func(release func() error) error { return release() }),
+		Deadlines: systemclock.System{},
+		Listener:  stopListener(func(closed error) { told = closed }),
 	})
 	if retired, err := c.Retire(context.Background()); retired != nil || err != errUnnamed {
 		t.Fatal("retirement", retired, err)
@@ -176,6 +166,35 @@ func TestLocalStopFailurePreventsCleanRetirement(t *testing.T) {
 		})
 	}
 }
+
+func (o *owners) Close(release func() error) error {
+	if !o.closed {
+		o.closed, o.failure = true, release()
+	}
+	return o.failure
+}
+
+func (o *owners) WithTimeout(ctx context.Context, bound time.Duration) (context.Context, context.CancelFunc) {
+	o.bounds = append(o.bounds, bound)
+	return context.WithTimeout(ctx, bound)
+}
+
+func (o *owners) Stopped(closed error) {
+	o.ran = append(o.ran, "stopped")
+	o.told = append(o.told, closed)
+}
+
+func (*owners) WithDeadline(ctx context.Context, end time.Time) (context.Context, context.CancelFunc) {
+	return context.WithDeadline(ctx, end)
+}
+
+type closeRun func(func() error) error
+
+func (f closeRun) Close(release func() error) error { return f(release) }
+
+type stopListener func(error)
+
+func (f stopListener) Stopped(err error) { f(err) }
 
 func TestLocalStopJoinsBeforeConnection(t *testing.T) {
 	for _, action := range []string{"close", "retire"} {

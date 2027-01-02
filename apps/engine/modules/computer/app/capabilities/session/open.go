@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // Open opens this client's slot. Without a policy it refuses before admission.
@@ -54,9 +55,6 @@ func (e *limited) Unwrap() error { return e.cause }
 func (e *limited) Code() string { return capabilityport.CodeStartLimit }
 
 func (s *Capability[A]) open(ctx context.Context, cmd connector.OpenCommand, published *bool) (connector.Opened, error) {
-	if s.policy == nil {
-		return connector.Opened{}, s.unavailable()
-	}
 	if err := s.enter(ctx); err != nil {
 		return connector.Opened{}, err
 	}
@@ -71,19 +69,19 @@ func (s *Capability[A]) open(ctx context.Context, cmd connector.OpenCommand, pub
 		return connector.Opened{}, err
 	}
 	if ctx.Err() != nil || s.lifetime.Err() != nil || s.current != nil {
-		return connector.Opened{}, s.unavailable()
+		return connector.Opened{}, workspace.Unavailable()
 	}
 	if !s.openAttemptAvailable() {
 		return connector.Opened{}, &limited{
 			Until: s.reopens(),
-			cause: s.unavailable(),
+			cause: workspace.Unavailable(),
 		}
 	}
 	if s.home.Composition().Foreign {
-		return connector.Opened{}, s.unavailable()
+		return connector.Opened{}, workspace.Unavailable()
 	}
 	if cmd.LifecycleRoot != nil && !s.codec.ValidLifecycleRoot(*cmd.LifecycleRoot) {
-		return connector.Opened{}, s.unavailable()
+		return connector.Opened{}, workspace.Unavailable()
 	}
 	if err = s.root.Claim(cmd.OperationID); err != nil {
 		return connector.Opened{}, err
@@ -117,7 +115,7 @@ func (s *Capability[A]) currentApproval(ctx context.Context, publication identit
 		Publication: publication,
 		Inspect: func(value *authority.Approval) error {
 			if value == nil {
-				return s.unavailable()
+				return workspace.Unavailable()
 			}
 			approval = value.Clone()
 			return nil
@@ -136,7 +134,7 @@ func (s *Capability[A]) publish(ctx context.Context, cmd connector.OpenCommand, 
 	}
 	if origin != nil {
 		if !authority.SameApprovalPolicy(origin.approval, approval) {
-			return connector.Opened{}, s.unavailable()
+			return connector.Opened{}, workspace.Unavailable()
 		}
 		if err = s.reserveRecovery(ctx, origin.recovery()); err != nil {
 			return connector.Opened{}, err
@@ -146,7 +144,7 @@ func (s *Capability[A]) publish(ctx context.Context, cmd connector.OpenCommand, 
 	}
 	generation, valid := connector.ParseGeneration(cmd.ConnectorGeneration)
 	if !valid {
-		return connector.Opened{}, s.unavailable()
+		return connector.Opened{}, workspace.Unavailable()
 	}
 	id := s.home.Identity()
 	host := connector.Host{
@@ -171,7 +169,7 @@ func (s *Capability[A]) publish(ctx context.Context, cmd connector.OpenCommand, 
 		}
 	}
 	composition := s.home.Composition()
-	policy, ownership := s.policy(approval, composition.Write, composition.Shell)
+	policy, ownership := connector.LaunchPolicy(approval, composition.Write, composition.Shell)
 	launch := capabilityport.ConnectorLaunch{
 		Host:            host,
 		Approval:        approval,
@@ -286,11 +284,11 @@ func (s *Capability[A]) start(ctx context.Context, cmd connector.OpenCommand, or
 	// A failed start's endpoint is still the slot's: its Close settles it.
 	slot.transport = transport
 	if err != nil || transport == nil {
-		return connector.Opened{}, errors.Join(s.unavailable(), err)
+		return connector.Opened{}, errors.Join(workspace.Unavailable(), err)
 	}
 	endpoint := transport.Endpoint()
 	if endpoint.Binding != binding || !s.codec.ValidEndpoint(endpoint) {
-		return connector.Opened{}, s.unavailable()
+		return connector.Opened{}, workspace.Unavailable()
 	}
 	slot.opened.Endpoint, slot.opened.AdmissionOperationID = endpoint, cmd.OperationID
 	slot.opened.Execution = identity.Execution{
@@ -315,7 +313,7 @@ func (s *Capability[A]) start(ctx context.Context, cmd connector.OpenCommand, or
 			LifecycleRoot: *cmd.LifecycleRoot,
 		})
 		if err != nil {
-			return connector.Opened{}, errors.Join(s.unavailable(), err)
+			return connector.Opened{}, errors.Join(workspace.Unavailable(), err)
 		}
 		launch, err := transport.PublishLaunch(ctx, data)
 		if err != nil {
@@ -324,7 +322,7 @@ func (s *Capability[A]) start(ctx context.Context, cmd connector.OpenCommand, or
 		// The endpoint is reachable now: write only the two launch fields.
 		slot.opened.LaunchFile, slot.opened.LaunchSHA256 = &launch.File, &launch.Digest
 		if !s.codec.ValidOpened(slot.opened) {
-			return connector.Opened{}, s.unavailable()
+			return connector.Opened{}, workspace.Unavailable()
 		}
 	}
 	// Late settings withdrawal or request loss cannot publish a usable endpoint.

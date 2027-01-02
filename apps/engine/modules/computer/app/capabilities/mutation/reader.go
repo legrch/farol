@@ -8,7 +8,7 @@ import (
 
 // Reader implements capability.SettingsEngine.
 func (c *Capability) Reader(params capabilityport.ReaderParams) (repoport.SettingsObserver, error) {
-	id := c.d.Identity()
+	id := c.d.Identity.PublicationIdentity()
 	selected := mutation.SettingsSelection{
 		OperationID:        params.Operation,
 		OwnerID:            id.OwnerID,

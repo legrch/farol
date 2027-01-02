@@ -4,22 +4,25 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/pkg/fake"
 )
-
-var errUnavailable = errors.New("unavailable")
 
 const wait = 5 * time.Second
 
@@ -83,7 +86,9 @@ func (r *rootDouble) Claim(operation string) error {
 	return r.claimErr
 }
 
-func (r *rootDouble) DetachRenewal(a parts) { r.calls.add("detach %s", a.name) }
+func (r *rootDouble) DetachRenewal(a parts) {
+	r.calls.add("detach %s", a.name)
+}
 
 func (r *rootDouble) WithdrawConnector(ctx context.Context, id string) error {
 	r.calls.add("withdraw retained %s", id)
@@ -109,10 +114,12 @@ type transportDouble struct {
 
 func (t *transportDouble) Endpoint() connector.Endpoint { return t.endpoint }
 
-func (t *transportDouble) Retire() { t.calls.add("transport retire") }
+func (t *transportDouble) Retire() {
+	t.calls.add("transport retire")
+}
 
 func (t *transportDouble) PublishLaunch(context.Context, []byte) (*clientport.PublishLaunchResult, error) {
-	return nil, errUnavailable
+	return nil, workspace.Unavailable()
 }
 
 type ownerDouble struct {
@@ -245,16 +252,14 @@ func newHarnessWith(t *testing.T, configure func(*Deps[parts])) *harness {
 func (h *harness) dependencies(lifetime context.Context, cancel context.CancelFunc) Deps[parts] {
 	return Deps[parts]{
 		Client:       identity.ChatGPT,
-		Policy:       connector.LaunchPolicy,
 		Lifetime:     lifetime,
-		Cancel:       cancel,
+		Cancel:       cancelStub(cancel),
 		Admission:    h.admission,
 		Clock:        h.clock,
 		Timers:       h.ports.timers,
 		Root:         h.root,
 		OriginalStop: h.stop,
 		Restriction:  h.stop,
-		Unavailable:  func() error { return errUnavailable },
 		Settings:     h.ports,
 		Gate:         h.ports,
 		Home:         h.ports,
@@ -386,21 +391,21 @@ func TestNewRefusesMissingDependencies(t *testing.T) {
 		t.Fatal("optional stop ports are not required", err)
 	}
 	for name, clear := range map[string]func(*Deps[parts]){
-		"lifetime":    func(d *Deps[parts]) { d.Lifetime = nil },
-		"cancel":      func(d *Deps[parts]) { d.Cancel = nil },
-		"admission":   func(d *Deps[parts]) { d.Admission = nil },
-		"clock":       func(d *Deps[parts]) { d.Clock = nil },
-		"root":        func(d *Deps[parts]) { d.Root = nil },
-		"unavailable": func(d *Deps[parts]) { d.Unavailable = nil },
-		"timers":      func(d *Deps[parts]) { d.Timers = nil },
-		"settings":    func(d *Deps[parts]) { d.Settings = nil },
-		"gate":        func(d *Deps[parts]) { d.Gate = nil },
-		"home":        func(d *Deps[parts]) { d.Home = nil },
-		"ids":         func(d *Deps[parts]) { d.IDs = nil },
-		"codec":       func(d *Deps[parts]) { d.Codec = nil },
-		"parts":       func(d *Deps[parts]) { d.Parts = nil },
-		"journal":     func(d *Deps[parts]) { d.Journal = nil },
-		"observer":    func(d *Deps[parts]) { d.Observer = nil },
+		"lifetime":  func(d *Deps[parts]) { d.Lifetime = nil },
+		"cancel":    func(d *Deps[parts]) { d.Cancel = nil },
+		"admission": func(d *Deps[parts]) { d.Admission = nil },
+		"clock":     func(d *Deps[parts]) { d.Clock = nil },
+		"root":      func(d *Deps[parts]) { d.Root = nil },
+
+		"timers":   func(d *Deps[parts]) { d.Timers = nil },
+		"settings": func(d *Deps[parts]) { d.Settings = nil },
+		"gate":     func(d *Deps[parts]) { d.Gate = nil },
+		"home":     func(d *Deps[parts]) { d.Home = nil },
+		"ids":      func(d *Deps[parts]) { d.IDs = nil },
+		"codec":    func(d *Deps[parts]) { d.Codec = nil },
+		"parts":    func(d *Deps[parts]) { d.Parts = nil },
+		"journal":  func(d *Deps[parts]) { d.Journal = nil },
+		"observer": func(d *Deps[parts]) { d.Observer = nil },
 	} {
 		d := complete
 		clear(&d)
@@ -411,7 +416,7 @@ func TestNewRefusesMissingDependencies(t *testing.T) {
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
 	complete.Lifetime = ended
-	if s, err := New(complete); err != errUnavailable || s != nil {
+	if s, err := New(complete); !errors.As(err, new(*domain.WorkspaceFailure)) || s != nil {
 		t.Fatal("ended lifetime accepted", err)
 	}
 }
@@ -435,7 +440,7 @@ func TestAnOperationRefusesAWaiterWhoseContextEndsWithTheServiceRefusal(t *testi
 		t.Fatal("the operation did not wait for the held admission", err)
 	}
 	stop()
-	if err := <-done; !errors.Is(err, errUnavailable) {
+	if err := <-done; !errors.As(err, new(*domain.WorkspaceFailure)) {
 		t.Fatal("cancelled waiter", err)
 	}
 	h.admission.Release()
@@ -453,7 +458,7 @@ func TestEnterRefusesAnEndedContext(t *testing.T) {
 		"nil":       nilCtx,
 		"cancelled": cancelled,
 	} {
-		if err := h.service.enter(ctx); !errors.Is(err, errUnavailable) {
+		if err := h.service.enter(ctx); !errors.As(err, new(*domain.WorkspaceFailure)) {
 			t.Fatal(name, "context was not refused with the Service's refusal", err)
 		}
 	}
@@ -473,7 +478,7 @@ func TestEnterExcludesTheAdmission(t *testing.T) {
 	}
 	waiting, stop := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer stop()
-	if err := h.service.enter(waiting); !errors.Is(err, errUnavailable) {
+	if err := h.service.enter(waiting); !errors.As(err, new(*domain.WorkspaceFailure)) {
 		t.Fatal("a second enter passed the held admission", err)
 	}
 	h.service.admission.Leave()
@@ -539,7 +544,9 @@ func requireCalls(t *testing.T, got []string, want ...string) {
 	}
 }
 
-func sealOf(id string) authority.Participant { return authority.Participant{ParticipantID: id} }
+func sealOf(id string) authority.Participant {
+	return authority.Participant{ParticipantID: id}
+}
 
 // observerDouble is the slot owner's observations. A call is logged with a
 // trailing "*" while the connector admission is held.
@@ -568,7 +575,9 @@ func (o *observerDouble) step(format string, args ...any) {
 	o.calls.add(format, args...)
 }
 
-func millis(v uint64) *uint64 { return &v }
+func millis(v uint64) *uint64 {
+	return &v
+}
 
 func (o *observerDouble) ObserveHealth(_ context.Context, params clientport.ObserveHealthParams[parts]) (*clientport.ConnectorHealth, error) {
 	a := params.Attachment
@@ -736,17 +745,20 @@ func TestCloseAndShutdownJoinARenewalInFlight(t *testing.T) {
 	}
 }
 
-func TestIdentityOfReadsTheBuildAndTheRootWhenCalled(t *testing.T) {
-	build, owner := "early", "early"
-	named := IdentityOf(func() string { return build }, func() authority.PublicationIdentity {
-		return authority.PublicationIdentity{
-			ProfileID:         "profile",
-			BackendGeneration: "backend",
-			OwnerID:           owner,
-			ComputerID:        "computer",
-		}
-	})
-	build, owner = "build", "owner"
+func TestHostReadsTheRootWhenCalled(t *testing.T) {
+	owner := "early"
+	named := Host{
+		BuildID: "build",
+		Root: testPublicationIdentity(func() authority.PublicationIdentity {
+			return authority.PublicationIdentity{
+				ProfileID:         "profile",
+				BackendGeneration: "backend",
+				OwnerID:           owner,
+				ComputerID:        "computer",
+			}
+		}),
+	}
+	owner = "owner"
 	want := clientport.ConnectorIdentity{
 		BuildID:           "build",
 		ProfileID:         "profile",
@@ -754,7 +766,7 @@ func TestIdentityOfReadsTheBuildAndTheRootWhenCalled(t *testing.T) {
 		OwnerID:           "owner",
 		ComputerID:        "computer",
 	}
-	if got := named(); got != want {
+	if got := named.Identity(); got != want {
 		t.Fatal(got)
 	}
 }
@@ -789,4 +801,58 @@ func (h *harness) closedPublication() identity.Publication {
 		return identity.Publication{Fence: "1"}
 	}
 	return h.service.closed.publication
+}
+
+type cancelStub context.CancelFunc
+
+func (f cancelStub) CancelLifetime() {
+	f()
+}
+
+type claimsStub func(publicationcap.Gate, func() bool) (func(string) error, error)
+
+func (f claimsStub) BuildClaims(p capabilityport.ClaimsParams) (capabilityport.Operations, error) {
+	claim, err := f(p.State.(publicationcap.Gate), p.Root.Unknown)
+	if claim == nil {
+		return nil, err
+	}
+	return publicationClaim(claim), err
+}
+
+type publicationClaim func(string) error
+
+func (f publicationClaim) Consume(op string) error {
+	return f(op)
+}
+
+type testPublicationIdentity func() authority.PublicationIdentity
+
+func (f testPublicationIdentity) PublicationIdentity() authority.PublicationIdentity {
+	return f()
+}
+
+type testNative func() bool
+
+func (f testNative) HasNative() bool {
+	return f()
+}
+
+type testIDs func() (string, error)
+
+func (f testIDs) NewID() (string, error) {
+	return f()
+}
+
+type currentClockStub func() clock.Clock
+
+func (f currentClockStub) CurrentClock() clock.Clock {
+	return f()
+}
+
+func matchesRefusal(err, want error) bool {
+	if errors.Is(err, want) {
+		return true
+	}
+	var got *domain.WorkspaceFailure
+	return errors.As(err, &got) && reflect.DeepEqual(got, want)
 }

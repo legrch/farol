@@ -12,6 +12,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	systemclock "github.com/legrch/farol/pkg/clock"
+
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -34,9 +36,8 @@ func (c *commands) StopOwned(_ context.Context, params capabilityport.StopOwnedP
 
 func serve(c *commands) *Server {
 	return New(ownersvc.New(ownersvc.Deps{
-		Commands:    c,
-		Valid:       envelope.ValidID,
-		WithTimeout: context.WithTimeout,
+		Commands:  c,
+		Deadlines: systemclock.System{},
 	}))
 }
 

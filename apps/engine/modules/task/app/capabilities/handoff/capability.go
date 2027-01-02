@@ -47,13 +47,9 @@ type Deps struct {
 	Rights task.HandoffRights
 	// Open opens the lifetime on the first call and answers its ports. launched is
 	// what every launch over them is told to.
-	Open  func(launched func()) (capabilityport.HandoffParts, error)
-	Clock clock.Clock
-	// WithDeadline is context.WithDeadline, injected because this layer may not
-	// reach it.
-	WithDeadline func(context.Context, time.Time) (context.Context, context.CancelFunc)
-	// WithTimeout is context.WithTimeout, injected for the same reason.
-	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+	Open      capabilityport.HandoffOpener
+	Clock     clock.Clock
+	Deadlines clock.Deadlines
 	// Agents ends the preparation and the reach under way, Daemon the commands
 	// of the daemon and Discovery the reads of the search for Codex.
 	Agents    Step
@@ -61,22 +57,21 @@ type Deps struct {
 	Discovery Step
 	// Lifetime ends the lifetime that was opened, if one was, and then asks join
 	// whether every call has returned.
-	Lifetime func(ctx context.Context, join func(context.Context) bool) error
+	Lifetime capabilityport.HandoffLifetime
 }
 
 // Capability serves the handoff calls of one engine run. Settle, Retire and Wake
 // of a nil one do nothing.
 type Capability struct {
-	rights  task.HandoffRights
-	parts   func() (*capabilityport.HandoffParts, error)
-	clock   clock.Clock
-	within  func(context.Context, time.Time) (context.Context, context.CancelFunc)
-	bounded func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+	rights    task.HandoffRights
+	parts     func() (*capabilityport.HandoffParts, error)
+	clock     clock.Clock
+	deadlines clock.Deadlines
 
 	agents    Step
 	daemon    Step
 	discovery Step
-	lifetime  func(context.Context, func(context.Context) bool) error
+	lifetime  capabilityport.HandoffLifetime
 
 	total    time.Duration
 	patience time.Duration
@@ -103,14 +98,13 @@ type Capability struct {
 // New is nil without what opens the lifetime and what bounds its end. The steps
 // of the end are asked for when it comes.
 func New(d Deps) *Capability {
-	if d.Open == nil || d.Clock == nil || d.WithDeadline == nil || d.WithTimeout == nil {
+	if d.Open == nil || d.Clock == nil || d.Deadlines == nil {
 		return nil
 	}
 	c := &Capability{
 		rights:    d.Rights,
 		clock:     d.Clock,
-		within:    d.WithDeadline,
-		bounded:   d.WithTimeout,
+		deadlines: d.Deadlines,
 		agents:    d.Agents,
 		daemon:    d.Daemon,
 		discovery: d.Discovery,

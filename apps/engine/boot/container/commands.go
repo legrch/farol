@@ -1,7 +1,6 @@
 package container
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"time"
@@ -77,10 +76,10 @@ func ComputerHost(buildID string) *runsvc.Service {
 func ComputerServer() (*dispatchcap.Capability, error) {
 	clock, ids := systemclock.System{}, connectorclient.IDs{}
 	logs := logcap.New(logcap.Deps{
-		IDs:         ids,
-		Timers:      clock,
-		Clock:       clock,
-		WithTimeout: context.WithTimeout,
+		IDs:       ids,
+		Timers:    clock,
+		Clock:     clock,
+		Deadlines: systemclock.System{},
 	})
 	tools := registrycap.New(registrycap.Deps{
 		Client: identity.ChatGPT,
@@ -91,10 +90,10 @@ func ComputerServer() (*dispatchcap.Capability, error) {
 		Logs:   logs,
 	})
 	deps := dispatchcap.Deps{
-		Entry:       connectorclient.Entry{Timers: clock},
-		Tools:       tools,
-		Timers:      clock,
-		WithTimeout: context.WithTimeout,
+		Entry:     connectorclient.Entry{Timers: clock},
+		Tools:     tools,
+		Timers:    clock,
+		Deadlines: systemclock.System{},
 	}
 	// Only the installed app serves a local profile. Dev and Preview have none yet.
 	config, err := os.UserConfigDir()
@@ -114,7 +113,7 @@ func ComputerServer() (*dispatchcap.Capability, error) {
 func ComputerProfiles() *profilesvc.Service {
 	return profilesvc.New(profilesvc.Deps{
 		Profiles: profilerepo.Repo{},
-		Saved:    settingsrepo.SavedComputer,
+		Saved:    settingsrepo.Reader{},
 	})
 }
 

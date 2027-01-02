@@ -191,7 +191,7 @@ func (s *Client) awaitLock(ctx context.Context, check, wait func(context.Context
 // await observes one run until it is ready, ended, superseded by a Stop or out
 // of time.
 func (s *Client) await(ctx context.Context, r *run, check func(context.Context) error) (*clientport.TunnelStarted, error) {
-	result := func(outcome clientport.TunnelOutcome, code string) *clientport.TunnelStarted {
+	result := func(outcome clientport.StartStatus, code string) *clientport.TunnelStarted {
 		return &clientport.TunnelStarted{
 			Outcome:           outcome,
 			RuntimeGeneration: r.generation,

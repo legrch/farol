@@ -37,16 +37,16 @@ func (d *diagnosticPolicyDouble) BindReadDiagnostic(clientport.BindReadDiagnosti
 	return "test-binding", d.err
 }
 
-func (d *fileOwnerDouble) Read(_ context.Context, r clientport.ReadParams) (*clientport.ReadResponse, error) {
+func (d *fileOwnerDouble) Read(_ context.Context, r clientport.ReadParams) (*clientport.ReadResult, error) {
 	d.reads++
 	d.descriptor = r.Workspace
-	return &clientport.ReadResponse{Text: "synthetic"}, nil
+	return &clientport.ReadResult{Text: "synthetic"}, nil
 }
 
-func (d *fileOwnerDouble) List(_ context.Context, r clientport.ListParams) (*clientport.ListResponse, error) {
+func (d *fileOwnerDouble) List(_ context.Context, r clientport.ListParams) (*clientport.ListResult, error) {
 	d.lists++
 	d.descriptor = r.Workspace
-	return &clientport.ListResponse{}, nil
+	return &clientport.ListResult{}, nil
 }
 
 func (d *fileOwnerDouble) Mutate(_ context.Context, r clientport.MutateParams) (*mutation.Receipt, error) {
@@ -91,7 +91,7 @@ func (d *routedOwner) Inspect(context.Context, clientport.ListParams) (*clientpo
 	return nil, nil
 }
 
-func (d *routedOwner) Search(context.Context, clientport.SearchParams) (*clientport.SearchResponse, error) {
+func (d *routedOwner) Search(context.Context, clientport.SearchParams) (*clientport.SearchResult, error) {
 	d.ran = append(d.ran, "search")
 	return nil, nil
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // CurrentStopBinding captures the active original Go connector before C7
@@ -15,7 +16,7 @@ func (s *Capability[A]) CurrentStopBinding(ctx context.Context) (capabilityport.
 	defer s.admission.Leave()
 	if s.current == nil || s.current.closing || s.current.startupUncertain ||
 		s.current.opened.Endpoint.Binding.RuntimeID == "" {
-		return capabilityport.StopConnectorBinding{}, s.unavailable()
+		return capabilityport.StopConnectorBinding{}, workspace.Unavailable()
 	}
 	b := s.current.opened.Endpoint.Binding
 	return capabilityport.StopConnectorBinding{

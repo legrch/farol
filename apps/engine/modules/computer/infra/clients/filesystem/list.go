@@ -17,7 +17,7 @@ import (
 
 // List returns visible regular files and directories. Omitted names are not
 // evidence of absence: denied paths, links and unsupported types are excluded.
-func (w *Client) List(ctx context.Context, request clientport.ListParams) (*clientport.ListResponse, error) {
+func (w *Client) List(ctx context.Context, request clientport.ListParams) (*clientport.ListResult, error) {
 	if err := cancelled(ctx); err != nil {
 		return nil, err
 	}
@@ -66,7 +66,7 @@ func (w *Client) List(ctx context.Context, request clientport.ListParams) (*clie
 	if len(parts) != 0 {
 		binding.RelativePath = strings.Join(parts, "/")
 	}
-	result := &clientport.ListResponse{
+	result := &clientport.ListResult{
 		Entries:   make([]string, 0),
 		Truncated: overflow,
 		Binding:   binding,

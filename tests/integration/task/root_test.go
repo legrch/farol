@@ -63,6 +63,7 @@ type ComputerIngress struct {
 	published  *computerpublicationpeer.Server
 	intents    *intentsvc.Service
 	operations *claimcap.Capability
+	asked      *admissionRecorder
 	claimLog   claimLog
 	route      *executioncap.Holder
 	typed      workspacerpc.Typed
@@ -87,7 +88,7 @@ func withClaims(root *ComputerIngress) *ComputerIngress {
 	if err != nil {
 		panic(err)
 	}
-	root.intents, root.route, err = container.ComputerIntents(root.shared(), root.root, func() *claimcap.Capability { return root.operations })
+	root.intents, root.route, err = container.ComputerIntents(root.shared(), root.root, root)
 	if err != nil {
 		panic(err)
 	}
@@ -153,7 +154,7 @@ func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
 func (s *ComputerIngress) Methods() map[string]envelope.Method {
 	service := workspacesvc.New(workspacesvc.Deps{
 		Clock: accessrepo.Clock{},
-		Route: s.route.Selected,
+		Route: s.route,
 	})
 	return container.ComputerMethods(s.shared(), service, s.typed)
 }
@@ -294,7 +295,7 @@ func newTaskProfile(peer wire.Context, owner string, chat *container.ChatIngress
 	}
 	p.owners = make(map[string]taskcapabilityport.ProfileOwner)
 	p.routes = make(map[task.CurrentBinding]*admissioncap.Route)
-	turns, err := turncap.New(providerclient.NewProgress, budgetcap.New(time.Now, context.WithDeadline))
+	turns, err := turncap.New(providerclient.NewProgress, budgetcap.New(time.Now, systemclock.System{}))
 	if err != nil {
 		panic(err)
 	}
@@ -327,4 +328,17 @@ func (s *ComputerIngress) ownChatHost() intentsvc.ChatHost {
 		BackendGeneration: id.BackendGeneration,
 		Owner:             id.OwnerID,
 	}
+}
+
+func (s *ComputerIngress) AdmitOperation(id string) (bool, error) {
+	if s.asked != nil {
+		return s.asked.AdmitOperation(id)
+	}
+	return s.operations.AdmitOperation(id)
+}
+func (s *ComputerIngress) Unknown() bool {
+	return s.revoked()
+}
+func (s *ComputerIngress) AdmissionBarred() bool {
+	return s.root.AdmissionBarred()
 }

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"math"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 func TestDeactivateClaimsWithdrawsThenReadsTheStore(t *testing.T) {
@@ -28,18 +30,18 @@ func TestDeactivateRefusalOrder(t *testing.T) {
 		"ended": ctx,
 	} {
 		h := newHarness(t)
-		if fence, err := h.svc.Deactivate(c, "op"); !errors.Is(err, errUnavailable) || fence != 0 || len(h.claimed) != 0 || len(h.stateHeld) != 0 {
+		if fence, err := h.svc.Deactivate(c, "op"); !errors.As(err, new(*domain.WorkspaceFailure)) || fence != 0 || len(h.claimed) != 0 || len(h.stateHeld) != 0 {
 			t.Fatal(name, fence, err)
 		}
 	}
 	h := newHarness(t)
 	refused := errors.New("claimed")
 	h.refuse = refused
-	if _, err := h.svc.Deactivate(context.Background(), "op"); !errors.Is(err, refused) || h.svc.activation.Revision != 0 || h.statuses != 0 {
+	if _, err := h.svc.Deactivate(context.Background(), "op"); !matchesRefusal(err, refused) || h.svc.activation.Revision != 0 || h.statuses != 0 {
 		t.Fatal("claim refusal", err)
 	}
 	h.svc.activation.Revision = math.MaxUint64
-	if _, err := h.svc.Deactivate(context.Background(), "op"); !errors.Is(err, errUnavailable) || !h.svc.activation.Exhausted || h.statuses != 0 {
+	if _, err := h.svc.Deactivate(context.Background(), "op"); !errors.As(err, new(*domain.WorkspaceFailure)) || !h.svc.activation.Exhausted || h.statuses != 0 {
 		t.Fatal("exhausted", err)
 	}
 	h = newHarness(t)

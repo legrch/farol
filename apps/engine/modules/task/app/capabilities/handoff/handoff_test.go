@@ -9,6 +9,7 @@ import (
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 type wall struct{}
@@ -20,15 +21,14 @@ func unopened(func()) (capabilityport.HandoffParts, error) { return capabilitypo
 
 func parts() Deps {
 	return Deps{
-		Rights:       task.HandoffRights{See: true},
-		Open:         unopened,
-		Clock:        wall{},
-		WithDeadline: context.WithDeadline,
-		WithTimeout:  context.WithTimeout,
-		Agents:       idle,
-		Daemon:       idle,
-		Discovery:    idle,
-		Lifetime:     func(context.Context, func(context.Context) bool) error { return nil },
+		Rights:    task.HandoffRights{See: true},
+		Open:      handoffOpener(unopened),
+		Clock:     wall{},
+		Deadlines: systemclock.System{},
+		Agents:    idle,
+		Daemon:    idle,
+		Discovery: idle,
+		Lifetime:  handoffRetirement(func(context.Context, func(context.Context) bool) error { return nil }),
 	}
 }
 
@@ -45,11 +45,11 @@ func served(rights task.HandoffRights) *serving {
 	s := &serving{}
 	d := parts()
 	d.Rights = rights
-	d.Lifetime = func(ctx context.Context, join func(context.Context) bool) error {
+	d.Lifetime = handoffRetirement(func(ctx context.Context, join func(context.Context) bool) error {
 		s.retired.Add(1)
 		join(ctx)
 		return nil
-	}
+	})
 	s.Capability = New(d)
 	return s
 }
@@ -91,4 +91,16 @@ func pending(t *testing.T, what string, done <-chan error) {
 		t.Fatal(what, err)
 	case <-time.After(20 * time.Millisecond):
 	}
+}
+
+type handoffOpener func(func()) (capabilityport.HandoffParts, error)
+
+func (f handoffOpener) Open(launched func()) (capabilityport.HandoffParts, error) {
+	return f(launched)
+}
+
+type handoffRetirement func(context.Context, func(context.Context) bool) error
+
+func (f handoffRetirement) Retire(ctx context.Context, join func(context.Context) bool) error {
+	return f(ctx, join)
 }

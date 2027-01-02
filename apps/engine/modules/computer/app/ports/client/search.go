@@ -11,7 +11,7 @@ type SearchParams struct {
 	Pattern      string
 }
 
-type SearchResponse struct {
+type SearchResult struct {
 	// Binding is observed by the native boundary, not copied from policy alone.
 	Binding       *DirectoryBinding
 	Matches       []workspace.Match

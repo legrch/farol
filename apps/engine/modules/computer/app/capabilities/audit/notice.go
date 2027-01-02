@@ -24,7 +24,7 @@ func (c *Capability) Notice(ctx context.Context) (recorded bool, err error) {
 	}
 	commands := map[string]int64{}
 	if c.Interrupted != nil {
-		for key, began := range c.Interrupted() {
+		for key, began := range c.Interrupted.UnsettledWrites() {
 			commands[key] = began.UnixMilli()
 		}
 	}

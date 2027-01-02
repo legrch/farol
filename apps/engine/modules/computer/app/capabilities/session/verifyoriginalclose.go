@@ -4,6 +4,7 @@ import (
 	"context"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // VerifyOriginalClose proves the ORIGINAL Go close acknowledgement retained
@@ -18,7 +19,7 @@ func (s *Capability[A]) VerifyOriginalClose(ctx context.Context, p capabilitypor
 		s.closedOperationID != p.OperationID || s.closedDigest != p.ReceiptDigest ||
 		s.closed.binding.BackendGeneration != p.BackendGeneration ||
 		s.closed.binding.RuntimeID != p.RuntimeID {
-		return s.unavailable()
+		return workspace.Unavailable()
 	}
 	return nil
 }

@@ -38,7 +38,7 @@ func (e *Capability) Execute(ctx context.Context, params capabilityport.Settings
 	in := params.Input
 
 	operation, path := params.Selected.OperationID, in.Operation.RelativePath
-	if !e.open(ctx) || e.d.Sizes() == nil || !e.shaped(operation, in) {
+	if !e.open(ctx) || e.d.Sizes.Sizes() == nil || !e.shaped(operation, in) {
 		return nil, invalid()
 	}
 	// Refuse before the renewal can wait on the effects gate a recovery Open
@@ -47,7 +47,7 @@ func (e *Capability) Execute(ctx context.Context, params capabilityport.Settings
 	if err != nil || early != ledger.Admitted {
 		return nil, errAttemptConsumed
 	}
-	if err := e.d.Renew(ctx); err != nil {
+	if err := e.d.Renew.Refresh(ctx); err != nil {
 		return nil, err
 	}
 	generation, err := e.bound(in)
@@ -83,7 +83,7 @@ func (e *Capability) Execute(ctx context.Context, params capabilityport.Settings
 	if err := validate(in); err != nil {
 		return refuse(err)
 	}
-	execution, err := e.d.Engine().Open(ctx, capabilityport.SettingsOpenParams{
+	execution, err := e.d.Engine.SettingsEngine().Open(ctx, capabilityport.SettingsOpenParams{
 		Operation:   operation,
 		Generation:  generation,
 		Publication: in.Authority,
@@ -118,7 +118,7 @@ func (e *Capability) Execute(ctx context.Context, params capabilityport.Settings
 // only once the operation ID is admitted.
 func (e *Capability) shaped(operation string, in capabilityport.EditInput) bool {
 	edit := in.Operation
-	if !e.d.Valid(operation) || !e.d.Valid(in.WorkspaceID) || !e.published(in.Authority) || !bounded(edit.RelativePath, 1, pathBytes) ||
+	if !identity.OperationID(operation) || !identity.OperationID(in.WorkspaceID) || !e.published(in.Authority) || !bounded(edit.RelativePath, 1, pathBytes) ||
 		!mutation.SHA256(edit.ExpectedSHA256) || len(edit.Edits) < 1 || len(edit.Edits) > editTexts {
 		return false
 	}
@@ -132,7 +132,7 @@ func (e *Capability) shaped(operation string, in capabilityport.EditInput) bool 
 
 func (e *Capability) published(p identity.Publication) bool {
 	return decimal(p.Fence) && decimal(p.StoreRevision) && decimal(p.SettingsRevision) && decimal(p.Generation) &&
-		mutation.SHA256(p.ApprovalDigest) && e.d.Valid(p.PublishOperationID)
+		mutation.SHA256(p.ApprovalDigest) && identity.OperationID(p.PublishOperationID)
 }
 
 func decimal(text string) bool {
@@ -143,7 +143,7 @@ func decimal(text string) bool {
 // bound judges the encoded size of the whole request, its publication included,
 // and reads the Computer generation it is made for.
 func (e *Capability) bound(in capabilityport.EditInput) (uint64, error) {
-	size, err := e.d.Sizes().RequestSize(clientport.MutationDigestInput{
+	size, err := e.d.Sizes.Sizes().RequestSize(clientport.MutationDigestInput{
 		WorkspaceID: in.WorkspaceID,
 		Operation:   in.Operation,
 	})

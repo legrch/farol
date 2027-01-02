@@ -36,10 +36,10 @@ func (s *Service) List(ctx context.Context, cmd ListCommand) (*ListResult, error
 	if !s.d.Folders.Ready() {
 		return nil, &Unread{Cause: browse.Unavailable()}
 	}
-	if err := s.d.Renew(ctx); err != nil {
+	if err := s.d.Renew.Refresh(ctx); err != nil {
 		return nil, err
 	}
-	current, err := s.d.Lease(ctx, cmd.Publication)
+	current, err := s.d.Lease.Lease(ctx, cmd.Publication)
 	if err != nil {
 		return nil, err
 	}

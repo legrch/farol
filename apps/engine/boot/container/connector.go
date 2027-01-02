@@ -1,11 +1,12 @@
 package container
 
 import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+
 	"context"
 	"sync"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	admissioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/admission"
 	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
@@ -24,15 +25,11 @@ import (
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
-	mutationrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/mutation"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
@@ -68,7 +65,7 @@ type Connector struct {
 	Lifetime context.Context
 	Cancel   context.CancelFunc
 	// Observe selects the physical workspace observer of one original seal.
-	Observe func(process.Seal) (clientport.ObservationWorkspace, error)
+	Observe clientport.ObservationSource
 	Dial    func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (clientport.ConnectorTransport, error)
 }
 
@@ -84,13 +81,13 @@ type ConnectorParts struct {
 	Log auditrpc.Pipes
 
 	root     *publicationcap.Capability
-	claims   func(string) error
-	identify func() clientport.ConnectorIdentity
+	claims   computercapabilityport.Operations
+	identify sessioncap.Host
 	// status is the Access Store's current approval generation.
 	status func(context.Context) (uint64, bool, error)
 	// The writers and the shell are read when called.
-	edits        func() writecap.Writer
-	commands     func() commandcap.Writer
+	edits        computercapabilityport.Writer[writecap.Writer]
+	commands     computercapabilityport.CommandSource[commandcap.Writer]
 	commandOnce  sync.Once
 	owner        *commandcap.Capability
 	shell        func() computercapabilityport.ShellSelection
@@ -108,8 +105,7 @@ func (c *ConnectorParts) Backend() context.Context {
 // connectorParts reads the late owners of the ingress when called.
 func (s *ComputerIngress) connectorParts(ctx context.Context, buildID string, now clock.Clock) *ConnectorParts {
 	return NewConnectorShared(ctx, s.held, s.root, s.typed,
-		func() writecap.Writer { return s.mutations.EditWriter(mutationcap.RootOf(s.root)) },
-		func() commandcap.Writer { return s.mutations.CommandWriter() },
+		s, s,
 		func() computercapabilityport.ShellSelection { return s.processes },
 		func(slot taskcapabilityport.HandoffSlot) *handoffsvc.Service {
 			return handoffsvc.New(s.handoff.For(slot))
@@ -118,18 +114,21 @@ func (s *ComputerIngress) connectorParts(ctx context.Context, buildID string, no
 
 // NewConnectorShared binds the backend's writers late, as the ingress gains them.
 func NewConnectorShared(ctx context.Context, held accessrepo.Root, base *publicationcap.Capability, typed workspacerpc.Typed,
-	edits func() writecap.Writer, commands func() commandcap.Writer, outer func() computercapabilityport.ShellSelection,
+	edits computercapabilityport.Writer[writecap.Writer], commands computercapabilityport.CommandSource[commandcap.Writer], outer func() computercapabilityport.ShellSelection,
 	transfer func(taskcapabilityport.HandoffSlot) *handoffsvc.Service,
 	buildID string, now clock.Clock, timers clientport.Timers) *ConnectorParts {
 	return &ConnectorParts{
-		backend:      desktoplifetime.NewLifetime(ctx),
-		Native:       held.Native,
-		Clock:        now,
-		timers:       timers,
-		AuditFilter:  processclient.NewScalarFilter(),
-		root:         base,
-		claims:       held.Claim,
-		identify:     sessioncap.IdentityOf(func() string { return buildID }, held.Identity),
+		backend:     desktoplifetime.NewLifetime(ctx),
+		Native:      held.Native,
+		Clock:       now,
+		timers:      timers,
+		AuditFilter: processclient.NewScalarFilter(),
+		root:        base,
+		claims:      held,
+		identify: sessioncap.Host{
+			BuildID: buildID,
+			Root:    held,
+		},
 		status:       held.SessionStatus,
 		edits:        edits,
 		commands:     commands,
@@ -145,7 +144,6 @@ type slotDeps struct {
 	client        identity.Client
 	journal       computercapabilityport.ConnectorJournal
 	projection    computercapabilityport.ApprovalProjection
-	policy        func(authority.Approval, bool, bool) (authority.Policy, authority.Ownership)
 	confirmations computercapabilityport.ConnectorConfirmations
 	originalStop  repoport.OriginalStopValidator
 	restriction   repoport.StopRestriction
@@ -154,10 +152,9 @@ type slotDeps struct {
 
 // SlotDeps binds the trusted client and its optional ports before admission.
 func SlotDeps(id identity.Client, journal computercapabilityport.ConnectorJournal, projection computercapabilityport.ApprovalProjection,
-	policy func(authority.Approval, bool, bool) (authority.Policy, authority.Ownership),
 	confirmations computercapabilityport.ConnectorConfirmations, original repoport.OriginalStopValidator, restriction repoport.StopRestriction,
 	dial func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (clientport.ConnectorTransport, error)) slotDeps {
-	return slotDeps{id, journal, projection, policy, confirmations, original, restriction, dial}
+	return slotDeps{id, journal, projection, confirmations, original, restriction, dial}
 }
 
 // NewConnectorSlot gives one client its own admission, session and renewals.
@@ -186,27 +183,25 @@ func NewConnectorSlot(shared *ConnectorParts, deps slotDeps) (*Connector, error)
 	c.Capability = rootcap.New(rootcap.Deps[map[string]envelope.Method]{
 		Publications: base,
 		Lifetime:     lifetime,
-		Journal:      func() computercapabilityport.ConnectorJournal { return c.Journal },
-		Clock:        func() clock.Clock { return c.Clock },
-		Claim:        func(operation string) error { return c.claims(operation) },
+		Journal:      c,
+		Clock:        c,
+		Claim:        c.claims,
 		Edits:        c.edits,
-		Gate:         func() publicationcap.Gate { return &sync.Mutex{} },
-		Sessions:     func() *sessioncap.Capability[*rootcap.Parts[map[string]envelope.Method]] { return c.Service },
-		WithTimeout:  context.WithTimeout,
+		Gate:         connectorclient.Guards{},
+		Sessions:     c,
+		Deadlines:    systemclock.System{},
 	})
 	var err error
 	c.Service, err = sessioncap.New(sessioncap.Deps[*rootcap.Parts[map[string]envelope.Method]]{
 		Client:        deps.client,
-		Policy:        deps.policy,
 		Lifetime:      c.Lifetime,
-		Cancel:        c.Cancel,
+		Cancel:        c,
 		Admission:     admissioncap.New(),
 		Clock:         c.Clock,
 		Timers:        c.timers,
 		Root:          c,
 		OriginalStop:  deps.originalStop,
 		Restriction:   deps.restriction,
-		Unavailable:   workspace.Unavailable,
 		Settings:      c,
 		Gate:          c,
 		Home:          c.Edits(),
@@ -230,9 +225,7 @@ func (c *ConnectorParts) Edits() *writecap.Capability {
 	return writecap.New(writecap.Deps{
 		Writer:   c.edits,
 		Identity: c.identify,
-		Shell: func() (computercapabilityport.ShellSelection, domain.NativeRefusalReason) {
-			return c.shell(), c.shellRefusal
-		},
+		Shell:    c,
 	})
 }
 
@@ -240,16 +233,14 @@ func (c *ConnectorParts) Edits() *writecap.Capability {
 func (c *ConnectorParts) Commands() *commandcap.Capability {
 	c.commandOnce.Do(func() {
 		c.owner = commandcap.New(commandcap.Deps{
-			Writer:     c.commands,
-			Identity:   c.identify,
-			Clock:      func() clock.Clock { return c.Clock },
-			Timers:     systemclock.System{},
-			Lifetime:   c.Backend(),
-			Filter:     c.AuditFilter,
-			Codec:      connectorclient.AuditCodec{},
-			Slots:      c.auditSlots,
-			Valid:      envelope.ValidID,
-			Retirement: mutationrpc.ProcessRetirement,
+			Writer:   c.commands,
+			Identity: c.identify,
+			Clock:    c,
+			Timers:   systemclock.System{},
+			Lifetime: c.Backend(),
+			Filter:   connectorclient.Audit(c.AuditFilter),
+			Codec:    connectorclient.AuditCodec{},
+			Slots:    c.auditSlots,
 		})
 	})
 	return c.owner
@@ -258,13 +249,11 @@ func (c *ConnectorParts) Commands() *commandcap.Capability {
 // Writes reads the mutation owner when called.
 func (c *ConnectorParts) Writes() *mutationsvc.Service {
 	return mutationsvc.New(mutationsvc.Deps{
-		Writes:      c.Edits(),
-		Identity:    c.identify,
-		Engine:      func() computercapabilityport.MutationEngine { return c.edits().Engine },
-		Digester:    func() clientport.MutationDigester { return c.edits().Digester },
-		Clock:       func() clock.Clock { return c.Clock },
-		Valid:       envelope.ValidID,
-		Unavailable: workspace.Unavailable,
+		Writes:   c.Edits(),
+		Identity: c.identify,
+		Engine:   c,
+		Digester: c,
+		Clock:    c,
 	})
 }
 
@@ -272,15 +261,14 @@ func (c *ConnectorParts) Writes() *mutationsvc.Service {
 func (c *Connector) Runs() *processsvc.Service {
 	return processsvc.New(processsvc.Deps{
 		Commands: c.Commands(),
-		Engine: processcap.New(processcap.Deps{Gate: func() gate.Gate { return &sync.Mutex{} },
-			Clock: func() clock.Clock { return c.Clock }}),
+		Engine: processcap.New(processcap.Deps{Gate: connectorclient.Locks{},
+			Clock: c}),
 		Identity: c.identify,
 		Claim:    c.claims,
 		Observe:  c.Observe,
-		Filter:   c.AuditFilter,
+		Filter:   connectorclient.Audit(c.AuditFilter),
 		Timers:   systemclock.System{},
 		Slots:    c.auditSlots,
-		Valid:    envelope.ValidID,
 	})
 }
 
@@ -292,10 +280,9 @@ func (c *Connector) Shutdown() error {
 // Close settles the attached sessions and closes their shared log once.
 func (c *ConnectorParts) Close(slots ...*Connector) error {
 	sessions := connectorsvc.New(connectorsvc.Deps[Connector]{
-		Slots:    slots,
-		Cancel:   func(slot *Connector) { slot.Cancel() },
-		Settle:   (*Connector).Shutdown,
-		CloseLog: c.Log.Close,
+		Slots:     slots,
+		Lifetimes: c,
+		Log:       c.Log,
 	})
 	return c.backend.Close(func() error {
 		return sessions.Shutdown(context.Background(), connectorsvc.ShutdownCommand{})
@@ -326,10 +313,10 @@ func (c *Connector) Route(params computercapabilityport.RouteParams[*rootcap.Par
 		return err
 	}
 	parts.Route = route
-	id := c.identify()
+	id := c.identify.Identity()
 	service := workspacesvc.New(workspacesvc.Deps{
 		Clock: c.Clock,
-		Route: func() (computercapabilityport.ReadRoute, error) { return route, nil },
+		Route: workspacesvc.Fixed{Route: route},
 	})
 	calls := workspacerpc.Serve(service)
 	served, authorize := calls.Methods(workspacerpc.Peer(id.ProfileID, id.BackendGeneration), c.typed, true), calls.Authorize
@@ -347,7 +334,7 @@ func (c *Connector) Route(params computercapabilityport.RouteParams[*rootcap.Par
 		Reads: func() (map[string]envelope.Method, error) {
 			return invocation.Open(slotHandoff(c.handoff, parts, taskClient(slot.Host().Client)))
 		},
-		Editing: func() bool { return c.edits().Editing() },
+		Editing: func() bool { return c.edits.Writer().Editing() },
 		Edits: func() (map[string]envelope.Method, error) {
 			return SlotMutationCalls(c.Writes, c.SlotPort(slot), c.Confirm(slot))
 		},
@@ -369,8 +356,43 @@ func (c *Connector) Route(params computercapabilityport.RouteParams[*rootcap.Par
 
 // Start starts the slot's endpoint with its socket methods.
 func (c *Connector) Start(lifetime context.Context, params computercapabilityport.ConnectorStartParams[*rootcap.Parts[map[string]envelope.Method]]) (clientport.ConnectorTransport, error) {
-	parts := params.Attachment
-	binding := params.Binding
+	return c.Dial(lifetime, connectorclient.BindingToWire(params.Binding), params.Attachment.Methods)
+}
 
-	return c.Dial(lifetime, connectorclient.BindingToWire(binding), parts.Methods)
+func (c *ConnectorParts) Shell() computercapabilityport.ShellResult {
+	return computercapabilityport.ShellResult{
+		Selection: c.shell(),
+		Reason:    c.shellRefusal,
+	}
+}
+func (c *ConnectorParts) Engine() computercapabilityport.MutationEngine {
+	return c.edits.Writer().Engine
+}
+func (c *ConnectorParts) Digester() clientport.MutationDigester {
+	return c.edits.Writer().Digester
+}
+func (c *ConnectorParts) CurrentClock() clock.Clock {
+	return c.Clock
+}
+func (c *Connector) ConnectorJournal() computercapabilityport.ConnectorJournal {
+	return c.Journal
+}
+func (c *Connector) Sessions() *sessioncap.Capability[*rootcap.Parts[map[string]envelope.Method]] {
+	return c.Service
+}
+
+func (s *ComputerIngress) CommandWriter() commandcap.Writer {
+	return s.mutations.CommandWriter()
+}
+func (s *ComputerIngress) Writer() writecap.Writer {
+	return s.mutations.EditWriter(mutationcap.RootOf(s.root))
+}
+func (c *Connector) CancelLifetime() {
+	c.Cancel()
+}
+func (c *ConnectorParts) Cancel(slot *Connector) {
+	slot.Cancel()
+}
+func (c *ConnectorParts) Settle(slot *Connector) error {
+	return slot.Shutdown()
 }

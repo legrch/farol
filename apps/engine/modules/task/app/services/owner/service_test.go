@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
@@ -80,12 +81,12 @@ func (e *engine) slotFor(client task.Client) *handoffsvc.Service {
 		Revisions: e,
 		Clock:     e,
 		// The engine's clock stands still, so a look ends after its share of it.
-		WithDeadline: func(ctx context.Context, until time.Time) (context.Context, context.CancelFunc) {
+		Deadlines: serviceDeadline(func(ctx context.Context, until time.Time) (context.Context, context.CancelFunc) {
 			if until.Equal(end) {
 				return context.WithCancel(ctx)
 			}
 			return e.Within(ctx, until)
-		},
+		}),
 		Slot: capabilityport.HandoffSlot{
 			Client:    client,
 			Read:      lease,
@@ -367,25 +368,24 @@ func ownedOver(t *testing.T, rights task.HandoffRights, ways capabilityport.Hand
 	e := handofffixture.Start(t)
 	s := &running{}
 	s.lifetime = handoffcap.New(handoffcap.Deps{
-		Rights:       rights,
-		Clock:        wall{},
-		WithDeadline: context.WithDeadline,
-		Open: func(func()) (capabilityport.HandoffParts, error) {
+		Rights:    rights,
+		Clock:     wall{},
+		Deadlines: systemclock.System{},
+		Open: serviceOpener(func(func()) (capabilityport.HandoffParts, error) {
 			s.opens++
 			if s.opening != nil {
 				return capabilityport.HandoffParts{}, s.opening
 			}
 			return e.Ports(e.Saved, func() {}), nil
-		},
-		WithTimeout: context.WithTimeout,
-		Agents:      idle,
-		Daemon:      idle,
-		Discovery:   idle,
-		Lifetime: func(ctx context.Context, join func(context.Context) bool) error {
+		}),
+		Agents:    idle,
+		Daemon:    idle,
+		Discovery: idle,
+		Lifetime: serviceRetirement(func(ctx context.Context, join func(context.Context) bool) error {
 			s.retired.Add(1)
 			join(ctx)
 			return nil
-		},
+		}),
 	})
 	s.Service = New(Deps{
 		Run:    s.lifetime,
@@ -435,4 +435,26 @@ func owners(taskID string) task.ExecutionAdmission {
 		},
 		State: task.AdmissionClosed,
 	}
+}
+
+type serviceDeadline func(context.Context, time.Time) (context.Context, context.CancelFunc)
+
+func (f serviceDeadline) WithDeadline(ctx context.Context, end time.Time) (context.Context, context.CancelFunc) {
+	return f(ctx, end)
+}
+
+func (serviceDeadline) WithTimeout(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, limit)
+}
+
+type serviceOpener func(func()) (capabilityport.HandoffParts, error)
+
+func (f serviceOpener) Open(launched func()) (capabilityport.HandoffParts, error) {
+	return f(launched)
+}
+
+type serviceRetirement func(context.Context, func(context.Context) bool) error
+
+func (f serviceRetirement) Retire(ctx context.Context, join func(context.Context) bool) error {
+	return f(ctx, join)
 }

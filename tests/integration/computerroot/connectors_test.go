@@ -20,7 +20,6 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -123,7 +122,7 @@ func TestConnectorsOpenSeparateSocketsAndMemberships(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		deps := container.SlotDeps(id, in.journal, nil, connector.LaunchPolicy, nil, nil, holding.Restriction(in.store), dial)
+		deps := container.SlotDeps(id, in.journal, nil, nil, nil, holding.Restriction(in.store), dial)
 		slot, err := container.NewConnectorSlot(shared, deps)
 		if err != nil {
 			t.Fatal(err)
@@ -215,7 +214,7 @@ func TestLocalReconnectKeepsTheOtherSessionRenewalAndChild(t *testing.T) {
 	}
 	primary.mutations().dependencies.Repository = publisher
 	second := connectorComposition(t)
-	link, err := container.NewConnectorSlot(primary.ConnectorParts, container.SlotDeps(identity.ClaudeLocal, primary.Journal, nil, connector.LaunchPolicy, nil, nil, holding.Restriction(access), second.start))
+	link, err := container.NewConnectorSlot(primary.ConnectorParts, container.SlotDeps(identity.ClaudeLocal, primary.Journal, nil, nil, nil, holding.Restriction(access), second.start))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,7 +272,7 @@ func TestConnectorsSettleBothBeforeClosingTheLogOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := container.NewConnectorSlot(shared, container.SlotDeps(identity.ClaudeLocal, in.journal, nil, connector.LaunchPolicy, nil, nil, holding.Restriction(in.store), other.start))
+	second, err := container.NewConnectorSlot(shared, container.SlotDeps(identity.ClaudeLocal, in.journal, nil, nil, nil, holding.Restriction(in.store), other.start))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -22,7 +22,6 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -36,6 +35,7 @@ import (
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	holding "github.com/legrch/farol/tests/support/admission"
+	"github.com/legrch/farol/tests/support/computerfixture"
 )
 
 // connectorInputs are what one composition of a connector is given. The writers
@@ -96,12 +96,12 @@ func connectorComposition(t *testing.T) *connectorInputs {
 }
 
 func (in *connectorInputs) parts() *container.ConnectorParts {
-	return container.NewConnectorShared(in.ctx, in.shared, in.root, in.held.typed, in.edits, in.commands, in.shell, in.handoff,
+	return container.NewConnectorShared(in.ctx, in.shared, in.root, in.held.typed, computerfixture.Writer(in.edits), computerfixture.Commands(in.commands), in.shell, in.handoff,
 		BuildID, in.clock, in.timers)
 }
 
 func (in *connectorInputs) compose(shared *container.ConnectorParts) (*container.Connector, error) {
-	return container.NewConnectorSlot(shared, container.SlotDeps(identity.ChatGPT, in.journal, nil, connector.LaunchPolicy, nil, nil, holding.Restriction(in.store), in.start))
+	return container.NewConnectorSlot(shared, container.SlotDeps(identity.ChatGPT, in.journal, nil, nil, nil, holding.Restriction(in.store), in.start))
 }
 
 func (in *connectorInputs) composed(t *testing.T) *container.Connector {
@@ -141,7 +141,7 @@ func TestConnectorCompositionRefusesAnIncompleteOne(t *testing.T) {
 	// A composition with no owner at all is refused too.
 	shared := container.NewConnectorShared(context.Background(), accessrepo.Root{}, nil, workspacerpc.Typed{}, nil, nil, nil, nil, "", nil, nil)
 	defer shared.Close(nil)
-	c, err := container.NewConnectorSlot(shared, container.SlotDeps(identity.ChatGPT, nil, nil, connector.LaunchPolicy, nil, nil, nil, nil))
+	c, err := container.NewConnectorSlot(shared, container.SlotDeps(identity.ChatGPT, nil, nil, nil, nil, nil, nil))
 	if c != nil || err == nil {
 		t.Fatal("no owner accepted", err)
 	}
@@ -224,8 +224,12 @@ type carriedLog struct {
 	stopped []bool
 }
 
-func (l *carriedLog) Close()                 { l.closed++ }
-func (l *carriedLog) Stopped(confirmed bool) { l.stopped = append(l.stopped, confirmed) }
+func (l *carriedLog) Close() {
+	l.closed++
+}
+func (l *carriedLog) Stopped(confirmed bool) {
+	l.stopped = append(l.stopped, confirmed)
+}
 
 func TestConnectorCarriesTheOperationsLog(t *testing.T) {
 	c := connectorComposition(t).composed(t)
@@ -370,7 +374,7 @@ func TestSlotFailureLeavesTheBackendAndItsSessionAlive(t *testing.T) {
 	shared := in.parts()
 	owner := &carriedLog{}
 	shared.Log.Owner = owner
-	good := container.SlotDeps(identity.ChatGPT, in.journal, nil, connector.LaunchPolicy, nil, nil, holding.Restriction(in.store), in.start)
+	good := container.SlotDeps(identity.ChatGPT, in.journal, nil, nil, nil, holding.Restriction(in.store), in.start)
 	live, err := container.NewConnectorSlot(shared, good)
 	if err != nil {
 		t.Fatal(err)
@@ -387,7 +391,7 @@ func TestSlotFailureLeavesTheBackendAndItsSessionAlive(t *testing.T) {
 		"unknown client":        {},
 		"foreign original stop": {identity.ClaudeLocal, connectorOriginalStopFixture{}},
 	} {
-		deps := container.SlotDeps(bad.id, in.journal, nil, nil, nil, bad.stop, nil, in.start)
+		deps := container.SlotDeps(bad.id, in.journal, nil, nil, bad.stop, nil, in.start)
 		if refused, err := container.NewConnectorSlot(shared, deps); err == nil || refused != nil {
 			t.Fatal("accepted invalid slot", name)
 		}

@@ -20,7 +20,7 @@ func (c *Capability) Retain(params RetainParams) error {
 	if params.Live == nil {
 		return capabilityport.ErrHandleRefused
 	}
-	if original, ok := params.Live.Admission(); !ok || original != params.Binding {
+	if original := params.Live.Admission(); original == nil || *original != params.Binding {
 		return capabilityport.ErrHandleRefused
 	}
 	c.parts.Gate.Lock()

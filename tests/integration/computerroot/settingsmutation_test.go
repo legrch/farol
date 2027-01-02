@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	deliverycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	editcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/edit"
@@ -107,7 +106,9 @@ func (s *SettingsMutationIngress) observe(ctx context.Context, in settingsReadin
 	})
 }
 
-func (s *SettingsMutationIngress) freezeForRetirement() error { return s.owned().Retire() }
+func (s *SettingsMutationIngress) freezeForRetirement() error {
+	return s.owned().Retire()
+}
 
 func newSettingsDelivery(mutations *SettingsMutationIngress, store repoport.Deliveries) (*deliverycap.Capability, error) {
 	return mutations.owned().Delivery(store)
@@ -448,7 +449,7 @@ func withClaims(root *ComputerIngress) *ComputerIngress {
 		panic(err)
 	}
 	root.typed = typedCalls()
-	root.intents, root.route, err = container.ComputerIntents(root.shared(), root.root, func() *claimcap.Capability { return root.operations })
+	root.intents, root.route, err = container.ComputerIntents(root.shared(), root.root, root.operations)
 	if err != nil {
 		panic(err)
 	}
@@ -457,7 +458,9 @@ func withClaims(root *ComputerIngress) *ComputerIngress {
 
 // rootState reads and sets the root publication state without its locks, as
 // tests read its fields before it moved to the publication service.
-func (s *ComputerIngress) rootState() rootstate.State { return rootstate.Of(s.root) }
+func (s *ComputerIngress) rootState() rootstate.State {
+	return rootstate.Of(s.root)
+}
 
 // poison marks the root unknown, as a Store effect of unknown outcome does.
 func (s *ComputerIngress) poison() {
@@ -465,10 +468,14 @@ func (s *ComputerIngress) poison() {
 }
 
 // revoked reads the root's revocation as its claim set does.
-func (s *ComputerIngress) revoked() bool { return s.rootState().Unknown() }
+func (s *ComputerIngress) revoked() bool {
+	return s.rootState().Unknown()
+}
 
 // known is the root's live publication record, nil without one.
-func (s *ComputerIngress) known() *publication.Known { return s.rootState().Known() }
+func (s *ComputerIngress) known() *publication.Known {
+	return s.rootState().Known()
+}
 
 // receipt is the live record's wire receipt.
 func (s *ComputerIngress) receipt() wire.ComputerAuthorityPublication {
@@ -745,7 +752,9 @@ func operationClaimed(root *ComputerIngress, operation string) bool {
 }
 
 // operationClaims is how many IDs the root's claim function claimed.
-func operationClaims(root *ComputerIngress) int { return len(root.claimLog.all()) }
+func operationClaims(root *ComputerIngress) int {
+	return len(root.claimLog.all())
+}
 
 // NF-1512-CAP (a). The ledger keeps at most 4,096 records in memory, and a
 // Settings edit never leaves it. The edit that fills it succeeds; the next

@@ -186,17 +186,17 @@ func compose(t *testing.T, held *document.Object, scripted script) *desktop {
 
 func (d *desktop) begin() {
 	d.service = resumecap.New(resumecap.Deps{
-		Records:   d,
-		Checks:    d,
-		Connector: d,
-		Folders:   d,
-		Desktop:   d,
-		Changed:   d.Changed,
-		Authority: hold{d, "authority"},
-		Slot:      hold{d, "slot"},
-		Timers:    d,
-		BuildID:   build,
-		Now:       func() time.Time { now, _ := time.Parse(time.RFC3339Nano, at); return now },
+		Records:    d,
+		Checks:     d,
+		Connector:  d,
+		Folders:    d,
+		Desktop:    d,
+		Connection: d,
+		Authority:  hold{d, "authority"},
+		Slot:       hold{d, "slot"},
+		Timers:     d,
+		BuildID:    build,
+		Now:        func() time.Time { now, _ := time.Parse(time.RFC3339Nano, at); return now },
 	})
 }
 
@@ -587,7 +587,7 @@ func (d *desktop) Facts() host.Facts {
 	}
 }
 
-func (d *desktop) Changed() { d.note("changed") }
+func (d *desktop) Moved() { d.note("changed") }
 
 type hold struct {
 	d    *desktop
@@ -946,3 +946,5 @@ func TestAWriteBesideTheCheckOfAMarkIsDecidedByTheDrainedRuntime(t *testing.T) {
 		})
 	}
 }
+
+func (*desktop) Commanded(context.Context, capabilityport.CommandedParams) {}

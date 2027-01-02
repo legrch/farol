@@ -10,6 +10,7 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 // readingClient keeps the deadline of each read of Codex.
@@ -57,7 +58,7 @@ func TestTheReadsOfATurnLeaveTheCallTimeToAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	end := time.Now().Add(20 * time.Second)
-	budgeted, err := budgetcap.New(time.Now, context.WithDeadline).Effect(context.Background(), strconv.FormatInt(end.UnixMilli(), 10))
+	budgeted, err := budgetcap.New(time.Now, systemclock.System{}).Effect(context.Background(), strconv.FormatInt(end.UnixMilli(), 10))
 	if err != nil {
 		t.Fatal(err)
 	}

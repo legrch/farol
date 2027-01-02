@@ -50,7 +50,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 // The codes of the answers that no connector rule spells.
@@ -92,26 +91,26 @@ type Deps struct {
 	// its own launch contract.
 	MCP clientport.TunnelMCP
 	// Root names the tunnel directory once the desktop has identified the host.
-	Root func() (string, bool)
-	// Held reports that a client, or what it started, holds the client's lock.
+	Root capabilityport.TunnelRoot
+	// Lock reports that a client, or what it started, holds the client's lock.
 	// It looks once, waits for nothing and signals nothing. Nil cannot tell.
-	Held func(root string) bool
+	Lock clientport.TunnelLock
 	// Log takes the rows of the operations log about the connector.
 	Log capabilityport.OperationsLog
 	// Shipped answers the tunnel client this app carries, to which a saved choice
 	// that differs is rebound. It answers nil where a test fixture chooses the
 	// client, and may be nil itself then.
-	Shipped func() *tunnel.Executable
+	Shipped capabilityport.Admissions
 	// BuildID is the build this process is.
 	BuildID string
 	Now     func() time.Time
-	// NewID names a runtime and an open.
-	NewID func() string
-	// RowID names the lifecycle of a row of the operations log. It is not NewID:
-	// writing a row takes no name from the runtimes and the opens.
-	RowID func() string
-	// Wait is a timer, injected because this layer reads no clock of its own.
-	Wait func(context.Context, time.Duration) error
+	// IDs name a runtime and an open.
+	IDs clientport.FreshIDs
+	// RowIDs name the lifecycle of a log entry. They are separate because
+	// a row must not consume an ID for a runtime or an open.
+	RowIDs clientport.FreshIDs
+	// Waits bounds the pause between observations.
+	Waits clientport.Waits
 }
 
 // Capability is the one owner of a start of the connector.

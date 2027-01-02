@@ -404,14 +404,14 @@ func open(t *testing.T) (*Capability, *world) {
 		Lifecycle:  w,
 		Starts:     w,
 		Session:    w,
-		Ended:      func(bool) {},
+		Resume:     endings(func(bool) {}),
 		Desktop:    w,
 		Folders:    w,
 		Codex:      &program{w: w},
 		Slot:       targetSlot,
-		Commanded:  func(_ context.Context, answered bool) { w.commanded = append(w.commanded, answered) },
+		Connection: commands(func(_ context.Context, answered bool) { w.commanded = append(w.commanded, answered) }),
 		Now:        func() time.Time { return time.Unix(0, 0) },
-		NewID:      func() string { ids++; return fmt.Sprintf("id-%d", ids) },
+		IDs:        freshIDs(func() string { ids++; return fmt.Sprintf("id-%d", ids) }),
 	}), w
 }
 
@@ -481,3 +481,29 @@ func TestEveryAnswerShowsTheSettings(t *testing.T) {
 		t.Fatal(result, err)
 	}
 }
+
+type freshIDs func() string
+
+func (f freshIDs) NewID() string {
+	return f()
+}
+
+type observations func(string)
+
+func (f observations) Observed(line string) {
+	f(line)
+}
+
+type endings func(bool)
+
+func (f endings) Ended(live bool) {
+	f(live)
+}
+
+type commands func(context.Context, bool)
+
+func (f commands) Commanded(ctx context.Context, p capabilityport.CommandedParams) {
+	f(ctx, p.Answered)
+}
+
+func (commands) Moved() {}

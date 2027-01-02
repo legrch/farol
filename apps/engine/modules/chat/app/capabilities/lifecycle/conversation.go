@@ -24,12 +24,13 @@ type liveConversation struct {
 
 var _ capabilityport.StagedTurn = (*liveConversation)(nil)
 
-// Admission returns the original binding by value, or false without an owner.
-func (c *liveConversation) Admission() (turn.TurnBinding, bool) {
+// Admission returns a copy of the original binding, or nil without an owner.
+func (c *liveConversation) Admission() *turn.TurnBinding {
 	if c == nil || c.owner == nil || c.handle == nil {
-		return turn.TurnBinding{}, false
+		return nil
 	}
-	return c.handle.fixed, true
+	binding := c.handle.fixed
+	return &binding
 }
 
 // member checks both identities under the gate. A staged turn owns its

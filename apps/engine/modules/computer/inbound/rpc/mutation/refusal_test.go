@@ -131,7 +131,7 @@ func TestBoundaryHidesUnclassifiedDiagnostics(t *testing.T) {
 
 func TestProcessRetirementLeavesAnUnknownOutcomeWithoutRetry(t *testing.T) {
 	var mutationFail *mutationFailure
-	if !errors.As(ProcessRetirement(), &mutationFail) || *mutationFail != (mutationFailure{
+	if !errors.As(mutation.ProcessRetirement(), &mutationFail) || *mutationFail != (mutationFailure{
 		Code:   "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
 		Source: "operation-store",
 		Retry:  "never",

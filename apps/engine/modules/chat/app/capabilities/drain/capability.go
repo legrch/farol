@@ -7,8 +7,9 @@ package drain
 import (
 	"context"
 	"errors"
-	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 )
 
@@ -170,13 +171,9 @@ type Profile struct {
 
 // Deps are the owners of one run.
 type Deps struct {
-	// Once runs the release of a close one time, refuses new work from before its
-	// start, and gives every concurrent or later caller the error of that one run.
-	Once func(release func() error) error
-	// WithTimeout makes the context of a bound that a step's rule sets.
-	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
-	// Stopped is told last how the close ended.
-	Stopped func(closed error)
+	Run       capabilityport.Run
+	Listener  capabilityport.Listener
+	Deadlines clock.Deadlines
 
 	History     History
 	Lifetime    Lifetime

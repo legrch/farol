@@ -47,7 +47,7 @@ func (c *Capability) original(opening chan struct{}) {
 	abandoned := c.abandoned
 	c.mu.Unlock()
 	if abandoned && lifetime != nil {
-		ctx, cancel := c.timeout(context.Background(), lateBudget)
+		ctx, cancel := c.deadlines.WithTimeout(context.Background(), lateBudget)
 		defer cancel()
 		_ = lifetime.Close(ctx) // Retire already told that it may run on.
 	}

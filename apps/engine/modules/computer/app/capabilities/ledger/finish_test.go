@@ -76,7 +76,7 @@ func TestAdmitSettingsEditNeverRetriesUnsettledOutcome(t *testing.T) {
 	}
 	var kept *record
 	under(h.ledger, func() { kept = h.ledger.records["op"] })
-	if kept != r || r.pending || r.settled || r.failure != lost || len(h.asked) != 1 {
+	if kept != r || r.pending || r.settled || r.failure != lost || h.asked != 1 {
 		t.Fatal("repeat changed the unknown record", r)
 	}
 }

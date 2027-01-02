@@ -465,7 +465,7 @@ func TestARefusedCloseAnswersNothing(t *testing.T) {
 		asked  int
 	}{
 		"refused":  {err: refused, asked: 2},
-		"no shape": {parent: "a parent", err: errUnavailable, asked: 1},
+		"no shape": {parent: "a parent", err: nil, asked: 1},
 	} {
 		s, _ := started(t)
 		sessions := &startSessions{
@@ -488,7 +488,19 @@ func TestARefusedCloseAnswersNothing(t *testing.T) {
 			t.Fatal(name, err)
 		}
 		closure, err := s.Close(ctx, capabilityport.CloseOrder{OriginalStopParent: tc.parent})
-		if closure != (connector.Closure{}) || !errors.Is(err, tc.err) || len(sessions.got) != tc.asked {
+		if tc.parent != "" {
+			var unavailable *domain.WorkspaceFailure
+			if !errors.As(err, &unavailable) || *unavailable != (domain.WorkspaceFailure{
+				Code:   "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
+				Source: "authority-store",
+				Retry:  "never",
+			}) {
+				t.Fatal(name, err)
+			}
+		} else if !errors.Is(err, tc.err) {
+			t.Fatal(name, err)
+		}
+		if closure != (connector.Closure{}) || len(sessions.got) != tc.asked {
 			t.Fatal(name, closure, err, len(sessions.got))
 		}
 		if binding := s.Binding(); binding == nil || !s.blocked {

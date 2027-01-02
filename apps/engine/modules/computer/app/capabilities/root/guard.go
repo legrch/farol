@@ -11,7 +11,7 @@ func (c *Capability[M]) Guard(params capabilityport.GuardParams) *capabilityport
 	bound := params.Publication
 	fence := params.Fence
 
-	guard := publicationcap.NewGuard(c.d.Publications, c.d.Gate(), c.d.Lifetime, host, bound, fence)
+	guard := publicationcap.NewGuard(c.d.Publications, c.d.Gate.NewGuard(), c.d.Lifetime, host, bound, fence)
 	return &capabilityport.GuardResult[*Parts[M]]{
 		Attachment: &Parts[M]{Guard: guard},
 		Revocation: guard,

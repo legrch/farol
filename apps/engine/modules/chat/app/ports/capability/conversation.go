@@ -21,8 +21,8 @@ var (
 // LiveConversation is one admitted turn of a live conversation. Errors that a
 // method does not name say nothing about what it did.
 type LiveConversation interface {
-	// Admission returns the original binding by value, or false without an owner.
-	Admission() (turn.TurnBinding, bool)
+	// Admission returns a copy of the original binding, or nil without an owner.
+	Admission() *turn.TurnBinding
 	// Send asks the page once to send the turn's message, by deadline. After
 	// client.ErrNotHandedOut the message was not sent and the turn has ended. After
 	// ErrBusy nothing was written or asked, and the turn can still be sent.

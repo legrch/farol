@@ -9,8 +9,6 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/netgex/rpc"
-
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
@@ -22,6 +20,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/netgex/rpc"
 )
 
 // An invented text in the place of a command and its input.
@@ -32,8 +31,12 @@ type slotStub struct {
 }
 
 func (slotStub) Background(capabilityport.Execution) capabilityport.Execution { return nil }
-func (slotStub) Host() connector.Host                                         { return connector.Host{} }
-func (slotStub) Publication() identity.Publication                            { return identity.Publication{} }
+func (slotStub) Host() connector.Host {
+	return connector.Host{}
+}
+func (slotStub) Publication() identity.Publication {
+	return identity.Publication{}
+}
 func (slotStub) Execution() identity.Execution {
 	return identity.Execution{
 		OwnerID:       "owner",
@@ -45,9 +48,13 @@ func (slotStub) Execution() identity.Execution {
 		Generation:    "2",
 	}
 }
-func (slotStub) Binding() identity.Binding                       { return identity.Binding{} }
-func (s slotStub) Commands() authority.Commands                  { return s.commands }
-func (s slotStub) Sealed() authority.Approval                    { return authority.Approval{Commands: s.commands} }
+func (slotStub) Binding() identity.Binding {
+	return identity.Binding{}
+}
+func (s slotStub) Commands() authority.Commands { return s.commands }
+func (s slotStub) Sealed() authority.Approval {
+	return authority.Approval{Commands: s.commands}
+}
 func (slotStub) Routed() bool                                    { return false }
 func (slotStub) Ready() bool                                     { return false }
 func (slotStub) Current(context.Context, func(bool) error) error { return nil }
@@ -66,7 +73,9 @@ type routed struct {
 
 // route are the methods over a root without a command ledger, opened as boot
 // does.
-func route(t *testing.T) *routed { return routeWith(t, slotStub{}) }
+func route(t *testing.T) *routed {
+	return routeWith(t, slotStub{})
+}
 
 func routeWith(t *testing.T, slot slotStub) *routed {
 	t.Helper()
@@ -78,7 +87,7 @@ func routeWith(t *testing.T, slot slotStub) *routed {
 	}
 	New(func() processsvc.Slotted {
 		r.built++
-		return processsvc.For(processsvc.New(processsvc.Deps{Valid: envelope.ValidID}), slot, selected)
+		return processsvc.For(processsvc.New(processsvc.Deps{}), slot, selected)
 	}, slot, func(context.Context, identity.Execution) error {
 		r.checked++
 		return r.fails

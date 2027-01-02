@@ -213,11 +213,11 @@ func (s *Capability) withdraw() <-chan struct{} {
 // lockFree requires a known host before probing its client lock. Without
 // that evidence the session must retain the endpoint.
 func (s *Capability) lockFree() bool {
-	if s.deps.Root == nil || s.deps.Held == nil {
+	if s.deps.Root == nil || s.deps.Lock == nil {
 		return false
 	}
-	root, known := s.deps.Root()
-	return known && !s.deps.Held(root)
+	root := s.deps.Root.Root()
+	return root.Known && !s.deps.Lock.Held(root.Directory)
 }
 
 // ordered runs the halt; the caller has the turn. until bounds the waiting for

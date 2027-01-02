@@ -8,7 +8,7 @@ import (
 
 func TestOnlyTheOwnLedgerIsComposed(t *testing.T) {
 	writer := Writer{}
-	c := New(Deps{Writer: func() Writer { return writer }})
+	c := New(Deps{Writer: writerStub(func() Writer { return writer })})
 	for _, tc := range []struct {
 		records bool
 		joined  bool

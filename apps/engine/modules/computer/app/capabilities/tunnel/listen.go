@@ -8,5 +8,9 @@ import (
 func (c *Capability) Listen(report func(tunnel.Report)) {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
-	c.report = report
+	if report == nil {
+		c.report = nil
+		return
+	}
+	c.report = listener(report)
 }

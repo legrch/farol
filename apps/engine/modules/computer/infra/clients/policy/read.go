@@ -6,7 +6,7 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
-func (o *Client) Read(ctx context.Context, request clientport.ReadParams) (*clientport.ReadResponse, error) {
+func (o *Client) Read(ctx context.Context, request clientport.ReadParams) (*clientport.ReadResult, error) {
 	selected, err := o.reader(request.Workspace.FilePolicy)
 	if err != nil {
 		return nil, err

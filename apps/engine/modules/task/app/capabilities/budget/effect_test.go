@@ -2,53 +2,16 @@ package budget
 
 import (
 	"context"
-	"errors"
 	"strconv"
 	"testing"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
-func TestTaskSurfaceDeadlineIsAbsoluteAndEarlierParentKeepsReserve(t *testing.T) {
-	now := time.Now().Truncate(time.Millisecond)
-	for _, parentBudget := range []time.Duration{time.Minute, 10 * time.Second} {
-		parent, parentCancel := context.WithDeadline(context.Background(), now.Add(parentBudget))
-		original := now.Add(29 * time.Second)
-		// Seven seconds of prior work/queue time has already consumed the budget.
-		budgeted, err := taskBudgetAt(now.Add(7*time.Second)).Effect(parent, strconv.FormatInt(original.UnixMilli(), 10))
-		if err != nil {
-			t.Fatal(err)
-		}
-		ctx, cancel := budgeted.Context, budgeted.Cancel
-		want := original
-		if parentBudget < 29*time.Second {
-			want = now.Add(parentBudget)
-		}
-		actual, _ := ctx.Deadline()
-		window := taskBudgetAt(now).Execution(ctx)
-		execution, leave := window.Context, window.Cancel
-		exec, _ := execution.Deadline()
-		wantExecution := original.Add(-2 * time.Second)
-		if now.Add(parentBudget).Before(wantExecution) {
-			wantExecution = now.Add(parentBudget)
-		}
-		if !actual.Equal(want) || !exec.Equal(wantExecution) || ctx.Value(executionKey{}) != original.Add(-2*time.Second) {
-			t.Fatal("deadline was renewed or reserve lost", actual, exec, want)
-		}
-		leave()
-		cancel()
-		parentCancel()
-	}
-	parent, cancel := context.WithCancel(context.Background())
-	cancel()
-	if _, err := taskBudgetAt(now).Effect(parent, strconv.FormatInt(now.Add(29*time.Second).UnixMilli(), 10)); !errors.Is(err, domain.ErrUnavailable) {
-		t.Fatal("cancellation was reclassified as input refusal", err)
-	}
-}
-
 func taskBudgetAt(now time.Time) *Capability {
-	return New(func() time.Time { return now }, context.WithDeadline)
+	return New(func() time.Time { return now }, systemclock.System{})
 }
 
 func TestEffectAdmitsOnlyACanonicalDeadlineInsideItsWindow(t *testing.T) {

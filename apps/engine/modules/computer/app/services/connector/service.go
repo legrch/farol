@@ -1,27 +1,32 @@
 // Package connector ends the connector sessions of one backend.
 package connector
 
-// Deps bind the slots to their lifetime cancellation and bounded shutdown.
+import (
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+)
+
+// Deps binds each slot to its own cancellation and settlement.
 type Deps[T any] struct {
-	Slots    []*T
-	Cancel   func(*T)
-	Settle   func(*T) error
-	CloseLog func()
+	Slots     []*T
+	Lifetimes capabilityport.Lifetimes[T]
+	Log       capabilityport.LogCloser
 }
 
-type Service struct {
-	cancel   []func()
-	settle   []func() error
-	closeLog func()
+type Service[T any] struct {
+	slots     []*T
+	lifetimes capabilityport.Lifetimes[T]
+	log       capabilityport.LogCloser
 }
 
-// New binds only the slots that finished construction.
-func New[T any](deps Deps[T]) *Service {
-	s := &Service{closeLog: deps.CloseLog}
+// New keeps the constructed slots in launch order.
+func New[T any](deps Deps[T]) *Service[T] {
+	s := &Service[T]{
+		lifetimes: deps.Lifetimes,
+		log:       deps.Log,
+	}
 	for _, slot := range deps.Slots {
 		if slot != nil {
-			s.cancel = append(s.cancel, func() { deps.Cancel(slot) })
-			s.settle = append(s.settle, func() error { return deps.Settle(slot) })
+			s.slots = append(s.slots, slot)
 		}
 	}
 	return s

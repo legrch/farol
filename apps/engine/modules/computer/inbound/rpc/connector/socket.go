@@ -156,3 +156,10 @@ func (s SocketMethods) Merge() (map[string]envelope.Method, error) {
 	}
 	return methods, nil
 }
+
+// Operations mints opaque IDs as the desktop wire spells them.
+type Operations struct{}
+
+func (Operations) NewID() (string, error) {
+	return envelope.NewID()
+}

@@ -1,6 +1,8 @@
 package capability
 
 import (
+	"context"
+
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
@@ -28,4 +30,16 @@ type HandoffParts struct {
 	Projects AgentProjects
 	// Effects admits, stores and sends a change.
 	Effects HandoffEffects
+}
+
+// HandoffOpener opens the ports for the first call of a run.
+type HandoffOpener interface {
+	Open(launched func()) (HandoffParts, error)
+}
+
+// HandoffLifetime retires the profile and joins the run's calls.
+type HandoffLifetime interface {
+	// Retire ends what was opened, asks join whether every call returned,
+	// and releases the scratch.
+	Retire(ctx context.Context, join func(context.Context) bool) error
 }

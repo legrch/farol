@@ -7,6 +7,7 @@ import (
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // Settle is the way out of such a slot, for the owner's Stop alone. A slot
@@ -24,10 +25,10 @@ func (s *Capability[A]) Settle(ctx context.Context, clientGone bool) error {
 	}
 	defer s.admission.Leave()
 	if ctx.Err() != nil || s.restriction == nil {
-		return s.unavailable()
+		return workspace.Unavailable()
 	}
 	if restricted, err := s.restriction.StopRestricted(ctx); err != nil || restricted {
-		return s.unavailable()
+		return workspace.Unavailable()
 	}
 	slot := s.current
 	if slot == nil {
@@ -35,7 +36,7 @@ func (s *Capability[A]) Settle(ctx context.Context, clientGone bool) error {
 	}
 	if slot.closing || s.closeSlot(ctx, "", false) != nil {
 		if err := s.abandon(ctx, slot); err != nil {
-			return errors.Join(slot.closeErr, err, s.unavailable())
+			return errors.Join(slot.closeErr, err, workspace.Unavailable())
 		}
 	}
 	slot.retire(clientGone)
@@ -65,7 +66,7 @@ func (s *Capability[A]) reconcile(ctx context.Context, id string) error {
 		live, err = s.participates(ctx, id)
 	}
 	if err != nil || live {
-		return errors.Join(revoked, err, s.unavailable())
+		return errors.Join(revoked, err, workspace.Unavailable())
 	}
 	s.current = nil
 	return nil

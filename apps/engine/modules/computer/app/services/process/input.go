@@ -49,7 +49,7 @@ func (on Slotted) Input(ctx context.Context, cmd InputCommand) (*InputResult, er
 	if err := on.fullAccess(ctx, nil); err != nil {
 		return nil, err
 	}
-	if err := c.d.Claim(cmd.InputOperationID); err != nil {
+	if err := c.d.Claim.Consume(cmd.InputOperationID); err != nil {
 		return nil, uncertain()
 	}
 	child, err := write.Input(ctx, cmd.Handle)

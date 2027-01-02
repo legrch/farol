@@ -286,7 +286,7 @@ type connectorRefusedReadFixture struct {
 	reads int
 }
 
-func (n *connectorRefusedReadFixture) Read(ctx context.Context, in clientport.ReadParams) (*clientport.ReadResponse, error) {
+func (n *connectorRefusedReadFixture) Read(ctx context.Context, in clientport.ReadParams) (*clientport.ReadResult, error) {
 	n.reads++
 	return n.Settings.Read(ctx, in)
 }

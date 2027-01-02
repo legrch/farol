@@ -22,12 +22,12 @@ import (
 // Deps supplies the clock and the current route for each operation.
 type Deps struct {
 	Clock clock.Clock
-	Route func() (capabilityport.ReadRoute, error)
+	Route capabilityport.ReadRoutes
 }
 
 type Service struct {
 	clock clock.Clock
-	route func() (capabilityport.ReadRoute, error)
+	route capabilityport.ReadRoutes
 }
 
 func New(dependencies Deps) *Service {
@@ -79,7 +79,7 @@ func (s *Service) current(ctx context.Context) (capabilityport.ReadRoute, error)
 	if s == nil || s.route == nil {
 		return nil, admissionFailure(workspace.Unavailable(), true)
 	}
-	route, err := s.route()
+	route, err := s.route.Selected()
 	if err != nil {
 		return nil, admissionFailure(err, true)
 	}
@@ -599,4 +599,13 @@ func validContextBinding(binding clientport.DirectoryBinding) bool {
 		}
 	}
 	return true
+}
+
+// Fixed binds a connector slot to the route qualified at its opening.
+type Fixed struct {
+	Route capabilityport.ReadRoute
+}
+
+func (f Fixed) Selected() (capabilityport.ReadRoute, error) {
+	return f.Route, nil
 }

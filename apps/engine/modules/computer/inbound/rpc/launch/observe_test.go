@@ -98,7 +98,7 @@ func TestTheStateIsSpelledAsTheWireHasIt(t *testing.T) {
 				Lifetime: "lifetime",
 				Stop:     2,
 			},
-			Proof: &capabilityport.StopProof{
+			Proof: &capabilityport.ProvenStop{
 				Lifetime:    "lifetime",
 				Stop:        2,
 				Preparation: 3,

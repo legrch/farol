@@ -105,7 +105,7 @@ func TestARestedRecordIsReadFromTheJournal(t *testing.T) {
 	h := newConnectorHarness(t)
 	stored := &commandfixture.Stored{}
 	h.journal = stored
-	h.d.Observe = func(process.Seal) (clientport.ObservationWorkspace, error) { return nil, errors.New("unused") }
+	h.d.Observe = observeStub(func(process.Seal) (clientport.ObservationWorkspace, error) { return nil, errors.New("unused") })
 	h.l.Records["operation"] = &commandfixture.Record[*commandcap.Attempt]{
 		Settled: true,
 		Rested:  true,
@@ -128,7 +128,7 @@ func TestARestedRecordIsReadFromTheJournal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	read, err := live.commands.Find(capabilityport.CommandFindParams{
+	read, err := live.commands.FindCommand(capabilityport.FindCommandParams{
 		Operation: "operation",
 		Reader:    lease,
 	})
@@ -162,9 +162,9 @@ func TestColdReadClassifiesTheStoredResult(t *testing.T) {
 		Handle:      "h",
 	}
 	// missing is the look at the ledger while this root holds no record.
-	missing := func() *capabilityport.FoundCommand {
+	missing := func() *capabilityport.FindCommandResult {
 		t.Helper()
-		found, err := h.commands.Find(capabilityport.CommandFindParams{
+		found, err := h.commands.FindCommand(capabilityport.FindCommandParams{
 			Operation: "operation",
 			Reader:    lease,
 		})
@@ -176,7 +176,7 @@ func TestColdReadClassifiesTheStoredResult(t *testing.T) {
 	if _, err := h.c.cold(context.Background(), lease, query, missing()); commandfixture.FailureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
 		t.Fatal("cold read without an observer")
 	}
-	h.d.Observe = func(process.Seal) (clientport.ObservationWorkspace, error) { return nil, errors.New("replaced") }
+	h.d.Observe = observeStub(func(process.Seal) (clientport.ObservationWorkspace, error) { return nil, errors.New("replaced") })
 	stored := &commandfixture.Stored{}
 	h.journal = stored
 	found := missing()
@@ -207,10 +207,10 @@ func TestColdLegacyResultIsPrivateToChatGPT(t *testing.T) {
 	h := newConnectorHarness(t)
 	result := storedResult()
 	h.journal = &commandfixture.Stored{Result: &result}
-	h.d.Observe = func(process.Seal) (clientport.ObservationWorkspace, error) {
+	h.d.Observe = observeStub(func(process.Seal) (clientport.ObservationWorkspace, error) {
 		t.Fatal("opened a foreign workspace")
 		return nil, nil
-	}
+	})
 	h.slot.Connection = "other"
 	_, err := For(New(h.d), h.slot, nil).Read(t.Context(), ReadQuery{
 		OperationID: result.Intent.OperationID,
@@ -332,7 +332,7 @@ func TestObserverOpensOverTheSealsWorkspace(t *testing.T) {
 	observe := ObserveOver(func(original clientport.ObservedWorkspace) (*observedFake, error) {
 		return &observedFake{original: original}, refusal
 	})
-	out, err := observe(process.Seal{
+	out, err := observe.Observe(process.Seal{
 		WorkspaceID: "work",
 		Root:        "/work",
 		RootIdentity: authority.RootIdentity{
@@ -428,10 +428,10 @@ func TestStoredCommandsStayWithTheStartingClient(t *testing.T) {
 		}
 		h.slot.Connection = h.slot.Served.ConnectionID()
 		h.journal = &commandfixture.Stored{Result: &result}
-		h.d.Observe = func(process.Seal) (clientport.ObservationWorkspace, error) {
+		h.d.Observe = observeStub(func(process.Seal) (clientport.ObservationWorkspace, error) {
 			t.Fatal("opened a foreign workspace")
 			return nil, nil
-		}
+		})
 		for _, handle := range []string{result.Observation.Handle, "another"} {
 			got, err := For(New(h.d), h.slot, nil).Read(t.Context(), ReadQuery{
 				OperationID: result.Intent.OperationID,

@@ -19,6 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 func TestSourceOnlyUnsupportedControlsDoNotLaunch(t *testing.T) {
@@ -122,7 +123,7 @@ func journaledCreate(c *Client) capabilityport.HandoffEffect {
 // turns is what composition hands the lifetime.
 func turns(t *testing.T) *turncap.Capability {
 	t.Helper()
-	made, err := turncap.New(providerclient.NewProgress, budgetcap.New(time.Now, context.WithDeadline))
+	made, err := turncap.New(providerclient.NewProgress, budgetcap.New(time.Now, systemclock.System{}))
 	if err != nil {
 		t.Fatal(err)
 	}

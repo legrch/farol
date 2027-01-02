@@ -20,10 +20,10 @@ func TestAFailedOpeningIsKept(t *testing.T) {
 		"without ports": {nil, domain.ErrUnavailable},
 	} {
 		opens, d := 0, parts()
-		d.Open = func(func()) (capabilityport.HandoffParts, error) {
+		d.Open = profileOpener(func(func()) (capabilityport.HandoffParts, error) {
 			opens++
 			return capabilityport.HandoffParts{}, c.err
-		}
+		})
 		run := New(d)
 		for range 2 {
 			if out, err := run.Open(); out != nil || err != c.want {
@@ -52,17 +52,23 @@ func TestAnOpeningWithoutItsLifetimeServesNothing(t *testing.T) {
 	} {
 		d, ports := parts(), whole
 		missing(&ports)
-		d.Open = func(func()) (capabilityport.HandoffParts, error) { return ports, nil }
+		d.Open = profileOpener(func(func()) (capabilityport.HandoffParts, error) { return ports, nil })
 		if out, err := New(d).Open(); out != nil || err != domain.ErrUnavailable {
 			t.Fatal(name, out, err)
 		}
 	}
 	d := parts()
-	d.Open = func(func()) (capabilityport.HandoffParts, error) { return whole, nil }
+	d.Open = profileOpener(func(func()) (capabilityport.HandoffParts, error) { return whole, nil })
 	run := New(d)
 	first, err := run.Open()
 	second, again := run.Open()
 	if first == nil || err != nil || again != nil || first != second {
 		t.Fatal("not one lifetime", err, again)
 	}
+}
+
+type profileOpener func(func()) (capabilityport.HandoffParts, error)
+
+func (f profileOpener) Open(launched func()) (capabilityport.HandoffParts, error) {
+	return f(launched)
 }

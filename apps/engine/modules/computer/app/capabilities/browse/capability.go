@@ -26,8 +26,8 @@ type Deps struct {
 	// Native is the workspace on the disk, nil where the root has none. It and
 	// Clock are asked at each call: the routes are composed once, and each of
 	// their calls reads what the root holds then.
-	Native func() clientport.Folders
-	Clock  func() clock.Clock
+	Native clientport.FoldersSource
+	Clock  clientport.RootClock
 }
 
 // Capability reads approved folders: for the folder commands under the approval
@@ -60,7 +60,7 @@ func (c *Capability) under(lease capabilityport.CurrentOwnerApproval, native cli
 	return &reading{
 		current: lease,
 		native:  native,
-		clock:   c.d.Clock(),
+		clock:   c.d.Clock.CurrentClock(),
 	}
 }
 
@@ -76,7 +76,7 @@ func (c *Capability) open(ctx context.Context, scope capabilityport.FolderScope)
 	if c.d.Publication == nil || !c.Ready() || c.d.Clock == nil {
 		return nil, &domain.FolderFailure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}
 	}
-	native := c.d.Native()
+	native := c.d.Native.NativeFolders()
 	// The look comes first: no renewal is spent on a generation nobody
 	// published.
 	found, err := c.d.Publication.Acknowledged(ctx, scope.Generation)
@@ -208,11 +208,11 @@ func (s *reading) directory(ctx context.Context, q directoryQuery, inspectOnly b
 		RelativePath: q.RelativePath,
 	}
 	nativeRequest.Workspace.DeniedPaths = slices.Clone(descriptor.DeniedPaths)
-	var checked *clientport.ListResponse
+	var checked *clientport.ListResult
 	if inspectOnly {
 		binding, failure := s.native.Inspect(ctx, nativeRequest)
 		err = failure
-		checked = &clientport.ListResponse{Binding: binding}
+		checked = &clientport.ListResult{Binding: binding}
 	} else {
 		checked, err = s.native.List(ctx, nativeRequest)
 	}

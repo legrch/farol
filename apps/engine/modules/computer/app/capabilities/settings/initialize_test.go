@@ -8,6 +8,7 @@ import (
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 func initialize(t *testing.T, w *world) (*Capability, Outcome) {
@@ -15,7 +16,7 @@ func initialize(t *testing.T, w *world) (*Capability, Outcome) {
 	s := New(Deps{
 		Documents: w,
 		History:   w,
-		NewID:     func() string { return computerID },
+		IDs:       freshIDs(func() string { return computerID }),
 	})
 	result := s.Initialize(context.Background(), false)
 	return s, result
@@ -103,13 +104,13 @@ func TestAFileReadAgainKeepsTheWithdrawal(t *testing.T) {
 		save: errPort,
 	}
 	s = New(Deps{
-		Documents:   w,
-		History:     w,
-		Tasks:       w,
-		Leases:      w,
-		Delivery:    true,
-		NewID:       func() string { return computerID },
-		WithTimeout: context.WithTimeout,
+		Documents: w,
+		History:   w,
+		Tasks:     w,
+		Leases:    w,
+		Delivery:  true,
+		IDs:       freshIDs(func() string { return computerID }),
+		Deadlines: systemclock.System{},
 	})
 	s.Initialize(ctx, false)
 	if !s.Attach(w) {
@@ -200,7 +201,7 @@ func TestAFirstRunThatMayHaveWrittenIsUnknown(t *testing.T) {
 		s := New(Deps{
 			Documents: row.file,
 			History:   &world{},
-			NewID:     func() string { return computerID },
+			IDs:       freshIDs(func() string { return computerID }),
 		})
 		result := s.Initialize(context.Background(), false)
 		if err != nil {

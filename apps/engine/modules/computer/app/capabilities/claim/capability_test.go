@@ -10,8 +10,6 @@ import (
 
 const wait = 5 * time.Second
 
-var errUnavailable = errors.New("unavailable")
-
 // probeGate is a Gate that knows whether it is held.
 type probeGate struct {
 	mu   sync.Mutex
@@ -53,14 +51,12 @@ func newHarness(t *testing.T) *harness {
 	var err error
 	h.claims, err = New(Deps{
 		Gate: h.root,
-		Revoked: func() bool {
+		Revoked: unknownStub(func() bool {
 			if !h.root.held.Load() {
 				t.Error("revocation read without the claim gate")
 			}
 			return h.revoked
-		},
-		Valid:       func(id string) bool { return id != "" && id != "invalid" },
-		Unavailable: func() error { return errUnavailable },
+		}),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -130,16 +126,12 @@ func TestBlockedRequiresAnAttemptOnTheHeldGate(t *testing.T) {
 
 func TestNewRequiresEveryPort(t *testing.T) {
 	full := Deps{
-		Gate:        &probeGate{},
-		Revoked:     func() bool { return false },
-		Valid:       func(string) bool { return true },
-		Unavailable: func() error { return errUnavailable },
+		Gate:    &probeGate{},
+		Revoked: unknownStub(func() bool { return false }),
 	}
 	for name, d := range map[string]Deps{
-		"gate":        {Revoked: full.Revoked, Valid: full.Valid, Unavailable: full.Unavailable},
-		"revoked":     {Gate: full.Gate, Valid: full.Valid, Unavailable: full.Unavailable},
-		"valid":       {Gate: full.Gate, Revoked: full.Revoked, Unavailable: full.Unavailable},
-		"unavailable": {Gate: full.Gate, Revoked: full.Revoked, Valid: full.Valid},
+		"gate":    {Revoked: full.Revoked},
+		"revoked": {Gate: full.Gate},
 	} {
 		if s, err := New(d); !errors.Is(err, errDependencies) || s != nil {
 			t.Fatal(name, err)
@@ -148,4 +140,16 @@ func TestNewRequiresEveryPort(t *testing.T) {
 	if s, err := New(full); err != nil || s == nil {
 		t.Fatal(err)
 	}
+}
+
+type unknownStub func() bool
+
+func (f unknownStub) Unknown() bool {
+	return f()
+}
+
+type barStub func() bool
+
+func (f barStub) AdmissionBarred() bool {
+	return f()
 }

@@ -17,7 +17,7 @@ func (r *Capability) Owned() ([]process.OwnedCommand, error) {
 	if c.d.Ledger == nil {
 		return nil, nil
 	}
-	id := c.d.Identity()
+	id := c.d.Identity.Identity()
 	var commands []process.OwnedCommand
 	c.d.Ledger.With(func(held repoport.LedgerHeld[*Attempt]) {
 		for operation, p := range held.Attempts() {

@@ -6,6 +6,7 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // Session is the root's publication as the connector session asks for it: the
@@ -28,7 +29,7 @@ type Session[A comparable] struct {
 // renewal and retirement IO.
 func (s Session[A]) HoldPublication(run func() error) error {
 	if run == nil {
-		return s.Publications.unavailable()
+		return workspace.Unavailable()
 	}
 	gate := s.Publications.effects
 	gate.Lock()
@@ -41,7 +42,7 @@ func (s Session[A]) HoldPublication(run func() error) error {
 // busy past the admission limit. Claude waits for the gate before readback.
 func (s Session[A]) HoldWithdrawal(ctx context.Context, run func(context.Context) error) error {
 	if ctx == nil || run == nil {
-		return s.Publications.unavailable()
+		return workspace.Unavailable()
 	}
 	parent := context.WithoutCancel(ctx)
 	gate := s.Publications.effects
@@ -69,7 +70,7 @@ func (s Session[A]) SettingsCurrent(ctx context.Context, record identity.Publica
 	// A historical lease alone cannot authorize a refresh.
 	return s.Publications.WithCurrent(ctx, func(held publication.Current) error {
 		if !held.Matches(record) || ctx.Err() != nil {
-			return s.Publications.unavailable()
+			return workspace.Unavailable()
 		}
 		return nil
 	})

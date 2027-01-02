@@ -1,7 +1,6 @@
 package container
 
 import (
-	"context"
 	"errors"
 	"sync"
 	"sync/atomic"
@@ -30,6 +29,7 @@ import (
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/profile"
@@ -41,7 +41,7 @@ import (
 // admissions. Physical storage qualification/exclusive old-writer handoff are
 // separate gates.
 func OpenProfile(qualified *profile.Qualified, peer wire.Context, owner string, chat *ChatIngress, clients *codexclient.ProfileClients) (capabilityport.Profile, error) {
-	turns, err := turncap.New(providerclient.NewProgress, budgetcap.New(time.Now, context.WithDeadline))
+	turns, err := turncap.New(providerclient.NewProgress, budgetcap.New(time.Now, systemclock.System{}))
 	if err != nil {
 		return nil, err
 	}

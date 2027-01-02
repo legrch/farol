@@ -9,7 +9,7 @@ import (
 
 func TestGuideUsesOnlyMatchingOwnerCommands(t *testing.T) {
 	s, w := open(t)
-	s.deps.Observed = func(string) { t.Fatal("unchanged identity") }
+	s.deps.Observer = observations(func(string) { t.Fatal("unchanged identity") })
 	generation := uint64(9)
 	for _, row := range []struct {
 		step    access.Step
@@ -95,7 +95,7 @@ func TestGuideUsesOnlyMatchingOwnerCommands(t *testing.T) {
 
 func TestGuideReportsOnlyObservedDrift(t *testing.T) {
 	var lines []string
-	g := New(Deps{Observed: func(line string) { lines = append(lines, line) }})
+	g := New(Deps{Observer: observations(func(line string) { lines = append(lines, line) })})
 	g.report("same")
 	g.report("device-renumbered")
 	g.report("different-object")

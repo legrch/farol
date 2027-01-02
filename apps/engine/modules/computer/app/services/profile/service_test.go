@@ -59,10 +59,10 @@ func (f *fake) ValidNewID(string) bool {
 func (f *fake) service() *Service {
 	return New(Deps{
 		Profiles: f,
-		Saved: func(string) (string, error) {
+		Saved: savedSettings(func(string) (string, error) {
 			f.asked("saved")
 			return f.saved, f.unread
-		},
+		}),
 	})
 }
 
@@ -83,4 +83,10 @@ func TestInspectionChecksTheArgumentsBetweenTheProfileAndTheSettings(t *testing.
 	if _, _, err := f.service().inspect("/state", "", validate); err != refused || !slices.Equal(f.calls, []string{"newer"}) {
 		t.Fatal(err, f.calls)
 	}
+}
+
+type savedSettings func(string) (string, error)
+
+func (f savedSettings) SavedComputer(directory string) (string, error) {
+	return f(directory)
 }

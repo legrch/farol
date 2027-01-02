@@ -1,6 +1,9 @@
 package task
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // Every retained operation is matched by the digest of these exact bytes.
 func TestOperationDigestInputBytes(t *testing.T) {
@@ -69,5 +72,13 @@ func TestOperationDigestInputBytes(t *testing.T) {
 		if string(input) != tc.want || got != tc.sha {
 			t.Errorf("changed bytes: %s %s\nchanged bytes: %sSHA %s", tc.name, input, tc.name, got)
 		}
+	}
+}
+
+func TestClientInCanonicalIntent(t *testing.T) {
+	intent := Intent{Admission: AdmissionBinding{Client: "a<&"}}
+	const want = `{"Admission":{"Client":"a\u003c\u0026","OwnerID":"","SessionID":"","TaskID":"","TaskEpoch":0,"ParticipantID":"","TurnID":""},"OperationID":`
+	if got := string(canonical(intent, "", "")); !strings.HasPrefix(got, `{"Intent":`+want) {
+		t.Fatal(got)
 	}
 }

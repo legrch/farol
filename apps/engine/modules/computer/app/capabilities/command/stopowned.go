@@ -21,7 +21,7 @@ func (r *Capability) StopOwned(ctx context.Context, params capabilityport.StopOw
 	if c.d.Ledger == nil {
 		return false, refuse("PROCESS_UNAVAILABLE")
 	}
-	id := c.d.Identity()
+	id := c.d.Identity.Identity()
 	var ending *Attempt
 	for {
 		var wait <-chan struct{}

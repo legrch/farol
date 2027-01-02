@@ -23,14 +23,13 @@ import (
 	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	startcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	servercli "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/server"
 	authorityrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/authority"
 	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/folder"
@@ -40,6 +39,7 @@ import (
 	tunnelclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel"
 	computercontinuitypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/continuity"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
+	profilerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/profile"
 	probesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/probe"
 	probeclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/probe"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
@@ -47,7 +47,6 @@ import (
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/farol/pkg/profile"
 )
 
 // authorityArea wires the one owner of a change of the Computer's authority and
@@ -103,12 +102,11 @@ func (a *authorityArea) compose() {
 	session := bridgecap.New(bridgecap.Deps{
 		Sessions:      r.computer().chatGPT.Service,
 		Home:          r.computer().chatGPT.Edits(),
-		Publication:   r.computer().ingress.root.Acknowledged,
+		Publication:   r.computer().ingress.root,
 		LifecycleRoot: lifecyclerepo.Root(a.directory),
-		NewID:         profile.NewID,
+		IDs:           profilerepo.Repo{},
 		Digests:       connectorclient.Digest{},
-		Unavailable:   workspace.Unavailable,
-		WithTimeout:   context.WithTimeout,
+		Deadlines:     systemclock.System{},
 		Closes:        new(sync.Mutex),
 		State:         new(sync.Mutex),
 	})
@@ -124,8 +122,8 @@ func (a *authorityArea) compose() {
 		Records: a.settings,
 	})
 	a.authority = authoritycap.New(authoritycap.Deps{
-		Observed:    func(line string) { _, _ = fmt.Fprintln(os.Stderr, line) },
-		Runtime:     func() string { return a.facts.Facts().Runtime() },
+		Observer:    a,
+		Runtime:     a.facts,
 		Records:     a.settings,
 		Stops:       r.computer().ingress.stopOwner,
 		Continuity:  r.computer().ingress.continuity,
@@ -133,21 +131,21 @@ func (a *authorityArea) compose() {
 		Starts:      a.starts,
 		Reservation: a.reservation,
 		Session:     session,
-		Ended:       func(live bool) { a.resume.Ended(live) },
+		Resume:      a,
 		Desktop:     a.facts,
 		Folders:     a.folders,
 		BuildID:     r.buildID,
 		Codex:       a.settings,
 		Slot:        a.slot,
-		Commanded:   r.connectionCommanded,
+		Connection:  r,
 		Now:         time.Now,
-		NewID:       profile.NewID,
+		IDs:         profilerepo.Repo{},
 	})
 	a.holds = authoritysvc.New(authoritysvc.Deps{
-		Desktop:   a.facts,
-		Slot:      a.slot,
-		NewID:     profile.NewID,
-		AfterFunc: context.AfterFunc,
+		Timers:  connectorclient.Holds{},
+		Desktop: a.facts,
+		Slot:    a.slot,
+		IDs:     profilerepo.Repo{},
 	})
 	a.starts.Capability = startcap.New(startcap.Deps{
 		Records:     a.settings,
@@ -163,14 +161,14 @@ func (a *authorityArea) compose() {
 		Recovery:    computercontinuitypeer.New(chatcontinuitypeer.New(r.chat().contexts)),
 		MCP:         connectorMCP(),
 		Log:         r.computer().log,
-		RowID:       profile.NewID,
-		Root:        a.tunnel.Root,
-		Held:        tunnelclient.Held,
-		Shipped:     func() *tunnel.Executable { return a.facts.Facts().Shipped() },
+		RowIDs:      profilerepo.Repo{},
+		Root:        a.tunnel,
+		Lock:        tunnelclient.Factory{},
+		Shipped:     a.facts,
 		BuildID:     r.buildID,
 		Now:         time.Now,
-		NewID:       profile.NewID,
-		Wait:        systemclock.System{}.Wait,
+		IDs:         profilerepo.Repo{},
+		Waits:       systemclock.System{},
 	})
 }
 
@@ -186,9 +184,7 @@ func connectorMCP() clientport.TunnelMCP {
 // cases over it. Its owner is built for the host the desktop names.
 func Tunnel() (*tunnelcap.Capability, *tunnelsvc.Service) {
 	caller := tunnelcap.New(tunnelcap.Deps{
-		Build:     tunnelclient.Build,
-		Held:      tunnelclient.Held,
-		UnownedAt: tunnelclient.Unowned,
+		Factory: tunnelclient.Factory{},
 	})
 	return caller, tunnelsvc.New(tunnelsvc.Deps{
 		Tunnel: caller,
@@ -196,8 +192,8 @@ func Tunnel() (*tunnelcap.Capability, *tunnelsvc.Service) {
 	})
 }
 
-// launchFacts is what this process knows of the desktop as a launch asks it.
-func (a *authorityArea) launchFacts() folder.Facts {
+// LaunchFacts is what this process knows of the desktop as a launch asks it.
+func (a *authorityArea) LaunchFacts() folder.Facts {
 	return a.facts.Admissions(a.slot.Busy)()
 }
 
@@ -223,17 +219,17 @@ func (r *container) startConnection(area *authorityArea) error {
 	booking := area.reservation
 	owner := area.starts.Capability
 	reopen := resumecap.New(resumecap.Deps{
-		Records:   area.settings,
-		Checks:    area.settings,
-		Connector: owner,
-		Folders:   area.authority,
-		Desktop:   area.facts,
-		Changed:   r.connectionMoved,
-		Authority: booking,
-		Slot:      area.slot,
-		Timers:    systemclock.System{},
-		BuildID:   r.buildID,
-		Now:       time.Now,
+		Records:    area.settings,
+		Checks:     area.settings,
+		Connector:  owner,
+		Folders:    area.authority,
+		Desktop:    area.facts,
+		Connection: r,
+		Authority:  booking,
+		Slot:       area.slot,
+		Timers:     systemclock.System{},
+		BuildID:    r.buildID,
+		Now:        time.Now,
 	})
 	area.resume = reopen
 	r.computer().connection = connectioncap.New(connectioncap.Deps{
@@ -249,9 +245,7 @@ func (r *container) startConnection(area *authorityArea) error {
 		Reservation: booking,
 		Slot:        area.slot,
 		Folders:     area.folders,
-		Taken:       booking.Changing,
-		Busy:        area.slot.Busy,
-		Earlier:     area.tunnel.Earlier,
+		Earlier:     area.tunnel,
 		Desktop:     area.facts,
 		Timers:      systemclock.System{},
 		BuildID:     r.buildID,
@@ -264,7 +258,7 @@ func (r *container) startConnection(area *authorityArea) error {
 		Connection: r.computer().connection,
 		Resume:     reopen,
 		BuildID:    r.buildID,
-		NewID:      profile.NewID,
+		IDs:        profilerepo.Repo{},
 	})
 	// connect: the tunnel's owner asks the connection's.
 	r.computer().tunnel.Judge(r.computer().connection)
@@ -341,4 +335,20 @@ func TunnelCalls(conduit *tunnelsvc.Service, checker *tunnelcap.Capability) invo
 			return []map[string]envelope.Method{tunnelrpc.Methods(opened)}
 		},
 	}
+}
+
+func (a *authorityArea) Ended(live bool) {
+	a.resume.Ended(live)
+}
+
+func (r *lateReservation) HoldPublication(ctx context.Context) *capabilityport.HoldPublicationResult {
+	release, refused := r.Capability.HoldPublication(ctx)
+	return &capabilityport.HoldPublicationResult{
+		Release: release,
+		Refused: refused,
+	}
+}
+
+func (a *authorityArea) Observed(line string) {
+	_, _ = fmt.Fprintln(os.Stderr, line)
 }

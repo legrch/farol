@@ -68,7 +68,9 @@ type ownRecords struct {
 	view repoport.Ledger[*Attempt]
 }
 
-func (r ownRecords) Mutations() (repoport.Ledger[*Attempt], error) { return r.view, nil }
+func (r ownRecords) Mutations() (repoport.Ledger[*Attempt], error) {
+	return r.view, nil
+}
 
 // editLedger is the view of one root's edits.
 type editLedger struct {
@@ -89,15 +91,17 @@ type editRecord struct {
 
 // over are the attempts of a root whose own ledger is l.
 func over(l *editLedger) *Capability {
-	return New(Deps{Writer: func() Writer {
+	return New(Deps{Writer: writerStub(func() Writer {
 		return Writer{
 			Records: ownRecords{view: l},
 			Joined:  true,
 		}
-	}})
+	})})
 }
 
-func newLedger() *editLedger { return &editLedger{records: map[string]*editRecord{}} }
+func newLedger() *editLedger {
+	return &editLedger{records: map[string]*editRecord{}}
+}
 
 func (l *editLedger) Admit(_ context.Context, a repoport.LedgerAdmission[*Attempt]) (ledger.Refusal, error) {
 	refusal := ledger.Admitted
@@ -150,18 +154,26 @@ func (h editHeld) Entry(id string) ledger.Entry {
 	}
 }
 
-func (h editHeld) Failure(id string) error { return h.ledger.records[id].failure }
+func (h editHeld) Failure(id string) error {
+	return h.ledger.records[id].failure
+}
 
 func (h editHeld) Finish(p repoport.LedgerFinishParams) {
 	r := h.ledger.records[p.ID]
 	r.failure, r.pending, r.settled = p.Outcome.Failure, false, p.Outcome.Settled
 }
 
-func (h editHeld) Settle(p repoport.SettleParams) { h.ledger.records[p.ID].settled = p.Settled }
+func (h editHeld) Settle(p repoport.SettleParams) {
+	h.ledger.records[p.ID].settled = p.Settled
+}
 
-func (h editHeld) State() *ledger.State { return &h.ledger.state }
+func (h editHeld) State() *ledger.State {
+	return &h.ledger.state
+}
 
-func (h editHeld) Len() int { return len(h.ledger.records) }
+func (h editHeld) Len() int {
+	return len(h.ledger.records)
+}
 
 func requireCode(t *testing.T, err error, code string) {
 	t.Helper()
@@ -203,5 +215,27 @@ func (f Fixture) Attempt() *Attempt {
 		path:       f.Path,
 		generation: f.Generation,
 		engine:     f.Engine,
+	}
+}
+
+type identityStub func() clientport.ConnectorIdentity
+
+func (f identityStub) Identity() clientport.ConnectorIdentity {
+	return f()
+}
+
+type writerStub func() Writer
+
+func (f writerStub) Writer() Writer {
+	return f()
+}
+
+type shellStub func() (capabilityport.ShellSelection, domain.NativeRefusalReason)
+
+func (f shellStub) Shell() capabilityport.ShellResult {
+	s, r := f()
+	return capabilityport.ShellResult{
+		Selection: s,
+		Reason:    r,
 	}
 }

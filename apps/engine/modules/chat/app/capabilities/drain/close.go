@@ -14,9 +14,9 @@ import (
 // never reopens this session. A failed step never stops a later one, and the
 // failures are joined in step order.
 func (c *Capability) Close() error {
-	closed := c.deps.Once(c.release)
+	closed := c.deps.Run.Close(c.release)
 	// Last: how the stop the closing flush began ended.
-	c.deps.Stopped(closed)
+	c.deps.Listener.Stopped(closed)
 	return closed
 }
 
@@ -57,7 +57,7 @@ func (c *Capability) withdrawAndCloseHandoff() error {
 // sealContexts seals the contexts under a bound of its own, for a close has no
 // caller to bound it.
 func (c *Capability) sealContexts() error {
-	ctx, cancel := c.deps.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := c.deps.Deadlines.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	return c.deps.Contexts.Seal.run(ctx)
 }

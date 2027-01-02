@@ -244,7 +244,7 @@ func saved(t *testing.T, name string, edit *strings.Replacer) *settingscap.Capab
 		BuildID:   "build",
 		Documents: file,
 		History:   file,
-		NewID:     func() string { return workspaceID },
+		IDs:       fixtureIDs(func() string { return workspaceID }),
 	})
 	owner.Initialize(context.Background(), false)
 	return owner
@@ -270,11 +270,11 @@ func startsOver(records *settingscap.Capability, holder *reservationcap.Capabili
 		Desktop:     around,
 		Recovery:    around,
 		Log:         around,
-		RowID:       func() string { return "row" },
+		RowIDs:      fixtureIDs(func() string { return "row" }),
 		BuildID:     strings.Repeat("a", 64),
 		Now:         func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },
-		NewID:       func() string { return workspaceID },
-		Wait:        func(ctx context.Context, _ time.Duration) error { return ctx.Err() },
+		IDs:         fixtureIDs(func() string { return workspaceID }),
+		Waits:       cancelledWait{},
 	})
 	return service, around
 }
@@ -390,3 +390,7 @@ func TestStopAnswersTheClassOfTheDrain(t *testing.T) {
 	around.running, around.stuck = true, false
 	stop(connector.RecordDone, "", false)
 }
+
+type cancelledWait struct{}
+
+func (cancelledWait) Wait(ctx context.Context, _ time.Duration) error { return ctx.Err() }

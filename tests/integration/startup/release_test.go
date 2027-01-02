@@ -41,9 +41,9 @@ func TestReleaseKeepsTheStoreOverAClientNotKnownToHaveEnded(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			launch := role.First(t)
-			c := tunnelcap.New(tunnelcap.Deps{Build: func(tunnel.Host, func(tunnel.Report)) (clientport.Tunnel, error) {
+			c := tunnelcap.New(tunnelcap.Deps{Factory: tunnelBuild(func(tunnel.Host, func(tunnel.Report)) (clientport.Tunnel, error) {
 				return endingTunnel{outcome: ended}, nil
-			}})
+			})})
 			service := tunnelsvc.New(tunnelsvc.Deps{
 				Tunnel: c,
 				Timers: clock.System{},
@@ -82,3 +82,11 @@ func TestReleaseKeepsTheStoreOverAClientNotKnownToHaveEnded(t *testing.T) {
 		})
 	}
 }
+
+type tunnelBuild func(tunnel.Host, func(tunnel.Report)) (clientport.Tunnel, error)
+
+func (f tunnelBuild) Build(p clientport.BuildParams) (clientport.Tunnel, error) {
+	return f(p.Host, p.Observer.Report)
+}
+func (tunnelBuild) Held(string) bool     { return false }
+func (tunnelBuild) Unowned(string) error { return nil }

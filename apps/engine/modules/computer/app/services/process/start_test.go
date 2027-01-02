@@ -296,7 +296,7 @@ func TestFullStartConsumesOneAttemptEvenWhenAnswerIsLost(t *testing.T) {
 			}
 			selected := 0
 			commands := &spied{Commands: h.commands}
-			h.d.Filter = func(s string) (string, error) { return s, nil }
+			h.d.Filter = plainAudit{}
 			h.d.Commands = commands
 			on := For(New(h.d), h.slot, func(_ context.Context, l capabilityport.Execution, in process.ShellInput) (clientport.Prepared, clientport.ObservationWorkspace, error) {
 				selected++
@@ -452,7 +452,7 @@ func TestRestrictedCommandDisplay(t *testing.T) {
 			}
 			spy := &spied{Commands: h.commands}
 			h.d.Commands = spy
-			h.d.Filter = func(string) (string, error) { return "filtered", nil }
+			h.d.Filter = fixedAudit("filtered")
 			cmd := named(h, "operation")
 			cmd.Input.Command = "pwd"
 			shell := For(New(h.d), h.slot, selection(f.Launch, commandfixture.WorkspaceOf(f.Launch.Seal(), f.Lease.Execution), nil)).ForStart(confirmed)

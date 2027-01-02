@@ -7,9 +7,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
-// GuideOutcome is the answer to one attempt. A failed operation recorded
+// GuideResult is the answer to one attempt. A failed operation recorded
 // its negative finding. Only done permits the next step.
-type GuideOutcome struct {
+type GuideResult struct {
 	Status     string
 	Code       string
 	StopNumber uint64
@@ -17,7 +17,7 @@ type GuideOutcome struct {
 }
 
 type GuideAuthority interface {
-	ApplyGuide(context.Context, access.Step) GuideOutcome
+	ApplyGuide(context.Context, access.Step) GuideResult
 }
 
 type NewlyAddedParams struct {
@@ -35,8 +35,8 @@ type GuideConnection interface {
 	// through the last Disconnect that received a complete answer of success.
 	OwnerStops() uint64
 	ConfirmedStops() uint64
-	StopGuide(context.Context) GuideOutcome
-	StartGuide(ctx context.Context, ownerStops uint64) GuideOutcome
+	StopGuide(context.Context) GuideResult
+	StartGuide(ctx context.Context, ownerStops uint64) GuideResult
 }
 
 type GuideResume interface {

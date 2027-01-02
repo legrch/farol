@@ -8,6 +8,7 @@ import (
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 // returned is a join of calls that all came back.
@@ -108,7 +109,7 @@ func (w *working) Close(_ context.Context, joins repoport.ScratchJoins) error {
 // Nothing is opened by making the lifetime.
 func TestNewOpensNothing(t *testing.T) {
 	directory := &working{}
-	New(directory, func() (capabilityport.Profile, error) { t.Fatal("opened by New"); return nil, nil }, context.WithTimeout, time.Now)
+	New(directory, func() (capabilityport.Profile, error) { t.Fatal("opened by New"); return nil, nil }, systemclock.System{}, time.Now)
 	if directory.opens != 0 {
 		t.Fatal("a scratch nobody asked for was opened")
 	}

@@ -39,7 +39,7 @@ func TestPublishedIsOnlyTheRecordInForceAtTheGeneration(t *testing.T) {
 		out, err := h.svc.Acknowledged(asked, generation)
 		var refusal *domain.PublicationRefusal
 		var uncertain *domain.PublicationUncertain
-		if out != (identity.Publication{}) || !errors.Is(err, errUnavailable) || errors.As(err, &refusal) == (name == "unknown") ||
+		if out != (identity.Publication{}) || !errors.As(err, new(*domain.WorkspaceFailure)) || errors.As(err, &refusal) == (name == "unknown") ||
 			errors.As(err, &uncertain) != (name == "unknown") || h.ownerReads != 0 {
 			t.Error(name, out, err)
 		}

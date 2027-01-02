@@ -27,7 +27,11 @@ func TestMutationDependenciesNeedTheOwnLedger(t *testing.T) {
 			}
 		},
 	} {
-		c := New(Deps{Writer: writer})
+		var d Deps
+		if writer != nil {
+			d.Writer = writerStub(writer)
+		}
+		c := New(d)
 		if c.Ready() {
 			t.Fatal(name, "ready")
 		}

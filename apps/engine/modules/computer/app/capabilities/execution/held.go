@@ -4,11 +4,8 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // Holder keeps the one route an admission of a root installed, under that
@@ -46,23 +43,30 @@ func (h *Holder) Selected() (capabilityport.ReadRoute, error) {
 	return h.route, nil
 }
 
-// Admission uses the same store for the returned access and the route.
-// The intent owner installs the route only inside its commit.
-func Admission(holder *Holder, access func() repoport.AccessRepository, native func() clientport.Files, now clock.Clock, refuse func(error) error) func(current peerport.CurrentTaskAdmission, participant authority.Participant, approval authority.Approval) (capabilityport.IntentRoute, error) {
-	return func(current peerport.CurrentTaskAdmission, participant authority.Participant, approval authority.Approval) (capabilityport.IntentRoute, error) {
-		held := access()
-		route, err := NewRoute(held, current, connector.ExecutionCeiling{
-			Participant: participant,
-			Approval:    approval,
-		}, native(), now)
-		if err != nil {
-			return capabilityport.IntentRoute{}, refuse(err)
-		}
-		return capabilityport.IntentRoute{
-			Access:  held,
-			Issuer:  route,
-			Clock:   route.Clock,
-			Install: func() { holder.Install(route) },
-		}, nil
+// Routes reads the mounted repository and native files once for each admission.
+type Routes struct {
+	Holder *Holder
+	Root   capabilityport.ExecutionRoot
+	Clock  clock.Clock
+}
+
+func (r Routes) Route(p capabilityport.ComposeParams) (capabilityport.IntentRoute, error) {
+	held := r.Root.Access()
+	route, err := NewRoute(held, p.Current, connector.ExecutionCeiling{
+		Participant: p.Participant,
+		Approval:    p.Approval,
+	}, r.Root.Files(), r.Clock)
+	if err != nil {
+		return capabilityport.IntentRoute{}, workspace.RouteFailure(err)
 	}
+	return capabilityport.IntentRoute{
+		Access:  held,
+		Issuer:  route,
+		Clock:   route.Clock,
+		Install: func() { r.Holder.Install(route) },
+	}, nil
+}
+
+func (r Routes) Issue(p capabilityport.IssueParams) (capabilityport.IntentIssuer, error) {
+	return issue(p.Access, p.Current, p.Clock, p.Participant, p.Approval)
 }

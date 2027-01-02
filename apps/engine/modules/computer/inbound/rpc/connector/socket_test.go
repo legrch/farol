@@ -330,3 +330,10 @@ func TestSocketMethodsPublishTheCommandsOfASelectedShellOnly(t *testing.T) {
 		t.Fatal("another group", err)
 	}
 }
+
+func TestOperations(t *testing.T) {
+	id, err := (Operations{}).NewID()
+	if err != nil || len(id) != 32 || !envelope.ValidID(id) {
+		t.Fatal(id, err)
+	}
+}

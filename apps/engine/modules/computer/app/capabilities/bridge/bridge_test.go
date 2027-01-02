@@ -21,10 +21,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/fake"
+	"github.com/legrch/farol/tests/support/computerfixture"
 )
-
-var errUnavailable = errors.New("unavailable")
 
 // starting is every port of one real session owner, so that the slot is the
 // only state of these tests. log keeps what was done, in order.
@@ -51,7 +51,9 @@ type starting struct {
 // Now is a clock the test moves.
 func (p *starting) Now() time.Time { return p.now }
 
-func (p *starting) did(name string) { p.log = append(p.log, name) }
+func (p *starting) did(name string) {
+	p.log = append(p.log, name)
+}
 
 func (p *starting) count(name string) (n int) {
 	for _, entry := range p.log {
@@ -88,7 +90,9 @@ func (p *starting) WithdrawConnector(context.Context, string) error {
 	return p.withdrawErr
 }
 
-func (p *starting) StopRestricted(context.Context) (bool, error) { return false, nil }
+func (p *starting) StopRestricted(context.Context) (bool, error) {
+	return false, nil
+}
 
 func (p *starting) SettingsCurrent(context.Context, identity.Publication) error {
 	return p.settingsErr
@@ -112,7 +116,9 @@ func (p *starting) WithApproval(_ context.Context, params capabilityport.WithApp
 	})
 }
 
-func (p *starting) HoldPublication(fn func() error) error { return fn() }
+func (p *starting) HoldPublication(fn func() error) error {
+	return fn()
+}
 
 func (p *starting) HoldWithdrawal(ctx context.Context, fn func(context.Context) error) error {
 	return fn(context.WithoutCancel(ctx))
@@ -132,9 +138,13 @@ func (p *starting) Composition() clientport.ConnectorComposition {
 	return clientport.ConnectorComposition{}
 }
 
-func (p *starting) Ledger() repoport.ConnectorLedger { return settledLedger{} }
+func (p *starting) Ledger() repoport.ConnectorLedger {
+	return settledLedger{}
+}
 
-func (p *starting) NewID() (string, error) { return "participant", nil }
+func (p *starting) NewID() (string, error) {
+	return "participant", nil
+}
 
 func (p *starting) ValidLifecycleRoot(string) bool { return true }
 
@@ -174,17 +184,27 @@ func (p *starting) AttachRenewal(struct{}) {}
 
 func (p *starting) Renew(context.Context, struct{}) error { return nil }
 
-func (p *starting) Publish(context.Context) error { p.did("publish"); return p.publishErr }
+func (p *starting) Publish(context.Context) error {
+	p.did("publish")
+	return p.publishErr
+}
 
-func (p *starting) Resume(context.Context) error { p.did("publish"); return p.publishErr }
+func (p *starting) Resume(context.Context) error {
+	p.did("publish")
+	return p.publishErr
+}
 
-func (p *starting) Reconnect(context.Context) (*authority.Binding, error) { return nil, nil }
+func (p *starting) Reconnect(context.Context) (*authority.Binding, error) {
+	return nil, nil
+}
 
 func (p *starting) ExecutionCeiling(context.Context) (*connector.ExecutionCeiling, error) {
 	return &connector.ExecutionCeiling{}, nil
 }
 
-func (p *starting) Withdraw(ctx context.Context) error { return ctx.Err() }
+func (p *starting) Withdraw(ctx context.Context) error {
+	return ctx.Err()
+}
 
 func (p *starting) WithdrawOriginalStop(context.Context, string) error { return nil }
 
@@ -246,7 +266,9 @@ func (t *startingTransport) Close(ctx context.Context) error {
 	return nil
 }
 
-func (t *startingTransport) Retire() { t.p.did("endpoint retired") }
+func (t *startingTransport) Retire() {
+	t.p.did("endpoint retired")
+}
 
 func (t *startingTransport) PublishLaunch(context.Context, []byte) (*clientport.PublishLaunchResult, error) {
 	return &clientport.PublishLaunchResult{
@@ -274,16 +296,14 @@ func started(t *testing.T) (*Capability, *starting) {
 	var now clock.Clock = p
 	service, err := sessioncap.New(sessioncap.Deps[struct{}]{
 		Client:       identity.ChatGPT,
-		Policy:       connector.LaunchPolicy,
 		Lifetime:     lifetime,
-		Cancel:       cancel,
+		Cancel:       computerfixture.Cancel(cancel),
 		Admission:    fake.NewAdmission(),
 		Clock:        now,
 		Timers:       &fake.Timers{},
 		Root:         p,
 		OriginalStop: p,
 		Restriction:  p,
-		Unavailable:  func() error { return errors.New("unavailable") },
 		Settings:     p,
 		Gate:         p,
 		Home:         p,
@@ -304,7 +324,7 @@ func started(t *testing.T) (*Capability, *starting) {
 		Sessions:      service,
 		Home:          p,
 		LifecycleRoot: "/profile/launch",
-		Publication: func(_ context.Context, generation uint64) (identity.Publication, error) {
+		Publication: receipts(func(_ context.Context, generation uint64) (identity.Publication, error) {
 			if generation != 3 {
 				t.Error("the publication of another generation", generation)
 			}
@@ -316,13 +336,12 @@ func started(t *testing.T) (*Capability, *starting) {
 				ApprovalDigest:     strings.Repeat("a", 64),
 				PublishOperationID: "publication",
 			}, p.publicationErr
-		},
-		NewID:       func() string { closes++; return "close-" + strings.Repeat("x", closes) },
-		Digests:     repliedDigest{},
-		Unavailable: func() error { return errUnavailable },
-		WithTimeout: context.WithTimeout,
-		Closes:      &sync.Mutex{},
-		State:       &sync.Mutex{},
+		}),
+		IDs:       freshIDs(func() string { closes++; return "close-" + strings.Repeat("x", closes) }),
+		Digests:   repliedDigest{},
+		Deadlines: systemclock.System{},
+		Closes:    &sync.Mutex{},
+		State:     &sync.Mutex{},
 	}), p
 }
 
@@ -483,4 +502,16 @@ func openedAs(binding identity.Binding) connector.Opened {
 			Binding:    binding,
 		},
 	}
+}
+
+type freshIDs func() string
+
+func (f freshIDs) NewID() string {
+	return f()
+}
+
+type receipts func(context.Context, uint64) (identity.Publication, error)
+
+func (f receipts) Acknowledged(ctx context.Context, generation uint64) (identity.Publication, error) {
+	return f(ctx, generation)
 }

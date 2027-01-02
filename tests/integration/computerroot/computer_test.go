@@ -23,6 +23,7 @@ import (
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/tests/support/computerfixture"
 	"github.com/legrch/farol/tests/support/memorygrants"
 	"github.com/legrch/farol/tests/support/workspacefixture"
 )
@@ -400,6 +401,6 @@ func workspaceCalls(route *ComputerRoute) workspacerpc.Calls {
 	if route != nil {
 		parts.Clock = route.Clock
 	}
-	parts.Route = func() (capabilityport.ReadRoute, error) { return route, nil }
+	parts.Route = computerfixture.Route(func() (capabilityport.ReadRoute, error) { return route, nil })
 	return workspacerpc.Serve(workspacesvc.New(parts))
 }

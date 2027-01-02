@@ -15,6 +15,7 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 func view(result codex.Discovery) any {
@@ -108,10 +109,10 @@ func (m moved) Resolve(name string) *clientport.ResolveResult {
 func TestDiscoverRefusesANameThatMovedUnderTheSignature(t *testing.T) {
 	r := one(signed)
 	s := New(Deps{
-		Places:      places("", "x86"),
-		Files:       moved{r},
-		Signatures:  r,
-		WithTimeout: context.WithTimeout,
+		Places:     places("", "x86"),
+		Files:      moved{r},
+		Signatures: r,
+		Deadlines:  systemclock.System{},
 	})
 	result, err := s.Discover(context.Background())
 	if err != nil || len(result.Candidates) != 1 || result.Candidates[0].Refusal != codex.Changed || result.Candidates[0].Verdict != codex.Refused {
@@ -136,10 +137,10 @@ func (h hanging) Inspect(ctx context.Context, path string) codex.Inspection {
 func TestDiscoverKeepsWhatItFinishedWhenTheTimeEnds(t *testing.T) {
 	r, c := slow(), &clocks{}
 	s := New(Deps{
-		Places:      places("", "x86"),
-		Files:       r,
-		Signatures:  hanging{r, func() { c.cancels[0]() }},
-		WithTimeout: c.with,
+		Places:     places("", "x86"),
+		Files:      r,
+		Signatures: hanging{r, func() { c.cancels[0]() }},
+		Deadlines:  discoverTimeout(c.with),
 	})
 	result, err := s.Discover(context.Background())
 	if err != nil || !result.Incomplete || !slices.Equal(paths(result), []string{"/first offer"}) ||
@@ -154,10 +155,10 @@ func TestDiscoverKeepsWhatItFinishedWhenTheTimeEnds(t *testing.T) {
 func TestDiscoverLeavesOutOnlyTheFileThatDidNotAnswer(t *testing.T) {
 	r, c := slow(), &clocks{}
 	s := New(Deps{
-		Places:      places("", "x86"),
-		Files:       r,
-		Signatures:  hanging{r, func() { c.cancels[len(c.cancels)-1]() }},
-		WithTimeout: c.with,
+		Places:     places("", "x86"),
+		Files:      r,
+		Signatures: hanging{r, func() { c.cancels[len(c.cancels)-1]() }},
+		Deadlines:  discoverTimeout(c.with),
 	})
 	result, err := s.Discover(context.Background())
 	// The second name of the slow file does not wait for it again.
@@ -188,10 +189,10 @@ func (l late) Inspect(ctx context.Context, path string) codex.Inspection {
 func TestDiscoverSaysNothingOfAFileWhoseSignatureWasNotFinished(t *testing.T) {
 	r := slow()
 	s := New(Deps{
-		Places:      places("", "x86"),
-		Files:       r,
-		Signatures:  late{r},
-		WithTimeout: context.WithTimeout,
+		Places:     places("", "x86"),
+		Files:      r,
+		Signatures: late{r},
+		Deadlines:  systemclock.System{},
 	})
 	result, err := s.Discover(context.Background())
 	if err != nil || !result.Incomplete || !slices.Equal(paths(result), []string{"/first offer", "/last offer"}) ||
@@ -219,10 +220,10 @@ func TestDiscoverOffersAStableNameOfAFileWhoseOtherNameMoved(t *testing.T) {
 	r := one(signed)
 	r.s.Nodes[local] = r.s.Nodes[brew]
 	s := New(Deps{
-		Places:      places("", "x86"),
-		Files:       moving{r},
-		Signatures:  r,
-		WithTimeout: context.WithTimeout,
+		Places:     places("", "x86"),
+		Files:      moving{r},
+		Signatures: r,
+		Deadlines:  systemclock.System{},
 	})
 	result, err := s.Discover(context.Background())
 	if err != nil || result.Incomplete || len(result.Candidates) != 1 || result.Candidates[0].Requested != local ||
@@ -309,10 +310,10 @@ func TestDiscoverGivesALookAndItsFileATimeOfTheirOwn(t *testing.T) {
 				later:    later,
 			}
 			s := New(Deps{
-				Places:      places("", "x86"),
-				Files:       r,
-				Signatures:  r,
-				WithTimeout: c.with,
+				Places:     places("", "x86"),
+				Files:      r,
+				Signatures: r,
+				Deadlines:  discoverTimeout(c.with),
 			})
 			result, err := s.Discover(context.Background())
 			if err != nil || result.Incomplete == later ||
@@ -336,12 +337,12 @@ func TestDiscoverReadsNoFileOnceItsOwnTimeHasEnded(t *testing.T) {
 		Places:     places("", "x86"),
 		Files:      r,
 		Signatures: r,
-		WithTimeout: func(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+		Deadlines: discoverTimeout(func(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
 			if len(c.cancels) == 5 {
 				c.cancels[0]()
 			}
 			return c.with(ctx, d)
-		},
+		}),
 	})
 	result, err := s.Discover(context.Background())
 	if err != nil || !result.Incomplete || !slices.Equal(paths(result), []string{"/first offer"}) ||
@@ -352,10 +353,10 @@ func TestDiscoverReadsNoFileOnceItsOwnTimeHasEnded(t *testing.T) {
 
 func searcher(p codex.Places, r *recorded) *Capability {
 	return New(Deps{
-		Places:      p,
-		Files:       r,
-		Signatures:  r,
-		WithTimeout: context.WithTimeout,
+		Places:     p,
+		Files:      r,
+		Signatures: r,
+		Deadlines:  systemclock.System{},
 	})
 }
 
@@ -649,11 +650,11 @@ func agents(m *machine, paths ...string) *Capability {
 		})
 	}
 	return New(Deps{
-		Places:      places,
-		Files:       m,
-		Signatures:  m,
-		Probe:       m,
-		WithTimeout: context.WithTimeout,
+		Places:     places,
+		Files:      m,
+		Signatures: m,
+		Probe:      m,
+		Deadlines:  systemclock.System{},
 	})
 }
 
@@ -669,4 +670,14 @@ func resolved(t *testing.T, s *Capability, saved codex.Expected) string {
 		t.Fatal(err)
 	}
 	return failed.Code
+}
+
+type discoverTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+
+func (f discoverTimeout) WithTimeout(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	return f(ctx, limit)
+}
+
+func (discoverTimeout) WithDeadline(ctx context.Context, end time.Time) (context.Context, context.CancelFunc) {
+	return context.WithDeadline(ctx, end)
 }

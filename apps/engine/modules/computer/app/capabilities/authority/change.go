@@ -270,7 +270,7 @@ func (s *Capability) stopIdle(ctx context.Context) (bool, error) {
 	binding := s.deps.Session.Binding()
 	asked, err := s.deps.Starts.StopIdle(ctx)
 	if asked && err == nil {
-		s.deps.Ended(binding != nil)
+		s.deps.Resume.Ended(binding != nil)
 	}
 	return asked, err
 }
@@ -317,6 +317,6 @@ func (s *Capability) halt(ctx context.Context, halt capabilityport.OriginalHalt)
 	if err != nil {
 		return capabilityport.Halted{}, err
 	}
-	s.deps.Ended(halted.Closure.Closed)
+	s.deps.Resume.Ended(halted.Closure.Closed)
 	return halted, nil
 }

@@ -67,7 +67,9 @@ func (l *testLease) WithSnapshot(_ context.Context, params repoport.WithSnapshot
 
 type testDigest struct{}
 
-func (testDigest) RequestSize(clientport.MutationDigestInput) (int, error) { return 0, nil }
+func (testDigest) RequestSize(clientport.MutationDigestInput) (int, error) {
+	return 0, nil
+}
 
 func (testDigest) Digest(in clientport.MutationDigestInput) (string, error) {
 	v := in.Operation.(mutation.Write)
@@ -255,8 +257,8 @@ func (f executionFixture) engine(digester clientport.MutationDigester) *mutation
 			Native:     f.native,
 			Digester:   digester,
 		},
-		Gate:  func() gate.Gate { return &sync.Mutex{} },
-		Clock: func() clock.Clock { return f.clock },
+		Gate:  lockStub(func() gate.Gate { return &sync.Mutex{} }),
+		Clock: currentClockStub(func() clock.Clock { return f.clock }),
 	})
 }
 
@@ -277,17 +279,19 @@ type ownRecords struct {
 	view repoport.Ledger[*writecap.Attempt]
 }
 
-func (r ownRecords) Mutations() (repoport.Ledger[*writecap.Attempt], error) { return r.view, nil }
+func (r ownRecords) Mutations() (repoport.Ledger[*writecap.Attempt], error) {
+	return r.view, nil
+}
 
 // writes are the attempts over a fake ledger, as composition hands them to the
 // operations.
 func writes(l *mutationLedger) *writecap.Capability {
-	return writecap.New(writecap.Deps{Writer: func() writecap.Writer {
+	return writecap.New(writecap.Deps{Writer: writerStub(func() writecap.Writer {
 		return writecap.Writer{
 			Records: ownRecords{view: l},
 			Joined:  true,
 		}
-	}})
+	})})
 }
 
 // attempted is an attempt of the target that never had an engine, as one just
@@ -309,15 +313,15 @@ func attempted(t *testing.T, workspace, path string) *writecap.Attempt {
 // Every port is read before an attempt is admitted, and a missing one refuses.
 func TestEveryPortIsNeededBeforeAnAttempt(t *testing.T) {
 	for name, remove := range map[string]func(*Deps){
-		"writes":      func(d *Deps) { d.Writes = nil },
-		"no ledger":   func(d *Deps) { d.Writes = writecap.New(writecap.Deps{}) },
-		"identity":    func(d *Deps) { d.Identity = nil },
-		"engine":      func(d *Deps) { d.Engine = nil },
-		"no engine":   func(d *Deps) { d.Engine = func() capabilityport.MutationEngine { return nil } },
-		"clock":       func(d *Deps) { d.Clock = nil },
-		"no clock":    func(d *Deps) { d.Clock = func() clock.Clock { return nil } },
-		"valid":       func(d *Deps) { d.Valid = nil },
-		"no digester": func(d *Deps) { d.Digester = func() clientport.MutationDigester { return nil } },
+		"writes":    func(d *Deps) { d.Writes = nil },
+		"no ledger": func(d *Deps) { d.Writes = writecap.New(writecap.Deps{}) },
+		"identity":  func(d *Deps) { d.Identity = nil },
+		"engine":    func(d *Deps) { d.Engine = nil },
+		"no engine": func(d *Deps) { d.Engine = engineStub(func() capabilityport.MutationEngine { return nil }) },
+		"clock":     func(d *Deps) { d.Clock = nil },
+		"no clock":  func(d *Deps) { d.Clock = currentClockStub(func() clock.Clock { return nil }) },
+
+		"no digester": func(d *Deps) { d.Digester = digestStub(func() clientport.MutationDigester { return nil }) },
 	} {
 		h := newMutationHarness(t)
 		remove(&h.d)
@@ -327,4 +331,47 @@ func TestEveryPortIsNeededBeforeAnAttempt(t *testing.T) {
 			t.Fatal(name, "admitted an attempt")
 		}
 	}
+}
+
+type identityStub func() clientport.ConnectorIdentity
+
+func (f identityStub) Identity() clientport.ConnectorIdentity {
+	return f()
+}
+
+type currentClockStub func() clock.Clock
+
+func (f currentClockStub) CurrentClock() clock.Clock {
+	return f()
+}
+
+type engineStub func() capabilityport.MutationEngine
+
+func (f engineStub) Engine() capabilityport.MutationEngine {
+	return f()
+}
+
+type digestStub func() clientport.MutationDigester
+
+func (f digestStub) Digester() clientport.MutationDigester {
+	return f()
+}
+
+func (engineStub) Digester() clientport.MutationDigester {
+	panic("unexpected digester")
+}
+func (digestStub) Engine() capabilityport.MutationEngine {
+	panic("unexpected engine")
+}
+
+type lockStub func() gate.Gate
+
+func (f lockStub) NewGate() gate.Gate {
+	return f()
+}
+
+type writerStub func() writecap.Writer
+
+func (f writerStub) Writer() writecap.Writer {
+	return f()
 }

@@ -40,6 +40,7 @@ import (
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	systemclock "github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/tests/support/computerfixture"
 )
 
 const workspaceID = "00000000-0000-4000-8000-000000000002"
@@ -65,7 +66,9 @@ type around struct {
 }
 
 func (a *around) Facts() host.Facts { return a.facts }
-func (a *around) Quiet() func()     { panic("a check takes no quiet") }
+func (a *around) Quiet() func() {
+	panic("a check takes no quiet")
+}
 
 // The authority's ports.
 func (a *around) Current(ctx context.Context) *document.Object {
@@ -98,7 +101,9 @@ type lifecycle struct {
 	a *around
 }
 
-func (l lifecycle) HasUnconfirmedStop(context.Context) (bool, error) { return false, nil }
+func (l lifecycle) HasUnconfirmedStop(context.Context) (bool, error) {
+	return false, nil
+}
 func (l lifecycle) ConfirmedStop(context.Context, connector.StartRevision) *capabilityport.ConfirmedStop {
 	return nil
 }
@@ -109,7 +114,9 @@ type connectorOwner struct {
 	a *around
 }
 
-func (c connectorOwner) State() connector.Process   { return connector.Process{Running: c.a.running} }
+func (c connectorOwner) State() connector.Process {
+	return connector.Process{Running: c.a.running}
+}
 func (c connectorOwner) Busy() bool                 { return false }
 func (c connectorOwner) Binding() *identity.Binding { return nil }
 
@@ -127,7 +134,9 @@ type admissions struct {
 	a *around
 }
 
-func (d admissions) Facts() host.Facts { return d.a.facts }
+func (d admissions) Facts() host.Facts {
+	return d.a.facts
+}
 
 // The folder owner's ports.
 type browser struct {
@@ -176,7 +185,7 @@ func checking(t *testing.T) (resumed, *around, *authoritycap.Capability) {
 		BuildID:   "build",
 		Documents: file,
 		History:   file,
-		NewID:     func() string { return "00000000-0000-4000-8000-000000000001" },
+		IDs:       fixtureIDs(func() string { return "00000000-0000-4000-8000-000000000001" }),
 	})
 	owner.Initialize(ctx, false)
 	records := owner
@@ -208,15 +217,15 @@ func checking(t *testing.T) (resumed, *around, *authoritycap.Capability) {
 func foldersOver(a *around, changes ...func(*foldercap.Deps)) (resumed, *authoritycap.Capability) {
 	records := a.owner
 	deps := foldercap.Deps{
-		Records:     records,
-		Roots:       folderrepo.Roots{},
-		Browser:     browser{a: a},
-		Connector:   unused{},
-		Slot:        a.slot,
-		BuildID:     strings.Repeat("a", 64),
-		Home:        "/nonexistent-home",
-		Now:         func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },
-		WithTimeout: context.WithTimeout,
+		Records:   records,
+		Roots:     folderrepo.Roots{},
+		Browser:   browser{a: a},
+		Connector: unused{},
+		Slot:      a.slot,
+		BuildID:   strings.Repeat("a", 64),
+		Home:      "/nonexistent-home",
+		Now:       func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },
+		Deadlines: systemclock.System{},
 	}
 	for _, change := range changes {
 		change(&deps)
@@ -237,7 +246,7 @@ func foldersOver(a *around, changes ...func(*foldercap.Deps)) (resumed, *authori
 		Starts:      connectorOwner{a: a},
 		Slot:        connectorOwner{a: a},
 		Session:     connectorOwner{a: a},
-		Ended:       func(bool) {},
+		Resume:      idleEvents{},
 		Desktop:     admissions{a: a},
 		Folders:     folders,
 	})
@@ -297,9 +306,9 @@ func TestAFolderThatDoesNotAnswerIsToldApartFromOneThatFails(t *testing.T) {
 	folders, _ := foldersOver(a, func(deps *foldercap.Deps) {
 		deps.Roots = disk
 		// The bound is spent as soon as the read has begun; a write keeps its own.
-		deps.WithTimeout = func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+		deps.Deadlines = folderTimeout(func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
 			return context.WithTimeout(ctx, min(limit, time.Millisecond*10))
-		}
+		})
 	})
 	answer := folders.Verify(context.Background(), a.asks())
 	if answer.Status != connector.RecordRefused || answer.Code != "WORKSPACE_VERIFICATION_FAILED" || !answer.Unread {
@@ -429,25 +438,23 @@ func expiring(t *testing.T, a *around, generation uint64) (*browsecap.Capability
 		Projection: &sync.RWMutex{},
 		Fence:      &sync.Mutex{},
 		State:      &sync.Mutex{},
-		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
+		Claims: computerfixture.Builder(func(publicationcap.Gate, func() bool) (func(string) error, error) {
 			return func(string) error { return nil }, nil
-		},
+		}),
 		Store: store,
 		Codec: digested{},
-		Identity: func() authority.PublicationIdentity {
+		Identity: computerfixture.Identity(func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{
 				ProfileID:         "profile",
 				BackendGeneration: "backend",
 				OwnerID:           "owner",
 				ComputerID:        "computer",
 			}
-		},
-		Clock:              func() clock.Clock { return accessrepo.Clock{} },
-		Timers:             systemclock.System{},
-		NewID:              func() (string, error) { return "renewal", nil },
-		Unavailable:        workspace.Unavailable,
-		PublicationUnknown: func() error { return errors.New("SYNTHETIC_UNKNOWN") },
-		Native:             func() bool { return true },
+		}),
+		Clock:  computerfixture.Clock(func() clock.Clock { return accessrepo.Clock{} }),
+		Timers: systemclock.System{},
+		IDs:    computerfixture.IDs(func() (string, error) { return "renewal", nil }),
+		Native: computerfixture.Native(func() bool { return true }),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -487,8 +494,8 @@ func expiring(t *testing.T, a *around, generation uint64) (*browsecap.Capability
 	native := filesystemclient.New(a.root)
 	return browsecap.New(browsecap.Deps{
 		Publication: root,
-		Native:      func() clientport.Folders { return native },
-		Clock:       func() clock.Clock { return accessrepo.Clock{} },
+		Native:      computerfixture.Folders(func() clientport.Folders { return native }),
+		Clock:       computerfixture.Clock(func() clock.Clock { return accessrepo.Clock{} }),
 	}), store
 }
 
@@ -509,14 +516,20 @@ type idle struct {
 	capabilityport.ResumeConnector
 }
 
-func (idle) State() connector.Process         { return connector.Process{} }
-func (idle) Held(context.Context) bool        { return false }
-func (idle) Stands(context.Context) bool      { return false }
-func (idle) HoldStart(context.Context) func() { return func() {} }
-func (idle) Busy() bool                       { return false }
-func (idle) Claimed() bool                    { return false }
-func (idle) EndChecks()                       {}
-func (idle) Claim() func()                    { return func() {} }
+func (idle) State() connector.Process {
+	return connector.Process{}
+}
+func (idle) Held(context.Context) bool   { return false }
+func (idle) Stands(context.Context) bool { return false }
+func (idle) HoldStart(context.Context) func() {
+	return func() {}
+}
+func (idle) Busy() bool    { return false }
+func (idle) Claimed() bool { return false }
+func (idle) EndChecks()    {}
+func (idle) Claim() func() {
+	return func() {}
+}
 
 // manual is a timer the test fires.
 type manual struct {
@@ -527,7 +540,9 @@ func (m manual) Timer(time.Duration) (<-chan time.Time, func() bool) {
 	return m.fire, func() bool { return true }
 }
 
-func (manual) Ticker(time.Duration) (<-chan time.Time, func()) { panic("the resume takes no ticker") }
+func (manual) Ticker(time.Duration) (<-chan time.Time, func()) {
+	panic("the resume takes no ticker")
+}
 
 // A renewal of the approval written by the check's own read and not read back
 // reaches the resume as unknown. The file is read again: as it was, nothing was
@@ -552,14 +567,14 @@ func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
 			browser, store := expiring(t, a, state.Computer.Generation)
 			folders, _ = foldersOver(a, func(deps *foldercap.Deps) {
 				*deps = foldercap.Deps{
-					Records:     records,
-					Roots:       folderrepo.Roots{},
-					Browser:     browser,
-					Connector:   unused{},
-					BuildID:     strings.Repeat("a", 64),
-					Home:        "/nonexistent-home",
-					Now:         time.Now,
-					WithTimeout: context.WithTimeout,
+					Records:   records,
+					Roots:     folderrepo.Roots{},
+					Browser:   browser,
+					Connector: unused{},
+					BuildID:   strings.Repeat("a", 64),
+					Home:      "/nonexistent-home",
+					Now:       time.Now,
+					Deadlines: systemclock.System{},
 				}
 			})
 			check, timer := &counted{ResumeFolders: folders}, manual{make(chan time.Time)}
@@ -773,14 +788,14 @@ func TestAMeasurementThatHangsDoesNotHoldTheResume(t *testing.T) {
 	folders, _ := foldersOver(a, func(deps *foldercap.Deps) {
 		deps.Roots = disk
 		// The bound of a folder read ends when the test says so.
-		deps.WithTimeout = func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+		deps.Deadlines = folderTimeout(func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
 			if limit != 20*time.Second {
 				return context.WithTimeout(ctx, limit)
 			}
 			bounded, end := context.WithCancel(ctx)
 			bounds <- end
 			return bounded, end
-		}
+		})
 	})
 	again := resumecap.New(resumecap.Deps{
 		Records:   a.owner,
@@ -834,4 +849,14 @@ func TestAMeasurementThatHangsDoesNotHoldTheResume(t *testing.T) {
 	if err := again.Close(within); err != nil {
 		t.Fatal("the resume did not close", err)
 	}
+}
+
+type folderTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+
+func (f folderTimeout) WithTimeout(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	return f(ctx, limit)
+}
+
+func (folderTimeout) WithDeadline(ctx context.Context, end time.Time) (context.Context, context.CancelFunc) {
+	return context.WithDeadline(ctx, end)
 }

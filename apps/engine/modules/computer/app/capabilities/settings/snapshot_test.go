@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 func (stopRefusal) Error() string { return "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" }
@@ -125,9 +126,9 @@ func started(t *testing.T, w *world) (*Capability, *world) {
 		Tasks:       w,
 		Leases:      w,
 		Delivery:    true,
-		NewID:       func() string { return computerID },
-		WithTimeout: context.WithTimeout,
-		Hold:        (&holds{}).Hold,
+		IDs:         freshIDs(func() string { return computerID }),
+		Deadlines:   systemclock.System{},
+		Reservation: booking{settled: (&holds{}).Hold},
 		Now:         func() time.Time { return w.now },
 	})
 	s.Initialize(context.Background(), false)

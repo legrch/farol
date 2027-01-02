@@ -14,7 +14,7 @@ func TestSourceNeedsItsNativeBeforeThePublication(t *testing.T) {
 	h := newLeasing(t)
 	h.unmounted = true
 	var refusal *domain.PublicationRefusal
-	if lease, err := h.svc.Approval(t.Context(), leasePublication); lease != nil || err != errUnavailable {
+	if lease, err := h.svc.Approval(t.Context(), leasePublication); lease != nil || !errors.As(err, new(*domain.WorkspaceFailure)) {
 		t.Fatal("native", lease, err)
 	}
 	h.unmounted = false
@@ -33,7 +33,7 @@ func TestCurrentAuthorityFollowsLossOfTheNativeWorkspace(t *testing.T) {
 		t.Fatal(got, err)
 	}
 	h.unmounted = true
-	if got, err := approve(t.Context(), leasePublication); err != errUnavailable || got != nil {
+	if got, err := approve(t.Context(), leasePublication); !errors.As(err, new(*domain.WorkspaceFailure)) || got != nil {
 		t.Fatal(got, err)
 	}
 }

@@ -192,8 +192,8 @@ const (
 // opened is one command of an engine over the given gate and clock.
 func opened(operation string, scope process.ConnectorScope, lease capabilityport.Execution, prepared clientport.Prepared, reservations repoport.ProcessReservation, lock gate.Gate, now clock.Clock) (*live, error) {
 	made, err := New(Deps{
-		Gate:  func() gate.Gate { return lock },
-		Clock: func() clock.Clock { return now },
+		Gate:  newGateStub(func() gate.Gate { return lock }),
+		Clock: currentClockStub(func() clock.Clock { return now }),
 	}).Open(capabilityport.ProcessStart{
 		OperationID:  operation,
 		Scope:        scope,
@@ -529,4 +529,16 @@ func TestBoundaryDoesNotDiscloseUnknownReasonOrReclassifyUnknownEffect(t *testin
 			t.Fatalf("unknown effect changed: %#v", got)
 		}
 	}
+}
+
+type currentClockStub func() clock.Clock
+
+func (f currentClockStub) CurrentClock() clock.Clock {
+	return f()
+}
+
+type newGateStub func() gate.Gate
+
+func (f newGateStub) NewGate() gate.Gate {
+	return f()
 }

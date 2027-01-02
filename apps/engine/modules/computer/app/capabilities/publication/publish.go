@@ -9,6 +9,7 @@ import (
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 var _ capabilityport.DocumentPublication = (*Capability)(nil)
@@ -24,31 +25,31 @@ func (s *Capability) Publish(ctx context.Context, params capabilityport.Document
 	s.effects.Lock()
 	defer s.effects.Unlock()
 	if s.retiring || ctx == nil || ctx.Err() != nil || prepare == nil {
-		return identity.Publication{}, s.unavailable()
+		return identity.Publication{}, workspace.Unavailable()
 	}
 	in, err := prepare(ctx)
 	if err != nil {
 		return identity.Publication{}, err
 	}
 	if in == nil {
-		return identity.Publication{}, s.unavailable()
+		return identity.Publication{}, workspace.Unavailable()
 	}
 	fence, err := strconv.ParseUint(in.Fence, 10, 64)
 	if err != nil {
 		return identity.Publication{}, err
 	}
 	if !s.Inactive(fence) {
-		return identity.Publication{}, s.unavailable()
+		return identity.Publication{}, workspace.Unavailable()
 	}
 	s.state.Lock()
 	republished := s.known != nil && s.known.Publication.Fence == in.Fence
 	s.state.Unlock()
 	if republished {
-		return identity.Publication{}, s.unavailable()
+		return identity.Publication{}, workspace.Unavailable()
 	}
 	// Preparation can wait on other owners: an ended context spends no claim.
 	if ctx.Err() != nil {
-		return identity.Publication{}, s.unavailable()
+		return identity.Publication{}, workspace.Unavailable()
 	}
 	before, err := s.store.Status(ctx)
 	if err != nil {
@@ -56,9 +57,9 @@ func (s *Capability) Publish(ctx context.Context, params capabilityport.Document
 	}
 	revision := before.Revision
 	if revision == math.MaxUint64 || ctx.Err() != nil {
-		return identity.Publication{}, s.unavailable()
+		return identity.Publication{}, workspace.Unavailable()
 	}
-	if err := s.claims(operation); err != nil {
+	if err := s.claims.Consume(operation); err != nil {
 		return identity.Publication{}, err
 	}
 	approval := in.Approval
@@ -74,7 +75,7 @@ func (s *Capability) Publish(ctx context.Context, params capabilityport.Document
 	status, err := s.store.Status(ctx)
 	if err != nil || status.Revision != revision+1 || status.Generation != approval.Generation || !status.ApprovalPresent || ctx.Err() != nil {
 		s.poison()
-		return identity.Publication{}, s.publicationUnknown()
+		return identity.Publication{}, publication.Unknown()
 	}
 	digest, err := s.codec.ApprovalDigest(approval)
 	if err != nil {
@@ -96,7 +97,7 @@ func (s *Capability) Publish(ctx context.Context, params capabilityport.Document
 		Renewable:   in.Renewable,
 	}
 	if err := s.commit(fence, false, func() { s.known = known; s.published(fence) }); err != nil {
-		return identity.Publication{}, s.publicationUnknown()
+		return identity.Publication{}, publication.Unknown()
 	}
 	return named, nil
 }

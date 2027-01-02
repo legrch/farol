@@ -4,9 +4,9 @@
 package discover
 
 import (
-	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
@@ -29,14 +29,13 @@ const (
 // nothing is offered.
 var ErrUnbounded = failure.New(failure.Unavailable, "CODEX_HOST_DISCOVERY_FAILED")
 
-// Deps are a Capability's ports. WithTimeout is the context function of
-// that name, injected because this layer may not reach it.
+// Deps are a Capability's ports.
 type Deps struct {
-	Places      codex.Places
-	Files       clientport.Executables
-	Signatures  clientport.Signatures
-	Probe       clientport.CodexPick
-	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+	Places     codex.Places
+	Files      clientport.Executables
+	Signatures clientport.Signatures
+	Probe      clientport.CodexPick
+	Deadlines  clock.Deadlines
 }
 
 // measurement is one file as it was judged: its canonical path and its identity,

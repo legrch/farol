@@ -35,7 +35,7 @@ func (d *Capability) Amend(ctx context.Context, params peerport.AmendParams) (bo
 		return false, err
 	}
 	if amended && d.dependencies.Published != nil {
-		d.dependencies.Published()
+		d.dependencies.Published.Wake()
 	}
 	return amended, nil
 }

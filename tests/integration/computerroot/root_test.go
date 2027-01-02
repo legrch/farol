@@ -157,7 +157,7 @@ func (s *ComputerIngress) Methods() map[string]envelope.Method {
 	}
 	service := workspacesvc.New(workspacesvc.Deps{
 		Clock: accessrepo.Clock{},
-		Route: s.route.Selected,
+		Route: s.route,
 	})
 	methods := container.ComputerMethods(s.shared(), service, s.typed)
 	maps.Copy(methods, typed)

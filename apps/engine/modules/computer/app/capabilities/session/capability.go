@@ -21,8 +21,8 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // Root is the root-owned state the Capability calls at fixed points of Close
@@ -38,33 +38,30 @@ type Root[A any] interface {
 }
 
 // Deps are the Capability's ports. Lifetime is the backend lifetime and
-// Cancel ends it; Unavailable builds the refusal every operation returns.
+// Cancel ends it.
 // A nil OriginalStop or Restriction refuses the Close that needs it. The
 // remaining ports serve Open; Timers paces the slot's renewal and Journal
 // reads the retained participant's liveness.
 type Deps[A any] struct {
-	// Client is fixed for the slot's lifetime. A nil Policy refuses every Open.
+	// Client is fixed for the slot's lifetime.
 	Client identity.Client
-	Policy func(authority.Approval, bool, bool) (authority.Policy, authority.Ownership)
 
 	Lifetime     context.Context
-	Cancel       context.CancelFunc
+	Cancel       capabilityport.Cancellation
 	Admission    capabilityport.Admission
 	Clock        clock.Clock
 	Timers       clientport.Timers
 	Root         Root[A]
 	OriginalStop repoport.OriginalStopValidator
 	Restriction  repoport.StopRestriction
-	Unavailable  func() error
-
-	Settings capabilityport.ConnectorSettings
-	Gate     capabilityport.PublicationGate
-	Home     clientport.ConnectorHome
-	IDs      clientport.IDs
-	Codec    clientport.ConnectorCodec
-	Parts    capabilityport.ConnectorParts[A, *Slot[A]]
-	Journal  repoport.AccessRepository
-	Observer clientport.ConnectorObserver[A]
+	Settings     capabilityport.ConnectorSettings
+	Gate         capabilityport.PublicationGate
+	Home         clientport.ConnectorHome
+	IDs          clientport.IDs
+	Codec        clientport.ConnectorCodec
+	Parts        capabilityport.ConnectorParts[A, *Slot[A]]
+	Journal      repoport.AccessRepository
+	Observer     clientport.ConnectorObserver[A]
 
 	// Verifier serves the connection observation; a nil port refuses it.
 	Verifier capabilityport.ConnectorVerifier[A]
@@ -75,16 +72,14 @@ type Deps[A any] struct {
 // Capability is the only writer of the connector slot state.
 type Capability[A any] struct {
 	client        identity.Client
-	policy        func(authority.Approval, bool, bool) (authority.Policy, authority.Ownership)
 	lifetime      context.Context
-	cancel        context.CancelFunc
+	cancel        capabilityport.Cancellation
 	admission     capabilityport.Admission
 	clock         clock.Clock
 	timers        clientport.Timers
 	root          Root[A]
 	originalStop  repoport.OriginalStopValidator
 	restriction   repoport.StopRestriction
-	unavailable   func() error
 	settings      capabilityport.ConnectorSettings
 	gate          capabilityport.PublicationGate
 	home          clientport.ConnectorHome
@@ -121,17 +116,16 @@ func New[A any](d Deps[A]) (*Capability[A], error) {
 	if !d.Client.Valid() || (d.Client == identity.ClaudeLocal && (d.Confirmations != nil || d.OriginalStop != nil)) {
 		return nil, errDependencies
 	}
-	if d.Lifetime == nil || d.Cancel == nil || d.Admission == nil || d.Clock == nil || d.Timers == nil || d.Root == nil || d.Unavailable == nil ||
+	if d.Lifetime == nil || d.Cancel == nil || d.Admission == nil || d.Clock == nil || d.Timers == nil || d.Root == nil ||
 		d.Settings == nil || d.Gate == nil || d.Home == nil || d.IDs == nil || d.Codec == nil || d.Parts == nil || d.Journal == nil || d.Observer == nil {
 		return nil, errDependencies
 	}
 	// The slot of an ended lifetime would never be served.
 	if d.Lifetime.Err() != nil {
-		return nil, d.Unavailable()
+		return nil, workspace.Unavailable()
 	}
 	return &Capability[A]{
 		client:        d.Client,
-		policy:        d.Policy,
 		lifetime:      d.Lifetime,
 		cancel:        d.Cancel,
 		admission:     d.Admission,
@@ -140,7 +134,6 @@ func New[A any](d Deps[A]) (*Capability[A], error) {
 		root:          d.Root,
 		originalStop:  d.OriginalStop,
 		restriction:   d.Restriction,
-		unavailable:   d.Unavailable,
 		settings:      d.Settings,
 		gate:          d.Gate,
 		home:          d.Home,
@@ -158,10 +151,10 @@ func New[A any](d Deps[A]) (*Capability[A], error) {
 // while waiting, is refused with the Capability's refusal and takes nothing.
 func (s *Capability[A]) enter(ctx context.Context) error {
 	if ctx == nil || ctx.Err() != nil {
-		return s.unavailable()
+		return workspace.Unavailable()
 	}
 	if s.admission.Enter(ctx) != nil {
-		return s.unavailable()
+		return workspace.Unavailable()
 	}
 	return nil
 }
@@ -225,7 +218,7 @@ func (s *Capability[A]) closeSlot(ctx context.Context, originalStopParent string
 		}
 	}
 	if slot.startupUncertain {
-		failures = append(failures, s.unavailable())
+		failures = append(failures, workspace.Unavailable())
 	}
 	if slot.transport != nil {
 		failures = append(failures, slot.transport.Close(ctx))
@@ -270,17 +263,19 @@ func (s *Capability[A]) install(spec slotSpec[A]) *Slot[A] {
 	return slot
 }
 
-// IdentityOf is the connector identity of the root's publication identity and
-// the build, both read when called.
-func IdentityOf(buildID func() string, publication func() authority.PublicationIdentity) func() clientport.ConnectorIdentity {
-	return func() clientport.ConnectorIdentity {
-		root := publication()
-		return clientport.ConnectorIdentity{
-			BuildID:           buildID(),
-			ProfileID:         root.ProfileID,
-			BackendGeneration: root.BackendGeneration,
-			OwnerID:           root.OwnerID,
-			ComputerID:        root.ComputerID,
-		}
+// Host combines the fixed build with the current publication on each read.
+type Host struct {
+	BuildID string
+	Root    capabilityport.PublicationIdentity
+}
+
+func (h Host) Identity() clientport.ConnectorIdentity {
+	root := h.Root.PublicationIdentity()
+	return clientport.ConnectorIdentity{
+		BuildID:           h.BuildID,
+		ProfileID:         root.ProfileID,
+		BackendGeneration: root.BackendGeneration,
+		OwnerID:           root.OwnerID,
+		ComputerID:        root.ComputerID,
 	}
 }

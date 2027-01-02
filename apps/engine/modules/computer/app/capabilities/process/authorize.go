@@ -15,7 +15,7 @@ func (c *Capability) Authorize(ctx context.Context, params capabilityport.Author
 	current := params.Reader
 
 	scope, binding, deadline := current.ConnectorScope(), current.Binding(), current.Deadline()
-	if binding.OwnerID != scope.OwnerID || !scope.Valid() || deadline.After(c.d.Clock().Now().Add(authority.OrdinaryExecutionLifetime)) {
+	if binding.OwnerID != scope.OwnerID || !scope.Valid() || deadline.After(c.d.Clock.CurrentClock().Now().Add(authority.OrdinaryExecutionLifetime)) {
 		return fail("PROCESS_UNAVAILABLE", false)
 	}
 	guard := observationGuard{
@@ -23,7 +23,7 @@ func (c *Capability) Authorize(ctx context.Context, params capabilityport.Author
 		binding:   binding,
 		deadline:  deadline,
 		connector: scope,
-		clock:     c.d.Clock(),
+		clock:     c.d.Clock.CurrentClock(),
 	}
 	return guard.withAuthority(ctx, process.Seal{
 		Full:  true,

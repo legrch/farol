@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // participant is the known live durable participant of one slot. A clean
@@ -86,7 +87,7 @@ func (s *Capability[A]) selectRetained(ctx context.Context, cmd connector.OpenCo
 func (s *Capability[A]) join(slot *Slot[A], ceiling connector.ExecutionCeiling, prior *background) (*background, error) {
 	if prior != nil {
 		if prior.host.ConnectionID() != slot.host.ConnectionID() || !authority.SameParticipantCeiling(prior.seal, ceiling.Participant) || !authority.SameApprovalPolicy(prior.approval, ceiling.Approval) {
-			return nil, s.unavailable()
+			return nil, workspace.Unavailable()
 		}
 		return prior, nil
 	}
@@ -104,7 +105,7 @@ func (s *Capability[A]) join(slot *Slot[A], ceiling connector.ExecutionCeiling, 
 		if revoke != nil {
 			revoke.Close()
 		}
-		return nil, s.unavailable()
+		return nil, workspace.Unavailable()
 	}
 	return &background{
 		host:     slot.host,

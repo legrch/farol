@@ -1,6 +1,7 @@
 package custody
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -114,4 +115,16 @@ func TestTheKeyLeavesTheMessageThatBroughtIt(t *testing.T) {
 	if len(r.keys.saved) != 1 || r.keys.saved[0].Reveal() != marker {
 		t.Fatal("the key was not saved")
 	}
+}
+
+type freshIDs func() string
+
+func (f freshIDs) NewID() string {
+	return f()
+}
+
+type clientExit func(context.Context) error
+
+func (f clientExit) Left(ctx context.Context) error {
+	return f(ctx)
 }

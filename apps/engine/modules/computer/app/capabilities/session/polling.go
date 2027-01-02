@@ -5,6 +5,7 @@ import (
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // Polling reads the polling observation of the current slot of exactly the
@@ -22,7 +23,7 @@ func (s *Capability[A]) Polling(ctx context.Context, params capabilityport.Conne
 	defer s.admission.Leave()
 	slot := s.current
 	if slot == nil || !slot.observable(params.Binding) {
-		return nil, s.unavailable()
+		return nil, workspace.Unavailable()
 	}
 	observed, err := s.observer.ObservePolling(ctx, clientport.ObservePollingParams[A]{
 		Attachment: slot.attachment,

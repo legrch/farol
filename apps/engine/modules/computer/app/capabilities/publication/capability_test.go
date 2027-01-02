@@ -3,24 +3,26 @@ package publication
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strconv"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 var (
-	errUnavailable = errors.New("unavailable")
-	errStatus      = errors.New("status")
-	errUnknownIO   = errors.New("unknown io")
-	errPubUnknown  = errors.New("publication unknown")
+	errStatus    = errors.New("status")
+	errUnknownIO = errors.New("unknown io")
 )
 
 // harness is one Capability over real locks, a claim set that reads the
@@ -94,7 +96,7 @@ func (h *harness) dependencies() Deps {
 		Projection: &h.projection,
 		Fence:      &h.fence,
 		State:      &h.state,
-		Claims: func(state Gate, revoked func() bool) (func(string) error, error) {
+		Claims: claimsStub(func(state Gate, revoked func() bool) (func(string) error, error) {
 			return func(operation string) error {
 				state.Lock()
 				defer state.Unlock()
@@ -103,7 +105,7 @@ func (h *harness) dependencies() Deps {
 					defer h.afterClaim()
 				}
 				if revoked() || operation == "" {
-					return errUnavailable
+					return workspace.Unavailable()
 				}
 				if h.refuse != nil {
 					err := h.refuse
@@ -113,23 +115,24 @@ func (h *harness) dependencies() Deps {
 				h.claimed = append(h.claimed, operation)
 				return nil
 			}, nil
-		},
+		}),
 		Store:    h,
 		Codec:    h,
-		Identity: func() authority.PublicationIdentity { return h.identity },
-		Clock:    func() clock.Clock { return h },
+		Identity: publicationIdentityStub(func() authority.PublicationIdentity { return h.identity }),
+		Clock:    currentClockStub(func() clock.Clock { return h }),
 		Timers:   &h.timers,
-		NewID: func() (string, error) {
+		IDs: mintStub(func() (string, error) {
 			h.ids++
 			return "refresh-" + strconv.Itoa(h.ids), nil
-		},
-		Unavailable:        func() error { return errUnavailable },
-		PublicationUnknown: func() error { return errPubUnknown },
-		Native:             func() bool { return !h.unmounted },
+		}),
+
+		Native: hasNativeStub(func() bool { return !h.unmounted }),
 	}
 }
 
-func (h *harness) Now() time.Time { return h.now }
+func (h *harness) Now() time.Time {
+	return h.now
+}
 
 func (h *harness) WithSnapshot(_ context.Context, params repoport.WithSnapshotParams) error {
 	participant := params.ParticipantID
@@ -164,7 +167,7 @@ func (h *harness) WithOwnerApproval(ctx context.Context, inspect func(repoport.A
 	}
 	h.ownerHeld = append(h.ownerHeld, held)
 	if h.owner == nil {
-		return errUnavailable
+		return workspace.Unavailable()
 	}
 	if h.ownerErr != nil {
 		if err := h.ownerErr(h.ownerReads); err != nil {
@@ -195,7 +198,9 @@ func (h *harness) UpdateApprovalWithPublication(_ context.Context, params repopo
 	return h.renewErr
 }
 
-func (h *harness) OutcomeUnknown(err error) bool { return errors.Is(err, errUnknownIO) }
+func (h *harness) OutcomeUnknown(err error) bool {
+	return errors.Is(err, errUnknownIO)
+}
 
 func (h *harness) ApprovalDigest(a authority.Approval) (string, error) {
 	h.digested = append(h.digested, a)
@@ -231,7 +236,9 @@ func (f *fakeTimers) Timer(d time.Duration) (<-chan time.Time, func() bool) {
 	}
 }
 
-func (f *fakeTimers) Ticker(time.Duration) (<-chan time.Time, func()) { panic("no ticker") }
+func (f *fakeTimers) Ticker(time.Duration) (<-chan time.Time, func()) {
+	panic("no ticker")
+}
 
 // expire fires the latest timer.
 func (f *fakeTimers) expire() {
@@ -267,20 +274,19 @@ func TestNewRequiresEveryPort(t *testing.T) {
 	h := &harness{}
 	full := h.dependencies()
 	for name, edit := range map[string]func(*Deps){
-		"effects":     func(d *Deps) { d.Effects = nil },
-		"projection":  func(d *Deps) { d.Projection = nil },
-		"fence":       func(d *Deps) { d.Fence = nil },
-		"state":       func(d *Deps) { d.State = nil },
-		"claims":      func(d *Deps) { d.Claims = nil },
-		"store":       func(d *Deps) { d.Store = nil },
-		"codec":       func(d *Deps) { d.Codec = nil },
-		"identity":    func(d *Deps) { d.Identity = nil },
-		"clock":       func(d *Deps) { d.Clock = nil },
-		"timers":      func(d *Deps) { d.Timers = nil },
-		"ids":         func(d *Deps) { d.NewID = nil },
-		"unavailable": func(d *Deps) { d.Unavailable = nil },
-		"unknown":     func(d *Deps) { d.PublicationUnknown = nil },
-		"native":      func(d *Deps) { d.Native = nil },
+		"effects":    func(d *Deps) { d.Effects = nil },
+		"projection": func(d *Deps) { d.Projection = nil },
+		"fence":      func(d *Deps) { d.Fence = nil },
+		"state":      func(d *Deps) { d.State = nil },
+		"claims":     func(d *Deps) { d.Claims = nil },
+		"store":      func(d *Deps) { d.Store = nil },
+		"codec":      func(d *Deps) { d.Codec = nil },
+		"identity":   func(d *Deps) { d.Identity = nil },
+		"clock":      func(d *Deps) { d.Clock = nil },
+		"timers":     func(d *Deps) { d.Timers = nil },
+		"ids":        func(d *Deps) { d.IDs = nil },
+
+		"native": func(d *Deps) { d.Native = nil },
 	} {
 		d := full
 		edit(&d)
@@ -289,12 +295,12 @@ func TestNewRequiresEveryPort(t *testing.T) {
 		}
 	}
 	d := full
-	d.Claims = func(Gate, func() bool) (func(string) error, error) { return nil, nil }
+	d.Claims = claimsStub(func(Gate, func() bool) (func(string) error, error) { return nil, nil })
 	if s, err := New(d); !errors.Is(err, errDependencies) || s != nil {
 		t.Fatal("nil claim set", err)
 	}
 	failed := errors.New("claims")
-	d.Claims = func(Gate, func() bool) (func(string) error, error) { return nil, failed }
+	d.Claims = claimsStub(func(Gate, func() bool) (func(string) error, error) { return nil, failed })
 	if s, err := New(d); !errors.Is(err, failed) || s != nil {
 		t.Fatal("claim set failure", err)
 	}
@@ -356,11 +362,11 @@ func TestNewBuildsTheClaimSetOverTheStateGate(t *testing.T) {
 	h := &harness{}
 	var gate Gate
 	d := h.dependencies()
-	inner := d.Claims
-	d.Claims = func(state Gate, revoked func() bool) (func(string) error, error) {
+	inner := d.Claims.(claimsStub)
+	d.Claims = claimsStub(func(state Gate, revoked func() bool) (func(string) error, error) {
 		gate = state
 		return inner(state, revoked)
-	}
+	})
 	svc, err := New(d)
 	if err != nil {
 		t.Fatal(err)
@@ -369,11 +375,11 @@ func TestNewBuildsTheClaimSetOverTheStateGate(t *testing.T) {
 	if gate != Gate(&h.state) {
 		t.Fatal("claim set gate is not the State gate")
 	}
-	if err := svc.claims("op"); err != nil || len(h.stateHeld) != 1 || !h.stateHeld[0] {
+	if err := svc.claims.Consume("op"); err != nil || len(h.stateHeld) != 1 || !h.stateHeld[0] {
 		t.Fatal("claim", err, h.stateHeld)
 	}
 	svc.Poison()
-	if err := svc.claims("after"); !errors.Is(err, errUnavailable) || len(h.claimed) != 1 {
+	if err := svc.claims.Consume("after"); !errors.As(err, new(*domain.WorkspaceFailure)) || len(h.claimed) != 1 {
 		t.Fatal("unknown root claimed", err, h.claimed)
 	}
 }
@@ -432,7 +438,7 @@ func TestWithRenewalCurrentChecksTheAttachedSlot(t *testing.T) {
 			}
 			called := false
 			err := h.svc.withRenewalCurrent(context.Background(), renewal, func() error { called = true; return nil })
-			if (err == nil) != tc.ok || called != tc.ok || owner.calls != 1 || (!tc.ok && !errors.Is(err, errUnavailable)) {
+			if (err == nil) != tc.ok || called != tc.ok || owner.calls != 1 || (!tc.ok && !errors.As(err, new(*domain.WorkspaceFailure))) {
 				t.Fatal(err, called, owner.calls)
 			}
 		})
@@ -465,7 +471,61 @@ func TestRenewalCurrentnessTakesTheFenceBeforeTheRootState(t *testing.T) {
 func TestRenewalCurrentnessRefusesBesideAWithdrawalUnderWay(t *testing.T) {
 	h := newLeasing(t)
 	h.svc.bar()
-	if err := h.svc.withRenewalCurrent(t.Context(), nil, func() error { t.Fatal("inspected"); return nil }); err != errUnavailable {
+	if err := h.svc.withRenewalCurrent(t.Context(), nil, func() error { t.Fatal("inspected"); return nil }); !errors.As(err, new(*domain.WorkspaceFailure)) {
 		t.Fatal("current", err)
 	}
+}
+
+type freshIDs func() (string, error)
+
+func (f freshIDs) NewID() (string, error) {
+	return f()
+}
+
+type publicationIdentityStub func() authority.PublicationIdentity
+
+func (f publicationIdentityStub) PublicationIdentity() authority.PublicationIdentity {
+	return f()
+}
+
+type hasNativeStub func() bool
+
+func (f hasNativeStub) HasNative() bool {
+	return f()
+}
+
+type currentClockStub func() clock.Clock
+
+func (f currentClockStub) CurrentClock() clock.Clock {
+	return f()
+}
+
+type claimsStub func(Gate, func() bool) (func(string) error, error)
+
+func (f claimsStub) BuildClaims(p capabilityport.ClaimsParams) (capabilityport.Operations, error) {
+	claim, err := f(p.State.(Gate), p.Root.Unknown)
+	if claim == nil {
+		return nil, err
+	}
+	return publicationClaim(claim), err
+}
+
+type publicationClaim func(string) error
+
+func (f publicationClaim) Consume(op string) error {
+	return f(op)
+}
+
+type mintStub func() (string, error)
+
+func (f mintStub) NewID() (string, error) {
+	return f()
+}
+
+func matchesRefusal(err, want error) bool {
+	if errors.Is(err, want) {
+		return true
+	}
+	var got *domain.WorkspaceFailure
+	return errors.As(err, &got) && reflect.DeepEqual(got, want)
 }

@@ -3,8 +3,8 @@ package folder
 
 import (
 	"context"
-	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
@@ -14,17 +14,17 @@ import (
 
 // Deps are the owners around the folder commands.
 type Deps struct {
-	Records     capabilityport.FolderRecords
-	Edits       capabilityport.FolderEdits
-	Journal     capabilityport.FolderJournal
-	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+	Records   capabilityport.FolderRecords
+	Edits     capabilityport.FolderEdits
+	Journal   capabilityport.FolderJournal
+	Deadlines clock.Deadlines
 }
 
 // kept is the context of a record write, which is finished whatever becomes of
 // the caller: ended between the save of the document and its serving, it would
 // leave the two apart. The write has its own time limit instead.
 func (s *Service) kept(ctx context.Context) (context.Context, context.CancelFunc) {
-	return s.deps.WithTimeout(context.WithoutCancel(ctx), folder.RecordLimit)
+	return s.deps.Deadlines.WithTimeout(context.WithoutCancel(ctx), folder.RecordLimit)
 }
 
 // Service keeps the receipts offered for acknowledgement.

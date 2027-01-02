@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // Guard is the host guard of one connector slot: the negative authority its
@@ -38,7 +39,7 @@ func NewGuard(root capabilityport.Publications, gate Gate, lifetime context.Cont
 
 // Unavailable gives the guard the same refusal as the root before it takes any gate.
 func (s *Capability) Unavailable() error {
-	return s.unavailable()
+	return workspace.Unavailable()
 }
 
 // WithConnectorCurrent runs inspect once with whether the slot is current,

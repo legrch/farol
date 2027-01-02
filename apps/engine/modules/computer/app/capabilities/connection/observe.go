@@ -46,7 +46,7 @@ func (s *Capability) failed() {
 // finds nothing meanwhile: the check stays owed until the word that a command was
 // answered, or the timer where that word is lost.
 func (s *Capability) followUp() bool {
-	if s.deps.Busy() || s.deps.Desktop.Facts().Configuring {
+	if s.deps.Slot.Busy() || s.deps.Desktop.Facts().Configuring {
 		return false
 	}
 	s.mu.Lock()

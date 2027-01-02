@@ -1790,6 +1790,8 @@ const migrationCodes = [
   "GO_CAPABILITY_DIRECTION",
   "GO_INFRA_SERVICE",
   "GO_DTO_ALIAS",
+  "GO_PORT_NAME",
+  "GO_PORT_METHOD",
   "GO_PORT_SHAPE",
   "GO_PORT_IMPORT",
   "GO_CAPABILITY_IMPORT",
@@ -2076,6 +2078,31 @@ const migratedFloor: Record<string, string[]> = {
     "pkg",
     "release",
     "task",
+    "transport",
+  ],
+  GO_PORT_NAME: [
+    "boot",
+    "chat",
+    "cmd",
+    "command",
+    "computer",
+    "gen",
+    "pkg",
+    "release",
+    "task",
+    "tests",
+    "transport",
+  ],
+  GO_PORT_METHOD: [
+    "boot",
+    "chat",
+    "cmd",
+    "command",
+    "gen",
+    "pkg",
+    "release",
+    "task",
+    "tests",
     "transport",
   ],
   GO_PORT_SHAPE: [
@@ -3151,6 +3178,27 @@ func (s *session) End() {}
     );
   });
 
+  it("GO_FUNCTION_DEPENDENCY admits only the clock in application dependencies", () => {
+    const file = `${service}/service.go`;
+    const code = "GO_FUNCTION_DEPENDENCY";
+    for (const declaration of [
+      "type Deps struct { Wait func() error }",
+      "type DeliveryDeps struct { Now, Later func() time.Time }",
+      "type Deps[T any] struct { Load func() T }",
+      "type Deps struct { Now func() int }",
+    ])
+      denied(check({ [file]: `package turn\n${declaration}\n` }), code, file);
+    const allowed = "package turn\ntype Deps struct { Now func() time.Time }\n";
+    const callback = "package turn\ntype Deps struct { Read func() }\n";
+    expect(
+      check({
+        [file]: allowed,
+        [`${service}/service_test.go`]: `${callback}func TestDeps(t *testing.T) {}\n`,
+        [`${turn}/turn.go`]: callback,
+      }).status,
+    ).toBe(0);
+  });
+
   it("GO_GENERIC_NAME names what a constructor needs Deps", () => {
     const file = `${turn}/turn.go`;
     denied(
@@ -4142,10 +4190,52 @@ func (m *taskModule) open(ok bool) error {
       ]);
   });
 
-  it("GO_REPO_VALUE gives a method of a repository one value", () => {
+  it("GO_PORT_NAME rejects reserved suffixes on port types alone", () => {
+    const file = "apps/engine/modules/task/app/ports/client/task.go";
+    const names = [
+      "TaskKey",
+      "TaskLookup",
+      "TaskClaim",
+      "TaskProof",
+      "TaskFilter",
+      "TaskQuery",
+      "TaskCommand",
+      "TaskRequest",
+      "TaskResponse",
+      "TaskOutcome",
+    ];
+    const found = check({
+      [enforcementFile]: enforcement({
+        migrated: migrate("GO_PORT_NAME", "task"),
+      }),
+      [file]: `package client
+type (
+${names.map((name) => `  ${name} = string`).join("\n")}
+  QueryParams struct{ Key string }
+  TaskResult interface{ ReadRequest() error }
+)
+`,
+      "apps/engine/modules/task/app/services/task/task.go":
+        "package task\ntype TaskCommand struct{}\n",
+    });
+    expect(found.status).toBe(1);
+    expect(
+      found.report.violations
+        .filter(({ code }) => code === "GO_PORT_NAME")
+        .map(({ detail }) => detail)
+        .sort(),
+    ).toEqual(
+      names.map((name) => `Port type ${name} ends in a reserved suffix`).sort(),
+    );
+  });
+
+  it("GO_PORT_METHOD gives every port one input and one result", () => {
     const at = "apps/engine/modules/task/app/ports";
     const port = (name: string) => `package ${name}
-import "context"
+import (
+\t"context"
+\t"time"
+)
 type Tasks[T any] interface {
 \tRename(ctx context.Context, from, to string) error
 \tRead(context.Context, string) (string, error)
@@ -4154,23 +4244,47 @@ type Tasks[T any] interface {
 \t\tcontext.Context, map[string]int, []byte,
 \t) error
 \tClose() error
+\tOpen() (id string, ok bool, err error)
+\tTimer() (<-chan time.Time, func() bool)
+\tTicker() (<-chan time.Time, func())
+\tWithTimeout(context.Context, time.Duration) (context.Context, context.CancelFunc)
+\tWatch() (<-chan time.Time, bool)
+\tReadPair() (first, last T, err error)
 }
 type Before struct{ Rename func(a, b string) }
 `;
-    const found = check({
+    const files = {
       [`${at}/repo/task.go`]: port("repo"),
       [`${at}/client/task.go`]: port("client"),
-    }).report.violations.filter(({ code }) => code === "GO_REPO_VALUE");
-    expect(found.map(({ file, detail }) => [file, detail])).toEqual([
-      [
-        `${at}/repo/task.go`,
-        "Tasks.Rename takes 2 values: give it one struct RenameParams",
-      ],
-      [
-        `${at}/repo/task.go`,
-        "Tasks.Save takes 2 values: give it one struct SaveParams",
-      ],
-    ]);
+    };
+    const found = check({
+      ...files,
+      [enforcementFile]: enforcement({
+        migrated: migrate("GO_PORT_METHOD", "task"),
+      }),
+    });
+    expect(found.status).toBe(1);
+    const failures = found.report.violations.filter(
+      ({ code }) => code === "GO_PORT_METHOD",
+    );
+    for (const file of Object.keys(files))
+      expect(
+        failures
+          .filter((item) => item.file === file)
+          .map(({ detail }) => detail)
+          .sort(),
+      ).toEqual(
+        [
+          "Tasks.Rename takes 2 values: give it one struct RenameParams",
+          "Tasks.Save takes 2 values: give it one struct SaveParams",
+          "Tasks.Open returns 2 values: give it one result besides error",
+          "Tasks.Watch returns 2 values: give it one result besides error",
+          "Tasks.ReadPair returns 2 values: give it one result besides error",
+        ].sort(),
+      );
+    expect(check(files).report.report.counts.GO_PORT_METHOD).toEqual({
+      task: 10,
+    });
   });
 
   it("GO_DOMAIN_ENTITY keeps the fields of an entity private", () => {

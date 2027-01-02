@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -21,7 +22,7 @@ type DeliveryDeps struct {
 	Gate     gate.Gate
 	Store    repoport.Deliveries
 	Outcomes capabilityport.SettingsEdits
-	NewID    func() (string, error)
+	IDs      clientport.IDs
 }
 
 // Capability assigns one ID to each receipt and freezes for retirement.
@@ -41,7 +42,7 @@ var _ capabilityport.FolderEdits = (*Capability)(nil)
 
 // New returns a delivery that has read nothing yet.
 func New(d DeliveryDeps) (*Capability, error) {
-	if d.Identity == (delivery.Identity{}) || d.Gate == nil || d.Store == nil || d.Outcomes == nil || d.NewID == nil {
+	if d.Identity == (delivery.Identity{}) || d.Gate == nil || d.Store == nil || d.Outcomes == nil || d.IDs == nil {
 		return nil, errInvalid
 	}
 	return &Capability{
@@ -107,7 +108,7 @@ func (d *Capability) offer(ctx context.Context, pending delivery.Pending) (*capa
 		if len(d.receipts) >= maxAttempts {
 			return nil, errCapacity
 		}
-		id, err = d.dependencies.NewID()
+		id, err = d.dependencies.IDs.NewID()
 		if err != nil || id == "" || d.receipts[id] != nil {
 			return nil, errFenced
 		}

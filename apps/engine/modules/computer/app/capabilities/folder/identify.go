@@ -12,7 +12,7 @@ import (
 // failure. Unlike a command it ends with its caller, so that a Quit does not wait
 // for it: the measurement decides nothing by itself.
 func (s *Capability) Identify(ctx context.Context, root string) (*capabilityport.IdentifyResult, error) {
-	waiting, stop := s.deps.WithTimeout(ctx, folder.ReadLimit)
+	waiting, stop := s.deps.Deadlines.WithTimeout(ctx, folder.ReadLimit)
 	defer stop()
 	found, err := s.identity(ctx, waiting, root)
 	switch {

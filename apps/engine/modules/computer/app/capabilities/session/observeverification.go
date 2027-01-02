@@ -6,6 +6,7 @@ import (
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // ObserveVerification discloses the current slot's binding under one catalogue
@@ -41,7 +42,7 @@ func (s *Capability[A]) observeVerification(ctx context.Context, named SlotHandl
 	// socket stays bound to the slot that published it.
 	if slot == nil || named != nil && SlotHandle(slot) != named || slot.closing || slot.startupUncertain ||
 		binding != slot.opened.Endpoint.Binding || s.verifier == nil {
-		return identity.VerificationState{}, s.unavailable()
+		return identity.VerificationState{}, workspace.Unavailable()
 	}
 	lease, err := s.verifier.AdmitVerification(ctx, slot.attachment)
 	if err != nil {
@@ -53,7 +54,7 @@ func (s *Capability[A]) observeVerification(ctx context.Context, named SlotHandl
 		ParticipantID: slot.opened.Execution.ParticipantID,
 		Inspect: func(authority.Snapshot) error {
 			if !state.Valid() {
-				return s.unavailable()
+				return workspace.Unavailable()
 			}
 			return nil
 		},

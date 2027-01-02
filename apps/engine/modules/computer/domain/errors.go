@@ -434,3 +434,14 @@ type ProcessFailure struct {
 }
 
 func (e *ProcessFailure) Error() string { return e.Code }
+
+// MutationRefusal is a refused or unknown mutation with its retry class.
+type MutationRefusal struct {
+	Code   string
+	Source string
+	Retry  string
+}
+
+func (f *MutationRefusal) Error() string {
+	return f.Code + " (" + f.Source + ")"
+}

@@ -5,7 +5,6 @@ package root
 
 import (
 	"context"
-	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
@@ -14,6 +13,7 @@ import (
 	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -36,19 +36,18 @@ type Deps[M any] struct {
 	Publications capabilityport.Publications
 	// Lifetime is the backend lifetime.
 	Lifetime context.Context
-	Journal  func() capabilityport.ConnectorJournal
-	Clock    func() clock.Clock
+	Journal  capabilityport.CommandsJournal
+	Clock    clientport.RootClock
 	// Claim consumes one ingress operation ID in the root's one claim set.
-	Claim func(string) error
+	Claim capabilityport.Operations
 	// Edits is the root's writer of the edits as it is now.
-	Edits func() writecap.Writer
+	Edits capabilityport.Writer[writecap.Writer]
 	// Gate makes one new lock.
-	Gate func() publicationcap.Gate
+	Gate capabilityport.LockFactory[capabilityport.PublicationLock]
 	// Sessions is the session of the one slot, nil before it is composed.
-	Sessions func() *sessioncap.Capability[*Parts[M]]
-	// WithTimeout is context.WithTimeout, injected because this layer may not
-	// reach it.
-	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+	Sessions capabilityport.Slots[*sessioncap.Capability[*Parts[M]]]
+	// Deadlines bounds shutdown with a backend timer.
+	Deadlines clock.Deadlines
 }
 
 // Capability is the root of the one connector session. A nil one was not
@@ -66,7 +65,7 @@ func New[M any](d Deps[M]) *Capability[M] {
 	c := &Capability[M]{d: d}
 	c.home = &sessioncap.SlotHome[*Parts[M]]{
 		Composed: func() bool { return c.d.Publications != nil },
-		Writes:   func() bool { return c.d.Edits().Serves() },
+		Writes:   func() bool { return c.d.Edits.Writer().Serves() },
 		Guarded:  func(p *Parts[M]) bool { return p.Guard != nil },
 		Joins:    func(p *Parts[M]) bool { return p.Guard.Joins(c.d.Publications) },
 		Routed:   func(p *Parts[M]) bool { return p.Route != nil },

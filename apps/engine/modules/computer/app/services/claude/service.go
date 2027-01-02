@@ -26,7 +26,7 @@ type Deps struct {
 	Timers      clientport.Timers
 	Root        string
 	BuildID     string
-	NewID       func() string
+	IDs         clientport.FreshIDs
 }
 
 type Service struct {

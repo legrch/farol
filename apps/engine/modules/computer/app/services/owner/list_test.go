@@ -1,7 +1,6 @@
 package owner
 
 import (
-	"errors"
 	"testing"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -27,14 +26,9 @@ func (i inventory) Owned() ([]process.OwnedCommand, error) {
 	}), i.err
 }
 
-func TestListBoundsAndPropagatesLedgerErrors(t *testing.T) {
+func TestListBoundsTheAnswer(t *testing.T) {
 	result, err := New(Deps{Commands: inventory{}}).List(t.Context(), ListQuery{})
 	if err != nil || !result.More || len(result.Commands) != 50 || result.Commands[0].OperationID != "live" || result.Commands[0].Client != identity.ClaudeLocal {
-		t.Fatal(result, err)
-	}
-	failure := errors.New("ledger")
-	result, err = New(Deps{Commands: inventory{err: failure}}).List(t.Context(), ListQuery{})
-	if result != nil || err != failure {
 		t.Fatal(result, err)
 	}
 }

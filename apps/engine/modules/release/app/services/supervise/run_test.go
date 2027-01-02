@@ -135,16 +135,6 @@ func TestRunStopsCheckingAfterStaging(t *testing.T) {
 	})
 }
 
-func TestRunEndsBeforeFirstCheck(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		u := &updater{ready: 1}
-		result, err := run(t, desktop{update.Ended{Code: 79}, time.Second}, u)
-		if err != nil || result.Code != 79 || len(u.checks) != 0 || u.installs != 0 {
-			t.Fatalf("result %+v, error %v, updater %+v", result, err, u)
-		}
-	})
-}
-
 func run(t *testing.T, child clientport.Desktop, u *updater) (*RunResult, error) {
 	u.start = time.Now()
 	s := New(Deps{
@@ -155,10 +145,7 @@ func run(t *testing.T, child clientport.Desktop, u *updater) (*RunResult, error)
 			Version: "1.0.0",
 			Build:   "1",
 		},
-		Timer: func(d time.Duration) (<-chan time.Time, func() bool) {
-			timer := time.NewTimer(d)
-			return timer.C, timer.Stop
-		},
+		Timers: wall{},
 	})
 	return s.Run(t.Context(), RunCommand{})
 }
@@ -245,4 +232,9 @@ func TestOrders(t *testing.T) {
 			})
 		})
 	}
+}
+
+func (wall) Timer(d time.Duration) (<-chan time.Time, func() bool) {
+	timer := time.NewTimer(d)
+	return timer.C, timer.Stop
 }

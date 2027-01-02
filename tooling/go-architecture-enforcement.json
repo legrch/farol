@@ -153,6 +153,31 @@
       "task",
       "transport"
     ],
+    "GO_PORT_NAME": [
+      "boot",
+      "chat",
+      "cmd",
+      "command",
+      "computer",
+      "gen",
+      "pkg",
+      "release",
+      "task",
+      "tests",
+      "transport"
+    ],
+    "GO_PORT_METHOD": [
+      "boot",
+      "chat",
+      "cmd",
+      "command",
+      "gen",
+      "pkg",
+      "release",
+      "task",
+      "tests",
+      "transport"
+    ],
     "GO_PORT_SHAPE": [
       "boot",
       "chat",
@@ -475,6 +500,11 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/task/app/services/policy",
       "detail": "No other production package uses CatalogueFailure"
+    },
+    {
+      "code": "GO_PORT_METHOD",
+      "file": "apps/engine/modules/computer/app/ports/client/process.go",
+      "detail": "ChildInput.Input takes 2 values: give it one struct InputParams"
     }
   ]
 }

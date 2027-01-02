@@ -15,7 +15,7 @@ func TestFindAnswersTheOneLookAtTheLedger(t *testing.T) {
 		caller:     identity.ChatGPT,
 		connection: "configured",
 	}
-	found, err := h.capability().Find(capabilityport.CommandFindParams{
+	found, err := h.capability().FindCommand(capabilityport.FindCommandParams{
 		Operation: "operation",
 		Reader:    lease,
 	})
@@ -53,7 +53,7 @@ func TestFindAnswersTheOneLookAtTheLedger(t *testing.T) {
 		if name == "foreign" {
 			asked.connection = "another"
 		}
-		found, err := h.capability().Find(capabilityport.CommandFindParams{
+		found, err := h.capability().FindCommand(capabilityport.FindCommandParams{
 			Operation: "operation",
 			Reader:    asked,
 		})
@@ -87,7 +87,7 @@ func TestForeignAdmissionIsHiddenBeforeReservationAndAfterRefusal(t *testing.T) 
 		if phase == "refused" {
 			start.Refuse(uncertain())
 		}
-		if result, err := c.Find(capabilityport.CommandFindParams{
+		if result, err := c.FindCommand(capabilityport.FindCommandParams{
 			Operation: "pending",
 			Reader:    lease,
 		}); result != nil || commandfixture.FailureOf(t, err).Code != "PROCESS_RESULT_UNAVAILABLE" {

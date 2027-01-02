@@ -1,13 +1,14 @@
 package command
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 func TestJobsAreTheFullCommandsOfTheConnection(t *testing.T) {
 	h := newHarness(t)
-	origin := h.d.Identity()
+	origin := h.d.Identity.Identity()
 	for name, edit := range map[string]func(p *Attempt){
 		"listed":    func(*Attempt) {},
 		"workspace": func(p *Attempt) { p.full = false },

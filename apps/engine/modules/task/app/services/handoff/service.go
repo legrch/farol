@@ -32,9 +32,7 @@ type Deps struct {
 	Budget    capabilityport.Budget
 	Revisions clientport.Revisions
 	Clock     clock.Clock
-	// WithDeadline is context.WithDeadline, injected because this layer may not
-	// reach it.
-	WithDeadline func(context.Context, time.Time) (context.Context, context.CancelFunc)
+	Deadlines clock.Deadlines
 	// Slot is the connector slot that is served.
 	Slot capabilityport.HandoffSlot
 }
@@ -55,7 +53,7 @@ type Service struct {
 
 // New is nil without the right to see, and over a slot that lacks a part.
 func New(d Deps) *Service {
-	if !d.Rights.See || d.Run == nil || d.Grants == nil || d.Budget == nil || d.Revisions == nil || d.Clock == nil || d.WithDeadline == nil ||
+	if !d.Rights.See || d.Run == nil || d.Grants == nil || d.Budget == nil || d.Revisions == nil || d.Clock == nil || d.Deadlines == nil ||
 		!d.Slot.Client.Valid() || d.Slot.Project == nil || d.Slot.Read == nil || d.Slot.Write == nil || d.Slot.Published == nil || d.Slot.Stopped == nil {
 		return nil
 	}
@@ -153,7 +151,7 @@ func leased[Out any](ctx context.Context, s *Service, lease capabilityport.Hando
 	// stand while the owner's change waits for this call to return.
 	stopped := s.d.Slot.Stopped(ctx)
 	// Codex gets less than the lease, so that what it did can still be told.
-	bounded, release := s.d.WithDeadline(s.d.Budget.Until(ctx, deadline), deadline)
+	bounded, release := s.d.Deadlines.WithDeadline(s.d.Budget.Until(ctx, deadline), deadline)
 	defer release()
 	granted := func(ctx context.Context) error {
 		if current(ctx) != nil || s.d.Slot.Published(ctx) != nil {
@@ -299,7 +297,7 @@ func (s *Service) looking(ctx context.Context) (context.Context, context.CancelF
 	if deadline, ok := ctx.Deadline(); ok && deadline.Add(-answerBudget).Before(end) {
 		end = deadline.Add(-answerBudget)
 	}
-	return s.d.WithDeadline(ctx, end)
+	return s.d.Deadlines.WithDeadline(ctx, end)
 }
 
 // witnessing is observing for the participant of a slot, who has to control the

@@ -27,7 +27,7 @@ func (s *Capability) Verify(ctx context.Context, verification capabilityport.Res
 		Apply: func(ctx context.Context) (connector.Recorded, error) {
 			facts, runtime := deps.Desktop.Facts(), ""
 			if deps.Runtime != nil {
-				runtime = deps.Runtime()
+				runtime = deps.Runtime.Facts().Runtime()
 			}
 			checked, err := deps.Folders.Verify(ctx, capabilityport.FolderVerifyParams{
 				Facts: folder.Facts{Connecting: deps.Slot.Busy(),

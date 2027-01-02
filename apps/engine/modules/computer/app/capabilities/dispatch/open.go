@@ -26,17 +26,17 @@ func (c *Capability) open(ctx context.Context, launch clientport.MemberLaunch, a
 	first := make(chan struct{})
 	close(first)
 	session := &Session{
-		last:        first,
-		member:      member,
-		timers:      c.dependencies.Timers,
-		withTimeout: c.dependencies.WithTimeout,
-		ctx:         context.WithoutCancel(ctx),
-		late:        make(chan struct{}),
-		idle:        make(chan struct{}),
-		watched:     make(chan struct{}),
-		mu:          gate.New(),
-		calls:       map[*Call]struct{}{},
-		sent:        map[string]*mark{},
+		last:      first,
+		member:    member,
+		timers:    c.dependencies.Timers,
+		deadlines: c.dependencies.Deadlines,
+		ctx:       context.WithoutCancel(ctx),
+		late:      make(chan struct{}),
+		idle:      make(chan struct{}),
+		watched:   make(chan struct{}),
+		mu:        gate.New(),
+		calls:     map[*Call]struct{}{},
+		sent:      map[string]*mark{},
 	}
 	session.serving, session.end = context.WithCancel(session.ctx)
 	if err := member.Join(ctx, launch.SHA256); err != nil {

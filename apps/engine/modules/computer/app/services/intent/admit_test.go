@@ -3,12 +3,14 @@ package intent
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 func TestAdmitOrdersClaimTombstonesChatCaptureStoreAndCommit(t *testing.T) {
@@ -70,7 +72,7 @@ func TestAdmitOrdersClaimTombstonesChatCaptureStoreAndCommit(t *testing.T) {
 // that claimed nothing, with cause still reachable.
 func refusedAdmission(err, cause error) bool {
 	var coded *failure.Error
-	return failure.Of(err) == failure.Refused && errors.As(err, &coded) && coded.Code() == "COMPUTER_ADMISSION_REFUSED" && errors.Is(err, cause)
+	return failure.Of(err) == failure.Refused && errors.As(err, &coded) && coded.Code() == "COMPUTER_ADMISSION_REFUSED" && (errors.Is(err, cause) || reflect.DeepEqual(errors.Unwrap(err), cause))
 }
 
 func TestAdmitRefusesBeforeItClaims(t *testing.T) {
@@ -94,15 +96,15 @@ func TestAdmitRefusesBeforeItClaims(t *testing.T) {
 				t.Fatal(err)
 			}
 			w.service = service
-		}), errRoot},
-		"retiring":          {root(func(w *world) { w.retiring = true }), errRoot},
-		"no context":        {func(_ *world, _ *AdmitCommand, ctx *context.Context) { *ctx = nil }, errRoot},
-		"cancelled":         {func(_ *world, _ *AdmitCommand, ctx *context.Context) { *ctx = cancelled }, errRoot},
-		"withdrawing":       {root(func(w *world) { w.withdrawing = true }), errRoot},
-		"unpublished":       {root(func(w *world) { w.unpublished = true }), errRoot},
-		"other publication": {command(func(c *AdmitCommand) { c.Publication.StoreRevision = "3" }), errRoot},
-		"active":            {root(func(w *world) { w.active = true }), errRoot},
-		"policy":            {command(func(c *AdmitCommand) { c.WorkspaceIDs = []string{"other"} }), errRoot},
+		}), workspace.Unavailable()},
+		"retiring":          {root(func(w *world) { w.retiring = true }), workspace.Unavailable()},
+		"no context":        {func(_ *world, _ *AdmitCommand, ctx *context.Context) { *ctx = nil }, workspace.Unavailable()},
+		"cancelled":         {func(_ *world, _ *AdmitCommand, ctx *context.Context) { *ctx = cancelled }, workspace.Unavailable()},
+		"withdrawing":       {root(func(w *world) { w.withdrawing = true }), workspace.Unavailable()},
+		"unpublished":       {root(func(w *world) { w.unpublished = true }), workspace.Unavailable()},
+		"other publication": {command(func(c *AdmitCommand) { c.Publication.StoreRevision = "3" }), workspace.Unavailable()},
+		"active":            {root(func(w *world) { w.active = true }), workspace.Unavailable()},
+		"policy":            {command(func(c *AdmitCommand) { c.WorkspaceIDs = []string{"other"} }), workspace.Unavailable()},
 		"first id":          {root(func(w *world) { w.fail["id"] = broken }), broken},
 		"second id": {root(func(w *world) {
 			w.hooks["id"] = func() {
@@ -112,8 +114,8 @@ func TestAdmitRefusesBeforeItClaims(t *testing.T) {
 			}
 		}), broken},
 		// The Store's own failure is not passed on.
-		"store":       {root(func(w *world) { w.fail["status"] = broken }), errRoot},
-		"store moved": {root(func(w *world) { w.revision = 5 }), errRoot},
+		"store":       {root(func(w *world) { w.fail["status"] = broken }), workspace.Unavailable()},
+		"store moved": {root(func(w *world) { w.revision = 5 }), workspace.Unavailable()},
 	} {
 		w := newWorld(t)
 		cmd, ctx := admitCommand("admit"), context.Background()
@@ -149,7 +151,7 @@ func TestAdmitRefusesAWithdrawalFoundAtTheClaim(t *testing.T) {
 		w.hooks[at] = func() { w.fence++ }
 		out, err := w.service.Admit(context.Background(), admitCommand("admit"))
 		tasks, turns := w.service.tasks, w.service.turns
-		if out != nil || !refusedAdmission(err, errRoot) || w.logged("shared-admit") != 0 || w.poisoned != 0 || len(tasks)+len(turns) != 0 {
+		if out != nil || !refusedAdmission(err, workspace.Unavailable()) || w.logged("shared-admit") != 0 || w.poisoned != 0 || len(tasks)+len(turns) != 0 {
 			t.Fatal(at, err, w.log)
 		}
 		delete(w.hooks, at)
@@ -164,9 +166,9 @@ func TestAdmitRefusesAWithdrawalFoundAtTheClaim(t *testing.T) {
 // anything of the admission is kept.
 func TestAdmitRefusedByABarredClaimConsumesNothing(t *testing.T) {
 	w := newWorld(t)
-	w.service.deps.ClaimAdmission = func(string) (bool, error) { return false, nil }
+	w.service.deps.ClaimAdmission = admitStub(func(string) (bool, error) { return false, nil })
 	out, err := w.service.Admit(context.Background(), admitCommand("admit"))
-	if out != nil || !refusedAdmission(err, errRoot) || w.logged("shared-admit") != 0 || w.logged("store-admit") != 0 || w.poisoned != 0 ||
+	if out != nil || !refusedAdmission(err, workspace.Unavailable()) || w.logged("shared-admit") != 0 || w.logged("store-admit") != 0 || w.poisoned != 0 ||
 		len(w.service.tasks)+len(w.service.turns) != 0 || len(w.service.captured) != 0 {
 		t.Fatal(err, w.log)
 	}
@@ -195,7 +197,7 @@ func TestAdmitRefusesAConsumedTaskOrTurn(t *testing.T) {
 		} else {
 			cmd.TaskID = "fresh"
 		}
-		if out, err := w.service.Admit(context.Background(), cmd); out != nil || !refusedAdmission(err, errRoot) || w.logged("claim") != 0 {
+		if out, err := w.service.Admit(context.Background(), cmd); out != nil || !refusedAdmission(err, workspace.Unavailable()) || w.logged("claim") != 0 {
 			t.Fatal(reuse, err, w.log)
 		}
 	}

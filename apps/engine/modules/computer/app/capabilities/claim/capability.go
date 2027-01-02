@@ -14,27 +14,25 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 )
 
-// Deps are the claim set's ports. Gate is the root lock; Revoked
-// reports the root's permanent uncertainty and is called only with Gate held;
-// Valid accepts an operation ID; Unavailable builds the one claim refusal.
+// Deps bind both checks to the shared state lock. The ordinary claim
+// bypasses the admission bar and still checks revocation.
 type Deps struct {
-	Gate        gate.Gate
-	Revoked     func() bool
-	Valid       func(string) bool
-	Unavailable func() error
+	Gate    gate.Gate
+	Revoked capabilityport.Revocation
+	Bar     capabilityport.Verification
 }
 
 // Capability is the claim set of one backend lifetime. Nothing is evicted and no
 // count refuses a claim: an ID stays claimed until the process exits, so a
 // late or lost reply can never mint replacement work. A restart empties it.
 type Capability struct {
-	gate        gate.Gate
-	revoked     func() bool
-	valid       func(string) bool
-	unavailable func() error
-	claimed     *fence.Fence
+	gate    gate.Gate
+	revoked capabilityport.Revocation
+	bar     capabilityport.Verification
+	claimed *fence.Fence
 }
 
 // errDependencies reports an owner constructed without a required port.
@@ -42,14 +40,13 @@ var errDependencies = errors.New("operation: missing dependency")
 
 // New returns an empty claim set over its ports.
 func New(d Deps) (*Capability, error) {
-	if d.Gate == nil || d.Revoked == nil || d.Valid == nil || d.Unavailable == nil {
+	if d.Gate == nil || d.Revoked == nil {
 		return nil, errDependencies
 	}
 	return &Capability{
-		gate:        d.Gate,
-		revoked:     d.Revoked,
-		valid:       d.Valid,
-		unavailable: d.Unavailable,
-		claimed:     fence.New(),
+		gate:    d.Gate,
+		revoked: d.Revoked,
+		bar:     d.Bar,
+		claimed: fence.New(),
 	}, nil
 }

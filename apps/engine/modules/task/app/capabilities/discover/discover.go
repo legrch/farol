@@ -9,7 +9,7 @@ import (
 // Discover judges every place once. What it finished before the time ran out
 // stands; what it did not finish is left out.
 func (c *Capability) Discover(ctx context.Context) (codex.Discovery, error) {
-	ctx, cancel := c.d.WithTimeout(ctx, budget)
+	ctx, cancel := c.d.Deadlines.WithTimeout(ctx, budget)
 	defer cancel()
 	unjudged := map[string]bool{}
 	places, searched := c.places(ctx, unjudged)
@@ -60,7 +60,7 @@ func (c *Capability) places(ctx context.Context, unjudged map[string]bool) ([]co
 	places := append([]codex.Place(nil), c.d.Places.Fixed...)
 	for _, listing := range c.d.Places.Listings {
 		note(listing.Directory)
-		bounded, end := c.d.WithTimeout(ctx, candidateBudget)
+		bounded, end := c.d.Deadlines.WithTimeout(ctx, candidateBudget)
 		versions, listed := within(bounded, c, listing.Directory, func(context.Context) []string {
 			return c.d.Files.Versions(listing.Directory)
 		})

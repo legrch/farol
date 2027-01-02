@@ -22,7 +22,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -74,25 +73,23 @@ func publisher(t *testing.T) *publishing {
 		Projection: &sync.RWMutex{},
 		Fence:      &sync.Mutex{},
 		State:      &sync.Mutex{},
-		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
+		Claims: fixtureClaimsStub(func(publicationcap.Gate, func() bool) (func(string) error, error) {
 			return func(string) error { return nil }, nil
-		},
+		}),
 		Store: accessrepo.NewPublication(func() accessrepo.Held { return store }),
 		Codec: digested{},
-		Identity: func() authority.PublicationIdentity {
+		Identity: fixturePublicationidentityStub(func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{
 				ProfileID:         "profile",
 				BackendGeneration: "backend",
 				OwnerID:           "owner",
 				ComputerID:        "computer",
 			}
-		},
-		Clock:              func() clock.Clock { return accessrepo.Clock{} },
-		Timers:             systemclock.System{},
-		NewID:              func() (string, error) { ids++; return fmt.Sprintf("renewal-%d", ids), nil },
-		Unavailable:        workspace.Unavailable,
-		PublicationUnknown: func() error { return errors.New("SYNTHETIC_UNKNOWN") },
-		Native:             func() bool { return true },
+		}),
+		Clock:  fixtureCurrentclockStub(func() clock.Clock { return accessrepo.Clock{} }),
+		Timers: systemclock.System{},
+		IDs:    fixtureFreshids(func() (string, error) { ids++; return fmt.Sprintf("renewal-%d", ids), nil }),
+		Native: fixtureHasnativeStub(func() bool { return true }),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -109,13 +106,15 @@ func publisher(t *testing.T) *publishing {
 var ticking = func() clock.Clock { return accessrepo.Clock{} }
 
 // browser is the folder commands' reading over this publication.
-func (p *publishing) browser() *browsecap.Capability { return reads(p.Capability, p) }
+func (p *publishing) browser() *browsecap.Capability {
+	return reads(p.Capability, p)
+}
 
 func reads(folderPublication capabilityport.FolderPublication, p *publishing) *browsecap.Capability {
 	return browsecap.New(browsecap.Deps{
 		Publication: folderPublication,
-		Native:      func() clientport.Folders { return p.native },
-		Clock:       ticking,
+		Native:      fixtureFolders(func() clientport.Folders { return p.native }),
+		Clock:       fixtureCurrentclockStub(ticking),
 	})
 }
 
@@ -347,6 +346,52 @@ func TestAnExcludedPathIsToldAsOne(t *testing.T) {
 			}
 		}
 	}
+}
+
+type fixtureClaimsStub func(publicationcap.Gate, func() bool) (func(string) error, error)
+
+func (f fixtureClaimsStub) BuildClaims(p capabilityport.ClaimsParams) (capabilityport.Operations, error) {
+	claim, err := f(p.State.(publicationcap.Gate), p.Root.Unknown)
+	if claim == nil {
+		return nil, err
+	}
+	return publicationClaim(claim), err
+}
+
+type publicationClaim func(string) error
+
+func (f publicationClaim) Consume(op string) error {
+	return f(op)
+}
+
+type fixturePublicationidentityStub func() authority.PublicationIdentity
+
+func (f fixturePublicationidentityStub) PublicationIdentity() authority.PublicationIdentity {
+	return f()
+}
+
+type fixtureHasnativeStub func() bool
+
+func (f fixtureHasnativeStub) HasNative() bool {
+	return f()
+}
+
+type fixtureFreshids func() (string, error)
+
+func (f fixtureFreshids) NewID() (string, error) {
+	return f()
+}
+
+type fixtureCurrentclockStub func() clock.Clock
+
+func (f fixtureCurrentclockStub) CurrentClock() clock.Clock {
+	return f()
+}
+
+type fixtureFolders func() clientport.Folders
+
+func (f fixtureFolders) NativeFolders() clientport.Folders {
+	return f()
 }
 
 func TestRepublishAfterClaudeWithdrawal(t *testing.T) {

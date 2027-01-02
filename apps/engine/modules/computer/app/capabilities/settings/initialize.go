@@ -37,7 +37,7 @@ func (s *Capability) load(ctx context.Context) (loaded *document.Object, submitt
 	if err != nil {
 		return nil, false, err
 	}
-	first, err := document.Default(s.deps.NewID())
+	first, err := document.Default(s.deps.IDs.NewID())
 	if err != nil {
 		return nil, false, err
 	}

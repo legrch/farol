@@ -25,13 +25,12 @@ func TestStopChecksTheOriginalOperationAndBoundsTheWait(t *testing.T) {
 	child := &signal{}
 	service := New(Deps{
 		Commands: child,
-		Valid:    func(id string) bool { return id == "original" },
-		WithTimeout: func(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+		Deadlines: limitStub(func(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
 			if d != 10*time.Second {
 				t.Fatal(d)
 			}
 			return context.WithTimeout(ctx, d)
-		},
+		}),
 	})
 	if _, err := service.Stop(t.Context(), StopCommand{Client: identity.ChatGPT}); commandfixture.FailureOf(t, err).Code != "PROCESS_INPUT_INVALID" || child.ctx != nil {
 		t.Fatal(err)
@@ -43,4 +42,14 @@ func TestStopChecksTheOriginalOperationAndBoundsTheWait(t *testing.T) {
 	if err != nil || !out.Ended || child.params.OperationID != "original" || child.params.Client != identity.ClaudeLocal || child.ctx.Err() != context.Canceled {
 		t.Fatal(out, err)
 	}
+}
+
+type limitStub func(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc)
+
+func (f limitStub) WithTimeout(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+	return f(ctx, d)
+}
+
+func (limitStub) WithDeadline(ctx context.Context, end time.Time) (context.Context, context.CancelFunc) {
+	return context.WithDeadline(ctx, end)
 }

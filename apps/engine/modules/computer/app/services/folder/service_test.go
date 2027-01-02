@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/tests/support/changes"
 )
 
@@ -79,10 +80,10 @@ func opened(t *testing.T, name string) (*world, *Service) {
 		t.Fatal("no document", name)
 	}
 	return w, New(Deps{
-		WithTimeout: context.WithTimeout,
-		Records:     w,
-		Edits:       w,
-		Journal:     w,
+		Deadlines: systemclock.System{},
+		Records:   w,
+		Edits:     w,
+		Journal:   w,
 	})
 }
 

@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // One owner refresh claims one operation, publishes under the currentness
@@ -149,7 +150,7 @@ func TestRefreshClassifiesTheStoreOutcome(t *testing.T) {
 					}
 				}
 			},
-			want:   errUnavailable,
+			want:   workspace.Unavailable(),
 			poison: true,
 		},
 	} {
@@ -157,7 +158,7 @@ func TestRefreshClassifiesTheStoreOutcome(t *testing.T) {
 			h := renewable(t)
 			tc.edit(h)
 			_, err := h.svc.refreshOnce(context.Background(), refreshCommand{}, nil)
-			if !errors.Is(err, tc.want) || h.svc.unknown != tc.poison || len(h.claimed) != 1 {
+			if !matchesRefusal(err, tc.want) || h.svc.unknown != tc.poison || len(h.claimed) != 1 {
 				t.Fatal(err, h.svc.unknown, h.claimed)
 			}
 		})
@@ -324,7 +325,7 @@ func TestRefreshThatCrossesBeforePublicationWritesNothing(t *testing.T) {
 			h.preRefusal = refused
 			h.afterClaim = func() { cross(h) }
 			out, err := h.svc.refreshOnce(context.Background(), refreshCommand{}, nil)
-			if out != nil || !errors.Is(err, refused) || len(h.claimed) != 1 || h.published != 0 || h.svc.unknown ||
+			if out != nil || !matchesRefusal(err, refused) || len(h.claimed) != 1 || h.published != 0 || h.svc.unknown ||
 				h.svc.known.Current != nil || h.svc.known.RefreshCount != 0 {
 				t.Fatal(out, err, h.claimed, h.published, h.svc.unknown)
 			}
@@ -364,7 +365,7 @@ func TestRefreshThatCrossesAfterTheCommitKeepsItKnown(t *testing.T) {
 		}
 	}
 	out, err := h.svc.refreshOnce(context.Background(), refreshCommand{}, nil)
-	if out != nil || !errors.Is(err, errUnavailable) || h.svc.unknown || h.svc.known.Current == nil || h.svc.known.RefreshCount != 1 {
+	if out != nil || !errors.As(err, new(*domain.WorkspaceFailure)) || h.svc.unknown || h.svc.known.Current == nil || h.svc.known.RefreshCount != 1 {
 		t.Fatal(out, err, h.svc.unknown, h.svc.known.RefreshCount)
 	}
 }
@@ -407,7 +408,7 @@ func TestRefreshPoisonsOnAnUnconfirmedReadback(t *testing.T) {
 			}
 			count := h.svc.known.RefreshCount
 			_, err := h.svc.refreshOnce(context.Background(), refreshCommand{}, nil)
-			if !errors.Is(err, errUnavailable) || !h.svc.unknown || h.svc.known.Current != nil ||
+			if !errors.As(err, new(*domain.WorkspaceFailure)) || !h.svc.unknown || h.svc.known.Current != nil ||
 				(name != "count" && h.svc.known.RefreshCount != count) {
 				t.Fatal(err, h.svc.unknown, h.svc.known.Current, h.svc.known.RefreshCount)
 			}
@@ -422,7 +423,7 @@ func TestRefreshReadsBackAfterItsCallerEnds(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	h.afterRenew = cancel
-	if _, err := h.svc.refreshOnce(ctx, refreshCommand{}, nil); !errors.Is(err, errUnavailable) {
+	if _, err := h.svc.refreshOnce(ctx, refreshCommand{}, nil); !errors.As(err, new(*domain.WorkspaceFailure)) {
 		t.Fatal(err)
 	}
 	if h.svc.known.RefreshCount != 1 || h.svc.unknown {
@@ -519,15 +520,15 @@ func TestRefreshTypesOnlyARefusalThatClaimedNothing(t *testing.T) {
 		claimed int
 		unknown bool
 	}{
-		"ended context": {ctx: dead, cause: errUnavailable, typed: true},
-		"retiring":      {edit: func(h *harness) { h.svc.retiring = true }, cause: errUnavailable, typed: true},
-		"withdrawn":     {edit: withdraw, cause: errUnavailable, typed: true},
+		"ended context": {ctx: dead, cause: workspace.Unavailable(), typed: true},
+		"retiring":      {edit: func(h *harness) { h.svc.retiring = true }, cause: workspace.Unavailable(), typed: true},
+		"withdrawn":     {edit: withdraw, cause: workspace.Unavailable(), typed: true},
 		"claim refused": {edit: func(h *harness) { h.refuse = taken }, cause: taken, typed: true},
-		"unknown root":  {edit: func(h *harness) { h.svc.unknown = true }, cause: errUnavailable, unknown: true},
+		"unknown root":  {edit: func(h *harness) { h.svc.unknown = true }, cause: workspace.Unavailable(), unknown: true},
 		"unknown and ended": {
 			edit:    func(h *harness) { h.svc.unknown = true },
 			ctx:     dead,
-			cause:   errUnavailable,
+			cause:   workspace.Unavailable(),
 			unknown: true,
 		},
 		"unknown, classified store": {
@@ -554,14 +555,14 @@ func TestRefreshTypesOnlyARefusalThatClaimedNothing(t *testing.T) {
 		"unknown effect": {edit: func(h *harness) { h.refuse = unconfirmed }, cause: unconfirmed},
 		"crossed at write": {
 			edit:    func(h *harness) { h.afterClaim = func() { withdraw(h) } },
-			cause:   errUnavailable,
+			cause:   workspace.Unavailable(),
 			claimed: 1,
 			unknown: true,
 		},
 		"failed write": {edit: func(h *harness) { h.renewErr = errStatus }, cause: errStatus, claimed: 1, unknown: true},
 		"crossed after": {
 			edit:    func(h *harness) { h.afterRenew = func() { withdraw(h) } },
-			cause:   errUnavailable,
+			cause:   workspace.Unavailable(),
 			claimed: 1,
 		},
 	} {
@@ -577,17 +578,17 @@ func TestRefreshTypesOnlyARefusalThatClaimedNothing(t *testing.T) {
 			out, err := h.svc.refreshOnce(ctx, refreshCommand{}, nil)
 			var refusal *domain.PublicationRefusal
 			var uncertain *domain.PublicationUncertain
-			if out != nil || !errors.Is(err, tc.cause) || errors.As(err, &refusal) != tc.typed || len(h.claimed) != tc.claimed ||
+			if out != nil || !matchesRefusal(err, tc.cause) || errors.As(err, &refusal) != tc.typed || len(h.claimed) != tc.claimed ||
 				errors.As(err, &uncertain) != tc.unknown || h.svc.unknown != tc.unknown {
 				t.Fatal(out, err, h.claimed)
 			}
-			if tc.typed && (refusal.Error() != tc.cause.Error() || refusal.Unwrap() != tc.cause) {
+			if tc.typed && (refusal.Error() != tc.cause.Error() || !matchesRefusal(refusal.Unwrap(), tc.cause)) {
 				t.Fatal("cause changed", refusal.Error())
 			}
 			if tc.unknown && uncertain.Claimed != (tc.claimed == 1) {
 				t.Fatal("whose write is not confirmed", uncertain.Claimed)
 			}
-			if tc.unknown && (uncertain.Error() != tc.cause.Error() || uncertain.Unwrap() != tc.cause) {
+			if tc.unknown && (uncertain.Error() != tc.cause.Error() || !matchesRefusal(uncertain.Unwrap(), tc.cause)) {
 				t.Fatal("cause changed", uncertain.Error())
 			}
 		})
@@ -778,7 +779,7 @@ func TestRefreshOwnerRequestWaitsThroughCancellation(t *testing.T) {
 			}
 			release()
 			<-k.done
-			if k.out != nil || !errors.Is(k.err, errUnavailable) || len(h.claimed) != 0 {
+			if k.out != nil || !errors.As(k.err, new(*domain.WorkspaceFailure)) || len(h.claimed) != 0 {
 				t.Fatal(k.out, k.err, h.claimed)
 			}
 		})
@@ -892,7 +893,7 @@ func TestRefreshPollEndingAfterItsClaimKeepsTheFailure(t *testing.T) {
 			}
 			out, err := h.svc.refreshOnce(context.Background(), refreshCommand{Bound: pollBound}, nil)
 			var uncertain *domain.PublicationUncertain
-			if out != nil || !errors.Is(err, tc.cause) || errors.As(err, &uncertain) != tc.unknown || h.svc.unknown != tc.unknown || len(h.claimed) != 1 {
+			if out != nil || !matchesRefusal(err, tc.cause) || errors.As(err, &uncertain) != tc.unknown || h.svc.unknown != tc.unknown || len(h.claimed) != 1 {
 				t.Fatal(out, err, h.svc.unknown, h.claimed)
 			}
 		})

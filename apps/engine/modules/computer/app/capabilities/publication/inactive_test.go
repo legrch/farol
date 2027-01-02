@@ -4,6 +4,8 @@ import (
 	"errors"
 	"math"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 func inactive(s *Capability, fence uint64) bool {
@@ -16,7 +18,7 @@ func inactive(s *Capability, fence uint64) bool {
 // once, and the last revision exhausts the fence permanently. A withdrawal is
 // refused as the Store is, and an activation as a crossed fence.
 func TestActivationFenceStatesAndTransitions(t *testing.T) {
-	refused := errUnavailable
+	refused := workspace.Unavailable()
 	g := newHarness(t).svc
 	if inactive(g, 0) || activate(g, 0) == nil || g.activation.Revision != 0 || g.activation.Active || g.activation.Exhausted {
 		t.Fatal("fresh fence admitted revision zero")
@@ -45,7 +47,7 @@ func TestActivationFenceStatesAndTransitions(t *testing.T) {
 	}
 	for range 2 {
 		next, err := g.withdraw()
-		if next != 0 || !errors.Is(err, refused) || !g.activation.Exhausted || g.activation.Active || g.activation.Revision != math.MaxUint64 {
+		if next != 0 || !matchesRefusal(err, refused) || !g.activation.Exhausted || g.activation.Active || g.activation.Revision != math.MaxUint64 {
 			t.Fatal("exhausted fence moved", next, err)
 		}
 	}

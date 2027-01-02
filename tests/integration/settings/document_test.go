@@ -286,15 +286,15 @@ func (d *desktop) start(ctx context.Context) settingscap.Status {
 	}
 	d.file = file
 	d.service = settingscap.New(settingscap.Deps{
-		BuildID:     "build",
-		Documents:   faults{file, d},
-		Held:        file.Held(),
-		Timers:      systemclock.System{},
-		History:     d,
-		Tasks:       d,
-		Delivery:    true,
-		WithTimeout: context.WithTimeout,
-		NewID:       func() string { return d.newID },
+		BuildID:   "build",
+		Documents: faults{file, d},
+		Held:      file.Held(),
+		Timers:    systemclock.System{},
+		History:   d,
+		Tasks:     d,
+		Delivery:  true,
+		Deadlines: systemclock.System{},
+		IDs:       fixtureIDs(func() string { return d.newID }),
 	})
 	loaded := d.service.Initialize(ctx, false).Status
 	d.service.Attach(d)

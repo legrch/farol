@@ -5,7 +5,7 @@ import "testing"
 func TestEnvironmentNamesTheRootBeforeHostAdmission(t *testing.T) {
 	c := New(Deps{})
 	c.Place("root", named{})
-	if name, ok := c.Root(); name != "root" || ok {
-		t.Fatal(name, ok)
+	if got := c.Root(); got.Directory != "root" || got.Known {
+		t.Fatal(got)
 	}
 }

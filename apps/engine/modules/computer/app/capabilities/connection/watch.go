@@ -79,8 +79,8 @@ func (s *Capability) look(ctx context.Context) (*WatchResult, <-chan struct{}, b
 	s.mu.Unlock()
 	seen := look{
 		Process:  s.deps.Starts.State(),
-		Busy:     s.deps.Busy(),
-		Reserved: s.deps.Taken(),
+		Busy:     s.deps.Slot.Busy(),
+		Reserved: s.deps.Reservation.Changing(),
 	}
 	view := s.deps.Resume.View(context.WithoutCancel(ctx))
 	seen.Folder, seen.Restoring = view.Check, view.Restoring

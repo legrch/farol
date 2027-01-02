@@ -11,17 +11,17 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	"github.com/legrch/farol/tests/support/computerfixture"
 	"github.com/legrch/farol/tests/support/files"
 	"github.com/legrch/farol/tests/support/memorygrants"
 	"github.com/legrch/farol/tests/support/workspacefixture"
+	"golang.org/x/sys/unix"
 )
 
 type clock struct {
@@ -36,12 +36,12 @@ type revokeAfterRead struct {
 	revoke func()
 }
 
-func (w revokeAfterRead) Read(ctx context.Context, r clientport.ReadParams) (*clientport.ReadResponse, error) {
+func (w revokeAfterRead) Read(ctx context.Context, r clientport.ReadParams) (*clientport.ReadResult, error) {
 	out, err := w.native.Read(ctx, r)
 	w.revoke()
 	return out, err
 }
-func (w revokeAfterRead) List(ctx context.Context, r clientport.ListParams) (*clientport.ListResponse, error) {
+func (w revokeAfterRead) List(ctx context.Context, r clientport.ListParams) (*clientport.ListResult, error) {
 	return w.native.List(ctx, r)
 }
 
@@ -76,7 +76,7 @@ func leased(t *testing.T, grants *memorygrants.Grants, native clientport.Workspa
 	}
 	service := workspacesvc.New(workspacesvc.Deps{
 		Clock: at,
-		Route: route.Current,
+		Route: computerfixture.Route(route.Current),
 	})
 	return service
 }

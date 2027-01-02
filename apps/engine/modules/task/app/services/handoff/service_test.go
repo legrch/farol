@@ -109,13 +109,13 @@ func (e *engine) over(slot capabilityport.HandoffSlot) *Service {
 		Budget:    handofffixture.Deadlines(),
 		Revisions: e,
 		Clock:     e,
-		WithDeadline: func(ctx context.Context, end time.Time) (context.Context, context.CancelFunc) {
+		Deadlines: serviceDeadline(func(ctx context.Context, end time.Time) (context.Context, context.CancelFunc) {
 			// The lease of the slot stands: only a look is cut short.
 			if end.Equal(leaseEnd) {
 				return context.WithCancel(ctx)
 			}
 			return e.within(ctx, end)
-		},
+		}),
 		Slot: slot,
 	})
 }
@@ -468,7 +468,7 @@ func served(t *testing.T, rights task.HandoffRights) *serving {
 		Revisions: e,
 		Clock:     e,
 		// The pause is that of no reader here.
-		WithDeadline: e.Compressed(10 * time.Second),
+		Deadlines: serviceDeadline(e.Compressed(10 * time.Second)),
 	}
 	return s
 }
@@ -563,7 +563,7 @@ func TestNewNeedsEveryPort(t *testing.T) {
 		"budget":         func(d *Deps) { d.Budget = nil },
 		"revisions":      func(d *Deps) { d.Revisions = nil },
 		"clock":          func(d *Deps) { d.Clock = nil },
-		"deadline":       func(d *Deps) { d.WithDeadline = nil },
+		"deadline":       func(d *Deps) { d.Deadlines = nil },
 		"missing client": func(d *Deps) { d.Slot.Client = "" },
 		"unknown client": func(d *Deps) { d.Slot.Client = "unknown" },
 		"slot":           func(d *Deps) { d.Slot = capabilityport.HandoffSlot{} },
@@ -1144,4 +1144,14 @@ func TestEachSlotKeepsItsOwnTasksAndOperationsAfterRestart(t *testing.T) {
 	if got, err := e.connector(task.ChatGPT).Operation(ctx, OperationQuery{OperationID: "interrupt"}); err != domain.ErrNotFound || got != nil {
 		t.Fatal("foreign stop", got, err)
 	}
+}
+
+type serviceDeadline func(context.Context, time.Time) (context.Context, context.CancelFunc)
+
+func (f serviceDeadline) WithDeadline(ctx context.Context, end time.Time) (context.Context, context.CancelFunc) {
+	return f(ctx, end)
+}
+
+func (serviceDeadline) WithTimeout(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, limit)
 }

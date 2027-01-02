@@ -47,13 +47,15 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // Gate is one non-recursive lock. TryLock takes it only when it is free and
@@ -78,8 +80,7 @@ type RWGate interface {
 // receipt's bytes. Identity, Clock and NewID are read when used, never at
 // construction. Timers bound a renewal readback and a bounded refresh, and
 // pace that refresh's wait for a gate.
-// Unavailable builds the one refusal and PublicationUnknown the outcome of a
-// publication whose Store effect may have happened. Native reports a native
+// Native reports a native
 // workspace, which Approval asks for when it is called.
 type Deps struct {
 	Effects    Gate
@@ -87,16 +88,14 @@ type Deps struct {
 	Fence      Gate
 	State      Gate
 
-	Claims             func(state Gate, revoked func() bool) (func(string) error, error)
-	Store              repoport.Publications
-	Codec              clientport.PublicationCodec
-	Identity           func() authority.PublicationIdentity
-	Clock              func() clock.Clock
-	Timers             clientport.Timers
-	NewID              func() (string, error)
-	Unavailable        func() error
-	PublicationUnknown func() error
-	Native             func() bool
+	Claims   capabilityport.ClaimsBuilder
+	Store    repoport.Publications
+	Codec    clientport.PublicationCodec
+	Identity capabilityport.PublicationIdentity
+	Clock    clientport.RootClock
+	Timers   clientport.Timers
+	IDs      clientport.IDs
+	Native   capabilityport.NativeSupport
 }
 
 // Capability is the root publication state of one backend lifetime.
@@ -106,16 +105,14 @@ type Capability struct {
 	fence      Gate
 	state      Gate
 
-	claims             func(string) error
-	store              repoport.Publications
-	codec              clientport.PublicationCodec
-	identity           func() authority.PublicationIdentity
-	clock              func() clock.Clock
-	timers             clientport.Timers
-	newID              func() (string, error)
-	unavailable        func() error
-	publicationUnknown func() error
-	native             func() bool
+	claims   capabilityport.Operations
+	store    repoport.Publications
+	codec    clientport.PublicationCodec
+	identity capabilityport.PublicationIdentity
+	clock    clientport.RootClock
+	timers   clientport.Timers
+	ids      clientport.IDs
+	native   capabilityport.NativeSupport
 
 	changed    chan struct{}
 	activation publication.Fence // guarded by fence
@@ -129,9 +126,6 @@ type Capability struct {
 	retiring bool
 }
 
-// revoked is read by the claim set with the State gate held.
-func (s *Capability) revoked() bool { return s.unknown }
-
 // errDependencies reports a Capability constructed without a required port.
 var errDependencies = errors.New("publication: missing dependency")
 
@@ -139,26 +133,27 @@ var errDependencies = errors.New("publication: missing dependency")
 // zero and no publication, and builds its claim set.
 func New(d Deps) (*Capability, error) {
 	if d.Effects == nil || d.Projection == nil || d.Fence == nil || d.State == nil || d.Claims == nil || d.Store == nil ||
-		d.Codec == nil || d.Identity == nil || d.Clock == nil || d.Timers == nil || d.NewID == nil || d.Unavailable == nil ||
-		d.PublicationUnknown == nil || d.Native == nil {
+		d.Codec == nil || d.Identity == nil || d.Clock == nil || d.Timers == nil || d.IDs == nil ||
+		d.Native == nil {
 		return nil, errDependencies
 	}
 	s := &Capability{
-		effects:            d.Effects,
-		projection:         d.Projection,
-		fence:              d.Fence,
-		state:              d.State,
-		store:              d.Store,
-		codec:              d.Codec,
-		identity:           d.Identity,
-		clock:              d.Clock,
-		timers:             d.Timers,
-		newID:              d.NewID,
-		unavailable:        d.Unavailable,
-		publicationUnknown: d.PublicationUnknown,
-		native:             d.Native,
+		effects:    d.Effects,
+		projection: d.Projection,
+		fence:      d.Fence,
+		state:      d.State,
+		store:      d.Store,
+		codec:      d.Codec,
+		identity:   d.Identity,
+		clock:      d.Clock,
+		timers:     d.Timers,
+		ids:        d.IDs,
+		native:     d.Native,
 	}
-	claims, err := d.Claims(d.State, s.revoked)
+	claims, err := d.Claims.BuildClaims(capabilityport.ClaimsParams{
+		State: d.State,
+		Root:  s,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -183,7 +178,7 @@ func (s *Capability) withdraw() (uint64, error) {
 	revision, ok := s.activation.Withdraw()
 	s.notify()
 	if !ok {
-		return 0, s.unavailable()
+		return 0, workspace.Unavailable()
 	}
 	return revision, nil
 }
@@ -268,11 +263,11 @@ func (s *Capability) withRenewalCurrent(ctx context.Context, scope *Renewal, ins
 	if scope != nil {
 		return scope.Owner.WithCurrent(ctx, func(binding *authority.Binding) error {
 			// The concrete host guard holds F and R here; never take them again.
-			id := s.identity()
+			id := s.identity.PublicationIdentity()
 			if binding == nil || s.unknown || s.activation.Withdrawing || s.renewals.get(scope.Host.Client) != scope || s.known == nil ||
 				s.known.Publication != scope.Publication || scope.Host.ProfileID != id.ProfileID ||
 				scope.Host.BackendGeneration != id.BackendGeneration {
-				return s.unavailable()
+				return workspace.Unavailable()
 			}
 			return inspect()
 		})
@@ -281,11 +276,30 @@ func (s *Capability) withRenewalCurrent(ctx context.Context, scope *Renewal, ins
 	defer s.fence.Unlock()
 	s.state.Lock()
 	defer s.state.Unlock()
-	p, id := s.known, s.identity()
+	p, id := s.known, s.identity.PublicationIdentity()
 	if ctx.Err() != nil || s.unknown || s.activation.Exhausted || s.activation.Withdrawing || p == nil ||
 		strconv.FormatUint(s.activation.Revision, 10) != p.Publication.Fence ||
 		p.Approval.OwnerID != id.OwnerID || p.Approval.ComputerID != id.ComputerID {
-		return s.unavailable()
+		return workspace.Unavailable()
 	}
 	return inspect()
+}
+
+// Builder connects a publication and its claim set under the publication state gate.
+type Builder struct {
+	Operations capabilityport.Operations
+	Set        *claimcap.Capability
+}
+
+func (b *Builder) BuildClaims(params capabilityport.ClaimsParams) (capabilityport.Operations, error) {
+	var err error
+	b.Set, err = claimcap.New(claimcap.Deps{
+		Gate:    params.State,
+		Revoked: params.Root,
+		Bar:     params.Root,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return b.Operations, nil
 }

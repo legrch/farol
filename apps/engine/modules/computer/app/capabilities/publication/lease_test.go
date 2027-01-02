@@ -92,7 +92,7 @@ func TestLeaseIsTakenOnlyForTheCurrentReceipt(t *testing.T) {
 			out, err := h.svc.Lease(ctx, record)
 			// Only an unknown root keeps its refusal untyped.
 			var refusal *domain.PublicationRefusal
-			if out != nil || !errors.Is(err, errUnavailable) || errors.As(err, &refusal) == (name == "unknown") || h.ownerReads != 0 {
+			if out != nil || !errors.As(err, new(*domain.WorkspaceFailure)) || errors.As(err, &refusal) == (name == "unknown") || h.ownerReads != 0 {
 				t.Fatal("lease taken", out, err)
 			}
 		})
@@ -178,7 +178,7 @@ func TestLeaseRefusesEachCrossedFact(t *testing.T) {
 			h := newLeasing(t)
 			lease := h.lease(t)
 			change(h)
-			if err := lease.WithCurrent(context.Background(), func(*authority.Approval) error { t.Fatal("inspected"); return nil }); err != errUnavailable {
+			if err := lease.WithCurrent(context.Background(), func(*authority.Approval) error { t.Fatal("inspected"); return nil }); !errors.As(err, new(*domain.WorkspaceFailure)) {
 				t.Fatal("accepted", err)
 			}
 		})
@@ -198,20 +198,20 @@ func TestLeaseRefusesBeforeTheStoreRead(t *testing.T) {
 		h := newLeasing(t)
 		h.svc.known.Publication = record
 		out, err := h.svc.lease(context.Background(), record)
-		if err != nil || out.WithCurrent(context.Background(), inspect) != errUnavailable || h.ownerReads != 0 {
+		if err != nil || !errors.As(out.WithCurrent(context.Background(), inspect), new(*domain.WorkspaceFailure)) || h.ownerReads != 0 {
 			t.Fatal(name, "read", err, h.ownerReads)
 		}
 	}
 	h := newLeasing(t)
 	lease := h.lease(t)
 	for _, err := range []error{lease.WithCurrent(nil, inspect), lease.WithCurrent(dead, inspect), lease.WithCurrent(context.Background(), nil)} {
-		if err != errUnavailable || h.ownerReads != 0 {
+		if !errors.As(err, new(*domain.WorkspaceFailure)) || h.ownerReads != 0 {
 			t.Fatal("dead call read the Store", err)
 		}
 	}
 	ctx, end := context.WithCancel(context.Background())
 	h.onOwner = func(context.Context) { end() }
-	if err := lease.WithCurrent(ctx, inspect); err != errUnavailable || h.ownerReads != 1 {
+	if err := lease.WithCurrent(ctx, inspect); !errors.As(err, new(*domain.WorkspaceFailure)) || h.ownerReads != 1 {
 		t.Fatal("ended context inspected", err)
 	}
 }

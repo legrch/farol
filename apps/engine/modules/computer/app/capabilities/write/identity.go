@@ -4,5 +4,5 @@ import clientport "github.com/legrch/farol/apps/engine/modules/computer/app/port
 
 // Identity is the root identity as it is now.
 func (c *Capability) Identity() clientport.ConnectorIdentity {
-	return c.d.Identity()
+	return c.d.Identity.Identity()
 }

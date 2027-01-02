@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -46,7 +47,7 @@ func TestSessionChecksTheLeaseBeforeProjecting(t *testing.T) {
 					return nil
 				},
 			})
-			if err != errUnavailable || selection.calls != wantCalls || h.ownerReads != 1 {
+			if !errors.As(err, new(*domain.WorkspaceFailure)) || selection.calls != wantCalls || h.ownerReads != 1 {
 				t.Fatal(err, selection.calls, h.ownerReads)
 			}
 		})

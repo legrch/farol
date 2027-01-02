@@ -117,7 +117,7 @@ func over(t *testing.T, records *settingscap.Capability) routed {
 		Records:   records,
 		Keys:      keys,
 		Process:   process{told},
-		Left:      func(context.Context) error { return nil },
+		Tunnel:    clientExit(func(context.Context) error { return nil }),
 	})
 	server := connect.NewServer()
 	typed := New(custodyHold, func(context.Context) (*computerv1.SettingsState, error) {
@@ -236,7 +236,7 @@ func records(t *testing.T) (*settingscap.Capability, *memory) {
 	owner := settingscap.New(settingscap.Deps{
 		Documents: file,
 		History:   file,
-		NewID:     func() string { return "00000000-0000-4000-8000-000000000001" },
+		IDs:       freshIDs(func() string { return "00000000-0000-4000-8000-000000000001" }),
 	})
 	out := owner
 	if out.Current(context.Background()) != nil {
