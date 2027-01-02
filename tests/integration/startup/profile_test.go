@@ -215,6 +215,26 @@ func TestEngineOpensItsOwnProfile(t *testing.T) {
 		stopped(t, next)
 	})
 
+	// The wait of the removal of old versions is longer than this run, so its
+	// end with the engine is what is seen here.
+	t.Run("the production state directory ends before the old versions go", func(t *testing.T) {
+		home := privateDirectory(t)
+		folder := filepath.Join(home, "Library", "Application Support", "io.github.legrch.farol")
+		state := filepath.Join(folder, "farol-state")
+		old := filepath.Join(folder, "installed-updates")
+		for _, directory := range []string{state, old} {
+			if err := os.MkdirAll(directory, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		engine := startEngine(t, binary, state, home, "host-1")
+		served(t, engine)
+		stopped(t, engine)
+		if _, err := os.Lstat(old); err != nil {
+			t.Fatal(err)
+		}
+	})
+
 	t.Run("two engines at once", func(t *testing.T) {
 		for range 5 {
 			state, home := privateDirectory(t), privateDirectory(t)

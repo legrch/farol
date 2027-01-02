@@ -10,6 +10,7 @@
 package profile
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -206,28 +207,46 @@ func (s *owner) appendDirectory(parent int, name string, private bool) error {
 	return nil
 }
 
+// check refuses a closed or failed qualification, then looks at the chain and
+// remembers a failure for every later caller.
 func (s *owner) check() error {
+	if err := s.standing(); err != nil {
+		return err
+	}
+	if err := s.look(); err != nil {
+		s.failure = classify(err)
+		return s.failure
+	}
+	return nil
+}
+
+// standing refuses a qualification that has already failed or is closed.
+func (s *owner) standing() error {
 	if s.failure != nil {
 		return s.failure
 	}
 	if s.closed {
 		return Fail(Unavailable)
 	}
-	reject := func(err error) error { s.failure = classify(err); return s.failure }
+	return nil
+}
+
+// look compares the retained chain with what is there now and remembers nothing.
+func (s *owner) look() error {
 	for _, d := range s.directories {
 		current, err := s.os.Stat(d.FD)
 		if err != nil {
-			return reject(err)
+			return err
 		}
 		if current != d.Meta || !DirectoryValid(current, s.uid, d.Private) {
-			return reject(Fail(Refused))
+			return Fail(Refused)
 		}
 		physical, err := s.os.PhysicalPath(d.FD)
 		if err != nil {
-			return reject(err)
+			return err
 		}
 		if physical != d.Path {
-			return reject(Fail(Refused))
+			return Fail(Refused)
 		}
 		var named Metadata
 		if d.Parent < 0 {
@@ -238,18 +257,18 @@ func (s *owner) check() error {
 			if err == nil {
 				up, upErr := s.os.StatEntry(d.FD, "..")
 				if upErr != nil {
-					return reject(upErr)
+					return upErr
 				}
 				if !Same(up, parent.Meta) {
-					return reject(Fail(Refused))
+					return Fail(Refused)
 				}
 			}
 		}
 		if err != nil {
-			return reject(err)
+			return err
 		}
 		if named != d.Meta {
-			return reject(Fail(Refused))
+			return Fail(Refused)
 		}
 	}
 	return nil
@@ -296,6 +315,51 @@ func (q *Qualified) TaskRoot() (root Root, err error) {
 		return root, err
 	}
 	return s.root(s.task), nil
+}
+
+// Open looks at the retained chain as Roots does and returns a new descriptor of
+// the one directory of it whose path is exactly path. It refuses a qualification
+// that is closed or has failed, but a failure of its own is not remembered: what
+// Open finds does not end the use of the profile by the other callers. The
+// caller closes the descriptor; it does not depend on the life of the
+// qualification.
+func (q *Qualified) Open(path string) (*os.File, error) {
+	if q == nil || q.owner == nil {
+		return nil, Fail(Unavailable)
+	}
+	s := q.owner
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.standing(); err != nil {
+		return nil, err
+	}
+	if err := s.look(); err != nil {
+		return nil, classify(err)
+	}
+	for _, d := range s.directories {
+		if d.Path != path {
+			continue
+		}
+		fd, err := s.os.OpenDirectory(d.FD, ".")
+		if err != nil {
+			return nil, classify(err)
+		}
+		if fd < 0 {
+			return nil, Fail(Refused)
+		}
+		opened, err := s.os.Stat(fd)
+		if err == nil && !Same(opened, d.Meta) {
+			err = Fail(Refused)
+		}
+		if err != nil {
+			if s.os.Close(fd) != nil {
+				return nil, Fail(CleanupUnknown)
+			}
+			return nil, classify(err)
+		}
+		return os.NewFile(uintptr(fd), path), nil
+	}
+	return nil, Fail(Refused)
 }
 
 // Close consumes only descriptors opened by this qualification, in reverse

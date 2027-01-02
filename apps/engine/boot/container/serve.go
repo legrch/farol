@@ -3,6 +3,7 @@ package container
 import (
 	"context"
 	"errors"
+	goruntime "runtime"
 
 	chatconversationpeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/conversation"
 	freshrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
@@ -13,7 +14,11 @@ import (
 	computerconversationpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/conversation"
 	shellclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	versionssvc "github.com/legrch/farol/apps/engine/modules/release/app/services/versions"
+	versionsjob "github.com/legrch/farol/apps/engine/modules/release/inbound/jobs/versions"
+	versionsrepo "github.com/legrch/farol/apps/engine/modules/release/infra/repos/versions"
 	tasklaunchcli "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
 	"github.com/legrch/farol/pkg/profile"
@@ -45,7 +50,17 @@ func NewNativeRuntime(ctx context.Context, launch computerlaunchcli.Launch[*task
 	if err := runtime.start(ctx, launch, generation); err != nil {
 		return nil, errors.Join(err, runtime.Close())
 	}
+	// start: the removal of old versions, once everything else has started.
+	runtime.removal = versionsjob.Start(runtime.lifetime.Context(), goruntime.GOOS, launch.Home, launch.StateDirectory, oldVersions(qualified))
 	return runtime, nil
+}
+
+// oldVersions composes the job that removes the old versions of one profile,
+// opened through the launch's qualified profile.
+func oldVersions(source versionsrepo.Source) func(folder string) *versionsjob.Job {
+	return func(folder string) *versionsjob.Job {
+		return versionsjob.New(versionssvc.New(complete(versionssvc.Deps{Versions: versionsrepo.New(source, folder)})), systemclock.System{})
+	}
 }
 
 // start runs the serve start in the order custody requires. A step opens a

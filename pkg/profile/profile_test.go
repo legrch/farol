@@ -4,6 +4,7 @@ import (
 	"errors"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -26,7 +27,12 @@ type profileDouble struct {
 	statErr  map[int]error
 	onOpen   func(int)
 	swap     map[profileEntry]int // entry replaced between its stat and its open
+	again    []int                // descriptors of "." of a retained directory
 }
+
+// againFrom is above every descriptor of a process, so closing the file that
+// Open returns over the double closes nothing real.
+const againFrom = 1 << 20
 
 var _ OS = (*profileDouble)(nil)
 
@@ -87,6 +93,17 @@ func (d *profileDouble) OpenRoot() (int, error) {
 	return 0, nil
 }
 func (d *profileDouble) OpenDirectory(parent int, name string) (int, error) {
+	if name == "." {
+		fd := againFrom + parent
+		if err := d.openErr[fd]; err != nil {
+			return -1, err
+		}
+		if _, set := d.metadata[fd]; !set {
+			d.metadata[fd] = d.metadata[parent]
+		}
+		d.again = append(d.again, fd)
+		return fd, nil
+	}
 	fd, ok := d.entries[profileEntry{parent, name}]
 	if !ok {
 		return -1, Fail(Unavailable)
@@ -458,4 +475,112 @@ func TestProfileRefusesAnEntryReplacedBetweenItsStatAndItsOpen(t *testing.T) {
 		requireProfileFailure(t, err, Refused)
 		requireExactProfileCleanup(t, d)
 	}
+}
+
+func TestProfileOpenReturnsADirectoryOfTheRetainedChain(t *testing.T) {
+	d, binding := newProfileDouble()
+	q, err := qualify(binding, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for fd, path := range d.paths {
+		file, err := q.Open(path)
+		if err != nil || file.Fd() != uintptr(againFrom+fd) {
+			t.Fatal(path, err)
+		}
+		// The double's descriptor is none of this process.
+		_ = file.Close()
+	}
+	for _, path := range []string{"", "/alternate", binding.Root + "/", binding.Root + "/missing"} {
+		file, err := q.Open(path)
+		requireProfileFailure(t, err, Refused)
+		if file != nil {
+			t.Fatal(path, "outside the chain was opened")
+		}
+	}
+	if len(d.closed) != 0 {
+		t.Fatal("Open closed a retained descriptor", d.closed)
+	}
+	if err := q.Close(); err != nil {
+		t.Fatal(err)
+	}
+	requireExactProfileCleanup(t, d)
+	_, err = q.Open(binding.Root)
+	requireProfileFailure(t, err, Unavailable)
+	for _, zero := range []*Qualified{nil, {}} {
+		_, err = zero.Open(binding.Root)
+		requireProfileFailure(t, err, Unavailable)
+	}
+}
+
+func TestProfileOpenRefusesAndClosesWhatItOpened(t *testing.T) {
+	const again = againFrom + 2
+	for _, tc := range []struct {
+		name   string
+		change func(*profileDouble)
+		code   Code
+		closed bool
+	}{
+		{"changed chain", func(d *profileDouble) { d.paths[1] = "/alternate" }, Refused, false},
+		{"open refused", func(d *profileDouble) { d.openErr[again] = Fail(Refused) }, Refused, false},
+		{"another inode", func(d *profileDouble) { m := d.metadata[2]; m.Inode += 100; d.metadata[again] = m }, Refused, true},
+		{"another device", func(d *profileDouble) { m := d.metadata[2]; m.Device++; d.metadata[again] = m }, Refused, true},
+		{"stat failed", func(d *profileDouble) { d.statErr[again] = errors.New("private raw diagnostic") }, Unavailable, true},
+		{"close unknown", func(d *profileDouble) {
+			d.statErr[again] = Fail(Refused)
+			d.closeErr[again] = errors.New("close outcome unknown")
+		}, CleanupUnknown, true},
+	} {
+		d, binding := newProfileDouble()
+		q, err := qualify(binding, d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tc.change(d)
+		file, err := q.Open(binding.Root)
+		if file != nil {
+			t.Fatal(tc.name, "returned a descriptor")
+		}
+		requireProfileFailure(t, err, tc.code)
+		want := []int(nil)
+		if tc.closed {
+			want = []int{again}
+		}
+		if !slices.Equal(d.closed, want) {
+			t.Fatal(tc.name, "closed", d.closed)
+		}
+		if err := q.Close(); err != nil {
+			t.Fatal(tc.name, err)
+		}
+	}
+}
+
+func TestProfileOpenRemembersNoFailureOfItsOwn(t *testing.T) {
+	d, binding := newProfileDouble()
+	q, err := qualify(binding, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.statErr[1] = errors.New("interrupted")
+	_, err = q.Open(binding.Root)
+	requireProfileFailure(t, err, Unavailable)
+	delete(d.statErr, 1)
+	if _, _, err := q.Roots(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.TaskRoot(); err != nil {
+		t.Fatal(err)
+	}
+	// A failure that Roots remembered refuses Open.
+	d.statErr[1] = errors.New("interrupted")
+	_, _, first := q.Roots()
+	requireProfileFailure(t, first, Unavailable)
+	delete(d.statErr, 1)
+	if _, err := q.Open(binding.Root); err != first {
+		t.Fatal("Open went past a remembered failure", err)
+	}
+	if err := q.Close(); err != nil {
+		t.Fatal(err)
+	}
+	requireExactProfileCleanup(t, d)
 }

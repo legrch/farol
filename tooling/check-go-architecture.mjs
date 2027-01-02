@@ -224,7 +224,8 @@ const words = new Set(
   refresher reverify runner send shared signature storage summarize summarizer
   trace transport validator vault window wire
     assembly lazy once tunnel folder envelope socket work uuid daemon agent agentpublication agentgrant candidate preview
-    origin recorders reach sparkle supervise walk scan change executable argument place report fault`
+    origin recorders reach sparkle supervise walk scan change executable argument place report fault
+    versions job`
     .trim()
     .split(/\s+/u),
 );
@@ -392,8 +393,8 @@ const serveOwners = new Map([
 ]);
 const bootLineBudget = 400;
 // ADR-0007: who may call a module. rpc is a described method, cli a command of the
-// program, peers a neighbour.
-const inboundKinds = new Set(["rpc", "cli", "peers"]);
+// program, jobs the engine's own schedule, peers a neighbour.
+const inboundKinds = new Set(["rpc", "cli", "jobs", "peers"]);
 // What no command reaches: a package of the engine or a kit that no command
 // imports, on any platform the engine is built for, is dead code. An exception names
 // its reason, and one that is no longer needed is refused too.
@@ -3059,9 +3060,16 @@ function localRule(from, to, target, source) {
         ["kit", "ipc", "generated", "framed"].includes(to.kind)
         ? null
         : "GO_RPC_DEPENDENCY";
+    // A job calls its own module's use case when its time has come.
+    if (from.layer === "jobs")
+      return (to.kind === "module" && ["app", "domain"].includes(to.layer)) ||
+        (to.kind === "kernel" && ["domain", "app"].includes(to.layer)) ||
+        to.kind === "kit"
+        ? null
+        : "GO_LAYER_DIRECTION";
     // Infrastructure may use stateless kits but never an inbound adapter.
     return ["module", "kernel", "ipc", "generated", "kit"].includes(to.kind) &&
-      !(to.kind === "module" && ["cli", "rpc"].includes(to.layer))
+      !(to.kind === "module" && ["cli", "jobs", "rpc"].includes(to.layer))
       ? null
       : "GO_LAYER_DIRECTION";
   }

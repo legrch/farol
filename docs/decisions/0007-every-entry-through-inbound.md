@@ -24,6 +24,7 @@ apps/engine/modules/<module>/
   inbound/
     rpc/<service>    a method described in api/proto
     cli/<command>    a command of the program (ADR-0003)
+    jobs/<topic>     what the engine does by itself on a schedule
     peers/<topic>    what a neighboring module may ask
   infra/             what the module itself asks: repos, clients, peers
 ```
@@ -48,8 +49,9 @@ apps/engine/modules/<module>/
 | `desktop/`    | `inbound/rpc/`   |
 | `infra/peer/` | `infra/peers/`   |
 
-A kind of caller that does not exist yet, a schedule for example, gets its folder
-with its first adapter and a change of the checker.
+A kind of caller that does not exist yet gets its folder with its first adapter
+and a change of the checker. A schedule has one, `inbound/jobs`: it imports its
+own module's `app` and `domain`, the kernel's and the kits.
 
 ## Not taken over yet
 

@@ -4,6 +4,7 @@ import (
 	freshrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
 	computerlaunchcli "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
 	shellclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
+	versionsjob "github.com/legrch/farol/apps/engine/modules/release/inbound/jobs/versions"
 	tasklaunchcli "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 	"github.com/legrch/farol/pkg/assembly"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
@@ -23,6 +24,8 @@ type container struct {
 	chats     chatOwners
 	computers computerOwners
 	tasks     taskOwners
+	// removal is the running removal of old versions, where this launch has one.
+	removal *versionsjob.Running
 }
 
 // complete reports every absent dependency before handing a module its inputs.
