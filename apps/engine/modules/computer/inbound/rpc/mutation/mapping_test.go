@@ -5,14 +5,15 @@ import (
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/encoding/protojson"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
-	"google.golang.org/protobuf/encoding/protojson"
+	"github.com/legrch/farol/gen/computer/v1"
 )
 
 // spelled is an answer as it leaves.
-func spelled(t *testing.T, out *computerv1.ConnectorMutationResponse) string {
+func spelled(t *testing.T, out *computer.ConnectorMutationResponse) string {
 	t.Helper()
 	data, err := protojson.MarshalOptions{EmitDefaultValues: true}.Marshal(out)
 	if err == nil {

@@ -13,14 +13,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/policy"
 	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
-	taskv1 "github.com/legrch/farol/gen/task/v1"
+	"github.com/legrch/farol/gen/task/v1"
 )
 
 const catalogueConfig = `{"defaultHarness":"codex","harnesses":{"codex":{"defaultModel":"z","models":{"z":{"model":"present","defaultEffort":"high"},"a":{"model":"missing"},"b":{"model":"present"}}}}}`
 const catalogueReady = `{"status":"ready","source":"model/list","scope":"fixture","observedAt":0,"models":[{"id":"one","model":"present","displayName":"First","hidden":true,"supportedEfforts":[]},{"id":"two","model":"present","displayName":"Second","hidden":false,"supportedEfforts":["high"]}]}`
 
 func described(owner Owner, config, catalogue, harness string) (*view, error) {
-	answer, err := New(owner).Describe(context.Background(), &taskv1.ModelCatalogueRequest{
+	answer, err := New(owner).Describe(context.Background(), &task.ModelCatalogueRequest{
 		Config:    []byte(config),
 		Catalogue: []byte(catalogue),
 		Harness:   harness,
@@ -158,7 +158,7 @@ func (d cancellingCatalogue) DecodeCatalogue(raw []byte) (codex.RuntimeCatalogue
 func TestCatalogueCancellationAndFailures(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	request := &taskv1.ModelCatalogueRequest{
+	request := &task.ModelCatalogueRequest{
 		Config:    []byte(catalogueConfig),
 		Catalogue: []byte(catalogueReady),
 		Harness:   "codex",

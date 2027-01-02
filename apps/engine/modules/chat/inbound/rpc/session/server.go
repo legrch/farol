@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/netgex/rpc"
 
 	sessionsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
-	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
+	"github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -35,7 +35,7 @@ func New(owner Owner) *Server {
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.
 func (s *Server) Register(server *connect.Server) {
-	chatv1connect.RegisterSessionServiceHandler(server, s)
+	chat.RegisterSessionServiceHandler(server, s)
 }
 
 // Methods are the desktop methods of the opened ones. owner is the one that the

@@ -10,16 +10,16 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // recorder answers every command and remembers what it was asked.
@@ -110,12 +110,12 @@ type (
 // shownState is the state of every answer as the desktop reads it.
 const shownState = `"state":{"sequence":"1","served":"none"}`
 
-func (r *recorder) state(ctx context.Context) (*computerv1.SettingsState, error) {
+func (r *recorder) state(ctx context.Context) (*computer.SettingsState, error) {
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
 	r.reads++
-	return &computerv1.SettingsState{
+	return &computer.SettingsState{
 		Sequence: "1",
 		Served:   "none",
 	}, r.lost
@@ -138,9 +138,9 @@ func over(t *testing.T, typed *Server, h hooks) map[string]envelope.Method {
 	server := connect.NewServer()
 	typed.Register(server)
 	methods, err := rpc.Bind(server, invocation.Name,
-		computerv1connect.ConnectionServiceStartProcedure, computerv1connect.ConnectionServiceStopProcedure,
-		computerv1connect.ConnectionServiceConnectProcedure, computerv1connect.ConnectionServiceSignalProcedure,
-		computerv1connect.ConnectionServiceResumeProcedure, computerv1connect.ConnectionServiceObserveProcedure)
+		computer.ConnectionServiceStartProcedure, computer.ConnectionServiceStopProcedure,
+		computer.ConnectionServiceConnectProcedure, computer.ConnectionServiceSignalProcedure,
+		computer.ConnectionServiceResumeProcedure, computer.ConnectionServiceObserveProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}

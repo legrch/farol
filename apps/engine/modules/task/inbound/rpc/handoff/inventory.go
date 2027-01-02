@@ -6,17 +6,17 @@ import (
 
 	ownersvc "github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	taskv1 "github.com/legrch/farol/gen/task/v1"
+	"github.com/legrch/farol/gen/task/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var inventorying = invocation.Call[wire.Empty, *taskv1.HandoffOwnedList]{
+var inventorying = invocation.Call[wire.Empty, *task.HandoffOwnedList]{
 	Response: "TaskHandoffOwnedList",
 	Ended:    ended[wire.Empty],
 }
 
 // List answers the tasks to their owner.
-func (o *Owner) List(ctx context.Context, _ *taskv1.HandoffOwnedListRequest) (*taskv1.HandoffOwnedList, error) {
+func (o *Owner) List(ctx context.Context, _ *task.HandoffOwnedListRequest) (*task.HandoffOwnedList, error) {
 	found, err := o.owned.ListHandoffs(ctx)
 	if err != nil {
 		return nil, err
@@ -24,10 +24,10 @@ func (o *Owner) List(ctx context.Context, _ *taskv1.HandoffOwnedListRequest) (*t
 	return inventory(found.Rows), nil
 }
 
-func inventory(rows []ownersvc.Row) *taskv1.HandoffOwnedList {
-	out := &taskv1.HandoffOwnedList{}
+func inventory(rows []ownersvc.Row) *task.HandoffOwnedList {
+	out := &task.HandoffOwnedList{}
 	for _, r := range rows {
-		row := &taskv1.HandoffOwnedRow{
+		row := &task.HandoffOwnedRow{
 			TaskId:            r.TaskID,
 			DispatchId:        optional(r.DispatchID),
 			Lifecycle:         string(r.Lifecycle),
@@ -41,7 +41,7 @@ func inventory(rows []ownersvc.Row) *taskv1.HandoffOwnedList {
 			ReleasedAt:        utc(r.ReleasedAt),
 		}
 		if target := r.Release; target.OperationID != "" {
-			row.Release = &taskv1.HandoffRelease{
+			row.Release = &task.HandoffRelease{
 				TaskId:      target.TaskID,
 				OperationId: target.OperationID,
 				Binding:     target.Binding,

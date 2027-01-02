@@ -7,7 +7,7 @@ import "computer/v1/document.proto";
 import "computer/v1/folder.proto";
 import "method/v1/name.proto";
 
-option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
+option go_package = "github.com/legrch/farol/gen/computer/v1;computer";
 
 // The settings document over its one writer. Every answer carries the document as
 // it then stands, and other contracts carry it in theirs.

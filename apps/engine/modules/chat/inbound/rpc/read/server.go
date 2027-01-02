@@ -15,8 +15,7 @@ import (
 
 	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
-	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
+	"github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -32,11 +31,11 @@ type Owner interface {
 // Mapping is how the adapters beside this one spell what they own. Composition
 // supplies it.
 type Mapping struct {
-	Prepare   func(*chatv1.TaskFacts, *readsvc.PreparePreviewCommand)
-	Submit    func(*chatv1.TaskFacts, *readsvc.SubmitPreviewCommand)
-	Configure func(*chatv1.ReadSubmit, *readsvc.SubmitPreviewCommand) error
+	Prepare   func(*chat.TaskFacts, *readsvc.PreparePreviewCommand)
+	Submit    func(*chat.TaskFacts, *readsvc.SubmitPreviewCommand)
+	Configure func(*chat.ReadSubmit, *readsvc.SubmitPreviewCommand) error
 	// Started is a turn and the model it was made for, as a start answers them.
-	Started func(*chatv1.TurnHandle, selection.Capture) *chatv1.TurnStarted
+	Started func(*chat.TurnHandle, selection.Capture) *chat.TurnStarted
 }
 
 // Server holds the one owner of the read-only task.
@@ -53,7 +52,7 @@ func New(reads Owner, mapping Mapping) *Server {
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.
 func (s *Server) Register(server *connect.Server) {
-	chatv1connect.RegisterReadServiceHandler(server, s)
+	chat.RegisterReadServiceHandler(server, s)
 }
 
 // Methods are the desktop methods of the opened ones. Preparation and discard

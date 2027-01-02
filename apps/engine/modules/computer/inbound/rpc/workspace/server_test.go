@@ -15,12 +15,14 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+	"google.golang.org/protobuf/reflect/protoreflect"
+
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/fake"
@@ -28,8 +30,6 @@ import (
 	"github.com/legrch/farol/tests/support/files"
 	"github.com/legrch/farol/tests/support/memorygrants"
 	"github.com/legrch/farol/tests/support/workspacefixture"
-	"github.com/legrch/netgex/rpc"
-	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 // opened binds every method of the service on a registry of its own, as boot does.
@@ -49,7 +49,7 @@ func opened(t *testing.T, interceptors ...connect.ServerInterceptor) map[string]
 }
 
 func workspaceMethods() protoreflect.MethodDescriptors {
-	return computerv1.File_computer_v1_workspace_proto.Services().ByName("WorkspaceService").Methods()
+	return computer.File_computer_v1_workspace_proto.Services().ByName("WorkspaceService").Methods()
 }
 
 // typed is what boot gives a connector of the opened methods.
@@ -112,7 +112,7 @@ func TestTheListRefusesOneNameForTwoMethodsAndAnAbsentMethod(t *testing.T) {
 		StreamType: connect.StreamTypeUnary,
 		Schema:     workspaceMethods().ByName("Read"),
 	}})
-	if opened, err := rpc.Bind(server, OuterName, computerv1connect.WorkspaceServiceReadProcedure, twin); opened != nil || err == nil || !strings.Contains(err.Error(), "computer.workspace.read") {
+	if opened, err := rpc.Bind(server, OuterName, computer.WorkspaceServiceReadProcedure, twin); opened != nil || err == nil || !strings.Contains(err.Error(), "computer.workspace.read") {
 		t.Error("one name for two methods", opened, err)
 	}
 	if opened, err := rpc.Bind(server, OuterName, "/farol.computer.v1.WorkspaceService/Absent"); opened != nil || err == nil {
@@ -164,7 +164,7 @@ func TestTheContractHasTheNamesOfTheWire(t *testing.T) {
 		"BootstrapResponse.complete":     {"boolean", false},
 		"BootstrapResponse.instructions": {"ComputerInstruction", true},
 	}
-	messages := computerv1.File_computer_v1_workspace_proto.Messages()
+	messages := computer.File_computer_v1_workspace_proto.Messages()
 	outcomes := map[protoreflect.Name]string{}
 	variants := messages.ByName("Instruction").Fields()
 	for i := range variants.Len() {

@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: task/v1/policy.proto
 
-package taskv1
+package task
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -373,7 +373,7 @@ const file_task_v1_policy_proto_rawDesc = "" +
 	"\x04view\x18\x02 \x01(\fR\x04view2\xec\x01\n" +
 	"\rPolicyService\x12h\n" +
 	"\aResolve\x12!.farol.task.v1.ModelPolicyRequest\x1a\".farol.task.v1.ModelPolicyResponse\"\x16\xca\xf3\x18\x12task.model.resolve\x12q\n" +
-	"\bDescribe\x12$.farol.task.v1.ModelCatalogueRequest\x1a%.farol.task.v1.ModelCatalogueResponse\"\x18\xca\xf3\x18\x14task.models.describeB,Z*github.com/legrch/farol/gen/task/v1;taskv1b\x06proto3"
+	"\bDescribe\x12$.farol.task.v1.ModelCatalogueRequest\x1a%.farol.task.v1.ModelCatalogueResponse\"\x18\xca\xf3\x18\x14task.models.describeB*Z(github.com/legrch/farol/gen/task/v1;taskb\x06proto3"
 
 var (
 	file_task_v1_policy_proto_rawDescOnce sync.Once

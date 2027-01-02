@@ -20,7 +20,7 @@ import (
 	identityclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/identity"
 	leaseclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
-	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
+	"github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -63,12 +63,12 @@ func methods(t *testing.T, service tasks) map[string]envelope.Method {
 	server := connect.NewServer()
 	New(service).Register(server)
 	opened, err := rpc.Bind(server, invocation.Name,
-		chatv1connect.RegistryServiceOpenProcedure, chatv1connect.RegistryServiceReadProcedure,
-		chatv1connect.RegistryServiceAdmitProcedure, chatv1connect.RegistryServiceCancelProcedure,
-		chatv1connect.RegistryServiceCancelledProcedure, chatv1connect.RegistryServiceObserveProcedure,
-		chatv1connect.RegistryServiceEditProcedure, chatv1connect.RegistryServiceCloseProcedure,
-		chatv1connect.RegistryServiceDrainProcedure, chatv1connect.RegistryServiceStepsProcedure,
-		chatv1connect.RegistryServiceRecoverContextsProcedure, chatv1connect.RegistryServiceDeleteContextProcedure)
+		chat.RegistryServiceOpenProcedure, chat.RegistryServiceReadProcedure,
+		chat.RegistryServiceAdmitProcedure, chat.RegistryServiceCancelProcedure,
+		chat.RegistryServiceCancelledProcedure, chat.RegistryServiceObserveProcedure,
+		chat.RegistryServiceEditProcedure, chat.RegistryServiceCloseProcedure,
+		chat.RegistryServiceDrainProcedure, chat.RegistryServiceStepsProcedure,
+		chat.RegistryServiceRecoverContextsProcedure, chat.RegistryServiceDeleteContextProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}

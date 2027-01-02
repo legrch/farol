@@ -9,12 +9,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	desktopenvelope "github.com/legrch/farol/pkg/envelope"
 )
 
-var listing = operation[wire.ComputerListRequest, *computerv1.ListResponse]{
+var listing = operation[wire.ComputerListRequest, *computer.ListResponse]{
 	name:     "List",
 	invalid:  "invalid_list_request",
 	departed: "native-workspace",
@@ -36,7 +36,7 @@ func List(opened map[string]rpc.Method) func(Calls, wire.Context) desktopenvelop
 }
 
 // List lists one folder under the lease of this operation.
-func (*Server) List(ctx context.Context, in *computerv1.ListRequest) (*computerv1.ListResponse, error) {
+func (*Server) List(ctx context.Context, in *computer.ListRequest) (*computer.ListResponse, error) {
 	call, err := callerOf(ctx)
 	if err != nil {
 		return nil, err
@@ -52,7 +52,7 @@ func (*Server) List(ctx context.Context, in *computerv1.ListRequest) (*computerv
 	if !workspace.Names(out.Entries) {
 		return nil, errInvalid
 	}
-	return &computerv1.ListResponse{
+	return &computer.ListResponse{
 		OwnerId:       in.GetOwnerId(),
 		SessionId:     in.GetSessionId(),
 		TaskId:        in.GetTaskId(),
@@ -71,11 +71,11 @@ func (*Server) List(ctx context.Context, in *computerv1.ListRequest) (*computerv
 
 // unshown is what an answer passed over, and nothing where it passed over
 // nothing: such an answer carries no counts.
-func unshown(counts folder.Unshown) *computerv1.Unshown {
+func unshown(counts folder.Unshown) *computer.Unshown {
 	if counts == (folder.Unshown{}) {
 		return nil
 	}
-	return &computerv1.Unshown{
+	return &computer.Unshown{
 		Links:        counts.Links,
 		HardLinks:    counts.HardLinks,
 		Special:      counts.Special,
@@ -86,7 +86,7 @@ func unshown(counts folder.Unshown) *computerv1.Unshown {
 	}
 }
 
-func listResult(out *computerv1.ListResponse) (any, error) {
+func listResult(out *computer.ListResponse) (any, error) {
 	entries, err := array(out.GetEntries())
 	if err != nil {
 		return nil, err
@@ -108,7 +108,7 @@ func listResult(out *computerv1.ListResponse) (any, error) {
 	}, nil
 }
 
-func unshownResult(counts *computerv1.Unshown) *wire.ComputerUnshown {
+func unshownResult(counts *computer.Unshown) *wire.ComputerUnshown {
 	if counts == nil {
 		return nil
 	}

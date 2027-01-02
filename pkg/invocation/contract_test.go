@@ -5,15 +5,16 @@ import (
 	"encoding/json"
 	"testing"
 
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
-	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/pkg/envelope"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/descriptorpb"
 	"google.golang.org/protobuf/types/dynamicpb"
+
+	"github.com/legrch/farol/gen/chat/v1"
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 const (
@@ -128,7 +129,7 @@ func panics(serve func()) (ended bool) {
 // A method that answers another message is found before it runs, also where that
 // message would fit.
 func TestAMethodThatAnswersAnotherMessageIsNotServed(t *testing.T) {
-	other := Call[wire.ChatOperationKey, *chatv1.OperationKey]{
+	other := Call[wire.ChatOperationKey, *chat.OperationKey]{
 		Request:  "ChatOperationKey",
 		Response: "ChatOperationKey",
 		Ended:    acknowledge.Ended,
@@ -148,7 +149,7 @@ func TestAMethodThatAnswersAnotherMessageIsNotServed(t *testing.T) {
 
 // A message that does not have the fields of its shape is served by nobody.
 func TestAContractThatDoesNotFitIsNotServed(t *testing.T) {
-	call := Call[wire.ChatOperationKey, *chatv1.OperationRecord]{
+	call := Call[wire.ChatOperationKey, *chat.OperationRecord]{
 		Request:  "ChatOperationKey",
 		Response: "ChatOperationKey",
 		Ended:    acknowledge.Ended,
@@ -162,7 +163,7 @@ func TestAContractThatDoesNotFitIsNotServed(t *testing.T) {
 			t.Error(name)
 		}
 	}
-	call.Result = func(out *chatv1.OperationRecord) (any, error) {
+	call.Result = func(out *chat.OperationRecord) (any, error) {
 		return wire.ChatOperationKey{OperationId: out.GetOperationId()}, nil
 	}
 	out, err := call.Effect(passed)(opened(t, &ledger{})).Handle(context.Background(), envelope.Request{
@@ -279,10 +280,10 @@ func TestRawJSONIsFoundBelowItsShape(t *testing.T) {
 
 // A method whose request lacks a member of the wire is found before it runs.
 func TestAMethodThatTakesAnotherRequestIsNotServed(t *testing.T) {
-	other := Call[wire.ChatEventsRequest, *chatv1.OperationRecord]{
+	other := Call[wire.ChatEventsRequest, *chat.OperationRecord]{
 		Request:  "ChatEventsRequest",
 		Response: "ChatOperationRecord",
-		Result:   func(*chatv1.OperationRecord) (any, error) { return nil, nil },
+		Result:   func(*chat.OperationRecord) (any, error) { return nil, nil },
 	}
 	service := &ledger{}
 	if !panics(func() { other.Read(passed)(opened(t, service)) }) || !panics(func() { other.MustFit(opened(t, service)) }) || service.calls != 0 {

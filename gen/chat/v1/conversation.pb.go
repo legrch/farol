@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: chat/v1/conversation.proto
 
-package chatv1
+package chat
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -218,7 +218,7 @@ const file_chat_v1_conversation_proto_rawDesc = "" +
 	"_dismissed2\xcc\x01\n" +
 	"\x13ConversationService\x12[\n" +
 	"\aRecover\x12\x1b.farol.chat.v1.SavedRecover\x1a\x14.farol.chat.v1.Saved\"\x1d\xca\xf3\x18\x19chat.conversation.recover\x12X\n" +
-	"\x06Remove\x12\x1a.farol.chat.v1.SavedRemove\x1a\x14.farol.chat.v1.Saved\"\x1c\xca\xf3\x18\x18chat.conversation.removeB,Z*github.com/legrch/farol/gen/chat/v1;chatv1b\x06proto3"
+	"\x06Remove\x12\x1a.farol.chat.v1.SavedRemove\x1a\x14.farol.chat.v1.Saved\"\x1c\xca\xf3\x18\x18chat.conversation.removeB*Z(github.com/legrch/farol/gen/chat/v1;chatb\x06proto3"
 
 var (
 	file_chat_v1_conversation_proto_rawDescOnce sync.Once

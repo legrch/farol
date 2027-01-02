@@ -6,7 +6,7 @@ import "computer/v1/folder.proto";
 import "computer/v1/document.proto";
 import "method/v1/name.proto";
 
-option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
+option go_package = "github.com/legrch/farol/gen/computer/v1;computer";
 
 // The change of the Computer's authority, and the holds that exclude one. Every
 // answer is done, refused (the change is not applied, or nothing is held) or

@@ -1947,8 +1947,7 @@ function classify(directory) {
     parts[0] === "gen" &&
     modules.has(parts[1]) &&
     parts[2] === "v1" &&
-    (parts.length === 3 ||
-      (parts.length === 4 && parts[3] === `${parts[1]}v1connect`))
+    parts.length === 3
   )
     return { kind: "contract", module: parts[1] };
   if (parts[0] === "pkg" && parts[1] === "ipc") return { kind: "ipc" };

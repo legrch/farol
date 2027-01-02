@@ -4,7 +4,7 @@ package farol.computer.v1;
 
 import "method/v1/name.proto";
 
-option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
+option go_package = "github.com/legrch/farol/gen/computer/v1;computer";
 
 // The connector's tunnel client as the desktop reads it: a probe of a file that
 // may become the client, and the state of the running one. No method configures,

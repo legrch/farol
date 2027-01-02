@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/exchange"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -25,36 +25,36 @@ func optional(text string) *string {
 
 // shown is the document an answer carries. The command is over, so a request
 // that ended meanwhile does not take its answer away.
-func (s *Server) shown(ctx context.Context) (*computerv1.SettingsState, error) {
+func (s *Server) shown(ctx context.Context) (*computer.SettingsState, error) {
 	return s.state(context.WithoutCancel(ctx))
 }
 
 // answered is the plain answer of one outcome.
-func (s *Server) answered(ctx context.Context, outcome connector.Outcome) (*computerv1.FolderAnswer, error) {
+func (s *Server) answered(ctx context.Context, outcome connector.Outcome) (*computer.FolderAnswer, error) {
 	state, err := s.shown(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return &computerv1.FolderAnswer{
+	return &computer.FolderAnswer{
 		Status: statuses[outcome.Status],
 		Code:   optional(outcome.Code),
 		State:  state,
 	}, nil
 }
 
-func (s *Server) mutated(ctx context.Context, outcome connector.Outcome, mutation *folder.Mutation, offered string) (*computerv1.FolderMutationAnswer, error) {
+func (s *Server) mutated(ctx context.Context, outcome connector.Outcome, mutation *folder.Mutation, offered string) (*computer.FolderMutationAnswer, error) {
 	state, err := s.shown(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := &computerv1.FolderMutationAnswer{
+	out := &computer.FolderMutationAnswer{
 		Status:  statuses[outcome.Status],
 		Code:    optional(outcome.Code),
 		State:   state,
 		Offered: optional(offered),
 	}
 	if mutation != nil {
-		out.Mutation = &computerv1.FolderMutation{
+		out.Mutation = &computer.FolderMutation{
 			OperationId:     mutation.OperationID,
 			WorkspaceId:     mutation.WorkspaceID,
 			RelativePath:    mutation.RelativePath,

@@ -4,18 +4,18 @@ import (
 	"context"
 
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var starting = invocation.Call[wire.ComputerConnectorStart, *computerv1.ConnectorStarted]{
+var starting = invocation.Call[wire.ComputerConnectorStart, *computer.ConnectorStarted]{
 	Response: "ComputerConnectorStarted",
 }
 
 // Start starts the connector, repairs it or makes the first start of a host
 // without a window. Only a start can be the folder flow's.
-func (s *Server) Start(ctx context.Context, in *computerv1.ConnectorStart) (*computerv1.ConnectorStarted, error) {
+func (s *Server) Start(ctx context.Context, in *computer.ConnectorStart) (*computer.ConnectorStarted, error) {
 	resume := in.GetResume()
 	if resume && in.GetKind() != "start" {
 		return nil, invocation.ErrRequest
@@ -29,7 +29,7 @@ func (s *Server) Start(ctx context.Context, in *computerv1.ConnectorStart) (*com
 	if err != nil {
 		return nil, err
 	}
-	return &computerv1.ConnectorStarted{
+	return &computer.ConnectorStarted{
 		Status:        statuses[result.Status],
 		Code:          optional(result.Code),
 		RetryAtMillis: millis(result.RetryAt),

@@ -14,8 +14,7 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -45,12 +44,12 @@ type Server struct {
 	approved Approved
 	folders  folders
 	// state is the settings document as its owner now shows it.
-	state func(context.Context) (*computerv1.SettingsState, error)
+	state func(context.Context) (*computer.SettingsState, error)
 	guide guide
 }
 
 // New returns the server over the owners, whose answers carry what state reads.
-func New(approved Approved, folders folders, state func(context.Context) (*computerv1.SettingsState, error), guided guide) *Server {
+func New(approved Approved, folders folders, state func(context.Context) (*computer.SettingsState, error), guided guide) *Server {
 	return &Server{
 		approved: approved,
 		folders:  folders,
@@ -62,7 +61,7 @@ func New(approved Approved, folders folders, state func(context.Context) (*compu
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.
 func (s *Server) Register(server *connect.Server) {
-	computerv1connect.RegisterFolderServiceHandler(server, s)
+	computer.RegisterFolderServiceHandler(server, s)
 }
 
 // Methods are the desktop methods of the opened ones. claim spends an effect's

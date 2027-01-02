@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: chat/v1/operation.proto
 
-package chatv1
+package chat
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -474,7 +474,7 @@ const file_chat_v1_operation_proto_rawDesc = "" +
 	"\x10OperationService\x12\\\n" +
 	"\x04Read\x12\x1c.farol.chat.v1.OperationRead\x1a\x1d.farol.chat.v1.OperationFound\"\x17\xca\xf3\x18\x13chat.operation.read\x12j\n" +
 	"\vAcknowledge\x12\x1b.farol.chat.v1.OperationKey\x1a\x1e.farol.chat.v1.OperationRecord\"\x1e\xca\xf3\x18\x1achat.operation.acknowledge\x12i\n" +
-	"\aRecover\x12\x1f.farol.chat.v1.OperationRecover\x1a!.farol.chat.v1.OperationRecovered\"\x1a\xca\xf3\x18\x16chat.operation.recoverB,Z*github.com/legrch/farol/gen/chat/v1;chatv1b\x06proto3"
+	"\aRecover\x12\x1f.farol.chat.v1.OperationRecover\x1a!.farol.chat.v1.OperationRecovered\"\x1a\xca\xf3\x18\x16chat.operation.recoverB*Z(github.com/legrch/farol/gen/chat/v1;chatb\x06proto3"
 
 var (
 	file_chat_v1_operation_proto_rawDescOnce sync.Once

@@ -6,9 +6,10 @@ package workspace
 
 import (
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
-	"github.com/legrch/farol/pkg/invocation"
 	"google.golang.org/protobuf/reflect/protoreflect"
+
+	"github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/pkg/invocation"
 )
 
 // Server holds nothing: what a call may use comes with that call.
@@ -22,7 +23,7 @@ func New() *Server {
 // Register puts the service on server. That publishes no method: boot lists the
 // procedures it opens.
 func (s *Server) Register(server *connect.Server) {
-	computerv1connect.RegisterWorkspaceServiceHandler(server, s)
+	computer.RegisterWorkspaceServiceHandler(server, s)
 }
 
 // OuterName is the name the contract gives method for the desktop, or "" when

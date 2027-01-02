@@ -29,7 +29,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	processrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/process"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/tests/support/computerfixture"
 )
@@ -175,7 +175,7 @@ func processReadWire(slot *connectorSlot, in wire.ComputerConnectorProcessRead, 
 	if slot == nil {
 		return nil, connectorProcessUnknown()
 	}
-	var request computerv1.ConnectorProcessRead
+	var request computer.ConnectorProcessRead
 	data, err := json.Marshal(in)
 	if err == nil {
 		err = protojson.Unmarshal(data, &request)

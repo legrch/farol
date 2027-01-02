@@ -6,11 +6,12 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	"github.com/legrch/farol/gen/task/v1/taskv1connect"
+	"github.com/legrch/farol/gen/task/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 type answering struct {
@@ -28,7 +29,7 @@ func call(t *testing.T, discovery Discovery, request envelope.Request) *envelope
 	t.Helper()
 	server := connect.NewServer()
 	New(discovery).Register(server)
-	opened, err := rpc.Bind(server, invocation.Name, taskv1connect.CodexServiceDiscoverProcedure)
+	opened, err := rpc.Bind(server, invocation.Name, task.CodexServiceDiscoverProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}

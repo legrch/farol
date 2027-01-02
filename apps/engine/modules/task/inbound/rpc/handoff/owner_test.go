@@ -10,7 +10,7 @@ import (
 	ownersvc "github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/gen/task/v1/taskv1connect"
+	taskv1 "github.com/legrch/farol/gen/task/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -40,7 +40,7 @@ func (o *ownerScript) StopHandoff(_ context.Context, c ownersvc.StopHandoffComma
 
 // ownerMethods opens the owner's server as boot does.
 func ownerMethods(owned Owned) map[string]envelope.Method {
-	return served(NewOwner(owned).Register, OwnerMethods, taskv1connect.OwnerServiceListProcedure, taskv1connect.OwnerServiceReleaseProcedure, taskv1connect.OwnerServiceStopProcedure)
+	return served(NewOwner(owned).Register, OwnerMethods, taskv1.OwnerServiceListProcedure, taskv1.OwnerServiceReleaseProcedure, taskv1.OwnerServiceStopProcedure)
 }
 
 func callOwner(t *testing.T, owned Owned, name, operation string, body any) *envelope.Outcome {

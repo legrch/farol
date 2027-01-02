@@ -19,8 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -124,16 +123,16 @@ func over(t *testing.T, records *settingscap.Capability) routed {
 		Tunnel:    clientExit(func(context.Context) error { return nil }),
 	})
 	server := connect.NewServer()
-	typed := New(custodyHold, func(context.Context) (*computerv1.SettingsState, error) {
+	typed := New(custodyHold, func(context.Context) (*computer.SettingsState, error) {
 		*reads++
-		return &computerv1.SettingsState{
+		return &computer.SettingsState{
 			Sequence: "1",
 			Served:   "none",
 		}, *lost
 	})
 	typed.Register(server)
-	opened, err := rpc.Bind(server, invocation.Name, computerv1connect.CustodyServiceConfigureProcedure,
-		computerv1connect.CustodyServiceSettleProcedure)
+	opened, err := rpc.Bind(server, invocation.Name, computer.CustodyServiceConfigureProcedure,
+		computer.CustodyServiceSettleProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}

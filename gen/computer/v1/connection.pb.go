@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: computer/v1/connection.proto
 
-package computerv1
+package computer
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -1798,7 +1798,7 @@ const file_computer_v1_connection_proto_rawDesc = "" +
 	"\aConnect\x12#.farol.computer.v1.ConnectorConnect\x1a%.farol.computer.v1.ConnectorConnected\"\x1e\xca\xf3\x18\x1acomputer.connector.connect\x12r\n" +
 	"\x06Signal\x12\".farol.computer.v1.ConnectorSignal\x1a%.farol.computer.v1.ConnectorSignalled\"\x1d\xca\xf3\x18\x19computer.connector.signal\x12i\n" +
 	"\x06Resume\x12\x1f.farol.computer.v1.ResumeSignal\x1a\".farol.computer.v1.ResumeSignalled\"\x1a\xca\xf3\x18\x16computer.resume.signal\x12t\n" +
-	"\aObserve\x12#.farol.computer.v1.ConnectorObserve\x1a$.farol.computer.v1.ConnectorObserved\"\x1e\xca\xf3\x18\x1acomputer.connector.observeB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
+	"\aObserve\x12#.farol.computer.v1.ConnectorObserve\x1a$.farol.computer.v1.ConnectorObserved\"\x1e\xca\xf3\x18\x1acomputer.connector.observeB2Z0github.com/legrch/farol/gen/computer/v1;computerb\x06proto3"
 
 var (
 	file_computer_v1_connection_proto_rawDescOnce sync.Once

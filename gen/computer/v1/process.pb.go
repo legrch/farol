@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: computer/v1/process.proto
 
-package computerv1
+package computer
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -1202,7 +1202,7 @@ const file_computer_v1_process_proto_rawDesc = "" +
 	"\x04Read\x12'.farol.computer.v1.ConnectorProcessRead\x1a).farol.computer.v1.ConnectorProcessResult\"\x19\xca\xf3\x18\x15computer.process.read\x12s\n" +
 	"\x04List\x12'.farol.computer.v1.ConnectorProcessList\x1a'.farol.computer.v1.ConnectorProcessJobs\"\x19\xca\xf3\x18\x15computer.process.list\x12y\n" +
 	"\x05Input\x12(.farol.computer.v1.ConnectorProcessInput\x1a*.farol.computer.v1.ConnectorProcessWritten\"\x1a\xca\xf3\x18\x16computer.process.input\x12~\n" +
-	"\x06Cancel\x12).farol.computer.v1.ConnectorProcessCancel\x1a,.farol.computer.v1.ConnectorProcessCancelled\"\x1b\xca\xf3\x18\x17computer.process.cancelB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
+	"\x06Cancel\x12).farol.computer.v1.ConnectorProcessCancel\x1a,.farol.computer.v1.ConnectorProcessCancelled\"\x1b\xca\xf3\x18\x17computer.process.cancelB2Z0github.com/legrch/farol/gen/computer/v1;computerb\x06proto3"
 
 var (
 	file_computer_v1_process_proto_rawDescOnce sync.Once

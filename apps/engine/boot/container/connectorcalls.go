@@ -18,8 +18,7 @@ import (
 	mutationrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/mutation"
 	ownerrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/owner"
 	processrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/process"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -28,18 +27,18 @@ import (
 // ConnectionCalls is the connector's life. An answer with the settings carries
 // what state reads. The claim spends a command's
 // operation ID. A desktop that is gone abandons what a start waits for.
-func ConnectionCalls(linked *connectioncap.Capability, state func(context.Context) (*computerv1.SettingsState, error),
+func ConnectionCalls(linked *connectioncap.Capability, state func(context.Context) (*computer.SettingsState, error),
 	claim func(string) error) invocation.Group {
 	abandon := func() { linked.Abandon(context.Background()) }
 	return invocation.Group{
 		Register: func(server *connect.Server) { connectionrpc.New(linked, state).Register(server) },
 		Procedures: []string{
-			computerv1connect.ConnectionServiceStartProcedure,
-			computerv1connect.ConnectionServiceStopProcedure,
-			computerv1connect.ConnectionServiceConnectProcedure,
-			computerv1connect.ConnectionServiceSignalProcedure,
-			computerv1connect.ConnectionServiceResumeProcedure,
-			computerv1connect.ConnectionServiceObserveProcedure,
+			computer.ConnectionServiceStartProcedure,
+			computer.ConnectionServiceStopProcedure,
+			computer.ConnectionServiceConnectProcedure,
+			computer.ConnectionServiceSignalProcedure,
+			computer.ConnectionServiceResumeProcedure,
+			computer.ConnectionServiceObserveProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{connectionrpc.Methods(opened, claim, abandon)}
@@ -53,9 +52,9 @@ func ConnectorCalls[A any](attached *sessioncap.Capability[A]) invocation.Group 
 	return invocation.Group{
 		Register: func(server *connect.Server) { connectorrpc.New(attached, nil).Register(server) },
 		Procedures: []string{
-			computerv1connect.ConnectorServiceHealthProcedure,
-			computerv1connect.ConnectorServicePollingProcedure,
-			computerv1connect.ConnectorServiceObserveVerificationProcedure,
+			computer.ConnectorServiceHealthProcedure,
+			computer.ConnectorServicePollingProcedure,
+			computer.ConnectorServiceObserveVerificationProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{envelope.When(attached != nil, func() map[string]envelope.Method { return connectorrpc.Methods(opened) })}
@@ -69,7 +68,7 @@ func SlotConnectorCalls[A any](attached *sessioncap.Capability[A], slot sessionc
 	return invocation.Open(invocation.Group{
 		Register: func(server *connect.Server) { connectorrpc.New(attached, slot).Register(server) },
 		Procedures: []string{
-			computerv1connect.ConnectorServiceObserveVerificationProcedure,
+			computer.ConnectorServiceObserveVerificationProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{connectorrpc.Methods(opened)}
@@ -84,10 +83,10 @@ func MutationCalls(commands func() *mutationsvc.Service, slot capabilityport.Slo
 			mutationrpc.New(func() mutationsvc.Slotted { return mutationsvc.For(commands(), slot) }, slot, check).Register(server)
 		},
 		Procedures: []string{
-			computerv1connect.MutationServiceWriteProcedure,
-			computerv1connect.MutationServiceEditProcedure,
-			computerv1connect.MutationServiceRemoveProcedure,
-			computerv1connect.MutationServiceReadProcedure,
+			computer.MutationServiceWriteProcedure,
+			computer.MutationServiceEditProcedure,
+			computer.MutationServiceRemoveProcedure,
+			computer.MutationServiceReadProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{mutationrpc.Methods(opened)}
@@ -108,11 +107,11 @@ func ProcessCalls(commands func() *processsvc.Service, slot capabilityport.Slot,
 			processrpc.New(func() processsvc.Slotted { return processsvc.For(commands(), slot, selected) }, slot, check).Register(server)
 		},
 		Procedures: []string{
-			computerv1connect.ProcessServiceStartProcedure,
-			computerv1connect.ProcessServiceReadProcedure,
-			computerv1connect.ProcessServiceInputProcedure,
-			computerv1connect.ProcessServiceListProcedure,
-			computerv1connect.ProcessServiceCancelProcedure,
+			computer.ProcessServiceStartProcedure,
+			computer.ProcessServiceReadProcedure,
+			computer.ProcessServiceInputProcedure,
+			computer.ProcessServiceListProcedure,
+			computer.ProcessServiceCancelProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{processrpc.Methods(opened)}
@@ -134,7 +133,7 @@ func OwnedCommandCalls(c *Connector) invocation.Group {
 	}))
 	return invocation.Group{
 		Register:   func(server *connect.Server) { ownerrpc.New(commands).Register(server) },
-		Procedures: []string{computerv1connect.OwnerServiceListProcedure, computerv1connect.OwnerServiceStopProcedure},
+		Procedures: []string{computer.OwnerServiceListProcedure, computer.OwnerServiceStopProcedure},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{ownerrpc.Methods(opened)}
 		},

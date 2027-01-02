@@ -6,12 +6,12 @@ import (
 	tasksvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var finishing = invocation.Call[wire.ChatTaskFinish, *chatv1.TaskFinished]{
+var finishing = invocation.Call[wire.ChatTaskFinish, *chat.TaskFinished]{
 	Response: "ChatTaskFinished",
 	Ended:    left[wire.ChatTaskFinish],
 }
@@ -19,7 +19,7 @@ var finishing = invocation.Call[wire.ChatTaskFinish, *chatv1.TaskFinished]{
 // Finish keeps how the page of a granted Send ended. Each of the three things it
 // keeps has its own answer. A count too large for int64 becomes negative, which
 // no record holds.
-func (s *Server) Finish(ctx context.Context, in *chatv1.TaskFinish) (*chatv1.TaskFinished, error) {
+func (s *Server) Finish(ctx context.Context, in *chat.TaskFinish) (*chat.TaskFinished, error) {
 	command := tasksvc.FinishTaskCommand{
 		ID:         in.GetOperationId(),
 		State:      operation.State(in.GetState()),
@@ -37,7 +37,7 @@ func (s *Server) Finish(ctx context.Context, in *chatv1.TaskFinish) (*chatv1.Tas
 	if err != nil {
 		return nil, err
 	}
-	out := &chatv1.TaskFinished{Removed: answer.Removed}
+	out := &chat.TaskFinished{Removed: answer.Removed}
 	if answer.Saved != nil {
 		out.Saved = s.mapping.Saved(*answer.Saved)
 	}

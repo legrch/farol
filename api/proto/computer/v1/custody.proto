@@ -5,7 +5,7 @@ package farol.computer.v1;
 import "computer/v1/document.proto";
 import "method/v1/name.proto";
 
-option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
+option go_package = "github.com/legrch/farol/gen/computer/v1;computer";
 
 // The connector's control plane key. Every answer is
 // done, refused or unknown and carries the settings as they then stand; none

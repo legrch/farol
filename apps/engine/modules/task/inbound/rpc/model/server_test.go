@@ -14,7 +14,7 @@ import (
 	"github.com/legrch/netgex/rpc"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/gen/task/v1/taskv1connect"
+	"github.com/legrch/farol/gen/task/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -35,7 +35,7 @@ func TestEmptyEffect(t *testing.T) {
 	server := connect.NewServer()
 	var service owner
 	New(&service).Register(server)
-	opened, err := rpc.Bind(server, invocation.Name, taskv1connect.ModelServiceRollbackProcedure)
+	opened, err := rpc.Bind(server, invocation.Name, task.ModelServiceRollbackProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}

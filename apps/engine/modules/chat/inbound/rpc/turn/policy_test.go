@@ -8,13 +8,13 @@ import (
 	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
 func mappedPolicy(t *testing.T, policy wire.ChatModelPolicy, profiles []wire.ChatBrowserModelProfile) (selection.TaskPolicy, []selection.BrowserProfile, error) {
 	t.Helper()
-	in := &chatv1.TurnStart{}
+	in := &chat.TurnStart{}
 	if err := contract(map[string]any{
 		"policy":   policy,
 		"profiles": profiles,
@@ -169,7 +169,7 @@ func TestChatModelPolicyKeepsEveryMappedValue(t *testing.T) {
 }
 
 func TestConfigureReadOnlyAppliesAnAdmittedQuestion(t *testing.T) {
-	in := &chatv1.ReadSubmit{}
+	in := &chat.ReadSubmit{}
 	source := startModel()
 	if err := contract(map[string]any{
 		"policy":   source.Policy,

@@ -12,7 +12,7 @@ import (
 	policysvc "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/policy"
 	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
-	"github.com/legrch/farol/gen/task/v1/taskv1connect"
+	"github.com/legrch/farol/gen/task/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -36,7 +36,7 @@ func served(t *testing.T, owner Owner) map[string]envelope.Method {
 	t.Helper()
 	server := connect.NewServer()
 	New(owner).Register(server)
-	opened, err := rpc.Bind(server, invocation.Name, taskv1connect.PolicyServiceResolveProcedure, taskv1connect.PolicyServiceDescribeProcedure)
+	opened, err := rpc.Bind(server, invocation.Name, task.PolicyServiceResolveProcedure, task.PolicyServiceDescribeProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}

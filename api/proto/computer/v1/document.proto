@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package farol.computer.v1;
 
-option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
+option go_package = "github.com/legrch/farol/gen/computer/v1;computer";
 
 // One change: its kind, the clock, the revision it was decided over where that
 // matters, and the raw JSON of its input.

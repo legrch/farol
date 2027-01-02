@@ -11,7 +11,7 @@ import (
 
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -49,7 +49,7 @@ func served(t *testing.T, owner *recorder) map[string]envelope.Method {
 	server := connect.NewServer()
 	New(owner, owner).Register(server)
 	opened, err := rpc.Bind(server, invocation.Name,
-		computerv1connect.TunnelServiceProbeProcedure, computerv1connect.TunnelServiceObserveProcedure)
+		computer.TunnelServiceProbeProcedure, computer.TunnelServiceObserveProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}

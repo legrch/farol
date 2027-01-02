@@ -3,21 +3,21 @@ package lifecycle
 import (
 	"context"
 
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var observing = invocation.Call[wire.Empty, *computerv1.MemberState]{
+var observing = invocation.Call[wire.Empty, *computer.MemberState]{
 	Response: "ComputerMemberState",
 	Ended:    ended[wire.Empty],
 }
 
 // Observe is the waiting read by which a Stop reaches the member.
-func (s *Server) Observe(ctx context.Context, _ *computerv1.MemberObserveRequest) (*computerv1.MemberState, error) {
+func (s *Server) Observe(ctx context.Context, _ *computer.MemberObserveRequest) (*computer.MemberState, error) {
 	now, err := s.member.WatchStop(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return &computerv1.MemberState{Stopping: now.Stopping}, nil
+	return &computer.MemberState{Stopping: now.Stopping}, nil
 }

@@ -3,12 +3,12 @@ package task
 import (
 	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
 // facts maps what only the desktop knows.
-func facts(in *chatv1.TaskFacts) task.Facts {
+func facts(in *chat.TaskFacts) task.Facts {
 	out := task.Facts{Build: in.GetBuildId()}
 	held := in.GetSettings()
 	if held == nil {
@@ -35,18 +35,18 @@ func facts(in *chatv1.TaskFacts) task.Facts {
 }
 
 // PrepareRead and SubmitRead apply the same desktop facts to both read commands.
-func PrepareRead(in *chatv1.TaskFacts, cmd *readsvc.PreparePreviewCommand) {
+func PrepareRead(in *chat.TaskFacts, cmd *readsvc.PreparePreviewCommand) {
 	cmd.Facts = facts(in)
 }
 
-func SubmitRead(in *chatv1.TaskFacts, cmd *readsvc.SubmitPreviewCommand) {
+func SubmitRead(in *chat.TaskFacts, cmd *readsvc.SubmitPreviewCommand) {
 	cmd.Facts = facts(in)
 }
 
-func files(held []task.File) []*chatv1.TaskFile {
-	out := make([]*chatv1.TaskFile, 0, len(held))
+func files(held []task.File) []*chat.TaskFile {
+	out := make([]*chat.TaskFile, 0, len(held))
 	for _, file := range held {
-		out = append(out, &chatv1.TaskFile{
+		out = append(out, &chat.TaskFile{
 			Name:       file.Name,
 			MimeType:   file.MIME,
 			Bytes:      uint64(file.Bytes),

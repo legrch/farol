@@ -13,7 +13,7 @@ import (
 
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -40,7 +40,7 @@ func New(owner Owner) *Server {
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.
 func (s *Server) Register(server *connect.Server) {
-	computerv1connect.RegisterSettingsServiceHandler(server, s)
+	computer.RegisterSettingsServiceHandler(server, s)
 }
 
 // Methods are the desktop methods of the opened ones. claim spends an effect's

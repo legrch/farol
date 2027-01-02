@@ -11,7 +11,7 @@ import (
 	"github.com/legrch/netgex/rpc"
 
 	retirementsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/retirement"
-	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
+	"github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -35,7 +35,7 @@ func New(owner Retirement) *Server {
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.
 func (s *Server) Register(server *connect.Server) {
-	chatv1connect.RegisterRetirementServiceHandler(server, s)
+	chat.RegisterRetirementServiceHandler(server, s)
 }
 
 // Methods are the desktop methods of the opened ones. Both run beside the other

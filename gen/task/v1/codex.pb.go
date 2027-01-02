@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: task/v1/codex.proto
 
-package taskv1
+package task
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -362,7 +362,7 @@ const file_task_v1_codex_proto_rawDesc = "" +
 	"\fCodexService\x12a\n" +
 	"\bDiscover\x12\x1c.farol.task.v1.CodexDiscover\x1a\x1e.farol.task.v1.CodexDiscovered\"\x17\xca\xf3\x18\x13task.codex.discover2q\n" +
 	"\fModelService\x12a\n" +
-	"\bRollback\x12\x1c.farol.task.v1.ModelRollback\x1a\x1e.farol.task.v1.ModelRolledBack\"\x17\xca\xf3\x18\x13task.model.rollbackB,Z*github.com/legrch/farol/gen/task/v1;taskv1b\x06proto3"
+	"\bRollback\x12\x1c.farol.task.v1.ModelRollback\x1a\x1e.farol.task.v1.ModelRolledBack\"\x17\xca\xf3\x18\x13task.model.rollbackB*Z(github.com/legrch/farol/gen/task/v1;taskb\x06proto3"
 
 var (
 	file_task_v1_codex_proto_rawDescOnce sync.Once

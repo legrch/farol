@@ -4,21 +4,21 @@ import (
 	"context"
 	"strconv"
 
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var listing = invocation.Call[wire.Empty, *computerv1.OwnedCommands]{Response: "ComputerOwnedCommands"}
+var listing = invocation.Call[wire.Empty, *computer.OwnedCommands]{Response: "ComputerOwnedCommands"}
 
-func (s *Server) List(ctx context.Context, _ *computerv1.OwnedCommandsRequest) (*computerv1.OwnedCommands, error) {
+func (s *Server) List(ctx context.Context, _ *computer.OwnedCommandsRequest) (*computer.OwnedCommands, error) {
 	result, err := s.processes.ListProcesses(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := &computerv1.OwnedCommands{More: result.More}
+	out := &computer.OwnedCommands{More: result.More}
 	for _, cmd := range result.Commands {
-		out.Commands = append(out.Commands, &computerv1.OwnedCommand{
+		out.Commands = append(out.Commands, &computer.OwnedCommand{
 			CommandId: cmd.OperationID,
 			Client:    optional(cmd.Client.Stored()),
 			Text:      optional(cmd.Text),

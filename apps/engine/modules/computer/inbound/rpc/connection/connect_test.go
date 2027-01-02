@@ -10,7 +10,7 @@ import (
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -91,7 +91,7 @@ func TestAConnectReachesItsOwnerWhole(t *testing.T) {
 func TestTheMessageGivesUpItsKey(t *testing.T) {
 	for _, fails := range []error{nil, errors.New("lost")} {
 		key := marker
-		in := &computerv1.ConnectorConnect{
+		in := &computer.ConnectorConnect{
 			TunnelId:   "t",
 			Revision:   1,
 			ComputerId: "desktop",

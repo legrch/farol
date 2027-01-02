@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: computer/v1/browse.proto
 
-package computerv1
+package computer
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -251,7 +251,7 @@ const file_computer_v1_browse_proto_rawDesc = "" +
 	"\x06device\x18\x02 \x01(\tR\x06device\x12\x14\n" +
 	"\x05inode\x18\x03 \x01(\tR\x05inode2\x8c\x01\n" +
 	"\rBrowseService\x12{\n" +
-	"\fListSettings\x12&.farol.computer.v1.SettingsListRequest\x1a'.farol.computer.v1.SettingsListResponse\"\x1a\xca\xf3\x18\x16computer.settings.listB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
+	"\fListSettings\x12&.farol.computer.v1.SettingsListRequest\x1a'.farol.computer.v1.SettingsListResponse\"\x1a\xca\xf3\x18\x16computer.settings.listB2Z0github.com/legrch/farol/gen/computer/v1;computerb\x06proto3"
 
 var (
 	file_computer_v1_browse_proto_rawDescOnce sync.Once

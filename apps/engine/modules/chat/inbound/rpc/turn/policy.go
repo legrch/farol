@@ -5,13 +5,13 @@ import (
 
 	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/chat/v1"
 )
 
 var errModelSelectionInvalid = errors.New("chat_model_selection_invalid")
 
 // ConfigureRead admits the model question before the read adapter hashes it.
-func ConfigureRead(in *chatv1.ReadSubmit, cmd *readsvc.SubmitPreviewCommand) error {
+func ConfigureRead(in *chat.ReadSubmit, cmd *readsvc.SubmitPreviewCommand) error {
 	policy, profiles, err := modelPolicy(in.GetPolicy(), in.GetProfiles())
 	if err != nil {
 		return err
@@ -21,7 +21,7 @@ func ConfigureRead(in *chatv1.ReadSubmit, cmd *readsvc.SubmitPreviewCommand) err
 }
 
 // Reject duplicate names before a map can silently overwrite them.
-func modelPolicy(policy *chatv1.TurnModelPolicy, sourceProfiles []*chatv1.TurnModelProfile) (selection.TaskPolicy, []selection.BrowserProfile, error) {
+func modelPolicy(policy *chat.TurnModelPolicy, sourceProfiles []*chat.TurnModelProfile) (selection.TaskPolicy, []selection.BrowserProfile, error) {
 	p := selection.TaskPolicy{
 		DefaultHarness: policy.GetDefaultHarness(),
 		Harnesses:      make(map[string]selection.TaskHarness),

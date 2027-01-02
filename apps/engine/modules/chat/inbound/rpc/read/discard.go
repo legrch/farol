@@ -4,17 +4,17 @@ import (
 	"context"
 
 	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var discarding = invocation.Call[wire.ChatReadonlyDiscard, *chatv1.ReadDiscarded]{
+var discarding = invocation.Call[wire.ChatReadonlyDiscard, *chat.ReadDiscarded]{
 	Response: "ChatReadonlyDiscarded",
 }
 
 // Discard gives a preview up.
-func (s *Server) Discard(ctx context.Context, in *chatv1.ReadDiscard) (*chatv1.ReadDiscarded, error) {
+func (s *Server) Discard(ctx context.Context, in *chat.ReadDiscard) (*chat.ReadDiscarded, error) {
 	if _, err := named(ctx); err != nil {
 		return nil, err
 	}
@@ -22,7 +22,7 @@ func (s *Server) Discard(ctx context.Context, in *chatv1.ReadDiscard) (*chatv1.R
 	if err != nil {
 		return nil, err
 	}
-	answer := &chatv1.ReadDiscarded{
+	answer := &chat.ReadDiscarded{
 		OperationId: out.ID,
 		Next:        out.Next,
 	}

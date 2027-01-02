@@ -14,7 +14,7 @@ import (
 
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -47,7 +47,7 @@ func New(tunnels tunnels, checker Checker) *Server {
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.
 func (s *Server) Register(server *connect.Server) {
-	computerv1connect.RegisterTunnelServiceHandler(server, s)
+	computer.RegisterTunnelServiceHandler(server, s)
 }
 
 // Methods are the desktop methods of the opened ones. An observation may wait for

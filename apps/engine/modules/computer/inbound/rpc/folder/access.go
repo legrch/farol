@@ -6,22 +6,22 @@ import (
 
 	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var guiding = invocation.Call[wire.FolderGuideRequest, *computerv1.FolderGuideAnswer]{
+var guiding = invocation.Call[wire.FolderGuideRequest, *computer.FolderGuideAnswer]{
 	Replay:   func(in *wire.FolderGuideRequest) bool { return in.Commands != nil && *in.Commands == "none" },
 	Response: "FolderGuideAnswer",
 }
 
-var watching = invocation.Call[wire.FolderObserveGuideRequest, *computerv1.FolderGuideAnswer]{
+var watching = invocation.Call[wire.FolderObserveGuideRequest, *computer.FolderGuideAnswer]{
 	Response: "FolderGuideAnswer",
 }
 
 // Guide binds the operation the desktop can later observe to the ID spent by Once.
-func (s *Server) Guide(ctx context.Context, in *computerv1.FolderGuideRequest) (*computerv1.FolderGuideAnswer, error) {
+func (s *Server) Guide(ctx context.Context, in *computer.FolderGuideRequest) (*computer.FolderGuideAnswer, error) {
 	if in.GetOperationId() == "" || in.GetOperationId() != invocation.Operation(ctx) || s.guide == nil ||
 		!validContinuation(in) {
 		return nil, invocation.ErrRequest
@@ -34,7 +34,7 @@ func (s *Server) Guide(ctx context.Context, in *computerv1.FolderGuideRequest) (
 }
 
 // Preserve the distinction between an omitted continuation and an invalid one.
-func validContinuation(in *computerv1.FolderGuideRequest) bool {
+func validContinuation(in *computer.FolderGuideRequest) bool {
 	if in.Continues == nil {
 		return in.PreviousRuntime == nil
 	}
@@ -42,7 +42,7 @@ func validContinuation(in *computerv1.FolderGuideRequest) bool {
 		(in.PreviousRuntime == nil || in.GetPreviousRuntime() != "")
 }
 
-func choices(in *computerv1.FolderGuideRequest) access.Request {
+func choices(in *computer.FolderGuideRequest) access.Request {
 	return access.Request{
 		OperationID:         in.GetOperationId(),
 		WorkspaceID:         in.GetWorkspaceId(),
@@ -65,8 +65,8 @@ func choices(in *computerv1.FolderGuideRequest) access.Request {
 	}
 }
 
-func progress(answer access.Answer) *computerv1.FolderGuideAnswer {
-	return &computerv1.FolderGuideAnswer{
+func progress(answer access.Answer) *computer.FolderGuideAnswer {
+	return &computer.FolderGuideAnswer{
 		Status:      "done",
 		OperationId: answer.OperationID,
 		State:       answer.State,

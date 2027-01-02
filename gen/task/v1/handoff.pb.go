@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: task/v1/handoff.proto
 
-package taskv1
+package task
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -2203,7 +2203,7 @@ const file_task_v1_handoff_proto_rawDesc = "" +
 	"\fOwnerService\x12d\n" +
 	"\x04List\x12&.farol.task.v1.HandoffOwnedListRequest\x1a\x1f.farol.task.v1.HandoffOwnedList\"\x13\xca\xf3\x18\x0ftask.owner.list\x12`\n" +
 	"\aRelease\x12\x1d.farol.task.v1.HandoffRelease\x1a\x1e.farol.task.v1.HandoffReleased\"\x16\xca\xf3\x18\x12task.owner.release\x12V\n" +
-	"\x04Stop\x12\x1a.farol.task.v1.HandoffStop\x1a\x1d.farol.task.v1.HandoffStopped\"\x13\xca\xf3\x18\x0ftask.owner.stopB,Z*github.com/legrch/farol/gen/task/v1;taskv1b\x06proto3"
+	"\x04Stop\x12\x1a.farol.task.v1.HandoffStop\x1a\x1d.farol.task.v1.HandoffStopped\"\x13\xca\xf3\x18\x0ftask.owner.stopB*Z(github.com/legrch/farol/gen/task/v1;taskb\x06proto3"
 
 var (
 	file_task_v1_handoff_proto_rawDescOnce sync.Once

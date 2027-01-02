@@ -8,12 +8,12 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
 // asRead is a read of the wire as the operations log asks about it.
-func asRead(body wire.ComputerReadRequest) *computerv1.ReadRequest {
+func asRead(body wire.ComputerReadRequest) *computer.ReadRequest {
 	mustUint := func(value string) uint64 {
 		number, err := strconv.ParseUint(value, 10, 64)
 		if err != nil {
@@ -21,7 +21,7 @@ func asRead(body wire.ComputerReadRequest) *computerv1.ReadRequest {
 		}
 		return number
 	}
-	return &computerv1.ReadRequest{
+	return &computer.ReadRequest{
 		OwnerId:       body.OwnerId,
 		SessionId:     body.SessionId,
 		TaskId:        body.TaskId,
@@ -77,18 +77,18 @@ func TestAuthorizeAsksNobodyAboutAnotherRead(t *testing.T) {
 		asked++
 		return contract, nil
 	}
-	for name, change := range map[string]func(*computerv1.ReadRequest){
-		"owner":           func(in *computerv1.ReadRequest) { in.OwnerId = "" },
-		"session":         func(in *computerv1.ReadRequest) { in.SessionId = "a b" },
-		"task":            func(in *computerv1.ReadRequest) { in.TaskId = "" },
-		"participant":     func(in *computerv1.ReadRequest) { in.ParticipantId = "" },
-		"turn":            func(in *computerv1.ReadRequest) { in.TurnId = "" },
-		"call":            func(in *computerv1.ReadRequest) { in.CallId = strings.Repeat("c", 129) },
-		"workspace":       func(in *computerv1.ReadRequest) { in.WorkspaceId = "../w" },
-		"no path":         func(in *computerv1.ReadRequest) { in.RelativePath = "" },
-		"long path":       func(in *computerv1.ReadRequest) { in.RelativePath = strings.Repeat("p", 4097) },
-		"unwritable path": func(in *computerv1.ReadRequest) { in.RelativePath = "\xff" },
-		"a part":          func(in *computerv1.ReadRequest) { in.Range = &computerv1.ReadRange{Length: 4} },
+	for name, change := range map[string]func(*computer.ReadRequest){
+		"owner":           func(in *computer.ReadRequest) { in.OwnerId = "" },
+		"session":         func(in *computer.ReadRequest) { in.SessionId = "a b" },
+		"task":            func(in *computer.ReadRequest) { in.TaskId = "" },
+		"participant":     func(in *computer.ReadRequest) { in.ParticipantId = "" },
+		"turn":            func(in *computer.ReadRequest) { in.TurnId = "" },
+		"call":            func(in *computer.ReadRequest) { in.CallId = strings.Repeat("c", 129) },
+		"workspace":       func(in *computer.ReadRequest) { in.WorkspaceId = "../w" },
+		"no path":         func(in *computer.ReadRequest) { in.RelativePath = "" },
+		"long path":       func(in *computer.ReadRequest) { in.RelativePath = strings.Repeat("p", 4097) },
+		"unwritable path": func(in *computer.ReadRequest) { in.RelativePath = "\xff" },
+		"a part":          func(in *computer.ReadRequest) { in.Range = &computer.ReadRange{Length: 4} },
 	} {
 		in := asRead(body)
 		change(in)

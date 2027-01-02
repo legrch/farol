@@ -8,13 +8,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var starting = invocation.Call[wire.ChatStart, *chatv1.TurnStarted]{
+var starting = invocation.Call[wire.ChatStart, *chat.TurnStarted]{
 	Response: "ChatStarted",
 	Ended:    unstarted,
 }
@@ -32,7 +32,7 @@ func unstarted(*wire.ChatStart) error {
 // Start admits the first turn for an account observation. The trusted host calls
 // it only after the owner explicitly confirms its retained account observation.
 // What is refused here spends no operation.
-func (s *Server) Start(ctx context.Context, in *chatv1.TurnStart) (*chatv1.TurnStarted, error) {
+func (s *Server) Start(ctx context.Context, in *chat.TurnStart) (*chat.TurnStarted, error) {
 	operation := invocation.Operation(ctx)
 	if !envelope.ValidID(operation) {
 		return nil, capabilityport.ErrOperationRefused
@@ -71,11 +71,11 @@ func (s *Server) Start(ctx context.Context, in *chatv1.TurnStart) (*chatv1.TurnS
 
 // Started is a turn and the model it was made for, as a start answers them; boot
 // gives it to the read-only task, whose Send makes such a turn too.
-func Started(running *chatv1.TurnHandle, capture selection.Capture) *chatv1.TurnStarted {
+func Started(running *chat.TurnHandle, capture selection.Capture) *chat.TurnStarted {
 	// The resolution is of the captured selection.
 	resolution := capture.Resolution
 	resolution.Resolved = capture.Selection
-	return &chatv1.TurnStarted{
+	return &chat.TurnStarted{
 		Handle:     running,
 		Selection:  selected(capture.Selection),
 		Resolution: resolved(resolution),

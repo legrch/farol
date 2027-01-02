@@ -26,7 +26,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	taskapprovalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -133,7 +133,7 @@ func (o *computerOwners) supportOver(log computercapabilityport.RetainedLog) fun
 func BrowseCalls(folders *browsesvc.Service) invocation.Group {
 	return invocation.Group{
 		Register:   func(server *connect.Server) { browserpc.New(folders).Register(server) },
-		Procedures: []string{computerv1connect.BrowseServiceListSettingsProcedure},
+		Procedures: []string{computer.BrowseServiceListSettingsProcedure},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{browserpc.Methods(opened)}
 		},
@@ -148,11 +148,11 @@ func TypedCalls() (workspacerpc.Typed, error) {
 	server := connect.NewServer()
 	workspacerpc.New().Register(server)
 	opened, err := rpc.Bind(server, workspacerpc.OuterName,
-		computerv1connect.WorkspaceServiceReadProcedure,
-		computerv1connect.WorkspaceServiceListProcedure,
-		computerv1connect.WorkspaceServiceSearchProcedure,
-		computerv1connect.WorkspaceServiceCatalogueProcedure,
-		computerv1connect.WorkspaceServiceBootstrapProcedure,
+		computer.WorkspaceServiceReadProcedure,
+		computer.WorkspaceServiceListProcedure,
+		computer.WorkspaceServiceSearchProcedure,
+		computer.WorkspaceServiceCatalogueProcedure,
+		computer.WorkspaceServiceBootstrapProcedure,
 	)
 	if err != nil {
 		return workspacerpc.Typed{}, err

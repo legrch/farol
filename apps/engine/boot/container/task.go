@@ -55,7 +55,7 @@ import (
 	childrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/child"
 	scratchrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/scratch"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
-	"github.com/legrch/farol/gen/task/v1/taskv1connect"
+	taskv1 "github.com/legrch/farol/gen/task/v1"
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -280,7 +280,7 @@ func (a *taskArea) handoff(measured func() *sourcepeer.Controls) (*handoffcap.Ca
 func CodexCalls(discovery codexrpc.Discovery) invocation.Group {
 	return invocation.Group{
 		Register:   func(server *connect.Server) { codexrpc.New(discovery).Register(server) },
-		Procedures: []string{taskv1connect.CodexServiceDiscoverProcedure},
+		Procedures: []string{taskv1.CodexServiceDiscoverProcedure},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{codexrpc.Methods(opened)}
 		},
@@ -291,7 +291,7 @@ func CodexCalls(discovery codexrpc.Discovery) invocation.Group {
 func PolicyCalls(holder policyrpc.Owner) invocation.Group {
 	return invocation.Group{
 		Register:   func(server *connect.Server) { policyrpc.New(holder).Register(server) },
-		Procedures: []string{taskv1connect.PolicyServiceResolveProcedure, taskv1connect.PolicyServiceDescribeProcedure},
+		Procedures: []string{taskv1.PolicyServiceResolveProcedure, taskv1.PolicyServiceDescribeProcedure},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{policyrpc.Methods(opened)}
 		},
@@ -302,7 +302,7 @@ func PolicyCalls(holder policyrpc.Owner) invocation.Group {
 func ModelCalls(holder *modelsvc.Service, claim func(string) error) invocation.Group {
 	return invocation.Group{
 		Register:   func(server *connect.Server) { modelrpc.New(holder).Register(server) },
-		Procedures: []string{taskv1connect.ModelServiceRollbackProcedure},
+		Procedures: []string{taskv1.ModelServiceRollbackProcedure},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{envelope.When(holder != nil, func() map[string]envelope.Method { return modelrpc.Methods(opened, claim) })}
 		},
@@ -315,11 +315,11 @@ func HandoffCalls(tasks *handoffsvc.Service) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { handoffrpc.New(tasks).Register(server) },
 		Procedures: []string{
-			taskv1connect.HandoffServiceCatalogueProcedure, taskv1connect.HandoffServiceListProcedure,
-			taskv1connect.HandoffServiceStatusProcedure, taskv1connect.HandoffServiceResultProcedure,
-			taskv1connect.HandoffServiceOperationProcedure, taskv1connect.HandoffServiceCreateProcedure,
-			taskv1connect.HandoffServiceMessageProcedure, taskv1connect.HandoffServiceContinueProcedure,
-			taskv1connect.HandoffServiceStopProcedure,
+			taskv1.HandoffServiceCatalogueProcedure, taskv1.HandoffServiceListProcedure,
+			taskv1.HandoffServiceStatusProcedure, taskv1.HandoffServiceResultProcedure,
+			taskv1.HandoffServiceOperationProcedure, taskv1.HandoffServiceCreateProcedure,
+			taskv1.HandoffServiceMessageProcedure, taskv1.HandoffServiceContinueProcedure,
+			taskv1.HandoffServiceStopProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return handoffrpc.Methods(opened, handoffsvc.Rights(tasks))
@@ -331,7 +331,7 @@ func HandoffCalls(tasks *handoffsvc.Service) invocation.Group {
 func HandoffOwnerCalls(owned *ownersvc.Service) invocation.Group {
 	return invocation.Group{
 		Register:   func(server *connect.Server) { handoffrpc.NewOwner(owned).Register(server) },
-		Procedures: []string{taskv1connect.OwnerServiceListProcedure, taskv1connect.OwnerServiceReleaseProcedure, taskv1connect.OwnerServiceStopProcedure},
+		Procedures: []string{taskv1.OwnerServiceListProcedure, taskv1.OwnerServiceReleaseProcedure, taskv1.OwnerServiceStopProcedure},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{envelope.When(owned != nil, func() map[string]envelope.Method { return handoffrpc.OwnerMethods(opened) })}
 		},

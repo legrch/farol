@@ -6,14 +6,14 @@ import (
 	registrysvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
 var observing = altered[wire.TaskRegistryObserve]()
 
 // Observe takes exactly one fact about a task.
-func (s *Server) Observe(ctx context.Context, in *chatv1.RegistryObserve) (*chatv1.RegistryChange, error) {
+func (s *Server) Observe(ctx context.Context, in *chat.RegistryObserve) (*chat.RegistryChange, error) {
 	cmd, ok := fact(in)
 	if !ok {
 		return nil, errRequest
@@ -27,7 +27,7 @@ func (s *Server) Observe(ctx context.Context, in *chatv1.RegistryObserve) (*chat
 
 // fact reads the one fact of a request; a request with none or with two has no
 // meaning.
-func fact(in *chatv1.RegistryObserve) (registrysvc.ObserveTaskCommand, bool) {
+func fact(in *chat.RegistryObserve) (registrysvc.ObserveTaskCommand, bool) {
 	cmd := registrysvc.ObserveTaskCommand{
 		ID:     in.GetTaskId(),
 		TurnID: in.GetTurnId(),
@@ -54,7 +54,7 @@ func fact(in *chatv1.RegistryObserve) (registrysvc.ObserveTaskCommand, bool) {
 	return cmd, facts == 1
 }
 
-func continuity(observed *chatv1.RegistryContext) *conversation.ContextSummary {
+func continuity(observed *chat.RegistryContext) *conversation.ContextSummary {
 	return &conversation.ContextSummary{
 		Presence: conversation.Reported,
 		Epoch:    observed.GetEpoch(),

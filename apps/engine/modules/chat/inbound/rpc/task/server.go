@@ -19,8 +19,7 @@ import (
 	tasksvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
-	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
+	"github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -29,9 +28,9 @@ import (
 // supplies it.
 type Mapping struct {
 	// Record is an operation as the ledger's file holds it.
-	Record func(operation.Record) *chatv1.OperationRecord
+	Record func(operation.Record) *chat.OperationRecord
 	// Saved is what is known of the conversation.
-	Saved func(conversation.Known) *chatv1.Saved
+	Saved func(conversation.Known) *chat.Saved
 }
 
 type tasks interface {
@@ -59,7 +58,7 @@ func New(tasks tasks, mapping Mapping) *Server {
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.
 func (s *Server) Register(server *connect.Server) {
-	chatv1connect.RegisterTaskServiceHandler(server, s)
+	chat.RegisterTaskServiceHandler(server, s)
 }
 
 // Methods are the desktop methods of the opened ones. An effect carries an

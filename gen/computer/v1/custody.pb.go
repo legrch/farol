@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: computer/v1/custody.proto
 
-package computerv1
+package computer
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -264,7 +264,7 @@ const file_computer_v1_custody_proto_rawDesc = "" +
 	"\a_storedJ\x04\b\x06\x10\t2\xef\x01\n" +
 	"\x0eCustodyService\x12r\n" +
 	"\tConfigure\x12#.farol.computer.v1.CustodyConfigure\x1a .farol.computer.v1.CustodyAnswer\"\x1e\xca\xf3\x18\x1acomputer.custody.configure\x12i\n" +
-	"\x06Settle\x12 .farol.computer.v1.CustodySettle\x1a .farol.computer.v1.CustodyAnswer\"\x1b\xca\xf3\x18\x17computer.custody.settleB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
+	"\x06Settle\x12 .farol.computer.v1.CustodySettle\x1a .farol.computer.v1.CustodyAnswer\"\x1b\xca\xf3\x18\x17computer.custody.settleB2Z0github.com/legrch/farol/gen/computer/v1;computerb\x06proto3"
 
 var (
 	file_computer_v1_custody_proto_rawDescOnce sync.Once

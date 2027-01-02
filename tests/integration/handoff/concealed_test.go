@@ -55,7 +55,7 @@ import (
 	taskpublicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/gen/task/v1/taskv1connect"
+	taskv1 "github.com/legrch/farol/gen/task/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/id"
@@ -569,8 +569,8 @@ func hosted(t *testing.T) *host {
 
 	server := connect.NewServer()
 	handoffrpc.New(current).Register(server)
-	opened, err := rpc.Bind(server, invocation.Name, taskv1connect.HandoffServiceCatalogueProcedure, taskv1connect.HandoffServiceListProcedure,
-		taskv1connect.HandoffServiceStatusProcedure, taskv1connect.HandoffServiceResultProcedure, taskv1connect.HandoffServiceOperationProcedure)
+	opened, err := rpc.Bind(server, invocation.Name, taskv1.HandoffServiceCatalogueProcedure, taskv1.HandoffServiceListProcedure,
+		taskv1.HandoffServiceStatusProcedure, taskv1.HandoffServiceResultProcedure, taskv1.HandoffServiceOperationProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}

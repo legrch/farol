@@ -10,12 +10,12 @@ import (
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	desktopenvelope "github.com/legrch/farol/pkg/envelope"
 )
 
-var bootstrapping = operation[wire.ComputerBootstrapRequest, *computerv1.BootstrapResponse]{
+var bootstrapping = operation[wire.ComputerBootstrapRequest, *computer.BootstrapResponse]{
 	name:     "Bootstrap",
 	invalid:  "invalid_bootstrap_request",
 	departed: "transport",
@@ -38,7 +38,7 @@ func Bootstrap(opened map[string]rpc.Method) func(Calls, wire.Context) desktopen
 
 // Bootstrap reads the instructions of one folder, all under the lease of this
 // operation. Their text selects no contract and grants nothing.
-func (*Server) Bootstrap(ctx context.Context, in *computerv1.BootstrapRequest) (*computerv1.BootstrapResponse, error) {
+func (*Server) Bootstrap(ctx context.Context, in *computer.BootstrapRequest) (*computer.BootstrapResponse, error) {
 	call, err := callerOf(ctx)
 	if err != nil {
 		return nil, err
@@ -55,7 +55,7 @@ func (*Server) Bootstrap(ctx context.Context, in *computerv1.BootstrapRequest) (
 	if err != nil || len(out.Instructions) > 33 || !written(out.Root, out.Scope, out.Coverage, out.Consistency, out.Precedence) {
 		return nil, errInvalid
 	}
-	instructions := make([]*computerv1.Instruction, 0, len(out.Instructions))
+	instructions := make([]*computer.Instruction, 0, len(out.Instructions))
 	for _, entry := range out.Instructions {
 		mapped, err := instruction(entry)
 		if errors.Is(err, errInvalid) {
@@ -66,7 +66,7 @@ func (*Server) Bootstrap(ctx context.Context, in *computerv1.BootstrapRequest) (
 		}
 		instructions = append(instructions, mapped)
 	}
-	return &computerv1.BootstrapResponse{
+	return &computer.BootstrapResponse{
 		OwnerId:           in.GetOwnerId(),
 		SessionId:         in.GetSessionId(),
 		TaskId:            in.GetTaskId(),
@@ -90,11 +90,11 @@ func (*Server) Bootstrap(ctx context.Context, in *computerv1.BootstrapRequest) (
 
 // instruction is entry as its variant in the contract. One the module does not
 // publish is an error, never a guess.
-func instruction(entry workspacesvc.Instruction) (*computerv1.Instruction, error) {
+func instruction(entry workspacesvc.Instruction) (*computer.Instruction, error) {
 	switch entry := entry.(type) {
 	case workspacesvc.ReadInstruction:
 		if written(entry.RelativePath, entry.Text) {
-			return &computerv1.Instruction{Outcome: &computerv1.Instruction_Read{Read: &computerv1.InstructionRead{
+			return &computer.Instruction{Outcome: &computer.Instruction_Read{Read: &computer.InstructionRead{
 				RelativePath: entry.RelativePath,
 				Text:         entry.Text,
 				Bytes:        entry.Bytes,
@@ -102,11 +102,11 @@ func instruction(entry workspacesvc.Instruction) (*computerv1.Instruction, error
 		}
 	case workspacesvc.MissingInstruction:
 		if written(entry.RelativePath) {
-			return &computerv1.Instruction{Outcome: &computerv1.Instruction_NotFound{NotFound: &computerv1.InstructionMissing{RelativePath: entry.RelativePath}}}, nil
+			return &computer.Instruction{Outcome: &computer.Instruction_NotFound{NotFound: &computer.InstructionMissing{RelativePath: entry.RelativePath}}}, nil
 		}
 	case workspacesvc.UnavailableInstruction:
 		if written(entry.RelativePath, entry.Code) {
-			return &computerv1.Instruction{Outcome: &computerv1.Instruction_Unavailable{Unavailable: &computerv1.InstructionUnavailable{
+			return &computer.Instruction{Outcome: &computer.Instruction_Unavailable{Unavailable: &computer.InstructionUnavailable{
 				RelativePath: entry.RelativePath,
 				Code:         entry.Code,
 			}}}, nil
@@ -117,7 +117,7 @@ func instruction(entry workspacesvc.Instruction) (*computerv1.Instruction, error
 	return nil, errInvalid
 }
 
-func bootstrapResult(out *computerv1.BootstrapResponse) (any, error) {
+func bootstrapResult(out *computer.BootstrapResponse) (any, error) {
 	entries := make([]any, 0, len(out.GetInstructions()))
 	for _, entry := range out.GetInstructions() {
 		shown, err := instructionResult(entry)
@@ -158,23 +158,23 @@ func bootstrapResult(out *computerv1.BootstrapResponse) (any, error) {
 
 // instructionResult is one instruction with its status. The schema of the whole
 // answer does not look into the list, so each is checked by its own shape.
-func instructionResult(entry *computerv1.Instruction) (any, error) {
+func instructionResult(entry *computer.Instruction) (any, error) {
 	var shape string
 	var shown any
 	switch outcome := entry.GetOutcome().(type) {
-	case *computerv1.Instruction_Read:
+	case *computer.Instruction_Read:
 		shape, shown = "ComputerInstructionRead", wire.ComputerInstructionRead{
 			Status:       "read",
 			RelativePath: outcome.Read.GetRelativePath(),
 			Text:         outcome.Read.GetText(),
 			Bytes:        desktopenvelope.Decimal(outcome.Read.GetBytes()),
 		}
-	case *computerv1.Instruction_NotFound:
+	case *computer.Instruction_NotFound:
 		shape, shown = "ComputerInstructionMissing", wire.ComputerInstructionMissing{
 			Status:       "not_found",
 			RelativePath: outcome.NotFound.GetRelativePath(),
 		}
-	case *computerv1.Instruction_Unavailable:
+	case *computer.Instruction_Unavailable:
 		shape, shown = "ComputerInstructionUnavailable", wire.ComputerInstructionUnavailable{
 			Status:       "unavailable",
 			RelativePath: outcome.Unavailable.GetRelativePath(),

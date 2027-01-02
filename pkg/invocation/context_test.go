@@ -7,8 +7,9 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -54,7 +55,7 @@ func TestACallThatEndsIsRefusedOnlyBeforeItsMethodBegan(t *testing.T) {
 			defer leave()
 			service := &ledger{}
 			if test.answer != nil {
-				service.answer = func() (*chatv1.OperationRecord, error) { return nil, test.answer }
+				service.answer = func() (*chat.OperationRecord, error) { return nil, test.answer }
 			}
 			var chain []connect.ServerInterceptor
 			if test.chain != nil {

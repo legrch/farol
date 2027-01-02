@@ -6,7 +6,7 @@ import "computer/v1/custody.proto";
 import "computer/v1/document.proto";
 import "method/v1/name.proto";
 
-option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
+option go_package = "github.com/legrch/farol/gen/computer/v1;computer";
 
 // The connector's life: start and repair, saving the key and connecting, the
 // Stops, the events of the host and what the window shows. A command answers

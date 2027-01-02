@@ -3,12 +3,12 @@ package evidence
 import (
 	"context"
 
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var exporting = invocation.Call[wire.SupportExportRequest, *computerv1.SupportExported]{
+var exporting = invocation.Call[wire.SupportExportRequest, *computer.SupportExported]{
 	Request:  "SupportExportRequest",
 	Response: "SupportExportResponse",
 }
@@ -36,7 +36,7 @@ func Export(publisher Publisher) func(context.Context, []byte) (wire.SupportExpo
 }
 
 // Export writes one report into the file the owner chose.
-func (s *Server) Export(ctx context.Context, in *computerv1.SupportExport) (*computerv1.SupportExported, error) {
+func (s *Server) Export(ctx context.Context, in *computer.SupportExport) (*computer.SupportExported, error) {
 	cmd, err := command(in)
 	if err != nil {
 		return nil, err
@@ -45,7 +45,7 @@ func (s *Server) Export(ctx context.Context, in *computerv1.SupportExport) (*com
 	if err != nil {
 		return nil, err
 	}
-	return &computerv1.SupportExported{
+	return &computer.SupportExported{
 		FileName: result.FileName,
 		Bytes:    result.Bytes,
 		Sha256:   result.SHA256,

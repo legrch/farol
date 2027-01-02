@@ -27,7 +27,7 @@ import (
 	conversationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/conversation"
 	operationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/operation"
 	stagingrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/staging"
-	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
+	"github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -73,9 +73,9 @@ func served(t *testing.T, ready tasks) map[string]envelope.Method {
 	}
 	server := connect.NewServer()
 	New(ready, mapping).Register(server)
-	opened, err := rpc.Bind(server, invocation.Name, chatv1connect.TaskServiceRecoverProcedure, chatv1connect.TaskServiceCurrentProcedure,
-		chatv1connect.TaskServicePrepareProcedure, chatv1connect.TaskServiceSubmitProcedure,
-		chatv1connect.TaskServiceFinishProcedure, chatv1connect.TaskServiceCancelProcedure)
+	opened, err := rpc.Bind(server, invocation.Name, chat.TaskServiceRecoverProcedure, chat.TaskServiceCurrentProcedure,
+		chat.TaskServicePrepareProcedure, chat.TaskServiceSubmitProcedure,
+		chat.TaskServiceFinishProcedure, chat.TaskServiceCancelProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}

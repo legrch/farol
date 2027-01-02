@@ -4,19 +4,19 @@ import (
 	"context"
 
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var observing = invocation.Call[wire.ComputerTunnelObserve, *computerv1.TunnelObservation]{
+var observing = invocation.Call[wire.ComputerTunnelObserve, *computer.TunnelObservation]{
 	Response: "ComputerTunnelObservation",
 }
 
 // Observe answers the state, with what the caller asked for: the next item of
 // the queue, or one read of the running tunnel. Asked whether a runtime is ready
 // it is the owner's health check, which is judged.
-func (s *Server) Observe(ctx context.Context, in *computerv1.TunnelObserve) (*computerv1.TunnelObservation, error) {
+func (s *Server) Observe(ctx context.Context, in *computer.TunnelObserve) (*computer.TunnelObservation, error) {
 	if in.Ready != nil {
 		return s.check(ctx, in.GetReady())
 	}
@@ -28,7 +28,7 @@ func (s *Server) Observe(ctx context.Context, in *computerv1.TunnelObserve) (*co
 	if err != nil {
 		return nil, err
 	}
-	return &computerv1.TunnelObservation{
+	return &computer.TunnelObservation{
 		State:   state(seen.State),
 		Health:  health(seen.Health),
 		Polling: polling(seen.Polling),
@@ -39,7 +39,7 @@ func (s *Server) Observe(ctx context.Context, in *computerv1.TunnelObserve) (*co
 
 // check answers a refusal by what it is worth: unavailable is what the sample
 // found, refused says nothing about the runtime.
-func (s *Server) check(ctx context.Context, runtime string) (*computerv1.TunnelObservation, error) {
+func (s *Server) check(ctx context.Context, runtime string) (*computer.TunnelObservation, error) {
 	checked, err := s.checker.Check(ctx, runtime)
 	switch {
 	case err != nil:
@@ -49,7 +49,7 @@ func (s *Server) check(ctx context.Context, runtime string) (*computerv1.TunnelO
 	case checked.Refused != "":
 		return nil, refused(checked.Refused)
 	}
-	return &computerv1.TunnelObservation{
+	return &computer.TunnelObservation{
 		State:   state(checked.State),
 		Ready:   &checked.Ready,
 		Verdict: optional(string(checked.Verdict)),

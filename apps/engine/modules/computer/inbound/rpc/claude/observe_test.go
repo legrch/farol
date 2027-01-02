@@ -6,14 +6,14 @@ import (
 	"time"
 
 	claudesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/claude"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 )
 
 func TestObserveAtDeadline(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		server := New(claudesvc.New(claudesvc.Deps{}))
 		until := time.Now().Add(20 * time.Millisecond)
-		result, err := server.Observe(t.Context(), &computerv1.ClaudeObserveRequest{
+		result, err := server.Observe(t.Context(), &computer.ClaudeObserveRequest{
 			After:          1,
 			DeadlineMillis: uint64(until.UnixMilli()),
 		})

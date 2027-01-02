@@ -20,7 +20,7 @@ import (
 
 	"github.com/legrch/netgex/rpc"
 
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -94,8 +94,8 @@ func routeWith(t *testing.T, slot slotStub) *routed {
 		r.checked++
 		return r.fails
 	}).Register(server)
-	opened, err := rpc.Bind(server, invocation.Name, computerv1connect.ProcessServiceStartProcedure,
-		computerv1connect.ProcessServiceListProcedure, computerv1connect.ProcessServiceInputProcedure, computerv1connect.ProcessServiceReadProcedure, computerv1connect.ProcessServiceCancelProcedure)
+	opened, err := rpc.Bind(server, invocation.Name, computer.ProcessServiceStartProcedure,
+		computer.ProcessServiceListProcedure, computer.ProcessServiceInputProcedure, computer.ProcessServiceReadProcedure, computer.ProcessServiceCancelProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}

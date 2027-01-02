@@ -20,7 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/fake"
@@ -361,7 +361,7 @@ func TestReadRunsOnceInsideTheSharedInterceptors(t *testing.T) {
 	method := open(t, func(next connect.ServerFunc) connect.ServerFunc {
 		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
 			entered++
-			if spec.Procedure != computerv1connect.WorkspaceServiceReadProcedure {
+			if spec.Procedure != computer.WorkspaceServiceReadProcedure {
 				t.Errorf("entered for %s", spec.Procedure)
 			}
 			if stop != nil {

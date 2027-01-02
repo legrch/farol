@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 )
 
 var statuses = map[connectioncap.Status]string{
@@ -46,30 +46,30 @@ func millis(at time.Time) *int64 {
 	return &spelled
 }
 
-func attempt(held *connection.Attempt) *computerv1.ConnectorAttempt {
+func attempt(held *connection.Attempt) *computer.ConnectorAttempt {
 	if held == nil {
 		return nil
 	}
-	return &computerv1.ConnectorAttempt{
+	return &computer.ConnectorAttempt{
 		RequestId:   text(held.RequestID),
 		OperationId: text(held.OperationID),
 		Unknown:     held.Unknown,
 	}
 }
 
-func evidence(held *connection.Evidence) *computerv1.ConnectorEvidence {
+func evidence(held *connection.Evidence) *computer.ConnectorEvidence {
 	if held == nil {
 		return nil
 	}
-	return &computerv1.ConnectorEvidence{
+	return &computer.ConnectorEvidence{
 		RuntimeGeneration:  text(held.RuntimeGeneration),
 		ComputerGeneration: held.ComputerGeneration,
 		BuildId:            text(held.BuildID),
 	}
 }
 
-func binding(held identity.Binding) *computerv1.ConnectorBinding {
-	return &computerv1.ConnectorBinding{
+func binding(held identity.Binding) *computer.ConnectorBinding {
+	return &computer.ConnectorBinding{
 		BuildId:             text(held.BuildID),
 		ProfileId:           text(held.ProfileID),
 		BackendGeneration:   text(held.BackendGeneration),
@@ -79,22 +79,22 @@ func binding(held identity.Binding) *computerv1.ConnectorBinding {
 }
 
 // session is nil where none was opened in this run.
-func session(held connector.Session) *computerv1.ConnectorSession {
+func session(held connector.Session) *computer.ConnectorSession {
 	if held == (connector.Session{}) {
 		return nil
 	}
-	return &computerv1.ConnectorSession{
+	return &computer.ConnectorSession{
 		Binding: binding(held.Binding),
 		Open:    held.Open,
 		Ended:   optional(string(held.Ended)),
 	}
 }
 
-func restarts(taken connector.Restarts) []*computerv1.ConnectorRestart {
-	told := make([]*computerv1.ConnectorRestart, 0, len(taken))
+func restarts(taken connector.Restarts) []*computer.ConnectorRestart {
+	told := make([]*computer.ConnectorRestart, 0, len(taken))
 	for _, at := range taken {
 		if at > 0 {
-			told = append(told, &computerv1.ConnectorRestart{AtMillis: uint64(at)})
+			told = append(told, &computer.ConnectorRestart{AtMillis: uint64(at)})
 		}
 	}
 	return told

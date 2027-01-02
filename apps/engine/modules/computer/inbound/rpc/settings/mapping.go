@@ -9,20 +9,20 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
 // answering is an effect of the wire: both answer SettingsDocumentAnswer.
-func answering[Body any]() invocation.Call[Body, *computerv1.SettingsAnswer] {
-	return invocation.Call[Body, *computerv1.SettingsAnswer]{
+func answering[Body any]() invocation.Call[Body, *computer.SettingsAnswer] {
+	return invocation.Call[Body, *computer.SettingsAnswer]{
 		Response: "SettingsDocumentAnswer",
 	}
 }
 
 // asked is one change as the desktop spells it.
-func asked(in *computerv1.SettingsDocumentChange) request.Asked {
+func asked(in *computer.SettingsDocumentChange) request.Asked {
 	return request.Asked{
 		Kind:     in.GetKind(),
 		Now:      in.GetNow(),
@@ -38,7 +38,7 @@ var statuses = map[settingscap.Status]string{
 }
 
 // answered is one outcome with the document as it then stands.
-func answered(outcome settingscap.Outcome) *computerv1.SettingsAnswer {
+func answered(outcome settingscap.Outcome) *computer.SettingsAnswer {
 	state := state(settingscap.Shown{
 		Document:   outcome.Document,
 		Assessment: outcome.Assessment,
@@ -51,7 +51,7 @@ func answered(outcome settingscap.Outcome) *computerv1.SettingsAnswer {
 		Stays:      outcome.Stays,
 		Served:     outcome.Served,
 	})
-	out := &computerv1.SettingsAnswer{
+	out := &computer.SettingsAnswer{
 		Status: statuses[outcome.Status],
 		Code:   optional(outcome.Code),
 		State:  state,
@@ -64,20 +64,20 @@ func answered(outcome settingscap.Outcome) *computerv1.SettingsAnswer {
 
 // Shown is the settings as the owner now shows them, for the answer of another
 // owner's method that changed them.
-func (s *Server) Shown(ctx context.Context) (*computerv1.SettingsState, error) {
+func (s *Server) Shown(ctx context.Context) (*computer.SettingsState, error) {
 	return state(*s.owner.Snapshot(ctx)), nil
 }
 
 // state is one snapshot of the owner in the contract. One without a document names
 // why the settings cannot be shown.
-func state(shown settingscap.Shown) *computerv1.SettingsState {
-	state := &computerv1.SettingsState{
+func state(shown settingscap.Shown) *computer.SettingsState {
+	state := &computer.SettingsState{
 		Sequence: envelope.Decimal(shown.Sequence),
 		Held:     optional(shown.Held),
 		Served:   text(string(shown.Served.Kind)),
 	}
 	if shown.Stays != nil {
-		state.AccessStays = &computerv1.AccessStays{
+		state.AccessStays = &computer.AccessStays{
 			Allowed: shown.Stays.Allowed,
 			Folder:  shown.Stays.Folder,
 		}
@@ -86,7 +86,7 @@ func state(shown settingscap.Shown) *computerv1.SettingsState {
 		state.Withheld = &shown.Withheld
 	}
 	if p := shown.Served.Publication; p != nil {
-		state.Publication = &computerv1.AuthorityPublication{
+		state.Publication = &computer.AuthorityPublication{
 			Fence:              text(p.Fence),
 			StoreRevision:      text(p.StoreRevision),
 			SettingsRevision:   text(p.SettingsRevision),
@@ -108,7 +108,7 @@ func state(shown settingscap.Shown) *computerv1.SettingsState {
 	state.Document = &encoded
 	state.Assessment = assessment(shown.Assessment)
 	set := shown.Folders
-	state.FolderSet = &computerv1.FolderSet{
+	state.FolderSet = &computer.FolderSet{
 		Identified:     set.Identified,
 		Exclusions:     set.Exclusions,
 		FolderLimit:    set.FolderLimit,
@@ -119,7 +119,7 @@ func state(shown settingscap.Shown) *computerv1.SettingsState {
 		ShellRefusal:   optional(set.ShellRefusal),
 	}
 	steps := shown.Steps
-	state.Steps = &computerv1.SetupSteps{
+	state.Steps = &computer.SetupSteps{
 		Signin:     steps.Signin,
 		Folders:    steps.Folders,
 		Connection: steps.Connection,
@@ -128,15 +128,15 @@ func state(shown settingscap.Shown) *computerv1.SettingsState {
 	return state
 }
 
-func assessment(a settings.Assessment) *computerv1.SettingsAssessment {
-	out := &computerv1.SettingsAssessment{
+func assessment(a settings.Assessment) *computer.SettingsAssessment {
+	out := &computer.SettingsAssessment{
 		BuildId:            text(a.BuildID),
 		RuntimeCurrent:     a.RuntimeCurrent,
 		Confirmed:          a.Confirmed,
 		SelectedApp:        optional(a.SelectedApp),
 		ConnectorUncertain: a.ConnectorUncertain,
 		TaskReady:          a.TaskReady,
-		Holds: &computerv1.SavedHolds{
+		Holds: &computer.SavedHolds{
 			Ordinary:   a.Holds.Ordinary,
 			Recovering: a.Holds.Recovering,
 			Checking:   a.Holds.Checking,
@@ -144,14 +144,14 @@ func assessment(a settings.Assessment) *computerv1.SettingsAssessment {
 		},
 	}
 	if r := a.Recovery; r != nil {
-		out.Recovery = &computerv1.CustodyRecovery{
+		out.Recovery = &computer.CustodyRecovery{
 			Generation: r.Generation,
 			Revision:   r.Revision,
 			TunnelId:   r.TunnelID,
 		}
 	}
 	for _, folder := range a.Folders {
-		out.Folders = append(out.Folders, &computerv1.FolderAssessment{
+		out.Folders = append(out.Folders, &computer.FolderAssessment{
 			WorkspaceId:   text(folder.WorkspaceID),
 			Checked:       folder.Checked,
 			ReadCandidate: folder.ReadCandidate,

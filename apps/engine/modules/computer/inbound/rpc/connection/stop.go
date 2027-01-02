@@ -7,18 +7,18 @@ import (
 
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var stopping = invocation.Call[wire.ComputerConnectorStop, *computerv1.ConnectorStopped]{
+var stopping = invocation.Call[wire.ComputerConnectorStop, *computer.ConnectorStopped]{
 	Response: "ComputerConnectorStopped",
 }
 
 // Stop stops the connector. An owner's Stop of the folder flow stops it as a
 // change.
-func (s *Server) Stop(ctx context.Context, in *computerv1.ConnectorStop) (*computerv1.ConnectorStopped, error) {
+func (s *Server) Stop(ctx context.Context, in *computer.ConnectorStop) (*computer.ConnectorStopped, error) {
 	by := connection.Stopper(in.GetKind())
 	if by != connection.Owner && by != connection.Quit && by != "renewed" {
 		return nil, invocation.ErrRequest
@@ -43,7 +43,7 @@ func (s *Server) Stop(ctx context.Context, in *computerv1.ConnectorStop) (*compu
 	if err != nil {
 		return nil, err
 	}
-	return &computerv1.ConnectorStopped{
+	return &computer.ConnectorStopped{
 		Status: statuses[result.Status],
 		Code:   optional(result.Code),
 		State:  state,

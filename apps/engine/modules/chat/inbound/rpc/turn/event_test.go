@@ -11,8 +11,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
-	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
+	"github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -123,37 +122,37 @@ func TestAFrameIsNamedByTheTypeInItsBytes(t *testing.T) {
 
 // framed is an owner that answers its frames.
 type framed struct {
-	chatv1connect.TurnServiceHandler
-	frames []*chatv1.TurnFrame
+	chat.TurnServiceHandler
+	frames []*chat.TurnFrame
 }
 
-func (f framed) Events(context.Context, *chatv1.TurnEventsRequest) (*chatv1.TurnFrames, error) {
-	return &chatv1.TurnFrames{Frames: f.frames}, nil
+func (f framed) Events(context.Context, *chat.TurnEventsRequest) (*chat.TurnFrames, error) {
+	return &chat.TurnFrames{Frames: f.frames}, nil
 }
 
 // The data of a frame leave as the bytes they are, whatever their order of keys,
 // and a number that the desktop cannot hold is no answer.
 func TestFramesAnswerTheExactJSON(t *testing.T) {
 	for name, c := range map[string]struct {
-		frames []*chatv1.TurnFrame
+		frames []*chat.TurnFrame
 		want   string
 		lost   bool
 	}{
 		"none": {nil, `{"frames":[]}`, false},
-		"one": {[]*chatv1.TurnFrame{{
+		"one": {[]*chat.TurnFrame{{
 			Sequence: 18446744073709551615,
 			Kind:     "k",
 			Data:     []byte(`{"z":1.50,"type":"k","a":9007199254740991}`),
 		}}, `{"frames":[{"sequence":"18446744073709551615","kind":"k","data":{"z":1.50,"type":"k","a":9007199254740991}}]}`, false},
-		"wide": {[]*chatv1.TurnFrame{{
+		"wide": {[]*chat.TurnFrame{{
 			Sequence: 1,
 			Kind:     "k",
 			Data:     []byte(`{"a":9007199254740993}`),
 		}}, `{"frames":[{"sequence":"1","kind":"k","data":{"a":9007199254740993}}]}`, true},
 	} {
 		server := connect.NewServer()
-		chatv1connect.RegisterTurnServiceHandler(server, framed{frames: c.frames})
-		opened, err := rpc.Bind(server, invocation.Name, chatv1connect.TurnServiceEventsProcedure)
+		chat.RegisterTurnServiceHandler(server, framed{frames: c.frames})
+		opened, err := rpc.Bind(server, invocation.Name, chat.TurnServiceEventsProcedure)
 		if err != nil {
 			t.Fatal(name, err)
 		}

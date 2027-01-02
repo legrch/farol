@@ -4,17 +4,17 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var removing = invocation.Call[wire.ComputerConnectorRemove, *computerv1.ConnectorMutationResponse]{
+var removing = invocation.Call[wire.ComputerConnectorRemove, *computer.ConnectorMutationResponse]{
 	Response: "ComputerConnectorMutationResponse",
 }
 
 // Remove removes one file.
-func (s *Server) Remove(ctx context.Context, in *computerv1.ConnectorRemove) (*computerv1.ConnectorMutationResponse, error) {
+func (s *Server) Remove(ctx context.Context, in *computer.ConnectorRemove) (*computer.ConnectorMutationResponse, error) {
 	return s.mutate(ctx, in.GetExecution(), in.GetCallId(), in.GetWorkspaceId(),
 		mutation.Remove{
 			RelativePath:   in.GetRelativePath(),

@@ -8,7 +8,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 )
 
 func TestOffsetIsCanonicalAndBounded(t *testing.T) {
@@ -27,8 +27,8 @@ func TestOffsetIsCanonicalAndBounded(t *testing.T) {
 	}
 }
 
-func window() (*computerv1.ConnectorProcessRead, *process.Reading) {
-	return &computerv1.ConnectorProcessRead{
+func window() (*computer.ConnectorProcessRead, *process.Reading) {
+	return &computer.ConnectorProcessRead{
 			CallId:       "call",
 			OperationId:  "operation",
 			Handle:       "h",
@@ -58,13 +58,13 @@ func TestProcessResultRefusesAMismatchedWindow(t *testing.T) {
 		t.Fatal("valid running window refused", result, err)
 	}
 	for name, tc := range map[string]struct {
-		request func(*computerv1.ConnectorProcessRead)
+		request func(*computer.ConnectorProcessRead)
 		out     func(*process.Reading) *process.Reading
 	}{
 		"empty":         {out: func(*process.Reading) *process.Reading { return nil }},
 		"handle":        {out: func(o *process.Reading) *process.Reading { o.Observation.Handle = "other"; return o }},
-		"stdout-offset": {request: func(in *computerv1.ConnectorProcessRead) { in.StdoutOffset = "1" }},
-		"stderr-offset": {request: func(in *computerv1.ConnectorProcessRead) { in.StderrOffset = "1" }},
+		"stdout-offset": {request: func(in *computer.ConnectorProcessRead) { in.StdoutOffset = "1" }},
+		"stderr-offset": {request: func(in *computer.ConnectorProcessRead) { in.StderrOffset = "1" }},
 		"exit-code": {out: func(o *process.Reading) *process.Reading {
 			code := 256
 			o.Observation.ExitCode = &code
@@ -98,7 +98,7 @@ func TestEveryAnswerKeepsItsSpelling(t *testing.T) {
 	}
 	const execution = `"execution":{"ownerId":"owner","sessionId":"session","taskId":"task","taskEpoch":"1","participantId":"participant","turnId":"turn","generation":"2"},`
 	held := executionMessage(slotStub{}.Execution())
-	started := &computerv1.ConnectorProcessStarted{
+	started := &computer.ConnectorProcessStarted{
 		Execution:   held,
 		CallId:      "call",
 		OperationId: "operation",
@@ -107,7 +107,7 @@ func TestEveryAnswerKeepsItsSpelling(t *testing.T) {
 	if got := spelled(started); got != `{`+execution+`"callId":"call","operationId":"operation","handle":"h"}` {
 		t.Fatal(got)
 	}
-	cancelled := &computerv1.ConnectorProcessCancelled{
+	cancelled := &computer.ConnectorProcessCancelled{
 		Execution:         held,
 		CallId:            "call",
 		OperationId:       "operation",

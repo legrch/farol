@@ -4,17 +4,17 @@ import (
 	"context"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var checking = invocation.Call[wire.FolderCheckRequest, *computerv1.FolderAnswer]{
+var checking = invocation.Call[wire.FolderCheckRequest, *computer.FolderAnswer]{
 	Response: "FolderAnswer",
 }
 
 // Check inspects one saved folder.
-func (s *Server) Check(ctx context.Context, in *computerv1.FolderCheckRequest) (*computerv1.FolderAnswer, error) {
+func (s *Server) Check(ctx context.Context, in *computer.FolderCheckRequest) (*computer.FolderAnswer, error) {
 	result, err := s.approved.Check(ctx, capabilityport.FolderCheckParams{
 		WorkspaceID: in.GetWorkspaceId(),
 		CheckID:     in.GetCheckId(),

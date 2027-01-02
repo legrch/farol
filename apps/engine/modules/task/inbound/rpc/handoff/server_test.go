@@ -17,7 +17,7 @@ import (
 	budgetcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/gen/task/v1/taskv1connect"
+	taskv1 "github.com/legrch/farol/gen/task/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -165,9 +165,9 @@ func granted(tasks Tasks, rights task.HandoffRights) map[string]envelope.Method 
 }
 
 var procedures = []string{
-	taskv1connect.HandoffServiceCatalogueProcedure, taskv1connect.HandoffServiceListProcedure, taskv1connect.HandoffServiceStatusProcedure,
-	taskv1connect.HandoffServiceResultProcedure, taskv1connect.HandoffServiceOperationProcedure, taskv1connect.HandoffServiceCreateProcedure,
-	taskv1connect.HandoffServiceMessageProcedure, taskv1connect.HandoffServiceContinueProcedure, taskv1connect.HandoffServiceStopProcedure,
+	taskv1.HandoffServiceCatalogueProcedure, taskv1.HandoffServiceListProcedure, taskv1.HandoffServiceStatusProcedure,
+	taskv1.HandoffServiceResultProcedure, taskv1.HandoffServiceOperationProcedure, taskv1.HandoffServiceCreateProcedure,
+	taskv1.HandoffServiceMessageProcedure, taskv1.HandoffServiceContinueProcedure, taskv1.HandoffServiceStopProcedure,
 }
 
 // served are the methods of one opened server.

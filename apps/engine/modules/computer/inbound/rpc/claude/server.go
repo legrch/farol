@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/netgex/rpc"
 
 	claudesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/claude"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -26,7 +26,7 @@ func New(observer observer) *Server {
 }
 
 func (s *Server) Register(server *connect.Server) {
-	computerv1connect.RegisterClaudeServiceHandler(server, s)
+	computer.RegisterClaudeServiceHandler(server, s)
 }
 
 func Methods(opened map[string]rpc.Method) map[string]envelope.Method {

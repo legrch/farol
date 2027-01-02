@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: computer/v1/document.proto
 
-package computerv1
+package computer
 
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
@@ -926,7 +926,7 @@ const file_computer_v1_document_proto_rawDesc = "" +
 	"attachment\"?\n" +
 	"\vAccessStays\x12\x18\n" +
 	"\aallowed\x18\x01 \x01(\tR\aallowed\x12\x16\n" +
-	"\x06folder\x18\x02 \x01(\tR\x06folderB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
+	"\x06folder\x18\x02 \x01(\tR\x06folderB2Z0github.com/legrch/farol/gen/computer/v1;computerb\x06proto3"
 
 var (
 	file_computer_v1_document_proto_rawDescOnce sync.Once

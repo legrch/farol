@@ -9,17 +9,17 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
-var reading = operation[wire.ComputerReadRequest, *computerv1.ReadResponse]{
+var reading = operation[wire.ComputerReadRequest, *computer.ReadResponse]{
 	name:     "Read",
 	invalid:  "invalid_read_request",
 	departed: "native-workspace",
 	refusal:  readRefusal,
-	result:   func(out *computerv1.ReadResponse) (any, error) { return readResult(out), nil },
+	result:   func(out *computer.ReadResponse) (any, error) { return readResult(out), nil },
 }
 
 // Read is the desktop method of the opened read.
@@ -28,7 +28,7 @@ func Read(opened map[string]rpc.Method) func(Calls, wire.Context) envelope.Metho
 }
 
 // Read reads one file under the lease of this operation.
-func (*Server) Read(ctx context.Context, in *computerv1.ReadRequest) (*computerv1.ReadResponse, error) {
+func (*Server) Read(ctx context.Context, in *computer.ReadRequest) (*computer.ReadResponse, error) {
 	call, err := callerOf(ctx)
 	if err != nil {
 		return nil, err
@@ -40,7 +40,7 @@ func (*Server) Read(ctx context.Context, in *computerv1.ReadRequest) (*computerv
 	return readResponse(in, out), nil
 }
 
-func readQuery(in *computerv1.ReadRequest) workspacesvc.ReadFileQuery {
+func readQuery(in *computer.ReadRequest) workspacesvc.ReadFileQuery {
 	query := workspacesvc.ReadFileQuery{
 		Expected:     bindingOf(in),
 		WorkspaceID:  in.GetWorkspaceId(),
@@ -56,8 +56,8 @@ func readQuery(in *computerv1.ReadRequest) workspacesvc.ReadFileQuery {
 }
 
 // readResponse is what was found under the names of the request it answers.
-func readResponse(in *computerv1.ReadRequest, out *workspacesvc.ReadFileResult) *computerv1.ReadResponse {
-	response := &computerv1.ReadResponse{
+func readResponse(in *computer.ReadRequest, out *workspacesvc.ReadFileResult) *computer.ReadResponse {
+	response := &computer.ReadResponse{
 		OwnerId:       in.GetOwnerId(),
 		SessionId:     in.GetSessionId(),
 		TaskId:        in.GetTaskId(),
@@ -76,7 +76,7 @@ func readResponse(in *computerv1.ReadRequest, out *workspacesvc.ReadFileResult) 
 		response.FileSha256 = &out.FileSHA256
 	}
 	if out.Page != nil {
-		response.Page = &computerv1.ReadPage{
+		response.Page = &computer.ReadPage{
 			Offset:     out.Page.Offset,
 			Size:       out.Page.Size,
 			NextOffset: out.Page.NextOffset,
@@ -87,7 +87,7 @@ func readResponse(in *computerv1.ReadRequest, out *workspacesvc.ReadFileResult) 
 
 // readResult is the answer in the bytes the desktop knows: its field order, its
 // escaping and its decimal strings are those of the wire, not of protobuf JSON.
-func readResult(out *computerv1.ReadResponse) wire.ComputerReadResponse {
+func readResult(out *computer.ReadResponse) wire.ComputerReadResponse {
 	result := wire.ComputerReadResponse{
 		OwnerId:       out.GetOwnerId(),
 		SessionId:     out.GetSessionId(),

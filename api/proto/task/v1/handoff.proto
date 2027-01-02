@@ -4,7 +4,7 @@ package farol.task.v1;
 
 import "method/v1/name.proto";
 
-option go_package = "github.com/legrch/farol/gen/task/v1;taskv1";
+option go_package = "github.com/legrch/farol/gen/task/v1;task";
 
 // The coding tasks that no Chat turn started, which the participant of a granted
 // connector sees, starts, steers, follows up and stops. They are served to one

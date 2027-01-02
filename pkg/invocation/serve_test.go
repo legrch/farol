@@ -7,12 +7,12 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/netgex/rpc"
+
+	"github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
-	"github.com/legrch/netgex/rpc"
 )
 
 // A name that boot did not open has no method, and so is no capability.
@@ -50,16 +50,16 @@ func TestAMethodIsToldThatThePeerHasGone(t *testing.T) {
 // A lane is of the call's own request, and the rest of the method stays.
 func TestAMethodHasALaneOfItsOwn(t *testing.T) {
 	server := connect.NewServer()
-	computerv1connect.RegisterFolderServiceHandler(server, folders{})
-	methods, err := rpc.Bind(server, Name, computerv1connect.FolderServiceCheckProcedure)
+	computer.RegisterFolderServiceHandler(server, folders{})
+	methods, err := rpc.Bind(server, Name, computer.FolderServiceCheckProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}
-	checking := Call[wire.FolderCheckRequest, *computerv1.FolderAnswer]{
+	checking := Call[wire.FolderCheckRequest, *computer.FolderAnswer]{
 		Request:  "FolderCheckRequest",
 		Response: "FolderAnswer",
 		Ended:    func(*wire.FolderCheckRequest) error { return errEnded },
-		Result:   func(*computerv1.FolderAnswer) (any, error) { return nil, errBroken },
+		Result:   func(*computer.FolderAnswer) (any, error) { return nil, errBroken },
 	}
 	served := checking.Effect(passed).Beside()
 	method := served.Lane("folders")(methods["computer.folder.check"])
@@ -192,7 +192,7 @@ func TestAnInvalidRequestMayHaveAnotherAnswer(t *testing.T) {
 	} {
 		service := &ledger{}
 		if row.refused != nil {
-			service.answer = func() (*chatv1.OperationRecord, error) { return nil, row.refused }
+			service.answer = func() (*chat.OperationRecord, error) { return nil, row.refused }
 		}
 		asked := 0
 		served := acknowledge.Effect(Refused).Invalid(func(context.Context, envelope.Request) (*envelope.Outcome, error) {

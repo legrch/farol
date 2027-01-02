@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: computer/v1/authority.proto
 
-package computerv1
+package computer
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -972,7 +972,7 @@ const file_computer_v1_authority_proto_rawDesc = "" +
 	"\x10AuthorityService\x12y\n" +
 	"\x0fChangeAuthority\x12\".farol.computer.v1.AuthorityChange\x1a#.farol.computer.v1.AuthorityChanged\"\x1d\xca\xf3\x18\x19computer.authority.change\x12p\n" +
 	"\rHoldAuthority\x12 .farol.computer.v1.AuthorityHold\x1a .farol.computer.v1.AuthorityHeld\"\x1b\xca\xf3\x18\x17computer.authority.hold\x12}\n" +
-	"\x10ReleaseAuthority\x12#.farol.computer.v1.AuthorityRelease\x1a$.farol.computer.v1.AuthorityReleased\"\x1e\xca\xf3\x18\x1acomputer.authority.releaseB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
+	"\x10ReleaseAuthority\x12#.farol.computer.v1.AuthorityRelease\x1a$.farol.computer.v1.AuthorityReleased\"\x1e\xca\xf3\x18\x1acomputer.authority.releaseB2Z0github.com/legrch/farol/gen/computer/v1;computerb\x06proto3"
 
 var (
 	file_computer_v1_authority_proto_rawDescOnce sync.Once

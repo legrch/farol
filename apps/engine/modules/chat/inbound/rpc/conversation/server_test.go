@@ -18,7 +18,7 @@ import (
 	conversationsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
-	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
+	"github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -119,7 +119,7 @@ func savedMethods(t *testing.T, records *shelf) map[string]envelope.Method {
 	service := conversationsvc.New(conversationsvc.Deps{Saved: record})
 	server := connect.NewServer()
 	New(service).Register(server)
-	opened, err := rpc.Bind(server, invocation.Name, chatv1connect.ConversationServiceRecoverProcedure, chatv1connect.ConversationServiceRemoveProcedure)
+	opened, err := rpc.Bind(server, invocation.Name, chat.ConversationServiceRecoverProcedure, chat.ConversationServiceRemoveProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}

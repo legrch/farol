@@ -7,7 +7,7 @@ import (
 
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/ipc"
@@ -15,12 +15,12 @@ import (
 
 var errFrameInvalid = errors.New("chat_frame_invalid")
 
-var listing = invocation.Call[wire.ChatEventsRequest, *chatv1.TurnFrames]{
+var listing = invocation.Call[wire.ChatEventsRequest, *chat.TurnFrames]{
 	Response: "ChatFrames",
 }
 
 // Events reads the frames that follow a sequence.
-func (s *Server) Events(ctx context.Context, in *chatv1.TurnEventsRequest) (*chatv1.TurnFrames, error) {
+func (s *Server) Events(ctx context.Context, in *chat.TurnEventsRequest) (*chat.TurnFrames, error) {
 	// An empty batch would read as "no frames yet" beside a finished turn, so a
 	// busy read is refused and the caller asks again at the same cursor.
 	out, err := s.turns.ReadEvents(ctx, turnsvc.ReadEventsQuery{
@@ -30,7 +30,7 @@ func (s *Server) Events(ctx context.Context, in *chatv1.TurnEventsRequest) (*cha
 	if err != nil {
 		return nil, err
 	}
-	frames := make([]*chatv1.TurnFrame, 0, len(out.Frames))
+	frames := make([]*chat.TurnFrame, 0, len(out.Frames))
 	for _, f := range out.Frames {
 		frame, err := named(f)
 		if err != nil {
@@ -38,18 +38,18 @@ func (s *Server) Events(ctx context.Context, in *chatv1.TurnEventsRequest) (*cha
 		}
 		frames = append(frames, frame)
 	}
-	return &chatv1.TurnFrames{Frames: frames}, nil
+	return &chat.TurnFrames{Frames: frames}, nil
 }
 
 // named names a frame by the type its own bytes carry.
-func named(f stream.Frame) (*chatv1.TurnFrame, error) {
+func named(f stream.Frame) (*chat.TurnFrame, error) {
 	var event struct {
 		Type string `json:"type"`
 	}
 	if ipc.ValidateJSON(f.Data) != nil || json.Unmarshal(f.Data, &event) != nil {
 		return nil, errFrameInvalid
 	}
-	return &chatv1.TurnFrame{
+	return &chat.TurnFrame{
 		Sequence: f.Sequence,
 		Kind:     event.Type,
 		Data:     append([]byte(nil), f.Data...),

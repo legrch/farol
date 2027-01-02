@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -100,7 +100,7 @@ func TestOnlyTheNamedRecoverySettlesAFailedSettlement(t *testing.T) {
 func TestTheKeyLeavesTheMessageThatBroughtIt(t *testing.T) {
 	r := route(t)
 	key := marker
-	in := &computerv1.CustodyConfigure{
+	in := &computer.CustodyConfigure{
 		TunnelId: change(nil).TunnelId,
 		Key:      &key,
 	}

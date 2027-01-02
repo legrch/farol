@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: computer/v1/workspace.proto
 
-package computerv1
+package computer
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -2365,7 +2365,7 @@ const file_computer_v1_workspace_proto_rawDesc = "" +
 	"\x04List\x12\x1e.farol.computer.v1.ListRequest\x1a\x1f.farol.computer.v1.ListResponse\"\x1b\xca\xf3\x18\x17computer.workspace.list\x12l\n" +
 	"\x06Search\x12 .farol.computer.v1.SearchRequest\x1a!.farol.computer.v1.SearchResponse\"\x1d\xca\xf3\x18\x19computer.workspace.search\x12x\n" +
 	"\tCatalogue\x12#.farol.computer.v1.CatalogueRequest\x1a$.farol.computer.v1.CatalogueResponse\" \xca\xf3\x18\x1ccomputer.workspace.catalogue\x12x\n" +
-	"\tBootstrap\x12#.farol.computer.v1.BootstrapRequest\x1a$.farol.computer.v1.BootstrapResponse\" \xca\xf3\x18\x1ccomputer.workspace.bootstrapB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
+	"\tBootstrap\x12#.farol.computer.v1.BootstrapRequest\x1a$.farol.computer.v1.BootstrapResponse\" \xca\xf3\x18\x1ccomputer.workspace.bootstrapB2Z0github.com/legrch/farol/gen/computer/v1;computerb\x06proto3"
 
 var (
 	file_computer_v1_workspace_proto_rawDescOnce sync.Once

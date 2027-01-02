@@ -4,7 +4,7 @@ package farol.chat.v1;
 
 import "method/v1/name.proto";
 
-option go_package = "github.com/legrch/farol/gen/chat/v1;chatv1";
+option go_package = "github.com/legrch/farol/gen/chat/v1;chat";
 
 // The registry of the live tasks, the ChatGPT tabs, and what is kept of their
 // conversations. api/desktop/v1/schema.json decides which bodies are admitted. A

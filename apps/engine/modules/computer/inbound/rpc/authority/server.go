@@ -12,8 +12,7 @@ import (
 
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -36,18 +35,18 @@ type Server struct {
 	changes      Changes
 	reservations reservations
 	// state is the settings document as its owner now shows it.
-	state func(context.Context) (*computerv1.SettingsState, error)
+	state func(context.Context) (*computer.SettingsState, error)
 }
 
 // New returns the server over these owners, whose answers carry what state reads.
-func New(changes Changes, reservations reservations, state func(context.Context) (*computerv1.SettingsState, error)) *Server {
+func New(changes Changes, reservations reservations, state func(context.Context) (*computer.SettingsState, error)) *Server {
 	return &Server{changes, reservations, state}
 }
 
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.
 func (s *Server) Register(server *connect.Server) {
-	computerv1connect.RegisterAuthorityServiceHandler(server, s)
+	computer.RegisterAuthorityServiceHandler(server, s)
 }
 
 // Methods are the desktop methods of the opened ones. claim spends an effect's

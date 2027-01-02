@@ -9,11 +9,11 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-func execution(in *computerv1.ConnectorExecution) identity.Execution {
+func execution(in *computer.ConnectorExecution) identity.Execution {
 	return identity.Execution{
 		OwnerID:       in.GetOwnerId(),
 		SessionID:     in.GetSessionId(),
@@ -25,8 +25,8 @@ func execution(in *computerv1.ConnectorExecution) identity.Execution {
 	}
 }
 
-func executionMessage(held identity.Execution) *computerv1.ConnectorExecution {
-	return &computerv1.ConnectorExecution{
+func executionMessage(held identity.Execution) *computer.ConnectorExecution {
+	return &computer.ConnectorExecution{
 		OwnerId:       held.OwnerID,
 		SessionId:     held.SessionID,
 		TaskId:        held.TaskID,
@@ -52,8 +52,8 @@ func mustOffset(value string) uint64 {
 // wire's offsets and totals count the bytes the output dropped too. A
 // window that does not match the request, or a value outside the wire's bounds, is
 // an unknown outcome. Whether the facts allow the state is the service's answer.
-func ProcessResult(current identity.Execution, in *computerv1.ConnectorProcessRead, out *process.Reading) (*computerv1.ConnectorProcessResult, error) {
-	invalid := func() (*computerv1.ConnectorProcessResult, error) { return nil, unknown() }
+func ProcessResult(current identity.Execution, in *computer.ConnectorProcessRead, out *process.Reading) (*computer.ConnectorProcessResult, error) {
+	invalid := func() (*computer.ConnectorProcessResult, error) { return nil, unknown() }
 	if out == nil {
 		return invalid()
 	}
@@ -74,7 +74,7 @@ func ProcessResult(current identity.Execution, in *computerv1.ConnectorProcessRe
 	if !page(o.Stdout, in.GetStdoutOffset(), o.StdoutDropped, stdoutOffset, stdoutNext, stdoutBytes) || !page(o.Stderr, in.GetStderrOffset(), o.StderrDropped, stderrOffset, stderrNext, stderrBytes) {
 		return invalid()
 	}
-	result := &computerv1.ConnectorProcessResult{
+	result := &computer.ConnectorProcessResult{
 		Execution:          executionMessage(current),
 		CallId:             in.GetCallId(),
 		OperationId:        in.GetOperationId(),

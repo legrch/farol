@@ -5,11 +5,12 @@ import (
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/proto"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/envelope"
-	"google.golang.org/protobuf/proto"
 )
 
 const lookupBody = `{"writer":"w","requestId":"11111111-2222-4333-8444-555555555555","read":{"ownerId":"o","sessionId":"s","taskId":"t",` +
@@ -39,7 +40,7 @@ func TestAnotherSlotsReadIsNotRetainedForThisClient(t *testing.T) {
 	log := openedWith(t, composed(retained(binding)))
 	defer log.Close()
 	call(t, log.Host(), "operation.log.labels", `{"workspaces":[{"id":"ws","label":"Project"}]}`)
-	authorize := func(context.Context, *computerv1.ReadRequest) string { return binding }
+	authorize := func(context.Context, *computer.ReadRequest) string { return binding }
 	if got := lookedUp(t, log.SocketFor(identity.ChatGPT, authorize), lookupBody); !strings.Contains(got, `"status":"found"`) {
 		t.Fatal(got)
 	}
@@ -55,7 +56,7 @@ func TestALookupRunsUnderTheCurrentPathAuthority(t *testing.T) {
 		notRetained = `{"status":"not_retained"}`
 		unavailable = `{"status":"unavailable"}`
 	)
-	whole := &computerv1.ReadRequest{
+	whole := &computer.ReadRequest{
 		OwnerId:       "o",
 		SessionId:     "s",
 		TaskId:        "t",
@@ -84,7 +85,7 @@ func TestALookupRunsUnderTheCurrentPathAuthority(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			asked := 0
-			authorize := func(_ context.Context, in *computerv1.ReadRequest) string {
+			authorize := func(_ context.Context, in *computer.ReadRequest) string {
 				if !proto.Equal(in, whole) {
 					t.Errorf("asked for another read: %+v", in)
 				}
@@ -105,8 +106,8 @@ func TestALookupRunsUnderTheCurrentPathAuthority(t *testing.T) {
 
 // The authority decides over what was asked: a part of a file reaches it as one.
 func TestALookupTellsItsAuthorityOfARange(t *testing.T) {
-	var asked *computerv1.ReadRange
-	authorize := func(_ context.Context, in *computerv1.ReadRequest) string {
+	var asked *computer.ReadRange
+	authorize := func(_ context.Context, in *computer.ReadRequest) string {
 		asked = in.Range
 		return ""
 	}

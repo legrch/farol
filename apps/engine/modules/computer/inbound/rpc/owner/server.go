@@ -10,7 +10,7 @@ import (
 
 	ownersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/owner"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -29,7 +29,7 @@ func New(processes processes) *Server {
 }
 
 func (s *Server) Register(server *connect.Server) {
-	computerv1connect.RegisterOwnerServiceHandler(server, s)
+	computer.RegisterOwnerServiceHandler(server, s)
 }
 
 func Methods(opened map[string]rpc.Method) map[string]envelope.Method {

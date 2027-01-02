@@ -6,17 +6,17 @@ import (
 
 	policysvc "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	taskv1 "github.com/legrch/farol/gen/task/v1"
+	"github.com/legrch/farol/gen/task/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var describing = invocation.Call[wire.TaskModelCatalogueRequest, *taskv1.ModelCatalogueResponse]{
+var describing = invocation.Call[wire.TaskModelCatalogueRequest, *task.ModelCatalogueResponse]{
 	Response: "TaskModelCatalogueResponse",
 }
 
 // Describe holds the configured models of one harness against the observed
 // catalogue. The Task owner validates both; the caller supplies no decision.
-func (s *Server) Describe(ctx context.Context, in *taskv1.ModelCatalogueRequest) (*taskv1.ModelCatalogueResponse, error) {
+func (s *Server) Describe(ctx context.Context, in *task.ModelCatalogueRequest) (*task.ModelCatalogueResponse, error) {
 	result, err := s.owner.DescribePolicy(ctx, policysvc.DescribePolicyQuery{
 		Config:    in.GetConfig(),
 		Harness:   in.GetHarness(),
@@ -39,7 +39,7 @@ func (s *Server) Describe(ctx context.Context, in *taskv1.ModelCatalogueRequest)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return &taskv1.ModelCatalogueResponse{
+	return &task.ModelCatalogueResponse{
 		Revision: in.GetRevision(),
 		View:     view,
 	}, nil

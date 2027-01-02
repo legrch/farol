@@ -6,19 +6,19 @@ import (
 	"unicode/utf8"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	taskv1 "github.com/legrch/farol/gen/task/v1"
+	"github.com/legrch/farol/gen/task/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
 // errText is a path that is not text: it would reach the caller as another path.
 var errText = errors.New("a path that no answer can carry")
 
-var discovering = invocation.Call[wire.Empty, *taskv1.CodexDiscovered]{
+var discovering = invocation.Call[wire.Empty, *task.CodexDiscovered]{
 	Response: "TaskCodexDiscoverResponse",
 }
 
 // Discover looks once. It refuses as a whole what cannot be carried unchanged.
-func (s *Server) Discover(ctx context.Context, _ *taskv1.CodexDiscover) (*taskv1.CodexDiscovered, error) {
+func (s *Server) Discover(ctx context.Context, _ *task.CodexDiscover) (*task.CodexDiscovered, error) {
 	result, err := s.discovery.Discover(ctx)
 	if err != nil {
 		return nil, err
@@ -26,7 +26,7 @@ func (s *Server) Discover(ctx context.Context, _ *taskv1.CodexDiscover) (*taskv1
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	out := &taskv1.CodexDiscovered{Searched: result.Searched}
+	out := &task.CodexDiscovered{Searched: result.Searched}
 	if result.Incomplete {
 		out.Incomplete = &result.Incomplete
 	}
@@ -34,7 +34,7 @@ func (s *Server) Discover(ctx context.Context, _ *taskv1.CodexDiscover) (*taskv1
 		if !utf8.ValidString(c.Requested) || !utf8.ValidString(c.Path) {
 			return nil, errText
 		}
-		candidate := &taskv1.CodexCandidate{
+		candidate := &task.CodexCandidate{
 			RequestedPath: c.Requested,
 			Path:          c.Path,
 			Source:        string(c.Source),

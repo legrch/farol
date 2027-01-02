@@ -5,17 +5,17 @@ import (
 	"errors"
 
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var holding = invocation.Call[wire.ComputerAuthorityHold, *computerv1.AuthorityHeld]{
+var holding = invocation.Call[wire.ComputerAuthorityHold, *computer.AuthorityHeld]{
 	Response: "ComputerAuthorityHeld",
 }
 
 // HoldAuthority takes the connector slot for a check.
-func (s *Server) HoldAuthority(ctx context.Context, _ *computerv1.AuthorityHold) (*computerv1.AuthorityHeld, error) {
+func (s *Server) HoldAuthority(ctx context.Context, _ *computer.AuthorityHold) (*computer.AuthorityHeld, error) {
 	connection := invocation.Connection(ctx)
 	result, err := s.reservations.AcquireHold(ctx, authoritysvc.AcquireHoldCommand{Connection: connection})
 	if err != nil {
@@ -34,7 +34,7 @@ func (s *Server) HoldAuthority(ctx context.Context, _ *computerv1.AuthorityHold)
 		})
 		return nil, errors.Join(err, lost)
 	}
-	return &computerv1.AuthorityHeld{
+	return &computer.AuthorityHeld{
 		Status: statuses[result.Status],
 		Code:   optional(result.Code),
 		Id:     optional(result.ID),

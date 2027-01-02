@@ -6,14 +6,14 @@ import (
 	ownersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/owner"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var stopping = invocation.Call[wire.ComputerOwnedCommandStop, *computerv1.OwnedCommandStopped]{Response: "ComputerOwnedCommandStopped"}
+var stopping = invocation.Call[wire.ComputerOwnedCommandStop, *computer.OwnedCommandStopped]{Response: "ComputerOwnedCommandStopped"}
 
-func (s *Server) Stop(ctx context.Context, in *computerv1.OwnedCommandStop) (*computerv1.OwnedCommandStopped, error) {
+func (s *Server) Stop(ctx context.Context, in *computer.OwnedCommandStop) (*computer.OwnedCommandStopped, error) {
 	client := identity.ChatGPT
 	if in.Client != nil {
 		if in.GetClient() != string(identity.ClaudeLocal) {
@@ -28,7 +28,7 @@ func (s *Server) Stop(ctx context.Context, in *computerv1.OwnedCommandStop) (*co
 	if err != nil {
 		return nil, err
 	}
-	return &computerv1.OwnedCommandStopped{
+	return &computer.OwnedCommandStopped{
 		CommandId: in.GetCommandId(),
 		Ended:     result.Ended,
 		Client:    in.Client,

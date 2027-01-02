@@ -7,17 +7,16 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
-	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
-	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/netgex/rpc"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/types/descriptorpb"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
+	"github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/computer/v1"
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 const (
@@ -32,7 +31,7 @@ var (
 
 // ledger is a service that counts its calls and answers what a test says.
 type ledger struct {
-	chatv1connect.OperationServiceHandler
+	chat.OperationServiceHandler
 	calls int
 	// operation is the ID that the last call named, and ending what told it that its
 	// connection stops.
@@ -40,16 +39,16 @@ type ledger struct {
 	ending    <-chan struct{}
 	// connection is that of the last call.
 	connection context.Context
-	answer     func() (*chatv1.OperationRecord, error)
+	answer     func() (*chat.OperationRecord, error)
 }
 
-func (l *ledger) Acknowledge(ctx context.Context, in *chatv1.OperationKey) (*chatv1.OperationRecord, error) {
+func (l *ledger) Acknowledge(ctx context.Context, in *chat.OperationKey) (*chat.OperationRecord, error) {
 	l.calls++
 	l.operation, l.ending, l.connection = Operation(ctx), Ending(ctx), Connection(ctx)
 	if l.answer != nil {
 		return l.answer()
 	}
-	return &chatv1.OperationRecord{
+	return &chat.OperationRecord{
 		OperationId: in.GetOperationId(),
 		Kind:        "readonly",
 		Phase:       "prepared",
@@ -58,7 +57,7 @@ func (l *ledger) Acknowledge(ctx context.Context, in *chatv1.OperationKey) (*cha
 	}, nil
 }
 
-var acknowledge = Call[wire.ChatOperationKey, *chatv1.OperationRecord]{
+var acknowledge = Call[wire.ChatOperationKey, *chat.OperationRecord]{
 	Request:  "ChatOperationKey",
 	Response: "ChatOperationRecord",
 	Ended:    func(*wire.ChatOperationKey) error { return errEnded },
@@ -67,8 +66,8 @@ var acknowledge = Call[wire.ChatOperationKey, *chatv1.OperationRecord]{
 func opened(t *testing.T, service *ledger, chain ...connect.ServerInterceptor) rpc.Method {
 	t.Helper()
 	server := connect.NewServer(chain...)
-	chatv1connect.RegisterOperationServiceHandler(server, service)
-	methods, err := rpc.Bind(server, Name, chatv1connect.OperationServiceAcknowledgeProcedure)
+	chat.RegisterOperationServiceHandler(server, service)
+	methods, err := rpc.Bind(server, Name, chat.OperationServiceAcknowledgeProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +129,7 @@ func TestAMethodWithoutANameHasNone(t *testing.T) {
 	if name := Name(file.Services().Get(0).Methods().Get(0)); name != "" {
 		t.Error(name)
 	}
-	if name := Name(chatv1.File_chat_v1_operation_proto.Services().Get(0).Methods().ByName("Read")); name != "chat.operation.read" {
+	if name := Name(chat.File_chat_v1_operation_proto.Services().Get(0).Methods().ByName("Read")); name != "chat.operation.read" {
 		t.Error(name)
 	}
 }
@@ -173,7 +172,7 @@ func TestOnlyAnAdmittedRequestIsAsked(t *testing.T) {
 }
 
 func TestAnAnswerOutsideItsShapeIsNoAnswer(t *testing.T) {
-	service := &ledger{answer: func() (*chatv1.OperationRecord, error) { return &chatv1.OperationRecord{OperationId: "short"}, nil }}
+	service := &ledger{answer: func() (*chat.OperationRecord, error) { return &chat.OperationRecord{OperationId: "short"}, nil }}
 	out, err := acknowledge.Effect(passed)(opened(t, service)).Handle(context.Background(), envelope.Request{
 		OperationID: "operation",
 		Body:        json.RawMessage(body),
@@ -185,10 +184,10 @@ func TestAnAnswerOutsideItsShapeIsNoAnswer(t *testing.T) {
 
 // folders is a service whose contract names the request as the wire does.
 type folders struct {
-	computerv1connect.FolderServiceHandler
+	computer.FolderServiceHandler
 }
 
-func (folders) Check(context.Context, *computerv1.FolderCheckRequest) (*computerv1.FolderAnswer, error) {
+func (folders) Check(context.Context, *computer.FolderCheckRequest) (*computer.FolderAnswer, error) {
 	return nil, errBroken
 }
 
@@ -213,7 +212,7 @@ func TestABodyIsAdmittedOnlyWithinItsLimit(t *testing.T) {
 // An answer may be a refusal by itself, and it keeps what it says.
 func TestAnAnswerMayNameItsOutcome(t *testing.T) {
 	judged := acknowledge
-	judged.Status = func(out *chatv1.OperationRecord) (string, string) {
+	judged.Status = func(out *chat.OperationRecord) (string, string) {
 		if out.GetPhase() == "prepared" {
 			return "refused", "not_begun"
 		}
@@ -225,8 +224,8 @@ func TestAnAnswerMayNameItsOutcome(t *testing.T) {
 	if out, err := method.Handle(t.Context(), request); err != nil || out.Status != "refused" || out.Code != "not_begun" || len(out.Data) == 0 {
 		t.Fatal(out, err)
 	}
-	service.answer = func() (*chatv1.OperationRecord, error) {
-		return &chatv1.OperationRecord{
+	service.answer = func() (*chat.OperationRecord, error) {
+		return &chat.OperationRecord{
 			OperationId: id,
 			Kind:        "readonly",
 			Phase:       "result_retained",

@@ -17,7 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	exchangeclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/exchange"
-	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
+	"github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -106,7 +106,7 @@ func served(t *testing.T, page clientport.Mailbox) map[string]envelope.Method {
 	t.Helper()
 	server := connect.NewServer()
 	New(page).Register(server)
-	opened, err := rpc.Bind(server, invocation.Name, chatv1connect.BrowserServiceNextProcedure, chatv1connect.BrowserServiceReplyProcedure)
+	opened, err := rpc.Bind(server, invocation.Name, chat.BrowserServiceNextProcedure, chat.BrowserServiceReplyProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}

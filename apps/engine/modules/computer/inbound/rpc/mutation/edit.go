@@ -4,12 +4,12 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var editing = invocation.Call[wire.ComputerConnectorEdit, *computerv1.ConnectorMutationResponse]{
+var editing = invocation.Call[wire.ComputerConnectorEdit, *computer.ConnectorMutationResponse]{
 	Response: "ComputerConnectorMutationResponse",
 }
 
@@ -17,7 +17,7 @@ var editing = invocation.Call[wire.ComputerConnectorEdit, *computerv1.ConnectorM
 const maximumEdits = 256
 
 // Edit replaces texts of one file.
-func (s *Server) Edit(ctx context.Context, in *computerv1.ConnectorEdit) (*computerv1.ConnectorMutationResponse, error) {
+func (s *Server) Edit(ctx context.Context, in *computer.ConnectorEdit) (*computer.ConnectorMutationResponse, error) {
 	if len(in.GetEdits()) == 0 || len(in.GetEdits()) > maximumEdits {
 		return nil, errRequest
 	}

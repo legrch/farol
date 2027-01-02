@@ -11,7 +11,7 @@ import (
 	"github.com/legrch/netgex/rpc"
 
 	historysvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
-	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
+	"github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -37,7 +37,7 @@ func New(transcript History, mapping Mapping) *Server {
 // Register puts the two reads on server. That publishes none: boot lists the
 // procedures it opens.
 func (s *Server) Register(server *connect.Server) {
-	chatv1connect.RegisterHistoryServiceHandler(server, s)
+	chat.RegisterHistoryServiceHandler(server, s)
 }
 
 // Methods are the desktop methods of the opened reads.

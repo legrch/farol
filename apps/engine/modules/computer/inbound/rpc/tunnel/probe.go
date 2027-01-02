@@ -5,17 +5,17 @@ import (
 
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var probing = invocation.Call[wire.ComputerTunnelProbe, *computerv1.TunnelJob]{
+var probing = invocation.Call[wire.ComputerTunnelProbe, *computer.TunnelJob]{
 	Response: "ComputerTunnelJob",
 }
 
 // Probe asks a file for its version and answers the job that does.
-func (s *Server) Probe(ctx context.Context, in *computerv1.TunnelProbe) (*computerv1.TunnelJob, error) {
+func (s *Server) Probe(ctx context.Context, in *computer.TunnelProbe) (*computer.TunnelJob, error) {
 	at := in.GetHost()
 	selection := tunnel.Selection{Path: in.GetExecutablePath()}
 	if in.ExpectedPath != nil || in.ExpectedSha256 != nil {
@@ -38,5 +38,5 @@ func (s *Server) Probe(ctx context.Context, in *computerv1.TunnelProbe) (*comput
 	if probed.Refused != "" {
 		return nil, refused(probed.Refused)
 	}
-	return &computerv1.TunnelJob{Job: probed.Job}, nil
+	return &computer.TunnelJob{Job: probed.Job}, nil
 }

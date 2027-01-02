@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -27,7 +27,7 @@ func (a *answering) Snapshot(_ context.Context, writer, known, cursor string) (*
 }
 
 func (a *answering) methods(t *testing.T) map[string]envelope.Method {
-	return methods(bound(t, New(a, true), computerv1connect.AuditServiceSnapshotProcedure), peer{})
+	return methods(bound(t, New(a, true), computer.AuditServiceSnapshotProcedure), peer{})
 }
 
 // The bytes of an answer are those the desktop has always read.

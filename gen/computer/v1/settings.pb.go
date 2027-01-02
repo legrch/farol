@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: computer/v1/settings.proto
 
-package computerv1
+package computer
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -570,7 +570,7 @@ const file_computer_v1_settings_proto_rawDesc = "" +
 	"\x0fSettingsService\x12}\n" +
 	"\x06Change\x12).farol.computer.v1.SettingsDocumentChange\x1a!.farol.computer.v1.SettingsAnswer\"%\xca\xf3\x18!computer.settings.document.change\x12\x80\x01\n" +
 	"\aPublish\x12*.farol.computer.v1.SettingsDocumentPublish\x1a!.farol.computer.v1.SettingsAnswer\"&\xca\xf3\x18\"computer.settings.document.publish\x12v\n" +
-	"\x04Next\x12'.farol.computer.v1.SettingsDocumentNext\x1a .farol.computer.v1.SettingsState\"#\xca\xf3\x18\x1fcomputer.settings.document.nextB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
+	"\x04Next\x12'.farol.computer.v1.SettingsDocumentNext\x1a .farol.computer.v1.SettingsState\"#\xca\xf3\x18\x1fcomputer.settings.document.nextB2Z0github.com/legrch/farol/gen/computer/v1;computerb\x06proto3"
 
 var (
 	file_computer_v1_settings_proto_rawDescOnce sync.Once

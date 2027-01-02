@@ -31,7 +31,7 @@ import (
 	computerobservationpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/observation"
 	workspacepeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/evidence"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -39,12 +39,12 @@ import (
 
 // readOnlyTask is the one owner of the read-only ChatGPT task: over the prepared
 // task, Computer's read intents and the sender of the turns they become.
-func readOnlyTask(previews *previewcap.Capability, ready *preparedcap.Capability, chat *ChatIngress, computer *ComputerIngress) *readsvc.Service {
+func readOnlyTask(previews *previewcap.Capability, ready *preparedcap.Capability, chat *ChatIngress, machine *ComputerIngress) *readsvc.Service {
 	return readsvc.New(complete(readsvc.Deps{
 		Previews: previews,
 		Tasks:    ready,
 		Models:   selectioncap.New(),
-		Intents:  chatintentpeer.New(computerintentpeer.New(intentsvc.Previews{Service: computer.intents}), workspacepeer.New(computer.files).Read, envelope.NewID),
+		Intents:  chatintentpeer.New(computerintentpeer.New(intentsvc.Previews{Service: machine.intents}), workspacepeer.New(machine.files).Read, envelope.NewID),
 		Sender:   chat.Live,
 		Clock:    systemclock.System{},
 		IDs:      identityclient.New(envelope.NewID),
@@ -142,7 +142,7 @@ func (r *container) openOperations(directory, buildID string) (err error) {
 func SupportCalls(server *evidencerpc.Server, claim func(string) error) invocation.Group {
 	return invocation.Group{
 		Register:   server.Register,
-		Procedures: []string{computerv1connect.EvidenceServiceExportProcedure},
+		Procedures: []string{computer.EvidenceServiceExportProcedure},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{evidencerpc.Methods(opened, claim)}
 		},

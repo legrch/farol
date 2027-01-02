@@ -7,10 +7,10 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 )
 
-func binding(in *computerv1.ConnectorBinding) identity.Binding {
+func binding(in *computer.ConnectorBinding) identity.Binding {
 	return identity.Binding{
 		BuildID:             in.GetBuildId(),
 		ProfileID:           in.GetProfileId(),
@@ -22,8 +22,8 @@ func binding(in *computerv1.ConnectorBinding) identity.Binding {
 
 // bindingMessage is the binding of a disclosed state. All but the build's name
 // are identifiers.
-func bindingMessage(held identity.Binding) *computerv1.ConnectorBinding {
-	return &computerv1.ConnectorBinding{
+func bindingMessage(held identity.Binding) *computer.ConnectorBinding {
+	return &computer.ConnectorBinding{
 		BuildId:             strings.ToValidUTF8(held.BuildID, "\uFFFD"),
 		ProfileId:           held.ProfileID,
 		BackendGeneration:   held.BackendGeneration,
@@ -33,8 +33,8 @@ func bindingMessage(held identity.Binding) *computerv1.ConnectorBinding {
 }
 
 // state is a disclosed state, whose limits the session has judged.
-func state(held identity.VerificationState) *computerv1.ConnectorVerificationState {
-	return &computerv1.ConnectorVerificationState{Binding: bindingMessage(held.Binding)}
+func state(held identity.VerificationState) *computer.ConnectorVerificationState {
+	return &computer.ConnectorVerificationState{Binding: bindingMessage(held.Binding)}
 }
 
 // copied is an optional value that no longer shares the message's.
@@ -71,7 +71,7 @@ func (s *seconds) of(text string) float64 {
 // snapshot is what the desktop read of the client's health, each supplied part of
 // it before anything is observed, also a detail that can contribute nothing good.
 // One that cannot be told is an invalid request: no part is left out for it.
-func snapshot(in *computerv1.ConnectorHealthSnapshot) (*connection.Sample, error) {
+func snapshot(in *computer.ConnectorHealthSnapshot) (*connection.Sample, error) {
 	if in == nil {
 		return nil, nil
 	}

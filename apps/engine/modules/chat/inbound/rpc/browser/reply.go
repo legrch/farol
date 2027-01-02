@@ -4,19 +4,19 @@ import (
 	"context"
 
 	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var replying = invocation.Call[wire.BrowserReply, *chatv1.BrowserReplied]{
+var replying = invocation.Call[wire.BrowserReply, *chat.BrowserReplied]{
 	Response: "Empty",
 }
 
 // Reply brings the reply to the command that the call names. A refused one has
 // spent that command, or there was none.
-func (s *Server) Reply(ctx context.Context, in *chatv1.BrowserReply) (*chatv1.BrowserReplied, error) {
+func (s *Server) Reply(ctx context.Context, in *chat.BrowserReply) (*chat.BrowserReplied, error) {
 	if invocation.Operation(ctx) != in.GetCommandId() {
 		return nil, errRequest
 	}
@@ -27,7 +27,7 @@ func (s *Server) Reply(ctx context.Context, in *chatv1.BrowserReply) (*chatv1.Br
 	}); err != nil {
 		return nil, errRefused
 	}
-	return &chatv1.BrowserReplied{}, nil
+	return &chat.BrowserReplied{}, nil
 }
 
 // spending makes a reply that cannot be read, or that answers another command than

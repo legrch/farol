@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: computer/v1/member.proto
 
-package computerv1
+package computer
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -283,7 +283,7 @@ const file_computer_v1_member_proto_rawDesc = "" +
 	"\rMemberService\x12f\n" +
 	"\x04Join\x12\x1d.farol.computer.v1.MemberJoin\x1a%.farol.computer.v1.MemberJoinResponse\"\x18\xca\xf3\x18\x14computer.member.join\x12j\n" +
 	"\x05Leave\x12\x1e.farol.computer.v1.MemberLeave\x1a&.farol.computer.v1.MemberLeaveResponse\"\x19\xca\xf3\x18\x15computer.member.leave\x12o\n" +
-	"\aObserve\x12'.farol.computer.v1.MemberObserveRequest\x1a\x1e.farol.computer.v1.MemberState\"\x1b\xca\xf3\x18\x17computer.member.observeB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
+	"\aObserve\x12'.farol.computer.v1.MemberObserveRequest\x1a\x1e.farol.computer.v1.MemberState\"\x1b\xca\xf3\x18\x17computer.member.observeB2Z0github.com/legrch/farol/gen/computer/v1;computerb\x06proto3"
 
 var (
 	file_computer_v1_member_proto_rawDescOnce sync.Once

@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/netgex/rpc"
 
 	sessionsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
-	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
+	"github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -50,7 +50,7 @@ func served(t *testing.T, o *owner) map[string]envelope.Method {
 	t.Helper()
 	server := connect.NewServer()
 	New(o).Register(server)
-	opened, err := rpc.Bind(server, invocation.Name, chatv1connect.SessionServiceStatusProcedure, chatv1connect.SessionServiceCloseProcedure)
+	opened, err := rpc.Bind(server, invocation.Name, chat.SessionServiceStatusProcedure, chat.SessionServiceCloseProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}

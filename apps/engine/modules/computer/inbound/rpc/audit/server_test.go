@@ -15,7 +15,7 @@ import (
 	operationscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	system "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -218,8 +218,8 @@ func (settled) Lookup(context.Context, audit.LookupQuery, func(context.Context) 
 }
 
 func TestEveryAnswerIsSpelledAsTheWireSpellsIt(t *testing.T) {
-	methods := methods(bound(t, New(settled{}, true), computerv1connect.AuditServiceAppendProcedure, computerv1connect.AuditServiceLabelProcedure,
-		computerv1connect.AuditServiceNoticeProcedure, computerv1connect.AuditServiceFlushProcedure, computerv1connect.AuditServiceLookupProcedure), peer{})
+	methods := methods(bound(t, New(settled{}, true), computer.AuditServiceAppendProcedure, computer.AuditServiceLabelProcedure,
+		computer.AuditServiceNoticeProcedure, computer.AuditServiceFlushProcedure, computer.AuditServiceLookupProcedure), peer{})
 	stage, reason := "stage", "reason"
 	for _, tc := range []struct {
 		method string

@@ -24,7 +24,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	modelclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -858,8 +858,8 @@ func (g *waitingGate) Unlock() { g.mu.Unlock() }
 func TestChatAccountAuthorizationChatGateWaitConsumesFreshness(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	principal, chat := &watchedOwners{}, &waitingGate{}
-	f := newChatStartFixtureGate(t, ctx, chat, func(d *turncap.Deps) {
+	principal, gate := &watchedOwners{}, &waitingGate{}
+	f := newChatStartFixtureGate(t, ctx, gate, func(d *turncap.Deps) {
 		d.Owners = principal
 	})
 	// Only the observation of this dispatch expires at 50; the approval and the
@@ -868,7 +868,7 @@ func TestChatAccountAuthorizationChatGateWaitConsumesFreshness(t *testing.T) {
 	started := f.startOrdinary(t, "gate-wait")
 	h := f.prepare(t, started.Handle)
 	waits := 0
-	chat.waited = func() {
+	gate.waited = func() {
 		if principal.held {
 			waits++
 			f.clock.now = 50
@@ -877,7 +877,7 @@ func TestChatAccountAuthorizationChatGateWaitConsumesFreshness(t *testing.T) {
 	if err := h.Send(ctx); err != nil {
 		t.Fatal("known final refusal did not settle", err)
 	}
-	chat.waited = nil
+	gate.waited = nil
 	if waits != 1 {
 		t.Fatal("the Chat gate was not entered under the account gate exactly once", waits)
 	}
@@ -1023,8 +1023,8 @@ func TestAStartedTurnKeepsEveryCapturedValue(t *testing.T) {
 			Mode:  true,
 		},
 	}
-	running := &chatv1.TurnHandle{HandleId: "handle"}
-	want := &chatv1.TurnSelection{
+	running := &chat.TurnHandle{HandleId: "handle"}
+	want := &chat.TurnSelection{
 		Provider:         "provider",
 		Alias:            "alias",
 		AccountId:        "account",
@@ -1036,14 +1036,14 @@ func TestAStartedTurnKeepsEveryCapturedValue(t *testing.T) {
 		ConnectorGrantId: "grant",
 	}
 	got := Started(running, capture)
-	if !proto.Equal(got, &chatv1.TurnStarted{
+	if !proto.Equal(got, &chat.TurnStarted{
 		Handle:    running,
 		Selection: want,
-		Required: &chatv1.TurnControls{
+		Required: &chat.TurnControls{
 			Model: true,
 			Mode:  true,
 		},
-		Resolution: &chatv1.TurnResolution{
+		Resolution: &chat.TurnResolution{
 			RequestedAlias:    "requested-alias",
 			RequestedExecutor: "executor",
 			RequestedEffort:   "requested-effort",

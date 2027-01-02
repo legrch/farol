@@ -5,17 +5,17 @@ import (
 
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var connecting = invocation.Call[wire.ComputerConnectorConnect, *computerv1.ConnectorConnected]{
+var connecting = invocation.Call[wire.ComputerConnectorConnect, *computer.ConnectorConnected]{
 	Response: "ComputerConnectorConnected",
 }
 
 // Connect saves the tunnel and its key and starts the connector.
-func (s *Server) Connect(ctx context.Context, in *computerv1.ConnectorConnect) (*computerv1.ConnectorConnected, error) {
+func (s *Server) Connect(ctx context.Context, in *computer.ConnectorConnect) (*computer.ConnectorConnected, error) {
 	command := connectioncap.ConnectCommand{
 		TunnelID:   in.GetTunnelId(),
 		Revision:   in.GetRevision(),
@@ -41,7 +41,7 @@ func (s *Server) Connect(ctx context.Context, in *computerv1.ConnectorConnect) (
 		return nil, err
 	}
 	effects := result.Effects()
-	out := &computerv1.ConnectorConnected{
+	out := &computer.ConnectorConnected{
 		Credentials:         effects.Credentials,
 		Connection:          effects.Connection,
 		RecoveryDisposition: effects.RecoveryDisposition,
@@ -57,14 +57,14 @@ func (s *Server) Connect(ctx context.Context, in *computerv1.ConnectorConnect) (
 	if read := result.Polling; read != nil {
 		out.CheckedRuntime = optional(read.Runtime)
 		out.CheckedComputer = &read.ComputerGeneration
-		out.Polling = &computerv1.ConnectorPollingState{
+		out.Polling = &computer.ConnectorPollingState{
 			Binding:          binding(read.Binding),
 			State:            read.State,
 			ObservedAtMillis: read.ObservedAtMillis,
 		}
 	}
 	if held := result.Recovery; effects.RecoveryDisposition == "held" && held != nil {
-		out.Recovery = &computerv1.CustodyRecovery{
+		out.Recovery = &computer.CustodyRecovery{
 			Generation: held.Generation,
 			Revision:   held.Revision,
 		}

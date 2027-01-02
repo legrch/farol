@@ -12,7 +12,7 @@ import (
 	"github.com/legrch/netgex/rpc"
 
 	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -33,7 +33,7 @@ func New(owner *hostcap.Capability) *Server {
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.
 func (s *Server) Register(server *connect.Server) {
-	computerv1connect.RegisterHostServiceHandler(server, s)
+	computer.RegisterHostServiceHandler(server, s)
 }
 
 // Methods are the desktop methods of the opened ones. Each spends its operation

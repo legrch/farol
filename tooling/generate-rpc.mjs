@@ -60,7 +60,10 @@ function generate(root) {
       plugins: plugins.map((plugin) => ({
         local: path.join(scratch, path.basename(plugin)),
         out: OUTPUTS,
-        opt: "paths=source_relative",
+        // The services lie in the package of their messages, not beside it.
+        opt: plugin.endsWith("protoc-gen-connect-go")
+          ? ["paths=source_relative", "package_suffix="]
+          : "paths=source_relative",
       })),
     };
     run("buf", ["generate", SOURCES, "--template", JSON.stringify(template)]);

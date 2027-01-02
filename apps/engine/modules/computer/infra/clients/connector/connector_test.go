@@ -30,7 +30,7 @@ import (
 	lifecyclerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/lifecycle"
 	fencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -80,8 +80,8 @@ type product struct {
 func member(membership *lifecyclerpc.Server) (map[string]envelope.Method, error) {
 	connectServer := connect.NewServer()
 	membership.Register(connectServer)
-	opened, err := rpc.Bind(connectServer, invocation.Name, computerv1connect.MemberServiceJoinProcedure,
-		computerv1connect.MemberServiceLeaveProcedure, computerv1connect.MemberServiceObserveProcedure)
+	opened, err := rpc.Bind(connectServer, invocation.Name, computer.MemberServiceJoinProcedure,
+		computer.MemberServiceLeaveProcedure, computer.MemberServiceObserveProcedure)
 	return lifecyclerpc.Methods(opened), err
 }
 

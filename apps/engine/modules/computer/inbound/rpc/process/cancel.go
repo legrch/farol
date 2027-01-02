@@ -4,19 +4,19 @@ import (
 	"context"
 
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var cancelling = invocation.Call[wire.ComputerConnectorProcessCancel, *computerv1.ConnectorProcessCancelled]{
+var cancelling = invocation.Call[wire.ComputerConnectorProcessCancel, *computer.ConnectorProcessCancelled]{
 	Response: "ComputerConnectorProcessCancelled",
 	Ended:    ended[wire.ComputerConnectorProcessCancel],
 }
 
 // Cancel asks one command to end. The cancel is an operation of its own, which
 // cannot have the ID of the one it cancels.
-func (s *Server) Cancel(ctx context.Context, in *computerv1.ConnectorProcessCancel) (*computerv1.ConnectorProcessCancelled, error) {
+func (s *Server) Cancel(ctx context.Context, in *computer.ConnectorProcessCancel) (*computer.ConnectorProcessCancelled, error) {
 	operation := invocation.Operation(ctx)
 	if operation == in.GetOperationId() {
 		return nil, errRequest
@@ -32,7 +32,7 @@ func (s *Server) Cancel(ctx context.Context, in *computerv1.ConnectorProcessCanc
 	if err != nil {
 		return nil, err
 	}
-	return &computerv1.ConnectorProcessCancelled{
+	return &computer.ConnectorProcessCancelled{
 		Execution:         executionMessage(s.slot.Execution()),
 		CallId:            in.GetCallId(),
 		OperationId:       in.GetOperationId(),

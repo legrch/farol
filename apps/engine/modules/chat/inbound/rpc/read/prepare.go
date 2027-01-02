@@ -8,18 +8,18 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var preparing = invocation.Call[wire.ChatReadonlyPrepare, *chatv1.ReadPrepared]{
+var preparing = invocation.Call[wire.ChatReadonlyPrepare, *chat.ReadPrepared]{
 	Response: "ChatReadonlyPrepared",
 }
 
 // Prepare is the one call that names the picked file.
-func (s *Server) Prepare(ctx context.Context, in *chatv1.ReadPrepare) (*chatv1.ReadPrepared, error) {
+func (s *Server) Prepare(ctx context.Context, in *chat.ReadPrepare) (*chat.ReadPrepared, error) {
 	operation, err := named(ctx)
 	if err != nil {
 		return nil, err
@@ -55,7 +55,7 @@ func (s *Server) Prepare(ctx context.Context, in *chatv1.ReadPrepare) (*chatv1.R
 		return nil, err
 	}
 	expires, _ := clock.Stamp(out.Until)
-	return &chatv1.ReadPrepared{
+	return &chat.ReadPrepared{
 		ExpiresAt:         expires,
 		Bytes:             out.Bytes,
 		ContextCharacters: uint32(out.Characters),

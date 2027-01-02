@@ -5,11 +5,11 @@ import (
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 )
 
 // Configure changes the tunnel, the key or both, or settles a failed change.
-func (s *Server) Configure(ctx context.Context, in *computerv1.CustodyConfigure) (*computerv1.CustodyAnswer, error) {
+func (s *Server) Configure(ctx context.Context, in *computer.CustodyConfigure) (*computer.CustodyAnswer, error) {
 	request := capabilityport.ChangeParams{TunnelID: in.GetTunnelId()}
 	if in.Key != nil {
 		// The message would print the key, so it gives it up.
@@ -32,7 +32,7 @@ func (s *Server) Configure(ctx context.Context, in *computerv1.CustodyConfigure)
 		return nil, err
 	}
 	if held := answer.Recovery; held != nil {
-		out.Recovery = &computerv1.CustodyRecovery{
+		out.Recovery = &computer.CustodyRecovery{
 			Generation: held.Generation,
 			Revision:   held.Revision,
 			TunnelId:   held.TunnelID,

@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: chat/v1/history.proto
 
-package chatv1
+package chat
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -426,7 +426,7 @@ const file_chat_v1_history_proto_rawDesc = "" +
 	"\facknowledged\x18\r \x01(\bR\facknowledged2\xca\x01\n" +
 	"\x0eHistoryService\x12\\\n" +
 	"\x04List\x12!.farol.chat.v1.HistoryListRequest\x1a\x1a.farol.chat.v1.HistoryPage\"\x15\xca\xf3\x18\x11chat.history.list\x12Z\n" +
-	"\x06Result\x12\x19.farol.chat.v1.HistoryKey\x1a\x1c.farol.chat.v1.HistoryResult\"\x17\xca\xf3\x18\x13chat.history.resultB,Z*github.com/legrch/farol/gen/chat/v1;chatv1b\x06proto3"
+	"\x06Result\x12\x19.farol.chat.v1.HistoryKey\x1a\x1c.farol.chat.v1.HistoryResult\"\x17\xca\xf3\x18\x13chat.history.resultB*Z(github.com/legrch/farol/gen/chat/v1;chatb\x06proto3"
 
 var (
 	file_chat_v1_history_proto_rawDescOnce sync.Once

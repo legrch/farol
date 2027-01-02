@@ -13,8 +13,7 @@ import (
 	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
-	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
+	"github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -55,22 +54,22 @@ func (o *owned) SubmitPreview(_ context.Context, cmd readsvc.SubmitPreviewComman
 }
 
 var mapping = Mapping{
-	Prepare: func(in *chatv1.TaskFacts, cmd *readsvc.PreparePreviewCommand) {
+	Prepare: func(in *chat.TaskFacts, cmd *readsvc.PreparePreviewCommand) {
 		cmd.Facts = task.Facts{Build: in.GetBuildId()}
 	},
-	Submit: func(in *chatv1.TaskFacts, cmd *readsvc.SubmitPreviewCommand) {
+	Submit: func(in *chat.TaskFacts, cmd *readsvc.SubmitPreviewCommand) {
 		cmd.Facts = task.Facts{Build: in.GetBuildId()}
 	},
-	Configure: func(in *chatv1.ReadSubmit, cmd *readsvc.SubmitPreviewCommand) error {
+	Configure: func(in *chat.ReadSubmit, cmd *readsvc.SubmitPreviewCommand) error {
 		if len(in.GetPolicy().GetHarnesses()) == 0 {
 			return errors.New("no harness")
 		}
 		cmd.Policy = selection.TaskPolicy{DefaultHarness: in.GetPolicy().GetDefaultHarness()}
 		return nil
 	},
-	Started: func(turn *chatv1.TurnHandle, c selection.Capture) *chatv1.TurnStarted {
+	Started: func(turn *chat.TurnHandle, c selection.Capture) *chat.TurnStarted {
 		s := c.Selection
-		selected := &chatv1.TurnSelection{
+		selected := &chat.TurnSelection{
 			Provider:  s.Provider,
 			Alias:     s.Alias,
 			AccountId: s.AccountID,
@@ -78,11 +77,11 @@ var mapping = Mapping{
 			Effort:    s.Effort,
 			Mode:      s.Mode,
 		}
-		return &chatv1.TurnStarted{
+		return &chat.TurnStarted{
 			Handle:    turn,
 			Selection: selected,
-			Required:  &chatv1.TurnControls{},
-			Resolution: &chatv1.TurnResolution{
+			Required:  &chat.TurnControls{},
+			Resolution: &chat.TurnResolution{
 				RequestedAlias:    "a",
 				RequestedExecutor: "e",
 				Resolved:          selected,
@@ -98,8 +97,8 @@ func methods(t *testing.T, owner Owner) map[string]envelope.Method {
 	t.Helper()
 	server := connect.NewServer()
 	New(owner, mapping).Register(server)
-	opened, err := rpc.Bind(server, invocation.Name, chatv1connect.ReadServicePrepareProcedure, chatv1connect.ReadServiceApproveProcedure,
-		chatv1connect.ReadServiceDiscardProcedure, chatv1connect.ReadServiceSubmitProcedure)
+	opened, err := rpc.Bind(server, invocation.Name, chat.ReadServicePrepareProcedure, chat.ReadServiceApproveProcedure,
+		chat.ReadServiceDiscardProcedure, chat.ReadServiceSubmitProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}

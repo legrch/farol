@@ -7,12 +7,12 @@ import (
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var resuming = invocation.Call[wire.ComputerResumeSignal, *computerv1.ResumeSignalled]{
+var resuming = invocation.Call[wire.ComputerResumeSignal, *computer.ResumeSignalled]{
 	Response: "ComputerResumeSignalled",
 }
 
@@ -21,7 +21,7 @@ const codeInput = "SETTINGS_INPUT_INVALID"
 
 // Resume tells the owner what the desktop knows about the connection that is
 // given back.
-func (s *Server) Resume(ctx context.Context, in *computerv1.ResumeSignal) (*computerv1.ResumeSignalled, error) {
+func (s *Server) Resume(ctx context.Context, in *computer.ResumeSignal) (*computer.ResumeSignalled, error) {
 	// Each kind carries its own members and no other's.
 	if (in.GetKind() == "launch") != (in.Launch != nil) {
 		return signalled(connection.Outcome{
@@ -67,15 +67,15 @@ func (s *Server) Resume(ctx context.Context, in *computerv1.ResumeSignal) (*comp
 }
 
 // restarted reads the starts back. The shape bounds their number.
-func restarted(told []*computerv1.ConnectorRestart) (taken connector.Restarts) {
+func restarted(told []*computer.ConnectorRestart) (taken connector.Restarts) {
 	for number, one := range told[:min(len(told), len(taken))] {
 		taken[number] = int64(min(one.GetAtMillis(), math.MaxInt64))
 	}
 	return taken
 }
 
-func signalled(outcome connection.Outcome, run string) *computerv1.ResumeSignalled {
-	return &computerv1.ResumeSignalled{
+func signalled(outcome connection.Outcome, run string) *computer.ResumeSignalled {
+	return &computer.ResumeSignalled{
 		Status:  statuses[outcome.Status],
 		Code:    optional(outcome.Code),
 		Outcome: optional(run),
@@ -83,11 +83,11 @@ func signalled(outcome connection.Outcome, run string) *computerv1.ResumeSignall
 }
 
 // looked is what the launch found of the folders, nil where it did not look.
-func looked(found *connector.LaunchWithdrawal) *computerv1.ResumeFolders {
+func looked(found *connector.LaunchWithdrawal) *computer.ResumeFolders {
 	if found == nil {
 		return nil
 	}
-	out := &computerv1.ResumeFolders{
+	out := &computer.ResumeFolders{
 		Vanished:  uint32(found.Vanished),
 		Withdrawn: found.Withdrawn,
 		Code:      optional(found.Code),

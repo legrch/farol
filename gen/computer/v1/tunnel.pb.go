@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: computer/v1/tunnel.proto
 
-package computerv1
+package computer
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -1572,7 +1572,7 @@ const file_computer_v1_tunnel_proto_rawDesc = "" +
 	"\b_verdict2\xe1\x01\n" +
 	"\rTunnelService\x12`\n" +
 	"\x05Probe\x12\x1e.farol.computer.v1.TunnelProbe\x1a\x1c.farol.computer.v1.TunnelJob\"\x19\xca\xf3\x18\x15computer.tunnel.probe\x12n\n" +
-	"\aObserve\x12 .farol.computer.v1.TunnelObserve\x1a$.farol.computer.v1.TunnelObservation\"\x1b\xca\xf3\x18\x17computer.tunnel.observeB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
+	"\aObserve\x12 .farol.computer.v1.TunnelObserve\x1a$.farol.computer.v1.TunnelObservation\"\x1b\xca\xf3\x18\x17computer.tunnel.observeB2Z0github.com/legrch/farol/gen/computer/v1;computerb\x06proto3"
 
 var (
 	file_computer_v1_tunnel_proto_rawDescOnce sync.Once

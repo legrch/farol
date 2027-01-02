@@ -4,7 +4,7 @@
 // 	protoc        (unknown)
 // source: computer/v1/claude.proto
 
-package computerv1
+package computer
 
 import (
 	_ "github.com/legrch/farol/gen/method/v1"
@@ -168,7 +168,7 @@ const file_computer_v1_claude_proto_rawDesc = "" +
 	"\x04code\x18\x05 \x01(\tH\x00R\x04code\x88\x01\x01B\a\n" +
 	"\x05_code2\x80\x01\n" +
 	"\rClaudeService\x12o\n" +
-	"\aObserve\x12'.farol.computer.v1.ClaudeObserveRequest\x1a\x1e.farol.computer.v1.ClaudeState\"\x1b\xca\xf3\x18\x17computer.claude.observeB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
+	"\aObserve\x12'.farol.computer.v1.ClaudeObserveRequest\x1a\x1e.farol.computer.v1.ClaudeState\"\x1b\xca\xf3\x18\x17computer.claude.observeB2Z0github.com/legrch/farol/gen/computer/v1;computerb\x06proto3"
 
 var (
 	file_computer_v1_claude_proto_rawDescOnce sync.Once

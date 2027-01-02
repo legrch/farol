@@ -28,7 +28,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	filesystemclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/role"
@@ -226,7 +226,7 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 	out := invoke("computer.workspace.read", read)
 	// Authorization is a separate policy-only operation: a missing file is not
 	// opened and legacy protected names remain withheld.
-	probe := &computerv1.ReadRequest{
+	probe := &computer.ReadRequest{
 		OwnerId:       binding.OwnerID,
 		SessionId:     binding.SessionID,
 		TaskId:        binding.TaskID,

@@ -4,17 +4,17 @@ import (
 	"context"
 
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var observing = invocation.Call[wire.FolderResultRequest, *computerv1.FolderMutationAnswer]{
+var observing = invocation.Call[wire.FolderResultRequest, *computer.FolderMutationAnswer]{
 	Response: "FolderMutationAnswer",
 }
 
 // Observe asks what became of the undelivered edit.
-func (s *Server) Observe(ctx context.Context, in *computerv1.FolderResultRequest) (*computerv1.FolderMutationAnswer, error) {
+func (s *Server) Observe(ctx context.Context, in *computer.FolderResultRequest) (*computer.FolderMutationAnswer, error) {
 	call, done, err := bounded(ctx, in.GetDeadlineMillis())
 	if err != nil {
 		return nil, err

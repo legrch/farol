@@ -10,7 +10,7 @@ import (
 
 	discovercap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/discover"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	"github.com/legrch/farol/gen/task/v1/taskv1connect"
+	"github.com/legrch/farol/gen/task/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -33,7 +33,7 @@ func New(discovery Discovery) *Server {
 // Register puts the method on server. That publishes nothing: boot lists the
 // procedures it opens.
 func (s *Server) Register(server *connect.Server) {
-	taskv1connect.RegisterCodexServiceHandler(server, s)
+	task.RegisterCodexServiceHandler(server, s)
 }
 
 // Methods are the desktop methods of the opened ones. The search waits on the

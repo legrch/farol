@@ -5,18 +5,18 @@ import (
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
-	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var creating = invocation.Call[wire.ChatCreate, *chatv1.TurnHandle]{
+var creating = invocation.Call[wire.ChatCreate, *chat.TurnHandle]{
 	Response: "ChatHandle",
 }
 
 // Create admits one turn.
-func (s *Server) Create(ctx context.Context, in *chatv1.TurnCreate) (*chatv1.TurnHandle, error) {
+func (s *Server) Create(ctx context.Context, in *chat.TurnCreate) (*chat.TurnHandle, error) {
 	operation := invocation.Operation(ctx)
 	if !envelope.ValidID(operation) {
 		return nil, capabilityport.ErrOperationRefused

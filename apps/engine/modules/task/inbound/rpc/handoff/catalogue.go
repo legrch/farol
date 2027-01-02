@@ -7,17 +7,17 @@ import (
 	budgetcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	taskv1 "github.com/legrch/farol/gen/task/v1"
+	"github.com/legrch/farol/gen/task/v1"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-var cataloguing = invocation.Call[wire.Empty, *taskv1.HandoffCatalogue]{
+var cataloguing = invocation.Call[wire.Empty, *task.HandoffCatalogue]{
 	Response: "TaskHandoffCatalogue",
 	Ended:    ended[wire.Empty],
 }
 
 // Catalogue answers the projects an agent may be started in.
-func (s *Server) Catalogue(ctx context.Context, _ *taskv1.HandoffCatalogueRequest) (*taskv1.HandoffCatalogue, error) {
+func (s *Server) Catalogue(ctx context.Context, _ *task.HandoffCatalogueRequest) (*task.HandoffCatalogue, error) {
 	found, err := s.tasks.ReadCatalogue(budgetcap.Ending(ctx, invocation.Ending(ctx)))
 	if err != nil {
 		return nil, err
@@ -25,8 +25,8 @@ func (s *Server) Catalogue(ctx context.Context, _ *taskv1.HandoffCatalogueReques
 	return catalogue(found), nil
 }
 
-func catalogue(r *handoffsvc.ReadCatalogueResult) *taskv1.HandoffCatalogue {
-	out := &taskv1.HandoffCatalogue{}
+func catalogue(r *handoffsvc.ReadCatalogueResult) *task.HandoffCatalogue {
+	out := &task.HandoffCatalogue{}
 	// A reason says why there is no project, so it goes with none.
 	if len(r.Projects) == 0 {
 		out.Reason = optional(r.Reason)
@@ -35,7 +35,7 @@ func catalogue(r *handoffsvc.ReadCatalogueResult) *taskv1.HandoffCatalogue {
 		out.Partial = &r.Partial
 	}
 	for _, p := range r.Projects {
-		out.Projects = append(out.Projects, &taskv1.HandoffProject{
+		out.Projects = append(out.Projects, &task.HandoffProject{
 			ProjectId:      p.ProjectID,
 			WorkspaceId:    p.WorkspaceID,
 			Folder:         text(p.Folder),

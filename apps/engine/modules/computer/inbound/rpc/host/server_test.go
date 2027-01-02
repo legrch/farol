@@ -4,15 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"strconv"
 	"testing"
+
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/netgex/rpc"
 
 	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
-	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -30,8 +31,8 @@ func methodsOf(t *testing.T, owner *hostcap.Capability) map[string]envelope.Meth
 	t.Helper()
 	server := connect.NewServer()
 	New(owner).Register(server)
-	opened, err := rpc.Bind(server, invocation.Name, computerv1connect.HostServicePushProcedure,
-		computerv1connect.HostServiceEnterProcedure, computerv1connect.HostServiceLeaveProcedure)
+	opened, err := rpc.Bind(server, invocation.Name, computer.HostServicePushProcedure,
+		computer.HostServiceEnterProcedure, computer.HostServiceLeaveProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}
