@@ -72,12 +72,12 @@ func TestAChangeJudgedOverOneDocument(t *testing.T) {
 	}
 }
 
-// The desktop records six kinds by itself. An unknown kind and a change of the
+// The desktop records seven kinds by itself. An unknown kind and a change of the
 // authority are none of them.
-func TestOnlySixKindsAreRecordable(t *testing.T) {
+func TestOnlySevenKindsAreRecordable(t *testing.T) {
 	permitted := map[string]bool{
 		"general": true, "visitStep": true, "journey": true, "observeChatGpt": true,
-		"selectClient": true, "selectApp": true,
+		"selectClient": true, "selectApp": true, "claude": true,
 	}
 	for kind := range permitted {
 		if !(Change{Kind: kind}).Recordable() {

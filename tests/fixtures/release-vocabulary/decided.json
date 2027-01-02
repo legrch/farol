@@ -338,6 +338,10 @@
   ],
   "config": [
     {
+      "why": "Only a saved Claude choice adds connectors.claude. The previous release rejects an unknown connector and cannot serve a document after dropping the owner's restrictions. Profiles without this choice keep their original bytes.",
+      "added": ["claude"]
+    },
+    {
       "why": "A command withdrawal saves this counter in the Computer settings. Older documents start at zero. The previous strict reader rejects an unknown Computer member, so it cannot load a grant while discarding its withdrawal history.",
       "added": ["commandGeneration"]
     },
@@ -848,6 +852,10 @@
     {
       "why": "The two new tools of commands in the background. Activity shows them by name.",
       "added": ["computer_shell_input", "computer_shell_list"]
+    },
+    {
+      "why": "Two refusals of a change of what a local Claude may use: a folder that is not among the approved ones, and access without a folder. The window asks again; the log only says why nothing was saved.",
+      "added": ["CLAUDE_FOLDER_NOT_APPROVED", "CLAUDE_FOLDER_REQUIRED"]
     }
   ],
   "chat-conversation": [
@@ -1519,6 +1527,10 @@
     }
   ],
   "file-names": [
+    {
+      "why": "The local Claude connector keeps its launch pointer and lock in its own directory. The previous release reads only the ChatGPT launch and leaves that directory alone.",
+      "added": ["launch.json", "launch.lock"]
+    },
     {
       "why": "Sidecar files of the operations log, which the release wrote under the same suffixes.",
       "added": [".diagnostics.json", ".index.json"]

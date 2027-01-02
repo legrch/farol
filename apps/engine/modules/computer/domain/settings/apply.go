@@ -267,7 +267,7 @@ func Patched(d, patch *document.Object) (*document.Object, error) {
 	if connect := patch.At("connect"); connect != nil {
 		next = next.With("setup.connect", connect)
 	}
-	return next, nil
+	return narrowClaude(next, patch)
 }
 
 // folderAt finds a saved folder and its place, or -1.

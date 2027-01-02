@@ -37,6 +37,11 @@ func Root(stateDirectory string) string {
 	return filepath.Join(stateDirectory, "secure-mcp-connector", "computer-authority")
 }
 
+// LocalRoot names the local client's markers without creating them.
+func LocalRoot(stateDirectory string) string {
+	return filepath.Join(stateDirectory, "secure-mcp-claude", "computer-authority")
+}
+
 // New takes the launch root.
 func New(root string) (*Repo, error) {
 	if !filepath.IsAbs(root) || strings.ContainsRune(root, 0) {

@@ -2,9 +2,14 @@ package client
 
 import (
 	"context"
+	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
+
+// ErrNoLaunch means the local client has no launch it may use.
+var ErrNoLaunch = errors.New("no local launch is available")
 
 // MemberEntry is how a process that serves a connector reaches it: the launch
 // file the engine published and one connection to the endpoint it names.
@@ -22,6 +27,8 @@ type MemberEntry interface {
 
 // MemberLaunch is one accepted launch file.
 type MemberLaunch struct {
+	// Client is chosen by the trusted opener. Zero uses the command default.
+	Client        identity.Client
 	Opened        connector.Opened
 	LifecycleRoot string
 	// SHA256 is the digest of the file's bytes, with which the member joins.

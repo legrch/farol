@@ -181,6 +181,9 @@ func (c SettingsRefusal) Error() string {
 }
 
 const (
+	ErrClaudeFolderNotApproved SettingsRefusal = "CLAUDE_FOLDER_NOT_APPROVED"
+	ErrClaudeFolderRequired    SettingsRefusal = "CLAUDE_FOLDER_REQUIRED"
+
 	ErrSettingsInput SettingsRefusal = "SETTINGS_INPUT_INVALID"
 	ErrRootProtected SettingsRefusal = "WORKSPACE_SELECTION_PROTECTED"
 	ErrFolderMissing SettingsRefusal = "WORKSPACE_NOT_FOUND"

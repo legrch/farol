@@ -58,6 +58,7 @@ import (
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/socket"
 )
 
 // lateConfirmations connects ChatGPT to the settings writer once it is ready.
@@ -69,6 +70,7 @@ type computerOwners struct {
 	ingress                  *ComputerIngress
 	shared                   *ConnectorParts
 	chatGPT                  *Connector
+	local                    *Connector
 	confirmations            lateConfirmations
 	mutations                *owner.Capability
 	settingsDelivery         *delivery.Capability
@@ -212,14 +214,15 @@ func (a *computerArea) journal() (*grant.Capability, error) {
 	})
 }
 
-// connector opens one backend log and its ChatGPT slot.
+// connector opens one backend log and binds both slots. Only ChatGPT has a launch policy.
 func (a *computerArea) connector() (*Connector, error) {
 	return a.connectors.Get(func() (*Connector, error) {
 		journal, err := a.journal()
 		if err != nil {
 			return nil, err
 		}
-		dial, err := DialConnector(a.owned.launch.members())
+		launch := a.owned.launch
+		dial, err := DialConnector(ConnectorMembers(launch.root, launch.fence))
 		if err != nil {
 			return nil, err
 		}
@@ -239,9 +242,23 @@ func (a *computerArea) connector() (*Connector, error) {
 			_ = shared.Close(nil)
 			return nil, err
 		}
+		owners.local, err = NewLocalConnector(shared, ConnectorMembers(launch.local, launch.fence))
+		if err != nil {
+			_ = shared.Close(link)
+			return nil, err
+		}
 		owners.shared = shared
 		return link, nil
 	})
+}
+
+// NewLocalConnector binds the local client without launch authority or desktop ports.
+func NewLocalConnector(shared *ConnectorParts, members socket.Sessions) (*Connector, error) {
+	dial, err := DialConnector(members)
+	if err != nil {
+		return nil, err
+	}
+	return NewConnectorSlot(shared, SlotDeps(identity.ClaudeLocal, nil, nil, nil, nil, dial))
 }
 
 // stopOwner is the root-selected Go owner over the native boot reader. No

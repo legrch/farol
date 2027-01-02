@@ -19,7 +19,7 @@ type change struct {
 
 // Known reports a kind that a rule here decides.
 func Known(kind string) bool {
-	return records[kind] != nil || choices[kind] != nil
+	return kind == "claude" || records[kind] != nil || choices[kind] != nil
 }
 
 // Decide reads one command of the closed set as a change of the settings. An
@@ -27,6 +27,9 @@ func Known(kind string) bool {
 func Decide(kind, now string, input *document.Object) (settings.Change, error) {
 	if !Known(kind) || input == nil {
 		return nil, domain.ErrPolicyInput
+	}
+	if kind == "claude" {
+		return claudeChoice(input)
 	}
 	command := change{Kind: kind, Now: now, Input: document.Compact(input)}
 	if document.Halved(command.Input) {

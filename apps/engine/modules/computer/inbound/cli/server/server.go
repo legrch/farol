@@ -39,15 +39,17 @@ const (
 // flushWithin is how long the exit waits for a slow reader of stdout.
 const flushWithin = time.Second
 
-// New returns the command. Its arguments are exactly --launch-contract and the
-// file. It exits 0 when it left the engine, or lost nothing by not leaving, and
-// else 1.
+// New returns the command for a launch contract or a local Claude client.
 func New(opener *dispatch.Capability) command.Command {
 	return command.Command{Name: Name, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 		// A client that is gone fails a write; it does not end the process
 		// before it has left the engine.
 		defer pipe.BrokenPipeIsAnError()()
-		if len(args) != 2 || args[0] != "--launch-contract" || args[1] == "" {
+		if len(args) == 2 && args[0] == "--local" && args[1] == "claude" {
+			return Local(opener, in, out, diagnostics)
+		}
+		if len(args) != 2 || args[0] != "--launch-contract" ||
+			args[1] == "" || args[1] == "--local" || args[1] == "--launch-contract" {
 			_, _ = io.WriteString(diagnostics, wordsUnstarted)
 			return 1
 		}
@@ -85,6 +87,7 @@ func once(wanted os.Signal, ended chan<- struct{}) (stop func()) {
 // server is one client's connection.
 type server struct {
 	session     *dispatch.Session
+	unavailable bool
 	queue       *queue
 	diagnostics io.Writer
 
@@ -161,7 +164,9 @@ func (s *server) read(lines *reader, drained chan<- struct{}) {
 			return
 		}
 		if long == nil {
-			s.take(line)
+			if !s.take(line) {
+				return
+			}
 		} else if id, ok := long.id(); ok {
 			s.queue.put([]byte(failed(id, invalidRequest, "The request is larger than 10 MiB.", "")), nil)
 		} else {
@@ -178,13 +183,20 @@ func (s *server) read(lines *reader, drained chan<- struct{}) {
 	}
 }
 
-func (s *server) take(line []byte) {
+func (s *server) take(line []byte) bool {
 	m := read(line)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.closed {
-		s.protocol.take(m)
+	if s.closed {
+		// A running session still drains its input after a failed write.
+		return !s.unavailable
 	}
+	if s.unavailable && m.kind == request && m.method == "initialize" {
+		s.refuse(m.id)
+		return false
+	}
+	s.protocol.take(m)
+	return true
 }
 
 // start runs the calls that were read. Each was entered when it was read.

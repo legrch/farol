@@ -162,6 +162,44 @@ func spell(a authority.Approval, saved []snapshot.Workspace) string {
 	return string(append(out, '}'))
 }
 
+func TestFolderProven(t *testing.T) {
+	root := authority.RootIdentity{Device: "1", Inode: "2"}
+	check := &snapshot.AccessCheck{ComputerGeneration: 4, BuildID: "current", RootIdentity: root}
+	ready := snapshot.Readiness{Reachable: snapshot.Reachable, Verified: &snapshot.Verification{ConfigRevision: 4, BuildID: "current"}}
+	unknown, offline, stale := ready, ready, ready
+	unknown.OutcomeUnknown = true
+	offline.Reachable = snapshot.Unreachable
+	stale.Verified = &snapshot.Verification{ConfigRevision: 3, BuildID: "current"}
+	for _, row := range []struct {
+		name     string
+		commands authority.Commands
+		policy   authority.FilePolicy
+		check    *snapshot.AccessCheck
+		ready    snapshot.Readiness
+		want     bool
+	}{
+		{"Full", authority.FullCommands, authority.RootScopedFiles, check, ready, true},
+		{"restricted", authority.WorkspaceCommands, authority.RootScopedFiles, check, ready, true},
+		{"no commands", authority.NoCommands, authority.RootScopedFiles, check, ready, true},
+		{"legacy", authority.WorkspaceCommands, authority.LegacyProtectedFiles, check, ready, true},
+		{"another build", authority.WorkspaceCommands, authority.RootScopedFiles, &snapshot.AccessCheck{ComputerGeneration: 4, BuildID: "old", RootIdentity: root}, ready, false},
+		{"another generation", authority.WorkspaceCommands, authority.RootScopedFiles, &snapshot.AccessCheck{ComputerGeneration: 3, BuildID: "current", RootIdentity: root}, ready, false},
+		{"another folder", authority.WorkspaceCommands, authority.RootScopedFiles, &snapshot.AccessCheck{ComputerGeneration: 4, BuildID: "current"}, ready, false},
+		{"no check", authority.WorkspaceCommands, authority.RootScopedFiles, nil, ready, false},
+		{"unknown outcome", authority.WorkspaceCommands, authority.RootScopedFiles, check, unknown, false},
+		{"unreachable", authority.WorkspaceCommands, authority.RootScopedFiles, check, offline, false},
+		{"stale verification", authority.WorkspaceCommands, authority.RootScopedFiles, check, stale, false},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			computer := snapshot.Computer{Generation: 4, Commands: row.commands, FilePolicy: row.policy}
+			workspace := snapshot.Workspace{RootIdentity: &root, AccessCheck: row.check}
+			if got := FolderProven(computer, row.ready, workspace); got != row.want {
+				t.Fatalf("folder proven = %t, want %t", got, row.want)
+			}
+		})
+	}
+}
+
 func TestDeriveReplaysDesktopRows(t *testing.T) {
 	for _, r := range rows(t) {
 		t.Run(r.Name, func(t *testing.T) {

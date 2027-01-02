@@ -60,14 +60,18 @@ func (c Change) Over(revision uint64) Change {
 // and the edits to theirs.
 func (c Change) Recordable() bool {
 	switch c.Kind {
-	case "general", "visitStep", "journey", "observeChatGpt", "selectClient", "selectApp":
+	case "claude", "general", "visitStep", "journey", "observeChatGpt", "selectClient", "selectApp":
 		return true
 	}
 	return false
 }
 
-// Formed reports a change of one rule or one edit.
+// Formed reports one rule or edit with the revision its kind requires.
+// Claude choices must refer to the document that showed the approved folders.
 func (c Change) Formed() bool {
+	if c.Kind == "claude" && c.Revision == nil {
+		return false
+	}
 	return (c.Rule == nil) != (c.Edit == nil)
 }
 

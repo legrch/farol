@@ -12,6 +12,7 @@ const CodeUnavailable = "SETTINGS_UNAVAILABLE"
 // refusals are what a rule may answer with. Another one means the rule
 // could not read the request: no rule ruled.
 var refusals = map[string]bool{
+	string(domain.ErrClaudeFolderRequired): true, string(domain.ErrClaudeFolderNotApproved): true,
 	string(domain.ErrSettingsInput): true, string(domain.ErrAuthorityMoved): true, string(domain.ErrSettingsConnectorUnknown): true,
 	string(domain.ErrRootProtected): true, string(domain.ErrFolderMissing): true, string(domain.ErrRootChanged): true,
 	string(domain.ErrFoldersFull): true, string(domain.ErrCheckOutdated): true, string(domain.ErrHostIncompatible): true,

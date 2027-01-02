@@ -55,7 +55,7 @@ func Derive(computer snapshot.Computer, readiness snapshot.Readiness, now time.T
 			Access:             saved.Access,
 			RootIdentity:       *saved.RootIdentity,
 			GitHistoryApproved: stated(saved.GitHistoryApproved),
-			ShellVerified:      shellVerified(computer, readiness, saved),
+			ShellVerified:      RestrictedShell(computer.Commands, computer.FilePolicy) && FolderProven(computer, readiness, saved),
 		}
 		if saved.GitMetadata != nil {
 			metadata := *saved.GitMetadata
@@ -102,12 +102,11 @@ func RestrictedShell(commands authority.Commands, policy authority.FilePolicy) b
 	return commands == authority.WorkspaceCommands && policy == authority.RootScopedFiles
 }
 
-// shellVerified treats every missing or unknown piece of evidence as absent: an
-// unknown Computer state never verifies a restricted shell.
-func shellVerified(computer snapshot.Computer, readiness snapshot.Readiness, workspace snapshot.Workspace) bool {
+// FolderProven reports whether the current build checked this folder identity
+// in the current generation, independently of the owner's command choice.
+func FolderProven(computer snapshot.Computer, readiness snapshot.Readiness, workspace snapshot.Workspace) bool {
 	verified := readiness.Verified
-	return RestrictedShell(computer.Commands, computer.FilePolicy) &&
-		readiness.Reachable == snapshot.Reachable && !readiness.OutcomeUnknown &&
+	return readiness.Reachable == snapshot.Reachable && !readiness.OutcomeUnknown &&
 		verified != nil && verified.ConfigRevision == computer.Generation &&
 		folder.Checked(workspace, computer.Generation, verified.BuildID)
 }

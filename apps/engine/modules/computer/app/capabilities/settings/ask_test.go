@@ -1,6 +1,8 @@
 package settings
 
 import (
+	"bytes"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -71,7 +73,8 @@ func TestOnlyWhatTheDesktopRecordsIsReadFromIt(t *testing.T) {
 	digest := strings.Repeat("a", 64)
 	const folder, identity = `"workspaceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"`, `"rootIdentity":{"device":"1","inode":"2"}`
 	recorded := map[string]string{
-		"general": "", "visitStep": `{"step":"chatgpt"}`, "journey": `{"currentStep":"verify","dismissed":false,"signIn":null}`,
+		"claude":  `{"enabled":false,"folders":[],"commands":"none"}`,
+		"general": `{"openAtLaunch":"activity","sidebarDefault":"rail","activityDetail":"technical"}`, "visitStep": `{"step":"chatgpt"}`, "journey": `{"currentStep":"verify","dismissed":false,"signIn":null}`,
 		"observeChatGpt": `{"observation":{"state":"signed_out"},"preserve":false}`,
 		"selectClient":   `{"executablePath":"/x","executableSha256":"` + digest + `","version":"1.0.0","protocol":"openai-tunnel-client/v1"}`,
 		"selectApp":      `{"name":"Farol","tunnelId":"tunnel_fixture","connectorGeneration":1}`,
@@ -105,14 +108,17 @@ func TestOnlyWhatTheDesktopRecordsIsReadFromIt(t *testing.T) {
 		if applies != admission.Applied(kind) {
 			t.Error("applied by a command of the authority:", kind, !applies)
 		}
-		if input == "" {
-			continue
-		}
 		if _, err := (request.Asked{Kind: kind, Input: []byte(input)}).Command(""); err != nil {
 			t.Fatal(kind, "is not the input the change reads:", err)
 		}
 		s, w := open(t, first(t))
-		result := s.Ask(t.Context(), request.Asked{Kind: kind, Now: "2026-12-23T00:00:00.000Z", Input: []byte(input)})
+		ask := request.Asked{Kind: kind, Now: "2026-12-23T00:00:00.000Z", Input: []byte(input)}
+		if kind == "claude" {
+			ask.Revision = new(w.file.Count("revision"))
+		} else {
+			checkOtherChoice(t, ask)
+		}
+		result := s.Ask(t.Context(), ask)
 		if refused := result.Status == Refused && result.Code == "SETTINGS_INPUT_INVALID"; refused == records || refused && w.order() != "" {
 			t.Errorf("%s is recorded: %v, %+v", kind, !refused, result)
 		}
@@ -148,4 +154,31 @@ func signedInFinish(state, build string) string {
 	const reading = `{"documentGeneration":1,"sequence":1}`
 	return `{"currentStep":"connect","dismissed":true,"signIn":{"state":"` + state + `","binding":` + reading +
 		`,"check":{"buildId":"` + build + `","binding":` + reading + `}}}`
+}
+
+// A missing grant and an explicit off choice must yield identical bytes for
+// every other kind once the explicit choice is removed.
+func checkOtherChoice(t *testing.T, ask request.Asked) {
+	t.Helper()
+	change, err := ask.Decided()
+	if err != nil {
+		t.Fatal(ask.Kind, err)
+	}
+	before := verified(t)
+	grant, err := document.Decode([]byte(`{"generation":2,"enabled":false,"folders":[],"commands":"workspace"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, plainErr := change(before)
+	explicit, explicitErr := change(before.With("connectors.claude", grant))
+	if plainErr != nil || explicitErr != nil {
+		if !reflect.DeepEqual(plainErr, explicitErr) {
+			t.Error(ask.Kind, plainErr, explicitErr)
+		}
+		return
+	}
+	if plain.At("connectors.claude") != nil || !document.Same(explicit.At("connectors.claude"), grant) ||
+		!bytes.Equal(document.File(plain), document.File(explicit.Without("connectors.claude"))) {
+		t.Error(ask.Kind, "changed the bytes for an absent grant")
+	}
 }

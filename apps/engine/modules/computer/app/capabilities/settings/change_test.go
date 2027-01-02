@@ -2,14 +2,17 @@ package settings
 
 import (
 	"slices"
+	"strconv"
+	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 )
 
 func TestWhatAChangeIsRefusedFor(t *testing.T) {
@@ -286,5 +289,71 @@ func TestFinishProofExpiresBeforeReplacement(t *testing.T) {
 	if got.Status != Refused || got.Code != "SETUP_INCOMPLETE" ||
 		!slices.Equal(checks, []string{"proof", "proof"}) || w.file != before || w.order() != "" {
 		t.Fatal(got, checks, w.asked)
+	}
+}
+
+func claudeSave(revision uint64, enabled bool, commands string) request.Asked {
+	input := `{"enabled":` + strconv.FormatBool(enabled) + `,"folders":[{"workspaceId":"` + folderID + `","access":"read"}],"commands":"` + commands + `"}`
+	return request.Asked{Kind: "claude", Revision: &revision, Input: []byte(input)}
+}
+
+func TestClaudeSaveOverOneRevision(t *testing.T) {
+	saved := verified(t)
+	file, err := settingsrepo.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = file.Save(repo.SaveParams{Document: saved}); err != nil {
+		t.Fatal(err)
+	}
+	s, w := open(t, saved)
+	s.deps.Documents = file
+	ctx := t.Context()
+	revision := saved.Count("revision")
+	unpinned := claudeSave(revision, true, "workspace")
+	unpinned.Revision = nil
+	outcome(t, s.Ask(ctx, unpinned), Refused, codeInvalid)
+	command, err := unpinned.Command("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	outcome(t, s.Change(ctx, command), Refused, codeInvalid)
+	outcome(t, s.Ask(ctx, request.Asked{Kind: "claude", Revision: &revision, Input: []byte(`{"enabled":true,"folders":[],"commands":"none"}`)}), Refused, "CLAUDE_FOLDER_REQUIRED")
+	outcome(t, s.Ask(ctx, claudeSave(revision, true, "workspace")), Done, "")
+	read := func() *document.Object {
+		t.Helper()
+		d, err := file.Load()
+		if err != nil || d == nil {
+			t.Fatal("readback", err)
+		}
+		return d
+	}
+	firstSave := read()
+	if firstSave.Count("revision") != revision+1 || settings.Claude(firstSave).Generation != 2 {
+		t.Fatal("first save")
+	}
+	outcome(t, s.Ask(ctx, claudeSave(revision+1, true, "workspace")), Done, "")
+	outcome(t, s.Ask(ctx, claudeSave(revision, true, "none")), Refused, codeAuthority)
+	if !document.Same(read(), firstSave) {
+		t.Fatal("equal or stale save changed the file")
+	}
+	var group sync.WaitGroup
+	results := make(chan Outcome, 2)
+	disabled := claudeSave(revision+1, false, "workspace")
+	for _, ask := range []request.Asked{disabled, claudeSave(revision+1, true, "none")} {
+		group.Go(func() {
+			results <- s.Ask(ctx, ask)
+		})
+	}
+	group.Wait()
+	a, b := <-results, <-results
+	if b.Status == Done {
+		a, b = b, a
+	}
+	outcome(t, a, Done, "")
+	outcome(t, b, Refused, codeAuthority)
+	last := read()
+	if last.Count("revision") != revision+2 || settings.Claude(last).Generation != 3 || !document.Same(last, a.Document) {
+		t.Fatal("two changes over one revision", w.order())
 	}
 }

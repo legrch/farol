@@ -383,7 +383,10 @@ func TestEveryRefusalHasARow(t *testing.T) {
 	// check began: TestVerifyEndsNoMarkMadeDuringIt does. The rows have no change of
 	// a Codex host: TestWhichHostMayReplaceAProvenOne pins the refusal of one, and
 	// TestACheckOfTheSavedCodexIsNoneOfAnother that of a check that is late.
-	seen := map[domain.SettingsRefusal]bool{domain.ErrFoldersFull: true, domain.ErrCheckOutdated: true, domain.ErrHostIncompatible: true, domain.ErrAuthorityMoved: true}
+	// TestClaudeRule covers both Claude refusals in domain/request.
+	seen := map[domain.SettingsRefusal]bool{
+		domain.ErrClaudeFolderRequired: true, domain.ErrClaudeFolderNotApproved: true,
+		domain.ErrFoldersFull: true, domain.ErrCheckOutdated: true, domain.ErrHostIncompatible: true, domain.ErrAuthorityMoved: true}
 	for _, r := range rows(t) {
 		seen[r.Refusal] = true
 	}

@@ -92,6 +92,20 @@ func TestListingsAndIdentity(t *testing.T) {
 	}
 }
 
+func TestLocalRootHasItsOwnMarkers(t *testing.T) {
+	state := t.TempDir()
+	root := LocalRoot(state)
+	if root != filepath.Join(state, "secure-mcp-claude", "computer-authority") {
+		t.Fatal(root)
+	}
+	if _, err := New(root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Dir(root)); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("construction touched the local root", err)
+	}
+}
+
 func TestTheLaunchRootOfAStateDirectory(t *testing.T) {
 	if got := Root("/state"); got != "/state/secure-mcp-connector/computer-authority" {
 		t.Fatal(got)

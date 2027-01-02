@@ -5,6 +5,8 @@ import (
 	"sync"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/admission"
@@ -21,6 +23,7 @@ import (
 	computercapabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/owner"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
@@ -53,7 +56,6 @@ import (
 	"github.com/legrch/farol/pkg/invocation"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
 	"github.com/legrch/farol/pkg/profile"
-	"github.com/legrch/netgex/rpc"
 )
 
 type (
@@ -221,11 +223,13 @@ func (c *Connector) Shutdown() error {
 	return c.Capability.Shutdown(func() {})
 }
 
-// Close settles the attached session before closing the backend log once.
-func (c *ConnectorParts) Close(slot *Connector) error {
-	return c.backend.Close(desktoplifetime.Owned(slot, (*Connector).Shutdown), func() error {
-		c.Log.Close()
-		return nil
+// Close settles the attached sessions and closes their shared log once.
+func (c *ConnectorParts) Close(slots ...*Connector) error {
+	sessions := connectorsvc.New(connectorsvc.Deps[Connector]{Slots: slots, Cancel: func(slot *Connector) { slot.Cancel() },
+		Settle: (*Connector).Shutdown, CloseLog: c.Log.Close})
+	return c.backend.Close(func() error {
+		_, err := sessions.Shutdown(context.Background(), connectorsvc.ShutdownCommand{})
+		return err
 	}, c.backend.Cancel)
 }
 

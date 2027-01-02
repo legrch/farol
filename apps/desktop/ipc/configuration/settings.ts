@@ -6,6 +6,7 @@ import {
   PendingWorkspaceEditDeliverySchema,
 } from "./workspace.ts";
 import { CodexHostSelectionSchema, CodexTaskSelectionSchema } from "./codex.ts";
+import { ClaudeGrantSchema } from "./claude.ts";
 import {
   SecureMcpAppSelectionSchema,
   ConnectorTunnelIdSchema,
@@ -69,6 +70,7 @@ export const ProductSettingsSchema = z.strictObject({
   connectors: z
     .strictObject({
       secureMcp: SecureMcpConnectorSchema,
+      claude: ClaudeGrantSchema.optional(),
     })
     .default({ secureMcp: DefaultSecureMcpConnector }),
   setup: z.strictObject({
