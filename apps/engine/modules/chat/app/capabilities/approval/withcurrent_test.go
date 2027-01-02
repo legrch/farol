@@ -46,7 +46,11 @@ func TestClockChangesDuringCallbackRefuseSuccess(t *testing.T) {
 			o := observation()
 			o.ExpiresAtMillis = tc.expiry
 			calls := 0
-			err := g.WithCurrent(context.Background(), testScope, "selected", o, func(account.Approval) error {
+			err := g.WithCurrent(context.Background(), capabilityport.WithCurrentParams{
+				Scope:       testScope,
+				ApprovalID:  "selected",
+				Observation: o,
+			}, func(account.Approval) error {
 				calls++
 				clock.now = tc.now
 				return nil
@@ -76,7 +80,11 @@ func TestCancellationAndCallbackFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx, cancel = context.WithCancel(context.Background())
-	err := g.WithCurrent(ctx, testScope, "selected", observation(), func(account.Approval) error { cancel(); return nil })
+	err := g.WithCurrent(ctx, capabilityport.WithCurrentParams{
+		Scope:       testScope,
+		ApprovalID:  "selected",
+		Observation: observation(),
+	}, func(account.Approval) error { cancel(); return nil })
 	if err != domain.ErrApprovalCancelled {
 		t.Fatal(err)
 	}
@@ -85,7 +93,11 @@ func TestCancellationAndCallbackFailure(t *testing.T) {
 	refused(t, g, ctx, testScope, "selected", observation(), domain.ErrApprovalCancelled)
 	clock.hook = nil
 	ctx, cancel = context.WithCancel(context.Background())
-	err = g.WithCurrent(ctx, testScope, "selected", observation(), func(account.Approval) error {
+	err = g.WithCurrent(ctx, capabilityport.WithCurrentParams{
+		Scope:       testScope,
+		ApprovalID:  "selected",
+		Observation: observation(),
+	}, func(account.Approval) error {
 		clock.hook = cancel // Cancellation during the final time recheck.
 		return nil
 	})
@@ -93,7 +105,11 @@ func TestCancellationAndCallbackFailure(t *testing.T) {
 	if err != domain.ErrApprovalCancelled {
 		t.Fatal(err)
 	}
-	err = g.WithCurrent(context.Background(), testScope, "selected", observation(), func(account.Approval) error { return errors.New("synthetic private callback content") })
+	err = g.WithCurrent(context.Background(), capabilityport.WithCurrentParams{
+		Scope:       testScope,
+		ApprovalID:  "selected",
+		Observation: observation(),
+	}, func(account.Approval) error { return errors.New("synthetic private callback content") })
 	if err != domain.ErrApprovalUnavailable || strings.Contains(err.Error(), "private") {
 		t.Fatal(err)
 	}
@@ -104,7 +120,11 @@ func TestCancellationAndCallbackFailure(t *testing.T) {
 func TestFailedCallbackStillRechecksTime(t *testing.T) {
 	s, _, clock := fixture(t)
 	g := approve(t, s, "selected", 0)
-	err := g.WithCurrent(context.Background(), testScope, "selected", observation(), func(account.Approval) error {
+	err := g.WithCurrent(context.Background(), capabilityport.WithCurrentParams{
+		Scope:       testScope,
+		ApprovalID:  "selected",
+		Observation: observation(),
+	}, func(account.Approval) error {
 		clock.now = 20000
 		return errors.New("synthetic callback failure")
 	})
@@ -119,7 +139,11 @@ func TestPostCallbackCurrentAndRevisionRecheck(t *testing.T) {
 	for _, mutate := range []func(*Capability){func(s *Capability) { s.current = nil }, func(s *Capability) { s.revision++ }} {
 		s, _, _ := fixture(t)
 		g := approve(t, s, "selected", 0)
-		err := g.WithCurrent(context.Background(), testScope, "selected", observation(), func(account.Approval) error { mutate(s); return nil })
+		err := g.WithCurrent(context.Background(), capabilityport.WithCurrentParams{
+			Scope:       testScope,
+			ApprovalID:  "selected",
+			Observation: observation(),
+		}, func(account.Approval) error { mutate(s); return nil })
 		if err != domain.ErrApprovalStale {
 			t.Fatal(err)
 		}
@@ -145,7 +169,11 @@ func TestFabricatedAndCopiedGrantsAreRefused(t *testing.T) {
 				Grant:      c.grant,
 				ApprovalID: "selected",
 			}
-			err := retained.Grant.WithCurrent(context.Background(), testScope, retained.ApprovalID, observation(), func(account.Approval) error {
+			err := retained.Grant.WithCurrent(context.Background(), capabilityport.WithCurrentParams{
+				Scope:       testScope,
+				ApprovalID:  retained.ApprovalID,
+				Observation: observation(),
+			}, func(account.Approval) error {
 				t.Fatal("refused grant inspected")
 				return nil
 			})

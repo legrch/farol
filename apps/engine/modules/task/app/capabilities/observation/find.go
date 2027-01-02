@@ -10,11 +10,13 @@ import (
 )
 
 // Find reads a visible task. A hidden one answers as one that never was.
-func (c *Capability) Find(ctx context.Context, grant *capabilityport.HandoffGrant, taskID string) (*repoport.Snapshot, error) {
+func (c *Capability) Find(ctx context.Context, input capabilityport.FindParams) (*repoport.Snapshot, error) {
+	grant, taskID := input.Grant, input.TaskID
+
 	if !task.ID(taskID) {
 		return nil, domain.ErrInvalid
 	}
-	found, err := c.d.Journal.Read(ctx, taskID)
+	found, err := c.d.Journal.FindTask(ctx, taskID)
 	if err != nil {
 		return nil, domain.ErrUnknown
 	}

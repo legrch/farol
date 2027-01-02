@@ -49,8 +49,8 @@ type fence struct {
 	fail   bool
 }
 
-func (f *fence) Raise(_ context.Context, op, _ string) error {
-	f.raised[op] = true
+func (f *fence) Raise(_ context.Context, params clientport.RaiseParams) error {
+	f.raised[params.OperationID] = true
 	return nil
 }
 

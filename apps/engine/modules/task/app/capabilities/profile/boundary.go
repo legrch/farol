@@ -32,7 +32,7 @@ func (c *Capability) recheckDispatch(ctx context.Context, intent task.Intent, se
 	if !ok {
 		return domain.ErrIdentity
 	}
-	operation, err := selected.route.Lookup(ctx, intent.OperationID)
+	operation, err := selected.route.FindOperation(ctx, intent.OperationID)
 	if err != nil {
 		return err
 	}
@@ -47,7 +47,7 @@ func (c *Capability) recheckDispatch(ctx context.Context, intent task.Intent, se
 		if intent.Action == task.Cancel {
 			state = task.AdmissionRevoked
 		}
-		snapshot, readErr := selected.route.Read(ctx, intent.TaskID)
+		snapshot, readErr := selected.route.FindTask(ctx, intent.TaskID)
 		if readErr != nil {
 			return readErr
 		}

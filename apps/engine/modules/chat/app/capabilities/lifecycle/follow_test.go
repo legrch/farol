@@ -694,7 +694,10 @@ func TestFollowRefusesAConversationOfAnotherOwner(t *testing.T) {
 		"absent":          (*liveConversation)(nil),
 		"another owner's": theirs,
 	} {
-		if live, err := s.Follow(ctx, previous, followInput()); live != nil || !errors.Is(err, domain.ErrLifecycleInvalid) && !errors.Is(err, domain.ErrLifecycleMismatch) || len(j.writes) != 0 {
+		if live, err := s.Follow(ctx, capabilityport.FollowParams{
+			Previous: previous,
+			Input:    followInput(),
+		}); live != nil || !errors.Is(err, domain.ErrLifecycleInvalid) && !errors.Is(err, domain.ErrLifecycleMismatch) || len(j.writes) != 0 {
 			t.Fatal(name, live, err)
 		}
 	}

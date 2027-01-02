@@ -16,7 +16,7 @@ var removing = invocation.Call[wire.Empty, *chatv1.Saved]{
 
 // Remove is the owner's reset.
 func (s *Server) Remove(ctx context.Context, _ *chatv1.SavedRemove) (*chatv1.Saved, error) {
-	answer, err := s.saved.Remove(ctx, conversationsvc.RemoveCommand{})
+	answer, err := s.conversations.Remove(ctx, conversationsvc.RemoveCommand{})
 	if err != nil {
 		return nil, err
 	}

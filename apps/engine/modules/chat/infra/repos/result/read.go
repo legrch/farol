@@ -8,7 +8,7 @@ import (
 
 // Read matches one exact original publication. It grants no historical terminal
 // qualification or current read authority; both belong to the caller service.
-func (n *Repo) Read(ctx context.Context, q repoport.ResultRead) (*repoport.RetainRequest, error) {
+func (n *Repo) Read(ctx context.Context, q repoport.ResultRead) (*repoport.RetainParams, error) {
 	if n == nil {
 		return nil, Invalid
 	}
@@ -27,7 +27,7 @@ func (n *Repo) Read(ctx context.Context, q repoport.ResultRead) (*repoport.Retai
 	if err != nil {
 		return nil, err
 	}
-	r, found := records[resultKey(repoport.RetainRequest{Binding: q.Binding})]
+	r, found := records[resultKey(repoport.RetainParams{Binding: q.Binding})]
 	if !found {
 		return nil, n.uncertain()
 	}

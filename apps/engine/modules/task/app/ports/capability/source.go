@@ -23,12 +23,23 @@ type TaskSourceModelResolver interface {
 // None, without an error, is an absent source. Only the facts are asked for:
 // what was measured is no part of the answer.
 type TaskPublicationSources interface {
-	Source(ctx context.Context, snapshot []byte, nowMillis int64, journalOnly bool) (*publication.Source, error)
+	FindSource(context.Context, FindSourceParams) (*publication.Source, error)
+}
+
+type FindSourceParams struct {
+	Snapshot    []byte
+	NowMillis   int64
+	JournalOnly bool
 }
 
 // TaskPublicationJoin gives what one publication carries for Task: its facts
 // joined under the grant of the approval published with them. Nil facts carry
 // nothing.
 type TaskPublicationJoin interface {
-	Joined(ctx context.Context, facts *publication.Facts, grant publication.Grant) (*publication.Publication, error)
+	FindPublication(context.Context, FindPublicationParams) (*publication.Publication, error)
+}
+
+type FindPublicationParams struct {
+	Facts *publication.Facts
+	Grant publication.Grant
 }

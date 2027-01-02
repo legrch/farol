@@ -6,6 +6,7 @@ import (
 	"sync"
 	"testing"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
@@ -26,15 +27,25 @@ func TestOwnersOpenOneServicePerConversation(t *testing.T) {
 		OwnerID:           "owner",
 		SessionID:         "session",
 	}
-	first, err := owners.Open(scope, ownerClock{})
+	first, err := owners.Open(capabilityport.OpenParams{
+		Scope: scope,
+		Clock: ownerClock{},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := owners.Open(scope, ownerClock{})
+	second, err := owners.Open(capabilityport.OpenParams{
+		Scope: scope,
+		Clock: ownerClock{},
+	})
 	if err != nil || first == second {
 		t.Fatal("two conversations shared one owner", err)
 	}
-	refused, err := first.Approve(ctx, "approval", 0, approval.AccountObservation{State: "unknown"})
+	refused, err := first.Approve(ctx, capabilityport.ApproveParams{
+		ApprovalID:       "approval",
+		ExpectedRevision: 0,
+		Observation:      approval.AccountObservation{State: "unknown"},
+	})
 	if refused != nil || !errors.Is(err, domain.ErrApprovalUnavailable) {
 		t.Fatal("refused approval returned a grant", refused, err)
 	}
@@ -45,7 +56,11 @@ func TestOwnersOpenOneServicePerConversation(t *testing.T) {
 		ObservedAtMillis: 1,
 		ExpiresAtMillis:  100,
 	}
-	grant, err := first.Approve(ctx, "approval", 0, seen)
+	grant, err := first.Approve(ctx, capabilityport.ApproveParams{
+		ApprovalID:       "approval",
+		ExpectedRevision: 0,
+		Observation:      seen,
+	})
 	if err != nil || grant == nil {
 		t.Fatal(grant, err)
 	}
@@ -55,7 +70,11 @@ func TestOwnersOpenOneServicePerConversation(t *testing.T) {
 	if out, err := first.(*Capability).Revoke(ctx, 1); err != nil || out != 2 {
 		t.Fatal(out, err)
 	}
-	if err := grant.WithCurrent(ctx, scope, "approval", seen, func(account.Approval) error {
+	if err := grant.WithCurrent(ctx, capabilityport.WithCurrentParams{
+		Scope:       scope,
+		ApprovalID:  "approval",
+		Observation: seen,
+	}, func(account.Approval) error {
 		t.Fatal("withdrawn grant inspected")
 		return nil
 	}); err != domain.ErrApprovalStale {
@@ -64,7 +83,10 @@ func TestOwnersOpenOneServicePerConversation(t *testing.T) {
 	if got := revisionOf(second.(*Capability)); got != 0 {
 		t.Fatal("another owner was withdrawn", got)
 	}
-	if opened, err := owners.Open(account.Scope{}, ownerClock{}); opened != nil || !errors.Is(err, domain.ErrApprovalInvalid) {
+	if opened, err := owners.Open(capabilityport.OpenParams{
+		Scope: account.Scope{},
+		Clock: ownerClock{},
+	}); opened != nil || !errors.Is(err, domain.ErrApprovalInvalid) {
 		t.Fatal("invalid scope opened an owner", opened, err)
 	}
 }

@@ -3,18 +3,23 @@ package budget
 import (
 	"context"
 	"time"
+
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 )
 
 // Execution is the part of ctx that a provider may use. The rest stays to settle
 // and to answer in. Without a budget it is all of ctx.
-func (b *Capability) Execution(ctx context.Context) (context.Context, context.CancelFunc) {
+func (b *Capability) Execution(ctx context.Context) *capabilityport.ExecutionResult {
 	bounded, cancel := ctx, context.CancelFunc(func() {})
 	if deadline, ok := ctx.Value(executionKey{}).(time.Time); ok {
 		bounded, cancel = b.within(ctx, deadline)
 	}
 	over := ending(ctx)
 	if over == nil {
-		return bounded, cancel
+		return &capabilityport.ExecutionResult{
+			Context: bounded,
+			Cancel:  cancel,
+		}
 	}
 	execution, end := context.WithCancel(bounded)
 	if ended(ctx) {
@@ -28,7 +33,13 @@ func (b *Capability) Execution(ctx context.Context) (context.Context, context.Ca
 			}
 		}()
 	}
-	return execution, func() { end(); cancel() }
+	return &capabilityport.ExecutionResult{
+		Context: execution,
+		Cancel: func() {
+			end()
+			cancel()
+		},
+	}
 }
 
 // Ending ends every execution under ctx also once ended is closed. The rest of

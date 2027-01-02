@@ -20,31 +20,26 @@ var (
 	ErrUnavailable = errors.New(sourcesvc.Unavailable)
 )
 
-// resolver is what this contract asks of the source service.
-type resolver interface {
+type sources interface {
 	Resolve(context.Context, sourcesvc.ResolveQuery) (*sourcesvc.ResolveResult, error)
 }
 
 type Server struct {
-	service resolver
+	sources sources
 }
 
-func New(service resolver) *Server {
-	// A nil service must stay absent so that Resolve refuses it.
-	if service == (*sourcesvc.Service)(nil) {
-		return &Server{}
-	}
-	return &Server{service: service}
+func New(sources sources) *Server {
+	return &Server{sources: sources}
 }
 
 func (c *Server) Resolve(ctx context.Context, in Request) (*Response, error) {
-	if c == nil || c.service == nil || ctx == nil || ctx.Err() != nil {
+	if c == nil || c.sources == nil || ctx == nil || ctx.Err() != nil {
 		return nil, ErrUnavailable
 	}
 	if len(in.Settings) > sourcesvc.MaxSnapshotBytes {
 		return nil, ErrInvalid
 	}
-	out, err := c.service.Resolve(ctx, sourcesvc.ResolveQuery{
+	out, err := c.sources.Resolve(ctx, sourcesvc.ResolveQuery{
 		Settings:    append([]byte(nil), in.Settings...),
 		NowMillis:   in.NowMillis,
 		JournalOnly: in.JournalOnly,

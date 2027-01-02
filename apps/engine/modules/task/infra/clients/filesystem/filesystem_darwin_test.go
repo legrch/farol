@@ -22,8 +22,8 @@ func TestResolveSpellsTheFileAsStored(t *testing.T) {
 		t.Fatal(err)
 	}
 	var files Client
-	if got, refusal := files.Resolve(link); got != file || refusal != "" {
-		t.Fatal(got, refusal)
+	if resolved := files.Resolve(link); resolved.Path != file || resolved.Refusal != "" {
+		t.Fatal(resolved.Path, resolved.Refusal)
 	}
 }
 
@@ -36,7 +36,7 @@ func TestResolveRefusesWhatItCannotOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	var files Client
-	if got, refusal := files.Resolve(file); got != "" || refusal != codex.Unreadable {
-		t.Fatal(got, refusal)
+	if resolved := files.Resolve(file); resolved.Path != "" || resolved.Refusal != codex.Unreadable {
+		t.Fatal(resolved.Path, resolved.Refusal)
 	}
 }

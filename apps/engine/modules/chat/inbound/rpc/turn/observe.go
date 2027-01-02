@@ -22,7 +22,7 @@ func (s *Server) Observe(ctx context.Context, in *chatv1.TurnObserve) (*chatv1.T
 	if _, err := exchange.Deadline(deadline); err != nil {
 		deadline = 0
 	}
-	if _, err := s.turns.Observe(ctx, turnsvc.ObserveCommand{
+	if err := s.turns.Observe(ctx, turnsvc.ObserveCommand{
 		Handle:         in.GetHandleId(),
 		DeadlineMillis: deadline,
 	}); err != nil {

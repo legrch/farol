@@ -3,12 +3,16 @@ package policy
 import (
 	"bytes"
 	"encoding/json"
+
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 )
 
-// ModelOrder reads the source object after DecodePolicy has checked all shapes,
+// ModelOrder reads the source object after FindPolicy has checked all shapes,
 // duplicate keys and Unicode. The application owns full semantic validation.
-func (decoder JSONDecoder) ModelOrder(raw []byte, harness string) ([]string, error) {
-	policy, err := decoder.DecodePolicy(raw)
+func (decoder JSONDecoder) ModelOrder(input clientport.ModelOrderParams) ([]string, error) {
+	raw, harness := input.ConfigJSON, input.Harness
+
+	policy, err := decoder.FindPolicy(raw)
 	if err != nil || policy == nil {
 		return nil, errInvalid
 	}

@@ -35,7 +35,7 @@ func (t *turn) control(ctx context.Context, req capabilityport.HandoffEffect) (n
 	if !t.effects {
 		return none, domain.ErrUnsupported
 	}
-	before, err := t.route.Read(ctx, req.TaskID)
+	before, err := t.route.FindTask(ctx, req.TaskID)
 	if err != nil {
 		return none, classifiedRead(err)
 	}

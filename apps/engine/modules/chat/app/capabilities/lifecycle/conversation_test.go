@@ -47,7 +47,7 @@ type conversationBrowser struct {
 	observeHook func(browser.ObserveCommand)
 }
 
-func (b *conversationBrowser) Prepare(r browser.PrepareCommand) (*clientport.PrepareResponse, error) {
+func (b *conversationBrowser) Prepare(r browser.PrepareCommand) (*clientport.PrepareResult, error) {
 	b.prepares = append(b.prepares, r)
 	if b.unsent == "prepare" {
 		return nil, clientport.ErrNotHandedOut
@@ -75,7 +75,7 @@ func (b *conversationBrowser) Prepare(r browser.PrepareCommand) (*clientport.Pre
 	if b.ownerRequired {
 		readiness = clientport.OwnerRequired
 	}
-	return &clientport.PrepareResponse{
+	return &clientport.PrepareResult{
 		Saved:     saved,
 		Readiness: readiness,
 		Binding: turn.Binding{
@@ -145,7 +145,7 @@ func (b *conversationBrowser) VerifySend(r browser.VerifySendCommand) (*browser.
 	}
 	return v, nil
 }
-func (b *conversationBrowser) Send(r browser.SendCommand) (*clientport.SendResponse, error) {
+func (b *conversationBrowser) Send(r browser.SendCommand) (*clientport.SendResult, error) {
 	b.sent = append(b.sent, r)
 	if b.unsent == "send" {
 		return nil, clientport.ErrNotHandedOut
@@ -153,7 +153,7 @@ func (b *conversationBrowser) Send(r browser.SendCommand) (*clientport.SendRespo
 	if b.gone == "send" {
 		return nil, clientport.ErrPageGone
 	}
-	reply := &clientport.SendResponse{
+	reply := &clientport.SendResult{
 		Binding:        r.Binding,
 		VerificationID: r.Verification.EvidenceID,
 		Status:         clientport.Submitted,
@@ -596,8 +596,8 @@ func TestConversationOutputByteBoundaries(t *testing.T) {
 				if result, err := c.Result(ctx); result != nil || !errors.Is(err, domain.ErrLifecycleUnsettled) || retained.calls != 0 {
 					t.Fatal("full text without Completed became success")
 				}
-				var captured repoport.RetainRequest
-				retained.hook = func(r repoport.RetainRequest) { captured = r }
+				var captured repoport.RetainParams
+				retained.hook = func(r repoport.RetainParams) { captured = r }
 				observeOK(t, c)
 				result, err := c.Result(ctx)
 				if err != nil || result == nil || !result.Complete || result.Outcome != string(turn.Completed) || result.Code != "PROVIDER_COMPLETED" || result.Acknowledged || len(result.Text) != size || result.Text != text {

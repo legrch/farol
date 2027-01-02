@@ -18,9 +18,30 @@ func TestBuildNeedsTheOriginalClientAndResumesNothing(t *testing.T) {
 	_, route := ownerRoute(t, journal())
 	authority := &fakeAuthority{binding: binding(task.Codex)}
 	for name, build := range map[string]func() (capabilityport.HandoffTurn, error){
-		"no client":    func() (capabilityport.HandoffTurn, error) { return shared().Build(route, nil, authority, false) },
-		"no authority": func() (capabilityport.HandoffTurn, error) { return shared().Build(route, original, nil, false) },
-		"no route":     func() (capabilityport.HandoffTurn, error) { return shared().Build(nil, original, authority, true) },
+		"no client": func() (capabilityport.HandoffTurn, error) {
+			return shared().Build(capabilityport.BuildParams{
+				Route:     route,
+				Over:      nil,
+				Authority: authority,
+				Effects:   false,
+			})
+		},
+		"no authority": func() (capabilityport.HandoffTurn, error) {
+			return shared().Build(capabilityport.BuildParams{
+				Route:     route,
+				Over:      original,
+				Authority: nil,
+				Effects:   false,
+			})
+		},
+		"no route": func() (capabilityport.HandoffTurn, error) {
+			return shared().Build(capabilityport.BuildParams{
+				Route:     nil,
+				Over:      original,
+				Authority: authority,
+				Effects:   true,
+			})
+		},
 	} {
 		if built, err := build(); built != nil || !errors.Is(err, domain.ErrUnavailable) {
 			t.Fatal(name, built, err)

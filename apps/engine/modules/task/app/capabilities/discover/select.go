@@ -4,6 +4,7 @@ import (
 	"context"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
@@ -84,7 +85,10 @@ func (c *Capability) qualify(ctx context.Context, candidate codex.Candidate, nee
 		return probed, nil
 	}
 	expected := expectation(candidate)
-	probed, err := c.d.Probe.Pick(ctx, candidate.Path, &expected)
+	probed, err := c.d.Probe.Pick(ctx, clientport.PickParams{
+		Name:     candidate.Path,
+		Expected: &expected,
+	})
 	if err != nil {
 		return codex.Probed{}, err
 	}

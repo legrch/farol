@@ -88,10 +88,14 @@ func (t *turn) execute(ctx context.Context, message string, intent task.Intent, 
 		_ = progress.Close(func() error { return nil })
 		return t.unsent(ctx, intent, turn), nil
 	}
-	receipt, dispatchErr := t.provider.DispatchObserved(ctx, clientport.Dispatch{
-		Intent:  intent,
-		Message: message,
-	}, recordLineage, t.recordExecution)
+	receipt, dispatchErr := t.provider.DispatchObserved(ctx, clientport.DispatchObservedParams{
+		Dispatch: clientport.Dispatch{
+			Intent:  intent,
+			Message: message,
+		},
+		Progress: recordLineage,
+		Record:   t.recordExecution,
+	})
 	// Join in-flight callbacks and seal the operation before reading lineage.
 	// A callback failure remains binding even if the provider ignores it.
 	progressErr := progress.Close(func() error {
@@ -154,7 +158,7 @@ func (t *turn) admissionFailure(ctx context.Context, intent task.Intent, err err
 		return domain.ErrUnavailable
 	}
 	if intent.ExactDispatchID != "" && errors.Is(err, domain.ErrConflict) {
-		if original, lookupErr := t.route.Lookup(ctx, intent.OperationID); lookupErr == nil && original != nil && original.Intent != intent {
+		if original, lookupErr := t.route.FindOperation(ctx, intent.OperationID); lookupErr == nil && original != nil && original.Intent != intent {
 			return domain.ErrConflict
 		}
 	}
@@ -198,7 +202,7 @@ func withheld(receipt task.Receipt, err error) (none task.Receipt, _ error) {
 // replay answers a stored operation. Found says that the journal has decided the
 // answer: the operation is there, or the journal could not be read.
 func (t *turn) replay(ctx context.Context, req capabilityport.HandoffEffect, expectedDispatchID string, expectedReference *task.Reference) (none task.Receipt, found bool, err error) {
-	op, err := t.route.Lookup(ctx, req.OperationID)
+	op, err := t.route.FindOperation(ctx, req.OperationID)
 	if err != nil {
 		return none, true, domain.ErrUnknown
 	}

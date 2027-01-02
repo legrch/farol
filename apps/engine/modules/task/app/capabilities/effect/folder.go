@@ -36,7 +36,10 @@ func (c *Capability) idle(ctx context.Context, client task.Client, grant *capabi
 			return domain.ErrBusy
 		}
 		// It may have ended since anybody looked.
-		if now, _, err := c.d.Observation.Refresh(ctx, grant, &found.Snapshot); err != nil || now.Task.Occupies(folder, now.Pending, false) {
+		if refreshed, err := c.d.Observation.Refresh(ctx, capabilityport.RefreshParams{
+			Grant:  grant,
+			Before: &found.Snapshot,
+		}); err != nil || refreshed.Snapshot.Task.Occupies(folder, refreshed.Snapshot.Pending, false) {
 			return domain.ErrBusy
 		}
 	}

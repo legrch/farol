@@ -30,14 +30,20 @@ type ProfileClient interface {
 // ProfileClients constructs an inert client with its fixed grant and dispatch
 // guards. A client may be returned together with an error.
 type ProfileClients interface {
-	Open(ProfileSelection, func(context.Context, task.Binding) error, func(context.Context, task.Intent) error) (ProfileClient, error)
+	Open(OpenParams) (ProfileClient, error)
+}
+
+type OpenParams struct {
+	Selection ProfileSelection
+	Grant     func(context.Context, task.Binding) error
+	Dispatch  func(context.Context, task.Intent) error
 }
 
 // AdmissionStanding is an atomic cell for what the owner of a task's admission
 // published last. Neither method waits, also not for the other. It is empty until
 // the first Store.
 type AdmissionStanding interface {
-	Load() *task.Standing
+	FindStanding() *task.Standing
 	Store(*task.Standing)
 }
 

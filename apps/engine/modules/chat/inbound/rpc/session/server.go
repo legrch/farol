@@ -18,7 +18,7 @@ import (
 // Owner is the consumer-owned view of the one fresh session.
 type Owner interface {
 	Status(context.Context, sessionsvc.StatusQuery) (*sessionsvc.StatusResult, error)
-	Close(context.Context, sessionsvc.CloseCommand) (*sessionsvc.CloseResult, error)
+	Close(context.Context, sessionsvc.CloseCommand) error
 	Admitted(context.Context, sessionsvc.AdmittedQuery) (*sessionsvc.AdmittedResult, error)
 }
 

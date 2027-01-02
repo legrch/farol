@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -43,7 +44,10 @@ func (s *Service) Catalogue(ctx context.Context, _ CatalogueQuery) (*CatalogueRe
 		}
 		out := &CatalogueResult{}
 		for _, candidate := range listed.Candidates {
-			covered, err := one.Access.Offers(ctx, one.by, candidate)
+			covered, err := one.Access.Offers(ctx, capabilityport.OffersParams{
+				Party:     one.by,
+				Candidate: candidate,
+			})
 			// A folder that is refused for itself hides its project alone.
 			if task.RowAlone(err) {
 				continue

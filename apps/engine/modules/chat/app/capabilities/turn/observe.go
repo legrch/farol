@@ -15,12 +15,12 @@ import (
 // under way. A turn that ended without its message is no failure, because its
 // result says so. Every other failure of a Send leaves it unknown whether the
 // message was sent, and is what a repeat answers.
-func (c *Capability) Observe(ctx context.Context, handle string, deadlineMillis uint64) error {
+func (c *Capability) Observe(ctx context.Context, params capabilityport.ObserveParams) error {
 	// The attempts are read ahead of the state, so that a Send that ends between
 	// the two is never followed by a look that the state did not allow. Where the
 	// turn stands does not say whether it was given to its Send: another turn's
 	// question may have reserved its page.
-	attempted, sending, err := c.attempted(handle)
+	attempted, sending, err := c.attempted(params.Handle)
 	if errors.Is(err, clientport.ErrNotHandedOut) {
 		return nil
 	}
@@ -30,7 +30,7 @@ func (c *Capability) Observe(ctx context.Context, handle string, deadlineMillis 
 	if sending {
 		return nil
 	}
-	_, at, err := c.State(context.WithoutCancel(ctx), handle)
+	stateResult, err := c.State(context.WithoutCancel(ctx), params.Handle)
 	// Work in flight held the question off, and nothing else is said.
 	if errors.Is(err, capabilityport.ErrBusy) {
 		return nil
@@ -39,6 +39,7 @@ func (c *Capability) Observe(ctx context.Context, handle string, deadlineMillis 
 		return err
 	}
 	// Unsent: the turn ended without its message, so no page has news of it.
+	at := stateResult.State
 	if at.Unsent || at.Released || at.Phase == string(turn.Unknown) {
 		return nil
 	}
@@ -47,13 +48,13 @@ func (c *Capability) Observe(ctx context.Context, handle string, deadlineMillis 
 		if ctx.Err() != nil {
 			return nil
 		}
-		if deadlineMillis == 0 {
+		if params.DeadlineMillis == 0 {
 			return capabilityport.ErrNoTime
 		}
 		// A page still has news of a turn that has its result: that it is quiet.
-		err = c.look(ctx, handle, deadlineMillis)
+		err = c.look(ctx, params.Handle, params.DeadlineMillis)
 	} else if !at.HasResult {
-		_, err = c.Send(ctx, handle)
+		_, err = c.Send(ctx, params.Handle)
 	}
 	if err != nil && !errors.Is(err, clientport.ErrNotHandedOut) {
 		return err

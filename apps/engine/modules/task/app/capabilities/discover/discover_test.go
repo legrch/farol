@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
@@ -94,9 +95,12 @@ type moved struct {
 	*recorded
 }
 
-func (m moved) Resolve(name string) (string, codex.Refusal) {
+func (m moved) Resolve(name string) *clientport.ResolveResult {
 	if m.asked > 0 {
-		return "/elsewhere", ""
+		return &clientport.ResolveResult{
+			Path:    "/elsewhere",
+			Refusal: "",
+		}
 	}
 	return m.recorded.Resolve(name)
 }
@@ -201,9 +205,12 @@ type moving struct {
 	*recorded
 }
 
-func (m moving) Resolve(name string) (string, codex.Refusal) {
+func (m moving) Resolve(name string) *clientport.ResolveResult {
 	if name == brew && m.asked > 0 {
-		return "/elsewhere", ""
+		return &clientport.ResolveResult{
+			Path:    "/elsewhere",
+			Refusal: "",
+		}
 	}
 	return m.recorded.Resolve(name)
 }
@@ -267,14 +274,18 @@ type spent struct {
 	look  context.CancelFunc
 }
 
-func (s *spent) Resolve(name string) (string, codex.Refusal) {
-	canonical, refusal := s.recorded.Resolve(name)
+func (s *spent) Resolve(name string) *clientport.ResolveResult {
+	resolved := s.recorded.Resolve(name)
+	canonical, refusal := resolved.Path, resolved.Refusal
 	if name == app && s.look == nil {
 		if s.look = s.c.cancels[len(s.c.cancels)-1]; !s.later {
 			s.look()
 		}
 	}
-	return canonical, refusal
+	return &clientport.ResolveResult{
+		Path:    canonical,
+		Refusal: refusal,
+	}
 }
 
 func (s *spent) Identify(ctx context.Context, path string) codex.Identified {
@@ -387,17 +398,29 @@ func (r *recorded) Entry(name string) codex.Entry {
 	return codex.Named
 }
 
-func (r *recorded) Resolve(name string) (string, codex.Refusal) {
+func (r *recorded) Resolve(name string) *clientport.ResolveResult {
 	node := r.s.Nodes[name]
 	switch {
 	case node.Fails == "loop":
-		return "", codex.SymlinkLoop
+		return &clientport.ResolveResult{
+			Path:    "",
+			Refusal: codex.SymlinkLoop,
+		}
 	case node.Fails != "":
-		return "", codex.Unreadable
+		return &clientport.ResolveResult{
+			Path:    "",
+			Refusal: codex.Unreadable,
+		}
 	case node.To != "":
-		return node.To, ""
+		return &clientport.ResolveResult{
+			Path:    node.To,
+			Refusal: "",
+		}
 	}
-	return name, ""
+	return &clientport.ResolveResult{
+		Path:    name,
+		Refusal: "",
+	}
 }
 
 func (r *recorded) Versions(directory string) []string { return r.s.Listings[directory] }
@@ -548,11 +571,17 @@ func (m *machine) Entry(name string) codex.Entry {
 	return codex.Named
 }
 
-func (m *machine) Resolve(name string) (string, codex.Refusal) {
+func (m *machine) Resolve(name string) *clientport.ResolveResult {
 	if link := m.files[name].link; link != "" {
-		return link, ""
+		return &clientport.ResolveResult{
+			Path:    link,
+			Refusal: "",
+		}
 	}
-	return name, ""
+	return &clientport.ResolveResult{
+		Path:    name,
+		Refusal: "",
+	}
 }
 
 func (m *machine) Versions(string) []string { return nil }
@@ -569,7 +598,9 @@ func (m *machine) Inspect(_ context.Context, path string) codex.Inspection {
 	return m.files[path].signature
 }
 
-func (m *machine) Pick(_ context.Context, name string, expected *codex.Expected) (codex.Probed, error) {
+func (m *machine) Pick(_ context.Context, input clientport.PickParams) (codex.Probed, error) {
+	name, expected := input.Name, input.Expected
+
 	if m.before != nil {
 		m.before(name)
 	}

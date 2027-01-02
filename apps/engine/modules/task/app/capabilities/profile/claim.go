@@ -6,7 +6,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-func (c *Capability) Claim(operationID string, caller capabilityport.HandoffCaller) (func(), error) {
+func (c *Capability) Claim(input capabilityport.ClaimParams) (func(), error) {
+	operationID, caller := input.OperationID, input.Caller
+
 	if !task.ID(operationID) || caller == nil {
 		return nil, domain.ErrInvalid
 	}

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	peerport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -43,8 +44,10 @@ type fixed struct {
 	at time.Time
 }
 
-func (c *fixed) Now() time.Time                               { return c.at }
-func (c *fixed) After(time.Duration, func()) clientport.Alarm { panic("the ledger arms no alarm") }
+func (c *fixed) Now() time.Time { return c.at }
+func (c *fixed) After(clientport.AfterParams) clientport.Alarm {
+	panic("the ledger arms no alarm")
+}
 
 type logged []string
 
@@ -62,19 +65,19 @@ type store struct {
 	calls []string
 }
 
-func (s *store) Load(ctx context.Context) (operation.Record, bool, error) {
+func (s *store) FindRecord(ctx context.Context) (*operation.Record, error) {
 	s.calls = append(s.calls, "load")
 	if s.loaded != nil {
 		if err := s.loaded(); err != nil {
-			return operation.Record{}, false, err
+			return nil, err
 		}
 	}
-	record, found, err := s.Operations.Load(ctx)
+	record, err := s.Operations.FindRecord(ctx)
 	if run := s.read; run != nil {
 		s.read = nil
 		run()
 	}
-	return record, found, err
+	return record, err
 }
 
 func (s *store) Save(ctx context.Context, p repoport.OperationSaveParams) error {
@@ -146,7 +149,10 @@ func (d *disk) process() (*Capability, *store) {
 func (d *disk) opened() (*Capability, *store) {
 	d.t.Helper()
 	s, kept := d.process()
-	_, err := s.Recover(background, false, "")
+	_, err := s.Recover(background, capabilityport.RecoverLedgerParams{
+		Fresh:     false,
+		Partition: "",
+	})
 	must(d.t, err)
 	kept.calls = nil
 	return s, kept
@@ -168,17 +174,24 @@ func (d *disk) file() string {
 }
 
 func prepare(s *Capability, id string) error {
-	_, err := s.Prepare(background, id, operation.Readonly)
+	_, err := s.Prepare(background, capabilityport.PrepareLedgerParams{
+		ID:   id,
+		Kind: operation.Readonly,
+	})
 	return err
 }
 
 func intent(s *Capability, id string) error {
-	_, _, err := s.Intent(background, id)
+	_, err := s.Intent(background, id)
 	return err
 }
 
 func retain(s *Capability, id string) error {
-	_, err := s.Retain(background, id, operation.Result{State: operation.Completed}, false)
+	_, err := s.Retain(background, capabilityport.RetainLedgerParams{
+		ID:             id,
+		Result:         operation.Result{State: operation.Completed},
+		BeforeDispatch: false,
+	})
 	return err
 }
 
@@ -261,12 +274,19 @@ func perform(s *Capability, c step) error {
 	}
 	switch c.Do {
 	case "prepare":
-		_, err := s.Prepare(background, c.ID, operation.Kind(c.Kind))
+		_, err := s.Prepare(background, capabilityport.PrepareLedgerParams{
+			ID:   c.ID,
+			Kind: operation.Kind(c.Kind),
+		})
 		return err
 	case "intent":
 		return intent(s, c.ID)
 	case "retain", "refuse":
-		_, err := s.Retain(background, c.ID, result, c.Do == "refuse")
+		_, err := s.Retain(background, capabilityport.RetainLedgerParams{
+			ID:             c.ID,
+			Result:         result,
+			BeforeDispatch: c.Do == "refuse",
+		})
 		return err
 	case "acknowledge":
 		return acknowledge(s, c.ID)
@@ -279,7 +299,10 @@ func perform(s *Capability, c step) error {
 // recovered restarts and answers the phase of what waits for delivery.
 func recovered(t *testing.T, s *Capability) string {
 	t.Helper()
-	result, err := s.Recover(background, false, "")
+	result, err := s.Recover(background, capabilityport.RecoverLedgerParams{
+		Fresh:     false,
+		Partition: "",
+	})
 	must(t, err)
 	if result.Outstanding != (result.Record.ID != "") {
 		t.Fatal("a record without its flag", result)
@@ -401,7 +424,7 @@ func TestACommandThatNamesNothingTouchesNothing(t *testing.T) {
 	}{
 		"no operation": {func() error { return prepare(s, "x") }, domain.ErrOperationValue},
 		"a caller that gave up": {func() error {
-			_, _, err := s.Intent(gone, one)
+			_, err := s.Intent(gone, one)
 			return err
 		}, ErrUnavailable},
 	} {
@@ -435,7 +458,10 @@ func TestHowAFailedSaveIsAnswered(t *testing.T) {
 		d := profile(t)
 		s, kept := d.opened()
 		kept.saved = c.save
-		result, err := s.Prepare(background, one, operation.Readonly)
+		result, err := s.Prepare(background, capabilityport.PrepareLedgerParams{
+			ID:   one,
+			Kind: operation.Readonly,
+		})
 		if result != (operation.Record{}) || !errors.Is(err, c.want) || failure.Of(err) != c.kind {
 			t.Error(name, result, err)
 		}
@@ -481,7 +507,8 @@ func promotion(t *testing.T, d *disk) clientport.Hold {
 	t.Helper()
 	admission, err := leaseclient.NewAdmission(d.state, "next-build")
 	must(t, err)
-	hold, busy, err := admission.Acquire(background)
+	acquireResult, err := admission.Acquire(background)
+	hold, busy := acquireResult.Hold, acquireResult.Busy
 	if busy || err != nil {
 		t.Fatal(busy, err)
 	}
@@ -528,12 +555,18 @@ type lending struct {
 	asked    int
 }
 
-func (l *lending) Acquire(context.Context) (clientport.Hold, bool, error) {
+func (l *lending) Acquire(context.Context) (*clientport.AcquireResult, error) {
 	l.asked++
 	if l.busy || l.err != nil {
-		return nil, l.busy, l.err
+		return &clientport.AcquireResult{
+			Hold: nil,
+			Busy: l.busy,
+		}, l.err
 	}
-	return l, false, nil
+	return &clientport.AcquireResult{
+		Hold: l,
+		Busy: false,
+	}, nil
 }
 
 func (l *lending) Verify() error { return l.verify }
@@ -569,7 +602,10 @@ func TestTheLeaseAroundAStep(t *testing.T) {
 			Log:             d.log,
 		})
 		must(t, err)
-		_, err = s.Recover(background, false, "")
+		_, err = s.Recover(background, capabilityport.RecoverLedgerParams{
+			Fresh:     false,
+			Partition: "",
+		})
 		must(t, err)
 		if err := prepare(s, one); !errors.Is(err, c.want) {
 			t.Error(name, err)
@@ -626,8 +662,8 @@ func TestTwoWriters(t *testing.T) {
 		wait.Add(1)
 		go func() {
 			defer wait.Done()
-			_, given, err := s.Intent(background, one)
-			errs[i], granted[i] = err, err == nil && given
+			intentResult, err := s.Intent(background, one)
+			errs[i], granted[i] = err, err == nil && intentResult.Granted
 		}()
 	}
 	wait.Wait()
@@ -731,7 +767,10 @@ func TestLegacyAnswerKeepsItsTimeThroughRecoveryAndAcknowledgement(t *testing.T)
 		Hold: nil,
 	}))
 	d.clock.at = signedOut.Updated.Add(time.Minute)
-	got, err := s.Recover(background, false, "")
+	got, err := s.Recover(background, capabilityport.RecoverLedgerParams{
+		Fresh:     false,
+		Partition: "",
+	})
 	must(t, err)
 	if !got.Outstanding || got.Record.Phase != operation.Retained || calls != 1 || latest != signedOut {
 		t.Fatal(got, calls, latest)
@@ -761,15 +800,21 @@ func TestRecoveryKeepsDeliveryAndAckWaitsForProof(t *testing.T) {
 			d.save = func(ctx context.Context, seen peerport.Observation) error {
 				calls++
 				// Reentry would deadlock under the ledger gate.
-				held, _, err := s.Read(ctx)
+				held, err := s.FindRecord(ctx)
 				must(t, err)
+				if held == nil {
+					t.Fatal("missing record")
+				}
 				if held.Phase != operation.Retained || seen.State != "completed" || seen.Partition != "partition" || !seen.Updated.Equal(held.Updated) {
 					t.Fatal(held, seen)
 				}
 				return test.err
 			}
 			s, _ = d.process()
-			got, err := s.Recover(background, false, "partition")
+			got, err := s.Recover(background, capabilityport.RecoverLedgerParams{
+				Fresh:     false,
+				Partition: "partition",
+			})
 			must(t, err)
 			if got.ObservationUnknown != (test.kind == failure.Unknown) || !got.Outstanding || got.Record.ID != one || calls != 1 {
 				t.Fatal(got, calls)
@@ -779,9 +824,12 @@ func TestRecoveryKeepsDeliveryAndAckWaitsForProof(t *testing.T) {
 			if !errors.As(err, &f) || f.Kind() != test.kind || f.Code() != test.code || calls != test.calls {
 				t.Fatal(err, calls)
 			}
-			held, _, err := s.Read(background)
+			held, err := s.FindRecord(background)
 			must(t, err)
-			if held != got.Record {
+			if held == nil {
+				t.Fatal("missing record")
+			}
+			if *held != got.Record {
 				t.Fatal(held)
 			}
 		})
@@ -804,7 +852,10 @@ func TestInterruptedIntentDoesNotRetryAnUnknownSave(t *testing.T) {
 		return nil
 	}
 	s, _ := d.process()
-	got, err := s.Recover(background, false, "")
+	got, err := s.Recover(background, capabilityport.RecoverLedgerParams{
+		Fresh:     false,
+		Partition: "",
+	})
 	must(t, err)
 	if !got.Outstanding || !got.ObservationUnknown || got.Record.Result.State != operation.OutcomeUnknown {
 		t.Fatal(got)
@@ -836,7 +887,10 @@ func TestRecoveryWithoutAResultLeavesSetupAlone(t *testing.T) {
 			return nil
 		}
 		s, _ := d.process()
-		got, err := s.Recover(background, false, "")
+		got, err := s.Recover(background, capabilityport.RecoverLedgerParams{
+			Fresh:     false,
+			Partition: "",
+		})
 		must(t, err)
 		if !got.Outstanding || got.Record.HasResult || got.Record.ID != one || d.file() != c.Content {
 			t.Fatal(got)
@@ -851,7 +905,7 @@ func TestRecoveryRechecksDeliveryAfterTheSave(t *testing.T) {
 		d := retainedTask(t)
 		var s *Capability
 		d.save = func(ctx context.Context, _ peerport.Observation) error {
-			_, _, err := s.Dismiss(ctx)
+			_, err := s.Dismiss(ctx)
 			must(t, err)
 			if replace {
 				must(t, prepare(s, other))
@@ -862,7 +916,10 @@ func TestRecoveryRechecksDeliveryAfterTheSave(t *testing.T) {
 			return nil
 		}
 		s, _ = d.process()
-		got, err := s.Recover(background, false, "")
+		got, err := s.Recover(background, capabilityport.RecoverLedgerParams{
+			Fresh:     false,
+			Partition: "",
+		})
 		must(t, err)
 		if got.Outstanding || got.Record != (operation.Record{}) || got.ObservationUnknown != replace {
 			t.Error(replace, got)
@@ -878,7 +935,10 @@ func TestRecoveryClosesTheJournalWhenItCannotRecheckTheResult(t *testing.T) {
 		return nil
 	}
 	s, kept := d.process()
-	got, err := s.Recover(background, false, "")
+	got, err := s.Recover(background, capabilityport.RecoverLedgerParams{
+		Fresh:     false,
+		Partition: "",
+	})
 	if got != nil || !errors.Is(err, errUnconfirmed) {
 		t.Fatal(got, err)
 	}
@@ -928,7 +988,7 @@ func TestAReplacementDuringTheSaveIsNotDelivered(t *testing.T) {
 	replace := false
 	d.save = func(ctx context.Context, _ peerport.Observation) error {
 		if replace {
-			_, _, err := s.Dismiss(ctx)
+			_, err := s.Dismiss(ctx)
 			must(t, err)
 			must(t, prepare(s, other))
 			must(t, intent(s, other))
@@ -941,8 +1001,11 @@ func TestAReplacementDuringTheSaveIsNotDelivered(t *testing.T) {
 	if err := acknowledge(s, one); !errors.Is(err, domain.ErrOperationNotFound) {
 		t.Fatal(err)
 	}
-	held, _, err := s.Read(background)
+	held, err := s.FindRecord(background)
 	must(t, err)
+	if held == nil {
+		t.Fatal("missing record")
+	}
 	if held.ID != other || held.Phase != operation.Retained {
 		t.Fatal(held)
 	}
@@ -963,8 +1026,11 @@ func TestRefusalAtStartupCanBeSettledByDelivery(t *testing.T) {
 	if calls != 2 {
 		t.Fatal(calls)
 	}
-	got, _, err := s.Read(background)
+	got, err := s.FindRecord(background)
 	must(t, err)
+	if got == nil {
+		t.Fatal("missing record")
+	}
 	if got.Phase != operation.Acknowledged {
 		t.Fatal(got)
 	}

@@ -27,11 +27,11 @@ func retainedEvent(t task.Task, n uint64) task.ExecutionEvent {
 func TestFilesystemExecutionMetadataRestartsWithoutTouchingAdmissionOrReceipts(t *testing.T) {
 	j, m := filesystemFixture(t)
 	next := filesystemLaunch(t, j, task.Codex)
-	before, _ := j.Read(filesystemCtx, next.ID())
+	before, _ := j.FindTask(filesystemCtx, next.ID())
 	if err := j.RecordEvent(filesystemCtx, retainedEvent(next, 1)); err != nil {
 		t.Fatal(err)
 	}
-	after, _ := j.Read(filesystemCtx, next.ID())
+	after, _ := j.FindTask(filesystemCtx, next.ID())
 	if *after != *before {
 		t.Fatal("metadata changed task/admission")
 	}
@@ -39,7 +39,7 @@ func TestFilesystemExecutionMetadataRestartsWithoutTouchingAdmissionOrReceipts(t
 	if err != nil {
 		t.Fatal(err)
 	}
-	op, _ := again.Lookup(filesystemCtx, next.DispatchID())
+	op, _ := again.FindOperation(filesystemCtx, next.DispatchID())
 	if len(op.Events.Events) != 1 || op.Receipt.Lifecycle != task.Running {
 		t.Fatal(op)
 	}
@@ -65,7 +65,7 @@ func TestFilesystemEventPublicationUnknownKeepsExistingEffectFence(t *testing.T)
 	if err := j.RecordEvent(filesystemCtx, retainedEvent(next, 2)); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal("unknown retried", err)
 	}
-	op, err := j.Lookup(filesystemCtx, next.DispatchID())
+	op, err := j.FindOperation(filesystemCtx, next.DispatchID())
 	if err != nil || len(op.Events.Events) != 1 {
 		t.Fatal("published metadata lost", op, err)
 	}

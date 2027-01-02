@@ -108,7 +108,7 @@ func TestRejectsCorruptAndUnsupportedState(t *testing.T) {
 		`{"schemaVersion":99,"kind":"context_session"}`: "CONTEXT_STATE_UNSUPPORTED",
 	} {
 		put(t, s.layout.Session(binding), text, 0o600)
-		_, _, err := s.Load(ctx, binding)
+		_, err := s.FindSession(ctx, binding)
 		refusal(t, err, code)
 		refusal(t, s.Save(ctx, repoport.ContextSaveParams{
 			Next:  session.New(binding),
@@ -191,7 +191,11 @@ func TestAFailureAfterTheSessionIsUnproven(t *testing.T) {
 				Grant: &f.grant,
 			}), c.code)
 			s.disk.around = nil
-			loaded, _, err := s.Load(ctx, binding)
+			loadedPtr, err := s.FindSession(ctx, binding)
+			var loaded session.Session
+			if loadedPtr != nil {
+				loaded = *loadedPtr
+			}
 			check(t, err)
 			if loaded.SourceEpoch() != 2 {
 				t.Errorf("epoch %d", loaded.SourceEpoch())

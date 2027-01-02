@@ -3,6 +3,7 @@ package operation
 import (
 	"context"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
@@ -22,7 +23,10 @@ type RecoverResult struct {
 
 // Recover opens the shared journal for changes, once, at the start of the app.
 func (s *Service) Recover(ctx context.Context, cmd RecoverCommand) (*RecoverResult, error) {
-	recovered, err := s.parts.Ledger.Recover(ctx, cmd.Fresh, cmd.Partition)
+	recovered, err := s.parts.Ledger.Recover(ctx, capabilityport.RecoverLedgerParams{
+		Fresh:     cmd.Fresh,
+		Partition: cmd.Partition,
+	})
 	if err != nil {
 		return nil, err
 	}

@@ -447,7 +447,7 @@ type completedBrowser struct {
 	sends int
 }
 
-func (*completedBrowser) Prepare(r browser.PrepareCommand) (*clientport.PrepareResponse, error) {
+func (*completedBrowser) Prepare(r browser.PrepareCommand) (*clientport.PrepareResult, error) {
 	b := turn.Binding{
 		Reservation: r.Lease,
 		Document: turn.Document{
@@ -461,7 +461,7 @@ func (*completedBrowser) Prepare(r browser.PrepareCommand) (*clientport.PrepareR
 	if saved {
 		b.Document.ProviderState, b.Document.ConversationID = turn.ProviderBound, r.Target.ConversationID
 	}
-	return &clientport.PrepareResponse{
+	return &clientport.PrepareResult{
 		Binding:   b,
 		Readiness: clientport.Ready,
 		Saved:     saved,
@@ -488,9 +488,9 @@ func (*completedBrowser) VerifySend(r browser.VerifySendCommand) (*browser.SendV
 	}, nil
 }
 
-func (b *completedBrowser) Send(r browser.SendCommand) (*clientport.SendResponse, error) {
+func (b *completedBrowser) Send(r browser.SendCommand) (*clientport.SendResult, error) {
 	b.sends++
-	return &clientport.SendResponse{
+	return &clientport.SendResult{
 		Binding:        r.Binding,
 		VerificationID: r.Verification.EvidenceID,
 		Status:         clientport.Submitted,
@@ -523,12 +523,12 @@ func (*completedBrowser) Observe(r browser.ObserveCommand) (*browser.ObserveResp
 
 type completedResults struct {
 	root         journal.Root
-	records      map[string]repoport.RetainRequest
+	records      map[string]repoport.RetainParams
 	publications map[string]journal.ResultPublication
 	reads        int
 }
 
-func (s *completedResults) Retain(_ context.Context, r repoport.RetainRequest) (*repoport.RetainReceipt, error) {
+func (s *completedResults) Retain(_ context.Context, r repoport.RetainParams) (*repoport.RetainReceipt, error) {
 	key := r.Binding.OperationID
 	p := journal.ResultPublication{
 		Version: 1,
@@ -552,7 +552,7 @@ func (s *completedResults) Retain(_ context.Context, r repoport.RetainRequest) (
 	}, nil
 }
 
-func (s *completedResults) Read(_ context.Context, r repoport.ResultRead) (*repoport.RetainRequest, error) {
+func (s *completedResults) Read(_ context.Context, r repoport.ResultRead) (*repoport.RetainParams, error) {
 	s.reads++
 	v, ok := s.records[r.Binding.OperationID]
 	if !ok || v.Binding != r.Binding || v.Result != r.Result || s.publications[r.Binding.OperationID] != r.Publication {
@@ -571,7 +571,7 @@ func TestActualTwoTurnRetirementCarriesDurableResultsThroughHandoff(t *testing.T
 	b := &completedBrowser{}
 	results := &completedResults{
 		root:         bound.ChatRoot,
-		records:      make(map[string]repoport.RetainRequest),
+		records:      make(map[string]repoport.RetainParams),
 		publications: make(map[string]journal.ResultPublication),
 	}
 	s, err := lifecyclecap.New(ctx, receipt(bound).Write.Scope, lifecyclecap.Deps{

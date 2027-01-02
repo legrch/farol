@@ -16,7 +16,7 @@ func TestAWithheldStopIsUnknown(t *testing.T) {
 	e := start(t)
 	command := stopping(e.Created("op"), "op", "stop")
 	caller := func(context.Context) error {
-		if op, err := e.Store.Lookup(context.Background(), "stop"); err != nil || op != nil && op.Settled {
+		if op, err := e.Store.FindOperation(context.Background(), "stop"); err != nil || op != nil && op.Settled {
 			return domain.ErrUnavailable
 		}
 		return nil
@@ -76,7 +76,7 @@ func TestTheEndOfAStoppedTurnMayComeBeforeItsReceiptIsStored(t *testing.T) {
 	if out.Receipt.State != task.Known || !out.Receipt.CancelRequested || !out.Ended {
 		t.Fatal(out)
 	}
-	snapshot, err := e.Store.Read(context.Background(), id)
+	snapshot, err := e.Store.FindTask(context.Background(), id)
 	if err != nil || snapshot.Task.Lifecycle() != task.Interrupted || snapshot.Task.Admission().State != task.AdmissionRevoked {
 		t.Fatal(snapshot, err)
 	}

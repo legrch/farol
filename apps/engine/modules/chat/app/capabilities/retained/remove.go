@@ -16,7 +16,7 @@ import (
 // and the view stands, only where neither file changed; any other removal that
 // is not proven leaves the profile knowing nothing.
 func (c *Capability) Remove(ctx context.Context) (*capabilityport.SavedRemoval, error) {
-	held, err := c.parts.Previews.Take()
+	held, err := c.parts.Previews.FindAndHold()
 	if err != nil {
 		return nil, domain.ErrPreviewBusy
 	}
@@ -28,24 +28,24 @@ func (c *Capability) Remove(ctx context.Context) (*capabilityport.SavedRemoval, 
 
 	// Computer must be asked before the Chat gate. Check the same observation
 	// under the gate, before giving up delivery or touching the record.
-	unknown, changed, err := c.parts.Settings.Observe(ctx)
-	if err != nil || changed == nil {
+	observeResult, err := c.parts.Settings.Observe(ctx)
+	if err != nil || observeResult.Changed == nil {
 		return nil, ErrUnavailable
 	}
-	if unknown {
+	if observeResult.Unknown {
 		return nil, domain.ErrTaskReview
 	}
 	c.parts.Gate.Lock()
 	defer c.parts.Gate.Unlock()
 	select {
-	case <-changed:
+	case <-observeResult.Changed:
 		return nil, ErrUnavailable
 	default:
 	}
 	if ctx.Err() != nil || !c.saved.Available {
 		return nil, ErrUnavailable
 	}
-	_, dismissed, err := c.parts.Shared.Dismiss(ctx)
+	dismissResult, err := c.parts.Shared.Dismiss(ctx)
 	if err != nil {
 		c.parts.Log.Println("saved conversation: the shared operation was not dismissed:", err)
 		if failure.Of(err) == failure.Unknown {
@@ -54,6 +54,7 @@ func (c *Capability) Remove(ctx context.Context) (*capabilityport.SavedRemoval, 
 		}
 		return nil, ErrUnavailable
 	}
+	dismissed := dismissResult.Dismissed
 	switch c.parts.Records.Clear(ctx) {
 	case repoport.SavedConversationWritten:
 		c.saved = conversation.Saved{Available: true}

@@ -14,11 +14,21 @@ type Budget interface {
 	// milliseconds, that its caller fixed. One that does not read, has passed or is
 	// too far is task.ErrInvalid, and a parent that has ended is
 	// task.ErrUnavailable.
-	Effect(parent context.Context, millis string) (context.Context, context.CancelFunc, error)
+	Effect(parent context.Context, millis string) (*EffectResult, error)
 	// Execution is the part of ctx that Codex may use.
-	Execution(ctx context.Context) (context.Context, context.CancelFunc)
+	Execution(ctx context.Context) *ExecutionResult
 	// Until keeps the execution of ctx inside a lease. It cancels nothing.
 	Until(ctx context.Context, lease time.Time) context.Context
 	// Provider keeps the selected provider inside the execution of each call.
 	Provider(selected clientport.Provider) clientport.Provider
+}
+
+type EffectResult struct {
+	Context context.Context
+	Cancel  context.CancelFunc
+}
+
+type ExecutionResult struct {
+	Context context.Context
+	Cancel  context.CancelFunc
 }

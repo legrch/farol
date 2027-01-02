@@ -12,7 +12,12 @@ import (
 func TestBrowserPortKeepsTheCaptureAndItsOriginalDeadline(t *testing.T) {
 	f := existingOwners(t)
 	var models clientport.BrowserModels = modelclient.Client{}
-	assistant, err := models.Correlate(f.capture, f.source.Approval, f.source.Observation, 100)
+	assistant, err := models.Correlate(clientport.CorrelateParams{
+		Capture:     f.capture,
+		Approval:    f.source.Approval,
+		Observation: f.source.Observation,
+		NowMillis:   100,
+	})
 	if err != nil || assistant.Resolved() != prepare(t, f).Resolved() {
 		t.Fatal(assistant, err)
 	}
@@ -22,7 +27,12 @@ func TestBrowserPortKeepsTheCaptureAndItsOriginalDeadline(t *testing.T) {
 	if err := assistant.Recheck(f.source.Observation.ExpiresAtMillis); err != domain.ErrApprovalStale {
 		t.Fatal("recheck renewed the observation", err)
 	}
-	refused, err := models.Correlate(selection.Capture{}, f.source.Approval, f.source.Observation, 100)
+	refused, err := models.Correlate(clientport.CorrelateParams{
+		Capture:     selection.Capture{},
+		Approval:    f.source.Approval,
+		Observation: f.source.Observation,
+		NowMillis:   100,
+	})
 	if refused != nil || err != modelclient.Invalid {
 		t.Fatal("refused correlation returned a model", refused, err)
 	}

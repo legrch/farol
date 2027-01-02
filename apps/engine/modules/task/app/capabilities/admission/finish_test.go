@@ -66,7 +66,7 @@ func TestFinishTerminalClosesAdmission(t *testing.T) {
 func TestFinishKeepsTheAdmissionThatAStopRevoked(t *testing.T) {
 	j, _ := filesystemFixture(t)
 	_, route, _ := executionOwner(t, j, new(executionSink))
-	before, err := route.Read(filesystemCtx, "task")
+	before, err := route.FindTask(filesystemCtx, "task")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func TestFinishKeepsTheAdmissionThatAStopRevoked(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	after, err := route.Read(filesystemCtx, "task")
+	after, err := route.FindTask(filesystemCtx, "task")
 	if err != nil || after.Pending != "" || after.Task.Admission().State != task.AdmissionRevoked {
 		t.Fatal(after, err)
 	}

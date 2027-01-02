@@ -68,7 +68,7 @@ type results struct {
 	text string
 }
 
-func (r *results) Retain(_ context.Context, w repoport.RetainRequest) (*repoport.RetainReceipt, error) {
+func (r *results) Retain(_ context.Context, w repoport.RetainParams) (*repoport.RetainReceipt, error) {
 	r.text = string(w.Payload)
 	return &repoport.RetainReceipt{
 		Binding:      w.Binding,
@@ -80,7 +80,7 @@ func (r *results) Retain(_ context.Context, w repoport.RetainRequest) (*repoport
 }
 
 // No case here reads a result back or fences the store.
-func (*results) Read(context.Context, repoport.ResultRead) (*repoport.RetainRequest, error) {
+func (*results) Read(context.Context, repoport.ResultRead) (*repoport.RetainParams, error) {
 	panic("unused fixture capability")
 }
 func (*results) Fence(context.Context) error { panic("unused fixture capability") }
@@ -90,8 +90,8 @@ type tab struct {
 	verifies int
 }
 
-func (b *tab) Prepare(r browser.PrepareCommand) (*clientport.PrepareResponse, error) {
-	return &clientport.PrepareResponse{
+func (b *tab) Prepare(r browser.PrepareCommand) (*clientport.PrepareResult, error) {
+	return &clientport.PrepareResult{
 		Saved:     false,
 		Readiness: clientport.Ready,
 		Binding: turn.Binding{
@@ -117,9 +117,9 @@ func (b *tab) VerifySend(r browser.VerifySendCommand) (*browser.SendVerification
 		EvidenceID:   "witness",
 	}, nil
 }
-func (b *tab) Send(r browser.SendCommand) (*clientport.SendResponse, error) {
+func (b *tab) Send(r browser.SendCommand) (*clientport.SendResult, error) {
 	b.sends++
-	return &clientport.SendResponse{
+	return &clientport.SendResult{
 		Binding:        r.Binding,
 		VerificationID: r.Verification.EvidenceID,
 		Status:         clientport.Submitted,

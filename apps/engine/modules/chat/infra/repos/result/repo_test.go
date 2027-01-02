@@ -128,7 +128,7 @@ func resultReadFixture(r *repoport.RetainReceipt) repoport.ResultRead {
 		Publication: r.Publication,
 	}
 }
-func conversationResultFixture() repoport.RetainRequest {
+func conversationResultFixture() repoport.RetainParams {
 	q := requestFixture()
 	s := selection.Selection{
 		Provider:  "farol",
@@ -272,8 +272,8 @@ func bindingFixture() turn.TurnBinding {
 	}
 }
 
-func requestFixture() repoport.RetainRequest {
-	return repoport.RetainRequest{
+func requestFixture() repoport.RetainParams {
+	return repoport.RetainParams{
 		Binding: bindingFixture(),
 		Result: turn.Result{
 			ID:      "result",

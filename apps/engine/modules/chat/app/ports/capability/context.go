@@ -15,8 +15,13 @@ type ContextRecovery struct {
 
 // Contexts is what is kept of the tasks' conversations.
 type Contexts interface {
-	// Recover reads it, once a launch. loaded says that tasks are all of them.
-	Recover(ctx context.Context, tasks []string, loaded bool) (ContextRecovery, error)
+	// Recovery runs once at launch. Loaded marks a complete task inventory.
+	Recover(context.Context, RecoverContextParams) (ContextRecovery, error)
 	// Delete removes what is kept of a task that is gone.
 	Delete(ctx context.Context, task string) error
+}
+
+type RecoverContextParams struct {
+	Tasks  []string
+	Loaded bool
 }

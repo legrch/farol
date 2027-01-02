@@ -12,7 +12,7 @@ import (
 // Deps are the parts of one session's lifetime.
 type Deps struct {
 	Gate  owner.Gate
-	Claim clientport.SessionClaim
+	Claim clientport.SessionGuard
 	// Drain joins and freezes every owner of the lifetime in its order.
 	Drain func(context.Context) error
 	// Interrupted reports that an earlier session left a command whose outcome

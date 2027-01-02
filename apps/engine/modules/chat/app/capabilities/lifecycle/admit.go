@@ -15,8 +15,8 @@ import (
 
 // Admit opens a bare read intent on this owner. A caller keeps the original
 // object across steps. No command, result or journal entry can recreate it.
-func (s *Capability) Admit(ctx context.Context, binding turn.TurnBinding, digest string) (capabilityport.ReadTurn, error) {
-	h, err := s.admit(ctx, binding, digest, nil)
+func (s *Capability) Admit(ctx context.Context, params capabilityport.AdmitParams) (capabilityport.ReadTurn, error) {
+	h, err := s.admit(ctx, params.Binding, params.Digest, nil)
 	if h == nil {
 		return nil, err
 	}

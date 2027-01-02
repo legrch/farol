@@ -43,7 +43,7 @@ func TestListsEveryAttemptAndRefusesPastAnUnreadableOne(t *testing.T) {
 	put(t, Keyed(s.layout.Attempts(binding), "operation-3"), "{", 0o600)
 	_, err := s.Attempts(ctx, binding)
 	refusal(t, err, "CONTEXT_SUMMARY_ATTEMPT_CORRUPT")
-	_, _, err = s.Attempt(ctx, repoport.TraceParams{
+	_, err = s.FindAttempt(ctx, repoport.TraceParams{
 		Binding:     binding,
 		OperationID: "",
 	})

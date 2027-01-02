@@ -30,12 +30,15 @@ type MessageResult struct {
 // does not say that the turn acts on it.
 func (s *Service) Message(ctx context.Context, cmd MessageCommand) (*MessageResult, error) {
 	return changed(ctx, s, cmd.DeadlineMillis, task.Message, func(ctx context.Context, one call) (*MessageResult, error) {
-		receipt, err := one.Effects.Follow(ctx, one.by, capabilityport.HandoffEffect{
-			Action:      task.Message,
-			OperationID: cmd.OperationID,
-			TaskID:      cmd.TaskID,
-			DispatchID:  cmd.DispatchID,
-			Message:     cmd.Message,
+		receipt, err := one.Effects.Follow(ctx, capabilityport.FollowParams{
+			Party: one.by,
+			Effect: capabilityport.HandoffEffect{
+				Action:      task.Message,
+				OperationID: cmd.OperationID,
+				TaskID:      cmd.TaskID,
+				DispatchID:  cmd.DispatchID,
+				Message:     cmd.Message,
+			},
 		})
 		if err != nil {
 			return nil, err

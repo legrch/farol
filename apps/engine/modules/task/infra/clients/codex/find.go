@@ -9,7 +9,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
-// Find is Ensure without a start. Without a server it answers false.
-func (d *Daemon) Find(ctx context.Context, host clientport.CodexHost) (codex.Server, bool, error) {
-	return d.share(ctx, host, false)
+// A missing server must stay stopped during observation.
+func (d *Daemon) Find(ctx context.Context, host clientport.CodexHost) (*codex.Server, error) {
+	server, found, err := d.share(ctx, host, false)
+	if !found {
+		return nil, err
+	}
+	return &server, err
 }

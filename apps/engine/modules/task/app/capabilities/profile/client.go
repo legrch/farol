@@ -58,7 +58,12 @@ func (c *Capability) prepare(ctx context.Context, in capabilityport.HandoffScope
 		}
 		defer c.closeUnregistered(ctx, selected.c)
 	}
-	turn, err := c.d.Turns.Build(route, selected.c, auth, effects)
+	turn, err := c.d.Turns.Build(capabilityport.BuildParams{
+		Route:     route,
+		Over:      selected.c,
+		Authority: auth,
+		Effects:   effects,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -76,16 +81,20 @@ func (c *Capability) prepare(ctx context.Context, in capabilityport.HandoffScope
 
 // open constructs an inert client. The caller registers it after composition.
 func (b *bound) open(ctx context.Context, c *Capability, effects bool) error {
-	opened, err := c.d.Clients.Open(b.grant.Selection, func(ctx context.Context, binding task.Binding) error {
-		c.d.Gate.Lock()
-		grant := b.grant
-		c.d.Gate.Unlock()
-		return c.asking(grant, "", "").Recheck(ctx, binding)
-	}, func(ctx context.Context, intent task.Intent) error {
-		if !effects {
-			return domain.ErrUnsupported
-		}
-		return c.recheckDispatch(ctx, intent, b)
+	opened, err := c.d.Clients.Open(clientport.OpenParams{
+		Selection: b.grant.Selection,
+		Grant: func(ctx context.Context, binding task.Binding) error {
+			c.d.Gate.Lock()
+			grant := b.grant
+			c.d.Gate.Unlock()
+			return c.asking(grant, "", "").Recheck(ctx, binding)
+		},
+		Dispatch: func(ctx context.Context, intent task.Intent) error {
+			if !effects {
+				return domain.ErrUnsupported
+			}
+			return c.recheckDispatch(ctx, intent, b)
+		},
 	})
 	if err != nil || opened == nil || c.clients[opened].purpose != "" {
 		c.closeUnregistered(ctx, opened)

@@ -57,17 +57,17 @@ func (l *lifetime) service() *Service {
 
 func TestCloseDrainsBetweenTwoClaimChecksOnce(t *testing.T) {
 	l := &lifetime{}
-	if out, err := l.service().Close(context.Background(), CloseCommand{Malformed: true}); out != nil || err != Refused || l.service().attempted || l.steps != nil {
-		t.Fatal("malformed close claimed or acted", out, err, l.steps)
+	if err := l.service().Close(context.Background(), CloseCommand{Malformed: true}); err != Refused || l.service().attempted || l.steps != nil {
+		t.Fatal("malformed close claimed or acted", err, l.steps)
 	}
-	if out, err := l.service().Close(context.Background(), CloseCommand{}); out == nil || err != nil {
-		t.Fatal("close", out, err)
+	if err := l.service().Close(context.Background(), CloseCommand{}); err != nil {
+		t.Fatal("close", err)
 	}
 	if !slices.Equal(l.steps, []string{"verify", "drain", "verify"}) {
 		t.Fatal("order", l.steps)
 	}
-	if out, err := l.service().Close(context.Background(), CloseCommand{}); out != nil || err != Refused || len(l.steps) != 3 || l.gate.locked {
-		t.Fatal("second close", out, err, l.steps)
+	if err := l.service().Close(context.Background(), CloseCommand{}); err != Refused || len(l.steps) != 3 || l.gate.locked {
+		t.Fatal("second close", err, l.steps)
 	}
 }
 
@@ -87,11 +87,11 @@ func TestCloseStaysClaimedWhenTheDrainIsUnconfirmed(t *testing.T) {
 				drain: c.drain,
 			}
 			s := l.service()
-			if out, err := s.Close(context.Background(), CloseCommand{}); out != nil || err != Unconfirmed {
-				t.Fatal("unconfirmed drain", out, err)
+			if err := s.Close(context.Background(), CloseCommand{}); err != Unconfirmed {
+				t.Fatal("unconfirmed drain", err)
 			}
-			if out, err := s.Close(context.Background(), CloseCommand{}); out != nil || err != Refused {
-				t.Fatal("claim released", out, err)
+			if err := s.Close(context.Background(), CloseCommand{}); err != Refused {
+				t.Fatal("claim released", err)
 			}
 			if !slices.Equal(l.steps, c.steps) {
 				t.Fatal("steps", l.steps)
@@ -104,12 +104,12 @@ func TestCloseStaysClaimedWhenTheDrainIsUnconfirmed(t *testing.T) {
 func TestCloseIsSpentForACopyTakenBeforeIt(t *testing.T) {
 	l := &lifetime{drain: errors.New("drain unconfirmed")}
 	held := *l.service()
-	if out, err := l.service().Close(context.Background(), CloseCommand{}); out != nil || err != Unconfirmed {
-		t.Fatal("close", out, err)
+	if err := l.service().Close(context.Background(), CloseCommand{}); err != Unconfirmed {
+		t.Fatal("close", err)
 	}
 	before := len(l.steps)
-	if out, err := held.Close(context.Background(), CloseCommand{}); out != nil || err != Refused || len(l.steps) != before {
-		t.Fatal("a copy drained again", out, err, l.steps)
+	if err := held.Close(context.Background(), CloseCommand{}); err != Refused || len(l.steps) != before {
+		t.Fatal("a copy drained again", err, l.steps)
 	}
 }
 

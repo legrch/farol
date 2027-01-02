@@ -54,10 +54,14 @@ func openStart(mode handoff.StoreMode) handoff.Start {
 // open opens journal over s under the test's one attempt identity and counts
 // how often it was asked for.
 func open(s *Capability, records *journalOpenings, attempts *int, start handoff.Start) (*Origin, error) {
-	return s.Open(context.Background(), records, func() (string, error) {
-		*attempts++
-		return consumption().AttemptID, nil
-	}, start)
+	return s.Open(context.Background(), OpenParams{
+		Opening: records,
+		NewAttempt: func() (string, error) {
+			*attempts++
+			return consumption().AttemptID, nil
+		},
+		Start: start,
+	})
 }
 
 func TestOpenCreatesOnlyOverANeverUsedHandoff(t *testing.T) {
@@ -136,7 +140,11 @@ func TestOpenConsumesTheTerminatedHandoffBeforeTheJournal(t *testing.T) {
 	}
 	lost := errors.New("no entropy")
 	blind := func() (string, error) { return "", lost }
-	if out, err := s.Open(context.Background(), records, blind, openStart(handoff.StoreOpen)); out != nil || err != lost {
+	if out, err := s.Open(context.Background(), OpenParams{
+		Opening:    records,
+		NewAttempt: blind,
+		Start:      openStart(handoff.StoreOpen),
+	}); out != nil || err != lost {
 		t.Fatal("attempt identity", out, err)
 	}
 	if records.creates+records.succeeds != 0 || m.calls != calls {

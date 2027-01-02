@@ -35,12 +35,12 @@ type fixtureRoute struct {
 	fenced  atomic.Int32
 }
 
-func (r *fixtureRoute) Lookup(context.Context, string) (*repoport.OperationRecord, error) {
+func (r *fixtureRoute) FindOperation(context.Context, string) (*repoport.OperationRecord, error) {
 	r.f.log("lookup")
 	return r.op, r.errs["lookup"]
 }
 
-func (r *fixtureRoute) Read(context.Context, string) (*repoport.Snapshot, error) {
+func (r *fixtureRoute) FindTask(context.Context, string) (*repoport.Snapshot, error) {
 	r.f.log("read")
 	if r.f.onRead != nil {
 		r.f.onRead()
@@ -187,7 +187,7 @@ func (f *fixture) RejectUnstarted(context.Context, repoport.Snapshot) error {
 	return domain.ErrUnavailable
 }
 
-func (f *fixture) Release(context.Context, string, task.Release, uint64) (uint64, error) {
+func (f *fixture) Release(context.Context, repoport.ReleaseParams) (uint64, error) {
 	return 0, domain.ErrUnavailable
 }
 
@@ -195,12 +195,12 @@ func (f *fixture) List(context.Context) ([]repoport.ProfileTask, error) {
 	return nil, domain.ErrUnavailable
 }
 
-func (f *fixture) Lookup(context.Context, string) (*repoport.OperationRecord, error) {
+func (f *fixture) FindOperation(context.Context, string) (*repoport.OperationRecord, error) {
 	f.log("journal")
 	return f.found, f.lookupErr
 }
 
-func (f *fixture) Read(context.Context, string) (*repoport.Snapshot, error) {
+func (f *fixture) FindTask(context.Context, string) (*repoport.Snapshot, error) {
 	return nil, domain.ErrUnavailable
 }
 
@@ -212,7 +212,9 @@ func (f *fixture) Close() error {
 	return f.journalErr
 }
 
-func (f *fixture) Open(_ clientport.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (clientport.ProfileClient, error) {
+func (f *fixture) Open(input clientport.OpenParams) (clientport.ProfileClient, error) {
+	grant, dispatch := input.Grant, input.Dispatch
+
 	f.held()
 	f.grant, f.dispatch = grant, dispatch
 	c := &fixtureClient{f: f}
@@ -331,7 +333,9 @@ func (f *fixture) retained(t *testing.T) held {
 // buildFunc stands for the turns of composition.
 type buildFunc func(capabilityport.SelectedJournal, clientport.ProfileClient, peerport.Authority, bool) (capabilityport.HandoffTurn, error)
 
-func (b buildFunc) Build(route capabilityport.SelectedJournal, over clientport.ProfileClient, authority peerport.Authority, effects bool) (capabilityport.HandoffTurn, error) {
+func (b buildFunc) Build(input capabilityport.BuildParams) (capabilityport.HandoffTurn, error) {
+	route, over, authority, effects := input.Route, input.Over, input.Authority, input.Effects
+
 	return b(route, over, authority, effects)
 }
 
@@ -398,7 +402,10 @@ func (f *handoffFixture) scope(id string) capabilityport.HandoffScope {
 
 func (f *handoffFixture) claim(t *testing.T, operation string) func() {
 	t.Helper()
-	release, err := f.profile.Claim(operation, func(context.Context) error { f.log("caller"); return f.caller })
+	release, err := f.profile.Claim(capabilityport.ClaimParams{
+		OperationID: operation,
+		Caller:      func(context.Context) error { f.log("caller"); return f.caller },
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -409,10 +416,13 @@ func (f *handoffFixture) claim(t *testing.T, operation string) func() {
 func (f *handoffFixture) run(t *testing.T, scope capabilityport.HandoffScope, action task.Action) (task.Receipt, error) {
 	t.Helper()
 	defer f.claim(t, "operation")()
-	return f.profile.Dispatch(context.Background(), scope, capabilityport.HandoffEffect{
-		Action:      action,
-		OperationID: "operation",
-		TaskID:      scope.Turn.TaskID,
+	return f.profile.Dispatch(context.Background(), capabilityport.DispatchParams{
+		Scope: scope,
+		Effect: capabilityport.HandoffEffect{
+			Action:      action,
+			OperationID: "operation",
+			TaskID:      scope.Turn.TaskID,
+		},
 	})
 }
 
@@ -420,11 +430,14 @@ func (f *handoffFixture) run(t *testing.T, scope capabilityport.HandoffScope, ac
 func (f *handoffFixture) stop(t *testing.T, scope capabilityport.HandoffScope, turn task.Reference) (task.Receipt, error) {
 	t.Helper()
 	defer f.claim(t, "operation")()
-	return f.profile.Dispatch(context.Background(), scope, capabilityport.HandoffEffect{
-		Action:      task.Cancel,
-		OperationID: "operation",
-		TaskID:      scope.Turn.TaskID,
-		Expected:    turn,
+	return f.profile.Dispatch(context.Background(), capabilityport.DispatchParams{
+		Scope: scope,
+		Effect: capabilityport.HandoffEffect{
+			Action:      task.Cancel,
+			OperationID: "operation",
+			TaskID:      scope.Turn.TaskID,
+			Expected:    turn,
+		},
 	})
 }
 
@@ -517,7 +530,7 @@ func TestNewRefusesALifetimeWithoutTurnsOrFlags(t *testing.T) {
 
 func restored(t *testing.T, s task.Stored) task.Task {
 	t.Helper()
-	v, err := task.Restore(s)
+	v, err := task.Rehydrate(s)
 	if err != nil {
 		t.Fatal(err)
 	}

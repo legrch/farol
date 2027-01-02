@@ -10,7 +10,7 @@ func TestBrowserExchangeQuiescenceWakesIdlePollWithoutClosingTransport(t *testin
 	b, _, command := exchangeFixture(t)
 	done := make(chan error, 1)
 	go func() {
-		value, err := b.Next(context.Background(), uint64(time.Now().Add(14*time.Second).UnixMilli()))
+		value, err := b.FindNext(context.Background(), uint64(time.Now().Add(14*time.Second).UnixMilli()))
 		if value != nil {
 			done <- context.Canceled
 			return

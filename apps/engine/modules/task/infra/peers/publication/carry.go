@@ -20,7 +20,10 @@ type Carrier struct {
 // Carry joins the publication's facts under the grant of the approval published
 // with them. A refusal carries nothing; nil facts carry an empty selection.
 func (c Carrier) Carry(ctx context.Context, facts *sourcepeer.Facts, granted computerapprovalpeer.Response) (any, error) {
-	joined, err := c.Join.Joined(ctx, said(facts), taskapprovalpeer.Grant(granted))
+	joined, err := c.Join.FindPublication(ctx, capabilityport.FindPublicationParams{
+		Facts: said(facts),
+		Grant: taskapprovalpeer.Grant(granted),
+	})
 	if err != nil {
 		return nil, err
 	}

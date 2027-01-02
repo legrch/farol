@@ -18,7 +18,10 @@ func (c *Capability) Enter(ctx context.Context, by capabilityport.HandoffParty) 
 	if err != nil {
 		return nil, err
 	}
-	control, err := c.Covers(ctx, by, grant)
+	control, err := c.Covers(ctx, capabilityport.CoversParams{
+		Party: by,
+		Grant: grant,
+	})
 	// The saved route is the only folder here, so one that is refused for itself
 	// is no handoff at all.
 	if task.RowAlone(err) {

@@ -131,7 +131,7 @@ func TestPlanLedgerBoundsCanonicalAndOldBytesRemainExact(t *testing.T) {
 		}
 		old.Root = image.Root
 		old.Incarnations = image.Incarnations
-		old.Retirement = image.Retirement
+		old.Retirement = (*journal.RetirementWrite)(image.Retirement)
 		old.Version = image.Version
 		old.Scope = image.Scope
 		old.Writes = image.Writes

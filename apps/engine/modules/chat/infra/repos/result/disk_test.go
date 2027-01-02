@@ -60,7 +60,7 @@ func nativeResultOwner(t *testing.T, root Root, scope journal.Scope, limits Limi
 	return n
 }
 
-func nativeResultRetain(t *testing.T, n *Repo, q repoport.RetainRequest) *repoport.RetainReceipt {
+func nativeResultRetain(t *testing.T, n *Repo, q repoport.RetainParams) *repoport.RetainReceipt {
 	t.Helper()
 	r, err := n.Retain(context.Background(), q)
 	if err != nil {

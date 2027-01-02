@@ -118,11 +118,11 @@ func (*page) Create(context.Context, conversation.Input) (capabilityport.LiveCon
 	return nil, errStep
 }
 
-func (*page) CreateAuthorized(context.Context, conversation.Input, capabilityport.SendAuthorization) (capabilityport.LiveConversation, error) {
+func (*page) CreateAuthorized(context.Context, capabilityport.CreateAuthorizedParams) (capabilityport.LiveConversation, error) {
 	return nil, errStep
 }
 
-func (*page) Follow(context.Context, capabilityport.LiveConversation, conversation.Input) (capabilityport.LiveConversation, error) {
+func (*page) Follow(context.Context, capabilityport.FollowParams) (capabilityport.LiveConversation, error) {
 	return nil, errStep
 }
 
@@ -188,10 +188,15 @@ func sender(t *testing.T, turns *page) *Capability {
 	service := newRegistry(t).Capability
 	service.parts.Conversations, service.parts.Clock = turns, &ticking{}
 	for _, handle := range []string{"turn", "older", "other", "one", "two", "first", "second"} {
-		if err := service.Retain(handle, turn.TurnBinding{TurnID: handle}, paged{
-			page:   turns,
-			handle: handle,
-		}, nil); err != nil {
+		if err := service.Retain(RetainParams{
+			Handle:  handle,
+			Binding: turn.TurnBinding{TurnID: handle},
+			Live: paged{
+				page:   turns,
+				handle: handle,
+			},
+			BeforeSend: nil,
+		}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -218,12 +223,36 @@ func TestAnUnknownHandleReachesNothing(t *testing.T) {
 	for name, call := range map[string]func() error{
 		"send":    func() error { return r.sendPage(ctx, "none", 0) },
 		"observe": func() error { return r.look(ctx, "none", 0) },
-		"result":  func() error { _, _, err := r.Read(ctx, "none"); return err },
-		"events":  func() error { _, err := r.ReadEvents(ctx, "none", 0); return err },
-		"state":   func() error { _, _, err := r.State(ctx, "none"); return err },
-		"ack":     func() error { return r.Acknowledge(ctx, "none", "") },
-		"frame":   func() error { _, err := r.AcknowledgeFrame(ctx, "none", 0); return err },
-		"retain":  func() error { return r.Retain("none", turn.TurnBinding{}, nil, nil) },
+		"result":  func() error { _, err := r.Read(ctx, "none"); return err },
+		"events": func() error {
+			_, err := r.ReadEvents(ctx, capabilityport.ReadEventsParams{
+				Handle: "none",
+				After:  0,
+			})
+			return err
+		},
+		"state": func() error { _, err := r.State(ctx, "none"); return err },
+		"ack": func() error {
+			return r.Acknowledge(ctx, capabilityport.AcknowledgeParams{
+				Handle:   "none",
+				ResultID: "",
+			})
+		},
+		"frame": func() error {
+			_, err := r.AcknowledgeFrame(ctx, capabilityport.AcknowledgeFrameParams{
+				Handle:   "none",
+				Sequence: 0,
+			})
+			return err
+		},
+		"retain": func() error {
+			return r.Retain(RetainParams{
+				Handle:     "none",
+				Binding:    turn.TurnBinding{},
+				Live:       nil,
+				BeforeSend: nil,
+			})
+		},
 	} {
 		if err := call(); err != capabilityport.ErrHandleRefused {
 			t.Fatal(name, err)
@@ -238,18 +267,32 @@ func TestNoUseOfARetainedTurnHoldsTheRegistry(t *testing.T) {
 	var ran []string
 	live := &scriptedLive{step: func(_ context.Context, call string) { ran = append(ran, call); r.free(t, call) }}
 	before := func(context.Context) error { ran = append(ran, "check"); r.free(t, "check"); return nil }
-	if err := r.Retain("live", turn.TurnBinding{}, live, before); err != nil {
+	if err := r.Retain(RetainParams{
+		Handle:     "live",
+		Binding:    turn.TurnBinding{},
+		Live:       live,
+		BeforeSend: before,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	r.chats.prepared = &turn.TurnBinding{}
 	r.chats.preparing = func() { ran = append(ran, "prepare"); r.free(t, "prepare") }
 	send := r.sendPage(ctx, "live", 0)
 	observe := r.look(ctx, "live", 0)
-	_, _, read := r.Read(ctx, "live")
-	_, events := r.ReadEvents(ctx, "live", 0)
-	_, _, state := r.State(ctx, "live")
-	ack := r.Acknowledge(ctx, "live", "")
-	_, frame := r.AcknowledgeFrame(ctx, "live", 0)
+	_, read := r.Read(ctx, "live")
+	_, events := r.ReadEvents(ctx, capabilityport.ReadEventsParams{
+		Handle: "live",
+		After:  0,
+	})
+	_, state := r.State(ctx, "live")
+	ack := r.Acknowledge(ctx, capabilityport.AcknowledgeParams{
+		Handle:   "live",
+		ResultID: "",
+	})
+	_, frame := r.AcknowledgeFrame(ctx, capabilityport.AcknowledgeFrameParams{
+		Handle:   "live",
+		Sequence: 0,
+	})
 	_, _, next := r.next(ctx, 0)
 	if err := errors.Join(send, observe, read, events, state, ack, frame, next); err != nil || len(ran) != 9 {
 		t.Fatal(err, ran)
@@ -262,7 +305,7 @@ type unmodelled struct {
 	capabilityport.ConversationConsent
 }
 
-func (u unmodelled) Bind(cmd capabilityport.BindConversationCommand) (capabilityport.SendGuard, error) {
+func (u unmodelled) Bind(cmd capabilityport.BindParams) (capabilityport.SendGuard, error) {
 	cmd.Model = nil
 	return u.ConversationConsent.Bind(cmd)
 }
@@ -284,7 +327,7 @@ type refusing struct {
 	refusal error
 }
 
-func (r refusing) WithCurrent(context.Context, account.Scope, string, approval.AccountObservation, func(account.Approval) error) error {
+func (r refusing) WithCurrent(context.Context, capabilityport.WithCurrentParams, func(account.Approval) error) error {
 	return r.refusal
 }
 
@@ -359,7 +402,11 @@ func chatAccountAuthorizationApproval(t *testing.T, scope account.Scope) (*capab
 	// This is the explicit owner approval in trusted test setup. A declared
 	// account ID and browser observation alone do not mint a private Grant.
 	const approvalID = "explicit-account-approval"
-	grant, err := owner.Approve(context.Background(), approvalID, 0, chatAccountAuthorizationObservation())
+	grant, err := owner.Approve(context.Background(), capabilityport.ApproveParams{
+		ApprovalID:       approvalID,
+		ExpectedRevision: 0,
+		Observation:      chatAccountAuthorizationObservation(),
+	})
 	if err != nil {
 		t.Fatal("explicit approval", err)
 	}
@@ -385,11 +432,17 @@ func chatAccountAuthorizationPromote(t *testing.T, f *chatFixture, input convers
 	t.Helper()
 	ctx := context.Background()
 	// Capability factory only: this never constructs or executes a Computer read.
-	admitted, err := f.service.Admit(ctx, input.Binding, strings.Repeat("a", 64))
+	admitted, err := f.service.Admit(ctx, capabilityport.AdmitParams{
+		Binding: input.Binding,
+		Digest:  strings.Repeat("a", 64),
+	})
 	if err != nil {
 		t.Fatal("private Chat admission", err)
 	}
-	staged, err := admitted.Stage(ctx, input, a)
+	staged, err := admitted.Stage(ctx, capabilityport.StageParams{
+		Input:         input,
+		Authorization: a,
+	})
 	h := staged
 	if err != nil || h == nil {
 		t.Fatal("capture final Send authorization", h, err)
@@ -581,7 +634,11 @@ func TestChatAccountAuthorizationFinalDisclosureRequiresCurrentExplicitApproval(
 						t.Fatal("revoke private approval", err)
 					}
 				case "replaced":
-					if _, err := owner.Approve(context.Background(), "replacement-approval", 1, chatAccountAuthorizationObservation()); err != nil {
+					if _, err := owner.Approve(context.Background(), capabilityport.ApproveParams{
+						ApprovalID:       "replacement-approval",
+						ExpectedRevision: 1,
+						Observation:      chatAccountAuthorizationObservation(),
+					}); err != nil {
 						t.Fatal("replace private approval with same principal", err)
 					}
 				case "expired":
@@ -729,7 +786,11 @@ func TestChatAccountAuthorizationCapturesCallerValuesAndGuardsFacadeFollow(t *te
 						t.Fatal(err)
 					}
 				case "replaced":
-					if _, err := owner.Approve(ctx, "replacement-approval", 1, chatAccountAuthorizationObservation()); err != nil {
+					if _, err := owner.Approve(ctx, capabilityport.ApproveParams{
+						ApprovalID:       "replacement-approval",
+						ExpectedRevision: 1,
+						Observation:      chatAccountAuthorizationObservation(),
+					}); err != nil {
 						t.Fatal(err)
 					}
 				case "expired":
@@ -883,7 +944,11 @@ func TestChatAccountAuthorizationReadsTheSnapshotBeforeTheAccountGate(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	grant, err := owner.Approve(ctx, "ordered-approval", 0, chatAccountAuthorizationObservation())
+	grant, err := owner.Approve(ctx, capabilityport.ApproveParams{
+		ApprovalID:       "ordered-approval",
+		ExpectedRevision: 0,
+		Observation:      chatAccountAuthorizationObservation(),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

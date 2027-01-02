@@ -43,9 +43,18 @@ func sharedTurns(t *testing.T) (*conversationpeer.Server, *served, *conversation
 	return facade, service, turns, b, input
 }
 
-// served is the service of the live turns beside their owner, which sends them.
+type observedTurns interface {
+	Acknowledge(context.Context, turnsvc.AcknowledgeCommand) error
+	AcknowledgeFrame(context.Context, turnsvc.AcknowledgeFrameCommand) (*turnsvc.AcknowledgeFrameResult, error)
+	Create(context.Context, turnsvc.CreateCommand) (*turnsvc.CreateResult, error)
+	Observe(context.Context, turnsvc.ObserveCommand) error
+	Read(context.Context, turnsvc.ReadQuery) (*turnsvc.ReadResult, error)
+	ReadEvents(context.Context, turnsvc.ReadEventsQuery) (*turnsvc.ReadEventsResult, error)
+	State(context.Context, turnsvc.StateQuery) (*turnsvc.StateResult, error)
+}
+
 type served struct {
-	*turnsvc.Service
+	observedTurns
 	live *turncap.Capability
 }
 
@@ -72,7 +81,10 @@ func turnsOver(t *testing.T, s *lifecyclecap.Capability) (*conversationpeer.Serv
 	if err != nil {
 		t.Fatal(err)
 	}
-	return conversationpeer.New(s), &served{service, live}, conversationpeer.NewTurns(live)
+	return conversationpeer.New(s), &served{
+		observedTurns: service,
+		live:          live,
+	}, conversationpeer.NewTurns(live)
 }
 
 func mustPromote(t *testing.T, f *conversationpeer.Server, input conversationpeer.Input) *conversationpeer.Handle {
@@ -153,7 +165,7 @@ func TestCrossedConversationCannotPublishOrReplaceATurn(t *testing.T) {
 	}); err != capabilityport.ErrHandleRefused {
 		t.Error("frame acknowledgement reached a conversation", err)
 	}
-	if _, err := service.Acknowledge(ctx, turnsvc.AcknowledgeCommand{
+	if err := service.Acknowledge(ctx, turnsvc.AcknowledgeCommand{
 		Handle:   "crossed",
 		ResultID: "result",
 	}); err != capabilityport.ErrHandleRefused {

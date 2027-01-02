@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
@@ -15,9 +16,9 @@ type (
 // Sweep deletes the context a closed task left behind: only one whose session
 // names exactly the binding this product gives a task that is not live, and
 // only when the registry was really read.
-func (s *Repo) Sweep(ctx context.Context, live Inventory, bindingFor func(taskID string) session.Binding) (Swept, error) {
+func (s *Repo) Sweep(ctx context.Context, params repoport.SweepParams) (Swept, error) {
 	var swept Swept
-	if !live.Loaded {
+	if !params.Live.Loaded {
 		return swept, nil
 	}
 	listed, err := s.Tasks(ctx)
@@ -28,7 +29,7 @@ func (s *Repo) Sweep(ctx context.Context, live Inventory, bindingFor func(taskID
 		switch task := entry.Binding.TaskID; {
 		case !entry.Readable:
 			swept.Unreadable++
-		case !live.Closed(entry, bindingFor):
+		case !params.Live.Closed(entry, params.BindingFor):
 		case s.DeleteTask(ctx, entry.Binding) != nil:
 			swept.Failed = append(swept.Failed, task)
 		default:

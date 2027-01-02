@@ -12,8 +12,12 @@ func TestStateAnswersForItsTurn(t *testing.T) {
 	first := r.create(t, "first")
 	r.chats.live = &scriptedLive{name: "second"}
 	r.create(t, "second")
-	binding, state, err := r.State(ctx, first.Handle)
-	if err != nil || binding != first.Binding || state.ProviderConversationID != "first" {
+	stateResult, err := r.State(ctx, first.Handle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	binding, state := stateResult.Binding, stateResult.State
+	if binding != first.Binding || state.ProviderConversationID != "first" {
 		t.Fatal(binding, state, err)
 	}
 }
@@ -25,7 +29,7 @@ func TestAFailedStateReturnsItsErrorAsItIs(t *testing.T) {
 	handle := r.create(t, "operation").Handle
 	for _, want := range []error{capabilityport.ErrBusy, errStep} {
 		live.err = want
-		if _, _, err := r.State(ctx, handle); err != want {
+		if _, err := r.State(ctx, handle); err != want {
 			t.Fatal(err)
 		}
 	}

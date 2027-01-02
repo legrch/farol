@@ -50,27 +50,30 @@ func (e *effects) step(name string) error {
 	return e.fail[name]
 }
 
-func (e *effects) Prepare(context.Context, string, operation.Kind) (operation.Record, error) {
+func (e *effects) Prepare(context.Context, capabilityport.PrepareLedgerParams) (operation.Record, error) {
 	return operation.Record{}, e.step("prepare")
 }
 func (e *effects) Discard(context.Context, string) (operation.Record, error) {
 	return operation.Record{}, e.step("discard")
 }
-func (e *effects) Intent(context.Context, string) (operation.Record, bool, error) {
+func (e *effects) Intent(context.Context, string) (*capabilityport.IntentResult, error) {
 	if e.meanwhile != nil {
 		e.meanwhile()
 	}
 	err := e.step("intent")
-	return operation.Record{}, err == nil && e.granted, err
+	return &capabilityport.IntentResult{
+		Record:  operation.Record{},
+		Granted: err == nil && e.granted,
+	}, err
 }
 
-func (e *effects) Retain(_ context.Context, id string, result operation.Result, _ bool) (operation.Record, error) {
-	e.ended = result
+func (e *effects) Retain(_ context.Context, params capabilityport.RetainLedgerParams) (operation.Record, error) {
+	e.ended = params.Result
 	return operation.Record{
-		ID:        id,
+		ID:        params.ID,
 		Kind:      operation.Attachment,
 		Phase:     operation.Retained,
-		Result:    result,
+		Result:    params.Result,
 		HasResult: true,
 	}, e.step("retain")
 }
@@ -80,12 +83,12 @@ type keeper struct {
 	*effects
 }
 
-func (k keeper) Retain(_ context.Context, id string, outcome conversation.Outcome, page conversation.Shown) (conversation.Known, error) {
-	k.left = &page
+func (k keeper) Retain(_ context.Context, params capabilityport.RetainConversationParams) (conversation.Known, error) {
+	k.left = &params.Page
 	return conversation.Known{
 		State:      "retained",
-		Continuity: conversation.View(outcome),
-	}, k.step("keep " + id)
+		Continuity: conversation.View(params.Outcome),
+	}, k.step("keep " + params.ID)
 }
 
 func (e *effects) Stage(_ context.Context, p repoport.StageParams) ([]task.File, error) {
@@ -101,9 +104,11 @@ func (e *effects) Verify(context.Context, []task.File) error { return e.step("ve
 func (e *effects) Remove(context.Context, string) error      { return e.step("remove") }
 func (e *effects) Sweep(context.Context) error               { return e.step("sweep") }
 
-func (e *effects) Now() time.Time                               { return e.now }
-func (e *effects) After(time.Duration, func()) clientport.Alarm { return unarmed{} }
-func (e *effects) Println(...any)                               {}
+func (e *effects) Now() time.Time { return e.now }
+func (e *effects) After(clientport.AfterParams) clientport.Alarm {
+	return unarmed{}
+}
+func (e *effects) Println(...any) {}
 
 func started(t *testing.T) (*Capability, *effects) {
 	t.Helper()
@@ -157,10 +162,18 @@ type made struct {
 }
 
 func prepare(caller context.Context, s *Capability, p preview) (*made, error) {
-	until, files, err := s.Prepare(caller, p.ID, p.Shown, p.Kind, p.Workspace, p.Facts, p.Paths)
+	prepareResult, err := s.Prepare(caller, capabilityport.PrepareTaskParams{
+		ID:        p.ID,
+		Shown:     p.Shown,
+		Kind:      p.Kind,
+		Workspace: p.Workspace,
+		Facts:     p.Facts,
+		Paths:     p.Paths,
+	})
 	if err != nil {
 		return nil, err
 	}
+	until, files := prepareResult.Until, prepareResult.Files
 	return &made{until, files}, nil
 }
 

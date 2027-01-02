@@ -4,7 +4,6 @@ import (
 	"context"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -14,7 +13,9 @@ import (
 // renumbered since: Codex is written to only under the binding the task was
 // started with. A turn whose end was reported takes no stop, although Codex may
 // still list it as running.
-func (c *Capability) Offered(ctx context.Context, grant *capabilityport.HandoffGrant, found *repoport.Snapshot) task.Capabilities {
+func (c *Capability) Offered(ctx context.Context, input capabilityport.OfferedParams) task.Capabilities {
+	grant, found := input.Grant, input.Found
+
 	if !grant.Control || found.Task.Binding() != grant.Selection.Binding() {
 		return task.Capabilities{}
 	}
@@ -29,6 +30,6 @@ func (c *Capability) Offered(ctx context.Context, grant *capabilityport.HandoffG
 // reported says that the journal has the end of a turn, or cannot say that it has
 // not.
 func (c *Capability) reported(ctx context.Context, dispatchID string) bool {
-	op, err := c.d.Journal.Lookup(ctx, dispatchID)
+	op, err := c.d.Journal.FindOperation(ctx, dispatchID)
 	return err != nil || op != nil && op.Events.Reported().Terminal()
 }

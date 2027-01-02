@@ -105,7 +105,7 @@ func guard(consent capabilityport.ConversationConsent, account approved, origina
 	if account.model == nil || !original.Valid() {
 		return nil, errAuthorizationInvalid
 	}
-	bound, err := consent.Bind(capabilityport.BindConversationCommand{
+	bound, err := consent.Bind(capabilityport.BindParams{
 		Account:  &account.account,
 		Original: original,
 		Selected: selected,
@@ -221,7 +221,10 @@ func (c *Capability) admit(ctx context.Context, asked capabilityport.NewTurn, ac
 	var err error
 	switch {
 	case previous != nil:
-		next.live, err = c.parts.Conversations.Follow(ctx, previous, input)
+		next.live, err = c.parts.Conversations.Follow(ctx, capabilityport.FollowParams{
+			Previous: previous,
+			Input:    input,
+		})
 	case account == nil:
 		next.live, err = c.parts.Conversations.Create(ctx, input)
 	default:
@@ -230,7 +233,10 @@ func (c *Capability) admit(ctx context.Context, asked capabilityport.NewTurn, ac
 			return "", turn.TurnBinding{}, err
 		}
 		next.model = account.model
-		next.live, err = c.parts.Conversations.CreateAuthorized(ctx, input, authorize)
+		next.live, err = c.parts.Conversations.CreateAuthorized(ctx, capabilityport.CreateAuthorizedParams{
+			Input:         input,
+			Authorization: authorize,
+		})
 	}
 	// A conversation returned together with an error may exist: keep it reachable.
 	if next.live != nil {

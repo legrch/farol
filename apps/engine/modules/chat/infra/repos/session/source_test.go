@@ -16,15 +16,16 @@ func TestReadsTheExactSource(t *testing.T) {
 	s := opened(t, dir)
 	kept := original(asked)
 	laid(t, Keyed(s.layout.Originals(binding), asked.OperationID), retained.Original(kept))
-	got, found, err := s.Source(ctx, repoport.TraceParams{
+	got, err := s.FindOriginal(ctx, repoport.TraceParams{
 		Binding:     binding,
 		OperationID: asked.OperationID,
 	})
+	found := got != nil
 	check(t, err)
-	if !found || string(session.Encode(originalValue(got))) != string(session.Encode(originalValue(kept))) {
+	if !found || string(session.Encode(originalValue(*got))) != string(session.Encode(originalValue(kept))) {
 		t.Error(found)
 	}
-	_, _, err = s.Source(ctx, repoport.TraceParams{
+	_, err = s.FindOriginal(ctx, repoport.TraceParams{
 		Binding:     binding,
 		OperationID: strings.Repeat("x", 161),
 	})
@@ -42,10 +43,11 @@ func TestReadsAndDeletesAKeptSummary(t *testing.T) {
 		Content:             content("  trimmed  "),
 	}
 	laid(t, Keyed(s.layout.Summaries(binding), "operation-1"), retained.Summary(summary))
-	got, found, err := opened(t, dir).Summary(ctx, repoport.TraceParams{
+	got, err := opened(t, dir).FindSummary(ctx, repoport.TraceParams{
 		Binding:     binding,
 		OperationID: "operation-1",
 	})
+	found := got != nil
 	check(t, err)
 	if !found || got.Content.Goal != "trimmed" {
 		t.Errorf("%v %q", found, got.Content.Goal)
@@ -58,13 +60,13 @@ func TestReadsAndDeletesAKeptSummary(t *testing.T) {
 		Binding:     binding,
 		OperationID: "operation-1",
 	}))
-	if _, found, err := s.Summary(ctx, repoport.TraceParams{
+	if storedSummary, err := s.FindSummary(ctx, repoport.TraceParams{
 		Binding:     binding,
 		OperationID: "operation-1",
-	}); found || err != nil {
-		t.Error(found, err)
+	}); storedSummary != nil || err != nil {
+		t.Error(storedSummary != nil, err)
 	}
-	_, _, err = s.Summary(ctx, repoport.TraceParams{
+	_, err = s.FindSummary(ctx, repoport.TraceParams{
 		Binding:     binding,
 		OperationID: "",
 	})

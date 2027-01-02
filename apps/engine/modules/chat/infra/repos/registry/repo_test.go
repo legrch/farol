@@ -24,20 +24,22 @@ var background = context.Background()
 // own takes the ownership for a test, which gives it up when it ends.
 func own(t *testing.T, r *Repo) repoport.Owned {
 	t.Helper()
-	held, busy, err := r.Own(background)
-	if err != nil || busy {
-		t.Fatal(busy, err)
+	ownResult, err := r.Own(background)
+	if err != nil || ownResult.Busy {
+		t.Fatal(ownResult, err)
 	}
+	held := ownResult.Owned
 	t.Cleanup(func() { held.Close() })
 	return held
 }
 
 // save and load are one call of a new owner, as most tests of one operation need.
 func save(r *Repo, ctx context.Context, state conversation.Stored, at time.Time, hold repoport.Hold) error {
-	held, _, err := r.Own(ctx)
+	ownResult, err := r.Own(ctx)
 	if err != nil {
 		return unsaved(err)
 	}
+	held := ownResult.Owned
 	defer held.Close()
 	return held.Save(ctx, repoport.RegistrySaveParams{
 		State: state,
@@ -47,12 +49,17 @@ func save(r *Repo, ctx context.Context, state conversation.Stored, at time.Time,
 }
 
 func load(r *Repo, ctx context.Context) (conversation.Stored, bool, error) {
-	held, _, err := r.Own(ctx)
+	ownResult, err := r.Own(ctx)
 	if err != nil {
 		return conversation.Stored{}, false, err
 	}
+	held := ownResult.Owned
 	defer held.Close()
-	return held.Load(ctx)
+	stored, err := held.FindStored(ctx)
+	if stored == nil {
+		return conversation.Stored{}, false, err
+	}
+	return *stored, true, err
 }
 
 // profile is a repository over a directory that does not exist yet.
@@ -173,8 +180,8 @@ func TestTheSharedCorpus(t *testing.T) {
 			if err != nil || !found {
 				t.Fatalf("%v %v", found, err)
 			}
-			if _, err := (conversation.Registry{}).Restore(state); (err != nil) != (c.Restore == "refused") {
-				t.Fatalf("restore: %v", err)
+			if _, err := (conversation.Registry{}).Rehydrate(state); (err != nil) != (c.Restore == "refused") {
+				t.Fatalf("rehydrate: %v", err)
 			}
 			canonical := []byte(*c.Store.Canonical)
 			if err := save(r, background, state, at(t, canonical), nil); err != nil {
@@ -362,8 +369,8 @@ func TestTheDirectoryHasOneOwnerAtATime(t *testing.T) {
 	if entries := names(t, target); len(entries) != 0 {
 		t.Fatal(entries)
 	}
-	if other, busy, err := second.Own(background); other != nil || !busy || err != nil {
-		t.Fatal(other, busy, err)
+	if ownResult, err := second.Own(background); err != nil || ownResult.Owned != nil || !ownResult.Busy {
+		t.Fatal(ownResult, err)
 	}
 	must(t, held.Save(background, repoport.RegistrySaveParams{
 		State: state(1),
@@ -373,12 +380,17 @@ func TestTheDirectoryHasOneOwnerAtATime(t *testing.T) {
 	must(t, held.Close())
 	must(t, held.Close())
 	next := own(t, second)
-	got, found, err := next.Load(background)
+	gotPtr, err := next.FindStored(background)
+	found := gotPtr != nil
+	var got conversation.Stored
+	if gotPtr != nil {
+		got = *gotPtr
+	}
 	if err != nil || !found || got.Revision != 1 {
 		t.Fatal(got, found, err)
 	}
 	// The former owner can do nothing any more.
-	if _, _, err := held.Load(background); !errors.Is(err, errClosed) || !errors.Is(err, repoport.ErrRegistryUnreadable) {
+	if _, err := held.FindStored(background); !errors.Is(err, errClosed) || !errors.Is(err, repoport.ErrRegistryUnreadable) {
 		t.Fatal(err)
 	}
 	check(t, held.Save(background, repoport.RegistrySaveParams{
@@ -404,17 +416,17 @@ func TestABusyDirectoryIsAskedAFewTimes(t *testing.T) {
 	}
 	held.Close()
 	asked, closed = locked(r, attempts, nil)
-	if other, busy, err := r.Own(background); other != nil || !busy || err != nil || *asked != attempts || *closed != 1 {
-		t.Fatal(busy, err, *asked, *closed)
+	if ownResult, err := r.Own(background); err != nil || ownResult.Owned != nil || !ownResult.Busy || *asked != attempts || *closed != 1 {
+		t.Fatal(ownResult, err, *asked, *closed)
 	}
 	asked, closed = locked(r, 0, fault)
-	if other, busy, err := r.Own(background); other != nil || busy || !errors.Is(err, fault) || *asked != 1 || *closed != 1 {
-		t.Fatal(busy, err, *asked, *closed)
+	if ownResult, err := r.Own(background); ownResult != nil || !errors.Is(err, fault) || *asked != 1 || *closed != 1 {
+		t.Fatal(ownResult, err, *asked, *closed)
 	}
 	cancelled, cancel := context.WithCancel(background)
 	cancel()
 	asked, _ = locked(r, attempts, nil)
-	if _, _, err := r.Own(cancelled); !errors.Is(err, context.Canceled) || *asked != 0 {
+	if ownResult, err := r.Own(cancelled); ownResult != nil || !errors.Is(err, context.Canceled) || *asked != 0 {
 		t.Fatal(err, *asked)
 	}
 }
@@ -448,7 +460,7 @@ func TestAnOwnerWhoseDirectoryIsNoLongerNamedSavesNothing(t *testing.T) {
 				Next:     state(1),
 				Previous: nil,
 			}), unsure)
-			if _, _, err := held.Load(background); err == nil {
+			if _, err := held.FindStored(background); err == nil {
 				t.Fatal("read from a directory nobody names")
 			}
 			if got := content(t, filepath.Join(directory+".moved", fileName)); !bytes.Equal(got, written(t, 1)) {

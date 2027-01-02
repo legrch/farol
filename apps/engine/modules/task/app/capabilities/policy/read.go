@@ -10,14 +10,14 @@ import (
 
 var errInvalid = errors.New("invalid model policy")
 
-func (c *Capability) Read(_ context.Context, config []byte) (*policy.Policy, error) {
+func (c *Capability) FindPolicy(_ context.Context, config []byte) (*policy.Policy, error) {
 	if c == nil || c.decoder == nil {
 		return nil, domain.ErrUnavailable
 	}
 	if len(config) > policy.MaxPolicyBytes {
 		return nil, errInvalid
 	}
-	p, err := c.decoder.DecodePolicy(append([]byte(nil), config...))
+	p, err := c.decoder.FindPolicy(append([]byte(nil), config...))
 	if err != nil || p != nil && !p.Valid() {
 		return nil, errInvalid
 	}

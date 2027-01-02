@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	peerport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	intentpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/intent"
 )
@@ -21,7 +22,11 @@ func (r *recorded) Resolve(_ context.Context, in intentpeer.ResolveRequest) (*in
 }
 
 func TestAModelThatWasNotChosenIsNoCapture(t *testing.T) {
-	_, err := New(&recorded{}, nil, nil).Resolve(ctx, "c", receipt, [32]byte{}, func(string) (selection.Capture, error) { return selection.Capture{}, errLost })
+	_, err := New(&recorded{}, nil, nil).Resolve(ctx, peerport.ResolveParams{
+		Operation: "c",
+		Receipt:   receipt,
+		Digest:    [32]byte{},
+	}, func(string) (selection.Capture, error) { return selection.Capture{}, errLost })
 	if err != errLost {
 		t.Fatal(err)
 	}
@@ -44,7 +49,11 @@ func TestResolveKeepsTheWholeRequestAndError(t *testing.T) {
 	}
 
 	call := func() error {
-		got, err := p.Resolve(ctx, "c", receipt, [32]byte{1}, choose)
+		got, err := p.Resolve(ctx, peerport.ResolveParams{
+			Operation: "c",
+			Receipt:   receipt,
+			Digest:    [32]byte{1},
+		}, choose)
 		if err == nil && got != capture {
 			return errors.New("crossed capture")
 		}

@@ -8,9 +8,13 @@ type Alarm interface {
 	Stop() bool
 }
 
-// Clock is the time, monotonic. After runs run on its own goroutine once d has
-// passed.
+// Each alarm calls Run on a separate goroutine after Delay.
 type Clock interface {
 	Now() time.Time
-	After(d time.Duration, run func()) Alarm
+	After(AfterParams) Alarm
+}
+
+type AfterParams struct {
+	Delay time.Duration
+	Run   func()
 }

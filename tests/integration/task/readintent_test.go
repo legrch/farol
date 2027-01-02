@@ -16,6 +16,8 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+
 	"github.com/legrch/farol/apps/engine/boot/container"
 	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	selectioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
@@ -1370,12 +1372,17 @@ type readCatalogue struct {
 }
 
 func (c readCatalogue) Resolve(requested intent.Request, account string) (*intent.Capture, error) {
-	out, err := selectioncap.New().Resolve(c.policy, selection.ModelRequest{
-		Harness:       requested.Harness,
-		Model:         requested.Model,
-		Effort:        requested.Effort,
-		RequestedMode: requested.Mode,
-	}, c.profiles, account)
+	out, err := selectioncap.New().Resolve(capabilityport.ResolveParams{
+		Policy: c.policy,
+		Requested: selection.ModelRequest{
+			Harness:       requested.Harness,
+			Model:         requested.Model,
+			Effort:        requested.Effort,
+			RequestedMode: requested.Mode,
+		},
+		Profiles:  c.profiles,
+		AccountID: account,
+	})
 	if err != nil {
 		return nil, err
 	}

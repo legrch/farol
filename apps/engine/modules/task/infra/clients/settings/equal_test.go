@@ -38,7 +38,10 @@ func TestCanonicalFormIgnoresMapOrderAndKeepsAbsence(t *testing.T) {
 		"absent route":    {projected(nil, []string{}), false},
 		"another element": {projected(route, []string{"/private"}), false},
 	} {
-		equal, err := compare.Equal(projected(route, []string{}), tc.candidate)
+		equal, err := compare.Equal(capabilityport.EqualParams{
+			Before:    projected(route, []string{}),
+			Candidate: tc.candidate,
+		})
 		if err != nil || equal != tc.want {
 			t.Error(name, equal, err)
 		}
@@ -49,7 +52,10 @@ func TestCanonicalFormRefusesAnUnencodableValueOnEitherSide(t *testing.T) {
 	compare := JSONComparator{}
 	broken := capabilityport.TaskSettingsProjection{Setup: clientport.TaskCurrentSetup{Verified: task.SettingsNumber("not-a-number")}}
 	for _, pair := range [][2]capabilityport.TaskSettingsProjection{{broken, {}}, {{}, broken}, {broken, broken}} {
-		if equal, err := compare.Equal(pair[0], pair[1]); equal || err == nil {
+		if equal, err := compare.Equal(capabilityport.EqualParams{
+			Before:    pair[0],
+			Candidate: pair[1],
+		}); equal || err == nil {
 			t.Fatal(equal, err)
 		}
 	}

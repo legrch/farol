@@ -200,7 +200,7 @@ func TestAFailedCheckIsAClosedCode(t *testing.T) {
 		"stale":      {probepeer.New(&checking{answer: &probesvc.CheckResult{Refused: &domain.CodexFailure{Code: codex.CandidateStale}}}), t.Context(), codex.CandidateStale},
 		"failed":     {probepeer.New(&checking{fails: errors.New("/secret/path said something")}), t.Context(), codex.ProbeFailed},
 		"no answer":  {probepeer.New(&checking{}), t.Context(), codex.ProbeFailed},
-		"no service": {probepeer.New((*probesvc.Service)(nil)), t.Context(), codex.ProbeFailed},
+		"no service": {probepeer.New(nil), t.Context(), codex.ProbeFailed},
 		"absent":     {nil, t.Context(), codex.ProbeFailed},
 		"given up": {probepeer.New(&checking{
 			answer: &probesvc.CheckResult{Refused: &domain.CodexFailure{Code: codex.Incompatible}},

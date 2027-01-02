@@ -8,11 +8,11 @@ import (
 	intentpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/intent"
 )
 
-func (p *Client) Resolve(ctx context.Context, operation string, receipt peerport.ReadReceipt, digest [32]byte, choose func(string) (selection.Capture, error)) (selection.Capture, error) {
+func (p *Client) Resolve(ctx context.Context, params peerport.ResolveParams, choose func(string) (selection.Capture, error)) (selection.Capture, error) {
 	out, err := p.computer.Resolve(ctx, intentpeer.ResolveRequest{
-		OperationID: operation,
-		Receipt:     intentpeer.Receipt(receipt),
-		Digest:      digest,
+		OperationID: params.Operation,
+		Receipt:     intentpeer.Receipt(params.Receipt),
+		Digest:      params.Digest,
 		Select: func(account string) (*intentpeer.Capture, error) {
 			chosen, err := choose(account)
 			if err != nil {

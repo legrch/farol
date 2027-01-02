@@ -459,7 +459,11 @@ func TestSourceOnlyStoppedTurnCanBeFollowedUp(t *testing.T) {
 func TestSourceOnlyCancelKeepsOriginalObservedDispatch(t *testing.T) {
 	c, f := newCancelFixture(t)
 	var events []task.ExecutionEvent
-	created, err := c.DispatchObserved(context.Background(), dispatch(c.selection, "original-create"), func(task.Reference) error { return nil }, func(_ context.Context, e task.ExecutionEvent) error { events = append(events, e); return nil })
+	created, err := c.DispatchObserved(context.Background(), clientport.DispatchObservedParams{
+		Dispatch: dispatch(c.selection, "original-create"),
+		Progress: func(task.Reference) error { return nil },
+		Record:   func(_ context.Context, e task.ExecutionEvent) error { events = append(events, e); return nil },
+	})
 	if err != nil || created.State != task.Known {
 		t.Fatal(created, err)
 	}
@@ -470,9 +474,13 @@ func TestSourceOnlyCancelKeepsOriginalObservedDispatch(t *testing.T) {
 		return sendEvent(conn, "turn/completed", turnParams("turn-exact", "interrupted"))
 	}
 	original := c.events
-	stopped, err := c.DispatchObserved(context.Background(), cancelDispatch(c.selection, "observed-cancel"), func(task.Reference) error { return nil }, func(context.Context, task.ExecutionEvent) error {
-		t.Error("interrupt replaced the original event owner")
-		return nil
+	stopped, err := c.DispatchObserved(context.Background(), clientport.DispatchObservedParams{
+		Dispatch: cancelDispatch(c.selection, "observed-cancel"),
+		Progress: func(task.Reference) error { return nil },
+		Record: func(context.Context, task.ExecutionEvent) error {
+			t.Error("interrupt replaced the original event owner")
+			return nil
+		},
 	})
 	if err != nil || stopped.State != task.Known || !stopped.CancelRequested {
 		t.Fatal(stopped, err)
@@ -494,7 +502,13 @@ func TestSourceOnlyCancelUnqualifiedIsRefusedWithoutHost(t *testing.T) {
 	for _, call := range []func() (task.Receipt, error){
 		func() (task.Receipt, error) { return c.Cancel(context.Background(), d, progress) },
 		func() (task.Receipt, error) { return c.Dispatch(context.Background(), d, progress) },
-		func() (task.Receipt, error) { return c.DispatchObserved(context.Background(), d, progress, record) },
+		func() (task.Receipt, error) {
+			return c.DispatchObserved(context.Background(), clientport.DispatchObservedParams{
+				Dispatch: d,
+				Progress: progress,
+				Record:   record,
+			})
+		},
 	} {
 		r, err := call()
 		if !errors.Is(err, domain.ErrUnsupported) || r.State != task.Rejected || r.Code != "TASK_CONTROL_NOT_QUALIFIED" {
@@ -581,7 +595,7 @@ func TestSourceOnlyCancelRecordsTheEndThatFollowsTheReply(t *testing.T) {
 	ended := false
 	c.boundary = verifyHook{c.boundary, func() {
 		// The acknowledgement is published: only its verification remains.
-		op, err := journal.Lookup(ctx, "stop")
+		op, err := journal.FindOperation(ctx, "stop")
 		if ended || err != nil || op == nil || op.Lineage != completeRef() || op.Settled {
 			return
 		}
@@ -605,7 +619,7 @@ func TestSourceOnlyCancelRecordsTheEndThatFollowsTheReply(t *testing.T) {
 	if c.connection.lost.Load() {
 		t.Fatal("end of the stopped turn ended the connection")
 	}
-	op, err := journal.Lookup(ctx, "create")
+	op, err := journal.FindOperation(ctx, "create")
 	if err != nil || len(op.Events.Events) != 1 || op.Events.Events[0].ReportedLifecycle != task.Interrupted {
 		t.Fatal("end of the stopped turn not recorded", op, err)
 	}
@@ -645,7 +659,7 @@ func TestSourceOnlyCancelThroughTaskServiceAndJournal(t *testing.T) {
 	if err != nil || stopped.State != task.Known || !stopped.CancelRequested {
 		t.Fatal(stopped, err)
 	}
-	snapshot, err := route.Read(ctx, "task-exact")
+	snapshot, err := route.FindTask(ctx, "task-exact")
 	if err != nil || snapshot.Pending != "" || snapshot.Task.Lifecycle() != task.Running || !snapshot.Task.CancelRequested() || snapshot.Task.Admission().State != task.AdmissionRevoked {
 		t.Fatal("acknowledgement taken as the end, or control kept", snapshot, err)
 	}

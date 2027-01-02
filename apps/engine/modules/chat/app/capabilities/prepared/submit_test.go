@@ -16,7 +16,11 @@ type asked struct {
 }
 
 func submit(s *Capability) (*capabilityport.PreparedSubmission, error) {
-	return s.Submit(ctx, one, facts(), true)
+	return s.Submit(ctx, capabilityport.SubmitParams{
+		ID:    one,
+		Facts: facts(),
+		Saved: true,
+	})
 }
 
 func held(t *testing.T) (*Capability, *effects) {
@@ -60,7 +64,11 @@ func TestATaskIsJudgedAgainAtItsSubmit(t *testing.T) {
 			Saved: true,
 		}
 		change(e, &cmd)
-		got, err := s.Submit(ctx, cmd.ID, cmd.Facts, cmd.Saved)
+		got, err := s.Submit(ctx, capabilityport.SubmitParams{
+			ID:    cmd.ID,
+			Facts: cmd.Facts,
+			Saved: cmd.Saved,
+		})
 		if err != nil || got.Granted || got.Verdict.Code != code || !got.Verdict.Drop {
 			t.Fatal(code, got, err)
 		}
@@ -78,7 +86,11 @@ func TestATaskIsJudgedAgainAtItsSubmit(t *testing.T) {
 func TestAPreviewOfAnotherConversationIsGivenUp(t *testing.T) {
 	s, e := held(t)
 	e.fail["remove"], e.fail["discard"] = unknownStep, refusedStep
-	got, err := s.Submit(ctx, one, facts(), false)
+	got, err := s.Submit(ctx, capabilityport.SubmitParams{
+		ID:    one,
+		Facts: facts(),
+		Saved: false,
+	})
 	if err != nil || got.Granted || got.Verdict.Code != "CHATGPT_ATTACHMENT_PREVIEW_EXPIRED" {
 		t.Fatal(got, err)
 	}
@@ -93,7 +105,11 @@ func TestAPreviewThatOnlyWaitsKeepsItsCopies(t *testing.T) {
 	s, e := held(t)
 	waiting := facts()
 	waiting.Settings.ReviewRequired = true
-	got, err := s.Submit(ctx, one, waiting, true)
+	got, err := s.Submit(ctx, capabilityport.SubmitParams{
+		ID:    one,
+		Facts: waiting,
+		Saved: true,
+	})
 	if err != nil || got.Granted || got.Verdict.Code != "CHATGPT_TASK_REQUIRES_REVIEW" || got.Dropped != nil {
 		t.Fatal(got, err)
 	}
@@ -105,7 +121,11 @@ func TestAPreviewThatOnlyWaitsKeepsItsCopies(t *testing.T) {
 
 func TestATaskWithoutAnIdentifierIsNotSubmitted(t *testing.T) {
 	s, e := held(t)
-	if got, err := s.Submit(ctx, "../"+one, facts(), true); err != ErrUnavailable || got != nil {
+	if got, err := s.Submit(ctx, capabilityport.SubmitParams{
+		ID:    "../" + one,
+		Facts: facts(),
+		Saved: true,
+	}); err != ErrUnavailable || got != nil {
 		t.Fatal(got, err)
 	}
 	did(t, e)

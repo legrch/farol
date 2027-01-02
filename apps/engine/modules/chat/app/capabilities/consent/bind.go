@@ -18,7 +18,7 @@ import (
 // value than a capture this instance made, a nil pointer and another instance's
 // capture included, is refused and never read as no model, and a nil Capability
 // binds nothing.
-func (c *Capability) Bind(cmd capabilityport.BindConversationCommand) (capabilityport.SendGuard, error) {
+func (c *Capability) Bind(cmd capabilityport.BindParams) (capabilityport.SendGuard, error) {
 	if c == nil {
 		return nil, errAuthorizationInvalid
 	}
@@ -74,7 +74,11 @@ func (c *sendGuard) Authorize(ctx context.Context, current capabilityport.SendCu
 	}
 	b := c.original
 	scope := conversation.AccountScope(b)
-	return c.account.Grant.WithCurrent(ctx, scope, c.account.ApprovalID, observed, func(approval account.Approval) error {
+	return c.account.Grant.WithCurrent(ctx, capabilityport.WithCurrentParams{
+		Scope:       scope,
+		ApprovalID:  c.account.ApprovalID,
+		Observation: observed,
+	}, func(approval account.Approval) error {
 		if approval.PrincipalKey != c.selected {
 			return errSelectionCrossed
 		}
@@ -83,7 +87,10 @@ func (c *sendGuard) Authorize(ctx context.Context, current capabilityport.SendCu
 		var checkModel func() error
 		if c.model != nil {
 			var err error
-			checkModel, err = c.model.Dispatch(approval, observed)
+			checkModel, err = c.model.Dispatch(DispatchParams{
+				Approval:    approval,
+				Observation: observed,
+			})
 			if err != nil {
 				return err
 			}

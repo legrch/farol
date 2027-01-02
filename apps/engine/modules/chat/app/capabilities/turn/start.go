@@ -22,7 +22,12 @@ func (c *Capability) Start(ctx context.Context, asked capabilityport.TurnStart) 
 	if err := c.claim(ctx, asked.OperationID); err != nil {
 		return nil, err
 	}
-	capture, err := c.parts.Resolver.Resolve(asked.Policy, asked.Request, asked.Profiles, asked.Observation.PrincipalKey)
+	capture, err := c.parts.Resolver.Resolve(capabilityport.ResolveParams{
+		Policy:    asked.Policy,
+		Requested: asked.Request,
+		Profiles:  asked.Profiles,
+		AccountID: asked.Observation.PrincipalKey,
+	})
 	if err != nil {
 		return nil, &domain.TurnRefusal{
 			Code: err.Error(),
@@ -81,7 +86,10 @@ func (c *Capability) approve(ctx context.Context, asked capabilityport.TurnStart
 		OwnerID:           c.parts.OwnerID,
 		SessionID:         asked.SessionID,
 	}
-	owner, err := c.parts.Owners.Open(scope, c.parts.Clock)
+	owner, err := c.parts.Owners.Open(capabilityport.OpenParams{
+		Scope: scope,
+		Clock: c.parts.Clock,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +100,11 @@ func (c *Capability) approve(ctx context.Context, asked capabilityport.TurnStart
 	if err != nil {
 		return nil, err
 	}
-	grant, err := owner.Approve(ctx, approvalID, 0, asked.Observation)
+	grant, err := owner.Approve(ctx, capabilityport.ApproveParams{
+		ApprovalID:       approvalID,
+		ExpectedRevision: 0,
+		Observation:      asked.Observation,
+	})
 	if err != nil {
 		var code domain.ApprovalCode
 		if errors.As(err, &code) {
@@ -110,7 +122,7 @@ func (c *Capability) approve(ctx context.Context, asked capabilityport.TurnStart
 		Grant:      grant,
 		ApprovalID: approvalID,
 	}}
-	out.model, err = c.parts.Consent.Capture(ctx, capabilityport.CaptureModelCommand{
+	out.model, err = c.parts.Consent.Capture(ctx, capabilityport.CaptureModelParams{
 		Account:     &out.account,
 		Capture:     capture,
 		Scope:       scope,

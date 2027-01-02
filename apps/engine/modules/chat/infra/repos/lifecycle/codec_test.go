@@ -20,6 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+	retirementrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/retirement"
 )
 
 const codecProviderCID = "fixture-provider-conversation"
@@ -33,7 +34,7 @@ type providerCodecBrowser struct {
 	waitAfterAccept bool
 }
 
-func (*providerCodecBrowser) Prepare(r browser.PrepareCommand) (*clientport.PrepareResponse, error) {
+func (*providerCodecBrowser) Prepare(r browser.PrepareCommand) (*clientport.PrepareResult, error) {
 	b := turn.Binding{
 		Reservation: r.Lease,
 		Document: turn.Document{
@@ -47,7 +48,7 @@ func (*providerCodecBrowser) Prepare(r browser.PrepareCommand) (*clientport.Prep
 	if saved {
 		b.Document.ProviderState, b.Document.ConversationID = turn.ProviderBound, r.Target.ConversationID
 	}
-	return &clientport.PrepareResponse{
+	return &clientport.PrepareResult{
 		Binding:   b,
 		Saved:     saved,
 		Readiness: clientport.Ready,
@@ -77,9 +78,9 @@ func (*providerCodecBrowser) VerifySend(r browser.VerifySendCommand) (*browser.S
 		},
 	}, nil
 }
-func (b *providerCodecBrowser) Send(r browser.SendCommand) (*clientport.SendResponse, error) {
+func (b *providerCodecBrowser) Send(r browser.SendCommand) (*clientport.SendResult, error) {
 	b.sends++
-	return &clientport.SendResponse{
+	return &clientport.SendResult{
 		Binding:        r.Binding,
 		VerificationID: r.Verification.EvidenceID,
 		Status:         clientport.Submitted,
@@ -787,7 +788,7 @@ type unsentCodecBrowser struct {
 	unsent bool
 }
 
-func (b *unsentCodecBrowser) Prepare(r browser.PrepareCommand) (*clientport.PrepareResponse, error) {
+func (b *unsentCodecBrowser) Prepare(r browser.PrepareCommand) (*clientport.PrepareResult, error) {
 	if b.unsent {
 		return nil, clientport.ErrNotHandedOut
 	}
@@ -1053,7 +1054,7 @@ func TestDecodeRejectsNoncanonicalScopeAndOverflow(t *testing.T) {
 		Records: len(stored.Writes),
 	})
 	value = emptyRecord()
-	value.Retirement = &journal.RetirementWrite{
+	value.Retirement = &retirementrepo.Write{
 		Scope:    scope,
 		Root:     fixtureRoot,
 		Revision: 2,

@@ -13,12 +13,16 @@ const (
 	completionConflict   = Code("CONTEXT_COMPLETION_CONFLICT")
 )
 
-// Load reads the session of a context, or false when it has none.
-func (s *Repo) Load(ctx context.Context, binding session.Binding) (session.Session, bool, error) {
+// FindSession reads the session of a context.
+func (s *Repo) FindSession(ctx context.Context, binding session.Binding) (*session.Session, error) {
 	if err := begin(ctx); err != nil {
-		return session.Session{}, false, err
+		return nil, err
 	}
-	return s.load(binding)
+	record, found, err := s.load(binding)
+	if !found {
+		return nil, err
+	}
+	return &record, err
 }
 
 func (s *Repo) load(binding session.Binding) (session.Session, bool, error) {

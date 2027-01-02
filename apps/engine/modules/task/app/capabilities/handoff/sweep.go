@@ -74,7 +74,10 @@ func (c *Capability) collect(ctx context.Context, parts *capabilityport.HandoffP
 				continue
 			}
 			read, cancel := c.within(window, c.clock.Now().Add(collectionRead))
-			out, err := parts.Observation.Sweep(read, after, kept)
+			out, err := parts.Observation.Sweep(read, capabilityport.SweepParams{
+				After: after,
+				Kept:  kept,
+			})
 			cancel()
 			if err != nil {
 				break

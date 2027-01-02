@@ -26,7 +26,10 @@ const lease = 15 * time.Second
 
 func observe(t *testing.T, driver clientport.Provider, f *fixture, ref task.Reference) clientport.Observation {
 	t.Helper()
-	observed, err := driver.Observe(context.Background(), f.selection.Binding, ref)
+	observed, err := driver.Observe(context.Background(), clientport.ObserveParams{
+		Binding: f.selection.Binding,
+		At:      ref,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,8 +52,11 @@ func TestNativeClientCreatesObservesSteersAndContinues(t *testing.T) {
 	events := make(chan task.ExecutionEvent, 8)
 
 	began := time.Now()
-	created, err := driver.DispatchObserved(ctx, f.dispatch(task.Create, "create-1", "goal", task.Reference{}), keep,
-		func(_ context.Context, event task.ExecutionEvent) error { events <- event; return nil })
+	created, err := driver.DispatchObserved(ctx, clientport.DispatchObservedParams{
+		Dispatch: f.dispatch(task.Create, "create-1", "goal", task.Reference{}),
+		Progress: keep,
+		Record:   func(_ context.Context, event task.ExecutionEvent) error { events <- event; return nil },
+	})
 	took := time.Since(began)
 	if err != nil || created.State != task.Known || created.Lifecycle != task.Running || !created.Reference.Complete(task.Codex) {
 		t.Fatal(created, err)
@@ -166,12 +172,18 @@ func TestLostConnectionIsFinalForItsClient(t *testing.T) {
 	first, _ := f.client(t)
 	ref := create(t, first, f)
 	f.server.disconnect()
-	if got, err := first.Observe(context.Background(), f.selection.Binding, ref); !errors.Is(err, domain.ErrUnknown) {
+	if got, err := first.Observe(context.Background(), clientport.ObserveParams{
+		Binding: f.selection.Binding,
+		At:      ref,
+	}); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal(got, err)
 	}
 	// The first read may be the one that finds the loss: what follows it shows
 	// that the client does not reconnect.
-	if got, err := first.Observe(context.Background(), f.selection.Binding, ref); !errors.Is(err, domain.ErrUnknown) {
+	if got, err := first.Observe(context.Background(), clientport.ObserveParams{
+		Binding: f.selection.Binding,
+		At:      ref,
+	}); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal(got, err)
 	}
 	receipt, err := first.Dispatch(context.Background(), f.dispatch(task.Message, "message-1", "correction", ref), keep)
@@ -262,8 +274,11 @@ func TestOneCreateReadsTheExecutableTwiceAndNothingAfterReadsIt(t *testing.T) {
 	driver, native := f.client(t)
 	ctx := context.Background()
 	events := make(chan task.ExecutionEvent, 8)
-	created, err := driver.DispatchObserved(ctx, f.dispatch(task.Create, "create-1", "goal", task.Reference{}), keep,
-		func(_ context.Context, event task.ExecutionEvent) error { events <- event; return nil })
+	created, err := driver.DispatchObserved(ctx, clientport.DispatchObservedParams{
+		Dispatch: f.dispatch(task.Create, "create-1", "goal", task.Reference{}),
+		Progress: keep,
+		Record:   func(_ context.Context, event task.ExecutionEvent) error { events <- event; return nil },
+	})
 	if err != nil || created.State != task.Known {
 		t.Fatal(created, err)
 	}

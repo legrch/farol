@@ -179,7 +179,9 @@ func (c *Codex) Starts(at task.Reference, messageID string) {
 
 // DispatchObserved is what the Task service calls on the real client too. A turn
 // that cannot deliver its events costs the client its connection.
-func (c *CodexClient) DispatchObserved(ctx context.Context, d clientport.Dispatch, record func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (c *CodexClient) DispatchObserved(ctx context.Context, input clientport.DispatchObservedParams) (task.Receipt, error) {
+	d, record, event := input.Dispatch, input.Progress, input.Record
+
 	receipt, err := c.Dispatch(ctx, d, record)
 	if err != nil || receipt.State != task.Known {
 		return receipt, err
@@ -206,7 +208,9 @@ func (c *CodexClient) DispatchObserved(ctx context.Context, d clientport.Dispatc
 	}
 	return receipt, nil
 }
-func (c *CodexClient) Observe(ctx context.Context, binding task.Binding, at task.Reference) (clientport.Observation, error) {
+func (c *CodexClient) Observe(ctx context.Context, input clientport.ObserveParams) (clientport.Observation, error) {
+	binding, at := input.Binding, input.At
+
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if binding != c.binding || !at.Complete(task.Codex) {
@@ -233,34 +237,46 @@ func (c *CodexClient) connected(ctx context.Context) bool {
 	return !c.Severed.Load() && !c.Closed.Load()
 }
 
-func (c *CodexClient) Steered(ctx context.Context, binding task.Binding, at task.Reference, messageID string) (bool, error) {
+func (c *CodexClient) FindSteering(ctx context.Context, input clientport.FindSteeringParams) (*string, error) {
+	binding, at, messageID := input.Binding, input.Turn, input.MessageID
+
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	switch {
 	case binding != c.binding || !at.Complete(task.Codex):
-		return false, domain.ErrIdentity
+		return nil, domain.ErrIdentity
 	case c.Unnamed:
-		return false, domain.ErrUnsupported
+		return nil, domain.ErrUnsupported
 	case c.Unread || !c.connected(ctx):
-		return false, domain.ErrUnknown
+		return nil, domain.ErrUnknown
 	}
-	return slices.Contains(c.steered[at.TurnID], messageID), nil
+	if slices.Contains(c.steered[at.TurnID], messageID) {
+		return &messageID, nil
+	}
+	return nil, nil
 }
 
-func (c *CodexClient) Lifecycle(ctx context.Context, binding task.Binding, at task.Reference) (task.Lifecycle, error) {
-	seen, err := c.Observe(ctx, binding, at)
+func (c *CodexClient) Lifecycle(ctx context.Context, input clientport.LifecycleParams) (task.Lifecycle, error) {
+	binding, at := input.Binding, input.Turn
+
+	seen, err := c.Observe(ctx, clientport.ObserveParams{
+		Binding: binding,
+		At:      at,
+	})
 	return seen.Lifecycle, err
 }
 
-// NewTurn finds the one turn after the known one, if that opens with the message.
-func (c *CodexClient) NewTurn(ctx context.Context, binding task.Binding, known task.Reference, messageID string) (string, bool, error) {
+// FindNewTurn finds the one turn after the known one, if that opens with the message.
+func (c *CodexClient) FindNewTurn(ctx context.Context, input clientport.FindNewTurnParams) (*string, error) {
+	binding, known, messageID := input.Binding, input.Known, input.MessageID
+
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if binding != c.binding || known.ThreadID == "" {
-		return "", false, domain.ErrIdentity
+		return nil, domain.ErrIdentity
 	}
 	if !c.connected(ctx) {
-		return "", false, domain.ErrUnknown
+		return nil, domain.ErrUnknown
 	}
 	found, passed := []string{}, known.TurnID == ""
 	for _, id := range c.Order {
@@ -270,9 +286,9 @@ func (c *CodexClient) NewTurn(ctx context.Context, binding task.Binding, known t
 		passed = passed || id == known.TurnID
 	}
 	if len(found) != 1 || c.messages[found[0]] != messageID {
-		return "", false, nil
+		return nil, nil
 	}
-	return found[0], true, nil
+	return &found[0], nil
 }
 func (c *Codex) Sent() int { c.mu.Lock(); defer c.mu.Unlock(); return len(c.Dispatched) }
 
@@ -294,7 +310,9 @@ func (c *Codex) End(operation string, as task.Lifecycle, text string) {
 	c.turns["turn-"+operation] = turn
 }
 
-func (c *CodexClient) Evidence(_ context.Context, _ task.Binding, at task.Reference) (task.TurnEvidence, error) {
+func (c *CodexClient) Evidence(_ context.Context, input clientport.EvidenceParams) (task.TurnEvidence, error) {
+	at := input.At
+
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.Asked = append(c.Asked, at)

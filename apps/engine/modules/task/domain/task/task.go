@@ -174,8 +174,8 @@ type Stored struct {
 	Run       Run
 }
 
-// Restore is only for a repository that reads a task it has kept.
-func Restore(s Stored) (Task, error) {
+// Stored tasks must satisfy the same invariants as newly created tasks.
+func Rehydrate(s Stored) (Task, error) {
 	t := Task{
 		admission: s.Admission,
 		id:        s.ID,

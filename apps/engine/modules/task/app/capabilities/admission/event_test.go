@@ -35,7 +35,7 @@ func TestExecutionMetadataPreservesSelectedProjectionAndCannotUndoFence(t *testi
 			}
 			var record executionSink
 			_, route, _ := executionOwner(t, store, &record)
-			before, _ := j.Read(filesystemCtx, "task")
+			before, _ := j.FindTask(filesystemCtx, "task")
 			event := retainedEvent(before.Task, 1)
 			done := make(chan error, 1)
 			go func() {
@@ -50,7 +50,7 @@ func TestExecutionMetadataPreservesSelectedProjectionAndCannotUndoFence(t *testi
 			if !fence && err != nil || fence && !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal(err)
 			}
-			after, _ := j.Read(filesystemCtx, "task")
+			after, _ := j.FindTask(filesystemCtx, "task")
 			if *after != *before {
 				t.Fatal("metadata changed admission")
 			}
@@ -82,11 +82,11 @@ func TestAnOlderDispatchIsKeptButNotCurrentAtALaterEpoch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := current.owner.store.Lookup(filesystemCtx, "create")
+	out, err := current.owner.store.FindOperation(filesystemCtx, "create")
 	if err != nil || !out.Settled || !out.Receipt.Lifecycle.Terminal() || out.Receipt.Result != "final" {
 		t.Fatal(out, err)
 	}
-	if _, err := current.Lookup(filesystemCtx, "create"); !errors.Is(err, domain.ErrIdentity) {
+	if _, err := current.FindOperation(filesystemCtx, "create"); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal("old dispatch became current", err)
 	}
 	if err := current.WithCurrent(filesystemCtx, func(b *task.CurrentBinding) error {

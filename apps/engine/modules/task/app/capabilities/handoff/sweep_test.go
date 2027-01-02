@@ -6,6 +6,7 @@ import (
 	"time"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -75,27 +76,40 @@ func TestCollectionReachesAnotherTaskBesideAReleasedStart(t *testing.T) {
 		first, second = second, first
 	}
 	e.Codex.Lost = "thread"
-	if _, _, err := e.Effects.Create(t.Context(), e.Party(handofffixture.Allowed), handofffixture.Creating(first)); err != nil {
+	if _, err := e.Effects.Create(t.Context(), capabilityport.CreateParams{
+		Party:    e.Party(handofffixture.Allowed),
+		Creation: handofffixture.Creating(first),
+	}); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := e.Records.List(t.Context())
 	if err != nil || len(rows) != 1 {
 		t.Fatal(rows, err)
 	}
-	if _, err := e.Records.Release(t.Context(), e.Grant.Origin.OwnerID, rows[0].Release, 1000); err != nil {
+	if _, err := e.Records.Release(t.Context(), repoport.ReleaseParams{
+		Owner:  e.Grant.Origin.OwnerID,
+		Target: rows[0].Release,
+		At:     1000,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	e.Codex.Lost = ""
 	e.Created(second)
 	e.Codex.End(second, task.Completed, "answer")
-	look, err := e.Observation.Sweep(t.Context(), "", nil)
+	look, err := e.Observation.Sweep(t.Context(), capabilityport.SweepParams{
+		After: "",
+		Kept:  nil,
+	})
 	if err != nil || !look.Unfinished || look.Last != e.TaskID(first) {
 		t.Fatal(look, err)
 	}
-	if next, err := e.Observation.Sweep(t.Context(), look.Last, nil); err != nil || !next.Unfinished {
+	if next, err := e.Observation.Sweep(t.Context(), capabilityport.SweepParams{
+		After: look.Last,
+		Kept:  nil,
+	}); err != nil || !next.Unfinished {
 		t.Fatal(next, err)
 	}
-	op, err := e.Store.Lookup(t.Context(), second)
+	op, err := e.Store.FindOperation(t.Context(), second)
 	if err != nil || op.Receipt.Result != "answer" {
 		t.Fatal(op, err)
 	}

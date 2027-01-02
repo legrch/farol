@@ -24,7 +24,7 @@ import (
 )
 
 // served are the methods over service, opened as boot does.
-func served(t *testing.T, service *archivesvc.Service) map[string]envelope.Method {
+func served(t *testing.T, service archives) map[string]envelope.Method {
 	t.Helper()
 	server := connect.NewServer()
 	New(service).Register(server)

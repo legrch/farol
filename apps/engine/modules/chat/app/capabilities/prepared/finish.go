@@ -31,12 +31,20 @@ func (c *Capability) Finish(ctx context.Context, cmd capabilityport.PreparedEnd)
 		Characters: cmd.Characters,
 	}, result.Removed)
 	if cmd.Page != nil {
-		known, err := c.parts.Saved.Retain(ctx, cmd.ID, conversation.Outcome(cmd.State), *cmd.Page)
+		known, err := c.parts.Saved.Retain(ctx, capabilityport.RetainConversationParams{
+			ID:      cmd.ID,
+			Outcome: conversation.Outcome(cmd.State),
+			Page:    *cmd.Page,
+		})
 		if result.SavedErr = err; err == nil {
 			result.Saved = &known
 		}
 	}
-	record, err := c.parts.Ledger.Retain(ctx, cmd.ID, ended, false)
+	record, err := c.parts.Ledger.Retain(ctx, capabilityport.RetainLedgerParams{
+		ID:             cmd.ID,
+		Result:         ended,
+		BeforeDispatch: false,
+	})
 	switch {
 	case err != nil:
 		result.RecordErr = err

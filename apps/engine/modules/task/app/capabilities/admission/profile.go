@@ -46,20 +46,16 @@ func (p *Profile) RejectUnstarted(ctx context.Context, before repoport.Snapshot)
 	return p.Journal.RejectUnstarted(ctx, before)
 }
 
-func (p *Profile) Release(ctx context.Context, owner string, target task.Release, at uint64) (uint64, error) {
-	return p.Journal.Release(ctx, repoport.ReleaseParams{
-		Owner:  owner,
-		Target: target,
-		At:     at,
-	})
+func (p *Profile) Release(ctx context.Context, input repoport.ReleaseParams) (uint64, error) {
+	return p.Journal.Release(ctx, input)
 }
 
-func (p *Profile) Lookup(ctx context.Context, operationID string) (*repoport.OperationRecord, error) {
-	return p.Journal.Lookup(ctx, operationID)
+func (p *Profile) FindOperation(ctx context.Context, operationID string) (*repoport.OperationRecord, error) {
+	return p.Journal.FindOperation(ctx, operationID)
 }
 
-func (p *Profile) Read(ctx context.Context, taskID string) (*repoport.Snapshot, error) {
-	return p.Journal.Read(ctx, taskID)
+func (p *Profile) FindTask(ctx context.Context, taskID string) (*repoport.Snapshot, error) {
+	return p.Journal.FindTask(ctx, taskID)
 }
 
 func (p *Profile) Close() error {

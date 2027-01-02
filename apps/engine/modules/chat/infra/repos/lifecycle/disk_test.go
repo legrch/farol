@@ -234,7 +234,7 @@ func nativeKnownCleanSuccessor(t *testing.T) {
 	if view.Result.Code != "NOT_DISPATCHED" || view.Reserved || view.SendIntent || !retired.Writes[2].Entry.After.DeliveryAcknowledged {
 		t.Fatal("fixture is not a known, acknowledged unreserved cancellation")
 	}
-	if hash != proof.PublicationDigest || retired.Retirement == nil || !journal.SameRetirement(*retired.Retirement, proof.Write) || proof.Write.Root != root.identity() || proof.Write.PreviousRevision != 3 || proof.Write.Revision != 4 || len(proof.Write.Turns) != 1 || proof.Write.Turns[0].AcknowledgedRevision != 3 {
+	if hash != proof.PublicationDigest || retired.Retirement == nil || !journal.SameRetirement(journal.RetirementWrite(*retired.Retirement), proof.Write) || proof.Write.Root != root.identity() || proof.Write.PreviousRevision != 3 || proof.Write.Revision != 4 || len(proof.Write.Turns) != 1 || proof.Write.Turns[0].AcknowledgedRevision != 3 {
 		t.Fatal("native known retirement lost exact publication/revision/ACK binding")
 	}
 	next := nativeRetirementScope(root, "second")
@@ -685,7 +685,7 @@ type slotBrowser struct {
 	providerCodecBrowser
 }
 
-func (b *slotBrowser) Prepare(r browser.PrepareCommand) (*clientport.PrepareResponse, error) {
+func (b *slotBrowser) Prepare(r browser.PrepareCommand) (*clientport.PrepareResult, error) {
 	response, err := b.providerCodecBrowser.Prepare(r)
 	if response != nil {
 		response.Binding.Document.ViewID += "-" + r.Lease.Identity.OperationID
@@ -876,7 +876,10 @@ func newPromotionJournal(t *testing.T) *promotionJournal {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stage, err := h.Stage(ctx, n.input, func(context.Context, capabilityport.SendCurrent) error { return nil })
+	stage, err := h.Stage(ctx, capabilityport.StageParams{
+		Input:         n.input,
+		Authorization: func(context.Context, capabilityport.SendCurrent) error { return nil },
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

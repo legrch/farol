@@ -59,7 +59,10 @@ func (s *Service) Compare(ctx context.Context, q CompareQuery) (*CompareResult, 
 	if err != nil {
 		return nil, err
 	}
-	equal, err := s.comparator.Equal(left, right)
+	equal, err := s.comparator.Equal(capabilityport.EqualParams{
+		Before:    left,
+		Candidate: right,
+	})
 	if err != nil {
 		return nil, &Failure{Code: Invalid}
 	}

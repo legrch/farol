@@ -10,6 +10,7 @@ import (
 
 	handoffcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
 	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -404,7 +405,11 @@ func TestRootsOfTakesTheParentFromTheProfileAndTheOwnerFromChat(t *testing.T) {
 // operation contract: a refusal has no result, anything else has one.
 
 func captured(s *handoffcap.Capability, ctx context.Context, binding handoff.Binding, id string, origin repoport.CleanRetirement) (*handoff.Publication, error) {
-	out, err := s.Capture(ctx, binding, id, origin)
+	out, err := s.Capture(ctx, capabilityport.CaptureHandoffParams{
+		Binding:   binding,
+		HandoffID: id,
+		Origin:    origin,
+	})
 	if (out == nil) == (err == nil) {
 		panic("capture result disagrees with its refusal")
 	}
@@ -448,12 +453,15 @@ func (c *consumption) Succeed(_ context.Context, p repoport.SucceedParams) error
 // consumeOnce opens the successor of the terminated handoff.
 func consumeOnce(s *handoffcap.Capability, ctx context.Context, next handoff.Consumption) (*consumption, error) {
 	out := &consumption{}
-	opened, err := s.Open(ctx, out, func() (string, error) { return next.AttemptID, nil },
-		handoff.Start{
+	opened, err := s.Open(ctx, handoffcap.OpenParams{
+		Opening:    out,
+		NewAttempt: func() (string, error) { return next.AttemptID, nil },
+		Start: handoff.Start{
 			Mode:                       handoff.StoreOpen,
 			Binding:                    next.NextBinding,
 			PreviousHostDrainConfirmed: next.PreviousHostDrainConfirmed,
-		})
+		},
+	})
 	if (opened == nil) == (err == nil) {
 		panic("consumption result disagrees with its refusal")
 	}

@@ -13,6 +13,7 @@ import (
 	retainedcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/retained"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	conversationsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -37,7 +38,7 @@ type shelf struct {
 	reached int
 }
 
-func (s *shelf) Load(context.Context) (*conversation.Record, error) {
+func (s *shelf) FindSavedConversation(context.Context) (*conversation.Record, error) {
 	s.reached++
 	return s.record, s.err
 }
@@ -62,7 +63,7 @@ func (s *shelf) Clear(context.Context) repoport.SavedConversationWrite {
 }
 
 // The shelf is also the read-only task's slot: pending holds a preview in it.
-func (s *shelf) Take() (*capabilityport.Preview, error) {
+func (s *shelf) FindAndHold() (*capabilityport.Preview, error) {
 	if s.pending {
 		return &capabilityport.Preview{}, nil
 	}
@@ -74,21 +75,29 @@ func (s *shelf) Release(*capabilityport.Preview) {}
 // idle is a ledger with no shared operation.
 type idle struct{}
 
-func (s *shelf) Observe(context.Context) (bool, <-chan struct{}, error) {
-	return s.review, make(chan struct{}), nil
+func (s *shelf) Observe(context.Context) (*peerport.ObserveResult, error) {
+	return &peerport.ObserveResult{
+		Unknown: s.review,
+		Changed: make(chan struct{}),
+	}, nil
 }
 
-func (idle) Read(context.Context) (operation.Record, bool, error) {
-	return operation.Record{}, false, nil
+func (idle) FindRecord(context.Context) (*operation.Record, error) {
+	return nil, nil
 }
-func (idle) Dismiss(context.Context) (operation.Record, string, error) {
-	return operation.Record{}, "", nil
+func (idle) Dismiss(context.Context) (*capabilityport.DismissResult, error) {
+	return &capabilityport.DismissResult{
+		Record:    operation.Record{},
+		Dismissed: "",
+	}, nil
 }
 
 type noon struct{}
 
-func (noon) Now() time.Time                               { return time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC) }
-func (noon) After(time.Duration, func()) clientport.Alarm { return nil }
+func (noon) Now() time.Time { return time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC) }
+func (noon) After(clientport.AfterParams) clientport.Alarm {
+	return nil
+}
 
 type quiet struct{}
 

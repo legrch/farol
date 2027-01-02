@@ -92,7 +92,7 @@ func TestLiveIsTheTaskWithoutItsStoredAddress(t *testing.T) {
 		Phase:    session.Active,
 	}
 	task.ConversationURL = "https://chatgpt.com/c/a"
-	r := ok(t)(Registry{}.Restore(Stored{Tasks: []Tab{task}}))
+	r := ok(t)(Registry{}.Rehydrate(Stored{Tasks: []Tab{task}}))
 	found, _ := r.Tab("task-1")
 	if !slices.Equal(r.Live(), []Live{found}) {
 		t.Fatalf("%+v and %+v", r.Live(), found)
@@ -116,7 +116,7 @@ func TestLiveIsTheTaskWithoutItsStoredAddress(t *testing.T) {
 }
 
 func TestTransitionsOfOneStateDoNotShareIt(t *testing.T) {
-	base := admit(t, ok(t)(Registry{}.Restore(Stored{Tasks: make([]Tab, 0, Capacity)})), 1, 2, 3)
+	base := admit(t, ok(t)(Registry{}.Rehydrate(Stored{Tasks: make([]Tab, 0, Capacity)})), 1, 2, 3)
 	first := admit(t, base, 4)
 	second := admit(t, base, 5)
 	ok(t)(base.Close("task-1"))
@@ -135,7 +135,7 @@ func TestTransitionsOfOneStateDoNotShareIt(t *testing.T) {
 
 func TestRevisionNeverExceedsWhatAReaderHolds(t *testing.T) {
 	idle := owned(1)
-	r := ok(t)(Registry{}.Restore(Stored{
+	r := ok(t)(Registry{}.Rehydrate(Stored{
 		Revision: maxInteger,
 		Tasks:    []Tab{idle},
 	}))
@@ -222,7 +222,7 @@ func (d *driver) step(r Registry) (string, Registry, error) {
 		}
 	case "restart":
 		// A new run has no Cancel of the last one.
-		next, err = Registry{}.Restore(r.Stored())
+		next, err = Registry{}.Rehydrate(r.Stored())
 		if err == nil {
 			d.tickets = nil
 		}
@@ -253,8 +253,8 @@ func holds(t *testing.T, r Registry) {
 			t.Fatalf("an unstorable task %+v: %v", task, err)
 		}
 	}
-	if _, err := (Registry{}).Restore(r.Stored()); err != nil {
-		t.Fatalf("the state cannot be restored: %v", err)
+	if _, err := (Registry{}).Rehydrate(r.Stored()); err != nil {
+		t.Fatalf("the state cannot be rehydrated: %v", err)
 	}
 }
 

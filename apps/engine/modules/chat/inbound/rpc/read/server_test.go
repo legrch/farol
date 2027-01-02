@@ -36,9 +36,9 @@ func (o *owned) Prepare(_ context.Context, cmd readsvc.PrepareCommand) (*readsvc
 	o.said = cmd
 	return &o.prepared, o.err
 }
-func (o *owned) Approve(_ context.Context, cmd readsvc.ApproveCommand) (*readsvc.ApproveResult, error) {
+func (o *owned) Approve(_ context.Context, cmd readsvc.ApproveCommand) error {
 	o.said = cmd
-	return &readsvc.ApproveResult{}, o.err
+	return o.err
 }
 func (o *owned) Discard(_ context.Context, cmd readsvc.DiscardCommand) (*readsvc.DiscardResult, error) {
 	o.said = cmd

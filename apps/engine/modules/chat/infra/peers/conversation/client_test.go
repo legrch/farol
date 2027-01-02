@@ -25,14 +25,14 @@ func TestObserveRequiresALiveAnswer(t *testing.T) {
 			OutcomeUnknown: unknown,
 			Changed:        changed,
 		}}}
-		if got, until, err := p.Observe(ctx); err != nil || got != unknown || until != changed {
-			t.Fatal(got, until, err)
+		if observeResult, err := p.Observe(ctx); err != nil || observeResult.Unknown != unknown || observeResult.Changed != changed {
+			t.Fatal(observeResult, err)
 		}
 	}
 	for _, a := range []answer{{}, {value: &conversationpeer.ObserveResponse{}}, {err: errors.New("offline")}} {
 		p := Client{computer: a}
-		if _, until, err := p.Observe(ctx); err == nil || until != nil {
-			t.Fatal(until, err)
+		if observeResult, err := p.Observe(ctx); err == nil || observeResult != nil {
+			t.Fatal(observeResult, err)
 		}
 	}
 }

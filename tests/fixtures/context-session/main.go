@@ -26,6 +26,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	continuitycap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/continuity"
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	registrysvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
@@ -147,7 +148,10 @@ func lay(directory, left string) error {
 	if err != nil {
 		return err
 	}
-	return fences.Raise(ctx, "operation-left", LeftTask)
+	return fences.Raise(ctx, clientport.RaiseParams{
+		OperationID: "operation-left",
+		TaskID:      LeftTask,
+	})
 }
 
 // made answers the identities of the laid task.
@@ -246,11 +250,10 @@ func compose(profile, directory string) (*desktopserver.Server, lifetime.Step, e
 		ended()
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		if _, err := tasks.SealContexts(ctx, registrysvc.SealContextsCommand{}); err != nil {
+		if err := tasks.SealContexts(ctx, registrysvc.SealContextsCommand{}); err != nil {
 			return err
 		}
-		_, err := tasks.Close(ctx, registrysvc.CloseCommand{})
-		return err
+		return tasks.Close(ctx, registrysvc.CloseCommand{})
 	}, nil
 }
 

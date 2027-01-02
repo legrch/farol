@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -64,7 +65,16 @@ func TestSourceOnlyNewTurnNamesExactlyOneOrCannotTell(t *testing.T) {
 			if tc.known {
 				known = completeRef()
 			}
-			id, found, err := c.NewTurn(context.Background(), c.selection.Binding, known, "op-lost")
+			match, err := c.FindNewTurn(context.Background(), clientport.FindNewTurnParams{
+				Binding:   c.selection.Binding,
+				Known:     known,
+				MessageID: "op-lost",
+			})
+			found := match != nil
+			var id string
+			if found {
+				id = *match
+			}
 			if id != tc.want || found != (tc.want != "") || errors.Is(err, domain.ErrUnknown) != tc.unread || (err != nil) != tc.unread {
 				t.Fatal(id, found, err)
 			}
@@ -80,7 +90,16 @@ func TestSourceOnlyNewTurnNamesExactlyOneOrCannotTell(t *testing.T) {
 func TestSourceOnlyNewTurnAfterAKnownOneNeedsTheFollowupWitness(t *testing.T) {
 	c, f := newFixture(t)
 	c.message = messageQualification(c.selection)
-	id, found, err := c.NewTurn(context.Background(), c.selection.Binding, completeRef(), "op-lost")
+	match, err := c.FindNewTurn(context.Background(), clientport.FindNewTurnParams{
+		Binding:   c.selection.Binding,
+		Known:     completeRef(),
+		MessageID: "op-lost",
+	})
+	found := match != nil
+	var id string
+	if found {
+		id = *match
+	}
 	if id != "" || found || !errors.Is(err, domain.ErrUnknown) || len(f.seen("thread/turns/list")) != 0 {
 		t.Fatal(id, found, err)
 	}
@@ -120,7 +139,16 @@ func TestSourceOnlyNewTurnMatchesTheSentIDWithoutTheMessageWitness(t *testing.T)
 			}
 			return followupResponse(f, q)
 		}
-		id, found, err := c.NewTurn(context.Background(), c.selection.Binding, completeRef(), "op-lost")
+		match, err := c.FindNewTurn(context.Background(), clientport.FindNewTurnParams{
+			Binding:   c.selection.Binding,
+			Known:     completeRef(),
+			MessageID: "op-lost",
+		})
+		found := match != nil
+		var id string
+		if found {
+			id = *match
+		}
 		if found != tc.found || found != (id == "turn-lost") || !found && id != "" || err != nil {
 			t.Fatal(name, id, found, err)
 		}
@@ -184,7 +212,16 @@ func TestSourceOnlyNewTurnMustOpenWithTheSentMessageID(t *testing.T) {
 			if tc.one {
 				want = "turn-lost"
 			}
-			id, found, err := c.NewTurn(context.Background(), c.selection.Binding, completeRef(), "op-lost")
+			match, err := c.FindNewTurn(context.Background(), clientport.FindNewTurnParams{
+				Binding:   c.selection.Binding,
+				Known:     completeRef(),
+				MessageID: "op-lost",
+			})
+			found := match != nil
+			var id string
+			if found {
+				id = *match
+			}
 			if id != want || found != tc.one || err != nil {
 				t.Fatal(id, found, err)
 			}
@@ -196,7 +233,16 @@ func TestSourceOnlyNewTurnMustOpenWithTheSentMessageID(t *testing.T) {
 // carries none.
 func TestSourceOnlyNewTurnWithoutAMessageIDCannotTell(t *testing.T) {
 	c, f := newLookupFixture(t)
-	id, found, err := c.NewTurn(context.Background(), c.selection.Binding, completeRef(), "")
+	match, err := c.FindNewTurn(context.Background(), clientport.FindNewTurnParams{
+		Binding:   c.selection.Binding,
+		Known:     completeRef(),
+		MessageID: "",
+	})
+	found := match != nil
+	var id string
+	if found {
+		id = *match
+	}
 	if id != "" || found || !errors.Is(err, domain.ErrUnknown) || len(f.seen("thread/turns/list")) != 0 {
 		t.Fatal(id, found, err)
 	}
@@ -281,7 +327,16 @@ func TestSourceOnlyNewTurnThatCannotBeReadIsAnError(t *testing.T) {
 				}
 				return f.response(q)
 			}
-			id, found, err := c.NewTurn(context.Background(), c.selection.Binding, completeRef(), "op-lost")
+			match, err := c.FindNewTurn(context.Background(), clientport.FindNewTurnParams{
+				Binding:   c.selection.Binding,
+				Known:     completeRef(),
+				MessageID: "op-lost",
+			})
+			found := match != nil
+			var id string
+			if found {
+				id = *match
+			}
 			if id != "" || found || !errors.Is(err, domain.ErrUnknown) || len(f.seen(tc.method)) == 0 {
 				t.Fatal(id, found, err)
 			}
@@ -291,8 +346,12 @@ func TestSourceOnlyNewTurnThatCannotBeReadIsAnError(t *testing.T) {
 		c, _ := newLookupFixture(t)
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
-		if id, found, err := c.NewTurn(ctx, c.selection.Binding, completeRef(), "op-lost"); id != "" || found || !errors.Is(err, domain.ErrUnknown) {
-			t.Fatal(id, found, err)
+		if id, err := c.FindNewTurn(ctx, clientport.FindNewTurnParams{
+			Binding:   c.selection.Binding,
+			Known:     completeRef(),
+			MessageID: "op-lost",
+		}); id != nil || !errors.Is(err, domain.ErrUnknown) {
+			t.Fatal(id, err)
 		}
 	})
 }

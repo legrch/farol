@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -197,7 +198,10 @@ func TestSourceOnlyEvidenceHoldsReportedCodesNamesAndGaps(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			c, f := newEvidenceFixture(t)
 			evidencePages(f, test.status, paged(test.rows))
-			got, err := c.Evidence(context.Background(), c.selection.Binding, completeRef())
+			got, err := c.Evidence(context.Background(), clientport.EvidenceParams{
+				Binding: c.selection.Binding,
+				At:      completeRef(),
+			})
 			test.want.Reference = completeRef()
 			if err != nil || !reflect.DeepEqual(got, test.want) {
 				t.Fatalf("evidence: %+v %v", got, err)
@@ -231,7 +235,10 @@ func TestSourceOnlyEvidenceLeavesItsCallerTimeToAnswer(t *testing.T) {
 	t.Cleanup(func() { close(release) })
 	ctx, cancel := context.WithTimeout(context.Background(), 2*closing)
 	defer cancel()
-	_, err := c.Evidence(ctx, c.selection.Binding, completeRef())
+	_, err := c.Evidence(ctx, clientport.EvidenceParams{
+		Binding: c.selection.Binding,
+		At:      completeRef(),
+	})
 	deadline, _ := ctx.Deadline()
 	if left := time.Until(deadline); !errors.Is(err, domain.ErrUnknown) || ctx.Err() != nil || left < closing || len(f.seen("thread/items/list")) != 1 {
 		t.Fatal("the read used what its caller answers in", left, ctx.Err(), err)
@@ -241,7 +248,10 @@ func TestSourceOnlyEvidenceLeavesItsCallerTimeToAnswer(t *testing.T) {
 	evidencePages(lf, "completed", paged([]any{}))
 	short, stop := context.WithTimeout(context.Background(), closing+time.Second)
 	defer stop()
-	if _, err := late.Evidence(short, late.selection.Binding, completeRef()); !errors.Is(err, domain.ErrUnknown) || lf.launches.Load() != 0 {
+	if _, err := late.Evidence(short, clientport.EvidenceParams{
+		Binding: late.selection.Binding,
+		At:      completeRef(),
+	}); !errors.Is(err, domain.ErrUnknown) || lf.launches.Load() != 0 {
 		t.Fatal("a read was started without time for it", lf.launches.Load(), err)
 	}
 }
@@ -288,7 +298,10 @@ func TestSourceOnlyEvidenceNamesOnlyPrintablePathsUnderTheRoot(t *testing.T) {
 			c, f := newEvidenceFixture(t)
 			rows := []any{evidenceChange("change", "completed", pathChange("add", test.path, ""))}
 			evidencePages(f, "completed", paged(rows))
-			got, err := c.Evidence(context.Background(), c.selection.Binding, completeRef())
+			got, err := c.Evidence(context.Background(), clientport.EvidenceParams{
+				Binding: c.selection.Binding,
+				At:      completeRef(),
+			})
 			paths, unnamed := []string(nil), 1
 			if test.want != "" {
 				paths, unnamed = []string{test.want}, 0
@@ -302,7 +315,10 @@ func TestSourceOnlyEvidenceNamesOnlyPrintablePathsUnderTheRoot(t *testing.T) {
 		c, f := newEvidenceFixture(t)
 		rows := []any{evidenceChange("change", "completed", pathChange("update", inRoot("kept"), "/PRIVATE"))}
 		evidencePages(f, "completed", paged(rows))
-		got, err := c.Evidence(context.Background(), c.selection.Binding, completeRef())
+		got, err := c.Evidence(context.Background(), clientport.EvidenceParams{
+			Binding: c.selection.Binding,
+			At:      completeRef(),
+		})
 		if err != nil || !reflect.DeepEqual(got.ReportedPaths, []string{"kept"}) || got.UnnamedPathCount != 1 {
 			t.Fatalf("move: %q %d %v", got.ReportedPaths, got.UnnamedPathCount, err)
 		}
@@ -339,7 +355,10 @@ func TestSourceOnlyEvidenceRefusesAChangeItCannotRead(t *testing.T) {
 				"changes": changes,
 			})}
 			evidencePages(f, "completed", paged(rows))
-			got, err := c.Evidence(context.Background(), c.selection.Binding, completeRef())
+			got, err := c.Evidence(context.Background(), clientport.EvidenceParams{
+				Binding: c.selection.Binding,
+				At:      completeRef(),
+			})
 			if !errors.Is(err, domain.ErrUnknown) || !reflect.DeepEqual(got, task.TurnEvidence{}) {
 				t.Fatalf("disclosed in doubt: %+v %v", got, err)
 			}
@@ -362,7 +381,10 @@ func TestSourceOnlyEvidenceRefusesAStatusItCannotRead(t *testing.T) {
 				c, f := newEvidenceFixture(t)
 				fields["exitCode"], fields["changes"] = 0, []any{}
 				evidencePages(f, "completed", paged([]any{evidenceItem("item", kind, fields)}))
-				got, err := c.Evidence(context.Background(), c.selection.Binding, completeRef())
+				got, err := c.Evidence(context.Background(), clientport.EvidenceParams{
+					Binding: c.selection.Binding,
+					At:      completeRef(),
+				})
 				if !errors.Is(err, domain.ErrUnknown) || !reflect.DeepEqual(got, task.TurnEvidence{}) {
 					t.Fatalf("disclosed in doubt: %+v %v", got, err)
 				}
@@ -375,7 +397,10 @@ func TestSourceOnlyEvidenceRefusesAStatusItCannotRead(t *testing.T) {
 // nothing is read.
 func TestSourceOnlyEvidenceNeedsTheMessageWitness(t *testing.T) {
 	c, f := newFixture(t)
-	got, err := c.Evidence(context.Background(), c.selection.Binding, completeRef())
+	got, err := c.Evidence(context.Background(), clientport.EvidenceParams{
+		Binding: c.selection.Binding,
+		At:      completeRef(),
+	})
 	if !errors.Is(err, domain.ErrUnknown) || !reflect.DeepEqual(got, task.TurnEvidence{}) || len(f.requests) != 0 {
 		t.Fatalf("unqualified read: %+v %v %d", got, err, len(f.requests))
 	}
@@ -408,7 +433,10 @@ func TestSourceOnlyEvidenceBoundsAreTold(t *testing.T) {
 			rows = append(rows, evidenceCommand(fmt.Sprintf("command-%d", i), "completed", i/evidencePageLimit))
 		}
 		evidencePages(f, "completed", paged(rows))
-		got, err := c.Evidence(context.Background(), c.selection.Binding, completeRef())
+		got, err := c.Evidence(context.Background(), clientport.EvidenceParams{
+			Binding: c.selection.Binding,
+			At:      completeRef(),
+		})
 		if err != nil || got.CommandCount != len(rows) || len(got.ReportedCommands) != maxCommands || got.ReportedCommands[maxCommands-1] != exited((maxCommands-1)/evidencePageLimit) || !reflect.DeepEqual(got.Gaps, unprovenGaps(task.GapTruncated)) {
 			t.Fatalf("bounded commands: %d %d %v %v", got.CommandCount, len(got.ReportedCommands), got.Gaps, err)
 		}
@@ -428,7 +456,10 @@ func TestSourceOnlyEvidenceBoundsAreTold(t *testing.T) {
 			changes = append(changes, pathChange("delete", inRoot("file-0"), ""))
 			return []any{evidenceChange("change", "completed", changes...)}, nil
 		})
-		got, err := c.Evidence(context.Background(), c.selection.Binding, completeRef())
+		got, err := c.Evidence(context.Background(), clientport.EvidenceParams{
+			Binding: c.selection.Binding,
+			At:      completeRef(),
+		})
 		if err != nil || len(got.ReportedPaths) != maxPaths || got.ReportedPaths[maxPaths-1] != fmt.Sprintf("file-%d", maxPaths-1) || got.UnnamedPathCount != 2 || !reflect.DeepEqual(got.Gaps, unprovenGaps(task.GapTruncated)) {
 			t.Fatalf("bounded names: %d %d %v %v", len(got.ReportedPaths), got.UnnamedPathCount, got.Gaps, err)
 		}
@@ -438,7 +469,10 @@ func TestSourceOnlyEvidenceBoundsAreTold(t *testing.T) {
 		evidencePages(f, "completed", func(page int) ([]any, any) {
 			return []any{evidenceChange(fmt.Sprintf("change-%d", page), "failed")}, fmt.Sprintf("page-%d", page)
 		})
-		got, err := c.Evidence(context.Background(), c.selection.Binding, completeRef())
+		got, err := c.Evidence(context.Background(), clientport.EvidenceParams{
+			Binding: c.selection.Binding,
+			At:      completeRef(),
+		})
 		if err != nil || got.FileChangeCount != evidencePageCount || !reflect.DeepEqual(got.Gaps, unprovenGaps(task.GapTruncated)) || len(f.seen("thread/items/list")) != evidencePageCount {
 			t.Fatalf("bounded pages: %+v %v", got, err)
 		}
@@ -504,7 +538,10 @@ func TestSourceOnlyEvidenceDisclosesNothingInDoubt(t *testing.T) {
 					return epochNotice(peer, c.connection, "account/updated")
 				}
 			}
-			got, err := c.Evidence(context.Background(), c.selection.Binding, completeRef())
+			got, err := c.Evidence(context.Background(), clientport.EvidenceParams{
+				Binding: c.selection.Binding,
+				At:      completeRef(),
+			})
 			want := domain.ErrUnknown
 			if mode == "running" {
 				want = domain.ErrState
@@ -527,7 +564,10 @@ func TestSourceOnlyEvidenceRefusesAnotherTargetWithoutLaunch(t *testing.T) {
 		ThreadID: "thread-exact",
 		TurnID:   "turn/other",
 	}}} {
-		if got, err := c.Evidence(context.Background(), test.binding, test.ref); !errors.Is(err, domain.ErrIdentity) || !reflect.DeepEqual(got, task.TurnEvidence{}) {
+		if got, err := c.Evidence(context.Background(), clientport.EvidenceParams{
+			Binding: test.binding,
+			At:      test.ref,
+		}); !errors.Is(err, domain.ErrIdentity) || !reflect.DeepEqual(got, task.TurnEvidence{}) {
 			t.Fatalf("foreign target: %+v %v", got, err)
 		}
 	}

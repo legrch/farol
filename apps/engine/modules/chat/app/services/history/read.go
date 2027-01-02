@@ -36,7 +36,7 @@ func (r *Service) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
 	}
 	var match *repoport.HistoryMatch
 	err = r.deps.Origin.WithCurrent(ctx, func() error { return r.currentLocked(ctx, lease, scope) }, func(history repoport.HandoffHistoryStore) (err error) {
-		match, err = history.HistoryFind(ctx, repoport.HistoryFindParams{
+		match, err = history.FindHistory(ctx, repoport.FindHistoryParams{
 			Anchor:  r.deps.Origin.Anchor(),
 			OwnerID: scope.OwnerID,
 			Key:     key,
@@ -85,7 +85,7 @@ func (r *Service) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
 
 // readRetained checks the stored result of a match. The caller has validated the
 // match and current lease after selection.
-func (r *Service) readRetained(ctx context.Context, lease capabilityport.HistoryReadLease, scope capabilityport.HistoryReadScope, v repoport.HistoryMatch) (*repoport.RetainRequest, error) {
+func (r *Service) readRetained(ctx context.Context, lease capabilityport.HistoryReadLease, scope capabilityport.HistoryReadScope, v repoport.HistoryMatch) (*repoport.RetainParams, error) {
 	read := repoport.ResultRead{
 		Binding:     v.Turn.Binding,
 		Result:      v.Turn.Snapshot.Result,

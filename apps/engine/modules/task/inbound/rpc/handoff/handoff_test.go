@@ -99,7 +99,9 @@ func (c *providerStub) Supports(context.Context, task.Binding) (task.Capabilitie
 		Cancel:   true,
 	}, nil
 }
-func (c *providerStub) DispatchObserved(ctx context.Context, d clientport.Dispatch, record func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (c *providerStub) DispatchObserved(ctx context.Context, input clientport.DispatchObservedParams) (task.Receipt, error) {
+	d, record := input.Dispatch, input.Progress
+
 	if err := c.dispatch(ctx, d.Intent); err != nil {
 		return task.Receipt{}, err
 	}
@@ -132,17 +134,26 @@ func (c *providerStub) DispatchObserved(ctx context.Context, d clientport.Dispat
 		CancelRequested: i.Action == task.Cancel,
 	}, record(at)
 }
-func (c *providerStub) Observe(ctx context.Context, _ task.Binding, at task.Reference) (clientport.Observation, error) {
+func (c *providerStub) Observe(ctx context.Context, input clientport.ObserveParams) (clientport.Observation, error) {
+	at := input.At
+
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.until["observe"], _ = ctx.Deadline()
 	return c.turns[at.TurnID], nil
 }
-func (c *providerStub) Lifecycle(ctx context.Context, binding task.Binding, at task.Reference) (task.Lifecycle, error) {
-	seen, err := c.Observe(ctx, binding, at)
+func (c *providerStub) Lifecycle(ctx context.Context, input clientport.LifecycleParams) (task.Lifecycle, error) {
+	binding, at := input.Binding, input.Turn
+
+	seen, err := c.Observe(ctx, clientport.ObserveParams{
+		Binding: binding,
+		At:      at,
+	})
 	return seen.Lifecycle, err
 }
-func (c *providerStub) Evidence(_ context.Context, _ task.Binding, at task.Reference) (task.TurnEvidence, error) {
+func (c *providerStub) Evidence(_ context.Context, input clientport.EvidenceParams) (task.TurnEvidence, error) {
+	at := input.At
+
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.unread {
@@ -158,19 +169,21 @@ func (c *providerStub) Evidence(_ context.Context, _ task.Binding, at task.Refer
 		Gaps:             []task.EvidenceGap{task.GapHistory},
 	}, nil
 }
-func (c *providerStub) Steered(context.Context, task.Binding, task.Reference, string) (bool, error) {
-	return false, domain.ErrUnsupported
+func (c *providerStub) FindSteering(context.Context, clientport.FindSteeringParams) (*string, error) {
+	return nil, domain.ErrUnsupported
 }
-func (c *providerStub) NewTurn(ctx context.Context, _ task.Binding, _ task.Reference, messageID string) (string, bool, error) {
+func (c *providerStub) FindNewTurn(ctx context.Context, input clientport.FindNewTurnParams) (*string, error) {
+	messageID := input.MessageID
+
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.until["new turn"], _ = ctx.Deadline()
 	for turnID, identity := range c.named {
 		if identity == messageID {
-			return turnID, true, nil
+			return &turnID, nil
 		}
 	}
-	return "", false, nil
+	return nil, nil
 }
 
 // approved is the publication an owner granted, and the lifetime's clients.
@@ -198,7 +211,9 @@ func (a *approved) Journal(_ context.Context, binding task.Binding) (*capability
 	grant.ApprovalPolicy, grant.Control, grant.Capabilities = "never", false, task.Capabilities{}
 	return &grant, nil
 }
-func (a *approved) Stored(_ context.Context, binding task.Binding, _ bool) (publication.Candidate, error) {
+func (a *approved) Stored(_ context.Context, input capabilityport.StoredParams) (publication.Candidate, error) {
+	binding := input.Binding
+
 	if !binding.Same(a.grant.Selection.Binding()) {
 		return publication.Candidate{}, domain.ErrIdentity
 	}
@@ -223,7 +238,9 @@ func (a *approved) Head(context.Context, task.Root) (string, error) {
 	return head, nil
 }
 func (a *approved) Now() time.Time { return time.Now() }
-func (a *approved) Open(_ clientport.ProfileSelection, _ func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (clientport.ProfileClient, error) {
+func (a *approved) Open(input clientport.OpenParams) (clientport.ProfileClient, error) {
+	dispatch := input.Dispatch
+
 	c := &providerStub{
 		server:   a.server,
 		dispatch: dispatch,
@@ -256,9 +273,11 @@ func journal(t *testing.T) *admissioncap.Profile {
 		t.Fatal(err)
 	}
 	return &admissioncap.Profile{
-		Journal:     store,
-		Retire:      store.Close,
-		NewStanding: func() clientport.AdmissionStanding { return &atomic.Pointer[task.Standing]{} },
+		Journal: store,
+		Retire:  store.Close,
+		NewStanding: func() clientport.AdmissionStanding {
+			return &taskrepo.Standing{}
+		},
 	}
 }
 

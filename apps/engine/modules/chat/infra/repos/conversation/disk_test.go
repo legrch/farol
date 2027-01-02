@@ -29,7 +29,7 @@ func TestDirectory(t *testing.T) {
 		if err := os.Chmod(records(r), 0o750); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := r.Load(ctx); err != nil {
+		if _, err := r.FindSavedConversation(ctx); err != nil {
 			t.Fatal(err)
 		}
 		if got := mode(t, records(r)); got != 0o700 {
@@ -53,7 +53,7 @@ func TestDirectory(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			r := opened(t)
 			tc.make(t, r)
-			if got, err := r.Load(ctx); got != nil || !errors.Is(err, errUnsafe) {
+			if got, err := r.FindSavedConversation(ctx); got != nil || !errors.Is(err, errUnsafe) {
 				t.Fatal(got, err)
 			}
 			if answer := r.Save(ctx, record); answer != "refused" {
@@ -110,7 +110,7 @@ func TestDirectoryIsNotALink(t *testing.T) {
 	if err := os.Symlink(other, records(r)); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := r.Load(ctx); got != nil || !errors.Is(err, errUnsafe) {
+	if got, err := r.FindSavedConversation(ctx); got != nil || !errors.Is(err, errUnsafe) {
 		t.Fatal(got, err)
 	}
 	if save, forget := r.Save(ctx, ours), r.Clear(ctx); save != "refused" || forget != "refused" {
@@ -174,7 +174,7 @@ func TestDirectoryBelowALinkedState(t *testing.T) {
 	if answer := r.Save(ctx, record); answer != "written" {
 		t.Fatal(answer)
 	}
-	if got, err := r.Load(ctx); err != nil || got == nil || *got != record {
+	if got, err := r.FindSavedConversation(ctx); err != nil || got == nil || *got != record {
 		t.Fatal(got, err)
 	}
 	if answer := r.Clear(ctx); answer != "written" {
@@ -225,7 +225,7 @@ func TestAStateDirectoryThatCannotBeSynced(t *testing.T) {
 	// A read answers for nothing that has to last.
 	r := opened(t)
 	r.system.sync = func(*os.File) error { return errInjected }
-	if saved, err := r.Load(ctx); saved != nil || err != nil {
+	if saved, err := r.FindSavedConversation(ctx); saved != nil || err != nil {
 		t.Fatal(saved, err)
 	}
 }

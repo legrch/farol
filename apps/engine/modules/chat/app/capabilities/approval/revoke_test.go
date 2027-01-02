@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"testing"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
@@ -60,7 +61,11 @@ func TestCallbackAndRevokeAreSerialized(t *testing.T) {
 	entered, withdrawStarted := make(chan struct{}), make(chan struct{})
 	checked, withdrawn := make(chan error, 1), make(chan error, 1)
 	go func() {
-		checked <- g.WithCurrent(context.Background(), testScope, "selected", observation(), func(account.Approval) error {
+		checked <- g.WithCurrent(context.Background(), capabilityport.WithCurrentParams{
+			Scope:       testScope,
+			ApprovalID:  "selected",
+			Observation: observation(),
+		}, func(account.Approval) error {
 			close(entered)
 			<-withdrawStarted // Synthetic synchronization only; production forbids IO.
 			return nil

@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
@@ -45,7 +46,7 @@ type SubmitResult struct {
 // is. From there on the preview is given to its Send: a failure is unknown and
 // nothing is asked again.
 func (s submission) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResult, error) {
-	held, err := s.parts.Previews.Take()
+	held, err := s.parts.Previews.FindAndHold()
 	if err != nil {
 		return nil, err
 	}
@@ -62,10 +63,17 @@ func (s submission) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResul
 		// taking back of its intent failed.
 		return nil, domain.ErrReadReview
 	}
-	_, verdict, err := s.parts.Tasks.Current(ctx, operation.Readonly, "", cmd.ID, cmd.ID, cmd.Facts)
+	currentResult, err := s.parts.Tasks.Current(ctx, capabilityport.CurrentParams{
+		Kind:      operation.Readonly,
+		Workspace: "",
+		ID:        cmd.ID,
+		Shown:     cmd.ID,
+		Facts:     cmd.Facts,
+	})
 	if err != nil {
 		return nil, err
 	}
+	verdict := currentResult.Verdict
 	approved := held.Approval != nil && held.Approval.Err == nil && cmd.Confirmed
 	next := read.BeforeQueue(verdict, cmd.Saved, approved)
 	if next.Code != "" {
@@ -134,24 +142,39 @@ func (s submission) start(ctx context.Context, cmd SubmitCommand, held *capabili
 	if err != nil {
 		return nil, domain.ErrConversationRefused
 	}
-	capture, err := s.parts.Intents.Resolve(ctx, resolving, held.Receipt, cmd.Digest, func(account string) (selection.Capture, error) {
+	capture, err := s.parts.Intents.Resolve(ctx, peerport.ResolveParams{
+		Operation: resolving,
+		Receipt:   held.Receipt,
+		Digest:    cmd.Digest,
+	}, func(account string) (selection.Capture, error) {
 		return s.choose(cmd, account)
 	})
 	if err != nil {
 		return nil, read.StartFailure(err, false)
 	}
-	turn, busy, err := s.parts.Intents.Promote(ctx, cmd.OperationID, held.Receipt, capture, held.Prompt)
+	promoteResult, err := s.parts.Intents.Promote(ctx, peerport.PromoteParams{
+		Operation: cmd.OperationID,
+		Receipt:   held.Receipt,
+		Capture:   capture,
+		Prompt:    held.Prompt,
+	})
+	busy := promoteResult != nil && promoteResult.Busy
 	if err != nil || busy {
 		return nil, read.StartFailure(err, busy)
 	}
 	return &Started{
-		Turn:    turn,
+		Turn:    promoteResult.Turn,
 		Capture: capture,
 	}, nil
 }
 
 func (s submission) choose(cmd SubmitCommand, account string) (selection.Capture, error) {
-	chosen, err := s.parts.Models.Resolve(cmd.Policy, cmd.Request, cmd.Profiles, account)
+	chosen, err := s.parts.Models.Resolve(capabilityport.ResolveParams{
+		Policy:    cmd.Policy,
+		Requested: cmd.Request,
+		Profiles:  cmd.Profiles,
+		AccountID: account,
+	})
 	if err != nil {
 		return selection.Capture{}, err
 	}

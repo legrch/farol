@@ -86,7 +86,7 @@ func main() {
 	records := make([]stored, 0, 33)
 	for i := 1; i <= 33; i++ {
 		text := fmt.Sprintf("Synthetic stored reply %02d\n<script>plain text only</script>\nOutcome remains unconfirmed. ✓", i)
-		q := repoport.RetainRequest{
+		q := repoport.RetainParams{
 			Binding: turn.TurnBinding{
 				ProfileID:         profileID,
 				BackendGeneration: generation,

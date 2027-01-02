@@ -13,5 +13,10 @@ import (
 // composition supplies non-panicking adapters, never typed nils.
 type TaskModelCatalogueDecoder interface {
 	DecodeCatalogue([]byte) (codex.RuntimeCatalogue, error)
-	ModelOrder(configJSON []byte, harness string) ([]string, error)
+	ModelOrder(ModelOrderParams) ([]string, error)
+}
+
+type ModelOrderParams struct {
+	ConfigJSON []byte
+	Harness    string
 }

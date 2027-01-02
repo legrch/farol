@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
@@ -65,9 +66,12 @@ func (h *stuck) Entry(name string) codex.Entry {
 	return h.recorded.Entry(name)
 }
 
-func (h *stuck) Resolve(name string) (string, codex.Refusal) {
+func (h *stuck) Resolve(name string) *clientport.ResolveResult {
 	if h.held("resolve", name) {
-		return "", codex.Unreadable
+		return &clientport.ResolveResult{
+			Path:    "",
+			Refusal: codex.Unreadable,
+		}
 	}
 	return h.recorded.Resolve(name)
 }
@@ -237,7 +241,9 @@ type panicking struct {
 	*recorded
 }
 
-func (panicking) Resolve(string) (string, codex.Refusal) { panic("resolve") }
+func (panicking) Resolve(string) *clientport.ResolveResult {
+	panic("resolve")
+}
 
 func TestDiscoverKeepsThePanicOfAReadItWaitsFor(t *testing.T) {
 	r := one(signed)

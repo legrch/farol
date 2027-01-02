@@ -148,20 +148,24 @@ func (c *Capability) step(ctx context.Context, ch change) (next operation.Record
 		defer c.release(held)
 		hold = held
 	}
-	held, found, err := c.parts.Records.Load(ctx)
-	if err == nil && ch.preview && hold == nil && found && held.Phase == operation.Prepared {
+	stored, err := c.parts.Records.FindRecord(ctx)
+	if err == nil && ch.preview && hold == nil && stored != nil && stored.Phase == operation.Prepared {
 		taken, excluded := c.exclude(ctx)
 		if excluded != nil {
 			return none, false, excluded
 		}
 		defer c.release(taken)
 		hold = taken
-		held, found, err = c.parts.Records.Load(ctx)
+		stored, err = c.parts.Records.FindRecord(ctx)
 	}
 	if err != nil {
 		return none, false, unread(err)
 	}
-	next, write, err := ch.rule(held, found, c.parts.Clock.Now())
+	var held operation.Record
+	if stored != nil {
+		held = *stored
+	}
+	next, write, err := ch.rule(held, stored != nil, c.parts.Clock.Now())
 	if err != nil {
 		return none, false, err
 	}
@@ -183,10 +187,11 @@ func (c *Capability) step(ctx context.Context, ch change) (next operation.Record
 // exclude takes the admission lease. A lease that cannot be used
 // admits nothing.
 func (c *Capability) exclude(ctx context.Context) (clientport.Hold, error) {
-	held, busy, err := c.parts.Lease.Acquire(ctx)
-	if err != nil || busy {
+	acquireResult, err := c.parts.Lease.Acquire(ctx)
+	if err != nil || acquireResult.Busy {
 		return nil, errExcluded
 	}
+	held := acquireResult.Hold
 	if held.Verify() != nil {
 		c.release(held)
 		return nil, errExcluded

@@ -33,10 +33,11 @@ func (s *Service) Open(ctx context.Context, cmd OpenCommand) (*OpenResult, error
 	case s.parts.Repository == nil:
 		return nil, errUnready
 	}
-	held, busy, err := s.parts.Repository.Own(ctx)
-	if err != nil || busy {
+	ownResult, err := s.parts.Repository.Own(ctx)
+	if err != nil || ownResult.Busy {
 		return nil, errUnready
 	}
+	held := ownResult.Owned
 	s.held = held
 	state, err := s.load(ctx, cmd.Cancellations)
 	if err != nil {
@@ -52,15 +53,19 @@ func (s *Service) Open(ctx context.Context, cmd OpenCommand) (*OpenResult, error
 // load restores the owned file. What it returns is durably stored.
 func (s *Service) load(ctx context.Context, results []turn.Cancellation) (conversation.Registry, error) {
 	var state conversation.Registry
-	loaded, found, err := s.held.Load(ctx)
+	stored, err := s.held.FindStored(ctx)
+	var loaded conversation.Stored
+	if stored != nil {
+		loaded = *stored
+	}
 	// A stored identity that could only be answered as another one is as
 	// unreadable as a broken file.
 	if err != nil || !portable(loaded) {
 		return state, errUnready
 	}
 	s.stored = nil
-	if found {
-		if state, err = state.Restore(loaded, results...); err != nil {
+	if stored != nil {
+		if state, err = state.Rehydrate(loaded, results...); err != nil {
 			return state, errUnready
 		}
 		s.stored = &loaded
@@ -69,7 +74,7 @@ func (s *Service) load(ctx context.Context, results []turn.Cancellation) (conver
 		return state, s.write(ctx, restored, nil)
 	}
 	// What can be read may be what a failed directory sync left.
-	if found && s.held.Confirm(ctx, repoport.ConfirmParams{
+	if stored != nil && s.held.Confirm(ctx, repoport.ConfirmParams{
 		Next:     loaded,
 		Previous: nil,
 	}) != nil {

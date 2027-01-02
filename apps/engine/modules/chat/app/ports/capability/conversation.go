@@ -38,8 +38,13 @@ type LiveConversation interface {
 	Events(ctx context.Context, after uint64) ([]stream.Frame, error)
 	// AcknowledgeResult checks the original recipient before delivery.
 	// Neither acknowledgement classifies its errors as retryable.
-	AcknowledgeResult(ctx context.Context, binding turn.TurnBinding, resultID string) error
+	AcknowledgeResult(context.Context, AcknowledgeResultParams) error
 	AcknowledgeFrame(ctx context.Context, sequence uint64) (stream.AckStatus, error)
+}
+
+type AcknowledgeResultParams struct {
+	Binding  turn.TurnBinding
+	ResultID string
 }
 
 // Conversations admits turns and gives them their pages.
@@ -51,10 +56,10 @@ type Conversations interface {
 	// Create admits the first turn of a new conversation, with no Send guard.
 	Create(context.Context, conversation.Input) (LiveConversation, error)
 	// CreateAuthorized does so under the guard of its every Send.
-	CreateAuthorized(context.Context, conversation.Input, SendAuthorization) (LiveConversation, error)
+	CreateAuthorized(context.Context, CreateAuthorizedParams) (LiveConversation, error)
 	// Follow admits the turn after previous, which keeps the guard of previous. A
 	// previous turn of another owner is refused.
-	Follow(ctx context.Context, previous LiveConversation, input conversation.Input) (LiveConversation, error)
+	Follow(context.Context, FollowParams) (LiveConversation, error)
 	// PrepareNext gives the oldest queued turn a page and names it. With
 	// client.ErrNotHandedOut the named turn has ended: no page was asked for it.
 	// ErrFull and ErrBusy name no turn: nothing was reserved. After any other error
@@ -62,11 +67,26 @@ type Conversations interface {
 	PrepareNext(ctx context.Context, deadline uint64) (*turn.TurnBinding, error)
 }
 
+type CreateAuthorizedParams struct {
+	Input         conversation.Input
+	Authorization SendAuthorization
+}
+
+type FollowParams struct {
+	Previous LiveConversation
+	Input    conversation.Input
+}
+
 // ReadTurns admits the bare turn of a read intent.
 type ReadTurns interface {
 	// Admit opens a turn that nothing queues. No error is classified, and without
 	// a turn one may still have been written.
-	Admit(ctx context.Context, binding turn.TurnBinding, digest string) (ReadTurn, error)
+	Admit(context.Context, AdmitParams) (ReadTurn, error)
+}
+
+type AdmitParams struct {
+	Binding turn.TurnBinding
+	Digest  string
 }
 
 // ReadTurn is one admitted read intent: its turn's live owner until it is staged
@@ -76,11 +96,16 @@ type ReadTurn interface {
 	// Stage binds input and the Send guard to the turn, and writes nothing: after
 	// an error there is no staged turn and the bare one stands. An exact repeat
 	// returns the same turn.
-	Stage(ctx context.Context, input conversation.Input, authorization SendAuthorization) (StagedTurn, error)
+	Stage(context.Context, StageParams) (StagedTurn, error)
 	// Withdraw cancels and acknowledges a turn that was never staged. After an
 	// error a write may have been made, and it is not repeated as a new
 	// cancellation; a repeat after a known withdrawal only observes it.
 	Withdraw(context.Context) error
+}
+
+type StageParams struct {
+	Input         conversation.Input
+	Authorization SendAuthorization
 }
 
 // StagedTurn is a turn that its consumer has not confirmed yet.

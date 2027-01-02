@@ -95,7 +95,7 @@ func TestSourceOnlyRefusalBeforeWriteSettlesInJournal(t *testing.T) {
 			}) {
 				t.Fatalf("refusal did not settle: %+v", receipt)
 			}
-			snapshot, err := route.Read(ctx, "task-exact")
+			snapshot, err := route.FindTask(ctx, "task-exact")
 			if err != nil || snapshot.Pending != "" {
 				t.Fatal("refused operation left pending", snapshot, err)
 			}

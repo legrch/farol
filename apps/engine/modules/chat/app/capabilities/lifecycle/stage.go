@@ -13,24 +13,24 @@ import (
 
 // Stage binds the guard to the original bare admission. Only Confirm can
 // queue it after the consumer has finished its own checks.
-func (h *handle) Stage(ctx context.Context, input conversation.Input, authorization capabilityport.SendAuthorization) (capabilityport.StagedTurn, error) {
-	if authorization == nil {
+func (h *handle) Stage(ctx context.Context, params capabilityport.StageParams) (capabilityport.StagedTurn, error) {
+	if params.Authorization == nil {
 		return nil, domain.ErrLifecycleInvalid
 	}
 	if h == nil || h.owner == nil || ctx == nil {
 		return nil, domain.ErrLifecycleInvalid
 	}
 	s := h.owner
-	if input.Binding != h.fixed {
+	if params.Input.Binding != h.fixed {
 		return nil, domain.ErrLifecycleMismatch
 	}
 	target := conversation.Target{
 		Mode:       conversation.NewSaved,
-		Required:   input.Required,
-		Selection:  input.Selection,
-		Resolution: input.Resolution,
+		Required:   params.Input.Required,
+		Selection:  params.Input.Selection,
+		Resolution: params.Input.Resolution,
 	}
-	if !target.Valid() || len(input.Prompt) == 0 || len(input.Prompt) > promptBytesLimit || !utf8.ValidString(input.Prompt) {
+	if !target.Valid() || len(params.Input.Prompt) == 0 || len(params.Input.Prompt) > promptBytesLimit || !utf8.ValidString(params.Input.Prompt) {
 		return nil, domain.ErrLifecycleInvalid
 	}
 	if s.deps.ResultBytesLimit < OutputBytesLimit {
@@ -39,7 +39,7 @@ func (h *handle) Stage(ctx context.Context, input conversation.Input, authorizat
 	if s.deps.Browser == nil {
 		return nil, domain.ErrLifecycleUnavailable
 	}
-	digest, err := s.intentDigest(input.Binding, target, input.Prompt)
+	digest, err := s.intentDigest(params.Input.Binding, target, params.Input.Prompt)
 	if err != nil {
 		return nil, err
 	}
@@ -83,10 +83,10 @@ func (h *handle) Stage(ctx context.Context, input conversation.Input, authorizat
 	}
 	c := &liveConversation{
 		owner:             s,
-		input:             input,
+		input:             params.Input,
 		target:            target,
 		handle:            h,
-		sendAuthorization: authorization,
+		sendAuthorization: params.Authorization,
 	}
 	c.root = c
 	h.staged = &stagedConversation{

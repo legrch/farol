@@ -70,7 +70,7 @@ func TestObservedProducerToJournalAndScopedContract(t *testing.T) {
 		t.Fatal(created, err)
 	}
 	recorded := func() []task.ExecutionEvent {
-		op, err := j.Lookup(context.Background(), req.OperationID)
+		op, err := j.FindOperation(context.Background(), req.OperationID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -84,7 +84,7 @@ func TestObservedProducerToJournalAndScopedContract(t *testing.T) {
 	if next[0].Source != "provider_tool_receipt" || !next[0].HasExitCode || next[0].ExitCode != 0 || next[1].Source != "advisory_model" || next[2].CompletedSteps != 1 || next[2].PlanSteps != 2 {
 		t.Fatal(next)
 	}
-	op, _ := j.Lookup(context.Background(), req.OperationID)
+	op, _ := j.FindOperation(context.Background(), req.OperationID)
 	encoded, _ := json.Marshal(op.Events)
 	if strings.Contains(string(encoded), "PRIVATE_") || op.Events.LastSequence != 6 || op.Events.LastSource != 7 {
 		t.Fatal("private payload or bad dedup", string(encoded))
@@ -154,7 +154,7 @@ func TestObservedProducerRefMismatchAndUnknownPublicationNeverReplay(t *testing.
 			if len(f.seen("thread/start")) != 1 || len(f.seen("turn/start")) != 1 || f.launches.Load() != 1 {
 				t.Fatal("unknown retried")
 			}
-			op, _ := j.Lookup(context.Background(), req.OperationID)
+			op, _ := j.FindOperation(context.Background(), req.OperationID)
 			expected := 0
 			if mode == "conflict" {
 				expected = 1
@@ -172,7 +172,7 @@ func TestObservedProducerRefMismatchAndUnknownPublicationNeverReplay(t *testing.
 func TestObservedFollowupRetainsEarlyNewTurnAfterExactLineage(t *testing.T) {
 	c, f, old, d, fresh := observedFollowupSetup(t)
 	ctx := context.Background()
-	before, _ := old.Lookup(ctx, "event-dispatch")
+	before, _ := old.FindOperation(ctx, "event-dispatch")
 	beforeBytes, _ := json.Marshal(before)
 	f.beforeReply = func(q fixtureRequest, conn net.Conn, _ *bufio.Reader) error {
 		if q.method == "turn/start" {
@@ -190,34 +190,38 @@ func TestObservedFollowupRetainsEarlyNewTurnAfterExactLineage(t *testing.T) {
 		return nil
 	}
 	published := 0
-	receipt, err := c.DispatchObserved(ctx, d, func(ref task.Reference) error {
-		if ref != followupRef() {
-			t.Fatal("partial/parent follow-up lineage was published", ref)
-		}
-		op, _ := fresh.Lookup(ctx, d.Intent.OperationID)
-		if len(op.Events.Events) != 0 || op.Lineage != (task.Reference{}) {
-			t.Fatal("events escaped before new durable lineage", op)
-		}
-		c.eventMu.Lock()
-		if c.events == nil || len(c.events.queued) != 5 {
+	receipt, err := c.DispatchObserved(ctx, clientport.DispatchObservedParams{
+		Dispatch: d,
+		Progress: func(ref task.Reference) error {
+			if ref != followupRef() {
+				t.Fatal("partial/parent follow-up lineage was published", ref)
+			}
+			op, _ := fresh.FindOperation(ctx, d.Intent.OperationID)
+			if len(op.Events.Events) != 0 || op.Lineage != (task.Reference{}) {
+				t.Fatal("events escaped before new durable lineage", op)
+			}
+			c.eventMu.Lock()
+			if c.events == nil || len(c.events.queued) != 5 {
+				c.eventMu.Unlock()
+				t.Fatal("new-turn metadata was not staged before ACK")
+			}
+			encoded, _ := json.Marshal(c.events.queued)
 			c.eventMu.Unlock()
-			t.Fatal("new-turn metadata was not staged before ACK")
-		}
-		encoded, _ := json.Marshal(c.events.queued)
-		c.eventMu.Unlock()
-		if strings.Contains(string(encoded), "PRIVATE_") {
-			t.Fatal("private body entered pending queue")
-		}
-		published++
-		return fresh.Progress(ctx, repoport.ProgressParams{
-			OperationID: d.Intent.OperationID,
-			Lineage:     ref,
-		})
-	}, fresh.RecordEvent)
+			if strings.Contains(string(encoded), "PRIVATE_") {
+				t.Fatal("private body entered pending queue")
+			}
+			published++
+			return fresh.Progress(ctx, repoport.ProgressParams{
+				OperationID: d.Intent.OperationID,
+				Lineage:     ref,
+			})
+		},
+		Record: fresh.RecordEvent,
+	})
 	if err != nil || receipt.State != task.Known || receipt.Reference != followupRef() || published != 1 {
 		t.Fatal("early progress lost follow-up", receipt, err, published)
 	}
-	op, _ := fresh.Lookup(ctx, d.Intent.OperationID)
+	op, _ := fresh.FindOperation(ctx, d.Intent.OperationID)
 	if len(op.Events.Events) != 5 || op.Events.LastSequence != 5 || op.Events.LastSource != 5 {
 		t.Fatal("early compact facts lost or old events consumed sequence", op.Events)
 	}
@@ -232,7 +236,7 @@ func TestObservedFollowupRetainsEarlyNewTurnAfterExactLineage(t *testing.T) {
 	if op.Events.Events[1].Source != task.ToolReceiptEvidence || op.Events.Events[2].CompletedSteps != 1 || op.Events.Events[3].Source != task.AdvisoryEvidence {
 		t.Fatal("projection lost receipt/advisory distinction", op.Events)
 	}
-	after, _ := old.Lookup(ctx, "event-dispatch")
+	after, _ := old.FindOperation(ctx, "event-dispatch")
 	afterBytes, _ := json.Marshal(after)
 	if string(afterBytes) != string(beforeBytes) || !after.Settled || after.Receipt.Result != "source-only final" {
 		t.Fatal("old-turn traffic contaminated retained result", after)
@@ -258,12 +262,16 @@ func TestObservedFollowupRetiresOldRouteBeforeQualification(t *testing.T) {
 		}
 		return nil
 	}
-	r, err := c.DispatchObserved(context.Background(), d, func(ref task.Reference) error {
-		return fresh.Progress(context.Background(), repoport.ProgressParams{
-			OperationID: d.Intent.OperationID,
-			Lineage:     ref,
-		})
-	}, fresh.RecordEvent)
+	r, err := c.DispatchObserved(context.Background(), clientport.DispatchObservedParams{
+		Dispatch: d,
+		Progress: func(ref task.Reference) error {
+			return fresh.Progress(context.Background(), repoport.ProgressParams{
+				OperationID: d.Intent.OperationID,
+				Lineage:     ref,
+			})
+		},
+		Record: fresh.RecordEvent,
+	})
 	if err != nil || r.State != task.Known || r.Reference != followupRef() {
 		t.Fatal("late old route blocked selected follow-up", r, err)
 	}
@@ -273,7 +281,7 @@ func TestObservedFollowupPublicationFailuresStayUnknownWithoutReplay(t *testing.
 	for _, mode := range []string{"lineage", "lineage-after-persist", "event", "event-after-persist", "crossed-first", "crossed-last", "lost-ack", "overflow", "authority", "epoch"} {
 		t.Run(mode, func(t *testing.T) {
 			c, f, old, d, fresh := observedFollowupSetup(t)
-			before, _ := old.Lookup(context.Background(), "event-dispatch")
+			before, _ := old.FindOperation(context.Background(), "event-dispatch")
 			beforeBytes, _ := json.Marshal(before)
 			fresh.failEvent = mode == "event"
 			var denied atomic.Bool
@@ -319,29 +327,33 @@ func TestObservedFollowupPublicationFailuresStayUnknownWithoutReplay(t *testing.
 				return nil
 			}
 			calls := 0
-			r, err := c.DispatchObserved(context.Background(), d, func(ref task.Reference) error {
-				if mode == "lineage" {
-					return domain.ErrUnknown
-				}
-				if err := fresh.Progress(context.Background(), repoport.ProgressParams{
-					OperationID: d.Intent.OperationID,
-					Lineage:     ref,
-				}); err != nil {
-					return err
-				}
-				if mode == "lineage-after-persist" {
-					return domain.ErrUnknown
-				}
-				return nil
-			}, func(ctx context.Context, e task.ExecutionEvent) error {
-				calls++
-				if err := fresh.RecordEvent(ctx, e); err != nil {
-					return err
-				}
-				if mode == "event-after-persist" {
-					return domain.ErrUnknown
-				}
-				return nil
+			r, err := c.DispatchObserved(context.Background(), clientport.DispatchObservedParams{
+				Dispatch: d,
+				Progress: func(ref task.Reference) error {
+					if mode == "lineage" {
+						return domain.ErrUnknown
+					}
+					if err := fresh.Progress(context.Background(), repoport.ProgressParams{
+						OperationID: d.Intent.OperationID,
+						Lineage:     ref,
+					}); err != nil {
+						return err
+					}
+					if mode == "lineage-after-persist" {
+						return domain.ErrUnknown
+					}
+					return nil
+				},
+				Record: func(ctx context.Context, e task.ExecutionEvent) error {
+					calls++
+					if err := fresh.RecordEvent(ctx, e); err != nil {
+						return err
+					}
+					if mode == "event-after-persist" {
+						return domain.ErrUnknown
+					}
+					return nil
+				},
 			})
 			if err != nil || r.State != task.Uncertain {
 				t.Fatal("failed publication became known", r, err)
@@ -353,7 +365,7 @@ func TestObservedFollowupPublicationFailuresStayUnknownWithoutReplay(t *testing.
 			if calls != expectedCalls {
 				t.Fatal("invalid queue partially published", calls)
 			}
-			op, _ := fresh.Lookup(context.Background(), d.Intent.OperationID)
+			op, _ := fresh.FindOperation(context.Background(), d.Intent.OperationID)
 			expectedEvents := 0
 			if mode == "event-after-persist" {
 				expectedEvents = 1 // A lost publication ACK cannot erase a durable fact.
@@ -364,7 +376,11 @@ func TestObservedFollowupPublicationFailuresStayUnknownWithoutReplay(t *testing.
 			for _, id := range []string{d.Intent.OperationID, "different-follow-up"} {
 				next := d
 				next.Intent.OperationID = id
-				again, err := c.DispatchObserved(context.Background(), next, func(task.Reference) error { t.Fatal("late lineage replay"); return nil }, func(context.Context, task.ExecutionEvent) error { t.Fatal("late event replay"); return nil })
+				again, err := c.DispatchObserved(context.Background(), clientport.DispatchObservedParams{
+					Dispatch: next,
+					Progress: func(task.Reference) error { t.Fatal("late lineage replay"); return nil },
+					Record:   func(context.Context, task.ExecutionEvent) error { t.Fatal("late event replay"); return nil },
+				})
 				if err != nil || again.State != task.Uncertain {
 					t.Fatal("uncertainty allowed another effect", again, err)
 				}
@@ -372,7 +388,7 @@ func TestObservedFollowupPublicationFailuresStayUnknownWithoutReplay(t *testing.
 			if _, err := c.Supports(context.Background(), c.selection.Binding); !errors.Is(err, domain.ErrUnavailable) {
 				t.Fatal("unknown capability fence missing", err)
 			}
-			after, _ := old.Lookup(context.Background(), "event-dispatch")
+			after, _ := old.FindOperation(context.Background(), "event-dispatch")
 			afterBytes, _ := json.Marshal(after)
 			if string(afterBytes) != string(beforeBytes) {
 				t.Fatal("failure changed old retained result")

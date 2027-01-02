@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -97,10 +98,16 @@ func TestShortPagingBudgetLeavesFinalAnswerForAnotherObservation(t *testing.T) {
 		}
 		return f.response(q)
 	}
-	if seen, err := c.Observe(short, c.selection.Binding, completeRef()); err != domain.ErrUnknown || seen.Lifecycle.Terminal() || seen.Unreadable {
+	if seen, err := c.Observe(short, clientport.ObserveParams{
+		Binding: c.selection.Binding,
+		At:      completeRef(),
+	}); err != domain.ErrUnknown || seen.Lifecycle.Terminal() || seen.Unreadable {
 		t.Fatalf("short read settled the turn: %+v %v", seen, err)
 	}
-	seen, err := c.Observe(t.Context(), c.selection.Binding, completeRef())
+	seen, err := c.Observe(t.Context(), clientport.ObserveParams{
+		Binding: c.selection.Binding,
+		At:      completeRef(),
+	})
 	if err != nil || seen.Lifecycle != task.Completed || seen.Result != "source-only final" || len(f.seen("thread/items/list")) != 3 {
 		t.Fatal(seen, err)
 	}

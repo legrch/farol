@@ -38,14 +38,10 @@ func (h *harness) recordTerminal(ctx context.Context, in recovery.TerminalObserv
 	if reply == nil {
 		acknowledge = nil
 	}
-	result, err := For(h.service(), acknowledge).RecordTerminal(ctx, RecordTerminalCommand{
+	return For(h.service(), acknowledge).RecordTerminal(ctx, RecordTerminalCommand{
 		Profile:     profile,
 		Observation: in,
 	})
-	if (result == nil) == (err == nil) {
-		panic("Record returned both or neither")
-	}
-	return err
 }
 
 func TestRecordObservesTheTerminalThenRepliesWhileTheStoreIsOpen(t *testing.T) {
@@ -223,12 +219,15 @@ func TestRecordWithoutAClockRefusesBeforeAnyEffect(t *testing.T) {
 	h := &harness{}
 	service := h.service()
 	service.deps.Now = nil
-	result, err := For(service, func(recovery.Acknowledgement) error { t.Fatal("replied"); return nil }).RecordTerminal(context.Background(), RecordTerminalCommand{
+	err := For(service, func(recovery.Acknowledgement) error {
+		t.Fatal("replied")
+		return nil
+	}).RecordTerminal(context.Background(), RecordTerminalCommand{
 		Profile:     profile,
 		Observation: observation(),
 	})
-	if result != nil || !errors.Is(err, domain.ErrHandoffInvalid) {
-		t.Fatal(result, err)
+	if !errors.Is(err, domain.ErrHandoffInvalid) {
+		t.Fatal(err)
 	}
 	requireEvents(t, h)
 }

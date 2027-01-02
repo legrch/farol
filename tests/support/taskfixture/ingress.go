@@ -21,6 +21,8 @@ import (
 	"testing"
 	"time"
 
+	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
+
 	admissioncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	repoport "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
@@ -521,7 +523,7 @@ func TaskIngressTestSetupProfile(t *testing.T, drop bool, profile string, option
 		}
 	})
 	store := &TaskRuntimeTestMemory{Ops: map[string]repoport.OperationRecord{}}
-	owner, err := admissioncap.New(store, "task", &atomic.Pointer[task.Standing]{})
+	owner, err := admissioncap.New(store, "task", &taskrepo.Standing{})
 	if err != nil {
 		t.Fatal(err)
 	}

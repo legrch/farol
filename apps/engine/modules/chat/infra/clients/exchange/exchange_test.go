@@ -189,7 +189,7 @@ func TestBrowserExchangeClassifiesRefusals(t *testing.T) {
 		late.DeadlineMillis = uint64(time.Now().Add(deadline).UnixMilli())
 		_, err = b.Exchange(context.Background(), late)
 		browserError(t, err, "browser_deadline_invalid")
-		_, err = b.Next(context.Background(), late.DeadlineMillis)
+		_, err = b.FindNext(context.Background(), late.DeadlineMillis)
 		browserError(t, err, "browser_deadline_invalid")
 	}
 	browserError(t, complete(b, wire.BrowserReply{

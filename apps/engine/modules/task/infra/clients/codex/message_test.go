@@ -559,14 +559,22 @@ func TestSourceOnlyMessageCompletionAfterACKIsNotRollbackOrResult(t *testing.T) 
 func TestSourceOnlyMessageKeepsOriginalObservedDispatch(t *testing.T) {
 	c, f := newMessageFixture(t)
 	var events []task.ExecutionEvent
-	created, err := c.DispatchObserved(context.Background(), dispatch(c.selection, "original-create"), func(task.Reference) error { return nil }, func(_ context.Context, e task.ExecutionEvent) error { events = append(events, e); return nil })
+	created, err := c.DispatchObserved(context.Background(), clientport.DispatchObservedParams{
+		Dispatch: dispatch(c.selection, "original-create"),
+		Progress: func(task.Reference) error { return nil },
+		Record:   func(_ context.Context, e task.ExecutionEvent) error { events = append(events, e); return nil },
+	})
 	if err != nil || created.State != task.Known {
 		t.Fatal(created, err)
 	}
 	original := c.events
-	steered, err := c.DispatchObserved(context.Background(), messageDispatch(c.selection, "observed-steer"), func(task.Reference) error { return nil }, func(context.Context, task.ExecutionEvent) error {
-		t.Error("steer replaced original event owner")
-		return nil
+	steered, err := c.DispatchObserved(context.Background(), clientport.DispatchObservedParams{
+		Dispatch: messageDispatch(c.selection, "observed-steer"),
+		Progress: func(task.Reference) error { return nil },
+		Record: func(context.Context, task.ExecutionEvent) error {
+			t.Error("steer replaced original event owner")
+			return nil
+		},
 	})
 	if err != nil || steered.State != task.Known || c.events != original {
 		t.Fatal("message replaced original dispatch event sink", steered, err)

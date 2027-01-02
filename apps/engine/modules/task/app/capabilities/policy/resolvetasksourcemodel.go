@@ -13,7 +13,10 @@ func (c *Capability) ResolveTaskSourceModel(ctx context.Context, raw []byte) (ca
 	if ctx == nil || ctx.Err() != nil || c == nil {
 		return capabilityport.TaskSourceModelResolution{}, domain.ErrUnavailable
 	}
-	resolved, err := c.Resolve(ctx, raw, []byte(`{"harness":"codex"}`))
+	resolved, err := c.Resolve(ctx, capabilityport.ResolveParams{
+		Config:    raw,
+		Selection: []byte(`{"harness":"codex"}`),
+	})
 	if ctx.Err() != nil || err != nil {
 		return capabilityport.TaskSourceModelResolution{}, domain.ErrUnavailable
 	}

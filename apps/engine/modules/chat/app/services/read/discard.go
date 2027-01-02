@@ -22,7 +22,7 @@ type DiscardResult struct {
 // withdrawal that was not confirmed may be asked about again: the intent's owner
 // withdraws it once and answers every later question from what it knows.
 func (s *Service) Discard(ctx context.Context, cmd DiscardCommand) (*DiscardResult, error) {
-	held, err := s.parts.Previews.Take()
+	held, err := s.parts.Previews.FindAndHold()
 	if err == domain.ErrPreviewBusy {
 		return &DiscardResult{
 			ID:   cmd.ID,

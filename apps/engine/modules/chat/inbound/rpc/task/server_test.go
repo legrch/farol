@@ -48,8 +48,11 @@ var ctx = context.Background()
 
 type silent struct{}
 
-func (silent) Observe(context.Context) (bool, <-chan struct{}, error) {
-	return false, make(chan struct{}), nil
+func (silent) Observe(context.Context) (*peerport.ObserveResult, error) {
+	return &peerport.ObserveResult{
+		Unknown: false,
+		Changed: make(chan struct{}),
+	}, nil
 }
 
 func (silent) Println(...any) {}
@@ -63,7 +66,7 @@ type later struct {
 func (l *later) Now() time.Time { return l.Client.Now().Add(l.by) }
 
 // served are the methods over prepared, opened as boot does.
-func served(t *testing.T, ready *tasksvc.Service) map[string]envelope.Method {
+func served(t *testing.T, ready tasks) map[string]envelope.Method {
 	t.Helper()
 	mapping := Mapping{
 		Record: operationrpc.Message,
@@ -84,10 +87,12 @@ func served(t *testing.T, ready *tasksvc.Service) map[string]envelope.Method {
 // of a temporary state directory. A second host over one directory is the next
 // core.
 type host struct {
-	t       *testing.T
-	state   string
-	clock   *later
-	ledger  *operationsvc.Service
+	t      *testing.T
+	state  string
+	clock  *later
+	ledger interface {
+		Read(context.Context, operationsvc.ReadQuery) (*operationsvc.ReadResult, error)
+	}
 	methods map[string]envelope.Method
 }
 

@@ -12,7 +12,12 @@ import (
 // returns CandidateStale before execution. Both runs use bounded time and
 // output and an empty home. Failures are *domain.CodexFailure.
 type CodexPick interface {
-	Pick(ctx context.Context, name string, expected *codex.Expected) (codex.Probed, error)
+	Pick(context.Context, PickParams) (codex.Probed, error)
+}
+
+type PickParams struct {
+	Name     string
+	Expected *codex.Expected
 }
 
 // CodexHost is one running Codex: the executable whose bytes were proven, the

@@ -29,7 +29,7 @@ const (
 	Unavailable    Readiness = "unavailable"
 )
 
-type PrepareResponse struct {
+type PrepareResult struct {
 	Saved     bool
 	Readiness Readiness
 	Binding   turn.Binding
@@ -44,7 +44,7 @@ const (
 	SendUnknown SendStatus = "unknown"
 )
 
-type SendResponse struct {
+type SendResult struct {
 	VerificationID string
 	Binding        turn.Binding
 	Status         SendStatus
@@ -57,9 +57,9 @@ type SendResponse struct {
 // Observe is bounded/read-only. Lost Send replies are never permission to resend.
 // The adapter must enforce size, sequence, exact binding and deadline bounds at IO.
 type Browser interface {
-	Prepare(browser.PrepareCommand) (*PrepareResponse, error)
+	Prepare(browser.PrepareCommand) (*PrepareResult, error)
 	// VerifySend proves the page, selection and intent that one Send is bound to.
 	VerifySend(browser.VerifySendCommand) (*browser.SendVerification, error)
-	Send(browser.SendCommand) (*SendResponse, error)
+	Send(browser.SendCommand) (*SendResult, error)
 	Observe(browser.ObserveCommand) (*browser.ObserveResponse, error)
 }

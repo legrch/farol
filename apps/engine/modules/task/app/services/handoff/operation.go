@@ -3,6 +3,7 @@ package handoff
 import (
 	"context"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -31,14 +32,17 @@ func (s *Service) Operation(ctx context.Context, q OperationQuery) (*OperationRe
 		if !task.ID(q.OperationID) {
 			return nil, domain.ErrInvalid
 		}
-		op, err := one.Journal.Lookup(ctx, q.OperationID)
+		op, err := one.Journal.FindOperation(ctx, q.OperationID)
 		if err != nil {
 			return nil, domain.ErrUnknown
 		}
 		if op == nil || !one.own(op.Intent.Binding, op.Intent.Parent, op.Intent.Admission) {
 			return nil, task.Absent(one.Journal.Fenced())
 		}
-		reader, err := one.Access.Reading(ctx, one.by, op.Intent.Binding)
+		reader, err := one.Access.Reading(ctx, capabilityport.ReadingParams{
+			Party:   one.by,
+			Binding: op.Intent.Binding,
+		})
 		if err != nil {
 			return nil, one.concealed(err)
 		}

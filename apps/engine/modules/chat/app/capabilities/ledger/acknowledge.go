@@ -49,12 +49,15 @@ func (c *Capability) delivery(ctx context.Context, id string) (held operation.Re
 	if !c.shared.writable {
 		return operation.Record{}, false, ErrUnavailable
 	}
-	held, found, err = c.parts.Records.Load(ctx)
+	stored, err := c.parts.Records.FindRecord(ctx)
 	if err != nil {
 		return operation.Record{}, false, unread(err)
 	}
-	if found && held.ID != id {
+	if stored == nil {
+		return operation.Record{}, false, nil
+	}
+	if stored.ID != id {
 		return operation.Record{}, false, domain.ErrOperationNotFound
 	}
-	return held, found, nil
+	return *stored, true, nil
 }

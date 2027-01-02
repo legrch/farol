@@ -16,7 +16,7 @@ var closing = invocation.Call[wire.CoreFreshClose, *chatv1.SessionClosed]{
 
 // Close drains the session of an admitted request.
 func (s *Server) Close(ctx context.Context, _ *chatv1.SessionCloseRequest) (*chatv1.SessionClosed, error) {
-	if _, err := s.owner.Close(ctx, sessionsvc.CloseCommand{}); err != nil {
+	if err := s.owner.Close(ctx, sessionsvc.CloseCommand{}); err != nil {
 		return nil, err
 	}
 	return &chatv1.SessionClosed{Drained: true}, nil
@@ -29,7 +29,7 @@ func (s *Server) Close(ctx context.Context, _ *chatv1.SessionCloseRequest) (*cha
 // own rule.
 func drained(owner Owner) invocation.Served {
 	return closing.Effect(refusal).Invalid(func(ctx context.Context, _ envelope.Request) (*envelope.Outcome, error) {
-		_, err := owner.Close(ctx, sessionsvc.CloseCommand{Malformed: true})
+		err := owner.Close(ctx, sessionsvc.CloseCommand{Malformed: true})
 		return refusal(err)
 	}).Beside()
 }

@@ -7,7 +7,6 @@ import (
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 )
 
 // WithCurrent checks the exact private grant under the same owner's Gate. Caller
@@ -18,8 +17,8 @@ import (
 // it must not reacquire an earlier gate. This cannot attest later provider work.
 // Callback errors are classified, never disclose callback/input content, and
 // imply no success. Recheck cancellation/current/time even after callback failure.
-func (g *grant) WithCurrent(ctx context.Context, scope account.Scope, approvalID string, observation approval.AccountObservation, inspect func(account.Approval) error) error {
-	if g == nil || g.owner == nil || g.owner.gate == nil || ctx == nil || inspect == nil || !validScope(scope) || !validID(approvalID) {
+func (g *grant) WithCurrent(ctx context.Context, params capabilityport.WithCurrentParams, inspect func(account.Approval) error) error {
+	if g == nil || g.owner == nil || g.owner.gate == nil || ctx == nil || inspect == nil || !validScope(params.Scope) || !validID(params.ApprovalID) {
 		return domain.ErrApprovalInvalid
 	}
 	s := g.owner
@@ -28,13 +27,13 @@ func (g *grant) WithCurrent(ctx context.Context, scope account.Scope, approvalID
 	if err := s.ready(ctx); err != nil {
 		return err
 	}
-	if err := g.current(scope, approvalID); err != nil {
+	if err := g.current(params.Scope, params.ApprovalID); err != nil {
 		return err
 	}
-	if err := s.fresh(observation); err != nil {
+	if err := s.fresh(params.Observation); err != nil {
 		return err
 	}
-	if observation.PrincipalKey != g.approval.PrincipalKey {
+	if params.Observation.PrincipalKey != g.approval.PrincipalKey {
 		return domain.ErrApprovalMismatch
 	}
 	if err := s.ready(ctx); err != nil {
@@ -44,10 +43,10 @@ func (g *grant) WithCurrent(ctx context.Context, scope account.Scope, approvalID
 	if err := s.ready(ctx); err != nil {
 		return err
 	}
-	if err := g.current(scope, approvalID); err != nil {
+	if err := g.current(params.Scope, params.ApprovalID); err != nil {
 		return err
 	}
-	if err := s.fresh(observation); err != nil {
+	if err := s.fresh(params.Observation); err != nil {
 		return err
 	}
 	if err := s.ready(ctx); err != nil {

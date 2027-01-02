@@ -21,7 +21,6 @@ import (
 	turncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
@@ -55,9 +54,11 @@ func OpenProfile(qualified *profile.Qualified, peer wire.Context, owner string, 
 		BackendGeneration: peer.BackendGeneration,
 		Bound:             func() bool { return parentpeer.Bound(peer, owner, chat, envelope.ValidateValue, envelope.ValidID) },
 		Journal: &admissioncap.Profile{
-			Journal:     journal,
-			Retire:      journal.Close,
-			NewStanding: func() clientport.AdmissionStanding { return &atomic.Pointer[task.Standing]{} },
+			Journal: journal,
+			Retire:  journal.Close,
+			NewStanding: func() clientport.AdmissionStanding {
+				return &taskrepo.Standing{}
+			},
 		},
 		Clients: clients,
 		Turns:   turns,

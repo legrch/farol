@@ -92,28 +92,23 @@ type Failure struct {
 
 func (f *Failure) Error() string { return f.Code }
 
-// checker is what this contract asks of the probe service.
-type checker interface {
+type probes interface {
 	Check(context.Context, probesvc.CheckQuery) (*probesvc.CheckResult, error)
 }
 
 // Server is the published check.
 type Server struct {
-	service checker
+	probes probes
 }
 
-// New publishes service. A nil one stays absent, so that Check refuses it.
-func New(service checker) *Server {
-	if service == (*probesvc.Service)(nil) {
-		return &Server{}
-	}
-	return &Server{service: service}
+func New(probes probes) *Server {
+	return &Server{probes: probes}
 }
 
 // Check runs the named file, bounded by ctx. Where ctx ends first the program has
 // ended when this answers.
 func (c *Server) Check(ctx context.Context, in Request) (*Response, error) {
-	if c == nil || c.service == nil || ctx == nil || ctx.Err() != nil {
+	if c == nil || c.probes == nil || ctx == nil || ctx.Err() != nil {
 		return nil, &Failure{Code: codex.ProbeFailed}
 	}
 	query := probesvc.CheckQuery{Path: in.ExecutablePath}
@@ -123,7 +118,7 @@ func (c *Server) Check(ctx context.Context, in Request) (*Response, error) {
 			SHA256: in.Expected.SHA256,
 		}
 	}
-	result, err := c.service.Check(ctx, query)
+	result, err := c.probes.Check(ctx, query)
 	if ctx.Err() != nil || err != nil || result == nil {
 		return nil, &Failure{Code: codex.ProbeFailed}
 	}

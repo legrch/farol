@@ -58,7 +58,7 @@ func TestFinishRetainsBeforePublicationAndMetadataNeverContainsText(t *testing.T
 		Code:    "COMPLETED",
 	}
 	answer := []byte("private answer bytes")
-	r.hook = func(request repoport.RetainRequest) {
+	r.hook = func(request repoport.RetainParams) {
 		expectUnavailable(t, h)
 		if request.Binding != h.fixed || request.Result != result || string(request.Payload) != string(answer) {
 			t.Fatal("wrong retention scope")
@@ -115,7 +115,7 @@ func TestRevocationWhileRetainingResultRejectsLateRetentionReply(t *testing.T) {
 	h := admit(t, s, "1")
 	binding := running(t, s, h)
 	entered, release := make(chan struct{}), make(chan struct{})
-	r.hook = func(repoport.RetainRequest) { close(entered); <-release }
+	r.hook = func(repoport.RetainParams) { close(entered); <-release }
 	writes := j.count()
 	done := make(chan error, 1)
 	go func() {
@@ -182,8 +182,8 @@ func TestConversationRetentionPreservesPartialFailureMetadata(t *testing.T) {
 			}
 			observeOK(t, c)
 			observeOK(t, c)
-			var captured repoport.RetainRequest
-			retained.hook = func(r repoport.RetainRequest) { captured = r }
+			var captured repoport.RetainParams
+			retained.hook = func(r repoport.RetainParams) { captured = r }
 			observeOK(t, c)
 			m := captured.Conversation
 			if captured.Result.Outcome != terminal.outcome || string(captured.Payload) != "partial output" ||
@@ -225,8 +225,8 @@ func TestNotSentRetentionKeepsSelectionWithoutInventingProviderTurns(t *testing.
 	s, b, _, retained := conversationOwner(t)
 	c, _ := createPrepared(t, s)
 	b.sendReplyFault = "not-sent"
-	var captured repoport.RetainRequest
-	retained.hook = func(r repoport.RetainRequest) { captured = r }
+	var captured repoport.RetainParams
+	retained.hook = func(r repoport.RetainParams) { captured = r }
 	if err := c.Send(context.Background(), 100); err != nil {
 		t.Fatal(err)
 	}

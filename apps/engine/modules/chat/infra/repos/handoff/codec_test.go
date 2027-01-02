@@ -79,7 +79,7 @@ func TestRepositoryRetirementBudgetReservesEveryLaterStage(t *testing.T) {
 		v.Snapshot.Identity.OperationID, v.Snapshot.Identity.TurnID = unique, unique
 		v.AcknowledgedRevision = math.MaxUint64 - 2 - uint64(index)
 		w.Turns = append(w.Turns, v)
-		raw, err := json.Marshal(*w)
+		raw, err := json.Marshal(stored(r).Receipt.Write)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -92,7 +92,7 @@ func TestRepositoryRetirementBudgetReservesEveryLaterStage(t *testing.T) {
 	if oversized.Receipt.Write.Turns == nil {
 		t.Fatal("fixture never reached retirement budget")
 	}
-	raw, err := json.Marshal(*w)
+	raw, err := json.Marshal(stored(r).Receipt.Write)
 	if err != nil || len(raw) < 1024*1024-16384 {
 		t.Fatal("fixture is not near retirement budget", len(raw), err)
 	}
@@ -119,7 +119,7 @@ func TestCodecNeverDispatchedRejectsUnsafePersistedProjection(t *testing.T) {
 	r := cancelledRecordFixture()
 	// Marshal bypasses encode's pre-publication policy to exercise decode itself.
 	r.Receipt.Write.Turns[0].Snapshot.SendIntent = true
-	raw, err := json.Marshal(r)
+	raw, err := json.Marshal(stored(r))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,6 +160,15 @@ func TestCodecRejectsNoncanonicalAndClosedUnknown(t *testing.T) {
 // until reached, and a retained turn keeps every witness.
 func TestHandoffRecordGoldenBytes(t *testing.T) {
 	const captured, consumed = `{"Version":1,"Stage":"ORIGIN_CAPTURED","Origin":"LIVE_OWNER_CALLBACK","Publication":{"Binding":{"ProfileID":"profile","BackendGeneration":"generation-1","BuildID":"build","HostLifetimeID":"host-1","ChildLaunchID":"child-1","ParentRoot":{"Device":1,"Inode":2,"OwnerUID":501},"ChatRoot":{"Device":1,"Inode":3,"OwnerUID":501}},"HandoffID":"handoff-1","ReceiptDigest":[9,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"Receipt":{"Write":{"Scope":{"ProfileID":"profile","BackendGeneration":"generation-1"},"Root":{"Device":1,"Inode":3,"OwnerUID":501},"PreviousRevision":0,"Revision":1,"Turns":[]},"PublicationDigest":[9,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"ACK":null,"Terminal":null,"Consumption":null}`, `{"Version":1,"Stage":"SUCCESSOR_CONSUMED","Origin":"LIVE_OWNER_CALLBACK","Publication":{"Binding":{"ProfileID":"profile","BackendGeneration":"generation-1","BuildID":"build","HostLifetimeID":"host-1","ChildLaunchID":"child-1","ParentRoot":{"Device":1,"Inode":2,"OwnerUID":501},"ChatRoot":{"Device":1,"Inode":3,"OwnerUID":501}},"HandoffID":"handoff-1","ReceiptDigest":[9,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"Receipt":{"Write":{"Scope":{"ProfileID":"profile","BackendGeneration":"generation-1"},"Root":{"Device":1,"Inode":3,"OwnerUID":501},"PreviousRevision":3,"Revision":4,"Turns":[{"Binding":{"ProfileID":"profile","BackendGeneration":"generation-1","OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":1,"ParticipantID":"participant","TurnID":"turn","OperationID":"operation","TurnGeneration":1},"Snapshot":{"Identity":{"ProfileID":"profile","OwnerID":"owner","SessionID":"session","TaskID":"task","TurnID":"turn","OperationID":"operation","Generation":1},"Phase":"cancelled","Reserved":false,"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"Bound":false,"Binding":{"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"Document":{"ProviderState":"","ViewID":"","ViewGeneration":0,"DocumentGeneration":0,"ConversationID":""}},"SendIntent":false,"Accepted":false,"DeltaCount":0,"LastSequence":0,"OutstandingCallID":"","HasResult":true,"Result":{"ID":"result","Outcome":"cancelled","Code":"NOT_DISPATCHED"},"DeliveryAcknowledged":true,"LifecycleSettled":true},"AcknowledgedRevision":3,"SettledRevision":0,"ReleasedRevision":0,"Quiescence":{"Binding":{"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"Document":{"ProviderState":"","ViewID":"","ViewGeneration":0,"DocumentGeneration":0,"ConversationID":""}},"ResultID":"","Sequence":0,"Confirmed":false},"Disposal":{"Reservation":{"Identity":{"ProfileID":"","OwnerID":"","SessionID":"","TaskID":"","TurnID":"","OperationID":"","Generation":0},"Ordinal":0,"Generation":0,"BackendGeneration":""},"ResultID":"","Confirmed":false}}]},"PublicationDigest":[9,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"ACK":{"Publication":{"Binding":{"ProfileID":"profile","BackendGeneration":"generation-1","BuildID":"build","HostLifetimeID":"host-1","ChildLaunchID":"child-1","ParentRoot":{"Device":1,"Inode":2,"OwnerUID":501},"ChatRoot":{"Device":1,"Inode":3,"OwnerUID":501}},"HandoffID":"handoff-1","ReceiptDigest":[9,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}},"Terminal":{"Publication":{"Binding":{"ProfileID":"profile","BackendGeneration":"generation-1","BuildID":"build","HostLifetimeID":"host-1","ChildLaunchID":"child-1","ParentRoot":{"Device":1,"Inode":2,"OwnerUID":501},"ChatRoot":{"Device":1,"Inode":3,"OwnerUID":501}},"HandoffID":"handoff-1","ReceiptDigest":[9,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"KnownACKDigest":[178,212,88,29,76,68,20,221,219,92,111,131,7,255,215,244,11,233,149,11,78,165,232,174,158,164,125,115,179,141,120,143],"Kind":"NORMAL_EXIT","StopMode":"GRACEFUL_STOP","ExitCode":0,"Signal":""},"Consumption":{"PreviousHostDrainConfirmed":true,"Next":{"ProfileID":"profile","BackendGeneration":"generation-2"},"NextBinding":{"ProfileID":"profile","BackendGeneration":"generation-2","BuildID":"build","HostLifetimeID":"host-2","ChildLaunchID":"child-2","ParentRoot":{"Device":1,"Inode":2,"OwnerUID":501},"ChatRoot":{"Device":1,"Inode":3,"OwnerUID":501}},"AttemptID":"attempt-2"}}`
+	for _, replacement := range []string{"", `,"UnknownRevision":0`} {
+		changed := strings.Replace(consumed, `,"SettledRevision":0`, replacement, 1)
+		if changed == consumed {
+			t.Fatal("missing turn in the stored fixture")
+		}
+		if _, err := decode([]byte(changed)); err == nil {
+			t.Fatal("accepted a missing or unknown turn field")
+		}
+	}
 	last := nextRecord(t, nextRecord(t, nextRecord(t, cancelledRecordFixture())))
 	for name, tc := range map[string]struct {
 		value handoff.Record

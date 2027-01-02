@@ -25,15 +25,21 @@ type Handout struct {
 // Mailbox is the other side of an Exchange: the desktop that drives the page takes
 // the commands from it and brings their replies.
 type Mailbox interface {
-	// Next waits for one command until the deadline, in milliseconds of the wall
+	// FindNext waits for one command until the deadline, in milliseconds of the wall
 	// clock. It is nil without an error when none came.
-	Next(ctx context.Context, deadlineMillis uint64) (*Handout, error)
+	FindNext(ctx context.Context, deadlineMillis uint64) (*Handout, error)
 	// Complete brings the one reply to a command that was handed out. The command
 	// is spent before the reply is read, so no other reply can correct this one.
-	Complete(id, kind string, body []byte) error
+	Complete(CompleteParams) error
 	// Discard spends the handed out command that an unreadable reply names. It
 	// reports whether there was such a command.
 	Discard(id string) bool
 	// Disconnect is the end of the pipe to the desktop. It cannot be reversed.
 	Disconnect()
+}
+
+type CompleteParams struct {
+	ID   string
+	Kind string
+	Body []byte
 }

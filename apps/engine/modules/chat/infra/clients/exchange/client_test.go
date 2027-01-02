@@ -125,7 +125,7 @@ func awaitBrowserCall(t *testing.T, done <-chan browserReplyResult) browserReply
 
 func nextBrowserCall(t *testing.T, b *Client) *clientport.Handout {
 	t.Helper()
-	call, err := b.Next(context.Background(), uint64(time.Now().Add(time.Second).UnixMilli()))
+	call, err := b.FindNext(context.Background(), uint64(time.Now().Add(time.Second).UnixMilli()))
 	if err != nil || call == nil {
 		t.Fatalf("missing command: %v", err)
 	}
@@ -133,7 +133,11 @@ func nextBrowserCall(t *testing.T, b *Client) *clientport.Handout {
 }
 
 func complete(b *Client, reply wire.BrowserReply) error {
-	return b.Complete(reply.CommandId, reply.Kind, reply.Body)
+	return b.Complete(clientport.CompleteParams{
+		ID:   reply.CommandId,
+		Kind: reply.Kind,
+		Body: reply.Body,
+	})
 }
 
 // browserDeadline passes after a set number of reads while no timer fires. The
@@ -266,7 +270,7 @@ func TestBrowserExchangeOfAClosedRuntimeIsNotAGonePage(t *testing.T) {
 // attach is the first poll of a desktop, which finds nothing.
 func attach(t *testing.T, b *Client) {
 	t.Helper()
-	if call, err := b.Next(context.Background(), uint64(time.Now().Add(100*time.Millisecond).UnixMilli())); call != nil || err != nil {
+	if call, err := b.FindNext(context.Background(), uint64(time.Now().Add(100*time.Millisecond).UnixMilli())); call != nil || err != nil {
 		t.Fatal(call, err)
 	}
 }

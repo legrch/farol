@@ -15,9 +15,9 @@ import (
 	"github.com/legrch/farol/pkg/limit"
 )
 
-// Load returns the saved record, or nil when there is none. It creates the
+// FindSavedConversation returns the saved record, or nil when there is none. It creates the
 // directory and changes nothing else: a file it cannot use stays as it is.
-func (r *Repo) Load(ctx context.Context) (*conversation.Record, error) {
+func (r *Repo) FindSavedConversation(ctx context.Context) (*conversation.Record, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

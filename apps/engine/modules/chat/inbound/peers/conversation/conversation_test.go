@@ -120,7 +120,7 @@ func runningTurn(t *testing.T) (*admissionpeer.Server, *served, *runningBrowser,
 }
 func observeTurn(t *testing.T, service *served) {
 	t.Helper()
-	if _, err := service.Observe(context.Background(), turnsvc.ObserveCommand{
+	if err := service.Observe(context.Background(), turnsvc.ObserveCommand{
 		Handle:         "handle",
 		DeadlineMillis: 100,
 	}); err != nil {
@@ -165,7 +165,7 @@ func TestARunningTurnAdmitsItsTaskAndRetainsItsExactAnswer(t *testing.T) {
 	if !reply.Complete || reply.Text != "Inspecting fixture; read result explained." || reply.Binding != toRetainBinding(bound) || reply.ProviderConversationID != "conversation" || reply.ProviderUserTurnID != "user" || reply.ProviderReplyID != "reply" {
 		t.Fatalf("result=%+v %v", reply, err)
 	}
-	request := repoport.RetainRequest{
+	request := repoport.RetainParams{
 		Binding: toRetainBinding(bound),
 		Result: turn.Result{
 			ID:      reply.ResultID,
@@ -224,7 +224,7 @@ func TestARunningTurnAdmitsItsTaskAndRetainsItsExactAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	observeTurn(t, service)
-	if _, err := service.Acknowledge(ctx, turnsvc.AcknowledgeCommand{
+	if err := service.Acknowledge(ctx, turnsvc.AcknowledgeCommand{
 		Handle:   "handle",
 		ResultID: reply.ResultID,
 	}); err != nil {

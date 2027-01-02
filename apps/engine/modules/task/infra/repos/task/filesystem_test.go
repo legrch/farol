@@ -174,7 +174,7 @@ func filesystemLaunch(t *testing.T, j *Filesystem, p task.Provider) task.Task {
 }
 func filesystemComplete(t *testing.T, j *Filesystem) task.Task {
 	t.Helper()
-	before, err := j.Read(filesystemCtx, "task")
+	before, err := j.FindTask(filesystemCtx, "task")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +209,7 @@ func TestFilesystemLogicUnknownPublicationFencesWrites(t *testing.T) {
 			}); !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal(err)
 			}
-			op, err := j.Lookup(filesystemCtx, i.OperationID)
+			op, err := j.FindOperation(filesystemCtx, i.OperationID)
 			if after {
 				if err != nil || op == nil || op.Settled {
 					t.Fatalf("retained: %+v %v", op, err)
@@ -217,7 +217,7 @@ func TestFilesystemLogicUnknownPublicationFencesWrites(t *testing.T) {
 			} else if !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal(err)
 			}
-			if _, err := j.Lookup(filesystemCtx, "new-key"); !errors.Is(err, domain.ErrUnknown) {
+			if _, err := j.FindOperation(filesystemCtx, "new-key"); !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal(err)
 			}
 			m.failBefore, m.failAfter, m.uncertain = false, false, false
@@ -275,13 +275,13 @@ func TestFilesystemLogicCorruptPartialAndUnknownFormat(t *testing.T) {
 func TestFilesystemLogicUnknownMarkerMissingAndClose(t *testing.T) {
 	j, m := filesystemFixture(t)
 	m.uncertain = true
-	if op, err := j.Lookup(filesystemCtx, "missing"); op != nil || !errors.Is(err, domain.ErrUnknown) {
+	if op, err := j.FindOperation(filesystemCtx, "missing"); op != nil || !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal(err)
 	}
 	if err := j.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := j.Read(filesystemCtx, "missing"); !errors.Is(err, domain.ErrUnavailable) {
+	if _, err := j.FindTask(filesystemCtx, "missing"); !errors.Is(err, domain.ErrUnavailable) {
 		t.Fatal(err)
 	}
 	if _, err := newFilesystem(&filesystemMemory{}, "dev"); !errors.Is(err, domain.ErrUnknown) {
@@ -305,7 +305,9 @@ type filesystemProvider struct {
 func (filesystemProvider) Supports(context.Context, task.Binding) (task.Capabilities, error) {
 	return task.Capabilities{Create: true}, nil
 }
-func (p filesystemProvider) DispatchObserved(_ context.Context, _ clientport.Dispatch, progress func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (p filesystemProvider) DispatchObserved(_ context.Context, input clientport.DispatchObservedParams) (task.Receipt, error) {
+	progress := input.Progress
+
 	if err := progress(p.ref); err != nil {
 		return task.Receipt{}, err
 	}
@@ -315,7 +317,7 @@ func (p filesystemProvider) DispatchObserved(_ context.Context, _ clientport.Dis
 		Lifecycle: task.Running,
 	}, nil
 }
-func (p filesystemProvider) Observe(context.Context, task.Binding, task.Reference) (clientport.Observation, error) {
+func (p filesystemProvider) Observe(context.Context, clientport.ObserveParams) (clientport.Observation, error) {
 	return clientport.Observation{
 		Reference: p.ref,
 		Lifecycle: task.Completed,
@@ -395,9 +397,9 @@ func TestFilesystemLogicReportsDamageFromMemoryAndKeepsIt(t *testing.T) {
 			}
 			saved := *m
 			c.damage(m)
-			_, _ = j.Read(filesystemCtx, "task")
+			_, _ = j.FindTask(filesystemCtx, "task")
 			*m = saved
-			if _, err := j.Read(filesystemCtx, "task"); err != nil && !errors.Is(err, domain.ErrUnknown) {
+			if _, err := j.FindTask(filesystemCtx, "task"); err != nil && !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal(err)
 			}
 			if !j.Fenced() || j.Unreadable() != c.unreadable {
@@ -415,7 +417,7 @@ type storedTask = task.Stored
 
 func restored(t *testing.T, s task.Stored) task.Task {
 	t.Helper()
-	v, err := task.Restore(s)
+	v, err := task.Rehydrate(s)
 	if err != nil {
 		t.Fatal(err)
 	}

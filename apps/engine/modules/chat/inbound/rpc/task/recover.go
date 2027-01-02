@@ -16,7 +16,7 @@ var recovery = invocation.Call[wire.ChatTaskRecover, *chatv1.TaskRecovered]{
 
 // Recover is asked once at the start of the app.
 func (s *Server) Recover(ctx context.Context, _ *chatv1.TaskRecover) (*chatv1.TaskRecovered, error) {
-	if _, err := s.tasks.Recover(ctx, tasksvc.RecoverCommand{}); err != nil {
+	if err := s.tasks.Recover(ctx, tasksvc.RecoverCommand{}); err != nil {
 		return nil, err
 	}
 	return &chatv1.TaskRecovered{}, nil

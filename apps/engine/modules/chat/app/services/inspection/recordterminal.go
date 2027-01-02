@@ -20,10 +20,6 @@ type RecordTerminalCommand struct {
 	Observation recovery.TerminalObservation
 }
 
-// RecordTerminalResult reports a durable terminal record whose reply the host
-// confirmed.
-type RecordTerminalResult struct{}
-
 // RecordTerminal never constructs a native runtime, a Chat owner, a provider or live
 // admission. The running build must be the retiring publication's. The
 // digests and the exit code are judged only after the handoff store opened.
@@ -33,24 +29,7 @@ type RecordTerminalResult struct{}
 // when the context's own timer has not fired yet, leaves it incomplete: it is
 // abandoned, which fences the store as unknown before it closes. A refused
 // record is not fenced; a service without a clock refuses before any effect.
-func (s Recorder) RecordTerminal(ctx context.Context, cmd RecordTerminalCommand) (*RecordTerminalResult, error) {
-	if err := s.record(ctx, cmd); err != nil {
-		return nil, err
-	}
-	return &RecordTerminalResult{}, nil
-}
-
-// Recorder binds the reply to one terminal observation.
-type Recorder struct {
-	service     *Service
-	acknowledge func(recovery.Acknowledgement) error
-}
-
-func For(s *Service, acknowledge func(recovery.Acknowledgement) error) Recorder {
-	return Recorder{s, acknowledge}
-}
-
-func (s Recorder) record(ctx context.Context, cmd RecordTerminalCommand) (result error) {
+func (s Recorder) RecordTerminal(ctx context.Context, cmd RecordTerminalCommand) (result error) {
 	if s.service.deps.Now == nil {
 		return domain.ErrHandoffInvalid
 	}
@@ -60,10 +39,11 @@ func (s Recorder) record(ctx context.Context, cmd RecordTerminalCommand) (result
 		return err
 	}
 	defer func() { result = errors.Join(result, qualified.Close()) }()
-	_, chat, err := qualified.Roots()
+	rootsResult, err := qualified.Roots()
 	if err != nil {
 		return err
 	}
+	chat := rootsResult.Chat
 	store, err := s.service.deps.Stores.Handoffs(ctx, repoport.HandoffsParams{
 		Profile: cmd.Profile,
 		Chat:    chat,
@@ -136,4 +116,17 @@ func (s Recorder) record(ctx context.Context, cmd RecordTerminalCommand) (result
 		}
 		return err
 	})
+}
+
+// Recorder binds the reply to one terminal observation.
+type Recorder struct {
+	service     *Service
+	acknowledge func(recovery.Acknowledgement) error
+}
+
+func For(s *Service, acknowledge func(recovery.Acknowledgement) error) Recorder {
+	return Recorder{
+		service:     s,
+		acknowledge: acknowledge,
+	}
 }

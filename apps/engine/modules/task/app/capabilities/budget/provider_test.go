@@ -16,7 +16,9 @@ type taskBudgetReadTest struct {
 	t    *testing.T
 }
 
-func (p *taskBudgetReadTest) Observe(ctx context.Context, _ task.Binding, ref task.Reference) (clientport.Observation, error) {
+func (p *taskBudgetReadTest) Observe(ctx context.Context, input clientport.ObserveParams) (clientport.Observation, error) {
+	ref := input.At
+
 	if ctx != p.want {
 		p.t.Fatal("observation context was replaced")
 	}
@@ -67,23 +69,30 @@ func TestTaskRequestBudgetPreservesObservationAndActualReceipt(t *testing.T) {
 		},
 	}
 	wrapped := taskBudgetTest().Provider(selected)
-	receipt, err := wrapped.DispatchObserved(ctx, clientport.Dispatch{Intent: task.Intent{OperationID: "create-1"}}, func(got task.Reference) error {
-		progressCalls++
-		if got != ref {
-			t.Fatal("original lineage changed")
-		}
-		return nil
-	}, func(got context.Context, _ task.ExecutionEvent) error {
-		eventCalls++
-		if got != callbackCtx {
-			t.Fatal("retained observation lifetime replaced")
-		}
-		return nil
+	receipt, err := wrapped.DispatchObserved(ctx, clientport.DispatchObservedParams{
+		Dispatch: clientport.Dispatch{Intent: task.Intent{OperationID: "create-1"}},
+		Progress: func(got task.Reference) error {
+			progressCalls++
+			if got != ref {
+				t.Fatal("original lineage changed")
+			}
+			return nil
+		},
+		Record: func(got context.Context, _ task.ExecutionEvent) error {
+			eventCalls++
+			if got != callbackCtx {
+				t.Fatal("retained observation lifetime replaced")
+			}
+			return nil
+		},
 	})
 	if receipt != actual || err != providerErr || dispatchCalls != 1 || progressCalls != 1 || eventCalls != 1 || ctx.Err() != nil {
 		t.Fatal("possible effect reclassified or callbacks/settlement lost", receipt, err)
 	}
-	observation, err := wrapped.Observe(readCtx, task.Binding{}, ref)
+	observation, err := wrapped.Observe(readCtx, clientport.ObserveParams{
+		Binding: task.Binding{},
+		At:      ref,
+	})
 	if err != nil || observation.Reference != ref {
 		t.Fatal(observation, err)
 	}
@@ -119,6 +128,8 @@ type taskBudgetObservedTest struct {
 	dispatch func(context.Context, clientport.Dispatch, func(task.Reference) error, func(context.Context, task.ExecutionEvent) error) (task.Receipt, error)
 }
 
-func (p *taskBudgetObservedTest) DispatchObserved(ctx context.Context, d clientport.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (p *taskBudgetObservedTest) DispatchObserved(ctx context.Context, input clientport.DispatchObservedParams) (task.Receipt, error) {
+	d, progress, record := input.Dispatch, input.Progress, input.Record
+
 	return p.dispatch(ctx, d, progress, record)
 }

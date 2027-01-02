@@ -9,17 +9,14 @@ import (
 // TurnFinder reads one exact thread for what became of a send whose reply was
 // lost, and sends nothing.
 //
-// NewTurn looks for the turn of a start. known names the thread and the last turn
-// known before that start was sent, or no turn when the thread had none.
-//
-// found says that the thread has exactly one turn past the known one and that the
-// lost start made it, and turnID names it only then. Not found is a complete,
+// FindNewTurn returns the ID of the only turn after Known if it proves
+// that the lost start made it. Nil means the client completed a
 // valid read without exactly one such turn. It never says that there will be
 // none: a server that accepted a start may run it at any later time. A read that
 // failed or could not be made is an error that wraps domain.ErrUnknown.
 //
-// Steered looks in one turn for a message that steered it. found says that a
-// user message of the turn has the ID. Not found is a read of the whole turn,
+// FindSteering returns the message ID when a
+// user message of the turn has the ID. Nil means a read of the whole turn,
 // or of as much of a longer one as the client ever reads, without it, which does
 // not say that Codex never had the message. A read that
 // failed, was cut short or could not be made is an error that wraps
@@ -34,7 +31,24 @@ import (
 // ID, which the journal stores before the send. Only a task without a Chat parent
 // carries one.
 type TurnFinder interface {
-	Lifecycle(ctx context.Context, binding task.Binding, turn task.Reference) (task.Lifecycle, error)
-	NewTurn(ctx context.Context, binding task.Binding, known task.Reference, messageID string) (turnID string, found bool, err error)
-	Steered(ctx context.Context, binding task.Binding, turn task.Reference, messageID string) (found bool, err error)
+	Lifecycle(context.Context, LifecycleParams) (task.Lifecycle, error)
+	FindNewTurn(context.Context, FindNewTurnParams) (*string, error)
+	FindSteering(context.Context, FindSteeringParams) (*string, error)
+}
+
+type LifecycleParams struct {
+	Binding task.Binding
+	Turn    task.Reference
+}
+
+type FindNewTurnParams struct {
+	Binding   task.Binding
+	Known     task.Reference
+	MessageID string
+}
+
+type FindSteeringParams struct {
+	Binding   task.Binding
+	Turn      task.Reference
+	MessageID string
 }

@@ -6,6 +6,8 @@
 package registry
 
 import (
+	"context"
+
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/netgex/rpc"
 
@@ -15,13 +17,27 @@ import (
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-// Server holds the one owner of the live tasks.
-type Server struct {
-	tasks *registrysvc.Service
+type tasks interface {
+	Admit(context.Context, registrysvc.AdmitCommand) (*registrysvc.AdmitResult, error)
+	Cancel(context.Context, registrysvc.CancelCommand) (*registrysvc.CancelResult, error)
+	Cancelled(context.Context, registrysvc.CancelledCommand) (*registrysvc.CancelledResult, error)
+	DeleteContext(context.Context, registrysvc.DeleteContextCommand) (*registrysvc.DeleteContextResult, error)
+	Drain(context.Context, registrysvc.DrainCommand) (*registrysvc.DrainResult, error)
+	Edit(context.Context, registrysvc.EditCommand) (*registrysvc.EditResult, error)
+	Observe(context.Context, registrysvc.ObserveCommand) (*registrysvc.ObserveResult, error)
+	Open(context.Context, registrysvc.OpenCommand) (*registrysvc.OpenResult, error)
+	Read(context.Context, registrysvc.ReadQuery) (*registrysvc.ReadResult, error)
+	RecoverContexts(context.Context, registrysvc.RecoverContextsCommand) (*registrysvc.RecoverContextsResult, error)
+	Remove(context.Context, registrysvc.RemoveCommand) (*registrysvc.RemoveResult, error)
+	Steps(context.Context, registrysvc.StepsQuery) (*registrysvc.StepsResult, error)
 }
 
-// New returns the server over tasks.
-func New(tasks *registrysvc.Service) *Server {
+// Server holds the one owner of the live tasks.
+type Server struct {
+	tasks tasks
+}
+
+func New(tasks tasks) *Server {
 	return &Server{tasks}
 }
 

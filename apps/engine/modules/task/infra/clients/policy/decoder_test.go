@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	policycap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/policy"
 	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
 )
@@ -21,7 +22,10 @@ func service() *policycap.Capability {
 }
 
 func resolved(s *policycap.Capability, config, selection []byte) policy.Resolution {
-	out, err := s.Resolve(context.Background(), config, selection)
+	out, err := s.Resolve(context.Background(), capabilityport.ResolveParams{
+		Config:    config,
+		Selection: selection,
+	})
 	if err != nil {
 		panic(err)
 	}
@@ -75,7 +79,7 @@ func TestRawWhitespaceBounds(t *testing.T) {
 	if r := resolved(s, []byte(defaultPolicy), []byte(exactRequest+" ")); r.Status != policy.SelectionInvalid {
 		t.Fatal(r)
 	}
-	if _, err := (policyclient.JSONDecoder{}).DecodePolicy([]byte(exactPolicy + " ")); err == nil {
+	if _, err := (policyclient.JSONDecoder{}).FindPolicy([]byte(exactPolicy + " ")); err == nil {
 		t.Fatal("decoder policy bound bypassed")
 	}
 	if _, err := (policyclient.JSONDecoder{}).DecodeSelection([]byte(exactRequest + " ")); err == nil {

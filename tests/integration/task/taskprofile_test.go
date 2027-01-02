@@ -129,14 +129,14 @@ func (o *taskProfileOrder) log(call string) {
 	o.calls = append(o.calls, call)
 }
 
-func (o *taskProfileOrder) Lookup(ctx context.Context, id string) (*repoport.OperationRecord, error) {
+func (o *taskProfileOrder) FindOperation(ctx context.Context, id string) (*repoport.OperationRecord, error) {
 	o.log("lookup")
-	return o.AdmissionJournal.Lookup(ctx, id)
+	return o.AdmissionJournal.FindOperation(ctx, id)
 }
 
-func (o *taskProfileOrder) Read(ctx context.Context, id string) (*repoport.Snapshot, error) {
+func (o *taskProfileOrder) FindTask(ctx context.Context, id string) (*repoport.Snapshot, error) {
 	o.log("read")
-	return o.AdmissionJournal.Read(ctx, id)
+	return o.AdmissionJournal.FindTask(ctx, id)
 }
 
 func (o *taskProfileOrder) Recheck(ctx context.Context, b task.Binding) error {

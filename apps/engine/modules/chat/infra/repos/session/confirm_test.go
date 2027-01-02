@@ -111,7 +111,12 @@ func TestConfirmsOnlyProvenOperations(t *testing.T) {
 	want("operation-2", true)
 
 	// A stored checkpoint alone cannot stand in for the accepted request.
-	active, found, err := s.Load(ctx, binding)
+	activePtr, err := s.FindSession(ctx, binding)
+	found := activePtr != nil
+	var active session.Session
+	if activePtr != nil {
+		active = *activePtr
+	}
 	check(t, err)
 	done, completed := active.Completed()
 	if !found || !completed {

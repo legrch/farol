@@ -20,16 +20,16 @@ type recordingPublisher struct {
 	acknowledged []handoff.ACK
 }
 
-func (p *recordingPublisher) Capture(ctx context.Context, b handoff.Binding, id string, origin repoport.CleanRetirement) (*handoff.Publication, error) {
+func (p *recordingPublisher) Capture(ctx context.Context, params capabilityport.CaptureHandoffParams) (*handoff.Publication, error) {
 	p.calls++
 	if p.fail != nil {
 		return nil, p.fail
 	}
 	out := &handoff.Publication{
-		Binding:   b,
-		HandoffID: id,
+		Binding:   params.Binding,
+		HandoffID: params.HandoffID,
 	}
-	err := origin.WithRetirement(ctx, func(r *journal.RetirementReceipt) error {
+	err := params.Origin.WithRetirement(ctx, func(r *journal.RetirementReceipt) error {
 		out.ReceiptDigest = r.PublicationDigest
 		return nil
 	})

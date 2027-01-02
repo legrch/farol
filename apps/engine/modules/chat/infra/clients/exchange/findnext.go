@@ -6,9 +6,9 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 )
 
-// Next hands out the oldest command that still can run, once. The first call says
+// FindNext hands out the oldest command that still can run, once. The first call says
 // that a desktop drives the page.
-func (b *Client) Next(ctx context.Context, deadlineMillis uint64) (*clientport.Handout, error) {
+func (b *Client) FindNext(ctx context.Context, deadlineMillis uint64) (*clientport.Handout, error) {
 	until, err := instant(deadlineMillis)
 	if err != nil {
 		return nil, err

@@ -22,7 +22,7 @@ func (r *Route) Finish(ctx context.Context, p repoport.FinishParams) error {
 	if p.Task.ID() != o.taskID || p.Task.Admission().Binding != r.binding {
 		return domain.ErrIdentity
 	}
-	current, err := r.Read(ctx, o.taskID)
+	current, err := r.FindTask(ctx, o.taskID)
 	if err != nil {
 		return err
 	}

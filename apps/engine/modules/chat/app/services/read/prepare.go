@@ -46,7 +46,7 @@ type PrepareResult struct {
 // was lost, can be discarded by nobody. It is taken back first, and nothing is
 // admitted before that is known.
 func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResult, error) {
-	held, err := s.parts.Previews.Take()
+	held, err := s.parts.Previews.FindAndHold()
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +101,11 @@ const (
 
 // fill reads the file, writes the prompt and has the task held.
 func (s *Service) fill(ctx context.Context, cmd PrepareCommand, next *capabilityport.Preview) (*PrepareResult, error) {
-	file, err := s.parts.Intents.Read(ctx, next.Receipt, cmd.Workspace, cmd.Path)
+	file, err := s.parts.Intents.Read(ctx, peerport.ReadParams{
+		Receipt:   next.Receipt,
+		Workspace: cmd.Workspace,
+		Path:      cmd.Path,
+	})
 	if err != nil {
 		return nil, failure.New(failure.Refused, reason(err, unreadable))
 	}
@@ -110,10 +114,18 @@ func (s *Service) fill(ctx context.Context, cmd PrepareCommand, next *capability
 		return nil, err
 	}
 	next.Prompt = prompt.Text
-	until, _, err := s.parts.Tasks.Prepare(ctx, cmd.ID, cmd.Shown, operation.Readonly, cmd.Workspace, cmd.Facts, nil)
+	prepareResult, err := s.parts.Tasks.Prepare(ctx, capabilityport.PrepareTaskParams{
+		ID:        cmd.ID,
+		Shown:     cmd.Shown,
+		Kind:      operation.Readonly,
+		Workspace: cmd.Workspace,
+		Facts:     cmd.Facts,
+		Paths:     nil,
+	})
 	if err != nil {
 		return nil, err
 	}
+	until := prepareResult.Until
 	return &PrepareResult{
 		Until:      until,
 		Bytes:      file.Bytes,

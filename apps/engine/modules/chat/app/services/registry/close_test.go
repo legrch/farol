@@ -12,7 +12,9 @@ func TestCloseGivesTheOwnershipUpOnceAndEndsTheService(t *testing.T) {
 	w := opened(t)
 	id := w.admit()
 	for range 2 {
-		must[*CloseResult](t)(w.s.Close(background, CloseCommand{}))
+		if err := w.s.Close(background, CloseCommand{}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if w.disk.owned || w.disk.closes != 1 {
 		t.Fatal(w.disk.owned, w.disk.closes)
@@ -41,7 +43,9 @@ func TestCloseGivesTheOwnershipUpOnceAndEndsTheService(t *testing.T) {
 
 func TestCloseBeforeOpenTouchesNothing(t *testing.T) {
 	w := fresh(t)
-	must[*CloseResult](t)(w.s.Close(background, CloseCommand{}))
+	if err := w.s.Close(background, CloseCommand{}); err != nil {
+		t.Fatal(err)
+	}
 	_, err := w.s.Open(background, OpenCommand{})
 	refused(t, err, ErrUnavailable)
 	if w.disk.owned || w.disk.loads != 0 {
@@ -52,9 +56,11 @@ func TestCloseBeforeOpenTouchesNothing(t *testing.T) {
 func TestCloseAnswersAFailedRelease(t *testing.T) {
 	w := opened(t)
 	w.disk.released = errors.New("disk")
-	_, err := w.s.Close(background, CloseCommand{})
+	err := w.s.Close(background, CloseCommand{})
 	refused(t, err, w.disk.released)
-	must[*CloseResult](t)(w.s.Close(background, CloseCommand{}))
+	if err := w.s.Close(background, CloseCommand{}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // The ownership outlives the running save: another owner that got the file
@@ -76,7 +82,7 @@ func TestCloseWaitsForTheRunningSave(t *testing.T) {
 	<-saving
 	closed := make(chan error, 1)
 	go func() {
-		_, err := w.s.Close(background, CloseCommand{})
+		err := w.s.Close(background, CloseCommand{})
 		closed <- err
 	}()
 	select {

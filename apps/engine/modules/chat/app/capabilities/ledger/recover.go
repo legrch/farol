@@ -14,8 +14,8 @@ import (
 // fresh start delivers nothing and only discards a preview: over a record that is
 // not settled it changes nothing and takes no change. A recovery that fails
 // leaves the journal closed.
-func (c *Capability) Recover(ctx context.Context, fresh bool, partition string) (*capabilityport.LedgerRecovery, error) {
-	result, err := c.openShared(ctx, fresh, partition)
+func (c *Capability) Recover(ctx context.Context, params capabilityport.RecoverLedgerParams) (*capabilityport.LedgerRecovery, error) {
+	result, err := c.openShared(ctx, params.Fresh, params.Partition)
 	if err != nil || !result.Outstanding || !result.Record.HasResult {
 		return result, err
 	}
@@ -26,12 +26,12 @@ func (c *Capability) Recover(ctx context.Context, fresh bool, partition string) 
 	// The owner could dismiss the task while Computer held its writer turn.
 	c.parts.Gate.Lock()
 	defer c.parts.Gate.Unlock()
-	current, found, err := c.parts.Records.Load(ctx)
+	current, err := c.parts.Records.FindRecord(ctx)
 	if err != nil {
 		c.shared.writable = false
 		return nil, errUnconfirmed
 	}
-	if !found || durable(current) != durable(result.Record) {
+	if current == nil || durable(*current) != durable(result.Record) {
 		result.Outstanding = false
 		result.Record = operation.Record{}
 	}

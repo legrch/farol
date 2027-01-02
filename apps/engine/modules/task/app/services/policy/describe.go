@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/policy"
@@ -49,7 +50,7 @@ func (s *Service) Describe(ctx context.Context, q DescribeQuery) (*DescribeResul
 	}
 	configError := catalogueConfigUnavailable
 	out.ConfigError = &configError
-	configured, err := s.policy.Read(ctx, configJSON)
+	configured, err := s.policy.FindPolicy(ctx, configJSON)
 	if errors.Is(err, domain.ErrUnavailable) {
 		return nil, &CatalogueFailure{Code: CatalogueUnavailable}
 	}
@@ -67,7 +68,10 @@ func (s *Service) Describe(ctx context.Context, q DescribeQuery) (*DescribeResul
 			DefaultEffort: cloneString(model.DefaultEffort),
 		}
 	}
-	order, err := s.catalogue.ModelOrder(append([]byte(nil), configJSON...), strings.Clone(harness))
+	order, err := s.catalogue.ModelOrder(clientport.ModelOrderParams{
+		ConfigJSON: append([]byte(nil), configJSON...),
+		Harness:    strings.Clone(harness),
+	})
 	if err != nil || len(order) != len(models) {
 		return nil, &CatalogueFailure{Code: CatalogueUnavailable}
 	}

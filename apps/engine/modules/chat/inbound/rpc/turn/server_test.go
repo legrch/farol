@@ -56,7 +56,7 @@ import (
 
 // newTurns composes the live turns and the service over them as boot does, but
 // over a fixed account clock and what a test chooses.
-func newTurns(service *lifecyclecap.Capability, peer wire.Context, holder string, choose ...func(*turncap.Deps)) (*turncap.Capability, *turnsvc.Service, error) {
+func newTurns(service *lifecyclecap.Capability, peer wire.Context, holder string, choose ...func(*turncap.Deps)) (*turncap.Capability, turns, error) {
 	parts := turncap.Deps{
 		Conversations:     service,
 		ProfileID:         peer.ProfileId,
@@ -83,7 +83,7 @@ func newTurns(service *lifecyclecap.Capability, peer wire.Context, holder string
 
 // served are the methods over turns and their steps, and what they were opened from, as boot opens
 // them.
-func served(t *testing.T, turns *turnsvc.Service) (map[string]rpc.Method, map[string]envelope.Method) {
+func served(t *testing.T, turns turns) (map[string]rpc.Method, map[string]envelope.Method) {
 	t.Helper()
 	server := connect.NewServer()
 	New(turns).Register(server)
@@ -315,7 +315,7 @@ func (p *chatPhysical) Exchange(_ context.Context, c browser.Command) (browser.R
 type chatFixture struct {
 	opened   map[string]rpc.Method
 	methods  map[string]envelope.Method
-	turns    *turnsvc.Service
+	turns    turns
 	live     *turncap.Capability
 	facade   *conversationpeer.Server
 	shared   *conversationpeer.Turns
@@ -330,7 +330,7 @@ type chatFixture struct {
 type held struct {
 	ID      string
 	Binding turn.TurnBinding
-	turns   *turnsvc.Service
+	turns   turns
 	live    *turncap.Capability
 }
 
@@ -340,11 +340,10 @@ func (h held) Send(ctx context.Context) error {
 }
 
 func (h held) Observe(ctx context.Context, deadline uint64) error {
-	_, err := h.turns.Observe(ctx, turnsvc.ObserveCommand{
+	return h.turns.Observe(ctx, turnsvc.ObserveCommand{
 		Handle:         h.ID,
 		DeadlineMillis: deadline,
 	})
-	return err
 }
 
 func (h held) Events(ctx context.Context, after uint64) ([]stream.Frame, error) {
@@ -375,11 +374,10 @@ func (h held) State(ctx context.Context) (conversation.State, error) {
 }
 
 func (h held) Acknowledge(ctx context.Context, resultID string) error {
-	_, err := h.turns.Acknowledge(ctx, turnsvc.AcknowledgeCommand{
+	return h.turns.Acknowledge(ctx, turnsvc.AcknowledgeCommand{
 		Handle:   h.ID,
 		ResultID: resultID,
 	})
-	return err
 }
 
 // wire is the turn as the desktop names it.
@@ -640,7 +638,7 @@ type recordedConsent struct {
 	captured []capabilityport.CapturedModel
 }
 
-func (r *recordedConsent) Capture(ctx context.Context, cmd capabilityport.CaptureModelCommand) (capabilityport.CapturedModel, error) {
+func (r *recordedConsent) Capture(ctx context.Context, cmd capabilityport.CaptureModelParams) (capabilityport.CapturedModel, error) {
 	captured, err := r.Consent.Capture(ctx, cmd)
 	if captured != nil {
 		r.captured = append(r.captured, captured)
@@ -662,18 +660,23 @@ type correlation struct {
 	model       clientport.BrowserModel
 }
 
-func (r *recordedModels) Correlate(capture selection.Capture, granted account.Approval, observation approval.AccountObservation, nowMillis uint64) (clientport.BrowserModel, error) {
-	out, err := r.BrowserModels.Correlate(capture, granted, observation, nowMillis)
+func (r *recordedModels) Correlate(params clientport.CorrelateParams) (clientport.BrowserModel, error) {
+	out, err := r.BrowserModels.Correlate(clientport.CorrelateParams{
+		Capture:     params.Capture,
+		Approval:    params.Approval,
+		Observation: params.Observation,
+		NowMillis:   params.NowMillis,
+	})
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
-	r.asked = append(r.asked, correlation{granted, observation, out})
+	r.asked = append(r.asked, correlation{params.Approval, params.Observation, out})
 	return out, err
 }
 
 // consentCapture is what these tests ask of a capture that consent made. The
 // type itself is private to it.
 type consentCapture interface {
-	Dispatch(account.Approval, approval.AccountObservation) (func() error, error)
+	Dispatch(consentcap.DispatchParams) (func() error, error)
 }
 
 // capture is the n-th capture of the starts, counted from the first.

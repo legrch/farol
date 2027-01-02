@@ -63,7 +63,7 @@ func TestCanonicalIdentityGolden(t *testing.T) {
 func TestDecoderMissingAndRequestObjects(t *testing.T) {
 	d := policyclient.JSONDecoder{}
 	for _, raw := range [][]byte{nil, {}, []byte("null"), []byte(" \nnull\t ")} {
-		p, err := d.DecodePolicy(raw)
+		p, err := d.FindPolicy(raw)
 		if err != nil || p != nil {
 			t.Fatalf("missing = %+v, %v", p, err)
 		}
@@ -76,7 +76,7 @@ func TestDecoderMissingAndRequestObjects(t *testing.T) {
 	if _, err := d.DecodeSelection([]byte(`{}`)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.DecodePolicy([]byte(" ")); err == nil {
+	if _, err := d.FindPolicy([]byte(" ")); err == nil {
 		t.Fatal("whitespace is malformed, not missing")
 	}
 }
@@ -101,7 +101,7 @@ func TestStrictPolicyJSON(t *testing.T) {
 		`{"defaultHarness":"browser","harnesses":{"browser":{"defaultModel":"small","models":{"small":{"model":{"deep":{"too":{"far":"x"}}}}}}}}`,
 	} {
 		t.Run(fmt.Sprintf("%q", raw), func(t *testing.T) {
-			if _, err := (policyclient.JSONDecoder{}).DecodePolicy([]byte(raw)); err == nil {
+			if _, err := (policyclient.JSONDecoder{}).FindPolicy([]byte(raw)); err == nil {
 				t.Fatal("invalid policy decoded")
 			}
 			if r := resolved(service(), []byte(raw), []byte(`{}`)); r.Status != policy.ConfigInvalid {

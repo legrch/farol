@@ -95,28 +95,21 @@ type HandoffEffect struct {
 type HandoffTurn interface {
 	// Apply runs the effect, or answers a stored one with its receipt.
 	Apply(context.Context, HandoffEffect) (task.Receipt, error)
-	// Observe reads one exact turn. It, NewTurn and Steered leave their call the
-	// time to settle and to answer.
-	Observe(context.Context, task.Binding, task.Reference) (clientport.Observation, error)
-	// Lifecycle reads where one exact turn stands and nothing it holds. It is
-	// what a lost message or stop is judged by before the turn is searched.
-	Lifecycle(context.Context, task.Binding, task.Reference) (task.Lifecycle, error)
-	// NewTurn looks for the turn that a send without an answer started after
-	// known, which names no turn when its thread was new. MessageID is what that
-	// send named its message, its operation ID. Not found says that the thread was
-	// read and does not tell, never that there is no turn: Codex may still run what
-	// it took. A thread that could not be read is domain.ErrUnknown.
-	NewTurn(ctx context.Context, binding task.Binding, known task.Reference, messageID string) (turnID string, found bool, err error)
-	// Steered looks in the turn for the message that steered it. Not found is a
-	// whole read without it. A read that failed or was cut short is
-	// domain.ErrUnknown, and a Codex that names no message is domain.ErrUnsupported.
-	Steered(ctx context.Context, binding task.Binding, turn task.Reference, messageID string) (found bool, err error)
+	clientport.TurnFinder
+	Observe(context.Context, clientport.ObserveParams) (clientport.Observation, error)
 }
 
 // HandoffTurns composes a turn. Over an effect client the turn owns the
 // route's admission; over the observing client it only reads and replays.
 type HandoffTurns interface {
-	Build(route SelectedJournal, over clientport.ProfileClient, authority peerport.Authority, effects bool) (HandoffTurn, error)
+	Build(BuildParams) (HandoffTurn, error)
+}
+
+type BuildParams struct {
+	Route     SelectedJournal
+	Over      clientport.ProfileClient
+	Authority peerport.Authority
+	Effects   bool
 }
 
 // HandoffScope is the turn a call is about, under the grant it was read with.

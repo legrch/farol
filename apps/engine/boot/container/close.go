@@ -93,13 +93,11 @@ func (r *container) ending() *draincap.Capability {
 		},
 		Browser: draincap.Browser{Quiesce: func(context.Context) error { return chats.browser.QuiescePolling() }},
 		Contexts: draincap.Contexts{Seal: func(ctx context.Context) error {
-			_, err := chats.tabs.SealContexts(ctx, registrysvc.SealContextsCommand{})
-			return err
+			return chats.tabs.SealContexts(ctx, registrysvc.SealContextsCommand{})
 		}},
 		Tabs: draincap.Tabs{Close: func(ctx context.Context) error {
 			return desktoplifetime.Owned(chats.tabs, func(s *registrysvc.Service) error {
-				_, err := s.Close(ctx, registrysvc.CloseCommand{})
-				return err
+				return s.Close(ctx, registrysvc.CloseCommand{})
 			})()
 		}},
 		Results: draincap.Results{Close: func(context.Context) error { return desktoplifetime.Owned(chats.results, (*resultrepo.Repo).Close)() }},

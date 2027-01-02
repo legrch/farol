@@ -16,8 +16,8 @@ func TestConversationRetentionUsesStagedTerminalState(t *testing.T) {
 	}
 	observeOK(t, c)
 	observeOK(t, c)
-	var captured repoport.RetainRequest
-	retained.hook = func(r repoport.RetainRequest) {
+	var captured repoport.RetainParams
+	retained.hook = func(r repoport.RetainParams) {
 		// The previous live projection is deliberately incomplete until the
 		// terminal journal publication succeeds. Retention must use its candidate.
 		if c.handle.output.Complete() {

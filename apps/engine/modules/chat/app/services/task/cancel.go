@@ -1,6 +1,8 @@
 package task
 
 import (
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+
 	"context"
 )
 
@@ -22,7 +24,10 @@ type CancelResult struct {
 
 // Cancel gives a task up.
 func (s *Service) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult, error) {
-	got, err := s.parts.Prepared.Cancel(ctx, cmd.ID, cmd.KeepRecord)
+	got, err := s.parts.Prepared.Cancel(ctx, capabilityport.CancelParams{
+		ID:         cmd.ID,
+		KeepRecord: cmd.KeepRecord,
+	})
 	if err != nil {
 		return nil, err
 	}

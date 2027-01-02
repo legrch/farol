@@ -49,13 +49,15 @@ func (silent) Println(...any) {}
 // host drives the methods as the server does, over the real repository and
 // lease of a temporary state directory.
 type host struct {
-	t       *testing.T
-	service *registrysvc.Service
+	t             *testing.T
+	registryOwner interface {
+		Close(context.Context, registrysvc.CloseCommand) error
+	}
 	methods map[string]envelope.Method
 }
 
 // methods opens the server as boot does.
-func methods(t *testing.T, service *registrysvc.Service) map[string]envelope.Method {
+func methods(t *testing.T, service tasks) map[string]envelope.Method {
 	t.Helper()
 	server := connect.NewServer()
 	New(service).Register(server)
@@ -75,7 +77,7 @@ func methods(t *testing.T, service *registrysvc.Service) map[string]envelope.Met
 // stop ends the service, as the end of the run does.
 func (h host) stop() {
 	h.t.Helper()
-	if _, err := h.service.Close(context.Background(), registrysvc.CloseCommand{}); err != nil {
+	if err := h.registryOwner.Close(context.Background(), registrysvc.CloseCommand{}); err != nil {
 		h.t.Fatal(err)
 	}
 }

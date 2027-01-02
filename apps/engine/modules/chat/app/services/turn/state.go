@@ -19,10 +19,11 @@ type StateResult struct {
 
 // State reads the live state of a retained turn.
 func (s *Service) State(ctx context.Context, q StateQuery) (*StateResult, error) {
-	binding, state, err := s.parts.Turns.State(ctx, q.Handle)
+	stateResult, err := s.parts.Turns.State(ctx, q.Handle)
 	if err != nil {
 		return nil, err
 	}
+	binding, state := stateResult.Binding, stateResult.State
 	return &StateResult{
 		Binding: binding,
 		State:   state,

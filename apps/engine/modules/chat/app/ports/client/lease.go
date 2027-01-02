@@ -16,7 +16,12 @@ type Lease interface {
 	// Acquire takes the lease for the admission of work. While another holder,
 	// in this process or another, has it, busy is true with no hold and no
 	// error. The wait for it honours the context.
-	Acquire(ctx context.Context) (hold Hold, busy bool, err error)
+	Acquire(ctx context.Context) (*AcquireResult, error)
+}
+
+type AcquireResult struct {
+	Hold Hold
+	Busy bool
 }
 
 // Hold is one taken lease.

@@ -12,7 +12,7 @@ import (
 
 // List copies every retained task in the order of the IDs. It reads the image
 // once and publishes nothing. While writes are fenced the image may lack the last
-// create, so the list is unknown, as a missing ID is to Lookup and Read.
+// create, so the list is unknown, as a missing ID is to FindOperation and FindTask.
 func (j *Filesystem) List(ctx context.Context) ([]repoport.ProfileTask, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()

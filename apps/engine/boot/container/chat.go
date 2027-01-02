@@ -314,10 +314,14 @@ func (a *storageArea) openHandoff(ctx context.Context, chats *chatArea) error {
 		Root:   lifecyclerepo.RootOf(a.chat),
 		Limits: lifecyclerepo.Defaults(),
 	}
-	opened, err := holder.Open(ctx, opening, envelope.NewID, handoff.Start{
-		Mode:                       handoff.StoreMode(a.launch.StoreMode),
-		Binding:                    binding,
-		PreviousHostDrainConfirmed: a.launch.PreviousHostDrainConfirmed,
+	opened, err := holder.Open(ctx, handoffcap.OpenParams{
+		Opening:    opening,
+		NewAttempt: envelope.NewID,
+		Start: handoff.Start{
+			Mode:                       handoff.StoreMode(a.launch.StoreMode),
+			Binding:                    binding,
+			PreviousHostDrainConfirmed: a.launch.PreviousHostDrainConfirmed,
+		},
 	})
 	if err != nil {
 		return err

@@ -32,18 +32,21 @@ func TestDecodeAsTheSharedTableStates(t *testing.T) {
 	for _, c := range table.Reading {
 		t.Run(c.Name, func(t *testing.T) {
 			r, state := ledger(t)
-			_, _, err := r.Load(background)
+			_, err := r.FindRecord(background)
 			must(t, err)
 			must(t, os.WriteFile(path(state), []byte(c.Content+strings.Repeat(" ", c.Padding)), 0o600))
-			record, found, err := r.Load(background)
+			record, err := r.FindRecord(background)
 			if c.Canonical == nil {
-				if found || !errors.Is(err, repoport.ErrOperationCorrupt) || record != (operation.Record{}) {
+				if record != nil || !errors.Is(err, repoport.ErrOperationCorrupt) {
 					t.Fatal("accepted", record, err)
 				}
 				return
 			}
 			must(t, err)
-			if got := spelled(t, record); got != *c.Canonical {
+			if record == nil {
+				t.Fatal("missing record")
+			}
+			if got := spelled(t, *record); got != *c.Canonical {
 				t.Fatal(got)
 			}
 		})

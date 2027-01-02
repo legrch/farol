@@ -26,7 +26,7 @@ type modelFunc func(context.Context, []byte) (capabilityport.TaskSourceModelReso
 func (f modelFunc) ResolveTaskSourceModel(c context.Context, b []byte) (capabilityport.TaskSourceModelResolution, error) {
 	return f(c, b)
 }
-func sentinelService(d decoderFunc) *sourcesvc.Service {
+func sentinelService(d decoderFunc) sources {
 	return sourcesvc.New(d, modelFunc(func(context.Context, []byte) (capabilityport.TaskSourceModelResolution, error) {
 		panic("sentinel must not resolve policy")
 	}))
@@ -157,7 +157,8 @@ func TestExplicitMapperCopiesEveryFieldAndOptionalPointers(t *testing.T) {
 }
 
 func TestContractRefusesTypedNilService(t *testing.T) {
-	var missing *sourcesvc.Service
+	missing := sourcesvc.New(nil, nil)
+	missing = nil
 	out, err := New(missing).Resolve(context.Background(), Request{
 		Settings:  []byte(`{"status":"settings-invalid"}`),
 		NowMillis: 1,

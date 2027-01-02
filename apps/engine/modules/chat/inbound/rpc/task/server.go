@@ -10,6 +10,8 @@
 package task
 
 import (
+	"context"
+
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/netgex/rpc"
 
@@ -32,15 +34,26 @@ type Mapping struct {
 	Saved func(conversation.Known) *chatv1.Saved
 }
 
+type tasks interface {
+	Cancel(context.Context, tasksvc.CancelCommand) (*tasksvc.CancelResult, error)
+	Current(context.Context, tasksvc.CurrentQuery) (*tasksvc.CurrentResult, error)
+	Finish(context.Context, tasksvc.FinishCommand) (*tasksvc.FinishResult, error)
+	Prepare(context.Context, tasksvc.PrepareCommand) (*tasksvc.PrepareResult, error)
+	Recover(context.Context, tasksvc.RecoverCommand) error
+	Submit(context.Context, tasksvc.SubmitCommand) (*tasksvc.SubmitResult, error)
+}
+
 // Server holds the one owner of the prepared task.
 type Server struct {
-	tasks   *tasksvc.Service
+	tasks   tasks
 	mapping Mapping
 }
 
-// New returns the server over tasks.
-func New(tasks *tasksvc.Service, mapping Mapping) *Server {
-	return &Server{tasks, mapping}
+func New(tasks tasks, mapping Mapping) *Server {
+	return &Server{
+		tasks:   tasks,
+		mapping: mapping,
+	}
 }
 
 // Register puts the methods on server. That publishes none: boot lists the

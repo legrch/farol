@@ -9,13 +9,17 @@ import (
 	"testing"
 
 	policycap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/policy"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 )
 
 func TestEffectiveWithoutACapability(t *testing.T) {
-	if _, err := (*policycap.Capability)(nil).Effective(context.Background(), nil, runtimeModels()); !errors.Is(err, domain.ErrUnavailable) {
+	if _, err := (*policycap.Capability)(nil).Effective(context.Background(), capabilityport.EffectiveParams{
+		Config: nil,
+		Models: runtimeModels(),
+	}); !errors.Is(err, domain.ErrUnavailable) {
 		t.Fatal(err)
 	}
 }
@@ -46,7 +50,10 @@ func TestEffectiveTakesTheDefaultOnlyWithoutASavedPolicy(t *testing.T) {
 		"nothing": nil,
 		"null":    []byte("null"),
 	} {
-		got, err := modelPolicy().Effective(context.Background(), config, runtimeModels())
+		got, err := modelPolicy().Effective(context.Background(), capabilityport.EffectiveParams{
+			Config: config,
+			Models: runtimeModels(),
+		})
 		if err != nil {
 			t.Fatal(name, err)
 		}
@@ -56,11 +63,10 @@ func TestEffectiveTakesTheDefaultOnlyWithoutASavedPolicy(t *testing.T) {
 			t.Fatal(name, x)
 		}
 	}
-	got, err := modelPolicy().Effective(context.Background(), nil, []codex.RuntimeModel{{
-		ID:      "a",
-		Model:   "plain",
-		Default: true,
-	}})
+	got, err := modelPolicy().Effective(context.Background(), capabilityport.EffectiveParams{
+		Config: nil,
+		Models: []codex.RuntimeModel{{ID: "a", Model: "plain", Default: true}},
+	})
 	if err != nil || got.Effort != nil || got.ConfigSHA256 != digestOf("farol-task-default-model/1\nplain\n\n") {
 		t.Fatal(got, err)
 	}
@@ -73,7 +79,10 @@ func TestEffectiveLetsASavedPolicyDecide(t *testing.T) {
 		t.Fatal(want, err)
 	}
 	// The saved model is not in the list, and the list has no say.
-	got, err := rules.Effective(context.Background(), []byte(savedPolicy), runtimeModels())
+	got, err := rules.Effective(context.Background(), capabilityport.EffectiveParams{
+		Config: []byte(savedPolicy),
+		Models: runtimeModels(),
+	})
 	if err != nil || !reflect.DeepEqual(got, *want.Selection) || got.Model != "saved-model" || got.ModelAlias != "small" {
 		t.Fatal(got, err)
 	}
@@ -99,13 +108,19 @@ func TestEffectiveRefusesAndNeverFallsBack(t *testing.T) {
 			DefaultEffort: new(string),
 		}}},
 	} {
-		if got, err := modelPolicy().Effective(context.Background(), query.Config, query.Models); got != (source.Selection{}) || !errors.Is(err, domain.ErrAgentModel) {
+		if got, err := modelPolicy().Effective(context.Background(), capabilityport.EffectiveParams{
+			Config: query.Config,
+			Models: query.Models,
+		}); got != (source.Selection{}) || !errors.Is(err, domain.ErrAgentModel) {
 			t.Error(name, got, err)
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if got, err := modelPolicy().Effective(ctx, nil, runtimeModels()); got != (source.Selection{}) || !errors.Is(err, domain.ErrUnavailable) {
+	if got, err := modelPolicy().Effective(ctx, capabilityport.EffectiveParams{
+		Config: nil,
+		Models: runtimeModels(),
+	}); got != (source.Selection{}) || !errors.Is(err, domain.ErrUnavailable) {
 		t.Error("cancelled", got, err)
 	}
 }

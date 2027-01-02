@@ -11,7 +11,9 @@ import (
 
 // Stop asks Codex once to interrupt the named turn, then looks whether it ended.
 // The receipt is that of the stop.
-func (c *Capability) Stop(ctx context.Context, by capabilityport.HandoffParty, effect capabilityport.HandoffEffect) (none capabilityport.HandoffStopped, err error) {
+func (c *Capability) Stop(ctx context.Context, input capabilityport.StopParams) (none capabilityport.HandoffStopped, err error) {
+	by, effect := input.Party, input.Effect
+
 	_, went, err := c.change(ctx, by, effect, nil, c.stop)
 	if err != nil {
 		return none, err
@@ -30,12 +32,21 @@ func (c *Capability) Stop(ctx context.Context, by capabilityport.HandoffParty, e
 		return none, domain.ErrUnknown
 	}
 	// The look may have settled the stop too.
-	stop, err := c.d.Observation.Operation(ctx, grant, effect.OperationID)
+	stop, err := c.d.Observation.Operation(ctx, capabilityport.OperationParams{
+		Grant:       grant,
+		OperationID: effect.OperationID,
+	})
 	if err != nil {
 		return none, domain.ErrUnknown
 	}
-	stopped, err := c.d.Observation.Operation(ctx, grant, effect.DispatchID)
-	if err != nil || c.d.Access.Disclose(ctx, by, grant) != nil {
+	stopped, err := c.d.Observation.Operation(ctx, capabilityport.OperationParams{
+		Grant:       grant,
+		OperationID: effect.DispatchID,
+	})
+	if err != nil || c.d.Access.Disclose(ctx, capabilityport.DiscloseParams{
+		Party: by,
+		Grant: grant,
+	}) != nil {
 		return none, domain.ErrUnknown
 	}
 	return capabilityport.HandoffStopped{
@@ -50,15 +61,23 @@ func (c *Capability) Stop(ctx context.Context, by capabilityport.HandoffParty, e
 // stop that is refused before leaves it to be learned. Without an unknown one no
 // observation is needed, for Codex itself looks at the turn.
 func (c *Capability) stop(ctx context.Context, _ task.Client, grant *capabilityport.HandoffGrant, effect *capabilityport.HandoffEffect) (none capabilityport.HandoffScope, err error) {
-	found, err := c.d.Observation.Find(ctx, grant, effect.TaskID)
+	found, err := c.d.Observation.Find(ctx, capabilityport.FindParams{
+		Grant:  grant,
+		TaskID: effect.TaskID,
+	})
 	if err != nil {
 		return none, err
 	}
 	observed := false
 	if found.Pending != "" {
-		if found, observed, err = c.d.Observation.Refresh(ctx, grant, found); err != nil {
+		refreshed, err := c.d.Observation.Refresh(ctx, capabilityport.RefreshParams{
+			Grant:  grant,
+			Before: found,
+		})
+		if err != nil {
 			return none, domain.ErrUnavailable // Nothing of this stop is stored.
 		}
+		found, observed = refreshed.Snapshot, refreshed.Observed
 	}
 	if err := c.allowed(ctx, grant, found, effect); err != nil {
 		return none, err
@@ -83,12 +102,22 @@ func (c *Capability) latest(ctx context.Context, grant *capabilityport.HandoffGr
 			defer release()
 		}
 	}
-	found, err := c.d.Observation.Find(ctx, grant, taskID)
+	found, err := c.d.Observation.Find(ctx, capabilityport.FindParams{
+		Grant:  grant,
+		TaskID: taskID,
+	})
 	if err != nil {
 		return nil, false, err
 	}
 	if release == nil {
 		return found, found.Pending == "" && found.Task.Lifecycle() != task.Running, nil
 	}
-	return c.d.Observation.Refresh(ctx, grant, found)
+	refreshed, err := c.d.Observation.Refresh(ctx, capabilityport.RefreshParams{
+		Grant:  grant,
+		Before: found,
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	return refreshed.Snapshot, refreshed.Observed, nil
 }

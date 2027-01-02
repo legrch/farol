@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -77,7 +78,11 @@ func TestSourceMapsEveryFieldOfTheOwnersAnswer(t *testing.T) {
 		asked = in
 		return response, nil
 	})}
-	src, err := sources.Source(t.Context(), []byte("snapshot"), -9007199254740991, false)
+	src, err := sources.FindSource(t.Context(), capabilityport.FindSourceParams{
+		Snapshot:    []byte("snapshot"),
+		NowMillis:   -9007199254740991,
+		JournalOnly: false,
+	})
 	if err != nil || string(asked.Settings) != "snapshot" || asked.NowMillis != -9007199254740991 {
 		t.Fatal("owner was not asked with the given facts", asked, err)
 	}
@@ -134,7 +139,11 @@ func TestSourceMapsEveryFieldOfTheOwnersAnswer(t *testing.T) {
 		t.Fatal("the source aliases the owner's response")
 	}
 	response.Source.Effort, response.Source.Followup = nil, nil
-	src, err = sources.Source(t.Context(), nil, 0, false)
+	src, err = sources.FindSource(t.Context(), capabilityport.FindSourceParams{
+		Snapshot:    nil,
+		NowMillis:   0,
+		JournalOnly: false,
+	})
 	if err != nil || src.Effort != "" || src.Followup != nil {
 		t.Fatal("absent optional values were invented", src, err)
 	}
@@ -161,12 +170,20 @@ func TestSourceRefusesAnIncoherentOwnerAnswer(t *testing.T) {
 			return derivedResponse(), errors.New("owner")
 		}),
 	} {
-		src, err := Sources{Owner: owner}.Source(t.Context(), nil, 0, false)
+		src, err := Sources{Owner: owner}.FindSource(t.Context(), capabilityport.FindSourceParams{
+			Snapshot:    nil,
+			NowMillis:   0,
+			JournalOnly: false,
+		})
 		if !errors.Is(err, domain.ErrUnavailable) || src != nil {
 			t.Fatal(name, "incoherent answer derived metadata", src, err)
 		}
 	}
-	if src, err := (Sources{Owner: answer(&sourcepeer.Response{Status: "absent"})}).Source(t.Context(), nil, 0, false); err != nil || src != nil {
+	if src, err := (Sources{Owner: answer(&sourcepeer.Response{Status: "absent"})}).FindSource(t.Context(), capabilityport.FindSourceParams{
+		Snapshot:    nil,
+		NowMillis:   0,
+		JournalOnly: false,
+	}); err != nil || src != nil {
 		t.Fatal("absence was not empty", src, err)
 	}
 }

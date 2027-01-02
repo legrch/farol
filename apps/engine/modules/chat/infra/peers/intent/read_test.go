@@ -29,7 +29,11 @@ func TestAFileIsReadAsTheAdmittedTurn(t *testing.T) {
 		}, mint)
 	}
 	keep := func(*workspacepeer.ReadResponse) {}
-	got, err := fetched(keep, nil).Read(ctx, receipt, "w", "note.md")
+	got, err := fetched(keep, nil).Read(ctx, peerport.ReadParams{
+		Receipt:   receipt,
+		Workspace: "w",
+		Path:      "note.md",
+	})
 	if err != nil || got != (peerport.ReadFile{
 		Text:  "text",
 		Bytes: 4,
@@ -55,7 +59,11 @@ func TestAFileIsReadAsTheAdmittedTurn(t *testing.T) {
 		Source: "native-workspace",
 		Retry:  "never",
 	}
-	if got, err := fetched(keep, refused).Read(ctx, receipt, "w", "p"); got != (peerport.ReadFile{}) || failure.Of(err) != failure.Refused || err.Error() != "WORKSPACE_NOT_TEXT" {
+	if got, err := fetched(keep, refused).Read(ctx, peerport.ReadParams{
+		Receipt:   receipt,
+		Workspace: "w",
+		Path:      "p",
+	}); got != (peerport.ReadFile{}) || failure.Of(err) != failure.Refused || err.Error() != "WORKSPACE_NOT_TEXT" {
 		t.Fatal(got, err)
 	}
 	excluded := &workspacepeer.Failure{
@@ -64,20 +72,36 @@ func TestAFileIsReadAsTheAdmittedTurn(t *testing.T) {
 		Retry:    "never",
 		Excluded: true,
 	}
-	if got, err := fetched(keep, excluded).Read(ctx, receipt, "w", "p"); got != (peerport.ReadFile{}) || failure.Of(err) != failure.Refused || err.Error() != "WORKSPACE_PATH_EXCLUDED" {
+	if got, err := fetched(keep, excluded).Read(ctx, peerport.ReadParams{
+		Receipt:   receipt,
+		Workspace: "w",
+		Path:      "p",
+	}); got != (peerport.ReadFile{}) || failure.Of(err) != failure.Refused || err.Error() != "WORKSPACE_PATH_EXCLUDED" {
 		t.Fatal(got, err)
 	}
-	if got, err := fetched(keep, errLost).Read(ctx, receipt, "w", "p"); got != (peerport.ReadFile{}) || err != errLost {
+	if got, err := fetched(keep, errLost).Read(ctx, peerport.ReadParams{
+		Receipt:   receipt,
+		Workspace: "w",
+		Path:      "p",
+	}); got != (peerport.ReadFile{}) || err != errLost {
 		t.Fatal(got, err)
 	}
 	for _, cross := range []func(*workspacepeer.ReadResponse){
 		func(r *workspacepeer.ReadResponse) { r.CallID = "other" }, func(r *workspacepeer.ReadResponse) { r.TaskID = "other" }, func(r *workspacepeer.ReadResponse) { r.RelativePath = "other" },
 	} {
-		if got, err := fetched(cross, nil).Read(ctx, receipt, "w", "p"); got != (peerport.ReadFile{}) || err != errCrossed {
+		if got, err := fetched(cross, nil).Read(ctx, peerport.ReadParams{
+			Receipt:   receipt,
+			Workspace: "w",
+			Path:      "p",
+		}); got != (peerport.ReadFile{}) || err != errCrossed {
 			t.Fatal(got, err)
 		}
 	}
-	if _, err := New(&recorded{}, nil, func() (string, error) { return "", errLost }).Read(ctx, receipt, "w", "p"); err != errLost {
+	if _, err := New(&recorded{}, nil, func() (string, error) { return "", errLost }).Read(ctx, peerport.ReadParams{
+		Receipt:   receipt,
+		Workspace: "w",
+		Path:      "p",
+	}); err != errLost {
 		t.Fatal(err)
 	}
 }

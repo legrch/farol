@@ -5,6 +5,9 @@ import (
 	"errors"
 	"time"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
@@ -15,44 +18,47 @@ import (
 // nothing. An attachment task is recorded in the ledger before it is held; a
 // read-only one has its record with the Computer's read intent. While the files
 // are copied every other command answers: see stage.
-func (c *Capability) Prepare(ctx context.Context, id, shown string, kind operation.Kind, workspace string, facts task.Facts, paths []string) (time.Time, []task.File, error) {
+func (c *Capability) Prepare(ctx context.Context, params capabilityport.PrepareTaskParams) (*capabilityport.PrepareResult, error) {
 	unlock, err := c.lock(ctx)
 	if err != nil {
-		return time.Time{}, nil, err
+		return nil, err
 	}
 	defer unlock()
-	next, err := task.New(id, kind)
+	next, err := task.New(params.ID, params.Kind)
 	if err != nil {
-		return time.Time{}, nil, ErrUnavailable
+		return nil, ErrUnavailable
 	}
-	if c.standing(shown) != nil {
-		if kind == operation.Attachment {
-			return time.Time{}, nil, domain.ErrAttachmentPending
+	if c.standing(params.Shown) != nil {
+		if params.Kind == operation.Attachment {
+			return nil, domain.ErrAttachmentPending
 		}
-		return time.Time{}, nil, domain.ErrReadPending
+		return nil, domain.ErrReadPending
 	}
 	// A task that expired, or that the desktop names no more because its cancel
 	// never arrived, is given up here with its copies and record.
 	if _, err := c.forget(ctx, false); err != nil {
-		return time.Time{}, nil, err
+		return nil, err
 	}
-	if err := c.admit(kind, workspace, shown, facts); err != nil {
-		return time.Time{}, nil, err
+	if err := c.admit(params.Kind, params.Workspace, params.Shown, params.Facts); err != nil {
+		return nil, err
 	}
 	next = next.ReadFrom(task.Origin{
-		Workspace:  workspace,
-		Account:    facts.Settings.Account,
-		Generation: facts.Settings.Generation,
+		Workspace:  params.Workspace,
+		Account:    params.Facts.Settings.Account,
+		Generation: params.Facts.Settings.Generation,
 	})
 	var files []task.File
-	if kind == operation.Attachment {
-		if files, err = c.stage(ctx, id, paths); err != nil {
-			return time.Time{}, nil, err
+	if params.Kind == operation.Attachment {
+		if files, err = c.stage(ctx, params.ID, params.Paths); err != nil {
+			return nil, err
 		}
 	}
 	next = next.Preview(files, c.parts.Clock.Now())
 	c.held = &next
-	return next.Until(), next.Files(), nil
+	return &capabilityport.PrepareResult{
+		Until: next.Until(),
+		Files: next.Files(),
+	}, nil
 }
 
 // stage copies the files and records the operation; a record that was not
@@ -65,7 +71,10 @@ func (c *Capability) stage(ctx context.Context, id string, paths []string) ([]ta
 	if err != nil {
 		return nil, err
 	}
-	if _, err := c.parts.Ledger.Prepare(ctx, id, operation.Attachment); err != nil {
+	if _, err := c.parts.Ledger.Prepare(ctx, capabilityport.PrepareLedgerParams{
+		ID:   id,
+		Kind: operation.Attachment,
+	}); err != nil {
 		c.removed(ctx, id)
 		return nil, err
 	}
@@ -92,7 +101,10 @@ func (c *Capability) copied(ctx context.Context, id string, paths []string) ([]t
 	c.pending = reserved
 	reading, stop := context.WithCancel(ctx)
 	read, late := make(chan landed, 1), make(chan struct{})
-	alarm := c.parts.Clock.After(copyLimit, func() { close(late) })
+	alarm := c.parts.Clock.After(clientport.AfterParams{
+		Delay: copyLimit,
+		Run:   func() { close(late) },
+	})
 	defer alarm.Stop()
 	go func() {
 		files, err := c.parts.Files.Stage(reading, repoport.StageParams{

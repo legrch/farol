@@ -3,13 +3,13 @@ package conversation
 import (
 	"context"
 
+	turncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/turn"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 // turns is what Turns asks of the owner of the live turns.
 type turns interface {
-	Retain(string, turn.TurnBinding, capabilityport.LiveConversation, func(context.Context) error) error
+	Retain(turncap.RetainParams) error
 }
 
 // Turns reaches the one registry of live turns with the Handles of the Facade. It
@@ -27,7 +27,12 @@ func NewTurns(service turns) *Turns {
 // registry's owner. beforeSend, if any, runs ahead of its every Send there. The
 // caller mints id before admission. A refused registration leaves the previous turn intact.
 func (t *Turns) Retain(_ context.Context, id string, binding Binding, live *Handle, beforeSend func(context.Context) error) error {
-	return t.service.Retain(id, toBinding(binding), live.retained(), beforeSend)
+	return t.service.Retain(turncap.RetainParams{
+		Handle:     id,
+		Binding:    toBinding(binding),
+		Live:       live.retained(),
+		BeforeSend: beforeSend,
+	})
 }
 
 func (h *Handle) retained() capabilityport.LiveConversation {

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
@@ -16,7 +17,11 @@ func TestMintedGrantOnlyAndIndependentProjection(t *testing.T) {
 	s, gate, _ := fixture(t)
 	g := approve(t, s, "selected", 0)
 	var projection account.Approval
-	err := g.WithCurrent(context.Background(), testScope, "selected", observation(), func(v account.Approval) error {
+	err := g.WithCurrent(context.Background(), capabilityport.WithCurrentParams{
+		Scope:       testScope,
+		ApprovalID:  "selected",
+		Observation: observation(),
+	}, func(v account.Approval) error {
 		if !gate.inside {
 			t.Fatal("callback outside owner gate")
 		}
@@ -50,7 +55,11 @@ func TestMintedGrantOnlyAndIndependentProjection(t *testing.T) {
 		owner:    other,
 		approval: projection,
 	}, context.Background(), testScope, "selected", observation(), domain.ErrApprovalStale)
-	if err := g.WithCurrent(context.Background(), testScope, "selected", observation(), nil); err != domain.ErrApprovalInvalid {
+	if err := g.WithCurrent(context.Background(), capabilityport.WithCurrentParams{
+		Scope:       testScope,
+		ApprovalID:  "selected",
+		Observation: observation(),
+	}, nil); err != domain.ErrApprovalInvalid {
 		t.Fatal(err)
 	}
 }

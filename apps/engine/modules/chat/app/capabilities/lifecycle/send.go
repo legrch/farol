@@ -162,12 +162,12 @@ func (h *handle) send(ctx context.Context, prompt string, deadlineMillis uint64,
 			return nil, err
 		}
 	}
-	notSent := &clientport.SendResponse{
+	notSent := &clientport.SendResult{
 		VerificationID: verification.EvidenceID,
 		Binding:        binding,
 		Status:         clientport.NotSent,
 	}
-	var reply *clientport.SendResponse
+	var reply *clientport.SendResult
 	var browserErr error
 	if frozen || notHandedOut {
 		reply = notSent

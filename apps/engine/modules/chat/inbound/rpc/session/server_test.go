@@ -32,15 +32,12 @@ func (o *owner) Status(context.Context, sessionsvc.StatusQuery) (*sessionsvc.Sta
 }
 
 // Close refuses a malformed request, as the session does.
-func (o *owner) Close(_ context.Context, cmd sessionsvc.CloseCommand) (*sessionsvc.CloseResult, error) {
+func (o *owner) Close(_ context.Context, cmd sessionsvc.CloseCommand) error {
 	o.commands = append(o.commands, cmd)
 	if cmd.Malformed {
-		return nil, sessionsvc.Refused
+		return sessionsvc.Refused
 	}
-	if o.err != nil {
-		return nil, o.err
-	}
-	return &sessionsvc.CloseResult{}, nil
+	return o.err
 }
 
 func (o *owner) Admitted(_ context.Context, query sessionsvc.AdmittedQuery) (*sessionsvc.AdmittedResult, error) {

@@ -308,7 +308,8 @@ func TestTheEndOfAConnectorReachesTheOperation(t *testing.T) {
 	} {
 		tasks, over := &scripted{}, make(chan struct{})
 		tasks.during = func(ctx context.Context) {
-			execution, cancel := deadlines().Execution(ctx)
+			window := deadlines().Execution(ctx)
+			execution, cancel := window.Context, window.Cancel
 			defer cancel()
 			if execution.Err() != nil {
 				t.Error(name, "ended before its connector")

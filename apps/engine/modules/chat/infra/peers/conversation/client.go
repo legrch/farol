@@ -26,13 +26,16 @@ func New(owner *conversationpeer.Server) *Client {
 	return &Client{computer: owner}
 }
 
-func (p *Client) Observe(ctx context.Context) (bool, <-chan struct{}, error) {
+func (p *Client) Observe(ctx context.Context) (*peerport.ObserveResult, error) {
 	got, err := p.computer.Observe(ctx, conversationpeer.ObserveRequest{})
 	if err != nil {
-		return false, nil, err
+		return nil, err
 	}
 	if got == nil || got.Changed == nil {
-		return false, nil, errMissing
+		return nil, errMissing
 	}
-	return got.OutcomeUnknown, got.Changed, nil
+	return &peerport.ObserveResult{
+		Unknown: got.OutcomeUnknown,
+		Changed: got.Changed,
+	}, nil
 }

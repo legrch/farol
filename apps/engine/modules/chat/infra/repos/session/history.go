@@ -16,20 +16,22 @@ const (
 	attemptIDMismatch = Code("CONTEXT_SUMMARY_ATTEMPT_ID_MISMATCH")
 )
 
-// Attempt reads the summary request of an operation, or false when there is
-// none.
-func (s *Repo) Attempt(ctx context.Context, p repoport.TraceParams) (Attempt, bool, error) {
+// FindAttempt reads the summary request of an operation.
+func (s *Repo) FindAttempt(ctx context.Context, p repoport.TraceParams) (*session.Attempt, error) {
 	if err := begin(ctx); err != nil {
-		return Attempt{}, false, err
+		return nil, err
 	}
 	if !session.Named(p.OperationID) {
-		return Attempt{}, false, refused(attemptIDInvalid)
+		return nil, refused(attemptIDInvalid)
 	}
 	attempt, found, err := s.attempt(Keyed(s.layout.Attempts(p.Binding), p.OperationID), p.Binding)
 	if err == nil && found && attempt.OperationID != p.OperationID {
-		return Attempt{}, false, refused(attemptIDMismatch)
+		return nil, refused(attemptIDMismatch)
 	}
-	return attempt, found, err
+	if !found {
+		return nil, err
+	}
+	return &attempt, err
 }
 
 func (s *Repo) attempt(path string, binding session.Binding) (Attempt, bool, error) {

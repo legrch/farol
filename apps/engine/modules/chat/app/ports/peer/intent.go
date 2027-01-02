@@ -45,11 +45,47 @@ type ReadFile struct {
 type ReadIntents interface {
 	Admit(ctx context.Context, admission ReadAdmission) (ReadReceipt, error)
 	// Read reads one file. Its failure carries the code of the refusal.
-	Read(ctx context.Context, receipt ReadReceipt, workspace, path string) (ReadFile, error)
-	Approve(ctx context.Context, operation string, receipt ReadReceipt, principal string, seen approval.AccountObservation) error
-	// Resolve asks choose at most once, for the approved account.
-	Resolve(ctx context.Context, operation string, receipt ReadReceipt, digest [32]byte, choose func(account string) (selection.Capture, error)) (selection.Capture, error)
+	Read(context.Context, ReadParams) (ReadFile, error)
+	Approve(context.Context, ApproveParams) error
+	// Resolution consults the approved account at most once.
+	Resolve(context.Context, ResolveParams, func(string) (selection.Capture, error)) (selection.Capture, error)
 	// Promote reports busy where Chat's writer held it off and nothing changed.
-	Promote(ctx context.Context, operation string, receipt ReadReceipt, capture selection.Capture, prompt string) (turn read.Turn, busy bool, err error)
-	Withdraw(ctx context.Context, operation string, receipt ReadReceipt) error
+	Promote(context.Context, PromoteParams) (*PromoteResult, error)
+	Withdraw(context.Context, WithdrawParams) error
+}
+
+type ReadParams struct {
+	Receipt   ReadReceipt
+	Workspace string
+	Path      string
+}
+
+type ApproveParams struct {
+	Operation string
+	Receipt   ReadReceipt
+	Principal string
+	Seen      approval.AccountObservation
+}
+
+type ResolveParams struct {
+	Operation string
+	Receipt   ReadReceipt
+	Digest    [32]byte
+}
+
+type PromoteParams struct {
+	Operation string
+	Receipt   ReadReceipt
+	Capture   selection.Capture
+	Prompt    string
+}
+
+type PromoteResult struct {
+	Turn read.Turn
+	Busy bool
+}
+
+type WithdrawParams struct {
+	Operation string
+	Receipt   ReadReceipt
 }

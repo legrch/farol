@@ -19,7 +19,8 @@ func (c *Capability) look(ctx context.Context, path string) (named, bool) {
 	return within(ctx, c, path, func(ctx context.Context) named {
 		found := named{entry: c.d.Files.Entry(path)}
 		if found.entry == codex.Named && ctx.Err() == nil {
-			found.canonical, found.refusal = c.d.Files.Resolve(path)
+			resolved := c.d.Files.Resolve(path)
+			found.canonical, found.refusal = resolved.Path, resolved.Refusal
 		}
 		return found
 	})

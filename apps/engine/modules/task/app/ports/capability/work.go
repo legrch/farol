@@ -19,7 +19,12 @@ type AgentReach interface {
 type AgentWork interface {
 	// Stored is the candidate for reading the task of a binding. Unless begin is
 	// set, no Codex is started for it.
-	Stored(ctx context.Context, binding task.Binding, begin bool) (publication.Candidate, error)
+	Stored(context.Context, StoredParams) (publication.Candidate, error)
+}
+
+type StoredParams struct {
+	Binding task.Binding
+	Begin   bool
 }
 
 // Projects lists by root path, then by project ID.

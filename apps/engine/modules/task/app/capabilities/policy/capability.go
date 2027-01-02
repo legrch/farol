@@ -32,7 +32,7 @@ func New(d Deps) *Capability {
 }
 
 func (c *Capability) snapshot(ctx context.Context, config []byte) (*policy.Policy, policy.Status) {
-	p, err := c.Read(ctx, config)
+	p, err := c.FindPolicy(ctx, config)
 	switch {
 	case err == errInvalid:
 		return nil, policy.ConfigInvalid

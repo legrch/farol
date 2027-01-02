@@ -18,7 +18,7 @@ func TestHandOutRacingTheDeadlineIsOneOrTheOther(t *testing.T) {
 		given := make(chan bool, 1)
 		go func() {
 			time.Sleep(time.Until(time.UnixMilli(until.UnixMilli())) + time.Duration(i%21-10)*20*time.Microsecond)
-			call, _ := b.Next(context.Background(), uint64(time.Now().Add(20*time.Millisecond).UnixMilli()))
+			call, _ := b.FindNext(context.Background(), uint64(time.Now().Add(20*time.Millisecond).UnixMilli()))
 			given <- call != nil
 		}()
 		_, err := b.Exchange(context.Background(), command)

@@ -81,13 +81,21 @@ type contested struct {
 	claims int
 }
 
-func (c *contested) Claim(operationID string, caller capabilityport.HandoffCaller) (func(), error) {
+func (c *contested) Claim(input capabilityport.ClaimParams) (func(), error) {
+	operationID, caller := input.OperationID, input.Caller
+
 	if c.claims++; c.claims == 2 {
-		if _, err := c.Profile.Claim(operationID, caller); err != nil {
+		if _, err := c.Profile.Claim(capabilityport.ClaimParams{
+			OperationID: operationID,
+			Caller:      caller,
+		}); err != nil {
 			return nil, err
 		}
 	}
-	return c.Profile.Claim(operationID, caller)
+	return c.Profile.Claim(capabilityport.ClaimParams{
+		OperationID: operationID,
+		Caller:      caller,
+	})
 }
 
 // Two calls carry one press. The other one may be sending the stop, so this one does
@@ -371,7 +379,7 @@ func TestOwnerListsAndStopsEachClientsTaskAfterRestart(t *testing.T) {
 			if got, err := o.Stop(t.Context(), pressing(out.TaskID, "stop")); err != nil || !got.Requested {
 				t.Fatal(got, err)
 			}
-			op, err := e.Store.Lookup(t.Context(), "stop")
+			op, err := e.Store.FindOperation(t.Context(), "stop")
 			if err != nil || op == nil || !client.Owns(op.Intent.Admission) {
 				t.Fatal("owner changed the task client", op, err)
 			}

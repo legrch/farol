@@ -7,6 +7,7 @@ import (
 	"time"
 
 	agentcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/agent"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 )
@@ -184,7 +185,10 @@ func TestACallerWhoseContextEndedBeginsAndJoinsNoPreparation(t *testing.T) {
 		return false, nil
 	}
 	go func() {
-		_, _ = agents.Stored(context.Background(), stored(), false)
+		_, _ = agents.Stored(context.Background(), capabilityport.StoredParams{
+			Binding: stored(),
+			Begin:   false,
+		})
 	}()
 	await(t, looking)
 	caller := left{waiter{context.Background(), make(chan struct{})}, new(int)}

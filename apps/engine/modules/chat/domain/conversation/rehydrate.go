@@ -5,11 +5,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-// Restore takes the stored state into an empty registry, or refuses all of it.
+// Rehydrate takes the stored state into an empty registry, or refuses all of it.
 // A running turn without a matching cancellation has an unknown outcome, and
 // so has an Agent that still owes a result. Reconciling any number of them is one
 // revision step. The order is the file's.
-func (r Registry) Restore(stored Stored, results ...turn.Cancellation) (Registry, error) {
+func (r Registry) Rehydrate(stored Stored, results ...turn.Cancellation) (Registry, error) {
 	if r.revision != 0 || len(r.entries) != 0 {
 		return r, domain.ErrOccupied
 	}

@@ -20,7 +20,7 @@ type mailbox struct {
 	deadline uint64
 }
 
-func (m *mailbox) Next(_ context.Context, deadlineMillis uint64) (*clientport.Handout, error) {
+func (m *mailbox) FindNext(_ context.Context, deadlineMillis uint64) (*clientport.Handout, error) {
 	m.asked++
 	m.deadline = deadlineMillis
 	return m.handed, m.err

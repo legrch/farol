@@ -138,7 +138,7 @@ func awaitBrowserCall(t *testing.T, done <-chan browserReplyResult) browserReply
 
 func nextBrowserCall(t *testing.T, b *exchangeclient.Client) *clientport.Handout {
 	t.Helper()
-	call, err := b.Next(context.Background(), uint64(time.Now().Add(time.Second).UnixMilli()))
+	call, err := b.FindNext(context.Background(), uint64(time.Now().Add(time.Second).UnixMilli()))
 	if err != nil || call == nil {
 		t.Fatalf("missing command: %v", err)
 	}

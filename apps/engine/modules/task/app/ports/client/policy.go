@@ -8,7 +8,7 @@ import "github.com/legrch/farol/apps/engine/modules/task/domain/policy"
 // safe, perform no IO and retain no input. Returned values belong to the caller.
 // Trusted composition supplies valid, non-panicking values, never typed nils.
 type TaskModelPolicyDecoder interface {
-	DecodePolicy([]byte) (*policy.Policy, error)
+	FindPolicy([]byte) (*policy.Policy, error)
 	DecodeSelection([]byte) (policy.Request, error)
 }
 

@@ -51,7 +51,11 @@ func TestPublishedCompositionOffersNoStop(t *testing.T) {
 	if SelectedProfile(selection).Followup == (FollowupQualification{}) || SelectedProfile(selection).Interrupt != (InterruptQualification{}) {
 		t.Fatal("published selection offers stop", selection)
 	}
-	handle, err := NewNative().Clients.Open(selection, func(context.Context, task.Binding) error { return nil }, fixtureDispatchCheck)
+	handle, err := NewNative().Clients.Open(clientport.OpenParams{
+		Selection: selection,
+		Grant:     func(context.Context, task.Binding) error { return nil },
+		Dispatch:  fixtureDispatchCheck,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -103,10 +103,13 @@ func (c *Capability) server(ctx context.Context, f *flight, host clientport.Code
 	if f.starts {
 		return c.d.Daemon.Ensure(ctx, host)
 	}
-	server, found, err := c.d.Daemon.Find(ctx, host)
-	if err == nil && !found {
+	server, err := c.d.Daemon.Find(ctx, host)
+	if err != nil {
+		return codex.Server{}, err
+	}
+	if server == nil {
 		f.absent = true
 		return codex.Server{}, &domain.CodexFailure{Code: codex.DaemonUnavailable}
 	}
-	return server, err
+	return *server, nil
 }

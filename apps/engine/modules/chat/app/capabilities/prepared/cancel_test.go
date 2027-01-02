@@ -4,12 +4,16 @@ import (
 	"errors"
 	"testing"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 func cancel(t *testing.T, s *Capability, id string, keep bool) bool {
 	t.Helper()
-	got, err := s.Cancel(ctx, id, keep)
+	got, err := s.Cancel(ctx, capabilityport.CancelParams{
+		ID:         id,
+		KeepRecord: keep,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +62,10 @@ func TestAnUnheldOperationLosesItsCopiesOnly(t *testing.T) {
 	if got, err := submit(s); err != nil || !got.Granted {
 		t.Fatal("the held one was lost", got, err)
 	}
-	if _, err := s.Cancel(ctx, "..", false); err != ErrUnavailable {
+	if _, err := s.Cancel(ctx, capabilityport.CancelParams{
+		ID:         "..",
+		KeepRecord: false,
+	}); err != ErrUnavailable {
 		t.Fatal(err)
 	}
 }
@@ -82,7 +89,10 @@ func TestACopyThatStaysEndsTheTakingInOfFiles(t *testing.T) {
 func TestARecordThatWasNotDiscardedIsSaidBesideTheRemoval(t *testing.T) {
 	s, e := held(t)
 	e.fail["discard"] = unknownStep
-	got, err := s.Cancel(ctx, one, false)
+	got, err := s.Cancel(ctx, capabilityport.CancelParams{
+		ID:         one,
+		KeepRecord: false,
+	})
 	if err != nil || !got.Removed || got.Discard != unknownStep {
 		t.Fatal(got, err)
 	}

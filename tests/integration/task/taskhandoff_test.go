@@ -39,10 +39,10 @@ type taskHandoffFixture struct {
 
 // handoffBuild stands for the turns of composition, so that a test can wrap the
 // client of each.
-type handoffBuild func(capabilityport.SelectedJournal, clientport.ProfileClient, peerport.Authority, bool) (capabilityport.HandoffTurn, error)
+type handoffBuild func(capabilityport.BuildParams) (capabilityport.HandoffTurn, error)
 
-func (b handoffBuild) Build(route capabilityport.SelectedJournal, over clientport.ProfileClient, authority peerport.Authority, effects bool) (capabilityport.HandoffTurn, error) {
-	return b(route, over, authority, effects)
+func (b handoffBuild) Build(input capabilityport.BuildParams) (capabilityport.HandoffTurn, error) {
+	return b(input)
 }
 
 func taskHandoffSetup(t *testing.T, drop bool) *taskHandoffFixture {
@@ -103,7 +103,10 @@ func taskHandoffOver(t *testing.T, over *taskProfileTestFixture) *taskHandoffFix
 // handoff service does.
 func (f *taskHandoffFixture) send(t *testing.T, ctx context.Context, action task.Action, operation string) (task.Receipt, error) {
 	t.Helper()
-	release, err := f.profile.Claim(operation, f.caller)
+	release, err := f.profile.Claim(capabilityport.ClaimParams{
+		OperationID: operation,
+		Caller:      f.caller,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,16 +133,19 @@ func (f *taskHandoffFixture) send(t *testing.T, ctx context.Context, action task
 	if action == task.Continue {
 		turnID = f.scope(2) // A follow-up is its own turn.
 	}
-	return f.profile.Dispatch(ctx, capabilityport.HandoffScope{
-		Turn:  turnID,
-		Grant: &grant,
-	}, effect)
+	return f.profile.Dispatch(ctx, capabilityport.DispatchParams{
+		Scope: capabilityport.HandoffScope{
+			Turn:  turnID,
+			Grant: &grant,
+		},
+		Effect: effect,
+	})
 }
 
 // keptBack requires that the stored operation says nothing of it was sent.
 func (f *taskHandoffFixture) keptBack(t *testing.T, operation string) {
 	t.Helper()
-	op, err := f.task.Store.Lookup(context.Background(), operation)
+	op, err := f.task.Store.FindOperation(context.Background(), operation)
 	if err != nil || op == nil || !op.Settled || op.Receipt.State != task.Rejected || op.Receipt.Code != task.NotSent {
 		t.Fatal("the write was not kept back as not sent", op, err)
 	}
@@ -230,7 +236,7 @@ func TestTaskHandoffParticipantWithdrawalBetweenCreateWritesRetainsOriginalThrea
 	}
 	receipt, err := f.send(t, context.Background(), task.Create, "create")
 	f.wrote(t, 1, 0)
-	op, lookup := f.task.Store.Lookup(context.Background(), "create")
+	op, lookup := f.task.Store.FindOperation(context.Background(), "create")
 	if lookup != nil || op == nil || op.Intent.OperationID != "create" || op.Lineage.ThreadID != "thread-exact" || receipt != op.Receipt {
 		t.Fatal("original partial effect lost", op, lookup, receipt, err)
 	}
@@ -252,11 +258,14 @@ func (f *taskHandoffFixture) observe(t *testing.T, at task.Reference) {
 		Turn:  f.scope(1),
 		Grant: &grant,
 	}, func(ctx context.Context, turnID capabilityport.HandoffTurn, route capabilityport.SelectedJournal) error {
-		before, err := route.Read(ctx, "task")
+		before, err := route.FindTask(ctx, "task")
 		if err != nil {
 			return err
 		}
-		seen, err := turnID.Observe(ctx, before.Task.Binding(), at)
+		seen, err := turnID.Observe(ctx, clientport.ObserveParams{
+			Binding: before.Task.Binding(),
+			At:      at,
+		})
 		if err != nil {
 			return err
 		}
@@ -304,7 +313,7 @@ func TestTaskHandoffParticipantWithdrawalDuringContinueHistoryPreventsNewTurn(t 
 	if f.task.Pipe.Launches.Load() != launches+1 {
 		t.Fatal("replacement client", f.task.Pipe.Launches.Load(), launches)
 	}
-	op, lookup := f.task.Store.Lookup(ctx, "follow")
+	op, lookup := f.task.Store.FindOperation(ctx, "follow")
 	if lookup != nil || op == nil || op.Intent.Expected.ThreadID != "thread-exact" || op.Intent.Expected.TurnID != "turn-1" || receipt != op.Receipt {
 		t.Fatal("original exact parent lost", op, lookup, receipt, err)
 	}
@@ -363,7 +372,7 @@ func TestTaskHandoffDispatchGuardRejectsCrossedOriginalIntent(t *testing.T) {
 			})
 			receipt, err := f.send(t, context.Background(), task.Create, "create")
 			f.wrote(t, 0, 0)
-			op, lookup := f.task.Store.Lookup(context.Background(), "create")
+			op, lookup := f.task.Store.FindOperation(context.Background(), "create")
 			if lookup != nil || op == nil || op.Intent.OperationID != "create" || op.Intent.TaskID != "task" || receipt != op.Receipt {
 				t.Fatal("original intent replaced or told as sent", op, lookup, receipt, err)
 			}
@@ -422,14 +431,14 @@ func (o *taskHandoffOrder) log(ctx context.Context, call string) {
 	}
 }
 
-func (o *taskHandoffOrder) Lookup(ctx context.Context, id string) (*repoport.OperationRecord, error) {
+func (o *taskHandoffOrder) FindOperation(ctx context.Context, id string) (*repoport.OperationRecord, error) {
 	o.log(ctx, "lookup")
-	return o.AdmissionJournal.Lookup(ctx, id)
+	return o.AdmissionJournal.FindOperation(ctx, id)
 }
 
-func (o *taskHandoffOrder) Read(ctx context.Context, id string) (*repoport.Snapshot, error) {
+func (o *taskHandoffOrder) FindTask(ctx context.Context, id string) (*repoport.Snapshot, error) {
 	o.log(ctx, "read")
-	return o.AdmissionJournal.Read(ctx, id)
+	return o.AdmissionJournal.FindTask(ctx, id)
 }
 
 func (o *taskHandoffOrder) Recheck(ctx context.Context, b task.Binding) error {
@@ -559,7 +568,7 @@ func TestTaskHandoffWithholdsTheWriteWhenTheRouteBreaksDuringTheParticipantRead(
 				f.keptBack(t, "create")
 				return
 			}
-			op, lookup := f.task.Store.Lookup(context.Background(), "create")
+			op, lookup := f.task.Store.FindOperation(context.Background(), "create")
 			if lookup != nil || op == nil || op.Settled || receipt.State == task.Known || err == nil && receipt.State != task.Uncertain {
 				t.Fatal("pending intention settled", op, lookup, receipt, err)
 			}
@@ -578,13 +587,19 @@ func TestTaskHandoffCloseOrderJoinsErrorsAndWaiterStaysUnknown(t *testing.T) {
 		ThreadID: "thread-exact",
 		TurnID:   "turn-1",
 	}
-	if _, err := c.Observe(ctx, f.input.Selection.Binding, reference); err != nil {
+	if _, err := c.Observe(ctx, clientport.ObserveParams{
+		Binding: f.input.Selection.Binding,
+		At:      reference,
+	}); err != nil {
 		t.Fatal("connected original not observable", err)
 	}
 	original := errors.New("controlled-journal-close-unknown")
 	entered, release := make(chan struct{}), make(chan struct{})
 	f.profile.journal.Retire = func() error {
-		if _, err := c.Observe(ctx, f.input.Selection.Binding, reference); err == nil {
+		if _, err := c.Observe(ctx, clientport.ObserveParams{
+			Binding: f.input.Selection.Binding,
+			At:      reference,
+		}); err == nil {
 			t.Error("journal closed before its client")
 		}
 		if err := f.route(t, f.scope(1)).WithCurrent(ctx, func(*task.CurrentBinding) error { return nil }); err == nil {
@@ -643,18 +658,25 @@ func (p taskHandoffProvider) Supports(ctx context.Context, b task.Binding) (capa
 	return p.ProfileClient.Supports(ctx, b)
 }
 
-func (p taskHandoffProvider) DispatchObserved(ctx context.Context, d clientport.Dispatch, progress func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (p taskHandoffProvider) DispatchObserved(ctx context.Context, input clientport.DispatchObservedParams) (task.Receipt, error) {
+	d, progress, event := input.Dispatch, input.Progress, input.Record
+
 	if p.dispatch != nil {
 		return p.dispatch(ctx, progress)
 	}
-	return p.ProfileClient.DispatchObserved(ctx, d, progress, event)
+	return p.ProfileClient.DispatchObserved(ctx, clientport.DispatchObservedParams{
+		Dispatch: d,
+		Progress: progress,
+		Record:   event,
+	})
 }
 
 func (f *taskHandoffFixture) provider(wrapped taskHandoffProvider) {
 	build := f.profile.build
-	f.profile.build = func(route capabilityport.SelectedJournal, over clientport.ProfileClient, authority peerport.Authority, effects bool) (capabilityport.HandoffTurn, error) {
-		wrapped.ProfileClient = over
-		return build(route, wrapped, authority, effects)
+	f.profile.build = func(input capabilityport.BuildParams) (capabilityport.HandoffTurn, error) {
+		wrapped.ProfileClient = input.Over
+		input.Over = wrapped
+		return build(input)
 	}
 }
 
@@ -664,12 +686,14 @@ func taskHandoffBudget(t *testing.T) (context.Context, time.Time, <-chan struct{
 	t.Helper()
 	budgets := budgetcap.New(time.Now, context.WithDeadline)
 	deadline := time.Now().Add(2100 * time.Millisecond).Truncate(time.Millisecond)
-	ctx, cancel, err := budgets.Effect(context.Background(), strconv.FormatInt(deadline.UnixMilli(), 10))
+	budgeted, err := budgets.Effect(context.Background(), strconv.FormatInt(deadline.UnixMilli(), 10))
 	if err != nil {
 		t.Fatal(err)
 	}
+	ctx, cancel := budgeted.Context, budgeted.Cancel
 	t.Cleanup(cancel)
-	execution, end := budgets.Execution(ctx)
+	window := budgets.Execution(ctx)
+	execution, end := window.Context, window.Cancel
 	t.Cleanup(end)
 	return ctx, deadline.Add(-2 * time.Second), execution.Done()
 }
@@ -793,7 +817,7 @@ func TestTaskHandoffDeadlineSettlementAndLostACKRetainOriginalOperation(t *testi
 			if receipt.State != task.Uncertain || journal.finished {
 				t.Fatal("lost ACK falsely settled or refused", receipt, err)
 			}
-			op, err := f.task.Store.Lookup(context.Background(), "create")
+			op, err := f.task.Store.FindOperation(context.Background(), "create")
 			if err != nil || op == nil || op.Settled || op.Lineage.ThreadID != "thread-exact" {
 				t.Fatal(op, err)
 			}
@@ -820,7 +844,7 @@ func TestTaskHandoffExpiredExecutionReachesNoAdmissionOrProvider(t *testing.T) {
 				}
 				action, operation = task.Message, "steer"
 			}
-			before, err := f.task.Store.Read(ctx, "task")
+			before, err := f.task.Store.FindTask(ctx, "task")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -836,10 +860,11 @@ func TestTaskHandoffExpiredExecutionReachesNoAdmissionOrProvider(t *testing.T) {
 				t.Fatal(err)
 			}
 			f.profile.build = limited.Build
-			bounded, cancel, err := budgets.Effect(ctx, strconv.FormatInt(settlement.UnixMilli(), 10))
+			budgeted, err := budgets.Effect(ctx, strconv.FormatInt(settlement.UnixMilli(), 10))
 			if err != nil {
 				t.Fatal(err)
 			}
+			bounded, cancel := budgeted.Context, budgeted.Cancel
 			defer cancel()
 			entered, completed := 0, []error{}
 			var qualified task.Capabilities
@@ -866,8 +891,8 @@ func TestTaskHandoffExpiredExecutionReachesNoAdmissionOrProvider(t *testing.T) {
 				expiry.expire()
 			}
 			receipt, err := f.send(t, bounded, action, operation)
-			after, readErr := f.task.Store.Read(ctx, "task")
-			admitted, lookup := f.task.Store.Lookup(ctx, operation)
+			after, readErr := f.task.Store.FindTask(ctx, "task")
+			admitted, lookup := f.task.Store.FindOperation(ctx, operation)
 			if readErr != nil || lookup != nil || receipt != (task.Receipt{}) || !errors.Is(err, domain.ErrUnavailable) {
 				t.Fatal("expired change was not refused", receipt, err, readErr, lookup)
 			}

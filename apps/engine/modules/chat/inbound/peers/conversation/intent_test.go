@@ -86,7 +86,7 @@ func TestReadIntentFacadeCapturesCurrentThroughPromotionAndFollow(t *testing.T) 
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.Acknowledge(ctx, turnsvc.AcknowledgeCommand{
+	if err := service.Acknowledge(ctx, turnsvc.AcknowledgeCommand{
 		Handle:   "handle",
 		ResultID: read.Result.ResultID,
 	}); err != nil {

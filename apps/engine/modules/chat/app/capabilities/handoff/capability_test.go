@@ -38,7 +38,7 @@ func (*memoryStore) HistoryPage(context.Context, repoport.HistoryPageParams) (*r
 	return nil, domain.ErrHandoffRefused
 }
 
-func (*memoryStore) HistoryFind(context.Context, repoport.HistoryFindParams) (*repoport.HistoryMatch, error) {
+func (*memoryStore) FindHistory(context.Context, repoport.FindHistoryParams) (*repoport.HistoryMatch, error) {
 	return nil, domain.ErrHandoffRefused
 }
 
@@ -418,7 +418,10 @@ func terminateReceipt(t *testing.T, s *Capability, b handoff.Binding, id string,
 }
 
 func admitOn(s *lifecyclecap.Capability, ctx context.Context, b turn.TurnBinding, digest string) (capabilityport.ReadTurn, error) {
-	return s.Admit(ctx, b, digest)
+	return s.Admit(ctx, capabilityport.AdmitParams{
+		Binding: b,
+		Digest:  digest,
+	})
 }
 
 func prepareOn(s *lifecyclecap.Capability, ctx context.Context, deadline uint64) (*turn.TurnBinding, error) {
@@ -430,7 +433,10 @@ func createOn(s *lifecyclecap.Capability, ctx context.Context, input conversatio
 }
 
 func followOn(s *lifecyclecap.Capability, ctx context.Context, previous capabilityport.LiveConversation, input conversation.Input) (capabilityport.LiveConversation, error) {
-	return s.Follow(ctx, previous, input)
+	return s.Follow(ctx, capabilityport.FollowParams{
+		Previous: previous,
+		Input:    input,
+	})
 }
 
 func withdrawOn(_ *lifecyclecap.Capability, ctx context.Context, h capabilityport.ReadTurn) error {
@@ -441,7 +447,11 @@ func withdrawOn(_ *lifecyclecap.Capability, ctx context.Context, h capabilitypor
 // operation contract: a refusal has no result, anything else has one.
 
 func captured(s *Capability, ctx context.Context, binding handoff.Binding, id string, origin repoport.CleanRetirement) (*handoff.Publication, error) {
-	out, err := s.Capture(ctx, binding, id, origin)
+	out, err := s.Capture(ctx, capabilityport.CaptureHandoffParams{
+		Binding:   binding,
+		HandoffID: id,
+		Origin:    origin,
+	})
 	if (out == nil) == (err == nil) {
 		panic("capture result disagrees with its refusal")
 	}
@@ -664,5 +674,8 @@ func TestExactChainAndOneShotProof(t *testing.T) {
 // acknowledgeOn takes the delivery of a result as its admitted recipient.
 func acknowledgeOn(ctx context.Context, c capabilityport.LiveConversation, resultID string) error {
 	binding, _ := c.Admission()
-	return c.AcknowledgeResult(ctx, binding, resultID)
+	return c.AcknowledgeResult(ctx, capabilityport.AcknowledgeResultParams{
+		Binding:  binding,
+		ResultID: resultID,
+	})
 }

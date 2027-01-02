@@ -17,10 +17,11 @@ func (c *Capability) stored(by capabilityport.HandoffParty, effect capabilitypor
 		if !task.ID(effect.TaskID) {
 			return nil, none, domain.ErrInvalid
 		}
-		execution, cancel := c.d.Budget.Execution(ctx)
+		window := c.d.Budget.Execution(ctx)
+		execution, cancel := window.Context, window.Cancel
 		defer cancel()
 		// A read of the journal that is cut short fences it, so it takes the call's.
-		found, err := c.d.Journal.Read(ctx, effect.TaskID)
+		found, err := c.d.Journal.FindTask(ctx, effect.TaskID)
 		if err != nil {
 			return nil, none, domain.ErrUnknown
 		}
@@ -28,14 +29,21 @@ func (c *Capability) stored(by capabilityport.HandoffParty, effect capabilitypor
 			return nil, none, task.Absent(c.d.Journal.Fenced())
 		}
 		binding := found.Task.Binding()
-		_, err = c.d.Access.Reading(execution, by, binding)
+		_, err = c.d.Access.Reading(execution, capabilityport.ReadingParams{
+			Party:   by,
+			Binding: binding,
+		})
 		if task.RowAlone(err) {
 			return nil, none, task.Absent(c.d.Journal.Fenced())
 		}
 		if err != nil {
 			return nil, none, domain.ErrUnavailable
 		}
-		route, err := c.d.Access.Route(execution, by.Grants, binding, effect.Action != task.Cancel)
+		route, err := c.d.Access.Route(execution, capabilityport.RouteParams{
+			Saved:   by.Grants,
+			Binding: binding,
+			Begin:   effect.Action != task.Cancel,
+		})
 		return route, binding, err
 	}
 }

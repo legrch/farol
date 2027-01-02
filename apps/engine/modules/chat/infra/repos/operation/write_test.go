@@ -218,8 +218,9 @@ func TestEveryStepOfASave(t *testing.T) {
 			// A restart reads one whole record, and no temporary file as one.
 			restarted, newErr := New(state)
 			must(t, newErr)
-			back, found, loadErr := restarted.Load(background)
-			if loadErr != nil || !found || back != want {
+			back, loadErr := restarted.FindRecord(background)
+			found := back != nil
+			if loadErr != nil || !found || *back != want {
 				t.Error(c.step, cause, back, found, loadErr)
 			}
 			strays, globErr := filepath.Glob(filepath.Join(state, "chatgpt-task-journal", ".*.tmp"))

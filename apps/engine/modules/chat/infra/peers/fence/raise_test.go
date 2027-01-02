@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	fencepeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/fence"
 )
 
@@ -19,7 +20,10 @@ func TestRaiseMapsTheRequestAndKeepsTheError(t *testing.T) {
 	for _, failed := range []error{nil, errors.New("held")} {
 		double := &recorded{err: failed}
 		p := &Client{computer: double}
-		if err := p.Raise(ctx, "op", "task"); !errors.Is(err, failed) || (failed == nil) != (err == nil) {
+		if err := p.Raise(ctx, clientport.RaiseParams{
+			OperationID: "op",
+			TaskID:      "task",
+		}); !errors.Is(err, failed) || (failed == nil) != (err == nil) {
 			t.Fatal(err, failed)
 		}
 		phase := fencepeer.Phase{

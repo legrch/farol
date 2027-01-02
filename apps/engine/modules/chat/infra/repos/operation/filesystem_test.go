@@ -23,7 +23,8 @@ func TestADirectoryThatOthersCanReach(t *testing.T) {
 	}))
 	directory := filepath.Join(state, "chatgpt-task-journal")
 	must(t, os.Chmod(directory, 0o755))
-	_, found, err := r.Load(background)
+	storedRecord, err := r.FindRecord(background)
+	found := storedRecord != nil
 	must(t, err)
 	if info, err := os.Lstat(directory); !found || err != nil || info.Mode().Perm() != 0o700 {
 		t.Fatal(found, err)
@@ -41,7 +42,7 @@ func TestADirectoryThatIsNone(t *testing.T) {
 		r, state := ledger(t)
 		must(t, os.MkdirAll(state, 0o700))
 		spoil(t, filepath.Join(state, "chatgpt-task-journal"))
-		if _, _, err := r.Load(background); !errors.Is(err, repoport.ErrOperationUnsafe) {
+		if _, err := r.FindRecord(background); !errors.Is(err, repoport.ErrOperationUnsafe) {
 			t.Error(name, err)
 		}
 	}
@@ -77,7 +78,7 @@ func TestOnlyAPrivateFileIsRead(t *testing.T) {
 			Hold: nil,
 		}))
 		c.spoil(t, path(state))
-		if _, found, err := r.Load(background); found || !errors.Is(err, c.want) {
+		if storedRecord, err := r.FindRecord(background); storedRecord != nil || !errors.Is(err, c.want) {
 			t.Error(name, err)
 		}
 		// Persist does not judge the content, only what it would sync.

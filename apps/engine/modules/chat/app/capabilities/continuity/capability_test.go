@@ -11,6 +11,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
@@ -117,7 +118,10 @@ func fenceOf(r *Capability) *session.Fence {
 
 func TestALaunchWithoutAStoreRecoversAndConcludesNothing(t *testing.T) {
 	var absent *Capability
-	_, recovered := absent.Recover(context.Background(), nil, false)
+	_, recovered := absent.Recover(context.Background(), capabilityport.RecoverContextParams{
+		Tasks:  nil,
+		Loaded: false,
+	})
 	removed := absent.Delete(context.Background(), "task")
 	for _, err := range []error{recovered, removed} {
 		if failure.Of(err) != failure.Unavailable {
@@ -170,7 +174,10 @@ func TestNoFenceComesDownBeforeTheRecoveryConcluded(t *testing.T) {
 				t.Fatal("before it ran")
 			}
 			if c.run {
-				if _, err := r.Recover(context.Background(), nil, false); err != nil {
+				if _, err := r.Recover(context.Background(), capabilityport.RecoverContextParams{
+					Tasks:  nil,
+					Loaded: false,
+				}); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -224,18 +231,18 @@ func (m *memory) enter(call string) error {
 	return nil
 }
 
-func (m *memory) Load(_ context.Context, b session.Binding) (session.Session, bool, error) {
+func (m *memory) FindSession(_ context.Context, b session.Binding) (*session.Session, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.enter("load"); err != nil {
-		return session.Session{}, false, err
+		return nil, err
 	}
 	for stored, s := range m.sessions {
 		if stored.TaskID == b.TaskID {
-			return s, true, nil
+			return &s, nil
 		}
 	}
-	return session.Session{}, false, nil
+	return nil, nil
 }
 
 func (m *memory) Save(_ context.Context, p repoport.ContextSaveParams) error {
@@ -317,14 +324,17 @@ func (m *memory) PutCheckpoint(_ context.Context, c session.Envelope) error {
 	return nil
 }
 
-func (m *memory) Source(_ context.Context, p repoport.TraceParams) (session.Original, bool, error) {
+func (m *memory) FindOriginal(_ context.Context, p repoport.TraceParams) (*session.Original, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.enter("source"); err != nil {
-		return session.Original{}, false, err
+		return nil, err
 	}
 	o, ok := m.originals[p.Binding.TaskID+"/"+p.OperationID]
-	return o, ok, nil
+	if !(ok) {
+		return nil, nil
+	}
+	return &o, nil
 }
 
 // outside names what a compaction stores; fail names a call that fails.
@@ -351,9 +361,12 @@ func (t *traces) err(call string) error {
 	return nil
 }
 
-func (t *traces) Attempt(_ context.Context, p repoport.TraceParams) (session.Attempt, bool, error) {
+func (t *traces) FindAttempt(_ context.Context, p repoport.TraceParams) (*session.Attempt, error) {
 	a, ok := t.attempts[p.OperationID]
-	return a, ok, t.err("attempt")
+	if !(ok) {
+		return nil, t.err("attempt")
+	}
+	return &a, t.err("attempt")
 }
 
 func (t *traces) DeleteAttempt(_ context.Context, p repoport.TraceParams) error {
@@ -364,9 +377,12 @@ func (t *traces) DeleteAttempt(_ context.Context, p repoport.TraceParams) error 
 	return nil
 }
 
-func (t *traces) Summary(_ context.Context, p repoport.TraceParams) (session.Summary, bool, error) {
+func (t *traces) FindSummary(_ context.Context, p repoport.TraceParams) (*session.Summary, error) {
 	s, ok := t.summaries[p.OperationID]
-	return s, ok, t.err("summary")
+	if !(ok) {
+		return nil, t.err("summary")
+	}
+	return &s, t.err("summary")
 }
 
 func (t *traces) DeleteSummary(_ context.Context, p repoport.TraceParams) error {
@@ -407,26 +423,26 @@ func (s stored) DeleteTask(_ context.Context, b session.Binding) error {
 	return s.deleteErr
 }
 
-func (s stored) Sweep(_ context.Context, live session.Inventory, bindingFor func(string) session.Binding) (session.Swept, error) {
+func (s stored) Sweep(_ context.Context, params repoport.SweepParams) (session.Swept, error) {
 	if s.during != nil {
 		s.during()
 	}
 	if s.swept != nil {
-		*s.swept = append(*s.swept, live)
+		*s.swept = append(*s.swept, params.Live)
 	}
 	if s.bound != nil {
-		*s.bound = append(*s.bound, bindingFor("task"))
+		*s.bound = append(*s.bound, params.BindingFor("task"))
 	}
 	if s.sweepErr != nil {
 		return session.Swept{}, s.sweepErr
 	}
-	if !live.Loaded {
+	if !params.Live.Loaded {
 		return session.Swept{}, nil
 	}
 	if s.gone != nil {
-		*s.gone = append(*s.gone, bindingFor("gone").TaskID)
+		*s.gone = append(*s.gone, params.BindingFor("gone").TaskID)
 	}
-	return session.Swept{Deleted: []string{bindingFor("gone").TaskID}}, nil
+	return session.Swept{Deleted: []string{params.BindingFor("gone").TaskID}}, nil
 }
 
 func (s stored) Attempts(context.Context, session.Binding) ([]session.Attempt, error) {
@@ -449,11 +465,11 @@ type fences struct {
 	during func()
 }
 
-func (f *fences) Raise(_ context.Context, op, _ string) error {
+func (f *fences) Raise(_ context.Context, params clientport.RaiseParams) error {
 	if f.unheld {
 		return failed
 	}
-	f.raised = append(f.raised, op)
+	f.raised = append(f.raised, params.OperationID)
 	return nil
 }
 

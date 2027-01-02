@@ -17,7 +17,7 @@ import (
 )
 
 // composeService builds the real decoder, digester and service exactly as boot does.
-func composeService() *policysvc.Service {
+func composeService() Owner {
 	decoder := policyclient.JSONDecoder{}
 	rules := policycap.New(policycap.Deps{
 		Decoder:   decoder,

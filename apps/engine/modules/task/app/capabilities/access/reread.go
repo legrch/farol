@@ -8,11 +8,16 @@ import (
 )
 
 // Reread asks a reading grant again after the read, and says why it refuses.
-func (c *Capability) Reread(ctx context.Context, by capabilityport.HandoffParty, reader *capabilityport.HandoffGrant) error {
+func (c *Capability) Reread(ctx context.Context, input capabilityport.RereadParams) error {
+	by, reader := input.Party, input.Reader
+
 	if err := reader.RecheckJournal(ctx, reader.Selection.Binding()); err != nil {
 		return err
 	}
-	if _, err := c.Covers(ctx, by, reader); err != nil {
+	if _, err := c.Covers(ctx, capabilityport.CoversParams{
+		Party: by,
+		Grant: reader,
+	}); err != nil {
 		return err
 	}
 	if !c.d.Clock.Now().Before(reader.ExpiresAt) {

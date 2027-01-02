@@ -22,7 +22,7 @@ func TestARecoverySealedAtTheGateWritesNothing(t *testing.T) {
 	kept.during = func(ctx context.Context) {
 		w.s.parts.Gate = passing{held, func() {
 			go func() {
-				_, err := w.s.SealContexts(background, SealContextsCommand{})
+				err := w.s.SealContexts(background, SealContextsCommand{})
 				sealed <- err
 			}()
 			<-ctx.Done()
@@ -67,12 +67,12 @@ func TestTheSealEndsAndJoinsWhatIsUnderWay(t *testing.T) {
 	bound, stop := context.WithCancel(background)
 	stop()
 	// A call that has not returned is not closed.
-	if _, err := w.s.SealContexts(bound, SealContextsCommand{}); err == nil {
+	if err := w.s.SealContexts(bound, SealContextsCommand{}); err == nil {
 		t.Fatal("sealed over a call under way")
 	}
 	close(release)
 	for range 2 {
-		if _, err := w.s.SealContexts(background, SealContextsCommand{}); err != nil {
+		if err := w.s.SealContexts(background, SealContextsCommand{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -85,7 +85,7 @@ func TestTheSealEndsAndJoinsWhatIsUnderWay(t *testing.T) {
 		t.Fatal(recovered, deleted, kept.asked, kept.deleted)
 	}
 	var absent *Service
-	if _, err := absent.SealContexts(background, SealContextsCommand{}); err != nil {
+	if err := absent.SealContexts(background, SealContextsCommand{}); err != nil {
 		t.Fatal("no service, nothing to close")
 	}
 }

@@ -21,7 +21,7 @@ func (s *Server) Approve(ctx context.Context, in *chatv1.ReadApprove) (*chatv1.R
 		return nil, err
 	}
 	seen := in.GetObservation()
-	_, err = s.reads.Approve(ctx, readsvc.ApproveCommand{
+	if err := s.reads.Approve(ctx, readsvc.ApproveCommand{
 		OperationID:  operation,
 		ID:           in.GetOperationId(),
 		PrincipalKey: in.GetConfirmedPrincipalKey(),
@@ -32,8 +32,7 @@ func (s *Server) Approve(ctx context.Context, in *chatv1.ReadApprove) (*chatv1.R
 			ObservedAtMillis: seen.GetObservedAtMillis(),
 			ExpiresAtMillis:  seen.GetExpiresAtMillis(),
 		},
-	})
-	if err != nil {
+	}); err != nil {
 		return nil, err
 	}
 	return &chatv1.ReadApproved{}, nil

@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"testing"
 
+	peerport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	intentpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/intent"
 )
 
@@ -21,11 +22,17 @@ func TestWithdrawKeepsTheWholeRequestAndError(t *testing.T) {
 		OperationID: "e",
 		Receipt:     same,
 	}
-	if err := p.Withdraw(ctx, "e", receipt); err != nil || !reflect.DeepEqual(owner.said, want) {
+	if err := p.Withdraw(ctx, peerport.WithdrawParams{
+		Operation: "e",
+		Receipt:   receipt,
+	}); err != nil || !reflect.DeepEqual(owner.said, want) {
 		t.Errorf("%+v %v", owner.said, err)
 	}
 	owner.err = errLost
-	if err := p.Withdraw(ctx, "e", receipt); err != errLost {
+	if err := p.Withdraw(ctx, peerport.WithdrawParams{
+		Operation: "e",
+		Receipt:   receipt,
+	}); err != errLost {
 		t.Error(err)
 	}
 }

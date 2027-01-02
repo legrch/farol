@@ -349,8 +349,17 @@ func (f *daemonFixture) join(ctx context.Context, starts bool) <-chan answered {
 			out <- answered{server, err == nil, err}
 			return
 		}
-		server, found, err := f.daemon.Find(caller, f.host)
-		out <- answered{server, found, err}
+		server, err := f.daemon.Find(caller, f.host)
+		found := server != nil
+		var value codex.Server
+		if found {
+			value = *server
+		}
+		out <- answered{
+			server: value,
+			found:  found,
+			err:    err,
+		}
 	}()
 	select {
 	case <-caller.joined:
@@ -373,7 +382,7 @@ func TestCloseEndsAFind(t *testing.T) {
 	if got := <-find; got.found || refusal(got.err).Code != codex.DaemonStartUnknown || time.Since(began) > 10*time.Second {
 		t.Error(got, time.Since(began))
 	}
-	if _, found, err := f.daemon.Find(context.Background(), f.host); found || refusal(err).Code != codex.DaemonUnavailable || f.asked() != "version" {
-		t.Error(found, err, f.asked())
+	if server, err := f.daemon.Find(context.Background(), f.host); server != nil || refusal(err).Code != codex.DaemonUnavailable || f.asked() != "version" {
+		t.Error(server, err, f.asked())
 	}
 }

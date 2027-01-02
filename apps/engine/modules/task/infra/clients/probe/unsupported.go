@@ -6,6 +6,7 @@ package probe
 import (
 	"context"
 
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
@@ -23,6 +24,6 @@ func NewCheck(string) *Client {
 }
 
 // Pick runs nothing.
-func (*Client) Pick(context.Context, string, *codex.Expected) (codex.Probed, error) {
+func (*Client) Pick(context.Context, clientport.PickParams) (codex.Probed, error) {
 	return codex.Probed{}, refuse(codex.ProbeFailed)
 }

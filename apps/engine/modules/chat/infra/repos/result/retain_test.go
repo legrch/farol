@@ -10,19 +10,19 @@ import (
 )
 
 func TestDurableResultChangedRecordAndSuppliedPublicationRefuse(t *testing.T) {
-	mutations := map[string]func(*repoport.RetainRequest){
-		"owner":        func(q *repoport.RetainRequest) { q.Binding.OwnerID = "other" },
-		"session":      func(q *repoport.RetainRequest) { q.Binding.SessionID = "other" },
-		"task":         func(q *repoport.RetainRequest) { q.Binding.TaskID = "other" },
-		"epoch":        func(q *repoport.RetainRequest) { q.Binding.TaskEpoch++ },
-		"participant":  func(q *repoport.RetainRequest) { q.Binding.ParticipantID = "other" },
-		"turn":         func(q *repoport.RetainRequest) { q.Binding.TurnID = "other" },
-		"generation":   func(q *repoport.RetainRequest) { q.Binding.TurnGeneration++ },
-		"result":       func(q *repoport.RetainRequest) { q.Result.ID = "other" },
-		"code":         func(q *repoport.RetainRequest) { q.Result.Code = "OTHER" },
-		"payload":      func(q *repoport.RetainRequest) { q.Payload = []byte("other") },
-		"conversation": func(q *repoport.RetainRequest) { q.Conversation.ProviderReplyID = "other" },
-		"evidence":     func(q *repoport.RetainRequest) { q.Conversation.Evidence.EvidenceID = "other" },
+	mutations := map[string]func(*repoport.RetainParams){
+		"owner":        func(q *repoport.RetainParams) { q.Binding.OwnerID = "other" },
+		"session":      func(q *repoport.RetainParams) { q.Binding.SessionID = "other" },
+		"task":         func(q *repoport.RetainParams) { q.Binding.TaskID = "other" },
+		"epoch":        func(q *repoport.RetainParams) { q.Binding.TaskEpoch++ },
+		"participant":  func(q *repoport.RetainParams) { q.Binding.ParticipantID = "other" },
+		"turn":         func(q *repoport.RetainParams) { q.Binding.TurnID = "other" },
+		"generation":   func(q *repoport.RetainParams) { q.Binding.TurnGeneration++ },
+		"result":       func(q *repoport.RetainParams) { q.Result.ID = "other" },
+		"code":         func(q *repoport.RetainParams) { q.Result.Code = "OTHER" },
+		"payload":      func(q *repoport.RetainParams) { q.Payload = []byte("other") },
+		"conversation": func(q *repoport.RetainParams) { q.Conversation.ProviderReplyID = "other" },
+		"evidence":     func(q *repoport.RetainParams) { q.Conversation.Evidence.EvidenceID = "other" },
 	}
 	for name, mutate := range mutations {
 		t.Run(name, func(t *testing.T) {
@@ -154,8 +154,8 @@ func TestDurableResultInvalidCompositionAndRequestsHaveNoStorageEffects(t *testi
 		t.Fatal("cancelled create accepted")
 	}
 	n, s, _ := durableFixture(t, TextLimits())
-	for _, mutate := range []func(*repoport.RetainRequest){
-		func(q *repoport.RetainRequest) { q.Binding.TaskEpoch = 0 }, func(q *repoport.RetainRequest) { q.Result.Code = "raw private error" }, func(q *repoport.RetainRequest) { q.Payload = make([]byte, 8193) }, func(q *repoport.RetainRequest) {
+	for _, mutate := range []func(*repoport.RetainParams){
+		func(q *repoport.RetainParams) { q.Binding.TaskEpoch = 0 }, func(q *repoport.RetainParams) { q.Result.Code = "raw private error" }, func(q *repoport.RetainParams) { q.Payload = make([]byte, 8193) }, func(q *repoport.RetainParams) {
 			q.Conversation = conversationResultFixture().Conversation
 			q.Conversation.Complete = false
 		},

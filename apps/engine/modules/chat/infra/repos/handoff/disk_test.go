@@ -680,7 +680,7 @@ func TestNativeHistoryReopenEmptyCycleAndReadOnlyFiles(t *testing.T) {
 		if err != nil || page == nil || page.Total != 1 || !reflect.DeepEqual(page.Entries, []repoport.HistoryMatch{want}) {
 			t.Fatal("native page lost exact ancestor", err)
 		}
-		match, err := store.HistoryFind(ctx, repoport.HistoryFindParams{
+		match, err := store.FindHistory(ctx, repoport.FindHistoryParams{
 			Anchor:  a,
 			OwnerID: "owner",
 			Key:     key,
@@ -688,14 +688,14 @@ func TestNativeHistoryReopenEmptyCycleAndReadOnlyFiles(t *testing.T) {
 		if err != nil || match == nil || *match != want {
 			t.Fatal("native find lost exact ancestor", err)
 		}
-		if got, err := store.HistoryFind(ctx, repoport.HistoryFindParams{
+		if got, err := store.FindHistory(ctx, repoport.FindHistoryParams{
 			Anchor:  a,
 			OwnerID: "other-owner",
 			Key:     key,
 		}); got != nil || err != nil {
 			t.Fatal("native wrong-owner leak", err)
 		}
-		if got, err := store.HistoryFind(ctx, repoport.HistoryFindParams{
+		if got, err := store.FindHistory(ctx, repoport.FindHistoryParams{
 			Anchor:  a,
 			OwnerID: "owner",
 			Key: handoff.HistoryKey{
@@ -728,7 +728,7 @@ func TestNativeHistoryReopenEmptyCycleAndReadOnlyFiles(t *testing.T) {
 	if err != nil || head.Record.Receipt.Write.Turns == nil || len(head.Record.Receipt.Write.Turns) != 0 {
 		t.Fatal("native empty receipt acquired historical registry", err)
 	}
-	if got, err := store.HistoryFind(ctx, repoport.HistoryFindParams{
+	if got, err := store.FindHistory(ctx, repoport.FindHistoryParams{
 		Anchor:  anchorB,
 		OwnerID: "owner",
 		Key:     key,
@@ -805,7 +805,7 @@ func TestNativeHistoryPhysicalAndSuffixFencesAfterMatch(t *testing.T) {
 					}); got != nil || !errors.Is(err, Unknown) {
 						t.Fatal("native fault exposed page", got, err)
 					}
-				} else if got, err := store.HistoryFind(ctx, repoport.HistoryFindParams{
+				} else if got, err := store.FindHistory(ctx, repoport.FindHistoryParams{
 					Anchor:  a,
 					OwnerID: "owner",
 					Key:     historyKey(r.Receipt.Write.Turns[0]),
@@ -833,7 +833,7 @@ func TestNativeHistoryClaimExclusiveAndUnknownReopen(t *testing.T) {
 	if err := store.Fence(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := store.HistoryFind(ctx, repoport.HistoryFindParams{
+	if got, err := store.FindHistory(ctx, repoport.FindHistoryParams{
 		Anchor:  a,
 		OwnerID: "owner",
 		Key:     historyKey(r.Receipt.Write.Turns[0]),
@@ -895,7 +895,10 @@ func TestNativeHistoryPageIgnoresReversedFileWallTimes(t *testing.T) {
 }
 
 func admitOn(s *lifecyclecap.Capability, ctx context.Context, b turn.TurnBinding, digest string) (capabilityport.ReadTurn, error) {
-	return s.Admit(ctx, b, digest)
+	return s.Admit(ctx, capabilityport.AdmitParams{
+		Binding: b,
+		Digest:  digest,
+	})
 }
 
 func withdrawOn(_ *lifecyclecap.Capability, ctx context.Context, h capabilityport.ReadTurn) error {

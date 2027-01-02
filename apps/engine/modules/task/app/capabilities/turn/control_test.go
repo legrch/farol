@@ -29,7 +29,7 @@ func TestCancelClosesAdmissionWithoutClaimingProviderTermination(t *testing.T) {
 		t.Fatalf("cancel: %+v %v", result, err)
 	}
 	requireAbsent(t, r, false)
-	snap, _ := j.Read(ctx, "task-1")
+	snap, _ := j.FindTask(ctx, "task-1")
 	if snap.Task.Lifecycle() != task.Running || snap.Task.Admission().State != task.AdmissionRevoked {
 		t.Fatalf("cancel treated as terminal: %+v", snap)
 	}
@@ -54,7 +54,7 @@ func TestAStoppedTurnIsNotSentAnotherMessage(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	snap, err := j.Read(ctx, "task-1")
+	snap, err := j.FindTask(ctx, "task-1")
 	if err != nil || snap.Pending != "" || snap.Task.Lifecycle() != task.Running || snap.Task.CancelRequested() || snap.Task.Admission().State != task.AdmissionRevoked {
 		t.Fatalf("stop that was not sent: %+v %v", snap, err)
 	}
@@ -63,7 +63,7 @@ func TestAStoppedTurnIsNotSentAnotherMessage(t *testing.T) {
 	if _, err := s.change(ctx, command{"steer", "task-1", "steer", task.Message}); !errors.Is(err, domain.ErrState) {
 		t.Fatal("stopped turn admitted a message", err)
 	}
-	if op, err := j.Lookup(ctx, "steer"); err != nil || op != nil || f.calls != calls {
+	if op, err := j.FindOperation(ctx, "steer"); err != nil || op != nil || f.calls != calls {
 		t.Fatal("message left a trace", op, err, f.calls)
 	}
 }
@@ -88,7 +88,7 @@ func TestOwnedContinueExactRequiresFreshEpochAndKeepsProviderLineage(t *testing.
 	followup := ownedService(t, r, a, f)
 	f.receipt.Reference = reference(task.Codex, "turn-2")
 	f.dispatch = func(func(task.Reference) error) {
-		op, err := j.Lookup(ctx, req.OperationID)
+		op, err := j.FindOperation(ctx, req.OperationID)
 		if err != nil || op == nil || op.Intent.Expected != reference(task.Codex, "turn-1") || op.Intent.Binding != a.binding || op.Intent.Admission.TaskEpoch != 2 || op.Intent.Admission.TurnID != "exact-followup-turn" || op.Intent.Admission.TurnID == old.Selection().TurnID {
 			t.Fatal("exact dispatch or fresh trusted admission changed", op, err)
 		}
@@ -120,7 +120,7 @@ func TestOwnedContinueExactRequiresFreshEpochAndKeepsProviderLineage(t *testing.
 	if err != nil || out.Receipt.Reference != reference(task.Codex, "turn-3") || f.calls != 3 {
 		t.Fatal(out, err)
 	}
-	stored, _ := j.Read(ctx, "task-1")
+	stored, _ := j.FindTask(ctx, "task-1")
 	if stored.Task.DispatchID() != "third" || stored.Task.Binding() != a.binding || stored.Task.Admission().Binding.TaskEpoch != 3 {
 		t.Fatal(stored)
 	}
@@ -161,7 +161,7 @@ func TestOwnedContinueExactUnknownDoesNotReactivateAdmission(t *testing.T) {
 	if f.calls != 2 {
 		t.Fatal("unknown effect duplicated", f.calls)
 	}
-	op, _ := j.Lookup(ctx, req.OperationID)
+	op, _ := j.FindOperation(ctx, req.OperationID)
 	if op.Settled || op.Lineage != reference(task.Codex, "turn-2") || op.Intent.Admission.TaskEpoch != 2 {
 		t.Fatal(op)
 	}
@@ -204,7 +204,7 @@ func TestExactGuardRejectsStaleDispatchAndEveryReferenceComponent(t *testing.T) 
 					case "missing-dispatch":
 						dispatch = ""
 					}
-					before, _ := j.Read(ctx, "task-1")
+					before, _ := j.FindTask(ctx, "task-1")
 					calls, reads := p.calls, p.reads
 					_, err := guardedMutation(s, ctx, "guarded", dispatch, ref)
 					want := domain.ErrIdentity
@@ -212,8 +212,8 @@ func TestExactGuardRejectsStaleDispatchAndEveryReferenceComponent(t *testing.T) 
 						kind == task.Codex && (change == "session" || change == "invocation") {
 						want = domain.ErrInvalid
 					}
-					after, _ := j.Read(ctx, "task-1")
-					op, _ := j.Lookup(ctx, "guarded")
+					after, _ := j.FindTask(ctx, "task-1")
+					op, _ := j.FindOperation(ctx, "guarded")
 					if !errors.Is(err, want) || *after != *before || op != nil || p.calls != calls || p.reads != reads {
 						t.Fatal("stale/malformed guard changed journal or reached effect", err, op)
 					}
@@ -231,7 +231,7 @@ func TestExactGuardRejectsSuccessorAfterConsumerRead(t *testing.T) {
 			s, j, _, p := setup(task.Codex)
 			create(t, s, task.Codex)
 
-			original, _ := j.Read(ctx, "task-1")
+			original, _ := j.FindTask(ctx, "task-1")
 			complete(t, s)
 			s = s.following(t, 2)
 			p.receipt.Reference = reference(task.Codex, "turn-2")
@@ -239,10 +239,10 @@ func TestExactGuardRejectsSuccessorAfterConsumerRead(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			before, _ := j.Read(ctx, "task-1")
+			before, _ := j.FindTask(ctx, "task-1")
 			_, err := guardedMutation(s, ctx, "stale-control", original.Task.DispatchID(), original.Task.Reference())
-			after, _ := j.Read(ctx, "task-1")
-			op, _ := j.Lookup(ctx, "stale-control")
+			after, _ := j.FindTask(ctx, "task-1")
+			op, _ := j.FindOperation(ctx, "stale-control")
 			if !errors.Is(err, domain.ErrIdentity) || *after != *before || op != nil || p.calls != 2 {
 				t.Fatal("successor was substituted", err, op, after)
 			}
@@ -281,7 +281,7 @@ func TestExactGuardKnownRefusedLostACKReplayAndLegacyIsolation(t *testing.T) {
 						t.Fatal(out, err)
 					}
 					j.failFinish = false
-					retained, _ := j.Lookup(ctx, "guarded")
+					retained, _ := j.FindOperation(ctx, "guarded")
 					if retained.Intent.ExactDispatchID != "create-1" || retained.Intent.Expected != ref {
 						t.Fatal("target not durable", retained)
 					}
@@ -335,12 +335,12 @@ func TestExactGuardKnownRefusedLostACKReplayAndLegacyIsolation(t *testing.T) {
 					if disclosure, err := guardedMutation(s, ctx, "guarded", "create-1", ref); !errors.Is(err, domain.ErrState) || disclosure != nil {
 						t.Fatal("revoked parent received mutation receipt", disclosure, err)
 					}
-					after, _ := j.Lookup(ctx, "guarded")
+					after, _ := j.FindOperation(ctx, "guarded")
 					if !reflect.DeepEqual(after, retained) || p.calls != 2 {
 						t.Fatal("replay changed retained evidence or repeated effect")
 					}
 					if mode == "lost-ack" {
-						snapshot, _ := j.Read(ctx, "task-1")
+						snapshot, _ := j.FindTask(ctx, "task-1")
 						if snapshot.Pending != "guarded" || retained.Settled {
 							t.Fatal("UNKNOWN cleared", snapshot)
 						}
@@ -375,11 +375,11 @@ func TestExactGuardCannotReplayLegacyOperation(t *testing.T) {
 				if _, err := s.legacy(t, command{"legacy", "task-1", "", action}); err != nil {
 					t.Fatal(err)
 				}
-				before, _ := j.Lookup(ctx, "legacy")
+				before, _ := j.FindOperation(ctx, "legacy")
 				if _, err := guardedMutation(s, ctx, "legacy", "create-1", reference(task.Codex, "turn-1")); !errors.Is(err, domain.ErrConflict) {
 					t.Fatal("exact guard adopted legacy operation", err)
 				}
-				after, _ := j.Lookup(ctx, "legacy")
+				after, _ := j.FindOperation(ctx, "legacy")
 				if !reflect.DeepEqual(after, before) || p.calls != 2 {
 					t.Fatal("legacy receipt or effects changed")
 				}
@@ -423,14 +423,14 @@ func TestExactGuardRetainsOriginalReplayAfterKnownSuccessor(t *testing.T) {
 				if _, err := ownedService(t, fresh, a, p).ContinueExact(ctx, continueCommand{"successor", "task-1", "next", "create-1"}); err != nil {
 					t.Fatal(err)
 				}
-				before, _ := j.Read(ctx, "task-1")
+				before, _ := j.FindTask(ctx, "task-1")
 				if replay, err := guardedMutation(s, ctx, "original-control", "create-1", reference(task.Codex, "turn-1")); err != nil || *replay != *out {
 					t.Fatal("old receipt replaced by new dispatch", replay, err)
 				}
 				if _, err := guardedMutation(s, ctx, "original-control", "successor", reference(task.Codex, "turn-2")); !errors.Is(err, domain.ErrConflict) {
 					t.Fatal("same operation retargeted successor", err)
 				}
-				after, _ := j.Read(ctx, "task-1")
+				after, _ := j.FindTask(ctx, "task-1")
 				if *before != *after || p.calls != 3 {
 					t.Fatal("replay altered newer task")
 				}
@@ -485,7 +485,7 @@ func TestExactControlSameOperationRaceRetainsLateAuthorityFence(t *testing.T) {
 					if out, err := guardedMutation(winner, ctx, "delivery", "create-1", reference(task.Codex, "turn-1")); err != nil || out.Receipt.State != state {
 						t.Fatal(out, err)
 					}
-					original, _ := j.Lookup(ctx, "delivery")
+					original, _ := j.FindOperation(ctx, "delivery")
 					want := domain.ErrState
 					switch withdrawal {
 					case "binding":
@@ -508,7 +508,7 @@ func TestExactControlSameOperationRaceRetainsLateAuthorityFence(t *testing.T) {
 					} else if !errors.Is(out.err, want) || out.out != nil {
 						t.Fatal("withdrawn caller received receipt", out)
 					}
-					retained, _ := j.Lookup(ctx, "delivery")
+					retained, _ := j.FindOperation(ctx, "delivery")
 					if !reflect.DeepEqual(original, retained) || p.calls != 2 {
 						t.Fatal("race changed evidence or replayed effect")
 					}
@@ -550,8 +550,8 @@ func TestExactGuardLateWithdrawalRetainsPublishedIntentAndReceipt(t *testing.T) 
 				} else if err != nil || out == nil || out.Receipt != (task.Receipt{State: task.Uncertain}) {
 					t.Fatal("completed effect refused or disclosed", out, err)
 				}
-				op, _ := j.Lookup(ctx, "guarded")
-				snapshot, _ := j.Read(ctx, "task-1")
+				op, _ := j.FindOperation(ctx, "guarded")
+				snapshot, _ := j.FindTask(ctx, "task-1")
 				if op.Intent.ExactDispatchID != "create-1" || op.Intent.Expected != reference(task.Codex, "turn-1") || !op.Settled || snapshot.Pending != "" {
 					t.Fatal("published evidence changed", op, snapshot)
 				}
@@ -572,7 +572,7 @@ func TestExactGuardLateWithdrawalRetainsPublishedIntentAndReceipt(t *testing.T) 
 				if replay, err := guardedMutation(s, ctx, "guarded", "create-1", reference(task.Codex, "turn-1")); err != nil || replay.Receipt.State != want {
 					t.Fatal("replay did not retain original evidence", replay, err)
 				}
-				retained, _ := j.Lookup(ctx, "guarded")
+				retained, _ := j.FindOperation(ctx, "guarded")
 				if !reflect.DeepEqual(op, retained) {
 					t.Fatal("replay settled or changed original operation")
 				}
@@ -632,12 +632,12 @@ func TestExactGuardSameOperationRaceCannotAdoptLegacyIntent(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			original, _ := j.Lookup(ctx, "same-operation")
+			original, _ := j.FindOperation(ctx, "same-operation")
 			close(barrier.release)
 			if err := awaitError(t, done); !errors.Is(err, domain.ErrConflict) {
 				t.Fatal("retained mismatching race intent was not an operation conflict", err)
 			}
-			retained, _ := j.Lookup(ctx, "same-operation")
+			retained, _ := j.FindOperation(ctx, "same-operation")
 			if !reflect.DeepEqual(original, retained) || retained.Intent.ExactDispatchID != "" || p.calls != 2 {
 				t.Fatal("race altered legacy evidence")
 			}
@@ -701,7 +701,7 @@ func TestContinuationMustKeepSessionAndChangeTurn(t *testing.T) {
 			if err != nil || r.Receipt.State != task.Known {
 				t.Fatalf("%+v %v", r, err)
 			}
-			snapshot, _ := j.Read(ctx, "task-1")
+			snapshot, _ := j.FindTask(ctx, "task-1")
 			if snapshot.Task.Reference() != reference(p, "turn-2") || snapshot.Task.DispatchID() != "follow-up" || snapshot.Task.Result() != "" {
 				t.Fatal(snapshot)
 			}
@@ -807,7 +807,7 @@ func TestContinueExactRejectsDifferentParentBeforeAnyProviderWork(t *testing.T) 
 			s := newService(j, a, p)
 			create(t, s, task.Codex)
 			complete(t, s)
-			before, _ := j.Read(ctx, "task-1")
+			before, _ := j.FindTask(ctx, "task-1")
 			supports := p.supports
 			_, err := s.ContinueExact(ctx, continueCommand{"next", "task-1", "next", parent})
 			want := domain.ErrIdentity
@@ -817,8 +817,8 @@ func TestContinueExactRejectsDifferentParentBeforeAnyProviderWork(t *testing.T) 
 			if !errors.Is(err, want) {
 				t.Fatal(err, want)
 			}
-			after, _ := j.Read(ctx, "task-1")
-			op, _ := j.Lookup(ctx, "next")
+			after, _ := j.FindTask(ctx, "task-1")
+			op, _ := j.FindOperation(ctx, "next")
 			if *after != *before || op != nil || p.supports != supports || f.calls != 1 || f.reads != 1 {
 				t.Fatal("rejected parent changed task, journal or provider")
 			}
@@ -837,7 +837,7 @@ func TestContinueExactBindsRequestedParentInReplay(t *testing.T) {
 	if err != nil || out.Receipt.State != task.Known || out.Receipt.Reference != reference(task.Codex, "turn-2") {
 		t.Fatal(out, err)
 	}
-	op, _ := j.Lookup(ctx, req.OperationID)
+	op, _ := j.FindOperation(ctx, req.OperationID)
 	if op.Intent.Expected != reference(task.Codex, "turn-1") || op.Intent.Binding != binding(task.Codex) || op.Intent.OperationID == req.ExpectedDispatchID {
 		t.Fatal("requested parent/provider identity was substituted", op)
 	}
@@ -904,13 +904,13 @@ func TestContinueExactSnapshotCASPreventsParentSubstitution(t *testing.T) {
 	}
 	f.observation.Reference = f.receipt.Reference
 	complete(t, winner)
-	before, _ := j.Read(ctx, "task-1")
+	before, _ := j.FindTask(ctx, "task-1")
 	close(blocked.release)
 	if err := awaitError(t, done); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal("changed snapshot accepted", err)
 	}
-	after, _ := j.Read(ctx, "task-1")
-	op, _ := j.Lookup(ctx, "loser")
+	after, _ := j.FindTask(ctx, "task-1")
+	op, _ := j.FindOperation(ctx, "loser")
 	if blocked.calls != 0 || f.calls != 2 || op != nil || *after != *before || after.Task.DispatchID() != "winner" {
 		t.Fatal("CAS substituted the later completed parent or sent an effect")
 	}
@@ -1015,7 +1015,7 @@ func TestLegacyContinueDigestAndPositionalCallersRemainCompatible(t *testing.T) 
 	if _, err := s.legacy(t, req); err != nil {
 		t.Fatal(err)
 	}
-	op, _ := j.Lookup(ctx, req.OperationID)
+	op, _ := j.FindOperation(ctx, req.OperationID)
 	oldIntent := op.Intent
 	oldIntent.Digest = ""
 	bytes, err := json.Marshal(struct {
@@ -1043,15 +1043,15 @@ func TestMessageExactRefusesStaleDispatchBeforeProviderOrPublication(t *testing.
 			p := &exactParentCountingProvider{fakeProvider: f}
 			s := newService(j, a, p)
 			create(t, s, task.Codex)
-			before, _ := j.Read(ctx, "task-1")
+			before, _ := j.FindTask(ctx, "task-1")
 			supports := p.supports
 			_, err := s.MessageExact(ctx, messageCommand{"steer", "task-1", "adjust", dispatch})
 			want := domain.ErrIdentity
 			if !task.ID(dispatch) {
 				want = domain.ErrInvalid
 			}
-			after, _ := j.Read(ctx, "task-1")
-			op, _ := j.Lookup(ctx, "steer")
+			after, _ := j.FindTask(ctx, "task-1")
+			op, _ := j.FindOperation(ctx, "steer")
 			if !errors.Is(err, want) || *after != *before || op != nil || p.supports != supports || f.calls != 1 || f.reads != 0 {
 				t.Fatal("stale dispatch reached effect or changed journal", err, op)
 			}
@@ -1091,8 +1091,8 @@ func TestMessageExactBindsDispatchInKnownUnknownAndRefusedReplay(t *testing.T) {
 			if err := s.unguarded(ctx, command{req.OperationID, req.TaskID, req.Message, task.Message}); !errors.Is(err, domain.ErrConflict) {
 				t.Fatal("legacy replay bypassed exact fingerprint", err)
 			}
-			snapshot, _ := j.Read(ctx, "task-1")
-			op, _ := j.Lookup(ctx, "steer")
+			snapshot, _ := j.FindTask(ctx, "task-1")
+			op, _ := j.FindOperation(ctx, "steer")
 			if f.calls != 2 || f.reads != 0 || op.Intent.Action != task.Message || op.Intent.Expected != reference(task.Codex, "turn-1") || snapshot.Task.DispatchID() != "create-1" || snapshot.Task.Reference() != reference(task.Codex, "turn-1") || snapshot.Task.Lifecycle() != task.Running {
 				t.Fatal("message replaced running dispatch or repeated effect", op, snapshot)
 			}
@@ -1127,13 +1127,13 @@ func TestMessageExactSnapshotCASBlocksCompletionAndNewDispatchWhileWaiting(t *te
 	if _, err := winner.ContinueExact(ctx, continueCommand{"follow-up", "task-1", "next", "create-1"}); err != nil {
 		t.Fatal(err)
 	}
-	before, _ := j.Read(ctx, "task-1")
+	before, _ := j.FindTask(ctx, "task-1")
 	close(blocked.release)
 	if err := awaitError(t, done); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal("stale snapshot was admitted", err)
 	}
-	after, _ := j.Read(ctx, "task-1")
-	op, _ := j.Lookup(ctx, "stale-steer")
+	after, _ := j.FindTask(ctx, "task-1")
+	op, _ := j.FindOperation(ctx, "stale-steer")
 	if blocked.calls != 0 || op != nil || *before != *after || after.Task.DispatchID() != "follow-up" {
 		t.Fatal("steer substituted newly active turn", op, after)
 	}
@@ -1163,13 +1163,13 @@ func TestExactCancelSnapshotCASRejectsCompletionAndSuccessor(t *testing.T) {
 	if _, err := winner.ContinueExact(ctx, continueCommand{"successor", "task-1", "next", "create-1"}); err != nil {
 		t.Fatal(err)
 	}
-	before, _ := j.Read(ctx, "task-1")
+	before, _ := j.FindTask(ctx, "task-1")
 	close(blocked.release)
 	if err := awaitError(t, done); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal("old snapshot was admitted", err)
 	}
-	after, _ := j.Read(ctx, "task-1")
-	op, _ := j.Lookup(ctx, "old-cancel")
+	after, _ := j.FindTask(ctx, "task-1")
+	op, _ := j.FindOperation(ctx, "old-cancel")
 	if *after != *before || op != nil || blocked.calls != 0 || p.calls != 2 {
 		t.Fatal("CAS substituted successor", after, op)
 	}

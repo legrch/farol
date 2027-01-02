@@ -11,7 +11,7 @@ import (
 func TestAdmitRefusesForgedPreparation(t *testing.T) {
 	j, _ := filesystemFixture(t)
 	running := filesystemLaunch(t, j, task.Codex)
-	before, err := j.Read(filesystemCtx, running.ID())
+	before, err := j.FindTask(filesystemCtx, running.ID())
 	if err != nil {
 		t.Fatal(err)
 	}

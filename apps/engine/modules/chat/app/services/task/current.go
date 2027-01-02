@@ -3,6 +3,7 @@ package task
 import (
 	"context"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
@@ -27,10 +28,17 @@ type CurrentResult struct {
 
 // Current writes nothing.
 func (s *Service) Current(ctx context.Context, q CurrentQuery) (*CurrentResult, error) {
-	refusal, verdict, err := s.parts.Prepared.Current(ctx, q.Kind, q.Workspace, q.ID, q.Shown, q.Facts)
+	currentResult, err := s.parts.Prepared.Current(ctx, capabilityport.CurrentParams{
+		Kind:      q.Kind,
+		Workspace: q.Workspace,
+		ID:        q.ID,
+		Shown:     q.Shown,
+		Facts:     q.Facts,
+	})
 	if err != nil {
 		return nil, err
 	}
+	refusal, verdict := currentResult.Refusal, currentResult.Verdict
 	return &CurrentResult{
 		Refusal: refusal,
 		Verdict: verdict,

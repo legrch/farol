@@ -3,6 +3,7 @@ package task
 import (
 	"context"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
 
@@ -28,7 +29,11 @@ type SubmitResult struct {
 
 // Submit asks for the one Send of the held attachment task.
 func (s *Service) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResult, error) {
-	got, err := s.parts.Prepared.Submit(ctx, cmd.ID, cmd.Facts, cmd.Saved)
+	got, err := s.parts.Prepared.Submit(ctx, capabilityport.SubmitParams{
+		ID:    cmd.ID,
+		Facts: cmd.Facts,
+		Saved: cmd.Saved,
+	})
 	if err != nil {
 		return nil, err
 	}

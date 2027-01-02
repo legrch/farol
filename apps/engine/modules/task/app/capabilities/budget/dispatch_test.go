@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 	"strconv"
-	"sync/atomic"
 	"testing"
 	"time"
+
+	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 
 	admissioncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	turncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
@@ -29,12 +30,20 @@ func TestTaskRequestBudgetOnlyRefusesBeforeDelegation(t *testing.T) {
 	wrapped := taskBudgetTest().Provider(p)
 	total, cancel := context.WithCancel(context.Background())
 	ctx := context.WithValue(total, executionKey{}, time.Now().Add(-time.Second))
-	receipt, err := wrapped.DispatchObserved(ctx, clientport.Dispatch{}, nil, nil)
+	receipt, err := wrapped.DispatchObserved(ctx, clientport.DispatchObservedParams{
+		Dispatch: clientport.Dispatch{},
+		Progress: nil,
+		Record:   nil,
+	})
 	if err != nil || receipt.State != task.Rejected || receipt.Code != "TASK_REQUEST_DEADLINE_EXPIRED" || receipt.Reference != (task.Reference{}) {
 		t.Fatal("pre-effect expiry did not attest known refusal", receipt, err)
 	}
 	cancel()
-	receipt, err = wrapped.DispatchObserved(ctx, clientport.Dispatch{}, nil, nil)
+	receipt, err = wrapped.DispatchObserved(ctx, clientport.DispatchObservedParams{
+		Dispatch: clientport.Dispatch{},
+		Progress: nil,
+		Record:   nil,
+	})
 	if !errors.Is(err, context.Canceled) || receipt.State == task.Rejected {
 		t.Fatal("parent cancellation fabricated a refusal", receipt, err)
 	}
@@ -48,7 +57,11 @@ func TestTaskRequestBudgetExpiredSettlementIsNeverAKnownRefusal(t *testing.T) {
 	total, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	ctx := context.WithValue(total, executionKey{}, time.Now().Add(-3*time.Second))
-	receipt, err := taskBudgetTest().Provider(p).DispatchObserved(ctx, clientport.Dispatch{}, nil, nil)
+	receipt, err := taskBudgetTest().Provider(p).DispatchObserved(ctx, clientport.DispatchObservedParams{
+		Dispatch: clientport.Dispatch{},
+		Progress: nil,
+		Record:   nil,
+	})
 	if !errors.Is(err, context.DeadlineExceeded) || receipt != (task.Receipt{}) {
 		t.Fatal("spent settlement budget attested a refusal", receipt, err)
 	}
@@ -66,7 +79,7 @@ type taskBudgetJournalTest struct {
 	finish                    bool
 }
 
-func (j *taskBudgetJournalTest) Lookup(_ context.Context, id string) (*repoport.OperationRecord, error) {
+func (j *taskBudgetJournalTest) FindOperation(_ context.Context, id string) (*repoport.OperationRecord, error) {
 	if j.operation == nil || j.operation.Intent.OperationID != id {
 		return nil, nil
 	}
@@ -74,7 +87,7 @@ func (j *taskBudgetJournalTest) Lookup(_ context.Context, id string) (*repoport.
 	return &out, nil
 }
 
-func (j *taskBudgetJournalTest) Read(context.Context, string) (*repoport.Snapshot, error) {
+func (j *taskBudgetJournalTest) FindTask(context.Context, string) (*repoport.Snapshot, error) {
 	if j.snapshot == nil {
 		return nil, nil
 	}
@@ -173,7 +186,7 @@ func TestTaskRequestBudgetAdmissionWaitSettlesKnownPreEffectRefusal(t *testing.T
 		settlement: deadline,
 		execution:  deadline.Add(-2 * time.Second),
 	}
-	owner, err := admissioncap.New(journal, "task", &atomic.Pointer[task.Standing]{})
+	owner, err := admissioncap.New(journal, "task", &taskrepo.Standing{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,14 +213,20 @@ func TestTaskRequestBudgetAdmissionWaitSettlesKnownPreEffectRefusal(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	service, err := turns.Build(route, taskBudgetClientTest{p: p}, taskBudgetAuthorityTest{binding}, true)
+	service, err := turns.Build(capabilityport.BuildParams{
+		Route:     route,
+		Over:      taskBudgetClientTest{p: p},
+		Authority: taskBudgetAuthorityTest{binding},
+		Effects:   true,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel, err := taskBudgetTest().Effect(context.Background(), strconv.FormatInt(deadline.UnixMilli(), 10))
+	budgeted, err := taskBudgetTest().Effect(context.Background(), strconv.FormatInt(deadline.UnixMilli(), 10))
 	if err != nil {
 		t.Fatal(err)
 	}
+	ctx, cancel := budgeted.Context, budgeted.Cancel
 	defer cancel()
 	request := capabilityport.HandoffEffect{
 		Action:      task.Create,
@@ -226,7 +245,7 @@ func TestTaskRequestBudgetAdmissionWaitSettlesKnownPreEffectRefusal(t *testing.T
 	if err != nil || receipt.State != task.Rejected || receipt.Code != "TASK_REQUEST_DEADLINE_EXPIRED" || !journal.finish || calls != 0 {
 		t.Fatal("admission wait allowed effect or lost original settlement", receipt, err, calls)
 	}
-	retained, err := route.Lookup(context.Background(), "create-1")
+	retained, err := route.FindOperation(context.Background(), "create-1")
 	if err != nil || retained.Receipt.State != task.Rejected || retained.Lineage != (task.Reference{}) || !journal.operation.Settled {
 		t.Fatal("original admitted refusal was not retained", retained, err)
 	}
@@ -242,6 +261,6 @@ func (c taskBudgetClientTest) Supports(ctx context.Context, b task.Binding) (tas
 	return c.p.Supports(ctx, b)
 }
 
-func (c taskBudgetClientTest) DispatchObserved(ctx context.Context, d clientport.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
-	return c.p.DispatchObserved(ctx, d, progress, record)
+func (c taskBudgetClientTest) DispatchObserved(ctx context.Context, input clientport.DispatchObservedParams) (task.Receipt, error) {
+	return c.p.DispatchObserved(ctx, input)
 }

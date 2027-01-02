@@ -14,14 +14,20 @@ func TestAcknowledgementsReachTheirTurnAndKeepItsErrors(t *testing.T) {
 	live := &scriptedLive{step: func(_ context.Context, call string) { ran = append(ran, call) }}
 	r.chats.live = live
 	handle := r.create(t, "operation").Handle
-	if err := r.Acknowledge(ctx, handle, "result"); err != nil {
+	if err := r.Acknowledge(ctx, capabilityport.AcknowledgeParams{
+		Handle:   handle,
+		ResultID: "result",
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if len(ran) != 1 || ran[0] != "acknowledge" {
 		t.Fatal(ran)
 	}
 	live.err = capabilityport.ErrBusy
-	if err := r.Acknowledge(ctx, handle, ""); err != live.err {
+	if err := r.Acknowledge(ctx, capabilityport.AcknowledgeParams{
+		Handle:   handle,
+		ResultID: "",
+	}); err != live.err {
 		t.Fatal(err)
 	}
 }

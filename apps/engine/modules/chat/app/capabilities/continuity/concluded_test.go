@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
@@ -18,7 +19,10 @@ func TestAStoreWithoutAFenceRecordIsNotRead(t *testing.T) {
 		t.Fatal("concluded before it ran")
 	}
 	for range 2 {
-		got, err := r.Recover(context.Background(), []string{"task"}, true)
+		got, err := r.Recover(context.Background(), capabilityport.RecoverContextParams{
+			Tasks:  []string{"task"},
+			Loaded: true,
+		})
 		if err != nil || got.Restored {
 			t.Fatal(got, err)
 		}

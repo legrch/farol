@@ -225,7 +225,7 @@ func TestEmptyAndUnreservedCancelledOwnersCanRetireWithoutFabricatedCleanup(t *t
 type durableResultFixture struct {
 	resultFixture
 	publication journal.ResultPublication
-	stored      repoport.RetainRequest
+	stored      repoport.RetainParams
 	reads       int
 	fences      int
 	readFault   string
@@ -276,7 +276,7 @@ func publicationFixture() journal.ResultPublication {
 		EncodedBytes: 1024,
 	}
 }
-func (d *durableResultFixture) Retain(ctx context.Context, r repoport.RetainRequest) (*repoport.RetainReceipt, error) {
+func (d *durableResultFixture) Retain(ctx context.Context, r repoport.RetainParams) (*repoport.RetainReceipt, error) {
 	d.stored = r
 	d.stored.Payload = append([]byte(nil), r.Payload...)
 	receipt, err := d.resultFixture.Retain(ctx, r)
@@ -285,7 +285,7 @@ func (d *durableResultFixture) Retain(ctx context.Context, r repoport.RetainRequ
 	}
 	return receipt, err
 }
-func (d *durableResultFixture) Read(_ context.Context, r repoport.ResultRead) (*repoport.RetainRequest, error) {
+func (d *durableResultFixture) Read(_ context.Context, r repoport.ResultRead) (*repoport.RetainParams, error) {
 	d.reads++
 	if d.readHook != nil {
 		d.readHook()
@@ -392,7 +392,7 @@ func TestDurablePublicationMissingCrossedOrLateReplyStaysUnknown(t *testing.T) {
 			case "lost":
 				store.fault = "error"
 			case "late":
-				store.hook = func(repoport.RetainRequest) { cancel() }
+				store.hook = func(repoport.RetainParams) { cancel() }
 			}
 			writes := j.count()
 			if err := c.Observe(ctx, 100); !errors.Is(err, domain.ErrLifecycleUnsettled) {

@@ -20,7 +20,13 @@ type Saved interface {
 // Retainer is the saved conversation as a finished task leaves it.
 type Retainer interface {
 	// Retain keeps what a finished task leaves of its conversation.
-	Retain(ctx context.Context, id string, outcome conversation.Outcome, page conversation.Shown) (conversation.Known, error)
+	Retain(context.Context, RetainConversationParams) (conversation.Known, error)
+}
+
+type RetainConversationParams struct {
+	ID      string
+	Outcome conversation.Outcome
+	Page    conversation.Shown
 }
 
 // SavedRecovery is what the start shows. Address is the retained address it

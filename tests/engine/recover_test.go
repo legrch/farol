@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/tests/support/launchroot"
 )
@@ -32,15 +33,18 @@ func TestAConnectorStartsOnlyAfterTheEnginesOwnRecovery(t *testing.T) {
 				must(t, os.MkdirAll(filepath.Join(fx.state, "secure-mcp-connector", "computer-authority"), 0o700))
 				fences, err := launchroot.Fences(fx.state)
 				must(t, err)
-				must(t, fences.Raise(t.Context(), "operation-left", "0199c0de-0000-7000-8000-00000000f101"))
+				must(t, fences.Raise(t.Context(), clientport.RaiseParams{
+					OperationID: "operation-left",
+					TaskID:      "0199c0de-0000-7000-8000-00000000f101",
+				}))
 			}
-			client := fx.standIn(t)
+			standIn := fx.standIn(t)
 			e := fx.start(t)
 			// The harness asks for the recovery with its first facts; here the
 			// case does, later.
 			e.recovered = true
 			e.approve(fx.workspace, "read")
-			e.choose(client)
+			e.choose(standIn)
 			if got := e.starts("start", "early"); got != "refused COMPUTER_FENCE_UNHELD" {
 				t.Fatal("a start before the recovery:", got)
 			}

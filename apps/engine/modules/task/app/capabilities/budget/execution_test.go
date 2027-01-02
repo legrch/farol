@@ -32,10 +32,18 @@ func TestAnEndedExecutionLeavesTheCallToSettleIn(t *testing.T) {
 		<-began
 		close(ended)
 	}()
-	if receipt, err := wrapped.DispatchObserved(ctx, clientport.Dispatch{}, nil, nil); !errors.Is(err, context.Canceled) || receipt.State == task.Rejected || ctx.Err() != nil {
+	if receipt, err := wrapped.DispatchObserved(ctx, clientport.DispatchObservedParams{
+		Dispatch: clientport.Dispatch{},
+		Progress: nil,
+		Record:   nil,
+	}); !errors.Is(err, context.Canceled) || receipt.State == task.Rejected || ctx.Err() != nil {
 		t.Fatal("a dispatch under way: ", receipt, err, ctx.Err())
 	}
-	if receipt, err := wrapped.DispatchObserved(ctx, clientport.Dispatch{}, nil, nil); err != nil || receipt != (task.Receipt{
+	if receipt, err := wrapped.DispatchObserved(ctx, clientport.DispatchObservedParams{
+		Dispatch: clientport.Dispatch{},
+		Progress: nil,
+		Record:   nil,
+	}); err != nil || receipt != (task.Receipt{
 		State: task.Rejected,
 		Code:  task.NotSent,
 	}) || calls != 1 {

@@ -46,13 +46,16 @@ func (j *journal) Acknowledge(_ context.Context, id string) (operation.Record, e
 	return j.answer(id)
 }
 
-func (j *journal) Read(context.Context) (operation.Record, bool, error) {
+func (j *journal) FindRecord(context.Context) (*operation.Record, error) {
 	record, err := j.answer()
-	return record, err == nil, err
+	if !(err == nil) {
+		return nil, err
+	}
+	return &record, err
 }
 
-func (j *journal) Recover(_ context.Context, fresh bool, partition string) (*capabilityport.LedgerRecovery, error) {
-	record, err := j.answer(fresh, partition)
+func (j *journal) Recover(_ context.Context, params capabilityport.RecoverLedgerParams) (*capabilityport.LedgerRecovery, error) {
+	record, err := j.answer(params.Fresh, params.Partition)
 	if err != nil {
 		return nil, err
 	}

@@ -38,17 +38,17 @@ func TestFilesystemLogicFinalAndParentACKSurviveLostACK(t *testing.T) {
 	}); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal(err)
 	}
-	if op, err := j.Lookup(filesystemCtx, "create"); err != nil || !op.Settled || op.Receipt.Result != "final" {
+	if op, err := j.FindOperation(filesystemCtx, "create"); err != nil || !op.Settled || op.Receipt.Result != "final" {
 		t.Fatalf("retained final: %+v %v", op, err)
 	}
-	if snap, err := j.Read(filesystemCtx, "task"); err != nil || snap.Pending != "" || snap.Task.Result() != "final" {
+	if snap, err := j.FindTask(filesystemCtx, "task"); err != nil || snap.Pending != "" || snap.Task.Result() != "final" {
 		t.Fatalf("retained snapshot: %+v %v", snap, err)
 	}
 	reconnected, err := newFilesystem(m, "dev")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if op, err := reconnected.Lookup(filesystemCtx, "create"); err != nil || op.Receipt.Result != "final" {
+	if op, err := reconnected.FindOperation(filesystemCtx, "create"); err != nil || op.Receipt.Result != "final" {
 		t.Fatal(err)
 	}
 	if err := reconnected.Observe(filesystemCtx, repoport.ObserveParams{
@@ -61,7 +61,7 @@ func TestFilesystemLogicFinalAndParentACKSurviveLostACK(t *testing.T) {
 	j, m = filesystemFixture(t)
 	filesystemLaunch(t, j, task.Codex)
 	completed := filesystemComplete(t, j)
-	before, _ := j.Read(filesystemCtx, "task")
+	before, _ := j.FindTask(filesystemCtx, "task")
 	delivery := i
 	delivery.OperationID, delivery.Action, delivery.Expected = "deliver", task.Deliver, completed.Reference()
 	if _, err := j.Admit(filesystemCtx, repoport.AdmitParams{
@@ -83,7 +83,7 @@ func TestFilesystemLogicFinalAndParentACKSurviveLostACK(t *testing.T) {
 	}); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal(err)
 	}
-	if op, err := j.Lookup(filesystemCtx, "deliver"); err != nil || !op.Settled || op.Intent.Parent.ThreadID != "parent" || op.Receipt.State != task.Known {
+	if op, err := j.FindOperation(filesystemCtx, "deliver"); err != nil || !op.Settled || op.Intent.Parent.ThreadID != "parent" || op.Receipt.State != task.Known {
 		t.Fatalf("retained delivery: %+v %v", op, err)
 	}
 }
@@ -93,7 +93,7 @@ func TestFilesystemLogicFollowupRetainsOldResult(t *testing.T) {
 			j, _ := filesystemFixture(t)
 			filesystemLaunch(t, j, p)
 			old := filesystemComplete(t, j)
-			before, _ := j.Read(filesystemCtx, "task")
+			before, _ := j.FindTask(filesystemCtx, "task")
 			i, _ := filesystemCreate(t, p)
 			i.OperationID, i.Expected, i.Admission.TaskEpoch, i.Admission.TurnID = "followup", old.Reference(), 2, "farol-followup"
 			i.Action = task.Continue
@@ -114,7 +114,7 @@ func TestFilesystemLogicFollowupRetainsOldResult(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			pending, _ := j.Read(filesystemCtx, "task")
+			pending, _ := j.FindTask(filesystemCtx, "task")
 			if pending.Task.Reference() != old.Reference() || pending.Task.Result() != old.Result() || pending.Pending != "followup" {
 				t.Fatal("old result lost before followup outcome")
 			}
@@ -139,7 +139,7 @@ func TestFilesystemLogicFollowupRetainsOldResult(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			retained, _ := j.Lookup(filesystemCtx, "create")
+			retained, _ := j.FindOperation(filesystemCtx, "create")
 			if retained.Receipt.Result != old.Result() || retained.Receipt.Lifecycle != task.Completed || retained.Receipt.Reference != old.Reference() {
 				t.Fatalf("old dispatch: %+v", retained)
 			}
@@ -157,7 +157,7 @@ func TestLaunchReferenceBelongsToOneRun(t *testing.T) {
 	first := filesystemLaunch(t, j, task.Codex)
 	filesystemComplete(t, j)
 	for epoch, id := range []string{"second", "third"} {
-		before, err := j.Read(filesystemCtx, "task")
+		before, err := j.FindTask(filesystemCtx, "task")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -266,8 +266,8 @@ func TestFilesystemLogicProgressRefusalKeepsPending(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	snap, _ := j.Read(filesystemCtx, "task")
-	op, _ := j.Lookup(filesystemCtx, "create")
+	snap, _ := j.FindTask(filesystemCtx, "task")
+	op, _ := j.FindOperation(filesystemCtx, "create")
 	if snap.Pending != "create" || op.Settled || op.Lineage.ThreadID != "thread" {
 		t.Fatal("unknown fence released")
 	}
@@ -317,7 +317,7 @@ func TestFilesystemLogicACreateThatWasNotSentEndsWithItsThread(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		op, err := again.Lookup(filesystemCtx, "create")
+		op, err := again.FindOperation(filesystemCtx, "create")
 		if err != nil || !op.Settled || op.Receipt != refused || op.Lineage != (task.Reference{}) {
 			t.Fatal(at, op, err)
 		}
@@ -328,7 +328,7 @@ func TestFilesystemLogicDeliveryCannotRepeatOrOverwriteTerminal(t *testing.T) {
 	j, _ := filesystemFixture(t)
 	filesystemLaunch(t, j, task.Codex)
 	terminal := filesystemComplete(t, j)
-	before, _ := j.Read(filesystemCtx, "task")
+	before, _ := j.FindTask(filesystemCtx, "task")
 	running := terminal
 	running = revised(t, running, func(v *task.Stored) {
 		v.Run.Lifecycle, v.Run.Result, v.Admission.State = task.Running, "", task.AdmissionActive
@@ -348,7 +348,7 @@ func TestFilesystemLogicDeliveryCannotRepeatOrOverwriteTerminal(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	unknown, _ := j.Read(filesystemCtx, "task")
+	unknown, _ := j.FindTask(filesystemCtx, "task")
 	if unknown.Pending != "deliver" || unknown.Task.DeliveryDispatchID() != "" {
 		t.Fatal("completion fabricated parent acknowledgement")
 	}
@@ -363,7 +363,7 @@ func TestFilesystemLogicDeliveryCannotRepeatOrOverwriteTerminal(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	after, _ := j.Read(filesystemCtx, "task")
+	after, _ := j.FindTask(filesystemCtx, "task")
 	i.OperationID = "different-delivery-key"
 	if _, err := j.Admit(filesystemCtx, repoport.AdmitParams{
 		Intent:   i,
@@ -376,7 +376,7 @@ func TestFilesystemLogicDeliveryCannotRepeatOrOverwriteTerminal(t *testing.T) {
 func TestFilesystemLogicCancellationAcknowledgesRequestOnly(t *testing.T) {
 	j, _ := filesystemFixture(t)
 	running := filesystemLaunch(t, j, task.Codex)
-	before, _ := j.Read(filesystemCtx, "task")
+	before, _ := j.FindTask(filesystemCtx, "task")
 	i, _ := filesystemCreate(t, task.Codex)
 	i.OperationID, i.Action, i.Expected = "cancel", task.Cancel, running.Reference()
 	running = revised(t, running, func(v *task.Stored) { v.Admission.State = task.AdmissionRevoked })
@@ -402,7 +402,7 @@ func TestFilesystemLogicCancellationAcknowledgesRequestOnly(t *testing.T) {
 	}); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal(err)
 	}
-	if kept, err := j.Read(filesystemCtx, "task"); err != nil || kept.Pending != "cancel" || kept.Task.Reference() != before.Task.Reference() || kept.Task.Admission().State != task.AdmissionRevoked {
+	if kept, err := j.FindTask(filesystemCtx, "task"); err != nil || kept.Pending != "cancel" || kept.Task.Reference() != before.Task.Reference() || kept.Task.Admission().State != task.AdmissionRevoked {
 		t.Fatal("refused completion changed provider evidence", kept, err)
 	}
 	if err := j.Finish(filesystemCtx, repoport.FinishParams{
@@ -417,7 +417,7 @@ func TestFilesystemLogicCancellationAcknowledgesRequestOnly(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	after, _ := j.Read(filesystemCtx, "task")
+	after, _ := j.FindTask(filesystemCtx, "task")
 	if after.Task.Lifecycle() != task.Running || !after.Task.CancelRequested() || after.Task.Admission().State != task.AdmissionRevoked {
 		t.Fatal("cancel converted to terminal")
 	}

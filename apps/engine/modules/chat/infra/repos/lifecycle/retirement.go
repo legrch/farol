@@ -9,6 +9,7 @@ import (
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+	retirementrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/retirement"
 )
 
 func (r Root) identity() journal.Root {
@@ -78,7 +79,7 @@ func qualifySuccessor(ctx context.Context, r *Repo, next journal.Scope, proof jo
 		return s.storageFailure(err)
 	}
 	previous, err := decode(raw, s.limits)
-	if err != nil || sha256.Sum256(raw) != proof.PublicationDigest || previous.Root != s.root || previous.Scope.ProfileID != s.profile || previous.Retirement == nil || !journal.SameRetirement(*previous.Retirement, proof.Write) || next.ProfileID != s.profile || !opaque.Valid(next.BackendGeneration) || len(previous.Incarnations) >= s.limits.Records {
+	if err != nil || sha256.Sum256(raw) != proof.PublicationDigest || previous.Root != s.root || previous.Scope.ProfileID != s.profile || previous.Retirement == nil || !journal.SameRetirement(journal.RetirementWrite(*previous.Retirement), proof.Write) || next.ProfileID != s.profile || !opaque.Valid(next.BackendGeneration) || len(previous.Incarnations) >= s.limits.Records {
 		return s.reject(Refused, false)
 	}
 	for _, used := range previous.Incarnations {
@@ -114,7 +115,7 @@ func (r *Repo) Retire(ctx context.Context, write journal.RetirementWrite) (*jour
 		return nil, s.reject(Unavailable, false)
 	}
 	candidate := s.current
-	copy := journal.CopyRetirement(write)
+	copy := retirementrepo.Write(journal.CopyRetirement(write))
 	candidate.Retirement = &copy
 	raw, err := encode(candidate, s.limits)
 	if err != nil {

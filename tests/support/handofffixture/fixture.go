@@ -128,7 +128,9 @@ func (e *Engine) Head(context.Context, task.Root) (string, error) {
 	return e.Revision, nil
 }
 func (e *Engine) Now() time.Time { return time.Unix(1000, 0) }
-func (e *Engine) Open(selected clientport.ProfileSelection, _ func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (clientport.ProfileClient, error) {
+func (e *Engine) Open(input clientport.OpenParams) (clientport.ProfileClient, error) {
+	selected, dispatch := input.Selection, input.Dispatch
+
 	c := &CodexClient{
 		Codex:    e.Codex,
 		binding:  selected.Binding(),
@@ -165,7 +167,9 @@ func (e *Engine) Journal(_ context.Context, binding task.Binding) (*capabilitypo
 		See:            true,
 	}, nil
 }
-func (e *Engine) Stored(_ context.Context, binding task.Binding, begin bool) (publication.Candidate, error) {
+func (e *Engine) Stored(_ context.Context, input capabilityport.StoredParams) (publication.Candidate, error) {
+	binding, begin := input.Binding, input.Begin
+
 	for _, candidate := range e.projects() {
 		if binding.Same(candidate.Binding) {
 			if !begin {
@@ -403,9 +407,11 @@ func (e *Engine) Run(g capabilityport.HandoffGrant) *Engine {
 		origin:   g.Origin,
 	}
 	journal := &admissioncap.Profile{
-		Journal:     store,
-		Retire:      store.Close,
-		NewStanding: func() clientport.AdmissionStanding { return &atomic.Pointer[task.Standing]{} },
+		Journal: store,
+		Retire:  store.Close,
+		NewStanding: func() clientport.AdmissionStanding {
+			return &taskrepo.Standing{}
+		},
 	}
 	next.Lifetime, err = profilecap.New(profilecap.Deps{
 		OwnerID:           g.Origin.OwnerID,

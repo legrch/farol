@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
@@ -39,7 +40,12 @@ func TestSourceOnlySteeredReadsTheWholeTurn(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			c, f := newLookupFixture(t)
 			turnItems(f, tc.pages...)
-			found, err := c.Steered(context.Background(), c.selection.Binding, completeRef(), "op-steer")
+			message, err := c.FindSteering(context.Background(), clientport.FindSteeringParams{
+				Binding:   c.selection.Binding,
+				Turn:      completeRef(),
+				MessageID: "op-steer",
+			})
+			found := message != nil
 			if found != tc.found || err != nil || len(f.seen("thread/items/list")) != tc.reads {
 				t.Fatal(found, err, len(f.seen("thread/items/list")))
 			}
@@ -90,7 +96,12 @@ func TestSourceOnlySteeredThatDidNotReadTheTurnIsAnError(t *testing.T) {
 				}
 				return f.response(q)
 			}
-			found, err := c.Steered(context.Background(), c.selection.Binding, completeRef(), "op-steer")
+			message, err := c.FindSteering(context.Background(), clientport.FindSteeringParams{
+				Binding:   c.selection.Binding,
+				Turn:      completeRef(),
+				MessageID: "op-steer",
+			})
+			found := message != nil
 			if found || !errors.Is(err, domain.ErrUnknown) || len(f.seen(tc.method)) == 0 {
 				t.Fatal(found, err)
 			}
@@ -107,7 +118,12 @@ func TestSourceOnlySteeredThatDidNotReadTheTurnIsAnError(t *testing.T) {
 			page++
 			return itemPage(fmt.Sprint("page-", page), agent), false
 		}
-		found, err := c.Steered(context.Background(), c.selection.Binding, completeRef(), "op-steer")
+		message, err := c.FindSteering(context.Background(), clientport.FindSteeringParams{
+			Binding:   c.selection.Binding,
+			Turn:      completeRef(),
+			MessageID: "op-steer",
+		})
+		found := message != nil
 		if found || err != nil || len(f.seen("thread/items/list")) != evidencePageCount {
 			t.Fatal(found, err, len(f.seen("thread/items/list")))
 		}
@@ -128,7 +144,12 @@ func TestSourceOnlySteeredNeedsTheMessageWitness(t *testing.T) {
 	} {
 		c, f := newFollowupFixture(t)
 		c.measured = measured
-		found, err := c.Steered(context.Background(), c.selection.Binding, completeRef(), "op-steer")
+		message, err := c.FindSteering(context.Background(), clientport.FindSteeringParams{
+			Binding:   c.selection.Binding,
+			Turn:      completeRef(),
+			MessageID: "op-steer",
+		})
+		found := message != nil
 		if found || !errors.Is(err, want) || len(f.requests) != 0 {
 			t.Fatal(measured, found, err, len(f.requests))
 		}
@@ -146,7 +167,12 @@ func TestSourceOnlySteeredTakesAnOversizedPageAsItsBound(t *testing.T) {
 		"text":  strings.Repeat("x", maxMessageBytes),
 	}
 	turnItems(f, itemPage("two", userMessage("op-start", "start")), itemPage(nil, answer))
-	found, err := c.Steered(context.Background(), c.selection.Binding, completeRef(), "op-steer")
+	message, err := c.FindSteering(context.Background(), clientport.FindSteeringParams{
+		Binding:   c.selection.Binding,
+		Turn:      completeRef(),
+		MessageID: "op-steer",
+	})
+	found := message != nil
 	if found || err != nil || len(f.seen("thread/items/list")) != 2 {
 		t.Fatal(found, err, len(f.seen("thread/items/list")))
 	}
@@ -181,7 +207,12 @@ func TestSourceOnlySteeredStopsPagingBeforeItsTimeIsOver(t *testing.T) {
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), tc.window)
 			defer cancel()
-			found, err := c.Steered(ctx, c.selection.Binding, completeRef(), "op-steer")
+			message, err := c.FindSteering(ctx, clientport.FindSteeringParams{
+				Binding:   c.selection.Binding,
+				Turn:      completeRef(),
+				MessageID: "op-steer",
+			})
+			found := message != nil
 			read := len(f.seen("thread/items/list"))
 			if found || !errors.Is(err, tc.want) || read == 0 || read >= evidencePageCount {
 				t.Fatal(found, err, read)

@@ -30,8 +30,8 @@ type OperationHold interface {
 // Operations is where the ledger is stored. It keeps no record and excludes no
 // other writer: one owner orders the calls.
 type Operations interface {
-	// Load reports found false, and no error, for a journal that holds nothing.
-	Load(ctx context.Context) (held operation.Record, found bool, err error)
+	// An empty journal has no record and no error.
+	FindRecord(ctx context.Context) (*operation.Record, error)
 	// Save replaces the record of the journal. Success means that it is stored
 	// and durable. A nil hold is no hold. A save that was not made for a lost
 	// hold also matches the hold's own error.

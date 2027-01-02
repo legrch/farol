@@ -33,18 +33,53 @@ type Sender interface {
 type Turns interface {
 	Sender
 	// Create admits one turn. After an error the turn may exist.
-	Create(ctx context.Context, asked NewTurn) (handle string, binding turn.TurnBinding, err error)
+	Create(ctx context.Context, asked NewTurn) (*CreateResult, error)
 	// Start admits the turn of an owner-confirmed account. A *domain.TurnRefusal of
 	// the domain is known to have admitted nothing.
 	Start(ctx context.Context, asked TurnStart) (*StartedTurn, error)
 	// Observe takes the one next step of the turn. deadlineMillis bounds the
 	// look at its page, and is zero where there is no time for one.
-	Observe(ctx context.Context, handle string, deadlineMillis uint64) error
-	Read(ctx context.Context, handle string) (turn.TurnBinding, conversation.Result, error)
-	ReadEvents(ctx context.Context, handle string, after uint64) ([]stream.Frame, error)
-	State(ctx context.Context, handle string) (turn.TurnBinding, conversation.State, error)
-	Acknowledge(ctx context.Context, handle, resultID string) error
-	AcknowledgeFrame(ctx context.Context, handle string, sequence uint64) (stream.AckStatus, error)
+	Observe(context.Context, ObserveParams) error
+	Read(ctx context.Context, handle string) (*ReadResult, error)
+	ReadEvents(context.Context, ReadEventsParams) ([]stream.Frame, error)
+	State(ctx context.Context, handle string) (*StateResult, error)
+	Acknowledge(context.Context, AcknowledgeParams) error
+	AcknowledgeFrame(context.Context, AcknowledgeFrameParams) (stream.AckStatus, error)
+}
+
+type CreateResult struct {
+	Handle  string
+	Binding turn.TurnBinding
+}
+
+type ObserveParams struct {
+	Handle         string
+	DeadlineMillis uint64
+}
+
+type ReadResult struct {
+	Binding turn.TurnBinding
+	Result  conversation.Result
+}
+
+type ReadEventsParams struct {
+	Handle string
+	After  uint64
+}
+
+type StateResult struct {
+	Binding turn.TurnBinding
+	State   conversation.State
+}
+
+type AcknowledgeParams struct {
+	Handle   string
+	ResultID string
+}
+
+type AcknowledgeFrameParams struct {
+	Handle   string
+	Sequence uint64
 }
 
 // NewTurn is one new turn. Previous names the handle it follows; without one the

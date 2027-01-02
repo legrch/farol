@@ -35,10 +35,14 @@ func (e *engine) call(caller capabilityport.HandoffCaller) oneCall {
 }
 
 func (c oneCall) Create(ctx context.Context, creation capabilityport.HandoffCreation) (*started, error) {
-	taskID, receipt, err := c.effects.Create(ctx, c.by, creation)
+	created, err := c.effects.Create(ctx, capabilityport.CreateParams{
+		Party:    c.by,
+		Creation: creation,
+	})
 	if err != nil {
 		return nil, err
 	}
+	taskID, receipt := created.TaskID, created.Receipt
 	return &started{taskID, receipt}, nil
 }
 
@@ -49,7 +53,10 @@ func creating(operation string) capabilityport.HandoffCreation {
 // looked is one look of the reader that must not fail.
 func looked(t *testing.T, e *engine, after string, kept *capabilityport.HandoffGrant) capabilityport.HandoffSwept {
 	t.Helper()
-	out, err := e.Observation.Sweep(context.Background(), after, kept)
+	out, err := e.Observation.Sweep(context.Background(), capabilityport.SweepParams{
+		After: after,
+		Kept:  kept,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

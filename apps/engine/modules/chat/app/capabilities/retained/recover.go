@@ -8,6 +8,7 @@ import (
 	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
 // Recover reads the record, once for this run; a repeat answers what is known
@@ -68,7 +69,7 @@ func (c *Capability) start(ctx context.Context) error {
 // load keeps a usable record or sets aside a permanently unusable one.
 // A transient read failure leaves the file in place. The gate is held.
 func (c *Capability) load(ctx context.Context) error {
-	record, err := c.parts.Records.Load(ctx)
+	record, err := c.parts.Records.FindSavedConversation(ctx)
 	if err == nil {
 		c.saved = conversation.Recover(record, c.fixtureOrigin)
 		if c.saved.Available {
@@ -93,13 +94,17 @@ func (c *Capability) load(ctx context.Context) error {
 }
 
 func (c *Capability) caughtUp(ctx context.Context) error {
-	held, found, err := c.parts.Shared.Read(ctx)
+	stored, err := c.parts.Shared.FindRecord(ctx)
+	var held operation.Record
+	if stored != nil {
+		held = *stored
+	}
 	if err != nil {
 		c.parts.Log.Println("saved conversation: the shared operation was not read:", err)
 		c.saved = conversation.Saved{}
 		return ErrUnavailable
 	}
-	if !c.saved.Missed(held, found) {
+	if !c.saved.Missed(held, stored != nil) {
 		return nil
 	}
 	return c.keep(ctx, held.ID, nil)

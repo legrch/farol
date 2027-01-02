@@ -61,7 +61,12 @@ func existingOwners(t *testing.T) fixture {
 		},
 	}}
 	principal := strings.Repeat("a", 64)
-	capture, err := selectioncap.New().Resolve(policy, selection.ModelRequest{Effort: &low}, profiles, principal)
+	capture, err := selectioncap.New().Resolve(capabilityport.ResolveParams{
+		Policy:    policy,
+		Requested: selection.ModelRequest{Effort: &low},
+		Profiles:  profiles,
+		AccountID: principal,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,12 +88,20 @@ func existingOwners(t *testing.T) fixture {
 		ObservedAtMillis: 90,
 		ExpiresAtMillis:  9000,
 	}
-	grant, err := owner.Approve(context.Background(), "approval", 0, observation)
+	grant, err := owner.Approve(context.Background(), capabilityport.ApproveParams{
+		ApprovalID:       "approval",
+		ExpectedRevision: 0,
+		Observation:      observation,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	source := modelclient.BrowserSource{Observation: observation}
-	if err := grant.WithCurrent(context.Background(), scope, "approval", observation, func(a account.Approval) error {
+	if err := grant.WithCurrent(context.Background(), capabilityport.WithCurrentParams{
+		Scope:       scope,
+		ApprovalID:  "approval",
+		Observation: observation,
+	}, func(a account.Approval) error {
 		source.Approval = a
 		return nil
 	}); err != nil {

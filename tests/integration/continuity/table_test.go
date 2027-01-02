@@ -121,12 +121,16 @@ func lay(t *testing.T, root string, row left) {
 	t.Helper()
 	s := kept(t, root)
 	compact(t, root, s, session.New(binding), 1, left{phase: session.Active})
-	current, _, err := s.Load(ctx, binding)
+	currentPtr, err := s.FindSession(ctx, binding)
+	var current session.Session
+	if currentPtr != nil {
+		current = *currentPtr
+	}
 	if err != nil || current.Phase() != session.Active || current.SourceEpoch() != 2 {
 		t.Fatal("the first compaction", current.Phase(), current.SourceEpoch(), err)
 	}
 	compact(t, root, s, current, 2, row)
-	if current, _, err = s.Load(ctx, binding); err != nil || current.Phase() != row.phase {
+	if current, err := s.FindSession(ctx, binding); err != nil || current == nil || current.Phase() != row.phase {
 		t.Fatal("the second compaction", current.Phase(), err)
 	}
 }
@@ -269,7 +273,10 @@ type started struct {
 
 func start(t *testing.T, c *continuitycap.Capability, tasks ...string) started {
 	t.Helper()
-	recovery, err := c.Recover(ctx, tasks, true)
+	recovery, err := c.Recover(ctx, capabilityport.RecoverContextParams{
+		Tasks:  tasks,
+		Loaded: true,
+	})
 	fence, concluded := c.Concluded()
 	if err != nil || !recovery.Restored || !concluded || fence.Status != "reconciled" {
 		t.Fatal(recovery, fence, err)
@@ -293,7 +300,12 @@ func listed(t *testing.T, p *product) bool {
 // still be running in it.
 func (row left) ended(t *testing.T, p *product) {
 	t.Helper()
-	current, found, err := p.Load(ctx, binding)
+	currentPtr, err := p.FindSession(ctx, binding)
+	found := currentPtr != nil
+	var current session.Session
+	if currentPtr != nil {
+		current = *currentPtr
+	}
 	if err != nil || found != row.retained || found && current.Phase() != row.phase {
 		t.Fatalf("after the close: found %v %s %v", found, current.Phase(), err)
 	}
@@ -322,7 +334,12 @@ func TestAStartBringsEveryLeftCompactionToWhereItCanStay(t *testing.T) {
 // the records of a send that belong to it.
 func (row left) stands(t *testing.T, p *product, result started, phase session.Phase) {
 	t.Helper()
-	current, found, err := p.Load(ctx, binding)
+	currentPtr, err := p.FindSession(ctx, binding)
+	found := currentPtr != nil
+	var current session.Session
+	if currentPtr != nil {
+		current = *currentPtr
+	}
 	if err != nil || !found || current.Phase() != phase {
 		t.Fatalf("a start left %s %v, want %s", current.Phase(), err, phase)
 	}
@@ -450,7 +467,12 @@ func TestAStartOrACloseThatEndsPartWayIsFinishedByTheNextOne(t *testing.T) {
 						result, phase := start(t, c, binding.TaskID), row.started
 						// The checkpoint is named before it is written: one
 						// that ended between the two stays named.
-						if current, _, _ := p.Load(ctx, binding); phase == session.DurablyStored && current.Phase() == session.Validated {
+						currentPtr, _ := p.FindSession(ctx, binding)
+						var current session.Session
+						if currentPtr != nil {
+							current = *currentPtr
+						}
+						if phase == session.DurablyStored && current.Phase() == session.Validated {
 							phase = session.Validated
 						}
 						row.stands(t, p, result, phase)

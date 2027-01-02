@@ -84,18 +84,19 @@ func TestTheLiveTasksLiveInTheLaunchStateDirectory(t *testing.T) {
 			t.Fatal(err)
 		}
 		if named {
-			if _, busy, err := repository.Own(context.Background()); !busy || err != nil {
-				t.Fatal("not owned while open", busy, err)
+			if ownResult, err := repository.Own(context.Background()); err != nil || !ownResult.Busy {
+				t.Fatal("not owned while open", ownResult, err)
 			}
 		}
 		if err := runtime.Close(); err != nil {
 			t.Fatal(err)
 		}
 		if named {
-			held, busy, err := repository.Own(context.Background())
-			if err != nil || busy {
-				t.Fatal("still owned after the run ended", busy, err)
+			ownResult, err := repository.Own(context.Background())
+			if err != nil || ownResult.Busy {
+				t.Fatal("still owned after the run ended", ownResult, err)
 			}
+			held := ownResult.Owned
 			if err := held.Close(); err != nil {
 				t.Fatal(err)
 			}

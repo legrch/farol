@@ -120,27 +120,25 @@ func syncDirectory(directory string) error {
 	return errors.Join(opened.Sync(), opened.Close())
 }
 
-// Load reads the file, making its directory, and refuses all of it on any fault.
-// It repairs no content.
-func (r *Repo) Load(ctx context.Context) (operation.Record, bool, error) {
-	var none operation.Record
+// Reading creates the directory, but never repairs a damaged journal.
+func (r *Repo) FindRecord(ctx context.Context) (*operation.Record, error) {
 	held, err := r.hold(ctx)
 	if err != nil {
-		return none, false, unreadable(err)
+		return nil, unreadable(err)
 	}
 	defer held.close()
 	data, err := held.read(sharedFile)
 	if errors.Is(err, fs.ErrNotExist) {
-		return none, false, nil
+		return nil, nil
 	}
 	if err != nil {
-		return none, false, unreadable(err)
+		return nil, unreadable(err)
 	}
 	record, err := decode(data)
 	if err != nil {
-		return none, false, err
+		return nil, err
 	}
-	return record, true, nil
+	return &record, nil
 }
 
 // Persist syncs the file, the directories that lead to it and its own, which its

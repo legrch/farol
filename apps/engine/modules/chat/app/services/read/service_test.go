@@ -44,7 +44,7 @@ type slot struct {
 	busy bool
 }
 
-func (s *slot) Take() (*capabilityport.Preview, error) {
+func (s *slot) FindAndHold() (*capabilityport.Preview, error) {
 	if s.busy {
 		return nil, domain.ErrPreviewBusy
 	}
@@ -95,21 +95,21 @@ func (w *world) Admit(_ context.Context, a peerport.ReadAdmission) (peerport.Rea
 	}
 	return receipt, w.say("admit")
 }
-func (w *world) Read(_ context.Context, r peerport.ReadReceipt, folder, path string) (peerport.ReadFile, error) {
-	if r != receipt || folder != "w" || path != "note.md" {
-		w.t.Error(r, folder, path)
+func (w *world) Read(_ context.Context, params peerport.ReadParams) (peerport.ReadFile, error) {
+	if params.Receipt != receipt || params.Workspace != "w" || params.Path != "note.md" {
+		w.t.Error(params.Receipt, params.Workspace, params.Path)
 	}
 	return w.file, w.say("read")
 }
-func (w *world) Approve(_ context.Context, action string, r peerport.ReadReceipt, principal string, seen approval.AccountObservation) error {
-	if action != "approval" || r != receipt || principal != "key" || seen.PrincipalKey != "key" {
-		w.t.Error(action, r, principal, seen)
+func (w *world) Approve(_ context.Context, params peerport.ApproveParams) error {
+	if params.Operation != "approval" || params.Receipt != receipt || params.Principal != "key" || params.Seen.PrincipalKey != "key" {
+		w.t.Error(params.Operation, params.Receipt, params.Principal, params.Seen)
 	}
 	return w.say("approve")
 }
-func (w *world) Resolve(_ context.Context, action string, r peerport.ReadReceipt, digest [32]byte, choose func(string) (selection.Capture, error)) (selection.Capture, error) {
-	if action == "send" || r != receipt || digest != [32]byte{7} {
-		w.t.Error(action, r, digest)
+func (w *world) Resolve(_ context.Context, params peerport.ResolveParams, choose func(string) (selection.Capture, error)) (selection.Capture, error) {
+	if params.Operation == "send" || params.Receipt != receipt || params.Digest != [32]byte{7} {
+		w.t.Error(params.Operation, params.Receipt, params.Digest)
 	}
 	if err := w.say("resolve"); err != nil {
 		return selection.Capture{}, err
@@ -120,16 +120,19 @@ func (w *world) Resolve(_ context.Context, action string, r peerport.ReadReceipt
 	}
 	return chosen, nil
 }
-func (w *world) Promote(_ context.Context, action string, r peerport.ReadReceipt, c selection.Capture, prompt string) (read.Turn, bool, error) {
-	if action != "send" || r != receipt || c != capture || prompt == "" {
-		w.t.Error(action, r, c, prompt)
+func (w *world) Promote(_ context.Context, params peerport.PromoteParams) (*peerport.PromoteResult, error) {
+	if params.Operation != "send" || params.Receipt != receipt || params.Capture != capture || params.Prompt == "" {
+		w.t.Error(params.Operation, params.Receipt, params.Capture, params.Prompt)
 	}
 	w.now += w.slow
-	return running, w.busy, w.say("promote")
+	return &peerport.PromoteResult{
+		Turn: running,
+		Busy: w.busy,
+	}, w.say("promote")
 }
-func (w *world) Withdraw(_ context.Context, action string, r peerport.ReadReceipt) error {
-	if action == "" || r != receipt {
-		w.t.Error(action, r)
+func (w *world) Withdraw(_ context.Context, params peerport.WithdrawParams) error {
+	if params.Operation == "" || params.Receipt != receipt {
+		w.t.Error(params.Operation, params.Receipt)
 	}
 	return w.say("withdraw")
 }
@@ -141,21 +144,27 @@ type held struct {
 	*world
 }
 
-func (h held) Prepare(_ context.Context, named, shown string, kind operation.Kind, workspace string, facts task.Facts, paths []string) (time.Time, []task.File, error) {
-	if named != id || shown != h.shown || kind != operation.Readonly || workspace != "w" || facts.Build != "then" || paths != nil {
-		h.t.Error(named, shown, kind, workspace, facts, paths)
+func (h held) Prepare(_ context.Context, params capabilityport.PrepareTaskParams) (*capabilityport.PrepareResult, error) {
+	if params.ID != id || params.Shown != h.shown || params.Kind != operation.Readonly || params.Workspace != "w" || params.Facts.Build != "then" || params.Paths != nil {
+		h.t.Error(params.ID, params.Shown, params.Kind, params.Workspace, params.Facts, params.Paths)
 	}
-	return until, nil, h.say("hold")
+	return &capabilityport.PrepareResult{
+		Until: until,
+		Files: nil,
+	}, h.say("hold")
 }
-func (h held) Current(_ context.Context, kind operation.Kind, workspace, named, shown string, facts task.Facts) (string, task.Verdict, error) {
-	if kind != operation.Readonly || workspace != "" || named != id || shown != id || facts.Build != "now" {
-		h.t.Error(kind, workspace, named, shown, facts)
+func (h held) Current(_ context.Context, params capabilityport.CurrentParams) (*capabilityport.CurrentResult, error) {
+	if params.Kind != operation.Readonly || params.Workspace != "" || params.ID != id || params.Shown != id || params.Facts.Build != "now" {
+		h.t.Error(params.Kind, params.Workspace, params.ID, params.Shown, params.Facts)
 	}
-	return "", h.over, h.say("judge")
+	return &capabilityport.CurrentResult{
+		Refusal: "",
+		Verdict: h.over,
+	}, h.say("judge")
 }
-func (h held) Cancel(_ context.Context, named string, keepRecord bool) (*capabilityport.PreparedCancellation, error) {
-	if !keepRecord {
-		h.t.Error(named, keepRecord)
+func (h held) Cancel(_ context.Context, params capabilityport.CancelParams) (*capabilityport.PreparedCancellation, error) {
+	if !params.KeepRecord {
+		h.t.Error(params.ID, params.KeepRecord)
 	}
 	return nil, h.say("forget")
 }
@@ -164,9 +173,9 @@ type models struct {
 	*world
 }
 
-func (m models) Resolve(policy selection.TaskPolicy, _ selection.ModelRequest, _ []selection.BrowserProfile, account string) (*selection.Capture, error) {
-	if policy.DefaultHarness != "harness" || account != "key" {
-		m.t.Error(policy, account)
+func (m models) Resolve(params capabilityport.ResolveParams) (*selection.Capture, error) {
+	if params.Policy.DefaultHarness != "harness" || params.AccountID != "key" {
+		m.t.Error(params.Policy, params.AccountID)
 	}
 	chosen := selection.Capture(capture)
 	return &chosen, m.say("choose")
@@ -233,13 +242,12 @@ func (w *world) prepare() (*PrepareResult, error) {
 }
 
 func (w *world) approve() error {
-	_, err := w.service.Approve(ctx, ApproveCommand{
+	return w.service.Approve(ctx, ApproveCommand{
 		OperationID:  "approval",
 		ID:           id,
 		PrincipalKey: "key",
 		Seen:         approval.AccountObservation{PrincipalKey: "key"},
 	})
-	return err
 }
 
 func (w *world) submit(saved bool) (*SubmitResult, error) {

@@ -15,7 +15,7 @@ type cataloguePolicyStub struct {
 	policy *policy.Policy
 }
 
-func (d cataloguePolicyStub) DecodePolicy(raw []byte) (*policy.Policy, error) {
+func (d cataloguePolicyStub) FindPolicy(raw []byte) (*policy.Policy, error) {
 	if len(raw) > 0 {
 		raw[0] = 'x'
 	}
@@ -37,7 +37,9 @@ func (d catalogueDecoderStub) DecodeCatalogue(raw []byte) (codex.RuntimeCatalogu
 	}
 	return d.catalogue, nil
 }
-func (d catalogueDecoderStub) ModelOrder(raw []byte, _ string) ([]string, error) {
+func (d catalogueDecoderStub) ModelOrder(input clientport.ModelOrderParams) ([]string, error) {
+	raw := input.ConfigJSON
+
 	if len(raw) > 0 {
 		raw[0] = 'x'
 	}
@@ -175,10 +177,15 @@ type mutatingCatalogueDecoder struct {
 	policy *policy.Policy
 }
 
-func (d mutatingCatalogueDecoder) ModelOrder(raw []byte, harness string) ([]string, error) {
+func (d mutatingCatalogueDecoder) ModelOrder(input clientport.ModelOrderParams) ([]string, error) {
+	raw, harness := input.ConfigJSON, input.Harness
+
 	d.policy.Harnesses[harness].Models["alias"] = policy.Model{Model: "mutated"}
 	d.catalogue.Models[0].SupportedEfforts[0] = "mutated"
-	return d.catalogueDecoderStub.ModelOrder(raw, harness)
+	return d.catalogueDecoderStub.ModelOrder(clientport.ModelOrderParams{
+		ConfigJSON: raw,
+		Harness:    harness,
+	})
 }
 func TestCatalogueSnapshotsBeforeNextAdapterCall(t *testing.T) {
 	configured, decoder := catalogueFixture()

@@ -67,14 +67,14 @@ func TestCreateRefusesATaskThatAChatStartsMeanwhile(t *testing.T) {
 	if !errors.Is(err, domain.ErrBusy) || e.Codex.Sent() != 0 {
 		t.Fatal("two workers in one folder", out, err)
 	}
-	if op, err := e.Store.Lookup(context.Background(), "op"); op != nil || err != nil {
+	if op, err := e.Store.FindOperation(context.Background(), "op"); op != nil || err != nil {
 		t.Fatal("the refused create was stored", op, err)
 	}
 }
 
 func restored(t *testing.T, s task.Stored) task.Task {
 	t.Helper()
-	v, err := task.Restore(s)
+	v, err := task.Rehydrate(s)
 	if err != nil {
 		t.Fatal(err)
 	}

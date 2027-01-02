@@ -50,7 +50,7 @@ func encode(state conversation.Stored, at time.Time) ([]byte, error) {
 }
 
 // judged returns the state as the file holds it. It does not refuse two tasks
-// of one identity: the file's schema does not, and restore does.
+// of one identity: the file's schema does not, and Rehydrate does.
 func judged(state conversation.Stored) (conversation.Stored, error) {
 	if state.Revision > maxInteger {
 		return conversation.Stored{}, domain.ErrRevision
@@ -60,10 +60,10 @@ func judged(state conversation.Stored) (conversation.Stored, error) {
 	}
 	tasks := slices.Clone(state.Tasks)
 	for i, task := range tasks {
-		// Restoring one task alone is the domain's judgement of its values. It
+		// Rehydrating one task alone is the domain's judgement of its values. It
 		// also reads a running turn and an owing Agent as unknown, which a codec
 		// must not.
-		alone, err := conversation.Registry{}.Restore(conversation.Stored{Tasks: []conversation.Tab{task}})
+		alone, err := conversation.Registry{}.Rehydrate(conversation.Stored{Tasks: []conversation.Tab{task}})
 		if err != nil {
 			return conversation.Stored{}, err
 		}

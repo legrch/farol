@@ -69,7 +69,7 @@ func (h *handle) finish(ctx context.Context, binding turn.Binding, result turn.R
 // both owners; no reload or compensating Retain can make the outcome known.
 func (m *mutation) retainResult(ctx context.Context, result turn.Result, payload []byte, metadata conversation.Retained) error {
 	s := m.handle.owner
-	request := repoport.RetainRequest{
+	request := repoport.RetainParams{
 		Binding:      m.handle.fixed,
 		Result:       result,
 		Payload:      append([]byte(nil), payload...),

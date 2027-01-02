@@ -29,6 +29,7 @@ import (
 	computerapprovalpeer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	publicationcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/publication"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	taskdomain "github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -199,7 +200,10 @@ func sourceAnswer(metadata *sourcepeer.CodexSource) *sourcepeer.Response {
 // approval.
 func derivedPublication(p *taskPublicationFixture, metadata *sourcepeer.CodexSource, grant authority.Approval) (*publication.Publication, error) {
 	owner := publicationpeer.Sources{Owner: fixtureTaskSource{sourceAnswer(metadata)}}
-	return publicationcap.New(owner, p.ingress.peer.ProfileId).Joined(context.Background(), &publication.Facts{Snapshot: []byte("{}")}, publishedGrant(grant))
+	return publicationcap.New(owner, p.ingress.peer.ProfileId).FindPublication(context.Background(), capabilityport.FindPublicationParams{
+		Facts: &publication.Facts{Snapshot: []byte("{}")},
+		Grant: publishedGrant(grant),
+	})
 }
 
 func (p *taskPublicationFixture) sourceFacts(t *testing.T, metadata *sourcepeer.CodexSource) *peerport.DocumentFacts {

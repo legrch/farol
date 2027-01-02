@@ -26,9 +26,15 @@ func (e *engine) connector() capabilityport.HandoffParty {
 func (e *engine) change(action task.Action, taskID, dispatchID, operation string) (task.Receipt, error) {
 	sent := handofffixture.Following(action, taskID, dispatchID, operation)
 	if action != task.Cancel {
-		return e.Effects.Follow(context.Background(), e.connector(), sent)
+		return e.Effects.Follow(context.Background(), capabilityport.FollowParams{
+			Party:  e.connector(),
+			Effect: sent,
+		})
 	}
-	stopped, err := e.Effects.Stop(context.Background(), e.connector(), handofffixture.Stopping(taskID, dispatchID, operation))
+	stopped, err := e.Effects.Stop(context.Background(), capabilityport.StopParams{
+		Party:  e.connector(),
+		Effect: handofffixture.Stopping(taskID, dispatchID, operation),
+	})
 	return stopped.Receipt, err
 }
 
@@ -69,7 +75,7 @@ func TestAChangeReachesTheSecondProjectUnderItsFolderAndID(t *testing.T) {
 			t.Fatal(step.action, last.Binding, w.Begins[looks:])
 		}
 	}
-	found, err := e.Store.Read(context.Background(), second)
+	found, err := e.Store.FindTask(context.Background(), second)
 	if err != nil || found.Task.Admission().Binding.TaskEpoch != 2 {
 		t.Fatal("a continue keeps the epoch", found, err)
 	}
@@ -153,7 +159,10 @@ func TestAnOperationIsSentOnceAndItsIDNamesNoOther(t *testing.T) {
 		}
 		other := handofffixture.Following(action, id, "op", "once")
 		other.Message = "something else"
-		if _, err := e.Effects.Follow(context.Background(), e.connector(), other); !errors.Is(err, domain.ErrConflict) || e.Codex.Sent() != 2 {
+		if _, err := e.Effects.Follow(context.Background(), capabilityport.FollowParams{
+			Party:  e.connector(),
+			Effect: other,
+		}); !errors.Is(err, domain.ErrConflict) || e.Codex.Sent() != 2 {
 			t.Fatal(action, "another message", err)
 		}
 	}
@@ -235,15 +244,22 @@ func TestALookThatOutlivesTheExecutionStoresNothing(t *testing.T) {
 		e, w, id := ready(t, action)
 		w.Slow = true
 		// The reserve to settle in is taken off, which leaves the look very little.
-		ctx, cancel, err := handofffixture.Deadlines().Effect(context.Background(), strconv.FormatInt(time.Now().Add(2100*time.Millisecond).UnixMilli(), 10))
+		budgeted, err := handofffixture.Deadlines().Effect(context.Background(), strconv.FormatInt(time.Now().Add(2100*time.Millisecond).UnixMilli(), 10))
 		if err != nil {
 			t.Fatal(err)
 		}
+		ctx, cancel := budgeted.Context, budgeted.Cancel
 		stored, sent := e.Bytes(), e.Codex.Sent()
 		if action == task.Cancel {
-			_, err = e.Effects.Stop(ctx, e.connector(), handofffixture.Stopping(id, "op", "slow"))
+			_, err = e.Effects.Stop(ctx, capabilityport.StopParams{
+				Party:  e.connector(),
+				Effect: handofffixture.Stopping(id, "op", "slow"),
+			})
 		} else {
-			_, err = e.Effects.Follow(ctx, e.connector(), handofffixture.Following(action, id, "op", "slow"))
+			_, err = e.Effects.Follow(ctx, capabilityport.FollowParams{
+				Party:  e.connector(),
+				Effect: handofffixture.Following(action, id, "op", "slow"),
+			})
 		}
 		cancel()
 		if err == nil || w.Outlived || e.Codex.Sent() != sent || !bytes.Equal(stored, e.Bytes()) {
@@ -274,10 +290,14 @@ func linked(t *testing.T) (*engine, *handofffixture.Ways, string) {
 	e.Grant.Selection = chosen
 	creation := handofffixture.Creating("op")
 	creation.ProjectID = handofffixture.ProjectID(chosen.Bound)
-	id, _, err := e.Effects.Create(context.Background(), e.connector(), creation)
+	created, err := e.Effects.Create(context.Background(), capabilityport.CreateParams{
+		Party:    e.connector(),
+		Creation: creation,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
+	id := created.TaskID
 	w := e.Ways()
 	w.Missing = func(task.Binding) error { return domain.ErrIdentity }
 	return e, w, id

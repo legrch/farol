@@ -299,7 +299,9 @@ func (s stubbed) List(context.Context) ([]repoport.ProfileTask, error) {
 	return []repoport.ProfileTask{{Snapshot: s.row}}, nil
 }
 
-func (s stubbed) Read(context.Context, string) (*repoport.Snapshot, error) { return &s.row, nil }
+func (s stubbed) FindTask(context.Context, string) (*repoport.Snapshot, error) {
+	return &s.row, nil
+}
 
 func TestARowThatIsNotOursIsNeverAskedAbout(t *testing.T) {
 	for name, change := range map[string]func(*task.Stored){
@@ -320,7 +322,7 @@ func TestARowThatIsNotOursIsNeverAskedAbout(t *testing.T) {
 	} {
 		e := start(t)
 		id := e.created("op")
-		row, err := e.Store.Read(context.Background(), id)
+		row, err := e.Store.FindTask(context.Background(), id)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -352,15 +354,15 @@ type fencedJournal struct {
 }
 
 func (fencedJournal) Fenced() bool { return true }
-func (j fencedJournal) Read(ctx context.Context, id string) (*repoport.Snapshot, error) {
-	found, err := j.ProfileJournal.Read(ctx, id)
+func (j fencedJournal) FindTask(ctx context.Context, id string) (*repoport.Snapshot, error) {
+	found, err := j.ProfileJournal.FindTask(ctx, id)
 	if found == nil && err == nil {
 		err = domain.ErrUnknown
 	}
 	return found, err
 }
-func (j fencedJournal) Lookup(ctx context.Context, id string) (*repoport.OperationRecord, error) {
-	found, err := j.ProfileJournal.Lookup(ctx, id)
+func (j fencedJournal) FindOperation(ctx context.Context, id string) (*repoport.OperationRecord, error) {
+	found, err := j.ProfileJournal.FindOperation(ctx, id)
 	if found == nil && err == nil {
 		err = domain.ErrUnknown
 	}
@@ -540,7 +542,7 @@ func TestAFolderTheParticipantMayNotReadHidesItsRowsAlone(t *testing.T) {
 
 func restored(t *testing.T, s task.Stored) task.Task {
 	t.Helper()
-	v, err := task.Restore(s)
+	v, err := task.Rehydrate(s)
 	if err != nil {
 		t.Fatal(err)
 	}

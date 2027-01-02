@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
@@ -22,7 +23,10 @@ func TestPickProvesWhatANameLeadsTo(t *testing.T) {
 	want.Path, want.SHA256 = i.name, saved(i.name).SHA256
 	want.Interrupt = codex.Witness{Code: codex.InterruptLacking}
 	for _, expected := range []*codex.Expected{nil, {Path: want.Path, SHA256: want.SHA256}} {
-		if got, err := New(i.scratch).Pick(context.Background(), link, expected); err != nil || got != want {
+		if got, err := New(i.scratch).Pick(context.Background(), clientport.PickParams{
+			Name:     link,
+			Expected: expected,
+		}); err != nil || got != want {
 			t.Errorf("%+v %v", got, err)
 		}
 	}
@@ -60,7 +64,10 @@ func TestPickRefusesBeforeAnythingRuns(t *testing.T) {
 		"writable":      {context.Background(), writable, nil, codex.ExecutableUnsafe},
 		"a caller gone": {gone, i.name, nil, codex.ProbeFailed},
 	} {
-		got, err := New(i.scratch).Pick(tc.ctx, tc.name, tc.expected)
+		got, err := New(i.scratch).Pick(tc.ctx, clientport.PickParams{
+			Name:     tc.name,
+			Expected: tc.expected,
+		})
 		if code(err) != tc.want || got != (codex.Probed{}) {
 			t.Errorf("%s: %+v %v", name, got, err)
 		}
@@ -73,7 +80,10 @@ func TestPickRefusesBeforeAnythingRuns(t *testing.T) {
 func TestPickRunsOnlyWhatItReadAndProvesOnlyWhatStayed(t *testing.T) {
 	i := install(t, compatible(t), "{\n"+`if [ "$1" = --version ]; then echo "codex-cli 0.153.4"; cp "$0" "$0.new"; mv "$0.new" "$0"; exit; fi`+
 		"\n"+`echo ran >> "$0.second"`+"\n"+generates+"\nexit\n}")
-	if _, err := New(i.scratch).Pick(context.Background(), i.name, nil); code(err) != codex.ProbeFailed {
+	if _, err := New(i.scratch).Pick(context.Background(), clientport.PickParams{
+		Name:     i.name,
+		Expected: nil,
+	}); code(err) != codex.ProbeFailed {
 		t.Error("replaced before its schema: ", err)
 	}
 	if _, err := os.Lstat(i.name + ".second"); err == nil {
@@ -83,7 +93,10 @@ func TestPickRunsOnlyWhatItReadAndProvesOnlyWhatStayed(t *testing.T) {
 	// The picked link is led elsewhere, to the same bytes, while its file runs.
 	i = install(t, compatible(t), printsVersion+"\n"+generates+"\n"+`cp "$0" "$0.other"; ln -sf "$0.other" "$0.link"`)
 	must(t, os.Symlink(i.name, i.name+".link"))
-	got, err := New(i.scratch).Pick(context.Background(), i.name+".link", nil)
+	got, err := New(i.scratch).Pick(context.Background(), clientport.PickParams{
+		Name:     i.name + ".link",
+		Expected: nil,
+	})
 	if moved := (codex.Witness{Code: codex.TaskSourceChanged}); err != nil || got.Handoff != moved || got.Followup != moved || got.Message != (codex.Witness{}) {
 		t.Errorf("%+v %v", got, err)
 	}

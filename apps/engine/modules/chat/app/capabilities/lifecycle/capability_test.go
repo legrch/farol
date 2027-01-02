@@ -109,14 +109,14 @@ type browserFixture struct {
 	sendFault    string
 }
 
-func (b *browserFixture) Prepare(r browser.PrepareCommand) (*clientport.PrepareResponse, error) {
+func (b *browserFixture) Prepare(r browser.PrepareCommand) (*clientport.PrepareResult, error) {
 	b.mu.Lock()
 	b.prepares++
 	b.mu.Unlock()
 	if b.prepareHook != nil {
 		b.prepareHook(r)
 	}
-	reply := &clientport.PrepareResponse{
+	reply := &clientport.PrepareResult{
 		Readiness: clientport.Ready,
 		Binding: turn.Binding{
 			Reservation: r.Lease,
@@ -149,14 +149,14 @@ func (b *browserFixture) Prepare(r browser.PrepareCommand) (*clientport.PrepareR
 func (*browserFixture) VerifySend(browser.VerifySendCommand) (*browser.SendVerification, error) {
 	panic("unused fixture capability")
 }
-func (b *browserFixture) Send(r browser.SendCommand) (*clientport.SendResponse, error) {
+func (b *browserFixture) Send(r browser.SendCommand) (*clientport.SendResult, error) {
 	b.mu.Lock()
 	b.sends++
 	b.mu.Unlock()
 	if b.sendHook != nil {
 		b.sendHook(r)
 	}
-	reply := &clientport.SendResponse{
+	reply := &clientport.SendResult{
 		Binding: r.Binding,
 		Status:  clientport.Submitted,
 	}
@@ -187,17 +187,17 @@ func (b *browserFixture) counts() (int, int) {
 
 type resultFixture struct {
 	calls   int
-	hook    func(repoport.RetainRequest)
+	hook    func(repoport.RetainParams)
 	fault   string
 	payload []byte
-	stored  map[string]repoport.RetainRequest
+	stored  map[string]repoport.RetainParams
 }
 
-func (r *resultFixture) Retain(_ context.Context, request repoport.RetainRequest) (*repoport.RetainReceipt, error) {
+func (r *resultFixture) Retain(_ context.Context, request repoport.RetainParams) (*repoport.RetainReceipt, error) {
 	r.calls++
 	r.payload = append([]byte(nil), request.Payload...)
 	if r.stored == nil {
-		r.stored = map[string]repoport.RetainRequest{}
+		r.stored = map[string]repoport.RetainParams{}
 	}
 	r.stored[request.Binding.OperationID] = request
 	if r.hook != nil {
@@ -230,7 +230,7 @@ func (r *resultFixture) Retain(_ context.Context, request repoport.RetainRequest
 }
 
 // Read answers what was retained; durableResultFixture scripts its faults.
-func (r *resultFixture) Read(_ context.Context, q repoport.ResultRead) (*repoport.RetainRequest, error) {
+func (r *resultFixture) Read(_ context.Context, q repoport.ResultRead) (*repoport.RetainParams, error) {
 	held, found := r.stored[q.Binding.OperationID]
 	if !found || held.Binding != q.Binding || held.Result != q.Result || q.Publication != publicationFixture() {
 		return nil, errors.New("fixture crossed reference")
@@ -551,7 +551,10 @@ func authorizedConversation(t *testing.T, s *Capability, ctx context.Context, i 
 
 // stageConversation binds the guard before confirmation.
 func stageConversation(ctx context.Context, s *Capability, h *handle, i conversation.Input, a capabilityport.SendAuthorization) (*liveConversation, error) {
-	staged, err := h.Stage(ctx, i, a)
+	staged, err := h.Stage(ctx, capabilityport.StageParams{
+		Input:         i,
+		Authorization: a,
+	})
 	c, _ := staged.(*liveConversation)
 	return c, err
 }
@@ -574,7 +577,10 @@ func promoteAuthorized(ctx context.Context, s *Capability, h *handle, i conversa
 // createAuthorized keeps the operation's value shape for the cases: a refused
 // queueing still owns its conversation.
 func createAuthorized(s *Capability, ctx context.Context, input conversation.Input, authorization capabilityport.SendAuthorization) (*liveConversation, error) {
-	live, err := s.CreateAuthorized(ctx, input, authorization)
+	live, err := s.CreateAuthorized(ctx, capabilityport.CreateAuthorizedParams{
+		Input:         input,
+		Authorization: authorization,
+	})
 	out, _ := live.(*liveConversation)
 	if out == nil && err == nil {
 		panic("no conversation without a refusal")

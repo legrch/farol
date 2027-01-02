@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -33,13 +34,21 @@ func TestProfileClientsHandOutTheOriginalClientOrNone(t *testing.T) {
 			}
 			return c.c, c.err
 		}}
-		handle, err := clients.Open(sealed, func(context.Context, task.Binding) error { return nil }, fixtureDispatchCheck)
+		handle, err := clients.Open(clientport.OpenParams{
+			Selection: sealed,
+			Grant:     func(context.Context, task.Binding) error { return nil },
+			Dispatch:  fixtureDispatchCheck,
+		})
 		if original, _ := handle.(*Client); err != c.err || (handle == nil) != (c.c == nil) || original != c.c {
 			t.Fatal(name, handle, err)
 		}
 	}
 	// The native constructor refuses an invalid selection before any effect.
-	if handle, err := NewNative().Clients.Open(ProfileSelection{}, nil, nil); handle != nil || !errors.Is(err, domain.ErrInvalid) {
+	if handle, err := NewNative().Clients.Open(clientport.OpenParams{
+		Selection: ProfileSelection{},
+		Grant:     nil,
+		Dispatch:  nil,
+	}); handle != nil || !errors.Is(err, domain.ErrInvalid) {
 		t.Fatal(handle, err)
 	}
 }
@@ -57,7 +66,11 @@ func TestNativeClientsCarryOnlyTheGrantedInterrupt(t *testing.T) {
 			Selection: s,
 			Interrupt: q,
 		}
-		handle, err := NewNative().Clients.Open(sealed, allow, fixtureDispatchCheck)
+		handle, err := NewNative().Clients.Open(clientport.OpenParams{
+			Selection: sealed,
+			Grant:     allow,
+			Dispatch:  fixtureDispatchCheck,
+		})
 		if err != nil || handle.(*Client).interrupt != q {
 			t.Fatal(name, "native client lost or invented the grant", err)
 		}
@@ -67,10 +80,14 @@ func TestNativeClientsCarryOnlyTheGrantedInterrupt(t *testing.T) {
 	}
 	crossed := authorityInterrupt(s)
 	crossed.Selection.SocketPath = "/other/socket"
-	if handle, err := NewNative().Clients.Open(ProfileSelection{
-		Selection: s,
-		Interrupt: crossed,
-	}, allow, fixtureDispatchCheck); handle != nil || !errors.Is(err, domain.ErrInvalid) {
+	if handle, err := NewNative().Clients.Open(clientport.OpenParams{
+		Selection: ProfileSelection{
+			Selection: s,
+			Interrupt: crossed,
+		},
+		Grant:    allow,
+		Dispatch: fixtureDispatchCheck,
+	}); handle != nil || !errors.Is(err, domain.ErrInvalid) {
 		t.Fatal("unbound grant built a client", err)
 	}
 }

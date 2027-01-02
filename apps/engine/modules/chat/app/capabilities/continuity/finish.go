@@ -27,8 +27,11 @@ const (
 // settleLeft settles the compaction a thread is left in, if it can be, so that
 // what comes next meets a phase with a rule of its own.
 func (c *Capability) settleLeft(ctx context.Context, binding session.Binding) {
-	current, found, err := c.deps.Store.Load(ctx, binding)
-	if ask, ok := current.SummaryAsk(); err == nil && found && ok && ask.Binding == binding {
+	current, err := c.deps.Store.FindSession(ctx, binding)
+	if err != nil || current == nil {
+		return
+	}
+	if ask, ok := current.SummaryAsk(); ok && ask.Binding == binding {
 		c.settle(ctx, compactCommand(ask))
 	}
 }
@@ -40,9 +43,12 @@ func (c *Capability) settleLeft(ctx context.Context, binding session.Binding) {
 // answered by the deletion.
 func (c *Capability) closed(ctx context.Context, binding session.Binding) {
 	c.settleLeft(ctx, binding)
-	current, found, err := c.deps.Store.Load(ctx, binding)
+	current, err := c.deps.Store.FindSession(ctx, binding)
+	if err != nil || current == nil {
+		return
+	}
 	ask, ok := current.SummaryAsk()
-	if err != nil || !found || !ok || ask.Binding != binding {
+	if !ok || ask.Binding != binding {
 		return
 	}
 	cmd := compactCommand(ask)
@@ -190,14 +196,14 @@ func (c *Capability) giveUp(ctx context.Context, cmd compactCommand) error {
 }
 
 func (c *Capability) load(ctx context.Context, binding session.Binding) (session.Session, error) {
-	current, found, err := c.deps.Store.Load(ctx, binding)
+	current, err := c.deps.Store.FindSession(ctx, binding)
 	switch {
 	case err != nil:
 		return session.Session{}, repositoryFailed
-	case !found:
+	case current == nil:
 		return session.New(binding), nil
 	}
-	return current, nil
+	return *current, nil
 }
 
 // persist records a step of the session, which a transition of it gave.

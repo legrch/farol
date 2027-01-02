@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
@@ -11,11 +12,11 @@ import (
 // so that no later start takes its conversation up again. It is the owner's act,
 // not the restart's, so it is made also on a journal that a fresh start keeps
 // closed. It takes no lease and writes nothing when nothing is unsettled.
-func (c *Capability) Dismiss(ctx context.Context) (operation.Record, string, error) {
+func (c *Capability) Dismiss(ctx context.Context) (*capabilityport.DismissResult, error) {
 	c.parts.Gate.Lock()
 	defer c.parts.Gate.Unlock()
 	if ctx.Err() != nil {
-		return operation.Record{}, "", ErrUnavailable
+		return nil, ErrUnavailable
 	}
 	record, wrote, err := c.step(ctx, change{rule: func(held operation.Record, found bool, at time.Time) (operation.Record, bool, error) {
 		next, write := operation.Dismiss(held, found, at)
@@ -26,11 +27,14 @@ func (c *Capability) Dismiss(ctx context.Context) (operation.Record, string, err
 		err = errUnconfirmed
 	}
 	if err != nil {
-		return operation.Record{}, "", err
+		return nil, err
 	}
 	var dismissed string
 	if wrote {
 		dismissed = record.ID
 	}
-	return record, dismissed, nil
+	return &capabilityport.DismissResult{
+		Record:    record,
+		Dismissed: dismissed,
+	}, nil
 }

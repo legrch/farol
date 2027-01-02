@@ -139,10 +139,11 @@ func TestAWithdrawnAdmissionTakesItsOriginal(t *testing.T) {
 				t.Fatalf("%+v", got)
 			}
 			check(t, s.Release(ctx, *got.Grant))
-			_, found, err := s.Source(ctx, repoport.TraceParams{
+			storedOriginal, err := s.FindOriginal(ctx, repoport.TraceParams{
 				Binding:     binding,
 				OperationID: asked.OperationID,
 			})
+			found := storedOriginal != nil
 			check(t, err)
 			if found != c.kept {
 				t.Error(found)

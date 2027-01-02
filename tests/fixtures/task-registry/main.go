@@ -63,12 +63,16 @@ type holding struct {
 	folder string
 }
 
-func (h holding) Own(ctx context.Context) (repoport.Owned, bool, error) {
-	owned, busy, err := h.Registry.Own(ctx)
-	if owned == nil {
-		return owned, busy, err
+func (h holding) Own(ctx context.Context) (*repoport.OwnResult, error) {
+	ownResult, err := h.Registry.Own(ctx)
+	if err != nil || ownResult.Owned == nil {
+		return ownResult, err
 	}
-	return waiting{owned, h.folder}, busy, err
+	owned, busy := ownResult.Owned, ownResult.Busy
+	return &repoport.OwnResult{
+		Owned: waiting{owned, h.folder},
+		Busy:  busy,
+	}, err
 }
 
 type waiting struct {
@@ -192,8 +196,7 @@ func compose(ctx context.Context, profile, directory string, set faultSettings, 
 	}
 	tasks := registrysvc.New(parts)
 	var closing lifetime.Step = func() error {
-		_, err := tasks.Close(context.Background(), registrysvc.CloseCommand{})
-		return err
+		return tasks.Close(context.Background(), registrysvc.CloseCommand{})
 	}
 	var documents, logged map[string]envelope.Method
 	err = state(func(directory string) (err error) {

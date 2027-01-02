@@ -8,7 +8,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-func (c *Capability) Dispatch(ctx context.Context, in capabilityport.HandoffScope, effect capabilityport.HandoffEffect) (task.Receipt, error) {
+func (c *Capability) Dispatch(ctx context.Context, input capabilityport.DispatchParams) (task.Receipt, error) {
+	in, effect := input.Scope, input.Effect
+
 	if err := c.seal(ctx, &in); err != nil {
 		return task.Receipt{}, err
 	}

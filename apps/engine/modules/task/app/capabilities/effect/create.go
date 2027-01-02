@@ -14,7 +14,9 @@ import (
 // Create starts one worker per OperationID, however often and from however many
 // calls or engine runs it is asked, and names its task. An error other than
 // domain.ErrUnknown or capability.ErrHandoffHeld says that this call stored nothing.
-func (c *Capability) Create(ctx context.Context, by capabilityport.HandoffParty, creation capabilityport.HandoffCreation) (taskID string, receipt task.Receipt, err error) {
+func (c *Capability) Create(ctx context.Context, input capabilityport.CreateParams) (*capabilityport.CreateResult, error) {
+	by, creation := input.Party, input.Creation
+
 	effect := capabilityport.HandoffEffect{
 		Action:      task.Create,
 		OperationID: creation.OperationID,
@@ -25,13 +27,16 @@ func (c *Capability) Create(ctx context.Context, by capabilityport.HandoffParty,
 	over := func(ctx context.Context) (capabilityport.HandoffGrants, task.Binding, error) {
 		return c.over(ctx, creation.ProjectID)
 	}
-	receipt, _, err = c.change(ctx, by, effect, over, func(ctx context.Context, client task.Client, grant *capabilityport.HandoffGrant, effect *capabilityport.HandoffEffect) (capabilityport.HandoffScope, error) {
+	receipt, _, err := c.change(ctx, by, effect, over, func(ctx context.Context, client task.Client, grant *capabilityport.HandoffGrant, effect *capabilityport.HandoffEffect) (capabilityport.HandoffScope, error) {
 		return c.create(ctx, client, grant, effect, creation.Revision)
 	})
 	if err != nil {
-		return "", task.Receipt{}, err
+		return nil, err
 	}
-	return effect.TaskID, receipt, nil
+	return &capabilityport.CreateResult{
+		TaskID:  effect.TaskID,
+		Receipt: receipt,
+	}, nil
 }
 
 // taskID is derived, so that a repeat in another run names the same task.
@@ -82,7 +87,8 @@ func (c *Capability) create(ctx context.Context, client task.Client, grant *capa
 // never takes the time to settle. Nothing is stored yet.
 func (c *Capability) over(ctx context.Context, projectID string) (capabilityport.HandoffGrants, task.Binding, error) {
 	var none task.Binding
-	execution, cancel := c.d.Budget.Execution(ctx)
+	window := c.d.Budget.Execution(ctx)
+	execution, cancel := window.Context, window.Cancel
 	defer cancel()
 	listed, err := c.d.Projects.Projects(execution)
 	if err != nil {

@@ -19,17 +19,17 @@ var errSummaryUnread = errors.New("context_summary_unread")
 // known asks what is known of a summary, with the original that was kept for
 // it. Without the kept original nothing is.
 func (c *Capability) known(ctx context.Context, ask session.SummaryAsk) (session.SummaryReceipt, bool, error) {
-	original, found, err := c.deps.Store.Source(context.WithoutCancel(ctx), repoport.TraceParams{
+	original, err := c.deps.Store.FindOriginal(context.WithoutCancel(ctx), repoport.TraceParams{
 		Binding:     ask.Binding,
 		OperationID: ask.Request.OperationID,
 	})
 	switch {
 	case err != nil:
 		return session.SummaryReceipt{}, false, errSummaryUnread
-	case !found || original.Source != ask.Request.Source || original.SourceBoundary != ask.Request.SourceBoundary:
+	case original == nil || original.Source != ask.Request.Source || original.SourceBoundary != ask.Request.SourceBoundary:
 		return session.SummaryReceipt{}, false, nil
 	}
-	return c.traced(ctx, ask, original)
+	return c.traced(ctx, ask, *original)
 }
 
 // traced answers what the records know of a summary: a kept one, or that none
@@ -41,14 +41,14 @@ func (c *Capability) traced(ctx context.Context, ask session.SummaryAsk, origina
 	}
 	record := context.WithoutCancel(ctx)
 	binding, operation := original.Binding, original.OperationID
-	summary, stored, err := c.deps.Traces.Summary(record, repoport.TraceParams{
+	summary, err := c.deps.Traces.FindSummary(record, repoport.TraceParams{
 		Binding:     binding,
 		OperationID: operation,
 	})
 	switch {
 	case err != nil:
 		return session.SummaryReceipt{}, false, errSummaryUnread
-	case stored:
+	case summary != nil:
 		// A kept summary proves its turn over: what is left of the send goes
 		// with its fence. One that cannot be removed stays for a later look.
 		if c.deps.Traces.DeleteAttempt(record, repoport.TraceParams{
@@ -61,14 +61,14 @@ func (c *Capability) traced(ctx context.Context, ask session.SummaryAsk, origina
 	}
 	// The attempt was durable before anything could be typed: with none, or one
 	// that was only prepared, nothing left.
-	attempt, recorded, err := c.deps.Traces.Attempt(record, repoport.TraceParams{
+	attempt, err := c.deps.Traces.FindAttempt(record, repoport.TraceParams{
 		Binding:     binding,
 		OperationID: operation,
 	})
 	switch {
 	case err != nil:
 		return session.SummaryReceipt{}, false, errSummaryUnread
-	case recorded && attempt.Phase != session.Prepared:
+	case attempt != nil && attempt.Phase != session.Prepared:
 		return session.SummaryReceipt{}, false, nil
 	}
 	c.lower(ctx, operation)

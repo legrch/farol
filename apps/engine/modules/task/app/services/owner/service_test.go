@@ -256,13 +256,17 @@ type told struct {
 
 func (o *told) List(context.Context) ([]repoport.ProfileTask, error) { return o.rows, o.err }
 
-func (o *told) Read(context.Context, string) (*repoport.Snapshot, error) {
+func (o *told) FindTask(context.Context, string) (*repoport.Snapshot, error) {
 	return &repoport.Snapshot{Task: o.rows[0].Snapshot.Task}, nil
 }
 
-func (o *told) Lookup(context.Context, string) (*repoport.OperationRecord, error) { return nil, nil }
+func (o *told) FindOperation(context.Context, string) (*repoport.OperationRecord, error) {
+	return nil, nil
+}
 
-func (o *told) Stop(ctx context.Context, _ capabilityport.HandoffParty, c capabilityport.HandoffEffect) (capabilityport.HandoffStopped, error) {
+func (o *told) Stop(ctx context.Context, input capabilityport.StopParams) (capabilityport.HandoffStopped, error) {
+	c := input.Effect
+
 	o.stops = append(o.stops, c)
 	_, o.bounded = ctx.Deadline()
 	return o.stopped, o.err
@@ -397,7 +401,7 @@ func idle(context.Context) error { return nil }
 
 func restored(t *testing.T, s task.Stored) task.Task {
 	t.Helper()
-	v, err := task.Restore(s)
+	v, err := task.Rehydrate(s)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -10,11 +10,13 @@ import (
 )
 
 // Operation is Find for an operation.
-func (c *Capability) Operation(ctx context.Context, grant *capabilityport.HandoffGrant, operationID string) (*repoport.OperationRecord, error) {
+func (c *Capability) Operation(ctx context.Context, input capabilityport.OperationParams) (*repoport.OperationRecord, error) {
+	grant, operationID := input.Grant, input.OperationID
+
 	if !task.ID(operationID) {
 		return nil, domain.ErrInvalid
 	}
-	found, err := c.d.Journal.Lookup(ctx, operationID)
+	found, err := c.d.Journal.FindOperation(ctx, operationID)
 	if err != nil {
 		return nil, domain.ErrUnknown
 	}

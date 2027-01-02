@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -34,7 +35,9 @@ const (
 // It only reads, admits and retains nothing, and is unknown when in doubt. One
 // reply too large for the transport ends this client's connection, so it is asked
 // of a client opened for the read alone.
-func (c *Client) Evidence(parent context.Context, b task.Binding, ref task.Reference) (task.TurnEvidence, error) {
+func (c *Client) Evidence(parent context.Context, input clientport.EvidenceParams) (task.TurnEvidence, error) {
+	b, ref := input.Binding, input.At
+
 	// A read that hangs must not use up its caller: it gets three quarters of
 	// what the close of this client leaves.
 	if deadline, ok := parent.Deadline(); ok {

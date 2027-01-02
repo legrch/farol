@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
+	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -41,7 +42,10 @@ func TestARecoveryRestoresOnceAndKeepsWhatItConcluded(t *testing.T) {
 			},
 			Fences: up,
 		})
-		first, err := r.Recover(context.Background(), []string{"task"}, true)
+		first, err := r.Recover(context.Background(), capabilityport.RecoverContextParams{
+			Tasks:  []string{"task"},
+			Loaded: true,
+		})
 		shows := map[string]conversation.ContextSummary{"task": {
 			Presence: conversation.Reported,
 			Epoch:    1,
@@ -50,7 +54,10 @@ func TestARecoveryRestoresOnceAndKeepsWhatItConcluded(t *testing.T) {
 		if err != nil || !first.Restored || !reflect.DeepEqual(first.Shown, shows) {
 			t.Fatal(name, first, err)
 		}
-		second, err := r.Recover(context.Background(), nil, false)
+		second, err := r.Recover(context.Background(), capabilityport.RecoverContextParams{
+			Tasks:  nil,
+			Loaded: false,
+		})
 		if err != nil || second.Restored {
 			t.Fatal(name, second, err)
 		}
@@ -75,7 +82,10 @@ func TestACutOffRecoveryConcludesNothing(t *testing.T) {
 		Fences: cutting{&fences{standing: true}, cut},
 	})
 	for range 2 {
-		if got, err := r.Recover(ctx, nil, false); got.Restored || got.Shown != nil || !errors.Is(err, context.Canceled) {
+		if got, err := r.Recover(ctx, capabilityport.RecoverContextParams{
+			Tasks:  nil,
+			Loaded: false,
+		}); got.Restored || got.Shown != nil || !errors.Is(err, context.Canceled) {
 			t.Fatal(got, err)
 		}
 	}
@@ -92,7 +102,10 @@ func TestARecoveryCutOffWhileTheRecordsAreListedConcludesNothing(t *testing.T) {
 		Tasks:  stored{swept: &swept},
 		Fences: records,
 	})
-	if got, err := r.Recover(ctx, nil, false); got.Restored || got.Shown != nil || !errors.Is(err, context.Canceled) {
+	if got, err := r.Recover(ctx, capabilityport.RecoverContextParams{
+		Tasks:  nil,
+		Loaded: false,
+	}); got.Restored || got.Shown != nil || !errors.Is(err, context.Canceled) {
 		t.Fatal(got, err)
 	}
 	select {
@@ -104,7 +117,10 @@ func TestARecoveryCutOffWhileTheRecordsAreListedConcludesNothing(t *testing.T) {
 		t.Fatal(records.lowered)
 	}
 	records.during, records.standing = nil, true
-	got, err := r.Recover(context.Background(), nil, false)
+	got, err := r.Recover(context.Background(), capabilityport.RecoverContextParams{
+		Tasks:  nil,
+		Loaded: false,
+	})
 	if err != nil || !got.Restored || len(swept) != 1 || *fenceOf(r) != (session.Fence{Status: session.FenceReconciled}) {
 		t.Fatal(got, err, swept, fenceOf(r))
 	}
@@ -147,7 +163,10 @@ func TestTabsShowRecoveredContextsAndForgetClosedOnes(t *testing.T) {
 		},
 		Fences: &fences{standing: true},
 	})
-	got, err := tabs.Recover(context.Background(), []string{"task", "fresh"}, true)
+	got, err := tabs.Recover(context.Background(), capabilityport.RecoverContextParams{
+		Tasks:  []string{"task", "fresh"},
+		Loaded: true,
+	})
 	want := map[string]conversation.ContextSummary{
 		"task": {
 			Presence: conversation.Reported,
@@ -206,9 +225,9 @@ type ending struct {
 	end func()
 }
 
-func (s ending) Load(ctx context.Context, b session.Binding) (session.Session, bool, error) {
+func (s ending) FindSession(ctx context.Context, b session.Binding) (*session.Session, error) {
 	s.end()
-	return s.ContextStore.Load(ctx, b)
+	return s.ContextStore.FindSession(ctx, b)
 }
 
 // Whatever step it reached, a cut off start raises no sentinel and records
@@ -281,7 +300,7 @@ func (d *disk) DeleteAttempt(ctx context.Context, p repoport.TraceParams) error 
 	return nil
 }
 
-func (d *disk) Sweep(_ context.Context, _ session.Inventory, bindingFor func(string) session.Binding) (session.Swept, error) {
+func (d *disk) Sweep(_ context.Context, params repoport.SweepParams) (session.Swept, error) {
 	if d.sweepErr != nil {
 		return session.Swept{}, d.sweepErr
 	}
@@ -290,18 +309,18 @@ func (d *disk) Sweep(_ context.Context, _ session.Inventory, bindingFor func(str
 		if task != "gone" {
 			return false
 		}
-		swept.Deleted = append(swept.Deleted, bindingFor(task).TaskID)
+		swept.Deleted = append(swept.Deleted, params.BindingFor(task).TaskID)
 		return true
 	})
 	d.after("the sweep")
 	return swept, nil
 }
 
-func (d *disk) Raise(_ context.Context, op, task string) error {
+func (d *disk) Raise(_ context.Context, params clientport.RaiseParams) error {
 	if d.unheld {
 		return failed
 	}
-	d.raised[op] = task
+	d.raised[params.OperationID] = params.TaskID
 	return nil
 }
 
@@ -452,7 +471,10 @@ func TestRestoreAfterARestartAtAnyStep(t *testing.T) {
 							ended = true
 						}
 					}()
-					if _, err := recovery.Recover(context.Background(), nil, true); err != nil {
+					if _, err := recovery.Recover(context.Background(), capabilityport.RecoverContextParams{
+						Tasks:  nil,
+						Loaded: true,
+					}); err != nil {
 						t.Fatal(err)
 					}
 					return *fenceOf(recovery), false
@@ -506,6 +528,6 @@ type broken struct {
 	err error
 }
 
-func (b broken) Load(context.Context, session.Binding) (session.Session, bool, error) {
-	return session.Session{}, false, b.err
+func (b broken) FindSession(context.Context, session.Binding) (*session.Session, error) {
+	return nil, b.err
 }

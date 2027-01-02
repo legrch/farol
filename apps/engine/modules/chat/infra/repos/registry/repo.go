@@ -95,25 +95,36 @@ func New(state string) (*Repo, error) {
 
 // Own opens the directory, making it if it is absent, and locks it. There is no
 // lock file. The lock is held until Close or the end of the process.
-func (r *Repo) Own(ctx context.Context) (repoport.Owned, bool, error) {
+// Own reports Busy even if closing the busy directory fails.
+func (r *Repo) Own(ctx context.Context) (*repoport.OwnResult, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	held, err := r.open(r.directory)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	for attempt := 1; ; attempt++ {
 		busy, err := held.lock()
 		if err == nil && !busy {
-			return &owned{held: held}, false, nil
+			return &repoport.OwnResult{
+				Owned: &owned{held: held},
+				Busy:  false,
+			}, nil
 		}
 		if err != nil || attempt == attempts {
-			return nil, busy, errors.Join(err, held.close())
+			err = errors.Join(err, held.close())
+			if !busy {
+				return nil, err
+			}
+			return &repoport.OwnResult{
+				Owned: nil,
+				Busy:  busy,
+			}, err
 		}
 		select {
 		case <-ctx.Done():
-			return nil, false, errors.Join(ctx.Err(), held.close())
+			return nil, errors.Join(ctx.Err(), held.close())
 		case <-time.After(pause):
 		}
 	}
@@ -142,14 +153,18 @@ func (o *owned) usable(ctx context.Context) error {
 	return o.held.named()
 }
 
-// Load reads the file and refuses all of it on any fault. It repairs nothing.
-func (o *owned) Load(ctx context.Context) (conversation.Stored, bool, error) {
+// FindStored reads the file and refuses all of it on any fault. It repairs nothing.
+func (o *owned) FindStored(ctx context.Context) (*conversation.Stored, error) {
 	o.calls.Lock()
 	defer o.calls.Unlock()
 	if err := o.usable(ctx); err != nil {
-		return conversation.Stored{}, false, errors.Join(repoport.ErrRegistryUnreadable, err)
+		return nil, errors.Join(repoport.ErrRegistryUnreadable, err)
 	}
-	return o.load()
+	record, found, err := o.load()
+	if !found {
+		return nil, err
+	}
+	return &record, err
 }
 
 func (o *owned) load() (conversation.Stored, bool, error) {

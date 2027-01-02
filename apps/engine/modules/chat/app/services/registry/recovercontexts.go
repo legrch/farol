@@ -33,7 +33,10 @@ func (s *Service) RecoverContexts(ctx context.Context, _ RecoverContextsCommand)
 		return nil, ErrUnavailable
 	}
 	tasks, loaded := s.inventory()
-	found, err := s.parts.Contexts.Recover(ctx, tasks, loaded)
+	found, err := s.parts.Contexts.Recover(ctx, capabilityport.RecoverContextParams{
+		Tasks:  tasks,
+		Loaded: loaded,
+	})
 	if err != nil {
 		return nil, ErrUnavailable
 	}

@@ -3,6 +3,7 @@ package task
 import (
 	"bytes"
 	"encoding/json"
+	"sync/atomic"
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
@@ -112,14 +113,14 @@ func filesystemWritten(image *filesystemImage) filesystemRecord {
 }
 
 // image refuses a record without its tasks, which the image made here would not
-// show, and a task that Restore refuses.
+// show, and a task that Rehydrate refuses.
 func (r filesystemRecord) image() (*filesystemImage, error) {
 	if r.Tasks == nil {
 		return nil, domain.ErrUnknown
 	}
 	tasks := make(map[string]repoport.Snapshot, len(r.Tasks))
 	for id, s := range r.Tasks {
-		t, err := task.Restore(task.Stored{
+		t, err := task.Rehydrate(task.Stored{
 			Admission: s.Task.Admission,
 			ID:        s.Task.ID,
 			Binding:   s.Task.Binding,
@@ -325,4 +326,13 @@ func filesystemPending(image *filesystemImage, id string) (filesystemOperation, 
 		return filesystemOperation{}, repoport.Snapshot{}, domain.ErrState
 	}
 	return op, snapshot, nil
+}
+
+// A sender must see the last publication even while the next writer holds the gate.
+type Standing struct {
+	atomic.Pointer[task.Standing]
+}
+
+func (s *Standing) FindStanding() *task.Standing {
+	return s.Load()
 }

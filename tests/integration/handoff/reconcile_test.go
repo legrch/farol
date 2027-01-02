@@ -33,7 +33,16 @@ func handed(d clientport.Dispatch) clientport.Dispatch {
 // thread and there is no such turn.
 func newTurn(t *testing.T, driver *codexclient.Client, f *fixture, known task.Reference, d clientport.Dispatch) string {
 	t.Helper()
-	turnID, found, err := driver.NewTurn(context.Background(), f.selection.Binding, known, d.Intent.OperationID)
+	match, err := driver.FindNewTurn(context.Background(), clientport.FindNewTurnParams{
+		Binding:   f.selection.Binding,
+		Known:     known,
+		MessageID: d.Intent.OperationID,
+	})
+	found := match != nil
+	var turnID string
+	if found {
+		turnID = *match
+	}
 	if err != nil || found != (turnID != "") {
 		t.Fatal(turnID, found, err)
 	}
@@ -147,7 +156,16 @@ func TestLookupThatLosesTheHostIsAnError(t *testing.T) {
 	thread := lose(t, first, f, d)
 	second, _ := f.client(t)
 	f.server.drop("thread/turns/list")
-	turnID, found, err := second.NewTurn(context.Background(), f.selection.Binding, task.Reference{ThreadID: thread}, d.Intent.OperationID)
+	match, err := second.FindNewTurn(context.Background(), clientport.FindNewTurnParams{
+		Binding:   f.selection.Binding,
+		Known:     task.Reference{ThreadID: thread},
+		MessageID: d.Intent.OperationID,
+	})
+	found := match != nil
+	var turnID string
+	if found {
+		turnID = *match
+	}
 	if turnID != "" || found || !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal(turnID, found, err)
 	}

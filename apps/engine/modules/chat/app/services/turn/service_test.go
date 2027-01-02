@@ -28,9 +28,12 @@ type owner struct {
 
 func (o *owner) ask(values ...any) { o.asked = values }
 
-func (o *owner) Create(_ context.Context, asked capabilityport.NewTurn) (string, turn.TurnBinding, error) {
+func (o *owner) Create(_ context.Context, asked capabilityport.NewTurn) (*capabilityport.CreateResult, error) {
 	o.ask("create", asked)
-	return "handle", binding, o.err
+	return &capabilityport.CreateResult{
+		Handle:  "handle",
+		Binding: binding,
+	}, o.err
 }
 
 func (o *owner) Start(_ context.Context, asked capabilityport.TurnStart) (*capabilityport.StartedTurn, error) {
@@ -46,33 +49,39 @@ func (o *owner) Send(_ context.Context, handle string) (bool, error) {
 	return true, o.err
 }
 
-func (o *owner) Observe(_ context.Context, handle string, deadline uint64) error {
-	o.ask("observe", handle, deadline)
+func (o *owner) Observe(_ context.Context, params capabilityport.ObserveParams) error {
+	o.ask("observe", params.Handle, params.DeadlineMillis)
 	return o.err
 }
 
-func (o *owner) Read(_ context.Context, handle string) (turn.TurnBinding, conversation.Result, error) {
+func (o *owner) Read(_ context.Context, handle string) (*capabilityport.ReadResult, error) {
 	o.ask("read", handle)
-	return binding, conversation.Result{ResultID: "result"}, o.err
+	return &capabilityport.ReadResult{
+		Binding: binding,
+		Result:  conversation.Result{ResultID: "result"},
+	}, o.err
 }
 
-func (o *owner) ReadEvents(_ context.Context, handle string, after uint64) ([]stream.Frame, error) {
-	o.ask("events", handle, after)
+func (o *owner) ReadEvents(_ context.Context, params capabilityport.ReadEventsParams) ([]stream.Frame, error) {
+	o.ask("events", params.Handle, params.After)
 	return []stream.Frame{{Sequence: 8}}, o.err
 }
 
-func (o *owner) State(_ context.Context, handle string) (turn.TurnBinding, conversation.State, error) {
+func (o *owner) State(_ context.Context, handle string) (*capabilityport.StateResult, error) {
 	o.ask("state", handle)
-	return binding, conversation.State{Phase: "queued"}, o.err
+	return &capabilityport.StateResult{
+		Binding: binding,
+		State:   conversation.State{Phase: "queued"},
+	}, o.err
 }
 
-func (o *owner) Acknowledge(_ context.Context, handle, result string) error {
-	o.ask("acknowledge", handle, result)
+func (o *owner) Acknowledge(_ context.Context, params capabilityport.AcknowledgeParams) error {
+	o.ask("acknowledge", params.Handle, params.ResultID)
 	return o.err
 }
 
-func (o *owner) AcknowledgeFrame(_ context.Context, handle string, sequence uint64) (stream.AckStatus, error) {
-	o.ask("frame", handle, sequence)
+func (o *owner) AcknowledgeFrame(_ context.Context, params capabilityport.AcknowledgeFrameParams) (stream.AckStatus, error) {
+	o.ask("frame", params.Handle, params.Sequence)
 	return "taken", o.err
 }
 
@@ -91,6 +100,22 @@ func passes[R any](t *testing.T, use func(*Service, context.Context) (*R, error)
 	o.err = errOwner
 	if out, err := use(s, context.Background()); out != nil || err != errOwner {
 		t.Fatal(out, err)
+	}
+}
+
+func passesError(t *testing.T, use func(*Service, context.Context) error, asked []any) {
+	t.Helper()
+	o := &owner{}
+	s, err := New(Deps{Turns: o})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := use(s, context.Background()); err != nil || !reflect.DeepEqual(o.asked, asked) {
+		t.Fatal(err, o.asked)
+	}
+	o.err = errOwner
+	if err := use(s, context.Background()); err != errOwner {
+		t.Fatal(err)
 	}
 }
 
