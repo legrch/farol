@@ -15,10 +15,10 @@ func (c *Capability) Open(ctx context.Context, file string) (*Session, error) {
 	if err != nil {
 		return nil, err
 	}
-	return c.open(ctx, launch)
+	return c.open(ctx, launch, nil)
 }
 
-func (c *Capability) open(ctx context.Context, launch client.MemberLaunch) (*Session, error) {
+func (c *Capability) open(ctx context.Context, launch client.MemberLaunch, afterJoin func() error) (*Session, error) {
 	member, err := c.dependencies.Entry.Open(ctx, launch.Opened.Endpoint)
 	if err != nil {
 		return nil, err
@@ -35,7 +35,12 @@ func (c *Capability) open(ctx context.Context, launch client.MemberLaunch) (*Ses
 		_ = member.Close()
 		return nil, err
 	}
-	session.tools, session.settle, err = c.dependencies.Tools.Open(ctx, capability.ToolSession{Launch: launch, Member: tracked{member, session}, Gate: passage{}})
+	if afterJoin != nil {
+		err = afterJoin()
+	}
+	if err == nil {
+		session.tools, session.settle, err = c.dependencies.Tools.Open(ctx, capability.ToolSession{Launch: launch, Member: tracked{member, session}, Gate: passage{}})
+	}
 	if err != nil {
 		// Nothing was asked of the engine that could be unresolved.
 		_, _ = session.leave(false)

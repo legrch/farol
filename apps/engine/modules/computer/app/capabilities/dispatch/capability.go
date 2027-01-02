@@ -10,14 +10,16 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 )
 
-// Deps are what the capability needs. Local is optional.
+// Deps are what the capability needs. Current and Root together enable local discovery.
 type Deps struct {
-	Entry  client.MemberEntry
-	Local  client.LocalLaunch
-	Tools  capability.ToolEntry
-	Timers client.Timers
+	Entry   client.MemberEntry
+	Current repo.ClaudeLaunch
+	Root    string
+	Tools   capability.ToolEntry
+	Timers  client.Timers
 	// WithTimeout is context.WithTimeout.
 	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }

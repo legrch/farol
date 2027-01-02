@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"cmp"
 	"context"
 	"errors"
 
@@ -20,7 +21,7 @@ func (e *Capability) Open(ctx context.Context, session capability.ToolSession) (
 	if err != nil {
 		return nil, nil, err
 	}
-	source := audit.SourceOf(e.dependencies.Client)
+	source := audit.SourceOf(cmp.Or(session.Launch.Client, e.dependencies.Client))
 	if source == "" {
 		return nil, nil, errClient
 	}

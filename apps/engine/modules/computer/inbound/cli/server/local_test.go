@@ -12,6 +12,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/dispatch"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/claude"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/pkg/clock"
 )
@@ -107,18 +109,25 @@ func TestLocalRefusalStopsOnBrokenOutput(t *testing.T) {
 
 type localEngine struct {
 	*engine
+	repo.ClaudeLaunch
 	loaded, current int
 	digest          string
 }
 
-func (e *localEngine) Load(string) (client.MemberLaunch, error) {
+func (e *localEngine) Load(file string) (client.MemberLaunch, error) {
 	e.loaded++
-	return client.MemberLaunch{}, errors.New("unexpected file load")
+	if file != "/run/computer-go-launch.json" {
+		return client.MemberLaunch{}, errors.New("wrong file")
+	}
+	launch := client.MemberLaunch{SHA256: strings.Repeat("a", 64), LifecycleRoot: "/local"}
+	launch.Opened.Endpoint.Binding.RuntimeID = "runtime"
+	launch.Opened.Endpoint.Binding.ConnectorGeneration = "1"
+	return launch, nil
 }
 
-func (e *localEngine) Current(context.Context) (client.MemberLaunch, error) {
+func (e *localEngine) Read(context.Context) (*claude.Launch, error) {
 	e.current++
-	return client.MemberLaunch{SHA256: "local digest"}, nil
+	return &claude.Launch{File: "/run/computer-go-launch.json", SHA256: strings.Repeat("a", 64), RuntimeID: "runtime", Generation: 1}, nil
 }
 
 func (e *localEngine) Open(context.Context, connector.Endpoint) (client.Member, error) {
@@ -132,14 +141,14 @@ func (e *localEngine) Join(_ context.Context, digest string) error {
 
 func (e *localEngine) opener(t *testing.T) *dispatch.Capability {
 	t.Helper()
-	opener, err := dispatch.New(dispatch.Deps{Entry: e, Local: e, Tools: tools{engine: e.engine}, Timers: clock.System{}, WithTimeout: context.WithTimeout})
+	opener, err := dispatch.New(dispatch.Deps{Entry: e, Current: e, Root: "/local", Tools: tools{engine: e.engine}, Timers: clock.System{}, WithTimeout: context.WithTimeout})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return opener
 }
 
-func TestLocalLaunchServesACallWithoutLoadingAFile(t *testing.T) {
+func TestLocalLaunchServesACallFromThePublishedFile(t *testing.T) {
 	e := &localEngine{engine: newEngine()}
 	close(e.held)
 	var out, diagnostics bytes.Buffer
@@ -149,7 +158,7 @@ func TestLocalLaunchServesACallWithoutLoadingAFile(t *testing.T) {
 	if code != 0 || out.String() != want || diagnostics.String() != fmt.Sprintf(wordsDrained, false) {
 		t.Fatal(code, out.String(), diagnostics.String())
 	}
-	if e.loaded != 0 || e.current != 1 || e.digest != "local digest" || len(e.begun) != 1 {
+	if e.loaded != 1 || e.current != 2 || e.digest != strings.Repeat("a", 64) || len(e.begun) != 1 {
 		t.Fatal(e.loaded, e.current, e.digest, len(e.begun))
 	}
 }
@@ -160,7 +169,7 @@ func TestLocalJoinFailureIsPrivate(t *testing.T) {
 	var out, diagnostics bytes.Buffer
 	in := io.NopCloser(strings.NewReader(said("1", "initialize", "") + "\n"))
 	code := New(e.opener(t)).Run([]string{"--local", "claude"}, in, output{&out}, &diagnostics)
-	if code != 1 || out.String() != unavailableLine("1") || diagnostics.Len() != 0 || e.current != 1 || e.loaded != 0 {
+	if code != 1 || out.String() != unavailableLine("1") || diagnostics.Len() != 0 || e.current != 1 || e.loaded != 1 {
 		t.Fatal(code, out.String(), diagnostics.String(), e.current, e.loaded)
 	}
 }

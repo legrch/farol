@@ -3,6 +3,7 @@ package container
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
@@ -21,7 +22,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/child"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/claude"
 	evidencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/evidence"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	profilerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/profile"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	"github.com/legrch/farol/apps/engine/modules/release/inbound/cli/launcher"
@@ -57,7 +60,19 @@ func ComputerServer() (*dispatch.Capability, error) {
 	clock, ids := systemclock.System{}, connector.IDs{}
 	logs := log.New(log.Deps{IDs: ids, Timers: clock, Clock: clock, WithTimeout: context.WithTimeout})
 	tools := registry.New(registry.Deps{Client: identity.ChatGPT, Shapes: connector.Shapes{}, IDs: ids, Timers: clock, Clock: clock, Logs: logs})
-	return dispatch.New(dispatch.Deps{Entry: connector.Entry{Timers: clock}, Tools: tools, Timers: clock, WithTimeout: context.WithTimeout})
+	deps := dispatch.Deps{Entry: connector.Entry{Timers: clock}, Tools: tools, Timers: clock, WithTimeout: context.WithTimeout}
+	// Only the installed app serves a local profile. Dev and Preview have none yet.
+	config, err := os.UserConfigDir()
+	if err != nil {
+		return dispatch.New(deps)
+	}
+	state := filepath.Join(config, "io.github.legrch.farol", "farol-state")
+	current, err := claude.New(state)
+	if err != nil {
+		return dispatch.New(deps)
+	}
+	deps.Current, deps.Root = current, lifecycle.LocalRoot(state)
+	return dispatch.New(deps)
 }
 
 // ComputerProfiles is the service that opens the profile of a launch.
