@@ -14,9 +14,7 @@ import (
 // Stop, and keeps every member out from before start creates anything until it
 // has returned. The successor of a drained run goes past its Stop once start has
 // proven the drain; where the root says otherwise the Stop stays unconfirmed,
-// which holds back no start of a core. Any other one just runs. A nil
-// Capability is a launch without a state directory, which has no root to pass
-// anything in: the start just runs.
+// which holds back no start of a core. Any other one just runs.
 //
 // A fresh start is the current start's way past an inherited Stop. Old contracts
 // are revoked, never replayed or settled; no old Quit or Stop is acknowledged
@@ -24,11 +22,11 @@ import (
 // stop, where set, lets go of the original Stop of an earlier run.
 func (s *Capability) Begin(ctx context.Context, fresh, drained bool, start func(context.Context) error,
 	stop func(context.Context, bool) (bool, error)) error {
-	if s == nil || !fresh {
+	if !fresh {
 		if err := start(ctx); err != nil {
 			return err
 		}
-		if s != nil && drained {
+		if drained {
 			_ = s.Inherit(ctx, leaving)
 		}
 		return nil

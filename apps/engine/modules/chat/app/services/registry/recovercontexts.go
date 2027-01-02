@@ -21,9 +21,6 @@ func (s *Service) RecoverContexts(ctx context.Context) (*RecoverContextsResult, 
 		return nil, err
 	}
 	defer done()
-	if s.parts.Contexts == nil {
-		return nil, errUnready
-	}
 	select {
 	case s.contexts.recovering <- struct{}{}:
 		defer func() { <-s.contexts.recovering }()

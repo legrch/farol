@@ -41,9 +41,6 @@ type Deps struct {
 	Gate gate.Gate
 	// Now dates the rows of the engine's own.
 	Now func() time.Time
-	// Stored says that this launch has a directory for the log. Without one
-	// there is no background work to start.
-	Stored bool
 }
 
 var _ capabilityport.OperationsLog = (*Capability)(nil)
@@ -58,8 +55,7 @@ type Capability struct {
 	turn chan struct{}
 }
 
-// New starts the background work, which ends with ctx or with the capability. A
-// launch with no log has no work to start, and its calls are refused.
+// New starts the background work, which ends with ctx or with the capability.
 func New(ctx context.Context, d Deps) *Capability {
 	c := &Capability{
 		Deps: d,
@@ -69,13 +65,11 @@ func New(ctx context.Context, d Deps) *Capability {
 		},
 		turn: make(chan struct{}, 1),
 	}
-	if d.Stored {
-		// A turn that fails changes nothing and the next one starts afresh.
-		c.runner = run(ctx, d.Timers, func(ctx context.Context) {
-			d.Log.Lost(c.calls.owed())
-			_, _ = d.Log.Observe(ctx)
-		})
-	}
+	// A turn that fails changes nothing and the next one starts afresh.
+	c.runner = run(ctx, d.Timers, func(ctx context.Context) {
+		d.Log.Lost(c.calls.owed())
+		_, _ = d.Log.Observe(ctx)
+	})
 	return c
 }
 
@@ -126,12 +120,8 @@ func run(lifetime context.Context, timers clientport.Timers, turn func(context.C
 
 // stop starts no further turn and waits for the one in progress, so that an end
 // it has already read is still recorded. Where ctx ends first that turn is
-// cancelled and stop reports false. There is nothing to stop where no work was
-// started.
+// cancelled and stop reports false.
 func (r *runner) stop(ctx context.Context) bool {
-	if r == nil {
-		return true
-	}
 	select {
 	case r.first <- struct{}{}:
 		close(r.asked)

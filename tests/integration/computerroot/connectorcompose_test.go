@@ -239,7 +239,13 @@ func TestConnectorCarriesTheOperationsLog(t *testing.T) {
 	c := connectorComposition(t).composed(t)
 	// The methods are those boot opens; the test only watches how the log ends.
 	pipes, err := auditrpc.Open(operationscap.New(t.Context(), operationscap.Deps{
-		Log:    auditcap.New(auditcap.Deps{}),
+		Log: auditcap.New(auditcap.Deps{
+			Repository: auditrepo.New(filepath.Join(t.TempDir(), "operations"), audit.Kept, time.Now),
+			Clock:      systemclock.System{},
+			Limits:     audit.Kept,
+			Generation: "backend",
+			Gate:       &sync.Mutex{},
+		}),
 		Timers: systemclock.System{},
 		Gate:   &sync.Mutex{},
 	}))

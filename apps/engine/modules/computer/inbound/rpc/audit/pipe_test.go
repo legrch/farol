@@ -11,8 +11,8 @@ import (
 	"github.com/legrch/netgex/rpc"
 )
 
-func TestEveryMethodIsClosedAndRefusedWithoutADirectory(t *testing.T) {
-	log := openedWith(t, composed(nil))
+func TestEveryMethodIsClosed(t *testing.T) {
+	log := openedWith(t, composed(&memory{}))
 	for side, methods := range map[string]map[string]envelope.Method{
 		"host":   log.Host(),
 		"socket": log.SocketFor(identity.ChatGPT, nil),
@@ -36,8 +36,8 @@ func TestEveryMethodIsClosedAndRefusedWithoutADirectory(t *testing.T) {
 			case "operation.log.lookup":
 				body = lookupBody
 			}
-			if status, code, _ := call(t, methods, name, body); status != "refused" || code != "OPERATION_LOG_UNAVAILABLE" {
-				t.Error(name, status, code)
+			if _, code, _ := call(t, methods, name, body); code == "invalid_ingress_request" {
+				t.Error(name, "shape refused", code)
 			}
 			if _, code, _ := call(t, methods, name, `{"unknown":1}`); code != "invalid_ingress_request" {
 				t.Error(name, "open shape", code)

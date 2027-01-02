@@ -9,9 +9,6 @@ import (
 // Flush stores what is left of a writer. Every append is on disk when it is
 // answered, so there is nothing else to wait for than the gate.
 func (c *Capability) Flush(ctx context.Context, params capabilityport.FlushParams) (saved bool, err error) {
-	if err := c.open(); err != nil {
-		return false, err
-	}
 	if err := ready(ctx); err != nil {
 		return false, err
 	}

@@ -22,16 +22,6 @@ type Publisher interface {
 	PublishReport(context.Context, evidencesvc.PublishReportCommand) (*evidencesvc.PublishReportResult, error)
 }
 
-// Where is the server of a launch that composed one: it needs the settings owner
-// and the report over the log. Any other launch has a nil server, under which
-// boot publishes nothing.
-func Where[Settings any](settings *Settings, server func() *Server) *Server {
-	if settings == nil || server == nil {
-		return nil
-	}
-	return server()
-}
-
 // Server holds the one publisher of reports.
 type Server struct {
 	publisher Publisher
@@ -43,8 +33,7 @@ func New(publisher Publisher) *Server {
 }
 
 // Register puts the method on server. That publishes none: boot lists the
-// procedures it opens. A nil Server registers too, for those procedures are
-// bound also where no method of them is served.
+// procedures it opens.
 func (s *Server) Register(server *connect.Server) {
 	computerv1connect.RegisterEvidenceServiceHandler(server, s)
 }

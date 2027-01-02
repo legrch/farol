@@ -69,7 +69,7 @@ func localCalls(service *claudesvc.Service) invocation.Group {
 		Register:   func(server *connect.Server) { clauderpc.New(service).Register(server) },
 		Procedures: []string{computerv1connect.ClaudeServiceObserveProcedure},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{envelope.When(service != nil, func() map[string]envelope.Method { return clauderpc.Methods(opened) })}
+			return []map[string]envelope.Method{clauderpc.Methods(opened)}
 		},
 	}
 }

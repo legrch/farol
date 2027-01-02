@@ -142,19 +142,6 @@ func TestOpenWritesNothingWhenThereIsNothingToReconcile(t *testing.T) {
 	}
 }
 
-func TestOpenIsRefusedWithoutAStateDirectory(t *testing.T) {
-	w := fresh(t)
-	parts := w.parts()
-	parts.Repository, parts.Lease = nil, nil
-	s := New(parts)
-	_, err := s.OpenRegistry(background, OpenRegistryCommand{})
-	refused(t, err, errUnready)
-	_, err = s.ReadRegistry(background)
-	refused(t, err, ErrUnavailable)
-	_, err = s.AdmitTask(background)
-	refused(t, err, ErrUnavailable)
-}
-
 // A refused Open keeps no ownership, so it can be tried again.
 func TestOpenIsRefusedWhileAnotherOwnsTheTasks(t *testing.T) {
 	w := fresh(t)

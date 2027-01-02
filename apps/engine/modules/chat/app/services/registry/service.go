@@ -24,7 +24,6 @@ import (
 
 // Deps are a Service's ports.
 type Deps struct {
-	// Repository and Lease are both absent in a run that has no state directory.
 	Repository repoport.Registry
 	Lease      clientport.Lease
 	Setup      peerport.TaskSetup
@@ -36,8 +35,7 @@ type Deps struct {
 	// save included, so that changes do not overlap and Drain waits for the
 	// running one. The lease does not wait long for another holder.
 	Gate gate.Gate
-	// Contexts is what is kept of the tasks' conversations. Without it none is
-	// recovered or removed.
+	// Contexts is what is kept of the tasks' conversations.
 	Contexts capabilityport.Contexts
 }
 
@@ -133,7 +131,7 @@ var (
 	// ErrUnavailable: the change needs a state that is not open, can no longer be
 	// changed or was not saved. Nothing changed.
 	ErrUnavailable = failure.New(failure.Refused, "TASK_STATE_UNAVAILABLE")
-	// errUnready: Open has no state directory, or cannot read what it holds.
+	// errUnready: Open cannot take or read the stored tasks.
 	errUnready = failure.New(failure.Unavailable, "TASK_STATE_UNAVAILABLE")
 	// errExcluded: another process holds the admission lease or took it over.
 	errExcluded = failure.New(failure.Refused, "TASK_ROUTE_UNAVAILABLE")

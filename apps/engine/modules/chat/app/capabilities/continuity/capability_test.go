@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
-	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	capabilityport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -114,23 +113,6 @@ func fenceOf(r *Capability) *session.Fence {
 		return nil
 	}
 	return &fence
-}
-
-func TestALaunchWithoutAStoreRecoversAndConcludesNothing(t *testing.T) {
-	var absent *Capability
-	_, recovered := absent.Recover(context.Background(), capabilityport.RecoverContextParams{
-		Tasks:  nil,
-		Loaded: false,
-	})
-	removed := absent.Delete(context.Background(), "task")
-	for _, err := range []error{recovered, removed} {
-		if failure.Of(err) != failure.Unavailable {
-			t.Fatal(err)
-		}
-	}
-	if fenceOf(absent) != nil {
-		t.Fatal("concluded")
-	}
 }
 
 // The last record is what sends the next launch into the store, so none comes

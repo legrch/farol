@@ -41,6 +41,7 @@ func compose(directory string) (*desktopserver.Server, error) {
 	}
 	log := auditcap.New(auditcap.Deps{
 		Repository: auditrepo.New(auditrepo.Folder(directory), audit.Kept, time.Now),
+		Ends:       unread{},
 		Clock:      clock.System{},
 		Limits:     audit.Kept,
 		Generation: generation,
@@ -54,7 +55,6 @@ func compose(directory string) (*desktopserver.Server, error) {
 		Timers: clock.System{},
 		Gate:   &sync.Mutex{},
 		Now:    time.Now,
-		Stored: true,
 	}))
 	if err != nil {
 		return nil, err
@@ -93,3 +93,8 @@ func run(args []string, in io.ReadCloser, out io.WriteCloser, diagnostic io.Writ
 }
 
 func main() { os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr)) }
+
+// unread knows no process's end.
+type unread struct{}
+
+func (unread) ProcessEnd(context.Context, audit.Reference) *audit.Fact { return nil }

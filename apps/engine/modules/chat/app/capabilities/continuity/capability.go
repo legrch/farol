@@ -10,7 +10,6 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	clientport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
@@ -21,9 +20,6 @@ type failureCode string
 func (c failureCode) Error() string {
 	return string(c)
 }
-
-// errNoStore: the launch has no state directory, so no context store.
-var errNoStore = failure.New(failure.Unavailable, "TASK_STATE_UNAVAILABLE")
 
 // Deps are what the continuity of one launch needs of the outside.
 type Deps struct {
@@ -39,8 +35,7 @@ type Deps struct {
 	Records repoport.ContextRecoveries
 }
 
-// Capability is the continuity of one launch. A nil one is of a launch that has
-// no store: it recovers nothing and concludes nothing.
+// Capability is the continuity of one launch.
 type Capability struct {
 	deps Deps
 

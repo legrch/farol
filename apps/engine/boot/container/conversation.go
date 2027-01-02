@@ -63,7 +63,7 @@ func HistoryCalls(kept *historysvc.Service) invocation.Group {
 	}
 }
 
-// OperationCalls is the ledger of the chat operations, where this launch has their owner.
+// OperationCalls is the ledger of the chat operations.
 func OperationCalls(ledger *operationsvc.Service) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { operationrpc.New(ledger).Register(server) },
@@ -73,12 +73,12 @@ func OperationCalls(ledger *operationsvc.Service) invocation.Group {
 			chatv1connect.OperationServiceRecoverProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{envelope.When(ledger != nil, func() map[string]envelope.Method { return operationrpc.Methods(opened) })}
+			return []map[string]envelope.Method{operationrpc.Methods(opened)}
 		},
 	}
 }
 
-// ConversationCalls is the stored chats, where this launch has their owner.
+// ConversationCalls is the stored chats.
 func ConversationCalls(stored *conversationsvc.Service) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { conversationrpc.New(stored).Register(server) },
@@ -87,12 +87,12 @@ func ConversationCalls(stored *conversationsvc.Service) invocation.Group {
 			chatv1connect.ConversationServiceRemoveProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{envelope.When(stored != nil, func() map[string]envelope.Method { return conversationrpc.Methods(opened) })}
+			return []map[string]envelope.Method{conversationrpc.Methods(opened)}
 		},
 	}
 }
 
-// TaskCalls is the prepared tasks of a chat, where this launch has their owner.
+// TaskCalls is the prepared tasks of a chat.
 func TaskCalls(prepared *tasksvc.Service) invocation.Group {
 	tasks := taskrpc.Mapping{
 		Record: operationrpc.Message,
@@ -109,7 +109,7 @@ func TaskCalls(prepared *tasksvc.Service) invocation.Group {
 			chatv1connect.TaskServiceCancelProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{envelope.When(prepared != nil, func() map[string]envelope.Method { return taskrpc.Methods(opened) })}
+			return []map[string]envelope.Method{taskrpc.Methods(opened)}
 		},
 	}
 }
@@ -148,7 +148,7 @@ func TurnCalls(running *turnsvc.Service) invocation.Group {
 	}
 }
 
-// ReadCalls is the reads that a chat asks the owner for, where this launch has their owner.
+// ReadCalls is the reads that a chat asks the owner for.
 func ReadCalls(reading *readsvc.Service) invocation.Group {
 	reads := readrpc.Mapping{
 		Prepare:   taskrpc.PrepareRead,
@@ -167,7 +167,7 @@ func ReadCalls(reading *readsvc.Service) invocation.Group {
 			chatv1connect.ReadServiceSubmitProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{envelope.When(reading != nil, func() map[string]envelope.Method { return readrpc.Methods(opened) })}
+			return []map[string]envelope.Method{readrpc.Methods(opened)}
 		},
 	}
 }

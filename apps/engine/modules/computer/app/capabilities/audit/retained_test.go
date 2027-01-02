@@ -2,7 +2,6 @@ package audit
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"testing"
 
@@ -54,17 +53,5 @@ func TestEvidenceIsTheRetainedLog(t *testing.T) {
 	})
 	if err != nil || len(read.Entries) != 1 || !slices.Equal(store.named, labels) {
 		t.Fatal(read, store.named, err)
-	}
-}
-
-// A log that cannot be read is the report's to say.
-func TestAnUnavailableLogIsAnError(t *testing.T) {
-	var absent *Capability
-	read, err := absent.Retained(t.Context(), capabilityport.RetainedParams{
-		Writer: writer,
-		Labels: nil,
-	})
-	if !errors.Is(err, errUnavailable) || read.Entries != nil {
-		t.Fatal(read, err)
 	}
 }

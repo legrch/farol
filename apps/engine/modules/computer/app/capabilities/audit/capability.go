@@ -17,12 +17,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
-// errUnavailable refuses every call of a launch that has no state directory:
-// nothing was read or written.
+// errUnavailable refuses a call that could not be started or served: nothing
+// was read or written.
 var errUnavailable = failure.New(failure.Refused, "OPERATION_LOG_UNAVAILABLE")
 
-// Deps are the capability's ports. Repository is nil where this launch
-// has no operations directory, and Ends nil where no process can be observed.
+// Deps are the capability's ports.
 type Deps struct {
 	Repository repoport.Audit
 	Ends       peerport.ProcessEnds
@@ -74,13 +73,6 @@ func New(d Deps) *Capability {
 		unknown:  map[audit.Process]bool{},
 		observer: audit.NewObserver(d.Generation),
 	}
-}
-
-func (c *Capability) open() error {
-	if c == nil || c.Repository == nil {
-		return errUnavailable
-	}
-	return nil
 }
 
 // ready is a context that may still start work.

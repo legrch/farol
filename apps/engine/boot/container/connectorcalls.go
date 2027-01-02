@@ -25,8 +25,8 @@ import (
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-// ConnectionCalls is the connector's life, where this launch has its owner. An answer
-// with the settings carries what state reads. The claim spends a command's
+// ConnectionCalls is the connector's life. An answer with the settings carries
+// what state reads. The claim spends a command's
 // operation ID. A desktop that is gone abandons what a start waits for.
 func ConnectionCalls(linked *connectioncap.Capability, state func(context.Context) (*computerv1.SettingsState, error),
 	claim func(string) error) invocation.Group {
@@ -42,7 +42,7 @@ func ConnectionCalls(linked *connectioncap.Capability, state func(context.Contex
 			computerv1connect.ConnectionServiceObserveProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{envelope.When(linked != nil, func() map[string]envelope.Method { return connectionrpc.Methods(opened, claim, abandon) })}
+			return []map[string]envelope.Method{connectionrpc.Methods(opened, claim, abandon)}
 		},
 	}
 }

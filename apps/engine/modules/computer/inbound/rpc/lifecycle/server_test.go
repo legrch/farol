@@ -49,8 +49,7 @@ func methodsOf(member *Server) (map[string]envelope.Method, error) {
 	return Methods(opened), err
 }
 
-// owners are what admits a connection. Without a lifetime there is no root to
-// admit to.
+// owners are what admits a connection.
 type owners struct {
 	lifetime capabilityport.LaunchRoot
 	fence    capabilityport.ExecutionFence

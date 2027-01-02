@@ -17,9 +17,6 @@ const (
 // left to observe its summaries. Before the recovery concluded, its fences wait
 // for that.
 func (c *Capability) Delete(ctx context.Context, task string) error {
-	if c == nil {
-		return errNoStore
-	}
 	end, err := c.take(ctx)
 	if err != nil {
 		return err

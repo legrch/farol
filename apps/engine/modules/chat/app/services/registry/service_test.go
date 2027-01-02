@@ -312,6 +312,7 @@ func (w *world) parts() Deps {
 		Log:        w.log,
 		Gate:       &sync.Mutex{},
 		Setup:      taskSetup(func(context.Context) bool { return true }),
+		Contexts:   &contexts{},
 	}
 }
 

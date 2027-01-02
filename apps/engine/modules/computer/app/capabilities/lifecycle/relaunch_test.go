@@ -38,10 +38,9 @@ func TestAStartWaitsForItsPredecessorBeforeItBegins(t *testing.T) {
 		}
 		return started
 	}
-	// A launch without a state directory has no lifetime and waits all the same.
-	var none *Capability
+	lifetime, _, _ := fixture(t)
 	begin := func() error {
-		return none.Relaunch(context.Background(), before, false, false, start, nil)
+		return lifetime.Relaunch(context.Background(), before, false, false, start, nil)
 	}
 	if err := begin(); err != nil || runs != 1 {
 		t.Fatal(runs, err)

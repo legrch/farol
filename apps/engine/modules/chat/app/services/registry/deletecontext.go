@@ -25,9 +25,6 @@ func (s *Service) DeleteContext(ctx context.Context, cmd DeleteContextCommand) (
 	if err := s.gone(cmd.ID); err != nil {
 		return nil, err
 	}
-	if s.parts.Contexts == nil {
-		return &DeleteContextResult{}, nil
-	}
 	return &DeleteContextResult{Deleted: s.parts.Contexts.Delete(ctx, cmd.ID) == nil}, nil
 }
 

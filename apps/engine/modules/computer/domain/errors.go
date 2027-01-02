@@ -102,7 +102,7 @@ var (
 	// second may have done its work.
 	ErrLifecycleStopping  = failure.New(failure.Refused, "COMPUTER_MCP_STOPPING")
 	ErrLifecycleOvertaken = failure.New(failure.Unknown, "COMPUTER_MCP_STOPPING")
-	// ErrLifecycleAbsent: this core has no launch root to admit a member to.
+	// ErrLifecycleAbsent: the launch root cannot be used, and nothing changed.
 	ErrLifecycleAbsent = failure.New(failure.Unavailable, "COMPUTER_MCP_LIFECYCLE_UNAVAILABLE")
 )
 

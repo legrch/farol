@@ -9,9 +9,6 @@ import (
 // Stop writes the start of the core's stop, once. Its end is written by Stopped
 // when the other owners closed; without it the start stays unanswered.
 func (c *Capability) Stop(ctx context.Context) (recorded bool, err error) {
-	if err := c.open(); err != nil {
-		return false, err
-	}
 	if err := ready(ctx); err != nil {
 		return false, err
 	}

@@ -128,7 +128,6 @@ func openedWith(t *testing.T, log *auditcap.Capability) opened {
 		Timers: timers,
 		Gate:   &sync.Mutex{},
 		Now:    clock{}.Now,
-		Stored: true,
 	})
 	pipes, err := Open(lifetime)
 	if err != nil {
