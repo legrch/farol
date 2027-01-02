@@ -305,7 +305,7 @@ func running(t *testing.T) *engine {
 		}})
 	e.methods = methods(handoff.New(handoff.Deps{Rights: task.HandoffRights{See: true, Control: true}, Run: e.run, Grants: e.publication, Revisions: e.publication, Budget: deadlines(),
 		Clock: e.publication, WithDeadline: context.WithDeadline,
-		Slot: capability.HandoffSlot{Project: func(context.Context, publication.AgentProject) (bool, error) { return true, nil }, Read: leased(false), Write: leased(true), Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf}}))
+		Slot: capability.HandoffSlot{Client: task.ChatGPT, Project: func(context.Context, publication.AgentProject) (bool, error) { return true, nil }, Read: leased(false), Write: leased(true), Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf}}))
 	t.Cleanup(func() { _ = e.run.Retire(context.Background()) })
 	return e
 }

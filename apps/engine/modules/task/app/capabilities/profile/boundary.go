@@ -16,7 +16,7 @@ func (c *Capability) recheckDispatch(ctx context.Context, intent task.Intent, se
 		return err
 	}
 	a := intent.Admission
-	scope := task.CurrentBinding{OwnerID: a.OwnerID, SessionID: a.SessionID, TaskID: a.TaskID, TaskEpoch: a.TaskEpoch, ParticipantID: a.ParticipantID, TurnID: a.TurnID}
+	scope := a.Current()
 	c.d.Gate.Lock()
 	record := c.tasks[intent.TaskID]
 	if record == nil || record.selection.Binding() != intent.Binding || intent.Parent != (task.Parent{}) || !a.Valid() || a.TaskID != intent.TaskID || !record.dispatches(intent, selectedClient, scope) {

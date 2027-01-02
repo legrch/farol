@@ -17,8 +17,7 @@ type Route struct {
 var _ capability.SelectedJournal = (*Route)(nil)
 
 func (r *Route) Selection() task.CurrentBinding {
-	b := r.binding
-	return task.CurrentBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
+	return r.binding.Current()
 }
 
 func (r *Route) WithCurrent(ctx context.Context, inspect func(*task.CurrentBinding) error) error {

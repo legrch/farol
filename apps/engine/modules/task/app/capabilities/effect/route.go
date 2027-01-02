@@ -24,7 +24,7 @@ func (c *Capability) stored(by capability.HandoffParty, effect capability.Handof
 		if err != nil {
 			return nil, none, domain.ErrUnknown
 		}
-		if found == nil || found.Task.Binding().Provider != task.Codex || !task.Owned(c.d.Origin.OwnerID, found.Task.Parent(), found.Task.Admission().Binding) {
+		if found == nil || !by.Client.Owns(found.Task.Admission().Binding) || found.Task.Binding().Provider != task.Codex || !task.Owned(c.d.Origin.OwnerID, found.Task.Parent(), found.Task.Admission().Binding) {
 			return nil, none, task.Absent(c.d.Journal.Fenced())
 		}
 		binding := found.Task.Binding()

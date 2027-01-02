@@ -27,5 +27,5 @@ func StoredClient(text string) (Client, bool) {
 		return ChatGPT, true
 	}
 	c := Client(text)
-	return c, c.Valid()
+	return c, c == ClaudeLocal
 }

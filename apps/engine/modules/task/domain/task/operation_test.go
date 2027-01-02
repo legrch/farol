@@ -7,7 +7,7 @@ import (
 )
 
 func TestContinuationRequiresSettledRunAndFreshAdmission(t *testing.T) {
-	old := AdmissionBinding{"owner", "session", "task", 1, "participant", "first"}
+	old := AdmissionBinding{"", "owner", "session", "task", 1, "participant", "first"}
 	next := old
 	next.TaskEpoch++
 	next.TurnID = "second"

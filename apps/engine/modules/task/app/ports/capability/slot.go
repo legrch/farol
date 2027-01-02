@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // HandoffLease takes one lease of a slot. It answers when the lease ends, and what
@@ -14,6 +15,8 @@ type HandoffLease func(context.Context) (deadline time.Time, current func(contex
 // HandoffSlot is one connector slot as a handoff call uses it: a read lease, a
 // write lease, and whether its publication still names a task.
 type HandoffSlot struct {
+	// Client is fixed by the trusted host for the life of this slot.
+	Client      task.Client
 	Project     ProjectAccess
 	Read, Write HandoffLease
 	Published   func(context.Context) error

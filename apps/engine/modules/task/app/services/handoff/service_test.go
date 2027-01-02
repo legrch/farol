@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -62,7 +63,7 @@ func (e *engine) slot(caller capability.HandoffCaller) capability.HandoffSlot {
 		return caller(ctx)
 	}
 	lease := func(context.Context) (time.Time, func(context.Context) error, error) { return leaseEnd, asking, nil }
-	slot := capability.HandoffSlot{Read: lease, Write: lease,
+	slot := capability.HandoffSlot{Client: task.ChatGPT, Read: lease, Write: lease,
 		Published: func(context.Context) error {
 			if caller == nil {
 				return domain.ErrUnavailable
@@ -124,10 +125,21 @@ func (a substituted) Stop(ctx context.Context, by capability.HandoffParty, effec
 func creating(operation string) CreateCommand {
 	return CreateCommand{OperationID: operation, DeadlineMillis: deadline(), ProjectID: handofffixture.ProjectID(handofffixture.Grant().Selection.Binding()), ExpectedRevision: handofffixture.Head, Message: "do the work"}
 }
+func (e *engine) connector(client task.Client) *Service {
+	slot := e.slot(handofffixture.Allowed)
+	slot.Client = client
+	return e.over(slot)
+}
+
 func (e *engine) created(operation string) string {
 	e.T.Helper()
+	return e.started(task.ChatGPT, operation)
+}
+
+func (e *engine) started(client task.Client, operation string) string {
+	e.T.Helper()
 	before := e.Codex.Sent()
-	out, err := e.call(handofffixture.Allowed).Create(context.Background(), creating(operation))
+	out, err := e.connector(client).Create(context.Background(), creating(operation))
 	if err != nil || !out.Accepted || out.Receipt.State != task.Known || out.DispatchID != operation {
 		e.T.Fatal("create", out, err)
 	}
@@ -312,7 +324,7 @@ func (s *slotted) lease(kind string) capability.HandoffLease {
 }
 
 func (s *slotted) slot() capability.HandoffSlot {
-	return capability.HandoffSlot{Project: func(context.Context, publication.AgentProject) (bool, error) { return true, nil }, Read: s.lease("read"), Write: s.lease("write"), Published: func(context.Context) error {
+	return capability.HandoffSlot{Client: task.ChatGPT, Project: func(context.Context, publication.AgentProject) (bool, error) { return true, nil }, Read: s.lease("read"), Write: s.lease("write"), Published: func(context.Context) error {
 		if s.withdrawn.Load() {
 			return domain.ErrState
 		}
@@ -395,14 +407,16 @@ func TestNewNeedsEveryPort(t *testing.T) {
 		t.Fatal("not composed")
 	}
 	for name, missing := range map[string]func(*Deps){
-		"sight":     func(d *Deps) { d.Rights.See = false },
-		"run":       func(d *Deps) { d.Run = nil },
-		"grants":    func(d *Deps) { d.Grants = nil },
-		"budget":    func(d *Deps) { d.Budget = nil },
-		"revisions": func(d *Deps) { d.Revisions = nil },
-		"clock":     func(d *Deps) { d.Clock = nil },
-		"deadline":  func(d *Deps) { d.WithDeadline = nil },
-		"slot":      func(d *Deps) { d.Slot = capability.HandoffSlot{} },
+		"sight":          func(d *Deps) { d.Rights.See = false },
+		"run":            func(d *Deps) { d.Run = nil },
+		"grants":         func(d *Deps) { d.Grants = nil },
+		"budget":         func(d *Deps) { d.Budget = nil },
+		"revisions":      func(d *Deps) { d.Revisions = nil },
+		"clock":          func(d *Deps) { d.Clock = nil },
+		"deadline":       func(d *Deps) { d.WithDeadline = nil },
+		"missing client": func(d *Deps) { d.Slot.Client = "" },
+		"unknown client": func(d *Deps) { d.Slot.Client = "unknown" },
+		"slot":           func(d *Deps) { d.Slot = capability.HandoffSlot{} },
 	} {
 		d := whole
 		missing(&d)
@@ -781,10 +795,117 @@ func TestACallWithoutACallerReadsNothing(t *testing.T) {
 
 func TestForServesTheSlotAndKeepsTheRest(t *testing.T) {
 	composed := Deps{Rights: task.HandoffRights{See: true}}
-	served := composed.For(capability.HandoffSlot{Read: func(context.Context) (time.Time, func(context.Context) error, error) {
+	served := composed.For(capability.HandoffSlot{Client: task.ChatGPT, Read: func(context.Context) (time.Time, func(context.Context) error, error) {
 		return time.Time{}, nil, nil
 	}})
 	if served.Slot.Read == nil || served.Rights != composed.Rights || composed.Slot.Read != nil {
 		t.Fatal("slot of the handoff", served.Rights)
+	}
+}
+
+func TestSlotsConcealForeignIDsLikeMissingIDs(t *testing.T) {
+	ctx := t.Context()
+	for _, pair := range [][2]task.Client{{task.ChatGPT, task.ClaudeLocal}, {task.ClaudeLocal, task.ChatGPT}} {
+		t.Run(string(pair[0]), func(t *testing.T) {
+			e := start(t)
+			id := e.started(pair[0], "op")
+			other := e.connector(pair[1])
+			before := e.Bytes()
+			for name, ask := range map[string]func(string, string) (any, error){
+				"status": func(key, _ string) (any, error) {
+					return other.Status(ctx, StatusCommand{TaskID: key, IncludeEvidence: true})
+				},
+				"result": func(key, op string) (any, error) {
+					return other.Result(ctx, ResultCommand{TaskID: key, DispatchID: op})
+				},
+				"operation": func(_, op string) (any, error) {
+					return other.Operation(ctx, OperationQuery{OperationID: op})
+				},
+				"message": func(key, op string) (any, error) {
+					return other.Message(ctx, following(key, op, "message"))
+				},
+				"continue": func(key, op string) (any, error) {
+					return other.Continue(ctx, ContinueCommand(following(key, op, "next")))
+				},
+				"stop": func(key, op string) (any, error) {
+					return other.Stop(ctx, stopping(key, op, "stop"))
+				},
+			} {
+				t.Run(name, func(t *testing.T) {
+					missing, absent := ask(named, "absent")
+					got, err := ask(id, "op")
+					if absent != domain.ErrNotFound || err != absent || !reflect.DeepEqual(got, missing) || !reflect.ValueOf(got).IsNil() {
+						t.Fatalf("foreign (%v, %v), missing (%v, %v)", got, err, missing, absent)
+					}
+				})
+			}
+			if page, err := other.List(ctx, ListQuery{}); err != nil || len(page.Rows) != 0 || page.Next != "" {
+				t.Fatal("foreign list", page, err)
+			}
+			if got, err := other.Create(ctx, creating("op")); err != domain.ErrUnknown || got != nil {
+				t.Fatal("foreign replay", got, err)
+			}
+			if got, err := other.Create(ctx, creating("another")); err != domain.ErrBusy || got != nil {
+				t.Fatal("shared folder", got, err)
+			}
+			if got, err := other.Stop(ctx, stopping(id, "op", "op")); err != domain.ErrUnknown || got != nil {
+				t.Fatal("foreign operation reused for a stop", got, err)
+			}
+			if !bytes.Equal(before, e.Bytes()) || e.Codex.Sent() != 1 {
+				t.Fatal("foreign call changed the journal or sent work")
+			}
+		})
+	}
+}
+
+func TestEachSlotKeepsItsOwnTasksAndOperationsAfterRestart(t *testing.T) {
+	ctx := t.Context()
+	e := start(t)
+	first := e.created("first")
+	e.Codex.End("first", task.Completed, "one")
+	e.status(first)
+	second := e.started(task.ClaudeLocal, "second")
+	e.Codex.End("second", task.Completed, "two")
+	e = e.restart()
+	if _, err := e.Observation.Sweep(ctx, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if recovered, err := e.Store.Read(ctx, second); err != nil || recovered.Task.Lifecycle() != task.Completed || !task.ClaudeLocal.Owns(recovered.Task.Admission().Binding) {
+		t.Fatal("collection lost the stored client", recovered, err)
+	}
+	for _, example := range []struct {
+		client                         task.Client
+		id, operation, answer, foreign string
+	}{{task.ChatGPT, first, "first", "one", "second"}, {task.ClaudeLocal, second, "second", "two", "first"}} {
+		call := e.connector(example.client)
+		page, err := call.List(ctx, ListQuery{})
+		if err != nil || len(page.Rows) != 1 || page.Rows[0].TaskID != example.id || page.Next != "" {
+			t.Fatal(example.client, page, err)
+		}
+		if got, err := call.Status(ctx, StatusCommand{TaskID: example.id}); err != nil || got.Row.Lifecycle != task.Completed {
+			t.Fatal(example.client, got, err)
+		}
+		if got, err := call.Result(ctx, ResultCommand{TaskID: example.id, DispatchID: example.operation}); err != nil || got.Text != example.answer {
+			t.Fatal(example.client, got, err)
+		}
+		if got, err := call.Operation(ctx, OperationQuery{OperationID: example.operation}); err != nil || got.TaskID != example.id {
+			t.Fatal(example.client, got, err)
+		}
+		if got, err := call.Result(ctx, ResultCommand{TaskID: example.id, DispatchID: example.foreign}); err != domain.ErrNotFound || got != nil {
+			t.Fatal("foreign dispatch", got, err)
+		}
+	}
+	claude := e.connector(task.ClaudeLocal)
+	if _, err := claude.Continue(ctx, ContinueCommand(following(second, "second", "another"))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := claude.Message(ctx, following(second, "another", "message")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := claude.Stop(ctx, stopping(second, "another", "interrupt")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := e.connector(task.ChatGPT).Operation(ctx, OperationQuery{OperationID: "interrupt"}); err != domain.ErrNotFound || got != nil {
+		t.Fatal("foreign stop", got, err)
 	}
 }

@@ -19,8 +19,8 @@ func (c *Capability) Create(ctx context.Context, by capability.HandoffParty, cre
 	over := func(ctx context.Context) (capability.HandoffGrants, task.Binding, error) {
 		return c.over(ctx, creation.ProjectID)
 	}
-	receipt, _, err = c.change(ctx, by, effect, over, func(ctx context.Context, grant *capability.HandoffGrant, effect *capability.HandoffEffect) (capability.HandoffScope, error) {
-		return c.create(ctx, grant, effect, creation.Revision)
+	receipt, _, err = c.change(ctx, by, effect, over, func(ctx context.Context, client task.Client, grant *capability.HandoffGrant, effect *capability.HandoffEffect) (capability.HandoffScope, error) {
+		return c.create(ctx, client, grant, effect, creation.Revision)
 	})
 	if err != nil {
 		return "", task.Receipt{}, err
@@ -35,7 +35,7 @@ func (c *Capability) taskID(operationID string) string {
 }
 
 // create admits a new task in the granted folder at the revision the caller saw.
-func (c *Capability) create(ctx context.Context, grant *capability.HandoffGrant, effect *capability.HandoffEffect, revision string) (none capability.HandoffScope, err error) {
+func (c *Capability) create(ctx context.Context, client task.Client, grant *capability.HandoffGrant, effect *capability.HandoffEffect, revision string) (none capability.HandoffScope, err error) {
 	binding := grant.Selection.Binding()
 	// The grant is of the project that was asked for, under the ID it was listed by.
 	if (publication.Candidate{Binding: binding}).ID() != effect.Selection.ProjectID {
@@ -44,7 +44,7 @@ func (c *Capability) create(ctx context.Context, grant *capability.HandoffGrant,
 	if !grant.Capabilities.Create {
 		return none, domain.ErrUnsupported
 	}
-	if err := c.idle(ctx, grant); err != nil {
+	if err := c.idle(ctx, client, grant); err != nil {
 		return none, err
 	}
 	// True for this moment only: nothing keeps the folder at the revision.
@@ -53,7 +53,7 @@ func (c *Capability) create(ctx context.Context, grant *capability.HandoffGrant,
 	} else if head != revision {
 		return none, domain.ErrRevision
 	}
-	admission := task.AdmissionBinding{OwnerID: c.d.Origin.OwnerID, TaskID: effect.TaskID, TaskEpoch: 1}
+	admission := task.AdmissionBinding{Client: client.Stored(), OwnerID: c.d.Origin.OwnerID, TaskID: effect.TaskID, TaskEpoch: 1}
 	for _, minted := range []*string{&admission.SessionID, &admission.ParticipantID, &admission.TurnID} {
 		if *minted, err = c.d.IDs.New(); err != nil {
 			return none, domain.ErrUnavailable

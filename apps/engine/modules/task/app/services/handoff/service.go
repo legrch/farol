@@ -54,7 +54,7 @@ type Service struct{ d Deps }
 // New is nil without the right to see, and over a slot that lacks a part.
 func New(d Deps) *Service {
 	if !d.Rights.See || d.Run == nil || d.Grants == nil || d.Budget == nil || d.Revisions == nil || d.Clock == nil || d.WithDeadline == nil ||
-		d.Slot.Project == nil || d.Slot.Read == nil || d.Slot.Write == nil || d.Slot.Published == nil || d.Slot.Stopped == nil {
+		!d.Slot.Client.Valid() || d.Slot.Project == nil || d.Slot.Read == nil || d.Slot.Write == nil || d.Slot.Published == nil || d.Slot.Stopped == nil {
 		return nil
 	}
 	return &Service{d: d}
@@ -173,7 +173,7 @@ func leased[Out any](ctx context.Context, s *Service, lease capability.HandoffLe
 	if err != nil {
 		return nil, err
 	}
-	out, err := ask(bounded, call{parts, capability.HandoffParty{Caller: caller, Project: s.d.Slot.Project, Grants: s.d.Grants}})
+	out, err := ask(bounded, call{parts, capability.HandoffParty{Client: s.d.Slot.Client, Caller: caller, Project: s.d.Slot.Project, Grants: s.d.Grants}})
 	// A Stop alone withholds nothing here. The operation answered under it: a
 	// change it did not store as unavailable, a stored one as unknown.
 	if granted(bounded) != nil {
@@ -204,7 +204,7 @@ func withheld(effect bool, err error) error {
 
 // own reports a row of this owner's Codex that no Chat turn started.
 func (c call) own(binding task.Binding, parent task.Parent, admission task.AdmissionBinding) bool {
-	return binding.Provider == task.Codex && task.Owned(c.Origin.OwnerID, parent, admission)
+	return c.by.Client.Owns(admission) && binding.Provider == task.Codex && task.Owned(c.Origin.OwnerID, parent, admission)
 }
 
 // asked asks the caller. Nothing is read for one that may not ask.

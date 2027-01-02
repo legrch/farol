@@ -189,7 +189,7 @@ func filesystemImageValid(image *filesystemImage) bool {
 			}
 		} else {
 			a := snapshot.Task.Admission().Binding
-			if i.Admission.OwnerID != a.OwnerID || i.Admission.SessionID != a.SessionID || i.Admission.ParticipantID != a.ParticipantID || i.Admission.TaskEpoch > a.TaskEpoch {
+			if i.Admission.Client != a.Client || i.Admission.OwnerID != a.OwnerID || i.Admission.SessionID != a.SessionID || i.Admission.ParticipantID != a.ParticipantID || i.Admission.TaskEpoch > a.TaskEpoch {
 				return false
 			}
 		}

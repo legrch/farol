@@ -4,6 +4,20 @@ The `handoff` service shows a connector participant the owner's coding tasks
 that no Chat turn started. Farol saves tasks, operations and final answers in
 the Task journal. An authorized participant can find them across chats.
 
+## Connector clients
+
+The trusted slot supplies the client at creation. The task keeps it in
+`Admission.Binding.Client` and every operation in `Intent.Admission.Client`.
+ChatGPT omits this member, preserving journal bytes and intent fingerprints.
+A missing member means ChatGPT. The only other client is `claude-local`.
+An unknown client or a change of client invalidates the record.
+
+A slot can read and control only its own tasks. A foreign task or operation
+reads as absent. Reusing the other client's operation ID returns
+`TASK_OUTCOME_UNKNOWN` and sends nothing. Both clients share the operation IDs
+and the limit of one writer per folder. The owner and background collection
+work across both clients using each task's stored admission.
+
 ## Where it is composed
 
 The ordinary native desktop launch selects `see`, `create` and

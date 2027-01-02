@@ -375,3 +375,48 @@ func TestFilesystemRefusesAWorkflowsMember(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAdmissionClientInJournal(t *testing.T) {
+	image := goldenImage(t)
+	legacy, err := filesystemEncode(image)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read, err := filesystemDecode(legacy)
+	if err != nil || !task.ChatGPT.Owns(read.Tasks["task"].Task.Admission().Binding) || !task.ChatGPT.Owns(read.Operations["create"].Intent.Admission) {
+		t.Fatal("legacy client", err)
+	}
+
+	record := filesystemWritten(image)
+	for key, op := range record.Operations {
+		if op.Intent.TaskID == "task" {
+			op.Intent.Admission.Client = task.ClaudeLocal.Stored()
+			if op.Intent.Action == task.Create {
+				op.Reservation.Admission = op.Intent.Admission
+			}
+			record.Operations[key] = op
+		}
+	}
+	check := func(wantValid bool) {
+		t.Helper()
+		body, err := json.Marshal(record)
+		if err != nil {
+			t.Fatal(err)
+		}
+		encoded, err := json.Marshal(filesystemEnvelope{record, digest.Of(body)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := filesystemDecode(append(encoded, '\n')); (err == nil) != wantValid {
+			t.Fatalf("valid = %v, want %v", err == nil, wantValid)
+		}
+	}
+	check(false)
+	row := record.Tasks["task"]
+	row.Task.Admission.Binding.Client = task.ClaudeLocal.Stored()
+	record.Tasks["task"] = row
+	check(true)
+	row.Task.Admission.Binding.Client = "unknown"
+	record.Tasks["task"] = row
+	check(false)
+}

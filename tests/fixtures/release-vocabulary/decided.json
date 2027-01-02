@@ -1461,6 +1461,10 @@
     {
       "why": "Members of a page of events that the release built in memory for a reader that is gone. No file held them.",
       "gone": ["Gap", "More", "Next"]
+    },
+    {
+      "why": "Only a task or an operation of a local Claude stores Client, with the value claude-local. No release can start one. ChatGPT records omit the member and keep their exact bytes, and a missing member reads as ChatGPT. chatgpt is the in-memory name and is refused in a record.",
+      "added": ["Client", "chatgpt", "claude-local"]
     }
   ],
   "quit-receipt": [
