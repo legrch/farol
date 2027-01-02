@@ -17,8 +17,9 @@ Launcher loss starts a 90-second deadline. If admission is still pending when it
 A profile folder can hold whole copies of other versions of Farol in `installed-updates`. Nothing reads them. The engine removes that folder without a question and without a copy, two minutes after it has started, through the job in `inbound/jobs/versions`.
 
 - There is a job only when the state directory of the launch is exactly `farol-state` in `Library/Application Support/io.github.legrch.farol` of the launch's home (`domain/versions`). Dev, Owner Preview and an engine run over another directory have none.
-- `infra/repos/versions` opens, lists and changes nothing else in the profile folder and follows no link. A link, a file or a folder of another account under that name is left as it is.
-- The folder goes entry by entry, and the folder of each version by itself, so the end of the engine waits for one version at most. The next start goes on with what is left.
+- `infra/repos/versions` removes whatever lies in that folder and changes nothing else, also where names are replaced while it works. It gets the profile folder as a descriptor from the qualified profile of the launch, which refuses a profile or an ancestor replaced since the start, and from there uses descriptors only. A folder that another program moves out while it is being emptied is still emptied.
+- A link is removed and never followed. A link or a file named `installed-updates` is left as it is, and so is a folder of another account, on another volume or unreadable to its owner.
+- The folder goes entry by entry at every level, so the end of the engine waits for one entry at most. The next start goes on with what is left.
 - A failure is not shown and is not retried in the same run. It does not end or fail the engine.
 
 ## Module documents

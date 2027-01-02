@@ -6,12 +6,92 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/pkg/profile"
+	"golang.org/x/sys/unix"
 )
+
+// direct opens a folder by its path. The tests of the replaced profile use the
+// qualified profile instead.
+type direct struct {
+	opened int
+}
+
+func (d *direct) Open(path string) (*os.File, error) {
+	d.opened++
+	return os.Open(path)
+}
+
+func over(selected string) *Repo {
+	return New(&direct{}, selected)
+}
+
+// snapshot is every entry below root with its mode and content.
+func snapshot(t *testing.T, root string) map[string]string {
+	t.Helper()
+	entries := map[string]string{}
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		var content []byte
+		switch {
+		case info.Mode().IsRegular():
+			content, err = os.ReadFile(path)
+		case info.Mode()&fs.ModeSymlink != 0:
+			var target string
+			target, err = os.Readlink(path)
+			content = []byte(target)
+		}
+		entries[path] = info.Mode().String() + " " + string(content)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return entries
+}
+
+func unchanged(t *testing.T, root string, before map[string]string) {
+	t.Helper()
+	if after := snapshot(t, root); !maps.Equal(before, after) {
+		t.Fatal("changed", before, after)
+	}
+}
+
+// opened is a descriptor of the folder path, closed with the test.
+func opened(t *testing.T, path string) (fd int, device uint64) {
+	t.Helper()
+	file, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = file.Close() })
+	var stat unix.Stat_t
+	if err := unix.Fstat(int(file.Fd()), &stat); err != nil {
+		t.Fatal(err)
+	}
+	return int(file.Fd()), uint64(stat.Dev)
+}
+
+func looked(t *testing.T, parent int, name string) unix.Stat_t {
+	t.Helper()
+	found, err := look(parent, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return found
+}
 
 func write(t *testing.T, path, content string) {
 	t.Helper()
@@ -43,16 +123,16 @@ func absent(t *testing.T, path string) {
 // before the test's directory is removed.
 func profileFolder(t *testing.T) string {
 	t.Helper()
-	profile := t.TempDir()
+	selected := t.TempDir()
 	t.Cleanup(func() {
-		_ = filepath.WalkDir(profile, func(path string, entry fs.DirEntry, err error) error {
+		_ = filepath.WalkDir(selected, func(path string, entry fs.DirEntry, err error) error {
 			if err == nil && entry.IsDir() {
 				_ = os.Chmod(path, 0o700)
 			}
 			return nil
 		})
 	})
-	return profile
+	return selected
 }
 
 func sealed(t *testing.T, mode fs.FileMode, paths ...string) {
@@ -65,8 +145,8 @@ func sealed(t *testing.T, mode fs.FileMode, paths ...string) {
 }
 
 func TestRemoveOldRemovesTheWholeFolderAndNothingElse(t *testing.T) {
-	profile, outside := profileFolder(t), t.TempDir()
-	old := filepath.Join(profile, folder)
+	selected, outside := profileFolder(t), t.TempDir()
+	old := filepath.Join(selected, folder)
 	app := filepath.Join(old, "installed-execution", "abc", "Farol.app", "Contents")
 	write(t, filepath.Join(app, "MacOS", "Farol"), "binary")
 	write(t, filepath.Join(app, "Locked", "Deeper", "file"), "sealed")
@@ -76,7 +156,7 @@ func TestRemoveOldRemovesTheWholeFolderAndNothingElse(t *testing.T) {
 	write(t, filepath.Join(outside, "file"), "outside")
 	siblings := []string{"farol-state", "farol-private", "Partitions"}
 	for _, sibling := range siblings {
-		write(t, filepath.Join(profile, sibling, "file"), sibling)
+		write(t, filepath.Join(selected, sibling, "file"), sibling)
 	}
 	// Links to a file, to a folder and to a sibling stay links that are removed.
 	for name, target := range map[string]string{
@@ -94,56 +174,63 @@ func TestRemoveOldRemovesTheWholeFolderAndNothingElse(t *testing.T) {
 	if os.Geteuid() != 0 && os.RemoveAll(filepath.Join(locked, "Deeper")) == nil {
 		t.Fatal("a sealed folder was removed without permission")
 	}
-	sealed(t, 0o000, filepath.Join(old, "staged"))
-	sealed(t, 0o500, old)
+	sealed(t, 0o500, filepath.Join(old, "staged"), old)
 
-	if err := New(profile).RemoveOld(context.Background()); err != nil {
+	source := &direct{}
+	repo := New(source, selected)
+	if source.opened != 0 {
+		t.Fatal("opened before the removal")
+	}
+	if err := repo.RemoveOld(context.Background()); err != nil {
 		t.Fatal(err)
+	}
+	if source.opened != 1 {
+		t.Fatal("the profile was opened", source.opened, "times")
 	}
 	absent(t, old)
 	holds(t, filepath.Join(outside, "file"), "outside")
 	for _, sibling := range siblings {
-		holds(t, filepath.Join(profile, sibling, "file"), sibling)
+		holds(t, filepath.Join(selected, sibling, "file"), sibling)
 	}
 }
 
 func TestRemoveOldIsDoneWithoutTheFolder(t *testing.T) {
-	profile := profileFolder(t)
-	write(t, filepath.Join(profile, "farol-state", "file"), "state")
-	if err := New(profile).RemoveOld(context.Background()); err != nil {
+	selected := profileFolder(t)
+	write(t, filepath.Join(selected, "farol-state", "file"), "state")
+	if err := over(selected).RemoveOld(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	holds(t, filepath.Join(profile, "farol-state", "file"), "state")
+	holds(t, filepath.Join(selected, "farol-state", "file"), "state")
 }
 
 func TestRemoveOldLeavesALinkAndWhatItLeadsTo(t *testing.T) {
 	for _, target := range []string{"outside", "sibling"} {
-		profile := profileFolder(t)
+		selected := profileFolder(t)
 		kept := t.TempDir()
 		if target == "sibling" {
-			kept = filepath.Join(profile, "farol-state")
+			kept = filepath.Join(selected, "farol-state")
 		}
 		write(t, filepath.Join(kept, "file"), "kept")
-		if err := os.Symlink(kept, filepath.Join(profile, folder)); err != nil {
+		if err := os.Symlink(kept, filepath.Join(selected, folder)); err != nil {
 			t.Fatal(err)
 		}
-		if err := New(profile).RemoveOld(context.Background()); !errors.Is(err, domain.ErrNotFolder) {
+		if err := over(selected).RemoveOld(context.Background()); !errors.Is(err, domain.ErrNotFolder) {
 			t.Fatal(target, err)
 		}
 		holds(t, filepath.Join(kept, "file"), "kept")
-		if _, err := os.Lstat(filepath.Join(profile, folder)); err != nil {
+		if _, err := os.Lstat(filepath.Join(selected, folder)); err != nil {
 			t.Fatal(target, err)
 		}
 	}
 }
 
 func TestRemoveOldLeavesAFileOfThatName(t *testing.T) {
-	profile := profileFolder(t)
-	write(t, filepath.Join(profile, folder), "file")
-	if err := New(profile).RemoveOld(context.Background()); !errors.Is(err, domain.ErrNotFolder) {
+	selected := profileFolder(t)
+	write(t, filepath.Join(selected, folder), "file")
+	if err := over(selected).RemoveOld(context.Background()); !errors.Is(err, domain.ErrNotFolder) {
 		t.Fatal(err)
 	}
-	holds(t, filepath.Join(profile, folder), "file")
+	holds(t, filepath.Join(selected, folder), "file")
 }
 
 // ending is a context that ends after it was asked a number of times.
@@ -161,15 +248,16 @@ func (e *ending) Err() error {
 }
 
 func TestRemoveOldStopsBetweenTwoEntriesAndTheNextCallFinishes(t *testing.T) {
-	profile := profileFolder(t)
-	versions := filepath.Join(profile, folder, "installed-execution")
+	selected := profileFolder(t)
+	versions := filepath.Join(selected, folder, "installed-execution")
 	for _, version := range []string{"a", "b", "c"} {
 		write(t, filepath.Join(versions, version, "file"), version)
 	}
-	// One ask before the folder of the versions and one before the first of them.
-	err := New(profile).RemoveOld(&ending{
+	// One ask each before the folder of the versions, the first of them and its
+	// file.
+	err := over(selected).RemoveOld(&ending{
 		Context: context.Background(),
-		left:    2,
+		left:    3,
 	})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
@@ -178,8 +266,243 @@ func TestRemoveOldStopsBetweenTwoEntriesAndTheNextCallFinishes(t *testing.T) {
 	if err != nil || len(left) != 2 {
 		t.Fatal(len(left), err)
 	}
-	if err := New(profile).RemoveOld(context.Background()); err != nil {
+	if err := over(selected).RemoveOld(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	absent(t, filepath.Join(profile, folder))
+	absent(t, filepath.Join(selected, folder))
+}
+
+func TestRemoveOldStopsInsideAVersionAndTheNextCallFinishes(t *testing.T) {
+	selected := profileFolder(t)
+	version := filepath.Join(selected, folder, "installed-execution", "a")
+	for _, name := range []string{"x", "y", "z"} {
+		write(t, filepath.Join(version, name), name)
+	}
+	// The folder of the versions, the version and one file of it.
+	err := over(selected).RemoveOld(&ending{
+		Context: context.Background(),
+		left:    3,
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	left, err := os.ReadDir(version)
+	if err != nil || len(left) != 2 {
+		t.Fatal(len(left), err)
+	}
+	if err := over(selected).RemoveOld(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	absent(t, filepath.Join(selected, folder))
+}
+
+func TestRemoveOldRemovesALinkToASealedFolderAndNotWhatItHolds(t *testing.T) {
+	selected, outside := profileFolder(t), profileFolder(t)
+	old := filepath.Join(selected, folder)
+	write(t, filepath.Join(outside, "deep", "file"), "outside")
+	write(t, filepath.Join(old, "version", "file"), "old")
+	for _, link := range []string{filepath.Join(old, "link"), filepath.Join(old, "version", "link")} {
+		if err := os.Symlink(outside, link); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sealed(t, 0o400, filepath.Join(outside, "deep", "file"))
+	sealed(t, 0o500, filepath.Join(outside, "deep"), outside)
+	before := snapshot(t, outside)
+	if err := over(selected).RemoveOld(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	absent(t, old)
+	unchanged(t, outside, before)
+}
+
+func TestRemoveOldRemovesSealedTrees(t *testing.T) {
+	selected := profileFolder(t)
+	first := filepath.Join(selected, folder, "version")
+	second := filepath.Join(first, "second")
+	third := filepath.Join(second, "third")
+	for _, directory := range []string{first, second, third} {
+		write(t, filepath.Join(directory, "file"), "sealed")
+		sealed(t, 0o400, filepath.Join(directory, "file"))
+	}
+	sealed(t, 0o500, third, second, first, filepath.Join(selected, folder))
+	if err := over(selected).RemoveOld(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	absent(t, filepath.Join(selected, folder))
+}
+
+func TestRemoveOldLeavesAnUnreadableFolderAndRemovesItsSiblings(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("permissions do not bind the superuser")
+	}
+	selected := profileFolder(t)
+	old := filepath.Join(selected, folder)
+	unreadable := filepath.Join(old, "unreadable")
+	write(t, filepath.Join(unreadable, "file"), "kept")
+	for _, sibling := range []string{"a", "z"} {
+		write(t, filepath.Join(old, sibling, "file"), sibling)
+	}
+	sealed(t, 0o000, unreadable)
+	if err := over(selected).RemoveOld(context.Background()); !errors.Is(err, fs.ErrPermission) {
+		t.Fatal(err)
+	}
+	left, err := os.ReadDir(old)
+	if err != nil || len(left) != 1 || left[0].Name() != "unreadable" {
+		t.Fatal(left, err)
+	}
+	info, err := os.Lstat(unreadable)
+	if err != nil || info.Mode().Perm() != 0 {
+		t.Fatal("the permission was changed", info.Mode(), err)
+	}
+	sealed(t, 0o700, unreadable)
+	holds(t, filepath.Join(unreadable, "file"), "kept")
+}
+
+func TestRemoveFolderRefusesAFolderReplacedSinceItsLook(t *testing.T) {
+	for _, replacement := range []string{"folder", "link", "file"} {
+		selected, outside := profileFolder(t), profileFolder(t)
+		old := filepath.Join(selected, folder)
+		version := filepath.Join(old, "version")
+		write(t, filepath.Join(version, "file"), "first")
+		write(t, filepath.Join(outside, "file"), "outside")
+		fd, device := opened(t, old)
+		found := looked(t, fd, "version")
+		if err := os.Rename(version, filepath.Join(old, "moved")); err != nil {
+			t.Fatal(err)
+		}
+		var err error
+		switch replacement {
+		case "folder":
+			write(t, filepath.Join(version, "file"), "second")
+			sealed(t, 0o500, version)
+		case "link":
+			err = os.Symlink(outside, version)
+		case "file":
+			write(t, version, "second")
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		sealed(t, 0o500, outside)
+		before, beyond := snapshot(t, old), snapshot(t, outside)
+		if err := removeFolder(context.Background(), fd, "version", found, device); !errors.Is(err, domain.ErrMoved) {
+			t.Fatal(replacement, err)
+		}
+		unchanged(t, old, before)
+		unchanged(t, outside, beyond)
+	}
+}
+
+func TestRemoveFolderRefusesAnotherVolumeAndAnotherAccount(t *testing.T) {
+	selected := profileFolder(t)
+	old := filepath.Join(selected, folder)
+	write(t, filepath.Join(old, "version", "file"), "kept")
+	sealed(t, 0o500, filepath.Join(old, "version"))
+	fd, device := opened(t, old)
+	found := looked(t, fd, "version")
+	before := snapshot(t, old)
+	if err := removeFolder(context.Background(), fd, "version", found, device+1); !errors.Is(err, domain.ErrOtherVolume) {
+		t.Fatal(err)
+	}
+	found.Uid++
+	if err := removeFolder(context.Background(), fd, "version", found, device); !errors.Is(err, domain.ErrNotOwned) {
+		t.Fatal(err)
+	}
+	unchanged(t, old, before)
+}
+
+// home is a new temporary home below ancestors that qualification accepts. On
+// Linux the shared temporary directory is none, so it is below the checkout.
+func home(t *testing.T) string {
+	t.Helper()
+	base := profileFolder(t)
+	if runtime.GOOS == "linux" {
+		parent := filepath.Join("..", "..", "..", "..", "..", "..", "..", "_output", "tmp")
+		err := os.MkdirAll(parent, 0o700)
+		if err == nil {
+			base, err = os.MkdirTemp(parent, "versions-")
+		}
+		if err == nil {
+			base, err = filepath.Abs(base)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := os.RemoveAll(base); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	base, err := filepath.EvalSymlinks(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return base
+}
+
+// launched is the production layout in a temporary home, qualified as a launch
+// does it.
+func launched(t *testing.T) (folderOfProfile string, qualified *profile.Qualified) {
+	t.Helper()
+	folderOfProfile = filepath.Join(home(t), "Library", "Application Support", "io.github.legrch.farol")
+	root := filepath.Join(folderOfProfile, "farol-state", "go-core")
+	for _, child := range []string{"computer", "chat", "task"} {
+		if err := os.MkdirAll(filepath.Join(root, child), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var stat unix.Stat_t
+	if err := unix.Stat(root, &stat); err != nil {
+		t.Fatal(err)
+	}
+	qualified, err := profile.Qualify(profile.Binding{
+		ProfileID: "selected",
+		Root:      root,
+		Device:    uint64(stat.Dev),
+		Inode:     stat.Ino,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = qualified.Close() })
+	return folderOfProfile, qualified
+}
+
+func TestRemoveOldRemovesThroughTheQualifiedProfile(t *testing.T) {
+	directory, qualified := launched(t)
+	write(t, filepath.Join(directory, folder, "version", "file"), "old")
+	if err := New(qualified, directory).RemoveOld(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	absent(t, filepath.Join(directory, folder))
+}
+
+func TestRemoveOldRefusesAProfileOrAnAncestorReplacedByALink(t *testing.T) {
+	for _, replaced := range []string{"profile", "ancestor"} {
+		directory, qualified := launched(t)
+		write(t, filepath.Join(directory, folder, "version", "file"), "old")
+		repo := New(qualified, directory)
+		name, below := directory, ""
+		if replaced == "ancestor" {
+			name, below = filepath.Dir(directory), filepath.Base(directory)
+		}
+		other := profileFolder(t)
+		version := filepath.Join(other, below, folder, "version")
+		write(t, filepath.Join(version, "file"), "other")
+		sealed(t, 0o500, version)
+		before := snapshot(t, other)
+		if err := os.Rename(name, name+"-real"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(other, name); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.RemoveOld(context.Background()); !errors.Is(err, profile.Refused) {
+			t.Fatal(replaced, err)
+		}
+		unchanged(t, other, before)
+		holds(t, filepath.Join(name+"-real", below, folder, "version", "file"), "old")
+	}
 }

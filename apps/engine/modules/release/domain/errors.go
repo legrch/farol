@@ -10,4 +10,7 @@ var (
 	ErrNotOwned = errors.New("release: folder of another account")
 	// ErrMoved refuses a folder that was replaced while it was being opened.
 	ErrMoved = errors.New("release: folder was replaced")
+	// ErrOtherVolume refuses to remove a folder on another volume than the
+	// profile folder.
+	ErrOtherVolume = errors.New("release: folder on another volume")
 )

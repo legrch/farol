@@ -415,3 +415,32 @@ func TestProfileNativeStatsALinkAsItself(t *testing.T) {
 		t.Fatalf("link stat: %+v %v", named, err)
 	}
 }
+
+func TestProfileNativeOpenRefusesAReplacedFolder(t *testing.T) {
+	binding := realProfile(t)
+	q := qualifyReal(t, binding)
+	defer func() { _ = q.Close() }()
+	selected := filepath.Dir(binding.Root)
+	opened, err := q.Open(selected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var held, named unix.Stat_t
+	err = errors.Join(unix.Fstat(int(opened.Fd()), &held), unix.Stat(selected, &named), opened.Close())
+	if err != nil || held.Ino != named.Ino || held.Dev != named.Dev {
+		t.Fatal("another directory was opened", err)
+	}
+	if err := os.Rename(binding.Root, binding.Root+"-real"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(binding.Root+"-real", binding.Root); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{selected, binding.Root} {
+		file, err := q.Open(path)
+		requireProfileFailure(t, err, Refused)
+		if file != nil {
+			t.Fatal(path, "was opened after its chain changed")
+		}
+	}
+}

@@ -50,13 +50,16 @@ func NewNativeRuntime(ctx context.Context, launch computerlaunchcli.Launch[*task
 		return nil, errors.Join(err, runtime.Close())
 	}
 	// start: the removal of old versions, once everything else has started.
-	runtime.removal = versionsjob.Start(runtime.lifetime.Context(), launch.Home, launch.StateDirectory, oldVersions)
+	runtime.removal = versionsjob.Start(runtime.lifetime.Context(), launch.Home, launch.StateDirectory, oldVersions(qualified))
 	return runtime, nil
 }
 
-// oldVersions composes the job that removes the old versions of one profile.
-func oldVersions(folder string) *versionsjob.Job {
-	return versionsjob.New(versionssvc.New(complete(versionssvc.Deps{Versions: versionsrepo.New(folder)})), systemclock.System{})
+// oldVersions composes the job that removes the old versions of one profile,
+// opened through the launch's qualified profile.
+func oldVersions(source versionsrepo.Source) func(folder string) *versionsjob.Job {
+	return func(folder string) *versionsjob.Job {
+		return versionsjob.New(versionssvc.New(complete(versionssvc.Deps{Versions: versionsrepo.New(source, folder)})), systemclock.System{})
+	}
 }
 
 // start runs the serve start in the order custody requires. A step opens a

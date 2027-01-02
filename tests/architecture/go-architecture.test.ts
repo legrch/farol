@@ -864,6 +864,10 @@ describe("the executable root Go architecture boundary", () => {
       "gen/desktop/v1",
     ])
       denied(edge(job, target), "GO_LAYER_DIRECTION");
+    denied(
+      edge("apps/engine/modules/release/infra/repos/versions", job),
+      "GO_LAYER_DIRECTION",
+    );
   });
   it("keeps the call libraries out of every other layer", () => {
     for (const from of [

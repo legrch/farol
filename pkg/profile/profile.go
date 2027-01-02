@@ -10,6 +10,7 @@
 package profile
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -296,6 +297,45 @@ func (q *Qualified) TaskRoot() (root Root, err error) {
 		return root, err
 	}
 	return s.root(s.task), nil
+}
+
+// Open rechecks the retained chain as Roots does and returns a new descriptor of
+// the one directory of it whose path is exactly path. The caller closes it; it
+// does not depend on the life of the qualification.
+func (q *Qualified) Open(path string) (*os.File, error) {
+	if q == nil || q.owner == nil {
+		return nil, Fail(Unavailable)
+	}
+	s := q.owner
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.check(); err != nil {
+		return nil, err
+	}
+	for _, d := range s.directories {
+		if d.Path != path {
+			continue
+		}
+		fd, err := s.os.OpenDirectory(d.FD, ".")
+		if err != nil {
+			return nil, classify(err)
+		}
+		if fd < 0 {
+			return nil, Fail(Refused)
+		}
+		opened, err := s.os.Stat(fd)
+		if err == nil && !Same(opened, d.Meta) {
+			err = Fail(Refused)
+		}
+		if err != nil {
+			if s.os.Close(fd) != nil {
+				return nil, Fail(CleanupUnknown)
+			}
+			return nil, classify(err)
+		}
+		return os.NewFile(uintptr(fd), path), nil
+	}
+	return nil, Fail(Refused)
 }
 
 // Close consumes only descriptors opened by this qualification, in reverse

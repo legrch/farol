@@ -3069,7 +3069,7 @@ function localRule(from, to, target, source) {
         : "GO_LAYER_DIRECTION";
     // Infrastructure may use stateless kits but never an inbound adapter.
     return ["module", "kernel", "ipc", "generated", "kit"].includes(to.kind) &&
-      !(to.kind === "module" && ["cli", "rpc"].includes(to.layer))
+      !(to.kind === "module" && ["cli", "jobs", "rpc"].includes(to.layer))
       ? null
       : "GO_LAYER_DIRECTION";
   }
